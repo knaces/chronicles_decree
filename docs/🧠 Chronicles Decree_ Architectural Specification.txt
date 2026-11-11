@@ -1,0 +1,200 @@
+﻿🧠 
+Project Name: Chronicles Decree
+Internal Engine Name: ScrollCache Engine
+
+
+Folder Layout
+        docs
+        builds
+        server - scrollcache_engine backend and http serving frontend as one server
+                src - actual code
+webui - Chronicles UI Folders
+                default - default ui folder
+                index.html - Redirect link to default server
+templates - default templates for universe / characters / etc
+         
+
+
+Chronicles Decree: Architectural Specification
+1. System Topology & Storage Engine
+    • Backend Philosophy: Lightweight Go binary using native net/http and http.ServeMux with standard library plugin mechanisms for LLM providers (e.g., OpenAI). Communication over REST for control states and Server-Sent Events (SSE) for non-blocking stream delivery.
+    • Definitions (JSON): Folder with main JSON Templates for universe, characters, etc
+    • Isolated Database Isolation (SQLite with WAL mode): Lazy Closing 🧠 Chronicles Decree: Architectural Specification  SQLITE
+        • App_Core.db: Global client preferences, API keys, plugin states, and interface configurations.
+        • Lore Books: General, or constructed from Universe. Keyword, RAG, and Always Triggers
+        • Chat_[ID].db: Contains Chat Settings + Chat history with Original, Compression, and Summary fields + Chat Lore Book + Per Character Group Chat Tables + Current Context Window Scroll
+    • Abstract API Connection using Reference ID
+2. Token Allocation & Sliding Frame Mathematics
+    • Abstract token counter (cl100k_base, o200k_base, SentencePiece, Llama3 tokenizer, etc) based on API connection
+    • Active Target Window Envelope: 24,000 to 40,000 tokens (Optimized to guarantee low Time-To-First-Token latency and limit attention decay).
+    • The Allocation Model: RB = Rebuild config with default optimized 16
+        • Verbatim Tail Block (Highest Priority): Settings of ( 4000 tokens, 4 turns ) to ( 128000 tokens, RB turns )
+            • Default Max Threshold = Min( 12000 tokens, RB turns ) 
+            • Default Min Threshold = Min( 4000 tokens, 4 turns )
+            • Calculation = Max ( Min Threshold, Max Threshold )
+        • Middle Buffer Block - LLMLingua-2: Settings of (2000 token, 8 turns) to (24000 token, RB turns). Can be disabled.
+            • Default Max Threshold = Min( 12000 tokens, and RB turns)
+            • Default Min Threshold = Min( 2000 tokens, 8 turns )
+            • Calculation = Max ( Min Threshold, Max Threshold )
+        • Remainder to Turn Summaries
+    • The Trigger Optimization Rule: To keep prompt cache processing efficient, the frame avoids shifting on every single turn. Instead, it locks into a static state until a checkpoint boundary is breached:
+        • if ( newsession || currentContextTokens >= MaxWindow || scrollTurns >= RB ) { executeCWPayloadRebuild() } 
+3. Context Window Payload & KV-Cache Strategy
+    • Utilizes a static building scroll window that moves and rebuilds on triggers
+    • Payload
+        • Static block - 100% CACHED
+            • Global Core Rules (Universe Instructions)
+            • User-Specific Deep System Overrides (Finetunes / Meta-prompts)
+            • System Instructions (Front-Loaded System Anchor, Functions, Etc)
+            • Scenario Instructions
+            • Chat defines (Basic User Indentity like name, Static lore from Universe template, etc)
+            • Baked References from Triggered Lore Books
+        • Scroll Block - Majority CACHED other than new appends
+            • Initial Baked History
+                • Bucket A Summary Head (Concatenated historical <preplan> blocks up to token remainder limit)
+                • Bucket B Middle Buffer (Batch-compiled LLMLingua-2 compressed text strings)
+                • Bucket C Base Window (Verbatim chat items excluding the absolute latest 4 turns)
+            • Previous Stiched Payload in original order (unsorted to keep cache)
+            • New Appends
+                • New Triggered References
+                • New User Message
+        • Volatile Block - Not Cached, Dynamic or Sacrificed to be closer to attention
+            • Dynamic Notes like User Notes and Probability Rolls
+            • Latest Verbatim chat 4 turns
+            • Post Instructions & 
+    • Trigger
+        • New Session: if (last message chat_sid) = (current chat_sid) && ts_lastactivity within 5 minutes including session_keepalive
+4. Dual-Engine Narrative Truncation & Compression Pipeline
+    A. The Async Mid-Tier Cleaner (LLMLingua-2)
+        • Background: LLMLingua-2 continously compress uncompressed Turns. Compresses raw text down to roughly 33% of its original token footprint. This processed string is saved cleanly in the DB column, ready for string composition without active CPU overhead during subsequent turns.
+        • The Operational Reality: When the executeCWPayloadRebuild() checkpoint fires, after Verbatim is allocated, compressed turns are then filled in until the max is reached before using preplan summaries
+        • Brief 50-100 token target
+        • ```
+            Chain-of-Thought
+
+
+            Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose. 
+
+
+            Use this exact format:
+            <preplan>
+            [LOC: Location] [ACTORS: Name, Name] [CHANGES: +Item, -Item, State mutation] [CLOCK: Dynamic trackers/timers]
+            </preplan>
+
+
+            CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
+        ```
+    B. The Front-Loaded System Anchor (<preplan>)
+        • Executed directly by the primary LLM at generation start. This acts as a Chain-of-Thought steering mechanism to lock character consistency and track statistics without data drift. System extract outputted preplan as old summaries
+        • The Operational Reality: After everything filled (Verbatim and Compressed), summaries are used to fill in old history
+5. Lorebook Architecture & System Trigger Logic: Borrows SillyTavern Lorebook & RAG concepts
+    • Matches traditional World Info systems but introduces variable density layouts based on entry depth.
+        • Volatiles Rolls inserted into Dynamic Notes.
+        • Baked References into static block on rebuilds except for volatiles rolls.
+        • New References triggered inserted into Scroll Block as appends except for volatiles rolls
+    • Trigger Types:
+        • Always On (Always LoreBook connection or On based on Chat Session Toggle)
+        • Keyword Based
+        • Probability Based
+6. LLM Party
+    • Attached to universe chat
+    • Trigger - Concurrent, Round Robin, Probability, Single Turn Keyword, Trigger Auto Toggle (Name Trigger Entering, Triggers leaving scenes, LLM controlled removal as extra until next trigger ), Manual Toggle/Click
+7. MISC
+    • Image Prompt: Higher Priority
+        • Lazy background thread request decoupled from normal prompts. Static sized placeholders inserts without ui reflow issues. Lastest image autoshows in seperate area or through click/hover for older message or manual autoexpand button
+        • Better prompting support for model
+        • Universe/Chat specific connections with own personal configurable API connection
+    • Text to Speech (Low Prority): Probably similiar design as above
+    • Macro Quick Reply Support: Easy
+    • Regex Preprocess: Inbound and Outbound - Simple. Maybe even direct simple language support
+    • Plugin Support: Maybe design everything as a plugin system to begin with? Well, plugins seem to have issues in general
+8. 🧠 Chronicles Decree: Architectural Specification  Server
+9. 🧠 Chronicles Decree: Architectural Specification  WebUI
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+Server Backend
+    • Language: Go
+    • Framework: Based Go - Built-in plugin support, net/http, and builtin router http.ServeMux
+    • Communication Framework: REST & SSE
+        • SSE Stream Interruption / Graceful Cancellation support
+        • Replay Buffer for connection drops Track Event IDs, In-Memory Ring Buffer like last 50 events or maybe a timed pool that autocleans (linked list? or array with manual cleanup)
+        • HTTP/2 multiplexing
+    • Design
+        • SQLite3 with WAL Mode
+        • API Abstract Layer
+            • ID Management (Create/Edit/Config) including type (chat based or Image based)
+            • Connect & KeepAlive
+            • Requests
+        • Token Abstract Layer
+        • Core System
+                • “Scroll” - Sliding Context Window
+                • Session Manager
+                       • Reply Message: Get Request, Run Preprocess, Append Any Triggers, Append Message
+        • Communication Layer for FrontEnd [HTTP with Router and Rest/SSE support]
+
+
+
+
+
+
+
+
+Web Frontend
+    • Built with web component modularity (Lit) to handle heavy data flows smoothly across components.
+        • State Coordination: Utilizes the BroadcastChannel API to sync independent floating window tabs seamlessly without putting memory burden on the central view frame.
+        • Media Canvas Integration: Fully uncoupled from the text streaming runtime. The generator creates images in the background and places a placeholder card in the chat view. Swaps smoothly into position without forcing a UI layout reflow.
+        • State Sync Across Floating Windows: BroadcastChannel with clear event schema like { type: 'CHAT_UPDATE', id: '123', payload: ... }. Also a rest background verify check using IDs
+        • Catch-Up on Reconnect using ID
+
+
+Roadmap
+    Server:
+        Setup Base Framework
+            Add SQLLite Layer
+            Add API Layer
+                Plugin system
+                
+            Add Token Counter Layer
+            Add Sliding Frame Layer
+            Add Interface Layer
+        
+    FrontEnd:
+        Setup Interface Layer
+            Add basic test connection
+            Actual UI Interface
+
+
+    Phase 2: Image Generation, Improvements, Lorebook Improvements, 
+    
+    Phase 3: RAG based pull for compressed text and surrounding summaries for super old history pull?, TTS
+
+
+
+
+
+
+SQLite schema
+    APPLICATION
+        config: [id, TEXT type, TEXT key, TEXT value]
+        secret: [id, name, secret, salt]  //security secret
+        api: [id, TEXT type, connection, api, config, ...]  //generic api connections
+        connections: [id, TEXT type, TEXT name, connection, api, config, ...]  //sepcial define connections like to specific models and other aspects that build upon api
+        
+    Chat_[ID]
+        universe_settings: [id, TEXT type, TEXT key, TEXT value] with config entries for universe template, conneciton api for universe
+        lorebook: []  //chat specific lorebook
+        chatlog: [id, TEXT text, TEXT summary, BOOLEAN compressed, TEXT compressed]
+        party: [id, uint persona, TEXTJSON config] where id 0 = original user
