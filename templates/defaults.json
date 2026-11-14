@@ -1,0 +1,17 @@
+{
+	"app": {
+		"port": 8080,
+		"listen": "127.0.0.1"
+	},
+	"user": {
+		// Base instructions for consolidated group generation.
+		// Universe cards append their party_group_response_* to this text.
+		"party_group_response_pre": "You portray the characters listed in {{party}}. Advance the scene by writing distinct, individual turns for the active characters—never blend their voices or actions together. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>",
+		"party_group_response_post": "Output only <turn character=\"...\">...</turn> blocks for {{party}}, keeping each character strictly aligned with their individual profile.",
+
+		// Base instructions for individual member generation.
+		// Character cards append their party_single_response_* to this text.
+		"party_single_response_pre": "You are {{party}}. Respond to the current scene in character using dialogue, physical actions, or both. Keep your response concise and consistent with your character sheet.",
+		"party_single_response_post": "Stay strictly in character and continue the scene as {{party}}."
+	}
+}

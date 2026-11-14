@@ -1,0 +1,104 @@
+{
+	"name": "${universe id/name}",
+	"note": "${brief summary of what it is for UI}",
+	"created_by": "${creator}",
+	"version": "${versioning}",
+	"tags": ["${tagging system}"],
+
+	"instructions": [
+		{
+			"name": "${instruction id/name}",
+			"note": "${brief summary of what it is for UI}",
+			"instructions": "${injected prompt instructions}",
+			"default_toggle": true
+		}
+	],
+	"post_instructions": [
+		{
+			"name": "${instruction id/name}",
+			"note": "${brief summary of what it is for UI}",
+			"instructions": "${injected post prompt instructions}",
+			"default_toggle": true
+		}
+	],
+	"scenarios": [
+		{
+			"name": "${scenario id/name}",
+			"note": "${brief summary of what it is for UI}",
+			"instruction": "${injected prompt instructions}",
+			"post_instruction": "${injected post prompt instructions}",
+			"first_messages": [
+				"${first message of chat using this scenario}"
+			]
+		}
+	],
+
+	// Party group appends. These are added to defaults.json's base
+	// group prompt; they never replace it. Individual replies use the
+	// character card's party_single_response_* appends.
+	"party_group_response_pre": "${optional appended instructions for consolidated group generation}",
+	"party_group_response_post": "${optional appended post instructions for consolidated group generation}",
+
+	"image_style": "${optional text for bias/style adjustment for image generation}",
+
+	// Shareable supplements (referenced by name, never copied).
+	"promptbook": ["${promptbook entry name}"],
+
+	// Universe-scoped regex transforms merged before user regex.
+	"regex": [
+		{
+			"name": "${rule name}",
+			"find": "${pattern}",
+			"replace": "${replacement}",
+			"flags": "",
+			"direction": "both",
+			"enabled": true
+		}
+	],
+
+	// Character cards shipped in <folder>/characters/*.json are loaded
+	// read-only; this field is populated by the loader, not authored.
+	"characters": [],
+
+	// Lorebook entries are keyed by rule name. Only description and the
+	// keyword block are required; every other field has a default.
+	"lorebook": {
+		"${entryname}": {
+			"enabled": true,              // master toggle; default true
+			"description": "${content}",  // reference text injected into the prompt
+
+			"transient": false,           // late block for frequently edited notes; default false
+			"priority": 1000,             // insertion order; default 1000
+			"ignore_budget": false,       // do not count against the context budget; default false
+
+			"scope": {                    // areas to scan against
+				"chat": true,             // chat history; default true
+				"instructions": false,    // active universe instructions; default false
+				"active_party": true,     // active party character text; default true
+				"lorebooks": false,       // other lorebook references (recursion); default false
+				"recursion_max": 1,       // maximum recursion levels; default 1
+				"recursion_only": 0       // minimum level required to trigger; default 0
+			},
+
+			"turn_type": "user",          // user | universe | any; default user
+
+			// Match window
+			"match_turns": 4,             // turns to look back; default 4
+			"match_token_window": 2000,   // minimum tokens to scan; default 2000
+			"match_cooldown": 0,          // turns between triggers; default 0
+
+			// Match methods (any method may trigger)
+			"on_turn_count": 0,           // every N turns; 0 disables; default 0
+			"keyword": {
+				"list": ["${keyword}"],
+				"fuzzy": true             // fuzzy keyword matching; default true
+			},
+			"score_match": {              // BM25 matching
+				"k": 1.2,                 // term saturation
+				"b": 0.4,                 // length normalization
+				"tk": 4                   // top-K limit
+			},
+			"probability": 0              // 0-100, final gate; always transient; default 0
+		}
+	}
+}

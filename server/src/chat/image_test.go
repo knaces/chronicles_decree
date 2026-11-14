@@ -1,0 +1,643 @@
+package chat_test
+
+import (
+	"context"
+	"encoding/base64"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/scroll"
+	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/user"
+)
+
+// lockedTransport is safe for the concurrent text/image job calls.
+type lockedTransport struct {
+	mu    sync.Mutex
+	reply string
+	calls [][]api.Message
+}
+
+func (l *lockedTransport) Stream(_ context.Context, _ api.ResolvedConnection, _ string,
+	msgs []api.Message, _ api.ChatOptions, onDelta func(string) error) (string, error) {
+	l.mu.Lock()
+	l.calls = append(l.calls, msgs)
+	reply := l.reply
+	l.mu.Unlock()
+	if err := onDelta(reply); err != nil {
+		return "", err
+	}
+	return reply, nil
+}
+
+func (l *lockedTransport) callCount() int {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return len(l.calls)
+}
+
+func (l *lockedTransport) call(i int) []api.Message {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if i >= len(l.calls) {
+		return nil
+	}
+	return l.calls[i]
+}
+
+// mockImageProvider serves OpenAI-compatible /images/generations.
+type mockImageProvider struct {
+	srv      *httptest.Server
+	mu       sync.Mutex
+	requests []map[string]any
+	payload  []byte
+	status   int
+}
+
+func newMockImageProvider(t *testing.T) *mockImageProvider {
+	t.Helper()
+	p := &mockImageProvider{payload: []byte("fake-png-bytes")}
+	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/images/generations" {
+			http.NotFound(w, r)
+			return
+		}
+		body, _ := io.ReadAll(r.Body)
+		var decoded map[string]any
+		_ = json.Unmarshal(body, &decoded)
+
+		p.mu.Lock()
+		p.requests = append(p.requests, decoded)
+		status := p.status
+		payload := p.payload
+		p.mu.Unlock()
+
+		if status != 0 {
+			w.WriteHeader(status)
+			_, _ = io.WriteString(w, `{"error":"denied"}`)
+			return
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString(payload)}},
+		})
+	}))
+	t.Cleanup(p.srv.Close)
+	return p
+}
+
+func (p *mockImageProvider) lastRequest() map[string]any {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if len(p.requests) == 0 {
+		return nil
+	}
+	return p.requests[len(p.requests)-1]
+}
+
+func (p *mockImageProvider) requestCount() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return len(p.requests)
+}
+
+// newImageStack builds a chat with an image target connection and a
+// text-generation transport.
+func newImageStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager, int64, *mockImageProvider) {
+	t.Helper()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+
+	m.SetCharacterDeps(nil, user.New(store))
+
+	provider := newMockImageProvider(t)
+	apis := api.New(store)
+	apiRow, err := apis.CreateAPI(ctx, api.API{
+		Type: "image", Connection: provider.srv.URL, API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	conn, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "image-target", APIID: apiRow.ID, Provider: "mock",
+		Config: &api.ConnectionConfig{
+			Model: "img-1",
+			Params: map[string]any{
+				api.SectionImage: map[string]any{"path": "/images/generations"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	id := conn.ID
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageConnectionID: &id},
+	}); err != nil {
+		t.Fatalf("image settings: %v", err)
+	}
+	return m, fs, store, chatID, provider
+}
+
+// TestEffectiveImageSettingsPrecedence pins defaults <- user <- card
+// style <- image target connection <- chat override.
+func TestEffectiveImageSettingsPrecedence(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID, provider := newImageStack(t)
+	ctx := context.Background()
+
+	// User defaults use the target connection and set a width.
+	users := user.New(store)
+	// find the image connection id created by the helper
+	apis := api.New(store)
+	conns, err := apis.ListConnections(ctx, "image")
+	if err != nil || len(conns) != 1 {
+		t.Fatalf("image connections = %d, err=%v", len(conns), err)
+	}
+	imgID := conns[0].ID
+	conns[0].Config.ImageWidth = 832
+	conns[0].Config.ImageTextgenPre = "CONN PRE"
+	conns[0].Config.ImageTextgenPost = "CONN POST"
+	if _, err := apis.UpdateConnection(ctx, imgID, conns[0]); err != nil {
+		t.Fatalf("UpdateConnection: %v", err)
+	}
+	if _, err := users.Update(ctx, user.Profile{
+		Name: "Tester",
+		Config: map[string]any{
+			"image": map[string]any{
+				"image_connection":  float64(imgID),
+				"image_width":       float64(640),
+				"image_textgen_pre": "USER PRE",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("user update: %v", err)
+	}
+	m.SetCharacterDeps(nil, users)
+
+	eff, err := m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective: %v", err)
+	}
+	// Card style beats the empty user style.
+	if eff.Style != "CARD STYLE" {
+		t.Fatalf("style = %q, want card style", eff.Style)
+	}
+	// Connection model variables beat user defaults.
+	if eff.Width != 832 || eff.TextgenPre != "CONN PRE" {
+		t.Fatalf("connection should beat user: width=%d pre=%q", eff.Width, eff.TextgenPre)
+	}
+	if eff.TextgenPost != "CONN POST" {
+		t.Fatalf("textgen post = %q", eff.TextgenPost)
+	}
+	if eff.ImageConnectionID != imgID {
+		t.Fatalf("image connection = %d, want %d", eff.ImageConnectionID, imgID)
+	}
+
+	// Chat override wins over the connection and card.
+	style := "CHAT STYLE"
+	width := 512
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
+		Style: &style, Width: &width,
+	}}); err != nil {
+		t.Fatalf("chat override: %v", err)
+	}
+	eff, err = m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after override: %v", err)
+	}
+	if eff.Style != "CHAT STYLE" || eff.Width != 512 {
+		t.Fatalf("chat override should win: style=%q width=%d", eff.Style, eff.Width)
+	}
+	if provider.requestCount() != 0 {
+		t.Fatal("settings resolution must not call the provider")
+	}
+}
+
+// TestImageJobTwoStep pins the full two-step path: text generation for
+// the prompt, provider request shape, asset write, and deletion.
+func TestImageJobTwoStep(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID, provider := newImageStack(t)
+	ctx := context.Background()
+
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "assistant", &member, "the scene", ""); err != nil {
+		t.Fatalf("append turn: %v", err)
+	}
+	tr := &lockedTransport{reply: "a knight in a moonlit forest"}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
+		{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "assistant", Text: "the scene", Tokens: 10},
+	}}
+
+	img, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage: %v", err)
+	}
+	if job.Priority != chat.PriorityImage {
+		t.Fatalf("image priority = %d, want %d", job.Priority, chat.PriorityImage)
+	}
+	if chat.PriorityText <= chat.PriorityImage || chat.PriorityTTS <= chat.PriorityImage {
+		t.Fatal("image must be the lowest job priority")
+	}
+	if img.AnchorTurn == nil {
+		t.Fatal("manual image should anchor to the latest assistant turn")
+	}
+
+	view := waitJob(t, m, chatID, job.ID)
+	if view.State != chat.JobDone {
+		t.Fatalf("job = %+v", view)
+	}
+	got, err := m.GetImageView(ctx, chatID, img.ID)
+	if err != nil {
+		t.Fatalf("GetImageView: %v", err)
+	}
+	if got.Status != "ready" || got.Error != "" {
+		t.Fatalf("image row = %+v", got)
+	}
+	if got.Prompt != "a knight in a moonlit forest" {
+		t.Fatalf("prompt = %q", got.Prompt)
+	}
+	if got.Width != 1024 || got.Height != 1024 || got.Provider != "mock" || got.Model != "img-1" {
+		t.Fatalf("image metadata = %+v", got)
+	}
+	if got.Negative != "" {
+		t.Fatalf("empty negative template should stay empty: %q", got.Negative)
+	}
+	if got.URL == "" || !strings.Contains(got.URL, "/images/") {
+		t.Fatalf("image URL = %q", got.URL)
+	}
+
+	abs, mime, err := m.ImageAssetPath(ctx, chatID, img.ID)
+	if err != nil {
+		t.Fatalf("ImageAssetPath: %v", err)
+	}
+	data, err := os.ReadFile(abs)
+	if err != nil {
+		t.Fatalf("read asset: %v", err)
+	}
+	if string(data) != "fake-png-bytes" || mime != "image/png" {
+		t.Fatalf("asset = %q mime=%q", data, mime)
+	}
+
+	req := provider.lastRequest()
+	if req["model"] != "img-1" || req["size"] != "1024x1024" || req["prompt"] != "a knight in a moonlit forest" {
+		t.Fatalf("provider request = %+v", req)
+	}
+
+	// Text generation received the pre instruction and the focus tail.
+	msgs := tr.call(0)
+	if len(msgs) < 2 || msgs[0].Role != "system" || !strings.Contains(msgs[0].Content, "Describe the current scene") {
+		t.Fatalf("textgen messages = %+v", msgs)
+	}
+	if last := msgs[len(msgs)-1]; last.Role != "user" || !strings.Contains(last.Content, "Focus on") {
+		t.Fatalf("focus tail = %+v", last)
+	}
+
+	list, err := m.ListImages(ctx, chatID, nil)
+	if err != nil || len(list) != 1 || list[0].ID != img.ID {
+		t.Fatalf("list = %+v, err=%v", list, err)
+	}
+
+	if err := m.DeleteImage(ctx, chatID, img.ID); err != nil {
+		t.Fatalf("DeleteImage: %v", err)
+	}
+	if _, err := os.Stat(abs); !os.IsNotExist(err) {
+		t.Fatalf("asset still on disk: %v", err)
+	}
+	list, err = m.ListImages(ctx, chatID, nil)
+	if err != nil || len(list) != 0 {
+		t.Fatalf("list after delete = %+v, err=%v", list, err)
+	}
+}
+
+// TestImageHistoryMinimums pins max(max_tokens, max_turns): history is
+// included until BOTH minimums are satisfied.
+func TestImageHistoryMinimums(t *testing.T) {
+	t.Parallel()
+	m, fs, _, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+
+	tr := &lockedTransport{reply: "prompt"}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	blocks := make([]scroll.Block, 0, 10)
+	for i := 0; i < 10; i++ {
+		role := "user"
+		if i%2 == 1 {
+			role = "assistant"
+		}
+		blocks = append(blocks, scroll.Block{
+			Section: scroll.SectionScroll, Source: scroll.SourceChatTurn,
+			Role: role, Text: "history-" + string(rune('a'+i)), Tokens: 100,
+		})
+	}
+	fs.payload = scroll.Payload{Blocks: blocks}
+
+	run := func(maxTokens, maxTurns int) []api.Message {
+		t.Helper()
+		tokens, turns := maxTokens, maxTurns
+		if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
+			MaxTokens: &tokens, MaxTurns: &turns,
+		}}); err != nil {
+			t.Fatalf("settings: %v", err)
+		}
+		_, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{}, "manual")
+		if err != nil {
+			t.Fatalf("StartImage: %v", err)
+		}
+		if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+			t.Fatalf("job = %+v", view)
+		}
+		return tr.call(tr.callCount() - 1)
+	}
+
+	// Turns minimum dominates: tokens already exceed 250 after 3 turns,
+	// but the turn minimum keeps going to 8.
+	msgs := run(250, 8)
+	if len(msgs) != 11 { // 2 system (pre + card style) + 8 history + focus
+		t.Fatalf("turn-min messages = %d, want 11: %+v", len(msgs), msgs)
+	}
+	joined := ""
+	for _, msg := range msgs {
+		joined += msg.Content
+	}
+	if strings.Contains(joined, "history-a") || strings.Contains(joined, "history-b") {
+		t.Fatalf("oldest turns leaked: %q", joined)
+	}
+
+	// Token minimum dominates: 1000 tokens needs all 10 turns even
+	// though only 2 turns were requested.
+	msgs = run(1000, 2)
+	if len(msgs) != 13 { // 2 system + 10 history + focus
+		t.Fatalf("token-min messages = %d, want 13: %+v", len(msgs), msgs)
+	}
+}
+
+// TestAutoImageTrigger pins every-N, probability, and regex gating.
+func TestAutoImageTrigger(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID, provider := newImageStack(t)
+	ctx := context.Background()
+
+	tr := &lockedTransport{reply: "main reply"}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
+	}}
+
+	enabled := true
+	every := 2
+	prob := 1.0
+	source := "universe"
+	regex := ""
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
+		Enabled: &enabled, EveryN: &every, Probability: &prob, Source: &source, Regex: &regex,
+	}}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+
+	reply := func() {
+		t.Helper()
+		if err := m.Reply(ctx, chatID, "go", func(chat.ReplyEvent) error { return nil }); err != nil {
+			t.Fatalf("Reply: %v", err)
+		}
+	}
+
+	reply()
+	if imgs, _ := store.ListImages(ctx, chatID, nil); len(imgs) != 0 {
+		t.Fatalf("first reply should not queue an image: %+v", imgs)
+	}
+	reply()
+	waitForImageCount(t, store, chatID, 1)
+	waitForProviderRequests(t, provider, 1)
+	if provider.requestCount() != 1 {
+		t.Fatalf("provider requests = %d, want 1", provider.requestCount())
+	}
+
+	// Regex gate: a non-matching reply keeps the counter moving but
+	// must not queue an image.
+	regex = "dragon"
+	one := 1
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
+		EveryN: &one, Regex: &regex,
+	}}); err != nil {
+		t.Fatalf("regex settings: %v", err)
+	}
+	reply()
+	if imgs, _ := store.ListImages(ctx, chatID, nil); len(imgs) != 1 {
+		t.Fatalf("regex mismatch queued an image: %+v", imgs)
+	}
+
+	// Probability 0 disables even a matching reply.
+	zero := 0.0
+	regex = ""
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
+		Probability: &zero, Regex: &regex,
+	}}); err != nil {
+		t.Fatalf("probability settings: %v", err)
+	}
+	reply()
+	if imgs, _ := store.ListImages(ctx, chatID, nil); len(imgs) != 1 {
+		t.Fatalf("probability 0 queued an image: %+v", imgs)
+	}
+}
+
+func waitForImageCount(t *testing.T, store *storage.Manager, chatID int64, want int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		imgs, err := store.ListImages(context.Background(), chatID, nil)
+		if err != nil {
+			t.Fatalf("ListImages: %v", err)
+		}
+		if len(imgs) >= want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("images = %d, want %d", len(imgs), want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func waitForProviderRequests(t *testing.T, provider *mockImageProvider, want int) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		if provider.requestCount() >= want {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("provider requests = %d, want %d", provider.requestCount(), want)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+// TestImageConnectionValidation pins that the image target must be an
+// image-capable connection and that text generation accepts
+// image_textgen connections.
+func TestImageConnectionValidation(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+
+	apis := api.New(store)
+	chatAPI, err := apis.CreateAPI(ctx, api.API{
+		Type: "chat", Connection: "http://127.0.0.1:9", API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	chatConn, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "chat", Name: "chat", APIID: chatAPI.ID,
+		Config: &api.ConnectionConfig{Model: "chat"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+
+	// A chat connection cannot be an image target.
+	bad := chatConn.ID
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageConnectionID: &bad},
+	}); err == nil {
+		t.Fatal("chat connection accepted as image target")
+	}
+
+	// A multimodal connection without the image capability is rejected.
+	mmAPI, err := apis.CreateAPI(ctx, api.API{
+		Type: "multimodal", Connection: "http://127.0.0.1:9", API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI mm: %v", err)
+	}
+	mmConn, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "multimodal", Name: "mm", APIID: mmAPI.ID,
+		Config: &api.ConnectionConfig{Model: "mm"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection mm: %v", err)
+	}
+	mm := mmConn.ID
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageConnectionID: &mm},
+	}); err == nil {
+		t.Fatal("multimodal without image capability accepted")
+	}
+
+	// Enabling the capability makes it a valid target.
+	mmConn.Config.Multimodal.Image = true
+	if _, err := apis.UpdateConnection(ctx, mm, mmConn); err != nil {
+		t.Fatalf("UpdateConnection: %v", err)
+	}
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageConnectionID: &mm},
+	}); err != nil {
+		t.Fatalf("capable multimodal rejected: %v", err)
+	}
+
+	// Text generation accepts chat, multimodal, and image_textgen only.
+	imgAPI, err := apis.CreateAPI(ctx, api.API{
+		Type: "image", Connection: "http://127.0.0.1:9", API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI image: %v", err)
+	}
+	imgConn, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "img", APIID: imgAPI.ID,
+		Config: &api.ConnectionConfig{Model: "img"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection image: %v", err)
+	}
+	img := imgConn.ID
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageTextConnection: &img},
+	}); err == nil {
+		t.Fatal("image connection accepted for text generation")
+	}
+
+	tgAPI, err := apis.CreateAPI(ctx, api.API{
+		Type: "image_textgen", Connection: "http://127.0.0.1:9", API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI textgen: %v", err)
+	}
+	tgConn, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "image_textgen", Name: "textgen", APIID: tgAPI.ID,
+		Config: &api.ConnectionConfig{Model: "textgen"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection textgen: %v", err)
+	}
+	tg := tgConn.ID
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageTextConnection: &tg},
+	}); err != nil {
+		t.Fatalf("image_textgen text connection rejected: %v", err)
+	}
+}
+
+// TestNativeImageStubFails pins the native multimodal dispatch: the
+// stub reports not-implemented instead of silently falling back.
+func TestNativeImageStubFails(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+
+	apis := api.New(store)
+	apiRow, err := apis.CreateAPI(ctx, api.API{
+		Type: "multimodal", Connection: "http://127.0.0.1:9", API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	conn, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "multimodal", Name: "native", APIID: apiRow.ID,
+		Config: &api.ConnectionConfig{
+			Model:      "native-1",
+			Multimodal: api.MultimodalCapabilities{Image: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	id := conn.ID
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageConnectionID: &id},
+	}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
+	}}
+
+	img, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage: %v", err)
+	}
+	view := waitJob(t, m, chatID, job.ID)
+	if view.State != chat.JobError {
+		t.Fatalf("job = %+v", view)
+	}
+	got, err := m.GetImageView(ctx, chatID, img.ID)
+	if err != nil {
+		t.Fatalf("GetImageView: %v", err)
+	}
+	if got.Status != "error" || !strings.Contains(got.Error, "not implemented") {
+		t.Fatalf("image row = %+v", got)
+	}
+}

@@ -1,0 +1,260 @@
+import { LitElement, html, css } from "lit";
+import { sharedStyles } from "./styles";
+import { api } from "../api/client";
+import { store } from "../state/store";
+import { toast } from "../state/toast";
+import {
+  debugConfig,
+  loadDebugConfig,
+  subscribeDebugConfig,
+  updateDebugConfig,
+  type DebugConfig,
+} from "../state/debug";
+import type { PayloadPreview } from "../api/types";
+import "./payload-viewer";
+
+// Debug tab: payload preview + connection/network health.
+export class SettingsDebug extends LitElement {
+  static properties = {
+    _cfg: { state: true },
+    _text: { state: true },
+    _payload: { state: true },
+    _busy: { state: true },
+    _checking: { state: true },
+    _error: { state: true },
+  };
+
+  static styles = [
+    sharedStyles,
+    css`
+      :host {
+        display: grid;
+        gap: 12px;
+        max-width: 960px;
+      }
+      fieldset {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+        display: grid;
+        gap: 8px;
+      }
+      legend {
+        padding: 0 4px;
+        font-size: 11px;
+        letter-spacing: 0.05em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+      label {
+        display: grid;
+        gap: 2px;
+        font-size: 12px;
+      }
+      .check {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        font-size: 12px;
+      }
+      .row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      textarea {
+        min-height: 3em;
+      }
+      .hint {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .error {
+        color: var(--danger);
+        font-size: 12px;
+      }
+      .health {
+        display: grid;
+        gap: 2px;
+        font-size: 12px;
+      }
+      .pill {
+        display: inline-block;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0 7px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .pill.ok {
+        color: #6fbf73;
+        border-color: #3f6b45;
+      }
+      .pill.warn {
+        color: #d6a84b;
+        border-color: #7a642f;
+      }
+      .pill.bad {
+        color: var(--danger);
+        border-color: #6e3434;
+      }
+    `,
+  ];
+
+  declare _cfg: DebugConfig;
+  declare _text: string;
+  declare _payload: PayloadPreview | null;
+  declare _busy: boolean;
+  declare _checking: boolean;
+  declare _error: string;
+  private unsubscribe?: () => void;
+  private unsubscribeConfig?: () => void;
+
+  constructor() {
+    super();
+    this._cfg = debugConfig();
+    this._text = "";
+    this._payload = null;
+    this._busy = false;
+    this._checking = false;
+    this._error = "";
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.unsubscribe = store.subscribe(() => this.requestUpdate());
+    this.unsubscribeConfig = subscribeDebugConfig((cfg) => (this._cfg = cfg));
+    void loadDebugConfig();
+  }
+
+  disconnectedCallback(): void {
+    this.unsubscribe?.();
+    this.unsubscribeConfig?.();
+    super.disconnectedCallback();
+  }
+
+  private async toggle(key: keyof DebugConfig, value: boolean): Promise<void> {
+    await updateDebugConfig({ [key]: value });
+  }
+
+  private async preview(): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId) {
+      toast("no active chat", "error");
+      return;
+    }
+    this._busy = true;
+    this._error = "";
+    try {
+      this._payload = await api.chats.previewPayload(chatId, this._text);
+      toast("payload built", "success");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  private async checkNow(): Promise<void> {
+    const connectionId = Number(store.chatInfo?.connection_id ?? 0);
+    if (!connectionId) {
+      toast("chat has no connection configured", "error");
+      return;
+    }
+    this._checking = true;
+    store.setApiHealthState(true);
+    try {
+      const health = await api.connections.health(connectionId);
+      store.setApiHealthState(false, health);
+      toast(
+        health.ok ? `api ok (${health.latency_ms} ms)` : health.reachable ? "api reachable with errors" : "api unreachable",
+        health.ok ? "success" : "error",
+      );
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      store.setApiHealthState(false, null);
+      toast(message, "error");
+    } finally {
+      this._checking = false;
+    }
+  }
+
+  private healthPill() {
+    const h = store.apiHealth;
+    if (store.apiHealthChecking) return html`<span class="pill">checking…</span>`;
+    if (!h) return html`<span class="pill">unknown</span>`;
+    if (h.ok) return html`<span class="pill ok">ok · ${h.latency_ms} ms · ${h.models ?? 0} models</span>`;
+    if (h.reachable) return html`<span class="pill warn">reachable · ${h.status ?? "error"}</span>`;
+    return html`<span class="pill bad">unreachable</span>`;
+  }
+
+  render() {
+    const info = store.chatInfo;
+    const health = store.apiHealth;
+    return html`
+      <fieldset>
+        <legend>Payload</legend>
+        <label class="check">
+          <input
+            type="checkbox"
+            .checked=${this._cfg.showPayloadBeforeSend}
+            @change=${(e: Event) => this.toggle("showPayloadBeforeSend", (e.target as HTMLInputElement).checked)}
+          />
+          Show full payload before submission
+        </label>
+        <span class="hint">
+          Each send opens an approximate preview (scroll blocks, provider messages, final JSON body) built before the turn is committed. The committed request may differ slightly. Cancel returns the text to the prompt bar.
+        </span>
+        <label>draft text (optional preview)
+          <textarea
+            .value=${this._text}
+            placeholder="Preview the next request with this user message…"
+            @input=${(e: Event) => (this._text = (e.target as HTMLTextAreaElement).value)}
+          ></textarea>
+        </label>
+        <div class="row">
+          <button ?disabled=${this._busy || !store.activeChatId} @click=${this.preview}>
+            ${this._busy ? "building…" : "preview payload"}
+          </button>
+          <span class="hint">Approximate preview: no turn is saved and no request is sent.</span>
+        </div>
+        ${this._error ? html`<div class="error">${this._error}</div>` : null}
+        ${this._payload ? html`<payload-viewer .payload=${this._payload}></payload-viewer>` : null}
+      </fieldset>
+
+      <fieldset>
+        <legend>Connection checks</legend>
+        <label class="check">
+          <input
+            type="checkbox"
+            .checked=${this._cfg.connectionChecks}
+            @change=${(e: Event) => this.toggle("connectionChecks", (e.target as HTMLInputElement).checked)}
+          />
+          Continuous connection checks
+        </label>
+        <span class="hint">
+          Keeps the chat session alive (~60s) and checks the app (~30s) and provider (~5min) so network problems show up in the status bar.
+        </span>
+        <div class="health">
+          <div>server: <span class="pill ${store.serverHealth === "ok" ? "ok" : store.serverHealth === "down" ? "bad" : ""}">${store.serverHealth}</span></div>
+          <div>network: <span class="pill ${store.networkOnline ? "ok" : "bad"}">${store.networkOnline ? "online" : "offline"}</span></div>
+          <div>api: ${this.healthPill()}</div>
+          ${health?.error ? html`<div class="error">${health.error}</div>` : null}
+          <div class="hint">
+            ${info?.connection_id ? `connection #${info.connection_id}` : "chat has no connection"}${store.lastKeepalive ? ` · last keepalive ${new Date(store.lastKeepalive * 1000).toLocaleTimeString()}` : ""}
+          </div>
+        </div>
+        <div class="row">
+          <button ?disabled=${this._checking || !info?.connection_id} @click=${this.checkNow}>
+            ${this._checking ? "checking…" : "check connection now"}
+          </button>
+        </div>
+      </fieldset>
+    `;
+  }
+}
+
+customElements.define("settings-debug", SettingsDebug);

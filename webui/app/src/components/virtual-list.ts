@@ -1,0 +1,159 @@
+import { LitElement, html, css } from "lit";
+import type { TemplateResult } from "lit";
+import { visibleRange } from "../state/virtual";
+
+// Fixed-height virtualized list. The parent supplies the row template.
+export class VirtualList<T = unknown> extends LitElement {
+  static properties = {
+    items: { attribute: false },
+    rowHeight: { type: Number, attribute: "row-height" },
+    selectedKey: { attribute: false },
+    renderItem: { attribute: false },
+    resetKey: { attribute: false },
+  };
+
+  static styles = css`
+    :host,
+    * {
+      box-sizing: border-box;
+    }
+    :host {
+      display: block;
+      min-height: 0;
+      flex: 1;
+      overflow: hidden;
+    }
+    .viewport {
+      height: 100%;
+      overflow: auto;
+      position: relative;
+    }
+    .spacer {
+      position: relative;
+    }
+    .window {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+    }
+    .row {
+      height: 100%;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      padding: 4px 8px;
+      border-bottom: 1px solid var(--border);
+      cursor: pointer;
+      color: var(--text);
+      font-size: 13px;
+    }
+    .row:hover {
+      background: rgba(124, 156, 255, 0.05);
+    }
+    .row.selected {
+      background: rgba(124, 156, 255, 0.12);
+      box-shadow: inset 2px 0 0 var(--accent);
+    }
+    .row-main {
+      flex: 1;
+      min-width: 0;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+    .row-name {
+      font-size: 13px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .row-meta {
+      font-size: 11px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .badge {
+      flex: 0 0 auto;
+      font-size: 10px;
+      color: var(--muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0 5px;
+      white-space: nowrap;
+    }
+  `;
+
+  declare items: T[];
+  declare rowHeight: number;
+  declare selectedKey: string | number | null;
+  declare renderItem: (item: T, selectedKey: string | number | null) => TemplateResult;
+  declare resetKey: string | number;
+
+  private listScrollTop = 0;
+  private viewportHeight = 0;
+  private observer?: ResizeObserver;
+
+  constructor() {
+    super();
+    this.items = [];
+    this.rowHeight = 56;
+    this.selectedKey = null;
+    this.resetKey = "";
+    this.renderItem = () => html``;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.observer = new ResizeObserver((entries) => {
+      const height = entries[0]?.contentRect.height ?? 0;
+      if (height !== this.viewportHeight) {
+        this.viewportHeight = height;
+        this.requestUpdate();
+      }
+    });
+    this.observer.observe(this);
+  }
+
+  disconnectedCallback(): void {
+    this.observer?.disconnect();
+    super.disconnectedCallback();
+  }
+
+  protected updated(changed: Map<string, unknown>): void {
+    if (changed.has("resetKey")) {
+      this.listScrollTop = 0;
+      const viewport = this.renderRoot.querySelector(".viewport") as HTMLElement | null;
+      if (viewport) viewport.scrollTop = 0;
+    }
+  }
+
+  private onScroll(e: Event): void {
+    this.listScrollTop = (e.target as HTMLElement).scrollTop;
+    this.requestUpdate();
+  }
+
+  render() {
+    const items = this.items ?? [];
+    const rowHeight = this.rowHeight > 0 ? this.rowHeight : 56;
+    const height = this.viewportHeight || 400;
+    const { start, end } = visibleRange(this.listScrollTop, height, rowHeight, items.length);
+    return html`
+      <div class="viewport" @scroll=${(e: Event) => this.onScroll(e)}>
+        <div class="spacer" style="height:${items.length * rowHeight}px">
+          <div class="window" style="transform:translateY(${start * rowHeight}px)">
+            ${items.slice(start, end).map(
+              (item) => html`<div style="height:${rowHeight}px;overflow:hidden">
+                ${this.renderItem(item, this.selectedKey)}
+              </div>`,
+            )}
+          </div>
+        </div>
+      </div>
+    `;
+  }
+}
+
+customElements.define("virtual-list", VirtualList);

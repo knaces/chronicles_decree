@@ -1,0 +1,1168 @@
+🧠 
+Project Name: Chronicles Decree
+Internal Engine Name: ScrollCache Engine
+
+
+Folder Layout
+        docs
+        builds
+        server - scrollcache_engine backend and http serving frontend as one server
+                src - actual code, one package per subsystem:
+                        main.go        - wiring only (flags, signal shutdown)
+                        httpapi        - HTTP hosting: routes, SSE, static serving (the ONLY entrypoint; nothing imports it)
+                        storage        - the ONLY package importing database/sql: handle lifecycle (WAL, lazy per-chat open/close) + raw typed record repos (json.RawMessage blobs); zero domain semantics
+                        api            - api rows + connections (the definitional layer), ResolveConnection, outbound transport; regex pre/post applied here at the boundary
+                        regex          - pre/post regex processing rules (inbound = to model, outbound = from model)
+                        tokenizer      - abstract token counter chosen per connection (cl100k_base, o200k_base, ...)
+                        compressor     - LLMLingua-2 async background pipeline -> chatlog.compressed column
+                        summarizer     - <preplan> extraction + Bucket A summary composition
+                        scroll         - the sliding context window: rebuild triggers, bucket math, 3-block payload assembly
+                        lorebooks      - lorebook engine, one shape / four homes (global, universe, user, chat)
+                        promptbook     - user-defined shareable instruction supplements (named to match lorebook)
+                        user           - user manager (incl. quickreplies stub inside)
+                        universe       - universe manager: scenario-based point of entry incl. instructions
+                        character      - character manager: personas + NPCs unified as global definitions; party MEMBERSHIP lives in chat
+                        chat           - chat/session manager: chatlog, sessions, party membership (roster)
+                        image          - image pipeline (decoupled generation, placeholder cards)
+                        tts            - placeholder (low priority)
+        webui - Chronicles UI Folders
+                default - default ui folder
+                index.html - Redirect link to default server
+        templates - default templates for universe / characters / etc
+
+
+    Package Dependency Rule (one direction, no cycles):
+        httpapi -> managers (chat, api, universe, character, user, lorebooks, promptbook, image, tts)
+        chat -> api, scroll, character, universe
+        scroll -> tokenizer, compressor, summarizer, lorebooks, promptbook
+        api -> regex
+        all domain packages -> storage (and storage imports nothing domain-side)
+        Nothing imports httpapi.
+
+    SQLite Ownership Rule:
+        storage is the only package that touches database/sql. Domain packages own
+        types, validation, and logic, and call storage methods that take/return simple
+        records. Storage never imports a domain package -> import cycles impossible.
+        chat/image option objects ride as JSON sections in params["chat"] /
+        params["image"] (api.SectionChat / api.SectionImage) and are typed/consumed by
+        the chat/image systems, not by the connection layer.
+
+
+Chronicles Decree: Architectural Specification
+1. System Topology & Storage Engine
+    • Backend Philosophy: Lightweight Go binary using native net/http and http.ServeMux with standard library plugin mechanisms for LLM providers (e.g., OpenAI). Communication over REST for control states and Server-Sent Events (SSE) for non-blocking stream delivery.
+    • Definitions (JSON): Folder with main JSON Templates for universe, characters, etc
+    • Isolated Database Isolation (SQLite with WAL mode): Lazy Closing 🧠 Chronicles Decree: Architectural Specification  SQLITE
+        • App_Core.db: Global client preferences, API keys, plugin states, and interface configurations.
+        • Lore Books: General, or constructed from Universe. Keyword, RAG, and Always Triggers
+        • Chat_[ID].db: Contains Chat Settings + Chat history with Original, Compression, and Summary fields + Chat Lore Book + Per Character Group Chat Tables + Current Context Window Scroll
+    • Abstract API Connection using Reference ID
+2. Token Allocation & Sliding Frame Mathematics
+    • Abstract token counter (cl100k_base, o200k_base, SentencePiece, Llama3 tokenizer, etc) based on API connection
+    • Active Target Window Envelope: 24,000 to 40,000 tokens (Optimized to guarantee low Time-To-First-Token latency and limit attention decay).
+    • The Allocation Model: RB = Rebuild config with default optimized 16
+        • Verbatim Tail Block (Highest Priority): Settings of ( 4000 tokens, 4 turns ) to ( 128000 tokens, RB turns )
+            • Default Max Threshold = Min( 12000 tokens, 8 turns ) 
+            • Default Min Threshold = Min( 4000 tokens, 4 turns )
+            • Calculation = Max ( Min Threshold, Max Threshold )
+            • Basically get the smallest of 12k Token or the last 8 turns and make sure there are at least 4 turns of data and 4k tokens.
+        • Middle Buffer Block - LLMLingua-2: Settings of (2000 token, 7 turns) to (24000 token, RB turns). Can be disabled.
+            • Default Max Threshold = Min( 12000 tokens, and RB turns)
+            • Default Min Threshold = Min( 2000 tokens, 8 turns )
+            • Calculation = Max ( Min Threshold, Max Threshold )
+	    • Basically get the smallest of 12k Token or the last RB turns and make sure there are at least 8 turns of data and 2k tokens.
+        • Remainder to Turn Summaries
+    • The Trigger Optimization Rule: To keep prompt cache processing efficient, the frame avoids shifting on every single turn. Instead, it locks into a static state until a checkpoint boundary is breached:
+        • if ( newsession || currentContextTokens >= MaxWindow || scrollTurns >= RB ) { executeCWPayloadRebuild() } 
+3. Context Window Payload & KV-Cache Strategy
+    • Utilizes a static building scroll window that moves and rebuilds on triggers
+    • Payload
+        • Static block - 100% CACHED
+            • Global Core Rules (Universe Instructions)
+            • User-Specific Deep System Overrides (Finetunes / Meta-prompts)
+            • System Instructions (Front-Loaded System Anchor, Functions, Etc)
+            • Scenario Instructions
+            • Chat defines (Basic User Indentity like name, Static lore from Universe template, etc)
+            • Baked References from Triggered Lore Books
+        • Scroll Block - Majority CACHED other than new appends
+            • Initial Baked History
+                • Bucket A Summary Head (Concatenated historical <preplan> blocks up to token remainder limit)
+                • Bucket B Middle Buffer (Batch-compiled LLMLingua-2 compressed text strings)
+                • Bucket C Base Window (Verbatim chat items excluding the absolute latest 4 turns)
+            • Previous Stiched Payload in original order (unsorted to keep cache)
+            • New Appends
+                • New Triggered References
+                • New User Message
+        • Volatile Block - Not Cached, Dynamic or Sacrificed to be closer to attention
+            • Dynamic Notes like User Notes and Probability Rolls
+            • Latest Verbatim chat 4 turns
+            • Post Instructions & 
+    • Trigger
+        • New Session: if (last message chat_sid) = (current chat_sid) && ts_lastactivity within 5 minutes including session_keepalive
+4. Dual-Engine Narrative Truncation & Compression Pipeline
+    A. The Async Mid-Tier Cleaner (LLMLingua-2)
+	• Continuously background worker processing turns using LLMLingua-2 and saved into DB. Graceful Fallback on Compression to raw content if rebuild happens before compression finish
+	• Compression Settings:
+		• Compression rate default 0.65  //should be configurable since .55 to .7 are all sorta valid options
+		• force_tokens: for \n, ", ', `, *, :, and active character names //maybe others? probably should be configurable
+        • Two Methods: 
+        	• Background Clientside Processing: Primary Method unless disabled. 
+			• @atjsh/llmlingua-2 - https://www.npmjs.com/package/@atjsh/llmlingua-2
+			• microsoft/llmlingua-2-xlm-roberta-large-meetingbank - https://huggingface.co/microsoft/llmlingua-2-xlm-roberta-large-meetingbank  //note 512-token context limit
+        	• Server Background Processing: Backup Method. LLMLingua-2 using Hugot using ONNX Runtime in separate background process. Low priority phase
+			•  danielfcramos/llmlingua-2_onnx-output-quantized - https://huggingface.co/danielfcramos/llmlingua-2-onnx-quantized  //note 512-token context limit
+        • The Operational Reality: When the executeCWPayloadRebuild() checkpoint fires, after Verbatim is allocated, compressed turns are then filled in until the max is reached before using preplan summaries
+    B. The Front-Loaded System Anchor (<preplan>)
+        • Executed directly by the primary LLM at generation start. This acts as a Chain-of-Thought steering mechanism to lock character consistency and track statistics without data drift. System extract outputted preplan as old summaries and fully stripped from the text.
+	• The Operational Reality: After everything filled (Verbatim and Compressed), summaries are used to fill in old history
+        • Brief 50-100 token target
+        • ```
+            Chain-of-Thought
+
+
+            Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose. 
+
+
+            Use this exact format:
+            <preplan>
+            [LOC: Location] [ACTORS: Name, Name] [CHANGES: +Item, -Item, State mutation] [CLOCK: Dynamic trackers/timers]
+            </preplan>
+
+
+            CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
+        ```
+5. Lorebook Architecture & System Trigger Logic: Borrows SillyTavern Lorebook & RAG concepts
+    • Matches traditional World Info systems but introduces variable density layouts based on entry depth.
+        • Volatiles Rolls inserted into Dynamic Notes.
+        • Baked References into static block on rebuilds except for volatiles rolls.
+        • New References triggered inserted into Scroll Block as appends except for volatiles rolls
+    • Trigger Types:
+        • Always On (Always LoreBook connection or On based on Chat Session Toggle)
+        • Keyword Based
+        • Probability Based
+6. LLM Party
+    • Attached to universe chat
+    • Trigger - Concurrent, Round Robin, Probability, Single Turn Keyword, Trigger Auto Toggle (Name Trigger Entering, Triggers leaving scenes, LLM controlled removal as extra until next trigger ), Manual Toggle/Click
+7. MISC
+    • Image Prompt: Higher Priority
+        • Lazy background thread request decoupled from normal prompts. Static sized placeholders inserts without ui reflow issues. Lastest image autoshows in seperate area or through click/hover for older message or manual autoexpand button
+        • Better prompting support for model
+        • Universe/Chat specific connections with own personal configurable API connection
+        • Implemented: queued image jobs (priority below text), two-step textgen prompt
+          builder + OpenAI-compatible provider, native multimodal stub, SQLite index +
+          <data>/images assets, auto trigger, position-ordered cards. See §28.
+    • Text to Speech (Low Prority): Probably similiar design as above
+    • Macro Quick Reply Support: Easy
+    • Regex Preprocess: Inbound and Outbound - Simple. Maybe even direct simple language support
+8. 🧠 Chronicles Decree: Architectural Specification  Server
+9. 🧠 Chronicles Decree: Architectural Specification  WebUI
+
+10. Universe System (IMPLEMENTED; the main card and entrypoint)
+
+    • Source of truth: templates/universe/<Name>/universe.json — one folder per
+      universe; the manager (server/src/universe) only reads/ingests, never writes.
+      Referenced BY NAME (globally unique). DefaultRoot() = <exe dir>/templates/universe;
+      build copies templates/ into builds/ so the exe finds them.
+    • Card shape:
+        name            unique reference
+        note            meta only (who this is for) — NEVER prompt text
+        created_by      flat top level (deliberately NOT a nested metadata object)
+        version         free-form string, not semver-parsed
+        tags            free-form string array
+        instructions     array of toggleable sets: {name, note, instructions,
+                         default_toggle} -> STATIC block (head of prompt)
+        post_instructions same toggleable shape -> VOLATILE block (tail of
+                         prompt, close to attention)
+        scenarios       SINGLE-SELECT adjustments expanding the card:
+                         {name, note, instruction (singular), post_instruction
+                         (singular, scenario-scoped tail), first_messages
+                         (entry greetings)} — one active per chat, picked at
+                         creation
+    • NO index fields anywhere: array position = display order, name = stable
+      reference. Names unique across instructions+post_instructions+scenarios
+      within a card.
+    • Missing root boots as an empty set (never an error); a broken folder is
+      skipped+reported while valid universes still load.
+
+11. Chat Session Manager (IMPLEMENTED; server/src/chat)
+
+    • CreateSession{UniverseName, ScenarioName, GreetingIndex, ConnectionID}
+      stamps universe_settings (universe.name / scenario.name / greeting.index /
+      connection.chat / chat.created / chat.last_activity) and writes party row 0
+      (original user). Session creation does NOT fire a rebuild (log is empty).
+    • Greeting autofill (SillyTavern swipe semantics): log starts EMPTY; the
+      selected first_messages[i] materializes as the FIRST ASSISTANT TURN on
+      first prompt (member=NULL, internal system). At-most-once guard = non-empty
+      log. Card drift (universe/scenario vanished, index out of range) skips
+      gracefully rather than failing the prompt. Empty selection (-1) = no
+      autofill, ever.
+    • chatlog attribution: role = API role (user|assistant|system); member = party
+      id (0=user, >0=member, NULL=internal system row); LLM-ness lives on the
+      PARTY row (persona/config), not on the turn.
+    • Manual adjustment (SillyTavern-style, rare but supported): Edit / Delete /
+      Move(reorder). ORDER IS POSITION-BASED: chatlog.position REAL — midpoint
+      insert (prev+next)/2, top MIN-1000, bottom MAX+1000, single-statement
+      ROW_NUMBER()*1000 rebalance when the gap drops below 1e-7. Ids never change.
+    • NOTIFY (the scroll trigger): every persisted mutation calls
+      Scroll.Notify(chatID, Change{OldestTouched, Kind}):
+          append            oldestTouched = 0   (pure append, nothing invalidated)
+          edit turn N       oldestTouched = N    (that turn's baked/compressed/
+                                              summarized form is stale from N on)
+          delete turn N     oldestTouched = N
+          reorder (A,B)    oldestTouched = min(A,B)  (boundaries at/after
+                                              the earlier row are suspect)
+      The scroll engine owns all rebuild/rolling decisions; chat knows no rules.
+      TODO(ui): WebUI drag-reorder calls chat.MoveTurn → Notify(ChangeReordered)
+      when the UI lands.
+    • COMPRESSION CHECK/CLEAR: any text or reorder mutation clears
+      compressed=0, compressed_text=NULL on the touched rows. That state IS the
+      background compressor's work queue — no queue table, no active
+      compression at prompt time (spec §4A holds). The compressor is the ONLY
+      writer of compressed_text; summary writes belong to chat (preplan).
+    • Activity: every mutation bumps chat.last_activity — the ts_lastactivity
+      clock for the spec's same-session rule (§3 Trigger). Scroll only reads it.
+    • Storage repos: storage/chatlog.go (Append/List/ByID/Edit/Delete/Move),
+      storage/session.go (universe_settings bulk get/set, TouchActivity/
+      LastActivity, party Put/List). Migrations: applyChatSchema runs base DDL +
+      guarded ALTER TABLE chatlog ADD COLUMN member INTEGER / position REAL +
+      position backfill (idempotent; runs on create and lazy reopen).
+
+12. ScrollCache Engine (IMPLEMENTED foundation; server/src/scroll)
+
+    • OWNERSHIP: chat writes raw rows (chatlog text/summary, settings, party);
+      the background compressor writes compressed_text; the Scroll engine is
+      READ-ONLY — it pulls chatlog rows, settings, and the universe card itself.
+    • Boundary: chat.Scroll{Open, ContextWindow, Notify} — session creation
+      links a new engine (Open); chat proxies the pull (GET /chats/{id}/context);
+      Notify reports persisted changes. No DB writes from the engine.
+    • ROLLING UPDATE: each pull appends rows after lastSeenID and recomposes
+      only the turn blocks; static blocks stay untouched (prompt-cache friendly).
+    • CHECKPOINTS (rebuild): new session (activity gap > 5 min), turnsSinceRebuild
+      >= RB (16), dirty notifications (edit/delete/reorder), or window overflow
+      (totalTokens > MaxWindow, default 40000) → cutoff oldest scroll turns.
+      Re-append of recalculated material arrives with the compressor/summarizer.
+    • PAYLOAD (structured): []Block{Section, Source, Name, Role, TurnID, Member,
+      Tokens, Text} — array order IS prompt order:
+          static    card instructions (default_toggle on) + scenario instruction
+          scroll    every turn except the last 4
+          volatile  last 4 turns verbatim + card post_instructions +
+                    scenario post_instruction
+      No cache flags; metadata only (turn id, tokens, role, member). Flatten()
+      joins block texts for transports that want one string.
+    • LOGICAL TURNS: user.config.scroll.turn_grouping selects how chatlog rows
+      count toward allocation and the rebuild cadence: "full_round" (default)
+      groups one user prompt + every reply until the next prompt; "party_rows"
+      groups consecutive user/party rows and treats main/system rows as
+      singletons. Allocation caps (volatile 4, verbatim 8, middle RB) apply to
+      logical turns. PUT /user invalidates open engines when this changes.
+    • Seams: scroll.Compressor / scroll.Summarizer interfaces + Noop impls.
+    • CONTROL DIRECTION: the compressor never notifies the Scroll. The Scroll
+      either proceeds with raw text, or asks the compressor to compress specific
+      turns before finishing a rebuild. Deferred user config (TODO):
+      "background only" / "background + force-wait" / "force-wait only"
+      (more latency, more CPU friendly). CompressorWaiter stub exists.
+
+13. User Layer (IMPLEMENTED; server/src/user — smallish, the layer wrapper)
+
+    • Single local profile in App_Core.db (user table, id = 1):
+        name    identity injected as the chat-define static block
+        note    meta only, never prompt text
+        config  opaque JSON: user-stored attachments (promptbook references) + prefs
+    • Ownership boundary: INSTRUCTION BUNDLES ARE PROMPTBOOK'S JOB (public +
+      user-specific, app-wide instructions manager). The user layer only
+      ATTACHES promptbook entries to chats later; references ride in config.
+      This avoids building the same feature twice.
+    • Scroll consumes the profile READ-ONLY: chat-define static block
+      "The user is <name>." (SourceChatDefine), placed after the scenario
+      instruction — the spec's static order ends with Chat Defines. Skipped
+      when name is empty. User supplements (SourceUserSupplement) come from
+      config.promptbook via promptbook.Resolve and slot between card
+      instructions and the scenario instruction (see §23).
+    • Quick replies: type stub only (quickreplies.go); engine later.
+
+14. Secrets System (IMPLEMENTED; server/src/secrets)
+
+    • At rest: AES-256-GCM. Master key = 32-byte file <data>/secret.key,
+      auto-generated on first boot (0600). Per-secret random nonce stored
+      base64 in the spec's `salt` column; ciphertext base64 in `secret`.
+      Losing the key file makes secrets unreadable (explicit ErrDecrypt).
+    • Manager: Set / Get / List (NAMES ONLY, never plaintext) / Exists / Delete.
+    • STRICT reference policy (decided):
+        - api create/update rejects unknown config.secret_name
+          (api.SecretChecker implemented by secrets.Manager)
+        - secrets.Delete fails ErrInUse while any api config references it
+          (secrets.ReferenceChecker implemented by api.Manager)
+      Consumer-defined interfaces on both sides -> no import cycle; main wires.
+    • ResolvedConnection carries SecretName + AuthScheme only; raw secret values
+      never ride config. The transport resolves the value at call time.
+    • Auth-scheme mapping (transport contract): bearer -> Authorization: Bearer;
+      x-api-key -> X-Api-Key; none -> no auth header.
+    • Connection listing: ListConnectionsForAPI added (connections under one api).
+    • HTTP routes for secrets/apis/connections: next milestone (HTTP interface).
+
+15. HTTP Interface (IMPLEMENTED; server/src/httpapi)
+
+    • Mount(mux, Deps{Store, Universes, Chats, APIs, Secrets, Users, Promptbook})
+      — one route table, handlers split per resource. error mapping via
+      server/src/apperr: validation -> 400, NotFound/ChatNotFound -> 404,
+      ErrInUse -> 409, else 500.
+      Write routes decode strictly (unknown fields = 400); path ids are validated
+      (bad -> 400); wrong method -> 405 (ServeMux).
+    • Routes:
+        GET/PUT  /user
+        GET      /promptbook
+        GET/PUT/DELETE /promptbook/{name}
+        GET      /secrets                  (names only; values never leave server)
+        PUT      /secrets/{name}           {value}
+        DELETE   /secrets/{name}           (409 while referenced)
+        GET/POST /apis      GET/PATCH/DELETE /apis/{id}   GET /apis/{id}/connections
+        GET      /apis/{id}/models        POST /connections/{id}/test
+        GET      /connections/{id}/health
+        GET      /connections?type=&api_id=
+        POST     /connections  GET/PATCH/DELETE /connections/{id}
+        GET/POST /chats     GET/DELETE /chats/{id}   GET /chats/{id}/context
+        POST     /chats/{id}/payload       POST /chats/{id}/keepalive
+        GET/POST /chats/{id}/turns         PATCH/DELETE /chats/{id}/turns/{turnID}
+                 POST /chats/{id}/turns/{turnID}/move {before}
+                 PUT  /chats/{id}/turns/{turnID}/compressed {text}
+        GET      /chats/{id}/party         POST /chats/{id}/party
+                 PUT/DELETE /chats/{id}/party/{memberID}
+        GET/POST /chats/{id}/lorebook      PUT/DELETE /chats/{id}/lorebook/{entryID}
+        GET      /universes   GET /universes/{name}   PUT /universes/{name}
+                 DELETE /universes/{name}   POST /universes/{name}/copy {name}
+                 POST /universes/reload
+      POST turns returns the full ordered history (greeting autofill visible).
+      Usernote mutations notify scroll with ChangeLorebook.
+      DELETE /chats/{id} closes the handle, removes Chat_[ID].db (+ WAL/SHM),
+      clears pending swipes, and forgets the scroll engine.
+    • go run quirk: DefaultRoot() is exe-relative, so `go run ./src` needs
+      -universe-root <repo>/templates/universe; the built binary finds
+      builds/templates next to itself.
+
+16. Reply Pipeline (IMPLEMENTED; server/src/chat/reply.go + api/transport.go)
+
+    • POST /chats/{id}/reply {"text"} — appends the user turn and streams the
+      reply as SSE. Preconditions (connection configured, resolved, secret
+      fetched) run BEFORE appending so a misconfigured chat leaves no orphan
+      user turn. Transport errors after the append leave the user turn (normal
+      retry behavior).
+    • Flow: user append (greeting autofill) -> Scroll.ContextWindow -> block to
+      message conversion (merge consecutive same-role blocks, inbound regex) ->
+      api.Client.Stream -> <preplan> extraction (summarizer.Extract: stripped
+      text + joined summary) -> outbound regex -> assistant turn saved
+      (role=assistant, member=NULL until the party system lands) -> Notify
+      (ChangeAppended).
+    • Transport (OpenAI-compatible): URL = api base + chat.path (default
+      /chat/completions); auth per scheme (bearer -> Authorization: Bearer,
+      x-api-key -> X-Api-Key, none -> nothing; an explicit config header wins);
+      request body = model + messages + non-zero ChatOptions + non-section
+      params + request_json merged last; streaming (data: frames, [DONE]) or
+      non-streaming (one delta); 120s default timeout / chat.timeout_secs;
+      ctx cancellation aborts the upstream call and saves nothing.
+    • SSE events: start{chat_id}, delta{text}, done{turn,text}, error{message};
+      each carries an incrementing id. Per-chat replay ring (last 50);
+      GET /chats/{id}/events?after=N (or Last-Event-ID) replays and closes.
+      done.turn carries the authoritative stripped text (clients replace
+      accumulated deltas). Validation errors before streaming remain JSON 4xx;
+      mid-stream failures become error events.
+    • Streaming defaults to ON; "stream": false in params.chat disables it.
+    • Wiring: chat.New(store, universes, apis, scroll) +
+      chats.SetReplyDeps(api.NewClient(), secretsMgr).
+
+17. Swipe System (IMPLEMENTED; server/src/chat/swipe.go, durable)
+
+    • A per-chat AND per-member last-response variant array persisted in the
+      chat DB (swipe table: variants JSON [{text,summary}], selected,
+      anchor_turn_id, dirty, updated_at). Member 0 = main/universe reply;
+      >0 = party member id. Hydrated lazily and safe across restarts.
+    • Regeneration: POST /chats/{id}/regenerate {member} (SSE, same event
+      schema). The first regeneration persists the committed response into the
+      variant list BEFORE deleting its chatlog row and derived turns, so a
+      crash cannot lose the original. Each regeneration appends a variant and
+      selects it; done carries swipe{index,total}.
+    • View/select/commit: GET /chats/{id}/swipe?member=N, GET /chats/{id}/swipes
+      (bulk client resync), PUT {index,member}, POST /chats/{id}/swipe/commit
+      {member}.
+    • Commit triggers: 30s autosave timer (Manager.SwipeTimeout), any new user
+      prompt (AppendTurn commits first), or explicit commit. Commit appends the
+      selected variant as the assistant turn FIRST, then deletes the swipe row.
+    • Invalidation: any manual edit/delete/reorder, settings change, or party
+      roster mutation commits every member's selected variant first, then clears
+      state — the selected response always exists before its anchor/derived rows
+      change. The UI disables history mutations while a swipe is dirty.
+    • The UI loads all member states on chat open and arms the same 30s timer
+      client-side; the server timer is the safety net if the window disappears.
+    • GENERATION GUARD: in-flight generations are keyed by chat + kind +
+      connection + origin; a duplicate returns chat.ErrBusy -> HTTP 409 and
+      writes no user turn. Queue/rate limits are deferred.
+
+18. WebUI (IMPLEMENTED foundation; webui/)
+
+    • Vite + TypeScript + Lit. Source in webui/app (index.html + src/), build
+      into webui/default; webui/index.html redirects to default/. Served by the
+      Go binary via MountStatic (GET /), -webui-root flag (default
+      <exe dir>/webui); build copies webui into builds/webui.
+    • Routes: /default/ (no params) = landing page; /default/?chat=<id> = that
+      chat (invalid id -> landing via replaceState); /default/?landing=1 forces
+      landing; /default/?window=<component>&chat=<id> = child window (one
+      component, optional chat pin). Precedence: window > chat > landing.
+      Opening a chat pushState(?chat=id), Close chat pushState(landing), and
+      popstate re-applies the route, so Back/Forward move between landing and
+      chats. Only unpinned child windows fall back to the remembered last chat.
+    • Communication: typed REST client; SSE via fetch stream (POST
+      reply/regenerate) and EventSource (GET /chats/{id}/events replay);
+      per-chat shared stream; BroadcastChannel events
+      TURN_UPDATE/GENERATION_*/SWIPE_*/STATUS with REST verify on reconnect.
+    • Menus: landing-menu (brand, Universes -> Promptbook -> Characters,
+      Settings, Compress last; no New chat/Chats/party/pop-out) and chat-menu
+      (universe/scenario label, Chat settings, Chat lorebook, Party panel,
+      Global dropdown). The Global dropdown starts with Close chat, then the
+      libraries in the same order, Settings, and Compress. Components:
+      chat-explorer (landing page; see Chat model), chat-history
+      (framed panel: History header with chat-settings and pop-out icons,
+      inline provisional assistant turn while SSE deltas stream,
+      edit/delete/reorder + metainfo, member names, origin badges, disabled
+      while any member swipe is dirty), last-reply
+      (streaming buffer, member-0 swipe arrows n/total, regenerate, commit),
+      prompt-bar (send -> generation queue), generation-queue (queued prompts +
+      live round: universe reply, then party/universe jobs), status-bar
+      (chat/stream/queue/party/swipe state), party-manager (collapsible left
+      panel or ?window=party-manager: roster state active/inactive/generating,
+      per-member swipe mirror, trigger/config editors, character picker with
+      quick-create + universe import, party settings form).
+    • State: store (reactive; per-member swipes + party jobs + roster +
+      characters + effective party settings), sync (BroadcastChannel), queue
+      (serialized generation), swipe controller (per-member selection + 30s
+      autosave). Party SSE events (party_start/delta/done/error) update the
+      queue/manager; committed turns render only in chat history.
+    • Chat lifecycle UI: chat-settings (scenario/connection, immediate
+      instruction/post-instruction/promptbook toggle switches; updates
+      store.chatInfo so the menu label follows scenario changes) and the
+      separate chat-lorebook overlay (searchable list + add/edit/delete with
+      trigger-specific keyword/probability fields and validation). Per-chat
+      hard delete (confirmation; DELETE /chats/{id} removes the file).
+    • Reply surface: chat history is a framed panel with a fixed History header
+      (turn count + settings/pop-out icon actions, hidden in child windows);
+      reply-tray underneath shows the
+      universe reply card plus live party/universe job cards and per-member
+      swipe previews; activity-box combines status + queued/active jobs. The
+      prompt bar carries a narrow chat-connection quick selector.
+    • Chat model: ONE active chat (no tabs). chat-explorer is the landing page
+      (last-chat resume, searchable chat list with universe/scenario/
+      last-activity/turn counts, restart/refresh, delete, row double-click and
+      Resume, and new-chat creation with universe filtering +
+      scenario/greeting/connection, plus a promptbook extras picker: entries
+      referenced by the universe/profile are shown as included chips, other
+      entries can be checked and become chat-scoped promptbook.refs). Last
+      active chat is remembered locally for
+      the Resume-last card only; Close chat commits dirty member swipes and
+      returns to the landing page (the chat remains in the list); deleting the
+      active chat also returns to landing.
+    • Party panel: auto-hides when popped out; top icon row (add/settings/pop-out)
+      hidden in child-window and narrow/mobile views; offstage members show a
+      bring-onstage action. Pop-out windows request location/menubar/toolbar-free
+      chrome (browser best effort).
+    • Settings: settings-screen holds Profile/Connections/Compression/Regex/
+      Debug; Promptbook/Universes/Characters are full-screen library overlays.
+      Debug previews the next provider request (scroll blocks -> messages ->
+      final JSON body) via POST /chats/{id}/payload and can gate sends behind
+      a pre-send modal (cancel restores the prompt). Continuous checks:
+      chat keepalive every 60s (activity + scroll same-session clock),
+      /healthz every 30s, provider /models health every 5min and on connection
+      change; the status bar shows net/server/api state. All three libraries share a master-detail shell
+      (libraryStyles + virtual-list): search/filter/sort sidebar with counts
+      and +, virtualized rows for large sets, and only the selected entry's
+      editor on the right. Universes use a Form | JSON toggle: Form provides
+      repeatable instruction/post-instruction cards (name/note/text/default,
+      add/remove/reorder) and scenario cards (instruction/post_instruction/
+      greetings), JSON exposes the raw arrays; copy/delete stay inline.
+      Characters keep universe-card import in a collapsible panel; Promptbook
+      filters by owner/reference. A shared bottom-right toast queue reports
+      save/copy/delete/import/lorebook outcomes.
+      Profile prefills User,
+      the default note, and the default individual/group party instructions when
+      empty, and shows a short hint on each field.
+    • Savable config in user.config (compressor, characters, promptbook, party,
+      regex, debug) with a localStorage mirror.
+    • In-browser compression worker: implemented (see §22), opt-in and behind a
+      menu toggle; transformers.js runtime is code-split into the worker chunk.
+
+19. Chat Settings & Instruction Toggles (IMPLEMENTED; PATCH /chats/{id})
+
+    • PATCH body (SettingsPatch): scenario ("" clears), connection_id (0 clears),
+      instructions / post_instructions maps {name: bool}. Fields absent are left
+      untouched.
+    • Validation: scenario must exist in the universe card; connection must exist
+      and be type chat. Stored in universe_settings as toggles.instructions /
+      toggles.post_instructions JSON.
+    • Any settings change clears pending swipes and notifies scroll with
+      ChangeSettings (full rebuild); SessionInfo exposes the toggle maps.
+    • Scroll enables each instruction set when a per-chat override exists, else
+      the card's default_toggle.
+
+20. Scroll Allocation Math (IMPLEMENTED; server/src/scroll)
+
+    Walking back from the newest turn (spec §2/§3):
+        volatile tail    last 4 turns verbatim (never cut)
+        verbatim base    up to 8 turns / 12k tokens; floor 4k tokens
+        middle buffer    up to RB(16) turns / 12k tokens; compressed_text preferred
+        summary head     all older turns' chatlog.summary joined (SourceSummaryHead)
+    Fill priority: verbatim -> compressed middle -> summaries. Overflow collapses
+    the oldest middle (then verbatim) turns into the summary head instead of
+    dropping them; static/post/volatile may still exceed the window.
+    Window: ChatOptions.context_size overrides the default 40k envelope (0 =
+    unset). Checkpoints: new session (>5min activity gap), turnsSinceRebuild >= RB,
+    dirty notifications (edit/delete/reorder/settings), over-window collapse.
+
+21. CI / Tooling (ADDED)
+
+    • .github/workflows/ci.yml — server (go vet, go test) + webui (npm ci, build,
+      test) jobs.
+    • server/.golangci.yml — errcheck/staticcheck/govet/unused; tests exempt from
+      errcheck. Binary installed via go install into %USERPROFILE%\go\bin.
+
+22. Compression Pipeline (IMPLEMENTED clientside; server write path)
+
+    Server:
+    • PUT /chats/{id}/turns/{turnID}/compressed {"text"} -> 204.
+      storage.SetCompressedText sets compressed=1, compressed_text=text;
+      404 unknown turn, 400 empty text, strict decode. ClearCompressedText is
+      the reset seam. The compressor NEVER notifies scroll: the engine reads
+      compressed_text at its next rebuild and falls back to raw text when absent.
+    • chatlog.compressed=0 + compressed_text=NULL is the work queue. Every
+      edit/reorder mutation clears it on the touched rows (chat side).
+
+    Clientside worker (webui/app/src/workers/compressor.ts):
+    • Module worker; adapter lazily imports @huggingface/transformers and loads a
+      token-classification model (default Xenova/llmlingua-2-xlm-roberta-
+      large-meetingbank). Text is chunked at paragraph boundaries, the top `rate`
+      fraction of tokens is kept per chunk, chunks are rejoined.
+    • Model/runtime failure posts `unavailable`; the UI shows compression off and
+      every consumer falls back to raw. CALIBRATION TODO: label polarity and the
+      probability threshold must be verified against a real download before the
+      default can flip on.
+
+    Controller (webui/app/src/state/compressor.ts):
+    • selectCompressible: older than the newest keep_turns (8), compressed=0,
+      text length >= min_chars (80), oldest-first. One turn at a time, one PUT
+      per turn, rate 0.65 by default.
+    • Leader election: Web Locks `compress-chat-<id>` held for the whole loop;
+      BroadcastChannel-less fallback runs unlocked (single-window assumption).
+      Released on tab hidden and on unmount; re-contended on visible.
+    • Triggers: chat switch, TURN_UPDATE broadcasts (poke), and a 10s poll.
+      Status: off / loading / ready(+queued) / working(n) / unavailable / error.
+
+    Config (user.config.compressor, localStorage mirror):
+        enabled     bool, default false (opt-in: the model download is large)
+        rate        0.65 (0 < rate <= 1; UI slider 40-90%)
+        keep_turns  8
+        min_chars   80
+        model       Xenova/llmlingua-2-xlm-roberta-large-meetingbank
+    UI: menu toggle + rate slider; status bar readout. Full settings screen TODO.
+
+    Remaining: force-wait modes (background / background+force-wait / force-wait)
+    need the server-side ONNX/Hugot worker; the browser cannot be awaited
+    synchronously, so today's behavior is background-only.
+
+23. Promptbook (IMPLEMENTED; server/src/promptbook, storage/promptbook.go)
+
+    • App-wide shareable instruction supplements. One table in App_Core.db:
+          promptbook(id, name UNIQUE, note, text, owner, position,
+                     created_at, updated_at)
+      note = meta only, text = prompt text, owner '' = shared/public
+      ('local' reserved for user-scoped entries; single local user today).
+      New entries append at MAX(position) + 1000; ordering is (position, id).
+    • Manager: List / Get / Upsert / Delete / Resolve. Name and text are
+      required (trimmed); PUT-by-name upserts in place (created_at and
+      position preserved). Missing -> storage.ErrNotFound; bad input ->
+      apperr.ErrValidation.
+    • References (by name, never copied):
+          universe.json   "promptbook": ["name", ...]   (card refs, validated
+                          non-empty + unique at load; unresolved tolerated)
+          user.config     {"promptbook": ["name", ...]} (app-wide refs)
+      Merge = universe refs first, then user refs, then chat-scoped
+      "promptbook.refs" (set at chat creation via POST /chats promptbook);
+      trimmed, deduped, first occurrence wins.
+    • Chat toggles: universe_settings "toggles.promptbook" JSON {name: bool}
+      via PATCH /chats/{id}. Referenced entries default ON; explicit override
+      wins (same resolution rule as instruction sets).
+    • Placement: static block, AFTER card instruction sets and BEFORE the
+      scenario instruction → SourceUserSupplement blocks. Missing entries are
+      skipped at resolve time (dangling refs allowed by decision).
+    • Invalidation: promptbook writes and PUT /user call
+      chat.Manager.InvalidateAll(), which type-asserts the optional
+      scroll.NotifyAll(ChangeSettings) extension (iterates open engines only;
+      the three-call chat.Scroll boundary stays unchanged).
+    • HTTP (name-keyed): GET /promptbook, GET/PUT/DELETE /promptbook/{name}.
+      PUT body {text, note?, owner?}; returns the stored entry; strict decode;
+      empty text -> 400; unknown name -> 404.
+    • UI: editor intentionally deferred to the settings-screen milestone.
+
+24. Lorebook Engine (IMPLEMENTED; server/src/lorebooks + scroll placement)
+
+    • Pure trigger engine shared by homes; no DB or scroll imports.
+      Entry {home, id, name, trigger_type, keywords, probability, content,
+      enabled}; Turn {id, text}.
+    • Homes now: chat (Chat_[ID].db lorebook table, home G1) and universe
+      (universe.json "lorebook" array, home G2). Global (G3) and user (G4)
+      remain reserved.
+    • Tag format (LLM anchor only): [G#,R#] — G = home group, R = chat table
+      id (universe entries use the 1-based card index).
+    • Triggers: always, keyword (case-insensitive substring; all history),
+      probability (rolled per pull via an injectable RNG).
+    • Rebuild (consolidation): every triggered always/keyword reference renders
+      into ONE static block after chat defines:
+          # References
+          ## G1
+          ### R3
+          {data}
+      Living appends are cleared; probability successes become volatile dynamic
+      notes. This is the only time the consolidated block is rebuilt.
+    • Every new response: only rows appended since the last pull are scanned;
+      newly triggered references not already baked/appended append to the scroll
+      block:
+          [G1,R12]
+          {data}
+      Duplicates by tag are suppressed.
+    • Edits never rebuild. chat notifies
+      Change{Kind: lorebook, RefID: entryID, Action: added|updated|deleted};
+      the next pull appends an update directive for active references:
+          [G1,R12]
+          (Updated) {data}
+      Edits of inactive references are store-only.
+    • Delete/disable: an append-only reference is removed from the living
+      appends (real removal, no rebuild); a BAKED reference forces a full
+      rebuild — additive "(Removed)" directives are unreliable for LLMs, so
+      deletion pays the one-time cache miss instead.
+    • Probability notes are re-rolled on every pull (volatile, before the last
+      4 turns); regeneration therefore rerolls. A keep-on-regen mode is future.
+    • Budget: baked refs count in static tokens; appends and notes ride in the
+      allocation overhead. Overflow collapse still only touches turns.
+    • No new HTTP routes (chat lorebook CRUD + GET /universes/{name} already
+      expose both homes); UI editor deferred to the settings screen.
+
+25. Characters & Party (IMPLEMENTED; server/src/character + chat/party.go)
+
+    • One sheet shape for personas and NPCs, stored in App_Core.db:
+          character(id, name UNIQUE, note, description, personality, scenario,
+                    first_message, example_messages JSON, system_prompt,
+                    post_instructions, tags JSON, config JSON,
+                    source, source_key, created_at, updated_at)
+      source '' = user-created; 'universe:<Name>' + source_key mark imported
+      cards (partial unique index on source+source_key). note is meta only;
+      empty prompt fields never render.
+    • Manager: List / Get / GetByName / Resolve(names) / Create / Update /
+      Delete / Import. Name required + unique; missing -> storage.ErrNotFound;
+      name collision -> storage.ErrInUse (HTTP 409).
+    • Universe character cards: <universe>/characters/<key>.json, one card per
+      file (key = file stem), loaded read-only into Card.Characters. A broken
+      or duplicate-name card is reported and skipped while valid cards load.
+      Nothing is auto-seeded into chats.
+    • Activation: POST /characters/import {universe, key} imports/updates the
+      card in the global library (idempotent per source+source_key; re-import
+      updates in place). Party rows then reference the global character id.
+    • Party roster (per chat, party table): id 0 = original user (persona 0 =
+      local profile); id > 0 = NPC. POST /chats/{id}/party {persona, config}
+      assigns a MONOTONIC id (reserved counter; deleted ids are not recycled)
+      and validates the persona; PUT/DELETE by member id stay.
+      Row 0 may be edited to a character persona, reset to 0, or deleted;
+      historical turns keep member=0 attribution. NPC rows require persona > 0.
+    • party.config (JSON, unknown keys preserved) typed scaffold:
+          enabled (default true) | mode full|mini|group-mini |
+          connection_id | instructions | state (free-form)
+      The turn engine that consumes mode/connection/state is deferred; every
+      roster mutation notifies scroll with ChangeParty (full rebuild).
+    • Defaults: user.config.characters = ["Name", ...] (default none) seeds
+      new chats; missing names are skipped. Universe cards are never seeded.
+    • Prompt: one static "# Party" block after chat defines and before baked
+      lorebook refs (SourcePartyCast); NPC-only, enabled-only, non-empty
+      sheets, ordered by party id, rendered as
+          # Party
+          ## Name
+          description
+          Personality: ...
+          Scenario: ...
+          System: ...
+          Instructions: ...
+          Post: ...
+      User identity stays in the chat-defines block. Assistant turns keep
+      member = NULL until speaker attribution lands.
+    • HTTP: GET/POST /characters, GET/PATCH/DELETE /characters/{id},
+      POST /characters/import; POST /chats/{id}/party. Character writes
+      invalidate all open scroll engines (party block changes).
+
+26. Party Turn Engine (IMPLEMENTED; chat/party.go + chat/party_turns.go)
+
+    • Configuration is user-default + universe-card definition + per-chat
+      override (PATCH /chats/{id} "party" object). user.config.party is the
+      application default:
+          enabled             true
+          party_response      grouped | individual           (default grouped)
+          universe_response   user | grouped | individual    (default user)
+          sort                position | random              (default position)
+          group_connection    party | chat                   (default party)
+          chain_limit         1..32                          (default 4)
+          party_single_response_pre / _post                  (single replies)
+          party_group_response_pre / _post                   (group replies)
+      user.config.connections supplies party_response_connection and
+      party_generation_connection defaults. Universe cards may define the four
+      party_*_response_* strings (definitions only, never connections).
+      Resolution per instruction field: chat override > universe card > user
+      default > built-in. SessionInfo.party exposes effective values;
+      SessionInfo.party_overrides exposes the raw chat patch.
+
+    • Party member config (party.config JSON):
+          enabled       default true
+          trigger       always | probability | round-robin | keyword
+          probability   0..1 (probability trigger)
+          keywords      [] (keyword trigger, matched against the LATEST
+                        ASSISTANT REPLY, not the user message)
+          connection_id 0 = chat connection
+          state         last_spoke_turn + free-form extras
+      sort is party-level (position = party id order, random = shuffled).
+
+    • Pipeline after the main universe reply (the universe IS the main LLM
+      card; there is no separate universe identity):
+        1. party phase per party_response:
+           individual -> one call per selected member; connection =
+                          member party.config.connection_id > chat
+                          party_response_connection > user
+                          connections.party_response_connection > chat.
+                          Output stored as a turn with member=id,
+                         origin='party'
+           grouped    -> one consolidated call; group_connection=chat uses
+                          the chat connection, party uses chat
+                          party_generation_connection > user
+                          connections.party_generation_connection > chat.
+                         the response uses one angle-bracketed line per member:
+                             <Name: message>
+                         (legacy "### Name" sections still parse). Sections are
+                         split into per-member turns; unknown names skipped.
+                         <Name: OFFSTAGE> sets state.present=false and produces
+                         no turn (party manager can bring the member back).
+        2. universe phase per universe_response:
+           user      -> no extra call; the party lines are stored as
+                        party.pending and prepended to the NEXT user message
+                        (transport-only, consumed once)
+           grouped   -> one universe call covering all party reactions without
+                        the user; chat connection
+           individual-> one universe call per party reaction, capped by
+                        chain_limit; chat connection; origin='universe'
+
+    • Trigger selection: always -> every round; probability -> roll per
+      member; keyword -> latest assistant reply contains a keyword;
+      round-robin -> exactly one member per round, ordered by
+      state.last_spoke_turn then party id. Party sort applies afterwards.
+      Members with state.present=false are skipped until re-enabled.
+
+    • Prompt assembly for party generation is the standard shape:
+          [system]   party_single/group_response_pre
+          [system]   character definition (selected member) or cast (group)
+          [assistant/user] chat history only (summary + chat turns)
+          [user]     party_single/group_response_post + generation directive
+      Normal universe instructions/post, chat-defines, promptbook, lorebook,
+      and other static blocks are excluded from party prompts. The post field
+      rides in the final user message for provider compatibility. Empty fields
+      fall back to the user default, then the built-in default.
+
+    • Defaults: when the four party response fields are empty the server uses
+      the party default prompts (Role/Task/Formatting Rules/Examples) with
+      angle-bracket wrapping and OFFSTAGE; {{party}} expands to the current
+      member (individual) or the member list (grouped), {{user}} to the profile
+      name. The Profile UI prepopulates the same pre texts.
+
+    • Identity: member turns are prefixed "Name: text" in provider messages
+      when more than one party member exists; the character definition block
+      supplies the structured sheet. Character-card system_prompt /
+      post_instructions are not used by party generation (party behavior
+      comes from the four party response fields).
+
+    • Swipes are per member: key 0 = main/universe, >0 = party id.
+      POST /chats/{id}/regenerate {member} moves that member's last turn into
+      its variant list, deletes it and every derived turn after it, then
+      streams a new variant. GET /chats/{id}/swipe?member=N,
+      PUT /chats/{id}/swipe {member,index}, POST /chats/{id}/swipe/commit
+      {member}. Any manual mutation clears all pending member states.
+
+    • SSE additions after the main done: party_start/party_delta/party_done/
+      party_error, each carrying member. chatlog.origin ('', party, universe)
+      marks derived turns; idempotent migration.
+
+27. Settings UI (IMPLEMENTED; webui settings-screen)
+
+    • Full-screen tabbed settings surface in the master shell (overlay) and at
+      /default/?window=settings; menu button opens it. Tabs: Profile,
+      Connections, Compression, Regex. Characters/Promptbook/Universes are
+      full-screen library overlays opened from the menus.
+    • Profile: name/note, default characters (user.config.characters), default
+      promptbook refs (user.config.promptbook), default party settings
+      (user.config.party). Saves merge into user.config, preserving unrelated
+      keys (compressor etc.).
+    • Connections: master-detail tab. Left nav lists Secrets, APIs, and
+      Connections (per-section + and row delete); the right pane edits the
+      selected item.
+      - API form: type, base URL, provider key, secret name, auth scheme,
+        headers JSON. The API row owns the base URL.
+      - Connection form: type/name/api/model/tokenizer/extra headers. No
+        base-URL override: connections always inherit the parent api. Model is
+        an editable datalist populated from GET /apis/{id}/models (manual entry
+        still works when the provider has no listing endpoint). Tokenizer is a
+        dropdown (auto / cl100k_base / o200k_base / p50k_base / r40k_base /
+        rune).
+      - Chat options (chat type): context size (token presets), max response
+        (token presets + max_tokens/max_completion_tokens selector),
+        temperature, top_p, min_p, top_k, top_a, repetition/frequency/presence
+        penalties, reasoning effort, and a request-reasoning toggle. Each
+        numeric option has a slider + number input + reset-to-default; unset
+        keys are omitted so provider defaults apply. Advanced chat JSON keeps
+        unmanaged keys (path/stop/seed/stream/timeout...), other params JSON
+        covers non-chat sections, and body JSON maps to request_json.
+      - Test connection: POST /connections/{id}/test sends one non-streaming
+        "ping" completion (max_tokens 1) and returns ok/model/latency/reply or
+        the provider error. Saved rows only.
+      - Secrets: names only; set/delete with the in-use 409 surfaced. Editing
+        an existing name overwrites its value (values are never returned).
+    • Characters: structured sheet CRUD + import from a universe card.
+    • Promptbook: entry CRUD (name/note/text/owner) with reference hints from
+      user config + universe cards.
+    • Universes: browse loaded cards (instructions, scenarios/greetings,
+      lorebook, character cards), import characters, POST /universes/reload to
+      re-scan template folders (warnings returned, valid cards still load).
+    • Compression: full worker config (enabled/rate/keep_turns/min_chars/model)
+      persisted in user.config.compressor + localStorage; the menu quick toggle
+      remains.
+    • POST /universes/reload added to the HTTP surface.
+
+28. Regex Engine (IMPLEMENTED; server/src/regex)
+
+    • Rule {name, find, replace, flags (Go inline: i,m,s,U),
+      direction inbound|outbound|both (default both), enabled (default true)}.
+      Rules apply in list order; replacement supports $1 capture groups.
+    • Compile(rules) -> Engine + []error: invalid patterns/directions/empty
+      finds are reported and skipped, so a bad rule never fails a reply.
+    • Sources & merge order: universe.json "regex" array first, then
+      user.config.regex; array position = order. No new storage table;
+      per-chat overrides deferred.
+    • Wiring: chat.regexEngine compiles per use (no cache). Inbound is applied
+      to every context block in messagesFromPayload; outbound is applied to the
+      visible text of the main reply, regenerate, party turns and universe
+      turns (after <preplan> extraction).
+    • UI: Settings -> Regex tab edits user rules (add/delete/reorder,
+      direction/enabled); the Universe browser lists card rules read-only.
+    • Client validation uses JS RegExp for quick feedback; the Go compiler is
+      the authority at runtime.
+    • {{user}} is expanded in rule find/replace before compilation
+      (CompileUser), and in all prompt blocks before inbound regex; outbound
+      text gets {{user}} expansion after regex. {{party}} is NOT a regex macro
+      (it is context-sensitive).
+    • Party instructions expand {{user}} globally and {{party}} as the current
+      member (individual) or member list (grouped).
+
+29. Macros (IMPLEMENTED; server/src/macros)
+
+    • {{user}} -> profile name (default "User"), used in all prompt text and
+      regex find/replace; expansion happens at prompt build/outbound time, so
+      stored chatlog text stays literal.
+    • {{party}} -> party-only: current member for individual generation,
+      comma-separated member list for grouped generation.
+    • Default party instructions in Profile and the server fallback use both
+      tokens and the <Name: message> / <Name: OFFSTAGE> format.
+
+Implemented Design Decisions (reference for future sessions; keep in sync with AGENTS.md)
+
+    • SQLite driver: modernc.org/sqlite (pure Go, no CGo — no C toolchain needed on
+      Windows). db.SetMaxOpenConns(1) on every handle (driver + concurrent writes can
+      hit SQLITE_BUSY); WAL still allows concurrent readers. Pragmas per handle:
+      journal_mode=WAL, busy_timeout=5000, synchronous=NORMAL, foreign_keys=ON.
+    • Go toolchain: winget-installed Go 1.27.3 at C:\Program Files\Go\bin; NOT on
+      PATH for non-interactive shells — prepend it in fresh shells.
+    • Bootstrap config split: flags/env (-listen, -data, -universe-root) only for
+      what is needed before App_Core.db opens; everything else lives in the DB
+      config table.
+    • Tokenizer selection order: ConnectionConfig.Tokenizer direct override (known
+      BPE names cl100k_base/o200k_base/p50k_base/r40k_base count exactly; any other
+      non-empty value falls back to rune counting) -> else inferred from model name
+      (gpt-4o family -> o200k_base, gpt-4/gpt-3.5 -> cl100k_base, prefix match) ->
+      else cl100k_base default. The rune fallback NEVER errors: counting must not
+      block the Scroll.
+    • Chat options ride in params[api.SectionChat] as JSON; image options in
+      params[api.SectionImage]. Reference types api.ChatOptions / api.ImageOptions
+      exist with soft Validate() but are NOT fields of ConnectionConfig — the
+      chat/image systems own their consumption.
+    • Compression primary method is in-browser (@atjsh/llmlingua-2 in webui);
+      server ONNX/Hugot worker is backup. Both fill the chatlog.compressed column.
+      Until webui exists, compressor is a no-op stub.
+
+
+
+
+
+
+
+
+
+
+    
+
+
+
+
+Server Backend
+    • Language: Go
+    • Framework: Based Go - Built-in plugin support, net/http, and builtin router http.ServeMux
+    • Communication Framework: REST & SSE
+        • SSE Stream Interruption / Graceful Cancellation support
+        • Replay Buffer for connection drops Track Event IDs, In-Memory Ring Buffer like last 50 events or maybe a timed pool that autocleans (linked list? or array with manual cleanup)
+        • HTTP/2 multiplexing
+    • Design
+        • SQLite3 with WAL Mode
+        • API Abstract Layer
+            • ID Management (Create/Edit/Config) including type
+              (chat | image | multimodal | image_textgen); multimodal carries
+              capability flags (image/audio_generate/audio_stream/documents);
+              image_textgen is chat-transport-compatible but never selectable as
+              a normal chat connection
+            • Connect & KeepAlive
+            • Requests
+        • Token Abstract Layer
+        • Core System
+                • “Scroll” - Sliding Context Window
+                • Session Manager
+                       • Reply Message: Get Request, Run Preprocess, Append Any Triggers, Append Message
+        • Communication Layer for FrontEnd [HTTP with Router and Rest/SSE support]
+
+
+
+
+
+
+
+
+Web Frontend
+    • Built with web component modularity (Lit) to handle heavy data flows smoothly across components.
+        • State Coordination: Utilizes the BroadcastChannel API to sync independent floating window tabs seamlessly without putting memory burden on the central view frame.
+        • Media Canvas Integration: Fully uncoupled from the text streaming runtime. The generator creates images in the background and places a placeholder card in the chat view. Swaps smoothly into position without forcing a UI layout reflow. Implemented as display-only image rows ordered by position (never chatlog rows), cheap placeholders while queued/generating, and a media rail for the latest assistant turn.
+        • State Sync Across Floating Windows: BroadcastChannel with clear event schema like { type: 'CHAT_UPDATE', id: '123', payload: ... }. Also a rest background verify check using IDs
+        • Catch-Up on Reconnect using ID
+
+
+Roadmap
+    Server:
+        Setup Base Framework      [DONE]
+        Add SQLLite Layer         [DONE]  (storage: WAL/lazy-close/migrations, chatlog+session repos)
+        Add API Layer             [DONE]  (api: rows+connections+ResolveConnection)
+        Add Token Counter Layer    [DONE]  (tokenizer: per-connection counter, rune fallback)
+        Add Universe Card Layer    [DONE]  (universe: folder cards, scenarios, greetings)
+        Add Chat Session Layer    [DONE]  (chat: sessions, chatlog, party, rebuild hooks)
+        Add Sliding Frame Layer    [NEXT]  (scroll: engine satisfying chat.Rebuilder)
+        Add Interface Layer       [PARTIAL] (httpapi: healthz/chats/universes; SSE pending)
+        
+    FrontEnd:
+        Setup Interface Layer
+            Add basic test connection
+            Actual UI Interface
+
+
+    Phase 2: Image Generation, Improvements, Lorebook Improvements, 
+    
+    Phase 3: RAG based pull for compressed text and surrounding summaries for super old history pull?, TTS
+
+
+
+
+
+
+SQLite schema
+    APPLICATION
+        config: [id, TEXT type, TEXT key, TEXT value]
+        secret: [id, name, secret, salt]  //security secret — AES-256-GCM:
+            // secret = base64 ciphertext; salt = base64 GCM nonce
+        api: [id, TEXT type, connection, api, config, ...]  //generic api connections
+        connections: [id, TEXT type, TEXT name, connection, api, config, ...]  //sepcial define connections like to specific models and other aspects that build upon api
+        user: [id, TEXT name, TEXT note, TEXT config]  // single local profile, id = 1
+        
+    Chat_[ID]
+        universe_settings: [id, TEXT type, TEXT key, TEXT value] with config entries for
+            universe.name (reference by name), scenario.name, greeting.index,
+            connection.chat, chat.created, chat.last_activity (type 'session')
+        lorebook: [id, TEXT name, TEXT trigger_type, TEXT keywords, REAL probability,
+            TEXT content, INTEGER enabled]  //chat specific lorebook (usernotes etc)
+        chatlog: [id, ts, TEXT role, INTEGER member, TEXT text, TEXT summary,
+            BOOLEAN compressed, TEXT compressed_text, REAL position]
+            // role = user|assistant|system; member = party id (0=user, >0=member,
+            // NULL=internal system); compressed=0 + compressed_text NULL is the
+            // background compressor's work queue; position = display order
+            // (midpoint insert + ROW_NUMBER rebalance; id is identity only)
+        party: [id, uint persona, TEXTJSON config] where id 0 = original user
+
+Implementation status (as of Debug + Connection Health):
+    Done    - storage, api (+transport), tokenizer, secrets, httpapi (chats
+              summaries + universe save), universe (save/overwrite cards),
+              chat, scroll, user, promptbook, lorebooks, character, regex,
+              macros, summarizer, webui (landing page vs chat page with
+              ?chat/?landing routing + Back/Forward, context-aware landing/chat
+              menus with Global dropdown, single-active chat explorer landing,
+              reply tray/activity box/connection selector, party panel
+              icons/offstage, settings/libraries split, universe create/edit,
+              connections master-detail with model discovery + connection test,
+              no base-URL override, tokenizer dropdown, structured chat-options
+              editor (sliders, max-token key selector, request reasoning),
+              master-detail virtualized libraries (promptbook/characters/
+              universes), universe structured Form/JSON editors, universe
+              full-folder copy + delete, chat-scoped promptbook refs + new-chat
+              picker, toast queue, chat-lorebook overlay, framed history with
+              settings/pop-out icons, debug payload preview, keepalive/health
+              monitor, inline streaming text, immediate instruction switches,
+              compressor), CI, golangci-lint config
+    Stubs   - server-side compressor/Hugot fallback, background force-wait modes,
+              native multimodal image generation, tts, quickreplies
+    Next    - quick replies -> TTS; image provider adapters/calibration;
+              compression calibration; per-chat regex overrides; mobile polish
+27. Generation Jobs + Adaptive Pools (IMPLEMENTED; server/src/chat/jobs.go)
+
+    • Jobs are in-memory (queued/running/done/error/cancelled) and run on a
+      background context. POST /chats/{id}/reply and /regenerate return
+      {job} (202); ?stream=1 keeps the legacy inline SSE form.
+    • Queue caps: user.config.generation.global_queue_max and
+      per_chat_queue_max count pending jobs only. 429 carries limit and
+      retry_after.
+    • Normal limits: per-API max_concurrency (absolute, all its connections)
+      and per-connection max_concurrency; effective connection =
+      min(api, connection). Target locks are (chat, member, type).
+    • Adaptive pools: key = (normalized API URL, secret account, model,
+      connection provider, type). Pool ceiling = sum of matching connection
+      caps clamped to adaptive.pool_max. Memory cap starts at the ceiling.
+    • On 429/503/quota: memory cap = max(min, active after release); admission
+      cooldown (Retry-After or initial) and increment timer reset. On network
+      failure: cap unchanged, increment timer reset. Auth/validation failures
+      do not reset the timer and fail the request with an error event.
+    • Success: if the increment timer has elapsed, memory cap += 1 and the
+      timer resets; otherwise SuccessPending is set. The 1-second backup ticker
+      also reconciles queued allocation and performs pending increments.
+    • Retry: only before any delta, up to adaptive.max_attempts, exponential
+      backoff capped by max_retry_wait_secs. Partial streams never retry.
+    • Events: queued, start, delta, done, party_*, snapshot, throttled,
+      cancelled, error, job_done. GET /chats/{id}/jobs/{jobID}/events?after=N
+      replays from the per-chat ring and follows live; a cursor older than the
+      ring yields a snapshot. GET /chats/{id}/events remains replay-only.
+    • Job operations: GET /chats/{id}/jobs, GET /chats/{id}/jobs/{jobID},
+      POST /chats/{id}/jobs/{jobID}/cancel, POST /chats/{id}/jobs/clear
+      (queued only), POST /chats/{id}/jobs/cancel-active (running only).
+      Cancel running aborts the provider call and keeps the appended user
+      turn. Restart loses jobs (no job table).
+    • Secrets: secret.account is a normalized (trim/lowercase/[a-z0-9]*)
+      grouping label used by the adaptive pool key. Connections:
+      connections.provider is the upstream router/aggregator and is part of
+      the same key.
+
+28. Image Generation (IMPLEMENTED skeleton; server/src/image + chat/image.go + storage/image.go)
+
+    • Types and ownership
+        • Connection types: chat | image | multimodal | image_textgen.
+          multimodal carries capabilities {image, audio_generate, audio_stream,
+          documents}. An image target is type=image OR multimodal[image]=true.
+          image_textgen is chat-transport-compatible but excluded from normal
+          chat selection (chat accepts chat | multimodal).
+        • The image target connection owns model-specific prompt text and
+          variables: image_textgen_pre/post, image_width/height/steps/cfg,
+          image_prompt, image_negativeprompt. The universe only adds image_style.
+        • image_text_connection selects the text model that writes the image
+          prompt; 0 means "use the chat/universe connection". Pre/post fall back
+          to the image target connection, then the user default — there is no
+          universe pre/post.
+    • Settings precedence
+        • built-in defaults -> user.config.image -> universe card image_style ->
+          image target connection -> per-chat image.settings patch.
+        • The chat patch is stored merged (partial PATCHes accumulate) and
+          connection IDs are validated: image targets must be image-capable,
+          text connections must be chat | multimodal | image_textgen.
+        • Defaults: auto off, every_n=1, probability=1, source=universe,
+          focus=freefocus, history min 4000 tokens / 8 turns,
+          1024x1024, steps 28, cfg 6.5, prompt template {{prompt}}.
+    • Two generation modes
+        • Native: multimodal image targets route to image.NativeProvider; the
+          only adapter today is NativeStub, which reports "not implemented"
+          without pretending to succeed.
+        • Two-step: a text generation call (through the job manager) builds the
+          image prompt from the Scroll context plus pre/system style/scenario/
+          focus tail, then image.OpenAIImages posts to <base><params.image.path>
+          (default /images/generations). It accepts b64_json or url results and
+          merges params.image.request_json last.
+        • History minimums use max(max_tokens, max_turns): include turns until
+          BOTH minimums are satisfied, walking back from the newest turn.
+    • Jobs, ordering, and storage
+        • POST /chats/{id}/images writes an image row (status=queued) and
+          enqueues Kind=image on target (chat, 0, image). Priorities are
+          PriorityImage=0 < PriorityTTS=1 < PriorityText=2, so image work never
+          outranks text. Cancel/error update the row (cancelled/error).
+        • Images are display-only rows sorted by position on the same scale as
+          chatlog (new rows = max+1000). They are never chatlog rows and never
+          enter the Scroll. Manual requests anchor to the latest assistant turn;
+          auto requests anchor to the triggering reply.
+        • Assets live at <data>/images/<chatID>/<imageID>.<ext>; the row stores
+          path/mime/width/height/seed/provider/model/error. Deleting a row
+          removes the file.
+        • Routes: GET/POST /chats/{id}/images, GET /chats/{id}/images/{imageID}
+          (bytes), DELETE /chats/{id}/images/{imageID}. Job events image_start,
+          image_done, image_error carry the row.
+    • Auto trigger
+        • Off by default; evaluated after the main universe reply. The counter
+          lives in universe_settings[image.counter]; every_n gates the reply
+          count, probability rolls, an optional regex gates the reply text, and
+          source=universe is the only implemented source (any is reserved and
+          currently a no-op). The regex is a gate only — capture groups are
+          never parsed.
+    • UI
+        • History interleaves image cards by position; media-rail shows the
+          latest assistant turn's images; the UI polls while any row is
+          queued|generating. /image [focus] [text] queues a manual image.
+          Settings -> Images edits user defaults; chat settings edits per-chat
+          overrides; the connection form exposes multimodal capabilities and
+          image variables; the universe editor exposes image_style.
+    • Known gaps
+        • Native multimodal generation is a stub. Provider-specific adapters
+          (SD/ComfyUI/etc.) and prompt-template functions are future work.
+
+
+29. Correctness Hardening (P0; foundation)
+
+    - Chat mutation serialization
+        - Manager.lockChat = 64 striped mutexes keyed by chat id. Every
+          logical mutation (append, edit, delete, move, settings, swipe
+          commit, party roster, usernotes, image row start/delete, delete
+          session) holds the chat lock across its check-then-act sequence.
+          Provider calls are never made under the lock.
+        - DeleteSession cancels/awaits jobs BEFORE taking the lock, so a
+          finishing job can still append its turn without deadlocking.
+    - Targeted transactions (storage)
+        - AppendTurnWithGreeting: greeting (only when the log is empty) +
+          the requested turn + activity stamp, in one transaction.
+        - AppendReplyTx: assistant turn + activity stamp.
+        - CommitSwipeReply: append the selected variant + delete the swipe
+          row + activity stamp. A failure leaves both untouched; chat
+          re-arms autosave and retries without duplicating the reply.
+        - SetUniverseSettings: all keys of a PATCH /chats/{id} are
+          validated first and written in one transaction.
+    - Job lifecycle
+        - Keep the newest 50 finished job views per chat; expire request-id
+          dedupe entries after 10 minutes; drop stream buffers on finish.
+        - chat.Manager.Close(ctx) stops swipe timers and the job ticker;
+          main.go runs srv.Shutdown -> chats.Close -> store.Close.
+        - Job views take the manager lock (view/viewLocked split) so event
+          publishers do not read maps after the lock is released.
+    - Restart/asset recovery
+        - Jobs are in-memory. At startup, every queued|generating image row
+          is marked error/"interrupted by restart" so the UI stops polling.
+        - DELETE /chats/{id} removes <data>/images/<chatID>.
+        - ImageAssetPath resolves under <data> and rejects paths that
+          escape it.
+    - HTTP hardening
+        - Write-route JSON bodies are capped at 8 MB (413).
+        - Server: ReadHeaderTimeout 10s, ReadTimeout 30s, IdleTimeout 120s,
+          MaxHeaderBytes 1 MB; WriteTimeout stays 0 for SSE.
+        - Outbound api.Client uses a tuned http.Transport (idle conns,
+          TLS handshake timeout, HTTP/2 attempt).
+    - Tests: concurrent first prompts -> one greeting; repeated swipe
+      commit -> one reply; invalid settings patch -> no writes; job
+      retention/TTL/Close; image recovery, delete cascade, asset
+      containment; oversized body -> 413.

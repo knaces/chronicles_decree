@@ -1,0 +1,366 @@
+import { LitElement, html, css } from "lit";
+import { sharedStyles, libraryStyles } from "./styles";
+import { api } from "../api/client";
+import type { Character, UniverseCard, UniverseSummary } from "../api/types";
+import { toast } from "../state/toast";
+import { confirmAction } from "./prompt-dialog";
+import "./virtual-list";
+
+type Sort = "name" | "updated";
+
+// Character library: searchable/filterable list + one selected sheet.
+export class SettingsCharacters extends LitElement {
+  static properties = {
+    _characters: { state: true },
+    _universes: { state: true },
+    _universe: { state: true },
+    _card: { state: true },
+    _selected: { state: true },
+    _query: { state: true },
+    _source: { state: true },
+    _tag: { state: true },
+    _sort: { state: true },
+    _error: { state: true },
+    _ok: { state: true },
+  };
+
+  static styles = [
+    sharedStyles,
+    libraryStyles,
+    css`
+      .editor-form {
+        display: grid;
+        gap: 8px;
+        max-width: 860px;
+      }
+      .editor-form label {
+        display: grid;
+        gap: 2px;
+        font-size: 12px;
+      }
+      .editor-form textarea {
+        min-height: 3.4em;
+      }
+      .editor-form textarea.long {
+        min-height: 7em;
+      }
+      .import {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 8px;
+        margin-bottom: 10px;
+        max-width: 860px;
+      }
+      .import summary {
+        cursor: pointer;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .import .row {
+        height: auto;
+        border: 0;
+        padding: 6px 0;
+        cursor: default;
+      }
+      .hint {
+        font-size: 11px;
+        color: var(--muted);
+      }
+    `,
+  ];
+
+  declare _characters: Character[];
+  declare _universes: UniverseSummary[];
+  declare _universe: string;
+  declare _card: UniverseCard | null;
+  declare _selected: number | null;
+  declare _query: string;
+  declare _source: string;
+  declare _tag: string;
+  declare _sort: Sort;
+  declare _error: string;
+  declare _ok: string;
+
+  constructor() {
+    super();
+    this._characters = [];
+    this._universes = [];
+    this._universe = "";
+    this._card = null;
+    this._selected = null;
+    this._query = "";
+    this._source = "all";
+    this._tag = "all";
+    this._sort = "name";
+    this._error = "";
+    this._ok = "";
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const [chars, universes] = await Promise.all([api.characters.list(), api.universes.list()]);
+      this._characters = chars.characters;
+      this._universes = universes.universes;
+      if (this._selected !== null && !this._characters.some((c) => c.id === this._selected)) {
+        this._selected = null;
+      }
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  private field(form: HTMLFormElement, name: string): string {
+    return (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null)?.value ?? "";
+  }
+
+  private payload(form: HTMLFormElement): Partial<Character> & { name: string } {
+    let config: Record<string, unknown> = {};
+    const raw = this.field(form, "config");
+    if (raw.trim()) config = JSON.parse(raw) as Record<string, unknown>;
+    return {
+      name: this.field(form, "name").trim(),
+      note: this.field(form, "note"),
+      description: this.field(form, "description"),
+      party_single_response_pre: this.field(form, "party_single_response_pre"),
+      party_single_response_post: this.field(form, "party_single_response_post"),
+      image_style: this.field(form, "image_style"),
+      tags: this.field(form, "tags")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      config,
+    };
+  }
+
+  private sourceLabel(source?: string): string {
+    if (!source) return "user";
+    return source.startsWith("universe:") ? source.slice("universe:".length) : source;
+  }
+
+  private sourceOptions(): string[] {
+    const sources = new Set<string>();
+    for (const c of this._characters) if (c.source) sources.add(c.source);
+    return [...sources].sort();
+  }
+
+  private tagOptions(): string[] {
+    const tags = new Set<string>();
+    for (const c of this._characters) for (const tag of c.tags ?? []) tags.add(tag);
+    return [...tags].sort();
+  }
+
+  private filtered(): Character[] {
+    const q = this._query.trim().toLowerCase();
+    const list = this._characters.filter((c) => {
+      if (this._source === "user" && c.source) return false;
+      if (this._source !== "all" && this._source !== "user" && c.source !== this._source) return false;
+      if (this._tag !== "all" && !(c.tags ?? []).includes(this._tag)) return false;
+      if (!q) return true;
+      return (
+        c.name.toLowerCase().includes(q) ||
+        (c.note ?? "").toLowerCase().includes(q) ||
+        (c.description ?? "").toLowerCase().includes(q) ||
+        (c.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
+      );
+    });
+    return list.sort((a, b) =>
+      this._sort === "updated"
+        ? (b.updated_at ?? 0) - (a.updated_at ?? 0)
+        : a.name.localeCompare(b.name),
+    );
+  }
+
+  private resetKey(): string {
+    return `${this._query}|${this._source}|${this._tag}|${this._sort}`;
+  }
+
+  private createNew(): void {
+    this._selected = null;
+    this._error = "";
+    this._ok = "";
+    requestAnimationFrame(() => {
+      const input = this.renderRoot.querySelector('input[name="name"]') as HTMLInputElement | null;
+      input?.focus();
+    });
+  }
+
+  private async save(e: Event, existing?: Character): Promise<void> {
+    e.preventDefault();
+    this._error = "";
+    this._ok = "";
+    const form = e.target as HTMLFormElement;
+    try {
+      const payload = this.payload(form);
+      const saved = existing
+        ? await api.characters.update(existing.id, payload)
+        : await api.characters.create(payload);
+      toast(existing ? `saved ${saved.name}` : `created ${saved.name}`, "success");
+      await this.load();
+      this._selected = saved.id;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private async deleteCharacter(c: Character): Promise<void> {
+    if (!(await confirmAction(
+      "Delete character",
+      `Delete character "${c.name}"? Party/card references will dangle.`,
+      true,
+      "Delete",
+    ))) return;
+    try {
+      await api.characters.remove(c.id);
+      toast(`deleted ${c.name}`, "success");
+      if (this._selected === c.id) this._selected = null;
+      await this.load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private async chooseUniverse(name: string): Promise<void> {
+    this._universe = name;
+    this._card = null;
+    if (!name) return;
+    try {
+      this._card = await api.universes.get(name);
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  private async importCard(): Promise<void> {
+    const key = (this.renderRoot.querySelector("#charKey") as HTMLSelectElement | null)?.value ?? "";
+    if (!this._universe || !key) return;
+    try {
+      const imported = await api.characters.import(this._universe, key);
+      toast(`imported ${imported.name}`, "success");
+      await this.load();
+      this._selected = imported.id;
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private renderRow = (c: Character, selectedKey: string | number | null) => html`
+    <div class="row ${selectedKey === c.id ? "selected" : ""}" @click=${() => (this._selected = c.id)}>
+      <div class="row-main">
+        <span class="row-name">${c.name}</span>
+        <span class="row-meta">${this.sourceLabel(c.source)}${(c.tags ?? []).length ? ` · ${(c.tags ?? []).join(", ")}` : ""}</span>
+      </div>
+      ${c.source ? html`<span class="badge">imported</span>` : null}
+    </div>
+  `;
+
+  private renderImport() {
+    return html`
+      <details class="import">
+        <summary>Import from universe</summary>
+        <div class="row">
+          <select @change=${(e: Event) => this.chooseUniverse((e.target as HTMLSelectElement).value)}>
+            <option value="">select universe…</option>
+            ${this._universes.map((u) => html`<option value=${u.name}>${u.name}</option>`)}
+          </select>
+          <select id="charKey" ?disabled=${!(this._card?.characters?.length)}>
+            ${(this._card?.characters ?? []).map((c) => html`<option value=${c.key}>${c.name}</option>`)}
+          </select>
+          <button ?disabled=${!(this._card?.characters?.length)} @click=${this.importCard}>import</button>
+        </div>
+      </details>
+    `;
+  }
+
+  private renderEditor() {
+    const c = this._selected === null ? undefined : this._characters.find((x) => x.id === this._selected);
+    const title = c ? `${c.name} #${c.id}` : "New character";
+    return html`
+      <h3>${title}${c?.source ? html` <span class="badge">${this.sourceLabel(c.source)}</span>` : null}</h3>
+      <form class="editor-form" @submit=${(e: Event) => this.save(e, c)}>
+        <div class="form-grid">
+          <label>name <input name="name" .value=${c?.name ?? ""} required /></label>
+          <label>note <input name="note" .value=${c?.note ?? ""} /></label>
+          <label class="full">description <textarea name="description" .value=${c?.description ?? ""}></textarea></label>
+          <label class="full">single response pre (append)
+            <textarea name="party_single_response_pre" .value=${c?.party_single_response_pre ?? ""}></textarea>
+          </label>
+          <label class="full">single response post (append)
+            <textarea name="party_single_response_post" .value=${c?.party_single_response_post ?? ""}></textarea>
+          </label>
+          <label>image style <input name="image_style" .value=${c?.image_style ?? ""} /></label>
+          <label>tags (comma) <input name="tags" .value=${(c?.tags ?? []).join(", ")} /></label>
+          <label>config JSON <input name="config" .value=${JSON.stringify(c?.config ?? {})} /></label>
+        </div>
+        <div class="actions">
+          <button type="submit">${c ? "save" : "create character"}</button>
+          ${c ? html`<button type="button" @click=${() => this.deleteCharacter(c)}>delete</button>` : null}
+        </div>
+      </form>
+    `;
+  }
+
+  render() {
+    const characters = this.filtered();
+    return html`
+      <div class="sidebar">
+        <div class="sidebar-head">
+          <input
+            placeholder="search name / note / description / tags…"
+            .value=${this._query}
+            @input=${(e: Event) => (this._query = (e.target as HTMLInputElement).value)}
+          />
+          <button title="new character" @click=${this.createNew}>+</button>
+        </div>
+        <div class="filters">
+          <select .value=${this._source} @change=${(e: Event) => (this._source = (e.target as HTMLSelectElement).value)}>
+            <option value="all">all sources</option>
+            <option value="user">user</option>
+            ${this.sourceOptions().map((s) => html`<option value=${s}>${this.sourceLabel(s)}</option>`)}
+          </select>
+          <select .value=${this._tag} @change=${(e: Event) => (this._tag = (e.target as HTMLSelectElement).value)}>
+            <option value="all">all tags</option>
+            ${this.tagOptions().map((t) => html`<option value=${t}>${t}</option>`)}
+          </select>
+          <select .value=${this._sort} @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}>
+            <option value="name">name A–Z</option>
+            <option value="updated">recently updated</option>
+          </select>
+        </div>
+        <div class="count">${characters.length} of ${this._characters.length} characters</div>
+        <div class="list">
+          ${characters.length
+            ? html`<virtual-list
+                .items=${characters}
+                .rowHeight=${58}
+                .selectedKey=${this._selected}
+                .resetKey=${this.resetKey()}
+                .renderItem=${this.renderRow}
+              ></virtual-list>`
+            : html`<div class="empty">No matching characters.</div>`}
+        </div>
+      </div>
+      <div class="detail">
+        <div class="detail-head"><h3>Characters</h3></div>
+        <div class="detail-body">
+          ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
+          ${this._ok ? html`<div class="status-ok">${this._ok}</div>` : null}
+          ${this.renderImport()}
+          ${this.renderEditor()}
+        </div>
+      </div>
+    `;
+  }
+}
+
+customElements.define("settings-characters", SettingsCharacters);

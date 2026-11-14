@@ -1,0 +1,417 @@
+// Package api owns the api/connection system: provider rows
+// ("api") and downstream definitional rows ("connections") that
+// build on them, plus ResolveConnection which folds a connection
+// onto its api into the effective dial target.
+//
+// It is also the home of the outbound transport (OpenAI-compatible
+// HTTP client + SSE stream parsing) once the chat loop lands.
+//
+// Dependency rule: api imports storage (repo calls) and regex
+// (pre/post at the transport boundary). Nothing imports httpapi.
+package api
+
+import (
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"chronicles-decree/server/src/apperr"
+)
+
+// API is one generic provider configuration row.
+type API struct {
+	ID         int64      `json:"id"`
+	Type       string     `json:"type"`       // 'chat' | 'image'
+	Connection string     `json:"connection"` // base URL
+	API        string     `json:"api"`        // provider key: openai, anthropic, ...
+	Config     *APIConfig `json:"config,omitempty"`
+}
+
+// Connection is one downstream configuration building on an API row.
+// The base URL always comes from the parent api row — connections never
+// override it.
+type Connection struct {
+	ID       int64             `json:"id"`
+	Type     string            `json:"type"` // 'chat' | 'image'; equals API.Type
+	Name     string            `json:"name"`
+	Provider string            `json:"provider,omitempty"` // upstream router/aggregator
+	APIID    int64             `json:"api_id"`
+	Config   *ConnectionConfig `json:"config,omitempty"`
+}
+
+// APIConfig is the JSON blob on api.config.
+type APIConfig struct {
+	// SecretName references secret.name for the API key (never store
+	// keys inline). Optional for local/no-auth endpoints.
+	SecretName string `json:"secret_name,omitempty"`
+	// AuthScheme selects how the key is attached (nil-safe accessor
+	// AuthScheme(); "bearer" is the default):
+	//   "bearer"    Authorization: Bearer <secret>
+	//   "x-api-key" X-Api-Key header (Anthropic-style)
+	//   "none"      no auth header (local llama.cpp / LM Studio / ...)
+	AuthSchemeField string `json:"auth_scheme,omitempty"`
+	// Headers are merged into every request (e.g. org/tenant ids).
+	Headers map[string]string `json:"headers,omitempty"`
+	// MaxConcurrency is the absolute concurrent-call cap for this API
+	// row, across all its connections and operation types. 0 = default.
+	MaxConcurrency int `json:"max_concurrency,omitempty"`
+}
+
+// AuthScheme is a nil-safe accessor: "" means default ("bearer").
+func (a *APIConfig) AuthScheme() string {
+	if a == nil {
+		return "bearer"
+	}
+	s := strings.TrimSpace(a.AuthSchemeField)
+	if s == "" {
+		return "bearer"
+	}
+	return s
+}
+
+// ConnectionConfig is the JSON blob on connections.config: the
+// *definitional layer* on the defined api row — everything the caller
+// has chosen for this downstream setup, merged onto the api at
+// resolve time.
+//
+// Extension convention: promote a knob out of Params into a typed
+// field (with a json tag) once it becomes load-bearing; anything not
+// yet typed rides in Params and is passed through to the provider
+// request body verbatim. The whole blob round-trips through JSON on
+// update, so unknown keys survive edits.
+type ConnectionConfig struct {
+	// Model is the provider model id (e.g. "gpt-4o-mini").
+	Model string `json:"model,omitempty"`
+
+	// Multimodal lists capabilities for type='multimodal' connections.
+	Multimodal MultimodalCapabilities `json:"multimodal,omitempty"`
+
+	// ImageTextgenPre/Post are model-specific instructions for the text
+	// connection that generates image prompts for this image model.
+	ImageTextgenPre  string `json:"image_textgen_pre,omitempty"`
+	ImageTextgenPost string `json:"image_textgen_post,omitempty"`
+	// Image generation model variables.
+	ImageWidth    int     `json:"image_width,omitempty"`
+	ImageHeight   int     `json:"image_height,omitempty"`
+	ImageSteps    int     `json:"image_steps,omitempty"`
+	ImageCFG      float64 `json:"image_cfg,omitempty"`
+	ImagePrompt   string  `json:"image_prompt,omitempty"`
+	ImageNegative string  `json:"image_negativeprompt,omitempty"`
+
+	// Tokenizer overrides the token counter for this connection
+	// directly. A known BPE name ("cl100k_base", "o200k_base",
+	// "p50k_base", "r40k_base") counts exactly; any other non-empty
+	// value (e.g. "rune", "llama3", "chars") falls back to rune
+	// counting. Empty = infer from Model, then default cl100k_base.
+	// Consumed by tokenizer.ForConnection via ResolvedConnection.Tokenizer.
+	Tokenizer string `json:"tokenizer,omitempty"`
+
+	// Params is the extension valve: arbitrary key/values merged
+	// into the provider request body (Params wins). The chat system
+	// and image pipeline each own a section under SectionChat /
+	// SectionImage.
+	Params map[string]any `json:"params,omitempty"`
+
+	// ExtraHeader merges into request headers, overriding the api
+	// row's headers per key.
+	ExtraHeader map[string]string `json:"extra_header,omitempty"`
+	// MaxConcurrency caps concurrent calls on this connection. Effective
+	// limit is min(api limit, this). 0 = default.
+	MaxConcurrency int `json:"max_concurrency,omitempty"`
+}
+
+// Params section keys: the chat system and image pipeline each own a
+// JSON object under these keys inside ConnectionConfig.Params. Their
+// internal shape is defined by those systems, not here — storage only
+// verifies the section is a JSON object.
+const (
+	SectionChat  = "chat"
+	SectionImage = "image"
+)
+
+// ChatOptions are the common knobs for OpenAI-compatible chat
+// completion endpoints (OpenAI itself, llama.cpp's /v1, vllm, LM
+// Studio, Ollama's OpenAI shim, ...). Zero values are omitted from
+// the request body so provider defaults apply.
+//
+// NOTE: reference shape only — NOT a field of ConnectionConfig. The
+// chat system (Scroll/payload builder) owns this object; it rides in
+// Params[SectionChat] and is typed/consumed when that system lands.
+type ChatOptions struct {
+	Temperature float64 `json:"temperature,omitempty"` // 0..2
+	TopP        float64 `json:"top_p,omitempty"`       // 0..1 (nucleus sampling)
+	TopK        int     `json:"top_k,omitempty"`       // 0 = provider default
+	MinP        float64 `json:"min_p,omitempty"`       // 0..1 (min-p sampling)
+	TopA        float64 `json:"top_a,omitempty"`       // 0..1 (top-a sampling)
+
+	// RepetitionPenalty discourages repeated tokens (local-server
+	// spelling; OpenAI-family uses frequency/presence instead). 1 = off.
+	RepetitionPenalty float64 `json:"repetition_penalty,omitempty"` // 0..2, typ. 1.0..1.3
+
+	// ContextSize is the model's usable context window in tokens;
+	// 0 = unlimited / provider-advertised default. Feeds the Scroll's
+	// MaxWindow math (spec §2) so it never overflows the real window.
+	ContextSize int `json:"context_size,omitempty"` // 0 = unlimited
+
+	// MaxTokens caps completion tokens (classic OpenAI name).
+	MaxTokens int `json:"max_tokens,omitempty"`
+	// MaxCompletionTokens is the o1-and-later name for the same cap;
+	// set whichever the endpoint accepts, not both.
+	MaxCompletionTokens int `json:"max_completion_tokens,omitempty"`
+
+	Stop             []string `json:"stop,omitempty"`
+	FrequencyPenalty float64  `json:"frequency_penalty,omitempty"` // -2..2
+	PresencePenalty  float64  `json:"presence_penalty,omitempty"`  // -2..2
+	Seed             *int64   `json:"seed,omitempty"`
+
+	// Stream selects SSE streaming for this connection's requests.
+	Stream bool `json:"stream,omitempty"`
+
+	// ReasoningEffort is the reasoning knob ("low"|"medium"|"high",
+	// OpenAI-style; o1/o3/gpt-5 family). Empty = provider default.
+	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// RequestReasoning asks the provider to emit reasoning alongside
+	// the answer (Anthropic-style "thinking" enable). Whether it has
+	// any effect depends on the endpoint.
+	RequestReasoning bool `json:"request_reasoning,omitempty"`
+
+	// TimeoutSecs caps each request; 0 = transport default.
+	TimeoutSecs int `json:"timeout_secs,omitempty"`
+
+	// Path is appended to the base URL for requests, e.g.
+	// "/chat/completions" or "/v1/chat/completions". Empty =
+	// provider default (derived from the api row's provider key).
+	Path string `json:"path,omitempty"`
+
+	// RequestJSON is a raw JSON request-body fragment the caller
+	// supplies verbatim. It is merged last (wins over typed fields),
+	// for anything the typed knobs above don't cover yet.
+	RequestJSON json.RawMessage `json:"request_json,omitempty"`
+
+	// IgnoreTypedKeys lists typed-knob JSON names to drop when
+	// RequestJSON supplies them (e.g. ["temperature","top_k"]).
+	// Without it a typed field would fight the raw fragment.
+	IgnoreTypedKeys []string `json:"ignore_typed_keys,omitempty"`
+}
+
+// Validate rejects values no OpenAI-compatible endpoint will accept.
+// Deliberately soft: unknown providers vary, so only obvious garbage
+// errors out; exotic-but-valid setups pass untouched.
+func (c *ChatOptions) Validate() error {
+	if c == nil {
+		return nil
+	}
+	if c.Temperature < 0 || c.Temperature > 2 {
+		return fmt.Errorf("%w: chat.temperature %v out of range 0..2", apperr.ErrValidation, c.Temperature)
+	}
+	if c.TopP < 0 || c.TopP > 1 {
+		return fmt.Errorf("%w: chat.top_p %v out of range 0..1", apperr.ErrValidation, c.TopP)
+	}
+	if c.MinP < 0 || c.MinP > 1 {
+		return fmt.Errorf("%w: chat.min_p %v out of range 0..1", apperr.ErrValidation, c.MinP)
+	}
+	if c.TopA < 0 || c.TopA > 1 {
+		return fmt.Errorf("%w: chat.top_a %v out of range 0..1", apperr.ErrValidation, c.TopA)
+	}
+	if c.TopK < 0 {
+		return fmt.Errorf("%w: chat.top_k %d negative", apperr.ErrValidation, c.TopK)
+	}
+	if c.RepetitionPenalty < 0 || c.RepetitionPenalty > 2 {
+		return fmt.Errorf("%w: chat.repetition_penalty %v out of range 0..2", apperr.ErrValidation, c.RepetitionPenalty)
+	}
+	if c.ContextSize < 0 {
+		return fmt.Errorf("%w: chat.context_size %d negative", apperr.ErrValidation, c.ContextSize)
+	}
+	if c.MaxTokens < 0 {
+		return fmt.Errorf("%w: chat.max_tokens %d negative", apperr.ErrValidation, c.MaxTokens)
+	}
+	if c.MaxCompletionTokens < 0 {
+		return fmt.Errorf("%w: chat.max_completion_tokens %d negative", apperr.ErrValidation, c.MaxCompletionTokens)
+	}
+	if c.FrequencyPenalty < -2 || c.FrequencyPenalty > 2 {
+		return fmt.Errorf("%w: chat.frequency_penalty %v out of range -2..2", apperr.ErrValidation, c.FrequencyPenalty)
+	}
+	if c.PresencePenalty < -2 || c.PresencePenalty > 2 {
+		return fmt.Errorf("%w: chat.presence_penalty %v out of range -2..2", apperr.ErrValidation, c.PresencePenalty)
+	}
+	switch c.ReasoningEffort {
+	case "", "low", "medium", "high":
+	default:
+		return fmt.Errorf("%w: chat.reasoning_effort %q must be low|medium|high", apperr.ErrValidation, c.ReasoningEffort)
+	}
+	if c.TimeoutSecs < 0 {
+		return fmt.Errorf("%w: chat.timeout_secs %d negative", apperr.ErrValidation, c.TimeoutSecs)
+	}
+	if c.Path != "" && !strings.HasPrefix(c.Path, "/") {
+		return fmt.Errorf("%w: chat.path %q must start with /", apperr.ErrValidation, c.Path)
+	}
+	if len(c.RequestJSON) > 0 {
+		var probe any
+		if err := json.Unmarshal(c.RequestJSON, &probe); err != nil {
+			return fmt.Errorf("%w: chat.request_json invalid JSON: %v", apperr.ErrValidation, err)
+		}
+	}
+	return nil
+}
+
+// MultimodalCapabilities names what a multimodal model supports.
+type MultimodalCapabilities struct {
+	Image         bool `json:"image,omitempty"`
+	AudioGenerate bool `json:"audio_generate,omitempty"`
+	AudioStream   bool `json:"audio_stream,omitempty"`
+	Documents     bool `json:"documents,omitempty"`
+}
+
+// ImageOptions are the knobs for image-type connections (spec §7:
+// image prompts run on their own per-universe/per-chat connections).
+// Zero values are omitted; the typed prompt fields below are what the
+// payload builder stitches — the user-facing "prefix/negative/scene"
+// layering belongs to the template engine, which composes them into
+// Prompt before send.
+//
+// NOTE: like ChatOptions, this is the reference shape for the
+// Params[SectionImage] JSON object. The image system owns that section
+// now: it consumes Path/TimeoutSecs/RequestJSON, while prompt text,
+// negatives, size, steps, and CFG live on the image target connection
+// and per-chat image settings. The remaining fields are reserved for
+// provider-specific adapters.
+type ImageOptions struct {
+	// Prompt is the positive prompt template (or final string) for
+	// generation. Empty = no prompt, caller composes.
+	Prompt string `json:"prompt,omitempty"`
+	// NegativePrompt lists what to avoid; OpenAI-style providers
+	// ignore it, SD/ComfyUI-style backends honor it.
+	NegativePrompt string `json:"negative_prompt,omitempty"`
+
+	// Prefix is prepended to every prompt (style/quality anchor).
+	Prefix string `json:"prefix,omitempty"`
+	// NegativePrefix is prepended to every negative prompt.
+	NegativePrefix string `json:"negative_prefix,omitempty"`
+
+	// TemplateFuncPrompt describes the template functions available
+	// for prompt composition (exposed to the UI / LLM prompt-picker).
+	TemplateFuncPrompt string `json:"template_func_prompt,omitempty"`
+
+	// Scene focus selectors (spec §5/§6 vocabulary): which slice of
+	// the universe the image should depict.
+	CurrentScene string `json:"current_scene,omitempty"` // active scene name/id
+	User         string `json:"user,omitempty"`          // user persona focus
+	FocusNPC     string `json:"focus_npc,omitempty"`     // single NPC focus
+	FocusParty   string `json:"focus_party,omitempty"`   // party/group focus
+	MainFocus    string `json:"main_focus,omitempty"`    // primary subject
+	FreeFocus    string `json:"free_focus,omitempty"`    // unconstrained extra
+
+	// Path is appended to the base URL (e.g. "/images/generations").
+	Path string `json:"path,omitempty"`
+	// TimeoutSecs caps each request; 0 = transport default.
+	TimeoutSecs int `json:"timeout_secs,omitempty"`
+	// RequestJSON is a raw JSON body fragment, merged last (wins).
+	RequestJSON json.RawMessage `json:"request_json,omitempty"`
+}
+
+// Validate rejects obviously broken image options; soft like ChatOptions.
+func (i *ImageOptions) Validate() error {
+	if i == nil {
+		return nil
+	}
+	if i.Path != "" && !strings.HasPrefix(i.Path, "/") {
+		return fmt.Errorf("%w: image.path %q must start with /", apperr.ErrValidation, i.Path)
+	}
+	if i.TimeoutSecs < 0 {
+		return fmt.Errorf("%w: image.timeout_secs %d negative", apperr.ErrValidation, i.TimeoutSecs)
+	}
+	if len(i.RequestJSON) > 0 {
+		var probe any
+		if err := json.Unmarshal(i.RequestJSON, &probe); err != nil {
+			return fmt.Errorf("%w: image.request_json invalid JSON: %v", apperr.ErrValidation, err)
+		}
+	}
+	return nil
+}
+
+// ResolvedConnection is a connection with inheritance applied: the
+// definitional layer (model, params, tokenizer) merged onto the
+// defined api (base URL, auth, headers). The transport (in this
+// package) dials this; the chat system consumes
+// Params[SectionChat] / Params[SectionImage] and owns their shape.
+type ResolvedConnection struct {
+	ID         int64             `json:"id"`
+	Type       string            `json:"type"`
+	Name       string            `json:"name"`
+	Provider   string            `json:"provider,omitempty"`
+	APIID      int64             `json:"api_id"`
+	API        string            `json:"api"`        // provider key
+	Connection string            `json:"connection"` // effective base URL
+	Model      string            `json:"model,omitempty"`
+	Tokenizer  string            `json:"tokenizer,omitempty"` // direct token-counter override
+	Params     map[string]any    `json:"params,omitempty"`
+	SecretName string            `json:"secret_name,omitempty"`
+	AuthScheme string            `json:"auth_scheme,omitempty"` // "bearer" (default) | "x-api-key" | "none"
+	Headers    map[string]string `json:"headers,omitempty"`
+}
+
+// Validate the type field shared by both rows.
+func validType(t string) bool {
+	return t == "chat" || t == "image" || t == "multimodal" || t == "image_textgen"
+}
+
+// Validate auth scheme values (see APIConfig.AuthScheme).
+func validAuthScheme(s string) bool {
+	switch s {
+	case "", "bearer", "x-api-key", "none":
+		return true
+	}
+	return false
+}
+
+// validateParamsSection checks that params[section] (if present) is a
+// JSON object — nothing more. Shape enforcement belongs to whichever
+// system consumes the section.
+func validateParamsSection(params map[string]any, section string) error {
+	if params == nil {
+		return nil
+	}
+	v, ok := params[section]
+	if !ok || v == nil {
+		return nil
+	}
+	switch v.(type) {
+	case map[string]any, string, []byte, json.RawMessage:
+		return nil
+	}
+	return &TypeError{Section: section, Got: "non-object"}
+}
+
+// TypeError reports a params section that isn't a JSON object.
+type TypeError struct {
+	Section string
+	Got     string
+}
+
+func (e *TypeError) Error() string {
+	return "api: params." + e.Section + " must be a JSON object, got " + e.Got
+}
+
+// validateConfig dispatches per connection type. The chat/image
+// option sets live in Params as JSON objects under the SectionChat /
+// SectionImage keys — deliberately untyped here: the chat system
+// (Scroll, payload builder) is a separate system that owns their
+// shape and types them when it lands. Here we only soft-validate
+// that the fragments are well-formed JSON.
+func validateConfig(connType string, cfg *ConnectionConfig) error {
+	if cfg == nil {
+		return nil
+	}
+	switch connType {
+	case "chat", "image_textgen":
+		return validateParamsSection(cfg.Params, SectionChat)
+	case "multimodal":
+		if err := validateParamsSection(cfg.Params, SectionChat); err != nil {
+			return err
+		}
+		return validateParamsSection(cfg.Params, SectionImage)
+	case "image":
+		return validateParamsSection(cfg.Params, SectionImage)
+	}
+	return nil
+}

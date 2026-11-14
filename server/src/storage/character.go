@@ -1,0 +1,195 @@
+// Character repo (character table in App_Core.db). The character
+// package owns semantics; this is SQL only.
+//
+// One small sheet shape for personas and NPCs. source = ” for
+// user-created rows; 'universe:<Name>' marks a card imported from a
+// universe folder (source_key = the card file stem).
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"time"
+)
+
+// CharacterRecord is one character sheet row.
+type CharacterRecord struct {
+	ID                      int64
+	Name                    string
+	Note                    string
+	Description             string
+	PartySingleResponsePre  string
+	PartySingleResponsePost string
+	ImageStyle              string
+	Tags                    []string
+	Config                  string // JSON object; character package owns the shape
+	Source                  string
+	SourceKey               string
+	CreatedAt               int64
+	UpdatedAt               int64
+}
+
+const characterColumns = `id, name, note, description,
+	party_single_response_pre, party_single_response_post, image_style,
+	tags, config, source, source_key, created_at, updated_at`
+
+// ListCharacters returns every sheet ordered by name.
+func (m *Manager) ListCharacters(ctx context.Context) ([]CharacterRecord, error) {
+	rows, err := m.core.QueryContext(ctx,
+		`SELECT `+characterColumns+` FROM character ORDER BY name`)
+	if err != nil {
+		return nil, fmt.Errorf("storage: list characters: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var out []CharacterRecord
+	for rows.Next() {
+		rec, err := scanCharacter(rows)
+		if err != nil {
+			return nil, fmt.Errorf("storage: scan character: %w", err)
+		}
+		out = append(out, rec)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("storage: list characters: %w", err)
+	}
+	return out, nil
+}
+
+// GetCharacter returns one sheet by id; missing -> ErrNotFound.
+func (m *Manager) GetCharacter(ctx context.Context, id int64) (CharacterRecord, error) {
+	rec, err := scanCharacter(m.core.QueryRowContext(ctx,
+		`SELECT `+characterColumns+` FROM character WHERE id = ?`, id))
+	return characterResult(rec, err, fmt.Sprintf("character %d", id))
+}
+
+// GetCharacterByName returns one sheet by unique name; missing -> ErrNotFound.
+func (m *Manager) GetCharacterByName(ctx context.Context, name string) (CharacterRecord, error) {
+	rec, err := scanCharacter(m.core.QueryRowContext(ctx,
+		`SELECT `+characterColumns+` FROM character WHERE name = ?`, name))
+	return characterResult(rec, err, fmt.Sprintf("character %q", name))
+}
+
+// GetCharacterBySource returns an imported sheet by (source, source_key);
+// missing -> ErrNotFound.
+func (m *Manager) GetCharacterBySource(ctx context.Context, source, key string) (CharacterRecord, error) {
+	rec, err := scanCharacter(m.core.QueryRowContext(ctx,
+		`SELECT `+characterColumns+` FROM character WHERE source = ? AND source_key = ?`,
+		source, key))
+	return characterResult(rec, err, fmt.Sprintf("character %q/%q", source, key))
+}
+
+// InsertCharacter inserts a new sheet.
+func (m *Manager) InsertCharacter(ctx context.Context, rec CharacterRecord) (CharacterRecord, error) {
+	now := time.Now().Unix()
+	if rec.CreatedAt == 0 {
+		rec.CreatedAt = now
+	}
+	rec.UpdatedAt = now
+	tags, config, err := characterArgs(rec)
+	if err != nil {
+		return CharacterRecord{}, err
+	}
+	res, err := m.core.ExecContext(ctx,
+		`INSERT INTO character (name, note, description,
+			party_single_response_pre, party_single_response_post, image_style,
+			tags, config, source, source_key, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		rec.Name, rec.Note, rec.Description,
+		rec.PartySingleResponsePre, rec.PartySingleResponsePost, rec.ImageStyle,
+		tags, config, rec.Source, rec.SourceKey, rec.CreatedAt, rec.UpdatedAt,
+	)
+	if err != nil {
+		return CharacterRecord{}, fmt.Errorf("storage: insert character %q: %w", rec.Name, err)
+	}
+	rec.ID, err = res.LastInsertId()
+	if err != nil {
+		return CharacterRecord{}, fmt.Errorf("storage: character id: %w", err)
+	}
+	return rec, nil
+}
+
+// UpdateCharacter replaces a sheet by id (created_at preserved).
+func (m *Manager) UpdateCharacter(ctx context.Context, rec CharacterRecord) (CharacterRecord, error) {
+	rec.UpdatedAt = time.Now().Unix()
+	tags, config, err := characterArgs(rec)
+	if err != nil {
+		return CharacterRecord{}, err
+	}
+	res, err := m.core.ExecContext(ctx,
+		`UPDATE character SET name=?, note=?, description=?,
+			party_single_response_pre=?, party_single_response_post=?, image_style=?,
+			tags=?, config=?, source=?, source_key=?, updated_at=?
+		 WHERE id = ?`,
+		rec.Name, rec.Note, rec.Description,
+		rec.PartySingleResponsePre, rec.PartySingleResponsePost, rec.ImageStyle,
+		tags, config, rec.Source, rec.SourceKey, rec.UpdatedAt, rec.ID,
+	)
+	if err != nil {
+		return CharacterRecord{}, fmt.Errorf("storage: update character %d: %w", rec.ID, err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return CharacterRecord{}, fmt.Errorf("storage: character %d: %w", rec.ID, ErrNotFound)
+	}
+	return m.GetCharacter(ctx, rec.ID)
+}
+
+// DeleteCharacter removes a sheet by id; missing -> ErrNotFound.
+func (m *Manager) DeleteCharacter(ctx context.Context, id int64) error {
+	res, err := m.core.ExecContext(ctx, `DELETE FROM character WHERE id = ?`, id)
+	if err != nil {
+		return fmt.Errorf("storage: delete character %d: %w", id, err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("storage: character %d: %w", id, ErrNotFound)
+	}
+	return nil
+}
+
+// characterArgs encodes the JSON-bearing columns.
+func characterArgs(rec CharacterRecord) (tags, config any, err error) {
+	if len(rec.Tags) > 0 {
+		b, mErr := json.Marshal(rec.Tags)
+		if mErr != nil {
+			return nil, nil, fmt.Errorf("storage: character tags: %w", mErr)
+		}
+		tags = string(b)
+	}
+	if rec.Config != "" {
+		config = rec.Config
+	}
+	return tags, config, nil
+}
+
+func scanCharacter(sc interface{ Scan(dest ...any) error }) (CharacterRecord, error) {
+	var rec CharacterRecord
+	var tags, config sql.NullString
+	if err := sc.Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Description,
+		&rec.PartySingleResponsePre, &rec.PartySingleResponsePost, &rec.ImageStyle,
+		&tags, &config, &rec.Source, &rec.SourceKey,
+		&rec.CreatedAt, &rec.UpdatedAt); err != nil {
+		return CharacterRecord{}, err
+	}
+	if tags.Valid && tags.String != "" {
+		if err := json.Unmarshal([]byte(tags.String), &rec.Tags); err != nil {
+			return CharacterRecord{}, fmt.Errorf("character %d tags: %w", rec.ID, err)
+		}
+	}
+	rec.Config = config.String
+	return rec, nil
+}
+
+func characterResult(rec CharacterRecord, err error, label string) (CharacterRecord, error) {
+	if errors.Is(err, sql.ErrNoRows) {
+		return CharacterRecord{}, fmt.Errorf("storage: %s: %w", label, ErrNotFound)
+	}
+	if err != nil {
+		return CharacterRecord{}, fmt.Errorf("storage: get %s: %w", label, err)
+	}
+	return rec, nil
+}

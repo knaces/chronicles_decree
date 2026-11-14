@@ -1,0 +1,154 @@
+// Shared HTTP test fixtures and helpers.
+package httpapi_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/httpapi"
+	"chronicles-decree/server/src/lorebookmgr"
+	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/scroll"
+	"chronicles-decree/server/src/secrets"
+	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/universe"
+	"chronicles-decree/server/src/user"
+)
+
+const cardJSON = `{
+  "name": "CYOA",
+  "note": "meta",
+  "created_by": "Knace",
+  "version": "1.0.0",
+  "tags": ["adventure"],
+  "instructions": [
+    {"name": "core_rules", "note": "base", "instructions": "Narrate vividly.", "default_toggle": true},
+    {"name": "voice", "note": "off by default", "instructions": "Second person.", "default_toggle": false}
+  ],
+  "post_instructions": [
+    {"name": "format_reminder", "note": "tail", "instructions": "Numbered options.", "default_toggle": true}
+  ],
+  "scenarios": [
+    {"name": "pokemon", "note": "poke",
+     "instruction": "Gyms and routes.",
+     "post_instruction": "Stamp badges.",
+     "first_messages": ["greet one", "greet two", "greet three"]}
+  ]
+}`
+
+// writeFixtureTree creates a universe root with the CYOA fixture card
+// and one universe character card.
+func writeFixtureTree(t *testing.T) string {
+	t.Helper()
+	root := filepath.Join(t.TempDir(), "templates", "universe")
+	dir := filepath.Join(root, "CYOA")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "universe.json"), []byte(cardJSON), 0o644); err != nil {
+		t.Fatalf("write card: %v", err)
+	}
+	charsDir := filepath.Join(dir, "characters")
+	if err := os.MkdirAll(charsDir, 0o755); err != nil {
+		t.Fatalf("mkdir characters: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(charsDir, "knight.json"),
+		[]byte(`{"name":"Knight","description":"Oathbound."}`), 0o644); err != nil {
+		t.Fatalf("write character: %v", err)
+	}
+	return root
+}
+
+// newTestDeps builds the full manager stack over temp dirs.
+func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
+	t.Helper()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("storage close: %v", err)
+		}
+	})
+	universes := universe.New(universeRoot)
+	if err := universes.Load(); err != nil {
+		t.Fatalf("universe load: %v", err)
+	}
+	users := user.New(store)
+	promptbooks := promptbook.New(store)
+	characters := character.New(store)
+	secretsMgr, err := secrets.New(store, filepath.Join(t.TempDir(), "secret.key"))
+	if err != nil {
+		t.Fatalf("secrets.New: %v", err)
+	}
+	apis := api.New(store)
+	apis.SecretChecker = secretsMgr
+	secretsMgr.References = apis
+	scrollEngine := scroll.New(store, universes, apis, users, promptbooks, characters)
+	lorebooks := lorebookmgr.New(store, universes)
+	scrollEngine.SetLorebooks(lorebooks)
+	chats := chat.New(store, universes, apis, scrollEngine)
+	chats.SetReplyDeps(api.NewClient(), secretsMgr)
+	chats.SetCharacterDeps(characters, users)
+	t.Cleanup(func() { chats.Close(context.Background()) })
+	return httpapi.Deps{
+		Store: store, Universes: universes, Chats: chats,
+		APIs: apis, Secrets: secretsMgr, Users: users,
+		Promptbook: promptbooks, Characters: characters, Lorebooks: lorebooks,
+	}
+}
+
+func newTestServer(t *testing.T) *httptest.Server {
+	t.Helper()
+	return newTestServerUniverse(t, writeFixtureTree(t))
+}
+
+func newTestServerUniverse(t *testing.T, universeRoot string) *httptest.Server {
+	t.Helper()
+	mux := http.NewServeMux()
+	httpapi.Mount(mux, newTestDeps(t, universeRoot))
+	return httptest.NewServer(mux)
+}
+
+func decodeBody(t *testing.T, res *http.Response) map[string]any {
+	t.Helper()
+	var body map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Fatalf("decode body: %v", err)
+	}
+	return body
+}
+
+// doJSON sends a request with an optional JSON body.
+func doJSON(t *testing.T, method, url, body string) *http.Response {
+	t.Helper()
+	var r io.Reader
+	if body != "" {
+		r = strings.NewReader(body)
+	}
+	req, err := http.NewRequest(method, url, r)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, url, err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatalf("%s %s: %v", method, url, err)
+	}
+	return res
+}
+
+// itoa converts an id for URL paths.
+func itoa(id int64) string { return strconv.FormatInt(id, 10) }

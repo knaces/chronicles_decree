@@ -1,0 +1,439 @@
+import { LitElement, html, css } from "lit";
+import { sharedStyles, libraryStyles } from "./styles";
+import { api } from "../api/client";
+import type { UniverseCard, UniverseSummary } from "../api/types";
+import { toast } from "../state/toast";
+import { confirmAction } from "./prompt-dialog";
+import { validateCardNames } from "../state/universe-form";
+import "./virtual-list";
+import "./universe-editor";
+
+type Sort = "name" | "instructions" | "scenarios";
+
+function blankUniverse(): UniverseCard {
+  return { name: "", note: "", instructions: [], post_instructions: [], scenarios: [] };
+}
+
+// Universe library: searchable list, selection, copy/delete, and card
+// preview. The editable card itself lives in <universe-editor>.
+export class SettingsUniverses extends LitElement {
+  static properties = {
+    _universes: { state: true },
+    _selected: { state: true },
+    _card: { state: true },
+    _editing: { state: true },
+    _editorKey: { state: true },
+    _warnings: { state: true },
+    _error: { state: true },
+    _query: { state: true },
+    _tag: { state: true },
+    _sort: { state: true },
+    _copyName: { state: true },
+  };
+
+  static styles = [
+    sharedStyles,
+    libraryStyles,
+    css`
+      .actions {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+        max-width: 900px;
+      }
+      .actions input {
+        width: 220px;
+      }
+      .preview {
+        margin-top: 12px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px 8px;
+        max-width: 900px;
+      }
+      .preview summary {
+        cursor: pointer;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .preview section {
+        margin-top: 8px;
+        display: grid;
+        gap: 4px;
+        font-size: 12px;
+      }
+      .preview h4 {
+        margin: 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
+      .preview .row {
+        height: auto;
+        border: 0;
+        padding: 2px 0;
+        cursor: default;
+      }
+      .hint {
+        font-size: 11px;
+        color: var(--muted);
+      }
+    `,
+  ];
+
+  declare _universes: UniverseSummary[];
+  declare _selected: string;
+  declare _card: UniverseCard | null;
+  declare _editing: UniverseCard | null;
+  declare _editorKey: string;
+  declare _warnings: string[];
+  declare _error: string;
+  declare _query: string;
+  declare _tag: string;
+  declare _sort: Sort;
+  declare _copyName: string;
+  private newCount = 0;
+  private editorEpoch = 0;
+
+  constructor() {
+    super();
+    this._universes = [];
+    this._selected = "";
+    this._card = null;
+    this._editing = null;
+    this._editorKey = "";
+    this._warnings = [];
+    this._error = "";
+    this._query = "";
+    this._tag = "all";
+    this._sort = "name";
+    this._copyName = "";
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    void this.load();
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const res = await api.universes.list();
+      this._universes = res.universes;
+      if (this._selected && !this._universes.some((u) => u.name === this._selected)) {
+        this.resetEditor();
+      }
+      if (!this._selected && !this._editing && this._universes.length > 0) {
+        await this.select(this._universes[0].name);
+      }
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  private resetEditor(): void {
+    this._selected = "";
+    this._card = null;
+    this._editing = null;
+    this._editorKey = "";
+    this._copyName = "";
+  }
+
+  private async select(name: string): Promise<void> {
+    this._selected = name;
+    this._card = null;
+    this._editing = null;
+    this._editorKey = `${name}#${++this.editorEpoch}`;
+    this._copyName = "";
+    if (!name) return;
+    try {
+      const card = await api.universes.get(name);
+      this._card = card;
+      this._editing = { ...card };
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private newUniverse(): void {
+    this._selected = "";
+    this._card = null;
+    this._copyName = "";
+    this._error = "";
+    this._editing = blankUniverse();
+    this._editorKey = `new:${++this.newCount}#${++this.editorEpoch}`;
+    requestAnimationFrame(() => {
+      const editor = this.renderRoot.querySelector("universe-editor") as
+        | (HTMLElement & { focusName?: () => void })
+        | null;
+      editor?.focusName?.();
+    });
+  }
+
+  private async reload(): Promise<void> {
+    this._warnings = [];
+    this._error = "";
+    try {
+      const res = await api.universes.reload();
+      this._warnings = res.warnings;
+      toast(`reloaded ${res.count} universe(s)`, "success");
+      await this.load();
+      if (this._selected) await this.select(this._selected);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private filtered(): UniverseSummary[] {
+    const q = this._query.trim().toLowerCase();
+    const list = this._universes.filter((u) => {
+      if (this._tag !== "all" && !(u.tags ?? []).includes(this._tag)) return false;
+      if (!q) return true;
+      return (
+        u.name.toLowerCase().includes(q) ||
+        (u.note ?? "").toLowerCase().includes(q) ||
+        (u.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
+      );
+    });
+    return list.sort((a, b) => {
+      if (this._sort === "instructions") return b.instruction_sets - a.instruction_sets;
+      if (this._sort === "scenarios") return b.scenarios - a.scenarios;
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  private tagOptions(): string[] {
+    const tags = new Set<string>();
+    for (const u of this._universes) for (const tag of u.tags ?? []) tags.add(tag);
+    return [...tags].sort();
+  }
+
+  private resetKey(): string {
+    return `${this._query}|${this._tag}|${this._sort}`;
+  }
+
+  private onEdit = (e: CustomEvent<UniverseCard>): void => {
+    this._editing = e.detail;
+  };
+
+  private async saveUniverse(e: CustomEvent<UniverseCard>): Promise<void> {
+    const card = e.detail;
+    const name = card.name.trim();
+    if (!name) {
+      toast("universe name is required", "error");
+      return;
+    }
+    const invalid = validateCardNames(
+      card.instructions ?? [],
+      card.post_instructions ?? [],
+      card.scenarios ?? [],
+    );
+    if (invalid) {
+      toast(invalid, "error");
+      return;
+    }
+    this._error = "";
+    try {
+      const exists = this._universes.some((u) => u.name === name);
+      await api.universes.save(name, card, exists);
+      toast(`saved ${name}`, "success");
+      await this.load();
+      await this.select(name);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private async copyUniverse(): Promise<void> {
+    if (!this._card) return;
+    const name = this._copyName.trim();
+    if (!name) return;
+    this._error = "";
+    try {
+      const copied = await api.universes.copy(this._card.name, name);
+      toast(`copied to ${copied.name}`, "success");
+      this._copyName = "";
+      await this.load();
+      await this.select(copied.name);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private async deleteUniverse(): Promise<void> {
+    if (!this._card) return;
+    const name = this._card.name;
+    if (
+      !(await confirmAction(
+        "Delete universe",
+        `Delete universe "${name}"? This removes its folder (universe.json, characters, assets). Chats using it keep running without the card.`,
+        true,
+        "Delete",
+      ))
+    ) {
+      return;
+    }
+    this._error = "";
+    try {
+      await api.universes.remove(name);
+      toast(`deleted ${name}`, "success");
+      this.resetEditor();
+      await this.load();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private async importCard(key: string): Promise<void> {
+    if (!this._selected) return;
+    try {
+      const c = await api.characters.import(this._selected, key);
+      toast(`imported ${c.name}`, "success");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private renderRow = (u: UniverseSummary, selectedKey: string | number | null) => html`
+    <div class="row ${selectedKey === u.name ? "selected" : ""}" @click=${() => this.select(u.name)}>
+      <div class="row-main">
+        <span class="row-name">${u.name}</span>
+        <span class="row-meta">${u.instruction_sets} instructions · ${u.scenarios} scenarios${(u.tags ?? []).length ? ` · ${(u.tags ?? []).join(", ")}` : ""}</span>
+      </div>
+    </div>
+  `;
+
+  private renderActions() {
+    return html`
+      <div class="actions">
+        ${this._copyName
+          ? html`
+              <input
+                .value=${this._copyName}
+                placeholder="new universe name"
+                @input=${(e: Event) => (this._copyName = (e.target as HTMLInputElement).value)}
+              />
+              <button type="button" @click=${this.copyUniverse}>copy</button>
+              <button type="button" @click=${() => (this._copyName = "")}>cancel</button>
+            `
+          : html`<button type="button" @click=${() => (this._copyName = `${this._card?.name ?? ""} Copy`)}>copy to new name</button>`}
+        <button type="button" @click=${this.deleteUniverse}>delete</button>
+      </div>
+    `;
+  }
+
+  private renderPreview() {
+    const card = this._card;
+    if (!card) return null;
+    return html`
+      <details class="preview">
+        <summary>Card contents (character cards, regex)</summary>
+        <section>
+          <h4>Character cards</h4>
+          ${(card.characters ?? []).length
+            ? (card.characters ?? []).map(
+                (c) => html`<div class="row">
+                  <span>${c.name}</span>
+                  <span class="muted">${c.key}</span>
+                  <button @click=${() => this.importCard(c.key)}>import</button>
+                </div>`,
+              )
+            : html`<div class="muted">none</div>`}
+        </section>
+        <section>
+          <h4>Regex rules</h4>
+          ${(card.regex ?? []).length
+            ? (card.regex ?? []).map(
+                (r) => html`<div>
+                  <strong>${r.name}</strong>
+                  <span class="muted"> · ${r.direction ?? "both"} · /${r.find}/ → ${r.replace}</span>
+                </div>`,
+              )
+            : html`<div class="muted">none</div>`}
+        </section>
+      </details>
+    `;
+  }
+
+  private renderEditor() {
+    const card = this._editing;
+    if (!card) return html`<div class="empty">Select a universe or create one.</div>`;
+    const existing = this._card !== null && this._card.name === card.name;
+    return html`
+      <universe-editor
+        .card=${card}
+        .existing=${existing}
+        .editorKey=${this._editorKey}
+        @edit=${this.onEdit}
+        @save=${this.saveUniverse}
+      ></universe-editor>
+      ${existing ? this.renderActions() : null}
+      ${this.renderPreview()}
+    `;
+  }
+
+  render() {
+    const universes = this.filtered();
+    return html`
+      <div class="sidebar">
+        <div class="sidebar-head">
+          <input
+            placeholder="search name / note / tags…"
+            .value=${this._query}
+            @input=${(e: Event) => (this._query = (e.target as HTMLInputElement).value)}
+          />
+          <button title="new universe" @click=${this.newUniverse}>+</button>
+        </div>
+        <div class="filters">
+          <select .value=${this._tag} @change=${(e: Event) => (this._tag = (e.target as HTMLSelectElement).value)}>
+            <option value="all">all tags</option>
+            ${this.tagOptions().map((t) => html`<option value=${t}>${t}</option>`)}
+          </select>
+          <select .value=${this._sort} @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}>
+            <option value="name">name A–Z</option>
+            <option value="instructions">most instructions</option>
+            <option value="scenarios">most scenarios</option>
+          </select>
+          <button title="reload template folders" @click=${this.reload}>reload</button>
+        </div>
+        <div class="count">${universes.length} of ${this._universes.length} universes</div>
+        <div class="list">
+          ${universes.length
+            ? html`<virtual-list
+                .items=${universes}
+                .rowHeight=${58}
+                .selectedKey=${this._selected}
+                .resetKey=${this.resetKey()}
+                .renderItem=${this.renderRow}
+              ></virtual-list>`
+            : html`<div class="empty">No matching universes.</div>`}
+        </div>
+      </div>
+      <div class="detail">
+        <div class="detail-head">
+          <h3>${this._card ? `Universe: ${this._card.name}` : this._editing ? "New universe" : "Universes"}</h3>
+          <span class="spacer"></span>
+          ${this._warnings.length ? html`<span class="badge">${this._warnings.length} warning(s)</span>` : null}
+        </div>
+        <div class="detail-body">
+          ${this._warnings.map((w) => html`<div class="status-error">${w}</div>`)}
+          ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
+          ${this.renderEditor()}
+        </div>
+      </div>
+    `;
+  }
+}
+
+customElements.define("settings-universes", SettingsUniverses);

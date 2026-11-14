@@ -1,0 +1,24 @@
+# build outputs
+/builds/
+/.gotmp/
+/builds/**/*.exe
+
+# runtime data
+/data/
+*.db
+*.db-wal
+*.db-shm
+secret.key
+
+# webui
+/webui/node_modules/
+/webui/default/
+
+# editor / OS
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
+
+# logs
+*.log

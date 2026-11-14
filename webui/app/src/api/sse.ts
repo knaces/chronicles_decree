@@ -1,0 +1,238 @@
+// SSE helpers: the reply stream is a POST (fetch + ReadableStream);
+// replay/catch-up is a plain GET (EventSource).
+import type { JobView, SwipeState } from "./types";
+
+export interface SSEEvent {
+  id: number;
+  event: string;
+  data: string;
+}
+
+/** Parses one complete SSE frame ("id: ..\nevent: ..\ndata: .."). */
+export function parseFrame(raw: string): SSEEvent | null {
+  const lines = raw.split("\n");
+  let id = 0;
+  let event = "message";
+  const data: string[] = [];
+  for (const line of lines) {
+    if (!line || line.startsWith(":")) continue;
+    const idx = line.indexOf(":");
+    const field = idx === -1 ? line : line.slice(0, idx);
+    const value = idx === -1 ? "" : line.slice(idx + 1).replace(/^ /, "");
+    switch (field) {
+      case "id":
+        id = Number(value) || 0;
+        break;
+      case "event":
+        event = value;
+        break;
+      case "data":
+        data.push(value);
+        break;
+    }
+  }
+  if (data.length === 0) return null;
+  return { id, event, data: data.join("\n") };
+}
+
+/** Streams an SSE response, invoking onEvent per frame. */
+export async function streamSSE(
+  body: ReadableStream<Uint8Array>,
+  onEvent: (ev: SSEEvent) => void,
+): Promise<void> {
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let buf = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let idx: number;
+    while ((idx = buf.indexOf("\n\n")) >= 0) {
+      const raw = buf.slice(0, idx);
+      buf = buf.slice(idx + 2);
+      const ev = parseFrame(raw);
+      if (ev) onEvent(ev);
+    }
+  }
+}
+
+export interface ReplyHandlers {
+  onQueued?: (job: JobView) => void;
+  onSnapshot?: (job: JobView, buffers: Record<string, string>) => void;
+  onThrottled?: (info: { retryAfter: number; attempt: number; maxAttempts: number; networkIssue: boolean }) => void;
+  onStart?: (member: number) => void;
+  onDelta?: (text: string, member: number) => void;
+  onDone?: (
+    text: string,
+    swipe: { index: number; total: number } | undefined,
+    member: number,
+  ) => void;
+  onError?: (message: string) => void;
+  onCancelled?: (job: JobView) => void;
+  onJobDone?: (job: JobView) => void;
+  onPartyStart?: (member: number) => void;
+  onPartyDelta?: (text: string, member: number) => void;
+  onPartyDone?: (
+    text: string,
+    swipe: { index: number; total: number } | undefined,
+    member: number,
+  ) => void;
+  onPartyError?: (message: string, member: number) => void;
+}
+
+function requestId(): string {
+  const uuid = globalThis.crypto?.randomUUID?.();
+  return uuid ?? `req_${Date.now()}_${Math.random().toString(16).slice(2)}`;
+}
+
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException("aborted", "AbortError"));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    const abort = () => {
+      clearTimeout(timer);
+      reject(new DOMException("aborted", "AbortError"));
+    };
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+/** Starts a reply/regenerate job and attaches to its resumable stream. */
+export async function streamReply(
+  chatId: number,
+  mode: "reply" | "regenerate",
+  text: string | undefined,
+  handlers: ReplyHandlers,
+  member = 0,
+  signal?: AbortSignal,
+): Promise<void> {
+  const id = requestId();
+  const endpoint = mode === "reply" ? "reply" : "regenerate";
+  const body = mode === "reply" ? { text, request_id: id } : { member, request_id: id };
+  const res = await fetch(`/chats/${chatId}/${endpoint}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify(body),
+    signal,
+  });
+  if (!res.ok) {
+    let msg = `${mode}: ${res.status}`;
+    try {
+      const data = (await res.json()) as { error?: string };
+      if (data.error) msg = data.error;
+    } catch {
+      // ignore
+    }
+    handlers.onError?.(msg);
+    throw new Error(msg);
+  }
+  const data = (await res.json()) as { job: JobView };
+  handlers.onQueued?.(data.job);
+  await attachJob(chatId, data.job, handlers, 0, signal);
+}
+
+/** Attaches to one job, replaying from `after` and reconnecting on drops. */
+export async function attachJob(
+  chatId: number,
+  job: JobView,
+  handlers: ReplyHandlers,
+  after = 0,
+  signal?: AbortSignal,
+): Promise<void> {
+  let cursor = after;
+  let backoff = 500;
+  for (;;) {
+    const res = await fetch(
+      `/chats/${chatId}/jobs/${encodeURIComponent(job.id)}/events?after=${cursor}`,
+      { headers: { Accept: "text/event-stream" }, signal },
+    );
+    if (!res.ok || !res.body) {
+      let msg = `attach: ${res.status}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data.error) msg = data.error;
+      } catch {
+        // ignore
+      }
+      handlers.onError?.(msg);
+      throw new Error(msg);
+    }
+    let terminal = false;
+    await streamSSE(res.body, (ev) => {
+      cursor = Math.max(cursor, ev.id || 0);
+      const payload = ev.data ? (JSON.parse(ev.data) as Record<string, unknown>) : {};
+      const m = Number(payload.member ?? 0) || 0;
+      switch (ev.event) {
+        case "queued":
+          if (payload.job) handlers.onQueued?.(payload.job as JobView);
+          break;
+        case "snapshot": {
+          const snap = payload.snapshot as { job?: JobView; buffers?: Record<string, string> } | undefined;
+          if (snap?.job) handlers.onSnapshot?.(snap.job, snap.buffers ?? {});
+          break;
+        }
+        case "start":
+          handlers.onStart?.(m);
+          break;
+        case "delta":
+          handlers.onDelta?.(String(payload.text ?? ""), m);
+          break;
+        case "done": {
+          const swipe = payload.swipe as { index: number; total: number } | undefined;
+          handlers.onDone?.(String(payload.text ?? ""), swipe, m);
+          break;
+        }
+        case "party_start":
+          handlers.onPartyStart?.(m);
+          break;
+        case "party_delta":
+          handlers.onPartyDelta?.(String(payload.text ?? ""), m);
+          break;
+        case "party_done": {
+          const swipe = payload.swipe as { index: number; total: number } | undefined;
+          handlers.onPartyDone?.(String(payload.text ?? ""), swipe, m);
+          break;
+        }
+        case "party_error":
+          handlers.onPartyError?.(String(payload.error ?? "party phase failed"), m);
+          break;
+        case "throttled":
+          handlers.onThrottled?.({
+            retryAfter: Number(payload.retry_after ?? 0),
+            attempt: Number(payload.attempt ?? 0),
+            maxAttempts: Number(payload.max_attempts ?? 0),
+            networkIssue: payload.network_issue === true,
+          });
+          break;
+        case "cancelled":
+          if (payload.job) handlers.onCancelled?.(payload.job as JobView);
+          terminal = true;
+          break;
+        case "job_done":
+          if (payload.job) handlers.onJobDone?.(payload.job as JobView);
+          terminal = true;
+          break;
+        case "error":
+          handlers.onError?.(String(payload.error ?? "reply failed"));
+          break;
+      }
+    });
+    if (terminal) return;
+    await sleep(backoff, signal);
+    backoff = Math.min(10_000, backoff * 2);
+  }
+}
+
+/** Catch-up stream: buffered events after a given id. */
+export function openReplay(chatId: number, after: number): EventSource {
+  return new EventSource(`/chats/${chatId}/events?after=${after}`);
+}
+
+export type { SwipeState };

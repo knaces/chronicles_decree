@@ -1,0 +1,289 @@
+// Package httpapi exposes the server's REST surface (spec §Server Backend:
+// "Communication Layer for FrontEnd [HTTP with Router and Rest/SSE
+// support]"). SSE and the replay ring buffer land with the reply
+// pipeline; this package owns the route table either way.
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log"
+	"mime"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/lorebookmgr"
+	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/secrets"
+	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/universe"
+	"chronicles-decree/server/src/user"
+)
+
+// Deps is the manager set the HTTP layer delegates to.
+type Deps struct {
+	Store      *storage.Manager
+	Universes  *universe.Manager
+	Chats      *chat.Manager
+	APIs       *api.Manager
+	Secrets    *secrets.Manager
+	Users      *user.Manager
+	Promptbook *promptbook.Manager
+	Characters *character.Manager
+	Lorebooks  *lorebookmgr.Manager
+	// Client is the outbound provider transport (model listing,
+	// connection tests); nil = a fresh default client.
+	Client *api.Client
+	// Defaults are the consolidated app/user defaults from
+	// templates/defaults.json (exposed to the UI for prefill).
+	Defaults defaults.Defaults
+}
+
+// Validate reports missing required managers so startup fails fast.
+func (d Deps) Validate() error {
+	missing := []string{}
+	for _, dep := range []struct {
+		name string
+		ok   bool
+	}{
+		{"Store", d.Store != nil},
+		{"Universes", d.Universes != nil},
+		{"Chats", d.Chats != nil},
+		{"APIs", d.APIs != nil},
+		{"Secrets", d.Secrets != nil},
+		{"Users", d.Users != nil},
+		{"Promptbook", d.Promptbook != nil},
+		{"Characters", d.Characters != nil},
+		{"Lorebooks", d.Lorebooks != nil},
+	} {
+		if !dep.ok {
+			missing = append(missing, dep.name)
+		}
+	}
+	if len(missing) > 0 {
+		return fmt.Errorf("httpapi: missing dependencies: %s", strings.Join(missing, ", "))
+	}
+	return nil
+}
+
+// Mount registers all routes on mux. Routes use Go 1.22+ ServeMux
+// patterns; the spec mandates net/http + http.ServeMux, no framework.
+func Mount(mux *http.ServeMux, d Deps) {
+	if d.Client == nil {
+		d.Client = api.NewClient()
+	}
+	h := &handlers{deps: d}
+	mux.HandleFunc("GET /healthz", h.healthz)
+
+	// Consolidated defaults (base prompts; UI prefill only).
+	mux.HandleFunc("GET /defaults", h.getDefaults)
+
+	// User profile.
+	mux.HandleFunc("GET /user", h.getUser)
+	mux.HandleFunc("PUT /user", h.putUser)
+
+	// Promptbook: shareable instruction supplements (name-keyed).
+	mux.HandleFunc("GET /promptbook", h.listPromptbook)
+	mux.HandleFunc("GET /promptbook/{name}", h.getPromptbook)
+	mux.HandleFunc("PUT /promptbook/{name}", h.putPromptbook)
+	mux.HandleFunc("DELETE /promptbook/{name}", h.deletePromptbook)
+
+	// Characters: global sheets + universe card activation.
+	mux.HandleFunc("GET /characters", h.listCharacters)
+	mux.HandleFunc("POST /characters", h.createCharacter)
+	mux.HandleFunc("POST /characters/import", h.importCharacter)
+	mux.HandleFunc("GET /characters/{id}", h.getCharacter)
+	mux.HandleFunc("PATCH /characters/{id}", h.patchCharacter)
+	mux.HandleFunc("DELETE /characters/{id}", h.deleteCharacter)
+
+	// Secrets (name-keyed; values never leave the server).
+	mux.HandleFunc("GET /secrets", h.listSecrets)
+	mux.HandleFunc("PUT /secrets/{name}", h.putSecret)
+	mux.HandleFunc("DELETE /secrets/{name}", h.deleteSecret)
+
+	// Apis + connections.
+	mux.HandleFunc("GET /apis", h.listAPIs)
+	mux.HandleFunc("POST /apis", h.createAPI)
+	mux.HandleFunc("GET /apis/{id}", h.getAPI)
+	mux.HandleFunc("PATCH /apis/{id}", h.patchAPI)
+	mux.HandleFunc("DELETE /apis/{id}", h.deleteAPI)
+	mux.HandleFunc("GET /apis/{id}/connections", h.listAPIConnections)
+	mux.HandleFunc("GET /apis/{id}/models", h.listAPIModels)
+	mux.HandleFunc("GET /connections", h.listConnections)
+	mux.HandleFunc("POST /connections", h.createConnection)
+	mux.HandleFunc("GET /connections/{id}", h.getConnection)
+	mux.HandleFunc("PATCH /connections/{id}", h.patchConnection)
+	mux.HandleFunc("DELETE /connections/{id}", h.deleteConnection)
+	mux.HandleFunc("POST /connections/{id}/test", h.testConnection)
+	mux.HandleFunc("GET /connections/{id}/health", h.connectionHealth)
+
+	// Chats: sessions, context, turns, party, usernotes lorebook.
+	mux.HandleFunc("GET /chats", h.listChats)
+	mux.HandleFunc("POST /chats", h.createChat)
+	mux.HandleFunc("GET /chats/{id}", h.getChat)
+	mux.HandleFunc("DELETE /chats/{id}", h.deleteChat)
+	mux.HandleFunc("PATCH /chats/{id}", h.patchChat)
+	mux.HandleFunc("GET /chats/{id}/context", h.getContext)
+	mux.HandleFunc("POST /chats/{id}/payload", h.previewPayload)
+	mux.HandleFunc("POST /chats/{id}/keepalive", h.keepAlive)
+	mux.HandleFunc("POST /chats/{id}/reply", h.reply)
+	mux.HandleFunc("POST /chats/{id}/regenerate", h.regenerate)
+	mux.HandleFunc("GET /chats/{id}/images", h.listImages)
+	mux.HandleFunc("POST /chats/{id}/images", h.startImage)
+	mux.HandleFunc("GET /chats/{id}/images/{imageID}", h.getImageAsset)
+	mux.HandleFunc("DELETE /chats/{id}/images/{imageID}", h.deleteImage)
+	mux.HandleFunc("GET /generation/limits", h.generationLimits)
+	mux.HandleFunc("GET /chats/{id}/jobs", h.listJobs)
+	mux.HandleFunc("GET /chats/{id}/jobs/{jobID}", h.getJob)
+	mux.HandleFunc("GET /chats/{id}/jobs/{jobID}/events", h.jobEvents)
+	mux.HandleFunc("POST /chats/{id}/jobs/{jobID}/cancel", h.cancelJob)
+	mux.HandleFunc("POST /chats/{id}/jobs/clear", h.clearJobs)
+	mux.HandleFunc("POST /chats/{id}/jobs/cancel-active", h.cancelActiveJobs)
+	mux.HandleFunc("GET /chats/{id}/swipe", h.getSwipe)
+	mux.HandleFunc("GET /chats/{id}/swipes", h.listSwipes)
+	mux.HandleFunc("PUT /chats/{id}/swipe", h.putSwipe)
+	mux.HandleFunc("POST /chats/{id}/swipe/commit", h.commitSwipe)
+	mux.HandleFunc("GET /chats/{id}/events", h.replayEvents)
+	mux.HandleFunc("GET /chats/{id}/turns", h.listTurns)
+	mux.HandleFunc("POST /chats/{id}/turns", h.appendTurn)
+	mux.HandleFunc("PATCH /chats/{id}/turns/{turnID}", h.editTurn)
+	mux.HandleFunc("DELETE /chats/{id}/turns/{turnID}", h.deleteTurn)
+	mux.HandleFunc("PUT /chats/{id}/turns/{turnID}/compressed", h.putCompressed)
+	mux.HandleFunc("POST /chats/{id}/turns/{turnID}/move", h.moveTurn)
+	mux.HandleFunc("GET /chats/{id}/party", h.listParty)
+	mux.HandleFunc("POST /chats/{id}/party", h.addPartyMember)
+	mux.HandleFunc("PUT /chats/{id}/party/{memberID}", h.putPartyMember)
+	mux.HandleFunc("DELETE /chats/{id}/party/{memberID}", h.deletePartyMember)
+
+	// Unified lorebook library: books (user/universe/chat) and entries.
+	mux.HandleFunc("GET /lorebooks", h.listLorebooks)
+	mux.HandleFunc("GET /lorebook", h.getLorebook)
+	mux.HandleFunc("POST /lorebook", h.createLorebook)
+	mux.HandleFunc("PUT /lorebook", h.putLorebook)
+	mux.HandleFunc("DELETE /lorebook", h.deleteLorebook)
+	mux.HandleFunc("GET /lorebook/entry", h.getLorebookEntry)
+	mux.HandleFunc("POST /lorebook/entry", h.createLorebookEntry)
+	mux.HandleFunc("PUT /lorebook/entry", h.updateLorebookEntry)
+	mux.HandleFunc("DELETE /lorebook/entry", h.deleteLorebookEntry)
+
+	// Universes (read-only template folders).
+	mux.HandleFunc("GET /universes", h.listUniverses)
+	mux.HandleFunc("GET /universes/{name}", h.getUniverse)
+	mux.HandleFunc("PUT /universes/{name}", h.putUniverse)
+	mux.HandleFunc("DELETE /universes/{name}", h.deleteUniverse)
+	mux.HandleFunc("POST /universes/{name}/copy", h.copyUniverse)
+	mux.HandleFunc("POST /universes/reload", h.reloadUniverses)
+}
+
+type handlers struct {
+	deps Deps
+}
+
+// MountStatic serves the built webui. API route patterns are more
+// specific, so they win over this catch-all (GET /). A missing root
+// simply 404s for unknown paths.
+func MountStatic(mux *http.ServeMux, root string) {
+	mux.Handle("GET /", http.FileServer(http.Dir(root)))
+}
+
+func (h *handlers) healthz(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+// getDefaults exposes templates/defaults.json to the UI.
+func (h *handlers) getDefaults(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, h.deps.Defaults)
+}
+
+// maxBodyBytes caps write-route JSON bodies (defense against memory
+// exhaustion). Large lorebooks/cards are expected, so this is generous.
+const maxBodyBytes = 64 << 20
+
+// decodeBody decodes a strict JSON body: unknown fields and malformed
+// JSON both produce 400; oversized bodies produce 413.
+func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	if ct := strings.TrimSpace(r.Header.Get("Content-Type")); ct != "" {
+		media, _, err := mime.ParseMediaType(ct)
+		if err != nil || media != "application/json" {
+			writeJSON(w, http.StatusUnsupportedMediaType, errorBody{Error: "content type must be application/json"})
+			return false
+		}
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxBodyBytes)
+	dec := json.NewDecoder(r.Body)
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		var maxErr *http.MaxBytesError
+		if errors.As(err, &maxErr) {
+			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "request body too large"})
+			return false
+		}
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid JSON: " + err.Error()})
+		return false
+	}
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid JSON: trailing data"})
+		return false
+	}
+	return true
+}
+
+// pathID parses one numeric path segment, replying 400 on garbage.
+func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
+	raw := r.PathValue(name)
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id < 1 || strings.ContainsRune(raw, '-') {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid " + name})
+		return 0, false
+	}
+	return id, true
+}
+
+func writeJSON(w http.ResponseWriter, code int, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(code)
+	if err := json.NewEncoder(w).Encode(v); err != nil {
+		log.Printf("httpapi: write json: %v", err)
+	}
+}
+
+// writeError maps domain errors to status codes.
+func writeError(w http.ResponseWriter, err error) {
+	var qf *chat.QueueFullError
+	switch {
+	case errors.Is(err, context.Canceled):
+		writeJSON(w, http.StatusRequestTimeout, errorBody{Error: "request cancelled"})
+	case errors.Is(err, context.DeadlineExceeded):
+		writeJSON(w, http.StatusGatewayTimeout, errorBody{Error: "request timed out"})
+	case errors.As(err, &qf):
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{
+			"error": qf.Error(), "limit": qf.Limit,
+			"retry_after": int(qf.RetryAfter.Seconds()),
+		})
+	case errors.Is(err, storage.ErrChatNotFound), errors.Is(err, storage.ErrNotFound),
+		errors.Is(err, universe.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
+	case errors.Is(err, storage.ErrInUse):
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
+	case errors.Is(err, chat.ErrBusy):
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
+	case errors.Is(err, apperr.ErrValidation):
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+	default:
+		log.Printf("httpapi: %v", err)
+		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "internal error"})
+	}
+}
+
+type errorBody struct {
+	Error string `json:"error"`
+}

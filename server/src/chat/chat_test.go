@@ -1,0 +1,369 @@
+package chat_test
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/scroll"
+	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/universe"
+)
+
+// fakeScroll records the three boundary calls.
+type fakeScroll struct {
+	opens     []int64
+	notifies  []scroll.Change
+	notifyAll []scroll.Change
+	forgotten []int64
+	payload   scroll.Payload
+}
+
+func (f *fakeScroll) Open(chatID int64) error { f.opens = append(f.opens, chatID); return nil }
+func (f *fakeScroll) ContextWindow(context.Context, int64) (scroll.Payload, error) {
+	return f.payload, nil
+}
+func (f *fakeScroll) Notify(_ int64, change scroll.Change) { f.notifies = append(f.notifies, change) }
+func (f *fakeScroll) NotifyAll(change scroll.Change)       { f.notifyAll = append(f.notifyAll, change) }
+func (f *fakeScroll) Forget(chatID int64)                  { f.forgotten = append(f.forgotten, chatID) }
+
+// newStack boots storage + a universe manager over fixture cards + a
+// fake scroll, wired into a chat manager.
+func newStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager) {
+	t.Helper()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := store.Close(); err != nil {
+			t.Fatalf("storage close: %v", err)
+		}
+	})
+
+	root := filepath.Join(t.TempDir(), "templates", "universe")
+	if err := writeCard(root, "CYOA", cardJSON); err != nil {
+		t.Fatalf("write card: %v", err)
+	}
+	universes := universe.New(root)
+	if err := universes.Load(); err != nil {
+		t.Fatalf("universe load: %v", err)
+	}
+
+	fs := &fakeScroll{}
+	m := chat.New(store, universes, api.New(store), fs)
+	t.Cleanup(func() { m.Close(context.Background()) })
+	return m, fs, store
+}
+
+func writeCard(root, name, body string) error {
+	dir := filepath.Join(root, name)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "universe.json"), []byte(body), 0o644)
+}
+
+const cardJSON = `{
+  "name": "CYOA",
+  "note": "meta",
+  "created_by": "Knace",
+  "version": "1.0.0",
+  "tags": ["adventure"],
+  "instructions": [
+    {"name": "core_rules", "note": "base", "instructions": "Narrate vividly.", "default_toggle": true}
+  ],
+  "post_instructions": [
+    {"name": "format_reminder", "note": "tail", "instructions": "Numbered options.", "default_toggle": true}
+  ],
+  "party_group_response_pre": "CARD GROUP PRE",
+  "party_group_response_post": "CARD GROUP POST",
+  "image_style": "CARD STYLE",
+  "scenarios": [
+    {"name": "pokemon", "note": "poke",
+     "instruction": "Gyms and routes.",
+     "post_instruction": "Stamp badges.",
+     "first_messages": ["greet one", "greet two", "greet three"]}
+  ]
+}`
+
+// TestCreateSession pins creation: universe stamp, scenario, greeting
+// index, connection id, party row 0 (original user), and the scroll
+// engine link (Open called once; no Notify on creation).
+func TestCreateSession(t *testing.T) {
+	t.Parallel()
+	m, fs, store := newStack(t)
+	ctx := context.Background()
+
+	// A chat connection must exist before it can be stamped on the session.
+	apis := api.New(store)
+	apiRow, err := apis.CreateAPI(ctx, api.API{
+		Type: "chat", Connection: "http://127.0.0.1:9", API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	conn, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "chat", Name: "test", APIID: apiRow.ID,
+		Config: &api.ConnectionConfig{Model: "gpt-4o-mini"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 1, ConnectionID: conn.ID,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	if info.ID != 1 || info.UniverseName != "CYOA" || info.ScenarioName != "pokemon" {
+		t.Fatalf("info wrong: %+v", info)
+	}
+	if info.GreetingIndex == nil || *info.GreetingIndex != 1 {
+		t.Fatalf("greeting index wrong: %+v", info.GreetingIndex)
+	}
+	if len(fs.opens) != 1 || fs.opens[0] != 1 {
+		t.Fatalf("scroll Open calls = %v, want [1]", fs.opens)
+	}
+	if len(fs.notifies) != 0 {
+		t.Fatalf("creation should not notify, got %v", fs.notifies)
+	}
+
+	party, err := store.ListPartyMembers(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListPartyMembers: %v", err)
+	}
+	if len(party) != 1 || party[0].ID != 0 {
+		t.Fatalf("party wrong: %+v", party)
+	}
+
+	loaded, err := m.SessionInfo(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("SessionInfo: %v", err)
+	}
+	if loaded.UniverseName != "CYOA" || loaded.ScenarioName != "pokemon" || loaded.ConnectionID != conn.ID {
+		t.Fatalf("loaded info wrong: %+v", loaded)
+	}
+	if loaded.GreetingIndex == nil || *loaded.GreetingIndex != 1 {
+		t.Fatalf("loaded greeting wrong: %+v", loaded.GreetingIndex)
+	}
+}
+
+// TestCreateSessionValidation pins the creation guards.
+func TestCreateSessionValidation(t *testing.T) {
+	t.Parallel()
+	m, _, _ := newStack(t)
+	ctx := context.Background()
+
+	if _, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "nope"}); err == nil {
+		t.Error("unknown universe should fail")
+	}
+	if _, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA", ScenarioName: "nope"}); err == nil {
+		t.Error("unknown scenario should fail")
+	}
+	if _, err := m.CreateSession(ctx, chat.CreateSessionOpts{
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 3,
+	}); err == nil {
+		t.Error("out-of-range greeting index should fail")
+	}
+	if _, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA", ConnectionID: 9999}); err == nil {
+		t.Error("unknown connection should fail")
+	}
+	if _, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA", GreetingIndex: 2}); err != nil {
+		t.Errorf("greeting without scenario should be ignored: %v", err)
+	}
+}
+
+// TestGreetingAutofill pins SillyTavern semantics: empty log + selected
+// greeting -> first append materializes the greeting as the opening
+// assistant turn (member NULL, internal system); second append does not
+// re-materialize; -1 stays empty.
+func TestGreetingAutofill(t *testing.T) {
+	t.Parallel()
+	m, _, _ := newStack(t)
+	ctx := context.Background()
+
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 1,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+
+	turns, err := m.ListTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListTurns: %v", err)
+	}
+	if len(turns) != 0 {
+		t.Fatalf("fresh log should be empty, got %d", len(turns))
+	}
+
+	user := int64(0)
+	if _, err := m.AppendTurn(ctx, info.ID, "user", &user, "I choose Squirtle."); err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	turns, err = m.ListTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListTurns: %v", err)
+	}
+	if len(turns) != 2 {
+		t.Fatalf("after first prompt: want greeting+user = 2 turns, got %d", len(turns))
+	}
+	if turns[0].Role != "assistant" || turns[0].Text != "greet two" {
+		t.Fatalf("greeting wrong: %+v", turns[0])
+	}
+	if turns[0].Member != nil {
+		t.Fatalf("greeting member should be NULL (internal), got %v", turns[0].Member)
+	}
+	if turns[1].Role != "user" || turns[1].Text != "I choose Squirtle." || *turns[1].Member != 0 {
+		t.Fatalf("user turn wrong: %+v", turns[1])
+	}
+
+	if _, err := m.AppendTurn(ctx, info.ID, "user", &user, "Go!"); err != nil {
+		t.Fatalf("AppendTurn 2: %v", err)
+	}
+	turns, err = m.ListTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListTurns: %v", err)
+	}
+	if len(turns) != 3 {
+		t.Fatalf("after second prompt: want 3 turns, got %d", len(turns))
+	}
+
+	info2, err := m.CreateSession(ctx, chat.CreateSessionOpts{
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: -1,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession 2: %v", err)
+	}
+	if _, err := m.AppendTurn(ctx, info2.ID, "user", &user, "hello"); err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	turns, err = m.ListTurns(ctx, info2.ID)
+	if err != nil {
+		t.Fatalf("ListTurns: %v", err)
+	}
+	if len(turns) != 1 {
+		t.Fatalf("no-greeting session: want 1 turn, got %d", len(turns))
+	}
+}
+
+// TestMutationNotifications pins the boundary calls: every mutation
+// notifies with the right kind + oldest-touched turn.
+func TestMutationNotifications(t *testing.T) {
+	t.Parallel()
+	m, fs, _ := newStack(t)
+	ctx := context.Background()
+
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 0,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	fs.notifies = nil
+
+	user := int64(0)
+	turn, err := m.AppendTurn(ctx, info.ID, "user", &user, "first")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	turn2, err := m.AppendTurn(ctx, info.ID, "user", &user, "second")
+	if err != nil {
+		t.Fatalf("AppendTurn 2: %v", err)
+	}
+	if len(fs.notifies) != 2 || fs.notifies[0].Kind != scroll.ChangeAppended || fs.notifies[0].OldestTouched != 0 {
+		t.Fatalf("append notifications wrong: %+v", fs.notifies)
+	}
+	fs.notifies = nil
+
+	if err := m.EditTurn(ctx, info.ID, turn2.ID, "second (edited)"); err != nil {
+		t.Fatalf("EditTurn: %v", err)
+	}
+	if len(fs.notifies) != 1 || fs.notifies[0].Kind != scroll.ChangeEdited || fs.notifies[0].OldestTouched != turn2.ID {
+		t.Fatalf("edit notification wrong: %+v", fs.notifies)
+	}
+	fs.notifies = nil
+
+	// Move turn2 before turn1: oldest touched = min(turn2, turn1).
+	if err := m.MoveTurn(ctx, info.ID, turn2.ID, turn.ID); err != nil {
+		t.Fatalf("MoveTurn: %v", err)
+	}
+	wantOldest := turn.ID
+	if turn2.ID < wantOldest {
+		wantOldest = turn2.ID
+	}
+	if len(fs.notifies) != 1 || fs.notifies[0].Kind != scroll.ChangeReordered || fs.notifies[0].OldestTouched != wantOldest {
+		t.Fatalf("reorder notification wrong: %+v", fs.notifies)
+	}
+	// Order actually changed: turn2 now precedes turn1.
+	turns, err := m.ListTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListTurns: %v", err)
+	}
+	byID := map[int64]int{}
+	for i, tr := range turns {
+		byID[tr.ID] = i
+	}
+	if byID[turn2.ID] >= byID[turn.ID] {
+		t.Fatalf("move did not reorder: turn2@%d turn1@%d", byID[turn2.ID], byID[turn.ID])
+	}
+	fs.notifies = nil
+
+	if err := m.DeleteTurn(ctx, info.ID, turn2.ID); err != nil {
+		t.Fatalf("DeleteTurn: %v", err)
+	}
+	if len(fs.notifies) != 1 || fs.notifies[0].Kind != scroll.ChangeDeleted || fs.notifies[0].OldestTouched != turn2.ID {
+		t.Fatalf("delete notification wrong: %+v", fs.notifies)
+	}
+}
+
+// TestContextWindowProxy pins that chat proxies the pull.
+func TestContextWindowProxy(t *testing.T) {
+	t.Parallel()
+	m, fs, _ := newStack(t)
+	fs.payload = scroll.Payload{
+		Blocks:      []scroll.Block{{Section: scroll.SectionStatic, Text: "x", Tokens: 1}},
+		TotalTokens: 1,
+	}
+	got, err := m.ContextWindow(context.Background(), 1)
+	if err != nil {
+		t.Fatalf("ContextWindow: %v", err)
+	}
+	if len(got.Blocks) != 1 || got.TotalTokens != 1 {
+		t.Fatalf("proxy payload wrong: %+v", got)
+	}
+}
+
+// TestActivityStamps pins that every mutation bumps last_activity.
+func TestActivityStamps(t *testing.T) {
+	t.Parallel()
+	m, _, store := newStack(t)
+	ctx := context.Background()
+
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	before, err := store.LastActivity(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("LastActivity: %v", err)
+	}
+	time.Sleep(1100 * time.Millisecond) // cross a unix-second boundary
+	user := int64(0)
+	if _, err := m.AppendTurn(ctx, info.ID, "user", &user, "x"); err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	after, err := store.LastActivity(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("LastActivity: %v", err)
+	}
+	if after <= before {
+		t.Fatalf("last_activity not bumped: before=%d after=%d", before, after)
+	}
+}

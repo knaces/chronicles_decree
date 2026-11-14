@@ -1,0 +1,165 @@
+package api_test
+
+import (
+	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/src/api"
+)
+
+// provider is a fake OpenAI-compatible endpoint.
+func provider(t *testing.T, handler http.HandlerFunc) *httptest.Server {
+	t.Helper()
+	srv := httptest.NewServer(handler)
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+func rc(base string) api.ResolvedConnection {
+	return api.ResolvedConnection{
+		Type: "chat", Model: "test-model", Connection: base,
+		AuthScheme: "bearer",
+	}
+}
+
+// TestStreaming pins SSE parsing and delta callbacks.
+func TestStreaming(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodPost {
+			t.Errorf("method = %s", r.Method)
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer sk-1" {
+			t.Errorf("auth = %q", got)
+		}
+		var body map[string]any
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			t.Fatalf("decode body: %v", err)
+		}
+		if body["stream"] != true || body["model"] != "test-model" {
+			t.Errorf("body = %v", body)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	})
+
+	var chunks []string
+	full, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "sk-1",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: true}, func(s string) error {
+			chunks = append(chunks, s)
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if full != "Hello" || len(chunks) != 2 {
+		t.Fatalf("full=%q chunks=%v", full, chunks)
+	}
+}
+
+// TestNonStreaming pins the single-response path.
+func TestNonStreaming(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"Hello there"}}]}`)
+	})
+	var got string
+	full, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: false}, func(s string) error {
+			got += s
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if full != "Hello there" || got != "Hello there" {
+		t.Fatalf("full=%q got=%q", full, got)
+	}
+}
+
+// TestAuthSchemes pins bearer / x-api-key / none.
+func TestAuthSchemes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		scheme string
+		secret string
+		header string
+		want   string
+	}{
+		{"bearer", "sk-1", "Authorization", "Bearer sk-1"},
+		{"", "sk-2", "Authorization", "Bearer sk-2"},
+		{"x-api-key", "sk-3", "X-Api-Key", "sk-3"},
+		{"none", "sk-4", "Authorization", ""},
+	}
+	for _, tc := range cases {
+		var seen string
+		srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+			seen = r.Header.Get(tc.header)
+			w.Header().Set("Content-Type", "application/json")
+			io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":"ok"}}]}`)
+		})
+		rconn := rc(srv.URL)
+		rconn.AuthScheme = tc.scheme
+		if _, err := api.NewClient().Stream(context.Background(), rconn, tc.secret,
+			[]api.Message{{Role: "user", Content: "x"}},
+			api.ChatOptions{Stream: false}, func(string) error { return nil }); err != nil {
+			t.Fatalf("scheme %q: %v", tc.scheme, err)
+		}
+		if seen != tc.want {
+			t.Errorf("scheme %q header = %q, want %q", tc.scheme, seen, tc.want)
+		}
+	}
+}
+
+// TestProviderError pins non-2xx reporting.
+func TestProviderError(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusUnauthorized)
+		io.WriteString(w, `{"error":"bad key"}`)
+	})
+	_, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "sk",
+		[]api.Message{{Role: "user", Content: "x"}},
+		api.ChatOptions{Stream: true}, func(string) error { return nil })
+	if err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("err = %v, want status 401", err)
+	}
+}
+
+// TestCancellation pins ctx propagation.
+func TestCancellation(t *testing.T) {
+	t.Parallel()
+	block := make(chan struct{})
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"a\"}}]}\n\n")
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		select {
+		case <-block:
+		case <-r.Context().Done():
+		}
+	})
+	t.Cleanup(func() { close(block) })
+
+	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+	defer cancel()
+	_, err := api.NewClient().Stream(ctx, rc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "x"}},
+		api.ChatOptions{Stream: true}, func(string) error { return nil })
+	if err == nil {
+		t.Fatal("expected cancellation error")
+	}
+}

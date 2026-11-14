@@ -1,0 +1,455 @@
+// Party engine settings and roster helpers.
+//
+// Two chat-level generation settings (user defaults + per-chat override):
+//
+//	party_response    grouped | individual
+//	universe_response user | grouped | individual
+//
+// Per-member config selects participation: enabled + trigger
+// (always | probability | round-robin | keyword) + connection/state.
+package chat
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"strings"
+
+	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/scroll"
+	"chronicles-decree/server/src/storage"
+)
+
+// Party trigger types.
+const (
+	PartyTriggerAlways      = "always"
+	PartyTriggerProbability = "probability"
+	PartyTriggerRoundRobin  = "round-robin"
+	PartyTriggerKeyword     = "keyword"
+)
+
+// Party generation modes.
+const (
+	PartyResponseGrouped    = "grouped"
+	PartyResponseIndividual = "individual"
+
+	UniverseResponseUser       = "user"
+	UniverseResponseGrouped    = "grouped"
+	UniverseResponseIndividual = "individual"
+
+	PartySortPosition = "position"
+	PartySortRandom   = "random"
+
+	PartyConnParty = "party"
+	PartyConnChat  = "chat"
+)
+
+// SettingParty is the chat override key for party settings.
+const SettingParty = "party.settings"
+
+// PartyConfig is the typed shape of party.config (JSON on the roster
+// row). Unknown keys are preserved by the store.
+type PartyConfig struct {
+	Enabled      *bool          `json:"enabled,omitempty"`
+	Trigger      string         `json:"trigger,omitempty"`
+	Probability  float64        `json:"probability,omitempty"`
+	Keywords     []string       `json:"keywords,omitempty"`
+	ConnectionID int64          `json:"connection_id,omitempty"`
+	State        map[string]any `json:"state,omitempty"`
+}
+
+// IsEnabled resolves the enabled default (true when unset).
+func (c PartyConfig) IsEnabled() bool { return c.Enabled == nil || *c.Enabled }
+
+// ParsePartyConfig decodes a stored config blob (tolerates empty/garbage).
+func ParsePartyConfig(raw string) PartyConfig {
+	var cfg PartyConfig
+	if raw == "" {
+		return cfg
+	}
+	_ = json.Unmarshal([]byte(raw), &cfg)
+	return cfg
+}
+
+// EncodePartyConfig validates and serializes a config (empty -> "").
+func EncodePartyConfig(cfg PartyConfig) (string, error) {
+	if err := validatePartyConfig(cfg); err != nil {
+		return "", err
+	}
+	if cfg.Enabled == nil && cfg.Trigger == "" && cfg.Probability == 0 &&
+		len(cfg.Keywords) == 0 && cfg.ConnectionID == 0 && len(cfg.State) == 0 {
+		return "", nil
+	}
+	b, err := json.Marshal(cfg)
+	if err != nil {
+		return "", fmt.Errorf("chat: party config: %w", err)
+	}
+	return string(b), nil
+}
+
+func validatePartyConfig(cfg PartyConfig) error {
+	switch cfg.Trigger {
+	case "", PartyTriggerAlways, PartyTriggerProbability, PartyTriggerRoundRobin, PartyTriggerKeyword:
+	default:
+		return fmt.Errorf("%w: party trigger %q must be always|probability|round-robin|keyword",
+			apperr.ErrValidation, cfg.Trigger)
+	}
+	if cfg.Trigger == PartyTriggerProbability && (cfg.Probability < 0 || cfg.Probability > 1) {
+		return fmt.Errorf("%w: probability trigger needs probability in 0..1", apperr.ErrValidation)
+	}
+	if cfg.Trigger == PartyTriggerKeyword && len(cfg.Keywords) == 0 {
+		return fmt.Errorf("%w: keyword trigger needs keywords", apperr.ErrValidation)
+	}
+	if cfg.ConnectionID < 0 {
+		return fmt.Errorf("%w: party connection id must be >= 0", apperr.ErrValidation)
+	}
+	return nil
+}
+
+// PartySettings is the effective party generation configuration.
+type PartySettings struct {
+	Enabled                     bool   `json:"enabled"`
+	PartyResponse               string `json:"party_response"`
+	UniverseResponse            string `json:"universe_response"`
+	Sort                        string `json:"sort"`
+	GroupConnection             string `json:"group_connection"`
+	ChainLimit                  int    `json:"chain_limit"`
+	PartySingleResponsePre      string `json:"party_single_response_pre"`
+	PartySingleResponsePost     string `json:"party_single_response_post"`
+	PartyGroupResponsePre       string `json:"party_group_response_pre"`
+	PartyGroupResponsePost      string `json:"party_group_response_post"`
+	PartyResponseConnectionID   int64  `json:"party_response_connection"`
+	PartyGenerationConnectionID int64  `json:"party_generation_connection"`
+}
+
+// PartySettingsPatch is the override shape (nil = inherit).
+type PartySettingsPatch struct {
+	Enabled                     *bool   `json:"enabled,omitempty"`
+	PartyResponse               *string `json:"party_response,omitempty"`
+	UniverseResponse            *string `json:"universe_response,omitempty"`
+	Sort                        *string `json:"sort,omitempty"`
+	GroupConnection             *string `json:"group_connection,omitempty"`
+	ChainLimit                  *int    `json:"chain_limit,omitempty"`
+	PartySingleResponsePre      *string `json:"party_single_response_pre,omitempty"`
+	PartySingleResponsePost     *string `json:"party_single_response_post,omitempty"`
+	PartyGroupResponsePre       *string `json:"party_group_response_pre,omitempty"`
+	PartyGroupResponsePost      *string `json:"party_group_response_post,omitempty"`
+	PartyResponseConnectionID   *int64  `json:"party_response_connection,omitempty"`
+	PartyGenerationConnectionID *int64  `json:"party_generation_connection,omitempty"`
+}
+
+// DefaultPartySettings is the built-in structural baseline. Prompt text
+// is not a default here: base prompts come from defaults.json and card
+// text appends to them.
+func DefaultPartySettings() PartySettings {
+	return PartySettings{
+		Enabled:          true,
+		PartyResponse:    PartyResponseGrouped,
+		UniverseResponse: UniverseResponseUser,
+		Sort:             PartySortPosition,
+		GroupConnection:  PartyConnParty,
+		ChainLimit:       4,
+	}
+}
+
+// Validate checks the enum values + chain bounds.
+func (s PartySettings) Validate() error {
+	switch s.PartyResponse {
+	case PartyResponseGrouped, PartyResponseIndividual:
+	default:
+		return fmt.Errorf("%w: party_response %q must be grouped|individual", apperr.ErrValidation, s.PartyResponse)
+	}
+	switch s.UniverseResponse {
+	case UniverseResponseUser, UniverseResponseGrouped, UniverseResponseIndividual:
+	default:
+		return fmt.Errorf("%w: universe_response %q must be user|grouped|individual", apperr.ErrValidation, s.UniverseResponse)
+	}
+	switch s.Sort {
+	case PartySortPosition, PartySortRandom:
+	default:
+		return fmt.Errorf("%w: sort %q must be position|random", apperr.ErrValidation, s.Sort)
+	}
+	switch s.GroupConnection {
+	case PartyConnParty, PartyConnChat:
+	default:
+		return fmt.Errorf("%w: group_connection %q must be party|chat", apperr.ErrValidation, s.GroupConnection)
+	}
+	if s.ChainLimit < 1 || s.ChainLimit > 32 {
+		return fmt.Errorf("%w: chain_limit must be 1..32", apperr.ErrValidation)
+	}
+	if s.PartyResponseConnectionID < 0 || s.PartyGenerationConnectionID < 0 {
+		return fmt.Errorf("%w: party connection ids must be >= 0", apperr.ErrValidation)
+	}
+	return nil
+}
+
+// ParsePartySettingsPatch decodes a JSON patch (empty/garbage -> nil).
+func ParsePartySettingsPatch(raw string) *PartySettingsPatch {
+	if raw == "" {
+		return nil
+	}
+	var p PartySettingsPatch
+	if err := json.Unmarshal([]byte(raw), &p); err != nil {
+		return nil
+	}
+	return &p
+}
+
+// patchFromConfig reads user.config.party (map) into a patch.
+func patchFromConfig(config map[string]any) *PartySettingsPatch {
+	raw, ok := config["party"]
+	if !ok || raw == nil {
+		return nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	return ParsePartySettingsPatch(string(b))
+}
+
+// Apply merges a patch over a settings value.
+func (s PartySettings) Apply(p *PartySettingsPatch) PartySettings {
+	if p == nil {
+		return s
+	}
+	if p.Enabled != nil {
+		s.Enabled = *p.Enabled
+	}
+	if p.PartyResponse != nil {
+		s.PartyResponse = *p.PartyResponse
+	}
+	if p.UniverseResponse != nil {
+		s.UniverseResponse = *p.UniverseResponse
+	}
+	if p.Sort != nil {
+		s.Sort = *p.Sort
+	}
+	if p.GroupConnection != nil {
+		s.GroupConnection = *p.GroupConnection
+	}
+	if p.ChainLimit != nil {
+		s.ChainLimit = *p.ChainLimit
+	}
+	// Instruction fields are APPENDS, never replacements. Each layer
+	// contributes its non-empty text in resolution order.
+	s.PartySingleResponsePre = appendText(s.PartySingleResponsePre, p.PartySingleResponsePre)
+	s.PartySingleResponsePost = appendText(s.PartySingleResponsePost, p.PartySingleResponsePost)
+	s.PartyGroupResponsePre = appendText(s.PartyGroupResponsePre, p.PartyGroupResponsePre)
+	s.PartyGroupResponsePost = appendText(s.PartyGroupResponsePost, p.PartyGroupResponsePost)
+	if p.PartyResponseConnectionID != nil && *p.PartyResponseConnectionID > 0 {
+		s.PartyResponseConnectionID = *p.PartyResponseConnectionID
+	}
+	if p.PartyGenerationConnectionID != nil && *p.PartyGenerationConnectionID > 0 {
+		s.PartyGenerationConnectionID = *p.PartyGenerationConnectionID
+	}
+	return s
+}
+
+// appendText joins one prompt layer with the next. Empty layers are
+// skipped so a missing card append leaves the base untouched.
+func appendText(base string, add *string) string {
+	if add == nil || strings.TrimSpace(*add) == "" {
+		return base
+	}
+	next := strings.TrimSpace(*add)
+	if strings.TrimSpace(base) == "" {
+		return next
+	}
+	return strings.TrimSpace(base) + "\n\n" + next
+}
+
+// basePartyPrompts returns the defaults.json base, with a minimal
+// fallback so a manager built without SetDefaults still works.
+func (m *Manager) basePartyPrompts() defaults.User {
+	d := m.defaults
+	if strings.TrimSpace(d.PartySingleResponsePre) == "" {
+		d.PartySingleResponsePre = "You are {{party}}. Respond in character to the current scene."
+	}
+	if strings.TrimSpace(d.PartyGroupResponsePre) == "" {
+		d.PartyGroupResponsePre = "You portray the characters listed in {{party}}. Give each character a distinct response."
+	}
+	return d
+}
+
+// EffectivePartySettings resolves:
+//
+//	defaults.json base -> user appends -> universe group appends ->
+//	chat appends
+//
+// Individual character appends are added per member in partyMessages.
+func (m *Manager) EffectivePartySettings(ctx context.Context, chatID int64) (PartySettings, error) {
+	eff := DefaultPartySettings()
+	base := m.basePartyPrompts()
+	eff.PartySingleResponsePre = base.PartySingleResponsePre
+	eff.PartySingleResponsePost = base.PartySingleResponsePost
+	eff.PartyGroupResponsePre = base.PartyGroupResponsePre
+	eff.PartyGroupResponsePost = base.PartyGroupResponsePost
+
+	if m.users != nil {
+		if profile, err := m.users.Get(ctx); err == nil {
+			eff = eff.Apply(patchFromConfig(profile.Config))
+			if resp, gen := connectionDefaults(profile.Config); resp > 0 || gen > 0 {
+				if resp > 0 {
+					eff.PartyResponseConnectionID = resp
+				}
+				if gen > 0 {
+					eff.PartyGenerationConnectionID = gen
+				}
+			}
+		}
+	}
+	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		return PartySettings{}, err
+	}
+	if m.universes != nil {
+		if card, ok := m.universes.Get(settings[SettingUniverse]); ok {
+			eff.PartyGroupResponsePre = appendText(eff.PartyGroupResponsePre, &card.PartyGroupResponsePre)
+			eff.PartyGroupResponsePost = appendText(eff.PartyGroupResponsePost, &card.PartyGroupResponsePost)
+		}
+	}
+	eff = eff.Apply(ParsePartySettingsPatch(settings[SettingParty]))
+	return eff, nil
+}
+
+// connectionDefaults reads user.config.connections role defaults.
+func connectionDefaults(config map[string]any) (partyResponse, partyGeneration int64) {
+	raw, ok := config["connections"].(map[string]any)
+	if !ok {
+		return 0, 0
+	}
+	return intFromAny(raw["party_response_connection"]), intFromAny(raw["party_generation_connection"])
+}
+
+func intFromAny(v any) int64 {
+	switch n := v.(type) {
+	case int:
+		return int64(n)
+	case int64:
+		return n
+	case float64:
+		return int64(n)
+	case json.Number:
+		if i, err := n.Int64(); err == nil {
+			return i
+		}
+	}
+	return 0
+}
+
+func intValue(v any) int { return int(intFromAny(v)) }
+
+// AddPartyMember inserts one NPC row with a monotonic id.
+func (m *Manager) AddPartyMember(ctx context.Context, chatID int64, persona int64, rawConfig string) (storage.PartyMember, error) {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	if err := m.commitAllSwipesLocked(ctx, chatID); err != nil {
+		return storage.PartyMember{}, err
+	}
+	m.ClearQueued(chatID)
+	if persona < 1 {
+		return storage.PartyMember{}, fmt.Errorf("%w: party persona must be > 0", apperr.ErrValidation)
+	}
+	if err := m.validatePersona(ctx, persona); err != nil {
+		return storage.PartyMember{}, err
+	}
+	cfg, err := normalizePartyConfig(rawConfig)
+	if err != nil {
+		return storage.PartyMember{}, err
+	}
+	next, err := m.store.NextPartyID(ctx, chatID)
+	if err != nil {
+		return storage.PartyMember{}, err
+	}
+	member := storage.PartyMember{ID: next, Persona: persona, Config: cfg}
+	if err := m.store.PutPartyMember(ctx, chatID, member); err != nil {
+		return storage.PartyMember{}, err
+	}
+	m.notify(chatID, scroll.Change{Kind: scroll.ChangeParty})
+	return member, nil
+}
+
+// validatePersona checks a character reference when the character
+// manager is wired (tests may run without it).
+func (m *Manager) validatePersona(ctx context.Context, persona int64) error {
+	if persona == 0 || m.characters == nil {
+		return nil
+	}
+	if _, err := m.characters.Get(ctx, persona); err != nil {
+		return fmt.Errorf("%w: character %d not found", apperr.ErrValidation, persona)
+	}
+	return nil
+}
+
+// normalizePartyConfig validates a raw JSON config blob and returns the
+// compacted encoding ("" for an empty object). Unknown keys are
+// preserved as a future escape hatch.
+func normalizePartyConfig(raw string) (string, error) {
+	if raw == "" {
+		return "", nil
+	}
+	var probe map[string]any
+	if err := json.Unmarshal([]byte(raw), &probe); err != nil {
+		return "", fmt.Errorf("%w: party config must be a JSON object", apperr.ErrValidation)
+	}
+	if err := validatePartyConfig(ParsePartyConfig(raw)); err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, []byte(raw)); err != nil {
+		return "", fmt.Errorf("%w: party config must be a JSON object", apperr.ErrValidation)
+	}
+	if buf.String() == "{}" {
+		return "", nil
+	}
+	return buf.String(), nil
+}
+
+// seedParty applies user.config.characters defaults to a new session.
+// Missing names are skipped; the universe cast is NOT auto-seeded.
+func (m *Manager) seedParty(ctx context.Context, chatID int64) error {
+	if m.characters == nil || m.users == nil {
+		return nil
+	}
+	profile, err := m.users.Get(ctx)
+	if err != nil {
+		return err
+	}
+	names := stringList(profile.Config["characters"])
+	if len(names) == 0 {
+		return nil
+	}
+	chars, err := m.characters.Resolve(ctx, names)
+	if err != nil {
+		return err
+	}
+	for i, ch := range chars {
+		if err := m.store.PutPartyMember(ctx, chatID, storage.PartyMember{
+			ID: int64(i + 1), Persona: ch.ID,
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stringList extracts a []string from an opaque config value.
+func stringList(raw any) []string {
+	switch v := raw.(type) {
+	case []string:
+		return v
+	case []any:
+		out := make([]string, 0, len(v))
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				out = append(out, s)
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}

@@ -1,0 +1,18 @@
+{
+	"name": "${character id/name}",
+	"note": "${brief summary of what it is for UI}",
+	"created_by": "${creator}",
+	"version": "${versioning}",
+	"tags": ["${tagging system}"],
+
+	// The whole character sheet is one description blob: appearance,
+	// personality, history, voice — whatever the model needs.
+	"description": "${character data}",
+
+	// Appends to defaults.json's base individual prompt. Never a
+	// replacement; cover per-character voice/format only.
+	"party_single_response_pre": "${optional appended instructions for this character's individual generation}",
+	"party_single_response_post": "${optional appended post instructions for this character's individual generation}",
+
+	"image_style": "${optional text for bias/style adjustment for image generation}"
+}

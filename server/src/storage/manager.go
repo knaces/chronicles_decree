@@ -1,0 +1,329 @@
+package storage
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"sort"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	_ "modernc.org/sqlite" // pure-Go driver, no CGo (decision record: see spec §Design Notes)
+)
+
+// ErrChatNotFound reports a Chat_[ID].db that does not exist on disk.
+var ErrChatNotFound = errors.New("storage: chat not found")
+
+// ErrNotFound reports a missing api/connection row (App_Core.db).
+var ErrNotFound = errors.New("storage: not found")
+
+// ErrInUse reports a delete blocked by dependent rows.
+var ErrInUse = errors.New("storage: in use")
+
+const (
+	// AppCoreFile is the global database file (spec §SQLite schema).
+	AppCoreFile = "App_Core.db"
+	// DefaultIdleTTL implements the spec's "lazy closing": idle per-chat
+	// handles are closed after this long and reopened on demand.
+	DefaultIdleTTL = 5 * time.Minute
+)
+
+// Manager owns App_Core.db and the set of open per-chat databases.
+// Exactly one *sql.DB handle exists per chat file; handles are opened
+// lazily, swept when idle, and closed on shutdown.
+type Manager struct {
+	dataDir string
+	core    *sql.DB
+
+	mu      sync.Mutex
+	chats   map[int64]*chatHandle
+	idleTTL time.Duration
+	closed  bool
+}
+
+type chatHandle struct {
+	db       *sql.DB
+	lastUsed time.Time
+}
+
+// Open prepares the data directory, opens App_Core.db in WAL mode, and
+// applies the application schema. It does NOT open any chat databases.
+func Open(dataDir string) (*Manager, error) {
+	if err := os.MkdirAll(dataDir, 0o755); err != nil {
+		return nil, fmt.Errorf("storage: create data dir %q: %w", dataDir, err)
+	}
+	core, err := openSQLite(filepath.Join(dataDir, AppCoreFile))
+	if err != nil {
+		return nil, fmt.Errorf("storage: open %s: %w", AppCoreFile, err)
+	}
+	if err := execSchema(core, appCoreStatements); err != nil {
+		_ = core.Close()
+		return nil, fmt.Errorf("storage: %s schema: %w", AppCoreFile, err)
+	}
+	if err := migrateCore(core); err != nil {
+		_ = core.Close()
+		return nil, fmt.Errorf("storage: %s migration: %w", AppCoreFile, err)
+	}
+	return &Manager{
+		dataDir: dataDir,
+		core:    core,
+		chats:   make(map[int64]*chatHandle),
+		idleTTL: DefaultIdleTTL,
+	}, nil
+}
+
+// Core exposes the App_Core.db handle (global prefs, API keys/secrets,
+// api/connections tables).
+func (m *Manager) Core() *sql.DB { return m.core }
+
+// DataDir is the base directory for App_Core.db, chat DBs, and assets.
+func (m *Manager) DataDir() string { return m.dataDir }
+
+// SetIdleTTL overrides the lazy-close TTL (tests use short TTLs).
+func (m *Manager) SetIdleTTL(ttl time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.idleTTL = ttl
+}
+
+// CreateChat allocates the next chat ID (persisted in App_Core.db config
+// as 'chat.id_counter'), creates Chat_[ID].db with the chat schema, and
+// keeps its handle open.
+func (m *Manager) CreateChat(ctx context.Context) (int64, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	id, err := m.nextChatIDLocked()
+	if err != nil {
+		return 0, err
+	}
+	db, err := openSQLite(m.chatPath(id))
+	if err != nil {
+		return 0, fmt.Errorf("storage: create chat %d: %w", id, err)
+	}
+	if err := applyChatSchema(db); err != nil {
+		_ = db.Close()
+		return 0, fmt.Errorf("storage: chat %d schema: %w", id, err)
+	}
+	m.chats[id] = &chatHandle{db: db, lastUsed: time.Now()}
+	return id, nil
+}
+
+// DeleteChat closes the chat handle (if open) and permanently removes
+// Chat_[ID].db plus its WAL/SHM sidecars. Missing file -> ErrChatNotFound.
+func (m *Manager) DeleteChat(ctx context.Context, id int64) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	path := m.chatPath(id)
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("storage: chat %d: %w", id, ErrChatNotFound)
+		}
+		return fmt.Errorf("storage: stat chat %d: %w", id, err)
+	}
+	if h, ok := m.chats[id]; ok {
+		if err := h.db.Close(); err != nil {
+			return fmt.Errorf("storage: close chat %d: %w", id, err)
+		}
+		delete(m.chats, id)
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		err := os.Remove(path + suffix)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return fmt.Errorf("storage: delete chat %d%s: %w", id, suffix, err)
+		}
+	}
+	return nil
+}
+
+// Chat returns the open database handle for a chat, reopening it lazily
+// (with the chat schema) if it was swept or never opened this run.
+// Returns ErrChatNotFound if Chat_[ID].db does not exist on disk.
+func (m *Manager) Chat(ctx context.Context, id int64) (*sql.DB, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	now := time.Now()
+	m.sweepLocked(now)
+
+	if h, ok := m.chats[id]; ok {
+		h.lastUsed = now
+		return h.db, nil
+	}
+	path := m.chatPath(id)
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, fmt.Errorf("storage: chat %d: %w", id, ErrChatNotFound)
+		}
+		return nil, fmt.Errorf("storage: stat chat %d: %w", id, err)
+	}
+	db, err := openSQLite(path)
+	if err != nil {
+		return nil, fmt.Errorf("storage: open chat %d: %w", id, err)
+	}
+	if err := applyChatSchema(db); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("storage: chat %d schema: %w", id, err)
+	}
+	m.chats[id] = &chatHandle{db: db, lastUsed: now}
+	return db, nil
+}
+
+// ChatExists reports whether Chat_[ID].db exists on disk.
+func (m *Manager) ChatExists(ctx context.Context, id int64) (bool, error) {
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	_, err := os.Stat(m.chatPath(id))
+	if err == nil {
+		return true, nil
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return false, nil
+	}
+	return false, fmt.Errorf("storage: stat chat %d: %w", id, err)
+}
+
+// ChatIDs lists chat IDs by scanning the data dir for Chat_[ID].db files.
+// Foreign files that don't parse are ignored.
+func (m *Manager) ChatIDs(ctx context.Context) ([]int64, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
+	entries, err := os.ReadDir(m.dataDir)
+	if err != nil {
+		return nil, fmt.Errorf("storage: list %q: %w", m.dataDir, err)
+	}
+	ids := make([]int64, 0, len(entries))
+	for _, e := range entries {
+		if e.IsDir() {
+			continue
+		}
+		name := e.Name()
+		if !strings.HasPrefix(name, "Chat_") || !strings.HasSuffix(name, ".db") {
+			continue
+		}
+		num := strings.TrimSuffix(strings.TrimPrefix(name, "Chat_"), ".db")
+		id, err := strconv.ParseInt(num, 10, 64)
+		if err != nil {
+			continue
+		}
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	return ids, nil
+}
+
+// Close closes every open chat handle and App_Core.db. Idempotent.
+func (m *Manager) Close() error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	if m.closed {
+		return nil
+	}
+	m.closed = true
+	var firstErr error
+	for id, h := range m.chats {
+		if err := h.db.Close(); err != nil && firstErr == nil {
+			firstErr = err
+		}
+		delete(m.chats, id)
+	}
+	if err := m.core.Close(); err != nil && firstErr == nil {
+		firstErr = err
+	}
+	// Keep m.core non-nil: late callers get "database is closed" errors
+	// from database/sql instead of a nil-pointer panic.
+	return firstErr
+}
+
+// sweepLocked closes handles idle longer than idleTTL. Call with mu held.
+func (m *Manager) sweepLocked(now time.Time) {
+	for id, h := range m.chats {
+		if now.Sub(h.lastUsed) >= m.idleTTL {
+			_ = h.db.Close()
+			delete(m.chats, id)
+		}
+	}
+}
+
+func (m *Manager) chatPath(id int64) string {
+	return filepath.Join(m.dataDir, fmt.Sprintf("Chat_%d.db", id))
+}
+
+func (m *Manager) nextChatIDLocked() (int64, error) {
+	var current sql.NullString
+	err := m.core.QueryRow(
+		`SELECT value FROM config WHERE type='app' AND key='chat.id_counter'`,
+	).Scan(&current)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return 0, fmt.Errorf("storage: read chat id counter: %w", err)
+	}
+	var next int64 = 1
+	if current.Valid {
+		v, err := strconv.ParseInt(current.String, 10, 64)
+		if err != nil {
+			return 0, fmt.Errorf("storage: bad chat id counter %q: %w", current.String, err)
+		}
+		next = v + 1
+	}
+	if _, err := m.core.Exec(
+		`INSERT INTO config (type, key, value) VALUES ('app', 'chat.id_counter', ?)
+		 ON CONFLICT (type, key) DO UPDATE SET value = excluded.value`,
+		strconv.FormatInt(next, 10),
+	); err != nil {
+		return 0, fmt.Errorf("storage: write chat id counter: %w", err)
+	}
+	return next, nil
+}
+
+// openSQLite opens one SQLite file with the project's standard settings:
+// WAL mode, single connection (avoids SQLITE_BUSY between our own
+// writers — see AGENTS.md), busy timeout, NORMAL sync.
+func openSQLite(path string) (*sql.DB, error) {
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		return nil, err
+	}
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+	db.SetConnMaxLifetime(0) // keep the one connection alive so per-connection PRAGMAs stick
+
+	var mode string
+	if err := db.QueryRow(`PRAGMA journal_mode=WAL`).Scan(&mode); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("storage: set WAL on %s: %w", path, err)
+	}
+	if !strings.EqualFold(mode, "wal") {
+		_ = db.Close()
+		return nil, fmt.Errorf("storage: %s journal_mode is %q, want WAL", path, mode)
+	}
+	for _, p := range []string{
+		`PRAGMA busy_timeout=5000`,
+		`PRAGMA synchronous=NORMAL`,
+		`PRAGMA foreign_keys=ON`,
+	} {
+		if _, err := db.Exec(p); err != nil {
+			_ = db.Close()
+			return nil, fmt.Errorf("storage: %s on %s: %w", p, path, err)
+		}
+	}
+	return db, nil
+}

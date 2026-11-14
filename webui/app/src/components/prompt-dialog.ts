@@ -1,0 +1,219 @@
+import { LitElement, html, css } from "lit";
+import { sharedStyles } from "./styles";
+
+type DialogMode = "prompt" | "confirm" | "info";
+
+interface DialogOptions {
+  mode: DialogMode;
+  title: string;
+  message?: string;
+  value?: string;
+  placeholder?: string;
+  confirmLabel?: string;
+  cancelLabel?: string;
+  danger?: boolean;
+}
+
+// Singleton modal dialog replacing browser prompt/confirm/alert.
+export class PromptDialog extends LitElement {
+  static properties = {
+    _open: { state: true },
+    _mode: { state: true },
+    _title: { state: true },
+    _message: { state: true },
+    _value: { state: true },
+    _placeholder: { state: true },
+    _confirmLabel: { state: true },
+    _cancelLabel: { state: true },
+    _danger: { state: true },
+  };
+
+  static styles = [
+    sharedStyles,
+    css`
+      :host {
+        position: fixed;
+        inset: 0;
+        z-index: 200;
+        display: grid;
+        place-items: center;
+        background: rgba(0, 0, 0, 0.55);
+      }
+      :host([hidden]) {
+        display: none;
+      }
+      .box {
+        width: min(460px, 92vw);
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
+        padding: 14px;
+        display: grid;
+        gap: 10px;
+      }
+      h3 {
+        margin: 0;
+        font-size: 15px;
+      }
+      .message {
+        color: var(--muted);
+        font-size: 13px;
+        white-space: pre-wrap;
+      }
+      input {
+        width: 100%;
+      }
+      .actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 6px;
+      }
+      .danger {
+        border-color: var(--danger);
+        color: var(--danger);
+      }
+    `,
+  ];
+
+  declare _open: boolean;
+  declare _mode: DialogMode;
+  declare _title: string;
+  declare _message: string;
+  declare _value: string;
+  declare _placeholder: string;
+  declare _confirmLabel: string;
+  declare _cancelLabel: string;
+  declare _danger: boolean;
+
+  private resolve?: (value: string | boolean | void | null) => void;
+
+  constructor() {
+    super();
+    this._open = false;
+    this._mode = "prompt";
+    this._title = "";
+    this._message = "";
+    this._value = "";
+    this._placeholder = "";
+    this._confirmLabel = "OK";
+    this._cancelLabel = "Cancel";
+    this._danger = false;
+    this.hidden = true;
+  }
+
+  open(options: DialogOptions): Promise<string | boolean | void | null> {
+    if (this._open && this.resolve) {
+      const previous = this.resolve;
+      this.resolve = undefined;
+      previous(this._mode === "prompt" ? null : false);
+    }
+    this._mode = options.mode;
+    this._title = options.title;
+    this._message = options.message ?? "";
+    this._value = options.value ?? "";
+    this._placeholder = options.placeholder ?? "";
+    this._confirmLabel = options.confirmLabel ?? (options.mode === "info" ? "OK" : "Save");
+    this._cancelLabel = options.cancelLabel ?? "Cancel";
+    this._danger = options.danger ?? false;
+    this._open = true;
+    this.hidden = false;
+    this.requestUpdate();
+    void this.updateComplete.then(() => {
+      const input = this.renderRoot.querySelector("input") as HTMLInputElement | null;
+      input?.focus();
+      input?.select();
+    });
+    return new Promise((resolve) => {
+      this.resolve = resolve;
+    });
+  }
+
+  private finish(value: string | boolean | void | null): void {
+    const resolve = this.resolve;
+    this.resolve = undefined;
+    this._open = false;
+    this.hidden = true;
+    this.requestUpdate();
+    resolve?.(value);
+  }
+
+  private submit(): void {
+    this.finish(this._mode === "prompt" ? this._value : true);
+  }
+
+  private cancel(): void {
+    this.finish(this._mode === "prompt" ? null : false);
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      this.cancel();
+    } else if (e.key === "Enter" && (this._mode !== "prompt" || !e.shiftKey)) {
+      e.preventDefault();
+      this.submit();
+    }
+  }
+
+  render() {
+    if (!this._open) return html``;
+    return html`
+      <div class="box" @keydown=${this.onKey}>
+        <h3>${this._title}</h3>
+        ${this._message ? html`<div class="message">${this._message}</div>` : null}
+        ${this._mode === "prompt"
+          ? html`<input
+              .value=${this._value}
+              placeholder=${this._placeholder}
+              @input=${(e: Event) => (this._value = (e.target as HTMLInputElement).value)}
+            />`
+          : null}
+        <div class="actions">
+          ${this._mode === "info"
+            ? null
+            : html`<button @click=${this.cancel}>${this._cancelLabel}</button>`}
+          <button class=${this._danger ? "danger" : ""} @click=${this.submit}>
+            ${this._confirmLabel}
+          </button>
+        </div>
+      </div>
+    `;
+  }
+}
+
+let dialogHost: PromptDialog | null = null;
+
+function host(): PromptDialog {
+  if (!dialogHost) {
+    dialogHost = document.createElement("prompt-dialog") as PromptDialog;
+    document.body.append(dialogHost);
+  }
+  return dialogHost;
+}
+
+export function promptText(
+  title: string,
+  message = "",
+  value = "",
+  placeholder = "",
+): Promise<string | null> {
+  return host().open({ mode: "prompt", title, message, value, placeholder }) as Promise<string | null>;
+}
+
+export function confirmAction(
+  title: string,
+  message = "",
+  danger = false,
+  confirmLabel = "Confirm",
+): Promise<boolean> {
+  return host().open({
+    mode: "confirm", title, message, danger, confirmLabel,
+  }) as Promise<boolean>;
+}
+
+export function infoDialog(title: string, message = ""): Promise<void> {
+  return host().open({ mode: "info", title, message }) as Promise<void>;
+}
+
+customElements.define("prompt-dialog", PromptDialog);

@@ -1,0 +1,175 @@
+package chat_test
+
+import (
+	"context"
+	"testing"
+	"time"
+
+	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/scroll"
+)
+
+// TestUpdateSettings pins scenario switching, toggle storage, and the
+// SessionInfo view.
+func TestUpdateSettings(t *testing.T) {
+	t.Parallel()
+	m, fs, _ := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	fs.notifies = nil
+
+	scenario := "pokemon"
+	updated, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
+		Scenario:         &scenario,
+		Instructions:     map[string]bool{"core_rules": false},
+		PostInstructions: map[string]bool{"format_reminder": false},
+		Promptbook:       map[string]bool{"style_guide": false},
+	})
+	if err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	if updated.ScenarioName != "pokemon" {
+		t.Fatalf("scenario = %q", updated.ScenarioName)
+	}
+	if updated.Instructions["core_rules"] != false {
+		t.Fatalf("instructions = %v", updated.Instructions)
+	}
+	if updated.PostInstructions["format_reminder"] != false {
+		t.Fatalf("post_instructions = %v", updated.PostInstructions)
+	}
+	if updated.Promptbook["style_guide"] != false {
+		t.Fatalf("promptbook = %v", updated.Promptbook)
+	}
+	// Settings changes request a full scroll rebuild.
+	if len(fs.notifies) != 1 || fs.notifies[0].Kind != "settings" {
+		t.Fatalf("notify = %+v, want settings", fs.notifies)
+	}
+
+	// Invalid scenario rejected.
+	bad := "nope"
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{Scenario: &bad}); err == nil {
+		t.Fatal("unknown scenario should fail")
+	}
+
+	// Clearing the scenario works.
+	empty := ""
+	again, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{Scenario: &empty})
+	if err != nil {
+		t.Fatalf("clear scenario: %v", err)
+	}
+	if again.ScenarioName != "" {
+		t.Fatalf("scenario not cleared: %q", again.ScenarioName)
+	}
+}
+
+// TestInvalidateAll pins the cross-chat rebuild hook used by promptbook
+// and user-profile writes.
+func TestInvalidateAll(t *testing.T) {
+	t.Parallel()
+	m, fs, _ := newStack(t)
+	m.InvalidateAll()
+	if len(fs.notifyAll) != 1 {
+		t.Fatalf("notifyAll = %+v, want 1", fs.notifyAll)
+	}
+	if fs.notifyAll[0].Kind != scroll.ChangeSettings {
+		t.Fatalf("kind = %q, want settings", fs.notifyAll[0].Kind)
+	}
+}
+
+// TestUpdateSettingsInvalidConnection pins connection validation.
+func TestUpdateSettingsInvalidConnection(t *testing.T) {
+	t.Parallel()
+	m, _, _ := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	bad := int64(999)
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{ConnectionID: &bad}); err == nil {
+		t.Fatal("unknown connection should fail")
+	}
+}
+
+// TestUpdateSettingsGreeting pins scenario/greeting selection: switching
+// scenario resets to its first greeting, an explicit index is validated,
+// and clearing the scenario removes the greeting.
+func TestUpdateSettingsGreeting(t *testing.T) {
+	t.Parallel()
+	m, _, _ := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	scenario := "pokemon"
+	patched, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{Scenario: &scenario})
+	if err != nil {
+		t.Fatalf("set scenario: %v", err)
+	}
+	if patched.GreetingIndex == nil || *patched.GreetingIndex != 0 {
+		t.Fatalf("greeting after scenario switch = %v, want 0", patched.GreetingIndex)
+	}
+
+	two := 2
+	patched, err = m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{GreetingIndex: &two})
+	if err != nil {
+		t.Fatalf("set greeting: %v", err)
+	}
+	if patched.GreetingIndex == nil || *patched.GreetingIndex != 2 {
+		t.Fatalf("greeting = %v, want 2", patched.GreetingIndex)
+	}
+
+	bad := 3
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{GreetingIndex: &bad}); err == nil {
+		t.Fatal("out-of-range greeting should fail")
+	}
+
+	empty := ""
+	patched, err = m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{Scenario: &empty})
+	if err != nil {
+		t.Fatalf("clear scenario: %v", err)
+	}
+	if patched.GreetingIndex != nil {
+		t.Fatalf("greeting after clearing scenario = %v, want nil", patched.GreetingIndex)
+	}
+}
+
+// TestUpdateSettingsClearsSwipes pins that changing context commits the
+// pending variant before invalidating swipe state.
+func TestUpdateSettingsClearsSwipes(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SwipeTimeout = 5 * time.Second
+	tr := &scriptedTransport{replies: []string{"reply one", "reply two"}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if err := m.Regenerate(ctx, chatID, noopEmit); err != nil {
+		t.Fatalf("Regenerate: %v", err)
+	}
+	if _, ok := m.SwipeView(chatID); !ok {
+		t.Fatal("swipe state missing before settings change")
+	}
+	scenario := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	if _, ok := m.SwipeView(chatID); ok {
+		t.Fatal("settings change should clear swipe state")
+	}
+	// The selected variant was committed, not dropped.
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	if len(turns) != 2 || turns[1].Text != "reply two" {
+		t.Fatalf("turns after settings change = %+v", turns)
+	}
+}

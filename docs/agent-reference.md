@@ -1,0 +1,132 @@
+# Agent Reference
+
+Start here when working in this repository. `readme.md` is canonical for design;
+[systems.md](systems.md), [database.md](database.md), and [routing.md](routing.md)
+are the working maps.
+
+## Environment
+
+- Go is **not on PATH** in non-interactive Windows shells:
+  `$env:Path = "C:\Program Files\Go\bin;" + $env:Path`
+- PowerShell blocks `npm.ps1` (execution policy). Use
+  `& "C:\Program Files\nodejs\npm.cmd" ...` or `cmd /c npm ...`.
+- PowerShell scripts may need
+  `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.
+- `go test -race` needs CGO. It runs in CI on Linux; local Windows runs may not
+  support it. Use `go test ./...` locally and let CI cover `-race`.
+- `go run ./src` cannot find `templates/` because the executable lives in the
+  build cache. Pass `-universe-root <repo>/templates/universe`, or run the built
+  binary from `builds/`.
+- `scripts/build.ps1` / `build.sh` resolve Go and Node paths and package
+  `builds/{chronicles-server.exe,templates,webui}`.
+
+## Commands
+
+From `server/`:
+
+```bash
+go build ./...
+go vet ./...
+go test ./...
+go test ./src/api/ -run TestResolveConnection -v
+golangci-lint run ./...
+```
+
+From `webui/`:
+
+```bash
+npm test
+npm run build      # tsc --noEmit && vite build -> webui/default
+```
+
+Full local gate:
+
+```bash
+./scripts/check.sh
+# or
+powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1
+```
+
+Documentation:
+
+```bash
+./scripts/docs.sh           # regenerate docs/generated
+./scripts/docs.sh --check   # CI stale check
+```
+
+Optional browser smoke harness:
+
+```bash
+./scripts/e2e/run.sh
+# or
+powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
+```
+
+## Repository map
+
+| Path | Contents |
+|---|---|
+| `server/src/httpapi/` | HTTP/SSE routes, middleware, static hosting, shared decode/error helpers |
+| `server/src/storage/` | The only package importing `database/sql`; schema, versioned migrations, repositories |
+| `server/src/chat/` | Sessions, turns, swipe variants, party engine, reply jobs/pools, images |
+| `server/src/scroll/` | Context-window assembly and invalidation |
+| `server/src/lorebooks/` | Pure lorebook trigger engine |
+| `server/src/lorebookmgr/` | User/universe/chat book and entry CRUD |
+| `server/src/promptbook/`, `user/`, `character/` | Shared instruction supplements, profile, global character sheets |
+| `server/src/universe/` | Folder-backed universe cards, validation, copy/delete |
+| `server/src/api/` | Provider/connection model, transport, tokenizer selection |
+| `server/src/secrets/` | AES-GCM secret storage |
+| `server/src/image/`, `tts/`, `compressor/`, `summarizer/` | Image providers, TTS placeholder, compression stub, `<preplan>` extraction |
+| `server/cmd/docsgen/` | Documentation extractor |
+| `webui/app/src/` | Lit frontend source |
+| `webui/app/src/components/` | Screens, panels, shared UI primitives |
+| `webui/app/src/state/` | Store, controllers, reply runtime, health monitor, navigation, queue |
+| `webui/app/src/api/` | Typed REST client and SSE helpers |
+| `scripts/` | Build, check, docs, and E2E harnesses |
+| `docs/` | This documentation set |
+| `templates/` | Default prompts, universe templates, character templates |
+| `builds/` | Packaged runtime output (gitignored) |
+
+## Where to change things
+
+- **New route:** `server/src/httpapi/httpapi.go` for registration, a resource file
+  for the handler, then regenerate routes docs and update [routing.md](routing.md)
+  if the route group or behavior changed.
+- **New table/column:** append a migration in `server/src/storage/migrations.go`,
+  bump the version, update the final `schema.go` shape if it is a fresh baseline
+  column, then regenerate docs.
+- **New manager/package:** follow `httpapi → managers → storage`; only `storage`
+  imports `database/sql`. Wire it in `main.go` and `httpapi.Deps`, then update
+  [systems.md](systems.md) and the package graph.
+- **New frontend screen:** add a component under `webui/app/src/components/`,
+  register any child window in `router.ts`, and render it from `app-shell` or
+  `app-overlays`. Update [routing.md](routing.md) if routing changes.
+- **New shared UI primitive:** put it next to the existing primitives; add a
+  happy-dom component test when it owns behavior.
+- **Temporary code:** add a short comment with the removal condition; the
+  generated registry picks up the marker.
+
+## Invariants to preserve
+
+- `storage` is the only package importing `database/sql`.
+- SQLite handles use `SetMaxOpenConns(1)` and WAL mode.
+- Migrations are append-only. Version 1 is the baseline; never edit it once
+  released.
+- Prompt block order is cache-critical: static → scroll → transient → volatile.
+- Every chat mutation takes the stripped per-chat lock; never hold it across
+  provider calls.
+- Write routes use strict JSON decode with a 64 MB cap; request IDs and panic
+  recovery live in `httpapi.Wrap`.
+- Served asset paths must resolve under the data directory.
+- `readme.md` is canonical; generated docs are derived.
+
+## Documentation workflow
+
+1. Change code.
+2. Run `scripts/docs` to regenerate `docs/generated/`.
+3. If behavior or ownership changed, update the relevant curated doc.
+4. If something is intentionally postponed, add or update a `D-###` entry in
+   [deferred.md](deferred.md).
+5. At phase end, add a [history.md](history.md) entry and prune
+   [scratchpad.md](scratchpad.md).
+6. Run `scripts/check` before committing.

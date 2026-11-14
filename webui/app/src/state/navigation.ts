@@ -1,0 +1,61 @@
+// Chat open/close navigation on top of the store and URL history.
+import { store } from "./store";
+import { commitIfDirty } from "./swipe";
+import { routeForChat, routeForLanding } from "../router";
+
+export interface NavigationHooks {
+  /** Only the master window writes URL history. */
+  isMaster: () => boolean;
+  /** Called after a chat finishes loading. */
+  onLoaded: (chatId: number) => void;
+  /** Called after the active chat is cleared (error/close). */
+  onCleared: () => void;
+  /** Reattach to an in-flight job for the loaded chat. */
+  attach: (chatId: number) => void;
+}
+
+export class ChatNavigator {
+  constructor(private readonly hooks: NavigationHooks) {}
+
+  /** Restores the remembered chat for a child window / bare bootstrap. */
+  async bootstrap(): Promise<number | null> {
+    try {
+      const last = Number(localStorage.getItem("chronicles.lastChat") || 0);
+      if (last > 0) {
+        await store.load(last);
+        localStorage.setItem("chronicles.lastChat", String(last));
+        return last;
+      }
+    } catch {
+      localStorage.removeItem("chronicles.lastChat");
+      store.clearChat();
+    }
+    return null;
+  }
+
+  async open(id: number, navigate: boolean): Promise<void> {
+    const previous = store.activeChatId;
+    if (previous && previous !== id) {
+      try {
+        await commitIfDirty(previous);
+      } catch {
+        // Switching is still allowed; the server autosave timer is the fallback.
+      }
+    }
+    try {
+      await store.load(id);
+      localStorage.setItem("chronicles.lastChat", String(id));
+      if (navigate && this.hooks.isMaster()) {
+        history.pushState({ chat: id }, "", routeForChat(id));
+      }
+      this.hooks.onLoaded(id);
+      this.hooks.attach(id);
+    } catch (err) {
+      // Keep the explorer visible; the card stays selectable.
+      console.error("open chat failed", err);
+      store.clearChat();
+      this.hooks.onCleared();
+      if (this.hooks.isMaster()) history.replaceState({}, "", routeForLanding());
+    }
+  }
+}
