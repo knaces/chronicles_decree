@@ -4,12 +4,14 @@
 #   scripts/build.ps1                              # host target (builds/windows-amd64)
 #   scripts/build.ps1 -Target linux-amd64          # cross-build a Linux package
 #   scripts/build.ps1 -Target linux-amd64 -Tar     # ... plus a .tar.gz
+#   scripts/build.ps1 -Clean                       # wipe the target + built UI first
 #   scripts/build.ps1 -Version 1.2.3 -KeepSymbols
 [CmdletBinding()]
 param(
     [string]$Target = "",
     [string]$Version = "",
     [switch]$Tar,
+    [switch]$Clean,
     [switch]$KeepSymbols,
     [switch]$SkipTests,
     [switch]$SkipWebUI
@@ -67,6 +69,24 @@ if ($goos -eq "windows") {
 
 if ($SkipWebUI -and -not (Test-Path (Join-Path $webui "default"))) {
     throw "webui/default is missing; rerun without -SkipWebUI"
+}
+
+if ($Clean) {
+    Write-Host "==> clean $Target"
+    if (Test-Path $out) {
+        Remove-Item -Recurse -Force -Path $out -ErrorAction Stop
+    }
+    $oldTar = Join-Path $builds "chronicles-decree-$Target.tar.gz"
+    if (Test-Path $oldTar) {
+        Remove-Item -Force -Path $oldTar -ErrorAction Stop
+    }
+    if (-not $SkipWebUI) {
+        # Force a fresh UI build so deleted assets cannot linger.
+        $ui = Join-Path $webui "default"
+        if (Test-Path $ui) {
+            Remove-Item -Recurse -Force -Path $ui -ErrorAction Stop
+        }
+    }
 }
 
 New-Item -ItemType Directory -Force -Path $out | Out-Null

@@ -14,6 +14,11 @@ sudo pacman -S --needed go nodejs npm
 ./scripts/build.sh --target linux-amd64 --tar
 ```
 
+`--clean` (or `-Clean` on PowerShell) removes the target package and the built
+`webui/default` before building, so deleted UI assets or templates cannot
+linger. Combine it with a normal build (not `--skip-webui`) after deleting
+files from `webui/app` or `templates/`.
+
 If the distro Go is older than `go.mod` requires, Go's toolchain download
 (`GOTOOLCHAIN=auto`) fetches the matching version on first build.
 

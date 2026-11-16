@@ -5,9 +5,12 @@
 #   scripts/build.sh                          # host target
 #   scripts/build.sh --target linux-amd64     # native or cross Linux package
 #   scripts/build.sh --target linux-amd64 --tar
+#   scripts/build.sh --target linux-amd64 --clean
 #   scripts/build.sh --version 1.2.3 --debug
 #
 # Every target packages into builds/<target>/ (including the Windows host).
+# --clean removes the target package (and the built webui/default) first so
+# deleted files cannot linger.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -18,6 +21,7 @@ make_tar=0
 debug=0
 skip_tests=0
 skip_webui=0
+clean=0
 
 usage() {
   cat <<'EOF'
@@ -27,6 +31,7 @@ usage: scripts/build.sh [options]
                        (default: host)
   --version <string>   build version (default: git describe --tags --always --dirty)
   --tar                write builds/chronicles-decree-<target>.tar.gz
+  --clean              remove the target package and built webui/default first
   --debug              keep symbols (skip -s -w)
   --skip-tests         skip go test
   --skip-webui         reuse the existing webui/default build
@@ -44,6 +49,7 @@ while [ $# -gt 0 ]; do
       shift 2
       ;;
     --tar) make_tar=1; shift ;;
+    --clean) clean=1; shift ;;
     --debug) debug=1; shift ;;
     --skip-tests) skip_tests=1; shift ;;
     --skip-webui) skip_webui=1; shift ;;
@@ -103,6 +109,16 @@ fi
 if [ "$skip_webui" -eq 1 ] && [ ! -d "$repo/webui/default" ]; then
   echo "webui/default is missing; rerun without --skip-webui" >&2
   exit 1
+fi
+
+if [ "$clean" -eq 1 ]; then
+  echo "==> clean $out"
+  rm -rf "$out"
+  rm -f "$builds/chronicles-decree-$target.tar.gz"
+  if [ "$skip_webui" -eq 0 ]; then
+    # Force a fresh UI build so deleted assets cannot linger.
+    rm -rf "$repo/webui/default"
+  fi
 fi
 
 mkdir -p "$out"
