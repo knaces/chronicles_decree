@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { store, mergeTurns } from "../state/store";
+import { reasoningOf } from "../state/turn-meta";
 import type { ChatTurn } from "../api/types";
 import "./virtual-scroller";
 import type { VirtualScroller } from "./virtual-scroller";
@@ -111,6 +112,24 @@ export class HistoryBrowser extends LitElement {
         margin: 2px 0;
         max-height: 220px;
         overflow: auto;
+      }
+      .thinking {
+        margin: 2px 0 4px;
+        border: 1px dashed var(--border);
+        border-radius: 6px;
+        padding: 2px 6px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .thinking summary {
+        cursor: pointer;
+      }
+      .thinking-text {
+        white-space: pre-wrap;
+        margin-top: 4px;
+        max-height: 160px;
+        overflow: auto;
+        font-style: italic;
       }
       .empty {
         padding: 18px;
@@ -243,21 +262,33 @@ export class HistoryBrowser extends LitElement {
     );
   }
 
-  private renderTurn = (turn: ChatTurn) => html`
-    <div class="turn ${turn.role} ${turn.origin ?? ""}" title=${turn.summary ?? ""}>
-      <div class="meta">
-        <span>${turn.role} · ${turn.member === null ? "internal" : store.memberName(turn.member)}</span>
-        <span>#${turn.id}</span>
-        ${turn.origin ? html`<span>${turn.origin}</span>` : null}
-        ${turn.compressed ? html`<span>compressed</span>` : null}
-        <span>${new Date(turn.ts * 1000).toLocaleString()}</span>
-        <span class="spacer"></span>
-        <button @click=${() => this.jump(turn)}>jump</button>
+  private renderTurn = (turn: ChatTurn) => {
+    const owner = turn.member === null
+      ? (turn.role === "assistant" ? "Universe" : turn.role === "user" ? "User" : "System")
+      : store.memberName(turn.member);
+    const reasoning = reasoningOf(turn.meta);
+    return html`
+      <div class="turn ${turn.role} ${turn.origin ?? ""}" title=${turn.summary ?? ""}>
+        <div class="meta">
+          <span>Turn ${turn.id}</span>
+          <span>${owner}</span>
+          ${turn.origin ? html`<span>${turn.origin}</span>` : null}
+          ${turn.compressed ? html`<span>compressed</span>` : null}
+          <span>${new Date(turn.ts * 1000).toLocaleString()}</span>
+          <span class="spacer"></span>
+          <button title="Jump to this turn in history" @click=${() => this.jump(turn)}>↗</button>
+        </div>
+        ${turn.summary ? html`<div class="meta">${turn.summary}</div>` : null}
+        ${reasoning
+          ? html`<details class="thinking">
+              <summary>thinking · ${reasoning.length} chars</summary>
+              <div class="thinking-text">${reasoning}</div>
+            </details>`
+          : null}
+        <div class="text">${turn.text}</div>
       </div>
-      ${turn.summary ? html`<div class="meta">${turn.summary}</div>` : null}
-      <div class="text">${turn.text}</div>
-    </div>
-  `;
+    `;
+  };
 
   render() {
     const members = store.partyRoster.map((m) => ({

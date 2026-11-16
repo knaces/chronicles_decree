@@ -43,3 +43,9 @@ export function turnMetaLabel(meta: TurnMeta | undefined): string {
   if (owner && target) return `${owner} → ${target}`;
   return owner || target;
 }
+
+/** Provider "thinking" stored on a turn/draft, or "" when there is none. */
+export function reasoningOf(meta: TurnMeta | undefined | null): string {
+  const raw = meta?.extra?.["reasoning"];
+  return typeof raw === "string" ? raw.trim() : "";
+}

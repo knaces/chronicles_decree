@@ -65,7 +65,7 @@ export class Store {
   /** Active transient draft groups and their messages. */
   groups: DraftGroup[] = [];
   drafts: Record<string, DraftState> = {};
-  generation: GenerationState = { streaming: false, buffer: "", error: "" };
+  generation: GenerationState = { streaming: false, buffer: "", reasoning: "", error: "" };
   /** Last pulled context window (blocks + budget metadata). */
   context: ContextPayload | null = null;
   queue: QueueItem[] = [];
@@ -152,7 +152,7 @@ export class Store {
     this.partyRoster = party.party;
     this.partySettings = info.party ?? null;
     this.chatInfo = info;
-    this.generation = { streaming: false, buffer: "", error: "" };
+    this.generation = { streaming: false, buffer: "", reasoning: "", error: "" };
     this.resetPartyJobs();
     if (this.characters.length === 0) {
       try {
@@ -466,7 +466,7 @@ export class Store {
     this.focusedTurnId = null;
     this.groups = [];
     this.drafts = {};
-    this.generation = { streaming: false, buffer: "", error: "" };
+    this.generation = { streaming: false, buffer: "", reasoning: "", error: "" };
     this.partyRoster = [];
     this.partySettings = null;
     this.apiHealth = null;

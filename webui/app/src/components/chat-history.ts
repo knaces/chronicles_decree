@@ -7,7 +7,7 @@ import { confirmAction, promptText } from "./prompt-dialog";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
 import { regenerateTurn } from "../state/regenerate";
-import { turnMetaLabel } from "../state/turn-meta";
+import { reasoningOf } from "../state/turn-meta";
 import type { ChatTurn, ImageView } from "../api/types";
 import "./virtual-scroller";
 import "./inline-edit";
@@ -15,18 +15,17 @@ import type { VirtualScroller, Key } from "./virtual-scroller";
 
 type ChatRow =
   | { kind: "turn"; turn: ChatTurn }
-  | { kind: "image"; image: ImageView }
-  | { kind: "stream"; text: string };
+  | { kind: "image"; image: ImageView };
 
 // Main chat tail: a fixed newest pull rendered through the virtual scroller.
-// Older/filtered history lives in the history-browser overlay.
+// Older/filtered history lives in the history-browser overlay. Streaming
+// output lives in the reply tray (last-reply), so a reply never appears here
+// and then jumps away once it is committed as a draft.
 export class ChatHistory extends LitElement {
   static properties = {
     _turns: { state: true },
     _rows: { state: true },
     _draftDirty: { state: true },
-    _streaming: { state: true },
-    _buffer: { state: true },
     _focusedTurnId: { state: true },
   };
 
@@ -75,7 +74,7 @@ export class ChatHistory extends LitElement {
         min-height: 0;
       }
       .turn {
-        padding: 6px 8px;
+        padding: 4px 8px 6px;
         margin: 4px 8px;
         border-left: 3px solid var(--border);
         border-radius: 0 4px 4px 0;
@@ -103,20 +102,83 @@ export class ChatHistory extends LitElement {
       .turn.universe {
         border-left-color: #6f86bf;
       }
-      .turn.streaming {
-        border-left-color: var(--accent);
-        opacity: 0.92;
+      .turn-head {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        align-items: center;
+        font-size: 11px;
+        color: var(--muted);
+        margin: 0 0 3px;
+        min-height: 20px;
       }
-      .cursor {
-        display: inline-block;
-        margin-left: 2px;
+      .turn-head .turn-no {
+        font-variant-numeric: tabular-nums;
+        color: var(--fg);
+        opacity: 0.85;
+      }
+      .turn-head .owner {
+        color: var(--fg);
+        font-weight: 600;
+        max-width: 180px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .turn-head .spacer {
+        flex: 1;
+      }
+      .turn-head .badge {
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0 6px;
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .icons {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+        opacity: 0.55;
+      }
+      .turn:hover .icons,
+      .icons:focus-within {
+        opacity: 1;
+      }
+      .icons .icon {
+        padding: 0 4px;
+        line-height: 16px;
+        font-size: 12px;
+        border-color: transparent;
+        background: transparent;
+        color: var(--muted);
+      }
+      .icons .icon:hover:not(:disabled) {
         color: var(--accent);
-        animation: blink 1s steps(2, start) infinite;
+        border-color: var(--border);
       }
-      @keyframes blink {
-        50% {
-          opacity: 0;
-        }
+      .icons .icon.danger:hover:not(:disabled) {
+        color: var(--danger);
+        border-color: var(--danger);
+      }
+      .thinking {
+        margin: 2px 0 4px;
+        border: 1px dashed var(--border);
+        border-radius: 6px;
+        padding: 2px 6px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .thinking summary {
+        cursor: pointer;
+        color: var(--muted);
+      }
+      .thinking-text {
+        white-space: pre-wrap;
+        margin-top: 4px;
+        max-height: 260px;
+        overflow: auto;
+        font-style: italic;
       }
       .meta {
         font-size: 11px;
@@ -124,19 +186,6 @@ export class ChatHistory extends LitElement {
         display: flex;
         gap: 8px;
         align-items: center;
-      }
-      .text {
-        white-space: pre-wrap;
-        margin: 2px 0;
-      }
-      .actions {
-        display: flex;
-        gap: 4px;
-        margin-top: 4px;
-        opacity: 0.6;
-      }
-      .actions:hover {
-        opacity: 1;
       }
       .muted {
         color: var(--muted);
@@ -180,8 +229,6 @@ export class ChatHistory extends LitElement {
   declare _turns: ChatTurn[];
   declare _rows: ChatRow[];
   declare _draftDirty: boolean;
-  declare _streaming: boolean;
-  declare _buffer: string;
   declare _focusedTurnId: number | null;
 
   private unsubscribe?: () => void;
@@ -213,8 +260,6 @@ export class ChatHistory extends LitElement {
     const focusChanged = store.focusedTurnId !== this._focusedTurnId;
     this._turns = store.turns;
     this._draftDirty = Object.values(store.drafts).some((d) => d.dirty && d.total > 0);
-    this._streaming = store.generation.streaming;
-    this._buffer = store.generation.buffer;
     this._focusedTurnId = store.focusedTurnId;
     this._rows = this.buildRows();
     if (focusChanged && store.focusedTurnId !== null) {
@@ -225,9 +270,6 @@ export class ChatHistory extends LitElement {
 
   private buildRows(): ChatRow[] {
     const turns = this._turns ?? [];
-    if (this._streaming) {
-      // Keep the stream row out of the merge below; it is always last.
-    }
     const minPosition = turns.length ? turns[0].position : Number.NEGATIVE_INFINITY;
     const turnIds = new Set(turns.map((turn) => turn.id));
     const images = (store.images ?? [])
@@ -253,25 +295,17 @@ export class ChatHistory extends LitElement {
         ii++;
       }
     }
-    if (this._streaming) rows.push({ kind: "stream", text: this._buffer });
     return rows;
   }
 
   private rowKey = (row: ChatRow): Key => {
     if (row.kind === "turn") return `t:${row.turn.id}`;
-    if (row.kind === "image") return `i:${row.image.id}`;
-    return "stream";
+    return `i:${row.image.id}`;
   };
 
   private renderRow = (row: ChatRow) => {
     if (row.kind === "turn") return this.renderTurn(row.turn);
-    if (row.kind === "image") return this.renderImage(row.image);
-    return html`
-      <div class="turn assistant streaming">
-        <div class="meta"><span>assistant · streaming</span></div>
-        <div class="text">${row.text}<span class="cursor">▌</span></div>
-      </div>
-    `;
+    return this.renderImage(row.image);
   };
 
   protected updated(): void {
@@ -290,7 +324,7 @@ export class ChatHistory extends LitElement {
         return;
       }
     }
-    if (this.stickBottom && (this._streaming || tailChanged || this._rows.length === 0)) {
+    if (this.stickBottom && (tailChanged || this._rows.length === 0)) {
       setTimeout(() => scroller.scrollToBottom(), 0);
     }
   }
@@ -305,10 +339,22 @@ export class ChatHistory extends LitElement {
     if (scroller) this.stickBottom = scroller.isAtBottom(96);
   };
 
-  private turnLabel(turn: ChatTurn): string {
-    if (turn.member === null) return `${turn.role} · internal`;
-    if (turn.member === 0) return `${turn.role} · ${store.memberName(0)}`;
-    return `${turn.role} · ${store.memberName(turn.member)}`;
+  private ownerLabel(turn: ChatTurn): string {
+    if (turn.member === null) {
+      return turn.role === "assistant" ? "Universe" : turn.role === "user" ? "User" : "System";
+    }
+    return store.memberName(turn.member);
+  }
+
+  private formatTurnTime(ts: number): string {
+    if (!ts) return "";
+    const date = new Date(ts * 1000);
+    return date.toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   }
 
   private openSettings(): void {
@@ -365,7 +411,7 @@ export class ChatHistory extends LitElement {
   private async branch(turn: ChatTurn): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId || this._draftDirty) return;
-    const suggested = `${store.chatInfo?.name ?? "chat"} � branch`;
+    const suggested = `${store.chatInfo?.name ?? "chat"} � branch`;
     const name = await promptText(
       "Branch chat",
       `Copy the story through turn #${turn.id} into a new chat? The source chat stays untouched.`,
@@ -398,32 +444,69 @@ export class ChatHistory extends LitElement {
     const prev = index > 0 ? this._turns[index - 1] : undefined;
     const next = index >= 0 ? this._turns[index + 1] : undefined;
     const focused = turn.id === this._focusedTurnId;
+    const reasoning = reasoningOf(turn.meta);
     return html`
       <div
         class="turn ${turn.role} ${turn.origin ?? ""} ${focused ? "focused" : ""}"
         title=${turn.summary ?? ""}
       >
-        <div class="meta">
-          <span>${this.turnLabel(turn)}</span>
-          <span>#${turn.id}</span>
-          ${turn.origin ? html`<span class="muted">${turn.origin}</span>` : null}
-          ${turnMetaLabel(turn.meta) ? html`<span class="muted">${turnMetaLabel(turn.meta)}</span>` : null}
-          ${turn.compressed ? html`<span>compressed</span>` : null}
+        <div class="turn-head">
+          <span class="turn-no">Turn ${turn.id}</span>
+          <span class="owner">${this.ownerLabel(turn)}</span>
+          ${turn.origin ? html`<span class="badge">${turn.origin}</span>` : null}
+          ${turn.compressed ? html`<span class="badge">compressed</span>` : null}
+          <span class="time">${this.formatTurnTime(turn.ts)}</span>
+          <span class="spacer"></span>
+          <div class="icons">
+            ${this.canRegenerate(turn)
+              ? html`<button
+                  class="icon"
+                  title="Regenerate this turn"
+                  ?disabled=${this._draftDirty}
+                  @click=${() => this.regenerate(turn)}
+                >↻</button>`
+              : null}
+            <button
+              class="icon"
+              title="Branch chat from this turn"
+              ?disabled=${this._draftDirty}
+              @click=${() => this.branch(turn)}
+            >⧉</button>
+            ${prev
+              ? html`<button
+                  class="icon"
+                  title="Move up"
+                  ?disabled=${this._draftDirty}
+                  @click=${() => this.move(turn, prev.id)}
+                >↑</button>`
+              : null}
+            ${next
+              ? html`<button
+                  class="icon"
+                  title="Move down"
+                  ?disabled=${this._draftDirty}
+                  @click=${() => this.move(turn, this._turns[index + 2]?.id ?? 0)}
+                >↓</button>`
+              : null}
+            <button
+              class="icon danger"
+              title="Delete turn"
+              ?disabled=${this._draftDirty}
+              @click=${() => this.deleteTurn(turn)}
+            >✕</button>
+          </div>
         </div>
+        ${reasoning
+          ? html`<details class="thinking">
+              <summary>thinking · ${reasoning.length} chars</summary>
+              <div class="thinking-text">${reasoning}</div>
+            </details>`
+          : null}
         <inline-edit
           .value=${turn.text}
           .editable=${!this._draftDirty}
           @save=${(e: CustomEvent<{ text: string }>) => this.edit(turn, e.detail.text)}
         ></inline-edit>
-        <div class="actions">
-          ${this.canRegenerate(turn)
-            ? html`<button ?disabled=${this._draftDirty} @click=${() => this.regenerate(turn)}>regen</button>`
-            : null}
-          <button ?disabled=${this._draftDirty} @click=${() => this.branch(turn)}>branch</button>
-          <button ?disabled=${this._draftDirty} @click=${() => this.deleteTurn(turn)}>delete</button>
-          ${prev ? html`<button ?disabled=${this._draftDirty} @click=${() => this.move(turn, prev.id)}>up</button>` : null}
-          ${next ? html`<button ?disabled=${this._draftDirty} @click=${() => this.move(turn, this._turns[index + 2]?.id ?? 0)}>down</button>` : null}
-        </div>
       </div>
     `;
   }

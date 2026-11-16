@@ -113,6 +113,14 @@ describe("chat option helpers", () => {
     expect(chat).not.toHaveProperty("request_json");
   });
 
+  it("defaults streaming on and only stores the off switch", () => {
+    expect(defaultChatDraft().stream).toBe(true);
+    expect(draftFromChat({ stream: false }).stream).toBe(false);
+    expect(draftFromChat({}).stream).toBe(true);
+    expect(mergeChat(defaultChatDraft(), {})).not.toHaveProperty("stream");
+    expect(mergeChat({ ...defaultChatDraft(), stream: false }, {})).toEqual({ stream: false });
+  });
+
   it("validates the hard ranges", () => {
     expect(validateChatDraft({ ...defaultChatDraft(), temperature: 3 })).toContain("temperature");
     expect(validateChatDraft({ ...defaultChatDraft(), top_p: -0.1 })).toContain("top_p");

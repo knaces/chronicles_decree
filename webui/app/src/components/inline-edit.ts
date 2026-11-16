@@ -44,7 +44,9 @@ export class InlineEdit extends LitElement {
       textarea {
         width: 100%;
         min-height: 72px;
-        resize: vertical;
+        max-height: 60vh;
+        resize: none;
+        overflow: auto;
         font: inherit;
         background: var(--bg);
         color: var(--fg);
@@ -127,6 +129,23 @@ export class InlineEdit extends LitElement {
     }
   }
 
+  /** Grows the editor to its content instead of a narrow fixed rows box. */
+  private autoSize(): void {
+    const textarea = this.renderRoot.querySelector("textarea") as HTMLTextAreaElement | null;
+    if (!textarea) return;
+    textarea.style.height = "auto";
+    textarea.style.height = `${textarea.scrollHeight}px`;
+  }
+
+  protected updated(): void {
+    if (this._editing) this.autoSize();
+  }
+
+  private onInput(e: Event): void {
+    this._draft = (e.target as HTMLTextAreaElement).value;
+    this.autoSize();
+  }
+
   render() {
     if (this._editing) {
       return html`
@@ -134,7 +153,7 @@ export class InlineEdit extends LitElement {
           .rows=${this.rows}
           .value=${this._draft}
           ?disabled=${this.busy}
-          @input=${(e: Event) => (this._draft = (e.target as HTMLTextAreaElement).value)}
+          @input=${this.onInput}
           @keydown=${this.onKey}
         ></textarea>
         <div class="row">

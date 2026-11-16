@@ -85,7 +85,7 @@ func (c *Client) streamKobold(
 	secret string,
 	msgs []Message,
 	opts ChatOptions,
-	onDelta func(string) error,
+	onDelta func(Delta) error,
 ) (string, error) {
 	body := koboldRequestBody(rc, msgs, opts)
 	payload, err := json.Marshal(body)
@@ -222,7 +222,7 @@ func readKoboldResult(r io.Reader) (string, error) {
 	return envelope.Results[0].Text, nil
 }
 
-func readKoboldStream(r io.Reader, onDelta func(string) error) (string, error) {
+func readKoboldStream(r io.Reader, onDelta func(Delta) error) (string, error) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var out strings.Builder
@@ -255,7 +255,7 @@ func readKoboldStream(r io.Reader, onDelta func(string) error) (string, error) {
 			continue
 		}
 		out.WriteString(chunk)
-		if err := onDelta(chunk); err != nil {
+		if err := onDelta(Delta{Text: chunk}); err != nil {
 			return out.String(), err
 		}
 	}

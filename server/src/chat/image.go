@@ -221,7 +221,7 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 		m.failImage(job, err)
 		return err
 	}
-	final, err := m.jobs.call(ctx, textGen, msgs, 0, nil, func(string) error { return nil })
+	final, err := m.jobs.call(ctx, textGen, msgs, 0, nil, func(api.Delta) error { return nil })
 	if err != nil {
 		m.failImage(job, err)
 		return err

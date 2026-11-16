@@ -54,8 +54,8 @@ func TestStreaming(t *testing.T) {
 	var chunks []string
 	full, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "sk-1",
 		[]api.Message{{Role: "user", Content: "hi"}},
-		api.ChatOptions{Stream: true}, func(s string) error {
-			chunks = append(chunks, s)
+		api.ChatOptions{Stream: true}, func(d api.Delta) error {
+			chunks = append(chunks, d.Text)
 			return nil
 		})
 	if err != nil {
@@ -63,6 +63,60 @@ func TestStreaming(t *testing.T) {
 	}
 	if full != "Hello" || len(chunks) != 2 {
 		t.Fatalf("full=%q chunks=%v", full, chunks)
+	}
+}
+
+// TestStreamingReasoning pins reasoning deltas: they stream separately and
+// never leak into the visible text.
+func TestStreamingReasoning(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"reasoning_content\":\"think \"}}]}\n\n")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"reasoning\":\"more\"}}]}\n\n")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Answer\"}}]}\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	})
+
+	var text, reasoning strings.Builder
+	full, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: true}, func(d api.Delta) error {
+			text.WriteString(d.Text)
+			reasoning.WriteString(d.Reasoning)
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if full != "Answer" || text.String() != "Answer" {
+		t.Fatalf("full=%q text=%q", full, text.String())
+	}
+	if reasoning.String() != "think more" {
+		t.Fatalf("reasoning = %q", reasoning.String())
+	}
+}
+
+// TestNonStreamingReasoning pins the message-level reasoning field.
+func TestNonStreamingReasoning(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"message":{"reasoning_content":"why","content":"done"}}]}`)
+	})
+
+	var reasoning string
+	full, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: false}, func(d api.Delta) error {
+			reasoning += d.Reasoning
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if full != "done" || reasoning != "why" {
+		t.Fatalf("full=%q reasoning=%q", full, reasoning)
 	}
 }
 
@@ -76,8 +130,8 @@ func TestNonStreaming(t *testing.T) {
 	var got string
 	full, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
 		[]api.Message{{Role: "user", Content: "hi"}},
-		api.ChatOptions{Stream: false}, func(s string) error {
-			got += s
+		api.ChatOptions{Stream: false}, func(d api.Delta) error {
+			got += d.Text
 			return nil
 		})
 	if err != nil {
@@ -113,7 +167,7 @@ func TestAuthSchemes(t *testing.T) {
 		rconn.AuthScheme = tc.scheme
 		if _, err := api.NewClient().Stream(context.Background(), rconn, tc.secret,
 			[]api.Message{{Role: "user", Content: "x"}},
-			api.ChatOptions{Stream: false}, func(string) error { return nil }); err != nil {
+			api.ChatOptions{Stream: false}, func(api.Delta) error { return nil }); err != nil {
 			t.Fatalf("scheme %q: %v", tc.scheme, err)
 		}
 		if seen != tc.want {
@@ -131,7 +185,7 @@ func TestProviderError(t *testing.T) {
 	})
 	_, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "sk",
 		[]api.Message{{Role: "user", Content: "x"}},
-		api.ChatOptions{Stream: true}, func(string) error { return nil })
+		api.ChatOptions{Stream: true}, func(api.Delta) error { return nil })
 	if err == nil || !strings.Contains(err.Error(), "401") {
 		t.Fatalf("err = %v, want status 401", err)
 	}
@@ -158,7 +212,7 @@ func TestCancellation(t *testing.T) {
 	defer cancel()
 	_, err := api.NewClient().Stream(ctx, rc(srv.URL), "",
 		[]api.Message{{Role: "user", Content: "x"}},
-		api.ChatOptions{Stream: true}, func(string) error { return nil })
+		api.ChatOptions{Stream: true}, func(api.Delta) error { return nil })
 	if err == nil {
 		t.Fatal("expected cancellation error")
 	}

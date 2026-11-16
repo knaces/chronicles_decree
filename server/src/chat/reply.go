@@ -23,7 +23,7 @@ import (
 // Transport is the outbound provider call (api.Client satisfies it).
 type Transport interface {
 	Stream(ctx context.Context, rc api.ResolvedConnection, secret string,
-		msgs []api.Message, opts api.ChatOptions, onDelta func(string) error) (string, error)
+		msgs []api.Message, opts api.ChatOptions, onDelta func(api.Delta) error) (string, error)
 }
 
 // SecretStore resolves a named secret (secrets.Manager satisfies it).
@@ -37,14 +37,18 @@ type ReplyEventKind string
 const (
 	ReplyEventStart ReplyEventKind = "start"
 	ReplyEventDelta ReplyEventKind = "delta"
-	ReplyEventDone  ReplyEventKind = "done"
-	ReplyEventError ReplyEventKind = "error"
+	// ReplyEventReasoning carries provider reasoning ("thinking") for the
+	// main stream. It never becomes visible message text.
+	ReplyEventReasoning ReplyEventKind = "reasoning"
+	ReplyEventDone      ReplyEventKind = "done"
+	ReplyEventError     ReplyEventKind = "error"
 
 	// Party phases (emitted after the main done event).
-	ReplyEventPartyStart ReplyEventKind = "party_start"
-	ReplyEventPartyDelta ReplyEventKind = "party_delta"
-	ReplyEventPartyDone  ReplyEventKind = "party_done"
-	ReplyEventPartyError ReplyEventKind = "party_error"
+	ReplyEventPartyStart     ReplyEventKind = "party_start"
+	ReplyEventPartyDelta     ReplyEventKind = "party_delta"
+	ReplyEventPartyReasoning ReplyEventKind = "party_reasoning"
+	ReplyEventPartyDone      ReplyEventKind = "party_done"
+	ReplyEventPartyError     ReplyEventKind = "party_error"
 )
 
 // SwipeInfo reports the variant position after regeneration.
@@ -114,17 +118,20 @@ func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit fun
 		return err
 	}
 	mainKey := draftKeyFor(groupID, "main")
+	mainMeta := storage.TurnMeta{
+		GroupID: groupID, Slot: "main", Phase: "reply",
+		OwnerKind: "universe", TargetKind: "user",
+		ReplyToTurnID: userTurn.ID, AnchorTurnID: userTurn.ID, Source: "llm",
+	}
 	mainDraft, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: mainKey, GroupID: groupID, Slot: "main", Kind: "reply",
 		OwnerKind: "universe", TargetKind: "user",
 		ReplyToTurnIDs: []int64{userTurn.ID}, TargetTurnID: userTurn.ID,
 		Position: userTurn.Position + 1000, AnchorTurnID: userTurn.ID,
-		Variants: []string{visible}, Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
-		Meta: storage.TurnMeta{
-			GroupID: groupID, Slot: "main", Phase: "reply",
-			OwnerKind: "universe", TargetKind: "user",
-			ReplyToTurnID: userTurn.ID, AnchorTurnID: userTurn.ID, Source: "llm",
-		},
+		Variants:  []string{visible},
+		Reasons:   []string{gen.reasoning},
+		Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Meta: withReasoning(mainMeta, gen.reasoning),
 	})
 	if err != nil {
 		return err

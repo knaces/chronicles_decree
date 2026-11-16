@@ -184,8 +184,11 @@ these entries instead of adding another prompt path.
 - Transport is provider-dispatched: OpenAI-compatible chat completions or
   native KoboldCpp generation, using the resolved endpoint, auth scheme,
   params, and request JSON.
-- SSE events (`queued`, `start`, `delta`, `done`, party events, `snapshot`,
-  `throttled`, `cancelled`, `error`, `job_done`) are replayable per chat/job.
+- SSE events (`queued`, `start`, `reasoning`, `delta`, `done`, party events,
+  `snapshot`, `throttled`, `cancelled`, `error`, `job_done`) are replayable per
+  chat/job. `reasoning`/`party_reasoning` carry provider "thinking": it streams
+  separately, never enters the visible text or prompt history, and the selected
+  variant's reasoning is stored in `TurnMeta.extra.reasoning` on commit.
 - `<preplan>` blocks are extracted into summaries and stripped from visible
   output.
 

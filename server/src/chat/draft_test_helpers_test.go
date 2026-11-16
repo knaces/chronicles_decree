@@ -18,7 +18,7 @@ type scriptedTransport struct {
 }
 
 func (s *scriptedTransport) Stream(_ context.Context, _ api.ResolvedConnection, _ string,
-	_ []api.Message, _ api.ChatOptions, onDelta func(string) error) (string, error) {
+	_ []api.Message, _ api.ChatOptions, onDelta func(api.Delta) error) (string, error) {
 	s.mu.Lock()
 	text := s.replies[s.index]
 	if s.index < len(s.replies)-1 {
@@ -26,7 +26,7 @@ func (s *scriptedTransport) Stream(_ context.Context, _ api.ResolvedConnection, 
 	}
 	s.mu.Unlock()
 	if onDelta != nil {
-		if err := onDelta(text); err != nil {
+		if err := onDelta(api.Delta{Text: text}); err != nil {
 			return "", err
 		}
 	}

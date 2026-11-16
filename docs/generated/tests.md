@@ -29,8 +29,10 @@
 | `server/src/api/transport_test.go` | `TestAuthSchemes` | test |
 | `server/src/api/transport_test.go` | `TestCancellation` | test |
 | `server/src/api/transport_test.go` | `TestNonStreaming` | test |
+| `server/src/api/transport_test.go` | `TestNonStreamingReasoning` | test |
 | `server/src/api/transport_test.go` | `TestProviderError` | test |
 | `server/src/api/transport_test.go` | `TestStreaming` | test |
+| `server/src/api/transport_test.go` | `TestStreamingReasoning` | test |
 | `server/src/auth/auth_test.go` | `TestAuthenticationAndSessions` | test |
 | `server/src/auth/auth_test.go` | `TestInvitations` | test |
 | `server/src/auth/auth_test.go` | `TestLastAdminProtection` | test |
@@ -106,6 +108,7 @@
 | `server/src/chat/party_test.go` | `TestPartySeedFromProfile` | test |
 | `server/src/chat/regex_test.go` | `TestRegexTransforms` | test |
 | `server/src/chat/reply_test.go` | `TestReplyGenerationGuard` | test |
+| `server/src/chat/reply_test.go` | `TestReplyKeepsReasoning` | test |
 | `server/src/chat/reply_test.go` | `TestReplyPipeline` | test |
 | `server/src/chat/reply_test.go` | `TestReplyTransportErrorKeepsUserTurn` | test |
 | `server/src/chat/reply_test.go` | `TestReplyWithoutConnection` | test |
@@ -122,6 +125,7 @@
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionPayloadSpecialized` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionSpecializedBudget` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseUserPayload` | test |
+| `server/src/chat/variants_test.go` | `TestWithReasoning` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestKeysFromTags` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeClearWins` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergePreservesUnrelatedStoredKeys` | test |
@@ -317,8 +321,10 @@
 | `webui/app/src/components/chat-history-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat-history-panel.test.ts` | saves only changed history fields |
 | `webui/app/src/components/chat-history.test.ts` | chat history virtualization |
-| `webui/app/src/components/chat-history.test.ts` | renders inline editing and ownership metadata |
+| `webui/app/src/components/chat-history.test.ts` | keeps streaming output out of history |
+| `webui/app/src/components/chat-history.test.ts` | renders a header with turn number, owner, time, and inline editing |
 | `webui/app/src/components/chat-history.test.ts` | renders only a visible slice and opens the history browser |
+| `webui/app/src/components/chat-history.test.ts` | shows saved reasoning as a collapsible block |
 | `webui/app/src/components/chat-images-panel.test.ts` | chat images panel |
 | `webui/app/src/components/chat-images-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat-images-panel.test.ts` | shows an inherited field and saves a sparse override |
@@ -428,6 +434,7 @@
 | `webui/app/src/state/auth.test.ts` | loads and derives login/setup/admin state |
 | `webui/app/src/state/auth.test.ts` | logs in and out through the controller |
 | `webui/app/src/state/chat-options.test.ts` | chat option helpers |
+| `webui/app/src/state/chat-options.test.ts` | defaults streaming on and only stores the off switch |
 | `webui/app/src/state/chat-options.test.ts` | keeps unmanaged chat keys advanced |
 | `webui/app/src/state/chat-options.test.ts` | merges only set values and preserves advanced keys |
 | `webui/app/src/state/chat-options.test.ts` | merges reasoning token bounds and effort |

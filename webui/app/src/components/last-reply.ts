@@ -3,7 +3,7 @@ import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { commitGroup, editDraft, selectDraft } from "../state/drafts";
 import { regenerateDraft } from "../state/regenerate";
-import { turnMetaLabel } from "../state/turn-meta";
+import { turnMetaLabel, reasoningOf } from "../state/turn-meta";
 import type { DraftState, PartyJob } from "../api/types";
 import "./draft-carousel";
 
@@ -12,6 +12,7 @@ interface DraftBox {
   name: string;
   editable: boolean;
   canRegenerate: boolean;
+  reasoning: string;
 }
 
 interface PendingBox {
@@ -19,6 +20,7 @@ interface PendingBox {
   name: string;
   text: string;
   state: string;
+  reasoning?: string;
   error?: string;
 }
 
@@ -103,6 +105,24 @@ export class LastReply extends LitElement {
       .text {
         white-space: pre-wrap;
       }
+      .thinking {
+        margin: 2px 0 6px;
+        border: 1px dashed var(--border);
+        border-radius: 6px;
+        padding: 2px 6px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .thinking summary {
+        cursor: pointer;
+      }
+      .thinking-text {
+        white-space: pre-wrap;
+        margin-top: 4px;
+        max-height: 220px;
+        overflow: auto;
+        font-style: italic;
+      }
     `,
   ];
 
@@ -154,6 +174,7 @@ export class LastReply extends LitElement {
             : "Universe",
         editable: true,
         canRegenerate: draft.can_regenerate,
+        reasoning: (draft.reasons?.[draft.index] ?? reasoningOf(draft.meta)).trim(),
       }));
   }
 
@@ -161,7 +182,13 @@ export class LastReply extends LitElement {
     const out: PendingBox[] = [];
     const hasMain = Object.values(this._drafts).some((d) => d.kind === "reply");
     if (this._streaming && !hasMain) {
-      out.push({ key: "main", name: "Universe", text: this._buffer, state: "generating" });
+      out.push({
+        key: "main",
+        name: "Universe",
+        text: this._buffer,
+        state: "generating",
+        reasoning: (store.generation.reasoning ?? "").trim(),
+      });
     }
     for (const [key, job] of Object.entries(this._jobs)) {
       if (job.state === "done") continue;
@@ -175,6 +202,7 @@ export class LastReply extends LitElement {
         name: store.memberName(member),
         text: job.text,
         state: job.state,
+        reasoning: (job.reasoning ?? "").trim(),
         error: job.error,
       });
     }
@@ -231,6 +259,12 @@ export class LastReply extends LitElement {
                 <span class="state">${box.state}</span>
               </div>
               ${box.error ? html`<div class="error">${box.error}</div>` : null}
+              ${box.reasoning
+                ? html`<details class="thinking" open>
+                    <summary>thinking · ${box.reasoning.length} chars</summary>
+                    <div class="thinking-text">${box.reasoning}</div>
+                  </details>`
+                : null}
               <div class="text">${box.text}</div>
             </div>
           `,
@@ -254,6 +288,12 @@ export class LastReply extends LitElement {
               </div>
               ${this._error && box.draft.kind === "reply"
                 ? html`<div class="error">${this._error}</div>`
+                : null}
+              ${box.reasoning
+                ? html`<details class="thinking">
+                    <summary>thinking · ${box.reasoning.length} chars</summary>
+                    <div class="thinking-text">${box.reasoning}</div>
+                  </details>`
                 : null}
               <draft-carousel
                 .draft=${box.draft}

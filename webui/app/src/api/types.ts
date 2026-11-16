@@ -82,6 +82,8 @@ export interface DraftState {
   reply_to_turn_ids?: number[];
   reply_to_draft_keys?: string[];
   variants: string[];
+  /** Parallel reasoning ("thinking") per variant, when the provider sent any. */
+  reasons?: string[];
   index: number;
   total: number;
   dirty: boolean;
@@ -636,6 +638,8 @@ export interface PartyJob {
   name: string;
   state: PartyJobState;
   text: string;
+  /** Provider "thinking" for this job (streamed, never part of the text). */
+  reasoning?: string;
   error?: string;
 }
 
@@ -729,6 +733,8 @@ export interface ImageWindowQuery {
 export type GenerationState = {
   streaming: boolean;
   buffer: string;
+  /** Provider "thinking" streamed alongside the reply. */
+  reasoning?: string;
   error: string;
   jobId?: string;
   state?: "idle" | "queued" | "running" | "done" | "error" | "cancelled";

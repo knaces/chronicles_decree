@@ -63,7 +63,7 @@ afterEach(() => {
 });
 
 describe("chat history virtualization", () => {
-  it("renders inline editing and ownership metadata", async () => {
+  it("renders a header with turn number, owner, time, and inline editing", async () => {
     store.turns = [{
       id: 1,
       ts: 0,
@@ -78,7 +78,35 @@ describe("chat history virtualization", () => {
     const { scroller } = await mount();
     const root = scroller.shadowRoot!;
     expect(root.querySelector("inline-edit")).toBeTruthy();
-    expect(root.textContent).toContain("Universe → User");
+    expect(root.querySelector(".turn-head .turn-no")?.textContent).toContain("Turn 1");
+    expect(root.querySelector(".turn-head .owner")?.textContent).toContain("You");
+    expect(root.querySelector(".turn-head .time")).toBeTruthy();
+  });
+
+  it("keeps streaming output out of history", async () => {
+    store.turns = turns(1);
+    store.generation = { streaming: true, buffer: "partial reply", error: "" };
+    const { scroller } = await mount();
+    expect(scroller.shadowRoot!.textContent).not.toContain("partial reply");
+  });
+
+  it("shows saved reasoning as a collapsible block", async () => {
+    store.turns = [{
+      id: 2,
+      ts: 0,
+      role: "assistant",
+      member: null,
+      text: "answer",
+      position: 1000,
+      origin: "",
+      compressed: false,
+      meta: { owner_kind: "universe", target_kind: "user", source: "llm", extra: { reasoning: "why it matters" } },
+    }];
+    const { scroller } = await mount();
+    const details = scroller.shadowRoot!.querySelector("details.thinking");
+    expect(details).toBeTruthy();
+    expect(details!.textContent).toContain("why it matters");
+    expect(details!.hasAttribute("open")).toBe(false);
   });
 
   it("renders only a visible slice and opens the history browser", async () => {

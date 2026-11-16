@@ -186,7 +186,12 @@ func TestKoboldNativeTransport(t *testing.T) {
 	reply, err := api.NewClient().Stream(context.Background(), rc, "",
 		[]api.Message{{Role: "system", Content: "sys"}, {Role: "user", Content: "hi"}},
 		api.ChatOptions{Stream: false, MaxTokens: 32, Temperature: 0.7},
-		func(s string) error { deltas.WriteString(s); return nil })
+		func(d api.Delta) error {
+			if d.Text != "" {
+				deltas.WriteString(d.Text)
+			}
+			return nil
+		})
 	if err != nil || reply != "native reply" {
 		t.Fatalf("native reply = %q, %v", reply, err)
 	}
@@ -201,7 +206,12 @@ func TestKoboldNativeTransport(t *testing.T) {
 	deltas.Reset()
 	reply, err = api.NewClient().Stream(context.Background(), rc, "",
 		[]api.Message{{Role: "user", Content: "hi"}},
-		api.ChatOptions{Stream: true}, func(s string) error { deltas.WriteString(s); return nil })
+		api.ChatOptions{Stream: true}, func(d api.Delta) error {
+			if d.Text != "" {
+				deltas.WriteString(d.Text)
+			}
+			return nil
+		})
 	if err != nil || reply != "native" || deltas.String() != "native" {
 		t.Fatalf("stream reply = %q deltas=%q err=%v", reply, deltas.String(), err)
 	}

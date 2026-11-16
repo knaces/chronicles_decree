@@ -4,7 +4,7 @@ import type { ChatDraft, ReasoningEffort } from "../state/chat-options";
 
 type NumericKey = Exclude<
   keyof ChatDraft,
-  "max_key" | "reasoning_effort" | "request_reasoning"
+  "max_key" | "reasoning_effort" | "request_reasoning" | "stream"
 >;
 
 interface SliderDef {
@@ -187,6 +187,7 @@ export class ChatOptionsEditor extends LitElement {
       reasoning_min_tokens: null,
       reasoning_max_tokens: null,
       request_reasoning: false,
+      stream: true,
     };
   }
 
@@ -215,6 +216,10 @@ export class ChatOptionsEditor extends LitElement {
 
   private setRequestReasoning(value: boolean): void {
     this.emit({ ...this.draft, request_reasoning: value });
+  }
+
+  private setStreaming(value: boolean): void {
+    this.emit({ ...this.draft, stream: value });
   }
 
   private numberValue(e: Event, def: SliderDef): void {
@@ -346,6 +351,19 @@ export class ChatOptionsEditor extends LitElement {
             @click=${() => this.set("max_response", null)}
           >×</button>
         </div>
+
+        <label class="toggle">
+          <input
+            type="checkbox"
+            .checked=${this.draft.stream}
+            @change=${(e: Event) => this.setStreaming((e.target as HTMLInputElement).checked)}
+          />
+          Streaming (SSE)
+        </label>
+        <span class="hint">
+          Stream the reply as it is generated. Turn this off for providers that answer in one piece;
+          reasoning ("thinking") can only be shown live while streaming.
+        </span>
       </fieldset>
     `;
   }

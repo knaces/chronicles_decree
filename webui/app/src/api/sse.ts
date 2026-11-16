@@ -60,10 +60,15 @@ export async function streamSSE(
 
 export interface ReplyHandlers {
   onQueued?: (job: JobView) => void;
-  onSnapshot?: (job: JobView, buffers: Record<string, string>) => void;
+  onSnapshot?: (
+    job: JobView,
+    buffers: Record<string, string>,
+    reasoning?: Record<string, string>,
+  ) => void;
   onThrottled?: (info: { retryAfter: number; attempt: number; maxAttempts: number; networkIssue: boolean }) => void;
   onStart?: (member: number) => void;
   onDelta?: (text: string, member: number) => void;
+  onReasoning?: (text: string, member: number) => void;
   onDone?: (
     text: string,
     swipe: { index: number; total: number } | undefined,
@@ -74,6 +79,7 @@ export interface ReplyHandlers {
   onJobDone?: (job: JobView) => void;
   onPartyStart?: (member: number) => void;
   onPartyDelta?: (text: string, member: number) => void;
+  onPartyReasoning?: (text: string, member: number) => void;
   onPartyDone?: (
     text: string,
     swipe: { index: number; total: number } | undefined,
@@ -193,6 +199,8 @@ function logSSEEvent(
   switch (event) {
     case "delta":
     case "party_delta":
+    case "reasoning":
+    case "party_reasoning":
       logLine("debug", "sse", `job ${jobId} ${event} +${textLen} chars${at}`, chatId);
       return;
     case "start":
@@ -271,12 +279,17 @@ export async function attachJob(
           if (payload.job) handlers.onQueued?.(payload.job as JobView);
           break;
         case "snapshot": {
-          const snap = payload.snapshot as { job?: JobView; buffers?: Record<string, string> } | undefined;
-          if (snap?.job) handlers.onSnapshot?.(snap.job, snap.buffers ?? {});
+          const snap = payload.snapshot as
+            | { job?: JobView; buffers?: Record<string, string>; reasoning?: Record<string, string> }
+            | undefined;
+          if (snap?.job) handlers.onSnapshot?.(snap.job, snap.buffers ?? {}, snap.reasoning ?? {});
           break;
         }
         case "start":
           handlers.onStart?.(m);
+          break;
+        case "reasoning":
+          handlers.onReasoning?.(String(payload.text ?? ""), m);
           break;
         case "delta":
           handlers.onDelta?.(String(payload.text ?? ""), m);
@@ -291,6 +304,9 @@ export async function attachJob(
           break;
         case "party_delta":
           handlers.onPartyDelta?.(String(payload.text ?? ""), m);
+          break;
+        case "party_reasoning":
+          handlers.onPartyReasoning?.(String(payload.text ?? ""), m);
           break;
         case "party_done": {
           const swipe = payload.swipe as { index: number; total: number } | undefined;

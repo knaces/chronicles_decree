@@ -153,15 +153,16 @@ type Job struct {
 	apiCap  int
 	connCap int
 
-	target   targetKey
-	buffers  map[int64]string
-	swipe    *SwipeInfo
-	held     bool
-	callHeld bool
-	heldPool PoolKey
-	heldAPI  int64
-	heldConn int64
-	ImageID  int64
+	target    targetKey
+	buffers   map[int64]string
+	reasoning map[int64]string
+	swipe     *SwipeInfo
+	held      bool
+	callHeld  bool
+	heldPool  PoolKey
+	heldAPI   int64
+	heldConn  int64
+	ImageID   int64
 }
 
 // JobManager owns generation jobs, scheduling, adaptive pools, and events.
@@ -418,8 +419,9 @@ func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, mem
 		ctx: jobCtx, cancel: cancel, done: make(chan struct{}),
 		gen: gen, pool: aux.pool, apiID: aux.apiID, connID: aux.connID,
 		apiCap: aux.apiCap, connCap: aux.connCap,
-		target:  targetKey{ChatID: chatID, Member: member, TurnID: turnID, DraftKey: draftKey, Type: op},
-		buffers: map[int64]string{},
+		target:    targetKey{ChatID: chatID, Member: member, TurnID: turnID, DraftKey: draftKey, Type: op},
+		buffers:   map[int64]string{},
+		reasoning: map[int64]string{},
 	}
 	jm.mu.Lock()
 	jm.jobs[job.ID] = job
@@ -590,6 +592,8 @@ func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 		job.Phase = "streaming"
 	case ReplyEventDelta:
 		job.buffers[ev.Member] += ev.Text
+	case ReplyEventReasoning:
+		job.reasoning[ev.Member] += ev.Text
 	case ReplyEventDone:
 		job.buffers[ev.Member] = ev.Text
 		job.swipe = ev.Swipe
@@ -597,6 +601,8 @@ func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 		job.Phase = "party"
 	case ReplyEventPartyDelta:
 		job.buffers[ev.Member] += ev.Text
+	case ReplyEventPartyReasoning:
+		job.reasoning[ev.Member] += ev.Text
 	case ReplyEventPartyDone:
 		job.buffers[ev.Member] = ev.Text
 		if ev.Member == 0 {
@@ -614,6 +620,8 @@ func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 		jm.publish(job, "start", func(e *JobEvent) { e.Member = ev.Member })
 	case ReplyEventDelta:
 		jm.publish(job, "delta", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
+	case ReplyEventReasoning:
+		jm.publish(job, "reasoning", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
 	case ReplyEventDone:
 		jm.publish(job, "done", func(e *JobEvent) {
 			e.Member = ev.Member
@@ -625,6 +633,8 @@ func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 		jm.publish(job, "party_start", func(e *JobEvent) { e.Member = ev.Member })
 	case ReplyEventPartyDelta:
 		jm.publish(job, "party_delta", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
+	case ReplyEventPartyReasoning:
+		jm.publish(job, "party_reasoning", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
 	case ReplyEventPartyDone:
 		jm.publish(job, "party_done", func(e *JobEvent) {
 			e.Member = ev.Member
@@ -657,6 +667,7 @@ func (jm *JobManager) finish(job *Job, err error) {
 			runner.cancelled(job)
 		}
 		job.buffers = nil
+		job.reasoning = nil
 		jm.pruneChatLocked(job.ChatID)
 		jm.mu.Unlock()
 		jm.publish(job, "cancelled", nil)
@@ -673,6 +684,7 @@ func (jm *JobManager) finish(job *Job, err error) {
 			runner.failed(job, err)
 		}
 		job.buffers = nil
+		job.reasoning = nil
 		jm.pruneChatLocked(job.ChatID)
 		jm.mu.Unlock()
 		jm.publish(job, "error", func(e *JobEvent) { e.Err = err.Error() })
@@ -684,6 +696,7 @@ func (jm *JobManager) finish(job *Job, err error) {
 	job.State = JobDone
 	job.Phase = "done"
 	job.buffers = nil
+	job.reasoning = nil
 	jm.pruneChatLocked(job.ChatID)
 	jm.mu.Unlock()
 	jm.publish(job, "job_done", func(e *JobEvent) { view := jm.view(job); e.Job = &view })
@@ -722,7 +735,7 @@ func (jm *JobManager) releaseLocked(job *Job) {
 // call streams through the managed transport, acquiring per-call
 // resources for party/universe calls and retrying transient denials
 // before any delta is emitted.
-func (jm *JobManager) call(ctx context.Context, gen *generation, msgs []api.Message, member int64, targets []targetKey, onDelta func(string) error) (string, error) {
+func (jm *JobManager) call(ctx context.Context, gen *generation, msgs []api.Message, member int64, targets []targetKey, onDelta func(api.Delta) error) (string, error) {
 	job := jobFromContext(ctx)
 	if job == nil {
 		return jm.m.transport.Stream(ctx, gen.rc, gen.secret, msgs, gen.opts, onDelta)
@@ -739,9 +752,9 @@ func (jm *JobManager) call(ctx context.Context, gen *generation, msgs []api.Mess
 			return "", err
 		}
 		emitted := false
-		wrapped := func(chunk string) error {
+		wrapped := func(delta api.Delta) error {
 			emitted = true
-			return onDelta(chunk)
+			return onDelta(delta)
 		}
 		final, callErr := jm.m.transport.Stream(ctx, gen.rc, gen.secret, msgs, gen.opts, wrapped)
 		jm.releaseCall(job, held, aux)
@@ -1066,6 +1079,7 @@ func (jm *JobManager) cancelJob(chatID int64, jobID string) bool {
 		job.Phase = "cancelled"
 		job.FinishedAt = jm.now()
 		job.buffers = nil
+		job.reasoning = nil
 		jm.releaseLocked(job)
 		jm.pruneChatLocked(chatID)
 	} else {

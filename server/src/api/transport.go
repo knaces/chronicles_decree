@@ -22,6 +22,15 @@ type Message struct {
 	Content string `json:"content"`
 }
 
+// Delta is one provider delta: visible content and/or reasoning ("thinking").
+// Providers disagree on the reasoning field name (reasoning_content,
+// reasoning, thinking); the transport normalizes them into Reasoning and
+// never mixes reasoning into the visible text.
+type Delta struct {
+	Text      string
+	Reasoning string
+}
+
 // Client is the outbound OpenAI-compatible transport.
 type Client struct {
 	HTTP *http.Client
@@ -72,16 +81,17 @@ func retryAfterFrom(res *http.Response) time.Duration {
 	return 0
 }
 
-// onDelta, returning the full accumulated text. opts.Stream=false sends
-// one request and emits a single delta. req.JSON (opts.RequestJSON) is
-// merged into the body last, then non-section Params keys.
+// Stream sends msgs to the provider, invoking onDelta per content and/or
+// reasoning delta, returning the full accumulated text. opts.Stream=false
+// sends one request and emits a single delta. req.JSON (opts.RequestJSON)
+// is merged into the body last, then non-section Params keys.
 func (c *Client) Stream(
 	ctx context.Context,
 	rc ResolvedConnection,
 	secret string,
 	msgs []Message,
 	opts ChatOptions,
-	onDelta func(string) error,
+	onDelta func(Delta) error,
 ) (string, error) {
 	if strings.EqualFold(rc.API, ProviderKoboldCpp) {
 		return c.streamKobold(ctx, rc, secret, msgs, opts, onDelta)
@@ -247,10 +257,15 @@ func requestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[st
 }
 
 // readNonStreaming decodes a classic completion response.
-func readNonStreaming(r io.Reader, onDelta func(string) error) (string, error) {
+func readNonStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 	var out struct {
 		Choices []struct {
-			Message Message `json:"message"`
+			Message struct {
+				Content          string `json:"content"`
+				ReasoningContent string `json:"reasoning_content"`
+				Reasoning        string `json:"reasoning"`
+				Thinking         string `json:"thinking"`
+			} `json:"message"`
 		} `json:"choices"`
 	}
 	if err := json.NewDecoder(r).Decode(&out); err != nil {
@@ -258,10 +273,16 @@ func readNonStreaming(r io.Reader, onDelta func(string) error) (string, error) {
 	}
 	text := ""
 	if len(out.Choices) > 0 {
-		text = out.Choices[0].Message.Content
+		msg := out.Choices[0].Message
+		text = msg.Content
+		if reasoning := firstNonEmpty(msg.ReasoningContent, msg.Reasoning, msg.Thinking); reasoning != "" {
+			if err := onDelta(Delta{Reasoning: reasoning}); err != nil {
+				return text, err
+			}
+		}
 	}
 	if text != "" {
-		if err := onDelta(text); err != nil {
+		if err := onDelta(Delta{Text: text}); err != nil {
 			return text, err
 		}
 	}
@@ -269,7 +290,7 @@ func readNonStreaming(r io.Reader, onDelta func(string) error) (string, error) {
 }
 
 // readStreaming parses OpenAI-style SSE frames ("data: {...}").
-func readStreaming(r io.Reader, onDelta func(string) error) (string, error) {
+func readStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var full strings.Builder
@@ -285,7 +306,10 @@ func readStreaming(r io.Reader, onDelta func(string) error) (string, error) {
 		var chunk struct {
 			Choices []struct {
 				Delta struct {
-					Content string `json:"content"`
+					Content          string `json:"content"`
+					ReasoningContent string `json:"reasoning_content"`
+					Reasoning        string `json:"reasoning"`
+					Thinking         string `json:"thinking"`
 				} `json:"delta"`
 			} `json:"choices"`
 		}
@@ -295,12 +319,17 @@ func readStreaming(r io.Reader, onDelta func(string) error) (string, error) {
 		if len(chunk.Choices) == 0 {
 			continue
 		}
-		content := chunk.Choices[0].Delta.Content
-		if content == "" {
+		delta := chunk.Choices[0].Delta
+		if reasoning := firstNonEmpty(delta.ReasoningContent, delta.Reasoning, delta.Thinking); reasoning != "" {
+			if err := onDelta(Delta{Reasoning: reasoning}); err != nil {
+				return full.String(), err
+			}
+		}
+		if delta.Content == "" {
 			continue
 		}
-		full.WriteString(content)
-		if err := onDelta(content); err != nil {
+		full.WriteString(delta.Content)
+		if err := onDelta(Delta{Text: delta.Content}); err != nil {
 			return full.String(), err
 		}
 	}
@@ -308,6 +337,16 @@ func readStreaming(r io.Reader, onDelta func(string) error) (string, error) {
 		return full.String(), fmt.Errorf("api: stream read: %w", err)
 	}
 	return full.String(), nil
+}
+
+// firstNonEmpty returns the first non-empty trimmed value.
+func firstNonEmpty(values ...string) string {
+	for _, v := range values {
+		if strings.TrimSpace(v) != "" {
+			return v
+		}
+	}
+	return ""
 }
 
 func pathOr(path, def string) string {

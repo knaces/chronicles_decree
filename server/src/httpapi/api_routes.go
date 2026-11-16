@@ -383,7 +383,7 @@ func (h *handlers) testConnection(w http.ResponseWriter, r *http.Request) {
 		r.Context(), rc, secret,
 		[]api.Message{{Role: "user", Content: "ping"}},
 		api.ChatOptions{MaxTokens: 1, Stream: false, TimeoutSecs: 20},
-		func(string) error { return nil },
+		func(api.Delta) error { return nil },
 	)
 	result.LatencyMS = time.Since(start).Milliseconds()
 	if err != nil {

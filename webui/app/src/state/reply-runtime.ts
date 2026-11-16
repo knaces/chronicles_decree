@@ -73,6 +73,7 @@ export class ReplyRuntime {
       store.setGeneration({
         streaming: true,
         buffer: "",
+        reasoning: "",
         error: "",
         jobId: job.id,
         state: job.state === "queued" ? "queued" : "running",
@@ -89,7 +90,7 @@ export class ReplyRuntime {
     if (!chatId) throw new Error("No active chat");
     await commitIfDirty(chatId);
     store.resetPartyJobs();
-    store.setGeneration({ streaming: true, buffer: "", error: "" });
+    store.setGeneration({ streaming: true, buffer: "", reasoning: "", error: "" });
     sync.post({ type: "GENERATION_START", chatId });
     try {
       await streamReply(chatId, "reply", text, this.handlers(chatId));
@@ -131,16 +132,18 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       store.setGeneration({
         streaming: true,
         buffer: "",
+        reasoning: "",
         error: "",
         jobId: job.id,
         state: job.state === "queued" ? "queued" : "running",
         queuePosition: job.queue_position,
       });
     },
-    onSnapshot: (job, buffers) => {
+    onSnapshot: (job, buffers, reasoning) => {
       store.setGeneration({
         streaming: job.state === "queued" || job.state === "running",
         buffer: buffers[0] ?? "",
+        reasoning: reasoning?.[0] ?? "",
         jobId: job.id,
         state: job.state === "queued" ? "queued" : "running",
       });
@@ -152,6 +155,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
             name: store.memberName(id),
             state: "generating",
             text,
+            reasoning: reasoning?.[member] ?? "",
           });
         }
       }
@@ -171,6 +175,10 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       store.setGeneration({ state: "running" });
       void store.refreshTurns();
     },
+    onReasoning: (chunk, member) => {
+      if (member !== 0) return;
+      store.setGeneration({ reasoning: (store.generation.reasoning ?? "") + chunk });
+    },
     onDelta: (chunk) => {
       store.setGeneration({ buffer: store.generation.buffer + chunk });
       sync.post({ type: "GENERATION_DELTA", chatId, payload: chunk });
@@ -187,6 +195,17 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
         name: store.memberName(member),
         state: "generating",
         text: "",
+        reasoning: "",
+      });
+    },
+    onPartyReasoning: (chunk, member) => {
+      const current = store.partyJobs[member];
+      store.setPartyJob({
+        member,
+        name: current?.name ?? store.memberName(member),
+        state: "generating",
+        text: current?.text ?? "",
+        reasoning: (current?.reasoning ?? "") + chunk,
       });
     },
     onPartyDelta: (chunk, member) => {

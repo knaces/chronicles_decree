@@ -16,6 +16,7 @@ import (
 // fakeTransport streams a scripted reply and records the request.
 type fakeTransport struct {
 	chunks    []string
+	reasoning []string
 	gotMsgs   []api.Message
 	gotOpts   api.ChatOptions
 	gotRC     api.ResolvedConnection
@@ -23,13 +24,18 @@ type fakeTransport struct {
 }
 
 func (f *fakeTransport) Stream(_ context.Context, rc api.ResolvedConnection, secret string,
-	msgs []api.Message, opts api.ChatOptions, onDelta func(string) error) (string, error) {
+	msgs []api.Message, opts api.ChatOptions, onDelta func(api.Delta) error) (string, error) {
 	f.gotRC = rc
 	f.gotSecret = secret
 	f.gotMsgs = msgs
 	f.gotOpts = opts
+	for _, r := range f.reasoning {
+		if err := onDelta(api.Delta{Reasoning: r}); err != nil {
+			return "", err
+		}
+	}
 	for _, c := range f.chunks {
-		if err := onDelta(c); err != nil {
+		if err := onDelta(api.Delta{Text: c}); err != nil {
 			return "", err
 		}
 	}
@@ -213,14 +219,14 @@ func newBlockingTransport() *blockingTransport {
 }
 
 func (b *blockingTransport) Stream(ctx context.Context, _ api.ResolvedConnection, _ string,
-	_ []api.Message, _ api.ChatOptions, onDelta func(string) error) (string, error) {
+	_ []api.Message, _ api.ChatOptions, onDelta func(api.Delta) error) (string, error) {
 	b.once.Do(func() { close(b.started) })
 	select {
 	case <-b.release:
 	case <-ctx.Done():
 		return "", ctx.Err()
 	}
-	if err := onDelta("blocked reply"); err != nil {
+	if err := onDelta(api.Delta{Text: "blocked reply"}); err != nil {
 		return "", err
 	}
 	return "blocked reply", nil
@@ -298,6 +304,49 @@ func TestReplyTransportErrorKeepsUserTurn(t *testing.T) {
 type failingTransport struct{}
 
 func (failingTransport) Stream(context.Context, api.ResolvedConnection, string,
-	[]api.Message, api.ChatOptions, func(string) error) (string, error) {
+	[]api.Message, api.ChatOptions, func(api.Delta) error) (string, error) {
 	return "", context.DeadlineExceeded
+}
+
+// TestReplyKeepsReasoning pins that provider "thinking" streams as its own
+// event, stays out of the visible text, and persists with the committed turn.
+func TestReplyKeepsReasoning(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&fakeTransport{chunks: []string{"Hello"}, reasoning: []string{"step one"}}, fakeSecrets{})
+
+	var reasoning strings.Builder
+	emit := func(ev chat.ReplyEvent) error {
+		if ev.Kind == chat.ReplyEventReasoning {
+			reasoning.WriteString(ev.Text)
+		}
+		return nil
+	}
+	if err := m.Reply(ctx, chatID, "hi", emit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if reasoning.String() != "step one" {
+		t.Fatalf("reasoning events = %q", reasoning.String())
+	}
+	main := draftBySlot(t, m, chatID, "main")
+	if len(main.Reasons) != 1 || main.Reasons[0] != "step one" {
+		t.Fatalf("draft reasons = %v", main.Reasons)
+	}
+	if len(main.Variants) != 1 || main.Variants[0] != "Hello" {
+		t.Fatalf("draft text = %v", main.Variants)
+	}
+
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	last := turns[len(turns)-1]
+	if got, _ := last.Meta.Extra["reasoning"].(string); got != "step one" {
+		t.Fatalf("turn reasoning = %v", last.Meta.Extra["reasoning"])
+	}
+	if strings.Contains(last.Text, "step one") {
+		t.Fatalf("reasoning leaked into the visible text: %q", last.Text)
+	}
 }

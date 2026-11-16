@@ -19,7 +19,7 @@ type queueTransport struct {
 }
 
 func (q *queueTransport) Stream(_ context.Context, rc api.ResolvedConnection, _ string,
-	msgs []api.Message, _ api.ChatOptions, onDelta func(string) error) (string, error) {
+	msgs []api.Message, _ api.ChatOptions, onDelta func(api.Delta) error) (string, error) {
 	q.calls = append(q.calls, msgs)
 	q.rcs = append(q.rcs, rc)
 	reply := ""
@@ -27,7 +27,7 @@ func (q *queueTransport) Stream(_ context.Context, rc api.ResolvedConnection, _ 
 		reply = q.replies[0]
 		q.replies = q.replies[1:]
 	}
-	if err := onDelta(reply); err != nil {
+	if err := onDelta(api.Delta{Text: reply}); err != nil {
 		return "", err
 	}
 	return reply, nil

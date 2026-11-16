@@ -32,6 +32,7 @@ type DraftState struct {
 	ReplyToTurnIDs   []int64          `json:"reply_to_turn_ids,omitempty"`
 	ReplyToDraftKeys []string         `json:"reply_to_draft_keys,omitempty"`
 	Variants         []string         `json:"variants"`
+	Reasons          []string         `json:"reasons,omitempty"`
 	Summaries        []string         `json:"-"`
 	Index            int              `json:"index"`
 	Total            int              `json:"total"`
@@ -88,15 +89,24 @@ func draftKeyFor(groupID, slot string) string {
 
 func (d *draftState) view() DraftState {
 	texts := make([]string, len(d.variants))
+	reasons := make([]string, len(d.variants))
+	hasReason := false
 	for i, v := range d.variants {
 		texts[i] = v.Text
+		reasons[i] = v.Reasoning
+		if v.Reasoning != "" {
+			hasReason = true
+		}
+	}
+	if !hasReason {
+		reasons = nil
 	}
 	return DraftState{
 		DraftKey: d.key, GroupID: d.groupID, Slot: d.slot, Kind: d.kind,
 		OwnerKind: d.ownerKind, OwnerMember: d.ownerMember,
 		TargetKind: d.targetKind, TargetMember: d.targetMember, TargetMembers: d.targetMembers,
 		ReplyToTurnIDs: d.replyToTurnIDs, ReplyToDraftKeys: d.replyToDraftKeys,
-		Variants: texts, Index: d.index, Total: len(texts),
+		Variants: texts, Reasons: reasons, Index: d.index, Total: len(texts),
 		Dirty: d.dirty, Stale: d.stale, CanRegenerate: d.canRegenerate,
 		TargetTurnID: d.targetTurnID, Position: d.position, AnchorTurnID: d.anchorID,
 		AutoCommitAt: d.autoCommitAt, Meta: d.meta,
@@ -222,7 +232,11 @@ func (m *Manager) CreateDraft(ctx context.Context, chatID int64, d DraftState) (
 		if i < len(d.Summaries) {
 			summary = d.Summaries[i]
 		}
-		st.variants[i] = Variant{Text: text, Summary: summary}
+		reasoning := ""
+		if i < len(d.Reasons) {
+			reasoning = d.Reasons[i]
+		}
+		st.variants[i] = Variant{Text: text, Summary: summary, Reasoning: reasoning}
 	}
 	if st.index < 0 || st.index >= len(st.variants) {
 		st.index = 0
@@ -438,7 +452,7 @@ func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID s
 			continue
 		}
 		v := d.variants[d.index]
-		meta := d.meta
+		meta := withReasoning(d.meta, v.Reasoning)
 		meta.GroupID = d.groupID
 		meta.Slot = d.slot
 		meta.Phase = d.kind
@@ -746,7 +760,7 @@ func (m *Manager) RegenerateDraft(ctx context.Context, chatID int64, key string,
 	}
 	summary, stripped := summarizer.Extract(final)
 	visible := m.applyOutbound(ctx, chatID, stripped)
-	state, err := m.addDraftVariant(ctx, chatID, key, Variant{Text: visible, Summary: summary})
+	state, err := m.addDraftVariant(ctx, chatID, key, Variant{Text: visible, Summary: summary, Reasoning: gen.reasoning})
 	if err != nil {
 		return err
 	}
@@ -929,7 +943,7 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	}
 	summary, stripped := summarizer.Extract(final)
 	visible := m.applyOutbound(ctx, chatID, stripped)
-	state, err := m.addDraftVariant(ctx, chatID, targetKey, Variant{Text: visible, Summary: summary})
+	state, err := m.addDraftVariant(ctx, chatID, targetKey, Variant{Text: visible, Summary: summary, Reasoning: gen.reasoning})
 	if err != nil {
 		return err
 	}

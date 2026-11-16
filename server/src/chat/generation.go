@@ -14,6 +14,9 @@ type generation struct {
 	rc     api.ResolvedConnection
 	secret string
 	opts   api.ChatOptions
+	// reasoning collects the provider "thinking" of the most recent stream
+	// call on this generation; it is reset before each call.
+	reasoning string
 }
 
 // prepareGeneration resolves the chat connection.
@@ -70,15 +73,27 @@ func (m *Manager) streamGeneration(ctx context.Context, gen *generation, msgs []
 
 // streamMember streams with member-aware events.
 func (m *Manager) streamMember(ctx context.Context, gen *generation, msgs []api.Message, member int64, emit func(ReplyEvent) error) (string, error) {
-	var raw strings.Builder
-	onDelta := func(chunk string) error {
-		raw.WriteString(chunk)
+	var raw, thinking strings.Builder
+	onDelta := func(d api.Delta) error {
+		if d.Reasoning != "" {
+			thinking.WriteString(d.Reasoning)
+			kind := ReplyEventReasoning
+			if member > 0 {
+				kind = ReplyEventPartyReasoning
+			}
+			return emit(ReplyEvent{Kind: kind, Text: d.Reasoning, Member: member})
+		}
+		if d.Text == "" {
+			return nil
+		}
+		raw.WriteString(d.Text)
 		kind := ReplyEventDelta
 		if member > 0 {
 			kind = ReplyEventPartyDelta
 		}
-		return emit(ReplyEvent{Kind: kind, Text: chunk, Member: member})
+		return emit(ReplyEvent{Kind: kind, Text: d.Text, Member: member})
 	}
+	gen.reasoning = ""
 	var final string
 	var err error
 	if jobFromContext(ctx) != nil {
@@ -94,6 +109,7 @@ func (m *Manager) streamMember(ctx context.Context, gen *generation, msgs []api.
 	if err != nil {
 		return "", err
 	}
+	gen.reasoning = thinking.String()
 	if final == "" {
 		final = raw.String()
 	}

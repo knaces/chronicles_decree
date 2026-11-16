@@ -7,8 +7,9 @@ import (
 
 // JobSnapshot reconstructs a job's stream state after reconnect.
 type JobSnapshot struct {
-	Job     JobView          `json:"job"`
-	Buffers map[int64]string `json:"buffers,omitempty"`
+	Job       JobView          `json:"job"`
+	Buffers   map[int64]string `json:"buffers,omitempty"`
+	Reasoning map[int64]string `json:"reasoning,omitempty"`
 }
 
 // JobEvent is one stream event, replayable per chat.
@@ -116,7 +117,15 @@ func (jm *JobManager) Subscribe(chatID int64, jobID string, after int64) ([]JobE
 		for k, v := range job.buffers {
 			buf[k] = v
 		}
-		snapshot = &JobSnapshot{Job: jm.viewLocked(job), Buffers: buf}
+		thinking := map[int64]string{}
+		for k, v := range job.reasoning {
+			thinking[k] = v
+		}
+		var reasons map[int64]string
+		if len(thinking) > 0 {
+			reasons = thinking
+		}
+		snapshot = &JobSnapshot{Job: jm.viewLocked(job), Buffers: buf, Reasoning: reasons}
 	}
 	jm.mu.Unlock()
 	if snapshot != nil {

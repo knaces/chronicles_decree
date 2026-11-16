@@ -20,7 +20,7 @@ type denialTransport struct {
 }
 
 func (d *denialTransport) Stream(_ context.Context, _ api.ResolvedConnection, _ string,
-	_ []api.Message, _ api.ChatOptions, onDelta func(string) error) (string, error) {
+	_ []api.Message, _ api.ChatOptions, onDelta func(api.Delta) error) (string, error) {
 	d.mu.Lock()
 	d.calls++
 	n := d.calls
@@ -29,7 +29,7 @@ func (d *denialTransport) Stream(_ context.Context, _ api.ResolvedConnection, _ 
 	if deny && n == 1 {
 		return "", &api.HTTPError{StatusCode: 429, RetryAfter: 40 * time.Millisecond, Body: "rate limit"}
 	}
-	if err := onDelta("ok"); err != nil {
+	if err := onDelta(api.Delta{Text: "ok"}); err != nil {
 		return "", err
 	}
 	return "ok", nil

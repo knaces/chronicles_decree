@@ -38,6 +38,8 @@ export interface ChatDraft {
   reasoning_min_tokens: number | null;
   reasoning_max_tokens: number | null;
   request_reasoning: boolean;
+  /** SSE streaming on/off; the server defaults to on when unset. */
+  stream: boolean;
 }
 
 /** Options the structured editor owns; everything else stays advanced. */
@@ -57,6 +59,7 @@ const MANAGED = new Set([
   "reasoning_min_tokens",
   "reasoning_max_tokens",
   "request_reasoning",
+  "stream",
   "request_json",
 ]);
 
@@ -107,6 +110,7 @@ export function defaultChatDraft(): ChatDraft {
     reasoning_min_tokens: null,
     reasoning_max_tokens: null,
     request_reasoning: false,
+    stream: true,
   };
 }
 
@@ -138,6 +142,7 @@ export function draftFromChat(chat: Record<string, unknown> | undefined): ChatDr
   draft.reasoning_min_tokens = num(c.reasoning_min_tokens);
   draft.reasoning_max_tokens = num(c.reasoning_max_tokens);
   draft.request_reasoning = c.request_reasoning === true;
+  draft.stream = c.stream !== false;
   return draft;
 }
 
@@ -219,6 +224,8 @@ export function mergeChat(
   if (draft.reasoning_min_tokens !== null) put("reasoning_min_tokens", draft.reasoning_min_tokens);
   if (draft.reasoning_max_tokens !== null) put("reasoning_max_tokens", draft.reasoning_max_tokens);
   if (draft.request_reasoning) put("request_reasoning", true);
+  // Streaming is on by default server-side; only the off switch is stored.
+  if (!draft.stream) put("stream", false);
   if (requestJson && Object.keys(requestJson).length > 0) put("request_json", requestJson);
   return chat;
 }

@@ -210,7 +210,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			res, err := m.commitPartyText(ctx, chatID, pm, final, groupID, mainKey, mainPosition, mainTurnID, len(results)+1)
+			res, err := m.commitPartyText(ctx, chatID, pm, final, groupID, mainKey, mainPosition, mainTurnID, len(results)+1, gen.reasoning)
 			if err != nil {
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
@@ -246,7 +246,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 			if !ok {
 				continue
 			}
-			res, err := m.commitPartyText(ctx, chatID, pm, section.Text, groupID, mainKey, mainPosition, mainTurnID, len(results)+1)
+			res, err := m.commitPartyText(ctx, chatID, pm, section.Text, groupID, mainKey, mainPosition, mainTurnID, len(results)+1, "")
 			if err != nil {
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
@@ -279,7 +279,7 @@ func matchMember(members []partyMember, name string) (partyMember, bool) {
 // commitPartyText applies outbound regex, persists the turn, and records
 // the member's last turn. A bare OFFSTAGE (individual) or an OFFSTAGE
 // turn body (grouped) marks the member present=false without a turn.
-func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMember, raw, groupID, mainKey string, mainPosition float64, mainTurnID int64, seq int) (partyResult, error) {
+func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMember, raw, groupID, mainKey string, mainPosition float64, mainTurnID int64, seq int, reasoning string) (partyResult, error) {
 	body := strings.TrimSpace(raw)
 	if strings.EqualFold(body, "OFFSTAGE") {
 		if err := m.markOffstage(ctx, chatID, pm); err != nil {
@@ -309,8 +309,9 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 		OwnerKind: "party", OwnerMember: pm.Row.ID, TargetKind: "universe",
 		ReplyToDraftKeys: []string{mainKey}, TargetTurnID: mainTurnID,
 		Position: mainPosition + float64(seq)*1000, AnchorTurnID: mainTurnID,
-		Variants: []string{text}, Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
-		Meta: meta,
+		Variants: []string{text}, Reasons: []string{reasoning},
+		Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Meta: withReasoning(meta, reasoning),
 	})
 	if err != nil {
 		return partyResult{}, err
@@ -603,11 +604,19 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 	if err := emit(ReplyEvent{Kind: ReplyEventPartyStart}); err != nil {
 		return err
 	}
-	var raw strings.Builder
-	onDelta := func(chunk string) error {
-		raw.WriteString(chunk)
-		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Text: chunk})
+	var raw, thinking strings.Builder
+	onDelta := func(delta api.Delta) error {
+		if delta.Reasoning != "" {
+			thinking.WriteString(delta.Reasoning)
+			return emit(ReplyEvent{Kind: ReplyEventPartyReasoning, Text: delta.Reasoning})
+		}
+		if delta.Text == "" {
+			return nil
+		}
+		raw.WriteString(delta.Text)
+		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Text: delta.Text})
 	}
+	gen.reasoning = ""
 	var final string
 	var err error
 	if jobFromContext(ctx) != nil {
@@ -619,6 +628,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Err: err})
 		return nil
 	}
+	gen.reasoning = thinking.String()
 	if final == "" {
 		final = raw.String()
 	}
@@ -631,8 +641,9 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		TargetMember: meta.TargetMember, TargetMembers: meta.TargetMembers,
 		ReplyToDraftKeys: meta.ReplyToDraftKeys,
 		Position:         position, AnchorTurnID: meta.AnchorTurnID,
-		Variants: []string{text}, Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
-		Meta: meta,
+		Variants: []string{text}, Reasons: []string{gen.reasoning},
+		Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Meta: withReasoning(meta, gen.reasoning),
 	}); err != nil {
 		return err
 	}
@@ -642,11 +653,19 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 // streamPartyRaw streams a grouped party generation as party events
 // (member 0 = the group).
 func (m *Manager) streamPartyRaw(ctx context.Context, gen *generation, msgs []api.Message, members []partyMember, emit func(ReplyEvent) error) (string, error) {
-	var raw strings.Builder
-	onDelta := func(chunk string) error {
-		raw.WriteString(chunk)
-		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Text: chunk})
+	var raw, thinking strings.Builder
+	onDelta := func(delta api.Delta) error {
+		if delta.Reasoning != "" {
+			thinking.WriteString(delta.Reasoning)
+			return emit(ReplyEvent{Kind: ReplyEventPartyReasoning, Text: delta.Reasoning})
+		}
+		if delta.Text == "" {
+			return nil
+		}
+		raw.WriteString(delta.Text)
+		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Text: delta.Text})
 	}
+	gen.reasoning = ""
 	var final string
 	var err error
 	if jobFromContext(ctx) != nil {
@@ -662,6 +681,7 @@ func (m *Manager) streamPartyRaw(ctx context.Context, gen *generation, msgs []ap
 	if err != nil {
 		return "", err
 	}
+	gen.reasoning = thinking.String()
 	if final == "" {
 		final = raw.String()
 	}
