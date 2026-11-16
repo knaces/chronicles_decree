@@ -164,6 +164,10 @@ export class AppShell extends LitElement {
         void this.openActivityWhenNoConnections();
         return;
       }
+      if (msg.type === "CHARACTERS_CHANGED") {
+        void store.refreshCharacters();
+        return;
+      }
       if (!store.activeChatId || msg.chatId !== store.activeChatId) return;
       if (msg.type === "CHAT_SETTINGS_CHANGED") {
         void (async () => {
@@ -173,7 +177,7 @@ export class AppShell extends LitElement {
         return;
       }
       if (msg.type === "TURN_UPDATE" || msg.type === "DRAFT_COMMIT") {
-        void Promise.all([store.refreshTurns(), store.refreshDrafts()]);
+        void Promise.all([store.refreshTurns(), store.refreshDrafts(), store.refreshImages()]);
         this.compressor.poke();
       }
       if (msg.type === "DRAFT_UPDATE") {

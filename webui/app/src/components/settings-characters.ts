@@ -4,6 +4,8 @@ import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import type { Character, UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
+import { store } from "../state/store";
+import { sync } from "../state/sync";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
 import "./virtual-list";
@@ -203,6 +205,8 @@ export class SettingsCharacters extends LitElement {
         : await api.characters.create(payload);
       toast(existing ? `saved ${displayName(saved.name)}` : `created ${displayName(saved.name)}`, "success");
       await this.load();
+      await store.refreshCharacters();
+      sync.post({ type: "CHARACTERS_CHANGED" });
       this._selected = saved.id;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -243,6 +247,8 @@ export class SettingsCharacters extends LitElement {
       toast(`deleted ${displayName(c.name)}`, "success");
       if (this._selected === c.id) this._selected = null;
       await this.load();
+      await store.refreshCharacters();
+      sync.post({ type: "CHARACTERS_CHANGED" });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -268,6 +274,8 @@ export class SettingsCharacters extends LitElement {
       const imported = await api.characters.import(this._universe, key);
       toast(`imported ${displayName(imported.name)}`, "success");
       await this.load();
+      await store.refreshCharacters();
+      sync.post({ type: "CHARACTERS_CHANGED" });
       this._selected = imported.id;
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

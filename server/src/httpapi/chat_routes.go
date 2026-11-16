@@ -407,6 +407,33 @@ func (h *handlers) deleteTurn(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+type deleteTurnsRequest struct {
+	FromTurnID int64 `json:"from_turn_id"`
+	Images     *bool `json:"images,omitempty"`
+}
+
+// deleteTurns removes a range from one post through the newest reply.
+func (h *handlers) deleteTurns(w http.ResponseWriter, r *http.Request) {
+	chatID, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var req deleteTurnsRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	includeImages := true
+	if req.Images != nil {
+		includeImages = *req.Images
+	}
+	deleted, images, err := h.deps.Chats.DeleteTurnsFrom(r.Context(), chatID, req.FromTurnID, includeImages)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"deleted": deleted, "images": images})
+}
+
 func (h *handlers) moveTurn(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {

@@ -65,6 +65,7 @@
 | `server/src/chat/continue_test.go` | `TestMoveToBottomClearsRegenerationLineage` | test |
 | `server/src/chat/continue_test.go` | `TestRegenerateRejectsNonTail` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteSession` | test |
+| `server/src/chat/delete_test.go` | `TestDeleteTurnsFromRange` | test |
 | `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftCommit` | test |
 | `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftReseedsOnScenarioChange` | test |
 | `server/src/chat/image_internal_test.go` | `TestApplyPromptTemplate` | test |
@@ -411,6 +412,8 @@
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
+| `webui/app/src/components/prompt-dialog.test.ts` | creates an upgraded host and resolves a confirmation |
+| `webui/app/src/components/prompt-dialog.test.ts` | prompt dialog |
 | `webui/app/src/components/rich-text.test.ts` | escapes raw HTML instead of executing it |
 | `webui/app/src/components/rich-text.test.ts` | marks dialogue spans |
 | `webui/app/src/components/rich-text.test.ts` | never renders HTML comments |
@@ -557,6 +560,12 @@
 | `webui/app/src/state/rich-text.test.ts` | reuses a safe prefix while streaming |
 | `webui/app/src/state/rich-text.test.ts` | rich text parser |
 | `webui/app/src/state/rich-text.test.ts` | strips HTML comments, including multi-line ones |
+| `webui/app/src/state/selection.test.ts` | counts nothing before an anchor is picked |
+| `webui/app/src/state/selection.test.ts` | includes open draft groups in the count |
+| `webui/app/src/state/selection.test.ts` | notifies subscribers on begin, change, and cancel |
+| `webui/app/src/state/selection.test.ts` | post selection |
+| `webui/app/src/state/selection.test.ts` | selects a post through the newest reply |
+| `webui/app/src/state/selection.test.ts` | selects only the newest group for the tail anchor |
 | `webui/app/src/state/store.test.ts` | merges older images by id in display order |
 | `webui/app/src/state/store.test.ts` | merges older turns by id without duplicates |
 | `webui/app/src/state/store.test.ts` | pull-window merge |

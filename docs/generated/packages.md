@@ -15,7 +15,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 1 |  |
 | `src/character` | 2 | 3 | src/apperr, src/identity, src/storage |
-| `src/chat` | 21 | 22 | src/api, src/apperr, src/character, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/regex, src/scroll, src/storage, src/summarizer, src/universe, src/user |
+| `src/chat` | 22 | 22 | src/api, src/apperr, src/character, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/regex, src/scroll, src/storage, src/summarizer, src/universe, src/user |
 | `src/chatsettings` | 2 | 1 | src/apperr |
 | `src/compressor` | 1 | 0 |  |
 | `src/defaults` | 1 | 1 | src/jsonc |

@@ -35,10 +35,12 @@ export class ChatMenu extends LitElement {
       .label {
         font-size: 12px;
         color: var(--muted);
-        max-width: 240px;
+        max-width: min(40vw, 360px);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        text-align: right;
+        margin-left: 8px;
       }
       .spacer {
         flex: 1;
@@ -156,12 +158,12 @@ export class ChatMenu extends LitElement {
   render() {
     return html`
       <span class="brand">Chronicles Decree</span>
-      ${this._label ? html`<span class="label">${this._label}</span>` : null}
       <button ?disabled=${!store.activeChatId} @click=${this.openChatSettings}>Chat settings</button>
       <button @click=${this.openChatLorebook}>Lorebooks</button>
       <button @click=${this.toggleParty}>Party panel</button>
       <button @click=${this.toggleActivity}>Activity panel</button>
       <span class="spacer"></span>
+      ${this._label ? html`<span class="label" title=${this._label}>${this._label}</span>` : null}
       <app-menu .items=${this.menuItems()} @menu-select=${this.onMenuSelect}></app-menu>
     `;
   }

@@ -15,6 +15,8 @@ export class ChatTurnRow extends LitElement {
     focused: { type: Boolean },
     draftDirty: { type: Boolean },
     browser: { type: Boolean },
+    selectionMode: { type: Boolean },
+    selected: { type: Boolean },
   };
 
   static styles = [
@@ -32,6 +34,16 @@ export class ChatTurnRow extends LitElement {
       .turn.focused {
         background: rgba(124, 156, 255, 0.12);
         outline: 1px solid var(--accent);
+      }
+      .turn.selectable {
+        cursor: pointer;
+      }
+      .turn.selectable:hover {
+        outline: 1px dashed var(--accent);
+      }
+      .turn.selected {
+        background: rgba(214, 168, 75, 0.12);
+        outline: 1px solid #d6a84b;
       }
       .turn.user {
         border-left-color: var(--accent);
@@ -155,6 +167,8 @@ export class ChatTurnRow extends LitElement {
   declare focused: boolean;
   declare draftDirty: boolean;
   declare browser: boolean;
+  declare selectionMode: boolean;
+  declare selected: boolean;
 
   constructor() {
     super();
@@ -164,6 +178,8 @@ export class ChatTurnRow extends LitElement {
     this.focused = false;
     this.draftDirty = false;
     this.browser = false;
+    this.selectionMode = false;
+    this.selected = false;
   }
 
   private emit(name: string, detail?: unknown): void {
@@ -184,15 +200,20 @@ export class ChatTurnRow extends LitElement {
     const summary = turn.summary ?? "";
     return html`
       <div
-        class="turn ${turn.role} ${turn.origin ?? ""} ${this.focused ? "focused" : ""} ${this.browser ? "browser" : ""}"
+        class="turn ${turn.role} ${turn.origin ?? ""} ${this.focused ? "focused" : ""} ${this.browser ? "browser" : ""} ${this.selectionMode ? "selectable" : ""} ${this.selected ? "selected" : ""}"
         title=${summary}
+        @click=${this.selectionMode
+          ? () => this.emit("select-turn", turn)
+          : undefined}
       >
         <div class="turn-head">
           <span class="turn-line">
             <span class="turn-no">#${turn.id}</span><span>: </span><span class="owner">${ownerLabel(turn)}</span><span> - </span><span class="time">${formatTurnTime(turn.ts)}</span>${turn.origin ? html`<span class="badge">${turn.origin}</span>` : null}${turn.compressed ? html`<span class="badge">compressed</span>` : null}
           </span>
           <div class="icons">
-            ${this.browser
+            ${this.selectionMode
+              ? null
+              : this.browser
               ? html`<button
                   class="icon"
                   title="Jump to this turn in history"
@@ -246,7 +267,7 @@ export class ChatTurnRow extends LitElement {
         <div class="text-body">
           <inline-edit
             .value=${turn.text}
-            .editable=${!this.browser && !this.draftDirty}
+            .editable=${!this.browser && !this.draftDirty && !this.selectionMode}
             .hideAction=${true}
             @save=${(e: CustomEvent<{ text: string }>) =>
               this.emit("save-turn", { turn, text: e.detail.text })}

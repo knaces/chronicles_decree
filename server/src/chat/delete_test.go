@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -29,5 +30,70 @@ func TestDeleteSession(t *testing.T) {
 	}
 	if err := m.DeleteSession(ctx, info.ID); !errors.Is(err, storage.ErrChatNotFound) {
 		t.Fatalf("second delete = %v", err)
+	}
+}
+
+// TestDeleteTurnsFromRange pins range deletion through the tail: one scroll
+// notification, discarded drafts, and anchored images removed.
+func TestDeleteTurnsFromRange(t *testing.T) {
+	t.Parallel()
+	m, fs, store := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	user := int64(0)
+	if _, err := m.AppendTurn(ctx, info.ID, "user", &user, "one"); err != nil {
+		t.Fatalf("AppendTurn 1: %v", err)
+	}
+	if _, err := m.AppendReplyMeta(ctx, info.ID, nil, "reply one", "", "", storage.TurnMeta{GroupID: "g1", Slot: "main"}); err != nil {
+		t.Fatalf("AppendReplyMeta 1: %v", err)
+	}
+	start, err := m.AppendTurn(ctx, info.ID, "user", &user, "two")
+	if err != nil {
+		t.Fatalf("AppendTurn 2: %v", err)
+	}
+	tail, err := m.AppendReplyMeta(ctx, info.ID, nil, "reply two", "", "", storage.TurnMeta{GroupID: "g2", Slot: "main"})
+	if err != nil {
+		t.Fatalf("AppendReplyMeta 2: %v", err)
+	}
+	imageID, err := store.CreateImage(ctx, info.ID, storage.ImageRecord{
+		Position: tail.Position + 1, AnchorTurnID: &tail.ID, Status: "ready", Origin: "manual",
+	})
+	if err != nil {
+		t.Fatalf("CreateImage: %v", err)
+	}
+	if _, err := m.CreateDraft(ctx, info.ID, chat.DraftState{
+		DraftKey: "group:gd:main", GroupID: "gd", Slot: "main", Kind: "reply",
+		OwnerKind: "universe", TargetKind: "user", Variants: []string{"draft"}, Index: 0,
+		Position: tail.Position + 2000, Meta: storage.TurnMeta{GroupID: "gd", Slot: "main"},
+	}); err != nil {
+		t.Fatalf("CreateDraft: %v", err)
+	}
+	fs.notifies = nil
+
+	deleted, images, err := m.DeleteTurnsFrom(ctx, info.ID, start.ID, true)
+	if err != nil {
+		t.Fatalf("DeleteTurnsFrom: %v", err)
+	}
+	if deleted != 2 || images != 1 {
+		t.Fatalf("deleted=%d images=%d", deleted, images)
+	}
+	turns, err := store.ListChatTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	if len(turns) != 2 || turns[1].Text != "reply one" {
+		t.Fatalf("remaining turns = %+v", turns)
+	}
+	if groups, err := m.ListDraftGroups(ctx, info.ID); err != nil || len(groups) != 0 {
+		t.Fatalf("draft groups = %+v, err=%v", groups, err)
+	}
+	if _, err := store.GetImage(ctx, info.ID, imageID); err == nil {
+		t.Fatal("anchored image still present")
+	}
+	if len(fs.notifies) != 1 || fs.notifies[0].Kind != scroll.ChangeDeleted || fs.notifies[0].OldestTouched != start.ID {
+		t.Fatalf("notify = %+v", fs.notifies)
 	}
 }

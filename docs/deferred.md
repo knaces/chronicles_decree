@@ -51,3 +51,4 @@ is the condition that should make us pick the item up.
 | D-044 | UI | Resolved: Chat Settings "reset toggles" clears the instruction/post-instruction/promptbook override maps back to universe defaults, with confirmation | — | n/a |
 | D-045 | UI | Resolved: Chat Settings lists every profile promptbook entry with attach/remove (`promptbook_refs` patch) plus per-chat toggles for referenced entries | — | n/a |
 | D-046 | UI | Resolved: Chat Settings pops out into a chat-pinned window (`?window=chat-settings&chat=<id>&tab=...`) with a standalone layout and a pop-out action in the overlay header | — | n/a |
+| D-047 | UI | Draggable width splitters between the party rail, history, and activity rail (the prompt-bar height splitter already exists) | Fixed rail widths are enough while the layout settles; adding splitters needs persisted per-profile widths and a drag affordance | The three-column layout needs per-user sizing or a rail becomes too narrow/wide for a workflow |

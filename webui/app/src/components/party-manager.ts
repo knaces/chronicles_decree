@@ -4,9 +4,20 @@ import { store } from "../state/store";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import { selectDraft, commitGroup } from "../state/drafts";
-import type { Connection, PartyJob, PartyMember, PartySettings, PartyTrigger, DraftState } from "../api/types";
+import { sync } from "../state/sync";
+import { toast } from "../state/toast";
+import type {
+  Character,
+  Connection,
+  PartyJob,
+  PartyMember,
+  PartySettings,
+  PartyTrigger,
+  DraftState,
+} from "../api/types";
 import { parseRoute } from "../router";
 import "./draft-carousel";
+import "./virtual-list";
 import { confirmAction } from "./prompt-dialog";
 
 // Party Manager: roster state, live party jobs, per-member swipes, and
@@ -34,8 +45,10 @@ export class PartyManager extends LitElement {
         gap: 6px;
         padding: 8px;
         overflow-y: auto;
+        overflow-x: hidden;
         font-size: 12px;
         border-right: 1px solid var(--border);
+        min-width: 0;
       }
       h3 {
         margin: 0;
@@ -46,6 +59,7 @@ export class PartyManager extends LitElement {
         border-radius: 6px;
         padding: 6px;
         background: var(--panel);
+        min-width: 0;
       }
       .member.active {
         border-color: var(--accent);
@@ -59,6 +73,8 @@ export class PartyManager extends LitElement {
         justify-content: space-between;
         gap: 6px;
         cursor: pointer;
+        flex-wrap: wrap;
+        min-width: 0;
       }
       .dot {
         width: 8px;
@@ -81,21 +97,36 @@ export class PartyManager extends LitElement {
       .detail {
         margin-top: 6px;
         display: grid;
+        gap: 5px;
+        min-width: 0;
+      }
+      .detail > label:not(.row) {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+      }
+      .detail .row {
+        display: flex;
         gap: 4px;
+        align-items: center;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      .detail .row > label {
+        display: grid;
+        gap: 2px;
+        flex: 1 1 110px;
+        min-width: 0;
+      }
+      .detail .row > button {
+        flex: 0 0 auto;
       }
       .row {
         display: flex;
         gap: 4px;
         align-items: center;
         flex-wrap: wrap;
-      }
-      .text {
-        white-space: pre-wrap;
-        background: var(--bg);
-        border-radius: 4px;
-        padding: 4px;
-        max-height: 10em;
-        overflow: auto;
+        min-width: 0;
       }
       input,
       select,
@@ -106,10 +137,17 @@ export class PartyManager extends LitElement {
         border: 1px solid var(--border);
         border-radius: 4px;
         padding: 2px 4px;
+        width: 100%;
+        min-width: 0;
         max-width: 100%;
+        box-sizing: border-box;
+      }
+      input[type="checkbox"] {
+        width: auto;
       }
       textarea {
         min-height: 3em;
+        resize: vertical;
       }
       details {
         border: 1px solid var(--border);
@@ -119,14 +157,24 @@ export class PartyManager extends LitElement {
       summary {
         cursor: pointer;
       }
+      .text {
+        white-space: pre-wrap;
+        background: var(--bg);
+        border-radius: 4px;
+        padding: 4px;
+        max-height: 10em;
+        overflow: auto;
+      }
       .grid {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
         gap: 4px;
         margin-top: 4px;
       }
       .grid label {
         display: grid;
+        gap: 2px;
+        min-width: 0;
       }
       .job {
         font-size: 11px;
@@ -147,6 +195,62 @@ export class PartyManager extends LitElement {
         padding: 0 6px;
         font-size: 14px;
         line-height: 1.4;
+      }
+      .settings-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 80;
+        display: grid;
+        place-items: center;
+        background: rgba(0, 0, 0, 0.5);
+        padding: 12px;
+      }
+      .settings-modal {
+        width: min(720px, 96vw);
+        max-height: 90vh;
+        overflow: auto;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 12px;
+        display: grid;
+        gap: 8px;
+      }
+      .settings-modal .head {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .settings-modal .head h3 {
+        flex: 1;
+      }
+      .settings-modal form {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+      .settings-modal form > label:not(.row) {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
+      }
+      fieldset {
+        min-width: 0;
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px;
+        display: grid;
+        gap: 5px;
+      }
+      .universe-field {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+      }
+      .universe-field label {
+        display: grid;
+        gap: 2px;
+        min-width: 0;
       }
       @media (max-width: 720px) {
         .top-actions {
@@ -183,6 +287,7 @@ export class PartyManager extends LitElement {
     this._connections = [];
     this.unsubscribe = store.subscribe(() => this.sync());
     this.sync();
+    void store.refreshCharacters();
     void this.loadConnections();
   }
 
@@ -239,11 +344,16 @@ export class PartyManager extends LitElement {
     await store.refreshParty();
   }
 
-  private openPicker(): void {
-    const picker = this.renderRoot.querySelector("character-picker") as
-      | (HTMLElement & { show?: () => void })
+  private picker(): (HTMLElement & { toggle?: () => void; show?: () => void }) | null {
+    return this.renderRoot.querySelector("character-picker") as
+      | (HTMLElement & { toggle?: () => void; show?: () => void })
       | null;
-    picker?.show?.();
+  }
+
+  private togglePicker(): void {
+    const picker = this.picker();
+    if (picker?.toggle) picker.toggle();
+    else picker?.show?.();
   }
 
   private async setPresent(member: PartyMember, present: boolean): Promise<void> {
@@ -355,6 +465,8 @@ export class PartyManager extends LitElement {
       const info = await api.chats.updateSettings(chatId, { party });
       store.setChatInfo(info);
       this._error = "";
+      this._settingsOpen = false;
+      toast("party settings saved", "success");
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
@@ -517,22 +629,139 @@ export class PartyManager extends LitElement {
     `;
   }
 
+  private renderSettings(s: PartySettings) {
+    return html`
+      <div
+        class="settings-overlay"
+        @click=${(e: Event) => {
+          if (e.target === e.currentTarget) this._settingsOpen = false;
+        }}
+      >
+        <div class="settings-modal" role="dialog" aria-label="Party settings">
+          <div class="head">
+            <h3>Party settings</h3>
+            <button @click=${() => (this._settingsOpen = false)}>close</button>
+          </div>
+          <form @submit=${this.saveSettings}>
+            <label class="row">
+              <input type="checkbox" name="enabled" .checked=${s.enabled} /> enabled
+            </label>
+            <div class="grid">
+              <label>party response
+                <select name="party_response">
+                  <option value="grouped" ?selected=${s.party_response === "grouped"}>grouped</option>
+                  <option value="individual" ?selected=${s.party_response === "individual"}>individual</option>
+                </select>
+              </label>
+              <label>universe response
+                <select name="universe_response">
+                  <option value="user" ?selected=${s.universe_response === "user"}>user</option>
+                  <option value="grouped" ?selected=${s.universe_response === "grouped"}>grouped</option>
+                  <option value="individual" ?selected=${s.universe_response === "individual"}>individual</option>
+                </select>
+              </label>
+              <label>sort
+                <select name="sort">
+                  <option value="position" ?selected=${s.sort === "position"}>position</option>
+                  <option value="random" ?selected=${s.sort === "random"}>random</option>
+                </select>
+              </label>
+              <label>group connection
+                <select name="group_connection">
+                  <option value="party" ?selected=${s.group_connection === "party"}>party</option>
+                  <option value="chat" ?selected=${s.group_connection === "chat"}>chat</option>
+                </select>
+              </label>
+              <label>single response connection
+                <select name="party_response_connection">
+                  <option value="0" ?selected=${this.rawConnection("party_response_connection") === "0"}>inherit profile</option>
+                  ${this._connections.map(
+                    (c) => html`<option
+                      value=${String(c.id)}
+                      ?selected=${this.rawConnection("party_response_connection") === String(c.id)}
+                    >${c.name}</option>`,
+                  )}
+                </select>
+              </label>
+              <label>group generation connection
+                <select name="party_generation_connection">
+                  <option value="0" ?selected=${this.rawConnection("party_generation_connection") === "0"}>inherit profile</option>
+                  ${this._connections.map(
+                    (c) => html`<option
+                      value=${String(c.id)}
+                      ?selected=${this.rawConnection("party_generation_connection") === String(c.id)}
+                    >${c.name}</option>`,
+                  )}
+                </select>
+              </label>
+              <label>chain limit
+                <input type="number" name="chain_limit" min="1" max="32" .value=${String(s.chain_limit)} />
+              </label>
+            </div>
+            <label>single response pre (append)
+              <textarea name="party_single_response_pre" placeholder="append on top of base/profile" .value=${this.rawOverride("party_single_response_pre")}></textarea>
+              <span class="muted">effective: ${s.party_single_response_pre.slice(0, 80)}…</span>
+            </label>
+            <label>single response post (append)
+              <textarea name="party_single_response_post" placeholder="append on top of base/profile" .value=${this.rawOverride("party_single_response_post")}></textarea>
+              <span class="muted">${s.party_single_response_post ? `effective: ${s.party_single_response_post.slice(0, 80)}…` : "effective: none"}</span>
+            </label>
+            <label>group response pre (append)
+              <textarea name="party_group_response_pre" placeholder="append on top of base/profile" .value=${this.rawOverride("party_group_response_pre")}></textarea>
+              <span class="muted">effective: ${s.party_group_response_pre.slice(0, 80)}…</span>
+            </label>
+            <label>group response post (append)
+              <textarea name="party_group_response_post" placeholder="append on top of base/profile" .value=${this.rawOverride("party_group_response_post")}></textarea>
+              <span class="muted">${s.party_group_response_post ? `effective: ${s.party_group_response_post.slice(0, 80)}…` : "effective: none"}</span>
+            </label>
+
+            <fieldset>
+              <legend>Universe response</legend>
+              <label class="row">
+                <input type="checkbox" name="universe_specialized" .checked=${s.universe_party_response_method.specialized} />
+                specialized party payload (breaks cache)
+              </label>
+              <label>max history context tokens
+                <input type="number" name="universe_max_history_context" min="512" step="512"
+                  .value=${String(s.universe_party_response_method.max_history_context)} />
+              </label>
+              <label>party pacing
+                <select name="universe_pacing_index">
+                  ${s.universe_response_party_pacing.select.map(
+                    (option, index) => html`<option value=${String(index)} ?selected=${index === s.universe_response_party_pacing.index}>${option}</option>`,
+                  )}
+                </select>
+              </label>
+              ${this.universeField("user", s.universe_user_response_pre, s.universe_user_response_post)}
+              ${this.universeField("single party", s.universe_singleparty_response_pre, s.universe_singleparty_response_post, "singleparty")}
+              ${this.universeField("group party", s.universe_groupparty_response_pre, s.universe_groupparty_response_post, "groupparty")}
+            </fieldset>
+            <div class="row">
+              <button type="submit">save</button>
+              <button type="button" @click=${() => (this._settingsOpen = false)}>cancel</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    `;
+  }
+
   render() {
     const s = this._settings;
     return html`
       <div class="row">
         <h3 style="margin-right:auto">Party</h3>
-        ${this.windowMode
-          ? null
-          : html`<div class="top-actions">
-              <button class="icon" title="Add member" @click=${this.openPicker}>＋</button>
-              <button class="icon" title="Party settings" @click=${() => (this._settingsOpen = !this._settingsOpen)}>⚙</button>
-              <button
+        <div class="top-actions">
+          <button class="icon" title="Add or create a party member" @click=${this.togglePicker}>＋</button>
+          <button class="icon" title="Party settings" @click=${() => (this._settingsOpen = true)}>⚙</button>
+          ${this.windowMode
+            ? null
+            : html`<button
                 class="icon"
                 title="Pop out party"
                 @click=${() => this.dispatchEvent(new CustomEvent("open-party-window", { bubbles: true, composed: true }))}
-              >⤴</button>
-            </div>`}
+              >⤴</button>`}
+        </div>
       </div>
       <character-picker></character-picker>
       ${this._error ? html`<div class="error">${this._error}</div>` : null}
@@ -544,122 +773,23 @@ export class PartyManager extends LitElement {
           ? html`<button @click=${this.restoreUserSlot}>restore user slot</button>`
           : null}
       </div>
-      ${s
-        ? html`
-            <details ?open=${this._settingsOpen}>
-              <summary>Party settings</summary>
-              <form @submit=${this.saveSettings}>
-                <label class="row">
-                  <input type="checkbox" name="enabled" .checked=${s.enabled} /> enabled
-                </label>
-                <div class="grid">
-                  <label>party response
-                    <select name="party_response">
-                      <option value="grouped" ?selected=${s.party_response === "grouped"}>grouped</option>
-                      <option value="individual" ?selected=${s.party_response === "individual"}>individual</option>
-                    </select>
-                  </label>
-                  <label>universe response
-                    <select name="universe_response">
-                      <option value="user" ?selected=${s.universe_response === "user"}>user</option>
-                      <option value="grouped" ?selected=${s.universe_response === "grouped"}>grouped</option>
-                      <option value="individual" ?selected=${s.universe_response === "individual"}>individual</option>
-                    </select>
-                  </label>
-                  <label>sort
-                    <select name="sort">
-                      <option value="position" ?selected=${s.sort === "position"}>position</option>
-                      <option value="random" ?selected=${s.sort === "random"}>random</option>
-                    </select>
-                  </label>
-                  <label>group connection
-                    <select name="group_connection">
-                      <option value="party" ?selected=${s.group_connection === "party"}>party</option>
-                      <option value="chat" ?selected=${s.group_connection === "chat"}>chat</option>
-                    </select>
-                  </label>
-                  <label>single response connection
-                    <select name="party_response_connection">
-                      <option value="0" ?selected=${this.rawConnection("party_response_connection") === "0"}>inherit profile</option>
-                      ${this._connections.map(
-                        (c) => html`<option
-                          value=${String(c.id)}
-                          ?selected=${this.rawConnection("party_response_connection") === String(c.id)}
-                        >${c.name}</option>`,
-                      )}
-                    </select>
-                  </label>
-                  <label>group generation connection
-                    <select name="party_generation_connection">
-                      <option value="0" ?selected=${this.rawConnection("party_generation_connection") === "0"}>inherit profile</option>
-                      ${this._connections.map(
-                        (c) => html`<option
-                          value=${String(c.id)}
-                          ?selected=${this.rawConnection("party_generation_connection") === String(c.id)}
-                        >${c.name}</option>`,
-                      )}
-                    </select>
-                  </label>
-                  <label>chain limit
-                    <input type="number" name="chain_limit" min="1" max="32" .value=${String(s.chain_limit)} />
-                  </label>
-                </div>
-                <label>single response pre (append)
-                  <textarea name="party_single_response_pre" placeholder="append on top of base/profile" .value=${this.rawOverride("party_single_response_pre")}></textarea>
-                  <span class="muted">effective: ${s.party_single_response_pre.slice(0, 80)}…</span>
-                </label>
-                <label>single response post (append)
-                  <textarea name="party_single_response_post" placeholder="append on top of base/profile" .value=${this.rawOverride("party_single_response_post")}></textarea>
-                  <span class="muted">${s.party_single_response_post ? `effective: ${s.party_single_response_post.slice(0, 80)}…` : "effective: none"}</span>
-                </label>
-                <label>group response pre (append)
-                  <textarea name="party_group_response_pre" placeholder="append on top of base/profile" .value=${this.rawOverride("party_group_response_pre")}></textarea>
-                  <span class="muted">effective: ${s.party_group_response_pre.slice(0, 80)}…</span>
-                </label>
-                <label>group response post (append)
-                  <textarea name="party_group_response_post" placeholder="append on top of base/profile" .value=${this.rawOverride("party_group_response_post")}></textarea>
-                  <span class="muted">${s.party_group_response_post ? `effective: ${s.party_group_response_post.slice(0, 80)}…` : "effective: none"}</span>
-                </label>
-
-                <fieldset>
-                  <legend>Universe response</legend>
-                  <label class="row">
-                    <input type="checkbox" name="universe_specialized" .checked=${s.universe_party_response_method.specialized} />
-                    specialized party payload (breaks cache)
-                  </label>
-                  <label>max history context tokens
-                    <input type="number" name="universe_max_history_context" min="512" step="512"
-                      .value=${String(s.universe_party_response_method.max_history_context)} />
-                  </label>
-                  <label>party pacing
-                    <select name="universe_pacing_index">
-                      ${s.universe_response_party_pacing.select.map(
-                        (option, index) => html`<option value=${String(index)} ?selected=${index === s.universe_response_party_pacing.index}>${option}</option>`,
-                      )}
-                    </select>
-                  </label>
-                  ${this.universeField("user", s.universe_user_response_pre, s.universe_user_response_post)}
-                  ${this.universeField("single party", s.universe_singleparty_response_pre, s.universe_singleparty_response_post, "singleparty")}
-                  ${this.universeField("group party", s.universe_groupparty_response_pre, s.universe_groupparty_response_post, "groupparty")}
-                </fieldset>
-                <div class="row"><button type="submit">save</button></div>
-              </form>
-            </details>
-          `
-        : null}
+      ${s && this._settingsOpen ? this.renderSettings(s) : null}
     `;
   }
 }
 
-// Character picker: quick create, import a universe card, add to party.
+// Character picker: search/select any profile character, quick create, or
+// import a universe card, then add it to the party.
 export class CharacterPicker extends LitElement {
   static properties = {
     _open: { state: true },
     _characters: { state: true },
+    _query: { state: true },
     _universes: { state: true },
     _universe: { state: true },
     _cards: { state: true },
     _error: { state: true },
+    _busy: { state: true },
   };
 
   static styles = [
@@ -668,31 +798,6 @@ export class CharacterPicker extends LitElement {
       :host {
         display: block;
         font-size: 12px;
-      }
-      .list {
-        max-height: 12em;
-        overflow: auto;
-        display: grid;
-        gap: 2px;
-      }
-      .row {
-        display: flex;
-        gap: 4px;
-        align-items: center;
-      }
-      .muted {
-        color: var(--muted);
-      }
-      .error {
-        color: var(--danger);
-      }
-      input {
-        font: inherit;
-        background: var(--bg);
-        color: var(--fg);
-        border: 1px solid var(--border);
-        border-radius: 4px;
-        padding: 2px 4px;
         min-width: 0;
       }
       .box {
@@ -700,36 +805,143 @@ export class CharacterPicker extends LitElement {
         border-radius: 6px;
         padding: 6px;
         display: grid;
+        gap: 6px;
+        min-width: 0;
+        background: var(--bg);
+      }
+      .box-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .box-head strong {
+        flex: 1;
+      }
+      .list {
+        height: 190px;
+        min-height: 90px;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        overflow: hidden;
+      }
+      .pick-row {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        height: 100%;
+        padding: 0 6px;
+        border-bottom: 1px solid var(--border);
+        min-width: 0;
+      }
+      .pick-row .pick-name {
+        flex: 1;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .pick-row .pick-source {
+        flex: 0 0 auto;
+        font-size: 10px;
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0 5px;
+      }
+      .pick-row button {
+        flex: 0 0 auto;
+        padding: 0 6px;
+        line-height: 18px;
+        font-size: 11px;
+      }
+      .muted {
+        color: var(--muted);
+      }
+      .error {
+        color: var(--danger);
+      }
+      input,
+      select,
+      textarea {
+        font: inherit;
+        background: var(--bg);
+        color: var(--fg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 2px 4px;
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+      }
+      textarea {
+        resize: vertical;
+      }
+      .fields {
+        display: grid;
+        gap: 4px;
+        min-width: 0;
+      }
+      .row {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      .row > * {
+        flex: 1 1 120px;
+        min-width: 0;
+      }
+      .row > button {
+        flex: 0 0 auto;
+      }
+      .create {
+        border-top: 1px solid var(--border);
+        padding-top: 6px;
+        display: grid;
         gap: 4px;
       }
     `,
   ];
 
   declare _open: boolean;
-  declare _characters: { id: number; name: string }[];
+  declare _characters: Character[];
+  declare _query: string;
   declare _universes: { name: string }[];
   declare _universe: string;
   declare _cards: { key: string; name: string }[];
   declare _error: string;
+  declare _busy: boolean;
   private unsubscribe?: () => void;
 
   connectedCallback(): void {
     super.connectedCallback();
     this._open = false;
-    this._characters = [];
+    this._characters = store.characters;
+    this._query = "";
     this._universes = [];
     this._universe = "";
     this._cards = [];
     this._error = "";
-    this.unsubscribe = store.subscribe(() => (this._characters = store.characters));
-    this._characters = store.characters;
+    this._busy = false;
+    this.unsubscribe = store.subscribe(() => {
+      this._characters = store.characters;
+    });
+    window.addEventListener("focus", this.onFocus);
     void this.loadUniverses();
   }
 
   disconnectedCallback(): void {
     this.unsubscribe?.();
+    window.removeEventListener("focus", this.onFocus);
     super.disconnectedCallback();
   }
+
+  private onFocus = (): void => {
+    if (this._open) void store.refreshCharacters();
+  };
 
   private async loadUniverses(): Promise<void> {
     try {
@@ -742,6 +954,37 @@ export class CharacterPicker extends LitElement {
   /** Opens the picker (used by the party manager top icon). */
   show(): void {
     this._open = true;
+    void this.refresh();
+  }
+
+  toggle(): void {
+    if (this._open) {
+      this._open = false;
+      return;
+    }
+    this.show();
+  }
+
+  private async refresh(): Promise<void> {
+    await store.refreshCharacters();
+    this._characters = store.characters;
+    if (this._universes.length === 0) void this.loadUniverses();
+  }
+
+  private filtered(): Character[] {
+    const query = this._query.trim().toLowerCase();
+    if (!query) return this._characters;
+    return this._characters.filter((c) =>
+      [c.name, c.note ?? "", c.description ?? "", ...(c.tags ?? [])]
+        .join(" ")
+        .toLowerCase()
+        .includes(query),
+    );
+  }
+
+  private sourceLabel(source?: string): string {
+    if (!source) return "user";
+    return source.startsWith("universe:") ? "universe" : source;
   }
 
   private async loadCards(name: string): Promise<void> {
@@ -762,6 +1005,8 @@ export class CharacterPicker extends LitElement {
     try {
       await api.chats.addParty(chatId, persona, { trigger: "always" });
       await store.refreshParty();
+      this._error = "";
+      toast("party member added", "success");
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
@@ -769,17 +1014,26 @@ export class CharacterPicker extends LitElement {
 
   private async create(e: Event): Promise<void> {
     e.preventDefault();
-    const form = (e.target as HTMLFormElement).elements as unknown as Record<string, HTMLInputElement>;
-    const name = form["name"].value.trim();
+    const form = e.target as HTMLFormElement;
+    const fields = form.elements as unknown as Record<string, HTMLInputElement>;
+    const name = fields["name"].value.trim();
     if (!name) return;
+    this._busy = true;
     try {
-      const c = await api.characters.create({ name, description: form["description"].value });
+      const character = await api.characters.create({
+        name,
+        note: fields["note"].value.trim(),
+        description: fields["description"].value,
+        tags: fields["tags"].value.split(",").map((s) => s.trim()).filter(Boolean),
+      });
+      form.reset();
       await store.refreshCharacters();
-      await this.add(c.id);
-      form["name"].value = "";
-      form["description"].value = "";
+      sync.post({ type: "CHARACTERS_CHANGED" });
+      await this.add(character.id);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._busy = false;
     }
   }
 
@@ -788,52 +1042,70 @@ export class CharacterPicker extends LitElement {
     const key = (this.renderRoot.querySelector("#cardKey") as HTMLSelectElement | null)?.value ?? "";
     if (!key) return;
     try {
-      const c = await api.characters.import(this._universe, key);
+      const character = await api.characters.import(this._universe, key);
       await store.refreshCharacters();
-      await this.add(c.id);
+      sync.post({ type: "CHARACTERS_CHANGED" });
+      await this.add(character.id);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
   }
 
+  private renderRow = (character: Character) => html`
+    <div class="pick-row" title=${character.note ?? ""}>
+      <span class="pick-name">${displayName(character.name)}</span>
+      <span class="pick-source">${this.sourceLabel(character.source)}</span>
+      <button @click=${() => this.add(character.id)}>add</button>
+    </div>
+  `;
+
   render() {
+    if (!this._open) return null;
+    const characters = this.filtered();
     return html`
-      <button @click=${() => (this._open = !this._open)}>
-        ${this._open ? "close picker" : "add member"}
-      </button>
-      ${this._open
-        ? html`
-            <div class="box">
-              ${this._error ? html`<div class="error">${this._error}</div>` : null}
-              <div class="list">
-                ${this._characters.length
-                  ? this._characters.map(
-                      (c) => html`<div class="row">
-                        <span>${displayName(c.name)}</span>
-                        <span class="muted">#${c.id}</span>
-                        <button @click=${() => this.add(c.id)}>add</button>
-                      </div>`,
-                    )
-                  : html`<span class="muted">No characters yet.</span>`}
-              </div>
-              <form class="row" @submit=${this.create}>
-                <input name="name" placeholder="new character" />
-                <input name="description" placeholder="description" />
-                <button type="submit">create + add</button>
-              </form>
-              <div class="row">
-                <select @change=${(e: Event) => this.loadCards((e.target as HTMLSelectElement).value)}>
-                  <option value="">import from universe…</option>
-                  ${this._universes.map((u) => html`<option value=${u.name}>${displayName(u.name)}</option>`)}
-                </select>
-                <select id="cardKey" ?disabled=${this._cards.length === 0}>
-                  ${this._cards.map((c) => html`<option value=${c.key}>${c.name}</option>`)}
-                </select>
-                <button ?disabled=${this._cards.length === 0} @click=${this.importCard}>import</button>
-              </div>
-            </div>
-          `
-        : null}
+      <div class="box">
+        <div class="box-head">
+          <strong>Add party member</strong>
+          <button @click=${() => (this._open = false)}>close</button>
+        </div>
+        ${this._error ? html`<div class="error">${this._error}</div>` : null}
+        <input
+          placeholder="search characters (name, tags, description)"
+          .value=${this._query}
+          @input=${(e: Event) => (this._query = (e.target as HTMLInputElement).value)}
+        />
+        <div class="list">
+          <virtual-list
+            .items=${characters}
+            .rowHeight=${32}
+            .renderItem=${this.renderRow}
+            .resetKey=${this._query}
+          ></virtual-list>
+          ${characters.length === 0
+            ? html`<span class="muted">${this._characters.length ? "No matches." : "No characters yet."}</span>`
+            : null}
+        </div>
+        <form class="create" @submit=${this.create}>
+          <div class="muted">new character</div>
+          <div class="fields">
+            <input name="name" placeholder="name (required)" />
+            <input name="tags" placeholder="tags (comma)" />
+            <textarea name="note" rows="2" placeholder="note (meta only)"></textarea>
+            <textarea name="description" rows="3" placeholder="description (prompt text)"></textarea>
+          </div>
+          <button type="submit" ?disabled=${this._busy}>create + add</button>
+        </form>
+        <div class="row">
+          <select @change=${(e: Event) => this.loadCards((e.target as HTMLSelectElement).value)}>
+            <option value="">import from universe…</option>
+            ${this._universes.map((u) => html`<option value=${u.name}>${displayName(u.name)}</option>`)}
+          </select>
+          <select id="cardKey" ?disabled=${this._cards.length === 0}>
+            ${this._cards.map((c) => html`<option value=${c.key}>${c.name}</option>`)}
+          </select>
+          <button ?disabled=${this._cards.length === 0} @click=${this.importCard}>import</button>
+        </div>
+      </div>
     `;
   }
 }

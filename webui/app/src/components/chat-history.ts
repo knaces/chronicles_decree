@@ -7,6 +7,13 @@ import { confirmAction, promptText } from "./prompt-dialog";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
 import { regenerateTurn, continueTurn } from "../state/regenerate";
+import {
+  cancelSelection,
+  selectFrom,
+  selectedTurnIds,
+  selectionState,
+  subscribeSelection,
+} from "../state/selection";
 import type { ChatTurn, ImageView } from "../api/types";
 import "./virtual-scroller";
 import "./chat-turn-row";
@@ -31,6 +38,8 @@ export class ChatHistory extends LitElement {
     _streaming: { state: true },
     _buffer: { state: true },
     _focusedTurnId: { state: true },
+    _selectionActive: { state: true },
+    _selectedIds: { state: true },
   };
 
   static styles = [
@@ -62,6 +71,20 @@ export class ChatHistory extends LitElement {
       }
       .head .spacer {
         flex: 1;
+      }
+      .select-bar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        padding: 4px 8px;
+        font-size: 11px;
+        color: #d6a84b;
+        background: rgba(214, 168, 75, 0.08);
+        border-bottom: 1px solid var(--border);
+      }
+      .select-bar span {
+        flex: 1;
+        min-width: 0;
       }
       .top-actions {
         display: flex;
@@ -97,8 +120,11 @@ export class ChatHistory extends LitElement {
   declare _streaming: boolean;
   declare _buffer: string;
   declare _focusedTurnId: number | null;
+  declare _selectionActive: boolean;
+  declare _selectedIds: Set<number>;
 
   private unsubscribe?: () => void;
+  private unsubscribeSelection?: () => void;
   private windowMode = parseRoute().windowKind !== null;
   private lastChatId: number | null = null;
   private lastTailId: number | null = null;
@@ -107,13 +133,26 @@ export class ChatHistory extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this._selectionActive = false;
+    this._selectedIds = new Set();
     this.unsubscribe = store.subscribe(() => this.sync());
+    this.unsubscribeSelection = subscribeSelection(() => this.syncSelection());
     this.sync();
+    this.syncSelection();
   }
 
   disconnectedCallback(): void {
     this.unsubscribe?.();
+    this.unsubscribeSelection?.();
     super.disconnectedCallback();
+  }
+
+  private syncSelection(): void {
+    const state = selectionState();
+    this._selectionActive = state.active;
+    this._selectedIds = state.active ? selectedTurnIds(this._turns ?? []) : new Set();
+    this._rows = this.buildRows();
+    this.requestUpdate();
   }
 
   private sync(): void {
@@ -123,6 +162,7 @@ export class ChatHistory extends LitElement {
       this.stickBottom = true;
       this.lastTailId = null;
       this.pendingFocus = null;
+      if (selectionState().active) cancelSelection();
     }
     const focusChanged = store.focusedTurnId !== this._focusedTurnId;
     this._turns = store.turns;
@@ -130,6 +170,9 @@ export class ChatHistory extends LitElement {
     this._streaming = store.generation.streaming;
     this._buffer = store.generation.buffer;
     this._focusedTurnId = store.focusedTurnId;
+    if (selectionState().active) {
+      this._selectedIds = selectedTurnIds(this._turns);
+    }
     this._rows = this.buildRows();
     if (focusChanged && store.focusedTurnId !== null) {
       this.stickBottom = false;
@@ -222,6 +265,9 @@ export class ChatHistory extends LitElement {
       .downBefore=${downBefore}
       .focused=${row.turn.id === this._focusedTurnId}
       .draftDirty=${this._draftDirty}
+      .selectionMode=${this._selectionActive}
+      .selected=${this._selectedIds.has(row.turn.id)}
+      @select-turn=${(e: CustomEvent<ChatTurn>) => selectFrom(e.detail.id)}
       @branch-turn=${(e: CustomEvent<ChatTurn>) => this.branch(e.detail)}
       @move-turn=${(e: CustomEvent<{ turn: ChatTurn; before: number }>) =>
         this.move(e.detail.turn, e.detail.before)}
@@ -238,6 +284,9 @@ export class ChatHistory extends LitElement {
           .turns=${turns}
           hide-empty
           .compact=${true}
+          .selectionMode=${this._selectionActive}
+          .selectedIds=${[...this._selectedIds]}
+          @select-turn=${(e: CustomEvent<ChatTurn>) => selectFrom(e.detail.id)}
           @swipe-turn=${(e: CustomEvent<ChatTurn>) => this.swipe(e.detail)}
           @continue-turn=${(e: CustomEvent<ChatTurn>) => this.continueMessage(e.detail)}
           @branch-turn=${(e: CustomEvent<ChatTurn>) => this.branch(e.detail)}
@@ -406,6 +455,14 @@ export class ChatHistory extends LitElement {
               <button class="icon" title="Pop out history" @click=${this.popOut}>↗</button>
             </div>`}
       </div>
+      ${this._selectionActive
+        ? html`<div class="select-bar">
+            <span>
+              Click the first post to delete — everything through the last reply is removed${this._selectedIds.size ? ` (${this._selectedIds.size} selected)` : ""}.
+            </span>
+            <button @click=${cancelSelection}>cancel</button>
+          </div>`
+        : null}
       <virtual-scroller
         .items=${this._rows}
         .itemSize=${110}

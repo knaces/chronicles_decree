@@ -35,6 +35,8 @@ export class LastReply extends LitElement {
     turns: { attribute: false },
     hideEmpty: { type: Boolean },
     compact: { type: Boolean, reflect: true },
+    selectionMode: { type: Boolean },
+    selectedIds: { attribute: false },
     _drafts: { state: true },
     _groups: { state: true },
     _jobs: { state: true },
@@ -79,6 +81,16 @@ export class LastReply extends LitElement {
       }
       .box.stale {
         opacity: 0.7;
+      }
+      .box.selectable {
+        cursor: pointer;
+      }
+      .box.selectable:hover {
+        outline: 1px dashed #d6a84b;
+      }
+      .box.selected {
+        background: rgba(214, 168, 75, 0.12);
+        border-color: #d6a84b;
       }
       .head {
         display: flex;
@@ -146,6 +158,8 @@ export class LastReply extends LitElement {
   declare turns: ChatTurn[];
   declare hideEmpty: boolean;
   declare compact: boolean;
+  declare selectionMode: boolean;
+  declare selectedIds: number[];
   declare _drafts: Record<string, DraftState>;
   declare _groups: typeof store.groups;
   declare _jobs: Record<number, PartyJob>;
@@ -159,6 +173,8 @@ export class LastReply extends LitElement {
     this.turns = [];
     this.hideEmpty = false;
     this.compact = false;
+    this.selectionMode = false;
+    this.selectedIds = [];
     this._drafts = {};
     this._groups = [];
     this._jobs = {};
@@ -372,12 +388,21 @@ export class LastReply extends LitElement {
         )}
         ${tail.map((turn) => {
           const reasoning = reasoningOf(turn.meta);
+          const selected = this.selectionMode && (this.selectedIds ?? []).includes(turn.id);
           return html`
-            <div class="box tail ${turn.member !== null && turn.member > 0 ? "party" : ""}">
+            <div
+              class="box tail ${turn.member !== null && turn.member > 0 ? "party" : ""} ${this.selectionMode ? "selectable" : ""} ${selected ? "selected" : ""}"
+              @click=${this.selectionMode
+                ? () => this.emit("select-turn", turn)
+                : undefined}
+            >
               <div class="head">
                 <span class="name">#${turn.id}: ${ownerLabel(turn)}</span>
                 <span class="state">- ${formatTurnTime(turn.ts)}</span>
                 <span class="spacer"></span>
+                ${this.selectionMode
+                  ? html`<span class="state">${selected ? "selected" : "click to select"}</span>`
+                  : html`
                 <button class="regen" title="Edit this turn" @click=${this.beginEdit}>edit</button>
                 ${this.canSwipe(turn)
                   ? html`<button
@@ -405,6 +430,7 @@ export class LastReply extends LitElement {
                   ?disabled=${this._streaming}
                   @click=${() => this.emit("delete-turn", turn)}
                 >delete</button>
+                  `}
               </div>
               ${reasoning
                 ? html`<details class="thinking">
@@ -415,7 +441,7 @@ export class LastReply extends LitElement {
               <div class="text">
                 <inline-edit
                   .value=${turn.text}
-                  .editable=${!this._streaming}
+                  .editable=${!this._streaming && !this.selectionMode}
                   .hideAction=${true}
                   @save=${(e: CustomEvent<{ text: string }>) =>
                     this.dispatchEvent(new CustomEvent("edit-turn", {

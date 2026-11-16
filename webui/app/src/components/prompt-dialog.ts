@@ -99,7 +99,6 @@ export class PromptDialog extends LitElement {
     this._confirmLabel = "OK";
     this._cancelLabel = "Cancel";
     this._danger = false;
-    this.hidden = true;
   }
 
   open(options: DialogOptions): Promise<string | boolean | void | null> {
@@ -187,6 +186,9 @@ let dialogHost: PromptDialog | null = null;
 function host(): PromptDialog {
   if (!dialogHost) {
     dialogHost = document.createElement("prompt-dialog") as PromptDialog;
+    // Reflected attributes cannot be set in the constructor; hide the
+    // full-viewport host right after creation instead.
+    dialogHost.hidden = true;
     document.body.append(dialogHost);
   }
   return dialogHost;

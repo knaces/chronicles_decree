@@ -12,6 +12,7 @@ export interface SyncMessage {
     | "DRAFT_UPDATE"
     | "DRAFT_COMMIT"
     | "CONNECTIONS_CHANGED"
+    | "CHARACTERS_CHANGED"
     | "CHAT_SETTINGS_CHANGED"
     | "SEND_PROMPT"
     | "PARTY_WINDOW_CLOSED"

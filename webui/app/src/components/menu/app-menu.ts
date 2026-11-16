@@ -10,6 +10,7 @@ export class AppMenu extends LitElement {
   static properties = {
     items: { attribute: false },
     align: { type: String },
+    placement: { type: String },
     _openPath: { state: true },
   };
 
@@ -88,6 +89,10 @@ export class AppMenu extends LitElement {
         left: auto;
         right: 0;
       }
+      .panel.up {
+        top: auto;
+        bottom: calc(100% + 4px);
+      }
       .panel.submenu {
         left: calc(100% + 4px);
         top: -6px;
@@ -143,6 +148,7 @@ export class AppMenu extends LitElement {
 
   declare items: MenuItem[];
   declare align: "left" | "right";
+  declare placement: "down" | "up";
   declare _openPath: MenuPath;
   private openTimer?: ReturnType<typeof setTimeout>;
   private closeTimer?: ReturnType<typeof setTimeout>;
@@ -151,6 +157,7 @@ export class AppMenu extends LitElement {
     super();
     this.items = [];
     this.align = "left";
+    this.placement = "down";
     this._openPath = [];
   }
 
@@ -317,7 +324,7 @@ export class AppMenu extends LitElement {
     const hasChildren = items.some((item) => "children" in item && !!item.children?.length);
     return html`
       <div
-        class="panel ${alignRight ? "align-right" : ""} ${root ? "" : "submenu"} ${hasChildren ? "has-children" : "leaf"}"
+        class="panel ${alignRight ? "align-right" : ""} ${root ? "" : "submenu"} ${hasChildren ? "has-children" : "leaf"} ${root && this.placement === "up" ? "up" : ""}"
         role="menu"
         data-panel-path=${path.join("|")}
       >

@@ -726,3 +726,46 @@ func scanChatTurn(sc interface{ Scan(dest ...any) error }) (ChatTurn, error) {
 	}
 	return t, nil
 }
+
+// DeleteChatTurnsFromPosition removes every row at/after the given position
+// in one transaction and returns the deleted ids in display order.
+func (m *Manager) DeleteChatTurnsFromPosition(ctx context.Context, chatID int64, position float64) ([]int64, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("storage: delete turns begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+	rows, err := tx.QueryContext(ctx,
+		`SELECT id FROM chatlog WHERE position >= ? ORDER BY position, id`, position)
+	if err != nil {
+		return nil, fmt.Errorf("storage: delete turns list: %w", err)
+	}
+	var ids []int64
+	for rows.Next() {
+		var id int64
+		if err := rows.Scan(&id); err != nil {
+			_ = rows.Close()
+			return nil, fmt.Errorf("storage: delete turns scan: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return nil, fmt.Errorf("storage: delete turns rows: %w", err)
+	}
+	_ = rows.Close()
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM chatlog WHERE position >= ?`, position); err != nil {
+		return nil, fmt.Errorf("storage: delete turns: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("storage: delete turns commit: %w", err)
+	}
+	return ids, nil
+}

@@ -259,6 +259,11 @@ export const api = {
       request<void>("PATCH", `/chats/${id}/turns/${turnId}`, { text }),
     deleteTurn: (id: number, turnId: number) =>
       request<void>("DELETE", `/chats/${id}/turns/${turnId}`),
+    deleteTurnsFrom: (id: number, fromTurnId: number, images = true) =>
+      request<{ deleted: number; images: number }>("POST", `/chats/${id}/turns/delete`, {
+        from_turn_id: fromTurnId,
+        images,
+      }),
     moveTurn: (id: number, turnId: number, before: number) =>
       request<void>("POST", `/chats/${id}/turns/${turnId}/move`, { before }),
     putCompressed: (id: number, turnId: number, text: string) =>

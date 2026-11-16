@@ -10,7 +10,7 @@ Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../temporary
 |---|---|
 | `server/src/api/endpoint.go:42` | return fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
 | `server/src/api/endpoint.go:146` | return "", "bridge", "", fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
-| `server/src/chat/image.go:200` | res, err := (image.NativeStub{}).GenerateNative(ctx, target.rc, target.secret, req, imageOptionsFrom(target.rc.Params), msgs) |
+| `server/src/chat/image.go:205` | res, err := (image.NativeStub{}).GenerateNative(ctx, target.rc, target.secret, req, imageOptionsFrom(target.rc.Params), msgs) |
 | `server/src/chat/image_test.go:694` | if got.Status != "error" \|\| !strings.Contains(got.Error, "not implemented") { |
 | `server/src/chat/universe_prompt.go:17` | // TODO(character-injection): character sheets will eventually carry a |
 | `server/src/chat/universe_prompt.go:23` | // TODO(final-role): the final instruction message is hard-coded to the |

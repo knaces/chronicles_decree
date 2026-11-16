@@ -154,6 +154,11 @@ func (m *Manager) GetImageView(ctx context.Context, chatID, imageID int64) (Imag
 func (m *Manager) DeleteImage(ctx context.Context, chatID, imageID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
+	return m.deleteImageLocked(ctx, chatID, imageID)
+}
+
+// deleteImageLocked removes the row and file; the caller holds the chat lock.
+func (m *Manager) deleteImageLocked(ctx context.Context, chatID, imageID int64) error {
 	r, err := m.store.GetImage(ctx, chatID, imageID)
 	if err != nil {
 		return err

@@ -4,6 +4,8 @@ import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import type { UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
+import { store } from "../state/store";
+import { sync } from "../state/sync";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
 import { validateCardNames } from "../state/universe-form";
@@ -327,6 +329,8 @@ export class SettingsUniverses extends LitElement {
     try {
       const c = await api.characters.import(this._selected, key);
       toast(`imported ${displayName(c.name)}`, "success");
+      await store.refreshCharacters();
+      sync.post({ type: "CHARACTERS_CHANGED" });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
