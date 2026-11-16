@@ -57,15 +57,19 @@ export class GenerationQueue extends LitElement {
   declare _retryAfter: number;
   declare _networkIssue: boolean;
   private unsubscribe?: () => void;
+  private timer?: ReturnType<typeof setInterval>;
 
   connectedCallback(): void {
     super.connectedCallback();
     this.unsubscribe = store.subscribe(() => this.sync());
     this.sync();
+    this.timer = setInterval(() => this.sync(), 5000);
   }
 
   disconnectedCallback(): void {
     this.unsubscribe?.();
+    if (this.timer) clearInterval(this.timer);
+    this.timer = undefined;
     super.disconnectedCallback();
   }
 

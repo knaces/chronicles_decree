@@ -93,6 +93,32 @@ export class ChatConnection extends LitElement {
     } catch {
       this._connections = [];
     }
+    // Keep the saved chat connection selected even when the list arrives
+    // after the initial render (a stale `.value` used to fall back to the
+    // first option).
+    const storeId = String(store.chatInfo?.connection_id ?? 0);
+    if (storeId !== "0") this._connectionId = storeId;
+    if (
+      this._connectionId !== "0" &&
+      !this._connections.some((c) => String(c.id) === this._connectionId)
+    ) {
+      this._connectionId = this._connections.length > 0 ? String(this._connections[0].id) : "0";
+    }
+  }
+
+  /** Re-pulls the list and re-applies the chat's saved connection. */
+  async refresh(): Promise<void> {
+    await this.loadConnections();
+    await this.loadConnection();
+  }
+
+  private remember(id: number): void {
+    if (id < 1) return;
+    try {
+      localStorage.setItem("chronicles.lastChatConnection", String(id));
+    } catch {
+      // storage unavailable
+    }
   }
 
   private async loadConnection(): Promise<void> {
@@ -104,6 +130,7 @@ export class ChatConnection extends LitElement {
     try {
       const info = await api.chats.get(chatId);
       this._connectionId = String(info.connection_id ?? 0);
+      this.remember(info.connection_id ?? 0);
     } catch {
       this._connectionId = "0";
     }
@@ -117,6 +144,7 @@ export class ChatConnection extends LitElement {
     try {
       const updated = await api.chats.updateSettings(chatId, { connection_id: value });
       store.setChatInfo(updated);
+      this.remember(value);
       toast("chat connection updated", "success");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -151,8 +179,10 @@ export class ChatConnection extends LitElement {
         @change=${this.changeConnection}
         ?disabled=${!store.activeChatId}
       >
-        <option value="0">no connection</option>
-        ${this._connections.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}
+        <option value="0" ?selected=${this._connectionId === "0"}>no connection</option>
+        ${this._connections.map(
+          (c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === this._connectionId}>${c.name}</option>`,
+        )}
       </select>
     `;
   }

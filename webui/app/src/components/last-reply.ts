@@ -4,6 +4,7 @@ import { store } from "../state/store";
 import { commitGroup, editDraft, selectDraft } from "../state/drafts";
 import { regenerateDraft } from "../state/regenerate";
 import { turnMetaLabel, reasoningOf } from "../state/turn-meta";
+import { ownerLabel, formatTurnTime } from "../state/turn-format";
 import type { ChatTurn, DraftState, PartyJob } from "../api/types";
 import "./draft-carousel";
 import "./rich-text";
@@ -33,6 +34,7 @@ export class LastReply extends LitElement {
   static properties = {
     turns: { attribute: false },
     hideEmpty: { type: Boolean },
+    compact: { type: Boolean, reflect: true },
     _drafts: { state: true },
     _groups: { state: true },
     _jobs: { state: true },
@@ -47,6 +49,12 @@ export class LastReply extends LitElement {
       :host {
         display: block;
         padding: 8px 0;
+      }
+      :host([compact]) {
+        padding: 0;
+      }
+      :host([compact]) .box {
+        padding: 6px 8px;
       }
       .boxes {
         display: flex;
@@ -137,6 +145,7 @@ export class LastReply extends LitElement {
 
   declare turns: ChatTurn[];
   declare hideEmpty: boolean;
+  declare compact: boolean;
   declare _drafts: Record<string, DraftState>;
   declare _groups: typeof store.groups;
   declare _jobs: Record<number, PartyJob>;
@@ -149,6 +158,7 @@ export class LastReply extends LitElement {
     super();
     this.turns = [];
     this.hideEmpty = false;
+    this.compact = false;
     this._drafts = {};
     this._groups = [];
     this._jobs = {};
@@ -232,23 +242,6 @@ export class LastReply extends LitElement {
     return out;
   }
 
-  private ownerLabel(turn: ChatTurn): string {
-    if (turn.member === null) {
-      return turn.role === "assistant" ? "Universe" : turn.role === "user" ? "User" : "System";
-    }
-    return store.memberName(turn.member);
-  }
-
-  private formatTime(ts: number): string {
-    if (!ts) return "";
-    return new Date(ts * 1000).toLocaleString(undefined, {
-      month: "short",
-      day: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-    });
-  }
-
   private canSwipe(turn: ChatTurn): boolean {
     if (turn.role !== "assistant") return false;
     const meta = turn.meta;
@@ -296,6 +289,15 @@ export class LastReply extends LitElement {
     );
   }
 
+  /** Starts editing the box that hosts the clicked header button. */
+  private beginEdit(event: Event): void {
+    const box = (event.currentTarget as HTMLElement | null)?.closest(".box");
+    const target = box?.querySelector("draft-carousel, inline-edit") as
+      | (HTMLElement & { beginEdit?: () => void })
+      | null;
+    target?.beginEdit?.();
+  }
+
   render() {
     const drafts = this.draftBoxes();
     const pending = this.pendingBoxes();
@@ -336,6 +338,7 @@ export class LastReply extends LitElement {
                 <span class="id">${this.identifier(box.draft)}</span>
                 <span class="state">${box.draft.dirty ? "transient" : "ready"}</span>
                 <span class="spacer"></span>
+                <button class="regen" title="Edit this draft" @click=${this.beginEdit}>edit</button>
                 ${box.canRegenerate
                   ? html`<button
                       class="regen"
@@ -359,6 +362,7 @@ export class LastReply extends LitElement {
                 .text=${box.draft.variants[box.draft.index] ?? ""}
                 .busy=${this._streaming}
                 .editable=${box.editable}
+                .hideAction=${true}
                 @select=${(e: CustomEvent<number>) => this.select(box.draft, e.detail)}
                 @commit=${() => this.commit(box.draft)}
                 @edit=${(e: CustomEvent<{ text: string }>) => this.edit(box.draft, e.detail.text)}
@@ -371,9 +375,10 @@ export class LastReply extends LitElement {
           return html`
             <div class="box tail ${turn.member !== null && turn.member > 0 ? "party" : ""}">
               <div class="head">
-                <span class="name">#${turn.id}: ${this.ownerLabel(turn)}</span>
-                <span class="state">- ${this.formatTime(turn.ts)}</span>
+                <span class="name">#${turn.id}: ${ownerLabel(turn)}</span>
+                <span class="state">- ${formatTurnTime(turn.ts)}</span>
                 <span class="spacer"></span>
+                <button class="regen" title="Edit this turn" @click=${this.beginEdit}>edit</button>
                 ${this.canSwipe(turn)
                   ? html`<button
                       class="regen"
@@ -411,6 +416,7 @@ export class LastReply extends LitElement {
                 <inline-edit
                   .value=${turn.text}
                   .editable=${!this._streaming}
+                  .hideAction=${true}
                   @save=${(e: CustomEvent<{ text: string }>) =>
                     this.dispatchEvent(new CustomEvent("edit-turn", {
                       detail: { turn, text: e.detail.text },

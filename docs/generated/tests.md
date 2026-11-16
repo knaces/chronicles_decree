@@ -340,6 +340,11 @@
 | `webui/app/src/components/chat-menu.test.ts` | opens Settings on a nested tab |
 | `webui/app/src/components/chat-menu.test.ts` | opens the context inspector from the Global dropdown |
 | `webui/app/src/components/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
+| `webui/app/src/components/chat-turn-row.test.ts` | chat turn row |
+| `webui/app/src/components/chat-turn-row.test.ts` | emits branch, move, delete, and save events |
+| `webui/app/src/components/chat-turn-row.test.ts` | renders saved reasoning collapsed |
+| `webui/app/src/components/chat-turn-row.test.ts` | renders the #N: owner - time header with inline actions |
+| `webui/app/src/components/chat-turn-row.test.ts` | shows a summary and a jump action in browser mode |
 | `webui/app/src/components/connection-guide.test.ts` | connection guide |
 | `webui/app/src/components/connection-guide.test.ts` | routes an unselected image connection to Chat Settings → Images |
 | `webui/app/src/components/connection-guide.test.ts` | tells the user to create a missing chat connection |
@@ -356,6 +361,7 @@
 | `webui/app/src/components/history-browser.test.ts` | pulls an older window when the scroller asks for one |
 | `webui/app/src/components/history-browser.test.ts` | starts from the configured role filter and pulls its own window |
 | `webui/app/src/components/inline-edit.test.ts` | cancels without saving |
+| `webui/app/src/components/inline-edit.test.ts` | hides the edit button when hideAction is set but still edits programmatically |
 | `webui/app/src/components/inline-edit.test.ts` | hides the edit button when not editable |
 | `webui/app/src/components/inline-edit.test.ts` | inline edit |
 | `webui/app/src/components/inline-edit.test.ts` | saves edited text |
@@ -365,6 +371,7 @@
 | `webui/app/src/components/landing-menu.test.ts` | opens Settings on the selected tab |
 | `webui/app/src/components/landing-menu.test.ts` | opens user management from the Settings dropdown |
 | `webui/app/src/components/last-reply.test.ts` | last reply transient drafts |
+| `webui/app/src/components/last-reply.test.ts` | moves edit into the header and supports compact mode |
 | `webui/app/src/components/last-reply.test.ts` | renders an anchor identifier and regen for a reply draft |
 | `webui/app/src/components/last-reply.test.ts` | renders the greeting draft without regeneration |
 | `webui/app/src/components/login-screen.test.ts` | accepts an invite and requires a password |
@@ -419,6 +426,9 @@
 | `webui/app/src/components/settings-tabs.test.ts` | settings tab catalog |
 | `webui/app/src/components/settings-users.test.ts` | shows the last-admin badge and protects last-admin actions |
 | `webui/app/src/components/settings-users.test.ts` | user management |
+| `webui/app/src/components/status-bar.test.ts` | reflects live state changes |
+| `webui/app/src/components/status-bar.test.ts` | renders one metric per line |
+| `webui/app/src/components/status-bar.test.ts` | status bar |
 | `webui/app/src/components/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
 | `webui/app/src/components/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |
 | `webui/app/src/components/universe-editor.test.ts` | switches to JSON mode and back |

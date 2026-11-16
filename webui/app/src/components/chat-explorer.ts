@@ -259,13 +259,21 @@ export class ChatExplorer extends LitElement {
     }
   }
 
-  /** Keeps a real connection selected; prefers a newly added one. */
+  /** Keeps a real connection selected; prefers new, then the last used. */
   private syncConnectionSelection(preferred?: Connection): void {
     const ids = new Set(this._connections.map((c) => String(c.id)));
     if (this._connection && ids.has(this._connection)) return;
+    let remembered = "";
+    try {
+      remembered = localStorage.getItem("chronicles.lastChatConnection") ?? "";
+    } catch {
+      remembered = "";
+    }
     const pick = preferred && ids.has(String(preferred.id))
       ? preferred
-      : this._connections[0];
+      : remembered
+        ? this._connections.find((c) => String(c.id) === remembered) ?? this._connections[0]
+        : this._connections[0];
     this._connection = pick ? String(pick.id) : "";
   }
 
@@ -407,6 +415,13 @@ export class ChatExplorer extends LitElement {
       this._selectedPrompts = [];
       this._promptFilter = "";
       this._name = "";
+      try {
+        if (Number(this._connection) > 0) {
+          localStorage.setItem("chronicles.lastChatConnection", this._connection);
+        }
+      } catch {
+        // storage unavailable
+      }
       await this.load();
       this.open(info.id);
     } catch (err) {

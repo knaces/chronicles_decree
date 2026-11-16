@@ -1,4 +1,4 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, type PropertyValues } from "lit";
 import { sharedStyles } from "./styles";
 import "./chat-history";
 import "./media-rail";
@@ -92,13 +92,11 @@ export class ChatWorkspace extends LitElement {
         cursor: ns-resize;
         touch-action: none;
         user-select: none;
-        border-top: 1px solid transparent;
-        border-bottom: 1px solid transparent;
+        border: 1px solid #333;
         background: transparent;
       }
       .splitter:hover {
-        border-top-color: var(--accent);
-        border-bottom-color: var(--accent);
+        border-color: var(--accent);
       }
       @media (max-width: 1100px) {
         main.party-open.activity-open {
@@ -128,6 +126,15 @@ export class ChatWorkspace extends LitElement {
     this.activityOpen = false;
     this.mediaCollapsed = false;
     this._promptHeight = initialPromptHeight();
+  }
+
+  protected updated(changed: PropertyValues): void {
+    if (changed.has("activityOpen") && this.activityOpen) {
+      const conn = this.renderRoot.querySelector("chat-connection") as
+        | (HTMLElement & { refresh?: () => Promise<void> })
+        | null;
+      void conn?.refresh?.();
+    }
   }
 
   private startPromptResize(event: PointerEvent): void {

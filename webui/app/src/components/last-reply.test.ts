@@ -93,4 +93,26 @@ describe("last reply transient drafts", () => {
     expect(root.textContent).toContain("after #12");
     expect([...root.querySelectorAll("button")].some((b) => b.textContent?.trim() === "regen")).toBe(true);
   });
+
+  it("moves edit into the header and supports compact mode", async () => {
+    storeMock.drafts = {
+      main: draft({ anchor_turn_id: 12 }),
+    };
+    storeMock.groups = [{ group_id: "g1", drafts: [] }];
+    const el = await mount();
+    el.compact = true;
+    await el.updateComplete;
+    expect(el.hasAttribute("compact")).toBe(true);
+    const root = el.shadowRoot!;
+    const edit = [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "edit");
+    expect(edit).toBeTruthy();
+    const carousel = root.querySelector("draft-carousel") as
+      | (HTMLElement & { shadowRoot: ShadowRoot | null; updateComplete: Promise<unknown> })
+      | null;
+    await carousel?.updateComplete;
+    const inline = carousel?.shadowRoot?.querySelector("inline-edit") as
+      | (HTMLElement & { hideAction?: boolean })
+      | null;
+    expect(inline?.hideAction).toBe(true);
+  });
 });

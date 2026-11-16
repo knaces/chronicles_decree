@@ -11,6 +11,7 @@ export class DraftCarousel extends LitElement {
     text: { type: String },
     busy: { type: Boolean },
     editable: { type: Boolean },
+    hideAction: { type: Boolean },
     _editing: { state: true },
   };
 
@@ -75,6 +76,7 @@ export class DraftCarousel extends LitElement {
   declare text: string;
   declare busy: boolean;
   declare editable: boolean;
+  declare hideAction: boolean;
   declare _editing: boolean;
 
   constructor() {
@@ -83,7 +85,16 @@ export class DraftCarousel extends LitElement {
     this.text = "";
     this.busy = false;
     this.editable = false;
+    this.hideAction = false;
     this._editing = false;
+  }
+
+  /** Public entry point for a box header's edit action. */
+  beginEdit(): void {
+    const editor = this.renderRoot.querySelector("inline-edit") as
+      | (HTMLElement & { beginEdit?: () => void })
+      | null;
+    editor?.beginEdit?.();
   }
 
   private select(index: number): void {
@@ -108,6 +119,7 @@ export class DraftCarousel extends LitElement {
         .value=${this.text}
         .editable=${this.editable}
         .busy=${this.busy}
+        .hideAction=${this.hideAction}
         @editing-change=${(e: CustomEvent<boolean>) => (this._editing = e.detail)}
         @save=${(e: CustomEvent<{ text: string }>) =>
           this.dispatchEvent(new CustomEvent("edit", { detail: e.detail, bubbles: true, composed: true }))}

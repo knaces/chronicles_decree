@@ -9,6 +9,7 @@ export class InlineEdit extends LitElement {
     editable: { type: Boolean },
     busy: { type: Boolean },
     rows: { type: Number },
+    hideAction: { type: Boolean },
     _editing: { state: true },
     _draft: { state: true },
   };
@@ -66,6 +67,7 @@ export class InlineEdit extends LitElement {
   declare editable: boolean;
   declare busy: boolean;
   declare rows: number;
+  declare hideAction: boolean;
   declare _editing: boolean;
   declare _draft: string;
 
@@ -75,8 +77,14 @@ export class InlineEdit extends LitElement {
     this.editable = false;
     this.busy = false;
     this.rows = 4;
+    this.hideAction = false;
     this._editing = false;
     this._draft = "";
+  }
+
+  /** Public entry point for header/menu buttons that trigger editing. */
+  beginEdit(): void {
+    this.start();
   }
 
   private start(): void {
@@ -168,7 +176,7 @@ export class InlineEdit extends LitElement {
       <div class="view ${this.value.trim() ? "" : "empty"}">
         <rich-text .text=${this.value}></rich-text>
       </div>
-      ${this.editable
+      ${this.editable && !this.hideAction
         ? html`<div class="row">
             <button type="button" class="edit" ?disabled=${this.busy} @click=${this.start}>edit</button>
           </div>`

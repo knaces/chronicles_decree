@@ -133,6 +133,7 @@ export class AppShell extends LitElement {
     this.addEventListener("open-history-browser", this.openHistoryBrowser);
     this.addEventListener("open-debug-window", this.openDebugWindow);
     this.addEventListener("open-lorebook-window", this.openLorebookWindow);
+    window.addEventListener("chronicles:connections-changed", this.onConnectionsChanged);
     if (this.windowKind !== null) {
       window.addEventListener("pagehide", this.onChildWindowHide);
     }
@@ -155,6 +156,10 @@ export class AppShell extends LitElement {
       }
       if (msg.type === "MEDIA_WINDOW_CLOSED" && this.windowKind === null) {
         this._mediaRailCollapsed = this._mediaRailBeforeWindow;
+        return;
+      }
+      if (msg.type === "CONNECTIONS_CHANGED") {
+        void this.openActivityWhenNoConnections();
         return;
       }
       if (!store.activeChatId || msg.chatId !== store.activeChatId) return;
@@ -199,6 +204,7 @@ export class AppShell extends LitElement {
     this.removeEventListener("open-history-browser", this.openHistoryBrowser);
     this.removeEventListener("open-debug-window", this.openDebugWindow);
     this.removeEventListener("open-lorebook-window", this.openLorebookWindow);
+    window.removeEventListener("chronicles:connections-changed", this.onConnectionsChanged);
     this.unsubscribe?.();
     this.unsubscribeStore?.();
     this.unsubscribeQueue?.();
@@ -350,6 +356,7 @@ export class AppShell extends LitElement {
       await this.navigator.bootstrap();
     }
     this.renderedChatId = store.activeChatId;
+    void this.openActivityWhenNoConnections();
     this.requestUpdate();
   }
 
@@ -376,6 +383,20 @@ export class AppShell extends LitElement {
 
   private toggleActivityPanel = (): void => {
     this._activityOpen = !this._activityOpen;
+  };
+
+  /** Opens the activity rail when no chat connection exists at all. */
+  private async openActivityWhenNoConnections(): Promise<void> {
+    if (!store.activeChatId || this.windowKind !== null) return;
+    try {
+      if (!(await hasConnectionsFor("chat"))) this._activityOpen = true;
+    } catch {
+      // keep the current state on a transient failure
+    }
+  }
+
+  private onConnectionsChanged = (): void => {
+    void this.openActivityWhenNoConnections();
   };
 
   private openPartyWindow = (): void => {

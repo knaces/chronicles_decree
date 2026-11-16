@@ -87,10 +87,17 @@ describe("chat history virtualization", () => {
     }];
     const { scroller } = await mount();
     const root = scroller.shadowRoot!;
-    expect(root.querySelector("inline-edit")).toBeTruthy();
-    expect(root.querySelector(".turn-head .turn-no")?.textContent).toContain("#1");
-    expect(root.querySelector(".turn-head .owner")?.textContent).toContain("You");
-    expect(root.querySelector(".turn-head .time")).toBeTruthy();
+    const row = root.querySelector("chat-turn-row") as HTMLElement & {
+      shadowRoot: ShadowRoot | null;
+      updateComplete: Promise<unknown>;
+    };
+    expect(row).toBeTruthy();
+    await row.updateComplete;
+    const rowRoot = row.shadowRoot!;
+    expect(rowRoot.querySelector("inline-edit")).toBeTruthy();
+    expect(rowRoot.querySelector(".turn-head .turn-no")?.textContent).toContain("#1");
+    expect(rowRoot.querySelector(".turn-head .owner")?.textContent).toContain("You");
+    expect(rowRoot.querySelector(".turn-head .time")).toBeTruthy();
   });
 
   it("reserves the newest assistant group for the tail row", async () => {
@@ -116,8 +123,9 @@ describe("chat history virtualization", () => {
     }];
     const { scroller } = await mount();
     const rows = scroller.shadowRoot!;
-    const turnTexts = [...rows.querySelectorAll(".turn .view")].map((el) => el.textContent ?? "");
-    expect(turnTexts.some((text) => text.includes("tail reply"))).toBe(false);
+    const historyRows = [...rows.querySelectorAll<HTMLElement & { turn?: { text?: string } }>("chat-turn-row")];
+    expect(historyRows.some((row) => row.turn?.text?.includes("tail reply"))).toBe(false);
+    expect(historyRows).toHaveLength(1);
     const tail = rows.querySelector("last-reply") as (HTMLElement & {
       shadowRoot: ShadowRoot | null;
       updateComplete: Promise<unknown>;
@@ -165,7 +173,12 @@ describe("chat history virtualization", () => {
       compressed: false,
     }];
     const { scroller } = await mount();
-    const details = scroller.shadowRoot!.querySelector("details.thinking");
+    const row = scroller.shadowRoot!.querySelector("chat-turn-row") as HTMLElement & {
+      shadowRoot: ShadowRoot | null;
+      updateComplete: Promise<unknown>;
+    };
+    await row.updateComplete;
+    const details = row.shadowRoot!.querySelector("details.thinking");
     expect(details).toBeTruthy();
     expect(details!.textContent).toContain("why it matters");
     expect(details!.hasAttribute("open")).toBe(false);

@@ -2,10 +2,9 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { store, mergeTurns } from "../state/store";
-import { reasoningOf } from "../state/turn-meta";
 import type { ChatTurn } from "../api/types";
 import "./virtual-scroller";
-import "./rich-text";
+import "./chat-turn-row";
 import type { VirtualScroller } from "./virtual-scroller";
 
 // Read-only older/filtered history. Pulls independent windows from the
@@ -76,27 +75,6 @@ export class HistoryBrowser extends LitElement {
         flex: 1;
         min-height: 0;
       }
-      .turn {
-        padding: 6px 8px;
-        margin: 4px 8px;
-        border-left: 3px solid var(--border);
-      }
-      .turn.user {
-        border-left-color: var(--accent);
-      }
-      .turn.assistant {
-        border-left-color: #6fbf73;
-      }
-      .turn.system {
-        border-left-color: var(--muted);
-        color: var(--muted);
-      }
-      .turn.party {
-        border-left-color: #c58b3e;
-      }
-      .turn.universe {
-        border-left-color: #6f86bf;
-      }
       .meta {
         display: flex;
         flex-wrap: wrap;
@@ -107,60 +85,6 @@ export class HistoryBrowser extends LitElement {
       }
       .meta .spacer {
         flex: 1;
-      }
-      .turn-line {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        font-size: 11px;
-        color: var(--muted);
-        font-variant-numeric: tabular-nums;
-        min-width: 0;
-      }
-      .turn-line .turn-text {
-        flex: 1 1 auto;
-        min-width: 0;
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .turn-line .badge {
-        border: 1px solid var(--border);
-        border-radius: 999px;
-        padding: 0 6px;
-        font-size: 10px;
-        color: var(--muted);
-      }
-      .turn-line button {
-        flex: 0 0 auto;
-        margin-left: auto;
-        padding: 0 6px;
-        line-height: 16px;
-        font-size: 12px;
-      }
-      .text {
-        white-space: pre-wrap;
-        margin: 2px 0;
-        max-height: 220px;
-        overflow: auto;
-      }
-      .thinking {
-        margin: 2px 0 4px;
-        border: 1px dashed var(--border);
-        border-radius: 6px;
-        padding: 2px 6px;
-        font-size: 11px;
-        color: var(--muted);
-      }
-      .thinking summary {
-        cursor: pointer;
-      }
-      .thinking-text {
-        white-space: pre-wrap;
-        margin-top: 4px;
-        max-height: 160px;
-        overflow: auto;
-        font-style: italic;
       }
       .empty {
         padding: 18px;
@@ -293,30 +217,13 @@ export class HistoryBrowser extends LitElement {
     );
   }
 
-  private renderTurn = (turn: ChatTurn) => {
-    const owner = turn.member === null
-      ? (turn.role === "assistant" ? "Universe" : turn.role === "user" ? "User" : "System")
-      : store.memberName(turn.member);
-    const reasoning = reasoningOf(turn.meta);
-    return html`
-      <div class="turn ${turn.role} ${turn.origin ?? ""}" title=${turn.summary ?? ""}>
-        <div class="turn-line">
-          <span class="turn-text">
-            <span>#${turn.id}</span><span>: </span><span>${owner}</span><span> - </span><span>${new Date(turn.ts * 1000).toLocaleString()}</span>${turn.origin ? html`<span class="badge">${turn.origin}</span>` : null}${turn.compressed ? html`<span class="badge">compressed</span>` : null}
-          </span>
-          <button title="Jump to this turn in history" @click=${() => this.jump(turn)}>↗</button>
-        </div>
-        ${turn.summary ? html`<div class="meta">${turn.summary}</div>` : null}
-        ${reasoning
-          ? html`<details class="thinking">
-              <summary>thinking · ${reasoning.length} chars</summary>
-              <div class="thinking-text">${reasoning}</div>
-            </details>`
-          : null}
-        <div class="text"><rich-text .text=${turn.text}></rich-text></div>
-      </div>
-    `;
-  };
+  private renderTurn = (turn: ChatTurn) => html`
+    <chat-turn-row
+      browser
+      .turn=${turn}
+      @jump-turn=${(e: CustomEvent<ChatTurn>) => this.jump(e.detail)}
+    ></chat-turn-row>
+  `;
 
   render() {
     const members = store.partyRoster.map((m) => ({

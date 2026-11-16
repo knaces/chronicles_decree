@@ -51,4 +51,15 @@ describe("inline edit", () => {
     const root = el.shadowRoot!;
     expect([...root.querySelectorAll("button")].some((b) => b.textContent?.trim() === "edit")).toBe(false);
   });
+
+  it("hides the edit button when hideAction is set but still edits programmatically", async () => {
+    const el = await mount("hello");
+    el.hideAction = true;
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    expect([...root.querySelectorAll("button")].some((b) => b.textContent?.trim() === "edit")).toBe(false);
+    el.beginEdit();
+    await el.updateComplete;
+    expect(root.querySelector("textarea")).toBeTruthy();
+  });
 });
