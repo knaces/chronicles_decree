@@ -1,45 +1,139 @@
 #!/usr/bin/env bash
-# Builds the server binary and packages the runtime folder in builds/.
+# Builds the server binary and packages a runtime folder.
 #
 # Usage:
-#   scripts/build.sh                # build + tests + webui + package
-#   scripts/build.sh --skip-tests   # skip go test
-#   scripts/build.sh --skip-webui   # reuse the existing webui/default build
+#   scripts/build.sh                          # host target
+#   scripts/build.sh --target linux-amd64     # native or cross Linux package
+#   scripts/build.sh --target linux-amd64 --tar
+#   scripts/build.sh --version 1.2.3 --debug
+#
+# Windows host output stays flat in builds/ (existing behavior); every other
+# target packages into builds/<target>/.
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 builds="$repo/builds"
+target=""
+version=""
+make_tar=0
+debug=0
 skip_tests=0
 skip_webui=0
 
-for arg in "$@"; do
-  case "$arg" in
-    --skip-tests) skip_tests=1 ;;
-    --skip-webui) skip_webui=1 ;;
-    -h|--help)
-      echo "usage: scripts/build.sh [--skip-tests] [--skip-webui]"
-      exit 0
+usage() {
+  cat <<'EOF'
+usage: scripts/build.sh [options]
+
+  --target <os-arch>   linux-amd64 | linux-arm64 | windows-amd64 | darwin-arm64
+                       (default: host)
+  --version <string>   build version (default: git describe --tags --always --dirty)
+  --tar                write builds/chronicles-decree-<target>.tar.gz
+  --debug              keep symbols (skip -s -w)
+  --skip-tests         skip go test
+  --skip-webui         reuse the existing webui/default build
+EOF
+}
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --target)
+      target="${2:-}"
+      shift 2
       ;;
+    --version)
+      version="${2:-}"
+      shift 2
+      ;;
+    --tar) make_tar=1; shift ;;
+    --debug) debug=1; shift ;;
+    --skip-tests) skip_tests=1; shift ;;
+    --skip-webui) skip_webui=1; shift ;;
+    -h|--help) usage; exit 0 ;;
     *)
-      echo "unknown option: $arg" >&2
+      echo "unknown option: $1" >&2
+      usage >&2
       exit 2
       ;;
   esac
 done
 
-bin="chronicles-server"
+host_os=linux
 case "$(uname -s)" in
-  MINGW*|MSYS*|CYGWIN*) bin="chronicles-server.exe" ;;
+  Linux) host_os=linux ;;
+  Darwin) host_os=darwin ;;
+  MINGW*|MSYS*|CYGWIN*) host_os=windows ;;
+esac
+host_arch=amd64
+case "$(uname -m)" in
+  x86_64|amd64) host_arch=amd64 ;;
+  aarch64|arm64) host_arch=arm64 ;;
+  armv7l) host_arch=arm ;;
+esac
+host="$host_os-$host_arch"
+[ -n "$target" ] || target="$host"
+
+goos="${target%%-*}"
+goarch="${target#*-}"
+case "$goos" in
+  linux|windows|darwin) ;;
+  *)
+    echo "unsupported target os: $goos" >&2
+    exit 2
+    ;;
+esac
+case "$goarch" in
+  amd64|arm64|arm) ;;
+  *)
+    echo "unsupported target arch: $goarch" >&2
+    exit 2
+    ;;
 esac
 
-mkdir -p "$builds"
+if [ "$target" = "windows-amd64" ] && [ "$host_os" = "windows" ]; then
+  out="$builds"
+  bin="chronicles-server.exe"
+  dbtool="chronicles-dbtool.exe"
+else
+  out="$builds/$target"
+  bin="chronicles-server"
+  dbtool="chronicles-dbtool"
+  if [ "$goos" = "windows" ]; then
+    bin="$bin.exe"
+    dbtool="$dbtool.exe"
+  fi
+fi
 
-echo "==> go build"
-(cd "$repo/server" && go build -trimpath -o "$builds/$bin" ./src)
+if [ -z "$version" ]; then
+  version="$(git -C "$repo" describe --tags --always --dirty 2>/dev/null || echo dev)"
+fi
+
+if [ "$skip_webui" -eq 1 ] && [ ! -d "$repo/webui/default" ]; then
+  echo "webui/default is missing; rerun without --skip-webui" >&2
+  exit 1
+fi
+
+mkdir -p "$out"
+
+echo "==> go build ($target, $version)"
+ldflags="-X main.buildVersion=$version"
+if [ "$debug" -eq 0 ]; then
+  ldflags="-s -w $ldflags"
+fi
+(
+  cd "$repo/server"
+  env CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+    go build -trimpath -buildvcs=false -ldflags "$ldflags" -o "$out/$bin" ./src
+  env CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" \
+    go build -trimpath -buildvcs=false -ldflags "$ldflags" -o "$out/$dbtool" ./cmd/dbtool
+)
 
 if [ "$skip_tests" -eq 0 ]; then
-  echo "==> go test"
-  (cd "$repo/server" && go test ./...)
+  if [ "$target" != "$host" ]; then
+    echo "==> go test skipped (cross target $target)"
+  else
+    echo "==> go test"
+    (cd "$repo/server" && go test ./...)
+  fi
 fi
 
 if [ "$skip_webui" -eq 0 ]; then
@@ -47,12 +141,25 @@ if [ "$skip_webui" -eq 0 ]; then
   (cd "$repo/webui" && npm run build)
 fi
 
-echo "==> package"
-rm -f "$builds"/*.exe~ "$builds"/*~
-rm -rf "$builds/templates" "$builds/webui"
-cp -R "$repo/templates" "$builds/templates"
-mkdir -p "$builds/webui"
-cp "$repo/webui/index.html" "$builds/webui/index.html"
-cp -R "$repo/webui/default" "$builds/webui/default"
+echo "==> package ($out)"
+rm -rf "$out/templates" "$out/webui" "$out/packaging"
+cp -R "$repo/templates" "$out/templates"
+mkdir -p "$out/webui"
+cp "$repo/webui/index.html" "$out/webui/index.html"
+cp -R "$repo/webui/default" "$out/webui/default"
+printf '%s\n' "$version" > "$out/VERSION"
+if [ "$goos" = "linux" ]; then
+  cp -R "$repo/packaging" "$out/packaging"
+  chmod +x "$out/packaging/install.sh" "$out/packaging/uninstall.sh"
+fi
 
-echo "built $builds/$bin"
+if [ "$make_tar" -eq 1 ]; then
+  if [ "$out" = "$builds" ]; then
+    echo "==> tar skipped for the flat Windows host output" >&2
+  else
+    tar -C "$builds" -czf "$builds/chronicles-decree-$target.tar.gz" "$target"
+    echo "packaged $builds/chronicles-decree-$target.tar.gz"
+  fi
+fi
+
+echo "built $out/$bin ($version)"

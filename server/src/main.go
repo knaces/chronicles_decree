@@ -29,17 +29,35 @@ import (
 // buildVersion is overridden with -ldflags "-X main.buildVersion=...".
 var buildVersion = "dev"
 
+// envString returns the trimmed environment value, or def when unset.
+func envString(key, def string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return def
+}
+
+// envInt returns the parsed environment value, or def when unset/invalid.
+func envInt(key string, def int) int {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		if n, err := strconv.Atoi(v); err == nil {
+			return n
+		}
+	}
+	return def
+}
+
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("[chronicles] ")
 
 	var (
-		listenAddr   = flag.String("listen", "", "HTTP listen address (host:port); overrides -port and config")
-		port         = flag.Int("port", 0, "HTTP port override (uses the configured/default host)")
-		dataDir      = flag.String("data", "data", "data directory (App_Core.db + users/<id>/profile.db)")
-		univRoot     = flag.String("universe-root", "", "root of read-only universe templates (default: <exe dir>/templates/universe)")
-		webuiDir     = flag.String("webui-root", "", "root of the built webui (default: <exe dir>/webui)")
-		defaultsPath = flag.String("defaults", "", "path to defaults.json (default: <exe dir>/templates/defaults.json)")
+		listenAddr   = flag.String("listen", envString("CHRONICLES_LISTEN", ""), "HTTP listen address (host:port); overrides -port and config")
+		port         = flag.Int("port", envInt("CHRONICLES_PORT", 0), "HTTP port override (uses the configured/default host)")
+		dataDir      = flag.String("data", envString("CHRONICLES_DATA", "data"), "data directory (App_Core.db + users/<id>/profile.db)")
+		univRoot     = flag.String("universe-root", envString("CHRONICLES_UNIVERSE_ROOT", ""), "root of read-only universe templates (default: <exe dir>/templates/universe)")
+		webuiDir     = flag.String("webui-root", envString("CHRONICLES_WEBUI_ROOT", ""), "root of the built webui (default: <exe dir>/webui)")
+		defaultsPath = flag.String("defaults", envString("CHRONICLES_DEFAULTS", ""), "path to defaults.json (default: <exe dir>/templates/defaults.json)")
 		showVersion  = flag.Bool("version", false, "print the build version and exit")
 	)
 	flag.Parse()

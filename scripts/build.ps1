@@ -1,11 +1,16 @@
-# Builds the server binary and packages the runtime folder in builds/.
+# Builds the server binary and packages a runtime folder.
 #
 # Usage:
-#   scripts/build.ps1                 # build + tests + webui + package
-#   scripts/build.ps1 -SkipTests      # skip go test
-#   scripts/build.ps1 -SkipWebUI      # reuse the existing webui/default build
+#   scripts/build.ps1                              # host target (flat builds/)
+#   scripts/build.ps1 -Target linux-amd64          # cross-build a Linux package
+#   scripts/build.ps1 -Target linux-amd64 -Tar     # ... plus a .tar.gz
+#   scripts/build.ps1 -Version 1.2.3 -KeepSymbols
 [CmdletBinding()]
 param(
+    [string]$Target = "",
+    [string]$Version = "",
+    [switch]$Tar,
+    [switch]$KeepSymbols,
     [switch]$SkipTests,
     [switch]$SkipWebUI
 )
@@ -33,21 +38,81 @@ $npm = Resolve-Command "npm.cmd" "C:\Program Files\nodejs\npm.cmd"
 $nodeDir = Split-Path -Parent $npm
 if ($env:Path -notlike "*$nodeDir*") { $env:Path = "$nodeDir;$env:Path" }
 
-New-Item -ItemType Directory -Force -Path $builds | Out-Null
+$hostTarget = "windows-amd64"
+if (-not $Target) { $Target = $hostTarget }
+$goos, $goarch = $Target -split "-", 2
+if ($goos -notin @("linux", "windows", "darwin")) {
+    throw "unsupported target os: $goos"
+}
+if ($goarch -notin @("amd64", "arm64", "arm")) {
+    throw "unsupported target arch: $goarch"
+}
 
-Write-Host "==> go build"
-Push-Location $server
-try {
-    & $go build -trimpath -o (Join-Path $builds "chronicles-server.exe") ./src
-    if ($LASTEXITCODE -ne 0) { throw "go build failed" }
-    if (-not $SkipTests) {
-        Write-Host "==> go test"
-        & $go test ./...
-        if ($LASTEXITCODE -ne 0) { throw "go test failed" }
+if (-not $Version) {
+    try {
+        $Version = (& git -C $repo describe --tags --always --dirty 2>$null | Select-Object -First 1)
+    } catch {
+        $Version = ""
+    }
+    if (-not $Version) { $Version = "dev" }
+}
+
+if ($Target -eq $hostTarget) {
+    $out = $builds
+    $bin = "chronicles-server.exe"
+    $dbtool = "chronicles-dbtool.exe"
+} else {
+    $out = Join-Path $builds $Target
+    $bin = "chronicles-server"
+    $dbtool = "chronicles-dbtool"
+    if ($goos -eq "windows") {
+        $bin = "$bin.exe"
+        $dbtool = "$dbtool.exe"
     }
 }
-finally {
-    Pop-Location
+
+if ($SkipWebUI -and -not (Test-Path (Join-Path $webui "default"))) {
+    throw "webui/default is missing; rerun without -SkipWebUI"
+}
+
+New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+Write-Host "==> go build ($Target, $Version)"
+$ldflags = "-X main.buildVersion=$Version"
+if (-not $KeepSymbols) { $ldflags = "-s -w $ldflags" }
+
+$previous = @{
+    CGO_ENABLED = $env:CGO_ENABLED
+    GOOS        = $env:GOOS
+    GOARCH      = $env:GOARCH
+}
+$env:CGO_ENABLED = "0"
+$env:GOOS = $goos
+$env:GOARCH = $goarch
+try {
+    Push-Location $server
+    try {
+        & $go build -trimpath -buildvcs=false -ldflags $ldflags -o (Join-Path $out $bin) ./src
+        if ($LASTEXITCODE -ne 0) { throw "go build failed" }
+        & $go build -trimpath -buildvcs=false -ldflags $ldflags -o (Join-Path $out $dbtool) ./cmd/dbtool
+        if ($LASTEXITCODE -ne 0) { throw "dbtool build failed" }
+
+        if (-not $SkipTests) {
+            if ($Target -ne $hostTarget) {
+                Write-Host "==> go test skipped (cross target $Target)"
+            } else {
+                Write-Host "==> go test"
+                & $go test ./...
+                if ($LASTEXITCODE -ne 0) { throw "go test failed" }
+            }
+        }
+    } finally {
+        Pop-Location
+    }
+} finally {
+    $env:CGO_ENABLED = $previous.CGO_ENABLED
+    $env:GOOS = $previous.GOOS
+    $env:GOARCH = $previous.GOARCH
 }
 
 if (-not $SkipWebUI) {
@@ -56,21 +121,33 @@ if (-not $SkipWebUI) {
     try {
         & $npm run build
         if ($LASTEXITCODE -ne 0) { throw "webui build failed" }
-    }
-    finally {
+    } finally {
         Pop-Location
     }
 }
 
-Write-Host "==> package"
-$templatesOut = Join-Path $builds "templates"
-$webuiOut = Join-Path $builds "webui"
-Get-ChildItem $builds -Filter "*.exe~" -File -ErrorAction SilentlyContinue | Remove-Item -Force
-Remove-Item -Recurse -Force $templatesOut -ErrorAction SilentlyContinue
-Remove-Item -Recurse -Force $webuiOut -ErrorAction SilentlyContinue
-Copy-Item -Recurse -Force (Join-Path $repo "templates") $templatesOut
-New-Item -ItemType Directory -Force -Path $webuiOut | Out-Null
-Copy-Item -Force (Join-Path $webui "index.html") $webuiOut
-Copy-Item -Recurse -Force (Join-Path $webui "default") (Join-Path $webuiOut "default")
+Write-Host "==> package ($out)"
+foreach ($name in @("templates", "webui", "packaging")) {
+    Remove-Item -Recurse -Force (Join-Path $out $name) -ErrorAction SilentlyContinue
+}
+Copy-Item -Recurse -Force (Join-Path $repo "templates") (Join-Path $out "templates")
+New-Item -ItemType Directory -Force -Path (Join-Path $out "webui") | Out-Null
+Copy-Item -Force (Join-Path $webui "index.html") (Join-Path $out "webui")
+Copy-Item -Recurse -Force (Join-Path $webui "default") (Join-Path $out "webui\default")
+Set-Content -Path (Join-Path $out "VERSION") -Value $Version
+if ($goos -eq "linux") {
+    Copy-Item -Recurse -Force (Join-Path $repo "packaging") (Join-Path $out "packaging")
+}
 
-Write-Host "built $(Join-Path $builds 'chronicles-server.exe')"
+if ($Tar) {
+    if ($Target -eq $hostTarget) {
+        Write-Warning "tar skipped for the flat Windows host output"
+    } else {
+        $tarPath = Join-Path $builds "chronicles-decree-$Target.tar.gz"
+        & tar -C $builds -czf $tarPath $Target
+        if ($LASTEXITCODE -ne 0) { throw "tar failed" }
+        Write-Host "packaged $tarPath"
+    }
+}
+
+Write-Host "built $(Join-Path $out $bin) ($Version)"

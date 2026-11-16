@@ -11,6 +11,7 @@ Chronicles Decree ("ScrollCache Engine") is an LLM roleplay/chat platform: a Go 
 - `go test ./...` — all tests; e.g. `go test ./src/api/ -run TestResolveConnection -v` for one test
 - `go test -race ./...` — race-detector run (CI uses this on Linux)
 - `scripts/build.ps1` (repo root) — build `builds/chronicles-server.exe`, run tests, build the webui, and package `builds/`; add `-SkipTests` or `-SkipWebUI` to skip a stage. `scripts/build.sh` is the POSIX equivalent.
+- Linux packaging: `scripts/build.sh --target linux-amd64 [--tar]` (native) or `scripts/build.ps1 -Target linux-amd64 -Tar` (cross-build from Windows) produce `builds/<target>/` with the binary, `chronicles-dbtool`, `templates/`, `webui/`, and `packaging/` (systemd unit + install/uninstall). See `docs/deploy.md`. `CHRONICLES_DATA`/`CHRONICLES_LISTEN`/`CHRONICLES_PORT`/`CHRONICLES_WEBUI_ROOT`/`CHRONICLES_UNIVERSE_ROOT`/`CHRONICLES_DEFAULTS` supply defaults for the flags.
 - `scripts/check.ps1` / `check.sh` — local quality gate: gofmt, vet, tests, lint, docs check, webui tests/build.
 - `scripts/docs.ps1` / `docs.sh` — regenerate `docs/generated`; add `-Check`/`--check` to verify it is current.
 - `scripts/backup.ps1` / `backup.sh` — run `dbtool` VACUUM-INTO backups for the system DB, all profile spaces, and the shared folder.
@@ -70,6 +71,7 @@ Chronicles Decree ("ScrollCache Engine") is an LLM roleplay/chat platform: a Go 
 - `server/src/` — packages: `main.go` (wiring only), `auth` (accounts/sessions), `bootstrap` (fresh-start guard), `space` (per-profile stack), `httpapi` (hosting/routes/SSE/middleware), `storage` (the only `database/sql` importer; schema + versioned migrations), `api` (api+connections+transport), `regex` (pre/post processing), `tokenizer`, `compressor` (LLMLingua-2), `summarizer` (`<preplan>`), `scroll` (sliding window + prompt contributors), `chatsettings` (per-chat setting keys + sparse override merge + state-entry shape), `bundle` (optional tar.zst sharing archives), `lorebooks` (engine), `lorebookmgr` (book/entry CRUD for the three public scopes: user, universe, chat), `promptbook` (user supplements, named to match lorebook), `user` (incl. `quickreplies.go` stub), `universe` (scenario entry point), `character` (global defs; party *membership* lives in `chat`), `identity` (date-code names, display stripping, slot allocation, fingerprints, version compare), `chat` (sessions/chatlog/roster/jobs/state), `image`, `media` (generated asset store), `tts` (placeholder), `defaults` (JSONC defaults loader), `jsonc` (comment stripper + `<<< >>>` text delimiters), `apperr` (error sentinels), `macros` (`{{user}}`/`{{party}}`).
 - `webui/` — Chronicles UI; `default/` is the default UI folder, `index.html` redirects to it.
 - `templates/` — default templates (JSON): `defaults.json` (app/user base prompts), universe, characters, etc.
+- `packaging/` — Linux deployment assets: systemd unit, install/uninstall scripts, package README (shipped inside `builds/<target>/`).
 - `builds/` — build outputs.
 - `docs/` — working documentation: curated guides + `generated/` facts + `archive/` retired material. Start at `docs/README.md`.
 

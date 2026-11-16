@@ -1,0 +1,146 @@
+# Deployment (Linux)
+
+The server is a single static Go binary that also serves the built web UI and
+reads universe templates from disk. `modernc.org/sqlite` keeps the build pure Go
+(`CGO_ENABLED=0`), so the target needs no compiler, Node, or SQLite libraries at
+runtime.
+
+## Build
+
+On the Linux host (CachyOS/Arch):
+
+```bash
+sudo pacman -S --needed go nodejs npm
+./scripts/build.sh --target linux-amd64 --tar
+```
+
+If the distro Go is older than `go.mod` requires, Go's toolchain download
+(`GOTOOLCHAIN=auto`) fetches the matching version on first build.
+
+From Windows (no Linux toolchain needed):
+
+```powershell
+.\scripts\build.ps1 -Target linux-amd64 -Tar
+```
+
+The web UI is platform-neutral, so the Windows build produces the same package.
+
+Both scripts stamp `main.buildVersion` from `git describe --tags --always
+--dirty`; override with `--version` / `-Version`.
+
+### Output
+
+```
+builds/linux-amd64/
+  chronicles-server          static binary (version-stamped)
+  chronicles-dbtool          backup/check helper (no Go needed on the host)
+  templates/                 defaults.json + universe templates
+  webui/                     index.html + built default UI
+  packaging/                 systemd unit, install/uninstall, README
+  VERSION
+builds/chronicles-decree-linux-amd64.tar.gz
+```
+
+`builds/<target>/` is used for every non-Windows-host target; a Windows host
+build keeps the flat `builds/` layout.
+
+## Install
+
+```bash
+tar -xzf chronicles-decree-linux-amd64.tar.gz -C /tmp
+sudo bash /tmp/linux-amd64/packaging/install.sh
+```
+
+The installer:
+
+- creates the `chronicles` system user;
+- installs to `/opt/chronicles-decree` and data to `/var/lib/chronicles-decree`
+  (0700, owned by the service user);
+- writes `/etc/chronicles-decree.env` (`CHRONICLES_DATA`, `CHRONICLES_LISTEN`);
+- installs and enables `chronicles-decree.service` and starts it;
+- waits for `GET /healthz`.
+
+Options: `--prefix`, `--data`, `--user`, `--listen`, `--no-start`.
+
+> A cross-built tarball from Windows stores mode 0666. The installer fixes the
+> binary modes; add `chmod +x` if you want to run the binary directly from the
+> extracted folder.
+
+## First-run setup
+
+Setup is **loopback-only** (the auth layer refuses setup from non-loopback
+addresses). From your workstation:
+
+```bash
+ssh -L 8080:127.0.0.1:8080 <you>@<mini-pc>
+# open http://127.0.0.1:8080
+```
+
+After setup, the default service binds `0.0.0.0:8080` for LAN access. Open the
+port in the firewall if needed. For internet exposure, put a TLS reverse proxy in
+front of `127.0.0.1:8080` and set `CHRONICLES_LISTEN=127.0.0.1:8080`.
+
+## Configuration
+
+Flags win over environment variables; environment variables win over the stored
+system settings. The systemd unit passes no flags, so
+`/etc/chronicles-decree.env` is the normal override point.
+
+| Variable | Meaning |
+|---|---|
+| `CHRONICLES_DATA` | data directory |
+| `CHRONICLES_LISTEN` | HTTP listen address (`host:port`) |
+| `CHRONICLES_PORT` | port when `CHRONICLES_LISTEN` is unset |
+| `CHRONICLES_WEBUI_ROOT` | built web UI root (default `<exe dir>/webui`) |
+| `CHRONICLES_UNIVERSE_ROOT` | universe template root (default `<exe dir>/templates/universe`) |
+| `CHRONICLES_DEFAULTS` | `defaults.json` path (default `<exe dir>/templates/defaults.json`) |
+
+`/opt/chronicles-decree/chronicles-server -version` prints the packaged version.
+
+## Operations
+
+```bash
+systemctl status chronicles-decree
+journalctl -u chronicles-decree -f
+systemctl restart chronicles-decree
+curl -fsS http://127.0.0.1:8080/healthz
+```
+
+### Upgrade
+
+Stop the service, replace `/opt/chronicles-decree` (binary, `templates/`,
+`webui/`) from the new package, keep `/var/lib/chronicles-decree`, start the
+service. Schema migrations run on boot; there is no down-migration path, so back
+up first.
+
+### Backup / restore
+
+`chronicles-dbtool` ships in the package:
+
+```bash
+sudo -u chronicles /opt/chronicles-decree/chronicles-dbtool \
+  -data /var/lib/chronicles-decree -out /var/backups/chronicles/$(date +%F)
+```
+
+A systemd timer or cron entry works for scheduled backups. Restore: stop the
+service, replace the data directory, start the service. `dbtool -check` runs
+integrity checks without writing a backup.
+
+### Uninstall
+
+```bash
+sudo bash /opt/chronicles-decree/packaging/uninstall.sh          # keep data
+sudo bash /opt/chronicles-decree/packaging/uninstall.sh --purge  # delete data + user
+```
+
+## Troubleshooting
+
+- `journalctl -u chronicles-decree -n 100` for startup errors.
+- `curl /healthz` returns 200 when the HTTP layer is up; provider connectivity is
+  separate.
+- If the service cannot write data, check ownership of
+  `/var/lib/chronicles-decree` and the `ReadWritePaths=` entry in the unit.
+- The unit hardens the service (`ProtectSystem=strict`, `ProtectHome`,
+  `NoNewPrivileges`); custom paths need a drop-in with matching
+  `ReadWritePaths=`:
+  `systemctl edit chronicles-decree`.

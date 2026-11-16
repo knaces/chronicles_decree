@@ -16,6 +16,7 @@ folder holds the working documentation set:
 | [agent-reference.md](agent-reference.md) | Repo map, commands, environment quirks, where to change things |
 | [auth.md](auth.md) | Modes, accounts, sessions, per-profile spaces, LAN |
 | [sharing.md](sharing.md) | Export/import bundles and the shared folder |
+| [deploy.md](deploy.md) | Linux build, systemd install, configuration, backup/upgrade |
 | [systems.md](systems.md) | Conceptual subsystems, request/reply flows, prompt order |
 | [database.md](database.md) | SQLite tiers, lifecycle, migrations, table ownership |
 | [routing.md](routing.md) | HTTP/SSE/static routing and frontend URL/window routing |

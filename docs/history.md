@@ -2,6 +2,37 @@
 
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
+## 2026-11-16 - Linux build and deployment packaging
+
+**Scope**
+- `scripts/build.sh` gained `--target`, `--version`, `--tar`, `--debug`, static
+  `CGO_ENABLED=0` builds, version stamping, and `chronicles-dbtool`; the shell
+  scripts are executable in git.
+- `scripts/build.ps1` gained `-Target`, `-Version`, `-Tar`, `-KeepSymbols` for
+  cross-building Linux packages from Windows.
+- `packaging/`: systemd unit, install/uninstall scripts, and a deployment README.
+  Both build scripts package `builds/<target>/` (binary, dbtool, templates,
+  webui, packaging, VERSION) and can write a tarball.
+- `main.go` accepts `CHRONICLES_DATA`/`CHRONICLES_LISTEN`/`CHRONICLES_PORT`/
+  `CHRONICLES_WEBUI_ROOT`/`CHRONICLES_UNIVERSE_ROOT`/`CHRONICLES_DEFAULTS` as
+  flag defaults (flags still win).
+- CI `package` job (version tag or manual dispatch) builds linux-amd64/arm64
+  tarballs and smoke-tests `/healthz` on the runner.
+- `scripts/backup.sh` prefers a packaged `chronicles-dbtool`.
+- New `docs/deploy.md`; AGENTS/readme updated.
+
+**Decisions**
+- Install to `/opt/chronicles-decree`, data in `/var/lib/chronicles-decree`,
+  dedicated `chronicles` user, hardened systemd unit with `ReadWritePaths`.
+- First-run setup stays loopback-only; the unit may bind `0.0.0.0` after setup.
+- A Windows host build keeps the flat `builds/` layout; all other targets use
+  `builds/<target>/`.
+
+**Verification**
+- `bash -n` on the shell scripts; the cross-built linux/amd64 binary reports
+  `GOOS=linux`/`CGO_ENABLED=0` via `go version -m`; package and tarball contents
+  checked.
+
 ## 2026-11-16 - Required instruction sets, card cleanup, text delimiters
 
 **Scope**

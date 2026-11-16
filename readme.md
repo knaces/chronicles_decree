@@ -377,6 +377,14 @@ flowchart LR
 	* Import modes are `skip`, `overwrite`, and `copy`; copy allocates the next identity slot (`7L7_Mira` -> `7L70_Mira`), never a display suffix. Bundles never include secrets.
 	* Chat sharing is bundle-dependent and deferred. Chats are duplicated internally by branching: `POST /chats/{id}/branch {turn_id, name}` copies the story through a turn (settings, turns, party, chat lorebook, state notes, images) into a new named chat.
 
+## Deployment (Linux)
+	* Static Go binary (`CGO_ENABLED=0`); the target needs no compiler, Node, or SQLite libraries at runtime.
+	* Build natively with `scripts/build.sh --target linux-amd64 --tar`, or cross-build from Windows with `scripts/build.ps1 -Target linux-amd64 -Tar`.
+	* The package contains `chronicles-server`, `chronicles-dbtool`, `templates/`, `webui/`, and `packaging/` (systemd unit + install/uninstall).
+	* `sudo bash packaging/install.sh` installs to `/opt/chronicles-decree` with data in `/var/lib/chronicles-decree` and enables `chronicles-decree.service`.
+	* First-run setup is loopback-only: use `ssh -L 8080:127.0.0.1:8080` or a local browser. Configuration is via `/etc/chronicles-decree.env` (`CHRONICLES_DATA`, `CHRONICLES_LISTEN`, ...).
+	* See [docs/deploy.md](docs/deploy.md) for upgrade, backup/restore, firewall, and troubleshooting.
+
 ## Server API
 	- /lorebooks [get] | list books; `return=books|entries|complete`; filters `scope`, `lorebook`, `q`, `chat` (listing only)
 	- /lorebook [get / post / put / delete] | `scope=[user,universe,chat]`, `lorebook=[user book name / universe name / chat id]`; whole book
