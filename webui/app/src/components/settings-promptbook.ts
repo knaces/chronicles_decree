@@ -75,19 +75,15 @@ export class SettingsPromptbook extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [books, user, universes] = await Promise.all([
+      const [books, user] = await Promise.all([
         api.promptbook.list(),
         api.user.get(),
-        api.universes.list(),
       ]);
       this._entries = books.entries;
       const config = (user.config ?? {}) as Record<string, unknown>;
       const refs = new Set<string>(
         Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [],
       );
-      for (const summary of universes.universes) {
-        for (const name of summary.promptbook ?? []) refs.add(name);
-      }
       this._refs = [...refs].sort();
       if (this._selected && !this._entries.some((e) => e.name === this._selected)) {
         this._selected = null;

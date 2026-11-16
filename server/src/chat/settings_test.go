@@ -23,7 +23,7 @@ func TestUpdateSettings(t *testing.T) {
 	scenario := "pokemon"
 	updated, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
 		Scenario:         &scenario,
-		Instructions:     map[string]bool{"core_rules": false},
+		Instructions:     map[string]bool{"core_rules": false, "always_rules": false},
 		PostInstructions: map[string]bool{"format_reminder": false},
 		Promptbook:       map[string]bool{"style_guide": false},
 	})
@@ -35,6 +35,9 @@ func TestUpdateSettings(t *testing.T) {
 	}
 	if updated.Instructions["core_rules"] != false {
 		t.Fatalf("instructions = %v", updated.Instructions)
+	}
+	if _, ok := updated.Instructions["always_rules"]; ok {
+		t.Fatalf("required set stored an override: %v", updated.Instructions)
 	}
 	if updated.PostInstructions["format_reminder"] != false {
 		t.Fatalf("post_instructions = %v", updated.PostInstructions)

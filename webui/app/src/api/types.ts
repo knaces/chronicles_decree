@@ -252,7 +252,6 @@ export interface UniverseSummary {
   created_by?: string;
   version?: string;
   tags?: string[];
-  promptbook?: string[];
   instruction_sets: number;
   scenarios: number;
   source?: "user" | "template";
@@ -263,6 +262,8 @@ export interface InstructionSet {
   note?: string;
   instructions: string;
   default_toggle?: boolean;
+  /** Always on; per-chat toggles cannot disable it. */
+  required?: boolean;
 }
 
 export interface UniverseScenario {
@@ -283,9 +284,7 @@ export interface UniverseCard {
   instructions?: InstructionSet[];
   post_instructions?: InstructionSet[];
   scenarios?: UniverseScenario[];
-  promptbook?: string[];
   characters?: { key: string; name: string; description?: string }[];
-  regex?: RegexRule[];
   lorebook?: Record<string, LorebookSpec>;
 }
 

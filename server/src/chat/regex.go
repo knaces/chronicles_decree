@@ -1,5 +1,5 @@
-// Regex + macro wiring: merge universe rules with user.config.regex and
-// expand context tokens at the chat boundary.
+// Regex + macro wiring: compile user.config.regex rules and expand
+// context tokens at the chat boundary.
 package chat
 
 import (
@@ -20,15 +20,10 @@ func (m *Manager) profileName(ctx context.Context) string {
 	return macros.DefaultUser
 }
 
-// regexEngine compiles the merged rule set for one chat. {{user}} is
+// regexEngine compiles the user rule set for one chat. {{user}} is
 // expanded in find/replace; invalid rules are skipped.
-func (m *Manager) regexEngine(ctx context.Context, chatID int64) *regex.Engine {
+func (m *Manager) regexEngine(ctx context.Context, _ int64) *regex.Engine {
 	var rules []regex.Rule
-	if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil && m.universes != nil {
-		if card, ok := m.universes.Get(settings[SettingUniverse]); ok {
-			rules = append(rules, card.Regex...)
-		}
-	}
 	if m.users != nil {
 		if profile, err := m.users.Get(ctx); err == nil {
 			rules = append(rules, regexRulesFromConfig(profile.Config)...)

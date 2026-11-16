@@ -1,8 +1,9 @@
 // Promptbook repo (promptbook table in App_Core.db). The promptbook
 // package owns semantics; this is SQL only.
 //
-// Entries are referenced by NAME from universe cards and the user
-// profile. Notes are meta text and never prompt text; Text is the supplement.
+// Entries are referenced by NAME from the user profile config and
+// chat-scoped refs. Notes are meta text and never prompt text; Text is
+// the supplement.
 package storage
 
 import (

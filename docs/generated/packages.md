@@ -36,7 +36,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/summarizer` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 |  |
-| `src/universe` | 2 | 3 | src/apperr, src/identity, src/jsonc, src/lorebooks, src/regex |
+| `src/universe` | 2 | 3 | src/apperr, src/identity, src/jsonc, src/lorebooks |
 | `src/user` | 2 | 1 | src/apperr, src/storage |
 
 ## Dependency graph
@@ -141,7 +141,6 @@ flowchart LR
   p30 --> p14
   p30 --> p16
   p30 --> p18
-  p30 --> p22
   p30 --> p4
   p31 --> p26
   p31 --> p4

@@ -7,10 +7,9 @@
 //   - Outbound: transforms applied to model output before it is
 //     displayed or stored.
 //
-// Rules are user/universe-scoped data (user.config.regex and
-// universe.json "regex"); this package owns compilation, ordering and
-// application semantics. Invalid rules are reported and skipped so a
-// bad pattern can never break a reply.
+// Rules are user-scoped data (user.config.regex); this package owns
+// compilation, ordering and application semantics. Invalid rules are
+// reported and skipped so a bad pattern can never break a reply.
 package regex
 
 import (

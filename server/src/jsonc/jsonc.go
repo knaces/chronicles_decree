@@ -1,14 +1,36 @@
-// Package jsonc strips JavaScript-style comments from JSON documents.
+// Package jsonc strips JavaScript-style comments from JSON documents and
+// expands the <<< ... >>> text delimiters used for prompt text.
 //
-// Templates in this repo are annotated with // and /* */ notes. Loading
-// them with encoding/json directly would fail, so every template reader
-// passes bytes through Strip first.
+// Templates in this repo are annotated with // and /* */ notes, and
+// long prompt strings are easier to write without escaping every quote:
+//
+//	"instructions": <<<He said "hello" and left.>>>
+//
+// Loading them with encoding/json directly would fail, so every template
+// reader passes bytes through Expand (or Strip) first.
 package jsonc
 
-// Strip removes // line comments and /* */ block comments that are not
-// inside a JSON string. Newlines are preserved so decoder error
-// positions stay meaningful.
+import (
+	"bytes"
+	"fmt"
+)
+
+// Strip removes comments only. Kept for callers that do not want the
+// delimiter extension.
 func Strip(raw []byte) []byte {
+	out, _ := scan(raw, false)
+	return out
+}
+
+// Expand removes comments and rewrites <<< ... >>> text blocks into JSON
+// string literals. The scanner is string-aware: delimiters inside a
+// quoted string or a comment stay literal. The first >>> terminates a
+// block; content cannot contain >>>.
+func Expand(raw []byte) ([]byte, error) {
+	return scan(raw, true)
+}
+
+func scan(raw []byte, delimiters bool) ([]byte, error) {
 	out := make([]byte, 0, len(raw))
 	inString := false
 	escaped := false
@@ -30,6 +52,16 @@ func Strip(raw []byte) []byte {
 		case c == '"':
 			inString = true
 			out = append(out, c)
+		case delimiters && c == '<' && i+2 < len(raw) &&
+			raw[i+1] == '<' && raw[i+2] == '<':
+			end := bytes.Index(raw[i+3:], []byte(">>>"))
+			if end < 0 {
+				return nil, fmt.Errorf("jsonc: unterminated <<< delimiter at byte %d", i)
+			}
+			out = appendJSONString(out, raw[i+3:i+3+end])
+			// Position the loop on the last '>' so the increment lands
+			// on the byte after the closing delimiter.
+			i = i + 3 + end + 2
 		case c == '/' && i+1 < len(raw) && raw[i+1] == '/':
 			for i < len(raw) && raw[i] != '\n' {
 				i++
@@ -50,5 +82,35 @@ func Strip(raw []byte) []byte {
 			out = append(out, c)
 		}
 	}
-	return out
+	return out, nil
+}
+
+// appendJSONString writes src as an escaped JSON string literal.
+func appendJSONString(dst, src []byte) []byte {
+	dst = append(dst, '"')
+	for _, c := range src {
+		switch c {
+		case '"':
+			dst = append(dst, '\\', '"')
+		case '\\':
+			dst = append(dst, '\\', '\\')
+		case '\n':
+			dst = append(dst, '\\', 'n')
+		case '\r':
+			dst = append(dst, '\\', 'r')
+		case '\t':
+			dst = append(dst, '\\', 't')
+		case '\b':
+			dst = append(dst, '\\', 'b')
+		case '\f':
+			dst = append(dst, '\\', 'f')
+		default:
+			if c < 0x20 {
+				dst = append(dst, fmt.Sprintf("\\u%04x", c)...)
+				continue
+			}
+			dst = append(dst, c)
+		}
+	}
+	return append(dst, '"')
 }

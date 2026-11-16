@@ -26,7 +26,6 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/lorebooks"
-	"chronicles-decree/server/src/regex"
 )
 
 func vf(format string, args ...any) error {
@@ -55,20 +54,14 @@ type Universe struct {
 	// Scenarios are single-select adjustments expanding the card
 	// (one active per chat); each carries its own entry greetings.
 	Scenarios []Scenario `json:"scenarios,omitempty"`
-	// Promptbook lists promptbook entry names this universe references
-	// (shareable supplements, referenced not copied). Unresolved names
-	// are tolerated: the library may be empty at load time.
-	Promptbook []string `json:"promptbook,omitempty"`
 	// Lorebook holds universe-scoped references keyed by rule name.
 	// Read-only template data; the engine normalizes defaults.
 	Lorebook map[string]lorebooks.Spec `json:"lorebook,omitempty"`
 	// Characters are cards shipped in <folder>/characters/*.json. They
-	// are read-only templates, imported into the global library on
-	// activation (never auto-seeded). Populated by the loader.
+	// are predefined party members (static assets, like lorebook
+	// entries): imported or reset into the profile library, never
+	// referenced by the card. Populated by the loader, never written.
 	Characters []CharacterCard `json:"characters,omitempty"`
-	// Regex rules are universe-scoped pre/post transforms; merged
-	// before user.config.regex rules.
-	Regex []regex.Rule `json:"regex,omitempty"`
 }
 
 // CharacterCard is one character sheet shipped with a universe folder.
@@ -126,6 +119,51 @@ type InstructionSet struct {
 	Instructions string `json:"instructions"`
 	// DefaultToggle is the per-chat starting state of this set.
 	DefaultToggle bool `json:"default_toggle,omitempty"`
+	// Required keeps the set always on: per-chat toggles cannot disable
+	// it. It lives in the card, so a template cannot be "required" by
+	// reference.
+	Required bool `json:"required,omitempty"`
+}
+
+// Enabled resolves the effective per-chat state. Required wins; otherwise
+// a stored override wins over DefaultToggle.
+func (s InstructionSet) Enabled(overrides map[string]bool) bool {
+	if s.Required {
+		return true
+	}
+	if v, ok := overrides[s.Name]; ok {
+		return v
+	}
+	return s.DefaultToggle
+}
+
+// ClampToggles removes stored overrides for required instruction sets:
+// the card owns their state, so a chat can never disable them.
+func (u Universe) ClampToggles(toggles map[string]bool) map[string]bool {
+	if len(toggles) == 0 {
+		return toggles
+	}
+	required := map[string]bool{}
+	for _, s := range u.Instructions {
+		if s.Required {
+			required[s.Name] = true
+		}
+	}
+	for _, s := range u.PostInstructions {
+		if s.Required {
+			required[s.Name] = true
+		}
+	}
+	if len(required) == 0 {
+		return toggles
+	}
+	out := make(map[string]bool, len(toggles))
+	for name, value := range toggles {
+		if !required[name] {
+			out[name] = value
+		}
+	}
+	return out
 }
 
 // Scenario is a single-select adjustment with entry greetings.
@@ -188,30 +226,8 @@ func (u *Universe) Validate() error {
 		}
 		seen[sc.Name] = true
 	}
-	refs := make(map[string]bool, len(u.Promptbook))
-	for i, ref := range u.Promptbook {
-		name := strings.TrimSpace(ref)
-		if name == "" {
-			return vf("universe %q: promptbook[%d]: name is required", u.Name, i)
-		}
-		if refs[name] {
-			return vf("universe %q: duplicate promptbook reference %q", u.Name, name)
-		}
-		refs[name] = true
-	}
 	if _, err := u.LorebookEntries(); err != nil {
 		return err
-	}
-	for i, r := range u.Regex {
-		if strings.TrimSpace(r.Name) == "" {
-			return vf("universe %q: regex[%d]: name is required", u.Name, i)
-		}
-		enabled := true
-		probe := r
-		probe.Enabled = &enabled
-		if _, errs := regex.Compile([]regex.Rule{probe}); len(errs) > 0 {
-			return vf("universe %q: regex[%d] %q: %v", u.Name, i, r.Name, errs[0])
-		}
 	}
 	return nil
 }
@@ -249,8 +265,12 @@ func (u *Universe) PostInstructionSet(name string) (InstructionSet, bool) {
 // ParseUniverse parses one universe.json payload (tests + import path).
 // Templates may carry JSONC comments.
 func ParseUniverse(raw []byte) (*Universe, error) {
+	expanded, err := jsonc.Expand(raw)
+	if err != nil {
+		return nil, fmt.Errorf("universe: parse: %w", err)
+	}
 	var u Universe
-	if err := json.Unmarshal(jsonc.Strip(raw), &u); err != nil {
+	if err := json.Unmarshal(expanded, &u); err != nil {
 		return nil, fmt.Errorf("universe: parse: %w", err)
 	}
 	if err := u.Validate(); err != nil {

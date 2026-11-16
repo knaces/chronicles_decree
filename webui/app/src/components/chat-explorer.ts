@@ -252,9 +252,9 @@ export class ChatExplorer extends LitElement {
     }
   }
 
-  /** Entries already included by the universe card or the user profile. */
+  /** Entries already included by the user profile. */
   private defaultPromptRefs(): string[] {
-    return Array.from(new Set([...(this._card?.promptbook ?? []), ...this._profileRefs]));
+    return Array.from(new Set(this._profileRefs));
   }
 
   /** Promptbook entries available as chat-scoped extras. */

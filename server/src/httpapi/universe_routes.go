@@ -15,7 +15,7 @@ func (h *handlers) listUniverses(w http.ResponseWriter, r *http.Request) {
 	for _, u := range cards {
 		out = append(out, universeSummary{
 			Name: u.Name, Note: u.Note, CreatedBy: u.CreatedBy,
-			Version: u.Version, Tags: u.Tags, Promptbook: u.Promptbook,
+			Version: u.Version, Tags: u.Tags,
 			InstructionSets: len(u.Instructions), Scenarios: len(u.Scenarios),
 			Source: h.deps.Universes.Source(u.Name),
 		})
@@ -121,7 +121,6 @@ type universeSummary struct {
 	CreatedBy       string   `json:"created_by,omitempty"`
 	Version         string   `json:"version,omitempty"`
 	Tags            []string `json:"tags,omitempty"`
-	Promptbook      []string `json:"promptbook,omitempty"`
 	InstructionSets int      `json:"instruction_sets"`
 	Scenarios       int      `json:"scenarios"`
 	Source          string   `json:"source,omitempty"` // user | template

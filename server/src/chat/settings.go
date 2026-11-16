@@ -157,14 +157,14 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		values[SettingConnection] = strconv.FormatInt(connID, 10)
 	}
 	if patch.Instructions != nil {
-		raw, err := encodeToggles(patch.Instructions)
+		raw, err := encodeToggles(card.ClampToggles(patch.Instructions))
 		if err != nil {
 			return err
 		}
 		values[SettingToggles] = raw
 	}
 	if patch.PostInstructions != nil {
-		raw, err := encodeToggles(patch.PostInstructions)
+		raw, err := encodeToggles(card.ClampToggles(patch.PostInstructions))
 		if err != nil {
 			return err
 		}

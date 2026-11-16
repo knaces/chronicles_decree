@@ -27,16 +27,12 @@ const cyoaJSON = `{
   "created_by": "Knace",
   "version": "1.0.0",
   "tags": ["adventure"],
-  "promptbook": ["style", "safety"],
   "lorebook": {
     "Realm": {"description": "The realm is old.", "keyword": {"list": []}},
     "Beasts": {"description": "Dragons sleep.", "keyword": {"list": ["dragon"]}, "enabled": false}
   },
-  "regex": [
-    {"name": "trim_tail", "find": "\\s+$", "replace": "", "direction": "outbound"}
-  ],
   "instructions": [
-    {"name": "core_rules", "note": "base", "instructions": "Narrate vividly.", "default_toggle": true}
+    {"name": "core_rules", "note": "base", "instructions": "Narrate vividly.", "default_toggle": true, "required": true}
   ],
   "post_instructions": [
     {"name": "format_reminder", "note": "tail anchor", "instructions": "End with numbered options.", "default_toggle": true}
@@ -76,7 +72,7 @@ func TestLoadAndValidate(t *testing.T) {
 	if u.CreatedBy != "Knace" || u.Version != "1.0.0" || len(u.Tags) != 1 || u.Tags[0] != "adventure" {
 		t.Fatalf("flat metadata wrong: created_by=%q version=%q tags=%v", u.CreatedBy, u.Version, u.Tags)
 	}
-	if len(u.Instructions) != 1 || !u.Instructions[0].DefaultToggle {
+	if len(u.Instructions) != 1 || !u.Instructions[0].DefaultToggle || !u.Instructions[0].Required {
 		t.Fatalf("instructions wrong: %+v", u.Instructions)
 	}
 	if len(u.PostInstructions) != 1 || !u.PostInstructions[0].DefaultToggle {
@@ -84,9 +80,6 @@ func TestLoadAndValidate(t *testing.T) {
 	}
 	if len(u.Scenarios) != 1 || len(u.Scenarios[0].FirstMessages) != 3 {
 		t.Fatalf("scenarios wrong: %+v", u.Scenarios)
-	}
-	if len(u.Promptbook) != 2 || u.Promptbook[0] != "style" {
-		t.Fatalf("promptbook refs wrong: %v", u.Promptbook)
 	}
 	lore, err := u.LorebookEntries()
 	if err != nil {
@@ -100,9 +93,6 @@ func TestLoadAndValidate(t *testing.T) {
 	}
 	if !lore[1].Enabled || lore[1].Description != "The realm is old." {
 		t.Fatalf("lorebook entry wrong: %+v", lore[1])
-	}
-	if len(u.Regex) != 1 || u.Regex[0].Name != "trim_tail" || u.Regex[0].Direction != "outbound" {
-		t.Fatalf("regex rules wrong: %+v", u.Regex)
 	}
 	if u.Scenarios[0].PostInstruction == "" {
 		t.Fatalf("scenario post_instruction missing")
@@ -287,8 +277,6 @@ func TestValidation(t *testing.T) {
 				{"name": "p", "instructions": "y"}
 			]
 		}`},
-		{"empty promptbook ref", `{"name": "U", "promptbook": ["  "]}`},
-		{"duplicate promptbook ref", `{"name": "U", "promptbook": ["a", " a "]}`},
 		{"bad lorebook trigger", `{"name": "U", "lorebook": [{"name": "a", "trigger_type": "sometimes", "content": "x"}]}`},
 		{"keyword lorebook without keywords", `{"name": "U", "lorebook": [{"name": "a", "trigger_type": "keyword", "content": "x"}]}`},
 		{"probability out of range", `{"name": "U", "lorebook": [{"name": "a", "trigger_type": "probability", "probability": 1.5, "content": "x"}]}`},
@@ -297,9 +285,6 @@ func TestValidation(t *testing.T) {
 			{"name": "a", "trigger_type": "always", "content": "x"},
 			{"name": "a", "trigger_type": "always", "content": "y"}
 		]}`},
-		{"regex without name", `{"name": "U", "regex": [{"find": "a", "replace": "b"}]}`},
-		{"regex invalid pattern", `{"name": "U", "regex": [{"name": "bad", "find": "[", "replace": "b"}]}`},
-		{"regex bad direction", `{"name": "U", "regex": [{"name": "r", "find": "a", "replace": "b", "direction": "sideways"}]}`},
 	}
 	for _, tc := range cases {
 		if _, err := universe.ParseUniverse([]byte(tc.json)); err == nil {
@@ -438,5 +423,59 @@ func TestOverlayTemplatesAndPrivateUniverses(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(private, testCode+"_Private", "universe.json")); err != nil {
 		t.Fatalf("private file: %v", err)
+	}
+}
+
+// TestRequiredInstructions pins the always-on contract: required wins
+// over a stored override, and clamping drops its key.
+func TestRequiredInstructions(t *testing.T) {
+	t.Parallel()
+	set := universe.InstructionSet{Name: "core", Required: true}
+	if !set.Enabled(map[string]bool{"core": false}) {
+		t.Fatal("required set disabled by override")
+	}
+	optional := universe.InstructionSet{Name: "extra", DefaultToggle: true}
+	if optional.Enabled(map[string]bool{"extra": false}) {
+		t.Fatal("optional override ignored")
+	}
+	card := universe.Universe{
+		Instructions:     []universe.InstructionSet{set},
+		PostInstructions: []universe.InstructionSet{{Name: "tail", Required: true}},
+	}
+	clamped := card.ClampToggles(map[string]bool{"core": false, "tail": false, "other": false})
+	if _, ok := clamped["core"]; ok {
+		t.Fatalf("required key not clamped: %v", clamped)
+	}
+	if _, ok := clamped["tail"]; ok {
+		t.Fatalf("required post key not clamped: %v", clamped)
+	}
+	if _, ok := clamped["other"]; !ok {
+		t.Fatalf("unrelated key dropped: %v", clamped)
+	}
+}
+
+// TestRequiredRoundTrip pins that `required` lives in the card file.
+func TestRequiredRoundTrip(t *testing.T) {
+	t.Parallel()
+	root := filepath.Join(t.TempDir(), "universes")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	m := universe.New(root)
+	if err := m.Load(); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	saved, err := m.Save(universe.Universe{
+		Name: "Req",
+		Instructions: []universe.InstructionSet{
+			{Name: "core", Instructions: "Narrate.", Required: true},
+		},
+	}, false)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	got, ok := m.Get(saved.Name)
+	if !ok || len(got.Instructions) != 1 || !got.Instructions[0].Required {
+		t.Fatalf("required not persisted: %+v", got)
 	}
 }

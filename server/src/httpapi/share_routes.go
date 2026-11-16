@@ -226,11 +226,11 @@ func (h *handlers) importItem(r *http.Request, kind, mode string, raw json.RawMe
 		}
 		return action, nil
 	case "universe":
-		var card universe.Universe
-		if err := json.Unmarshal(raw, &card); err != nil {
+		card, err := universe.ParseUniverse(raw)
+		if err != nil {
 			return "", err
 		}
-		_, action, err := h.deps.Universes.ImportCard(card, mode)
+		_, action, err := h.deps.Universes.ImportCard(*card, mode)
 		return action, err
 	default:
 		return "", fmt.Errorf("unsupported import kind %q", kind)

@@ -369,7 +369,7 @@ export class SettingsUniverses extends LitElement {
     if (!card) return null;
     return html`
       <details class="preview">
-        <summary>Card contents (character cards, regex)</summary>
+        <summary>Card contents (character cards)</summary>
         <section>
           <h4>Character cards</h4>
           ${(card.characters ?? []).length
@@ -378,17 +378,6 @@ export class SettingsUniverses extends LitElement {
                   <span>${c.name}</span>
                   <span class="muted">${c.key}</span>
                   <button @click=${() => this.importCard(c.key)}>import</button>
-                </div>`,
-              )
-            : html`<div class="muted">none</div>`}
-        </section>
-        <section>
-          <h4>Regex rules</h4>
-          ${(card.regex ?? []).length
-            ? (card.regex ?? []).map(
-                (r) => html`<div>
-                  <strong>${r.name}</strong>
-                  <span class="muted"> · ${r.direction ?? "both"} · /${r.find}/ → ${r.replace}</span>
                 </div>`,
               )
             : html`<div class="muted">none</div>`}

@@ -10,7 +10,6 @@ function card(): UniverseCard {
     instructions: [],
     post_instructions: [],
     scenarios: [],
-    promptbook: ["base"],
     lorebook: {},
   };
 }
@@ -68,7 +67,6 @@ describe("universe editor", () => {
     form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
 
     expect(saved?.note).toBe("new note");
-    expect(saved?.promptbook).toEqual(["base"]);
     expect(saved?.lorebook).toEqual({});
   });
 

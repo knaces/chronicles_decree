@@ -188,6 +188,9 @@
 | `server/src/image/image_test.go` | `TestOpenAIImagesRequest` | test |
 | `server/src/image/image_test.go` | `TestOpenAIImagesURLResult` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestAnnotatedTemplatesParse` | test |
+| `server/src/jsonc/jsonc_test.go` | `TestExpandDelimiterInsideStringStaysLiteral` | test |
+| `server/src/jsonc/jsonc_test.go` | `TestExpandDelimiters` | test |
+| `server/src/jsonc/jsonc_test.go` | `TestExpandUnterminated` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestStripHandlesEscapedQuotes` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestStripPreservesStringsAndStructure` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestBooksAndBulk` | test |
@@ -292,6 +295,8 @@
 | `server/src/universe/manager_test.go` | `TestLoadAndValidate` | test |
 | `server/src/universe/manager_test.go` | `TestMissingRootBoots` | test |
 | `server/src/universe/manager_test.go` | `TestOverlayTemplatesAndPrivateUniverses` | test |
+| `server/src/universe/manager_test.go` | `TestRequiredInstructions` | test |
+| `server/src/universe/manager_test.go` | `TestRequiredRoundTrip` | test |
 | `server/src/universe/manager_test.go` | `TestSaveUniverse` | test |
 | `server/src/universe/manager_test.go` | `TestShippedCYOAParses` | test |
 | `server/src/universe/manager_test.go` | `TestValidation` | test |
@@ -490,6 +495,7 @@
 | `webui/app/src/state/toast.test.ts` | caps the queue at four entries |
 | `webui/app/src/state/toast.test.ts` | dismisses manually |
 | `webui/app/src/state/toast.test.ts` | toast queue |
+| `webui/app/src/state/universe-form.test.ts` | expands <<< >>> text blocks before parsing |
 | `webui/app/src/state/universe-form.test.ts` | parses JSON arrays and rejects non-arrays |
 | `webui/app/src/state/universe-form.test.ts` | requires names and rejects duplicates across sections |
 | `webui/app/src/state/universe-form.test.ts` | universe form helpers |

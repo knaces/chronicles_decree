@@ -16,7 +16,7 @@ type EditorTab = "general" | "lorebook";
 type InstructionKind = "instructions" | "post_instructions";
 
 function blankInstruction(): InstructionSet {
-  return { name: "", note: "", instructions: "", default_toggle: false };
+  return { name: "", note: "", instructions: "", default_toggle: false, required: false };
 }
 
 function blankScenario(): UniverseScenario {
@@ -248,15 +248,6 @@ export class UniverseEditor extends LitElement {
     return (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null)?.value ?? "";
   }
 
-  private json(text: string, label: string): unknown {
-    if (!text.trim()) return null;
-    try {
-      return JSON.parse(text);
-    } catch {
-      throw new Error(`${label}: invalid JSON`);
-    }
-  }
-
   private list<T>(key: InstructionKind | "scenarios"): T[] {
     return ((this.draft()[key] as T[] | undefined) ?? []) as T[];
   }
@@ -319,38 +310,11 @@ export class UniverseEditor extends LitElement {
 
   private switchTab(tab: EditorTab): void {
     if (this._tab === tab || !this.card) return;
-    const extra = this.renderRoot.querySelector('textarea[name="extra"]') as HTMLTextAreaElement | null;
-    if (extra) {
-      try {
-        const parsed = this.json(extra.value, "advanced card JSON");
-        if (parsed && typeof parsed === "object") {
-          this.edit(parsed as Partial<UniverseCard>);
-        }
-      } catch (err) {
-        toast(err instanceof Error ? err.message : String(err), "error");
-        return;
-      }
-    }
     this._tab = tab;
   }
 
   private switchMode(mode: EditorMode): void {
     if (mode === this._mode || !this.card) return;
-    // Capture the advanced JSON textarea in both directions so unsaved
-    // lorebook/regex (and, in JSON mode, promptbook) edits survive.
-    let advanced: Partial<UniverseCard> = {};
-    const extra = this.renderRoot.querySelector('textarea[name="extra"]') as HTMLTextAreaElement | null;
-    if (extra) {
-      try {
-        const parsed = this.json(extra.value, "advanced card JSON");
-        if (parsed && typeof parsed === "object") {
-          advanced = parsed as Partial<UniverseCard>;
-        }
-      } catch (err) {
-        toast(err instanceof Error ? err.message : String(err), "error");
-        return;
-      }
-    }
     if (mode === "form") {
       try {
         const instructions = parseJsonArray(
@@ -366,7 +330,6 @@ export class UniverseEditor extends LitElement {
           "scenarios JSON",
         ) as UniverseScenario[];
         this.edit({
-          ...advanced,
           instructions,
           post_instructions: post,
           scenarios,
@@ -375,18 +338,6 @@ export class UniverseEditor extends LitElement {
         toast(err instanceof Error ? err.message : String(err), "error");
         return;
       }
-    } else {
-      // Form mode keeps promptbook in a plain comma input (not in the
-      // advanced JSON), so carry typed refs into the JSON editor.
-      const book = this.renderRoot.querySelector('input[name="promptbook"]') as HTMLInputElement | null;
-      const promptbook =
-        book !== null
-          ? book.value
-              .split(",")
-              .map((s) => s.trim())
-              .filter(Boolean)
-          : this.draft().promptbook;
-      this.edit({ ...advanced, promptbook });
     }
     this._mode = mode;
   }
@@ -397,10 +348,6 @@ export class UniverseEditor extends LitElement {
     const draft = this.draft();
     const form = e.target as HTMLFormElement;
     try {
-      const extraEl = form.elements.namedItem("extra") as HTMLTextAreaElement | null;
-      const base = extraEl
-        ? ((this.json(extraEl.value, "extra JSON") ?? {}) as UniverseCard)
-        : draft;
       const name = this.field(form, "name").trim();
       const value = (field: string, fallback = ""): string => {
         const el = form.elements.namedItem(field) as HTMLInputElement | HTMLTextAreaElement | null;
@@ -419,7 +366,7 @@ export class UniverseEditor extends LitElement {
         scenarios = draft.scenarios ?? [];
       }
       const card: UniverseCard = {
-        ...base,
+        ...draft,
         name,
         note: value("note", draft.note),
         created_by: value("created_by", draft.created_by),
@@ -433,10 +380,6 @@ export class UniverseEditor extends LitElement {
         scenarios,
       };
       if (this._mode === "form") {
-        const promptEl = form.elements.namedItem("promptbook") as HTMLInputElement | null;
-        card.promptbook = promptEl
-          ? promptEl.value.split(",").map((s) => s.trim()).filter(Boolean)
-          : (draft.promptbook ?? []);
         card.lorebook = draft.lorebook ?? {};
       }
       for (const [entryName, spec] of Object.entries(card.lorebook ?? {})) {
@@ -512,6 +455,17 @@ export class UniverseEditor extends LitElement {
                     })}
                 />
                 enabled by default
+              </label>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  .checked=${item.required ?? false}
+                  @change=${(e: Event) =>
+                    this.patchInstruction(kind, index, {
+                      required: (e.target as HTMLInputElement).checked,
+                    })}
+                />
+                required (always on)
               </label>
             </div>
           `,
@@ -601,33 +555,6 @@ export class UniverseEditor extends LitElement {
     `;
   }
 
-  private renderAdvanced(c: UniverseCard, includePromptbook: boolean, includeLorebook: boolean) {
-    const parts = [
-      ...(includePromptbook ? ["promptbook"] : []),
-      ...(includeLorebook ? ["lorebook"] : []),
-      "regex",
-    ];
-    return html`
-      <label class="hint">advanced card JSON (${parts.join(", ")})
-        <textarea
-          class="json"
-          name="extra"
-          .value=${JSON.stringify(
-            {
-              ...(includePromptbook ? { promptbook: c.promptbook } : {}),
-              ...(includeLorebook
-                ? { lorebook: (c as unknown as Record<string, unknown>).lorebook }
-                : {}),
-              regex: c.regex,
-            },
-            null,
-            2,
-          )}
-        ></textarea>
-      </label>
-    `;
-  }
-
   private renderLorebookTab(c: UniverseCard) {
     return html`
       <universe-lorebook-tab
@@ -643,16 +570,6 @@ export class UniverseEditor extends LitElement {
       ${this.renderInstructionSection("instructions", "Instructions")}
       ${this.renderInstructionSection("post_instructions", "Post instructions")}
       ${this.renderScenarioSection()}
-      <label>promptbook refs (comma-separated)
-        <input name="promptbook" .value=${(c.promptbook ?? []).join(", ")}
-          @input=${(e: Event) => this.edit({
-            promptbook: (e.target as HTMLInputElement).value.split(",").map((s) => s.trim()).filter(Boolean),
-          })} />
-      </label>
-      <details class="advanced">
-        <summary>Advanced card JSON (regex)</summary>
-        ${this.renderAdvanced(c, false, false)}
-      </details>
     `;
   }
 
@@ -679,7 +596,6 @@ export class UniverseEditor extends LitElement {
       <label>scenarios JSON
         <textarea class="json" name="scenarios" .value=${JSON.stringify(c.scenarios ?? [], null, 2)}></textarea>
       </label>
-      ${this.renderAdvanced(c, true, true)}
     `;
   }
 
@@ -724,8 +640,6 @@ function cloneCard(card: UniverseCard | null): UniverseCard | null {
       ...s,
       first_messages: [...(s.first_messages ?? [])],
     })),
-    promptbook: [...(card.promptbook ?? [])],
-    regex: [...(card.regex ?? [])],
     lorebook: { ...(card.lorebook ?? {}) },
   };
 }

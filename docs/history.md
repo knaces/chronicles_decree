@@ -2,6 +2,32 @@
 
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
+## 2026-11-16 - Required instruction sets, card cleanup, text delimiters
+
+**Scope**
+- Added `required` to instruction/post-instruction sets: always on, clamped
+  server-side (stored overrides dropped, `SessionInfo`/payload forced on) and
+  rendered without a toggle in Chat Settings. Independent of `default_toggle`.
+- Removed card-level `promptbook` and `regex`; the profile promptbook, chat
+  promptbook refs, and `user.config.regex` remain. The universe template no
+  longer scaffolds `promptbook`, `regex`, or `characters`.
+- Added `jsonc.Expand`: `<<< ... >>>` text blocks become JSON strings (quotes,
+  backslashes, and newlines need no escaping). Applied to universe cards,
+  universe character cards, defaults, JSON universe import, and the editor's
+  JSON textareas.
+- Documented universe `characters/` as static party assets (predefined party
+  members imported/reset into the profile library, never references).
+
+**Decisions**
+- `required` lives in the card; attempts to disable it clamp silently and the UI
+  shows no toggle.
+- A template must fully define its content; profile-scoped references belong in
+  the profile database, not in a shipped card.
+- `<<<` content may contain `//` and `/*`; the first `>>>` terminates it.
+
+**Verification**
+- `go test ./src/...`, webui tests/build, and `scripts/check.ps1` green.
+
 ## 2026-11-15 - Identity prefixes and import dedupe
 
 **Scope**

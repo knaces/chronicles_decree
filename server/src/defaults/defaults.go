@@ -143,8 +143,12 @@ func Load(path string) (Defaults, error) {
 
 // Parse decodes JSONC bytes and applies fallbacks for omitted values.
 func Parse(raw []byte) (Defaults, error) {
+	expanded, err := jsonc.Expand(raw)
+	if err != nil {
+		return Defaults{}, fmt.Errorf("parse: %w", err)
+	}
 	var d Defaults
-	if err := json.Unmarshal(jsonc.Strip(raw), &d); err != nil {
+	if err := json.Unmarshal(expanded, &d); err != nil {
 		return Defaults{}, fmt.Errorf("parse: %w", err)
 	}
 	return applyFallbacks(d), nil

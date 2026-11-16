@@ -675,7 +675,12 @@ func loadCharacters(root, folder string) ([]CharacterCard, []error) {
 			continue
 		}
 		var card CharacterCard
-		if err := json.Unmarshal(jsonc.Strip(raw), &card); err != nil {
+		expanded, err := jsonc.Expand(raw)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("universe: %s: character %s: %w", folder, key, err))
+			continue
+		}
+		if err := json.Unmarshal(expanded, &card); err != nil {
 			errs = append(errs, fmt.Errorf("universe: %s: character %s: %w", folder, key, err))
 			continue
 		}

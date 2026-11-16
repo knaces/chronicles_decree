@@ -63,7 +63,7 @@ func contributeCardInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 		return nil
 	}
 	for _, ins := range env.card.Instructions {
-		if !enabled(env.instrToggles, ins.Name, ins.DefaultToggle) {
+		if !ins.Enabled(env.instrToggles) {
 			continue
 		}
 		e.static = append(e.static, Block{
@@ -75,12 +75,12 @@ func contributeCardInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 }
 
 // contributePromptbook adds the resolved instruction supplements
-// (universe refs, then profile refs, then chat-scoped refs).
+// (profile refs, then chat-scoped refs).
 func contributePromptbook(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
 	if m.promptbook == nil {
 		return nil
 	}
-	refs := mergeRefs(env.card.Promptbook, promptbookRefs(env.profile.Config),
+	refs := mergeRefs(promptbookRefs(env.profile.Config),
 		chatPromptRefs(env.settings[chatsettings.PromptbookRefs]))
 	if len(refs) == 0 {
 		return nil
@@ -200,7 +200,7 @@ func contributePostInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 		return nil
 	}
 	for _, ins := range env.card.PostInstructions {
-		if !enabled(env.postToggles, ins.Name, ins.DefaultToggle) {
+		if !ins.Enabled(env.postToggles) {
 			continue
 		}
 		e.post = append(e.post, Block{

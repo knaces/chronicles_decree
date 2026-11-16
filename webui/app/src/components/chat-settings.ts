@@ -177,7 +177,7 @@ export class ChatSettings extends LitElement {
       const config = (user.config ?? {}) as Record<string, unknown>;
       const userRefs = Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [];
       this._promptRefs = Array.from(
-        new Set([...(card.promptbook ?? []), ...userRefs, ...(info.promptbook_refs ?? [])]),
+        new Set([...userRefs, ...(info.promptbook_refs ?? [])]),
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -282,26 +282,36 @@ export class ChatSettings extends LitElement {
       <h4>Instructions</h4>
       <div class="checks">
         ${(card?.instructions ?? []).map((ins) => {
-          const def = ins.default_toggle ?? false;
-          const checked = this._instructions[ins.name] ?? def;
-          return html`<span class="check">
-            <button
-              class="toggle ${checked ? "on" : ""}"
-              @click=${() => this.toggleInstruction("instructions", ins.name, !checked)}
-            >${checked ? "on" : "off"}</button>
-            ${ins.name}
-          </span>`;
+          const required = ins.required === true;
+          const checked = required || (this._instructions[ins.name] ?? ins.default_toggle ?? false);
+          return required
+            ? html`<span class="check">
+                <span class="toggle on">required</span>
+                ${ins.name}
+              </span>`
+            : html`<span class="check">
+                <button
+                  class="toggle ${checked ? "on" : ""}"
+                  @click=${() => this.toggleInstruction("instructions", ins.name, !checked)}
+                >${checked ? "on" : "off"}</button>
+                ${ins.name}
+              </span>`;
         })}
         ${(card?.post_instructions ?? []).map((ins) => {
-          const def = ins.default_toggle ?? false;
-          const checked = this._post[ins.name] ?? def;
-          return html`<span class="check">
-            <button
-              class="toggle ${checked ? "on" : ""}"
-              @click=${() => this.toggleInstruction("post_instructions", ins.name, !checked)}
-            >${checked ? "on" : "off"}</button>
-            ${ins.name} (post)
-          </span>`;
+          const required = ins.required === true;
+          const checked = required || (this._post[ins.name] ?? ins.default_toggle ?? false);
+          return required
+            ? html`<span class="check">
+                <span class="toggle on">required</span>
+                ${ins.name} (post)
+              </span>`
+            : html`<span class="check">
+                <button
+                  class="toggle ${checked ? "on" : ""}"
+                  @click=${() => this.toggleInstruction("post_instructions", ins.name, !checked)}
+                >${checked ? "on" : "off"}</button>
+                ${ins.name} (post)
+              </span>`;
         })}
       </div>
 

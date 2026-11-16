@@ -693,6 +693,8 @@ func (m *Manager) SessionInfo(ctx context.Context, chatID int64) (SessionInfo, e
 	info.HistoryOverrides = ParseHistorySettingsPatch(settings[SettingHistory])
 	if m.universes != nil {
 		if card, ok := m.universes.Get(universeName); ok {
+			info.Instructions = card.ClampToggles(info.Instructions)
+			info.PostInstructions = card.ClampToggles(info.PostInstructions)
 			if sc, ok := card.Scenario(settings[SettingScenario]); ok {
 				info.Greetings = append([]string(nil), sc.FirstMessages...)
 			}

@@ -75,7 +75,8 @@ const cardJSON = `{
   "version": "1.0.0",
   "tags": ["adventure"],
   "instructions": [
-    {"name": "core_rules", "note": "base", "instructions": "Narrate vividly.", "default_toggle": true}
+    {"name": "core_rules", "note": "base", "instructions": "Narrate vividly.", "default_toggle": true},
+    {"name": "always_rules", "note": "required", "instructions": "Never break character.", "default_toggle": false, "required": true}
   ],
   "post_instructions": [
     {"name": "format_reminder", "note": "tail", "instructions": "Numbered options.", "default_toggle": true}

@@ -60,11 +60,15 @@ JSON, and disallow unknown fields.
   the same name.
 - `universe.Manager` loads both roots, writes/deletes only the private root, and
   reports `source: user|template` in list responses.
-- A card holds instructions, post-instructions, scenarios, promptbook refs,
-  regex rules, image style, and an embedded lorebook map.
+- A card holds instructions, post-instructions, scenarios, an embedded
+  lorebook map, and the folder's static character cards. Instruction sets carry
+  `default_toggle` (starting state) and `required` (always on; per-chat toggles
+  cannot disable it).
 - Character sheets are per-profile (`profile.db.character`); party membership is
-  per-chat. Universe character cards are imported on demand and tracked by
-  `(source, source_key)`.
+  per-chat. Universe `characters/` cards are predefined party members (static
+  assets, like lorebook entries), imported or reset into the profile library and
+  tracked by `(source, source_key)`; they are never references, and per-chat
+  edits live in the user/chat database.
 
 ## Sharing
 
@@ -74,7 +78,8 @@ JSON, and disallow unknown fields.
   (`/export/bundle`, `/import/bundle`) carry a universe's characters/assets or a
   character's reserved images. `data/shared/` holds files/notes for
   cross-profile exchange (`.json`/`.md`/`.txt`/`.zst`).
-- Both layers use `skip|overwrite|copy`; copy suffixes the name.
+- Both layers use `skip|overwrite|copy`; copy allocates the next identity slot
+  for universes/characters and suffixes promptbook/lorebook names.
 - Bundles never include secrets or connection credentials. Chat sharing is
   bundle-dependent and deferred.
 - See [sharing.md](sharing.md).
@@ -95,7 +100,7 @@ The Scroll is the context engine. Block order is cache-critical and is owned
 by one ordered contributor list (`server/src/scroll/contributors.go`); the list
 is never sorted at runtime and `scroll_test.go` pins the exact block order.
 
-1. **Static:** card instructions → promptbook → scenario instruction → chat
+1. **Static:** card instructions → profile/chat promptbook supplements → scenario instruction → chat
    defines → party cast → baked lorebook references → static state notes.
 2. **Scroll:** summary head → compressed middle → verbatim base → living
    lorebook appends → new turns.

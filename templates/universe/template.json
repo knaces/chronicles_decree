@@ -5,53 +5,43 @@
 	"version": "${versioning}",
 	"tags": ["${tagging system}"],
 
+	// Long prompt text may use <<< ... >>> instead of a quoted string:
+	// quotes, backslashes, and newlines need no escaping inside.
 	"instructions": [
 		{
 			"name": "${instruction id/name}",
 			"note": "${brief summary of what it is for UI}",
-			"instructions": "${injected prompt instructions}",
-			"default_toggle": true
+			"instructions": <<<${injected prompt instructions}>>>,
+			"default_toggle": true,
+			"required": false   // always on; per-chat toggles cannot disable it
 		}
 	],
 	"post_instructions": [
 		{
 			"name": "${instruction id/name}",
 			"note": "${brief summary of what it is for UI}",
-			"instructions": "${injected post prompt instructions}",
-			"default_toggle": true
+			"instructions": <<<${injected post prompt instructions}>>>,
+			"default_toggle": true,
+			"required": false
 		}
 	],
 	"scenarios": [
 		{
 			"name": "${scenario id/name}",
 			"note": "${brief summary of what it is for UI}",
-			"instruction": "${injected prompt instructions}",
-			"post_instruction": "${injected post prompt instructions}",
+			"instruction": <<<${injected prompt instructions}>>>,
+			"post_instruction": <<<${injected post prompt instructions}>>>,
 			"image_style": "${optional scenario-scoped bias/style adjustment for image generation}",
 			"first_messages": [
-				"${first message of chat using this scenario}"
+				<<<${first message of chat using this scenario}>>>
 			]
 		}
 	],
 
-	// Shareable supplements (referenced by name, never copied).
-	"promptbook": ["${promptbook entry name}"],
-
-	// Universe-scoped regex transforms merged before user regex.
-	"regex": [
-		{
-			"name": "${rule name}",
-			"find": "${pattern}",
-			"replace": "${replacement}",
-			"flags": "",
-			"direction": "both",
-			"enabled": true
-		}
-	],
-
-	// Character cards shipped in <folder>/characters/*.json are loaded
-	// read-only; this field is populated by the loader, not authored.
-	"characters": [],
+	// Character cards are folder assets: <folder>/characters/*.json.
+	// They are predefined party members (like lorebook entries), imported
+	// or reset into the profile library, never referenced here. Per-chat
+	// edits live in the user's database, not in this file.
 
 	// Lorebook entries are keyed by rule name. Only description and the
 	// keyword block are required; every other field has a default.

@@ -218,6 +218,12 @@ flowchart LR
 				CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
 			```
 
+## Universe cards
+	* One folder per universe: `universe.json` plus `characters/*.json` (predefined party members, static assets imported or reset into the profile library; never references) and optional `assets/`.
+	* Instruction and post-instruction sets carry `default_toggle` (per-chat starting state) and `required` (always on; per-chat toggles cannot disable it, enforced server-side). Scenarios are single-select and carry instruction/post text, `image_style`, and greeting messages.
+	* Prompt text may use `<<< ... >>>` instead of a quoted JSON string; quotes, backslashes, and newlines need no escaping.
+	* Cards carry no promptbook or regex references: supplements live in the profile promptbook, and regex rules live in `user.config.regex`.
+
 ## Unified Lorebook Architecture 
     * Matches traditional World Info systems but uses a named rule map with per-entry condition scopes and a late transient block.
     * Entry shape (templates/universe/template.json is canonical):

@@ -219,4 +219,4 @@ never overwritten.
 | Chat bundles | D-038; container is ready, branching data model is the prerequisite. |
 | No integrity data | Add `files: [{path,size,sha256}]` in manifest v3; v2 readers ignore it. It also lets the re-import fingerprint cover assets, so an asset-only change is detected. |
 | Universe lorebooks | Embedded in the card; `lorebooks/` is reserved only. |
-| Promptbook refs | Cards may cite names the archive cannot carry; report unresolved refs on import instead of silently skipping. |
+| Promptbook refs | Cards no longer cite promptbooks; only profile/chat refs exist, and bundles do not carry them. |
