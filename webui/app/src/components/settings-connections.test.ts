@@ -5,7 +5,7 @@ const apiMock = vi.hoisted(() => ({
   providers: { list: vi.fn() },
   clientInfo: vi.fn(),
   apis: { list: vi.fn(), models: vi.fn() },
-  connections: { list: vi.fn(), models: vi.fn(), test: vi.fn() },
+  connections: { list: vi.fn(), models: vi.fn(), test: vi.fn(), create: vi.fn() },
   secrets: { list: vi.fn() },
 }));
 
@@ -100,5 +100,23 @@ describe("settings connections local endpoint", () => {
     expect(text).toContain("prompt template");
     expect(text).toContain("max context length");
     expect(text).not.toContain("client address source");
+  });
+
+  it("copies a connection with a COPY suffix", async () => {
+    apiMock.connections.create.mockResolvedValue({
+      id: 2,
+      type: "chat",
+      name: "local COPY",
+      api_id: 1,
+      config: { model: "local-model" },
+    });
+    const el = await mount();
+    const copy = el.shadowRoot!.querySelector("button.copy") as HTMLButtonElement | null;
+    expect(copy).not.toBeNull();
+    copy!.click();
+    await vi.waitFor(() => expect(apiMock.connections.create).toHaveBeenCalled());
+    const payload = apiMock.connections.create.mock.calls[0][0] as { name: string; id?: number };
+    expect(payload.name).toBe("local COPY");
+    expect(payload.id).toBeUndefined();
   });
 });

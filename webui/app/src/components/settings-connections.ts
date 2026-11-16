@@ -174,6 +174,16 @@ export class SettingsConnections extends LitElement {
         color: var(--danger);
         border-color: var(--danger);
       }
+      .copy {
+        padding: 0 5px;
+        color: var(--muted);
+        border-color: transparent;
+        background: transparent;
+      }
+      .copy:hover {
+        color: var(--text);
+        border-color: var(--border);
+      }
       main {
         flex: 1;
         min-width: 0;
@@ -714,6 +724,21 @@ export class SettingsConnections extends LitElement {
     }
   }
 
+  private async copyConnection(c: Connection): Promise<void> {
+    this._error = "";
+    this._ok = "";
+    try {
+      const { id: _id, ...rest } = c;
+      const copy = await api.connections.create({ ...rest, name: `${c.name} COPY` });
+      this._ok = `copied to ${copy.name}`;
+      await this.load();
+      this.connectionsChanged();
+      this.select("connection", copy.id);
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
   private async testConnection(c: Connection): Promise<void> {
     this._testing = true;
     this._test = null;
@@ -778,6 +803,7 @@ export class SettingsConnections extends LitElement {
       title: string,
       meta: string,
       onDelete: () => void,
+      onCopy?: () => void,
     ) => html`
       <div class="row">
         <button
@@ -787,6 +813,7 @@ export class SettingsConnections extends LitElement {
           <span class="name">${title}</span>
           <span class="meta">${meta}</span>
         </button>
+        ${onCopy ? html`<button class="copy" title="copy" @click=${onCopy}>copy</button>` : null}
         <button class="del" title="delete" @click=${onDelete}>×</button>
       </div>
     `;
@@ -837,6 +864,7 @@ export class SettingsConnections extends LitElement {
                   c.name,
                   `${this.apiLabel(c.api_id)}  |  ${c.config?.model || "no model"}`,
                   () => void this.deleteConnection(c.id),
+                  () => void this.copyConnection(c),
                 ),
               )
             : html`<span class="hint">none yet</span>`}

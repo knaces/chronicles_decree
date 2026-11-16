@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import { store } from "../state/store";
 import { loadConnectionsFor } from "../state/connections";
+import { sync } from "../state/sync";
 import type {
   ChatSummary,
   Connection,
@@ -196,6 +197,11 @@ export class ChatExplorer extends LitElement {
   declare _name: string;
   declare _connection: string;
   declare _connections: Connection[];
+
+  private _syncOff?: () => void;
+  private readonly onConnectionsChanged = (): void => {
+    void this.refreshConnections();
+  };
   declare _promptbook: PromptbookEntry[];
   declare _profileRefs: string[];
   declare _promptFilter: string;
@@ -226,7 +232,30 @@ export class ChatExplorer extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    window.addEventListener("chronicles:connections-changed", this.onConnectionsChanged);
+    this._syncOff = sync.on((msg) => {
+      if (msg.type === "CONNECTIONS_CHANGED") void this.refreshConnections();
+    });
     void this.load();
+  }
+
+  disconnectedCallback(): void {
+    window.removeEventListener("chronicles:connections-changed", this.onConnectionsChanged);
+    this._syncOff?.();
+    this._syncOff = undefined;
+    super.disconnectedCallback();
+  }
+
+  /** Re-pulls the chat-capable connection list after settings changes. */
+  private async refreshConnections(): Promise<void> {
+    try {
+      this._connections = await loadConnectionsFor("chat");
+      if (this._connection && !this._connections.some((c) => String(c.id) === this._connection)) {
+        this._connection = "";
+      }
+    } catch {
+      // keep the previous list on a transient failure
+    }
   }
 
   private async load(): Promise<void> {

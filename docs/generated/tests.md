@@ -382,6 +382,7 @@
 | `webui/app/src/components/settings-account.test.ts` | account settings |
 | `webui/app/src/components/settings-account.test.ts` | lists sessions and marks the current one |
 | `webui/app/src/components/settings-account.test.ts` | shows autologin and sets a first password |
+| `webui/app/src/components/settings-connections.test.ts` | copies a connection with a COPY suffix |
 | `webui/app/src/components/settings-connections.test.ts` | settings connections local endpoint |
 | `webui/app/src/components/settings-connections.test.ts` | shows endpoint policy on the provider account |
 | `webui/app/src/components/settings-connections.test.ts` | shows provider-specific profile fields on the connection |
