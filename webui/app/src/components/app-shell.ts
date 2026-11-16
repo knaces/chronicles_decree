@@ -249,13 +249,14 @@ export class AppShell extends LitElement {
       }
     } catch (err) {
       this._authError = err instanceof Error ? err.message : String(err);
-    } finally {
-      this._authReady = true;
-      this.requestUpdate();
     }
+    // Load the routed chat before revealing a child window, so components
+    // such as chat-settings do not mount against an empty store.
     if (this._authStatus?.authenticated) {
       await this.applyRoute();
     }
+    this._authReady = true;
+    this.requestUpdate();
   }
 
   private onAuthExpired = (): void => {

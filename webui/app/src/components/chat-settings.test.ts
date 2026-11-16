@@ -10,9 +10,23 @@ const apiMock = vi.hoisted(() => ({
 }));
 
 vi.mock("../api/client", () => ({ api: apiMock }));
-vi.mock("../state/store", () => ({
-  store: { activeChatId: 1, chatInfo: null, setChatInfo: vi.fn() },
-}));
+const storeMock = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  return {
+    activeChatId: 1 as number | null,
+    chatInfo: null,
+    setChatInfo: vi.fn(),
+    subscribe: vi.fn((cb: () => void) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    }),
+    emit: () => {
+      for (const cb of listeners) cb();
+    },
+    reset: () => listeners.clear(),
+  };
+});
+vi.mock("../state/store", () => ({ store: storeMock }));
 vi.mock("../state/sync", () => ({ sync: { post: vi.fn() } }));
 vi.mock("../state/toast", () => ({ toast: vi.fn() }));
 vi.mock("./prompt-dialog", () => ({ confirmAction: vi.fn(async () => true) }));
@@ -21,6 +35,7 @@ import "./chat-settings";
 import type { ChatSettings } from "./chat-settings";
 
 beforeEach(() => {
+  storeMock.activeChatId = 1;
   apiMock.chats.get.mockResolvedValue({
     id: 1,
     universe: "Testverse",
@@ -52,6 +67,8 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  storeMock.reset();
+  storeMock.activeChatId = 1;
   vi.clearAllMocks();
 });
 
@@ -119,6 +136,18 @@ describe("chat settings general", () => {
       post_instructions: {},
       promptbook: {},
     });
+  });
+
+  it("loads when the pinned chat appears after mount", async () => {
+    storeMock.activeChatId = null;
+    const el = document.createElement("chat-settings") as ChatSettings;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    expect(el.shadowRoot!.textContent).toContain("No active chat");
+    storeMock.activeChatId = 1;
+    storeMock.emit();
+    await vi.waitFor(() => expect(apiMock.chats.get).toHaveBeenCalledWith(1));
+    await vi.waitFor(() => expect(apiMock.universes.get).toHaveBeenCalled());
   });
 
   it("attaches a promptbook entry to the chat", async () => {

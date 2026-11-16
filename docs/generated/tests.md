@@ -342,6 +342,7 @@
 | `webui/app/src/components/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
 | `webui/app/src/components/chat-settings.test.ts` | attaches a promptbook entry to the chat |
 | `webui/app/src/components/chat-settings.test.ts` | chat settings general |
+| `webui/app/src/components/chat-settings.test.ts` | loads when the pinned chat appears after mount |
 | `webui/app/src/components/chat-settings.test.ts` | reloads when promptbook entries change |
 | `webui/app/src/components/chat-settings.test.ts` | resets the toggle overrides after confirmation |
 | `webui/app/src/components/chat-settings.test.ts` | selects the chat |

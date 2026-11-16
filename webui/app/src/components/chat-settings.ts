@@ -161,6 +161,8 @@ export class ChatSettings extends LitElement {
   declare _name: string;
   declare _connection: string;
   declare _error: string;
+  private loadedChatId: number | null = null;
+  private unsubscribe?: () => void;
 
   constructor() {
     super();
@@ -186,11 +188,16 @@ export class ChatSettings extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     window.addEventListener("chronicles:promptbook-changed", this.onPromptbookChanged);
+    this.unsubscribe = store.subscribe(() => {
+      if (store.activeChatId !== this.loadedChatId) void this.load();
+    });
     void this.load();
   }
 
   disconnectedCallback(): void {
     window.removeEventListener("chronicles:promptbook-changed", this.onPromptbookChanged);
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
     super.disconnectedCallback();
   }
 
@@ -208,9 +215,12 @@ export class ChatSettings extends LitElement {
   private async load(): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) {
+      this.loadedChatId = null;
       this._error = "No active chat.";
       return;
     }
+    this.loadedChatId = chatId;
+    this._error = "";
     try {
       const [info, conns, user, prompts] = await Promise.all([
         api.chats.get(chatId),
