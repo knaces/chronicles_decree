@@ -55,12 +55,6 @@ type Universe struct {
 	// Scenarios are single-select adjustments expanding the card
 	// (one active per chat); each carries its own entry greetings.
 	Scenarios []Scenario `json:"scenarios,omitempty"`
-	// Party response appends. Universe cards only carry the group
-	// (consolidated) appends; individual replies use the character card.
-	PartyGroupResponsePre  string `json:"party_group_response_pre,omitempty"`
-	PartyGroupResponsePost string `json:"party_group_response_post,omitempty"`
-	// ImageStyle biases image prompt generation / native generation.
-	ImageStyle string `json:"image_style,omitempty"`
 	// Promptbook lists promptbook entry names this universe references
 	// (shareable supplements, referenced not copied). Unresolved names
 	// are tolerated: the library may be empty at load time.
@@ -80,15 +74,12 @@ type Universe struct {
 // CharacterCard is one character sheet shipped with a universe folder.
 // Shape mirrors the global character sheet; Key is the file stem.
 type CharacterCard struct {
-	Key                     string         `json:"key"`
-	Name                    string         `json:"name"`
-	Note                    string         `json:"note,omitempty"`
-	Description             string         `json:"description,omitempty"`
-	PartySingleResponsePre  string         `json:"party_single_response_pre,omitempty"`
-	PartySingleResponsePost string         `json:"party_single_response_post,omitempty"`
-	ImageStyle              string         `json:"image_style,omitempty"`
-	Tags                    []string       `json:"tags,omitempty"`
-	Config                  map[string]any `json:"config,omitempty"`
+	Key         string         `json:"key"`
+	Name        string         `json:"name"`
+	Note        string         `json:"note,omitempty"`
+	Description string         `json:"description,omitempty"`
+	Tags        []string       `json:"tags,omitempty"`
+	Config      map[string]any `json:"config,omitempty"`
 }
 
 // Character returns the card with the given key.
@@ -109,7 +100,7 @@ func (u *Universe) LorebookEntries() ([]lorebooks.Entry, error) {
 	for name, spec := range u.Lorebook {
 		entry, err := spec.Normalize(name)
 		if err != nil {
-			return nil, fmt.Errorf("universe %q: lorebook: %w", u.Name, err)
+			return nil, fmt.Errorf("%w: universe %q: lorebook: %v", apperr.ErrValidation, u.Name, err)
 		}
 		entry.Home = lorebooks.HomeUniverse
 		out = append(out, entry)
@@ -149,6 +140,10 @@ type Scenario struct {
 	// with the scenario into the volatile block. Single string, not
 	// an array — it's scenario state, not a card-wide toggle set.
 	PostInstruction string `json:"post_instruction,omitempty"`
+	// ImageStyle biases image prompt generation / native generation for
+	// this scenario. Scenario-scoped: switching scenarios switches the
+	// style (empty = no bias).
+	ImageStyle string `json:"image_style,omitempty"`
 	// FirstMessages are the entry greetings (chat picks one at start).
 	FirstMessages []string `json:"first_messages,omitempty"`
 }

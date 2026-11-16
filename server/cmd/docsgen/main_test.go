@@ -106,7 +106,7 @@ func TestBuildSchemaDoc(t *testing.T) {
 	if err != nil {
 		t.Fatalf("schema: %v", err)
 	}
-	for _, want := range []string{"## App_Core.db", "## Chat_[ID].db", "### `character`", "### `chatlog`", "`schema_version`: **1**"} {
+	for _, want := range []string{"## App_Core.db (system)", "## profile.db", "## Chat_[ID].db", "### `users`", "### `character`", "### `chatlog`", "`schema_version`: **1**"} {
 		if !strings.Contains(doc, want) {
 			t.Fatalf("schema doc missing %q", want)
 		}

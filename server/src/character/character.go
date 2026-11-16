@@ -21,29 +21,25 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strings"
+	"time"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/storage"
 )
 
 // Character is one character sheet (persona and NPC share the shape).
 //
-// Sheets are deliberately small: Description is the character data, and
-// the two party fields are appends to the app defaults, never a
-// replacement prompt.
+// Sheets are deliberately small: Description is the character data.
+// Party prompt text lives on the profile/chat, never on cards.
 type Character struct {
 	ID          int64    `json:"id"`
 	Name        string   `json:"name"`
 	Note        string   `json:"note,omitempty"` // meta only, never prompt text
 	Description string   `json:"description,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
-	// PartySingleResponsePre/Post are optional appends for individual
-	// generation of this character's reply.
-	PartySingleResponsePre  string `json:"party_single_response_pre,omitempty"`
-	PartySingleResponsePost string `json:"party_single_response_post,omitempty"`
-	// ImageStyle biases image generation for this character.
-	ImageStyle string `json:"image_style,omitempty"`
 	// Config is an escape hatch for future sheet extensions.
 	Config map[string]any `json:"config,omitempty"`
 	// Source/SourceKey mark imported universe cards.
@@ -62,10 +58,27 @@ func (c Character) PromptText() bool {
 // Manager owns global character definitions.
 type Manager struct {
 	store *storage.Manager
+	clock func() time.Time
 }
 
 // New wraps a storage manager.
-func New(store *storage.Manager) *Manager { return &Manager{store: store} }
+func New(store *storage.Manager) *Manager {
+	return &Manager{store: store, clock: time.Now}
+}
+
+// SetClock overrides the creation-time source (tests pin the date code).
+func (m *Manager) SetClock(fn func() time.Time) {
+	if fn != nil {
+		m.clock = fn
+	}
+}
+
+func (m *Manager) now() time.Time {
+	if m.clock != nil {
+		return m.clock()
+	}
+	return time.Now()
+}
 
 // List returns every sheet ordered by name.
 func (m *Manager) List(ctx context.Context) ([]Character, error) {
@@ -124,8 +137,19 @@ func (m *Manager) Resolve(ctx context.Context, names []string) ([]Character, err
 	return out, nil
 }
 
-// Create validates and stores a new sheet.
+// Create validates and stores a new sheet. The incoming name is a
+// display name; the creation-day prefix is stamped here.
 func (m *Manager) Create(ctx context.Context, c Character) (Character, error) {
+	display := strings.TrimSpace(c.Name)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Character{}, err
+	}
+	c.Name = identity.Canonical(identity.Prefix(m.now()), display)
+	return m.create(ctx, c)
+}
+
+// create inserts an already-canonical sheet.
+func (m *Manager) create(ctx context.Context, c Character) (Character, error) {
 	if err := validate(c); err != nil {
 		return Character{}, err
 	}
@@ -145,13 +169,31 @@ func (m *Manager) Create(ctx context.Context, c Character) (Character, error) {
 	return fromRecord(saved)
 }
 
-// Update replaces an existing sheet by id (rename allowed if unique).
+// Update replaces an existing sheet by id. The prefix is immutable: the
+// incoming name is a display name and keeps the stored creation code.
 func (m *Manager) Update(ctx context.Context, c Character) (Character, error) {
-	if err := validate(c); err != nil {
-		return Character{}, err
-	}
 	current, err := m.store.GetCharacter(ctx, c.ID)
 	if err != nil {
+		return Character{}, err
+	}
+	currentSheet, err := fromRecord(current)
+	if err != nil {
+		return Character{}, err
+	}
+	display := identity.DisplayName(strings.TrimSpace(c.Name))
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Character{}, err
+	}
+	code := identity.CodeOf(currentSheet.Name)
+	if code == "" {
+		code = identity.Prefix(m.now())
+	}
+	c.Name = identity.Canonical(code, display)
+	return m.update(ctx, c, currentSheet)
+}
+
+func (m *Manager) update(ctx context.Context, c, current Character) (Character, error) {
+	if err := validate(c); err != nil {
 		return Character{}, err
 	}
 	if c.Name != current.Name {
@@ -182,6 +224,116 @@ func (m *Manager) Delete(ctx context.Context, id int64) error {
 	return m.store.DeleteCharacter(ctx, id)
 }
 
+// ImportSheet installs one shared sheet into the library. mode is
+// skip|overwrite|copy; copy renames with a numeric suffix. Imported
+// sheets lose any universe provenance (source/source_key).
+func (m *Manager) ImportSheet(ctx context.Context, c Character, mode string) (Character, string, error) {
+	c.ID = 0
+	c.Source = ""
+	c.SourceKey = ""
+	name := strings.TrimSpace(c.Name)
+	if name == "" {
+		return Character{}, "", fmt.Errorf("%w: character name is required", apperr.ErrValidation)
+	}
+	// Hand-made sheets may lack the prefix: stamp the import day.
+	if identity.HasPrefix(name) {
+		if err := identity.ValidateDisplay(identity.DisplayName(name)); err != nil {
+			return Character{}, "", err
+		}
+	} else {
+		if err := identity.ValidateDisplay(name); err != nil {
+			return Character{}, "", err
+		}
+		name = identity.Canonical(identity.Prefix(m.now()), name)
+	}
+	c.Name = name
+
+	existing, err := m.GetByName(ctx, name)
+	if err != nil && !errors.Is(err, storage.ErrNotFound) {
+		return Character{}, "", err
+	}
+	if err == nil {
+		same, ferr := identity.Same(sheetForFingerprint(c), sheetForFingerprint(existing))
+		if ferr != nil {
+			return Character{}, "", ferr
+		}
+		switch {
+		case same:
+			// The same file imported twice: never create a copy.
+			return existing, "duplicate", nil
+		case mode == "skip":
+			return existing, "skipped", nil
+		case mode == "copy":
+			code := identity.CodeOf(name)
+			if len(code) < 3 {
+				code = identity.Prefix(m.now())
+			}
+			allocated, aerr := identity.Allocate(code, identity.DisplayName(name), m.nameTaken(ctx))
+			if aerr != nil {
+				return Character{}, "", aerr
+			}
+			c.Name = allocated
+			saved, cerr := m.create(ctx, c)
+			return saved, "renamed", cerr
+		case mode == "overwrite":
+			c.ID = existing.ID
+			saved, uerr := m.update(ctx, c, existing)
+			return saved, "overwritten", uerr
+		default:
+			return Character{}, "", fmt.Errorf("character %q: %w", name, storage.ErrInUse)
+		}
+	}
+	saved, err := m.create(ctx, c)
+	return saved, "added", err
+}
+
+// nameTaken reports whether a canonical name exists (copy allocation).
+func (m *Manager) nameTaken(ctx context.Context) func(string) bool {
+	return func(candidate string) bool {
+		_, err := m.store.GetCharacterByName(ctx, candidate)
+		return err == nil
+	}
+}
+
+// sheetForFingerprint drops volatile fields so a re-import of the same
+// content compares equal.
+func sheetForFingerprint(c Character) Character {
+	c.ID = 0
+	c.Source = ""
+	c.SourceKey = ""
+	c.CreatedAt = 0
+	c.UpdatedAt = 0
+	return c
+}
+
+// AssetDir is the reserved per-character asset directory used by bundles
+// for associated images (<data>/characters/<slug>). No producer exists
+// yet; the directory is created on import when the bundle has images.
+func (m *Manager) AssetDir(name string) string {
+	return filepath.Join(m.store.DataDir(), "characters", slugify(name))
+}
+
+func slugify(name string) string {
+	var b strings.Builder
+	for _, r := range strings.TrimSpace(name) {
+		switch {
+		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
+			b.WriteRune(r)
+		case r == '-', r == '_':
+			b.WriteRune(r)
+		case r == ' ':
+			b.WriteRune('-')
+		default:
+			b.WriteRune('_')
+		}
+	}
+	out := strings.Trim(b.String(), "-_")
+	if out == "" {
+		return "character"
+	}
+	return out
+}
+
 // Import upserts a universe card into the global library. Re-importing
 // the same source+key updates in place (idempotent); a name collision
 // with a different row returns storage.ErrInUse.
@@ -195,7 +347,8 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 	c.Name = strings.TrimSpace(c.Name)
 	c.Source = source
 	c.SourceKey = key
-	if err := validate(c); err != nil {
+	display := identity.DisplayName(c.Name)
+	if err := identity.ValidateDisplay(display); err != nil {
 		return Character{}, err
 	}
 
@@ -204,7 +357,14 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 	case err == nil:
 		c.ID = existing.ID
 		c.CreatedAt = existing.CreatedAt
+		// Keep the original creation code; the card may rename the display.
+		code := identity.CodeOf(existing.Name)
+		if code == "" {
+			code = identity.Prefix(m.now())
+		}
+		c.Name = identity.Canonical(code, display)
 	case errors.Is(err, storage.ErrNotFound):
+		c.Name = identity.Canonical(identity.Prefix(m.now()), display)
 		if other, nameErr := m.store.GetCharacterByName(ctx, c.Name); nameErr == nil {
 			return Character{}, fmt.Errorf("character %q already exists (id %d): %w",
 				c.Name, other.ID, storage.ErrInUse)
@@ -212,6 +372,9 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 			return Character{}, nameErr
 		}
 	default:
+		return Character{}, err
+	}
+	if err := validate(c); err != nil {
 		return Character{}, err
 	}
 
@@ -252,9 +415,7 @@ func toRecord(c Character) (storage.CharacterRecord, error) {
 	}
 	return storage.CharacterRecord{
 		ID: c.ID, Name: c.Name, Note: c.Note, Description: c.Description,
-		PartySingleResponsePre:  c.PartySingleResponsePre,
-		PartySingleResponsePost: c.PartySingleResponsePost,
-		ImageStyle:              c.ImageStyle, Tags: c.Tags, Config: config,
+		Tags: c.Tags, Config: config,
 		Source: c.Source, SourceKey: c.SourceKey, CreatedAt: c.CreatedAt,
 	}, nil
 }
@@ -262,9 +423,7 @@ func toRecord(c Character) (storage.CharacterRecord, error) {
 func fromRecord(rec storage.CharacterRecord) (Character, error) {
 	c := Character{
 		ID: rec.ID, Name: rec.Name, Note: rec.Note, Description: rec.Description,
-		PartySingleResponsePre:  rec.PartySingleResponsePre,
-		PartySingleResponsePost: rec.PartySingleResponsePost,
-		ImageStyle:              rec.ImageStyle, Tags: rec.Tags,
+		Tags:   rec.Tags,
 		Source: rec.Source, SourceKey: rec.SourceKey,
 		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
 	}

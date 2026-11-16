@@ -4,9 +4,9 @@ import { api } from "../api/client";
 import type { PromptbookEntry } from "../api/types";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
+import { downloadJson } from "../state/download";
 import "./virtual-list";
 
-type OwnerFilter = "all" | "public" | "local";
 type RefFilter = "all" | "referenced" | "unreferenced";
 type Sort = "name" | "updated";
 
@@ -17,7 +17,6 @@ export class SettingsPromptbook extends LitElement {
     _refs: { state: true },
     _selected: { state: true },
     _query: { state: true },
-    _owner: { state: true },
     _ref: { state: true },
     _sort: { state: true },
     _error: { state: true },
@@ -52,7 +51,6 @@ export class SettingsPromptbook extends LitElement {
   declare _refs: string[];
   declare _selected: string | null;
   declare _query: string;
-  declare _owner: OwnerFilter;
   declare _ref: RefFilter;
   declare _sort: Sort;
   declare _error: string;
@@ -64,7 +62,6 @@ export class SettingsPromptbook extends LitElement {
     this._refs = [];
     this._selected = null;
     this._query = "";
-    this._owner = "all";
     this._ref = "all";
     this._sort = "name";
     this._error = "";
@@ -108,8 +105,6 @@ export class SettingsPromptbook extends LitElement {
     const q = this._query.trim().toLowerCase();
     const refs = new Set(this._refs);
     const list = this._entries.filter((entry) => {
-      if (this._owner === "public" && entry.owner === "local") return false;
-      if (this._owner === "local" && entry.owner !== "local") return false;
       const referenced = refs.has(entry.name);
       if (this._ref === "referenced" && !referenced) return false;
       if (this._ref === "unreferenced" && referenced) return false;
@@ -126,7 +121,7 @@ export class SettingsPromptbook extends LitElement {
   }
 
   private resetKey(): string {
-    return `${this._query}|${this._owner}|${this._ref}|${this._sort}`;
+    return `${this._query}|${this._ref}|${this._sort}`;
   }
 
   private referenced(name: string): boolean {
@@ -149,12 +144,10 @@ export class SettingsPromptbook extends LitElement {
     this._ok = "";
     const form = e.target as HTMLFormElement;
     const name = (existing?.name ?? this.field(form, "name")).trim();
-    const owner = this.field(form, "owner") === "local" ? "local" : "";
     try {
       await api.promptbook.put(name, {
         text: this.field(form, "text"),
         note: this.field(form, "note"),
-        owner,
       });
       toast(existing ? `saved ${name}` : `created ${name}`, "success");
       await this.load();
@@ -194,10 +187,18 @@ export class SettingsPromptbook extends LitElement {
         <span class="row-name">${entry.name}</span>
         <span class="row-meta">${entry.note || entry.text.slice(0, 90)}</span>
       </div>
-      ${entry.owner === "local" ? html`<span class="badge">local</span>` : null}
       ${this.referenced(entry.name) ? html`<span class="badge">referenced</span>` : null}
     </div>
   `;
+
+  private async exportEntry(name: string): Promise<void> {
+    try {
+      const bundle = await api.exportBundle("promptbook", name);
+      downloadJson(`chronicles-promptbook-${name}.json`, bundle);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
 
   private renderEditor() {
     if (this._selected === null) {
@@ -205,12 +206,6 @@ export class SettingsPromptbook extends LitElement {
         <h3>New entry</h3>
         <form class="editor-form" @submit=${(e: Event) => this.save(e)}>
           <label>name <input name="name" placeholder="unique entry name" required /></label>
-          <label>owner
-            <select name="owner">
-              <option value="local" selected>local</option>
-              <option value="public">public</option>
-            </select>
-          </label>
           <label>note (meta only) <input name="note" /></label>
           <label>text <textarea name="text" required></textarea></label>
           <div class="actions">
@@ -226,16 +221,11 @@ export class SettingsPromptbook extends LitElement {
       <h3>${entry.name}</h3>
       <form class="editor-form" @submit=${(e: Event) => this.save(e, entry)}>
         <label>name <input name="name" .value=${entry.name} disabled /></label>
-        <label>owner
-          <select name="owner">
-            <option value="local" ?selected=${entry.owner === "local"}>local</option>
-            <option value="public" ?selected=${entry.owner !== "local"}>public</option>
-          </select>
-        </label>
         <label>note (meta only) <input name="note" .value=${entry.note ?? ""} /></label>
         <label>text <textarea name="text" .value=${entry.text} required></textarea></label>
         <div class="actions">
           <button type="submit">save</button>
+          <button type="button" @click=${() => this.exportEntry(entry.name)}>export</button>
           <button type="button" @click=${() => this.deleteEntry(entry)}>delete</button>
           <span class="hint">
             ${this.referenced(entry.name) ? "Referenced by the profile or a universe." : "Not referenced yet."}
@@ -258,11 +248,6 @@ export class SettingsPromptbook extends LitElement {
           <button title="new entry" @click=${this.createNew}>+</button>
         </div>
         <div class="filters">
-          <select .value=${this._owner} @change=${(e: Event) => (this._owner = (e.target as HTMLSelectElement).value as OwnerFilter)}>
-            <option value="all">all owners</option>
-            <option value="public">public</option>
-            <option value="local">local</option>
-          </select>
           <select .value=${this._ref} @change=${(e: Event) => (this._ref = (e.target as HTMLSelectElement).value as RefFilter)}>
             <option value="all">any reference</option>
             <option value="referenced">referenced</option>

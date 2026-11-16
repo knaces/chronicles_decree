@@ -1,8 +1,10 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
+import { displayName } from "../api/naming";
 import { mergeConfig } from "../state/config";
 import type { Character, Connection, Defaults, PromptbookEntry } from "../api/types";
+import "./settings-account";
 
 const DEFAULT_NAME = "User";
 const DEFAULT_NOTE = "# {{user}}: POV | User's presence and Agency";
@@ -72,6 +74,11 @@ export class SettingsProfile extends LitElement {
       }
       .ok {
         color: #6fbf73;
+      }
+      .actions {
+        display: flex;
+        gap: 6px;
+        align-items: center;
       }
       fieldset {
         border: 1px solid var(--border);
@@ -170,6 +177,51 @@ export class SettingsProfile extends LitElement {
     return v === undefined || v === null ? String(fallback) : String(v);
   }
 
+  private universeMethod(key: string, fallback: string | number | boolean): string | number | boolean {
+    const method = this._party.universe_party_response_method as Record<string, unknown> | undefined;
+    const value = method?.[key];
+    return value === undefined || value === null ? fallback : (value as string | number | boolean);
+  }
+
+  private updateUniverseMethod(patch: Record<string, unknown>): void {
+    const current = (this._party.universe_party_response_method as Record<string, unknown>) ?? {};
+    this._party = { ...this._party, universe_party_response_method: { ...current, ...patch } };
+  }
+
+  private pacingOptions(): string[] {
+    return this._base?.user.universe_response_party_pacing?.select ?? [];
+  }
+
+  private pacingIndex(): number {
+    const pacing = this._party.universe_response_party_pacing as Record<string, unknown> | undefined;
+    const raw = pacing?.index ?? this._base?.user.universe_response_party_pacing?.index ?? 0;
+    return Number(raw) || 0;
+  }
+
+  private updatePacing(index: number): void {
+    const pacing = (this._party.universe_response_party_pacing as Record<string, unknown>) ?? {};
+    this._party = {
+      ...this._party,
+      universe_response_party_pacing: { ...pacing, index },
+    };
+  }
+
+  private universeField(label: string, prefix: string) {
+    const preKey = `universe_${prefix}_response_pre`;
+    const postKey = `universe_${prefix}_response_post`;
+    return html`
+      <div class="hint">${label}</div>
+      <label>pre (append)
+        <textarea placeholder="appended to the defaults.json base" .value=${this.partyField(preKey, "")}
+          @change=${(e: Event) => (this._party = { ...this._party, [preKey]: (e.target as HTMLTextAreaElement).value })}></textarea>
+      </label>
+      <label>post (append)
+        <textarea placeholder="appended to the defaults.json base" .value=${this.partyField(postKey, "")}
+          @change=${(e: Event) => (this._party = { ...this._party, [postKey]: (e.target as HTMLTextAreaElement).value })}></textarea>
+      </label>
+    `;
+  }
+
   private connDefault(key: string): string {
     const v = Number(this._connDefaults[key] ?? 0);
     return Number.isFinite(v) && v > 0 ? String(v) : "0";
@@ -177,6 +229,8 @@ export class SettingsProfile extends LitElement {
 
   render() {
     return html`
+      <settings-account></settings-account>
+
       <label>Name <input .value=${this._name} @change=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)} />
         <span class="hint">Your display identity; becomes the chat-defines "The user is …" block and {{user}}.</span>
       </label>
@@ -199,7 +253,7 @@ export class SettingsProfile extends LitElement {
                     [c.name]: (e.target as HTMLInputElement).checked,
                   })}
               />
-              ${c.name}
+              ${displayName(c.name)}
             </label>`,
           )}
         </div>
@@ -234,6 +288,9 @@ export class SettingsProfile extends LitElement {
               <summary>Show base prompts</summary>
               <div>Single: ${this._base.user.party_single_response_pre ?? ""}</div>
               <div>Group: ${this._base.user.party_group_response_pre ?? ""}</div>
+              <div>Universe user: ${this._base.user.universe_user_response_pre || "(none)"}</div>
+              <div>Universe single party: ${this._base.user.universe_singleparty_response_pre ?? ""}</div>
+              <div>Universe group party: ${this._base.user.universe_groupparty_response_pre ?? ""}</div>
             </details>`
           : null}
         <div class="grid">
@@ -290,6 +347,37 @@ export class SettingsProfile extends LitElement {
           <textarea placeholder="appended to the defaults.json base" .value=${this.partyField("party_group_response_post", "")} @change=${(e: Event) => (this._party = { ...this._party, party_group_response_post: (e.target as HTMLTextAreaElement).value })}></textarea>
           <span class="hint">Appended before the final user message for the consolidated call.</span>
         </label>
+
+        <div class="hint">Universe response to party generation. Pacing is a permission, not a command; the party rarely drives the scene.</div>
+        <div class="grid">
+          <label class="check">
+            <input
+              type="checkbox"
+              .checked=${this.universeMethod("specialized", false) === true}
+              @change=${(e: Event) => this.updateUniverseMethod({ specialized: (e.target as HTMLInputElement).checked })}
+            />
+            specialized party payload (breaks cache)
+          </label>
+          <label>Max history context
+            <input
+              type="number"
+              min="512"
+              step="512"
+              .value=${String(this.universeMethod("max_history_context", 16000))}
+              @change=${(e: Event) => this.updateUniverseMethod({ max_history_context: Number((e.target as HTMLInputElement).value) || 16000 })}
+            />
+          </label>
+          <label>Party pacing
+            <select @change=${(e: Event) => this.updatePacing(Number((e.target as HTMLSelectElement).value) || 0)}>
+              ${this.pacingOptions().map(
+                (option, index) => html`<option value=${String(index)} ?selected=${index === this.pacingIndex()}>${option}</option>`,
+              )}
+            </select>
+          </label>
+        </div>
+        ${this.universeField("Universe response to the user (main scene reply)", "user")}
+        ${this.universeField("Universe response to one party member", "singleparty")}
+        ${this.universeField("Universe response to a consolidated party group", "groupparty")}
       </fieldset>
 
       <fieldset>

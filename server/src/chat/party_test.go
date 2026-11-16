@@ -26,7 +26,7 @@ func TestPartySeedFromProfile(t *testing.T) {
 	users := user.New(store)
 	if _, err := users.Update(ctx, user.Profile{
 		Name:   "Knace",
-		Config: map[string]any{"characters": []any{"Mira", "Missing"}},
+		Config: map[string]any{"characters": []any{mira.Name, "Missing"}},
 	}); err != nil {
 		t.Fatalf("profile: %v", err)
 	}

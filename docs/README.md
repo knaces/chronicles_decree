@@ -14,14 +14,24 @@ folder holds the working documentation set:
 | Doc | Purpose |
 |---|---|
 | [agent-reference.md](agent-reference.md) | Repo map, commands, environment quirks, where to change things |
+| [auth.md](auth.md) | Modes, accounts, sessions, per-profile spaces, LAN |
+| [sharing.md](sharing.md) | Export/import bundles and the shared folder |
 | [systems.md](systems.md) | Conceptual subsystems, request/reply flows, prompt order |
 | [database.md](database.md) | SQLite tiers, lifecycle, migrations, table ownership |
 | [routing.md](routing.md) | HTTP/SSE/static routing and frontend URL/window routing |
+| [performance.md](performance.md) | Pull windows, virtual scroller, benchmarks |
 | [testing.md](testing.md) | Test layers, commands, coverage, E2E harness |
 | [history.md](history.md) | Phase milestones and key decisions |
 | [deferred.md](deferred.md) | Deferred work with stable IDs and triggers |
 | [temporary-code.md](temporary-code.md) | TODOs, stubs, shims, and removal criteria |
 | [scratchpad.md](scratchpad.md) | Ephemeral working notes; never authoritative |
+
+## Plans
+
+| Plan | Scope |
+|---|---|
+| [plans/foundation-consolidation.md](plans/foundation-consolidation.md) | Phases 18–21: shared primitives, provider registries, prompt-pipeline unification, manager compartmentalization. Absorb into `history.md` as stages land. |
+| [plans/identity-and-sharing.md](plans/identity-and-sharing.md) | Creation-time date-code prefixes on universe/character names and the zstd group-folder import/export contract. |
 
 ## Generated docs
 
@@ -53,6 +63,7 @@ folder holds the working documentation set:
 ./scripts/docs.sh            # regenerate docs/generated
 ./scripts/docs.sh --check    # verify committed generated docs are current
 ./scripts/check.sh           # gofmt/vet/test/lint/docs + webui tsc/tests/build
+./scripts/backup.sh          # VACUUM INTO backup + manifest
 ```
 
 PowerShell:

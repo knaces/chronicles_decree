@@ -63,8 +63,8 @@ func TestImageSettingsPatch(t *testing.T) {
 		t.Fatalf("prompt/connection patch = %+v", s)
 	}
 
-	// Invalid numbers are ignored (keep the previous value); connection
-	// id 0 means "inherit", never an override.
+	// Invalid numbers are ignored (keep the previous value); an explicit
+	// connection zero means "none" and overrides the lower layer.
 	zero := 0
 	zeroID := int64(0)
 	badProb := 1.5
@@ -76,8 +76,8 @@ func TestImageSettingsPatch(t *testing.T) {
 	if s2.Auto.EveryN != 3 || s2.Auto.Probability != 0.25 || s2.Width != 768 || s2.Style != "watercolor" {
 		t.Fatalf("invalid patch mutated settings: %+v", s2)
 	}
-	if s2.ImageConnectionID != 7 || s2.ImageTextConnection != 9 {
-		t.Fatalf("zero connection ids should inherit: %+v", s2)
+	if s2.ImageConnectionID != 0 || s2.ImageTextConnection != 0 {
+		t.Fatalf("explicit zero connection ids should disable: %+v", s2)
 	}
 }
 

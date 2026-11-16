@@ -1,15 +1,22 @@
 // Typed REST client for the Go API.
 import type {
   API,
+  Account,
+  ArchiveImportReport,
+  AuthStatus,
   Character,
   ChatInfo,
-  ChatSummary,
-  ChatTurn,
+  ChatState,
+  ChatSummary,  ClientAddressInfo,
   Connection,
   ConnectionHealth,
   ConnectionTest,
+  ContextPayload,
   Defaults,
   ImageView,
+  ImageWindow,
+  ImageWindowQuery,
+  InviteInfo,
   JobView,
   LorebookBook,
   LorebookBookDetail,
@@ -23,11 +30,20 @@ import type {
   PartyMember,
   PartySettings,
   PromptbookEntry,
+  ProviderSpec,
   SecretInfo,
-  SwipeState,
+  SessionInfo,
+  SharedFile,
+  DraftGroup,
+  DraftState,
+  StateEntry,
+  SystemInfo,
+  TurnWindow,
+  TurnWindowQuery,
   UniverseCard,
   UniverseSummary,
 } from "./types";
+import { getClientIPHint } from "../state/client-address";
 
 export class ApiError extends Error {
   constructor(
@@ -42,11 +58,20 @@ async function request<T>(
   method: string,
   path: string,
   body?: unknown,
-): Promise<T> {  const res = await fetch(path, {
+): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (body !== undefined) headers["Content-Type"] = "application/json";
+  const hint = getClientIPHint();
+  if (hint) headers["X-Chronicles-Client-IP"] = hint;
+  const res = await fetch(path, {
     method,
-    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    credentials: "same-origin",
+    headers: Object.keys(headers).length ? headers : undefined,
     body: body === undefined ? undefined : JSON.stringify(body),
   });
+  if (res.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("auth-expired"));
+  }
   if (!res.ok) {
     let msg = `${method} ${path}: ${res.status}`;
     try {
@@ -71,27 +96,149 @@ function queryString(q: Record<string, string | number | boolean | undefined>): 
 }
 
 export const api = {
+  auth: {
+    status: () => request<AuthStatus>("GET", "/auth/status"),
+    setup: (username: string, password: string, mode: "single" | "multi") =>
+      request<{ user: Account; mode: string }>("POST", "/auth/setup", { username, password, mode }),
+    login: (username: string, password: string) =>
+      request<{ user: Account }>("POST", "/auth/login", { username, password }),
+    logout: () => request<void>("POST", "/auth/logout"),
+    validateInvite: (token: string) =>
+      request<InviteInfo>("GET", `/auth/invite?token=${encodeURIComponent(token)}`),
+    acceptInvite: (token: string, password: string) =>
+      request<{ user: Account }>("POST", "/auth/accept-invite", { token, password }),
+  },
+  account: {
+    changePassword: (body: { current_password?: string; new_password: string; revoke_others?: boolean }) =>
+      request<void>("POST", "/account/password", body),
+    sessions: () => request<{ sessions: SessionInfo[] }>("GET", "/account/sessions"),
+    revokeSession: (id: string) =>
+      request<void>("DELETE", `/account/sessions/${encodeURIComponent(id)}`),
+    revokeOtherSessions: () =>
+      request<{ revoked: number }>("POST", "/account/sessions/revoke-others"),
+  },
+  users: {
+    list: () => request<{ users: Account[] }>("GET", "/users"),
+    create: (username: string, password: string, role: "admin" | "user" = "user") =>
+      request<Account>("POST", "/users", { username, password, role }),
+    invite: (username: string, role: "admin" | "user" = "user") =>
+      request<{ user: Account; invite: { token: string; url: string; expires_at: number } }>(
+        "POST",
+        "/users/invite",
+        { username, role },
+      ),
+    reissueInvite: (id: number) =>
+      request<{ user: Account; invite: { token: string; url: string; expires_at: number } }>(
+        "POST",
+        `/users/${id}/invite`,
+      ),
+    cancelInvite: (id: number) => request<void>("DELETE", `/users/${id}/invite`),
+    remove: (id: number) => request<void>("DELETE", `/users/${id}`),
+    setRole: (id: number, role: "admin" | "user") =>
+      request<Account>("PATCH", `/users/${id}`, { role }),
+    resetPassword: (id: number, password: string) =>
+      request<void>("POST", `/users/${id}/password`, { password }),
+  },
+  system: {
+    get: () => request<SystemInfo>("GET", "/system"),
+    put: (patch: { auth_mode?: string; listen?: string; port?: number }) =>
+      request<{ restart_required: boolean }>("PUT", "/system", patch),
+  },
+  shared: {
+    list: () => request<{ files: SharedFile[] }>("GET", "/shared"),
+    remove: (name: string) => request<void>("DELETE", `/shared/${encodeURIComponent(name)}`),
+    url: (name: string) => `/shared/${encodeURIComponent(name)}`,
+    upload: async (name: string, body: Blob | string): Promise<{ name: string }> => {
+      const res = await fetch(`/shared?name=${encodeURIComponent(name)}`, {
+        method: "POST",
+        credentials: "same-origin",
+        body,
+      });
+      if (!res.ok) {
+        let message = `upload: ${res.status}`;
+        try {
+          const data = (await res.json()) as { error?: string };
+          if (data.error) message = data.error;
+        } catch {
+          // non-JSON
+        }
+        throw new ApiError(res.status, message);
+      }
+      return (await res.json()) as { name: string };
+    },
+  },
+  exportBundle: (kind: string, name?: string) =>
+    request<unknown>("GET", `/export?kind=${encodeURIComponent(kind)}${name ? `&name=${encodeURIComponent(name)}` : ""}`),
+  importBundle: (bundle: unknown, mode: "skip" | "overwrite" | "copy" = "skip") =>
+    request<{ imported: number; skipped: number; renamed?: number }>("POST", `/import?mode=${mode}`, bundle),
+  // Optional tar.zst sharing layer (external sharing with assets).
+  exportArchive: async (kind: string, name?: string): Promise<Blob> => {
+    const res = await fetch(`/export/bundle${queryString({ kind, name })}`, {
+      credentials: "same-origin",
+    });
+    if (!res.ok) {
+      let msg = `export: ${res.status}`;
+      try {
+        const data = (await res.json()) as { error?: string };
+        if (data.error) msg = data.error;
+      } catch {
+        // binary/empty error body
+      }
+      throw new ApiError(res.status, msg);
+    }
+    return res.blob();
+  },
+  importArchive: async (
+    data: ArrayBuffer,
+    mode: "skip" | "overwrite" | "copy" = "skip",
+  ): Promise<ArchiveImportReport> => {
+    const res = await fetch(`/import/bundle?mode=${mode}`, {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/zstd" },
+      body: data,
+    });
+    if (!res.ok) {
+      let msg = `import: ${res.status}`;
+      try {
+        const body = (await res.json()) as { error?: string };
+        if (body.error) msg = body.error;
+      } catch {
+        // binary/empty error body
+      }
+      throw new ApiError(res.status, msg);
+    }
+    return (await res.json()) as ArchiveImportReport;
+  },
   chats: {
     list: () => request<{ chats: ChatSummary[] }>("GET", "/chats"),
     get: (id: number) => request<ChatInfo>("GET", `/chats/${id}`),
     create: (opts: {
       universe: string;
+      name?: string;
       scenario?: string;
       greeting_index?: number;
       connection_id?: number;
       promptbook?: string[];
     }) => request<ChatInfo>("POST", "/chats", opts),
+    branch: (id: number, turnId: number, name?: string) =>
+      request<ChatInfo>("POST", `/chats/${id}/branch`, { turn_id: turnId, name }),
     updateSettings: (id: number, patch: Record<string, unknown>) =>
       request<ChatInfo>("PATCH", `/chats/${id}`, patch),
     delete: (id: number) => request<void>("DELETE", `/chats/${id}`),
-    context: (id: number) => request<{ blocks: unknown[]; total_tokens: number }>("GET", `/chats/${id}/context`),
+    context: (id: number) => request<ContextPayload>("GET", `/chats/${id}/context`),
     previewPayload: (id: number, text: string) =>
       request<PayloadPreview>("POST", `/chats/${id}/payload`, { text }),
     keepalive: (id: number) =>
       request<{ last_activity: number }>("POST", `/chats/${id}/keepalive`),
-    turns: (id: number) => request<{ turns: ChatTurn[] }>("GET", `/chats/${id}/turns`),
-    appendTurn: (id: number, role: string, member: number | null, text: string) =>
-      request<{ turns: ChatTurn[] }>("POST", `/chats/${id}/turns`, { role, member, text }),
+    turns: (id: number, query: TurnWindowQuery = {}) =>
+      request<TurnWindow>("GET", `/chats/${id}/turns${queryString({ ...query })}`),
+    appendTurn: (id: number, role: string, member: number | null, text: string, limit?: number) =>
+      request<TurnWindow>(
+        "POST",
+        `/chats/${id}/turns${queryString({ limit })}`,
+        { role, member, text },
+      ),
     editTurn: (id: number, turnId: number, text: string) =>
       request<void>("PATCH", `/chats/${id}/turns/${turnId}`, { text }),
     deleteTurn: (id: number, turnId: number) =>
@@ -100,18 +247,25 @@ export const api = {
       request<void>("POST", `/chats/${id}/turns/${turnId}/move`, { before }),
     putCompressed: (id: number, turnId: number, text: string) =>
       request<void>("PUT", `/chats/${id}/turns/${turnId}/compressed`, { text }),
-    swipe: (id: number, member = 0) =>
-      request<SwipeState>("GET", `/chats/${id}/swipe?member=${member}`),
-    swipes: (id: number) =>
-      request<{ swipes: SwipeState[] }>("GET", `/chats/${id}/swipes`),
-    selectSwipe: (id: number, index: number, member = 0) =>
-      request<SwipeState>("PUT", `/chats/${id}/swipe`, { index, member }),
-    commitSwipe: (id: number, member = 0) =>
-      request<void>("POST", `/chats/${id}/swipe/commit`, { member }),
+    groups: (id: number) =>
+      request<{ groups: DraftGroup[] }>("GET", `/chats/${id}/groups`),
+    drafts: (id: number) =>
+      request<{ drafts: DraftState[] }>("GET", `/chats/${id}/drafts`),
+    selectDraft: (id: number, key: string, index: number) =>
+      request<DraftState>("POST", `/chats/${id}/drafts/${encodeURIComponent(key)}/select`, { index }),
+    editDraft: (id: number, key: string, index: number, text: string) =>
+      request<DraftState>("PATCH", `/chats/${id}/drafts/${encodeURIComponent(key)}`, { index, text }),
+    startRegenerateDraft: (id: number, key: string, requestId: string) =>
+      request<{ job: JobView }>("POST", `/chats/${id}/drafts/${encodeURIComponent(key)}/regenerate`, { request_id: requestId }),
+    commitGroup: (id: number, groupID: string, final: boolean) =>
+      request<void>("POST", `/chats/${id}/groups/${encodeURIComponent(groupID)}/commit`, { final }),
+    state: (id: number) => request<ChatState>("GET", `/chats/${id}/state`),
+    putState: (id: number, entries: StateEntry[]) =>
+      request<ChatState>("PUT", `/chats/${id}/state`, { entries }),
     startReply: (id: number, text: string, requestId: string) =>
       request<{ job: JobView }>("POST", `/chats/${id}/reply`, { text, request_id: requestId }),
-    startRegenerate: (id: number, member: number, requestId: string) =>
-      request<{ job: JobView }>("POST", `/chats/${id}/regenerate`, { member, request_id: requestId }),
+    startRegenerate: (id: number, turnId: number, requestId: string) =>
+      request<{ job: JobView }>("POST", `/chats/${id}/regenerate`, { turn_id: turnId, request_id: requestId }),
     jobs: (id: number, state: "active" | "all" = "all") =>
       request<{ jobs: JobView[] }>("GET", `/chats/${id}/jobs?state=${state}`),
     job: (id: number, jobId: string) =>
@@ -122,10 +276,10 @@ export const api = {
       request<{ cancelled: number }>("POST", `/chats/${id}/jobs/clear`),
     cancelActiveJobs: (id: number) =>
       request<{ cancelled: number }>("POST", `/chats/${id}/jobs/cancel-active`),
-    images: (id: number, turn?: number) =>
-      request<{ images: ImageView[] }>(
+    images: (id: number, query: ImageWindowQuery = {}) =>
+      request<ImageWindow>(
         "GET",
-        `/chats/${id}/images${turn ? `?turn=${turn}` : ""}`,
+        `/chats/${id}/images${queryString({ ...query })}`,
       ),
     startImage: (id: number, body: { focus?: string; focus_text?: string; prompt?: string; turn_id?: number }) =>
       request<{ image: ImageView; job: JobView }>("POST", `/chats/${id}/images`, body),
@@ -142,24 +296,49 @@ export const api = {
       request<void>("DELETE", `/chats/${id}/party/${memberId}`),
   },
   lorebooks: {
-    list: (q: { type?: LorebookType; id?: string; return?: LorebookReturn; q?: string; chat?: number } = {}) =>
+    list: (q: { scope?: LorebookType; lorebook?: string; return?: LorebookReturn; q?: string; chat?: number } = {}) =>
       request<{ books: LorebookBook[] }>("GET", "/lorebooks" + queryString(q)),
     book: (type: LorebookType, id: string) =>
-      request<LorebookBookDetail>("GET", "/lorebook" + queryString({ type, id })),
+      request<LorebookBookDetail>(
+        "GET",
+        "/lorebook" + queryString({ scope: type, lorebook: id }),
+      ),
     createBook: (type: LorebookType, id: string, entries: Record<string, LorebookSpec>) =>
-      request<LorebookBookDetail>("POST", "/lorebook" + queryString({ type, id }), { entries }),
+      request<LorebookBookDetail>(
+        "POST",
+        "/lorebook" + queryString({ scope: type, lorebook: id }),
+        { entries },
+      ),
     putBook: (type: LorebookType, id: string, entries: Record<string, LorebookSpec>) =>
-      request<LorebookBookDetail>("PUT", "/lorebook" + queryString({ type, id }), { entries }),
+      request<LorebookBookDetail>(
+        "PUT",
+        "/lorebook" + queryString({ scope: type, lorebook: id }),
+        { entries },
+      ),
     deleteBook: (type: LorebookType, id: string) =>
-      request<void>("DELETE", "/lorebook" + queryString({ type, id })),
+      request<void>("DELETE", "/lorebook" + queryString({ scope: type, lorebook: id })),
     entry: (type: LorebookType, id: string, entry: string) =>
-      request<LorebookEntry>("GET", "/lorebook/entry" + queryString({ type, id, entry })),
+      request<LorebookEntry>(
+        "GET",
+        "/lorebook/entry" + queryString({ scope: type, lorebook: id, entry }),
+      ),
     createEntry: (type: LorebookType, id: string, entry: string, spec: LorebookSpec) =>
-      request<LorebookEntry>("POST", "/lorebook/entry" + queryString({ type, id, entry }), spec),
+      request<LorebookEntry>(
+        "POST",
+        "/lorebook/entry" + queryString({ scope: type, lorebook: id, entry }),
+        spec,
+      ),
     updateEntry: (type: LorebookType, id: string, entry: string, spec: LorebookSpec) =>
-      request<LorebookEntry>("PUT", "/lorebook/entry" + queryString({ type, id, entry }), spec),
+      request<LorebookEntry>(
+        "PUT",
+        "/lorebook/entry" + queryString({ scope: type, lorebook: id, entry }),
+        spec,
+      ),
     removeEntry: (type: LorebookType, id: string, entry: string) =>
-      request<void>("DELETE", "/lorebook/entry" + queryString({ type, id, entry })),
+      request<void>(
+        "DELETE",
+        "/lorebook/entry" + queryString({ scope: type, lorebook: id, entry }),
+      ),
   },
   characters: {
     list: () => request<{ characters: Character[] }>("GET", "/characters"),
@@ -190,6 +369,17 @@ export const api = {
     reload: () =>
       request<{ count: number; warnings: string[] }>("POST", "/universes/reload"),
   },
+  providers: {
+    list: () => request<{ providers: ProviderSpec[] }>("GET", "/providers"),
+  },
+  clientInfo: (query: { apiId?: number; connectionId?: number } = {}) =>
+    request<ClientAddressInfo>(
+      "GET",
+      `/client-info${queryString({
+        api_id: query.apiId,
+        connection_id: query.connectionId,
+      })}`,
+    ),
   apis: {
     list: () => request<{ apis: API[] }>("GET", "/apis"),
     create: (api: Omit<API, "id">) => request<API>("POST", "/apis", api),
@@ -211,6 +401,11 @@ export const api = {
     update: (id: number, conn: Omit<Connection, "id">) =>
       request<Connection>("PATCH", `/connections/${id}`, conn),
     remove: (id: number) => request<void>("DELETE", `/connections/${id}`),
+    models: (id: number) =>
+      request<{ models: ModelInfo[]; base_url?: string; endpoint_source?: string }>(
+        "GET",
+        `/connections/${id}/models`,
+      ),
     test: (id: number) => request<ConnectionTest>("POST", `/connections/${id}/test`),
     health: (id: number) => request<ConnectionHealth>("GET", `/connections/${id}/health`),
   },
@@ -226,7 +421,7 @@ export const api = {
     list: () => request<{ entries: PromptbookEntry[] }>("GET", "/promptbook"),
     get: (name: string) =>
       request<PromptbookEntry>("GET", `/promptbook/${encodeURIComponent(name)}`),
-    put: (name: string, entry: { text: string; note?: string; owner?: string }) =>
+    put: (name: string, entry: { text: string; note?: string }) =>
       request<PromptbookEntry>("PUT", `/promptbook/${encodeURIComponent(name)}`, entry),
     remove: (name: string) =>
       request<void>("DELETE", `/promptbook/${encodeURIComponent(name)}`),

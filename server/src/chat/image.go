@@ -4,12 +4,12 @@ import (
 	"context"
 	"fmt"
 	"math/rand/v2"
-	"os"
-	"path/filepath"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
+	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/image"
 	"chronicles-decree/server/src/storage"
@@ -121,11 +121,24 @@ func (m *Manager) ListImages(ctx context.Context, chatID int64, turnID *int64) (
 	if err != nil {
 		return nil, err
 	}
+	return m.imageViews(chatID, recs), nil
+}
+
+// ListImagesWindow returns one image pull window for the media UI.
+func (m *Manager) ListImagesWindow(ctx context.Context, chatID int64, q storage.ImageWindowQuery) (storage.ImageWindow, []ImageView, error) {
+	win, err := m.store.ListImagesWindow(ctx, chatID, q)
+	if err != nil {
+		return storage.ImageWindow{}, nil, err
+	}
+	return win, m.imageViews(chatID, win.Images), nil
+}
+
+func (m *Manager) imageViews(chatID int64, recs []storage.ImageRecord) []ImageView {
 	out := make([]ImageView, 0, len(recs))
 	for _, r := range recs {
 		out = append(out, imageView(chatID, r))
 	}
-	return out, nil
+	return out
 }
 
 // GetImageView returns one image.
@@ -146,7 +159,7 @@ func (m *Manager) DeleteImage(ctx context.Context, chatID, imageID int64) error 
 		return err
 	}
 	if r.Path != "" {
-		_ = os.Remove(filepath.Join(m.store.DataDir(), r.Path))
+		_ = m.media.Delete(r.Path)
 	}
 	return m.store.DeleteImage(ctx, chatID, imageID)
 }
@@ -258,13 +271,8 @@ func (m *Manager) reportImageProvider(gen *generation, err error) {
 
 func (m *Manager) finishImage(job *Job, settings ImageSettings, target *generation, req image.Request, res image.Result) error {
 	ext := extensionForMIME(res.MIME)
-	rel := filepath.Join("images", fmt.Sprintf("%d", job.ChatID), fmt.Sprintf("%d%s", job.ImageID, ext))
-	abs := filepath.Join(m.store.DataDir(), rel)
-	if err := os.MkdirAll(filepath.Dir(abs), 0o755); err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	if err := os.WriteFile(abs, res.Bytes, 0o644); err != nil {
+	rel, err := m.media.Write("images", job.ChatID, strconv.FormatInt(job.ImageID, 10), ext, res.Bytes)
+	if err != nil {
 		m.failImage(job, err)
 		return err
 	}
@@ -273,7 +281,7 @@ func (m *Manager) finishImage(job *Job, settings ImageSettings, target *generati
 		return err
 	}
 	rec.Status = "ready"
-	rec.Path = filepath.ToSlash(rel)
+	rec.Path = rel
 	rec.MIME = res.MIME
 	rec.Width = res.Width
 	rec.Height = res.Height
@@ -305,9 +313,10 @@ func (jm *JobManager) submitImage(ctx context.Context, chatID, imageID int64, re
 	aux := jm.jobAux(gen)
 	now := jm.now()
 	jobCtx, cancel := context.WithCancel(context.Background())
+	jobCtx = api.WithClientInfo(jobCtx, api.ClientInfoFrom(ctx))
 	job := &Job{
 		ID: newJobID(), RequestID: requestID, ChatID: chatID, Member: 0,
-		Kind: "image", Operation: OpImage, Priority: PriorityImage,
+		Kind: JobKindImage, Operation: OpImage, Priority: PriorityImage,
 		State: JobQueued, Phase: "queued", CreatedAt: now,
 		ctx: jobCtx, cancel: cancel, done: make(chan struct{}),
 		gen: gen, pool: aux.pool, apiID: aux.apiID, connID: aux.connID,
@@ -448,16 +457,8 @@ func (m *Manager) ImageAssetPath(ctx context.Context, chatID, imageID int64) (st
 	if rec.Path == "" {
 		return "", "", fmt.Errorf("chat: image %d has no asset: %w", imageID, storage.ErrNotFound)
 	}
-	root, err := filepath.Abs(m.store.DataDir())
+	abs, err := m.media.Abs(rec.Path)
 	if err != nil {
-		return "", "", fmt.Errorf("chat: image %d: %w", imageID, storage.ErrNotFound)
-	}
-	abs, err := filepath.Abs(filepath.Join(root, filepath.FromSlash(rec.Path)))
-	if err != nil {
-		return "", "", fmt.Errorf("chat: image %d: %w", imageID, storage.ErrNotFound)
-	}
-	rel, err := filepath.Rel(root, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
 		return "", "", fmt.Errorf("chat: image %d: %w", imageID, storage.ErrNotFound)
 	}
 	return abs, rec.MIME, nil

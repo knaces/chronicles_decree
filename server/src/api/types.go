@@ -18,12 +18,14 @@ import (
 	"chronicles-decree/server/src/apperr"
 )
 
-// API is one generic provider configuration row.
+// API is one provider account connection: a human label, a strict
+// protocol, and the endpoint/auth used to reach it.
 type API struct {
 	ID         int64      `json:"id"`
+	Name       string     `json:"name,omitempty"`
 	Type       string     `json:"type"`       // 'chat' | 'image'
-	Connection string     `json:"connection"` // base URL
-	API        string     `json:"api"`        // provider key: openai, anthropic, ...
+	Connection string     `json:"connection"` // base URL (api endpoint mode)
+	Protocol   string     `json:"protocol"`   // provider transport: openai, koboldcpp
 	Config     *APIConfig `json:"config,omitempty"`
 }
 
@@ -41,6 +43,13 @@ type Connection struct {
 
 // APIConfig is the JSON blob on api.config.
 type APIConfig struct {
+	// Name is the human provider/account label (OpenAI, OpenRouter,
+	// Local Kobold, ...). It is stored here because the baseline API
+	// table has no dedicated name column.
+	Name string `json:"name,omitempty"`
+	// Endpoint controls how the provider account is reached: static
+	// base URL, requesting client IP + port, or fixed host/IP + port.
+	Endpoint EndpointConfig `json:"endpoint,omitempty"`
 	// SecretName references secret.name for the API key (never store
 	// keys inline). Optional for local/no-auth endpoints.
 	SecretName string `json:"secret_name,omitempty"`
@@ -69,6 +78,22 @@ func (a *APIConfig) AuthScheme() string {
 	return s
 }
 
+// EndpointConfig chooses how a connection reaches its provider.
+type EndpointConfig struct {
+	Mode   string               `json:"mode,omitempty"`   // api | client | fixed | bridge
+	Scheme string               `json:"scheme,omitempty"` // http | https
+	Host   string               `json:"host,omitempty"`   // fixed mode only
+	Port   int                  `json:"port,omitempty"`
+	Client ClientEndpointConfig `json:"client,omitempty"`
+}
+
+// ClientEndpointConfig controls client-IP resolution for local models.
+type ClientEndpointConfig struct {
+	Source     string `json:"source,omitempty"` // auto | proxy | remote | hint
+	TrustProxy bool   `json:"trust_proxy,omitempty"`
+	UseWebRTC  bool   `json:"use_webrtc,omitempty"`
+}
+
 // ConnectionConfig is the JSON blob on connections.config: the
 // *definitional layer* on the defined api row — everything the caller
 // has chosen for this downstream setup, merged onto the api at
@@ -82,6 +107,17 @@ func (a *APIConfig) AuthScheme() string {
 type ConnectionConfig struct {
 	// Model is the provider model id (e.g. "gpt-4o-mini").
 	Model string `json:"model,omitempty"`
+
+	// Endpoint is legacy connection-level endpoint data from the first
+	// local-provider implementation. New writes put endpoint policy on
+	// APIConfig.Endpoint; this field is read only as a compatibility
+	// fallback.
+	Endpoint EndpointConfig `json:"endpoint,omitempty"`
+
+	// ProviderConfig carries provider-specific options (for example the
+	// KoboldCpp prompt template and native generation knobs). Provider
+	// adapters own its shape.
+	ProviderConfig json.RawMessage `json:"provider_config,omitempty"`
 
 	// Multimodal lists capabilities for type='multimodal' connections.
 	Multimodal MultimodalCapabilities `json:"multimodal,omitempty"`
@@ -348,6 +384,12 @@ type ResolvedConnection struct {
 	SecretName string            `json:"secret_name,omitempty"`
 	AuthScheme string            `json:"auth_scheme,omitempty"` // "bearer" (default) | "x-api-key" | "none"
 	Headers    map[string]string `json:"headers,omitempty"`
+	// EndpointMode is api|client|fixed; EndpointSource reports the
+	// selected client address source when mode=client.
+	EndpointMode   string          `json:"endpoint_mode,omitempty"`
+	EndpointSource string          `json:"endpoint_source,omitempty"`
+	ClientIP       string          `json:"client_ip,omitempty"`
+	ProviderConfig json.RawMessage `json:"provider_config,omitempty"`
 }
 
 // Validate the type field shared by both rows.

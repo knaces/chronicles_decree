@@ -1,10 +1,11 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
+import type { LibraryKind } from "./library-types";
 import "./settings-promptbook";
 import "./settings-universes";
 import "./settings-characters";
 
-export type LibraryKind = "promptbook" | "universes" | "characters";
+export type { LibraryKind } from "./library-types";
 
 // Full-screen library overlays moved out of Settings.
 export class LibraryScreen extends LitElement {

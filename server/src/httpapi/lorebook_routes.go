@@ -12,6 +12,15 @@ import (
 	"chronicles-decree/server/src/scroll"
 )
 
+// Route split (readme canonical):
+//
+//	GET /lorebooks                      -> list books/entries (filters)
+//	GET/POST/PUT/DELETE /lorebook       -> one whole book
+//	GET/POST/PUT/DELETE /lorebook/entry -> one entry (?entry=<name>)
+//
+// Each route does exactly one job: an `entry` argument on /lorebooks or
+// /lorebook is a 400 instead of silently switching modes.
+
 // entryResource is one entry plus its book identity.
 type entryResource struct {
 	ID   int64            `json:"id,omitempty"`
@@ -28,9 +37,11 @@ func entryFrom(entry lorebooks.Entry, target lorebookmgr.Target) entryResource {
 	}
 }
 
+// parseBookQuery reads the shared list filters: scope, lorebook, chat,
+// return, q. scope may be empty to list every scope.
 func parseBookQuery(r *http.Request) (lorebookmgr.BookQuery, error) {
 	q := lorebookmgr.BookQuery{}
-	typ, err := lorebookmgr.ParseType(r.URL.Query().Get("type"))
+	scope, err := lorebookmgr.ParseType(r.URL.Query().Get("scope"))
 	if err != nil {
 		return q, err
 	}
@@ -38,10 +49,13 @@ func parseBookQuery(r *http.Request) (lorebookmgr.BookQuery, error) {
 	if err != nil {
 		return q, err
 	}
-	q.Type = typ
+	q.Type = scope
 	q.Return = ret
-	q.ID = strings.TrimSpace(r.URL.Query().Get("id"))
+	q.ID = strings.TrimSpace(r.URL.Query().Get("lorebook"))
 	q.Query = strings.TrimSpace(r.URL.Query().Get("q"))
+	if q.ID != "" && q.Type == "" {
+		return q, fmt.Errorf("%w: scope is required when lorebook is provided", apperr.ErrValidation)
+	}
 	if raw := strings.TrimSpace(r.URL.Query().Get("chat")); raw != "" {
 		chatID, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || chatID <= 0 {
@@ -52,21 +66,42 @@ func parseBookQuery(r *http.Request) (lorebookmgr.BookQuery, error) {
 	return q, nil
 }
 
+// parseTarget resolves one concrete book. For chat scope the chat id is
+// the book id; `lorebook` is accepted as a fallback for convenience.
 func parseTarget(r *http.Request) (lorebookmgr.Target, error) {
-	typ, err := lorebookmgr.ParseType(r.URL.Query().Get("type"))
+	scope, err := lorebookmgr.ParseType(r.URL.Query().Get("scope"))
 	if err != nil {
 		return lorebookmgr.Target{}, err
 	}
-	if typ == "" {
-		return lorebookmgr.Target{}, fmt.Errorf("%w: type is required", apperr.ErrValidation)
+	if scope == "" {
+		return lorebookmgr.Target{}, fmt.Errorf("%w: scope is required", apperr.ErrValidation)
 	}
-	id := strings.TrimSpace(r.URL.Query().Get("id"))
+	id := strings.TrimSpace(r.URL.Query().Get("lorebook"))
+	if scope == lorebookmgr.TypeChat {
+		if chat := strings.TrimSpace(r.URL.Query().Get("chat")); chat != "" {
+			id = chat
+		}
+	}
 	if id == "" {
-		return lorebookmgr.Target{}, fmt.Errorf("%w: id is required", apperr.ErrValidation)
+		if scope == lorebookmgr.TypeChat {
+			return lorebookmgr.Target{}, fmt.Errorf("%w: chat or lorebook is required", apperr.ErrValidation)
+		}
+		return lorebookmgr.Target{}, fmt.Errorf("%w: lorebook is required", apperr.ErrValidation)
 	}
-	return lorebookmgr.Target{Type: typ, ID: id}, nil
+	return lorebookmgr.Target{Type: scope, ID: id}, nil
 }
 
+// targetOrFail resolves the target and writes the error response.
+func targetOrFail(w http.ResponseWriter, r *http.Request) (lorebookmgr.Target, bool) {
+	target, err := parseTarget(r)
+	if err != nil {
+		writeError(w, err)
+		return lorebookmgr.Target{}, false
+	}
+	return target, true
+}
+
+// entryName reads the required entry name.
 func entryName(r *http.Request) (string, error) {
 	name := strings.TrimSpace(r.URL.Query().Get("entry"))
 	if name == "" {
@@ -75,7 +110,20 @@ func entryName(r *http.Request) (string, error) {
 	return name, nil
 }
 
+// rejectEntryParam fails when an entry argument is used on a book route.
+func rejectEntryParam(w http.ResponseWriter, r *http.Request) bool {
+	if strings.TrimSpace(r.URL.Query().Get("entry")) == "" {
+		return false
+	}
+	writeError(w, fmt.Errorf("%w: use /lorebook/entry for single entries", apperr.ErrValidation))
+	return true
+}
+
+// listLorebooks lists books (summaries, entry names, or complete specs).
 func (h *handlers) listLorebooks(w http.ResponseWriter, r *http.Request) {
+	if rejectEntryParam(w, r) {
+		return
+	}
 	q, err := parseBookQuery(r)
 	if err != nil {
 		writeError(w, err)
@@ -92,10 +140,18 @@ func (h *handlers) listLorebooks(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"books": books})
 }
 
+// bookBody is the whole-book write payload.
+type bookBody struct {
+	Entries map[string]lorebooks.Spec `json:"entries"`
+}
+
+// getLorebook returns one whole book.
 func (h *handlers) getLorebook(w http.ResponseWriter, r *http.Request) {
-	target, err := parseTarget(r)
-	if err != nil {
-		writeError(w, err)
+	if rejectEntryParam(w, r) {
+		return
+	}
+	target, ok := targetOrFail(w, r)
+	if !ok {
 		return
 	}
 	book, err := h.deps.Lorebooks.Book(r.Context(), target)
@@ -106,14 +162,13 @@ func (h *handlers) getLorebook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, book)
 }
 
-type bookBody struct {
-	Entries map[string]lorebooks.Spec `json:"entries"`
-}
-
+// createLorebook creates one whole book.
 func (h *handlers) createLorebook(w http.ResponseWriter, r *http.Request) {
-	target, err := parseTarget(r)
-	if err != nil {
-		writeError(w, err)
+	if rejectEntryParam(w, r) {
+		return
+	}
+	target, ok := targetOrFail(w, r)
+	if !ok {
 		return
 	}
 	var req bookBody
@@ -129,10 +184,13 @@ func (h *handlers) createLorebook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, book)
 }
 
+// putLorebook replaces one whole book.
 func (h *handlers) putLorebook(w http.ResponseWriter, r *http.Request) {
-	target, err := parseTarget(r)
-	if err != nil {
-		writeError(w, err)
+	if rejectEntryParam(w, r) {
+		return
+	}
+	target, ok := targetOrFail(w, r)
+	if !ok {
 		return
 	}
 	var req bookBody
@@ -148,10 +206,13 @@ func (h *handlers) putLorebook(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, book)
 }
 
+// deleteLorebook deletes one whole book.
 func (h *handlers) deleteLorebook(w http.ResponseWriter, r *http.Request) {
-	target, err := parseTarget(r)
-	if err != nil {
-		writeError(w, err)
+	if rejectEntryParam(w, r) {
+		return
+	}
+	target, ok := targetOrFail(w, r)
+	if !ok {
 		return
 	}
 	if err := h.deps.Lorebooks.DeleteBook(r.Context(), target); err != nil {
@@ -162,10 +223,10 @@ func (h *handlers) deleteLorebook(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// getLorebookEntry returns one entry.
 func (h *handlers) getLorebookEntry(w http.ResponseWriter, r *http.Request) {
-	target, err := parseTarget(r)
-	if err != nil {
-		writeError(w, err)
+	target, ok := targetOrFail(w, r)
+	if !ok {
 		return
 	}
 	name, err := entryName(r)
@@ -173,22 +234,22 @@ func (h *handlers) getLorebookEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	entry, ok, err := h.deps.Lorebooks.GetEntry(r.Context(), target, name)
+	entry, found, err := h.deps.Lorebooks.GetEntry(r.Context(), target, name)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if !ok {
+	if !found {
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
 		return
 	}
 	writeJSON(w, http.StatusOK, entryFrom(entry, target))
 }
 
+// createLorebookEntry creates one entry.
 func (h *handlers) createLorebookEntry(w http.ResponseWriter, r *http.Request) {
-	target, err := parseTarget(r)
-	if err != nil {
-		writeError(w, err)
+	target, ok := targetOrFail(w, r)
+	if !ok {
 		return
 	}
 	name, err := entryName(r)
@@ -209,10 +270,10 @@ func (h *handlers) createLorebookEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, entryFrom(entry, target))
 }
 
-func (h *handlers) updateLorebookEntry(w http.ResponseWriter, r *http.Request) {
-	target, err := parseTarget(r)
-	if err != nil {
-		writeError(w, err)
+// putLorebookEntry upserts one entry.
+func (h *handlers) putLorebookEntry(w http.ResponseWriter, r *http.Request) {
+	target, ok := targetOrFail(w, r)
+	if !ok {
 		return
 	}
 	name, err := entryName(r)
@@ -233,10 +294,10 @@ func (h *handlers) updateLorebookEntry(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, entryFrom(entry, target))
 }
 
+// deleteLorebookEntry deletes one entry.
 func (h *handlers) deleteLorebookEntry(w http.ResponseWriter, r *http.Request) {
-	target, err := parseTarget(r)
-	if err != nil {
-		writeError(w, err)
+	target, ok := targetOrFail(w, r)
+	if !ok {
 		return
 	}
 	name, err := entryName(r)
@@ -244,12 +305,12 @@ func (h *handlers) deleteLorebookEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	entry, ok, err := h.deps.Lorebooks.GetEntry(r.Context(), target, name)
+	entry, found, err := h.deps.Lorebooks.GetEntry(r.Context(), target, name)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if !ok {
+	if !found {
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
 		return
 	}

@@ -15,25 +15,30 @@ func TestPutUniverse(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	body := `{"name":"NewWorld","note":"meta","instructions":[{"name":"rules","instructions":"Be kind."}]}`
-	if r := doJSON(t, http.MethodPut, ts.URL+"/universes/NewWorld", body); r.StatusCode != http.StatusOK {
-		r.Body.Close()
-		t.Fatalf("create universe = %d, want 200", r.StatusCode)
-	} else {
-		r.Body.Close()
+	res := doJSON(t, http.MethodPut, ts.URL+"/universes/NewWorld", body)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("create universe = %d, want 200", res.StatusCode)
 	}
-	if r := doJSON(t, http.MethodGet, ts.URL+"/universes/NewWorld", ""); r.StatusCode != http.StatusOK {
+	created := decodeBody(t, res)
+	res.Body.Close()
+	name := testCode + "_NewWorld"
+	if created["name"] != name {
+		t.Fatalf("created name = %v, want %s", created["name"], name)
+	}
+	if r := doJSON(t, http.MethodGet, ts.URL+"/universes/"+name, ""); r.StatusCode != http.StatusOK {
 		r.Body.Close()
 		t.Fatalf("get new universe = %d", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	if r := doJSON(t, http.MethodPut, ts.URL+"/universes/NewWorld", body); r.StatusCode != http.StatusConflict {
+	if r := doJSON(t, http.MethodPut, ts.URL+"/universes/"+name, body); r.StatusCode != http.StatusConflict {
 		r.Body.Close()
 		t.Fatalf("duplicate without overwrite = %d, want 409", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	if r := doJSON(t, http.MethodPut, ts.URL+"/universes/NewWorld?overwrite=true", body); r.StatusCode != http.StatusOK {
+	if r := doJSON(t, http.MethodPut, ts.URL+"/universes/"+name+"?overwrite=true", body); r.StatusCode != http.StatusOK {
 		r.Body.Close()
 		t.Fatalf("overwrite = %d, want 200", r.StatusCode)
 	} else {
@@ -60,10 +65,11 @@ func TestUniverseCopyDelete(t *testing.T) {
 	}
 	body := decodeBody(t, res)
 	res.Body.Close()
-	if body["name"] != "CYOACopy" {
-		t.Fatalf("copied card = %v", body["name"])
+	copyName := testCode + "_CYOACopy"
+	if body["name"] != copyName {
+		t.Fatalf("copied card = %v, want %s", body["name"], copyName)
 	}
-	if r := doJSON(t, http.MethodGet, ts.URL+"/universes/CYOACopy", ""); r.StatusCode != http.StatusOK {
+	if r := doJSON(t, http.MethodGet, ts.URL+"/universes/"+copyName, ""); r.StatusCode != http.StatusOK {
 		r.Body.Close()
 		t.Fatalf("get copy status = %d", r.StatusCode)
 	} else {
@@ -81,19 +87,19 @@ func TestUniverseCopyDelete(t *testing.T) {
 	} else {
 		r.Body.Close()
 	}
-	if r := doJSON(t, http.MethodDelete, ts.URL+"/universes/CYOACopy", ""); r.StatusCode != http.StatusNoContent {
+	if r := doJSON(t, http.MethodDelete, ts.URL+"/universes/"+copyName, ""); r.StatusCode != http.StatusNoContent {
 		r.Body.Close()
 		t.Fatalf("delete status = %d, want 204", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	if r := doJSON(t, http.MethodGet, ts.URL+"/universes/CYOACopy", ""); r.StatusCode != http.StatusNotFound {
+	if r := doJSON(t, http.MethodGet, ts.URL+"/universes/"+copyName, ""); r.StatusCode != http.StatusNotFound {
 		r.Body.Close()
 		t.Fatalf("get deleted copy status = %d, want 404", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	if r := doJSON(t, http.MethodDelete, ts.URL+"/universes/CYOACopy", ""); r.StatusCode != http.StatusNotFound {
+	if r := doJSON(t, http.MethodDelete, ts.URL+"/universes/"+copyName, ""); r.StatusCode != http.StatusNotFound {
 		r.Body.Close()
 		t.Fatalf("second delete status = %d, want 404", r.StatusCode)
 	} else {

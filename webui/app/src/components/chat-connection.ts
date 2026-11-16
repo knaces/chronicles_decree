@@ -4,6 +4,7 @@ import { store } from "../state/store";
 import { api } from "../api/client";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
+import { loadConnectionsFor } from "../state/connections";
 import type { Connection } from "../api/types";
 
 // Chat connection quick-selector, docked left of the activity box.
@@ -26,6 +27,13 @@ export class ChatConnection extends LitElement {
         width: 100%;
         font-size: 12px;
         align-self: center;
+      }
+      button.conn {
+        width: 100%;
+        font-size: 12px;
+        align-self: center;
+        border-color: var(--accent);
+        color: var(--accent);
       }
     `,
   ];
@@ -81,7 +89,7 @@ export class ChatConnection extends LitElement {
 
   private async loadConnections(): Promise<void> {
     try {
-      this._connections = (await api.connections.list("chat")).connections;
+      this._connections = await loadConnectionsFor("chat");
     } catch {
       this._connections = [];
     }
@@ -117,7 +125,24 @@ export class ChatConnection extends LitElement {
     }
   }
 
+  private guideConnection(): void {
+    this.dispatchEvent(
+      new CustomEvent("open-connection-guide", {
+        detail: { need: "chat", reason: "missing" },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   render() {
+    if (this._connections.length === 0) {
+      return html`
+        <button class="conn setup" title="No chat connections yet" @click=${this.guideConnection}>
+          set up connection
+        </button>
+      `;
+    }
     return html`
       <select
         class="conn"

@@ -3,15 +3,39 @@ package httpapi_test
 
 import (
 	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
 
 	"chronicles-decree/server/src/httpapi"
 )
+
+func commitAllGroups(t *testing.T, base, chatPath string) {
+	t.Helper()
+	res := doJSON(t, http.MethodGet, base+chatPath+"/groups", "")
+	var body struct {
+		Groups []struct {
+			GroupID string `json:"group_id"`
+		} `json:"groups"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
+		t.Fatalf("decode groups: %v", err)
+	}
+	res.Body.Close()
+	for _, g := range body.Groups {
+		r := doJSON(t, http.MethodPost,
+			base+chatPath+"/groups/"+url.PathEscape(g.GroupID)+"/commit", `{"final":true}`)
+		r.Body.Close()
+		if r.StatusCode != http.StatusNoContent {
+			t.Fatalf("commit group %s: %d", g.GroupID, r.StatusCode)
+		}
+	}
+}
 
 // TestChatLifecycle walks session creation -> get -> list -> context.
 func TestChatLifecycle(t *testing.T) {
@@ -229,7 +253,7 @@ func TestChatPayloadPreviewAndKeepAlive(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	if r := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"https://provider.test/v1","api":"openai","config":{"auth_scheme":"none"}}`); r.StatusCode != http.StatusCreated {
+		`{"type":"chat","connection":"https://provider.test/v1","protocol":"openai","config":{"auth_scheme":"none"}}`); r.StatusCode != http.StatusCreated {
 		r.Body.Close()
 		t.Fatalf("create api = %d", r.StatusCode)
 	} else {
@@ -349,7 +373,7 @@ func TestReplyRoute(t *testing.T) {
 
 	// Provider api + connection (auth none).
 	if res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"`+providerSrv.URL+`","api":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
+		`{"type":"chat","connection":"`+providerSrv.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create api: %d", res.StatusCode)
 	} else {
@@ -385,6 +409,7 @@ func TestReplyRoute(t *testing.T) {
 	}
 
 	// Persisted assistant turn is stripped + summarized.
+	commitAllGroups(t, ts.URL, "/chats/1")
 	res2 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
 	defer res2.Body.Close()
 	var listed struct {
@@ -404,14 +429,27 @@ func TestReplyRoute(t *testing.T) {
 		t.Fatalf("summary = %v", asst["summary"])
 	}
 
-	// Replay: events after 0 are served and the stream closes.
-	res3 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/events?after=0", "")
-	defer res3.Body.Close()
-	replay, _ := io.ReadAll(res3.Body)
+	// Job replay: buffered events are replayed per job and the stream
+	// closes. The legacy chat-wide replay route is retired.
+	res3 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/jobs", "")
+	var jobList struct {
+		Jobs []struct {
+			ID string `json:"id"`
+		} `json:"jobs"`
+	}
+	if err := json.NewDecoder(res3.Body).Decode(&jobList); err != nil {
+		t.Fatalf("decode jobs: %v", err)
+	}
+	res3.Body.Close()
+	if len(jobList.Jobs) == 0 {
+		t.Fatal("no jobs listed for replay")
+	}
+	res4 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/jobs/"+jobList.Jobs[0].ID+"/events?after=0", "")
+	defer res4.Body.Close()
+	replay, _ := io.ReadAll(res4.Body)
 	if !strings.Contains(string(replay), "event: delta") {
 		t.Fatalf("replay missing events:\n%s", string(replay))
 	}
-	// After the last id, nothing is returned.
 	if !strings.Contains(string(replay), "id: 1") {
 		t.Fatalf("replay has no event ids:\n%s", string(replay))
 	}
@@ -552,7 +590,7 @@ func TestSwipeRoutes(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	if res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"`+providerSrv.URL+`","api":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
+		`{"type":"chat","connection":"`+providerSrv.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create api: %d", res.StatusCode)
 	} else {
@@ -573,60 +611,98 @@ func TestSwipeRoutes(t *testing.T) {
 		res.Body.Close()
 	}
 
-	// First reply commits.
+	// First reply creates a transient group; finalize it.
 	res := doJSON(t, http.MethodPost, ts.URL+"/chats/1/reply?stream=1", `{"text":"hi"}`)
 	body, _ := io.ReadAll(res.Body)
 	res.Body.Close()
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), "event: done") {
 		t.Fatalf("reply failed: %d\n%s", res.StatusCode, string(body))
 	}
+	commitAllGroups(t, ts.URL, "/chats/1")
+	turnRes := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
+	var initial struct {
+		Turns []map[string]any `json:"turns"`
+	}
+	if err := json.NewDecoder(turnRes.Body).Decode(&initial); err != nil {
+		t.Fatalf("decode turns: %v", err)
+	}
+	turnRes.Body.Close()
+	turnID := int64(initial.Turns[1]["id"].(float64))
 
-	// Regenerate streams a variant and reports swipe position.
-	res2 := doJSON(t, http.MethodPost, ts.URL+"/chats/1/regenerate?stream=1", "")
+	// Regenerate streams a variant into the reopened group.
+	res2 := doJSON(t, http.MethodPost, ts.URL+"/chats/1/regenerate?stream=1",
+		`{"turn_id":`+fmt.Sprint(turnID)+`}`)
 	body2, _ := io.ReadAll(res2.Body)
 	res2.Body.Close()
 	if res2.StatusCode != http.StatusOK || !strings.Contains(string(body2), `"swipe"`) {
 		t.Fatalf("regenerate failed: %d\n%s", res2.StatusCode, string(body2))
 	}
 
-	// Swipe view: two variants, second selected.
-	res3 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/swipe", "")
-	var state struct {
-		Variants []string `json:"variants"`
-		Index    int      `json:"index"`
-		Total    int      `json:"total"`
-		Dirty    bool     `json:"dirty"`
+	// Draft view: two variants, second selected.
+	res3 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/drafts", "")
+	var draftBody struct {
+		Drafts []struct {
+			DraftKey string   `json:"draft_key"`
+			GroupID  string   `json:"group_id"`
+			Slot     string   `json:"slot"`
+			Variants []string `json:"variants"`
+			Index    int      `json:"index"`
+		} `json:"drafts"`
 	}
-	if err := json.NewDecoder(res3.Body).Decode(&state); err != nil {
-		t.Fatalf("decode swipe: %v", err)
+	if err := json.NewDecoder(res3.Body).Decode(&draftBody); err != nil {
+		t.Fatalf("decode drafts: %v", err)
 	}
 	res3.Body.Close()
-	if state.Total != 2 || state.Index != 1 || len(state.Variants) != 2 {
-		t.Fatalf("swipe state = %+v", state)
+	var mainDraft struct {
+		DraftKey string
+		GroupID  string
+		Index    int
+		Variants []string
+	}
+	for _, d := range draftBody.Drafts {
+		if d.Slot == "main" {
+			mainDraft.DraftKey, mainDraft.GroupID, mainDraft.Index, mainDraft.Variants =
+				d.DraftKey, d.GroupID, d.Index, d.Variants
+		}
+	}
+	if mainDraft.DraftKey == "" || len(mainDraft.Variants) != 2 || mainDraft.Index != 1 {
+		t.Fatalf("main draft = %+v (all=%+v)", mainDraft, draftBody.Drafts)
 	}
 
-	// Select the first variant.
-	res4 := doJSON(t, http.MethodPut, ts.URL+"/chats/1/swipe", `{"index":0}`)
+	// Edit the selected variant through PATCH, then select it.
+	resEdit := doJSON(t, http.MethodPatch,
+		ts.URL+"/chats/1/drafts/"+url.PathEscape(mainDraft.DraftKey),
+		`{"index":1,"text":"edited two"}`)
+	resEdit.Body.Close()
+	if resEdit.StatusCode != http.StatusOK {
+		t.Fatalf("edit draft variant: %d", resEdit.StatusCode)
+	}
+	res4 := doJSON(t, http.MethodPost,
+		ts.URL+"/chats/1/drafts/"+url.PathEscape(mainDraft.DraftKey)+"/select", `{"index":1}`)
 	res4.Body.Close()
 	if res4.StatusCode != http.StatusOK {
-		t.Fatalf("select swipe: %d", res4.StatusCode)
+		t.Fatalf("select draft: %d", res4.StatusCode)
 	}
 
-	// Commit, then the swipe view is empty and the turn is persisted.
-	if res := doJSON(t, http.MethodPost, ts.URL+"/chats/1/swipe/commit", ""); res.StatusCode != http.StatusNoContent {
+	// Commit, then drafts are cleared and the turn is persisted.
+	if res := doJSON(t, http.MethodPost,
+		ts.URL+"/chats/1/groups/"+url.PathEscape(mainDraft.GroupID)+"/commit",
+		`{"final":true}`); res.StatusCode != http.StatusNoContent {
 		res.Body.Close()
-		t.Fatalf("commit swipe: %d", res.StatusCode)
+		t.Fatalf("commit group: %d", res.StatusCode)
 	} else {
 		res.Body.Close()
 	}
-	res5 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/swipe", "")
-	decodeBody := map[string]any{}
-	if err := json.NewDecoder(res5.Body).Decode(&decodeBody); err != nil {
-		t.Fatalf("decode empty swipe: %v", err)
+	res5 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/drafts", "")
+	var emptyDrafts struct {
+		Drafts []any `json:"drafts"`
+	}
+	if err := json.NewDecoder(res5.Body).Decode(&emptyDrafts); err != nil {
+		t.Fatalf("decode empty drafts: %v", err)
 	}
 	res5.Body.Close()
-	if decodeBody["total"].(float64) != 0 {
-		t.Fatalf("swipe not cleared: %v", decodeBody)
+	if len(emptyDrafts.Drafts) != 0 {
+		t.Fatalf("drafts not cleared: %+v", emptyDrafts.Drafts)
 	}
 	res6 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
 	var turns struct {
@@ -636,7 +712,11 @@ func TestSwipeRoutes(t *testing.T) {
 		t.Fatalf("decode turns: %v", err)
 	}
 	res6.Body.Close()
-	if len(turns.Turns) != 2 || turns.Turns[1]["text"] != "reply one" {
+	if len(turns.Turns) != 2 || turns.Turns[1]["text"] != "edited two" {
 		t.Fatalf("committed turns wrong: %v", turns.Turns)
+	}
+	meta, _ := turns.Turns[1]["meta"].(map[string]any)
+	if meta["owner_kind"] != "universe" || meta["target_kind"] != "user" {
+		t.Fatalf("turn meta = %v", meta)
 	}
 }

@@ -25,7 +25,7 @@ func newGreetingStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manage
 	ctx := context.Background()
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://provider.test/v1", API: "openai",
+		Type: "chat", Connection: "https://provider.test/v1", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -98,9 +98,8 @@ func TestConcurrentFirstPromptsSingleGreeting(t *testing.T) {
 	}
 }
 
-// TestSwipeCommitAppendsOnce pins the transactional commit: the first
-// commit appends one turn, a repeated commit is a no-op.
-func TestSwipeCommitAppendsOnce(t *testing.T) {
+// TestDraftGroupCommitAppendsOnce pins group commit idempotency.
+func TestDraftGroupCommitAppendsOnce(t *testing.T) {
 	t.Parallel()
 	m, fs, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -112,14 +111,12 @@ func TestSwipeCommitAppendsOnce(t *testing.T) {
 	if err := m.Reply(ctx, chatID, "hi", ignoreEvent); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-	if err := m.Regenerate(ctx, chatID, ignoreEvent); err != nil {
-		t.Fatalf("Regenerate: %v", err)
+	draft := draftBySlot(t, m, chatID, "main")
+	if err := m.CommitGroup(ctx, chatID, draft.GroupID, true); err != nil {
+		t.Fatalf("CommitGroup: %v", err)
 	}
-	if err := m.CommitSwipe(ctx, chatID); err != nil {
-		t.Fatalf("CommitSwipe: %v", err)
-	}
-	if err := m.CommitSwipe(ctx, chatID); err != nil {
-		t.Fatalf("second CommitSwipe: %v", err)
+	if err := m.CommitGroup(ctx, chatID, draft.GroupID, true); err != nil {
+		t.Fatalf("second CommitGroup: %v", err)
 	}
 
 	turns, err := store.ListChatTurns(ctx, chatID)

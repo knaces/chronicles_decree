@@ -172,7 +172,7 @@ func TestChatReopenAfterSweep(t *testing.T) {
 	}
 }
 
-// TestCoreChatFileLayout pins the on-disk naming contract (App_Core.db,
+// TestCoreChatFileLayout pins the on-disk naming contract (profile.db,
 // Chat_1.db) so nothing silently renames them.
 func TestCoreChatFileLayout(t *testing.T) {
 	t.Parallel()
@@ -191,7 +191,7 @@ func TestCoreChatFileLayout(t *testing.T) {
 		t.Fatalf("CreateChat: %v", err)
 	}
 
-	for _, name := range []string{"App_Core.db", "Chat_1.db"} {
+	for _, name := range []string{"profile.db", "Chat_1.db"} {
 		if _, err := os.Stat(filepath.Join(dir, name)); err != nil {
 			t.Errorf("expected file %s: %v", name, err)
 		}

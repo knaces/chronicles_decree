@@ -51,7 +51,9 @@ export async function connect({ debugPort, appPort }) {
     });
     if (out.exceptionDetails) {
       throw new Error(
-        out.exceptionDetails.text + ": " + (out.exceptionDetails.exception?.description ?? ""),
+        out.exceptionDetails.text + ": " +
+          (out.exceptionDetails.exception?.description ?? "") +
+          "\nExpression: " + expression.slice(0, 400),
       );
     }
     return out.result.value;

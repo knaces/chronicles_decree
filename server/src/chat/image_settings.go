@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/chatsettings"
 )
 
 // Defaults for image prompt generation.
@@ -68,6 +69,10 @@ type ImageSettingsPatch struct {
 	CFG                 *float64 `json:"image_cfg,omitempty"`
 	Prompt              *string  `json:"image_prompt,omitempty"`
 	Negative            *string  `json:"image_negativeprompt,omitempty"`
+	// Clear names override keys that should return to the inherited
+	// value. It is consumed while merging the stored patch and is never
+	// persisted as an override key.
+	Clear []string `json:"clear,omitempty"`
 }
 
 func defaultImageSettings() ImageSettings {
@@ -101,10 +106,12 @@ func (s ImageSettings) apply(p *ImageSettingsPatch) ImageSettings {
 	if p.Regex != nil {
 		s.Auto.Regex = *p.Regex
 	}
-	if p.ImageConnectionID != nil && *p.ImageConnectionID > 0 {
+	// A present zero is an explicit "none" override. Omitting the key is
+	// how a caller inherits the lower layer.
+	if p.ImageConnectionID != nil && *p.ImageConnectionID >= 0 {
 		s.ImageConnectionID = *p.ImageConnectionID
 	}
-	if p.ImageTextConnection != nil && *p.ImageTextConnection > 0 {
+	if p.ImageTextConnection != nil && *p.ImageTextConnection >= 0 {
 		s.ImageTextConnection = *p.ImageTextConnection
 	}
 	if p.Style != nil && strings.TrimSpace(*p.Style) != "" {
@@ -167,57 +174,70 @@ func parseImagePatch(raw any) *ImageSettingsPatch {
 // EffectiveImageSettings resolves defaults <- user <- universe style <-
 // image target connection <- chat override.
 func (m *Manager) EffectiveImageSettings(ctx context.Context, chatID int64) (ImageSettings, error) {
-	eff := defaultImageSettings()
-	if m.users != nil {
-		if profile, err := m.users.Get(ctx); err == nil {
-			eff = eff.apply(parseImagePatch(profile.Config["image"]))
-		}
-	}
 	settings, err := m.store.GetUniverseSettings(ctx, chatID)
 	if err != nil {
 		return ImageSettings{}, err
 	}
+	_, effective, err := m.imageSettingsLayers(ctx, settings)
+	return effective, err
+}
+
+// imageSettingsLayers returns the inherited image settings (everything
+// before the chat override) and the effective settings.
+func (m *Manager) imageSettingsLayers(ctx context.Context, settings map[string]string) (ImageSettings, ImageSettings, error) {
+	inherited := defaultImageSettings()
+	if m.users != nil {
+		if profile, err := m.users.Get(ctx); err == nil {
+			inherited = inherited.apply(parseImagePatch(profile.Config["image"]))
+		}
+	}
 	if m.universes != nil {
-		if card, ok := m.universes.Get(settings[SettingUniverse]); ok && strings.TrimSpace(card.ImageStyle) != "" {
-			eff.Style = card.ImageStyle
+		if card, ok := m.universes.Get(settings[SettingUniverse]); ok {
+			// Style is scenario-scoped: switching the active scenario
+			// switches the bias. No scenario (or an empty style) leaves
+			// the user/profile value in place.
+			if sc, ok := card.Scenario(settings[SettingScenario]); ok && strings.TrimSpace(sc.ImageStyle) != "" {
+				inherited.Style = sc.ImageStyle
+			}
 		}
 	}
 	// Image target connection supplies model-specific defaults.
-	if eff.ImageConnectionID > 0 && m.apis != nil {
-		if conn, err := m.apis.GetConnection(ctx, eff.ImageConnectionID); err == nil && conn.Config != nil {
+	if inherited.ImageConnectionID > 0 && m.apis != nil {
+		if conn, err := m.apis.GetConnection(ctx, inherited.ImageConnectionID); err == nil && conn.Config != nil {
 			if strings.TrimSpace(conn.Config.ImageTextgenPre) != "" {
-				eff.TextgenPre = conn.Config.ImageTextgenPre
+				inherited.TextgenPre = conn.Config.ImageTextgenPre
 			}
 			if strings.TrimSpace(conn.Config.ImageTextgenPost) != "" {
-				eff.TextgenPost = conn.Config.ImageTextgenPost
+				inherited.TextgenPost = conn.Config.ImageTextgenPost
 			}
 			if conn.Config.ImageWidth > 0 {
-				eff.Width = conn.Config.ImageWidth
+				inherited.Width = conn.Config.ImageWidth
 			}
 			if conn.Config.ImageHeight > 0 {
-				eff.Height = conn.Config.ImageHeight
+				inherited.Height = conn.Config.ImageHeight
 			}
 			if conn.Config.ImageSteps > 0 {
-				eff.Steps = conn.Config.ImageSteps
+				inherited.Steps = conn.Config.ImageSteps
 			}
 			if conn.Config.ImageCFG > 0 {
-				eff.CFG = conn.Config.ImageCFG
+				inherited.CFG = conn.Config.ImageCFG
 			}
 			if strings.TrimSpace(conn.Config.ImagePrompt) != "" {
-				eff.Prompt = conn.Config.ImagePrompt
+				inherited.Prompt = conn.Config.ImagePrompt
 			}
 			if strings.TrimSpace(conn.Config.ImageNegative) != "" {
-				eff.Negative = conn.Config.ImageNegative
+				inherited.Negative = conn.Config.ImageNegative
 			}
 		}
 	}
+	effective := inherited
 	if raw := settings[SettingImage]; raw != "" {
 		var p ImageSettingsPatch
 		if json.Unmarshal([]byte(raw), &p) == nil {
-			eff = eff.apply(&p)
+			effective = effective.apply(&p)
 		}
 	}
-	return eff, nil
+	return inherited, effective, nil
 }
 
 // ParseImageSettingsPatch decodes a stored override.
@@ -264,28 +284,11 @@ func (m *Manager) buildImageSettingsPatch(ctx context.Context, chatID int64, pat
 			return "", err
 		}
 	}
-	merged := map[string]any{}
+	stored := ""
 	if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil {
-		if raw := settings[SettingImage]; raw != "" {
-			_ = json.Unmarshal([]byte(raw), &merged)
-		}
+		stored = settings[SettingImage]
 	}
-	raw, err := json.Marshal(patch)
-	if err != nil {
-		return "", fmt.Errorf("chat: image settings: %w", err)
-	}
-	var next map[string]any
-	if err := json.Unmarshal(raw, &next); err != nil {
-		return "", fmt.Errorf("chat: image settings: %w", err)
-	}
-	for k, v := range next {
-		merged[k] = v
-	}
-	out, err := json.Marshal(merged)
-	if err != nil {
-		return "", fmt.Errorf("chat: image settings: %w", err)
-	}
-	return string(out), nil
+	return chatsettings.MergeJSON(stored, patch, patch.Clear)
 }
 
 func (m *Manager) validateImageConnection(ctx context.Context, connID int64) error {

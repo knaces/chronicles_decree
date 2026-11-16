@@ -30,6 +30,24 @@ const server = http.createServer((req, res) => {
       res.end('{"data":[{"id":"mock-a"}]}');
       return;
     }
+    if (req.url?.endsWith("/api/v1/model")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end('{"result":"mock-kobold"}');
+      return;
+    }
+    if (req.url?.endsWith("/api/extra/generate/stream")) {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write('data: {"token":"Kobold "}\n\n');
+      res.write('data: {"token":"Pong!"}\n\n');
+      res.write('data: {"finish_reason":"stop"}\n\n');
+      res.end();
+      return;
+    }
+    if (req.url?.endsWith("/api/v1/generate")) {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end('{"results":[{"text":"Kobold Pong!"}]}');
+      return;
+    }
     res.writeHead(404);
     res.end();
   });

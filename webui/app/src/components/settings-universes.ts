@@ -1,9 +1,11 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, libraryStyles } from "./styles";
 import { api } from "../api/client";
+import { displayName } from "../api/naming";
 import type { UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
+import { downloadBlob, downloadJson } from "../state/download";
 import { validateCardNames } from "../state/universe-form";
 import "./virtual-list";
 import "./universe-editor";
@@ -194,6 +196,7 @@ export class SettingsUniverses extends LitElement {
       if (!q) return true;
       return (
         u.name.toLowerCase().includes(q) ||
+        displayName(u.name).toLowerCase().includes(q) ||
         (u.note ?? "").toLowerCase().includes(q) ||
         (u.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
       );
@@ -201,7 +204,7 @@ export class SettingsUniverses extends LitElement {
     return list.sort((a, b) => {
       if (this._sort === "instructions") return b.instruction_sets - a.instruction_sets;
       if (this._sort === "scenarios") return b.scenarios - a.scenarios;
-      return a.name.localeCompare(b.name);
+      return displayName(a.name).localeCompare(displayName(b.name));
     });
   }
 
@@ -221,6 +224,10 @@ export class SettingsUniverses extends LitElement {
 
   private async saveUniverse(e: CustomEvent<UniverseCard>): Promise<void> {
     const card = e.detail;
+    // The prefix is immutable; saving an existing card targets its
+    // canonical name even though the form shows the display name.
+    const editing = this._card;
+    if (editing) card.name = editing.name;
     const name = card.name.trim();
     if (!name) {
       toast("universe name is required", "error");
@@ -237,11 +244,11 @@ export class SettingsUniverses extends LitElement {
     }
     this._error = "";
     try {
-      const exists = this._universes.some((u) => u.name === name);
-      await api.universes.save(name, card, exists);
-      toast(`saved ${name}`, "success");
+      const exists = editing ? true : this._universes.some((u) => u.name === name);
+      const saved = await api.universes.save(name, card, exists);
+      toast(`saved ${displayName(saved.name)}`, "success");
       await this.load();
-      await this.select(name);
+      await this.select(saved.name);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -256,7 +263,7 @@ export class SettingsUniverses extends LitElement {
     this._error = "";
     try {
       const copied = await api.universes.copy(this._card.name, name);
-      toast(`copied to ${copied.name}`, "success");
+      toast(`copied to ${displayName(copied.name)}`, "success");
       this._copyName = "";
       await this.load();
       await this.select(copied.name);
@@ -267,13 +274,35 @@ export class SettingsUniverses extends LitElement {
     }
   }
 
+  private async exportUniverse(): Promise<void> {
+    if (!this._card) return;
+    try {
+      const bundle = await api.exportBundle("universe", this._card.name);
+      downloadJson(`chronicles-universe-${displayName(this._card.name)}.json`, bundle);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  /** Optional tar.zst archive: card + characters + assets. */
+  private async exportUniverseBundle(): Promise<void> {
+    if (!this._card) return;
+    try {
+      const blob = await api.exportArchive("universe", this._card.name);
+      downloadBlob(`universe_${displayName(this._card.name)}.tar.zst`, blob);
+      toast("universe bundle downloaded", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
   private async deleteUniverse(): Promise<void> {
     if (!this._card) return;
     const name = this._card.name;
     if (
       !(await confirmAction(
         "Delete universe",
-        `Delete universe "${name}"? This removes its folder (universe.json, characters, assets). Chats using it keep running without the card.`,
+        `Delete universe "${displayName(name)}"? This removes its folder (universe.json, characters, assets). Chats using it keep running without the card.`,
         true,
         "Delete",
       ))
@@ -283,7 +312,7 @@ export class SettingsUniverses extends LitElement {
     this._error = "";
     try {
       await api.universes.remove(name);
-      toast(`deleted ${name}`, "success");
+      toast(`deleted ${displayName(name)}`, "success");
       this.resetEditor();
       await this.load();
     } catch (err) {
@@ -297,7 +326,7 @@ export class SettingsUniverses extends LitElement {
     if (!this._selected) return;
     try {
       const c = await api.characters.import(this._selected, key);
-      toast(`imported ${c.name}`, "success");
+      toast(`imported ${displayName(c.name)}`, "success");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -308,8 +337,8 @@ export class SettingsUniverses extends LitElement {
   private renderRow = (u: UniverseSummary, selectedKey: string | number | null) => html`
     <div class="row ${selectedKey === u.name ? "selected" : ""}" @click=${() => this.select(u.name)}>
       <div class="row-main">
-        <span class="row-name">${u.name}</span>
-        <span class="row-meta">${u.instruction_sets} instructions · ${u.scenarios} scenarios${(u.tags ?? []).length ? ` · ${(u.tags ?? []).join(", ")}` : ""}</span>
+        <span class="row-name">${displayName(u.name)}</span>
+        <span class="row-meta">${u.instruction_sets} instructions · ${u.scenarios} scenarios${u.source === "template" ? " · template" : ""}${(u.tags ?? []).length ? ` · ${(u.tags ?? []).join(", ")}` : ""}</span>
       </div>
     </div>
   `;
@@ -328,6 +357,8 @@ export class SettingsUniverses extends LitElement {
               <button type="button" @click=${() => (this._copyName = "")}>cancel</button>
             `
           : html`<button type="button" @click=${() => (this._copyName = `${this._card?.name ?? ""} Copy`)}>copy to new name</button>`}
+        <button type="button" @click=${this.exportUniverse}>export JSON</button>
+          <button type="button" title="Card + characters + assets (.tar.zst)" @click=${this.exportUniverseBundle}>export bundle</button>
         <button type="button" @click=${this.deleteUniverse}>delete</button>
       </div>
     `;

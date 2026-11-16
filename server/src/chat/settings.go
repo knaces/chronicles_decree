@@ -8,14 +8,15 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/scroll"
 )
 
 // Setting keys for per-chat toggles (JSON {name: bool}).
 const (
-	SettingToggles           = "toggles.instructions"
-	SettingPostToggles       = "toggles.post_instructions"
-	SettingPromptbookToggles = "toggles.promptbook"
+	SettingToggles           = chatsettings.TogglesInstructions
+	SettingPostToggles       = chatsettings.TogglesPostInstructions
+	SettingPromptbookToggles = chatsettings.TogglesPromptbook
 )
 
 // SettingsPatch is the PATCH /chats/{id} payload. Nil fields are left
@@ -39,6 +40,12 @@ type SettingsPatch struct {
 	Party *PartySettingsPatch `json:"party,omitempty"`
 	// Image replaces the chat-level image override (nil = untouched).
 	Image *ImageSettingsPatch `json:"image,omitempty"`
+	// History replaces the chat-level history override (nil = untouched).
+	History *HistorySettingsPatch `json:"history,omitempty"`
+	// State is the chat-level state-note toggle (nil = untouched).
+	State *bool `json:"state,omitempty"`
+	// Name renames the chat (trimmed; empty is rejected).
+	Name *string `json:"name,omitempty"`
 }
 
 // ParseToggles decodes a stored toggle map (tolerates empty/garbage).
@@ -52,8 +59,8 @@ func ParseToggles(raw string) map[string]bool {
 }
 
 // UpdateSettings applies a settings patch atomically: the scenario,
-// greeting, connection, toggles, party, and image keys are validated
-// first and written in one transaction.
+// greeting, connection, toggles, party, image, and history keys are
+// validated first and written in one transaction.
 func (m *Manager) UpdateSettings(ctx context.Context, chatID int64, patch SettingsPatch) (SessionInfo, error) {
 	unlock := m.lockChat(chatID)
 	err := m.applySettingsLocked(ctx, chatID, patch)
@@ -68,7 +75,14 @@ func (m *Manager) UpdateSettings(ctx context.Context, chatID int64, patch Settin
 // applySettingsLocked validates and writes a settings patch. The caller
 // holds the chat mutation lock.
 func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch SettingsPatch) error {
-	if err := m.commitAllSwipesLocked(ctx, chatID); err != nil {
+	// A scenario switch discards the greeting draft instead of
+	// committing it; the new scenario reseeds its own draft below.
+	if patch.Scenario != nil {
+		if err := m.DeleteGreetingDraft(ctx, chatID); err != nil {
+			return err
+		}
+	}
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 		return err
 	}
 	// Context is changing; drop queued work before it starts streaming
@@ -188,11 +202,11 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 				return err
 			}
 		}
-		b, err := json.Marshal(patch.Party)
+		raw, err := chatsettings.MergeJSON(settings[SettingParty], patch.Party, patch.Party.Clear)
 		if err != nil {
-			return fmt.Errorf("chat: party settings: %w", err)
+			return err
 		}
-		values[SettingParty] = string(b)
+		values[SettingParty] = raw
 	}
 	if patch.Image != nil {
 		raw, err := m.buildImageSettingsPatch(ctx, chatID, patch.Image)
@@ -201,10 +215,40 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		}
 		values[SettingImage] = raw
 	}
+	if patch.History != nil {
+		raw, err := m.buildHistorySettingsPatch(ctx, chatID, patch.History)
+		if err != nil {
+			return err
+		}
+		values[SettingHistory] = raw
+	}
+	if patch.State != nil {
+		values[chatsettings.StateToggle] = strconv.FormatBool(*patch.State)
+	}
+	if patch.Name != nil {
+		name := strings.TrimSpace(*patch.Name)
+		if name == "" {
+			return fmt.Errorf("%w: chat name cannot be empty", apperr.ErrValidation)
+		}
+		if len([]rune(name)) > 120 {
+			return fmt.Errorf("%w: chat name is too long", apperr.ErrValidation)
+		}
+		values[chatsettings.Name] = name
+	}
 
 	// Everything validated; commit all keys together.
 	if err := m.store.SetUniverseSettings(ctx, chatID, values); err != nil {
 		return err
+	}
+	if patch.Scenario != nil {
+		if err := m.EnsureGreetingGroup(ctx, chatID); err != nil {
+			return err
+		}
+	}
+	if patch.Scenario != nil || patch.GreetingIndex != nil {
+		if err := m.syncGreetingTurnLocked(ctx, chatID); err != nil {
+			return err
+		}
 	}
 	return nil
 }
@@ -228,18 +272,4 @@ func (m *Manager) validateChatConnection(ctx context.Context, connID int64) erro
 	}
 	_, err := m.chatConnectionAllowed(ctx, connID)
 	return err
-}
-
-// clearSwipe discards pending swipe state without committing.
-func (m *Manager) clearSwipe(chatID int64) {
-	m.swipeMu.Lock()
-	defer m.swipeMu.Unlock()
-	if states, ok := m.swipes[chatID]; ok {
-		for _, st := range states {
-			if st.timer != nil {
-				st.timer.Stop()
-			}
-		}
-		delete(m.swipes, chatID)
-	}
 }

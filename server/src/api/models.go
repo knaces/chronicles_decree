@@ -25,6 +25,9 @@ func (c *Client) ListModels(ctx context.Context, rc ResolvedConnection, secret s
 	if strings.TrimSpace(rc.Connection) == "" {
 		return nil, fmt.Errorf("api: base URL is required")
 	}
+	if strings.EqualFold(rc.API, ProviderKoboldCpp) {
+		return c.listModelsKobold(ctx, rc, secret)
+	}
 	url := strings.TrimRight(rc.Connection, "/") + "/models"
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
@@ -101,6 +104,9 @@ func (c *Client) CheckHealth(ctx context.Context, rc ResolvedConnection, secret 
 	if strings.TrimSpace(rc.Connection) == "" {
 		result.Error = "base URL is required"
 		return result
+	}
+	if strings.EqualFold(rc.API, ProviderKoboldCpp) {
+		return c.checkHealthKobold(ctx, rc, secret)
 	}
 	url := strings.TrimRight(rc.Connection, "/") + "/models"
 	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)

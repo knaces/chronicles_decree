@@ -9,12 +9,19 @@ export type WindowKind =
   | "prompt-bar"
   | "party-manager"
   | "media-rail"
-  | "settings";
+  | "settings"
+  | "users"
+  | "debug"
+  | "context"
+  | "chat-lorebook"
+  | "global-lorebook";
 
 export interface Route {
   windowKind: WindowKind | null;
   chatId: number | null;
   landing: boolean;
+  /** Selected tab for ?window=settings deep links. */
+  tab: string | null;
 }
 
 function kindOf(raw: string | null): WindowKind | null {
@@ -25,6 +32,11 @@ function kindOf(raw: string | null): WindowKind | null {
     case "party-manager":
     case "media-rail":
     case "settings":
+    case "users":
+    case "debug":
+    case "context":
+    case "chat-lorebook":
+    case "global-lorebook":
       return raw;
     default:
       return null;
@@ -38,10 +50,12 @@ export function parseRoute(search: string = location.search): Route {
   const chatRaw = params.get("chat");
   const chatId = chatRaw ? Number(chatRaw) : NaN;
   const validChat = Number.isInteger(chatId) && chatId > 0 ? chatId : null;
+  const tab = windowKind === "settings" ? (params.get("tab") ?? "").trim() || null : null;
   return {
     windowKind,
     chatId: validChat,
     landing: windowKind === null && validChat === null,
+    tab,
   };
 }
 
@@ -62,21 +76,30 @@ export function routeForLanding(): string {
   return url.pathname + url.search;
 }
 
-/** Child-window URL, optionally pinned to a chat. */
-export function routeForWindow(kind: WindowKind, chatId?: number | null): string {
+/** Child-window URL, optionally pinned to a chat and a settings tab. */
+export function routeForWindow(kind: WindowKind, chatId?: number | null, tab?: string | null): string {
   const url = new URL(location.href);
   url.search = "";
   url.searchParams.set("window", kind);
   if (chatId && chatId > 0) url.searchParams.set("chat", String(chatId));
+  if (kind === "settings" && tab) url.searchParams.set("tab", tab);
   return url.pathname + url.search;
 }
 
+const WINDOW_SIZES: Partial<Record<WindowKind, [number, number]>> = {
+  debug: [980, 820],
+  context: [900, 800],
+  "chat-lorebook": [1200, 820],
+  "global-lorebook": [1200, 820],
+};
+
 /** Opens a child window for one component. */
-export function openWindowFor(kind: WindowKind, chatId?: number | null): void {
+export function openWindowFor(kind: WindowKind, chatId?: number | null, tab?: string | null): void {
+  const [width, height] = WINDOW_SIZES[kind] ?? [520, 760];
   const features = [
     "popup=yes",
-    "width=520",
-    "height=760",
+    `width=${width}`,
+    `height=${height}`,
     "menubar=no",
     "toolbar=no",
     "location=no",
@@ -84,5 +107,5 @@ export function openWindowFor(kind: WindowKind, chatId?: number | null): void {
     "resizable=yes",
     "scrollbars=yes",
   ].join(",");
-  window.open(routeForWindow(kind, chatId), `chronicles-${kind}`, features);
+  window.open(routeForWindow(kind, chatId, tab), `chronicles-${kind}`, features);
 }

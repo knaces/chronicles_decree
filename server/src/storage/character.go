@@ -17,23 +17,19 @@ import (
 
 // CharacterRecord is one character sheet row.
 type CharacterRecord struct {
-	ID                      int64
-	Name                    string
-	Note                    string
-	Description             string
-	PartySingleResponsePre  string
-	PartySingleResponsePost string
-	ImageStyle              string
-	Tags                    []string
-	Config                  string // JSON object; character package owns the shape
-	Source                  string
-	SourceKey               string
-	CreatedAt               int64
-	UpdatedAt               int64
+	ID          int64
+	Name        string
+	Note        string
+	Description string
+	Tags        []string
+	Config      string // JSON object; character package owns the shape
+	Source      string
+	SourceKey   string
+	CreatedAt   int64
+	UpdatedAt   int64
 }
 
 const characterColumns = `id, name, note, description,
-	party_single_response_pre, party_single_response_post, image_style,
 	tags, config, source, source_key, created_at, updated_at`
 
 // ListCharacters returns every sheet ordered by name.
@@ -95,11 +91,9 @@ func (m *Manager) InsertCharacter(ctx context.Context, rec CharacterRecord) (Cha
 	}
 	res, err := m.core.ExecContext(ctx,
 		`INSERT INTO character (name, note, description,
-			party_single_response_pre, party_single_response_post, image_style,
 			tags, config, source, source_key, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		rec.Name, rec.Note, rec.Description,
-		rec.PartySingleResponsePre, rec.PartySingleResponsePost, rec.ImageStyle,
 		tags, config, rec.Source, rec.SourceKey, rec.CreatedAt, rec.UpdatedAt,
 	)
 	if err != nil {
@@ -121,11 +115,9 @@ func (m *Manager) UpdateCharacter(ctx context.Context, rec CharacterRecord) (Cha
 	}
 	res, err := m.core.ExecContext(ctx,
 		`UPDATE character SET name=?, note=?, description=?,
-			party_single_response_pre=?, party_single_response_post=?, image_style=?,
 			tags=?, config=?, source=?, source_key=?, updated_at=?
 		 WHERE id = ?`,
 		rec.Name, rec.Note, rec.Description,
-		rec.PartySingleResponsePre, rec.PartySingleResponsePost, rec.ImageStyle,
 		tags, config, rec.Source, rec.SourceKey, rec.UpdatedAt, rec.ID,
 	)
 	if err != nil {
@@ -170,7 +162,6 @@ func scanCharacter(sc interface{ Scan(dest ...any) error }) (CharacterRecord, er
 	var rec CharacterRecord
 	var tags, config sql.NullString
 	if err := sc.Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Description,
-		&rec.PartySingleResponsePre, &rec.PartySingleResponsePost, &rec.ImageStyle,
 		&tags, &config, &rec.Source, &rec.SourceKey,
 		&rec.CreatedAt, &rec.UpdatedAt); err != nil {
 		return CharacterRecord{}, err

@@ -6,9 +6,10 @@
 //   - universe: id = universe name
 //   - chat: id = numeric chat id
 //
-// `/lorebooks` lists books, `/lorebook` reads/replaces a whole book, and
-// `/lorebook/entry` handles one entry. The trigger engine stays in
-// lorebooks; this package owns storage mapping and target validation.
+// `/lorebooks` lists books and manages whole books or single entries
+// through `scope`, `lorebook`, `entry`, and `chat` query arguments. The
+// trigger engine stays in lorebooks; this package owns storage mapping
+// and target validation.
 package lorebookmgr
 
 import (
@@ -813,7 +814,7 @@ func entryFromRecord(home string, id int64, name, config string, rowEnabled bool
 	}
 	entry, err := spec.Normalize(name)
 	if err != nil {
-		return lorebooks.Entry{}, err
+		return lorebooks.Entry{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
 	}
 	entry.Home = home
 	entry.ID = id

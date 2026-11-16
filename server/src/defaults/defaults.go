@@ -24,13 +24,53 @@ type App struct {
 	Listen string `json:"listen"`
 }
 
+// Pacing is one selectable scene-advance permission. Index selects the
+// active option; out-of-range indices clamp to the nearest option.
+type Pacing struct {
+	Select []string `json:"select,omitempty"`
+	Index  int      `json:"index"`
+}
+
+// Directive returns the selected pacing line ("" when the list is empty).
+func (p Pacing) Directive() string {
+	if len(p.Select) == 0 {
+		return ""
+	}
+	i := p.Index
+	if i < 0 {
+		i = 0
+	}
+	if i >= len(p.Select) {
+		i = len(p.Select) - 1
+	}
+	return strings.TrimSpace(p.Select[i])
+}
+
+// UniversePartyResponseMethod selects how the universe answers party
+// generation. Specialized builds a lean custom payload instead of
+// reusing the Scroll prefix; MaxHistoryContext caps its history tokens.
+type UniversePartyResponseMethod struct {
+	Specialized       bool `json:"specialized"`
+	MaxHistoryContext int  `json:"max_history_context"`
+}
+
 // User holds the base party prompts and any future first-run profile
-// defaults. Universe and character cards append to these strings.
+// defaults. Profiles and chats append to these strings; universe and
+// character cards never contribute party prompt text.
 type User struct {
 	PartyGroupResponsePre   string `json:"party_group_response_pre,omitempty"`
 	PartyGroupResponsePost  string `json:"party_group_response_post,omitempty"`
 	PartySingleResponsePre  string `json:"party_single_response_pre,omitempty"`
 	PartySingleResponsePost string `json:"party_single_response_post,omitempty"`
+
+	UniversePartyResponseMethod UniversePartyResponseMethod `json:"universe_party_response_method,omitempty"`
+	UniverseResponsePartyPacing Pacing                      `json:"universe_response_party_pacing,omitempty"`
+	UniverseUserResponsePre     string                      `json:"universe_user_response_pre,omitempty"`
+	UniverseUserResponsePost    string                      `json:"universe_user_response_post,omitempty"`
+	UniverseSinglePartyPre      string                      `json:"universe_singleparty_response_pre,omitempty"`
+	UniverseSinglePartyPost     string                      `json:"universe_singleparty_response_post,omitempty"`
+	UniverseGroupPartyPre       string                      `json:"universe_groupparty_response_pre,omitempty"`
+	UniverseGroupPartyPost      string                      `json:"universe_groupparty_response_post,omitempty"`
 }
 
 // Defaults is the whole file.
@@ -47,6 +87,21 @@ var (
 	fallbackUser = User{
 		PartySingleResponsePre: "You are {{party}}. Respond in character to the current scene.",
 		PartyGroupResponsePre:  "You portray the characters listed in {{party}}. Give each character a distinct response.",
+		UniversePartyResponseMethod: UniversePartyResponseMethod{
+			MaxHistoryContext: 16000,
+		},
+		UniverseResponsePartyPacing: Pacing{
+			Select: []string{
+				"Never advance the scene while responding.",
+				"Allowed to advance the scene in a microbeat.",
+				"Allowed to advance the scene in a beat.",
+				"Allowed to advance the scene as a full turn.",
+			},
+		},
+		UniverseSinglePartyPre:  "{{party}} turn. Characters detail below.",
+		UniverseSinglePartyPost: "Respond to the actions/dialog of {{party}}.",
+		UniverseGroupPartyPre:   "Group {{party}} turn. Characters detail below.",
+		UniverseGroupPartyPost:  "Group {{party}} turn. Respond to the actions/dialog of {{party}}.",
 	}
 )
 
@@ -107,6 +162,28 @@ func applyFallbacks(d Defaults) Defaults {
 	}
 	if strings.TrimSpace(d.User.PartyGroupResponsePre) == "" {
 		d.User.PartyGroupResponsePre = fallbackUser.PartyGroupResponsePre
+	}
+	if d.User.UniversePartyResponseMethod.MaxHistoryContext <= 0 {
+		d.User.UniversePartyResponseMethod.MaxHistoryContext =
+			fallbackUser.UniversePartyResponseMethod.MaxHistoryContext
+	}
+	if len(d.User.UniverseResponsePartyPacing.Select) == 0 {
+		d.User.UniverseResponsePartyPacing.Select = fallbackUser.UniverseResponsePartyPacing.Select
+	}
+	if d.User.UniverseResponsePartyPacing.Index < 0 {
+		d.User.UniverseResponsePartyPacing.Index = 0
+	}
+	if strings.TrimSpace(d.User.UniverseSinglePartyPre) == "" {
+		d.User.UniverseSinglePartyPre = fallbackUser.UniverseSinglePartyPre
+	}
+	if strings.TrimSpace(d.User.UniverseSinglePartyPost) == "" {
+		d.User.UniverseSinglePartyPost = fallbackUser.UniverseSinglePartyPost
+	}
+	if strings.TrimSpace(d.User.UniverseGroupPartyPre) == "" {
+		d.User.UniverseGroupPartyPre = fallbackUser.UniverseGroupPartyPre
+	}
+	if strings.TrimSpace(d.User.UniverseGroupPartyPost) == "" {
+		d.User.UniverseGroupPartyPost = fallbackUser.UniverseGroupPartyPost
 	}
 	return d
 }

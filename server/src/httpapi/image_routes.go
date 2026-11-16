@@ -1,33 +1,58 @@
 package httpapi
 
 import (
+	"math"
 	"net/http"
 	"strconv"
 
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/storage"
 )
 
-// listImages returns display metadata (optionally one anchor turn).
+// listImages returns a pull window of display metadata, optionally one
+// anchor turn.
 func (h *handlers) listImages(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	var turn *int64
-	if raw := r.URL.Query().Get("turn"); raw != "" {
+	q := storage.ImageWindowQuery{}
+	values := r.URL.Query()
+	if raw := values.Get("turn"); raw != "" {
 		v, err := strconv.ParseInt(raw, 10, 64)
 		if err != nil || v < 1 {
 			writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid turn"})
 			return
 		}
-		turn = &v
+		q.TurnID = &v
 	}
-	images, err := h.deps.Chats.ListImages(r.Context(), chatID, turn)
+	if raw := values.Get("before"); raw != "" {
+		v, err := strconv.ParseFloat(raw, 64)
+		if err != nil || math.IsNaN(v) || math.IsInf(v, 0) {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid before"})
+			return
+		}
+		q.Before = v
+		q.BeforeSet = true
+	}
+	if raw := values.Get("limit"); raw != "" {
+		v, err := strconv.Atoi(raw)
+		if err != nil || v < 1 {
+			writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid limit"})
+			return
+		}
+		q.Limit = v
+	}
+	win, images, err := h.deps.Chats.ListImagesWindow(r.Context(), chatID, q)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"images": images})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"images":      images,
+		"has_more":    win.HasMore,
+		"next_before": win.NextBefore,
+	})
 }
 
 // startImage queues a manual image generation.

@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { toast } from "../state/toast";
 import { parseJsonArray } from "../state/universe-form";
+import { displayName } from "../api/naming";
 import type {
   InstructionSet,
   LorebookSpec,
@@ -430,9 +431,6 @@ export class UniverseEditor extends LitElement {
         instructions,
         post_instructions: post,
         scenarios,
-        party_group_response_pre: value("party_group_response_pre", draft.party_group_response_pre),
-        party_group_response_post: value("party_group_response_post", draft.party_group_response_post),
-        image_style: value("image_style", draft.image_style),
       };
       if (this._mode === "form") {
         const promptEl = form.elements.namedItem("promptbook") as HTMLInputElement | null;
@@ -440,6 +438,16 @@ export class UniverseEditor extends LitElement {
           ? promptEl.value.split(",").map((s) => s.trim()).filter(Boolean)
           : (draft.promptbook ?? []);
         card.lorebook = draft.lorebook ?? {};
+      }
+      for (const [entryName, spec] of Object.entries(card.lorebook ?? {})) {
+        if (!spec.description?.trim()) {
+          toast(`lorebook entry ${entryName}: description is required`, "error");
+          return;
+        }
+        if (spec.probability !== undefined && (spec.probability < 0 || spec.probability > 100)) {
+          toast(`lorebook entry ${entryName}: probability must be 0..100`, "error");
+          return;
+        }
       }
       this.dispatchEvent(new CustomEvent<UniverseCard>("save", {
         detail: card,
@@ -562,6 +570,13 @@ export class UniverseEditor extends LitElement {
                     this.patchScenario(index, { post_instruction: (e.target as HTMLTextAreaElement).value })}
                 ></textarea>
               </label>
+              <label>image style (bias for image prompt generation)
+                <textarea
+                  .value=${item.image_style ?? ""}
+                  @input=${(e: Event) =>
+                    this.patchScenario(index, { image_style: (e.target as HTMLTextAreaElement).value })}
+                ></textarea>
+              </label>
               <div class="messages">
                 <span class="hint">first messages (greetings)</span>
                 ${(item.first_messages ?? []).map(
@@ -613,52 +628,11 @@ export class UniverseEditor extends LitElement {
     `;
   }
 
-  private renderPartyResponseFields(c: UniverseCard) {
-    return html`
-      <div class="block">
-        <div class="block-head">
-          <h4>Party group appends</h4>
-          <span class="hint">Added to the defaults.json base group prompt. Individual replies use character-level appends.</span>
-        </div>
-        <div class="two">
-          <label>group pre
-            <textarea
-              class="json"
-              name="party_group_response_pre"
-              .value=${c.party_group_response_pre ?? ""}
-              @input=${(e: Event) => this.edit({ party_group_response_pre: (e.target as HTMLTextAreaElement).value })}
-            ></textarea>
-          </label>
-          <label>group post
-            <textarea
-              class="json"
-              name="party_group_response_post"
-              .value=${c.party_group_response_post ?? ""}
-              @input=${(e: Event) => this.edit({ party_group_response_post: (e.target as HTMLTextAreaElement).value })}
-            ></textarea>
-          </label>
-        </div>
-      </div>
-    `;
-  }
-
-  private renderImageStyle(c: UniverseCard) {
-    return html`
-      <label>image style (bias for image prompt generation)
-        <textarea
-          name="image_style"
-          .value=${c.image_style ?? ""}
-          @input=${(e: Event) => this.edit({ image_style: (e.target as HTMLTextAreaElement).value })}
-        ></textarea>
-      </label>
-    `;
-  }
-
   private renderLorebookTab(c: UniverseCard) {
     return html`
       <universe-lorebook-tab
         .entries=${c.lorebook ?? {}}
-        .universe=${c.name || "new"}
+        .universe=${displayName(c.name) || "new"}
         @entries-change=${(e: CustomEvent<Record<string, LorebookSpec>>) => this.edit({ lorebook: e.detail })}
       ></universe-lorebook-tab>
     `;
@@ -668,8 +642,6 @@ export class UniverseEditor extends LitElement {
     return html`
       ${this.renderInstructionSection("instructions", "Instructions")}
       ${this.renderInstructionSection("post_instructions", "Post instructions")}
-      ${this.renderPartyResponseFields(c)}
-      ${this.renderImageStyle(c)}
       ${this.renderScenarioSection()}
       <label>promptbook refs (comma-separated)
         <input name="promptbook" .value=${(c.promptbook ?? []).join(", ")}
@@ -704,11 +676,9 @@ export class UniverseEditor extends LitElement {
       <label>post instructions JSON
         <textarea class="json" name="post_instructions" .value=${JSON.stringify(c.post_instructions ?? [], null, 2)}></textarea>
       </label>
-      ${this.renderPartyResponseFields(c)}
       <label>scenarios JSON
         <textarea class="json" name="scenarios" .value=${JSON.stringify(c.scenarios ?? [], null, 2)}></textarea>
       </label>
-      ${this.renderImageStyle(c)}
       ${this.renderAdvanced(c, true, true)}
     `;
   }
@@ -724,7 +694,7 @@ export class UniverseEditor extends LitElement {
         </div>
 
         <div class="meta-row">
-          <label>name <input name="name" .value=${c.name ?? ""} ?disabled=${this.existing} required /></label>
+          <label>name <input name="name" .value=${displayName(c.name)} ?disabled=${this.existing} required /></label>
           <label>created_by <input name="created_by" .value=${c.created_by ?? ""} /></label>
           <label>version <input name="version" .value=${c.version ?? ""} /></label>
         </div>

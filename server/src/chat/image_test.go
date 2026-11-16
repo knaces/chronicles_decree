@@ -122,7 +122,7 @@ func newImageStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager, 
 	provider := newMockImageProvider(t)
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "image", Connection: provider.srv.URL, API: "openai",
+		Type: "image", Name: "mock", Connection: provider.srv.URL, Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -148,12 +148,18 @@ func newImageStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager, 
 	return m, fs, store, chatID, provider
 }
 
-// TestEffectiveImageSettingsPrecedence pins defaults <- user <- card
-// style <- image target connection <- chat override.
+// TestEffectiveImageSettingsPrecedence pins defaults <- user <-
+// active scenario style <- image target connection <- chat override.
 func TestEffectiveImageSettingsPrecedence(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID, provider := newImageStack(t)
 	ctx := context.Background()
+
+	// Style is scenario-scoped: select the scenario that carries it.
+	scenario := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
+		t.Fatalf("select scenario: %v", err)
+	}
 
 	// User defaults use the target connection and set a width.
 	users := user.New(store)
@@ -188,9 +194,9 @@ func TestEffectiveImageSettingsPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("effective: %v", err)
 	}
-	// Card style beats the empty user style.
-	if eff.Style != "CARD STYLE" {
-		t.Fatalf("style = %q, want card style", eff.Style)
+	// Scenario style beats the empty user style.
+	if eff.Style != "SCENARIO STYLE" {
+		t.Fatalf("style = %q, want scenario style", eff.Style)
 	}
 	// Connection model variables beat user defaults.
 	if eff.Width != 832 || eff.TextgenPre != "CONN PRE" {
@@ -203,7 +209,7 @@ func TestEffectiveImageSettingsPrecedence(t *testing.T) {
 		t.Fatalf("image connection = %d, want %d", eff.ImageConnectionID, imgID)
 	}
 
-	// Chat override wins over the connection and card.
+	// Chat override wins over the connection and scenario.
 	style := "CHAT STYLE"
 	width := 512
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
@@ -218,8 +224,55 @@ func TestEffectiveImageSettingsPrecedence(t *testing.T) {
 	if eff.Style != "CHAT STYLE" || eff.Width != 512 {
 		t.Fatalf("chat override should win: style=%q width=%d", eff.Style, eff.Width)
 	}
+	info, err := m.SessionInfo(ctx, chatID)
+	if err != nil {
+		t.Fatalf("session info: %v", err)
+	}
+	if info.ImageInherited == nil || info.ImageInherited.Width != 832 {
+		t.Fatalf("image inherited layer = %+v", info.ImageInherited)
+	}
 	if provider.requestCount() != 0 {
 		t.Fatal("settings resolution must not call the provider")
+	}
+}
+
+// TestScenarioScopedImageStyle pins the move from card scope to
+// scenario scope: no active scenario means no style bias.
+func TestScenarioScopedImageStyle(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+
+	eff, err := m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective: %v", err)
+	}
+	if eff.Style != "" {
+		t.Fatalf("style without a scenario = %q, want empty", eff.Style)
+	}
+
+	scenario := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
+		t.Fatalf("select scenario: %v", err)
+	}
+	eff, err = m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective with scenario: %v", err)
+	}
+	if eff.Style != "SCENARIO STYLE" {
+		t.Fatalf("style with scenario = %q", eff.Style)
+	}
+
+	empty := ""
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &empty}); err != nil {
+		t.Fatalf("clear scenario: %v", err)
+	}
+	eff, err = m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after clear: %v", err)
+	}
+	if eff.Style != "" {
+		t.Fatalf("style after clearing scenario = %q, want empty", eff.Style)
 	}
 }
 
@@ -364,10 +417,11 @@ func TestImageHistoryMinimums(t *testing.T) {
 	}
 
 	// Turns minimum dominates: tokens already exceed 250 after 3 turns,
-	// but the turn minimum keeps going to 8.
+	// but the turn minimum keeps going to 8. No scenario is active, so
+	// there is no scenario image_style system message.
 	msgs := run(250, 8)
-	if len(msgs) != 11 { // 2 system (pre + card style) + 8 history + focus
-		t.Fatalf("turn-min messages = %d, want 11: %+v", len(msgs), msgs)
+	if len(msgs) != 10 { // system pre + 8 history + focus
+		t.Fatalf("turn-min messages = %d, want 10: %+v", len(msgs), msgs)
 	}
 	joined := ""
 	for _, msg := range msgs {
@@ -380,8 +434,8 @@ func TestImageHistoryMinimums(t *testing.T) {
 	// Token minimum dominates: 1000 tokens needs all 10 turns even
 	// though only 2 turns were requested.
 	msgs = run(1000, 2)
-	if len(msgs) != 13 { // 2 system + 10 history + focus
-		t.Fatalf("token-min messages = %d, want 13: %+v", len(msgs), msgs)
+	if len(msgs) != 12 { // system pre + 10 history + focus
+		t.Fatalf("token-min messages = %d, want 12: %+v", len(msgs), msgs)
 	}
 }
 
@@ -496,7 +550,7 @@ func TestImageConnectionValidation(t *testing.T) {
 
 	apis := api.New(store)
 	chatAPI, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://127.0.0.1:9", API: "openai",
+		Type: "chat", Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -519,7 +573,7 @@ func TestImageConnectionValidation(t *testing.T) {
 
 	// A multimodal connection without the image capability is rejected.
 	mmAPI, err := apis.CreateAPI(ctx, api.API{
-		Type: "multimodal", Connection: "http://127.0.0.1:9", API: "openai",
+		Type: "multimodal", Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI mm: %v", err)
@@ -551,7 +605,7 @@ func TestImageConnectionValidation(t *testing.T) {
 
 	// Text generation accepts chat, multimodal, and image_textgen only.
 	imgAPI, err := apis.CreateAPI(ctx, api.API{
-		Type: "image", Connection: "http://127.0.0.1:9", API: "openai",
+		Type: "image", Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI image: %v", err)
@@ -571,7 +625,7 @@ func TestImageConnectionValidation(t *testing.T) {
 	}
 
 	tgAPI, err := apis.CreateAPI(ctx, api.API{
-		Type: "image_textgen", Connection: "http://127.0.0.1:9", API: "openai",
+		Type: "image_textgen", Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI textgen: %v", err)
@@ -600,7 +654,7 @@ func TestNativeImageStubFails(t *testing.T) {
 
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "multimodal", Connection: "http://127.0.0.1:9", API: "openai",
+		Type: "multimodal", Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -639,5 +693,125 @@ func TestNativeImageStubFails(t *testing.T) {
 	}
 	if got.Status != "error" || !strings.Contains(got.Error, "not implemented") {
 		t.Fatalf("image row = %+v", got)
+	}
+}
+
+// TestImageOverrideClearAndNone pins sparse clearing and an explicit
+// zero connection as the chat-level "none" override.
+func TestImageOverrideClearAndNone(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+
+	width := 640
+	style := "CHAT STYLE"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{Width: &width, Style: &style},
+	}); err != nil {
+		t.Fatalf("image override: %v", err)
+	}
+	eff, err := m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective: %v", err)
+	}
+	if eff.Width != 640 || eff.Style != "CHAT STYLE" {
+		t.Fatalf("override did not apply: %+v", eff)
+	}
+
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{Clear: []string{"image_width", "image_style"}},
+	}); err != nil {
+		t.Fatalf("clear image override: %v", err)
+	}
+	eff, err = m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after clear: %v", err)
+	}
+	if eff.Width == 640 || eff.Style == "CHAT STYLE" {
+		t.Fatalf("clear did not restore inherited values: %+v", eff)
+	}
+
+	zero := int64(0)
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageConnectionID: &zero},
+	}); err != nil {
+		t.Fatalf("none override: %v", err)
+	}
+	eff, err = m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after none: %v", err)
+	}
+	if eff.ImageConnectionID != 0 {
+		t.Fatalf("explicit zero connection = %d, want 0", eff.ImageConnectionID)
+	}
+}
+
+// TestHistorySettingsLayers pins profile defaults <- chat override and
+// sparse clearing back to the profile values.
+func TestHistorySettingsLayers(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+
+	users := user.New(store)
+	m.SetCharacterDeps(nil, users)
+	if _, err := users.Update(ctx, user.Profile{
+		Name: "Tester",
+		Config: map[string]any{
+			"history": map[string]any{
+				"main_turns":     float64(300),
+				"older_turns":    float64(75),
+				"default_filter": "party",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("user history: %v", err)
+	}
+
+	eff, err := m.EffectiveHistorySettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective history: %v", err)
+	}
+	if eff.MainTurns != 300 || eff.OlderTurns != 75 || eff.DefaultFilter != "party" {
+		t.Fatalf("profile history not applied: %+v", eff)
+	}
+
+	main := 120
+	olderImages := 80
+	filter := "user"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		History: &chat.HistorySettingsPatch{
+			MainTurns: &main, OlderImages: &olderImages, DefaultFilter: filter,
+		},
+	}); err != nil {
+		t.Fatalf("history override: %v", err)
+	}
+	eff, err = m.EffectiveHistorySettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after override: %v", err)
+	}
+	if eff.MainTurns != 120 || eff.OlderImages != 80 || eff.DefaultFilter != "user" {
+		t.Fatalf("chat history override not applied: %+v", eff)
+	}
+
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		History: &chat.HistorySettingsPatch{Clear: []string{"main_turns", "default_filter"}},
+	}); err != nil {
+		t.Fatalf("clear history override: %v", err)
+	}
+	eff, err = m.EffectiveHistorySettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after clear: %v", err)
+	}
+	if eff.MainTurns != 300 || eff.DefaultFilter != "party" {
+		t.Fatalf("clear did not restore profile history: %+v", eff)
+	}
+
+	info, err := m.SessionInfo(ctx, chatID)
+	if err != nil {
+		t.Fatalf("session info: %v", err)
+	}
+	if info.History == nil || info.HistoryInherited == nil || info.HistoryOverrides == nil {
+		t.Fatalf("history layers missing from session: %+v", info)
 	}
 }

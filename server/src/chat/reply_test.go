@@ -50,7 +50,7 @@ func newReplyStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager, 
 
 	apis := api.New(store)
 	a, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://provider.test/v1", API: "openai",
+		Type: "chat", Connection: "https://provider.test/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "test"},
 	})
 	if err != nil {
@@ -136,6 +136,7 @@ func TestReplyPipeline(t *testing.T) {
 		t.Fatalf("secret = %q", tr.gotSecret)
 	}
 
+	commitDrafts(t, m, chatID)
 	// Persisted turns: user "hi", assistant stripped (no preplan tags),
 	// summary holds the block.
 	turns, err := store.ListChatTurns(ctx, chatID)

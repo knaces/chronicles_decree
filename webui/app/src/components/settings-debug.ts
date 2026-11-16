@@ -16,6 +16,7 @@ import "./payload-viewer";
 // Debug tab: payload preview + connection/network health.
 export class SettingsDebug extends LitElement {
   static properties = {
+    standalone: { type: Boolean },
     _cfg: { state: true },
     _text: { state: true },
     _payload: { state: true },
@@ -102,6 +103,7 @@ export class SettingsDebug extends LitElement {
     `,
   ];
 
+  declare standalone: boolean;
   declare _cfg: DebugConfig;
   declare _text: string;
   declare _payload: PayloadPreview | null;
@@ -113,6 +115,7 @@ export class SettingsDebug extends LitElement {
 
   constructor() {
     super();
+    this.standalone = false;
     this._cfg = debugConfig();
     this._text = "";
     this._payload = null;
@@ -191,10 +194,20 @@ export class SettingsDebug extends LitElement {
     return html`<span class="pill bad">unreachable</span>`;
   }
 
+  private popOut(): void {
+    this.dispatchEvent(new CustomEvent("open-debug-window", { bubbles: true, composed: true }));
+  }
+
   render() {
     const info = store.chatInfo;
     const health = store.apiHealth;
     return html`
+      ${this.standalone
+        ? null
+        : html`<div class="row">
+            <button @click=${this.popOut}>pop out debug</button>
+            <span class="hint">Open this whole Debug screen in its own window.</span>
+          </div>`}
       <fieldset>
         <legend>Payload</legend>
         <label class="check">

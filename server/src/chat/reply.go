@@ -9,8 +9,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/macros"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
@@ -84,7 +86,8 @@ func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit fun
 	// The user turn (AppendTurn commits any pending swipe first, then
 	// materializes the greeting if this is the first prompt).
 	userMember := int64(0)
-	if _, err := m.AppendTurn(ctx, chatID, "user", &userMember, text); err != nil {
+	userTurn, err := m.AppendTurn(ctx, chatID, "user", &userMember, text)
+	if err != nil {
 		return err
 	}
 	if err := emit(ReplyEvent{Kind: ReplyEventStart}); err != nil {
@@ -105,20 +108,40 @@ func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit fun
 	summary, stripped := summarizer.Extract(final)
 	visible := m.applyOutbound(ctx, chatID, stripped)
 
-	// Main assistant turn (the universe/main LLM reply).
-	turn, err := m.AppendReplyOrigin(ctx, chatID, nil, visible, summary, "")
+	// Main universe reply becomes a transient draft.
+	groupID := newGroupID(chatID)
+	if err := m.CreateTurnGroup(ctx, chatID, groupID, userTurn.ID, "generating"); err != nil {
+		return err
+	}
+	mainKey := draftKeyFor(groupID, "main")
+	mainDraft, err := m.CreateDraft(ctx, chatID, DraftState{
+		DraftKey: mainKey, GroupID: groupID, Slot: "main", Kind: "reply",
+		OwnerKind: "universe", TargetKind: "user",
+		ReplyToTurnIDs: []int64{userTurn.ID}, TargetTurnID: userTurn.ID,
+		Position: userTurn.Position + 1000, AnchorTurnID: userTurn.ID,
+		Variants: []string{visible}, Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Meta: storage.TurnMeta{
+			GroupID: groupID, Slot: "main", Phase: "reply",
+			OwnerKind: "universe", TargetKind: "user",
+			ReplyToTurnID: userTurn.ID, AnchorTurnID: userTurn.ID, Source: "llm",
+		},
+	})
 	if err != nil {
 		return err
 	}
-	if err := emit(ReplyEvent{Kind: ReplyEventDone, Turn: &turn, Text: visible}); err != nil {
+	if err := emit(ReplyEvent{Kind: ReplyEventDone, Text: visible}); err != nil {
 		return err
 	}
-	// Party reactions + universe phase (non-fatal: the main reply is
-	// already committed).
-	if err := m.runPartyPhases(ctx, chatID, visible, emit); err != nil {
+	// Party reactions + universe phase (non-fatal).
+	if err := m.runPartyPhases(ctx, chatID, groupID, mainKey, mainDraft.Position, userTurn.ID, visible, emit); err != nil {
 		return err
 	}
-	m.maybeAutoImage(ctx, chatID, turn.ID, visible)
+	_ = m.store.UpdateTurnGroup(ctx, chatID, storage.TurnGroupRecord{
+		GroupID: groupID, AnchorTurnID: userTurn.ID, State: "transient",
+		CreatedAt: userTurn.TS, UpdatedAt: time.Now().Unix(),
+	})
+	m.armGroupTimer(chatID, groupID)
+	m.maybeAutoImage(ctx, chatID, userTurn.ID, visible)
 	return nil
 }
 
@@ -130,9 +153,14 @@ func (m *Manager) AppendReply(ctx context.Context, chatID int64, member *int64, 
 
 // AppendReplyOrigin is AppendReply with an origin marker.
 func (m *Manager) AppendReplyOrigin(ctx context.Context, chatID int64, member *int64, text, summary, origin string) (storage.ChatTurn, error) {
+	return m.AppendReplyMeta(ctx, chatID, member, text, summary, origin, storage.TurnMeta{})
+}
+
+// AppendReplyMeta persists an assistant turn with ownership/target metadata.
+func (m *Manager) AppendReplyMeta(ctx context.Context, chatID int64, member *int64, text, summary, origin string, meta storage.TurnMeta) (storage.ChatTurn, error) {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	turn, err := m.store.AppendReplyTx(ctx, chatID, member, text, summary, origin)
+	turn, err := m.store.AppendReplyTxMeta(ctx, chatID, member, text, summary, origin, meta)
 	if err != nil {
 		return storage.ChatTurn{}, err
 	}
@@ -152,7 +180,7 @@ func messagesFromPayload(p scroll.Payload, names map[int64]string, engine *regex
 			continue
 		}
 		if b.Member != nil && *b.Member > 0 && len(names) > 1 {
-			if name := names[*b.Member]; name != "" {
+			if name := identity.DisplayName(names[*b.Member]); name != "" {
 				text = name + ": " + text
 			}
 		}

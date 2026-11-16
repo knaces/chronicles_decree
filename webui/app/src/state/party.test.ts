@@ -56,7 +56,8 @@ describe("party store helpers", () => {
     store.clearChat();
     expect(store.activeChatId).toBeNull();
     expect(store.turns).toEqual([]);
-    expect(store.swipes).toEqual({});
+    expect(store.drafts).toEqual({});
+    expect(store.groups).toEqual([]);
     expect(store.partyOrder).toEqual([]);
   });
 });

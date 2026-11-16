@@ -9,11 +9,13 @@ import (
 // ChatSummary is one row in the chat explorer.
 type ChatSummary struct {
 	ID           int64  `json:"id"`
+	Name         string `json:"name,omitempty"`
 	Universe     string `json:"universe"`
 	Scenario     string `json:"scenario,omitempty"`
 	CreatedAt    int64  `json:"created_at"`
 	LastActivity int64  `json:"last_activity"`
 	Turns        int    `json:"turns"`
+	BranchOf     int64  `json:"branch_of,omitempty"`
 }
 
 // ListSessions returns every chat on disk with metadata, newest activity
@@ -34,8 +36,9 @@ func (m *Manager) ListSessions(ctx context.Context) ([]ChatSummary, error) {
 			continue
 		}
 		out = append(out, ChatSummary{
-			ID: id, Universe: info.UniverseName, Scenario: info.ScenarioName,
+			ID: id, Name: info.Name, Universe: info.UniverseName, Scenario: info.ScenarioName,
 			CreatedAt: info.CreatedAt, LastActivity: info.LastActivity, Turns: turns,
+			BranchOf: info.BranchOf,
 		})
 	}
 	sort.Slice(out, func(i, j int) bool {

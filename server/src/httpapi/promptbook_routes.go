@@ -34,8 +34,6 @@ func (h *handlers) getPromptbook(w http.ResponseWriter, r *http.Request) {
 type putPromptbookRequest struct {
 	Text string `json:"text"`
 	Note string `json:"note"`
-	// Owner is optional; '' = shared/public.
-	Owner string `json:"owner"`
 }
 
 // putPromptbook upserts one entry by name (name-keyed resource).
@@ -50,7 +48,7 @@ func (h *handlers) putPromptbook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	entry, err := h.deps.Promptbook.Upsert(r.Context(), promptbook.Entry{
-		Name: name, Text: req.Text, Note: req.Note, Owner: req.Owner,
+		Name: name, Text: req.Text, Note: req.Note,
 	})
 	if err != nil {
 		writeError(w, err)

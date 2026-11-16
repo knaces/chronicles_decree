@@ -58,10 +58,18 @@ func TestPartyPromptAssembly(t *testing.T) {
 		t.Fatalf("character definition = %+v", msgs[1])
 	}
 	last := msgs[len(msgs)-1]
-	if last.Role != "user" || !strings.Contains(last.Content, "previous") ||
-		!strings.Contains(last.Content, "SINGLE POST") ||
+	if last.Role != "user" || !strings.Contains(last.Content, "SINGLE POST") ||
 		!strings.Contains(last.Content, "Continue the scene") {
 		t.Fatalf("final user post = %+v", last)
+	}
+	history := false
+	for _, msg := range msgs {
+		if strings.Contains(msg.Content, "previous") {
+			history = true
+		}
+	}
+	if !history {
+		t.Fatalf("party prompt missing chat history: %+v", msgs)
 	}
 	for _, msg := range msgs {
 		if strings.Contains(msg.Content, "Narrate.") {
@@ -82,8 +90,14 @@ func TestEffectivePartySettingsPrecedence(t *testing.T) {
 		Name: "Tester",
 		Config: map[string]any{
 			"party": map[string]any{
-				"party_single_response_pre": "USER SINGLE PRE",
-				"party_group_response_pre":  "USER GROUP PRE",
+				"party_single_response_pre":  "USER SINGLE PRE",
+				"party_group_response_pre":   "USER GROUP PRE",
+				"universe_user_response_pre": "PROFILE USER PRE",
+				"universe_party_response_method": map[string]any{
+					"specialized":         true,
+					"max_history_context": 8000.0,
+				},
+				"universe_response_party_pacing": map[string]any{"index": 2.0},
 			},
 			"connections": map[string]any{
 				"party_response_connection":   5.0,
@@ -102,16 +116,30 @@ func TestEffectivePartySettingsPrecedence(t *testing.T) {
 	if !strings.Contains(eff.PartySingleResponsePre, "USER SINGLE PRE") {
 		t.Fatalf("profile append missing: %q", eff.PartySingleResponsePre)
 	}
-	if !strings.Contains(eff.PartyGroupResponsePre, "USER GROUP PRE") ||
-		!strings.Contains(eff.PartyGroupResponsePre, "CARD GROUP PRE") {
-		t.Fatalf("profile/card group appends wrong: %q", eff.PartyGroupResponsePre)
+	if !strings.Contains(eff.PartyGroupResponsePre, "USER GROUP PRE") {
+		t.Fatalf("profile group append wrong: %q", eff.PartyGroupResponsePre)
+	}
+	if strings.Contains(eff.PartyGroupResponsePre, "CARD GROUP PRE") {
+		t.Fatalf("universe card leaked into party prompt: %q", eff.PartyGroupResponsePre)
 	}
 	if eff.PartyResponseConnectionID != 5 || eff.PartyGenerationConnectionID != 6 {
 		t.Fatalf("connection defaults = %+v", eff)
 	}
+	if !strings.Contains(eff.UniverseUserResponsePre, "PROFILE USER PRE") {
+		t.Fatalf("profile universe pre missing: %q", eff.UniverseUserResponsePre)
+	}
+	if !eff.UniversePartyResponseMethod.Specialized ||
+		eff.UniversePartyResponseMethod.MaxHistoryContext != 8000 {
+		t.Fatalf("profile universe method = %+v", eff.UniversePartyResponseMethod)
+	}
+	if eff.UniverseResponsePartyPacing.Index != 2 || len(eff.UniverseResponsePartyPacing.Select) == 0 {
+		t.Fatalf("profile pacing = %+v", eff.UniverseResponsePartyPacing)
+	}
 
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
-		PartySingleResponsePre: strPtr("CHAT SINGLE PRE"),
+		PartySingleResponsePre:      strPtr("CHAT SINGLE PRE"),
+		UniverseUserResponsePost:    strPtr("CHAT USER POST"),
+		UniverseResponsePartyPacing: &chat.PacingPatch{Index: intPtr(3)},
 	}}); err != nil {
 		t.Fatalf("chat override: %v", err)
 	}
@@ -123,11 +151,17 @@ func TestEffectivePartySettingsPrecedence(t *testing.T) {
 		!strings.Contains(eff.PartySingleResponsePre, "USER SINGLE PRE") {
 		t.Fatalf("chat append should layer over profile: %q", eff.PartySingleResponsePre)
 	}
+	if !strings.Contains(eff.UniverseUserResponsePost, "CHAT USER POST") {
+		t.Fatalf("chat universe post missing: %q", eff.UniverseUserResponsePost)
+	}
+	if eff.UniverseResponsePartyPacing.Index != 3 || len(eff.UniverseResponsePartyPacing.Select) == 0 {
+		t.Fatalf("chat pacing override = %+v", eff.UniverseResponsePartyPacing)
+	}
 
 	// Explicit chat connections must exist and be chat-type.
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://127.0.0.1:9", API: "openai",
+		Type: "chat", Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -174,7 +208,7 @@ func TestPartyConnectionResolution(t *testing.T) {
 	users := user.New(store)
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://127.0.0.1:9", API: "openai",
+		Type: "chat", Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

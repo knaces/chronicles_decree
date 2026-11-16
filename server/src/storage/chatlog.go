@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -39,9 +40,13 @@ type ChatTurn struct {
 	// queue: no active compression at prompt time (spec §4A).
 	Compressed     bool
 	CompressedText *string
-	// Origin marks derived turns: '' normal, 'party' party reaction,
-	// 'universe' universe reaction. Attribution lives on Member.
+	// Origin marks derived turns: '' normal, 'greeting' the scenario
+	// opening message, 'party' party reaction, 'universe' universe
+	// reaction. Attribution lives on Member.
 	Origin string
+	// Meta records ownership and reply targeting. Legacy rows decode to
+	// an empty value.
+	Meta TurnMeta
 	// Position is the display order (REAL; midpoint insert + rebalance).
 	Position float64
 }
@@ -54,6 +59,11 @@ func (m *Manager) AppendChatTurn(ctx context.Context, chatID int64, role string,
 
 // AppendChatTurnOrigin inserts one row with an origin marker.
 func (m *Manager) AppendChatTurnOrigin(ctx context.Context, chatID int64, role string, member *int64, text, summary, origin string) (ChatTurn, error) {
+	return m.AppendChatTurnMeta(ctx, chatID, role, member, text, summary, origin, TurnMeta{})
+}
+
+// AppendChatTurnAtMeta inserts one row at an explicit position.
+func (m *Manager) AppendChatTurnAtMeta(ctx context.Context, chatID int64, role string, member *int64, text, summary, origin string, position float64, meta TurnMeta) (ChatTurn, error) {
 	db, err := m.Chat(ctx, chatID)
 	if err != nil {
 		return ChatTurn{}, err
@@ -66,9 +76,114 @@ func (m *Manager) AppendChatTurnOrigin(ctx context.Context, chatID int64, role s
 		summaryArg = summary
 	}
 	res, err := db.ExecContext(ctx,
-		`INSERT INTO chatlog (role, member, text, summary, position, origin)
-		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000.0 FROM chatlog), ?)`,
-		role, memberArg, text, summaryArg, origin,
+		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		role, memberArg, text, summaryArg, position, origin, EncodeTurnMeta(meta))
+	if err != nil {
+		return ChatTurn{}, fmt.Errorf("storage: append chat turn at position: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return ChatTurn{}, fmt.Errorf("storage: append chat turn id: %w", err)
+	}
+	return m.ChatTurnByID(ctx, chatID, id)
+}
+
+// InsertChatTurns copies rows into a chat in one transaction, preserving
+// timestamps, text, summaries, compression, position, origin, and meta,
+// and assigning fresh ids. Used by branching (same profile, new chat).
+func (m *Manager) InsertChatTurns(ctx context.Context, chatID int64, turns []ChatTurn) ([]ChatTurn, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, fmt.Errorf("storage: insert turns begin: %w", err)
+	}
+	stmt, err := tx.PrepareContext(ctx,
+		`INSERT INTO chatlog (ts, role, member, text, summary, compressed, compressed_text, position, origin, meta)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		_ = tx.Rollback()
+		return nil, fmt.Errorf("storage: insert turns prepare: %w", err)
+	}
+	defer func() { _ = stmt.Close() }()
+	ids := make([]int64, 0, len(turns))
+	for _, turn := range turns {
+		var memberArg, summaryArg, compressedArg any
+		if turn.Member != nil {
+			memberArg = *turn.Member
+		}
+		if turn.Summary != nil && *turn.Summary != "" {
+			summaryArg = *turn.Summary
+		}
+		compressed := 0
+		if turn.Compressed && turn.CompressedText != nil && *turn.CompressedText != "" {
+			compressed = 1
+			compressedArg = *turn.CompressedText
+		}
+		ts := turn.TS
+		if ts <= 0 {
+			ts = time.Now().Unix()
+		}
+		res, err := stmt.ExecContext(ctx, ts, turn.Role, memberArg, turn.Text, summaryArg,
+			compressed, compressedArg, turn.Position, turn.Origin, EncodeTurnMeta(turn.Meta))
+		if err != nil {
+			_ = tx.Rollback()
+			return nil, fmt.Errorf("storage: insert turn: %w", err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			_ = tx.Rollback()
+			return nil, fmt.Errorf("storage: insert turn id: %w", err)
+		}
+		ids = append(ids, id)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("storage: insert turns commit: %w", err)
+	}
+	out := make([]ChatTurn, 0, len(ids))
+	for _, id := range ids {
+		turn, err := m.ChatTurnByID(ctx, chatID, id)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, turn)
+	}
+	return out, nil
+}
+
+// SetChatTurnMeta replaces one turn's metadata blob.
+func (m *Manager) SetChatTurnMeta(ctx context.Context, chatID, turnID int64, meta TurnMeta) error {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE chatlog SET meta = ? WHERE id = ?`,
+		EncodeTurnMeta(meta), turnID); err != nil {
+		return fmt.Errorf("storage: set turn meta: %w", err)
+	}
+	return nil
+}
+
+// AppendChatTurnMeta inserts one row with origin and metadata.
+func (m *Manager) AppendChatTurnMeta(ctx context.Context, chatID int64, role string, member *int64, text, summary, origin string, meta TurnMeta) (ChatTurn, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return ChatTurn{}, err
+	}
+	var memberArg, summaryArg any
+	if member != nil {
+		memberArg = *member
+	}
+	if summary != "" {
+		summaryArg = summary
+	}
+	res, err := db.ExecContext(ctx,
+		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta)
+		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000.0 FROM chatlog), ?, ?)`,
+		role, memberArg, text, summaryArg, origin, EncodeTurnMeta(meta),
 	)
 	if err != nil {
 		return ChatTurn{}, fmt.Errorf("storage: append chat turn: %w", err)
@@ -85,6 +200,12 @@ func (m *Manager) AppendChatTurnOrigin(ctx context.Context, chatID int64, role s
 // share one transaction, so concurrent first prompts cannot duplicate
 // the greeting.
 func (m *Manager) AppendTurnWithGreeting(ctx context.Context, chatID int64, role string, member *int64, text string, greeting *string) (ChatTurn, error) {
+	return m.AppendTurnWithGreetingMeta(ctx, chatID, role, member, text, greeting, TurnMeta{}, TurnMeta{})
+}
+
+// AppendTurnWithGreetingMeta is AppendTurnWithGreeting with metadata for
+// the greeting row and the appended turn.
+func (m *Manager) AppendTurnWithGreetingMeta(ctx context.Context, chatID int64, role string, member *int64, text string, greeting *string, greetingMeta, turnMeta TurnMeta) (ChatTurn, error) {
 	db, err := m.Chat(ctx, chatID)
 	if err != nil {
 		return ChatTurn{}, err
@@ -101,14 +222,12 @@ func (m *Manager) AppendTurnWithGreeting(ctx context.Context, chatID int64, role
 			return ChatTurn{}, fmt.Errorf("storage: count chat turns: %w", err)
 		}
 		if count == 0 {
-			if _, err := tx.ExecContext(ctx,
-				`INSERT INTO chatlog (role, member, text, summary, position, origin)
-				 VALUES ('assistant', NULL, ?, NULL, 1000.0, '')`, *greeting); err != nil {
+			if _, err := insertChatTurnTx(ctx, tx, "assistant", nil, *greeting, "", "greeting", greetingMeta); err != nil {
 				return ChatTurn{}, fmt.Errorf("storage: append greeting: %w", err)
 			}
 		}
 	}
-	id, err := insertChatTurnTx(ctx, tx, role, member, text, "", "")
+	id, err := insertChatTurnTx(ctx, tx, role, member, text, "", "", turnMeta)
 	if err != nil {
 		return ChatTurn{}, err
 	}
@@ -128,6 +247,11 @@ func (m *Manager) AppendTurnWithGreeting(ctx context.Context, chatID int64, role
 // AppendReplyTx inserts an assistant turn and stamps activity in one
 // transaction (the reply path).
 func (m *Manager) AppendReplyTx(ctx context.Context, chatID int64, member *int64, text, summary, origin string) (ChatTurn, error) {
+	return m.AppendReplyTxMeta(ctx, chatID, member, text, summary, origin, TurnMeta{})
+}
+
+// AppendReplyTxMeta inserts an assistant turn with metadata.
+func (m *Manager) AppendReplyTxMeta(ctx context.Context, chatID int64, member *int64, text, summary, origin string, meta TurnMeta) (ChatTurn, error) {
 	db, err := m.Chat(ctx, chatID)
 	if err != nil {
 		return ChatTurn{}, err
@@ -138,7 +262,7 @@ func (m *Manager) AppendReplyTx(ctx context.Context, chatID int64, member *int64
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
 
-	id, err := insertChatTurnTx(ctx, tx, "assistant", member, text, summary, origin)
+	id, err := insertChatTurnTx(ctx, tx, "assistant", member, text, summary, origin, meta)
 	if err != nil {
 		return ChatTurn{}, err
 	}
@@ -155,47 +279,7 @@ func (m *Manager) AppendReplyTx(ctx context.Context, chatID int64, member *int64
 	return turn, nil
 }
 
-// CommitSwipeReply promotes one selected swipe variant to a durable
-// assistant turn and deletes the swipe row in the same transaction. A
-// failed delete therefore cannot leave a reply that would be appended
-// twice on retry.
-func (m *Manager) CommitSwipeReply(ctx context.Context, chatID, member int64, text, summary, origin string) (ChatTurn, error) {
-	db, err := m.Chat(ctx, chatID)
-	if err != nil {
-		return ChatTurn{}, err
-	}
-	tx, err := db.BeginTx(ctx, nil)
-	if err != nil {
-		return ChatTurn{}, fmt.Errorf("storage: commit swipe begin: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
-
-	var memberArg *int64
-	if member > 0 {
-		mid := member
-		memberArg = &mid
-	}
-	id, err := insertChatTurnTx(ctx, tx, "assistant", memberArg, text, summary, origin)
-	if err != nil {
-		return ChatTurn{}, err
-	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM swipe WHERE member = ?`, member); err != nil {
-		return ChatTurn{}, fmt.Errorf("storage: delete swipe %d/%d: %w", chatID, member, err)
-	}
-	if err := touchActivityTx(ctx, tx); err != nil {
-		return ChatTurn{}, err
-	}
-	turn, err := chatTurnByIDTx(ctx, tx, id)
-	if err != nil {
-		return ChatTurn{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return ChatTurn{}, fmt.Errorf("storage: commit swipe commit: %w", err)
-	}
-	return turn, nil
-}
-
-func insertChatTurnTx(ctx context.Context, tx *sql.Tx, role string, member *int64, text, summary, origin string) (int64, error) {
+func insertChatTurnTx(ctx context.Context, tx *sql.Tx, role string, member *int64, text, summary, origin string, meta TurnMeta) (int64, error) {
 	var memberArg, summaryArg any
 	if member != nil {
 		memberArg = *member
@@ -204,9 +288,9 @@ func insertChatTurnTx(ctx context.Context, tx *sql.Tx, role string, member *int6
 		summaryArg = summary
 	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO chatlog (role, member, text, summary, position, origin)
-		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000.0 FROM chatlog), ?)`,
-		role, memberArg, text, summaryArg, origin,
+		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta)
+		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000.0 FROM chatlog), ?, ?)`,
+		role, memberArg, text, summaryArg, origin, EncodeTurnMeta(meta),
 	)
 	if err != nil {
 		return 0, fmt.Errorf("storage: append chat turn: %w", err)
@@ -220,7 +304,7 @@ func insertChatTurnTx(ctx context.Context, tx *sql.Tx, role string, member *int6
 
 func chatTurnByIDTx(ctx context.Context, tx *sql.Tx, id int64) (ChatTurn, error) {
 	row := tx.QueryRowContext(ctx,
-		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin
+		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
 		 FROM chatlog WHERE id = ?`, id)
 	t, err := scanChatTurn(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -251,7 +335,7 @@ func (m *Manager) ListChatTurns(ctx context.Context, chatID int64) ([]ChatTurn, 
 		return nil, err
 	}
 	rows, err := db.QueryContext(ctx,
-		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin
+		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
 		 FROM chatlog ORDER BY position, id`)
 	if err != nil {
 		return nil, fmt.Errorf("storage: list chat turns: %w", err)
@@ -266,6 +350,125 @@ func (m *Manager) ListChatTurns(ctx context.Context, chatID int64) ([]ChatTurn, 
 		turns = append(turns, t)
 	}
 	return turns, rows.Err()
+}
+
+// TurnWindowQuery selects one display-ordered pull window. Before is the
+// oldest loaded position (exclusive); zero means the newest window. Focus
+// is an optional turn id: the window ends at that turn's position.
+// Role/Origin are exact matches; MemberNone selects internal rows
+// (member IS NULL). Query is a case-insensitive substring of turn text.
+type TurnWindowQuery struct {
+	Before     float64
+	BeforeSet  bool
+	Limit      int
+	Role       string
+	Member     *int64
+	MemberNone bool
+	Origin     string
+	Query      string
+	Focus      int64
+}
+
+// TurnWindow is one pull window plus its continuation cursor.
+type TurnWindow struct {
+	Turns      []ChatTurn
+	HasMore    bool
+	NextBefore float64
+}
+
+const (
+	// DefaultTurnWindow and MaxTurnWindow bound the UI pull amount.
+	DefaultTurnWindow = 200
+	MaxTurnWindow     = 500
+)
+
+// ListChatTurnsWindow returns up to Limit turns ending at Before (or at
+// the focus turn). Rows stay in display order. Filters apply after the
+// cursor and before the limit.
+func (m *Manager) ListChatTurnsWindow(ctx context.Context, chatID int64, q TurnWindowQuery) (TurnWindow, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return TurnWindow{}, err
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = DefaultTurnWindow
+	}
+	if limit > MaxTurnWindow {
+		limit = MaxTurnWindow
+	}
+	where := []string{"1=1"}
+	args := []any{}
+	if q.Focus > 0 {
+		focus, err := m.ChatTurnByID(ctx, chatID, q.Focus)
+		if err != nil {
+			return TurnWindow{}, err
+		}
+		where = append(where, "position <= ?")
+		args = append(args, focus.Position)
+	} else if q.BeforeSet || q.Before != 0 {
+		where = append(where, "position < ?")
+		args = append(args, q.Before)
+	}
+	if q.Role != "" {
+		where = append(where, "role = ?")
+		args = append(args, q.Role)
+	}
+	if q.MemberNone {
+		where = append(where, "member IS NULL")
+	} else if q.Member != nil {
+		where = append(where, "member = ?")
+		args = append(args, *q.Member)
+	}
+	if q.Origin != "" {
+		where = append(where, "origin = ?")
+		args = append(args, q.Origin)
+	}
+	if text := strings.TrimSpace(q.Query); text != "" {
+		where = append(where, "text LIKE ? ESCAPE '\\'")
+		args = append(args, "%"+escapeLike(text)+"%")
+	}
+	args = append(args, limit+1)
+	rows, err := db.QueryContext(ctx,
+		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
+		 FROM chatlog WHERE `+strings.Join(where, " AND ")+`
+		 ORDER BY position DESC, id DESC LIMIT ?`, args...)
+	if err != nil {
+		return TurnWindow{}, fmt.Errorf("storage: list chat turn window: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	turns := make([]ChatTurn, 0, limit+1)
+	for rows.Next() {
+		t, err := scanChatTurn(rows)
+		if err != nil {
+			return TurnWindow{}, fmt.Errorf("storage: scan chat turn window: %w", err)
+		}
+		turns = append(turns, t)
+	}
+	if err := rows.Err(); err != nil {
+		return TurnWindow{}, err
+	}
+	hasMore := len(turns) > limit
+	if hasMore {
+		turns = turns[:limit]
+	}
+	// Query uses newest-first for cursor stability; restore display order.
+	for i, j := 0, len(turns)-1; i < j; i, j = i+1, j-1 {
+		turns[i], turns[j] = turns[j], turns[i]
+	}
+	next := 0.0
+	if len(turns) > 0 {
+		next = turns[0].Position
+	}
+	return TurnWindow{Turns: turns, HasMore: hasMore, NextBefore: next}, nil
+}
+
+// escapeLike escapes LIKE wildcards so a text query matches literally.
+func escapeLike(s string) string {
+	s = strings.ReplaceAll(s, `\`, `\\`)
+	s = strings.ReplaceAll(s, `%`, `\%`)
+	s = strings.ReplaceAll(s, `_`, `\_`)
+	return s
 }
 
 // CountChatTurns returns the number of log rows (cheap session summary).
@@ -288,7 +491,7 @@ func (m *Manager) ChatTurnByID(ctx context.Context, chatID, turnID int64) (ChatT
 		return ChatTurn{}, err
 	}
 	row := db.QueryRowContext(ctx,
-		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin
+		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
 		 FROM chatlog WHERE id = ?`, turnID)
 	t, err := scanChatTurn(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -494,10 +697,13 @@ func (m *Manager) ClearCompressedText(ctx context.Context, chatID, turnID int64)
 func scanChatTurn(sc interface{ Scan(dest ...any) error }) (ChatTurn, error) {
 	var t ChatTurn
 	var member any
-	var summary, compressedText sql.NullString
+	var summary, compressedText, meta sql.NullString
 	if err := sc.Scan(&t.ID, &t.TS, &t.Role, &member, &t.Text,
-		&summary, &t.Compressed, &compressedText, &t.Position, &t.Origin); err != nil {
+		&summary, &t.Compressed, &compressedText, &t.Position, &t.Origin, &meta); err != nil {
 		return ChatTurn{}, err
+	}
+	if meta.Valid {
+		t.Meta = DecodeTurnMeta(meta.String)
 	}
 	switch v := member.(type) {
 	case int64:

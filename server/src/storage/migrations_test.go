@@ -3,24 +3,10 @@ package storage_test
 import (
 	"context"
 	"database/sql"
-	"path/filepath"
 	"testing"
-
-	_ "modernc.org/sqlite"
 
 	"chronicles-decree/server/src/storage"
 )
-
-func openRaw(t *testing.T, path string) *sql.DB {
-	t.Helper()
-	db, err := sql.Open("sqlite", path)
-	if err != nil {
-		t.Fatalf("sql.Open: %v", err)
-	}
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { _ = db.Close() })
-	return db
-}
 
 func schemaVersion(t *testing.T, db *sql.DB) int {
 	t.Helper()
@@ -53,41 +39,9 @@ func column(t *testing.T, db *sql.DB, table, name string) bool {
 	return false
 }
 
-// TestLegacyAppCoreMigratesToV1 pins the cleanup migration: legacy
-// character columns disappear, named user books appear, and the version
-// becomes 1.
-func TestLegacyAppCoreMigratesToV1(t *testing.T) {
+func TestFreshProfileBaseline(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	raw := openRaw(t, filepath.Join(dir, storage.AppCoreFile))
-	schema := []string{
-		`CREATE TABLE secret (id INTEGER PRIMARY KEY, name TEXT UNIQUE, secret TEXT, salt TEXT)`,
-		`CREATE TABLE connections (id INTEGER PRIMARY KEY, type TEXT, name TEXT, api_id INTEGER, config TEXT)`,
-		`CREATE TABLE character (
-			id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL UNIQUE,
-			note TEXT NOT NULL DEFAULT '', description TEXT NOT NULL DEFAULT '',
-			personality TEXT NOT NULL DEFAULT '', scenario TEXT NOT NULL DEFAULT '',
-			first_message TEXT NOT NULL DEFAULT '', example_messages TEXT,
-			system_prompt TEXT NOT NULL DEFAULT '', post_instructions TEXT NOT NULL DEFAULT '',
-			tags TEXT, config TEXT,
-			created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL
-		)`,
-		`INSERT INTO character (name, description, personality, created_at, updated_at)
-		 VALUES ('Mira', 'Scout.', 'Terse.', 1, 1)`,
-		`CREATE TABLE lorebook (
-			id INTEGER PRIMARY KEY AUTOINCREMENT, scope TEXT NOT NULL, name TEXT NOT NULL,
-			config TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1,
-			created_at INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL DEFAULT 0
-		)`,
-	}
-	for _, stmt := range schema {
-		if _, err := raw.Exec(stmt); err != nil {
-			t.Fatalf("legacy schema: %v", err)
-		}
-	}
-	raw.Close()
-
-	store, err := storage.Open(dir)
+	store, err := storage.Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("storage.Open: %v", err)
 	}
@@ -95,69 +49,48 @@ func TestLegacyAppCoreMigratesToV1(t *testing.T) {
 	if got := schemaVersion(t, store.Core()); got != 1 {
 		t.Fatalf("schema version = %d, want 1", got)
 	}
-	if column(t, store.Core(), "character", "personality") {
-		t.Fatal("legacy character.personality survived")
-	}
-	if !column(t, store.Core(), "character", "image_style") {
-		t.Fatal("character.image_style missing")
-	}
-	var description string
-	if err := store.Core().QueryRow(`SELECT description FROM character WHERE name='Mira'`).Scan(&description); err != nil {
-		t.Fatalf("character row: %v", err)
-	}
-	if description != "Scout." {
-		t.Fatalf("character description = %q", description)
+	if column(t, store.Core(), "character", "image_style") {
+		t.Fatal("character.image_style should not exist")
 	}
 	if !column(t, store.Core(), "lorebook", "book") {
 		t.Fatal("lorebook.book missing")
 	}
+	if column(t, store.Core(), "promptbook", "owner") {
+		t.Fatal("promptbook.owner should not exist")
+	}
 }
 
-// TestLegacyChatMigratesToV1 pins the chat cleanup: old lorebook rows are
-// replaced with the JSON-spec table and chatlog gains ordering columns.
-func TestLegacyChatMigratesToV1(t *testing.T) {
+func TestFreshChatBaseline(t *testing.T) {
 	t.Parallel()
-	dir := t.TempDir()
-	raw := openRaw(t, filepath.Join(dir, "Chat_7.db"))
-	schema := []string{
-		`CREATE TABLE lorebook (
-			id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL,
-			trigger_type TEXT NOT NULL DEFAULT 'keyword', keywords TEXT,
-			probability REAL, content TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1
-		)`,
-		`INSERT INTO lorebook (name, content) VALUES ('old', 'old content')`,
-		`CREATE TABLE chatlog (
-			id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL DEFAULT 0,
-			role TEXT NOT NULL, text TEXT NOT NULL, summary TEXT,
-			compressed INTEGER NOT NULL DEFAULT 0, compressed_text TEXT
-		)`,
-	}
-	for _, stmt := range schema {
-		if _, err := raw.Exec(stmt); err != nil {
-			t.Fatalf("legacy chat schema: %v", err)
-		}
-	}
-	raw.Close()
-
-	store, err := storage.Open(dir)
+	store, err := storage.Open(t.TempDir())
 	if err != nil {
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	chatDB, err := store.Chat(context.Background(), 7)
+	id, err := store.CreateChat(context.Background())
 	if err != nil {
-		t.Fatalf("open chat: %v", err)
+		t.Fatalf("CreateChat: %v", err)
 	}
-	if got := schemaVersion(t, chatDB); got != 1 {
-		t.Fatalf("chat schema version = %d, want 1", got)
+	db, err := store.Chat(context.Background(), id)
+	if err != nil {
+		t.Fatalf("Chat: %v", err)
 	}
-	if !column(t, chatDB, "lorebook", "config") {
+	if got := schemaVersion(t, db); got != 3 {
+		t.Fatalf("chat schema version = %d, want 3", got)
+	}
+	if !column(t, db, "lorebook", "config") {
 		t.Fatal("chat lorebook.config missing")
 	}
-	if column(t, chatDB, "lorebook", "trigger_type") {
-		t.Fatal("legacy chat lorebook.trigger_type survived")
-	}
-	if !column(t, chatDB, "chatlog", "position") || !column(t, chatDB, "chatlog", "member") {
+	if !column(t, db, "chatlog", "position") || !column(t, db, "chatlog", "member") {
 		t.Fatal("chatlog ordering columns missing")
+	}
+	if !column(t, db, "chatlog", "meta") {
+		t.Fatal("turn metadata column missing")
+	}
+	if !column(t, db, "turn_group", "group_id") || !column(t, db, "turn_draft", "draft_key") {
+		t.Fatal("turn draft tables missing")
+	}
+	if column(t, db, "swipe", "member") {
+		t.Fatal("legacy swipe table should be removed")
 	}
 }

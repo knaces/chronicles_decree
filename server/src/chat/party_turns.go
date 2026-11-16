@@ -13,15 +13,12 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/macros"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/summarizer"
 )
-
-// SettingPartyPending holds party results prepended to the next user
-// message (universe_response=user).
-const SettingPartyPending = "party.pending"
 
 // partyMember joins a roster row, its config, and its character sheet.
 type partyMember struct {
@@ -36,6 +33,8 @@ type partyResult struct {
 	Name     string
 	Text     string
 	Offstage bool
+	TurnID   int64
+	DraftKey string
 }
 
 func (m *Manager) partyRand() float64 {
@@ -53,7 +52,7 @@ func (m *Manager) partyNames(ctx context.Context, chatID int64) (map[int64]strin
 	}
 	names := make(map[int64]string, len(roster))
 	for _, pm := range roster {
-		names[pm.Row.ID] = pm.Char.Name
+		names[pm.Row.ID] = identity.DisplayName(pm.Char.Name)
 	}
 	return names, nil
 }
@@ -180,7 +179,7 @@ func partyPresent(cfg PartyConfig) bool {
 // runPartyPhases runs the party and universe phases after the main
 // reply. The main reply is already committed; failures are reported and
 // never roll it back.
-func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, latestReply string, emit func(ReplyEvent) error) error {
+func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mainKey string, mainPosition float64, mainTurnID int64, latestReply string, emit func(ReplyEvent) error) error {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil || !settings.Enabled {
 		return nil
@@ -198,7 +197,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, latestReply 
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			msgs, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false)
+			msgs, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, latestReply)
 			if err != nil {
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
@@ -211,7 +210,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, latestReply 
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			res, err := m.commitPartyText(ctx, chatID, pm, final)
+			res, err := m.commitPartyText(ctx, chatID, pm, final, groupID, mainKey, mainPosition, mainTurnID, len(results)+1)
 			if err != nil {
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
@@ -229,7 +228,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, latestReply 
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Err: err})
 			return nil
 		}
-		msgs, err := m.partyMessages(ctx, chatID, settings, members, true)
+		msgs, err := m.partyMessages(ctx, chatID, settings, members, true, latestReply)
 		if err != nil {
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Err: err})
 			return nil
@@ -247,7 +246,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, latestReply 
 			if !ok {
 				continue
 			}
-			res, err := m.commitPartyText(ctx, chatID, pm, section.Text)
+			res, err := m.commitPartyText(ctx, chatID, pm, section.Text, groupID, mainKey, mainPosition, mainTurnID, len(results)+1)
 			if err != nil {
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
@@ -264,13 +263,13 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, latestReply 
 	if len(results) == 0 {
 		return nil
 	}
-	return m.runUniversePhase(ctx, chatID, settings, members, results, emit)
+	return m.runUniversePhase(ctx, chatID, groupID, mainPosition, settings, members, results, latestReply, emit)
 }
 
 func matchMember(members []partyMember, name string) (partyMember, bool) {
 	name = strings.TrimSpace(name)
 	for _, pm := range members {
-		if strings.EqualFold(strings.TrimSpace(pm.Char.Name), name) {
+		if strings.EqualFold(strings.TrimSpace(identity.DisplayName(pm.Char.Name)), name) {
 			return pm, true
 		}
 	}
@@ -280,13 +279,13 @@ func matchMember(members []partyMember, name string) (partyMember, bool) {
 // commitPartyText applies outbound regex, persists the turn, and records
 // the member's last turn. A bare OFFSTAGE (individual) or an OFFSTAGE
 // turn body (grouped) marks the member present=false without a turn.
-func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMember, raw string) (partyResult, error) {
+func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMember, raw, groupID, mainKey string, mainPosition float64, mainTurnID int64, seq int) (partyResult, error) {
 	body := strings.TrimSpace(raw)
 	if strings.EqualFold(body, "OFFSTAGE") {
 		if err := m.markOffstage(ctx, chatID, pm); err != nil {
 			return partyResult{}, err
 		}
-		return partyResult{Member: pm.Row.ID, Name: pm.Char.Name, Offstage: true}, nil
+		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Offstage: true}, nil
 	}
 	if body == "" {
 		return partyResult{}, fmt.Errorf("chat: empty party response")
@@ -296,15 +295,27 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 	if strings.TrimSpace(text) == "" {
 		return partyResult{}, fmt.Errorf("chat: empty party response")
 	}
-	mid := pm.Row.ID
-	turn, err := m.AppendReplyOrigin(ctx, chatID, &mid, text, summary, "party")
+	slot := fmt.Sprintf("party:%d", pm.Row.ID)
+	key := draftKeyFor(groupID, slot)
+	meta := storage.TurnMeta{
+		GroupID: groupID, Slot: slot, Phase: "party",
+		OwnerKind: "party", OwnerMember: pm.Row.ID,
+		TargetKind: "universe", ReplyToTurnID: mainTurnID,
+		ReplyToDraftKeys: []string{mainKey},
+		AnchorTurnID:     mainTurnID, Source: "llm",
+	}
+	_, err := m.CreateDraft(ctx, chatID, DraftState{
+		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "party",
+		OwnerKind: "party", OwnerMember: pm.Row.ID, TargetKind: "universe",
+		ReplyToDraftKeys: []string{mainKey}, TargetTurnID: mainTurnID,
+		Position: mainPosition + float64(seq)*1000, AnchorTurnID: mainTurnID,
+		Variants: []string{text}, Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Meta: meta,
+	})
 	if err != nil {
 		return partyResult{}, err
 	}
-	if err := m.savePartyState(ctx, chatID, pm, turn.ID); err != nil {
-		return partyResult{}, err
-	}
-	return partyResult{Member: pm.Row.ID, Name: pm.Char.Name, Text: text}, nil
+	return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Text: text, DraftKey: key}, nil
 }
 
 // markOffstage sets state.present=false without dropping other keys.
@@ -321,34 +332,6 @@ func (m *Manager) markOffstage(ctx context.Context, chatID int64, pm partyMember
 		state = map[string]any{}
 	}
 	state["present"] = false
-	raw["state"] = state
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return err
-	}
-	if err := m.store.PutPartyMember(ctx, chatID, storage.PartyMember{
-		ID: pm.Row.ID, Persona: pm.Row.Persona, Config: string(b),
-	}); err != nil {
-		return err
-	}
-	m.notify(chatID, scroll.Change{Kind: scroll.ChangeParty})
-	return nil
-}
-
-// savePartyState records last_spoke_turn without dropping unknown keys.
-func (m *Manager) savePartyState(ctx context.Context, chatID int64, pm partyMember, turnID int64) error {
-	var raw map[string]any
-	if strings.TrimSpace(pm.Row.Config) != "" {
-		_ = json.Unmarshal([]byte(pm.Row.Config), &raw)
-	}
-	if raw == nil {
-		raw = map[string]any{}
-	}
-	state, _ := raw["state"].(map[string]any)
-	if state == nil {
-		state = map[string]any{}
-	}
-	state["last_spoke_turn"] = turnID
 	raw["state"] = state
 	b, err := json.Marshal(raw)
 	if err != nil {
@@ -393,11 +376,11 @@ func (m *Manager) buildPartyHistoryMessages(ctx context.Context, chatID int64) (
 
 // partyMessages builds the provider messages for one member or a group:
 //
-//	[system] base + user + card/chat appends
+//	[system] base + profile/chat appends
 //	[system] character definition / cast
-//	[assistant/user] chat history
+//	[assistant/user] chat history + current main reply draft
 //	[user] post appends + generation directive
-func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings PartySettings, members []partyMember, grouped bool) ([]api.Message, error) {
+func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings PartySettings, members []partyMember, grouped bool, mainReply string) ([]api.Message, error) {
 	history, err := m.buildPartyHistoryMessages(ctx, chatID)
 	if err != nil {
 		return nil, err
@@ -408,18 +391,13 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 	if grouped {
 		pre = strings.TrimSpace(settings.PartyGroupResponsePre)
 		post = strings.TrimSpace(settings.PartyGroupResponsePost)
-	} else {
-		// Character single appends apply only to that character's own
-		// individual generation; universe group appends never apply.
-		pre = appendText(pre, &members[0].Char.PartySingleResponsePre)
-		post = appendText(post, &members[0].Char.PartySingleResponsePost)
 	}
 
 	userName := m.profileName(ctx)
-	partyCtx := members[0].Char.Name
+	partyCtx := identity.DisplayName(members[0].Char.Name)
 	names := make([]string, 0, len(members))
 	for _, pm := range members {
-		names = append(names, pm.Char.Name)
+		names = append(names, identity.DisplayName(pm.Char.Name))
 	}
 	if grouped {
 		partyCtx = strings.Join(names, ", ")
@@ -440,6 +418,11 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 		msgs = append(msgs, api.Message{Role: "system", Content: definition})
 	}
 	msgs = append(msgs, history...)
+	// The main reply is still a transient draft while party generation
+	// runs; inject it so the member reacts to the current scene reply.
+	if reply := strings.TrimSpace(mainReply); reply != "" {
+		msgs = append(msgs, api.Message{Role: "assistant", Content: reply})
+	}
 
 	var directive string
 	if grouped {
@@ -449,7 +432,7 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 			"using the character's exact name. Put OFFSTAGE inside the block if the character is not present. " +
 			"Do not add text outside the turn blocks."
 	} else {
-		directive = "Continue the scene. Write " + members[0].Char.Name +
+		directive = "Continue the scene. Write " + identity.DisplayName(members[0].Char.Name) +
 			"'s next reaction in character. Reply with the response text only; " +
 			"write OFFSTAGE alone if the character is not present."
 	}
@@ -469,7 +452,7 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 }
 
 // partyMessagesForMember is used by per-member regeneration.
-func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int64, grouped bool) ([]api.Message, error) {
+func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int64, grouped bool, mainReply string) ([]api.Message, error) {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
 		return nil, err
@@ -480,7 +463,7 @@ func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int
 	}
 	for _, pm := range roster {
 		if pm.Row.ID == member {
-			return m.partyMessages(ctx, chatID, settings, []partyMember{pm}, grouped)
+			return m.partyMessages(ctx, chatID, settings, []partyMember{pm}, grouped, mainReply)
 		}
 	}
 	return nil, fmt.Errorf("%w: party member %d not found", apperr.ErrValidation, member)
@@ -539,30 +522,36 @@ func (m *Manager) partyGroupGeneration(ctx context.Context, chatID int64, settin
 	return gen, err
 }
 
-// runUniversePhase reacts to the party results.
-func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, settings PartySettings, members []partyMember, results []partyResult, emit func(ReplyEvent) error) error {
+// runUniversePhase reacts to the party results. user mode makes no
+// call: the next user prompt carries the deferred notice instead.
+func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID string, mainPosition float64, settings PartySettings, members []partyMember, results []partyResult, mainReply string, emit func(ReplyEvent) error) error {
 	switch settings.UniverseResponse {
 	case UniverseResponseUser:
-		lines := make([]string, 0, len(results))
-		for _, r := range results {
-			if r.Name != "" {
-				lines = append(lines, r.Name+": "+r.Text)
-			} else {
-				lines = append(lines, r.Text)
-			}
-		}
-		return m.setPartyPending(ctx, chatID, lines)
+		return nil
 	case UniverseResponseGrouped:
 		gen, err := m.prepareGenerationFor(ctx, chatID, 0)
 		if err != nil {
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Err: err})
 			return nil
 		}
-		msgs, err := m.universeMessages(ctx, chatID, results, true)
+		msgs, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, mainReply)
 		if err != nil {
 			return nil
 		}
-		return m.streamUniverse(ctx, chatID, gen, msgs, emit)
+		meta := storage.TurnMeta{
+			GroupID: groupID, Slot: "universe:1", Phase: "universe_reaction",
+			OwnerKind: "universe", TargetKind: "party_group", GroupMode: "grouped", Source: "llm",
+		}
+		for _, r := range results {
+			if r.Member > 0 {
+				meta.TargetMembers = append(meta.TargetMembers, r.Member)
+			}
+			if r.DraftKey != "" {
+				meta.ReplyToDraftKeys = append(meta.ReplyToDraftKeys, r.DraftKey)
+			}
+		}
+		pos := mainPosition + float64(len(results)+1)*1000
+		return m.streamUniverse(ctx, chatID, groupID, "universe:1", pos, gen, msgs, meta, emit)
 	case UniverseResponseIndividual:
 		limit := settings.ChainLimit
 		if limit < 1 {
@@ -577,11 +566,21 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, settings P
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Err: err})
 				return nil
 			}
-			msgs, err := m.universeMessages(ctx, chatID, []partyResult{r}, false)
+			msgs, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, mainReply)
 			if err != nil {
 				return nil
 			}
-			if err := m.streamUniverse(ctx, chatID, gen, msgs, emit); err != nil {
+			slot := fmt.Sprintf("universe:%d", i+1)
+			meta := storage.TurnMeta{
+				GroupID: groupID, Slot: slot, Phase: "universe_reaction",
+				OwnerKind: "universe", TargetKind: "party",
+				TargetMember: r.Member, GroupMode: "individual", Source: "llm",
+			}
+			if r.DraftKey != "" {
+				meta.ReplyToDraftKeys = []string{r.DraftKey}
+			}
+			pos := mainPosition + float64(len(results)+1+i)*1000
+			if err := m.streamUniverse(ctx, chatID, groupID, slot, pos, gen, msgs, meta, emit); err != nil {
 				return err
 			}
 		}
@@ -589,37 +588,18 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, settings P
 	return nil
 }
 
-// universeMessages builds the universe-reaction prompt.
-func (m *Manager) universeMessages(ctx context.Context, chatID int64, results []partyResult, grouped bool) ([]api.Message, error) {
-	msgs, err := m.buildMessages(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	msgs = append(msgs, api.Message{
-		Role:    "system",
-		Content: "You are the universe narrator. React to the party's latest responses, preserving continuity and keeping the scene moving.",
-	})
-	var b strings.Builder
-	b.WriteString("Party responses:\n")
-	for _, r := range results {
-		if r.Name != "" {
-			b.WriteString(r.Name)
-			b.WriteString(": ")
+// membersForResult narrows the reacting set to one member.
+func membersForResult(members []partyMember, r partyResult) []partyMember {
+	for _, pm := range members {
+		if pm.Row.ID == r.Member {
+			return []partyMember{pm}
 		}
-		b.WriteString(r.Text)
-		b.WriteString("\n\n")
 	}
-	if grouped {
-		b.WriteString("Write the universe's response to the party.")
-	} else {
-		b.WriteString("Write the universe's response to this party member.")
-	}
-	msgs = append(msgs, api.Message{Role: "user", Content: strings.TrimSpace(b.String())})
-	return msgs, nil
+	return nil
 }
 
 // streamUniverse streams a universe reaction as party events.
-func (m *Manager) streamUniverse(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, emit func(ReplyEvent) error) error {
+func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slot string, position float64, gen *generation, msgs []api.Message, meta storage.TurnMeta, emit func(ReplyEvent) error) error {
 	if err := emit(ReplyEvent{Kind: ReplyEventPartyStart}); err != nil {
 		return err
 	}
@@ -644,11 +624,19 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, gen *generat
 	}
 	summary, stripped := summarizer.Extract(final)
 	text := m.applyOutbound(ctx, chatID, stripped)
-	turn, err := m.AppendReplyOrigin(ctx, chatID, nil, text, summary, "universe")
-	if err != nil {
+	key := draftKeyFor(groupID, slot)
+	if _, err := m.CreateDraft(ctx, chatID, DraftState{
+		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "universe_reaction",
+		OwnerKind: "universe", TargetKind: meta.TargetKind,
+		TargetMember: meta.TargetMember, TargetMembers: meta.TargetMembers,
+		ReplyToDraftKeys: meta.ReplyToDraftKeys,
+		Position:         position, AnchorTurnID: meta.AnchorTurnID,
+		Variants: []string{text}, Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Meta: meta,
+	}); err != nil {
 		return err
 	}
-	return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: 0, Text: text, Turn: &turn})
+	return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: 0, Text: text})
 }
 
 // streamPartyRaw streams a grouped party generation as party events
@@ -678,34 +666,6 @@ func (m *Manager) streamPartyRaw(ctx context.Context, gen *generation, msgs []ap
 		final = raw.String()
 	}
 	return final, nil
-}
-
-// setPartyPending stores the next-user-message prefix lines.
-func (m *Manager) setPartyPending(ctx context.Context, chatID int64, lines []string) error {
-	if len(lines) == 0 {
-		return nil
-	}
-	b, err := json.Marshal(lines)
-	if err != nil {
-		return err
-	}
-	return m.store.SetUniverseSetting(ctx, chatID, SettingPartyPending, string(b))
-}
-
-// takePartyPending reads and clears the pending prefix.
-func (m *Manager) takePartyPending(ctx context.Context, chatID int64) []string {
-	settings, err := m.store.GetUniverseSettings(ctx, chatID)
-	if err != nil {
-		return nil
-	}
-	raw := settings[SettingPartyPending]
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	_ = m.store.SetUniverseSetting(ctx, chatID, SettingPartyPending, "")
-	var lines []string
-	_ = json.Unmarshal([]byte(raw), &lines)
-	return lines
 }
 
 // groupSection is one parsed <turn character="Name"> block.

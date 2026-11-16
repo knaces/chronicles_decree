@@ -2,8 +2,7 @@
 // package owns semantics; this is SQL only.
 //
 // Entries are referenced by NAME from universe cards and the user
-// profile. Notes are meta text and never prompt text; Text is the
-// supplement (prompt text); Owner is empty for shared/public entries.
+// profile. Notes are meta text and never prompt text; Text is the supplement.
 package storage
 
 import (
@@ -20,14 +19,13 @@ type PromptbookRecord struct {
 	Name      string
 	Note      string
 	Text      string
-	Owner     string
 	Position  float64
 	CreatedAt int64
 	UpdatedAt int64
 }
 
 // promptbookColumns is the shared SELECT list (order matters for scan).
-const promptbookColumns = `id, name, note, text, owner, position, created_at, updated_at`
+const promptbookColumns = `id, name, note, text, position, created_at, updated_at`
 
 // ListPromptbook returns entries in display order (position, then id).
 func (m *Manager) ListPromptbook(ctx context.Context) ([]PromptbookRecord, error) {
@@ -41,8 +39,7 @@ func (m *Manager) ListPromptbook(ctx context.Context) ([]PromptbookRecord, error
 	var out []PromptbookRecord
 	for rows.Next() {
 		var rec PromptbookRecord
-		if err := rows.Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Text, &rec.Owner,
-			&rec.Position, &rec.CreatedAt, &rec.UpdatedAt); err != nil {
+		if err := rows.Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Text, &rec.Position, &rec.CreatedAt, &rec.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("storage: scan promptbook: %w", err)
 		}
 		out = append(out, rec)
@@ -58,7 +55,7 @@ func (m *Manager) GetPromptbook(ctx context.Context, name string) (PromptbookRec
 	var rec PromptbookRecord
 	err := m.core.QueryRowContext(ctx,
 		`SELECT `+promptbookColumns+` FROM promptbook WHERE name = ?`, name,
-	).Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Text, &rec.Owner,
+	).Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Text,
 		&rec.Position, &rec.CreatedAt, &rec.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return PromptbookRecord{}, fmt.Errorf("storage: promptbook %q: %w", name, ErrNotFound)
@@ -85,14 +82,13 @@ func (m *Manager) UpsertPromptbook(ctx context.Context, rec PromptbookRecord) (P
 	defer func() { _ = tx.Rollback() }()
 
 	if _, err := tx.ExecContext(ctx,
-		`INSERT INTO promptbook (name, note, text, owner, position, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000 FROM promptbook), ?, ?)
+		`INSERT INTO promptbook (name, note, text, position, created_at, updated_at)
+		 VALUES (?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000 FROM promptbook), ?, ?)
 		 ON CONFLICT (name) DO UPDATE SET
 		     note = excluded.note,
 		     text = excluded.text,
-		     owner = excluded.owner,
 		     updated_at = excluded.updated_at`,
-		rec.Name, rec.Note, rec.Text, rec.Owner, rec.CreatedAt, rec.UpdatedAt,
+		rec.Name, rec.Note, rec.Text, rec.CreatedAt, rec.UpdatedAt,
 	); err != nil {
 		return PromptbookRecord{}, fmt.Errorf("storage: upsert promptbook %q: %w", rec.Name, err)
 	}
@@ -100,8 +96,7 @@ func (m *Manager) UpsertPromptbook(ctx context.Context, rec PromptbookRecord) (P
 	var out PromptbookRecord
 	if err := tx.QueryRowContext(ctx,
 		`SELECT `+promptbookColumns+` FROM promptbook WHERE name = ?`, rec.Name,
-	).Scan(&out.ID, &out.Name, &out.Note, &out.Text, &out.Owner,
-		&out.Position, &out.CreatedAt, &out.UpdatedAt); err != nil {
+	).Scan(&out.ID, &out.Name, &out.Note, &out.Text, &out.Position, &out.CreatedAt, &out.UpdatedAt); err != nil {
 		return PromptbookRecord{}, fmt.Errorf("storage: read back promptbook %q: %w", rec.Name, err)
 	}
 	if err := tx.Commit(); err != nil {

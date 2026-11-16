@@ -1,30 +1,33 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
-import { streamReply } from "../api/sse";
-import { commitNow, selectVariant, armAutosave } from "../state/swipe";
-import { latestGenerationByMember } from "../state/generations";
-import { sync } from "../state/sync";
-import type { PartyJob, SwipeState } from "../api/types";
-import "./swipe-carousel";
+import { commitGroup, editDraft, selectDraft } from "../state/drafts";
+import { regenerateDraft } from "../state/regenerate";
+import { turnMetaLabel } from "../state/turn-meta";
+import type { DraftState, PartyJob } from "../api/types";
+import "./draft-carousel";
 
-interface GenerationBox {
-  member: number;
+interface DraftBox {
+  draft: DraftState;
+  name: string;
+  editable: boolean;
+  canRegenerate: boolean;
+}
+
+interface PendingBox {
+  key: string;
   name: string;
   text: string;
-  swipe: SwipeState | null;
-  job?: PartyJob;
   state: string;
   error?: string;
 }
 
-// Current-turn generation surface: one box per universe/party response.
+// Transient current-turn surface: all drafts in the active groups.
 export class LastReply extends LitElement {
   static properties = {
-    _swipes: { state: true },
+    _drafts: { state: true },
+    _groups: { state: true },
     _jobs: { state: true },
-    _order: { state: true },
-    _turns: { state: true },
     _streaming: { state: true },
     _buffer: { state: true },
     _error: { state: true },
@@ -48,11 +51,15 @@ export class LastReply extends LitElement {
         border-left: 3px solid #6f86bf;
         border-radius: 8px;
         padding: 8px;
-        content-visibility: auto;
-        contain-intrinsic-size: auto 120px;
       }
       .box.party {
         border-left-color: #c58b3e;
+      }
+      .box.greeting {
+        border-left-color: #9a7bd0;
+      }
+      .box.stale {
+        opacity: 0.7;
       }
       .head {
         display: flex;
@@ -64,9 +71,17 @@ export class LastReply extends LitElement {
       .name {
         font-weight: 600;
       }
+      .id {
+        font-size: 10px;
+        color: var(--muted);
+      }
       .state {
         color: var(--muted);
         font-size: 11px;
+      }
+      .stale {
+        color: #d6a84b;
+        font-size: 10px;
       }
       .spacer {
         flex: 1;
@@ -85,13 +100,15 @@ export class LastReply extends LitElement {
         font-size: 12px;
         padding: 6px 8px;
       }
+      .text {
+        white-space: pre-wrap;
+      }
     `,
   ];
 
-  declare _swipes: Record<number, SwipeState>;
+  declare _drafts: Record<string, DraftState>;
+  declare _groups: typeof store.groups;
   declare _jobs: Record<number, PartyJob>;
-  declare _order: number[];
-  declare _turns: typeof store.turns;
   declare _streaming: boolean;
   declare _buffer: string;
   declare _error: string;
@@ -109,193 +126,144 @@ export class LastReply extends LitElement {
   }
 
   private sync(): void {
-    this._swipes = store.swipes;
+    this._drafts = store.drafts;
+    this._groups = store.groups;
     this._jobs = store.partyJobs;
-    this._order = store.partyOrder;
-    this._turns = store.turns;
     this._streaming = store.generation.streaming;
     this._buffer = store.generation.buffer;
     this._error = store.generation.error;
   }
 
-  private boxes(): GenerationBox[] {
-    const latest = latestGenerationByMember(store.turns);
-    const members = new Set<number>();
-    if (store.generation.streaming || store.generation.buffer ||
-      latest.has(0) || (store.swipes[0]?.total ?? 0) > 0) {
-      members.add(0);
-    }
-    for (const key of Object.keys(store.partyJobs)) members.add(Number(key));
-    for (const [key, swipe] of Object.entries(store.swipes)) {
-      if (swipe.total > 0) members.add(Number(key));
-    }
-    for (const member of latest.keys()) members.add(member);
+  private draftBoxes(): DraftBox[] {
+    const groupOrder = new Map(this._groups.map((g, i) => [g.group_id, i]));
+    return Object.values(this._drafts)
+      .filter((d) => d.total > 0)
+      .sort((a, b) => {
+        const ga = groupOrder.get(a.group_id) ?? 0;
+        const gb = groupOrder.get(b.group_id) ?? 0;
+        if (ga !== gb) return ga - gb;
+        if (a.position !== b.position) return a.position - b.position;
+        return a.slot.localeCompare(b.slot);
+      })
+      .map((draft) => ({
+        draft,
+        name: draft.kind === "greeting"
+          ? "Greeting"
+          : draft.owner_kind === "party"
+            ? store.memberName(draft.owner_member ?? 0)
+            : "Universe",
+        editable: true,
+        canRegenerate: draft.can_regenerate,
+      }));
+  }
 
-    const ordered = [0, ...store.partyOrder.filter((m) => m !== 0), ...members]
-      .filter((member, index, list) => list.indexOf(member) === index);
-
-    const out: GenerationBox[] = [];
-    for (const member of ordered) {
-      const swipe = store.swipes[member]?.total ? store.swipes[member] : null;
-      const job = store.partyJobs[member];
-      const turn = latest.get(member);
-      let text = "";
-      if (member === 0 && store.generation.streaming) {
-        text = store.generation.buffer;
-      } else if (swipe) {
-        text = swipe.variants[swipe.index] ?? "";
-      } else if (job?.text) {
-        text = job.text;
-      } else {
-        text = turn?.text ?? "";
-      }
-      if (!text && !job && !swipe && !(member === 0 && store.generation.streaming)) {
-        continue;
-      }
-      const state = swipe?.dirty
-        ? "swipe"
-        : job?.state ?? (member === 0 && store.generation.streaming ? "generating" : "ready");
+  private pendingBoxes(): PendingBox[] {
+    const out: PendingBox[] = [];
+    const hasMain = Object.values(this._drafts).some((d) => d.kind === "reply");
+    if (this._streaming && !hasMain) {
+      out.push({ key: "main", name: "Universe", text: this._buffer, state: "generating" });
+    }
+    for (const [key, job] of Object.entries(this._jobs)) {
+      if (job.state === "done") continue;
+      const member = Number(key);
+      const hasDraft = Object.values(this._drafts).some(
+        (d) => d.kind === "party" && d.owner_member === member,
+      );
+      if (hasDraft) continue;
       out.push({
-        member,
-        name: member === 0 ? "Universe" : store.memberName(member),
-        text,
-        swipe,
-        job,
-        state,
-        error: job?.error ?? (member === 0 ? store.generation.error : ""),
+        key: `job:${member}`,
+        name: store.memberName(member),
+        text: job.text,
+        state: job.state,
+        error: job.error,
       });
     }
     return out;
   }
 
-  private async select(member: number, index: number): Promise<void> {
+  private identifier(draft: DraftState): string {
+    const parts = [draft.slot];
+    const label = turnMetaLabel(draft.meta);
+    if (label) parts.push(label);
+    if (draft.anchor_turn_id) parts.push(`after #${draft.anchor_turn_id}`);
+    if (draft.stale) parts.push("stale");
+    return parts.join(" · ");
+  }
+
+  private async select(draft: DraftState, index: number): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
-    await selectVariant(chatId, member, index);
-    store.setGeneration({ buffer: member === 0 ? store.swipe.variants[store.swipe.index] ?? "" : store.generation.buffer });
+    await selectDraft(chatId, draft.draft_key, index);
   }
 
-  private async commit(member: number): Promise<void> {
-    if (!store.activeChatId) return;
-    await commitNow(store.activeChatId, member);
-  }
-
-  private async regenerate(member: number): Promise<void> {
+  private async edit(draft: DraftState, text: string): Promise<void> {
     const chatId = store.activeChatId;
-    if (!chatId || store.generation.streaming) return;
-    if (member === 0) {
-      store.setGeneration({ streaming: true, buffer: "", error: "" });
-    } else {
-      store.setPartyJob({
-        member,
-        name: store.memberName(member),
-        state: "generating",
-        text: "",
-      });
-    }
-    sync.post({ type: "GENERATION_START", chatId });
-    try {
-      await streamReply(chatId, "regenerate", undefined, {
-        onDelta: (chunk) => {
-          if (member === 0) {
-            store.setGeneration({ buffer: store.generation.buffer + chunk });
-          } else {
-            const current = store.partyJobs[member];
-            store.setPartyJob({
-              member,
-              name: current?.name ?? store.memberName(member),
-              state: "generating",
-              text: (current?.text ?? "") + chunk,
-            });
-          }
-        },
-        onDone: async (text, swipe) => {
-          if (member === 0) store.setGeneration({ streaming: false, buffer: text });
-          else {
-            store.setPartyJob({ member, name: store.memberName(member), state: "done", text });
-          }
-          await Promise.all([store.refreshTurns(), store.refreshSwipe(member), store.refreshSwipes()]);
-          if (swipe) armAutosave(chatId, member);
-          sync.post({ type: "TURN_UPDATE", chatId, payload: { text, member } });
-        },
-        onPartyStart: (partyMember) => {
-          store.setPartyJob({
-            member: partyMember,
-            name: store.memberName(partyMember),
-            state: "generating",
-            text: "",
-          });
-        },
-        onPartyDelta: (chunk, partyMember) => {
-          const current = store.partyJobs[partyMember];
-          store.setPartyJob({
-            member: partyMember,
-            name: current?.name ?? store.memberName(partyMember),
-            state: "generating",
-            text: (current?.text ?? "") + chunk,
-          });
-        },
-        onPartyDone: async (text, _swipe, partyMember) => {
-          store.setPartyJob({ member: partyMember, name: store.memberName(partyMember), state: "done", text });
-          await Promise.all([store.refreshTurns(), store.refreshSwipe(partyMember), store.refreshParty()]);
-        },
-        onPartyError: (message, partyMember) => {
-          store.setPartyJob({
-            member: partyMember,
-            name: store.memberName(partyMember),
-            state: "error",
-            text: store.partyJobs[partyMember]?.text ?? "",
-            error: message,
-          });
-        },
-        onError: (message) => {
-          if (member === 0) store.setGeneration({ streaming: false, error: message });
-          else {
-            store.setPartyJob({
-              member,
-              name: store.memberName(member),
-              state: "error",
-              text: store.partyJobs[member]?.text ?? "",
-              error: message,
-            });
-          }
-        },
-      }, member);
-    } finally {
-      if (member === 0 && store.generation.streaming) store.setGeneration({ streaming: false });
-    }
+    if (!chatId) return;
+    await editDraft(chatId, draft.draft_key, draft.index, text);
+  }
+
+  private async commit(draft: DraftState): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId) return;
+    await commitGroup(chatId, draft.group_id, true);
+  }
+
+  private async regenerate(draft: DraftState): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || !draft.can_regenerate) return;
+    await regenerateDraft(chatId, draft.draft_key);
   }
 
   render() {
-    const boxes = this.boxes();
-    if (boxes.length === 0) {
-      return html`<div class="empty">No current generation.</div>`;
+    const drafts = this.draftBoxes();
+    const pending = this.pendingBoxes();
+    if (drafts.length === 0 && pending.length === 0) {
+      return html`<div class="empty">No current turn generation.</div>`;
     }
-    const busy = this._streaming || Object.values(this._jobs).some((job) => job.state === "generating");
     return html`
       <div class="boxes">
-        ${boxes.map(
+        ${pending.map(
           (box) => html`
-            <div class="box ${box.member === 0 ? "" : "party"}">
+            <div class="box">
               <div class="head">
                 <span class="name">${box.name}</span>
+                <span class="id">pending</span>
                 <span class="state">${box.state}</span>
-                <span class="spacer"></span>
-                <button
-                  class="regen"
-                  ?disabled=${busy}
-                  title="regenerate this response"
-                  @click=${() => this.regenerate(box.member)}
-                >regen</button>
               </div>
               ${box.error ? html`<div class="error">${box.error}</div>` : null}
-              <swipe-carousel
-                .swipe=${box.swipe}
-                .text=${box.text}
-                .busy=${box.state === "generating"}
-                @select=${(e: CustomEvent<number>) => this.select(box.member, e.detail)}
-                @commit=${() => this.commit(box.member)}
-              ></swipe-carousel>
+              <div class="text">${box.text}</div>
+            </div>
+          `,
+        )}
+        ${drafts.map(
+          (box) => html`
+            <div class="box ${box.draft.kind === "greeting" ? "greeting" : box.draft.owner_kind === "party" ? "party" : ""} ${box.draft.stale ? "stale" : ""}">
+              <div class="head">
+                <span class="name">${box.name}</span>
+                <span class="id">${this.identifier(box.draft)}</span>
+                <span class="state">${box.draft.dirty ? "transient" : "ready"}</span>
+                <span class="spacer"></span>
+                ${box.canRegenerate
+                  ? html`<button
+                      class="regen"
+                      ?disabled=${this._streaming}
+                      title="regenerate this draft"
+                      @click=${() => this.regenerate(box.draft)}
+                    >regen</button>`
+                  : null}
+              </div>
+              ${this._error && box.draft.kind === "reply"
+                ? html`<div class="error">${this._error}</div>`
+                : null}
+              <draft-carousel
+                .draft=${box.draft}
+                .text=${box.draft.variants[box.draft.index] ?? ""}
+                .busy=${this._streaming}
+                .editable=${box.editable}
+                @select=${(e: CustomEvent<number>) => this.select(box.draft, e.detail)}
+                @commit=${() => this.commit(box.draft)}
+                @edit=${(e: CustomEvent<{ text: string }>) => this.edit(box.draft, e.detail.text)}
+              ></draft-carousel>
             </div>
           `,
         )}

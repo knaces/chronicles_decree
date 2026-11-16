@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -75,6 +76,90 @@ func (m *Manager) GetImage(ctx context.Context, chatID, imageID int64) (ImageRec
 		return ImageRecord{}, fmt.Errorf("storage: get image %d/%d: %w", chatID, imageID, err)
 	}
 	return r, nil
+}
+
+// ImageWindowQuery selects one image pull window. Before is the oldest
+// loaded position (exclusive); zero means newest. TurnID optionally
+// restricts to images anchored to one turn.
+type ImageWindowQuery struct {
+	Before    float64
+	BeforeSet bool
+	Limit     int
+	TurnID    *int64
+}
+
+// ImageWindow is one image pull window plus its continuation cursor.
+type ImageWindow struct {
+	Images     []ImageRecord
+	HasMore    bool
+	NextBefore float64
+}
+
+const (
+	// DefaultImageWindow and MaxImageWindow bound the UI pull amount.
+	DefaultImageWindow = 100
+	MaxImageWindow     = 200
+)
+
+// ListImagesWindow returns up to Limit images ending at Before. Rows stay
+// in display order.
+func (m *Manager) ListImagesWindow(ctx context.Context, chatID int64, q ImageWindowQuery) (ImageWindow, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return ImageWindow{}, err
+	}
+	limit := q.Limit
+	if limit <= 0 {
+		limit = DefaultImageWindow
+	}
+	if limit > MaxImageWindow {
+		limit = MaxImageWindow
+	}
+	where := []string{"1=1"}
+	args := []any{}
+	if q.BeforeSet || q.Before != 0 {
+		where = append(where, "position < ?")
+		args = append(args, q.Before)
+	}
+	if q.TurnID != nil {
+		where = append(where, "anchor_turn_id = ?")
+		args = append(args, *q.TurnID)
+	}
+	args = append(args, limit+1)
+	rows, err := db.QueryContext(ctx,
+		`SELECT id, ts, position, anchor_turn_id, member, status, origin,
+			COALESCE(prompt,''), COALESCE(negative,''), COALESCE(focus,''), COALESCE(focus_text,''),
+			COALESCE(path,''), COALESCE(mime,''), COALESCE(width,0), COALESCE(height,0), COALESCE(seed,0),
+			COALESCE(provider,''), COALESCE(model,''), COALESCE(error,''), created_at, updated_at
+		 FROM image WHERE `+strings.Join(where, " AND ")+`
+		 ORDER BY position DESC, id DESC LIMIT ?`, args...)
+	if err != nil {
+		return ImageWindow{}, fmt.Errorf("storage: list image window %d: %w", chatID, err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := make([]ImageRecord, 0, limit+1)
+	for rows.Next() {
+		r, err := scanImage(rows.Scan)
+		if err != nil {
+			return ImageWindow{}, fmt.Errorf("storage: scan image window: %w", err)
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return ImageWindow{}, err
+	}
+	hasMore := len(out) > limit
+	if hasMore {
+		out = out[:limit]
+	}
+	for i, j := 0, len(out)-1; i < j; i, j = i+1, j-1 {
+		out[i], out[j] = out[j], out[i]
+	}
+	next := 0.0
+	if len(out) > 0 {
+		next = out[0].Position
+	}
+	return ImageWindow{Images: out, HasMore: hasMore, NextBefore: next}, nil
 }
 
 // ListImages returns images in display order, optionally one anchor turn.

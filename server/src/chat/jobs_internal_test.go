@@ -57,6 +57,28 @@ func TestJobRetentionPrune(t *testing.T) {
 	}
 }
 
+// TestJobRunnersRegistered pins the kind → runner seam: every declared
+// job kind must have a runner so a new kind cannot silently fall back to
+// the reply path.
+func TestJobRunnersRegistered(t *testing.T) {
+	t.Parallel()
+	jm := newJobManager(nil)
+	t.Cleanup(func() { jm.Close(context.Background()) })
+
+	for _, kind := range []string{
+		JobKindReply, JobKindRegenerate, JobKindRegenerateDraft, JobKindImage,
+	} {
+		runner, ok := jm.runners[kind]
+		if !ok || runner.run == nil {
+			t.Fatalf("kind %q has no runner", kind)
+		}
+	}
+	image := jm.runners[JobKindImage]
+	if image.cancelled == nil || image.failed == nil {
+		t.Fatal("image runner needs terminal hooks for row status")
+	}
+}
+
 // TestJobRequestTTL pins dedupe-entry expiry.
 func TestJobRequestTTL(t *testing.T) {
 	t.Parallel()

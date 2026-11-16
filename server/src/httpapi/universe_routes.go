@@ -17,6 +17,7 @@ func (h *handlers) listUniverses(w http.ResponseWriter, r *http.Request) {
 			Name: u.Name, Note: u.Note, CreatedBy: u.CreatedBy,
 			Version: u.Version, Tags: u.Tags, Promptbook: u.Promptbook,
 			InstructionSets: len(u.Instructions), Scenarios: len(u.Scenarios),
+			Source: h.deps.Universes.Source(u.Name),
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"universes": out})
@@ -123,4 +124,5 @@ type universeSummary struct {
 	Promptbook      []string `json:"promptbook,omitempty"`
 	InstructionSets int      `json:"instruction_sets"`
 	Scenarios       int      `json:"scenarios"`
+	Source          string   `json:"source,omitempty"` // user | template
 }

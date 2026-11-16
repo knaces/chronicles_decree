@@ -15,15 +15,18 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/bundle"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/secrets"
+	"chronicles-decree/server/src/space"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
 	"chronicles-decree/server/src/user"
@@ -46,6 +49,8 @@ type Deps struct {
 	// Defaults are the consolidated app/user defaults from
 	// templates/defaults.json (exposed to the UI for prefill).
 	Defaults defaults.Defaults
+	// SharedDir is the cross-user bundle/note drop area.
+	SharedDir string
 }
 
 // Validate reports missing required managers so startup fails fast.
@@ -75,29 +80,37 @@ func (d Deps) Validate() error {
 	return nil
 }
 
-// Mount registers all routes on mux. Routes use Go 1.22+ ServeMux
-// patterns; the spec mandates net/http + http.ServeMux, no framework.
+// Mount registers the app routes plus health/defaults. Tests and
+// single-space callers use this directly; production uses Server.
 func Mount(mux *http.ServeMux, d Deps) {
 	if d.Client == nil {
 		d.Client = api.NewClient()
 	}
 	h := &handlers{deps: d}
 	mux.HandleFunc("GET /healthz", h.healthz)
-
 	// Consolidated defaults (base prompts; UI prefill only).
 	mux.HandleFunc("GET /defaults", h.getDefaults)
+	MountApp(mux, d)
+}
+
+// MountApp registers only the authenticated per-space routes.
+func MountApp(mux *http.ServeMux, d Deps) {
+	if d.Client == nil {
+		d.Client = api.NewClient()
+	}
+	h := &handlers{deps: d}
 
 	// User profile.
 	mux.HandleFunc("GET /user", h.getUser)
 	mux.HandleFunc("PUT /user", h.putUser)
 
-	// Promptbook: shareable instruction supplements (name-keyed).
+	// Promptbook: private instruction supplements (name-keyed).
 	mux.HandleFunc("GET /promptbook", h.listPromptbook)
 	mux.HandleFunc("GET /promptbook/{name}", h.getPromptbook)
 	mux.HandleFunc("PUT /promptbook/{name}", h.putPromptbook)
 	mux.HandleFunc("DELETE /promptbook/{name}", h.deletePromptbook)
 
-	// Characters: global sheets + universe card activation.
+	// Characters: per-user sheets + universe card activation.
 	mux.HandleFunc("GET /characters", h.listCharacters)
 	mux.HandleFunc("POST /characters", h.createCharacter)
 	mux.HandleFunc("POST /characters/import", h.importCharacter)
@@ -111,6 +124,8 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("DELETE /secrets/{name}", h.deleteSecret)
 
 	// Apis + connections.
+	mux.HandleFunc("GET /providers", h.listProviders)
+	mux.HandleFunc("GET /client-info", h.clientInfo)
 	mux.HandleFunc("GET /apis", h.listAPIs)
 	mux.HandleFunc("POST /apis", h.createAPI)
 	mux.HandleFunc("GET /apis/{id}", h.getAPI)
@@ -123,6 +138,7 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /connections/{id}", h.getConnection)
 	mux.HandleFunc("PATCH /connections/{id}", h.patchConnection)
 	mux.HandleFunc("DELETE /connections/{id}", h.deleteConnection)
+	mux.HandleFunc("GET /connections/{id}/models", h.listConnectionModels)
 	mux.HandleFunc("POST /connections/{id}/test", h.testConnection)
 	mux.HandleFunc("GET /connections/{id}/health", h.connectionHealth)
 
@@ -133,6 +149,7 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("DELETE /chats/{id}", h.deleteChat)
 	mux.HandleFunc("PATCH /chats/{id}", h.patchChat)
 	mux.HandleFunc("GET /chats/{id}/context", h.getContext)
+	mux.HandleFunc("POST /chats/{id}/branch", h.branchChat)
 	mux.HandleFunc("POST /chats/{id}/payload", h.previewPayload)
 	mux.HandleFunc("POST /chats/{id}/keepalive", h.keepAlive)
 	mux.HandleFunc("POST /chats/{id}/reply", h.reply)
@@ -148,11 +165,12 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /chats/{id}/jobs/{jobID}/cancel", h.cancelJob)
 	mux.HandleFunc("POST /chats/{id}/jobs/clear", h.clearJobs)
 	mux.HandleFunc("POST /chats/{id}/jobs/cancel-active", h.cancelActiveJobs)
-	mux.HandleFunc("GET /chats/{id}/swipe", h.getSwipe)
-	mux.HandleFunc("GET /chats/{id}/swipes", h.listSwipes)
-	mux.HandleFunc("PUT /chats/{id}/swipe", h.putSwipe)
-	mux.HandleFunc("POST /chats/{id}/swipe/commit", h.commitSwipe)
-	mux.HandleFunc("GET /chats/{id}/events", h.replayEvents)
+	mux.HandleFunc("GET /chats/{id}/groups", h.listDraftGroups)
+	mux.HandleFunc("GET /chats/{id}/drafts", h.listDrafts)
+	mux.HandleFunc("POST /chats/{id}/drafts/{draftKey}/select", h.selectDraft)
+	mux.HandleFunc("PATCH /chats/{id}/drafts/{draftKey}", h.patchDraft)
+	mux.HandleFunc("POST /chats/{id}/drafts/{draftKey}/regenerate", h.regenerateDraft)
+	mux.HandleFunc("POST /chats/{id}/groups/{groupID}/commit", h.commitDraftGroup)
 	mux.HandleFunc("GET /chats/{id}/turns", h.listTurns)
 	mux.HandleFunc("POST /chats/{id}/turns", h.appendTurn)
 	mux.HandleFunc("PATCH /chats/{id}/turns/{turnID}", h.editTurn)
@@ -163,8 +181,10 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /chats/{id}/party", h.addPartyMember)
 	mux.HandleFunc("PUT /chats/{id}/party/{memberID}", h.putPartyMember)
 	mux.HandleFunc("DELETE /chats/{id}/party/{memberID}", h.deletePartyMember)
+	mux.HandleFunc("GET /chats/{id}/state", h.getState)
+	mux.HandleFunc("PUT /chats/{id}/state", h.putState)
 
-	// Unified lorebook library: books (user/universe/chat) and entries.
+	// Lorebook library: listing, whole-book, and single-entry routes.
 	mux.HandleFunc("GET /lorebooks", h.listLorebooks)
 	mux.HandleFunc("GET /lorebook", h.getLorebook)
 	mux.HandleFunc("POST /lorebook", h.createLorebook)
@@ -172,16 +192,40 @@ func Mount(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("DELETE /lorebook", h.deleteLorebook)
 	mux.HandleFunc("GET /lorebook/entry", h.getLorebookEntry)
 	mux.HandleFunc("POST /lorebook/entry", h.createLorebookEntry)
-	mux.HandleFunc("PUT /lorebook/entry", h.updateLorebookEntry)
+	mux.HandleFunc("PUT /lorebook/entry", h.putLorebookEntry)
 	mux.HandleFunc("DELETE /lorebook/entry", h.deleteLorebookEntry)
 
-	// Universes (read-only template folders).
+	// Import/export bundles for sharing between profiles (JSON, primary).
+	mux.HandleFunc("GET /export", h.exportBundle)
+	mux.HandleFunc("POST /import", h.importBundle)
+	// Optional tar.zst archives (external sharing with assets).
+	mux.HandleFunc("GET /export/bundle", h.exportBundleArchive)
+	mux.HandleFunc("POST /import/bundle", h.importBundleArchive)
+
+	// Shared cross-user bundle/note folder.
+	mux.HandleFunc("GET /shared", h.listShared)
+	mux.HandleFunc("POST /shared", h.putShared)
+	mux.HandleFunc("GET /shared/{name}", h.getShared)
+	mux.HandleFunc("DELETE /shared/{name}", h.deleteShared)
+
+	// Universes (private root + read-only templates).
 	mux.HandleFunc("GET /universes", h.listUniverses)
 	mux.HandleFunc("GET /universes/{name}", h.getUniverse)
 	mux.HandleFunc("PUT /universes/{name}", h.putUniverse)
 	mux.HandleFunc("DELETE /universes/{name}", h.deleteUniverse)
 	mux.HandleFunc("POST /universes/{name}/copy", h.copyUniverse)
 	mux.HandleFunc("POST /universes/reload", h.reloadUniverses)
+}
+
+// DepsFromSpace maps a user space into the per-space handler deps.
+func DepsFromSpace(sp *space.Space) Deps {
+	return Deps{
+		Store: sp.Store, Universes: sp.Universes, Chats: sp.Chats,
+		APIs: sp.APIs, Secrets: sp.Secrets, Users: sp.Profile,
+		Promptbook: sp.Promptbooks, Characters: sp.Characters,
+		Lorebooks: sp.Lorebooks, Client: sp.Client, Defaults: sp.Defaults,
+		SharedDir: sp.SharedDir,
+	}
 }
 
 type handlers struct {
@@ -256,25 +300,39 @@ func writeJSON(w http.ResponseWriter, code int, v any) {
 	}
 }
 
+// limitReporter is implemented by rejection errors that carry the
+// limit that fired and how long to wait before retrying.
+type limitReporter interface {
+	LimitInfo() (limit string, retryAfter time.Duration)
+}
+
 // writeError maps domain errors to status codes.
 func writeError(w http.ResponseWriter, err error) {
-	var qf *chat.QueueFullError
+	var lim limitReporter
 	switch {
 	case errors.Is(err, context.Canceled):
 		writeJSON(w, http.StatusRequestTimeout, errorBody{Error: "request cancelled"})
 	case errors.Is(err, context.DeadlineExceeded):
 		writeJSON(w, http.StatusGatewayTimeout, errorBody{Error: "request timed out"})
-	case errors.As(err, &qf):
+	case errors.Is(err, apperr.ErrQueueFull):
+		limit, retryAfter := "", time.Duration(0)
+		if errors.As(err, &lim) {
+			limit, retryAfter = lim.LimitInfo()
+		}
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{
-			"error": qf.Error(), "limit": qf.Limit,
-			"retry_after": int(qf.RetryAfter.Seconds()),
+			"error": err.Error(), "limit": limit,
+			"retry_after": int(retryAfter.Seconds()),
 		})
 	case errors.Is(err, storage.ErrChatNotFound), errors.Is(err, storage.ErrNotFound),
 		errors.Is(err, universe.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
 	case errors.Is(err, storage.ErrInUse):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
-	case errors.Is(err, chat.ErrBusy):
+	case errors.Is(err, bundle.ErrInvalidArchive):
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+	case errors.Is(err, apperr.ErrBusy):
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
+	case errors.Is(err, apperr.ErrConflict):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
 	case errors.Is(err, apperr.ErrValidation):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})

@@ -4,9 +4,13 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"log/slog"
+	"net"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
+
+	"chronicles-decree/server/src/api"
 )
 
 // Wrap adds panic recovery, request IDs, and request logging.
@@ -14,7 +18,11 @@ func Wrap(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		requestID := requestID()
+		r = r.WithContext(api.WithClientInfo(r.Context(), requestClientInfo(r)))
 		w.Header().Set("X-Request-ID", requestID)
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("X-Frame-Options", "DENY")
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		defer func() {
 			if value := recover(); value != nil {
@@ -79,4 +87,51 @@ func requestID() string {
 		return hex.EncodeToString([]byte(time.Now().Format("150405.000000")))
 	}
 	return hex.EncodeToString(buf[:])
+}
+
+// requestClientInfo collects address candidates without deciding which
+// one to trust; connection endpoint policy makes that decision.
+func requestClientInfo(r *http.Request) api.ClientInfo {
+	info := api.ClientInfo{}
+	if raw := hostOnly(r.RemoteAddr); raw != "" {
+		if ip, err := api.NormalizeIPLiteral(raw); err == nil {
+			info.RemoteIP = ip
+		}
+	}
+	if raw := firstForwardedIP(r.Header.Get("X-Forwarded-For")); raw != "" {
+		if ip, err := api.NormalizeIPLiteral(raw); err == nil {
+			info.ProxyIP = ip
+		}
+	}
+	if info.ProxyIP == "" {
+		if raw := strings.TrimSpace(r.Header.Get("X-Real-IP")); raw != "" {
+			if ip, err := api.NormalizeIPLiteral(raw); err == nil {
+				info.ProxyIP = ip
+			}
+		}
+	}
+	if raw := strings.TrimSpace(r.Header.Get("X-Chronicles-Client-IP")); raw != "" {
+		if ip, err := api.NormalizeIPLiteral(raw); err == nil {
+			info.HintIP = ip
+		}
+	}
+	return info
+}
+
+func firstForwardedIP(raw string) string {
+	for _, part := range strings.Split(raw, ",") {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			return part
+		}
+	}
+	return ""
+}
+
+func hostOnly(addr string) string {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return strings.Trim(addr, "[]")
+	}
+	return host
 }

@@ -1,9 +1,19 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
-import type { API, Connection, ConnectionTest, ModelInfo, SecretInfo } from "../api/types";
+import type {
+  API,
+  ClientAddressInfo,
+  Connection,
+  ConnectionTest,
+  EndpointConfig,
+  ModelInfo,
+  ProviderSpec,
+  SecretInfo,
+} from "../api/types";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
+import { getClientIPHint, setClientIPHint, detectLocalAddresses } from "../state/client-address";
 import { confirmAction } from "./prompt-dialog";
 import {
   advancedFromChat,
@@ -55,17 +65,25 @@ export class SettingsConnections extends LitElement {
     _apis: { state: true },
     _connections: { state: true },
     _secrets: { state: true },
+    _providers: { state: true },
+    _clientInfo: { state: true },
+    _detecting: { state: true },
     _selection: { state: true },
     _error: { state: true },
     _ok: { state: true },
     _models: { state: true },
     _modelsApiId: { state: true },
+    _modelsConnectionId: { state: true },
     _modelsLoading: { state: true },
     _modelsError: { state: true },
     _test: { state: true },
     _testing: { state: true },
     _chatDraft: { state: true },
     _connectionType: { state: true },
+    _connectionApiId: { state: true },
+    _apiProtocol: { state: true },
+    _apiEndpointMode: { state: true },
+    _apiClientSource: { state: true },
   };
 
   static styles = [
@@ -223,6 +241,13 @@ export class SettingsConnections extends LitElement {
         font-size: 11px;
         color: var(--muted);
       }
+      .endpoint-box {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 6px;
+        display: grid;
+        gap: 6px;
+      }
       .status {
         grid-column: 1 / -1;
         font-size: 12px;
@@ -244,34 +269,50 @@ export class SettingsConnections extends LitElement {
   declare _apis: API[];
   declare _connections: Connection[];
   declare _secrets: SecretInfo[];
+  declare _providers: ProviderSpec[];
+  declare _clientInfo: ClientAddressInfo | null;
+  declare _detecting: boolean;
   declare _selection: Selection | null;
   declare _error: string;
   declare _ok: string;
   declare _models: ModelInfo[];
   declare _modelsApiId: number;
+  declare _modelsConnectionId: number;
   declare _modelsLoading: boolean;
   declare _modelsError: string;
   declare _test: ConnectionTest | null;
   declare _testing: boolean;
   declare _chatDraft: ChatDraft;
   declare _connectionType: "chat" | "image" | "multimodal" | "image_textgen";
+  declare _connectionApiId: number;
+  declare _apiProtocol: string;
+  declare _apiEndpointMode: "api" | "client" | "fixed" | "bridge";
+  declare _apiClientSource: "auto" | "proxy" | "remote" | "hint";
 
   constructor() {
     super();
     this._apis = [];
     this._connections = [];
     this._secrets = [];
+    this._providers = [];
+    this._clientInfo = null;
+    this._detecting = false;
     this._selection = null;
     this._error = "";
     this._ok = "";
     this._models = [];
     this._modelsApiId = 0;
+    this._modelsConnectionId = 0;
     this._modelsLoading = false;
     this._modelsError = "";
     this._test = null;
     this._testing = false;
     this._chatDraft = defaultChatDraft();
     this._connectionType = "chat";
+    this._connectionApiId = 0;
+    this._apiProtocol = "openai";
+    this._apiEndpointMode = "api";
+    this._apiClientSource = "auto";
   }
 
   connectedCallback(): void {
@@ -281,14 +322,18 @@ export class SettingsConnections extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [apis, conns, secrets] = await Promise.all([
+      const [apis, conns, secrets, providers, clientInfo] = await Promise.all([
         api.apis.list(),
         api.connections.list(),
         api.secrets.list(),
+        api.providers.list(),
+        api.clientInfo(),
       ]);
       this._apis = apis.apis;
       this._connections = conns.connections;
       this._secrets = secrets.secrets;
+      this._providers = providers.providers;
+      this._clientInfo = clientInfo;
       this.pruneSelection();
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
@@ -326,7 +371,16 @@ export class SettingsConnections extends LitElement {
 
   private apiLabel(id: number): string {
     const a = this.apiFor(id);
-    return a ? `${a.api} #${a.id}` : `api #${id}`;
+    return a ? `${a.name || a.protocol} · ${a.protocol} #${a.id}` : `api #${id}`;
+  }
+
+  private providerSpec(key: string): ProviderSpec | undefined {
+    return this._providers.find((p) => p.key === key);
+  }
+
+  private providerForApi(id: number): ProviderSpec | undefined {
+    const a = this.apiFor(id);
+    return a ? this.providerSpec(a.protocol) : undefined;
   }
 
   private selectedAPI(): API | undefined {
@@ -368,6 +422,12 @@ export class SettingsConnections extends LitElement {
     }
     if (kind === "api") {
       this._selection = { kind, id: key as number | null };
+      const a = key === null ? undefined : this.apiFor(Number(key));
+      const protocol = a?.protocol ?? "openai";
+      this._apiProtocol = protocol;
+      this._apiEndpointMode = (a?.config?.endpoint?.mode ?? "api") as typeof this._apiEndpointMode;
+      this._apiClientSource = (a?.config?.endpoint?.client?.source ?? "auto") as typeof this._apiClientSource;
+      if (a?.id) void this.loadClientInfo(a.id).then(() => this.maybeDetectAddress(a));
       return;
     }
     this._selection = { kind: "connection", id: key as number | null };
@@ -375,7 +435,10 @@ export class SettingsConnections extends LitElement {
     this._connectionType = conn?.type ?? "chat";
     this.resetChatDraft(conn);
     const apiId = conn?.api_id ?? this._apis[0]?.id ?? 0;
-    if (apiId) void this.loadModels(apiId);
+    this._connectionApiId = apiId;
+    this._apiProtocol = this.apiFor(apiId)?.protocol ?? "openai";
+    if (conn?.id) void this.loadConnectionModels(conn.id);
+    else if (apiId) void this.loadModels(apiId);
   }
 
   /** Rebuilds the structured chat draft from a connection's params.chat. */
@@ -397,13 +460,87 @@ export class SettingsConnections extends LitElement {
       const res = await api.apis.models(apiId);
       this._models = res.models;
       this._modelsApiId = apiId;
+      this._modelsConnectionId = 0;
     } catch (err) {
       this._models = [];
       this._modelsApiId = apiId;
+      this._modelsConnectionId = 0;
       this._modelsError = err instanceof Error ? err.message : String(err);
     } finally {
       this._modelsLoading = false;
     }
+  }
+
+  private async loadConnectionModels(connId: number, force = false): Promise<void> {
+    if (!connId) return;
+    if (!force && connId === this._modelsConnectionId) return;
+    this._modelsLoading = true;
+    this._modelsError = "";
+    try {
+      const res = await api.connections.models(connId);
+      this._models = res.models;
+      this._modelsConnectionId = connId;
+      this._modelsApiId = 0;
+    } catch (err) {
+      this._models = [];
+      this._modelsConnectionId = connId;
+      this._modelsApiId = 0;
+      this._modelsError = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._modelsLoading = false;
+    }
+  }
+
+  private async loadClientInfo(apiId?: number): Promise<void> {
+    try {
+      this._clientInfo = await api.clientInfo({ apiId });
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  private selectedEndpointAPIId(): number | undefined {
+    const sel = this._selection;
+    if (sel?.kind === "api") return sel.id ?? undefined;
+    if (sel?.kind === "connection") return this.selectedConnection()?.api_id;
+    return undefined;
+  }
+
+  private async detectAddress(): Promise<void> {
+    this._detecting = true;
+    try {
+      const found = await detectLocalAddresses();
+      if (found.length > 0) {
+        setClientIPHint(found[0]);
+        this._ok = `detected client address ${found[0]}`;
+        await this.loadClientInfo(this.selectedEndpointAPIId());
+      } else {
+        this._error = "WebRTC did not expose a LAN address; enter it manually";
+      }
+    } finally {
+      this._detecting = false;
+    }
+  }
+
+  private async maybeDetectAddress(a?: API): Promise<void> {
+    if (!a?.config?.endpoint || a.config.endpoint.mode !== "client") return;
+    if (a.config.endpoint.client?.use_webrtc === false) return;
+    if (getClientIPHint()) return;
+    this._detecting = true;
+    try {
+      const found = await detectLocalAddresses();
+      if (found.length > 0) {
+        setClientIPHint(found[0]);
+        await this.loadClientInfo(a.id);
+      }
+    } finally {
+      this._detecting = false;
+    }
+  }
+
+  private saveHint(value: string): void {
+    setClientIPHint(value);
+    void this.loadClientInfo(this.selectedEndpointAPIId());
   }
 
   private async saveAPI(e: Event, existing?: API): Promise<void> {
@@ -412,11 +549,15 @@ export class SettingsConnections extends LitElement {
     this._error = "";
     this._ok = "";
     try {
+      const protocol = this.field(form, "protocol").trim() || "openai";
       const payload: Omit<API, "id"> = {
+        name: this.field(form, "name").trim() || protocol,
         type: this.field(form, "type") as API["type"],
         connection: this.field(form, "connection").trim(),
-        api: this.field(form, "api").trim(),
+        protocol,
         config: {
+          name: this.field(form, "name").trim() || protocol,
+          endpoint: this.apiEndpoint(form),
           secret_name: this.field(form, "secret_name").trim() || undefined,
           auth_scheme: this.field(form, "auth_scheme") || undefined,
           headers: headers(this.field(form, "headers"), "headers"),
@@ -429,6 +570,10 @@ export class SettingsConnections extends LitElement {
       this._ok = existing ? "API saved" : "API created";
       await this.load();
       this._selection = { kind: "api", id: saved.id };
+      this._apiProtocol = saved.protocol;
+      this._apiEndpointMode = (saved.config?.endpoint?.mode ?? "api") as typeof this._apiEndpointMode;
+      this._apiClientSource = (saved.config?.endpoint?.client?.source ?? "auto") as typeof this._apiClientSource;
+      void this.loadClientInfo(saved.id).then(() => this.maybeDetectAddress(saved));
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
@@ -450,6 +595,35 @@ export class SettingsConnections extends LitElement {
     }
   }
 
+  private apiEndpoint(form: HTMLFormElement): EndpointConfig {
+    const mode = (this.field(form, "endpoint_mode") || "api") as EndpointConfig["mode"];
+    const endpoint: EndpointConfig = { mode };
+    if (mode === "fixed" || mode === "client") {
+      endpoint.scheme = (this.field(form, "endpoint_scheme") || "http") as EndpointConfig["scheme"];
+      endpoint.port = Number(this.field(form, "endpoint_port")) || undefined;
+    }
+    if (mode === "fixed") {
+      endpoint.host = this.field(form, "endpoint_host").trim();
+    }
+    if (mode === "client") {
+      endpoint.client = {
+        source: (this.field(form, "client_source") || "auto") as NonNullable<EndpointConfig["client"]>["source"],
+        trust_proxy: (form.elements.namedItem("trust_proxy") as HTMLInputElement | null)?.checked ?? false,
+        use_webrtc: (form.elements.namedItem("use_webrtc") as HTMLInputElement | null)?.checked ?? false,
+      };
+    }
+    return endpoint;
+  }
+
+  private providerConfig(form: HTMLFormElement, providerKey: string): Record<string, unknown> | undefined {
+    if (providerKey !== "koboldcpp") return undefined;
+    return {
+      prompt_template: this.field(form, "kobold_prompt_template").trim() || undefined,
+      max_context_length: Number(this.field(form, "kobold_max_context_length")) || undefined,
+      rep_pen: Number(this.field(form, "kobold_rep_pen")) || undefined,
+    };
+  }
+
   private async saveConnection(e: Event, existing?: Connection): Promise<void> {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
@@ -457,6 +631,8 @@ export class SettingsConnections extends LitElement {
     this._ok = "";
     try {
       const type = this.field(form, "type") as Connection["type"];
+      const apiId = Number(this.field(form, "api_id"));
+      const providerKey = this.apiFor(apiId)?.protocol ?? this._apiProtocol;
       let params: Record<string, unknown>;
       if (type === "chat") {
         const other = parseObject(this.field(form, "other_params"), "other params");
@@ -475,10 +651,10 @@ export class SettingsConnections extends LitElement {
       const payload: Omit<Connection, "id"> = {
         type,
         name: this.field(form, "name"),
-        provider: this.field(form, "provider").trim(),
-        api_id: Number(this.field(form, "api_id")),
+        api_id: apiId,
         config: {
           model: this.field(form, "model").trim(),
+          provider_config: this.providerConfig(form, providerKey),
           tokenizer: this.field(form, "tokenizer") || undefined,
           params,
           extra_header: headers(this.field(form, "extra_header"), "extra_header"),
@@ -510,9 +686,11 @@ export class SettingsConnections extends LitElement {
       this.connectionsChanged();
       this._selection = { kind: "connection", id: saved.id };
       this._connectionType = saved.type;
+      this._connectionApiId = saved.api_id;
+      this._apiProtocol = this.apiFor(saved.api_id)?.protocol ?? this._apiProtocol;
       this.resetChatDraft(saved);
       this._test = null;
-      void this.loadModels(saved.api_id, true);
+      void this.loadConnectionModels(saved.id, true);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
@@ -585,7 +763,7 @@ export class SettingsConnections extends LitElement {
 
   private apiOptions(selected?: number) {
     return this._apis.map(
-      (a) => html`<option value=${String(a.id)} ?selected=${a.id === selected}>${a.api} #${a.id}</option>`,
+      (a) => html`<option value=${String(a.id)} ?selected=${a.id === selected}>${a.name || a.protocol} · ${a.protocol} #${a.id}</option>`,
     );
   }
 
@@ -605,7 +783,7 @@ export class SettingsConnections extends LitElement {
           <span class="name">${title}</span>
           <span class="meta">${meta}</span>
         </button>
-        <button class="del" title="delete" @click=${onDelete}>×</button>
+        <button class="del" title="delete" @click=${onDelete}>Ã—</button>
       </div>
     `;
 
@@ -636,8 +814,7 @@ export class SettingsConnections extends LitElement {
           </div>
           ${this._apis.length
             ? this._apis.map((a) =>
-                item("api", a.id, `${a.api} #${a.id}`, `${a.type} · ${a.connection}`, () =>
-                  void this.deleteAPI(a.id),
+                item("api", a.id, `${a.name || a.protocol} #${a.id}`, `${a.protocol} · ${a.type} · ${a.connection || "configured endpoint"}`, () => void this.deleteAPI(a.id),
                 ),
               )
             : html`<span class="hint">none yet</span>`}
@@ -654,7 +831,7 @@ export class SettingsConnections extends LitElement {
                   "connection",
                   c.id,
                   c.name,
-                  `${this.apiLabel(c.api_id)} · ${c.config?.model || "no model"}`,
+                  `${this.apiLabel(c.api_id)} Â· ${c.config?.model || "no model"}`,
                   () => void this.deleteConnection(c.id),
                 ),
               )
@@ -689,20 +866,49 @@ export class SettingsConnections extends LitElement {
 
   private renderAPIForm(a?: API) {
     const cfg = a?.config ?? {};
+    const protocol = this._apiProtocol || a?.protocol || "openai";
+    const provider = this.providerSpec(protocol);
+    const endpoint = cfg.endpoint ?? { mode: "api" };
+    const endpointMode = this._apiEndpointMode || endpoint.mode || "api";
+    const client = endpoint.client ?? {};
+    const clientSource = this._apiClientSource || client.source || "auto";
+    const defaultPort = provider?.default_local_port ?? 0;
+    const info = this._clientInfo;
+    const types = provider?.connection_types?.length
+      ? provider.connection_types
+      : ["chat", "image", "multimodal", "image_textgen"];
     return html`
-      <h3>${a ? `API: ${a.api} #${a.id}` : "New API"}</h3>
+      <h3>${a ? `Provider endpoint: ${a.name || a.protocol} #${a.id}` : "New provider endpoint"}</h3>
       <form class="grid" @submit=${(e: Event) => this.saveAPI(e, a)}>
-        <label>type
-          <select name="type" .value=${a?.type ?? "chat"}>
-            <option value="chat">chat</option>
-            <option value="image">image</option>
-            <option value="multimodal">multimodal</option>
-            <option value="image_textgen">image_textgen</option>
+        <label>name
+          <input name="name" .value=${a?.name ?? ""} placeholder="OpenAI, OpenRouter, Local Kobold" />
+        </label>
+        <label>protocol
+          <select
+            name="protocol"
+            .value=${protocol}
+            @change=${(e: Event) => {
+              const next = (e.target as HTMLSelectElement).value;
+              this._apiProtocol = next;
+              const spec = this.providerSpec(next);
+              if (spec && !spec.endpoint_modes.includes(this._apiEndpointMode)) {
+                this._apiEndpointMode = "api";
+              }
+            }}
+          >
+            ${this._providers.map(
+              (p) => html`<option value=${p.key}>${p.label}</option>`,
+            )}
           </select>
         </label>
-        <label>provider key <input name="api" .value=${a?.api ?? "openai"} /></label>
+        <label>type
+          <select name="type" .value=${a?.type ?? types[0] ?? "chat"}>
+            ${types.map((type) => html`<option value=${type}>${type}</option>`)}
+          </select>
+        </label>
         <label class="full">base URL
-          <input name="connection" .value=${a?.connection ?? ""} placeholder="https://api.openai.com/v1" />
+          <input name="connection" .value=${a?.connection ?? ""} placeholder="https://api.openai.com/v1 (or local)" />
+          <span class="hint">Used by endpoint mode â€œapiâ€; client/fixed modes do not need it.</span>
         </label>
         <label>secret name
           <input name="secret_name" list="secretNames" .value=${cfg.secret_name ?? ""} placeholder="select or type" />
@@ -720,8 +926,99 @@ export class SettingsConnections extends LitElement {
         <label class="full">headers JSON
           <textarea name="headers" .value=${JSON.stringify(cfg.headers ?? {}, null, 2)}></textarea>
         </label>
+
+        ${provider
+          ? html`
+              <div class="full endpoint-box">
+                <div class="row-actions">
+                  <strong>Endpoint</strong>
+                  <label>mode
+                    <select
+                      name="endpoint_mode"
+                      .value=${endpointMode}
+                      @change=${(e: Event) => {
+                        this._apiEndpointMode = (e.target as HTMLSelectElement).value as typeof this._apiEndpointMode;
+                      }}
+                    >
+                      ${provider.endpoint_modes.map(
+                        (mode) => html`<option value=${mode}>${mode === "api" ? "API base URL" : mode}</option>`,
+                      )}
+                    </select>
+                  </label>
+                  ${endpointMode === "fixed" || endpointMode === "client"
+                    ? html`
+                        <label>scheme
+                          <select name="endpoint_scheme" .value=${endpoint.scheme ?? "http"}>
+                            <option value="http">http</option>
+                            <option value="https">https</option>
+                          </select>
+                        </label>
+                        <label>port
+                          <input
+                            name="endpoint_port"
+                            type="number"
+                            min="1"
+                            max="65535"
+                            .value=${String(endpoint.port ?? defaultPort)}
+                            placeholder=${defaultPort ? String(defaultPort) : "port"}
+                          />
+                        </label>
+                      `
+                    : null}
+                  ${endpointMode === "fixed"
+                    ? html`<label>host / IP
+                        <input name="endpoint_host" .value=${endpoint.host ?? ""} placeholder="192.168.1.50" />
+                      </label>`
+                    : null}
+                </div>
+                ${endpointMode === "api"
+                  ? html`<div class="hint">Uses the base URL above.</div>`
+                  : null}
+                ${endpointMode === "client"
+                  ? html`
+                      <div class="row-actions">
+                        <label>client address source
+                          <select
+                            name="client_source"
+                            .value=${clientSource}
+                            @change=${(e: Event) => {
+                              this._apiClientSource = (e.target as HTMLSelectElement).value as typeof this._apiClientSource;
+                            }}
+                          >
+                            <option value="auto">auto (proxy â†’ socket â†’ hint)</option>
+                            <option value="proxy">proxy header only</option>
+                            <option value="remote">direct socket only</option>
+                            <option value="hint">browser hint first</option>
+                          </select>
+                        </label>
+                        <label class="check"><input type="checkbox" name="trust_proxy" .checked=${client.trust_proxy ?? false} /> trust proxy headers</label>
+                        <label class="check"><input type="checkbox" name="use_webrtc" .checked=${client.use_webrtc ?? true} /> try WebRTC detection</label>
+                        <button type="button" ?disabled=${this._detecting} @click=${this.detectAddress}>
+                          ${this._detecting ? "detectingâ€¦" : "detect local address"}
+                        </button>
+                      </div>
+                      <label class="full">client address hint
+                        <input
+                          .value=${getClientIPHint()}
+                          placeholder="manual LAN address, e.g. 192.168.1.42"
+                          @change=${(e: Event) => this.saveHint((e.target as HTMLInputElement).value)}
+                        />
+                        <span class="hint">Stored per browser. WebRTC is best-effort and may be blocked.</span>
+                      </label>
+                      ${info
+                        ? html`<div class="hint">
+                            remote ${info.remote_ip || "?"} Â· proxy ${info.proxy_ip || "?"} Â· hint ${info.hint_ip || "?"}
+                            ${info.endpoint_source ? html` Â· using ${info.endpoint_source}` : null}
+                            ${info.resolution_error ? html` Â· ${info.resolution_error}` : null}
+                          </div>`
+                        : null}
+                    `
+                  : null}
+              </div>
+            `
+          : null}
         <div class="row-actions full">
-          <button type="submit">${a ? "save" : "create API"}</button>
+          <button type="submit">${a ? "save" : "create provider endpoint"}</button>
           ${a ? html`<button type="button" @click=${() => void this.deleteAPI(a.id)}>delete</button>` : null}
         </div>
       </form>
@@ -734,7 +1031,11 @@ export class SettingsConnections extends LitElement {
     const advanced = advancedFromChat(chat);
     const body = chat.request_json;
     const bodyText = body && typeof body === "object" ? JSON.stringify(body, null, 2) : "";
-    const apiId = c?.api_id ?? this._apis[0]?.id;
+    const apiId = c?.api_id ?? this._connectionApiId ?? this._apis[0]?.id;
+    const provider = this.providerForApi(Number(apiId));
+    const providerKey = provider?.key ?? this._apiProtocol;
+    const api = this.apiFor(Number(apiId));
+    const providerConfig = (cfg.provider_config ?? {}) as Record<string, unknown>;
     const test = this._test;
     const isChat = this._connectionType !== "image";
     const isImageTarget = this._connectionType === "image" || this._connectionType === "multimodal";
@@ -756,21 +1057,34 @@ export class SettingsConnections extends LitElement {
           </select>
         </label>
         <label>name <input name="name" .value=${c?.name ?? ""} /></label>
-        <label>provider <input name="provider" .value=${c?.provider ?? ""} placeholder="nanogpt, openrouter, …" /></label>
-        <label>api
-          <select name="api_id" @change=${(e: Event) => void this.loadModels(Number((e.target as HTMLSelectElement).value))}>
-            ${this.apiOptions(apiId)}
+        <label>provider endpoint
+          <select
+            name="api_id"
+            @change=${(e: Event) => {
+              const id = Number((e.target as HTMLSelectElement).value);
+              this._connectionApiId = id;
+              this._apiProtocol = this.apiFor(id)?.protocol ?? "openai";
+              void this.loadModels(id, true);
+            }}
+          >
+            ${this.apiOptions(Number(apiId))}
           </select>
         </label>
+        <div class="full hint">
+          ${api ? `Via ${api.name || api.protocol} Â· ${api.protocol}` : "Choose a provider endpoint."}
+        </div>
         <label>model
           <div class="row-actions">
             <input name="model" list="modelOptions" .value=${cfg.model ?? ""} placeholder="model id" />
             <button
               type="button"
               title="fetch model list from the provider"
-              ?disabled=${!apiId || this._modelsLoading}
-              @click=${() => void this.loadModels(Number(apiId), true)}
-            >${this._modelsLoading ? "loading…" : "models"}</button>
+              ?disabled=${this._modelsLoading || !apiId}
+              @click=${() => {
+                if (c?.id) void this.loadConnectionModels(c.id, true);
+                else void this.loadModels(Number(apiId), true);
+              }}
+            >${this._modelsLoading ? "loadingâ€¦" : "models"}</button>
           </div>
         </label>
         <label>tokenizer
@@ -783,6 +1097,39 @@ export class SettingsConnections extends LitElement {
         <label>max concurrent
           <input name="max_concurrency" type="number" min="0" .value=${String(cfg.max_concurrency ?? 0)} />
         </label>
+
+
+        ${providerKey === "koboldcpp"
+          ? html`
+              <div class="full endpoint-box">
+                <div class="row-actions">
+                  <strong>KoboldCpp</strong>
+                  <label>max context length
+                    <input
+                      name="kobold_max_context_length"
+                      type="number"
+                      min="0"
+                      .value=${String(providerConfig.max_context_length ?? 0)}
+                    />
+                  </label>
+                  <label>rep pen
+                    <input
+                      name="kobold_rep_pen"
+                      type="number"
+                      min="0"
+                      max="2"
+                      step="0.05"
+                      .value=${String(providerConfig.rep_pen ?? 0)}
+                    />
+                  </label>
+                </div>
+                <label class="full">prompt template
+                  <textarea name="kobold_prompt_template" .value=${String(providerConfig.prompt_template ?? "")}></textarea>
+                  <span class="hint">Supports {{system}} and {{messages}}. Empty uses the built-in roleplay template.</span>
+                </label>
+              </div>
+            `
+          : null}
 
         ${this._connectionType === "multimodal"
           ? html`
@@ -828,7 +1175,7 @@ export class SettingsConnections extends LitElement {
                   @chat-options-change=${this.onChatDraft}
                 ></chat-options-editor>
               </div>
-              <label class="full">advanced chat JSON (unmanaged keys: path, stop, seed, stream, …)
+              <label class="full">advanced chat JSON (unmanaged keys: path, stop, seed, stream, â€¦)
                 <textarea name="advanced_chat" .value=${JSON.stringify(advanced, null, 2)}></textarea>
               </label>
               <label class="full">other params JSON (sections outside chat)
@@ -850,14 +1197,14 @@ export class SettingsConnections extends LitElement {
         </datalist>
         ${this._modelsError ? html`<div class="error full">models: ${this._modelsError}</div>` : null}
         ${this._models.length
-          ? html`<div class="hint full">${this._models.length} model(s) from ${this.apiLabel(this._modelsApiId)}</div>`
+          ? html`<div class="hint full">${this._models.length} model(s) from ${this._modelsConnectionId ? `connection #${this._modelsConnectionId}` : this.apiLabel(this._modelsApiId)}</div>`
           : null}
         <div class="row-actions full">
           <button type="submit">${c ? "save" : "create connection"}</button>
           ${c
             ? html`
                 <button type="button" ?disabled=${this._testing} @click=${() => void this.testConnection(c)}>
-                  ${this._testing ? "testing…" : "test connection"}
+                  ${this._testing ? "testingâ€¦" : "test connection"}
                 </button>
                 <button type="button" @click=${() => void this.deleteConnection(c.id)}>delete</button>
               `
@@ -865,9 +1212,11 @@ export class SettingsConnections extends LitElement {
         </div>
         ${test
           ? html`<div class="status ${test.ok ? "ok" : "error"}">
-              ${test.ok ? "ok" : "failed"} · ${test.model ?? ""}${test.latency_ms ? ` · ${test.latency_ms} ms` : ""}
-              ${test.reply ? html` · reply: ${test.reply}` : null}
-              ${test.error ? html` · ${test.error}` : null}
+              ${test.ok ? "ok" : "failed"} Â· ${test.model ?? ""}${test.latency_ms ? ` Â· ${test.latency_ms} ms` : ""}
+              ${test.base_url ? html` Â· ${test.base_url}` : null}
+              ${test.endpoint_source ? html` Â· via ${test.endpoint_source}` : null}
+              ${test.reply ? html` Â· reply: ${test.reply}` : null}
+              ${test.error ? html` Â· ${test.error}` : null}
             </div>`
           : null}
       </form>

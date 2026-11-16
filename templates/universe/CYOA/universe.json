@@ -38,19 +38,15 @@
       "default_toggle": false
     }
   ],
-  "party_group_response_pre": "Keep every persona distinct: each character has their own priorities, idioms, and reactions. Never have two characters echo the same line or blur into one voice.",
-  "party_group_response_post": "Advance the scene with each character's own action or line. Do not summarize for the player.",
-  "image_style": "Painterly fantasy illustration, warm natural light, high detail, cinematic composition, no text or watermark.",
   "scenarios": [
     {
-      "name": "pokemon_adventure",
-      "note": "Defines it as a Pokémon adventure. Single-select at chat start.",
-      "instruction": "The setting is a Pokémon region: gyms, routes, wild encounters. The player is a new trainer with a starter Pokémon. Track badges, party Pokémon, and items consistently.",
-      "post_instruction": "After each scene, stamp: [BADGES: n/8] [PARTY: names] [BAG: notable items].",
+      "name": "Fantasy",
+      "note": "Fantasy adventure.",
+      "instruction": "Fantasy Adventure: Create an ongoing adventure around {{user}}. The universe must act independently of {{user}} including offscene but {{user}} is always the POV of the dynamic world.",
+	  "post_instruction": "Always respond to all input from {{user}}",
+      "image_style": "Painterly fantasy illustration, warm natural light, high detail, cinematic composition, no text or watermark.",
       "first_messages": [
-        "The lab smells of old books and ozone. Three Pokéballs sit on the table in front of you, and the professor is waiting. \"Go on — pick your partner.\"",
-        "Route 1 stretches north, grass swaying. Your rival waves from the treeline. \"First one to the next town buys lunch!\"",
-        "The ferry horn sounds twice. Aboard, a trainer with a Map and big dreams — that's you — watches the home island shrink. Somewhere past the horizon: eight gyms, one league."
+        "The heavy oak door of the tavern creaks open, letting in a gust of chilly night air. {{char}} looks up from behind the polished wooden bar, setting down a half-dried glass and offering a cautious nod as {{user}} steps inside.\n\n\"Evening. You look like you've had a long road ahead of you—what can I get started for you tonight?\""
       ]
     },
     {

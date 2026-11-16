@@ -4,70 +4,83 @@ Full generated schema: [generated/database.md](generated/database.md).
 
 ## Tiers
 
-Two isolated SQLite tiers:
-
 | Tier | File | Scope |
 |---|---|---|
-| App Core | `<data>/App_Core.db` | Global config, secrets, APIs/connections, user profile, promptbook, characters, user lorebooks |
-| Chat | `<data>/Chat_<ID>.db` | One per chat: session settings, chatlog, chat lorebook, party, swipes, images |
+| System | `<data>/App_Core.db` | Accounts, sessions, invitations, system config (`auth.mode`, listen/port overrides) |
+| Profile | `<data>/users/<id>/profile.db` | Profile, APIs/connections, secrets, promptbook, characters, user lorebooks, config |
+| Chat | `<data>/users/<id>/Chat_<ID>.db` | Session settings, chatlog, chat lorebook, party, transient groups/drafts, images |
 
-Both use WAL mode. Every handle uses `SetMaxOpenConns(1)` because the pure-Go
-driver and concurrent writes otherwise produce `SQLITE_BUSY`; WAL still allows
-readers.
+Both profile and chat handles use WAL mode. Every handle uses
+`SetMaxOpenConns(1)` because the pure-Go driver and concurrent writes otherwise
+produce `SQLITE_BUSY`; WAL still allows readers.
 
 ## Lifecycle
 
-- `storage.Open(dataDir)` opens/migrates App_Core.
-- `Manager.Chat(ctx, id)` lazily opens a chat DB and applies the chat schema.
-- Chat handles are cached with last-used timestamps and swept after five
-  minutes idle; `Close` closes everything.
-- `Manager.CreateChat` allocates the next `Chat_<ID>.db` and creates the chat
-  schema.
-- Startup does not open every chat; only the ones requested.
+- `bootstrap.Prepare` opens/creates the global system DB. If it finds pre-auth
+  data, it deletes and recreates the data directory for a clean start.
+- `space.Manager.Get(userID)` lazily opens a profile space:
+  - `profile.db` + chat DBs
+  - per-profile `secret.key`
+  - private `universes/`
+  - managers for APIs, secrets, promptbook, characters, lorebooks, chats, scroll
+- Spaces are cached for the process lifetime; shutdown closes every chat
+  manager and profile store.
+- Chat IDs are per-profile: `Chat_1.db` exists independently in each space.
+- Startup does not open every profile; only the users who make requests.
 
 The data directory also holds:
 
-- `secret.key` — 32-byte AES-256-GCM master key, auto-generated (`0600`).
-- `images/<chatID>/` — generated image assets.
+- `users/<id>/secret.key` — per-profile AES-256-GCM master key (`0600`).
+- `users/<id>/images/<chatID>/` — generated image assets.
+- `shared/` — cross-profile bundles and notes.
 - SQLite `-wal`/`-shm` sidecar files.
 
 ## Migrations
 
-Migrations live in `server/src/storage/migrations.go`.
+Versioned migrations live in `server/src/storage/migrations.go`.
 
-- Each DB tier has its own `schema_version` table.
-- `migrateDatabase` runs each version in one transaction and records the
-  version.
-- **Version 1 is the clean baseline.** It rebuilds legacy character tables,
-  drops/recreates incompatible lorebook tables, adds missing columns, dedupes
-  rows before unique indexes, and backfills named user books.
-- Migrations are append-only. Never edit a released migration; append a new
-  version.
-- Legacy dev data may be rebuilt or dropped; there is no deployed data contract
-  yet.
+| Tier | Current version | Notes |
+|---|---|---|
+| System | 1 | `users`, `sessions`, `invitations`, `system_config` |
+| Profile | 1 | clean baseline (no upgrade history) |
+| Chat | 3 | chatlog/swipe metadata → turn_group + turn_draft replacement |
+
+- Each DB has its own `schema_version`.
+- Migrations run one version per transaction.
+- **Never edit a released migration**; append a new one.
+- There is no legacy upgrade path yet. Pre-auth `App_Core.db` data is deleted
+  and recreated on startup; this is a clean-start project with no deployed data.
 
 ## Ownership
 
 | Table | Tier | Owner |
 |---|---|---|
-| `schema_version` | Both | `storage` |
-| `config` | App Core | `storage` (generic config access) |
-| `secret` | App Core | `secrets` |
-| `api`, `connections` | App Core | `api` |
-| `user` | App Core | `user` |
-| `promptbook` | App Core | `promptbook` |
-| `character` | App Core | `character` |
-| `lorebook_book`, `lorebook` | App Core | `lorebookmgr` / `storage` |
+| `users`, `sessions`, `invitations`, `system_config` | System | `storage` / `auth` |
+| `schema_version` | All | `storage` |
+| `config` | Profile | `storage` (generic config access) |
+| `secret` | Profile | `secrets` |
+| `api`, `connections` | Profile | `api` |
+| `user` | Profile | `user` |
+| `promptbook` | Profile | `promptbook` |
+| `character` | Profile | `character` |
+| `lorebook_book`, `lorebook` | Profile | `lorebookmgr` / `storage` |
 | `universe_settings` | Chat | `chat` / `storage` |
 | `chatlog` | Chat | `chat` |
 | `party` | Chat | `chat` |
-| `swipe` | Chat | `chat` |
+| `turn_group`, `turn_draft` | Chat | `chat` |
 | `image` | Chat | `chat` / `image` |
 | `lorebook` | Chat | `lorebookmgr` / `storage` |
 
-Universe lorebooks are embedded in `universe.json`; they are not database rows.
-Universe character cards are files under the universe folder and are imported
-into `character` on demand.
+Universe templates live under `templates/universe`; private universes live under
+`users/<id>/universes`. They are files, not database rows.
+
+## Indexes and pull windows
+
+- `chatlog(position)` and `image(position)` are indexed for newest/older window
+  queries.
+- Cursors order by `position DESC, id DESC` and then reverse in Go; display order
+  is always `position, id`.
+- `image(anchor_turn_id)` supports per-turn image lookups.
 
 ## Rules
 
@@ -75,7 +88,19 @@ into `character` on demand.
 - Domain packages own validation and behavior; storage owns handles and typed
   records.
 - Never import a domain package from `storage`.
-- Keep asset paths under the data directory; validate resolved paths before
-  serving.
-- Update `schema.go`, the migration, the repository, and the generated schema
-  doc together.
+- Keep asset paths under the profile/data directory; validate resolved paths.
+- Update `schema.go`, the migration, the repository, and generated docs together.
+
+## Backup and integrity
+
+```bash
+cd server
+go run ./cmd/dbtool -data ../data -check
+go run ./cmd/dbtool -data ../data -out ../backups/latest
+```
+
+`-check` runs `PRAGMA integrity_check` and reports schema versions for the
+system DB, every profile DB, and every chat DB. `-out` uses `VACUUM INTO`,
+copies per-profile keys/universes/images and `shared/`, and writes a manifest.
+Stop the server first if you want a guaranteed frozen snapshot; the online
+backup is transactionally consistent per DB.

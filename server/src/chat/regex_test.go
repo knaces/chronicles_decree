@@ -44,6 +44,7 @@ func TestRegexTransforms(t *testing.T) {
 	if len(tr.gotMsgs) == 0 || !strings.Contains(tr.gotMsgs[len(tr.gotMsgs)-1].Content, "hello Knace earth") {
 		t.Fatalf("macro/inbound transform missing: %+v", tr.gotMsgs)
 	}
+	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)

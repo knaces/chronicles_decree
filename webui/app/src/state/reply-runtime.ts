@@ -7,7 +7,7 @@ import { GenerationQueue } from "./queue";
 import { attachJob, streamReply, type ReplyHandlers } from "../api/sse";
 import { store } from "./store";
 import { sync } from "./sync";
-import { commitIfDirty } from "./swipe";
+import { commitIfDirty } from "./drafts";
 import { api } from "../api/client";
 import type { QueueItem } from "../api/types";
 
@@ -177,7 +177,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
     },
     onDone: async (finalText, _swipe, member) => {
       store.setGeneration({ streaming: false, buffer: finalText });
-      await Promise.all([store.refreshTurns(), store.refreshSwipe(member)]);
+      await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
       sync.post({ type: "TURN_UPDATE", chatId, payload: { text: finalText, member } });
       pokeCompressor();
     },
@@ -207,7 +207,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       });
       await Promise.all([
         store.refreshTurns(),
-        store.refreshSwipe(member),
+        store.refreshDrafts(),
         store.refreshParty(),
       ]);
       sync.post({ type: "TURN_UPDATE", chatId, payload: { text: finalText, member } });
@@ -234,7 +234,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       store.setGeneration({ streaming: false, state: "done" });
       void Promise.all([
         store.refreshTurns(),
-        store.refreshSwipes(),
+        store.refreshDrafts(),
         store.refreshParty(),
         store.refreshImages(),
       ]);

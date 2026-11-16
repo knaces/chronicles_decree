@@ -1,0 +1,158 @@
+import { LitElement, html, css } from "lit";
+import { sharedStyles } from "./styles";
+
+// Reusable inline text editor: display, edit, save, cancel.
+export class InlineEdit extends LitElement {
+  static properties = {
+    value: { type: String },
+    editable: { type: Boolean },
+    busy: { type: Boolean },
+    rows: { type: Number },
+    _editing: { state: true },
+    _draft: { state: true },
+  };
+
+  static styles = [
+    sharedStyles,
+    css`
+      :host {
+        display: block;
+        min-width: 0;
+      }
+      .view {
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
+      }
+      .view.empty {
+        color: var(--muted);
+      }
+      .row {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        margin-top: 4px;
+      }
+      .edit {
+        padding: 0 6px;
+        line-height: 18px;
+        font-size: 11px;
+        opacity: 0.7;
+      }
+      .edit:hover {
+        opacity: 1;
+      }
+      textarea {
+        width: 100%;
+        min-height: 72px;
+        resize: vertical;
+        font: inherit;
+        background: var(--bg);
+        color: var(--fg);
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        padding: 5px 6px;
+      }
+      .hint {
+        font-size: 10px;
+        color: var(--muted);
+      }
+    `,
+  ];
+
+  declare value: string;
+  declare editable: boolean;
+  declare busy: boolean;
+  declare rows: number;
+  declare _editing: boolean;
+  declare _draft: string;
+
+  constructor() {
+    super();
+    this.value = "";
+    this.editable = false;
+    this.busy = false;
+    this.rows = 4;
+    this._editing = false;
+    this._draft = "";
+  }
+
+  private start(): void {
+    if (!this.editable || this.busy) return;
+    this._draft = this.value;
+    this._editing = true;
+    this.dispatchEvent(new CustomEvent<boolean>("editing-change", {
+      detail: true,
+      bubbles: true,
+      composed: true,
+    }));
+    this.updateComplete.then(() => {
+      const textarea = this.renderRoot.querySelector("textarea") as HTMLTextAreaElement | null;
+      textarea?.focus();
+    });
+  }
+
+  private cancel(): void {
+    this._editing = false;
+    this._draft = this.value;
+    this.dispatchEvent(new CustomEvent<boolean>("editing-change", {
+      detail: false,
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
+  private save(): void {
+    const text = this._draft;
+    if (this.busy || !text.trim()) return;
+    this._editing = false;
+    this.dispatchEvent(new CustomEvent("save", {
+      detail: { text },
+      bubbles: true,
+      composed: true,
+    }));
+    this.dispatchEvent(new CustomEvent<boolean>("editing-change", {
+      detail: false,
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
+  private onKey(e: KeyboardEvent): void {
+    if (e.key === "Escape") {
+      e.preventDefault();
+      this.cancel();
+    } else if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+      e.preventDefault();
+      this.save();
+    }
+  }
+
+  render() {
+    if (this._editing) {
+      return html`
+        <textarea
+          .rows=${this.rows}
+          .value=${this._draft}
+          ?disabled=${this.busy}
+          @input=${(e: Event) => (this._draft = (e.target as HTMLTextAreaElement).value)}
+          @keydown=${this.onKey}
+        ></textarea>
+        <div class="row">
+          <button type="button" ?disabled=${this.busy || !this._draft.trim()} @click=${this.save}>save</button>
+          <button type="button" ?disabled=${this.busy} @click=${this.cancel}>cancel</button>
+          <span class="hint">Ctrl/Cmd+Enter saves · Esc cancels</span>
+        </div>
+      `;
+    }
+    return html`
+      <div class="view ${this.value.trim() ? "" : "empty"}">${this.value || "No text."}</div>
+      ${this.editable
+        ? html`<div class="row">
+            <button type="button" class="edit" ?disabled=${this.busy} @click=${this.start}>edit</button>
+          </div>`
+        : null}
+    `;
+  }
+}
+
+customElements.define("inline-edit", InlineEdit);

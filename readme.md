@@ -11,6 +11,8 @@ This software is currently in the extemely early stages of development.
 ## Documentation
 - [docs/README.md](docs/README.md) — index of curated and generated docs.
 - [docs/agent-reference.md](docs/agent-reference.md) — repo map, commands, and change guide.
+- [docs/auth.md](docs/auth.md) — accounts, sessions, profile spaces, LAN setup.
+- [docs/sharing.md](docs/sharing.md) — export/import bundles and the shared folder.
 - [docs/systems.md](docs/systems.md) — conceptual subsystems and flows.
 - [docs/database.md](docs/database.md) — SQLite tiers, migrations, and table ownership.
 - [docs/routing.md](docs/routing.md) — HTTP and frontend routing.
@@ -46,11 +48,10 @@ Design: Server backend with WebUI frontend
 General Flow Design
 ```mermaid
 flowchart LR
-    subgraph gen_triggers
+    subgraph current_turn_payload
         direction TB
-        new_session
-        static_lore_change
-        proccessed_turns_over16
+        triggered_new_lore -->
+        new_turn_verbatim_text
     end
 
     subgraph paylod_structure
@@ -90,16 +91,22 @@ flowchart LR
         end
     end
 
-    subgraph new_appends
+    subgraph gen_triggers
         direction TB
-        original_append_placeholder -->
-        triggered_new_lore -->
-        new_turn_verbatim_text
+        new_session
+        static_lore_change
+        proccessed_turns_over16
     end
 
-    gen_triggers --> paylod_structure --new user/universe turns--> NTPD[New Turn Paylod Data]
-    NTPD[New Turn Paylod Data] --Turn<16--> new_appends --> paylod_structure
-    NTPD[New Turn Paylod Data] --Turn=16 Reset--> gen_triggers
+    %% Flow
+        gen_triggers e1@--> |Generate new payload| paylod_structure
+        paylod_structure e2@--> |new user/universe turns| current_turn_payload
+        current_turn_payload e3@-.-> |Turn < 16 append| append_placeholder
+        current_turn_payload e4@-.-> |Turn ≥ 16 Reset| gen_triggers
+        e1@{ step: 1 }
+        e2@{ step: 2 }
+        e3@{ step: 3 }
+        e4@{ step: 4 }
 ```
 
 ## Future Considerations:
@@ -118,9 +125,10 @@ flowchart LR
     * Definitions (JSON): Folder with main JSON Templates for universe, characters, etc
     * Consolidated defaults: `templates/defaults.json` holds app bootstrap values and the base party prompts. Universe/character/chat text appends to those bases.
     * Isolated Database Isolation (SQLite with WAL mode): Lazy Closing SQLITE
-        * App_Core.db: Global client preferences, API keys, plugin states, and interface configurations.
-        * Lore Books: General, or constructed from Universe. Named rule maps with keyword, BM25, turn-count, recursion, and probability conditions. One library surface: `GET /lorebooks` (`return=books|entries|complete`), `/lorebook` (whole book), `/lorebook/entry` (single entry).
-        * Chat_[ID].db: Contains Chat Settings + Chat history with Original, Compression, and Summary fields + Chat Lore Book + Per Character Group Chat Tables + Current Context Window Scroll
+        * App_Core.db (system): accounts, sessions, system config.
+        * `users/<id>/profile.db` (profile): profile, API connections/secrets, promptbook, characters, user lorebooks.
+        * Lore Books: per-profile named rule maps with keyword, BM25, turn-count, recursion, and probability conditions. One library surface: `GET /lorebooks` (`return=books|entries|complete`), `/lorebook` (whole book), `/lorebook/entry` (single entry).
+        * `users/<id>/Chat_[ID].db`: chat settings + history with Original/Compression/Summary fields + chat lorebook + party tables + current context window state
     * Abstract API Connection using Reference ID
 	
 ## Scopes
@@ -175,7 +183,7 @@ flowchart LR
 				* Transient-marked lorebook references
 				* Probability-fired references (final gate)
 			* Volatile Block - Not Cached, Dynamic or Sacrificed to be closer to attention
-				* Dynamic Notes like User Notes
+				* Dynamic Notes / chat state notes (manual today; trackers reuse the same entries)
 				* Latest Verbatim chat 4 turns
 				* Post Instructions & 
 		* Trigger
@@ -223,13 +231,13 @@ flowchart LR
     * Homes (one manager, one API):
         * G1 Chat: Chat_[ID].db `lorebook` table (name-keyed JSON spec rows)
         * G2 Universe: embedded `lorebook` map in `universe.json`, one automatic book per universe name
-        * G4 User: App_Core.db `lorebook_book` metadata + `lorebook` entries; multiple named user books
+        * G4 User: profile.db `lorebook_book` metadata + `lorebook` entries; multiple named user books, private to the profile
         * G3 Global is reserved; `/lorebooks` itself is the aggregate view across user, universe, and chat.
-    * API shape:
-        * `GET /lorebooks` lists books. `return=books` (default) gives summaries, `return=entries` adds entry names, `return=complete` adds full entry specs. Filters: `type`, `id`, `q`, and `chat=<id>` (only books attached to that chat).
-        * `type` is `user` (id = user book name), `universe` (id = universe name), or `chat` (id = numeric chat id).
-        * `GET/POST/PUT/DELETE /lorebook?type=&id=` gets/creates/replaces/deletes one whole book
-        * `GET/POST/PUT/DELETE /lorebook/entry?type=&id=&entry=` handles one entry
+    * API shape (three routes, one job each):
+        * `scope` is `user` (lorebook = user book name), `universe` (lorebook = universe name), or `chat` (chat = numeric chat id).
+        * `GET /lorebooks` lists books. `return=books` (default) gives summaries, `return=entries` adds entry names, `return=complete` adds full entry specs. Filters: `scope`, `lorebook`, `q`, and `chat=<id>` (only books attached to that chat). These are bulk pulls; single-entry arguments are rejected here.
+        * `/lorebook?scope=&lorebook=` manages one whole book: GET returns the entry map, POST creates (409 if it exists), PUT replaces, DELETE removes. For chat, pass `chat=<id>` (or `lorebook=<id>`).
+        * `/lorebook/entry?scope=&lorebook=&entry=` manages one entry: GET/POST/PUT/DELETE with the entry name required.
     * Chat attachment: the chat book and its universe book are automatic; named user books are attached through `lorebook_refs` on the chat and are the only user books that resolve into that chat's prompt.
     * Condition order: enabled -> scope text -> match window/cooldown -> turn_type -> turn count -> keyword (exact+fuzzy)/BM25 -> probability (final gate).
     * Placement:
@@ -280,10 +288,14 @@ flowchart LR
 	* Source: Can exist in universe templates for import, self created, and imported from other users
 	* Instruction scopes (append-only, never replacement):
 		- defaults.json `user.party_*`: the base single/group prompt
-		- Universe card: `party_group_response_pre` / `party_group_response_post` only
-		- Character card: `party_single_response_pre` / `party_single_response_post` only
+		- Profile (`user.config.party`): additional appends
 		- Chat/party overrides: additional appends
-		Resolution order is base -> user -> universe group (grouped only) -> character single (individual only) -> chat. Each layer appends its non-empty text; the base formatting rules are never removed.
+		Universe and character cards never contribute party prompt text. Resolution order is base -> profile -> chat. Each layer appends its non-empty text; the base formatting rules are never removed.
+	* Universe response to party:
+		- `universe_party_response_method {specialized, max_history_context}` selects Scroll-prefix reuse (cache-safe) or a lean custom payload capped at a token budget.
+		- `universe_singleparty_response_pre/post` and `universe_groupparty_response_pre/post` wrap individual/group reactions.
+		- `universe_response_party_pacing {select, index}` is a permission line ("allowed to advance...") placed before the post; option lists live in defaults.json, overrides carry the index.
+		- `universe_user_response_pre/post` wrap the normal scene reply; deferred mode adds a transient notice naming the committed party turns instead of re-injecting them.
 	* Response formats:
 		- Grouped: `<turn character="Name">...</turn>` blocks, one per character. `OFFSTAGE` inside a block marks that member absent.
 		- Individual: the member's raw response text; a bare `OFFSTAGE` marks the member absent.
@@ -305,13 +317,67 @@ flowchart LR
 					</turn>
 				```
 		* Universe Response Generation: Individual or a single consolidated universe group response or prepended alongside user prompt.
+	* Aspect Payload
+		1. Universe normal reply to the scene (user, or user + injected party group) - user payload
+		2. Party replies to the scene - party payload (history-only; no static instructions)
+		3. Optional universe response to party (individual or consolidated) - reaction payload
+		4. User prompt as a normal message; deferred party replies injected near it (transient, uncached) - user payload
+	* Conceptual Party Flow ```mermaid
+			flowchart BT
+				UMR[Universe Main Reply] --with party--> party_members
+				UMR[Universe Main Reply] --just user--> user
+				
+				subgraph party_members
+					llm_generated_replies --> IGR@{ shape: documents, label: "Individual Party LLM Gen Replies"}
+					llm_generated_replies --> GGR[Consolidated group]
+
+					IGR & GGR --> party_pending_replies
+				end
+
+				party_pending_replies --Universe Individual Response--> UPR[Universe Reply per individual]
+				party_pending_replies --Universe Group Response--> UPRG[Universe Reply to consolidated replies]
+
+				UPR & UPRG & party_pending_replies --If not injected,<br>held until commited--> pending_chat_history
+
+				user o--Trigger Commit--> pending_chat_history --> chat_history
+
+				party_pending_replies --If no universe direct replies, Injected with User<br>Universe responds to everyone--> user --Commit previous Universe main replies and current user message--> chat_history
+				user --new main reply generated--> UMR
+		```
 	* Todo: Expand capabilities for more flexibility in use. Building a chatroom style, freeform style that exist on same level as universe including disable universe generation, and possibly others that can reasonable fit within original design structure.
 
 ## Image generation
 	* Multimodal support (context to image) and two-stage support (context to image generation text -> image generation)
 	* NonBlocking Concurrent generation (still limited by Configured and Adaptive Concurrent request System)
+	* Style bias is scenario-scoped: a universe card's active scenario carries `image_style`; switching scenarios switches the bias.
+	* Settings precedence: built-in defaults -> `user.config.image` -> active scenario `image_style` -> image target connection -> chat override.
+
+## Chat State Notes
+	* Named per-chat notes injected into the prompt: `{name, note, text, section, order, enabled}`.
+	* Section placement: `volatile` (default, near the reply), `static` (cached prefix), `transient` (re-rolled every turn).
+	* One `# State` block per placement, ordered by `order` then `name`; a chat-level toggle disables all notes.
+	* Manual editor: Chat Settings → State; API `GET/PUT /chats/{id}/state`.
+	* This is the shared substrate for future trackers (dice, inventory, goals, scene) instead of a new prompt path each time.
+
+## Identity & Naming
+	* Universes and characters created through the app carry a UTC date-code prefix: `base36((YY*366)+dayOfYear)`, 3 chars, plus an optional duplicate slot from `[0-9@A-Z]`, then `_display` (`7L7_Mira`, `7L70_Mira`). The prefix is the storage identity (uniqueness, folder, references, exports); every UI label and prompt renders the display name.
+	* Manual creation of a duplicate name is a conflict (the reminder); creation never auto-allocates a slot. Imports normalize a missing prefix to the import day, then: identical content -> `duplicate` (no write), same creator + higher dotted-numeric version -> `updated` in place, otherwise `skip|overwrite|copy`; copy allocates the next slot and exhaustion is a 409.
+	* Import reports add `duplicates` and `updated` alongside `added|renamed|overwritten|skipped`.
+
+## Sharing & Branching
+	* Two sharing layers: JSON bundles (primary, one file per entity, no assets: `/export` + `/import`) and optional `tar.zst` folder archives (`/export/bundle` + `/import/bundle`) for external sharing.
+	* Universe archive = primary `universe.json` + prebuilt `characters/` + `assets/` images (+ reserved `lorebooks/`); character archive = primary `character.json` + reserved `images/`.
+	* Default archive names are prefixed by kind (`universe_<Name>.tar.zst`, `character_<Name>.tar.zst`); bulk exports use `_all`.
+	* Import modes are `skip`, `overwrite`, and `copy`; copy allocates the next identity slot (`7L7_Mira` -> `7L70_Mira`), never a display suffix. Bundles never include secrets.
+	* Chat sharing is bundle-dependent and deferred. Chats are duplicated internally by branching: `POST /chats/{id}/branch {turn_id, name}` copies the story through a turn (settings, turns, party, chat lorebook, state notes, images) into a new named chat.
 
 ## Server API
-	- /lorebooks [get] | argument return = books, entries, complete and various filters (to be documented later)
-	- /lorebook [get / post / put / delete] | expect argument type=[user,universe,chat] and id = [id for related type, user/universe requires name while chat requires id]
-	- /lorebook/entry [get / post / put / delete] | expect argument type=[user,universe,chat] and id = [id for related type, user/universe requires name while chat requires id]
+	- /lorebooks [get] | list books; `return=books|entries|complete`; filters `scope`, `lorebook`, `q`, `chat` (listing only)
+	- /lorebook [get / post / put / delete] | `scope=[user,universe,chat]`, `lorebook=[user book name / universe name / chat id]`; whole book
+	- /lorebook/entry [get / post / put / delete] | same scope/book args plus `entry=[entry name]`; one entry
+	- /chats/{id}/state [get / put] | per-chat state notes; `PATCH /chats/{id}` `{"state": bool}` toggles them
+	- /chats/{id}/branch [post] | `{"turn_id":N,"name":"..."}`; copy the story through a turn into a new chat
+	- /export [get], /import [post] | JSON bundles (primary); `mode=skip|overwrite|copy`
+	- /export/bundle [get], /import/bundle [post] | optional `tar.zst` archives; kind `universe|character`
+	- /chats/{id}/jobs/{jobID}/events [get] | resumable per-job SSE stream (`after=<eventID>`)
+

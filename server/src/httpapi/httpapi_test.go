@@ -83,12 +83,14 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 		}
 	})
 	universes := universe.New(universeRoot)
+	universes.SetClock(fixedClock())
 	if err := universes.Load(); err != nil {
 		t.Fatalf("universe load: %v", err)
 	}
 	users := user.New(store)
 	promptbooks := promptbook.New(store)
 	characters := character.New(store)
+	characters.SetClock(fixedClock())
 	secretsMgr, err := secrets.New(store, filepath.Join(t.TempDir(), "secret.key"))
 	if err != nil {
 		t.Fatalf("secrets.New: %v", err)
@@ -102,6 +104,7 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 	chats := chat.New(store, universes, apis, scrollEngine)
 	chats.SetReplyDeps(api.NewClient(), secretsMgr)
 	chats.SetCharacterDeps(characters, users)
+	chats.SetLorebookDeps(lorebooks)
 	t.Cleanup(func() { chats.Close(context.Background()) })
 	return httpapi.Deps{
 		Store: store, Universes: universes, Chats: chats,

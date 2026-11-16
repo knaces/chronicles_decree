@@ -1,0 +1,49 @@
+// Maps typed menu commands to the app-level bubbling events.
+import type { MenuCommand } from "./types";
+
+function emit(host: EventTarget, name: string, detail?: unknown): void {
+  host.dispatchEvent(new CustomEvent(name, {
+    detail,
+    bubbles: true,
+    composed: true,
+  }));
+}
+
+export function dispatchMenuCommand(host: EventTarget, command: MenuCommand): void {
+  switch (command.type) {
+    case "open-library":
+      emit(host, "open-library", command.library);
+      return;
+    case "open-settings":
+      emit(host, "open-settings", { tab: command.tab });
+      return;
+    case "open-users":
+      emit(host, "open-users");
+      return;
+    case "open-chat-settings":
+      emit(host, "open-chat-settings");
+      return;
+    case "open-chat-lorebook":
+      emit(host, "open-chat-lorebook", { global: command.global });
+      return;
+    case "open-context":
+      emit(host, "open-context");
+      return;
+    case "close-chat":
+      emit(host, "close-chat");
+      return;
+    case "toggle-party-panel":
+      emit(host, "toggle-party-panel");
+      return;
+    case "toggle-compressor":
+      emit(host, "toggle-compressor");
+      return;
+    case "compressor-rate":
+      emit(host, "compressor-rate", command.rate);
+      return;
+    default: {
+      const exhaustive: never = command;
+      throw new Error(`unhandled menu command: ${String(exhaustive)}`);
+    }
+  }
+}

@@ -2,6 +2,25 @@
 
 export type Role = "user" | "assistant" | "system";
 
+export interface TurnMeta {
+  group_id?: string;
+  slot?: string;
+  phase?: string;
+  group_mode?: "individual" | "grouped" | string;
+  owner_kind?: "universe" | "party" | "greeting" | "user" | "system" | string;
+  owner_member?: number;
+  target_kind?: "user" | "universe" | "party" | "party_group" | "system" | string;
+  target_member?: number;
+  target_members?: number[];
+  reply_to_turn_id?: number;
+  reply_to_turn_ids?: number[];
+  reply_to_draft_keys?: string[];
+  anchor_turn_id?: number;
+  source?: "llm" | "injected" | "manual" | string;
+  system?: boolean;
+  extra?: Record<string, unknown>;
+}
+
 export interface ChatTurn {
   id: number;
   ts: number;
@@ -12,15 +31,85 @@ export interface ChatTurn {
   compressed: boolean;
   compressed_text?: string | null;
   position: number;
-  origin?: string; // '' | party | universe
+  origin?: string; // '' | greeting | party | universe
+  meta?: TurnMeta;
 }
 
-export interface SwipeState {
+/** One pull window of turns plus its older-history cursor. */
+export interface TurnWindow {
+  turns: ChatTurn[];
+  has_more: boolean;
+  next_before: number;
+}
+
+export interface TurnWindowQuery {
+  before?: number;
+  limit?: number;
+  role?: string;
+  member?: string | number;
+  origin?: string;
+  q?: string;
+  focus?: number;
+}
+
+export interface HistoryConfig {
+  main_turns: number;
+  older_turns: number;
+  main_images: number;
+  older_images: number;
+  default_filter: "all" | "user" | "assistant" | "party" | "universe";
+}
+
+export interface HistorySettingsPatch {
+  main_turns?: number;
+  older_turns?: number;
+  main_images?: number;
+  older_images?: number;
+  default_filter?: string;
+  clear?: string[];
+}
+
+export interface DraftState {
+  draft_key: string;
+  group_id: string;
+  slot: string;
+  kind: "greeting" | "reply" | "party" | "universe_reaction" | string;
+  owner_kind: string;
+  owner_member?: number;
+  target_kind: string;
+  target_member?: number;
+  target_members?: number[];
+  reply_to_turn_ids?: number[];
+  reply_to_draft_keys?: string[];
   variants: string[];
   index: number;
   total: number;
   dirty: boolean;
-  member?: number;
+  stale: boolean;
+  can_regenerate: boolean;
+  target_turn_id?: number;
+  position: number;
+  anchor_turn_id?: number;
+  auto_commit_at?: number;
+  meta?: TurnMeta;
+}
+
+export interface DraftGroup {
+  group_id: string;
+  anchor_turn_id?: number;
+  state: string;
+  auto_commit_at?: number;
+  drafts: DraftState[];
+}
+
+export interface PacingControl {
+  select: string[];
+  index: number;
+}
+
+export interface UniversePartyResponseMethod {
+  specialized: boolean;
+  max_history_context: number;
 }
 
 export interface PartySettings {
@@ -36,6 +125,14 @@ export interface PartySettings {
   party_group_response_post: string;
   party_response_connection: number;
   party_generation_connection: number;
+  universe_party_response_method: UniversePartyResponseMethod;
+  universe_response_party_pacing: PacingControl;
+  universe_user_response_pre: string;
+  universe_user_response_post: string;
+  universe_singleparty_response_pre: string;
+  universe_singleparty_response_post: string;
+  universe_groupparty_response_pre: string;
+  universe_groupparty_response_post: string;
 }
 
 /** Raw per-chat overrides (absent/0 = inherit profile/universe). */
@@ -52,6 +149,15 @@ export interface PartySettingsOverride {
   party_group_response_post?: string;
   party_response_connection?: number;
   party_generation_connection?: number;
+  universe_party_response_method?: Partial<UniversePartyResponseMethod>;
+  universe_response_party_pacing?: { select?: string[]; index?: number };
+  universe_user_response_pre?: string;
+  universe_user_response_post?: string;
+  universe_singleparty_response_pre?: string;
+  universe_singleparty_response_post?: string;
+  universe_groupparty_response_pre?: string;
+  universe_groupparty_response_post?: string;
+  clear?: string[];
 }
 
 export type PartyTrigger = "always" | "probability" | "round-robin" | "keyword";
@@ -76,9 +182,6 @@ export interface Character {
   name: string;
   note?: string;
   description?: string;
-  party_single_response_pre?: string;
-  party_single_response_post?: string;
-  image_style?: string;
   tags?: string[];
   config?: Record<string, unknown>;
   source?: string;
@@ -89,6 +192,9 @@ export interface Character {
 
 export interface ChatInfo {
   id: number;
+  name?: string;
+  branch_of?: number;
+  branch_turn?: number;
   universe: string;
   scenario?: string;
   greeting_index?: number;
@@ -99,16 +205,40 @@ export interface ChatInfo {
   party?: PartySettings;
   party_overrides?: PartySettingsOverride;
   image?: ImageSettings;
+  image_inherited?: ImageSettings;
   image_overrides?: ImageSettingsPatch;
+  history?: HistoryConfig;
+  history_inherited?: HistoryConfig;
+  history_overrides?: HistorySettingsPatch;
+  greetings?: string[];
   instructions?: Record<string, boolean>;
   post_instructions?: Record<string, boolean>;
   promptbook?: Record<string, boolean>;
   promptbook_refs?: string[];
   lorebook_refs?: string[];
+  state_enabled?: boolean;
+}
+
+// One named chat-state note (prompt-injected). Section defaults to
+// volatile; static/transient are opt-in placements.
+export interface StateEntry {
+  name: string;
+  note?: string;
+  text: string;
+  section?: "static" | "volatile" | "transient";
+  order?: number;
+  enabled?: boolean;
+}
+
+export interface ChatState {
+  entries: StateEntry[];
+  enabled: boolean;
 }
 
 export interface ChatSummary {
   id: number;
+  name?: string;
+  branch_of?: number;
   universe: string;
   scenario?: string;
   created_at: number;
@@ -125,6 +255,7 @@ export interface UniverseSummary {
   promptbook?: string[];
   instruction_sets: number;
   scenarios: number;
+  source?: "user" | "template";
 }
 
 export interface InstructionSet {
@@ -139,6 +270,7 @@ export interface UniverseScenario {
   note?: string;
   instruction?: string;
   post_instruction?: string;
+  image_style?: string;
   first_messages?: string[];
 }
 
@@ -151,9 +283,6 @@ export interface UniverseCard {
   instructions?: InstructionSet[];
   post_instructions?: InstructionSet[];
   scenarios?: UniverseScenario[];
-  image_style?: string;
-  party_group_response_pre?: string;
-  party_group_response_post?: string;
   promptbook?: string[];
   characters?: { key: string; name: string; description?: string }[];
   regex?: RegexRule[];
@@ -218,6 +347,14 @@ export interface Defaults {
     party_group_response_post?: string;
     party_single_response_pre?: string;
     party_single_response_post?: string;
+    universe_party_response_method?: UniversePartyResponseMethod;
+    universe_response_party_pacing?: PacingControl;
+    universe_user_response_pre?: string;
+    universe_user_response_post?: string;
+    universe_singleparty_response_pre?: string;
+    universe_singleparty_response_post?: string;
+    universe_groupparty_response_pre?: string;
+    universe_groupparty_response_post?: string;
   };
 }
 
@@ -228,6 +365,8 @@ export interface ConnectionSummary {
 }
 
 export interface APIConfig {
+  name?: string;
+  endpoint?: EndpointConfig;
   secret_name?: string;
   auth_scheme?: string;
   headers?: Record<string, string>;
@@ -236,14 +375,31 @@ export interface APIConfig {
 
 export interface API {
   id: number;
+  name: string;
   type: "chat" | "image" | "multimodal" | "image_textgen";
   connection: string;
-  api: string;
+  protocol: string;
   config?: APIConfig;
+}
+
+export interface ClientEndpointConfig {
+  source?: "auto" | "proxy" | "remote" | "hint";
+  trust_proxy?: boolean;
+  use_webrtc?: boolean;
+}
+
+export interface EndpointConfig {
+  mode?: "api" | "client" | "fixed" | "bridge";
+  scheme?: "http" | "https";
+  host?: string;
+  port?: number;
+  client?: ClientEndpointConfig;
 }
 
 export interface ConnectionConfig {
   model?: string;
+  endpoint?: EndpointConfig;
+  provider_config?: Record<string, unknown>;
   tokenizer?: string;
   params?: Record<string, unknown>;
   extra_header?: Record<string, string>;
@@ -278,6 +434,45 @@ export interface ModelInfo {
   owned_by?: string;
 }
 
+export interface ProviderSpec {
+  key: string;
+  label: string;
+  connection_types: string[];
+  endpoint_modes: string[];
+  default_local_port?: number;
+  supports_stream: boolean;
+  supports_models: boolean;
+}
+
+export interface ClientAddressInfo {
+  remote_ip?: string;
+  proxy_ip?: string;
+  hint_ip?: string;
+  effective_ip?: string;
+  endpoint_source?: string;
+  base_url?: string;
+  resolution_error?: string;
+  connection?: {
+    id: number;
+    api_id?: number;
+    name?: string;
+    protocol?: string;
+    mode?: string;
+    source?: string;
+    trust_proxy?: boolean;
+    use_webrtc?: boolean;
+  };
+  api?: {
+    id: number;
+    name?: string;
+    protocol?: string;
+    mode?: string;
+    source?: string;
+    trust_proxy?: boolean;
+    use_webrtc?: boolean;
+  };
+}
+
 export interface SecretInfo {
   name: string;
   account: string;
@@ -286,6 +481,9 @@ export interface SecretInfo {
 export interface ConnectionTest {
   ok: boolean;
   model?: string;
+  base_url?: string;
+  endpoint_source?: string;
+  client_ip?: string;
   latency_ms: number;
   reply?: string;
   error?: string;
@@ -328,14 +526,94 @@ export interface PayloadPreview {
   warning?: string;
 }
 
+/** Prompt sections in payload order (cache-critical, never sorted). */
+export type ContextSection = "static" | "scroll" | "transient" | "volatile";
+
+/** One stitched context block with its window metadata. */
+export interface ContextBlock extends PayloadBlock {
+  section: ContextSection;
+  tokens: number;
+  /** Middle-buffer turn rendered from chatlog.compressed_text. */
+  compressed?: boolean;
+}
+
+/** GET /chats/{id}/context: blocks plus the window budget. */
+export interface ContextPayload {
+  blocks: ContextBlock[];
+  total_tokens: number;
+  max_window: number;
+  rebuild_turns: number;
+  turns_since_rebuild: number;
+}
+
 export interface PromptbookEntry {
   name: string;
   note?: string;
   text: string;
-  owner?: string;
   position?: number;
   created_at?: number;
   updated_at?: number;
+}
+
+export interface Account {
+  id: number;
+  username: string;
+  role: "admin" | "user";
+  password_set: boolean;
+  invite_pending?: boolean;
+  created_at: number;
+  last_login_at?: number;
+}
+
+export interface AuthStatus {
+  mode: "single" | "multi";
+  setup_required: boolean;
+  authenticated: boolean;
+  autologin?: boolean;
+  user?: Account;
+}
+
+export interface InviteInfo {
+  username: string;
+  role: "admin" | "user";
+  expires_at: number;
+}
+
+export interface SessionInfo {
+  id: string;
+  created_at: number;
+  last_seen_at: number;
+  current: boolean;
+}
+
+export interface SharedFile {
+  name: string;
+  size: number;
+  modified: number;
+}
+
+/** One entity installed from a tar.zst archive. */
+export interface ArchiveImportItem {
+  kind: string;
+  name: string;
+  action: "added" | "overwritten" | "renamed" | "skipped";
+}
+
+/** POST /import/bundle response. */
+export interface ArchiveImportReport {
+  kind: string;
+  items: ArchiveImportItem[];
+  added: number;
+  overwritten: number;
+  renamed: number;
+  skipped: number;
+}
+
+export interface SystemInfo {
+  auth_mode: "single" | "multi";
+  listen: string;
+  port: string;
+  version?: string;
 }
 
 export interface RegexRule {
@@ -410,6 +688,7 @@ export interface ImageSettingsPatch {
   image_cfg?: number;
   image_prompt?: string;
   image_negativeprompt?: string;
+  clear?: string[];
 }
 
 export interface ImageView {
@@ -433,6 +712,19 @@ export interface ImageView {
   error?: string;
   created_at: number;
   updated_at: number;
+}
+
+/** One pull window of images plus its older-media cursor. */
+export interface ImageWindow {
+  images: ImageView[];
+  has_more: boolean;
+  next_before: number;
+}
+
+export interface ImageWindowQuery {
+  before?: number;
+  limit?: number;
+  turn?: number;
 }
 
 export type GenerationState = {

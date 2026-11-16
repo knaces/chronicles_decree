@@ -2,10 +2,11 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api } from "../api/client";
-import { selectVariant, commitNow } from "../state/swipe";
-import type { Connection, PartyJob, PartyMember, PartySettings, PartyTrigger, SwipeState } from "../api/types";
+import { displayName } from "../api/naming";
+import { selectDraft, commitGroup } from "../state/drafts";
+import type { Connection, PartyJob, PartyMember, PartySettings, PartyTrigger, DraftState } from "../api/types";
 import { parseRoute } from "../router";
-import "./swipe-carousel";
+import "./draft-carousel";
 import { confirmAction } from "./prompt-dialog";
 
 // Party Manager: roster state, live party jobs, per-member swipes, and
@@ -15,7 +16,7 @@ export class PartyManager extends LitElement {
     _roster: { state: true },
     _settings: { state: true },
     _jobs: { state: true },
-    _swipes: { state: true },
+    _drafts: { state: true },
     _active: { state: true },
     _expanded: { state: true },
     _hovered: { state: true },
@@ -158,7 +159,7 @@ export class PartyManager extends LitElement {
   declare _roster: PartyMember[];
   declare _settings: PartySettings | null;
   declare _jobs: Record<number, PartyJob>;
-  declare _swipes: Record<number, SwipeState>;
+  declare _drafts: Record<string, DraftState>;
   declare _active: number;
   declare _expanded: Record<number, boolean>;
   declare _hovered: number;
@@ -173,7 +174,7 @@ export class PartyManager extends LitElement {
     this._roster = store.partyRoster;
     this._settings = store.partySettings;
     this._jobs = store.partyJobs;
-    this._swipes = store.swipes;
+    this._drafts = store.drafts;
     this._active = store.activePartyMember;
     this._expanded = {};
     this._hovered = 0;
@@ -194,7 +195,7 @@ export class PartyManager extends LitElement {
     this._roster = store.partyRoster;
     this._settings = store.partySettings;
     this._jobs = store.partyJobs;
-    this._swipes = store.swipes;
+    this._drafts = store.drafts;
     this._active = store.activePartyMember;
   }
 
@@ -300,6 +301,24 @@ export class PartyManager extends LitElement {
     return Number.isFinite(value) && value > 0 ? String(value) : "0";
   }
 
+  private universeField(label: string, pre: string, post: string, prefix = "user") {
+    const preKey = `universe_${prefix}_response_pre`;
+    const postKey = `universe_${prefix}_response_post`;
+    return html`
+      <div class="universe-field">
+        <div class="muted">${label}</div>
+        <label>pre (append)
+          <textarea name=${preKey} placeholder="append on top of base/profile" .value=${this.rawOverride(preKey)}></textarea>
+          <span class="muted">${pre ? `effective: ${pre.slice(0, 80)}…` : "effective: none"}</span>
+        </label>
+        <label>post (append)
+          <textarea name=${postKey} placeholder="append on top of base/profile" .value=${this.rawOverride(postKey)}></textarea>
+          <span class="muted">${post ? `effective: ${post.slice(0, 80)}…` : "effective: none"}</span>
+        </label>
+      </div>
+    `;
+  }
+
   private async saveSettings(e: Event): Promise<void> {
     e.preventDefault();
     const chatId = store.activeChatId;
@@ -318,6 +337,19 @@ export class PartyManager extends LitElement {
       party_group_response_post: form["party_group_response_post"].value,
       party_response_connection: Number(form["party_response_connection"].value) || 0,
       party_generation_connection: Number(form["party_generation_connection"].value) || 0,
+      universe_party_response_method: {
+        specialized: form["universe_specialized"].checked,
+        max_history_context: Number(form["universe_max_history_context"].value) || 16000,
+      },
+      universe_response_party_pacing: {
+        index: Number(form["universe_pacing_index"].value) || 0,
+      },
+      universe_user_response_pre: form["universe_user_response_pre"].value,
+      universe_user_response_post: form["universe_user_response_post"].value,
+      universe_singleparty_response_pre: form["universe_singleparty_response_pre"].value,
+      universe_singleparty_response_post: form["universe_singleparty_response_post"].value,
+      universe_groupparty_response_pre: form["universe_groupparty_response_pre"].value,
+      universe_groupparty_response_post: form["universe_groupparty_response_post"].value,
     };
     try {
       const info = await api.chats.updateSettings(chatId, { party });
@@ -350,28 +382,34 @@ export class PartyManager extends LitElement {
     }
   }
 
+  private partyDraft(memberId: number): DraftState | null {
+    return Object.values(this._drafts).find(
+      (d) => d.kind === "party" && d.owner_member === memberId && d.total > 0,
+    ) ?? null;
+  }
+
   private renderSwipe(memberId: number) {
-    const sw = this._swipes[memberId];
-    if (!sw || sw.total === 0) return null;
+    const draft = this.partyDraft(memberId);
+    if (!draft) return null;
     return html`
-      <swipe-carousel
-        .swipe=${sw}
-        .text=${sw.variants[sw.index] ?? ""}
-        @select=${(e: CustomEvent<number>) => this.selectSwipe(memberId, e.detail)}
-        @commit=${() => this.commit(memberId)}
-      ></swipe-carousel>
+      <draft-carousel
+        .draft=${draft}
+        .text=${draft.variants[draft.index] ?? ""}
+        @select=${(e: CustomEvent<number>) => this.selectSwipe(draft, e.detail)}
+        @commit=${() => this.commit(draft)}
+      ></draft-carousel>
     `;
   }
 
-  private async selectSwipe(memberId: number, index: number): Promise<void> {
+  private async selectSwipe(draft: DraftState, index: number): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
-    await selectVariant(chatId, memberId, index);
+    await selectDraft(chatId, draft.draft_key, index);
   }
 
-  private async commit(memberId: number): Promise<void> {
+  private async commit(draft: DraftState): Promise<void> {
     if (!store.activeChatId) return;
-    await commitNow(store.activeChatId, memberId);
+    await commitGroup(store.activeChatId, draft.group_id, true);
   }
 
   private renderMember(member: PartyMember) {
@@ -398,7 +436,7 @@ export class PartyManager extends LitElement {
           </span>
           <span class="muted">${this.triggerLabel(member)} · ${this.jobState(member.id)}</span>
         </div>
-        ${job && !(this._swipes[member.id]?.total)
+        ${job && !(this.partyDraft(member.id)?.total)
           ? html`<div class="job">${job.state}${job.text ? html` · ${job.text.slice(0, 80)}` : ""}</div>`
           : null}
         ${this.renderSwipe(member.id)}
@@ -414,7 +452,7 @@ export class PartyManager extends LitElement {
                       >
                         <option value="0">original user (no persona)</option>
                         ${store.characters.map(
-                          (c) => html`<option value=${String(c.id)}>${c.name}</option>`,
+                          (c) => html`<option value=${String(c.id)}>${displayName(c.name)}</option>`,
                         )}
                       </select>
                     </label>`
@@ -575,13 +613,35 @@ export class PartyManager extends LitElement {
                   <span class="muted">${s.party_single_response_post ? `effective: ${s.party_single_response_post.slice(0, 80)}…` : "effective: none"}</span>
                 </label>
                 <label>group response pre (append)
-                  <textarea name="party_group_response_pre" placeholder="append on top of base/profile/universe" .value=${this.rawOverride("party_group_response_pre")}></textarea>
+                  <textarea name="party_group_response_pre" placeholder="append on top of base/profile" .value=${this.rawOverride("party_group_response_pre")}></textarea>
                   <span class="muted">effective: ${s.party_group_response_pre.slice(0, 80)}…</span>
                 </label>
                 <label>group response post (append)
-                  <textarea name="party_group_response_post" placeholder="append on top of base/profile/universe" .value=${this.rawOverride("party_group_response_post")}></textarea>
+                  <textarea name="party_group_response_post" placeholder="append on top of base/profile" .value=${this.rawOverride("party_group_response_post")}></textarea>
                   <span class="muted">${s.party_group_response_post ? `effective: ${s.party_group_response_post.slice(0, 80)}…` : "effective: none"}</span>
                 </label>
+
+                <fieldset>
+                  <legend>Universe response</legend>
+                  <label class="row">
+                    <input type="checkbox" name="universe_specialized" .checked=${s.universe_party_response_method.specialized} />
+                    specialized party payload (breaks cache)
+                  </label>
+                  <label>max history context tokens
+                    <input type="number" name="universe_max_history_context" min="512" step="512"
+                      .value=${String(s.universe_party_response_method.max_history_context)} />
+                  </label>
+                  <label>party pacing
+                    <select name="universe_pacing_index">
+                      ${s.universe_response_party_pacing.select.map(
+                        (option, index) => html`<option value=${String(index)} ?selected=${index === s.universe_response_party_pacing.index}>${option}</option>`,
+                      )}
+                    </select>
+                  </label>
+                  ${this.universeField("user", s.universe_user_response_pre, s.universe_user_response_post)}
+                  ${this.universeField("single party", s.universe_singleparty_response_pre, s.universe_singleparty_response_post, "singleparty")}
+                  ${this.universeField("group party", s.universe_groupparty_response_pre, s.universe_groupparty_response_post, "groupparty")}
+                </fieldset>
                 <div class="row"><button type="submit">save</button></div>
               </form>
             </details>
@@ -749,7 +809,7 @@ export class CharacterPicker extends LitElement {
                 ${this._characters.length
                   ? this._characters.map(
                       (c) => html`<div class="row">
-                        <span>${c.name}</span>
+                        <span>${displayName(c.name)}</span>
                         <span class="muted">#${c.id}</span>
                         <button @click=${() => this.add(c.id)}>add</button>
                       </div>`,
@@ -764,7 +824,7 @@ export class CharacterPicker extends LitElement {
               <div class="row">
                 <select @change=${(e: Event) => this.loadCards((e.target as HTMLSelectElement).value)}>
                   <option value="">import from universe…</option>
-                  ${this._universes.map((u) => html`<option value=${u.name}>${u.name}</option>`)}
+                  ${this._universes.map((u) => html`<option value=${u.name}>${displayName(u.name)}</option>`)}
                 </select>
                 <select id="cardKey" ?disabled=${this._cards.length === 0}>
                   ${this._cards.map((c) => html`<option value=${c.key}>${c.name}</option>`)}

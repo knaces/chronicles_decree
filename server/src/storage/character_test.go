@@ -16,8 +16,7 @@ func TestCharacterCRUD(t *testing.T) {
 
 	rec, err := store.InsertCharacter(ctx, storage.CharacterRecord{
 		Name: "Mira", Note: "scout", Description: "A wandering scout.",
-		PartySingleResponsePre: "Speak softly.", PartySingleResponsePost: "Stay terse.",
-		ImageStyle: "watercolor", Tags: []string{"npc"},
+		Tags:   []string{"npc"},
 		Config: `{"voice":"low"}`,
 	})
 	if err != nil {
@@ -31,8 +30,7 @@ func TestCharacterCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GetCharacter: %v", err)
 	}
-	if len(got.Tags) != 1 || got.Tags[0] != "npc" ||
-		got.PartySingleResponsePre != "Speak softly." || got.ImageStyle != "watercolor" {
+	if len(got.Tags) != 1 || got.Tags[0] != "npc" {
 		t.Fatalf("fields = %+v", got)
 	}
 	if got.Config != `{"voice":"low"}` {

@@ -1,6 +1,6 @@
 // SSE helpers: the reply stream is a POST (fetch + ReadableStream);
 // replay/catch-up is a plain GET (EventSource).
-import type { JobView, SwipeState } from "./types";
+import type { JobView } from "./types";
 
 export interface SSEEvent {
   id: number;
@@ -110,12 +110,12 @@ export async function streamReply(
   mode: "reply" | "regenerate",
   text: string | undefined,
   handlers: ReplyHandlers,
-  member = 0,
+  target = 0,
   signal?: AbortSignal,
 ): Promise<void> {
   const id = requestId();
   const endpoint = mode === "reply" ? "reply" : "regenerate";
-  const body = mode === "reply" ? { text, request_id: id } : { member, request_id: id };
+  const body = mode === "reply" ? { text, request_id: id } : { turn_id: target, request_id: id };
   const res = await fetch(`/chats/${chatId}/${endpoint}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -124,6 +124,36 @@ export async function streamReply(
   });
   if (!res.ok) {
     let msg = `${mode}: ${res.status}`;
+    try {
+      const data = (await res.json()) as { error?: string };
+      if (data.error) msg = data.error;
+    } catch {
+      // ignore
+    }
+    handlers.onError?.(msg);
+    throw new Error(msg);
+  }
+  const data = (await res.json()) as { job: JobView };
+  handlers.onQueued?.(data.job);
+  await attachJob(chatId, data.job, handlers, 0, signal);
+}
+
+/** Starts a draft regeneration job and attaches to its stream. */
+export async function streamDraftRegenerate(
+  chatId: number,
+  draftKey: string,
+  handlers: ReplyHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const id = requestId();
+  const res = await fetch(`/chats/${chatId}/drafts/${encodeURIComponent(draftKey)}/regenerate`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ request_id: id }),
+    signal,
+  });
+  if (!res.ok) {
+    let msg = `regenerate draft: ${res.status}`;
     try {
       const data = (await res.json()) as { error?: string };
       if (data.error) msg = data.error;
@@ -230,9 +260,4 @@ export async function attachJob(
   }
 }
 
-/** Catch-up stream: buffered events after a given id. */
-export function openReplay(chatId: number, after: number): EventSource {
-  return new EventSource(`/chats/${chatId}/events?after=${after}`);
-}
 
-export type { SwipeState };

@@ -6,7 +6,8 @@ import (
 	"testing"
 )
 
-// TestLorebookRoutes walks books + entries across user/universe/chat.
+// TestLorebookRoutes walks the split route surface: /lorebooks lists,
+// /lorebook manages whole books, /lorebook/entry manages single entries.
 func TestLorebookRoutes(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -22,9 +23,9 @@ func TestLorebookRoutes(t *testing.T) {
 		query string
 		name  string
 	}{
-		{"type=chat&id=1", "tavern"},
-		{"type=universe&id=CYOA", "realm"},
-		{"type=user&id=User", "notebook"},
+		{"scope=chat&chat=1", "tavern"},
+		{"scope=universe&lorebook=CYOA", "realm"},
+		{"scope=user&lorebook=User", "notebook"},
 	} {
 		res := doJSON(t, http.MethodPost,
 			ts.URL+"/lorebook/entry?"+tc.query+"&entry="+tc.name, spec)
@@ -36,22 +37,38 @@ func TestLorebookRoutes(t *testing.T) {
 	}
 
 	// Duplicate create -> 409; update missing -> 404.
-	if res := doJSON(t, http.MethodPost, ts.URL+"/lorebook/entry?type=chat&id=1&entry=tavern", spec); res.StatusCode != http.StatusConflict {
+	if res := doJSON(t, http.MethodPost, ts.URL+"/lorebook/entry?scope=chat&chat=1&entry=tavern", spec); res.StatusCode != http.StatusConflict {
 		res.Body.Close()
 		t.Fatalf("duplicate create = %d, want 409", res.StatusCode)
 	} else {
 		res.Body.Close()
 	}
-	if res := doJSON(t, http.MethodPut, ts.URL+"/lorebook/entry?type=chat&id=1&entry=missing", spec); res.StatusCode != http.StatusNotFound {
+	if res := doJSON(t, http.MethodPut, ts.URL+"/lorebook/entry?scope=chat&chat=1&entry=missing", spec); res.StatusCode != http.StatusNotFound {
 		res.Body.Close()
 		t.Fatalf("update missing = %d, want 404", res.StatusCode)
 	} else {
 		res.Body.Close()
 	}
-	if res := doJSON(t, http.MethodPost, ts.URL+"/lorebook/entry?type=bogus&id=1&entry=x", spec); res.StatusCode != http.StatusBadRequest {
+	if res := doJSON(t, http.MethodPost, ts.URL+"/lorebook/entry?scope=bogus&lorebook=1&entry=x", spec); res.StatusCode != http.StatusBadRequest {
 		res.Body.Close()
-		t.Fatalf("bad type = %d, want 400", res.StatusCode)
+		t.Fatalf("bad scope = %d, want 400", res.StatusCode)
 	} else {
+		res.Body.Close()
+	}
+
+	// Each route does one job: misplaced/missing args are 400s.
+	for _, tc := range []struct{ method, path string }{
+		{http.MethodGet, "/lorebooks?scope=chat&chat=1&entry=x"},
+		{http.MethodGet, "/lorebook?scope=chat&chat=1&entry=x"},
+		{http.MethodPost, "/lorebook?scope=chat&chat=1&entry=x"},
+		{http.MethodGet, "/lorebook/entry?scope=chat&chat=1"},
+		{http.MethodPut, "/lorebook/entry?scope=chat&chat=1"},
+	} {
+		res := doJSON(t, tc.method, ts.URL+tc.path, "{}")
+		if res.StatusCode != http.StatusBadRequest {
+			res.Body.Close()
+			t.Fatalf("%s %s = %d, want 400", tc.method, tc.path, res.StatusCode)
+		}
 		res.Body.Close()
 	}
 
@@ -84,7 +101,7 @@ func TestLorebookRoutes(t *testing.T) {
 		t.Fatalf("return=entries = %+v", namedBooks[0])
 	}
 
-	resComplete := doJSON(t, http.MethodGet, ts.URL+"/lorebooks?return=complete&type=chat&id=1", "")
+	resComplete := doJSON(t, http.MethodGet, ts.URL+"/lorebooks?return=complete&scope=chat&chat=1", "")
 	completeBody := decodeBody(t, resComplete)
 	resComplete.Body.Close()
 	completeBooks, _ := completeBody["books"].([]any)
@@ -133,8 +150,8 @@ func TestLorebookRoutes(t *testing.T) {
 		r.Body.Close()
 	}
 
-	// Book detail returns the whole entry map.
-	resBook := doJSON(t, http.MethodGet, ts.URL+"/lorebook?type=chat&id=1", "")
+	// Whole-book detail returns the entry map.
+	resBook := doJSON(t, http.MethodGet, ts.URL+"/lorebook?scope=chat&chat=1", "")
 	defer resBook.Body.Close()
 	book := decodeBody(t, resBook)
 	entries, _ := book["entries"].(map[string]any)
@@ -143,21 +160,21 @@ func TestLorebookRoutes(t *testing.T) {
 	}
 
 	// Bulk create conflicts while the book has entries.
-	if r := doJSON(t, http.MethodPost, ts.URL+"/lorebook?type=chat&id=1", `{"entries":{}}`); r.StatusCode != http.StatusConflict {
+	if r := doJSON(t, http.MethodPost, ts.URL+"/lorebook?scope=chat&chat=1", `{"entries":{}}`); r.StatusCode != http.StatusConflict {
 		r.Body.Close()
 		t.Fatalf("bulk create existing = %d, want 409", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
 	// Bulk replace.
-	if r := doJSON(t, http.MethodPut, ts.URL+"/lorebook?type=chat&id=1",
+	if r := doJSON(t, http.MethodPut, ts.URL+"/lorebook?scope=chat&chat=1",
 		`{"entries":{"only":{"description":"Only.","keyword":{"list":[]}}}}`); r.StatusCode != http.StatusOK {
 		r.Body.Close()
 		t.Fatalf("bulk put = %d, want 200", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	resAfter := doJSON(t, http.MethodGet, ts.URL+"/lorebook?type=chat&id=1", "")
+	resAfter := doJSON(t, http.MethodGet, ts.URL+"/lorebook?scope=chat&chat=1", "")
 	after := decodeBody(t, resAfter)
 	resAfter.Body.Close()
 	afterEntries, _ := after["entries"].(map[string]any)
@@ -165,13 +182,13 @@ func TestLorebookRoutes(t *testing.T) {
 		t.Fatalf("bulk replacement = %+v", after)
 	}
 	// Bulk delete clears the book.
-	if r := doJSON(t, http.MethodDelete, ts.URL+"/lorebook?type=chat&id=1", ""); r.StatusCode != http.StatusNoContent {
+	if r := doJSON(t, http.MethodDelete, ts.URL+"/lorebook?scope=chat&chat=1", ""); r.StatusCode != http.StatusNoContent {
 		r.Body.Close()
 		t.Fatalf("bulk delete = %d, want 204", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	resEmpty := doJSON(t, http.MethodGet, ts.URL+"/lorebook?type=chat&id=1", "")
+	resEmpty := doJSON(t, http.MethodGet, ts.URL+"/lorebook?scope=chat&chat=1", "")
 	empty := decodeBody(t, resEmpty)
 	resEmpty.Body.Close()
 	if entries, _ := empty["entries"].(map[string]any); len(entries) != 0 {
@@ -179,19 +196,19 @@ func TestLorebookRoutes(t *testing.T) {
 	}
 
 	// Entry get/delete.
-	resEntry := doJSON(t, http.MethodGet, ts.URL+"/lorebook/entry?type=user&id=User&entry=notebook", "")
+	resEntry := doJSON(t, http.MethodGet, ts.URL+"/lorebook/entry?scope=user&lorebook=User&entry=notebook", "")
 	if resEntry.StatusCode != http.StatusOK {
 		resEntry.Body.Close()
 		t.Fatalf("get entry = %d", resEntry.StatusCode)
 	}
 	resEntry.Body.Close()
-	if r := doJSON(t, http.MethodDelete, ts.URL+"/lorebook/entry?type=user&id=User&entry=notebook", ""); r.StatusCode != http.StatusNoContent {
+	if r := doJSON(t, http.MethodDelete, ts.URL+"/lorebook/entry?scope=user&lorebook=User&entry=notebook", ""); r.StatusCode != http.StatusNoContent {
 		r.Body.Close()
 		t.Fatalf("delete entry = %d, want 204", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	if r := doJSON(t, http.MethodGet, ts.URL+"/lorebook/entry?type=user&id=User&entry=notebook", ""); r.StatusCode != http.StatusNotFound {
+	if r := doJSON(t, http.MethodGet, ts.URL+"/lorebook/entry?scope=user&lorebook=User&entry=notebook", ""); r.StatusCode != http.StatusNotFound {
 		r.Body.Close()
 		t.Fatalf("get deleted entry = %d, want 404", r.StatusCode)
 	} else {

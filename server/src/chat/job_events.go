@@ -42,13 +42,6 @@ func (m *Manager) SubscribeJob(chatID int64, jobID string, after int64) ([]JobEv
 	return m.jobs.Subscribe(chatID, jobID, after)
 }
 
-// ReplayJobEvents returns buffered job events for the legacy replay route.
-func (m *Manager) ReplayJobEvents(chatID, after int64) []JobEvent {
-	return m.jobs.Replay(chatID, after)
-}
-
-// StartReply enqueues a user reply job.
-
 // --- Events ---
 
 func (jm *JobManager) publish(job *Job, name string, fill func(*JobEvent)) {
@@ -130,21 +123,4 @@ func (jm *JobManager) Subscribe(chatID int64, jobID string, after int64) ([]JobE
 		history = nil
 	}
 	return history, snapshot, ch, cancel
-}
-
-// Replay returns buffered events for the legacy chat replay endpoint.
-func (jm *JobManager) Replay(chatID, after int64) []JobEvent {
-	jm.evMu.Lock()
-	defer jm.evMu.Unlock()
-	log := jm.logs[chatID]
-	if log == nil {
-		return nil
-	}
-	out := make([]JobEvent, 0)
-	for _, ev := range log.events {
-		if ev.ID > after {
-			out = append(out, ev)
-		}
-	}
-	return out
 }

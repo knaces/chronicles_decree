@@ -9,7 +9,7 @@ import (
 )
 
 // App Core schema (spec §SQLite schema, APPLICATION section).
-var appCoreStatements = []string{
+var profileStatements = []string{
 	`CREATE TABLE IF NOT EXISTS schema_version (
 		version INTEGER NOT NULL
 	)`,
@@ -54,15 +54,13 @@ var appCoreStatements = []string{
 		note TEXT,
 		config TEXT
 	)`,
-	// Promptbook: user-defined shareable instruction supplements.
-	// Universes/user config reference entries by name; text is prompt
-	// text, note is meta only. owner '' = shared/public.
+	// Promptbook: user-defined instruction supplements. Entries are
+	// private to the owning profile; sharing uses export/import.
 	`CREATE TABLE IF NOT EXISTS promptbook (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		name TEXT NOT NULL UNIQUE,
 		note TEXT NOT NULL DEFAULT '',
 		text TEXT NOT NULL,
-		owner TEXT NOT NULL DEFAULT '',
 		position REAL NOT NULL DEFAULT 0,
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
@@ -75,9 +73,6 @@ var appCoreStatements = []string{
 		name TEXT NOT NULL UNIQUE,
 		note TEXT NOT NULL DEFAULT '',
 		description TEXT NOT NULL DEFAULT '',
-		party_single_response_pre TEXT NOT NULL DEFAULT '',
-		party_single_response_post TEXT NOT NULL DEFAULT '',
-		image_style TEXT NOT NULL DEFAULT '',
 		tags TEXT,
 		config TEXT,
 		source TEXT NOT NULL DEFAULT '',
@@ -85,8 +80,8 @@ var appCoreStatements = []string{
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
 	)`,
-	// character_source_key is created by migration v1, after the legacy
-	// character table (which may lack source/source_key) is rebuilt.
+	`CREATE UNIQUE INDEX IF NOT EXISTS character_source_key
+		ON character (source, source_key) WHERE source != ''`,
 	// Global/user lorebook libraries (universe lorebooks stay embedded in
 	// the universe card; chat lorebooks live in Chat_[ID].db).
 	`CREATE TABLE IF NOT EXISTS lorebook_book (
@@ -108,6 +103,43 @@ var appCoreStatements = []string{
 		enabled INTEGER NOT NULL DEFAULT 1,
 		created_at INTEGER NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS lorebook_scope_book_name
+		ON lorebook (scope, book, name)`,
+}
+
+// systemStatements is the global auth/system database (App_Core.db).
+var systemStatements = []string{
+	`CREATE TABLE IF NOT EXISTS schema_version (
+		version INTEGER NOT NULL
+	)`,
+	`CREATE TABLE IF NOT EXISTS users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		password_hash TEXT NOT NULL DEFAULT '',
+		role TEXT NOT NULL DEFAULT 'user',
+		created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+		updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+		last_login_at INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE TABLE IF NOT EXISTS sessions (
+		token_hash TEXT PRIMARY KEY,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		last_seen_at INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
+	`CREATE TABLE IF NOT EXISTS invitations (
+		token_hash TEXT PRIMARY KEY,
+		user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL
+	)`,
+	`CREATE INDEX IF NOT EXISTS invitations_expires ON invitations(expires_at)`,
+	`CREATE TABLE IF NOT EXISTS system_config (
+		key TEXT PRIMARY KEY,
+		value TEXT NOT NULL
 	)`,
 }
 
@@ -136,6 +168,7 @@ var chatStatements = []string{
 	)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS universe_settings_type_key ON universe_settings (type, key)`,
 	lorebookStatement,
+	`CREATE UNIQUE INDEX IF NOT EXISTS lorebook_name ON lorebook(name)`,
 	`CREATE TABLE IF NOT EXISTS chatlog (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		ts INTEGER NOT NULL DEFAULT (unixepoch()),
@@ -146,8 +179,10 @@ var chatStatements = []string{
 		compressed INTEGER NOT NULL DEFAULT 0,
 		compressed_text TEXT,
 		position REAL NOT NULL DEFAULT 0, -- ordering: midpoint moves + rebalance (id is NOT order)
-		origin TEXT NOT NULL DEFAULT ''   -- '' normal, 'party'/'universe' derived
+		origin TEXT NOT NULL DEFAULT '',  -- '' normal, 'greeting'/'party'/'universe' derived
+		meta TEXT NOT NULL DEFAULT '{}'   -- JSON ownership/target metadata
 	)`,
+	`CREATE INDEX IF NOT EXISTS idx_chatlog_position ON chatlog(position)`,
 	// Per spec: "party: [id, uint persona, TEXTJSON config] where id 0 =
 	// original user". id is the PRIMARY KEY (no AUTOINCREMENT): the caller
 	// assigns ids; 0 is reserved for the original user.
@@ -156,16 +191,32 @@ var chatStatements = []string{
 		persona INTEGER NOT NULL,
 		config TEXT
 	)`,
-	// Durable per-member last-response arrays (swipe variants). member 0
-	// is the main/user-facing reply; >0 is a party member.
-	`CREATE TABLE IF NOT EXISTS swipe (
-		member INTEGER PRIMARY KEY,
-		variants TEXT NOT NULL,          -- JSON [{text,summary}]
-		selected INTEGER NOT NULL DEFAULT 0,
+	// Transient current-turn generation groups and their message drafts.
+	`CREATE TABLE IF NOT EXISTS turn_group (
+		group_id TEXT PRIMARY KEY,
 		anchor_turn_id INTEGER NOT NULL DEFAULT 0,
-		dirty INTEGER NOT NULL DEFAULT 1,
+		state TEXT NOT NULL DEFAULT 'transient',
+		auto_commit_at INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL DEFAULT 0
 	)`,
+	`CREATE TABLE IF NOT EXISTS turn_draft (
+		draft_key TEXT PRIMARY KEY,
+		group_id TEXT NOT NULL,
+		slot TEXT NOT NULL,
+		target_turn_id INTEGER NOT NULL DEFAULT 0,
+		position REAL NOT NULL DEFAULT 0,
+		anchor_turn_id INTEGER NOT NULL DEFAULT 0,
+		variants TEXT NOT NULL DEFAULT '[]',
+		selected INTEGER NOT NULL DEFAULT 0,
+		dirty INTEGER NOT NULL DEFAULT 1,
+		stale INTEGER NOT NULL DEFAULT 0,
+		can_regenerate INTEGER NOT NULL DEFAULT 1,
+		auto_commit_at INTEGER NOT NULL DEFAULT 0,
+		meta TEXT NOT NULL DEFAULT '{}',
+		updated_at INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS idx_turn_draft_group ON turn_draft(group_id, position)`,
 	// Display-only generated images. position reuses the chatlog
 	// ordering scale; images are never chatlog rows.
 	`CREATE TABLE IF NOT EXISTS image (
@@ -191,6 +242,8 @@ var chatStatements = []string{
 		created_at INTEGER NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL DEFAULT 0
 	)`,
+	`CREATE INDEX IF NOT EXISTS idx_image_position ON image(position)`,
+	`CREATE INDEX IF NOT EXISTS idx_image_anchor ON image(anchor_turn_id)`,
 }
 
 // execSchema runs statements one at a time. Statements must not contain
@@ -204,9 +257,9 @@ func execSchema(db *sql.DB, statements []string) error {
 	return nil
 }
 
-// migrateCore applies versioned App_Core migrations.
-func migrateCore(db *sql.DB) error {
-	return migrateDatabase(context.Background(), db, appCoreMigrations)
+// migrateProfile applies versioned per-user profile migrations.
+func migrateProfile(db *sql.DB) error {
+	return migrateDatabase(context.Background(), db, profileMigrations)
 }
 
 // applyChatSchema creates one chat DB and applies versioned migrations.

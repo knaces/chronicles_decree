@@ -1,7 +1,9 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
+import { displayName } from "../api/naming";
 import { store } from "../state/store";
+import { loadConnectionsFor } from "../state/connections";
 import type {
   ChatSummary,
   Connection,
@@ -23,7 +25,7 @@ export class ChatExplorer extends LitElement {
     _selected: { state: true },
     _card: { state: true },
     _scenario: { state: true },
-    _greeting: { state: true },
+    _name: { state: true },
     _connection: { state: true },
     _connections: { state: true },
     _promptbook: { state: true },
@@ -146,6 +148,16 @@ export class ChatExplorer extends LitElement {
         font-size: 11px;
         color: var(--muted);
       }
+      .link {
+        background: none;
+        border: none;
+        padding: 0;
+        font: inherit;
+        font-size: 11px;
+        color: var(--accent);
+        cursor: pointer;
+        text-decoration: underline;
+      }
       .spacer {
         flex: 1;
       }
@@ -181,7 +193,7 @@ export class ChatExplorer extends LitElement {
   declare _selected: string;
   declare _card: UniverseCard | null;
   declare _scenario: string;
-  declare _greeting: string;
+  declare _name: string;
   declare _connection: string;
   declare _connections: Connection[];
   declare _promptbook: PromptbookEntry[];
@@ -201,7 +213,7 @@ export class ChatExplorer extends LitElement {
     this._selected = "";
     this._card = null;
     this._scenario = "";
-    this._greeting = "-1";
+    this._name = "";
     this._connection = "0";
     this._connections = [];
     this._promptbook = [];
@@ -219,16 +231,16 @@ export class ChatExplorer extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [chats, universes, conns, prompts, user] = await Promise.all([
+      const [chats, universes, connections, prompts, user] = await Promise.all([
         api.chats.list(),
         api.universes.list(),
-        api.connections.list("chat"),
+        loadConnectionsFor("chat"),
         api.promptbook.list(),
         api.user.get(),
       ]);
       this._chats = chats.chats;
       this._universes = universes.universes;
-      this._connections = conns.connections;
+      this._connections = connections;
       this._promptbook = prompts.entries;
       const config = (user.config ?? {}) as Record<string, unknown>;
       this._profileRefs = Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [];
@@ -272,6 +284,7 @@ export class ChatExplorer extends LitElement {
     return this._chats.filter(
       (c) =>
         String(c.id).includes(q) ||
+        (c.name ?? "").toLowerCase().includes(q) ||
         c.universe.toLowerCase().includes(q) ||
         (c.scenario ?? "").toLowerCase().includes(q),
     );
@@ -281,7 +294,7 @@ export class ChatExplorer extends LitElement {
     const q = this._universeFilter.trim().toLowerCase();
     if (!q) return this._universes;
     return this._universes.filter(
-      (u) => u.name.toLowerCase().includes(q) || (u.note ?? "").toLowerCase().includes(q),
+      (u) => u.name.toLowerCase().includes(q) || displayName(u.name).toLowerCase().includes(q) || (u.note ?? "").toLowerCase().includes(q),
     );
   }
 
@@ -312,7 +325,7 @@ export class ChatExplorer extends LitElement {
   private async selectUniverse(name: string): Promise<void> {
     this._selected = name;
     this._scenario = "";
-    this._greeting = "-1";
+    this._name = "";
     this._card = null;
     if (!name) return;
     try {
@@ -322,29 +335,37 @@ export class ChatExplorer extends LitElement {
     }
   }
 
-  private greetings(): string[] {
-    return this._card?.scenarios?.find((s) => s.name === this._scenario)?.first_messages ?? [];
-  }
-
   private chooseScenario(name: string): void {
     this._scenario = name;
-    const greetings = this._card?.scenarios?.find((s) => s.name === name)?.first_messages ?? [];
-    this._greeting = greetings.length > 0 ? "0" : "-1";
+  }
+
+  private guideConnection(): void {
+    this.dispatchEvent(
+      new CustomEvent("open-connection-guide", {
+        detail: { need: "chat", reason: "missing" },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   private async create(): Promise<void> {
     if (!this._selected || this._busy) return;
     this._busy = true;
     try {
+      const scenario = this._card?.scenarios?.find((s) => s.name === this._scenario);
+      const firstGreeting = scenario?.first_messages?.length ? 0 : undefined;
       const info = await api.chats.create({
         universe: this._selected,
+        name: this._name.trim() || undefined,
         scenario: this._scenario || undefined,
-        greeting_index: this._scenario ? Number(this._greeting) : undefined,
+        greeting_index: this._scenario ? firstGreeting : undefined,
         connection_id: Number(this._connection) || 0,
         promptbook: this._selectedPrompts.length ? this._selectedPrompts : undefined,
       });
       this._selectedPrompts = [];
       this._promptFilter = "";
+      this._name = "";
       await this.load();
       this.open(info.id);
     } catch (err) {
@@ -364,7 +385,6 @@ export class ChatExplorer extends LitElement {
     const list = this.filteredChats();
     const universes = this.filteredUniverses();
     const scenario = this._card?.scenarios?.find((s) => s.name === this._scenario);
-    const greetings = this.greetings();
     const defaultPrompts = this.defaultPromptRefs();
     const extraPrompts = this.extraPromptEntries();
     return html`
@@ -398,7 +418,7 @@ export class ChatExplorer extends LitElement {
               (c) => html`<div class="card" @dblclick=${() => this.open(c.id)} title="double-click to open">
                 <div class="row">
                   <button @click=${() => this.open(c.id)}>#${c.id}</button>
-                  <span>${c.universe}${c.scenario ? " / " + c.scenario : ""}</span>
+                  <span>${c.name || displayName(c.universe)}${c.scenario ? " / " + c.scenario : ""}</span>
                   <span class="spacer"></span>
                   <span class="meta">${c.turns} turns</span>
                   <button @click=${() => this.open(c.id)}>Resume</button>
@@ -422,7 +442,7 @@ export class ChatExplorer extends LitElement {
                 class="card ${u.name === this._selected ? "last" : ""}"
                 @click=${() => this.selectUniverse(u.name)}
               >
-                <strong>${u.name}</strong>
+                <strong>${displayName(u.name)}</strong>
                 <div class="meta">${u.note ?? ""}</div>
               </div>`,
             )}
@@ -430,7 +450,14 @@ export class ChatExplorer extends LitElement {
           ${this._card
             ? html`
                 <div class="newchat">
-                  <h3>${this._card.name}</h3>
+                  <h3>${displayName(this._card.name)}</h3>
+                  <label class="meta">Chat name
+                    <input
+                      placeholder="default: scenario or universe"
+                      .value=${this._name}
+                      @input=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)}
+                    />
+                  </label>
                   <label class="meta">Scenario
                     <select .value=${this._scenario} @change=${(e: Event) => this.chooseScenario((e.target as HTMLSelectElement).value)}>
                       <option value="">none</option>
@@ -438,22 +465,20 @@ export class ChatExplorer extends LitElement {
                     </select>
                   </label>
                   ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
-                  <label class="meta">Greeting
-                    <select
-                      ?disabled=${greetings.length === 0}
-                      .value=${this._greeting}
-                      @change=${(e: Event) => (this._greeting = (e.target as HTMLSelectElement).value)}
-                    >
-                      <option value="-1">none</option>
-                      ${greetings.map((g, i) => html`<option value=${String(i)}>${g.slice(0, 80)}</option>`)}
-                    </select>
-                  </label>
                   <label class="meta">Connection
                     <select .value=${this._connection} @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}>
                       <option value="0">configure later</option>
                       ${this._connections.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}
                     </select>
                   </label>
+                  ${this._connections.length === 0
+                    ? html`<div class="meta">
+                        No chat connections yet.
+                        <button type="button" class="link" @click=${this.guideConnection}>
+                          Create one in Settings → Connections
+                        </button>
+                      </div>`
+                    : null}
 
                   <div class="promptbook">
                     <h4>Promptbook</h4>
@@ -480,7 +505,6 @@ export class ChatExplorer extends LitElement {
                                       @change=${() => this.togglePrompt(entry.name)}
                                     />
                                     <span title=${entry.text.slice(0, 300)}>${entry.name}</span>
-                                    <span class="meta">${entry.owner === "local" ? "local" : "shared"}</span>
                                   </label>`,
                                 )
                               : html`<div class="muted">All entries are already included by default.</div>`}

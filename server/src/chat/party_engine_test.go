@@ -78,6 +78,7 @@ func TestPartyIndividualRound(t *testing.T) {
 		t.Fatalf("Reply: %v", err)
 	}
 
+	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
@@ -88,6 +89,10 @@ func TestPartyIndividualRound(t *testing.T) {
 			partyTurns++
 			if turn.Member == nil || *turn.Member == 0 {
 				t.Fatalf("party turn missing member: %+v", turn)
+			}
+			if turn.Meta.OwnerKind != "party" || turn.Meta.OwnerMember != *turn.Member ||
+				turn.Meta.TargetKind != "universe" {
+				t.Fatalf("party metadata = %+v", turn.Meta)
 			}
 		}
 	}
@@ -104,13 +109,24 @@ func TestPartyIndividualRound(t *testing.T) {
 		t.Fatalf("party done events = %v", doneMembers)
 	}
 
-	settings, err := store.GetUniverseSettings(ctx, chatID)
-	if err != nil {
-		t.Fatalf("settings: %v", err)
+	// The next user reply sees the committed party turns through a
+	// transient notice rather than duplicated pending text.
+	tr = &queueTransport{replies: []string{"Second main.", "Mira again.", "Jax again."}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "next", func(chat.ReplyEvent) error { return nil }); err != nil {
+		t.Fatalf("second Reply: %v", err)
 	}
-	pending := settings[chat.SettingPartyPending]
-	if !strings.Contains(pending, "Mira: Mira reacts.") || !strings.Contains(pending, "Jax: Jax reacts.") {
-		t.Fatalf("pending = %q", pending)
+	if len(tr.calls) == 0 {
+		t.Fatal("second reply made no transport calls")
+	}
+	notice := false
+	for _, msg := range tr.calls[0] {
+		if msg.Role == "system" && strings.Contains(msg.Content, "do not ignore") {
+			notice = true
+		}
+	}
+	if !notice {
+		t.Fatalf("deferred party notice missing: %+v", tr.calls[0])
 	}
 }
 
@@ -151,6 +167,7 @@ func TestPartyGroupedRound(t *testing.T) {
 	if err := m.Reply(ctx, chatID, "go", func(chat.ReplyEvent) error { return nil }); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
+	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
@@ -167,6 +184,10 @@ func TestPartyGroupedRound(t *testing.T) {
 		}
 		if turn.Origin == "universe" {
 			universeTurn = strings.Contains(turn.Text, "Universe reacts.")
+			if turn.Meta.OwnerKind != "universe" || turn.Meta.TargetKind != "party_group" ||
+				len(turn.Meta.TargetMembers) != 2 || len(turn.Meta.ReplyToTurnIDs) != 2 {
+				t.Fatalf("universe metadata = %+v", turn.Meta)
+			}
 		}
 	}
 	if !miraTurn || !jaxTurn || !universeTurn {
@@ -239,34 +260,42 @@ func TestPartySwipePerMember(t *testing.T) {
 		t.Fatalf("Reply: %v", err)
 	}
 
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	var partyTurnID int64
+	for _, turn := range turns {
+		if turn.Origin == "party" && turn.Member != nil && *turn.Member == 1 {
+			partyTurnID = turn.ID
+		}
+	}
+	if partyTurnID == 0 {
+		t.Fatalf("party turn missing: %+v", turns)
+	}
 	tr.replies = []string{"Second reaction."}
 	var done *chat.ReplyEvent
-	if err := m.RegenerateFor(ctx, chatID, 1, func(ev chat.ReplyEvent) error {
+	if err := m.RegenerateTurn(ctx, chatID, partyTurnID, func(ev chat.ReplyEvent) error {
 		if ev.Kind == chat.ReplyEventDone {
 			e := ev
 			done = &e
 		}
 		return nil
 	}); err != nil {
-		t.Fatalf("RegenerateFor: %v", err)
+		t.Fatalf("RegenerateTurn: %v", err)
 	}
 	if done == nil || done.Member != 1 {
 		t.Fatalf("done = %+v", done)
 	}
-	state, ok := m.SwipeViewFor(chatID, 1)
-	if !ok || state.Total != 2 || state.Member != 1 {
-		t.Fatalf("swipe state = %+v ok=%v", state, ok)
+	draft := draftBySlot(t, m, chatID, "party:1")
+	if draft.Total != 2 || draft.Index != 1 {
+		t.Fatalf("draft state = %+v", draft)
 	}
-	if _, err := m.SelectSwipeFor(chatID, 1, 1); err != nil {
-		t.Fatalf("SelectSwipeFor: %v", err)
+	if err := m.CommitGroup(ctx, chatID, draft.GroupID, true); err != nil {
+		t.Fatalf("CommitGroup: %v", err)
 	}
-	if err := m.CommitSwipeFor(ctx, chatID, 1); err != nil {
-		t.Fatalf("CommitSwipeFor: %v", err)
-	}
-	if _, ok := m.SwipeViewFor(chatID, 1); ok {
-		t.Fatal("swipe state not cleared after commit")
-	}
-	turns, err := store.ListChatTurns(ctx, chatID)
+	turns, err = store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
@@ -312,6 +341,7 @@ func TestPartyOffstage(t *testing.T) {
 		t.Fatalf("Reply: %v", err)
 	}
 
+	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)

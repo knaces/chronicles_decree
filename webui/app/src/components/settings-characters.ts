@@ -1,9 +1,11 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, libraryStyles } from "./styles";
 import { api } from "../api/client";
+import { displayName } from "../api/naming";
 import type { Character, UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
+import { downloadBlob, downloadJson } from "../state/download";
 import "./virtual-list";
 
 type Sort = "name" | "updated";
@@ -126,9 +128,6 @@ export class SettingsCharacters extends LitElement {
       name: this.field(form, "name").trim(),
       note: this.field(form, "note"),
       description: this.field(form, "description"),
-      party_single_response_pre: this.field(form, "party_single_response_pre"),
-      party_single_response_post: this.field(form, "party_single_response_post"),
-      image_style: this.field(form, "image_style"),
       tags: this.field(form, "tags")
         .split(",")
         .map((s) => s.trim())
@@ -139,7 +138,9 @@ export class SettingsCharacters extends LitElement {
 
   private sourceLabel(source?: string): string {
     if (!source) return "user";
-    return source.startsWith("universe:") ? source.slice("universe:".length) : source;
+    return source.startsWith("universe:")
+      ? displayName(source.slice("universe:".length))
+      : source;
   }
 
   private sourceOptions(): string[] {
@@ -163,6 +164,7 @@ export class SettingsCharacters extends LitElement {
       if (!q) return true;
       return (
         c.name.toLowerCase().includes(q) ||
+      displayName(c.name).toLowerCase().includes(q) ||
         (c.note ?? "").toLowerCase().includes(q) ||
         (c.description ?? "").toLowerCase().includes(q) ||
         (c.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
@@ -171,7 +173,7 @@ export class SettingsCharacters extends LitElement {
     return list.sort((a, b) =>
       this._sort === "updated"
         ? (b.updated_at ?? 0) - (a.updated_at ?? 0)
-        : a.name.localeCompare(b.name),
+        : displayName(a.name).localeCompare(displayName(b.name)),
     );
   }
 
@@ -199,7 +201,7 @@ export class SettingsCharacters extends LitElement {
       const saved = existing
         ? await api.characters.update(existing.id, payload)
         : await api.characters.create(payload);
-      toast(existing ? `saved ${saved.name}` : `created ${saved.name}`, "success");
+      toast(existing ? `saved ${displayName(saved.name)}` : `created ${displayName(saved.name)}`, "success");
       await this.load();
       this._selected = saved.id;
     } catch (err) {
@@ -209,16 +211,36 @@ export class SettingsCharacters extends LitElement {
     }
   }
 
+  private async exportCharacter(character: Character): Promise<void> {
+    try {
+      const bundle = await api.exportBundle("character", character.name);
+      downloadJson(`chronicles-character-${displayName(character.name)}.json`, bundle);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  /** Optional tar.zst archive: sheet + associated images. */
+  private async exportCharacterBundle(character: Character): Promise<void> {
+    try {
+      const blob = await api.exportArchive("character", character.name);
+      downloadBlob(`character_${displayName(character.name)}.tar.zst`, blob);
+      toast("character bundle downloaded", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
   private async deleteCharacter(c: Character): Promise<void> {
     if (!(await confirmAction(
       "Delete character",
-      `Delete character "${c.name}"? Party/card references will dangle.`,
+      `Delete character "${displayName(c.name)}"? Party/card references will dangle.`,
       true,
       "Delete",
     ))) return;
     try {
       await api.characters.remove(c.id);
-      toast(`deleted ${c.name}`, "success");
+      toast(`deleted ${displayName(c.name)}`, "success");
       if (this._selected === c.id) this._selected = null;
       await this.load();
     } catch (err) {
@@ -244,7 +266,7 @@ export class SettingsCharacters extends LitElement {
     if (!this._universe || !key) return;
     try {
       const imported = await api.characters.import(this._universe, key);
-      toast(`imported ${imported.name}`, "success");
+      toast(`imported ${displayName(imported.name)}`, "success");
       await this.load();
       this._selected = imported.id;
     } catch (err) {
@@ -257,7 +279,7 @@ export class SettingsCharacters extends LitElement {
   private renderRow = (c: Character, selectedKey: string | number | null) => html`
     <div class="row ${selectedKey === c.id ? "selected" : ""}" @click=${() => (this._selected = c.id)}>
       <div class="row-main">
-        <span class="row-name">${c.name}</span>
+        <span class="row-name">${displayName(c.name)}</span>
         <span class="row-meta">${this.sourceLabel(c.source)}${(c.tags ?? []).length ? ` · ${(c.tags ?? []).join(", ")}` : ""}</span>
       </div>
       ${c.source ? html`<span class="badge">imported</span>` : null}
@@ -271,7 +293,7 @@ export class SettingsCharacters extends LitElement {
         <div class="row">
           <select @change=${(e: Event) => this.chooseUniverse((e.target as HTMLSelectElement).value)}>
             <option value="">select universe…</option>
-            ${this._universes.map((u) => html`<option value=${u.name}>${u.name}</option>`)}
+            ${this._universes.map((u) => html`<option value=${u.name}>${displayName(u.name)}</option>`)}
           </select>
           <select id="charKey" ?disabled=${!(this._card?.characters?.length)}>
             ${(this._card?.characters ?? []).map((c) => html`<option value=${c.key}>${c.name}</option>`)}
@@ -284,26 +306,23 @@ export class SettingsCharacters extends LitElement {
 
   private renderEditor() {
     const c = this._selected === null ? undefined : this._characters.find((x) => x.id === this._selected);
-    const title = c ? `${c.name} #${c.id}` : "New character";
+    const title = c ? `${displayName(c.name)} #${c.id}` : "New character";
     return html`
       <h3>${title}${c?.source ? html` <span class="badge">${this.sourceLabel(c.source)}</span>` : null}</h3>
       <form class="editor-form" @submit=${(e: Event) => this.save(e, c)}>
         <div class="form-grid">
-          <label>name <input name="name" .value=${c?.name ?? ""} required /></label>
+          <label>name <input name="name" .value=${displayName(c?.name)} required /></label>
           <label>note <input name="note" .value=${c?.note ?? ""} /></label>
           <label class="full">description <textarea name="description" .value=${c?.description ?? ""}></textarea></label>
-          <label class="full">single response pre (append)
-            <textarea name="party_single_response_pre" .value=${c?.party_single_response_pre ?? ""}></textarea>
-          </label>
-          <label class="full">single response post (append)
-            <textarea name="party_single_response_post" .value=${c?.party_single_response_post ?? ""}></textarea>
-          </label>
-          <label>image style <input name="image_style" .value=${c?.image_style ?? ""} /></label>
           <label>tags (comma) <input name="tags" .value=${(c?.tags ?? []).join(", ")} /></label>
           <label>config JSON <input name="config" .value=${JSON.stringify(c?.config ?? {})} /></label>
         </div>
         <div class="actions">
           <button type="submit">${c ? "save" : "create character"}</button>
+          ${c ? html`
+          <button type="button" @click=${() => this.exportCharacter(c)}>export JSON</button>
+          <button type="button" title="Sheet + associated images (.tar.zst)" @click=${() => this.exportCharacterBundle(c)}>export bundle</button>
+        ` : null}
           ${c ? html`<button type="button" @click=${() => this.deleteCharacter(c)}>delete</button>` : null}
         </div>
       </form>

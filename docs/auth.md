@@ -1,0 +1,120 @@
+# Auth and Profiles
+
+The server is local-first with an optional multiuser login layer. Profiles are
+fully separated spaces; users cannot read another profile's libraries or chats.
+
+## Layout
+
+```
+data/
+  App_Core.db                  # global: users, sessions, invitations, system_config
+  users/<id>/
+    profile.db                 # profile, api/connections, secret, promptbook,
+                               # characters, user lorebooks, config
+    secret.key
+    universes/<Name>/          # private universes
+    Chat_<ID>.db
+    images/<chatID>/
+  shared/                      # cross-profile bundles + notes
+```
+
+Global `templates/universe` folders are read-only universes; a private universe
+with the same name overrides a template.
+
+## Modes
+
+`system_config.auth.mode`:
+
+- `single` — user 1 with no password opens directly (autologin). If user 1 has
+  a password, the login screen is required.
+- `multi` — login required; every account needs a password and a session cookie
+  authorizes API calls.
+
+First run is protected by a loopback-only setup screen. It creates the first
+admin account, an empty `users/1/` space, and the selected mode. Single mode
+allows an empty password; multiuser requires one. There is no legacy upgrade
+path: pre-auth data is deleted and recreated for a clean start.
+
+There is no fixed primary-account protection. User 1 is normally the first
+admin, but accounts can be promoted/demoted as long as **at least one active
+admin** remains. Pending/passwordless admins do not count. In single mode the
+implicit user 1 cannot be demoted or deleted until the server switches to
+multiuser; otherwise there would be no account that single mode can authenticate.
+
+## Accounts and sessions
+
+- Usernames are case-insensitive and unique.
+- Passwords are PBKDF2-SHA256 (600k iterations) with per-password salt.
+- Sessions are random 32-byte tokens; only SHA-256 hashes are stored.
+- Cookie: `chronicles_session`, HttpOnly, SameSite=Lax, 30-day sliding expiry,
+  `Secure` behind TLS or `X-Forwarded-Proto: https`.
+- Login is rate-limited per username + client IP; invite acceptance is
+  rate-limited per client IP; mutating requests check same-origin headers.
+- Logout removes the session. Passworded routes return 401 with
+  `authentication required`.
+- `GET /account/sessions`, `DELETE /account/sessions/{id}`, and
+  `POST /account/sessions/revoke-others` expose safe session metadata only.
+- `POST /account/password` sets, changes, or clears the current account password.
+  Clearing is single-mode only and restores autologin.
+
+## Invitations
+
+- Admin-only `POST /users/invite` creates a passwordless pending account and a
+  single-use invite; `POST /users/{id}/invite` reissues for a pending account.
+- Invite tokens are hashed at rest and expire after 72 hours.
+- `GET /auth/invite?token=...` validates; `POST /auth/accept-invite` sets the
+  password, consumes the invite, creates the profile space, and starts a session.
+- Pending accounts cannot log in.
+- Invites are multiuser-only. Pending invites must be accepted or canceled before
+  switching back to single mode.
+- Invite links are copied manually; there is no email delivery.
+
+## Access model
+
+- Every normal request resolves the user from the session and binds that
+  profile's space. There are no user IDs in normal profile/library/chat routes.
+- Chats, promptbooks, characters, user lorebooks, APIs, connections, and secrets
+  are private to the space.
+- **Admin** role:
+  - list/add/invite/delete accounts and reset passwords from the Users screen
+  - change system settings (listen/port, auth mode)
+  - never reads another account's profile or library through the API
+- **User** role:
+  - own profile, libraries, connections, secrets, and chats
+  - own password and sessions
+  - shared folder read/write
+- Invite links are copied manually; there is no email delivery.
+- Deleting an account closes its space and removes the entire
+  `users/<id>/` directory.
+
+## LAN
+
+- Default bind is `127.0.0.1`.
+- Use `-listen 0.0.0.0:8080` or `-port` plus the configured host for LAN.
+- There is no built-in TLS. Put the server behind a trusted tunnel/VPN for
+  remote access; login is the application boundary, not a replacement for
+  transport security.
+- System settings can store listen/port/auth-mode changes; they apply on restart.
+- `-listen` and `-port` cannot be combined.
+
+## Backup
+
+Use `scripts/backup.ps1` / `backup.sh` or:
+
+```bash
+cd server
+go run ./cmd/dbtool -data ../data -check
+go run ./cmd/dbtool -data ../data -out ../backups/latest
+```
+
+`dbtool` runs `PRAGMA integrity_check` and records schema versions; backups use
+`VACUUM INTO` for each DB and copy per-profile keys, universes, images, and the
+shared folder. Profiles are never merged.
+
+## Deferred
+
+- invitation emails
+- primary/owner transfer beyond last-admin protection
+- per-profile public folders
+- TLS/reverse-proxy automation
+- full backup/restore UI

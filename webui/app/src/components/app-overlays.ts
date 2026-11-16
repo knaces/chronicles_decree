@@ -1,20 +1,18 @@
 import { LitElement, html, css } from "lit";
-import type { PayloadPreview } from "../api/types";
-import type { LibraryKind } from "./library-screen";
+import type { Overlay } from "./overlay-types";
 import "./settings";
 import "./library-screen";
 import "./chat-settings";
 import "./chat-lorebook";
 import "./payload-preview";
+import "./user-management";
+import "./history-browser";
+import "./connection-guide";
+import "./context-inspector";
 
 // One active modal/overlay at a time. Child-window routing is handled by
 // the shell; this component only composes the master-window overlays.
-export type Overlay =
-  | { kind: "settings" }
-  | { kind: "library"; library: LibraryKind }
-  | { kind: "chat-settings" }
-  | { kind: "chat-lorebook"; global: boolean }
-  | { kind: "preview"; payload: PayloadPreview; text: string; sending: boolean };
+export type { Overlay } from "./overlay-types";
 
 export class AppOverlays extends LitElement {
   static properties = {
@@ -25,6 +23,18 @@ export class AppOverlays extends LitElement {
     css`
       :host {
         display: contents;
+      }
+      .context-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 65;
+        display: grid;
+        place-items: center;
+        background: rgba(0, 0, 0, 0.5);
+        padding: 12px;
+      }
+      .context-overlay context-inspector {
+        width: min(880px, 96vw);
       }
     `,
   ];
@@ -49,16 +59,30 @@ export class AppOverlays extends LitElement {
     if (!overlay) return null;
     switch (overlay.kind) {
       case "settings":
-        return html`<settings-screen @close=${this.close}></settings-screen>`;
+        return html`<settings-screen
+          .initialTab=${overlay.tab ?? ""}
+          @close=${this.close}
+        ></settings-screen>`;
       case "library":
         return html`<library-screen .kind=${overlay.library} @close=${this.close}></library-screen>`;
       case "chat-settings":
-        return html`<chat-settings @close=${this.close}></chat-settings>`;
+        return html`<chat-settings
+          .initialTab=${overlay.tab ?? ""}
+          @close=${this.close}
+        ></chat-settings>`;
       case "chat-lorebook":
         return html`<chat-lorebook
           .global=${overlay.global}
           @close=${this.close}
         ></chat-lorebook>`;
+      case "users":
+        return html`<user-management @close=${this.close}></user-management>`;
+      case "history":
+        return html`<history-browser
+          @close=${this.close}
+          @jump-to-turn=${(e: CustomEvent) =>
+            this.dispatchEvent(new CustomEvent("jump-to-turn", { detail: e.detail, bubbles: true, composed: true }))}
+        ></history-browser>`;
       case "preview":
         return html`<payload-preview
           .payload=${overlay.payload}
@@ -66,6 +90,28 @@ export class AppOverlays extends LitElement {
           @confirm-send=${() => this.emit("confirm-preview")}
           @cancel-send=${() => this.emit("cancel-preview")}
         ></payload-preview>`;
+      case "connection-guide":
+        return html`<connection-guide
+          .need=${overlay.need}
+          .reason=${overlay.reason}
+          @close=${this.close}
+          @open-settings=${(e: CustomEvent) =>
+            this.dispatchEvent(new CustomEvent("open-settings", { detail: e.detail, bubbles: true, composed: true }))}
+          @open-chat-settings=${(e: CustomEvent) =>
+            this.dispatchEvent(new CustomEvent("open-chat-settings", { detail: e.detail, bubbles: true, composed: true }))}
+        ></connection-guide>`;
+      case "context":
+        return html`<div
+          class="context-overlay"
+          @click=${(e: Event) => {
+            if (e.target === e.currentTarget) this.close();
+          }}
+        >
+          <context-inspector
+            @close=${this.close}
+            @open-context-window=${() => this.emit("open-context-window")}
+          ></context-inspector>
+        </div>`;
     }
   }
 }

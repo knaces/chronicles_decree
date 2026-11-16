@@ -143,9 +143,20 @@ func buildSchemaDoc() (string, error) {
 		return "", err
 	}
 	defer func() { _ = os.RemoveAll(dir) }()
-	store, err := storage.Open(dir)
+
+	system, err := storage.OpenSystem(dir)
 	if err != nil {
-		return "", fmt.Errorf("open temp storage: %w", err)
+		return "", fmt.Errorf("open temp system store: %w", err)
+	}
+	defer func() { _ = system.Close() }()
+
+	profileDir := filepath.Join(dir, "users", "1")
+	if err := os.MkdirAll(profileDir, 0o755); err != nil {
+		return "", err
+	}
+	store, err := storage.Open(profileDir)
+	if err != nil {
+		return "", fmt.Errorf("open temp profile store: %w", err)
 	}
 	defer func() { _ = store.Close() }()
 	ctx := context.Background()
@@ -161,8 +172,9 @@ func buildSchemaDoc() (string, error) {
 	var b strings.Builder
 	b.WriteString("# Database schema\n\n")
 	b.WriteString("Generated from a fresh store after the current migrations. ")
-	b.WriteString("The same schema applies to existing stores after `storage.Open`.\n\n")
-	dumpDatabase(&b, "App_Core.db", store.Core())
+	b.WriteString("The global system DB, one profile DB, and one chat DB are shown.\n\n")
+	dumpDatabase(&b, "App_Core.db (system)", system.DB())
+	dumpDatabase(&b, "profile.db", store.Core())
 	dumpDatabase(&b, "Chat_[ID].db", chatDB)
 	return b.String(), nil
 }
@@ -366,7 +378,7 @@ func buildRoutesDoc(root string) (string, error) {
 	}
 
 	routerText, _ := os.ReadFile(filepath.Join(root, "webui", "app", "src", "router.ts"))
-	overlayText, _ := os.ReadFile(filepath.Join(root, "webui", "app", "src", "components", "app-overlays.ts"))
+	overlayText, _ := os.ReadFile(filepath.Join(root, "webui", "app", "src", "components", "overlay-types.ts"))
 	windows := quotedUnion(routerText, "export type WindowKind =")
 	overlays := kindUnion(overlayText, "export type Overlay =")
 
@@ -383,7 +395,7 @@ func buildRoutesDoc(root string) (string, error) {
 	if len(overlays) == 0 {
 		b.WriteString("_No overlay kinds found._\n")
 	} else {
-		b.WriteString("Master-window overlays from `app-overlays.ts`:\n\n")
+		b.WriteString("Master-window overlays from `overlay-types.ts`:\n\n")
 		for _, kind := range overlays {
 			fmt.Fprintf(&b, "- `%s`\n", kind)
 		}

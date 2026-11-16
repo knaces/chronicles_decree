@@ -68,7 +68,7 @@ func TestCharacterRoutes(t *testing.T) {
 	}
 	patched := decodeBody(t, res)
 	res.Body.Close()
-	if patched["name"] != "Mira Two" {
+	if patched["name"] != testCode+"_Mira Two" {
 		t.Fatalf("patched = %v", patched)
 	}
 
@@ -81,7 +81,7 @@ func TestCharacterRoutes(t *testing.T) {
 	}
 	imported := decodeBody(t, res)
 	res.Body.Close()
-	if imported["name"] != "Knight" || imported["source"] != "universe:CYOA" {
+	if imported["name"] != testCode+"_Knight" || imported["source"] != "universe:CYOA" {
 		t.Fatalf("imported = %v", imported)
 	}
 	importID := int64(imported["id"].(float64))

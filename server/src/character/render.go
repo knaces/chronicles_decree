@@ -2,7 +2,11 @@
 // non-user party members.
 package character
 
-import "strings"
+import (
+	"strings"
+
+	"chronicles-decree/server/src/identity"
+)
 
 // Participant is a party member joined with its character sheet.
 type Participant struct {
@@ -19,7 +23,7 @@ func RenderParty(participants []Participant) string {
 		}
 		var b strings.Builder
 		b.WriteString("## ")
-		b.WriteString(strings.TrimSpace(p.Character.Name))
+		b.WriteString(identity.DisplayName(p.Character.Name))
 		b.WriteString("\n")
 		writeField(&b, "", p.Character.Description)
 		parts = append(parts, strings.TrimRight(b.String(), "\n"))

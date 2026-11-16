@@ -1,9 +1,7 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,37 +13,6 @@ import (
 type replyRequest struct {
 	Text      string `json:"text"`
 	RequestID string `json:"request_id,omitempty"`
-}
-
-type swipeRequest struct {
-	Index  int   `json:"index"`
-	Member int64 `json:"member"`
-}
-
-type memberRequest struct {
-	Member    int64  `json:"member"`
-	RequestID string `json:"request_id,omitempty"`
-}
-
-// decodeOptionalMember decodes a body carrying only {"member":N}; an
-// empty body means member 0.
-func decodeOptionalMember(r *http.Request) (member int64, requestID string, ok bool) {
-	if r.Body == nil || r.ContentLength == 0 {
-		return 0, "", true
-	}
-	var req memberRequest
-	dec := json.NewDecoder(r.Body)
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(&req); err != nil {
-		if err == io.EOF {
-			return 0, "", true
-		}
-		return 0, "", false
-	}
-	if req.Member < 0 {
-		return 0, "", false
-	}
-	return req.Member, req.RequestID, true
 }
 
 // wantsStream reports whether the caller asked for the legacy inline
@@ -79,18 +46,26 @@ func (h *handlers) reply(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
 }
 
-// regenerate starts a regenerate job.
+type regenerateRequest struct {
+	TurnID    int64  `json:"turn_id"`
+	RequestID string `json:"request_id,omitempty"`
+}
+
+// regenerate starts a regenerate job for one committed turn.
 func (h *handlers) regenerate(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	member, requestID, ok := decodeOptionalMember(r)
-	if !ok {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid member"})
+	var req regenerateRequest
+	if !decodeBody(w, r, &req) {
 		return
 	}
-	job, err := h.deps.Chats.StartRegenerate(r.Context(), chatID, member, requestID)
+	if req.TurnID < 1 {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "turn_id is required"})
+		return
+	}
+	job, err := h.deps.Chats.StartRegenerate(r.Context(), chatID, req.TurnID, req.RequestID)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -288,77 +263,4 @@ func (h *handlers) cancelActiveJobs(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]int{"cancelled": h.deps.Chats.CancelActive(chatID)})
-}
-
-// getSwipe returns one member's variant mirror (empty state if none).
-func (h *handlers) getSwipe(w http.ResponseWriter, r *http.Request) {
-	chatID, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	member := int64(0)
-	if raw := r.URL.Query().Get("member"); raw != "" {
-		v, err := strconv.ParseInt(raw, 10, 64)
-		if err != nil || v < 0 {
-			writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid member"})
-			return
-		}
-		member = v
-	}
-	state, found := h.deps.Chats.SwipeViewFor(chatID, member)
-	if !found {
-		writeJSON(w, http.StatusOK, chat.SwipeState{Variants: []string{}, Member: member})
-		return
-	}
-	writeJSON(w, http.StatusOK, state)
-}
-
-// listSwipes returns every persisted member swipe state for resync.
-func (h *handlers) listSwipes(w http.ResponseWriter, r *http.Request) {
-	chatID, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	states, err := h.deps.Chats.ListSwipeStates(r.Context(), chatID)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"swipes": states})
-}
-
-// putSwipe selects a variant index and resets the autosave timer.
-func (h *handlers) putSwipe(w http.ResponseWriter, r *http.Request) {
-	chatID, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	var req swipeRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	state, err := h.deps.Chats.SelectSwipeFor(chatID, req.Member, req.Index)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, state)
-}
-
-// commitSwipe persists one member's selected variant now.
-func (h *handlers) commitSwipe(w http.ResponseWriter, r *http.Request) {
-	chatID, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	member, _, ok := decodeOptionalMember(r)
-	if !ok {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid member"})
-		return
-	}
-	if err := h.deps.Chats.CommitSwipeFor(r.Context(), chatID, member); err != nil {
-		writeError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }

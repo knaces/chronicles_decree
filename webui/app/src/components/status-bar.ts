@@ -1,26 +1,44 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
+import { meterText } from "../state/context";
 
 // Shared status readout.
 export class StatusBar extends LitElement {
   static properties = {
     _text: { state: true },
+    _ctx: { state: true },
   };
 
   static styles = [
     sharedStyles,
     css`
       :host {
-        display: block;
+        display: flex;
+        gap: 8px;
+        align-items: center;
         font-size: 12px;
         color: var(--muted);
         padding: 4px 8px;
+      }
+      .ctx {
+        background: none;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 1px 8px;
+        font-size: 11px;
+        color: var(--muted);
+        white-space: nowrap;
+      }
+      .ctx:hover {
+        border-color: var(--accent);
+        color: var(--accent);
       }
     `,
   ];
 
   declare _text: string;
+  declare _ctx: string;
   private unsubscribe?: () => void;
 
   connectedCallback(): void {
@@ -35,6 +53,7 @@ export class StatusBar extends LitElement {
   }
 
   private sync(): void {
+    this._ctx = meterText(store.context);
     const parts: string[] = [];
     parts.push(store.activeChatId ? `chat ${store.activeChatId}` : "no chat");
     parts.push(store.generation.streaming ? "streaming" : "idle");
@@ -46,7 +65,7 @@ export class StatusBar extends LitElement {
     if (generating) parts.push(`party: generating ${generating}`);
     else if (jobs.length) parts.push("party: done");
     if (failed) parts.push(`party: ${failed} error`);
-    const dirty = Object.values(store.swipes).filter((s) => s.dirty && s.total > 0).length;
+    const dirty = Object.values(store.drafts).filter((d) => d.dirty && d.total > 0).length;
     if (dirty) parts.push(`${dirty} swipe(s) unsaved`);
     parts.push(store.networkOnline ? "net: online" : "net: offline");
     if (!store.connectionChecks) parts.push("checks: off");
@@ -86,7 +105,16 @@ export class StatusBar extends LitElement {
   }
 
   render() {
-    return html`${this._text}`;
+    return html`
+      ${this._ctx
+        ? html`<button
+            class="ctx"
+            title="Context window (opens the inspector)"
+            @click=${() => this.dispatchEvent(new CustomEvent("open-context", { bubbles: true, composed: true }))}
+          >${this._ctx}</button>`
+        : null}
+      <span>${this._text}</span>
+    `;
   }
 }
 

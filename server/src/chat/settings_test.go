@@ -3,7 +3,6 @@ package chat_test
 import (
 	"context"
 	"testing"
-	"time"
 
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/scroll"
@@ -144,32 +143,82 @@ func TestUpdateSettingsClearsSwipes(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
-	m.SwipeTimeout = 5 * time.Second
 	tr := &scriptedTransport{replies: []string{"reply one", "reply two"}}
 	m.SetReplyDeps(tr, fakeSecrets{})
 
 	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-	if err := m.Regenerate(ctx, chatID, noopEmit); err != nil {
-		t.Fatalf("Regenerate: %v", err)
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
 	}
-	if _, ok := m.SwipeView(chatID); !ok {
-		t.Fatal("swipe state missing before settings change")
+	if err := m.RegenerateTurn(ctx, chatID, turns[len(turns)-1].ID, noopEmit); err != nil {
+		t.Fatalf("RegenerateTurn: %v", err)
+	}
+	draft := draftBySlot(t, m, chatID, "main")
+	if draft.Total != 2 {
+		t.Fatalf("draft state = %+v", draft)
 	}
 	scenario := "pokemon"
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
 		t.Fatalf("UpdateSettings: %v", err)
 	}
-	if _, ok := m.SwipeView(chatID); ok {
-		t.Fatal("settings change should clear swipe state")
+	if groups, err := m.ListDraftGroups(ctx, chatID); err != nil || len(groups) > 1 {
+		t.Fatalf("drafts after settings change = %+v, %v", groups, err)
 	}
 	// The selected variant was committed, not dropped.
-	turns, err := store.ListChatTurns(ctx, chatID)
+	turns, err = store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
 	if len(turns) != 2 || turns[1].Text != "reply two" {
 		t.Fatalf("turns after settings change = %+v", turns)
+	}
+}
+
+// TestGreetingTurnFollowsSelection pins greeting swipes: selecting a
+// different scenario greeting rewrites the already-materialized first
+// assistant turn.
+func TestGreetingTurnFollowsSelection(t *testing.T) {
+	t.Parallel()
+	m, _, store := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 0,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	member := int64(0)
+	if _, err := m.AppendTurn(ctx, info.ID, "user", &member, "hello"); err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	if len(turns) < 2 || turns[0].Origin != "greeting" {
+		t.Fatalf("greeting turn not marked: %+v", turns)
+	}
+	loaded, err := m.SessionInfo(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("SessionInfo: %v", err)
+	}
+	if len(loaded.Greetings) < 2 {
+		t.Fatalf("scenario greetings missing: %+v", loaded.Greetings)
+	}
+	one := 1
+	updated, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{GreetingIndex: &one})
+	if err != nil {
+		t.Fatalf("select greeting: %v", err)
+	}
+	turns, err = store.ListChatTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after select: %v", err)
+	}
+	if turns[0].Text != updated.Greetings[1] {
+		t.Fatalf("greeting text = %q, want %q", turns[0].Text, updated.Greetings[1])
 	}
 }

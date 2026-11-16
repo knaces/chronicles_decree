@@ -17,10 +17,7 @@ package chat
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"sync"
@@ -29,7 +26,11 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/lorebookmgr"
+	"chronicles-decree/server/src/media"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
@@ -47,17 +48,18 @@ type Scroll interface {
 	Notify(chatID int64, change scroll.Change)
 }
 
-// Session setting keys in universe_settings (type='config').
+// Session setting keys in universe_settings (type='config'). The key
+// strings are owned by chatsettings so scroll reads the same contract.
 const (
-	SettingUniverse       = "universe.name"
-	SettingScenario       = "scenario.name"
-	SettingGreeting       = "greeting.index"
-	SettingConnection     = "connection.chat"
-	SettingCreated        = "chat.created"
-	SettingPromptbookRefs = "promptbook.refs"
-	SettingLorebookRefs   = "lorebook.refs"
-	SettingImage          = "image.settings"
-	SettingImageCounter   = "image.counter"
+	SettingUniverse       = chatsettings.Universe
+	SettingScenario       = chatsettings.Scenario
+	SettingGreeting       = chatsettings.Greeting
+	SettingConnection     = chatsettings.Connection
+	SettingCreated        = chatsettings.Created
+	SettingPromptbookRefs = chatsettings.PromptbookRefs
+	SettingLorebookRefs   = chatsettings.LorebookRefs
+	SettingImage          = chatsettings.Image
+	SettingImageCounter   = chatsettings.ImageCounter
 )
 
 // Manager is the chat/session manager.
@@ -78,6 +80,10 @@ type Manager struct {
 	characters *character.Manager
 	users      *user.Manager
 
+	// lorebooks is wired for branching (copies the chat book). nil =
+	// the new branch starts with an empty chat book.
+	lorebooks *lorebookmgr.Manager
+
 	// defaults holds the base party prompts loaded from
 	// templates/defaults.json (universe/character/chat text appends to
 	// these).
@@ -87,12 +93,13 @@ type Manager struct {
 	// math/rand/v2; tests inject deterministic).
 	PartyRand func() float64
 
-	// Swipes: ephemeral per-member variant mirrors (in-memory by
-	// design, lost on restart). Key 0 = main/universe reply.
-	swipeMu      sync.Mutex
-	swipes       map[int64]map[int64]*swipeState
-	swipeLoaded  map[int64]bool
-	SwipeTimeout time.Duration
+	// Transient turn groups/drafts. The durable mirror lives in
+	// turn_group/turn_draft; this cache holds the active group.
+	draftMu      sync.Mutex
+	drafts       map[int64]map[string]*draftState
+	draftLoaded  map[int64]bool
+	draftTimers  map[string]*time.Timer
+	DraftTimeout time.Duration
 
 	genMu    sync.Mutex
 	inflight map[generationKey]bool
@@ -101,6 +108,10 @@ type Manager struct {
 	// validate -> insert/update). Striped to keep the map bounded; a
 	// collision only over-serializes two unrelated chats.
 	chatLocks [64]sync.Mutex
+
+	// media owns generated asset files under the data root (images
+	// today; audio later).
+	media *media.Store
 
 	jobs *JobManager
 }
@@ -123,15 +134,17 @@ type generationKey struct {
 }
 
 // ErrBusy reports a duplicate in-flight generation for the same target.
-var ErrBusy = errors.New("chat: generation already in progress")
+var ErrBusy = apperr.ErrBusy
 
 // New builds a chat manager. apis/scroll may be nil (session-only use).
 func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager, sc Scroll) *Manager {
 	m := &Manager{
 		store: store, universes: universes, apis: apis, scroll: sc, now: time.Now,
-		swipes: map[int64]map[int64]*swipeState{}, swipeLoaded: map[int64]bool{},
+		drafts: map[int64]map[string]*draftState{}, draftLoaded: map[int64]bool{},
+		draftTimers:  map[string]*time.Timer{},
 		inflight:     map[generationKey]bool{},
-		SwipeTimeout: 30 * time.Second,
+		DraftTimeout: 30 * time.Second,
+		media:        media.New(store.DataDir()),
 	}
 	m.jobs = newJobManager(m)
 	return m
@@ -182,6 +195,10 @@ func (m *Manager) SetCharacterDeps(chars *character.Manager, users *user.Manager
 	m.users = users
 }
 
+// SetLorebookDeps wires the lorebook manager so branching can copy the
+// chat book (nil = branches start with an empty chat book).
+func (m *Manager) SetLorebookDeps(l *lorebookmgr.Manager) { m.lorebooks = l }
+
 // SetDefaults wires the base party prompts loaded from
 // templates/defaults.json. Safe to call after New and before serving.
 func (m *Manager) SetDefaults(d defaults.User) { m.defaults = d }
@@ -201,26 +218,37 @@ type CreateSessionOpts struct {
 	// chat (chat-scoped refs, after universe/profile refs). Missing
 	// entries are tolerated and skipped at rebuild time.
 	Promptbook []string
+	// Name is the chat title (defaults to the scenario, else the universe).
+	Name string
 }
 
 // SessionInfo is the created/loaded session view.
 type SessionInfo struct {
-	ID               int64               `json:"id"`
-	UniverseName     string              `json:"universe"`
-	ScenarioName     string              `json:"scenario,omitempty"`
-	GreetingIndex    *int                `json:"greeting_index,omitempty"` // nil = none selected
-	ConnectionID     int64               `json:"connection_id,omitempty"`
-	CreatedAt        int64               `json:"created_at"`
-	LastActivity     int64               `json:"last_activity"`
-	Instructions     map[string]bool     `json:"instructions,omitempty"`      // per-chat overrides
-	PostInstructions map[string]bool     `json:"post_instructions,omitempty"` // per-chat overrides
-	Promptbook       map[string]bool     `json:"promptbook,omitempty"`        // per-chat toggles
-	PromptbookRefs   []string            `json:"promptbook_refs,omitempty"`   // chat-scoped refs
-	LorebookRefs     []string            `json:"lorebook_refs,omitempty"`     // attached user lorebooks
-	Party            *PartySettings      `json:"party,omitempty"`             // effective party config
-	PartyOverrides   *PartySettingsPatch `json:"party_overrides,omitempty"`   // raw chat overrides
-	Image            *ImageSettings      `json:"image,omitempty"`             // effective image config
-	ImageOverrides   *ImageSettingsPatch `json:"image_overrides,omitempty"`   // raw chat image overrides
+	ID               int64                 `json:"id"`
+	Name             string                `json:"name,omitempty"`
+	BranchOf         int64                 `json:"branch_of,omitempty"`
+	BranchTurn       int64                 `json:"branch_turn,omitempty"`
+	UniverseName     string                `json:"universe"`
+	ScenarioName     string                `json:"scenario,omitempty"`
+	GreetingIndex    *int                  `json:"greeting_index,omitempty"` // nil = none selected
+	ConnectionID     int64                 `json:"connection_id,omitempty"`
+	CreatedAt        int64                 `json:"created_at"`
+	LastActivity     int64                 `json:"last_activity"`
+	Instructions     map[string]bool       `json:"instructions,omitempty"`      // per-chat overrides
+	PostInstructions map[string]bool       `json:"post_instructions,omitempty"` // per-chat overrides
+	Promptbook       map[string]bool       `json:"promptbook,omitempty"`        // per-chat toggles
+	PromptbookRefs   []string              `json:"promptbook_refs,omitempty"`   // chat-scoped refs
+	LorebookRefs     []string              `json:"lorebook_refs,omitempty"`     // attached user lorebooks
+	Party            *PartySettings        `json:"party,omitempty"`             // effective party config
+	PartyOverrides   *PartySettingsPatch   `json:"party_overrides,omitempty"`   // raw chat overrides
+	Image            *ImageSettings        `json:"image,omitempty"`             // effective image config
+	ImageInherited   *ImageSettings        `json:"image_inherited,omitempty"`   // image config without chat overrides
+	ImageOverrides   *ImageSettingsPatch   `json:"image_overrides,omitempty"`   // raw chat image overrides
+	History          *HistorySettings      `json:"history,omitempty"`           // effective history pull config
+	HistoryInherited *HistorySettings      `json:"history_inherited,omitempty"` // history without chat overrides
+	HistoryOverrides *HistorySettingsPatch `json:"history_overrides,omitempty"` // raw chat history overrides
+	StateEnabled     bool                  `json:"state_enabled"`               // chat-level state-note toggle
+	Greetings        []string              `json:"greetings,omitempty"`         // scenario first messages
 }
 
 // CreateSession creates a Chat_[ID].db from a universe card: stamps
@@ -272,6 +300,13 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 		return SessionInfo{}, err
 	}
 	now := m.now().Unix()
+	name := strings.TrimSpace(opts.Name)
+	if name == "" {
+		name = scenarioName
+	}
+	if name == "" {
+		name = identity.DisplayName(opts.UniverseName)
+	}
 	settings := [][2]string{
 		{SettingUniverse, opts.UniverseName},
 		{SettingScenario, scenarioName},
@@ -279,6 +314,7 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 		{SettingConnection, strconv.FormatInt(opts.ConnectionID, 10)},
 		{SettingCreated, strconv.FormatInt(now, 10)},
 		{storage.SettingLastActivity, strconv.FormatInt(now, 10)},
+		{chatsettings.Name, name},
 	}
 	promptRefs := normalizeRefs(opts.Promptbook)
 	if len(promptRefs) > 0 {
@@ -311,7 +347,7 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 	}
 
 	info := SessionInfo{
-		ID: id, UniverseName: opts.UniverseName, ScenarioName: scenarioName,
+		ID: id, Name: name, UniverseName: opts.UniverseName, ScenarioName: scenarioName,
 		ConnectionID: opts.ConnectionID, CreatedAt: now, LastActivity: now,
 		PromptbookRefs: promptRefs,
 	}
@@ -333,7 +369,7 @@ func (m *Manager) AppendTurn(ctx context.Context, chatID int64, role string, mem
 
 	// A new human prompt commits any pending swipe first.
 	if role == "user" {
-		if err := m.commitAllSwipesLocked(ctx, chatID); err != nil {
+		if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 			return storage.ChatTurn{}, err
 		}
 	}
@@ -343,7 +379,16 @@ func (m *Manager) AppendTurn(ctx context.Context, chatID int64, role string, mem
 	if err != nil {
 		return storage.ChatTurn{}, err
 	}
-	turn, err := m.store.AppendTurnWithGreeting(ctx, chatID, role, member, text, greeting)
+	turnMeta := storage.TurnMeta{
+		OwnerKind: "system", TargetKind: "universe", Source: "manual",
+	}
+	if role == "user" {
+		turnMeta = storage.TurnMeta{OwnerKind: "user", TargetKind: "universe", Source: "manual"}
+	}
+	greetingMeta := storage.TurnMeta{
+		OwnerKind: "greeting", TargetKind: "user", Source: "injected", System: true,
+	}
+	turn, err := m.store.AppendTurnWithGreetingMeta(ctx, chatID, role, member, text, greeting, greetingMeta, turnMeta)
 	if err != nil {
 		return storage.ChatTurn{}, err
 	}
@@ -395,13 +440,56 @@ func (m *Manager) greetingFor(ctx context.Context, chatID int64) (*string, error
 	return &text, nil
 }
 
-// EditTurn replaces a turn's text (clearing its compression state so
+// syncGreetingTurnLocked rewrites an already-materialized greeting turn
+// when the selected scenario greeting changes. The caller holds the chat
+// mutation lock. A missing/non-greeting first turn is left alone.
+func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) error {
+	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	scenarioName := settings[SettingScenario]
+	if scenarioName == "" {
+		return nil
+	}
+	idx, err := strconv.Atoi(settings[SettingGreeting])
+	if err != nil || idx < 0 {
+		return nil
+	}
+	if m.universes == nil {
+		return nil
+	}
+	card, ok := m.universes.Get(settings[SettingUniverse])
+	if !ok {
+		return nil
+	}
+	sc, ok := card.Scenario(scenarioName)
+	if !ok || idx >= len(sc.FirstMessages) {
+		return nil
+	}
+	turns, err := m.store.ListChatTurns(ctx, chatID)
+	if err != nil || len(turns) == 0 {
+		return err
+	}
+	first := turns[0]
+	if first.Role != "assistant" || first.Member != nil {
+		return nil
+	}
+	if first.Origin != "" && first.Origin != "greeting" {
+		return nil
+	}
+	if first.Text == sc.FirstMessages[idx] {
+		return nil
+	}
+	return m.store.EditChatTurnText(ctx, chatID, first.ID, sc.FirstMessages[idx])
+}
+
 // the background compressor recompresses) and notifies the engine with
 // the turn id as oldest touched.
 func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text string) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllSwipesLocked(ctx, chatID); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 		return err
 	}
 	if err := m.store.EditChatTurnText(ctx, chatID, turnID, text); err != nil {
@@ -419,7 +507,7 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 func (m *Manager) DeleteTurn(ctx context.Context, chatID, turnID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllSwipesLocked(ctx, chatID); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 		return err
 	}
 	if err := m.store.DeleteChatTurn(ctx, chatID, turnID); err != nil {
@@ -440,7 +528,7 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	}
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllSwipesLocked(ctx, chatID); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 		return err
 	}
 	if err := m.store.MoveChatTurn(ctx, chatID, turnID, beforeTurnID); err != nil {
@@ -460,6 +548,16 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 // ListTurns returns the full in-order history.
 func (m *Manager) ListTurns(ctx context.Context, chatID int64) ([]storage.ChatTurn, error) {
 	return m.store.ListChatTurns(ctx, chatID)
+}
+
+// ListTurnsWindow returns one pull window for the history UI.
+func (m *Manager) ListTurnsWindow(ctx context.Context, chatID int64, q storage.TurnWindowQuery) (storage.TurnWindow, error) {
+	return m.store.ListChatTurnsWindow(ctx, chatID, q)
+}
+
+// CountTurns returns the cheap session turn count.
+func (m *Manager) CountTurns(ctx context.Context, chatID int64) (int, error) {
+	return m.store.CountChatTurns(ctx, chatID)
 }
 
 // ContextWindow proxies the pull to the scroll engine.
@@ -535,7 +633,7 @@ func (m *Manager) PreviewPayload(ctx context.Context, chatID int64, text string)
 		} else {
 			rc = &resolved
 			preview.ConnectionID = resolved.ID
-			preview.Provider = resolved.API
+			preview.Provider = resolved.Provider
 			preview.Model = resolved.Model
 			preview.BaseURL = resolved.Connection
 		}
@@ -567,7 +665,8 @@ func (m *Manager) SessionInfo(ctx context.Context, chatID int64) (SessionInfo, e
 		return SessionInfo{}, err
 	}
 	info := SessionInfo{
-		ID: chatID, UniverseName: universeName,
+		ID: chatID, Name: settings[chatsettings.Name],
+		UniverseName: universeName,
 		ScenarioName: settings[SettingScenario],
 		ConnectionID: connectionID, CreatedAt: createdTs, LastActivity: activity,
 		Instructions:     ParseToggles(settings[SettingToggles]),
@@ -575,15 +674,30 @@ func (m *Manager) SessionInfo(ctx context.Context, chatID int64) (SessionInfo, e
 		Promptbook:       ParseToggles(settings[SettingPromptbookToggles]),
 		PromptbookRefs:   parseRefs(settings[SettingPromptbookRefs]),
 		LorebookRefs:     parseRefs(settings[SettingLorebookRefs]),
+		StateEnabled:     chatsettings.StateEnabled(settings),
 	}
+	info.BranchOf, _ = strconv.ParseInt(settings[chatsettings.BranchOf], 10, 64)
+	info.BranchTurn, _ = strconv.ParseInt(settings[chatsettings.BranchTurn], 10, 64)
 	if party, err := m.EffectivePartySettings(ctx, chatID); err == nil {
 		info.Party = &party
 	}
 	info.PartyOverrides = ParsePartySettingsPatch(settings[SettingParty])
-	if img, err := m.EffectiveImageSettings(ctx, chatID); err == nil {
-		info.Image = &img
+	if inherited, effective, err := m.imageSettingsLayers(ctx, settings); err == nil {
+		info.Image = &effective
+		info.ImageInherited = &inherited
 	}
 	info.ImageOverrides = ParseImageSettingsPatch(settings[SettingImage])
+	inheritedHistory, effectiveHistory := m.historySettingsLayers(ctx, settings)
+	info.History = &effectiveHistory
+	info.HistoryInherited = &inheritedHistory
+	info.HistoryOverrides = ParseHistorySettingsPatch(settings[SettingHistory])
+	if m.universes != nil {
+		if card, ok := m.universes.Get(universeName); ok {
+			if sc, ok := card.Scenario(settings[SettingScenario]); ok {
+				info.Greetings = append([]string(nil), sc.FirstMessages...)
+			}
+		}
+	}
 	if idx, err := strconv.Atoi(settings[SettingGreeting]); err == nil && idx >= 0 {
 		g := idx
 		info.GreetingIndex = &g
@@ -604,7 +718,7 @@ func (m *Manager) ListParty(ctx context.Context, chatID int64) ([]storage.PartyM
 func (m *Manager) PutPartyMember(ctx context.Context, chatID int64, p storage.PartyMember) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllSwipesLocked(ctx, chatID); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 		return err
 	}
 	m.ClearQueued(chatID)
@@ -639,14 +753,14 @@ func (m *Manager) PutPartyMember(ctx context.Context, chatID int64, p storage.Pa
 func (m *Manager) DeletePartyMember(ctx context.Context, chatID, memberID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllSwipesLocked(ctx, chatID); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 		return err
 	}
 	m.ClearQueued(chatID)
 	if err := m.store.DeletePartyMember(ctx, chatID, memberID); err != nil {
 		return err
 	}
-	if err := m.store.DeleteSwipe(ctx, chatID, memberID); err != nil {
+	if err := m.DeleteDraftsForMember(ctx, chatID, memberID); err != nil {
 		return err
 	}
 	m.notify(chatID, scroll.Change{Kind: scroll.ChangeParty})
@@ -704,11 +818,11 @@ func (m *Manager) DeleteSession(ctx context.Context, chatID int64) error {
 	m.CancelChat(ctx, chatID)
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	m.clearSwipe(chatID)
+	m.clearDraftState(chatID)
 	if err := m.store.DeleteChat(ctx, chatID); err != nil {
 		return err
 	}
-	_ = os.RemoveAll(filepath.Join(m.store.DataDir(), "images", strconv.FormatInt(chatID, 10)))
+	_ = m.media.DeleteChat("images", chatID)
 	if m.scroll != nil {
 		if f, ok := m.scroll.(scrollForgetter); ok {
 			f.Forget(chatID)
@@ -720,17 +834,7 @@ func (m *Manager) DeleteSession(ctx context.Context, chatID int64) error {
 // Close stops background work owned by the manager (swipe timers and
 // job scheduling). Call it before closing storage.
 func (m *Manager) Close(ctx context.Context) {
-	m.swipeMu.Lock()
-	for _, states := range m.swipes {
-		for _, st := range states {
-			if st.timer != nil {
-				st.timer.Stop()
-			}
-		}
-	}
-	m.swipes = map[int64]map[int64]*swipeState{}
-	m.swipeLoaded = map[int64]bool{}
-	m.swipeMu.Unlock()
+	m.closeDrafts()
 	if m.jobs != nil {
 		m.jobs.Close(ctx)
 	}

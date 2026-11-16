@@ -113,10 +113,7 @@ func (h *handlers) importCharacter(w http.ResponseWriter, r *http.Request) {
 	saved, err := h.deps.Characters.Import(r.Context(),
 		"universe:"+universeName, key, character.Character{
 			Name: sheet.Name, Note: sheet.Note, Description: sheet.Description,
-			PartySingleResponsePre:  sheet.PartySingleResponsePre,
-			PartySingleResponsePost: sheet.PartySingleResponsePost,
-			ImageStyle:              sheet.ImageStyle,
-			Tags:                    sheet.Tags, Config: sheet.Config,
+			Tags: sheet.Tags, Config: sheet.Config,
 		})
 	if err != nil {
 		writeError(w, err)

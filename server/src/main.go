@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"flag"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -11,38 +12,42 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"syscall"
 	"time"
 
 	"chronicles-decree/server/src/api"
-	"chronicles-decree/server/src/character"
-	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/auth"
+	"chronicles-decree/server/src/bootstrap"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
-	"chronicles-decree/server/src/lorebookmgr"
-	"chronicles-decree/server/src/promptbook"
-	"chronicles-decree/server/src/scroll"
-	"chronicles-decree/server/src/secrets"
+	"chronicles-decree/server/src/space"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
-	"chronicles-decree/server/src/user"
 )
+
+// buildVersion is overridden with -ldflags "-X main.buildVersion=...".
+var buildVersion = "dev"
 
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("[chronicles] ")
 
 	var (
-		listenAddr   = flag.String("listen", "127.0.0.1:8080", "HTTP listen address")
-		dataDir      = flag.String("data", "data", "directory holding App_Core.db and Chat_[ID].db files")
-		univRoot     = flag.String("universe-root", "", "root of universe template folders (default: <exe dir>/templates/universe)")
+		listenAddr   = flag.String("listen", "", "HTTP listen address (host:port); overrides -port and config")
+		port         = flag.Int("port", 0, "HTTP port override (uses the configured/default host)")
+		dataDir      = flag.String("data", "data", "data directory (App_Core.db + users/<id>/profile.db)")
+		univRoot     = flag.String("universe-root", "", "root of read-only universe templates (default: <exe dir>/templates/universe)")
 		webuiDir     = flag.String("webui-root", "", "root of the built webui (default: <exe dir>/webui)")
 		defaultsPath = flag.String("defaults", "", "path to defaults.json (default: <exe dir>/templates/defaults.json)")
+		showVersion  = flag.Bool("version", false, "print the build version and exit")
 	)
 	flag.Parse()
+	if *showVersion {
+		fmt.Println(buildVersion)
+		return
+	}
 
-	// Consolidated defaults: base prompts + bootstrap app values. The
-	// explicit -listen flag wins; otherwise app.listen/app.port apply.
 	dPath := *defaultsPath
 	if dPath == "" {
 		dPath = defaults.Path()
@@ -51,73 +56,39 @@ func main() {
 	if err != nil {
 		log.Printf("defaults: %v (using built-in fallbacks)", err)
 	}
+
+	system, authManager, err := bootstrap.Prepare(*dataDir)
+	if err != nil {
+		log.Fatalf("bootstrap: %v", err)
+	}
+
 	listenSet := false
 	flag.Visit(func(f *flag.Flag) {
 		if f.Name == "listen" {
 			listenSet = true
 		}
 	})
-	if !listenSet {
-		*listenAddr = net.JoinHostPort(appDefaults.App.Listen, strconv.Itoa(appDefaults.App.Port))
+	if listenSet && *port != 0 {
+		log.Fatalf("-listen and -port cannot be combined; put the port in -listen")
 	}
+	addr := resolveListen(listenAddr, *port, appDefaults, system)
 
-	// Bootstrap config split (see AGENTS.md): flags carry only what is
-	// needed before App_Core.db opens; everything else lives in the DB.
-	store, err := storage.Open(*dataDir)
-	if err != nil {
-		log.Fatalf("open storage: %v", err)
-	}
-
-	// Universe templates: read/ingest only; a missing root boots empty.
-	universes := universe.New(*univRoot)
-	if err := universes.Load(); err != nil {
-		log.Printf("universe templates loaded with errors: %v", err)
-	}
-
-	// User layer: single local profile (identity + attachment slot).
-	users := user.New(store)
-
-	// Secrets: AES-256-GCM with a master key file in the data dir.
-	secretsMgr, err := secrets.New(store, filepath.Join(*dataDir, "secret.key"))
-	if err != nil {
-		log.Fatalf("secrets: %v", err)
-	}
-
-	// ScrollCache Engine: read-only window tracker per session.
-	apis := api.New(store)
-	apis.SecretChecker = secretsMgr
-	secretsMgr.References = apis
-	promptbooks := promptbook.New(store)
-	characters := character.New(store)
-	scrollEngine := scroll.New(store, universes, apis, users, promptbooks, characters)
-	lorebookManager := lorebookmgr.New(store, universes)
-	scrollEngine.SetLorebooks(lorebookManager)
-	chats := chat.New(store, universes, apis, scrollEngine)
-	chats.SetDefaults(appDefaults.User)
 	client := api.NewClient()
-	chats.SetReplyDeps(client, secretsMgr)
-	chats.SetCharacterDeps(characters, users)
-	if n, err := chats.RecoverInterruptedImages(context.Background()); err != nil {
-		log.Printf("recover interrupted images: %v", err)
-	} else if n > 0 {
-		log.Printf("marked %d interrupted images as failed", n)
+	templateRoot := *univRoot
+	if strings.TrimSpace(templateRoot) == "" {
+		templateRoot = universe.DefaultRoot()
 	}
+	spaces := space.NewManager(*dataDir, templateRoot, appDefaults, client)
 
 	mux := http.NewServeMux()
-	deps := httpapi.Deps{
-		Store: store, Universes: universes, Chats: chats,
-		APIs: apis, Secrets: secretsMgr, Users: users,
-		Promptbook: promptbooks, Characters: characters, Client: client,
-		Defaults: appDefaults, Lorebooks: lorebookManager,
-	}
-	if err := deps.Validate(); err != nil {
-		log.Fatalf("%v", err)
-	}
-	httpapi.Mount(mux, deps)
-	httpapi.MountStatic(mux, webuiRoot(*webuiDir))
+	httpapi.MountGlobal(mux, httpapi.GlobalDeps{
+		System: system, Auth: authManager, Spaces: spaces,
+		Defaults: appDefaults, StaticRoot: webuiRoot(*webuiDir),
+		Version: buildVersion, Listen: hostOf(addr), Port: portOf(addr),
+	})
 
 	srv := &http.Server{
-		Addr:              *listenAddr,
+		Addr:              addr,
 		Handler:           httpapi.Wrap(mux),
 		ReadHeaderTimeout: 10 * time.Second,
 		ReadTimeout:       30 * time.Second,
@@ -138,23 +109,72 @@ func main() {
 		}
 	}()
 
-	log.Printf("listening on http://%s (data dir: %s)", *listenAddr, *dataDir)
+	log.Printf("listening on http://%s (data dir: %s, auth: %s)", addr, *dataDir, authMode(authManager))
 	serveErr := srv.ListenAndServe()
 	if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 		log.Printf("serve: %v", serveErr)
 	}
 
-	// Stop timers/jobs before closing storage; in-flight requests have
-	// already drained via srv.Shutdown.
 	closeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	chats.Close(closeCtx)
-	if err := store.Close(); err != nil {
-		log.Printf("storage close: %v", err)
+	spaces.Close(closeCtx)
+	if err := system.Close(); err != nil {
+		log.Printf("system storage close: %v", err)
 	}
 	if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 		os.Exit(1)
 	}
+}
+
+func resolveListen(listenFlag *string, portFlag int, appDefaults defaults.Defaults, system *storage.SystemStore) string {
+	if strings.TrimSpace(*listenFlag) != "" {
+		return *listenFlag
+	}
+	host := appDefaults.App.Listen
+	if host == "" {
+		host = "127.0.0.1"
+	}
+	port := appDefaults.App.Port
+	if stored, _ := system.GetConfig(context.Background(), "system.listen"); strings.TrimSpace(stored) != "" {
+		host = stored
+	}
+	if raw, _ := system.GetConfig(context.Background(), "system.port"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil {
+			port = n
+		}
+	}
+	if portFlag > 0 {
+		port = portFlag
+	}
+	if _, _, err := net.SplitHostPort(host); err == nil {
+		return host
+	}
+	return net.JoinHostPort(host, strconv.Itoa(port))
+}
+
+func authMode(m *auth.Manager) string {
+	mode, err := m.Mode(context.Background())
+	if err != nil {
+		return "unknown"
+	}
+	return mode
+}
+
+func hostOf(addr string) string {
+	host, _, err := net.SplitHostPort(addr)
+	if err != nil {
+		return addr
+	}
+	return host
+}
+
+func portOf(addr string) int {
+	_, port, err := net.SplitHostPort(addr)
+	if err != nil {
+		return 0
+	}
+	n, _ := strconv.Atoi(port)
+	return n
 }
 
 // webuiRoot resolves the built UI root: explicit flag wins, otherwise

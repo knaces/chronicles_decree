@@ -30,7 +30,7 @@ func newTestAPI(t *testing.T, m *api.Manager, apiType string) api.API {
 	a, err := m.CreateAPI(context.Background(), api.API{
 		Type:       apiType,
 		Connection: "https://api.openai.com/v1",
-		API:        "openai",
+		Protocol:   "openai",
 		Config: &api.APIConfig{
 			SecretName: "openai-key",
 			Headers:    map[string]string{"X-Org": "acme"},
@@ -49,15 +49,18 @@ func TestAPICRUD(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 
-	// Validation: bad type, missing api key, missing base URL.
-	if _, err := m.CreateAPI(ctx, api.API{Type: "bogus", API: "x", Connection: "y"}); err == nil {
+	// Validation: bad type, missing/unknown provider key.
+	if _, err := m.CreateAPI(ctx, api.API{Type: "bogus", Protocol: "x", Connection: "y"}); err == nil {
 		t.Error("CreateAPI with bad type should fail")
 	}
 	if _, err := m.CreateAPI(ctx, api.API{Type: "chat", Connection: "y"}); err == nil {
 		t.Error("CreateAPI without api key should fail")
 	}
-	if _, err := m.CreateAPI(ctx, api.API{Type: "chat", API: "x"}); err == nil {
-		t.Error("CreateAPI without connection should fail")
+	if _, err := m.CreateAPI(ctx, api.API{Type: "chat", Protocol: "unknown", Connection: "y"}); err == nil {
+		t.Error("CreateAPI with unknown provider should fail")
+	}
+	if _, err := m.CreateAPI(ctx, api.API{Type: "image", Protocol: api.ProviderKoboldCpp}); err == nil {
+		t.Error("koboldcpp image connection should fail")
 	}
 
 	// Create -> Get round-trip.
@@ -83,7 +86,7 @@ func TestAPICRUD(t *testing.T) {
 	if updated.Connection != "https://api.anthropic.com/v1" {
 		t.Fatalf("connection update failed: %s", updated.Connection)
 	}
-	if updated.API != "openai" || updated.Type != "chat" {
+	if updated.Protocol != "openai" || updated.Type != "chat" {
 		t.Fatalf("update clobbered untouched fields: %+v", updated)
 	}
 	if updated.Config == nil || updated.Config.SecretName != "openai-key" {

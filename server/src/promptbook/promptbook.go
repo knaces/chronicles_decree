@@ -34,9 +34,7 @@ type Entry struct {
 	// Note is meta text for UI/pickers; never prompt text.
 	Note string `json:"note,omitempty"`
 	// Text is the supplement prompt text.
-	Text string `json:"text"`
-	// Owner is '' for shared/public entries, 'local' for user-scoped.
-	Owner     string  `json:"owner,omitempty"`
+	Text      string  `json:"text"`
 	Position  float64 `json:"position"`
 	CreatedAt int64   `json:"created_at"`
 	UpdatedAt int64   `json:"updated_at"`
@@ -77,7 +75,6 @@ func (m *Manager) Get(ctx context.Context, name string) (Entry, error) {
 func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 	entry.Name = strings.TrimSpace(entry.Name)
 	entry.Text = strings.TrimSpace(entry.Text)
-	entry.Owner = strings.TrimSpace(entry.Owner)
 	if entry.Name == "" {
 		return Entry{}, fmt.Errorf("%w: promptbook name is required", apperr.ErrValidation)
 	}
@@ -85,10 +82,9 @@ func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 		return Entry{}, fmt.Errorf("%w: promptbook text is required", apperr.ErrValidation)
 	}
 	rec, err := m.store.UpsertPromptbook(ctx, storage.PromptbookRecord{
-		Name:  entry.Name,
-		Note:  entry.Note,
-		Text:  entry.Text,
-		Owner: entry.Owner,
+		Name: entry.Name,
+		Note: entry.Note,
+		Text: entry.Text,
 	})
 	if err != nil {
 		return Entry{}, err
@@ -129,7 +125,7 @@ func (m *Manager) Resolve(ctx context.Context, names []string) ([]Entry, error) 
 
 func fromRecord(rec storage.PromptbookRecord) Entry {
 	return Entry{
-		Name: rec.Name, Note: rec.Note, Text: rec.Text, Owner: rec.Owner,
+		Name: rec.Name, Note: rec.Note, Text: rec.Text,
 		Position: rec.Position, CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
 	}
 }

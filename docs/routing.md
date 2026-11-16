@@ -13,33 +13,93 @@ Default listen: `127.0.0.1:8080` (`-listen` or `defaults.json`).
   method/path/status/duration.
 - Write routes require `application/json`, cap bodies at 64 MB, reject trailing
   JSON, and disallow unknown fields.
-- Error mapping: validation 400, not found 404, in-use 409, canceled 408,
-  deadline 504, unknown 500.
+- Error mapping: validation 400, not found 404, in-use/busy 409, queue-full 429,
+  canceled 408, deadline 504, unknown 500. Queue/busy mapping uses `apperr`
+  sentinels, not concrete manager types.
 
 ### Route groups
 
 | Group | Paths |
 |---|---|
-| Health/defaults | `GET /healthz`, `GET /defaults` |
-| User | `GET/PUT /user` |
-| Promptbook | `GET /promptbook`, `GET/PUT/DELETE /promptbook/{name}` |
+| Health/defaults | `GET /healthz`, `GET /defaults` (public) |
+| Auth | `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, invite validation/acceptance |
+| Account | `/account/password`, `/account/sessions`, `/account/sessions/{id}`, `/account/sessions/revoke-others` |
+| Accounts | admin-only `GET/POST /users`, `POST /users/invite`, `PATCH/DELETE /users/{id}`, password/invite routes |
+| System | admin-only `GET/PUT /system` (auth mode, listen/port; restart required) |
+| User | `GET/PUT /user` (current profile only) |
+| Promptbook | `GET /promptbook`, `GET/PUT/DELETE /promptbook/{name}` (private to profile) |
 | Characters | CRUD under `/characters`, plus `POST /characters/import` |
 | Secrets | `GET /secrets`, `PUT/DELETE /secrets/{name}` |
-| APIs/connections | CRUD under `/apis` and `/connections`, model discovery, connection test/health |
-| Chats | CRUD `/chats`, `PATCH` settings, context/payload/keepalive |
+| APIs/connections | CRUD under `/apis` and `/connections`, provider catalog, model discovery, connection test/health |
+| Local client address | `GET /client-info` (optional `connection_id`) |
+| Chats | CRUD `/chats`, `PATCH` settings (incl. `name`), context/payload/keepalive, `POST /chats/{id}/branch` |
 | Turns | `GET/POST /chats/{id}/turns`, patch/delete/move/compressed |
 | Party | `GET/POST /chats/{id}/party`, put/delete member |
-| Jobs/replies | reply, regenerate, jobs list/get/events/cancel/clear, swipe routes |
+| State | `GET/PUT /chats/{id}/state` (named chat-state notes) |
+| Jobs/replies | reply, regenerate-by-turn, jobs list/get/events/cancel/clear |
+| Turn drafts | `GET /chats/{id}/groups`, `GET /chats/{id}/drafts`, select/edit/regenerate draft, commit group |
 | Images | list/start/get asset/delete under `/chats/{id}/images` |
-| Lorebooks | `/lorebooks`, `/lorebook`, `/lorebook/entry` with `type`/`id`/`entry` |
-| Universes | list/get/put/delete/copy/reload under `/universes` |
+| Lorebooks | `/lorebooks` listing only (`return`/filters); `/lorebook` whole-book GET/POST/PUT/DELETE; `/lorebook/entry` single-entry CRUD (`entry` required) |
+| Universes | list/get/put/delete/copy/reload under `/universes` (private + templates) |
+| Share | `GET /export`, `POST /import` (JSON); `GET /export/bundle`, `POST /import/bundle` (tar.zst); `/shared` list/upload/download/delete |
 | Generation | `GET /generation/limits` |
 | Static | `GET /` and `/default/` |
 
+Turn pulls:
+
+```
+GET /chats/{id}/turns?before=<position>&limit=200&role=&member=&origin=&q=&focus=<turnID>
+```
+
+- Defaults to the newest window; `before` walks older, `focus` ends at one turn.
+- Turn filters (`role`, `member`, `origin`, `q`) are for the history browser.
+- Response: `{ turns, has_more, next_before }`.
+- `POST /chats/{id}/turns` returns the refreshed newest tail window.
+
+Image pulls:
+
+```
+GET /chats/{id}/images?before=<position>&limit=100&turn=<turnID>
+```
+
+- Response: `{ images, has_more, next_before }`.
+
+Provider/endpoint routes:
+
+```
+GET  /providers
+GET  /client-info?api_id=<id>&connection_id=<id>
+GET  /apis/{id}/models
+GET  /connections/{id}/models
+POST /connections/{id}/test
+```
+
+Provider protocols are `openai` and `koboldcpp`. API rows own the protocol,
+human name, and endpoint policy; connection rows own model/generation profiles.
+Endpoint modes are `api`, `client`, and `fixed`; `bridge` is reserved.
+Browsers may send `X-Chronicles-Client-IP` as a validated hint.
+
+Auth:
+
+- Single mode autologins user 1 only while that account has no password.
+- Passworded single mode and multiuser require the `chronicles_session` cookie.
+- Public routes: health, defaults, auth status/setup/login/logout, invite
+  validation/acceptance, static UI.
+- Account routes require authentication; admin routes are `/users*`, `/system*`.
+- The setup route is loopback-only and only works while no account exists.
+- Last-admin protection blocks deleting/demoting the only remaining admin.
+
+Profile scoping:
+- App routes are dispatched to the authenticated user’s space; `/chats/1` means
+  that user’s chat 1.
+- No normal route accepts another user ID.
+
+
 SSE endpoints:
 
-- `GET /chats/{id}/events` — replay buffered events (legacy).
-- `GET /chats/{id}/jobs/{jobID}/events?after=N` — resumable per-job stream.
+- `GET /chats/{id}/jobs/{jobID}/events?after=N` — resumable per-job stream. The
+  legacy chat-wide `GET /chats/{id}/events` replay route is retired; job events
+  are the only streaming path.
 
 ## Frontend
 
@@ -55,6 +115,26 @@ Precedence in `webui/app/src/router.ts`:
   chats.
 - Invalid chat IDs fall back to landing via `replaceState`.
 
+### Menus
+
+`components/menu/` renders the landing and chat menu bars from a nested
+`MenuItem` tree. Root entries open on click and, once a menu is open, on hover.
+Entries with `children` render a submenu on hover intent or click; leaves emit
+`menu-select { id, path, item }`, and the host dispatches the item's typed
+`MenuCommand` through `menu/commands.ts`. The component closes on outside click,
+closes the deepest menu on Escape with focus restore, supports arrow navigation,
+closes on viewport resize/scroll, scrolls long panels, and flips panels at
+viewport edges. Custom items render arbitrary content without closing the menu
+(used for the compressor controls). Menu buttons carry `data-menu-id` for
+stable UI/E2E targeting.
+
+- Landing: Universes, Promptbook, Characters, Lorebooks, **Settings ▾** (tab
+  list + Users for admins).
+- Chat: Chat settings, Lorebooks, Party panel, **Global ▾** (Close chat,
+  libraries, **Settings ▸** tab list + Users, compressor controls).
+- Settings selections open the full Settings surface at the chosen tab via
+  `open-settings { tab }`; Users emits `open-users`.
+
 Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 
 - `chat-history`
@@ -62,17 +142,28 @@ Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 - `prompt-bar`
 - `party-manager`
 - `media-rail`
-- `settings`
+- `settings` (optionally `&tab=<tab>` for a deep link)
+- `users`
+- `debug`
+- `context`
+- `chat-lorebook`
+- `global-lorebook`
 
 Child windows share the bundle and synchronize via BroadcastChannel. Pinned
 windows keep their chat; unpinned windows fall back to the remembered chat.
+`debug` and `global-lorebook` are useful without a chat and skip the remembered
+chat bootstrap when no `chat` parameter is present.
 
 Master-window overlays (not URL-routed except the settings window):
 
 - settings
+- users
 - library (`universes`, `promptbook`, `characters`)
-- chat settings
+- chat settings (tabbed: General, Images, History, State)
 - chat lorebook (global or current chat)
+- history browser (older/filtered pull windows)
+- connection guide (missing/unselected chat or image connection; hands off to Settings → Connections or Chat Settings)
+- context inspector (payload sections, budget, rebuild countdown)
 - payload preview
 
 Overlay state is a discriminated union in `components/app-overlays.ts`;

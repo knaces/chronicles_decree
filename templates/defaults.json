@@ -5,13 +5,49 @@
 	},
 	"user": {
 		// Base instructions for consolidated group generation.
-		// Universe cards append their party_group_response_* to this text.
-		"party_group_response_pre": "You portray the characters listed in {{party}}. Advance the scene by writing distinct, individual turns for the active characters—never blend their voices or actions together. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>",
-		"party_group_response_post": "Output only <turn character=\"...\">...</turn> blocks for {{party}}, keeping each character strictly aligned with their individual profile.",
+		// Profiles and chats append to these strings; universe and
+		// character cards never contribute party prompt text.
+		"party_group_response_pre": "You portray the characters listed in {{party}}. Advance the scene by writing distinct, individual turns for the active characters—never blend their voices or actions together. Keep every persona distinct: each character has their own priorities, idioms, and reactions. Never have two characters echo the same line or blur into one voice. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>",
+		"party_group_response_post": "Advance the scene with each character's own action or line. Output only <turn character=\"...\">...</turn> blocks for {{party}}, keeping each character strictly aligned with their individual profile. Do not summarize for the player.",
 
 		// Base instructions for individual member generation.
-		// Character cards append their party_single_response_* to this text.
-		"party_single_response_pre": "You are {{party}}. Respond to the current scene in character using dialogue, physical actions, or both. Keep your response concise and consistent with your character sheet.",
-		"party_single_response_post": "Stay strictly in character and continue the scene as {{party}}."
+		// Profiles and chats append to these strings; character cards
+		// never contribute party prompt text.
+		"party_single_response_pre": "You are {{party}}. Respond to the current scene in character using dialogue, feelings, physical actions, or any combination. Keep your response concise and consistent with your character sheet.",
+		"party_single_response_post": "Stay strictly in character and continue the scene as {{party}}.",
+
+		// Universe response to party generation.
+		// specialized=false reuses the Scroll payload (cache preserved);
+		// specialized=true builds a lean custom payload capped at
+		// max_history_context tokens (cache is intentionally broken).
+		"universe_party_response_method": {
+			"specialized": false,
+			"max_history_context": 16000
+		},
+
+		// Party pacing is a permission, not a command. Time can advance
+		// dynamically in the scene; party replies are small reactive beats.
+		"universe_response_party_pacing": {
+			"select": [
+				"Never advance the scene while responding.",
+				"Allowed to advance the scene in a microbeat.",
+				"Allowed to advance the scene in a beat.",
+				"Allowed to advance the scene as a full turn."
+			],
+			"index": 0
+		},
+
+		// Universe response to the user (the main scene reply). Empty by
+		// default: the universe instructions already describe advancement.
+		"universe_user_response_pre": "",
+		"universe_user_response_post": "",
+
+		// Universe response to one party member's reaction.
+		"universe_singleparty_response_pre": "{{party}} turn. Characters detail below.",
+		"universe_singleparty_response_post": "Respond to the actions/dialog of {{party}}.",
+
+		// Universe response to a consolidated party group reaction.
+		"universe_groupparty_response_pre": "Group {{party}} turn. Characters detail below.",
+		"universe_groupparty_response_post": "Group {{party}} turn. Respond to the actions/dialog of {{party}}."
 	}
 }

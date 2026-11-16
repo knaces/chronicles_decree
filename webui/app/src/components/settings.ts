@@ -1,18 +1,22 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, type PropertyValues } from "lit";
 import { sharedStyles } from "./styles";
+import { auth } from "../state/auth";
+import { availableSettingsTabs, type SettingsTab } from "./settings-tabs";
 import "./settings-profile";
 import "./settings-compression";
 import "./settings-connections";
 import "./settings-generation";
 import "./settings-images";
+import "./settings-history";
 import "./settings-regex";
 import "./settings-debug";
-
-type Tab = "profile" | "connections" | "compression" | "generation" | "images" | "regex" | "debug";
+import "./settings-system";
+import "./settings-shared";
 
 // Full settings surface: tabbed overlay and ?window=settings route.
 export class SettingsScreen extends LitElement {
   static properties = {
+    initialTab: { attribute: false },
     _tab: { state: true },
   };
 
@@ -59,23 +63,33 @@ export class SettingsScreen extends LitElement {
     `,
   ];
 
-  declare _tab: Tab;
+  declare initialTab: SettingsTab | "";
+  declare _tab: SettingsTab;
 
   constructor() {
     super();
+    this.initialTab = "";
     this._tab = "profile";
   }
 
-  private tabs(): [Tab, string][] {
-    return [
-      ["profile", "Profile"],
-      ["connections", "Connections"],
-      ["compression", "Compression"],
-      ["generation", "Generation"],
-      ["images", "Images"],
-      ["regex", "Regex"],
-      ["debug", "Debug"],
-    ];
+  connectedCallback(): void {
+    super.connectedCallback();
+    this.applyInitialTab();
+  }
+
+  protected willUpdate(changed: PropertyValues): void {
+    if (changed.has("initialTab")) this.applyInitialTab();
+  }
+
+  private applyInitialTab(): void {
+    if (!this.initialTab) return;
+    if (this.tabs().some(([id]) => id === this.initialTab)) {
+      this._tab = this.initialTab;
+    }
+  }
+
+  private tabs(): [SettingsTab, string][] {
+    return availableSettingsTabs(auth.isAdmin).map((tab) => [tab.id, tab.label]);
   }
 
   render() {
@@ -97,7 +111,10 @@ export class SettingsScreen extends LitElement {
         ${this._tab === "compression" ? html`<settings-compression></settings-compression>` : null}
         ${this._tab === "generation" ? html`<settings-generation></settings-generation>` : null}
         ${this._tab === "images" ? html`<settings-images></settings-images>` : null}
+        ${this._tab === "history" ? html`<settings-history></settings-history>` : null}
         ${this._tab === "regex" ? html`<settings-regex></settings-regex>` : null}
+        ${this._tab === "system" ? html`<settings-system></settings-system>` : null}
+        ${this._tab === "shared" ? html`<settings-shared></settings-shared>` : null}
         ${this._tab === "debug" ? html`<settings-debug></settings-debug>` : null}
       </main>
     `;

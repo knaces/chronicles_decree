@@ -31,6 +31,14 @@ const (
 	SourcePartyCast               Source = "party-cast"
 	SourceSummaryHead             Source = "summary-head"
 	SourceDynamicNote             Source = "dynamic-note"
+	SourceState                   Source = "state"
+
+	// Synthetic tail blocks assembled by the universe response builder.
+	SourcePartyReaction  Source = "party-reaction"
+	SourceUniversePrompt Source = "universe-prompt"
+	SourceCharacterInfo  Source = "character-info"
+	SourceDeferredParty  Source = "deferred-party"
+	SourceTransientTurn  Source = "transient-turn"
 )
 
 // Block is one structured payload unit. Metadata (turn id, tokens,
@@ -49,14 +57,25 @@ type Block struct {
 	Member *int64 `json:"member,omitempty"`
 	// Tokens is the block's token count (session tokenizer).
 	Tokens int `json:"tokens"`
+	// Compressed reports that this turn block used chatlog.compressed_text
+	// instead of the raw text (middle buffer only).
+	Compressed bool `json:"compressed,omitempty"`
 	// Text is the block payload.
 	Text string `json:"text"`
 }
 
-// Payload is the stitched context window: blocks in prompt order.
+// Payload is the stitched context window: blocks in prompt order plus
+// the window budget metadata the UI uses for the context meter.
 type Payload struct {
 	Blocks      []Block `json:"blocks"`
 	TotalTokens int     `json:"total_tokens"`
+	// MaxWindow is the effective envelope (connection context_size or
+	// the default 40k).
+	MaxWindow int `json:"max_window"`
+	// RebuildTurns is RB; TurnsSinceRebuild counts logical turns since
+	// the last checkpoint.
+	RebuildTurns      int `json:"rebuild_turns"`
+	TurnsSinceRebuild int `json:"turns_since_rebuild"`
 }
 
 // Flatten joins every block's text with blank lines. Convenience for

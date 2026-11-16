@@ -1,8 +1,8 @@
 # Agent Reference
 
 Start here when working in this repository. `readme.md` is canonical for design;
-[systems.md](systems.md), [database.md](database.md), and [routing.md](routing.md)
-are the working maps.
+[auth.md](auth.md), [systems.md](systems.md), [database.md](database.md), and
+[routing.md](routing.md) are the working maps.
 
 ## Environment
 
@@ -54,6 +54,15 @@ Documentation:
 ./scripts/docs.sh --check   # CI stale check
 ```
 
+Backup/integrity:
+
+```bash
+cd server
+go run ./cmd/dbtool -data ../data -check
+go run ./cmd/dbtool -data ../data -out ../backups/latest
+# or scripts/backup.sh / scripts/backup.ps1
+```
+
 Optional browser smoke harness:
 
 ```bash
@@ -67,8 +76,11 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 | Path | Contents |
 |---|---|
 | `server/src/httpapi/` | HTTP/SSE routes, middleware, static hosting, shared decode/error helpers |
-| `server/src/storage/` | The only package importing `database/sql`; schema, versioned migrations, repositories |
-| `server/src/chat/` | Sessions, turns, swipe variants, party engine, reply jobs/pools, images |
+| `server/src/storage/` | Global system DB repo, profile/chat SQLite repos, schema, versioned migrations |
+| `server/src/auth/` | Global accounts, password hashing, sessions, invitations, auth mode |
+| `server/src/space/` | Per-profile manager stack (`users/<id>/profile.db` + chats) |
+| `server/src/bootstrap/` | Fresh-start guard: wipes pre-auth data and opens the system DB |
+| `server/src/chat/` | Sessions, turns, transient groups/drafts, party engine, reply jobs/pools, images |
 | `server/src/scroll/` | Context-window assembly and invalidation |
 | `server/src/lorebooks/` | Pure lorebook trigger engine |
 | `server/src/lorebookmgr/` | User/universe/chat book and entry CRUD |
@@ -92,12 +104,23 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 - **New route:** `server/src/httpapi/httpapi.go` for registration, a resource file
   for the handler, then regenerate routes docs and update [routing.md](routing.md)
   if the route group or behavior changed.
+- **New account/auth behavior:** `server/src/auth/`, `storage/system.go`, and
+  global routes in `httpapi/global.go`; see [auth.md](auth.md).
+- **New per-profile behavior:** add it to `space.Space`; all app routes already
+  run inside the authenticated profile space.
 - **New table/column:** append a migration in `server/src/storage/migrations.go`,
   bump the version, update the final `schema.go` shape if it is a fresh baseline
   column, then regenerate docs.
 - **New manager/package:** follow `httpapi → managers → storage`; only `storage`
   imports `database/sql`. Wire it in `main.go` and `httpapi.Deps`, then update
   [systems.md](systems.md) and the package graph.
+- **New prompt block/system:** append a contributor in
+  `server/src/scroll/contributors.go` (the slice order is the prompt order) and
+  extend the order test in `scroll_test.go`. Per-chat keys and sparse overrides
+  belong in `server/src/chatsettings`, not in ad-hoc string literals.
+- **New per-chat setting:** add the key + patch struct in `chatsettings`, reuse
+  `MergeJSON` for the stored override, and expose the effective value through
+  `SessionInfo` (or a dedicated GET) for the UI.
 - **New frontend screen:** add a component under `webui/app/src/components/`,
   register any child window in `router.ts`, and render it from `app-shell` or
   `app-overlays`. Update [routing.md](routing.md) if routing changes.

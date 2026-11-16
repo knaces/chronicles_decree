@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/media"
 	"chronicles-decree/server/src/scroll"
 )
 
@@ -165,15 +166,11 @@ func imageOptionsFrom(params map[string]any) api.ImageOptions {
 	return opts
 }
 
+// extensionForMIME maps a provider MIME type to an image file extension
+// (unknown types fall back to PNG).
 func extensionForMIME(mime string) string {
-	switch strings.ToLower(mime) {
-	case "image/jpeg":
-		return ".jpg"
-	case "image/webp":
-		return ".webp"
-	case "image/gif":
-		return ".gif"
-	default:
-		return ".png"
+	if ext := media.ExtensionForMIME(mime); ext != "" {
+		return ext
 	}
+	return ".png"
 }

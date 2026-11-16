@@ -27,19 +27,12 @@
 			"note": "${brief summary of what it is for UI}",
 			"instruction": "${injected prompt instructions}",
 			"post_instruction": "${injected post prompt instructions}",
+			"image_style": "${optional scenario-scoped bias/style adjustment for image generation}",
 			"first_messages": [
 				"${first message of chat using this scenario}"
 			]
 		}
 	],
-
-	// Party group appends. These are added to defaults.json's base
-	// group prompt; they never replace it. Individual replies use the
-	// character card's party_single_response_* appends.
-	"party_group_response_pre": "${optional appended instructions for consolidated group generation}",
-	"party_group_response_post": "${optional appended post instructions for consolidated group generation}",
-
-	"image_style": "${optional text for bias/style adjustment for image generation}",
 
 	// Shareable supplements (referenced by name, never copied).
 	"promptbook": ["${promptbook entry name}"],

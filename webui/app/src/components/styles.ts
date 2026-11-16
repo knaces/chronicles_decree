@@ -54,6 +54,48 @@ export const sharedStyles = css`
   }
 `;
 
+// Shared form styles for settings/editor screens: labelled controls,
+// two-column grids, fieldsets, and status lines. Screens compose this
+// with sharedStyles instead of copying the same CSS block.
+export const formStyles = css`
+  label {
+    display: grid;
+    gap: 2px;
+    font-size: 12px;
+  }
+  fieldset {
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 8px;
+  }
+  legend {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .hint {
+    font-size: 11px;
+    color: var(--muted);
+  }
+  .status-error {
+    color: var(--danger);
+    font-size: 12px;
+  }
+  .status-ok {
+    color: #6fbf73;
+    font-size: 12px;
+  }
+  @media (max-width: 780px) {
+    .grid {
+      grid-template-columns: 1fr;
+    }
+  }
+`;
+
 // Shared master-detail layout for library screens (promptbook,
 // characters, universes): searchable/filterable virtual list left,
 // selected editor right.

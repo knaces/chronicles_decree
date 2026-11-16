@@ -1,0 +1,117 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { AppMenu } from "./menu/app-menu";
+
+const storeMock = vi.hoisted(() => ({
+  compressorConfig: { enabled: false, rate: 0.6 },
+  chatInfo: { universe: "CYOA", scenario: "pokemon" },
+  activeChatId: 1 as number | null,
+  subscribe: vi.fn(() => () => {}),
+}));
+
+vi.mock("../state/store", () => ({ store: storeMock }));
+vi.mock("../state/auth", () => ({ auth: { isAdmin: true } }));
+
+import "./chat-menu";
+
+async function mount(): Promise<HTMLElement & { updateComplete: Promise<unknown> }> {
+  const el = document.createElement("chat-menu") as HTMLElement & { updateComplete: Promise<unknown> };
+  document.body.appendChild(el);
+  await el.updateComplete;
+  return el;
+}
+
+function appMenu(el: HTMLElement): AppMenu {
+  return el.shadowRoot!.querySelector("app-menu") as AppMenu;
+}
+
+function itemButton(el: HTMLElement, label: string): HTMLButtonElement {
+  const found = [...appMenu(el).shadowRoot!.querySelectorAll<HTMLButtonElement>("button")]
+    .find((b) => b.textContent?.trim().startsWith(label));
+  if (!found) throw new Error(`menu item ${label} not found`);
+  return found;
+}
+
+function directGlobalLabels(el: HTMLElement): string[] {
+  const panel = appMenu(el).shadowRoot!.querySelector('[data-panel-path="global"]')!;
+  return [...panel.children]
+    .map((child) => child.querySelector("button")?.textContent?.trim() ?? child.textContent?.trim() ?? "")
+    .filter(Boolean);
+}
+
+async function openGlobal(el: HTMLElement): Promise<void> {
+  itemButton(el, "Global").click();
+  await appMenu(el).updateComplete;
+}
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  storeMock.compressorConfig = { enabled: false, rate: 0.6 };
+  storeMock.activeChatId = 1;
+});
+
+describe("chat menu", () => {
+  it("nests Settings and Users inside the Global dropdown", async () => {
+    const el = await mount();
+    await openGlobal(el);
+    const direct = directGlobalLabels(el);
+    expect(direct.some((label) => label.startsWith("Close chat"))).toBe(true);
+    expect(direct.some((label) => label.startsWith("Universes"))).toBe(true);
+    expect(direct.some((label) => label.startsWith("Settings"))).toBe(true);
+    expect(direct.some((label) => label.startsWith("Users"))).toBe(false);
+
+    itemButton(el, "Settings").click();
+    await appMenu(el).updateComplete;
+    const settingsPanel = appMenu(el).shadowRoot!.querySelector('[data-panel-path="global|settings"]')!;
+    expect(settingsPanel.textContent).toContain("Users");
+    expect(settingsPanel.textContent).toContain("History");
+  });
+
+  it("opens the context inspector from the Global dropdown", async () => {
+    const el = await mount();
+    let opened = 0;
+    el.addEventListener("open-context", () => opened++);
+    await openGlobal(el);
+    expect(directGlobalLabels(el).some((label) => label.startsWith("Context"))).toBe(true);
+    itemButton(el, "Context").click();
+    expect(opened).toBe(1);
+  });
+
+  it("opens Settings on a nested tab", async () => {    const el = await mount();
+    const events: Array<{ tab?: string }> = [];
+    el.addEventListener("open-settings", (e) => events.push((e as CustomEvent).detail));
+    await openGlobal(el);
+    itemButton(el, "Settings").click();
+    await appMenu(el).updateComplete;
+    itemButton(el, "History").click();
+    expect(events).toEqual([{ tab: "history" }]);
+  });
+
+  it("keeps Global open while toggling the compressor", async () => {
+    const el = await mount();
+    let toggled = 0;
+    el.addEventListener("toggle-compressor", () => toggled++);
+    await openGlobal(el);
+    itemButton(el, "Compress:").click();
+    await appMenu(el).updateComplete;
+    expect(toggled).toBe(1);
+    expect(appMenu(el).shadowRoot!.querySelector('[data-panel-path="global"]')).toBeTruthy();
+  });
+
+  it("keeps Global open while changing the compressor rate", async () => {
+    storeMock.compressorConfig.enabled = true;
+    const el = await mount();
+    const rates: number[] = [];
+    el.addEventListener("compressor-rate", (e) => rates.push((e as CustomEvent).detail));
+    await openGlobal(el);
+    const slider = appMenu(el).shadowRoot!.querySelector(
+      '[data-panel-path="global"] input[type="range"]',
+    ) as HTMLInputElement;
+    expect(slider).toBeTruthy();
+    slider.value = "75";
+    slider.dispatchEvent(new Event("change", { bubbles: true }));
+    await appMenu(el).updateComplete;
+    expect(rates).toEqual([0.75]);
+    expect(appMenu(el).shadowRoot!.querySelector('[data-panel-path="global"]')).toBeTruthy();
+  });
+});

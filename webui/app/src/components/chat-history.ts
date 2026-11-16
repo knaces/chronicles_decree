@@ -4,18 +4,30 @@ import { store } from "../state/store";
 import { api } from "../api/client";
 import { parseRoute } from "../router";
 import { confirmAction, promptText } from "./prompt-dialog";
-import { nextWindowLimit, tailStart, TURN_WINDOW } from "../state/windowed";
+import { sync } from "../state/sync";
+import { toast } from "../state/toast";
+import { regenerateTurn } from "../state/regenerate";
+import { turnMetaLabel } from "../state/turn-meta";
 import type { ChatTurn, ImageView } from "../api/types";
+import "./virtual-scroller";
+import "./inline-edit";
+import type { VirtualScroller, Key } from "./virtual-scroller";
 
-// One message row: role/member/metainfo plus edit/delete/reorder.
+type ChatRow =
+  | { kind: "turn"; turn: ChatTurn }
+  | { kind: "image"; image: ImageView }
+  | { kind: "stream"; text: string };
+
+// Main chat tail: a fixed newest pull rendered through the virtual scroller.
+// Older/filtered history lives in the history-browser overlay.
 export class ChatHistory extends LitElement {
   static properties = {
     _turns: { state: true },
-    _images: { state: true },
-    _swipeDirty: { state: true },
+    _rows: { state: true },
+    _draftDirty: { state: true },
     _streaming: { state: true },
     _buffer: { state: true },
-    _windowLimit: { state: true },
+    _focusedTurnId: { state: true },
   };
 
   static styles = [
@@ -58,24 +70,28 @@ export class ChatHistory extends LitElement {
         font-size: 14px;
         line-height: 1.4;
       }
-      .turns {
+      virtual-scroller {
         flex: 1;
         min-height: 0;
-        overflow-y: auto;
-        padding: 8px;
       }
       .turn {
         padding: 6px 8px;
-        margin: 4px 0;
+        margin: 4px 8px;
         border-left: 3px solid var(--border);
-        content-visibility: auto;
-        contain-intrinsic-size: auto 120px;
+        border-radius: 0 4px 4px 0;
+      }
+      .turn.focused {
+        background: rgba(124, 156, 255, 0.12);
+        outline: 1px solid var(--accent);
       }
       .turn.user {
         border-left-color: var(--accent);
       }
       .turn.assistant {
         border-left-color: #6fbf73;
+      }
+      .turn.greeting {
+        border-left-color: #9a7bd0;
       }
       .turn.system {
         border-left-color: var(--muted);
@@ -126,7 +142,7 @@ export class ChatHistory extends LitElement {
         color: var(--muted);
       }
       .image-card {
-        margin: 6px 0 6px 12px;
+        margin: 6px 20px;
         border: 1px solid var(--border);
         border-radius: 8px;
         overflow: hidden;
@@ -162,21 +178,18 @@ export class ChatHistory extends LitElement {
   ];
 
   declare _turns: ChatTurn[];
-  declare _images: ImageView[];
-  declare _swipeDirty: boolean;
+  declare _rows: ChatRow[];
+  declare _draftDirty: boolean;
   declare _streaming: boolean;
   declare _buffer: string;
-  declare _windowLimit: number;
+  declare _focusedTurnId: number | null;
+
   private unsubscribe?: () => void;
   private windowMode = parseRoute().windowKind !== null;
-  private lastTurnCount = -1;
   private lastChatId: number | null = null;
-  private keepScroll: { height: number; top: number } | null = null;
-
-  constructor() {
-    super();
-    this._windowLimit = TURN_WINDOW;
-  }
+  private lastTailId: number | null = null;
+  private stickBottom = true;
+  private pendingFocus: number | null = null;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -190,43 +203,107 @@ export class ChatHistory extends LitElement {
   }
 
   private sync(): void {
+    const chatChanged = store.activeChatId !== this.lastChatId;
+    if (chatChanged) {
+      this.lastChatId = store.activeChatId;
+      this.stickBottom = true;
+      this.lastTailId = null;
+      this.pendingFocus = null;
+    }
+    const focusChanged = store.focusedTurnId !== this._focusedTurnId;
     this._turns = store.turns;
-    this._images = store.images;
-    this._swipeDirty = Object.values(store.swipes).some((s) => s.dirty && s.total > 0);
+    this._draftDirty = Object.values(store.drafts).some((d) => d.dirty && d.total > 0);
     this._streaming = store.generation.streaming;
     this._buffer = store.generation.buffer;
-    if (store.activeChatId !== this.lastChatId) {
-      this.lastChatId = store.activeChatId;
-      this._windowLimit = TURN_WINDOW;
-      this.lastTurnCount = -1;
-      this.keepScroll = null;
+    this._focusedTurnId = store.focusedTurnId;
+    this._rows = this.buildRows();
+    if (focusChanged && store.focusedTurnId !== null) {
+      this.stickBottom = false;
+      this.pendingFocus = store.focusedTurnId;
     }
   }
 
-  private loadOlder(): void {
-    const el = this.renderRoot.querySelector(".turns") as HTMLElement | null;
-    if (el) this.keepScroll = { height: el.scrollHeight, top: el.scrollTop };
-    this._windowLimit = nextWindowLimit(this._windowLimit, (this._turns ?? []).length);
+  private buildRows(): ChatRow[] {
+    const turns = this._turns ?? [];
+    if (this._streaming) {
+      // Keep the stream row out of the merge below; it is always last.
+    }
+    const minPosition = turns.length ? turns[0].position : Number.NEGATIVE_INFINITY;
+    const turnIds = new Set(turns.map((turn) => turn.id));
+    const images = (store.images ?? [])
+      .filter(
+        (img) =>
+          img.status !== "cancelled" &&
+          (img.anchor_turn_id != null
+            ? turnIds.has(img.anchor_turn_id)
+            : img.position >= minPosition),
+      )
+      .sort((a, b) => a.position - b.position || a.id - b.id);
+    const rows: ChatRow[] = [];
+    let ti = 0;
+    let ii = 0;
+    while (ti < turns.length || ii < images.length) {
+      const turn = turns[ti];
+      const image = images[ii];
+      if (turn && (!image || turn.position <= image.position)) {
+        rows.push({ kind: "turn", turn });
+        ti++;
+      } else if (image) {
+        rows.push({ kind: "image", image });
+        ii++;
+      }
+    }
+    if (this._streaming) rows.push({ kind: "stream", text: this._buffer });
+    return rows;
   }
+
+  private rowKey = (row: ChatRow): Key => {
+    if (row.kind === "turn") return `t:${row.turn.id}`;
+    if (row.kind === "image") return `i:${row.image.id}`;
+    return "stream";
+  };
+
+  private renderRow = (row: ChatRow) => {
+    if (row.kind === "turn") return this.renderTurn(row.turn);
+    if (row.kind === "image") return this.renderImage(row.image);
+    return html`
+      <div class="turn assistant streaming">
+        <div class="meta"><span>assistant · streaming</span></div>
+        <div class="text">${row.text}<span class="cursor">▌</span></div>
+      </div>
+    `;
+  };
 
   protected updated(): void {
-    const turns = this._turns ?? [];
-    const el = this.renderRoot.querySelector(".turns") as HTMLElement | null;
-    if (!el) return;
-    if (this.keepScroll) {
-      // Prepending older turns: keep the previously visible content
-      // anchored where the user was reading.
-      const delta = el.scrollHeight - this.keepScroll.height;
-      el.scrollTop = this.keepScroll.top + Math.max(0, delta);
-      this.keepScroll = null;
-      this.lastTurnCount = turns.length;
-      return;
+    const scroller = this.renderRoot.querySelector("virtual-scroller") as VirtualScroller<ChatRow> | null;
+    if (!scroller) return;
+    const tail = this._turns[this._turns.length - 1]?.id ?? null;
+    const tailChanged = tail !== null && tail !== this.lastTailId;
+    this.lastTailId = tail;
+    if (this.pendingFocus !== null) {
+      const index = this._rows.findIndex(
+        (row) => row.kind === "turn" && row.turn.id === this.pendingFocus,
+      );
+      this.pendingFocus = null;
+      if (index >= 0) {
+        setTimeout(() => scroller.scrollToIndex(index), 0);
+        return;
+      }
     }
-    if (this._streaming || turns.length !== this.lastTurnCount) {
-      el.scrollTop = el.scrollHeight;
+    if (this.stickBottom && (this._streaming || tailChanged || this._rows.length === 0)) {
+      setTimeout(() => scroller.scrollToBottom(), 0);
     }
-    this.lastTurnCount = turns.length;
   }
+
+  private onScrollEnd = (): void => {
+    const scroller = this.renderRoot.querySelector("virtual-scroller") as VirtualScroller<ChatRow> | null;
+    if (scroller) this.stickBottom = scroller.isAtBottom(96);
+  };
+
+  private onScrollIndex = (): void => {
+    const scroller = this.renderRoot.querySelector("virtual-scroller") as VirtualScroller<ChatRow> | null;
+    if (scroller) this.stickBottom = scroller.isAtBottom(96);
+  };
 
   private turnLabel(turn: ChatTurn): string {
     if (turn.member === null) return `${turn.role} · internal`;
@@ -242,42 +319,110 @@ export class ChatHistory extends LitElement {
     this.dispatchEvent(new CustomEvent("open-history-window", { bubbles: true, composed: true }));
   }
 
-  private async edit(turn: ChatTurn): Promise<void> {
-    const text = await promptText("Edit turn", "", turn.text);
-    if (text === null || text === turn.text || !store.activeChatId) return;
-    await api.chats.editTurn(store.activeChatId, turn.id, text);
-    await Promise.all([store.refreshTurns(), store.refreshSwipes()]);
+  private browseHistory(): void {
+    this.dispatchEvent(new CustomEvent("open-history-browser", { bubbles: true, composed: true }));
+  }
+
+  private async returnToLatest(): Promise<void> {
+    this.stickBottom = true;
+    await store.returnToLatest();
+    await this.updateComplete;
+    const scroller = this.renderRoot.querySelector("virtual-scroller") as VirtualScroller<ChatRow> | null;
+    await scroller?.updateComplete;
+    scroller?.scrollToBottom();
+  }
+
+  private async edit(turn: ChatTurn, text: string): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || !text.trim() || text === turn.text) return;
+    try {
+      await api.chats.editTurn(chatId, turn.id, text);
+      await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
+      sync.post({ type: "TURN_UPDATE", chatId, payload: { turn: turn.id } });
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  private canRegenerate(turn: ChatTurn): boolean {
+    if (turn.role !== "assistant") return false;
+    const meta = turn.meta;
+    if (!meta) return turn.member !== null;
+    if (meta.system || meta.source === "injected") return false;
+    return meta.owner_kind === "universe" || meta.owner_kind === "party" || turn.member !== null;
+  }
+
+  private async regenerate(turn: ChatTurn): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || !this.canRegenerate(turn) || this._draftDirty) return;
+    try {
+      await regenerateTurn(chatId, turn.id);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  private async branch(turn: ChatTurn): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || this._draftDirty) return;
+    const suggested = `${store.chatInfo?.name ?? "chat"} � branch`;
+    const name = await promptText(
+      "Branch chat",
+      `Copy the story through turn #${turn.id} into a new chat? The source chat stays untouched.`,
+      suggested,
+    );
+    if (name === null) return;
+    try {
+      const info = await api.chats.branch(chatId, turn.id, name.trim() || undefined);
+      toast(`branched to ${info.name ?? `chat ${info.id}`}`, "success");
+      this.dispatchEvent(new CustomEvent<number>("select-chat", { detail: info.id, bubbles: true, composed: true }));
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
   }
 
   private async deleteTurn(turn: ChatTurn): Promise<void> {
     if (!store.activeChatId || !(await confirmAction("Delete turn", "Delete this turn?", true, "Delete"))) return;
     await api.chats.deleteTurn(store.activeChatId, turn.id);
-    await Promise.all([store.refreshTurns(), store.refreshSwipes()]);
+    await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
   }
 
   private async move(turn: ChatTurn, before: number): Promise<void> {
     if (!store.activeChatId) return;
     await api.chats.moveTurn(store.activeChatId, turn.id, before);
-    await Promise.all([store.refreshTurns(), store.refreshSwipes()]);
+    await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
   }
 
-  private renderTurn(turn: ChatTurn, index: number, all: ChatTurn[]) {
-    const prev = all[index - 1];
-    const next = all[index + 1];
+  private renderTurn(turn: ChatTurn) {
+    const index = this._turns.findIndex((t) => t.id === turn.id);
+    const prev = index > 0 ? this._turns[index - 1] : undefined;
+    const next = index >= 0 ? this._turns[index + 1] : undefined;
+    const focused = turn.id === this._focusedTurnId;
     return html`
-      <div class="turn ${turn.role} ${turn.origin ?? ""}" title=${turn.summary ?? ""}>
+      <div
+        class="turn ${turn.role} ${turn.origin ?? ""} ${focused ? "focused" : ""}"
+        title=${turn.summary ?? ""}
+      >
         <div class="meta">
           <span>${this.turnLabel(turn)}</span>
           <span>#${turn.id}</span>
           ${turn.origin ? html`<span class="muted">${turn.origin}</span>` : null}
+          ${turnMetaLabel(turn.meta) ? html`<span class="muted">${turnMetaLabel(turn.meta)}</span>` : null}
           ${turn.compressed ? html`<span>compressed</span>` : null}
         </div>
-        <div class="text">${turn.text}</div>
+        <inline-edit
+          .value=${turn.text}
+          .editable=${!this._draftDirty}
+          @save=${(e: CustomEvent<{ text: string }>) => this.edit(turn, e.detail.text)}
+        ></inline-edit>
         <div class="actions">
-          <button ?disabled=${this._swipeDirty} @click=${() => this.edit(turn)}>edit</button>
-          <button ?disabled=${this._swipeDirty} @click=${() => this.deleteTurn(turn)}>delete</button>
-          ${prev ? html`<button ?disabled=${this._swipeDirty} @click=${() => this.move(turn, prev.id)}>up</button>` : null}
-          ${next ? html`<button ?disabled=${this._swipeDirty} @click=${() => this.move(turn, all[index + 2]?.id ?? 0)}>down</button>` : null}
+          ${this.canRegenerate(turn)
+            ? html`<button ?disabled=${this._draftDirty} @click=${() => this.regenerate(turn)}>regen</button>`
+            : null}
+          <button ?disabled=${this._draftDirty} @click=${() => this.branch(turn)}>branch</button>
+          <button ?disabled=${this._draftDirty} @click=${() => this.deleteTurn(turn)}>delete</button>
+          ${prev ? html`<button ?disabled=${this._draftDirty} @click=${() => this.move(turn, prev.id)}>up</button>` : null}
+          ${next ? html`<button ?disabled=${this._draftDirty} @click=${() => this.move(turn, this._turns[index + 2]?.id ?? 0)}>down</button>` : null}
         </div>
       </div>
     `;
@@ -312,54 +457,35 @@ export class ChatHistory extends LitElement {
   }
 
   render() {
-    const allTurns = this._turns ?? [];
-    const start = tailStart(allTurns.length, this._windowLimit);
-    const turns = allTurns.slice(start);
-    const images = [...(this._images ?? [])].sort((a, b) => a.position - b.position);
-    let imageIdx = 0;
-    const firstPosition = turns.length > 0 ? turns[0].position : Number.POSITIVE_INFINITY;
-    while (imageIdx < images.length && images[imageIdx].position < firstPosition) {
-      imageIdx++;
-    }
-    const beforeTurn = (position: number) => {
-      const out: ImageView[] = [];
-      while (imageIdx < images.length && images[imageIdx].position < position) {
-        out.push(images[imageIdx++]);
-      }
-      return out;
-    };
+    const turns = this._turns ?? [];
+    const total = store.chatInfo?.turns;
     return html`
       <div class="head">
         <h3>History</h3>
-        <span class="count">${allTurns.length} turn${allTurns.length === 1 ? "" : "s"}</span>
-        ${start > 0
-          ? html`<button title="load older turns" @click=${this.loadOlder}>
-              load older (${start})
-            </button>`
+        <span class="count">
+          ${turns.length}${total && total > turns.length ? ` of ${total}` : ""} turn${turns.length === 1 ? "" : "s"}
+        </span>
+        <button title="Browse and filter older history" @click=${this.browseHistory}>browse</button>
+        ${this._focusedTurnId !== null
+          ? html`<button title="Return to the newest turns" @click=${this.returnToLatest}>latest</button>`
           : null}
         <span class="spacer"></span>
         ${this.windowMode
           ? null
           : html`<div class="top-actions">
               <button class="icon" title="Chat settings" @click=${this.openSettings}>⚙</button>
-              <button class="icon" title="Pop out history" @click=${this.popOut}>⤴</button>
+              <button class="icon" title="Pop out history" @click=${this.popOut}>↗</button>
             </div>`}
       </div>
-      <div class="turns">
-        ${turns.length === 0 && !this._streaming && images.length === 0
-          ? html`<span class="muted">No turns yet.</span>`
-          : turns.map((t, i, all) => html`
-              ${beforeTurn(t.position).map((img) => this.renderImage(img))}
-              ${this.renderTurn(t, i, all)}
-            `)}
-        ${images.slice(imageIdx).map((img) => this.renderImage(img))}
-        ${this._streaming
-          ? html`<div class="turn assistant streaming">
-              <div class="meta"><span>assistant · streaming</span></div>
-              <div class="text">${this._buffer}<span class="cursor">▋</span></div>
-            </div>`
-          : null}
-      </div>
+      <virtual-scroller
+        .items=${this._rows}
+        .itemSize=${110}
+        .numToleratedItems=${6}
+        .renderItem=${this.renderRow}
+        .itemKey=${this.rowKey}
+        @scroll-index-change=${this.onScrollIndex}
+        @scroll-end=${this.onScrollEnd}
+      ></virtual-scroller>
     `;
   }
 }

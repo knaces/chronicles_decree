@@ -14,7 +14,7 @@ func TestAPIConnectionRoutes(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"https://api.openai.com/v1","api":"openai"}`)
+		`{"type":"chat","connection":"https://api.openai.com/v1","protocol":"openai"}`)
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusCreated {
 		t.Fatalf("create api status = %d", res.StatusCode)
@@ -116,7 +116,7 @@ func TestAPIModelsAndConnectionTest(t *testing.T) {
 	}))
 	t.Cleanup(provider.Close)
 
-	create := `{"type":"chat","connection":"` + provider.URL + `","api":"openai","config":{"auth_scheme":"none"}}`
+	create := `{"type":"chat","connection":"` + provider.URL + `","protocol":"openai","config":{"auth_scheme":"none"}}`
 	if r := doJSON(t, http.MethodPost, ts.URL+"/apis", create); r.StatusCode != http.StatusCreated {
 		r.Body.Close()
 		t.Fatalf("create api = %d", r.StatusCode)

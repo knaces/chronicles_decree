@@ -6,126 +6,166 @@ Generated from `go list -json ./...` in `server/`.
 
 | Package | Go files | Test files | Internal imports |
 |---|---|---|---|
+| `cmd/dbtool` | 1 | 0 | src/storage |
 | `cmd/docsgen` | 1 | 1 | src/storage |
-| `src` | 1 | 0 | src/api, src/character, src/chat, src/defaults, src/httpapi, src/lorebookmgr, src/promptbook, src/scroll, src/secrets, src/storage, src/universe, src/user |
-| `src/api` | 4 | 5 | src/apperr, src/storage |
+| `src` | 1 | 0 | src/api, src/auth, src/bootstrap, src/defaults, src/httpapi, src/space, src/storage, src/universe |
+| `src/api` | 8 | 6 | src/apperr, src/storage |
 | `src/apperr` | 1 | 0 |  |
-| `src/character` | 2 | 1 | src/apperr, src/storage |
-| `src/chat` | 14 | 14 | src/api, src/apperr, src/character, src/defaults, src/image, src/macros, src/regex, src/scroll, src/storage, src/summarizer, src/universe, src/user |
+| `src/auth` | 1 | 1 | src/apperr, src/storage |
+| `src/bootstrap` | 1 | 1 | src/auth, src/storage |
+| `src/bundle` | 1 | 1 |  |
+| `src/character` | 2 | 3 | src/apperr, src/identity, src/storage |
+| `src/chat` | 20 | 20 | src/api, src/apperr, src/character, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/regex, src/scroll, src/storage, src/summarizer, src/universe, src/user |
+| `src/chatsettings` | 2 | 1 | src/apperr |
 | `src/compressor` | 1 | 0 |  |
 | `src/defaults` | 1 | 1 | src/jsonc |
-| `src/httpapi` | 13 | 15 | src/api, src/apperr, src/character, src/chat, src/defaults, src/lorebookmgr, src/lorebooks, src/promptbook, src/scroll, src/secrets, src/storage, src/universe, src/user |
+| `src/httpapi` | 21 | 22 | src/api, src/apperr, src/auth, src/bundle, src/character, src/chat, src/defaults, src/lorebookmgr, src/lorebooks, src/promptbook, src/scroll, src/secrets, src/space, src/storage, src/universe, src/user |
+| `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 1 | 1 | src/api |
 | `src/jsonc` | 1 | 1 |  |
 | `src/lorebookmgr` | 1 | 1 | src/apperr, src/lorebooks, src/storage, src/universe |
 | `src/lorebooks` | 1 | 1 |  |
 | `src/macros` | 1 | 1 |  |
+| `src/media` | 1 | 1 |  |
 | `src/promptbook` | 1 | 1 | src/apperr, src/storage |
 | `src/regex` | 1 | 1 | src/macros |
-| `src/scroll` | 4 | 2 | src/api, src/character, src/lorebookmgr, src/lorebooks, src/promptbook, src/storage, src/tokenizer, src/universe, src/user |
+| `src/scroll` | 5 | 4 | src/api, src/character, src/chatsettings, src/lorebookmgr, src/lorebooks, src/promptbook, src/storage, src/tokenizer, src/universe, src/user |
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
-| `src/storage` | 14 | 9 |  |
+| `src/space` | 1 | 1 | src/api, src/character, src/chat, src/defaults, src/lorebookmgr, src/promptbook, src/scroll, src/secrets, src/storage, src/universe, src/user |
+| `src/storage` | 17 | 9 |  |
 | `src/summarizer` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 |  |
-| `src/universe` | 2 | 1 | src/apperr, src/jsonc, src/lorebooks, src/regex |
+| `src/universe` | 2 | 3 | src/apperr, src/identity, src/jsonc, src/lorebooks, src/regex |
 | `src/user` | 2 | 1 | src/apperr, src/storage |
 
 ## Dependency graph
 
 ```mermaid
 flowchart LR
-  p0["cmd/docsgen"]
-  p1["src"]
-  p2["src/api"]
-  p3["src/apperr"]
-  p4["src/character"]
-  p5["src/chat"]
-  p6["src/compressor"]
-  p7["src/defaults"]
-  p8["src/httpapi"]
-  p9["src/image"]
-  p10["src/jsonc"]
-  p11["src/lorebookmgr"]
-  p12["src/lorebooks"]
-  p13["src/macros"]
-  p14["src/promptbook"]
-  p15["src/regex"]
-  p16["src/scroll"]
-  p17["src/secrets"]
-  p18["src/storage"]
-  p19["src/summarizer"]
-  p20["src/tokenizer"]
-  p21["src/tts"]
-  p22["src/universe"]
-  p23["src/user"]
-  p0 --> p18
-  p1 --> p11
-  p1 --> p14
-  p1 --> p16
-  p1 --> p17
-  p1 --> p18
-  p1 --> p2
-  p1 --> p22
-  p1 --> p23
-  p1 --> p4
-  p1 --> p5
-  p1 --> p7
-  p1 --> p8
-  p11 --> p12
-  p11 --> p18
-  p11 --> p22
-  p11 --> p3
-  p14 --> p18
-  p14 --> p3
-  p15 --> p13
-  p16 --> p11
-  p16 --> p12
-  p16 --> p14
-  p16 --> p18
-  p16 --> p2
-  p16 --> p20
-  p16 --> p22
-  p16 --> p23
-  p16 --> p4
+  p0["cmd/dbtool"]
+  p1["cmd/docsgen"]
+  p2["src"]
+  p3["src/api"]
+  p4["src/apperr"]
+  p5["src/auth"]
+  p6["src/bootstrap"]
+  p7["src/bundle"]
+  p8["src/character"]
+  p9["src/chat"]
+  p10["src/chatsettings"]
+  p11["src/compressor"]
+  p12["src/defaults"]
+  p13["src/httpapi"]
+  p14["src/identity"]
+  p15["src/image"]
+  p16["src/jsonc"]
+  p17["src/lorebookmgr"]
+  p18["src/lorebooks"]
+  p19["src/macros"]
+  p20["src/media"]
+  p21["src/promptbook"]
+  p22["src/regex"]
+  p23["src/scroll"]
+  p24["src/secrets"]
+  p25["src/space"]
+  p26["src/storage"]
+  p27["src/summarizer"]
+  p28["src/tokenizer"]
+  p29["src/tts"]
+  p30["src/universe"]
+  p31["src/user"]
+  p0 --> p26
+  p1 --> p26
+  p10 --> p4
+  p12 --> p16
+  p13 --> p12
+  p13 --> p17
+  p13 --> p18
+  p13 --> p21
+  p13 --> p23
+  p13 --> p24
+  p13 --> p25
+  p13 --> p26
+  p13 --> p3
+  p13 --> p30
+  p13 --> p31
+  p13 --> p4
+  p13 --> p5
+  p13 --> p7
+  p13 --> p8
+  p13 --> p9
+  p14 --> p4
+  p15 --> p3
   p17 --> p18
-  p17 --> p3
-  p2 --> p18
+  p17 --> p26
+  p17 --> p30
+  p17 --> p4
+  p2 --> p12
+  p2 --> p13
+  p2 --> p25
+  p2 --> p26
   p2 --> p3
-  p20 --> p2
-  p22 --> p10
-  p22 --> p12
-  p22 --> p15
-  p22 --> p3
+  p2 --> p30
+  p2 --> p5
+  p2 --> p6
+  p21 --> p26
+  p21 --> p4
+  p22 --> p19
+  p23 --> p10
+  p23 --> p17
   p23 --> p18
+  p23 --> p21
+  p23 --> p26
+  p23 --> p28
   p23 --> p3
-  p4 --> p18
-  p4 --> p3
-  p5 --> p13
-  p5 --> p15
-  p5 --> p16
-  p5 --> p18
-  p5 --> p19
-  p5 --> p2
-  p5 --> p22
-  p5 --> p23
-  p5 --> p3
+  p23 --> p30
+  p23 --> p31
+  p23 --> p8
+  p24 --> p26
+  p24 --> p4
+  p25 --> p12
+  p25 --> p17
+  p25 --> p21
+  p25 --> p23
+  p25 --> p24
+  p25 --> p26
+  p25 --> p3
+  p25 --> p30
+  p25 --> p31
+  p25 --> p8
+  p25 --> p9
+  p28 --> p3
+  p3 --> p26
+  p3 --> p4
+  p30 --> p14
+  p30 --> p16
+  p30 --> p18
+  p30 --> p22
+  p30 --> p4
+  p31 --> p26
+  p31 --> p4
+  p5 --> p26
   p5 --> p4
-  p5 --> p7
-  p5 --> p9
-  p7 --> p10
-  p8 --> p11
-  p8 --> p12
+  p6 --> p26
+  p6 --> p5
   p8 --> p14
-  p8 --> p16
-  p8 --> p17
-  p8 --> p18
-  p8 --> p2
-  p8 --> p22
-  p8 --> p23
-  p8 --> p3
+  p8 --> p26
   p8 --> p4
-  p8 --> p5
-  p8 --> p7
-  p9 --> p2
+  p9 --> p10
+  p9 --> p12
+  p9 --> p14
+  p9 --> p15
+  p9 --> p17
+  p9 --> p19
+  p9 --> p20
+  p9 --> p22
+  p9 --> p23
+  p9 --> p26
+  p9 --> p27
+  p9 --> p3
+  p9 --> p30
+  p9 --> p31
+  p9 --> p4
+  p9 --> p8
 ```

@@ -2,6 +2,7 @@
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { store } from "../state/store";
+import { sync } from "../state/sync";
 import { toast } from "../state/toast";
 import { confirmAction, promptText } from "./prompt-dialog";
 import "./lorebook-entry-editor";
@@ -28,6 +29,7 @@ function bookKey(book: LorebookBook): string {
 export class ChatLorebookScreen extends LitElement {
   static properties = {
     global: { type: Boolean },
+    standalone: { type: Boolean },
     _books: { state: true },
     _details: { state: true },
     _attachOptions: { state: true },
@@ -52,6 +54,18 @@ export class ChatLorebookScreen extends LitElement {
         display: grid;
         place-items: center;
         background: rgba(0, 0, 0, 0.5);
+      }
+      :host([standalone]) {
+        position: static;
+        display: block;
+        height: 100%;
+        background: var(--bg);
+      }
+      :host([standalone]) .box {
+        width: 100%;
+        height: 100%;
+        border: 0;
+        border-radius: 0;
       }
       .box {
         width: min(1180px, 97vw);
@@ -183,6 +197,7 @@ export class ChatLorebookScreen extends LitElement {
   ];
 
   declare global: boolean;
+  declare standalone: boolean;
   declare _books: LorebookBook[];
   declare _details: Record<string, LorebookBookDetail>;
   declare _attachOptions: LorebookBook[];
@@ -195,10 +210,13 @@ export class ChatLorebookScreen extends LitElement {
   declare _error: string;
   declare _loadingBook: boolean;
   declare _entryBusy: boolean;
+  private unsubscribeStore?: () => void;
+  private lastChatId: number | null = null;
 
   constructor() {
     super();
     this.global = false;
+    this.standalone = false;
     this._books = [];
     this._details = {};
     this._attachOptions = [];
@@ -215,7 +233,18 @@ export class ChatLorebookScreen extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.lastChatId = store.activeChatId;
+    this.unsubscribeStore = store.subscribe(() => {
+      if (this.global || store.activeChatId === this.lastChatId) return;
+      this.lastChatId = store.activeChatId;
+      void this.loadBooks(true);
+    });
     void this.loadBooks(true);
+  }
+
+  disconnectedCallback(): void {
+    this.unsubscribeStore?.();
+    super.disconnectedCallback();
   }
 
   private async loadBooks(initial = false): Promise<void> {
@@ -224,12 +253,12 @@ export class ChatLorebookScreen extends LitElement {
       const [result, userBooks] = await Promise.all([
         api.lorebooks.list({
           return: "complete",
-          type: this._typeFilter === "all" ? undefined : this._typeFilter,
+          scope: this._typeFilter === "all" ? undefined : this._typeFilter,
           q: this._bookQuery.trim() || undefined,
           chat,
         }),
         chat
-          ? api.lorebooks.list({ type: "user", return: "books" })
+          ? api.lorebooks.list({ scope: "user", return: "books" })
           : Promise.resolve({ books: [] as LorebookBook[] }),
       ]);
       const books = result.books;
@@ -403,6 +432,14 @@ export class ChatLorebookScreen extends LitElement {
     }
   }
 
+  private popOut(): void {
+    this.dispatchEvent(new CustomEvent("open-lorebook-window", {
+      detail: { global: this.global },
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
   private attachedRefs(): string[] {
     return [...(store.chatInfo?.lorebook_refs ?? [])];
   }
@@ -413,6 +450,7 @@ export class ChatLorebookScreen extends LitElement {
     try {
       const info = await api.chats.updateSettings(chatId, { lorebook_refs: names });
       store.setChatInfo(info);
+      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
       await this.loadBooks();
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
@@ -631,6 +669,9 @@ export class ChatLorebookScreen extends LitElement {
           </span>
           <span class="spacer"></span>
           ${this._loadingBook ? html`<span class="muted">loading…</span>` : null}
+          ${this.standalone
+            ? null
+            : html`<button title="open in a child window" @click=${this.popOut}>pop out</button>`}
           <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
         </header>
         ${this._error ? html`<div class="error">${this._error}</div>` : null}

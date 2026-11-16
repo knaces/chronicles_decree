@@ -2,6 +2,11 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api } from "../api/client";
+import { auth } from "../state/auth";
+import "./menu/app-menu";
+import type { MenuItem, MenuItemAction } from "./menu/types";
+import { libraryMenuItems, settingsMenuItems } from "./menu/builders";
+import { dispatchMenuCommand } from "./menu/commands";
 
 // Landing-page menu: global actions only (no chat/party/pop-out items).
 export class LandingMenu extends LitElement {
@@ -75,35 +80,31 @@ export class LandingMenu extends LitElement {
     }
   }
 
-  private openLibrary(kind: string): void {
-    this.dispatchEvent(new CustomEvent("open-library", { detail: kind, bubbles: true, composed: true }));
+  private menuItems(): MenuItem[] {
+    return [
+      ...libraryMenuItems(),
+      { id: "settings", label: "Settings", children: settingsMenuItems(auth.isAdmin) },
+    ];
   }
 
-  private openSettings(): void {
-    this.dispatchEvent(new CustomEvent("open-settings", { bubbles: true, composed: true }));
-  }
-
-  private openLorebooks(): void {
-    this.dispatchEvent(new CustomEvent("open-chat-lorebook", { bubbles: true, composed: true }));
-  }
+  private onMenuSelect = (event: CustomEvent<{ item?: MenuItemAction }>): void => {
+    const command = event.detail?.item?.command;
+    if (command) dispatchMenuCommand(this, command);
+  };
 
   private toggleCompressor(): void {
-    this.dispatchEvent(new CustomEvent("toggle-compressor", { bubbles: true, composed: true }));
+    dispatchMenuCommand(this, { type: "toggle-compressor" });
   }
 
   private setRate(e: Event): void {
     const rate = Number((e.target as HTMLInputElement).value) / 100;
-    this.dispatchEvent(new CustomEvent<number>("compressor-rate", { detail: rate, bubbles: true, composed: true }));
+    dispatchMenuCommand(this, { type: "compressor-rate", rate });
   }
 
   render() {
     return html`
       <span class="brand">Chronicles Decree</span>
-      <button @click=${() => this.openLibrary("universes")}>Universes</button>
-      <button @click=${() => this.openLibrary("promptbook")}>Promptbook</button>
-      <button @click=${this.openLorebooks}>Lorebooks</button>
-      <button @click=${() => this.openLibrary("characters")}>Characters</button>
-      <button @click=${this.openSettings}>Settings</button>
+      <app-menu .items=${this.menuItems()} @menu-select=${this.onMenuSelect}></app-menu>
       <span class="spacer"></span>
       <button title="Background LLMLingua-2 compression" @click=${this.toggleCompressor}>
         Compress: ${this._enabled ? "on" : "off"}

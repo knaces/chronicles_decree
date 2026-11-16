@@ -41,8 +41,6 @@ const cyoaJSON = `{
   "post_instructions": [
     {"name": "format_reminder", "note": "tail anchor", "instructions": "End with numbered options.", "default_toggle": true}
   ],
-  "party_group_response_pre": "group pre",
-  "party_group_response_post": "group post",
   "scenario_note": "obsolete key survives round-trip",
   "scenarios": [
     {"name": "pokemon", "note": "a Pokémon adventure", "instruction": "Gyms and routes.",
@@ -80,9 +78,6 @@ func TestLoadAndValidate(t *testing.T) {
 	}
 	if len(u.Instructions) != 1 || !u.Instructions[0].DefaultToggle {
 		t.Fatalf("instructions wrong: %+v", u.Instructions)
-	}
-	if u.PartyGroupResponsePre != "group pre" || u.PartyGroupResponsePost != "group post" {
-		t.Fatalf("party response appends wrong: %+v", u)
 	}
 	if len(u.PostInstructions) != 1 || !u.PostInstructions[0].DefaultToggle {
 		t.Fatalf("post instructions wrong: %+v", u.PostInstructions)
@@ -144,7 +139,7 @@ func TestShippedCYOAParses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseUniverse: %v", err)
 	}
-	if u.Name != "CYOA" || u.PartyGroupResponsePost == "" {
+	if u.Name != "CYOA" {
 		t.Fatalf("shipped card = %+v", u)
 	}
 	if _, err := u.LorebookEntries(); err != nil {
@@ -221,6 +216,7 @@ func TestSaveUniverse(t *testing.T) {
 
 	root := filepath.Join(t.TempDir(), "templates", "universe")
 	m := universe.New(root)
+	m.SetClock(fixedClock())
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -232,7 +228,8 @@ func TestSaveUniverse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Save: %v", err)
 	}
-	if saved.Name != "NewWorld" || len(m.Names()) != 1 {
+	want := testCode + "_NewWorld"
+	if saved.Name != want || len(m.Names()) != 1 {
 		t.Fatalf("saved = %+v names=%v", saved, m.Names())
 	}
 	if _, err := m.Save(card, false); !errors.Is(err, universe.ErrExists) {
@@ -242,7 +239,7 @@ func TestSaveUniverse(t *testing.T) {
 	if _, err := m.Save(card, true); err != nil {
 		t.Fatalf("overwrite: %v", err)
 	}
-	got, _ := m.Get("NewWorld")
+	got, _ := m.Get(want)
 	if got.Note != "updated" {
 		t.Fatalf("overwrite note = %q", got.Note)
 	}
@@ -361,6 +358,7 @@ func TestCopyAndDelete(t *testing.T) {
 	}
 
 	m := universe.New(root)
+	m.SetClock(fixedClock())
 	if err := m.Load(); err != nil {
 		t.Fatalf("Load: %v", err)
 	}
@@ -369,13 +367,14 @@ func TestCopyAndDelete(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Copy: %v", err)
 	}
-	if copied.Name != "CYOA2" {
+	copyName := testCode + "_CYOA2"
+	if copied.Name != copyName {
 		t.Fatalf("copied name = %q", copied.Name)
 	}
-	if _, ok := m.Get("CYOA2"); !ok {
+	if _, ok := m.Get(copyName); !ok {
 		t.Fatal("copied universe missing after reload")
 	}
-	if _, err := os.Stat(filepath.Join(root, "CYOA2", "characters", "knight.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, copyName, "characters", "knight.json")); err != nil {
 		t.Fatalf("characters not copied: %v", err)
 	}
 	if _, err := m.Copy("CYOA", "CYOA2"); !errors.Is(err, universe.ErrExists) {
@@ -388,16 +387,56 @@ func TestCopyAndDelete(t *testing.T) {
 		t.Fatal("path traversal copy name should fail")
 	}
 
-	if err := m.Delete("CYOA2"); err != nil {
+	if err := m.Delete(copyName); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if _, ok := m.Get("CYOA2"); ok {
+	if _, ok := m.Get(copyName); ok {
 		t.Fatal("deleted universe still loaded")
 	}
-	if _, err := os.Stat(filepath.Join(root, "CYOA2")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(root, copyName)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("folder still exists: %v", err)
 	}
-	if err := m.Delete("CYOA2"); !errors.Is(err, universe.ErrNotFound) {
+	if err := m.Delete(copyName); !errors.Is(err, universe.ErrNotFound) {
 		t.Fatalf("second delete err = %v, want ErrNotFound", err)
+	}
+}
+
+func TestOverlayTemplatesAndPrivateUniverses(t *testing.T) {
+	t.Parallel()
+	templates := filepath.Join(t.TempDir(), "templates")
+	private := filepath.Join(t.TempDir(), "private")
+	writeFixture(t, templates, "Base", `{"name":"Base","note":"template","instructions":[]}`)
+	writeFixture(t, templates, "Shared", `{"name":"Shared","note":"template shared","instructions":[]}`)
+	writeFixture(t, private, "Shared", `{"name":"Shared","note":"private override","instructions":[]}`)
+
+	m := universe.NewOverlay(templates, private)
+	m.SetClock(fixedClock())
+	if err := m.Load(); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	got, ok := m.Get("Shared")
+	if !ok || got.Note != "private override" || m.Source("Shared") != "user" {
+		t.Fatalf("override = %+v, %v, source=%q", got, ok, m.Source("Shared"))
+	}
+	base, ok := m.Get("Base")
+	if !ok || base.Note != "template" || m.Source("Base") != "template" {
+		t.Fatalf("template = %+v, %v, source=%q", base, ok, m.Source("Base"))
+	}
+	if err := m.Delete("Base"); err == nil {
+		t.Fatal("template delete should fail")
+	}
+	if _, err := m.Copy("Base", "BaseCopy"); err != nil {
+		t.Fatalf("copy: %v", err)
+	}
+	copyName := testCode + "_BaseCopy"
+	copied, ok := m.Get(copyName)
+	if !ok || m.Source(copyName) != "user" {
+		t.Fatalf("copied = %+v, %v, source=%q", copied, ok, m.Source(copyName))
+	}
+	if _, err := m.Save(universe.Universe{Name: "Private", Note: "new", Instructions: nil}, false); err != nil {
+		t.Fatalf("save private: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(private, testCode+"_Private", "universe.json")); err != nil {
+		t.Fatalf("private file: %v", err)
 	}
 }

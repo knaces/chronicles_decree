@@ -21,7 +21,9 @@ func newManager(t *testing.T) *character.Manager {
 			t.Fatalf("storage close: %v", err)
 		}
 	})
-	return character.New(store)
+	m := character.New(store)
+	m.SetClock(fixedClock())
+	return m
 }
 
 // TestCreateUpdateValidation pins name requirements and uniqueness.
@@ -56,7 +58,7 @@ func TestCreateUpdateValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.ID != jax.ID || updated.Name != "Jax Two" {
+	if updated.ID != jax.ID || updated.Name != testCode+"_Jax Two" {
 		t.Fatalf("updated = %+v", updated)
 	}
 	// Missing id -> ErrNotFound.
@@ -111,13 +113,12 @@ func TestResolveAndRender(t *testing.T) {
 	ctx := context.Background()
 	mira, err := m.Create(ctx, character.Character{
 		Name: "Mira", Description: "A scout.",
-		PartySingleResponsePre: "Speak in clipped sentences.",
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
 
-	got, err := m.Resolve(ctx, []string{"Mira", "missing", " Mira "})
+	got, err := m.Resolve(ctx, []string{mira.Name, "missing", " " + mira.Name + " "})
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}

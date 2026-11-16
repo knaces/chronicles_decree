@@ -14,18 +14,178 @@ async function main() {
   try {
     const ready = await cdp.evaluate(`new Promise((res) => {
       const t = setInterval(() => {
-        if (document.querySelector('app-shell')?.shadowRoot?.querySelector('landing-menu')) {
+        const shell = document.querySelector('app-shell')?.shadowRoot;
+        if (shell?.querySelector('landing-menu') || shell?.querySelector('login-screen')) {
           clearInterval(t); res(true);
         }
       }, 100);
       setTimeout(() => { clearInterval(t); res(false); }, 10000);
     })`);
-    if (!ready) throw new Error("landing page never rendered");
+    if (!ready) throw new Error("app shell never rendered");
+
+    const setup = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const login = shell.querySelector('login-screen');
+      if (!login) return 'ready';
+      const root = login.shadowRoot;
+      const username = root.querySelector('input[name=username]');
+      const password = root.querySelector('input[name=password]');
+      username.value = 'admin';
+      username.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      password.value = '';
+      password.dispatchEvent(new Event('input', { bubbles: true, composed: true }));
+      root.querySelector('form').dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      return 'setup';
+    })()`);
+    if (setup === "setup") {
+      const afterSetup = await cdp.evaluate(`new Promise((res) => {
+        const t = setInterval(() => {
+          if (document.querySelector('app-shell')?.shadowRoot?.querySelector('landing-menu')) {
+            clearInterval(t); res(true);
+          }
+        }, 100);
+        setTimeout(() => { clearInterval(t); res(false); }, 10000);
+      })`);
+      if (!afterSetup) throw new Error("landing page did not appear after setup");
+    }
+
+    // Admin-only Users screen is reachable from Settings and shows the last-admin guard.
+    const settingsDropdownOpened = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const menu = shell.querySelector('landing-menu').shadowRoot;
+      const app = menu.querySelector('app-menu')?.shadowRoot;
+      const btn = app?.querySelector('.menubar [data-menu-id="settings"]');
+      if (!btn) return 'no-settings-button';
+      btn.click();
+      return 'clicked';
+    })()`);
+    if (settingsDropdownOpened !== "clicked") throw new Error("open settings dropdown: " + settingsDropdownOpened);
+    await sleep(300);
+    const usersOpened = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const menu = shell.querySelector('landing-menu').shadowRoot;
+      const app = menu.querySelector('app-menu')?.shadowRoot;
+      const panel = app?.querySelector('[data-panel-path="settings"]');
+      const btn = panel?.querySelector('[data-menu-id="users"]');
+      if (!btn) return 'no-users-button';
+      btn.click();
+      return 'clicked';
+    })()`);
+    if (usersOpened !== "clicked") throw new Error("open users: " + usersOpened);
+    await sleep(600);
+    const usersState = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const overlay = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('user-management');
+      if (!overlay) return { error: 'no user-management' };
+      const screen = overlay.shadowRoot.querySelector('settings-users');
+      if (!screen) return { error: 'no settings-users' };
+      return { text: screen.shadowRoot.textContent };
+    })()`);
+    if (usersState.error) throw new Error(usersState.error);
+    if (!usersState.text.includes("last admin") || !usersState.text.includes("admin")) {
+      throw new Error("user management did not show the last admin guard");
+    }
+    await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const overlay = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('user-management');
+      overlay?.shadowRoot?.querySelector('header button')?.click();
+    })()`);
+
+    // Profile → Account should reflect passwordless autologin.
+    const settingsOpened = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const menu = shell.querySelector('landing-menu').shadowRoot;
+      const app = menu.querySelector('app-menu')?.shadowRoot;
+      const btn = app?.querySelector('.menubar [data-menu-id="settings"]');
+      if (!btn) return 'no-settings-button';
+      btn.click();
+      return 'clicked';
+    })()`);
+    if (settingsOpened !== "clicked") throw new Error("open settings: " + settingsOpened);
+    await sleep(300);
+    const profilePicked = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const menu = shell.querySelector('landing-menu').shadowRoot;
+      const app = menu.querySelector('app-menu')?.shadowRoot;
+      const panel = app?.querySelector('[data-panel-path="settings"]');
+      const btn = panel?.querySelector('[data-menu-id="settings:profile"]');
+      if (!btn) return 'no-profile-item';
+      btn.click();
+      return 'clicked';
+    })()`);
+    if (profilePicked !== "clicked") throw new Error("pick settings tab: " + profilePicked);
+    await sleep(600);
+    const accountState = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const settings = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('settings-screen');
+      if (!settings) return { error: 'no settings-screen' };
+      if (!settings.shadowRoot) {
+        return {
+          error: 'settings-screen has no shadow root',
+          tag: settings.tagName,
+          connected: settings.isConnected,
+          cls: settings.constructor?.name,
+        };
+      }
+      const profile = settings.shadowRoot.querySelector('settings-profile');
+      if (!profile) return { error: 'no settings-profile' };
+      const account = profile.shadowRoot.querySelector('settings-account');
+      if (!account) return { error: 'no settings-account' };
+      return { text: account.shadowRoot.textContent };
+    })()`);
+    if (accountState.error) throw new Error(accountState.error);
+    if (!accountState.text.includes("No password is set") || !accountState.text.includes("Autologin is active")) {
+      throw new Error("account settings did not show passwordless autologin");
+    }
+    await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const settings = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('settings-screen');
+      settings?.shadowRoot?.querySelector('header button:last-child')?.click();
+    })()`);
+
+    // Settings dropdown opens the requested tab directly.
+    await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const menu = shell.querySelector('landing-menu').shadowRoot;
+      const app = menu.querySelector('app-menu')?.shadowRoot;
+      const btn = app?.querySelector('.menubar [data-menu-id="settings"]');
+      btn?.click();
+    })()`);
+    await sleep(300);
+    await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const menu = shell.querySelector('landing-menu').shadowRoot;
+      const app = menu.querySelector('app-menu')?.shadowRoot;
+      const panel = app?.querySelector('[data-panel-path="settings"]');
+      const btn = panel?.querySelector('[data-menu-id="settings:images"]');
+      btn?.click();
+    })()`);
+    await sleep(600);
+    const imagesTab = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const settings = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('settings-screen');
+      if (!settings) return { error: 'no settings-screen' };
+      return {
+        images: !!settings.shadowRoot.querySelector('settings-images'),
+        profile: !!settings.shadowRoot.querySelector('settings-profile'),
+      };
+    })()`);
+    console.log("landing-settings-tab", JSON.stringify(imagesTab));
+    if (imagesTab.error) throw new Error(imagesTab.error);
+    if (!imagesTab.images || imagesTab.profile) {
+      throw new Error("settings dropdown did not open the Images tab");
+    }
+    await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      const settings = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('settings-screen');
+      settings?.shadowRoot?.querySelector('header button:last-child')?.click();
+    })()`);
 
     const opened = await cdp.evaluate(`(() => {
       const shell = document.querySelector('app-shell').shadowRoot;
       const menu = shell.querySelector('landing-menu').shadowRoot;
-      const btn = [...menu.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Universes');
+      const app = menu.querySelector('app-menu')?.shadowRoot;
+      const btn = app?.querySelector('.menubar [data-menu-id="library:universes"]');
       if (!btn) return 'no-universes-button';
       btn.click();
       return 'clicked';
@@ -122,6 +282,47 @@ async function main() {
     if (saved.error) throw new Error(saved.error);
     if (saved.note !== "phase3-smoke") throw new Error("universe note was not saved");
     if (!saved.entries.includes("entry")) throw new Error("lorebook entry was not saved");
+
+    await cdp.navigate(`${APP}/default/?window=debug`);
+    const debugReady = await cdp.evaluate(`new Promise((res) => {
+      const t = setInterval(() => {
+        const shell = document.querySelector('app-shell')?.shadowRoot;
+        const screen = shell?.querySelector('debug-screen');
+        if (screen?.shadowRoot?.querySelector('settings-debug')) {
+          clearInterval(t); res(true);
+        }
+      }, 100);
+      setTimeout(() => { clearInterval(t); res(false); }, 10000);
+    })`);
+    if (!debugReady) throw new Error("debug popout did not render");
+    const debugText = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      return shell.querySelector('debug-screen').shadowRoot.querySelector('settings-debug').shadowRoot.textContent;
+    })()`);
+    if (!debugText.includes("Payload") || !debugText.includes("Connection checks")) {
+      throw new Error("debug popout is incomplete");
+    }
+
+    await cdp.navigate(`${APP}/default/?window=global-lorebook`);
+    const lorebookReady = await cdp.evaluate(`new Promise((res) => {
+      const t = setInterval(() => {
+        const shell = document.querySelector('app-shell')?.shadowRoot;
+        const lore = shell?.querySelector('chat-lorebook');
+        if (lore?.shadowRoot?.querySelector('.body')) {
+          clearInterval(t); res(true);
+        }
+      }, 100);
+      setTimeout(() => { clearInterval(t); res(false); }, 10000);
+    })`);
+    if (!lorebookReady) throw new Error("global lorebook popout did not render");
+    const lorebookText = await cdp.evaluate(`(() => {
+      const shell = document.querySelector('app-shell').shadowRoot;
+      return shell.querySelector('chat-lorebook').shadowRoot.textContent;
+    })()`);
+    if (!lorebookText.includes("Lorebooks") || !lorebookText.includes("Books")) {
+      throw new Error("global lorebook popout is incomplete");
+    }
+    console.log("window-popouts", JSON.stringify({ debug: true, globalLorebook: true }));
 
     console.log("UI SMOKE OK");
   } finally {

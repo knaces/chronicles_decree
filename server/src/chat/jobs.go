@@ -43,9 +43,9 @@ const (
 
 var (
 	// ErrQueueFull reports a full global/per-chat generation queue.
-	ErrQueueFull = errors.New("chat: generation queue is full")
+	ErrQueueFull = apperr.ErrQueueFull
 	// ErrJobNotFound reports an unknown job id.
-	ErrJobNotFound = errors.New("chat: generation job not found")
+	ErrJobNotFound = apperr.ErrJobNotFound
 )
 
 // QueueFullError carries which limit rejected the submission.
@@ -59,11 +59,19 @@ func (e *QueueFullError) Error() string {
 }
 func (e *QueueFullError) Unwrap() error { return ErrQueueFull }
 
+// LimitInfo exposes the rejecting limit to the transport layer without
+// it depending on the concrete error type.
+func (e *QueueFullError) LimitInfo() (string, time.Duration) {
+	return e.Limit, e.RetryAfter
+}
+
 // JobView is the JSON-facing job state.
 type JobView struct {
 	ID           string   `json:"id"`
 	ChatID       int64    `json:"chat_id"`
 	Member       int64    `json:"member"`
+	TurnID       int64    `json:"turn_id,omitempty"`
+	DraftKey     string   `json:"draft_key,omitempty"`
 	Kind         string   `json:"kind"`
 	Operation    string   `json:"operation"`
 	State        JobState `json:"state"`
@@ -82,9 +90,11 @@ type JobView struct {
 }
 
 type targetKey struct {
-	ChatID int64
-	Member int64
-	Type   string
+	ChatID   int64
+	Member   int64
+	TurnID   int64
+	DraftKey string
+	Type     string
 }
 
 type generationConfig struct {
@@ -118,6 +128,8 @@ type Job struct {
 	RequestID  string
 	ChatID     int64
 	Member     int64
+	TurnID     int64
+	DraftKey   string
 	Kind       string // reply | regenerate | image
 	Operation  string
 	Priority   int
@@ -176,9 +188,29 @@ type JobManager struct {
 	stop chan struct{}
 	now  func() time.Time
 
+	// runners maps job kinds to their execution path. New media systems
+	// (tts, asr) register a runner instead of adding switch cases.
+	runners map[string]jobRunner
+
 	stopOnce    sync.Once
 	maxRetained int
 	requestTTL  time.Duration
+}
+
+// Job kinds. Kind selects the runner and target-lock type.
+const (
+	JobKindReply           = "reply"
+	JobKindRegenerate      = "regenerate"
+	JobKindRegenerateDraft = "regenerate_draft"
+	JobKindImage           = "image"
+)
+
+// jobRunner is one kind's execution path plus optional terminal hooks
+// (image rows need status updates on cancel/error).
+type jobRunner struct {
+	run       func(ctx context.Context, job *Job) error
+	cancelled func(job *Job)
+	failed    func(job *Job, err error)
 }
 
 const (
@@ -212,8 +244,40 @@ func newJobManager(m *Manager) *JobManager {
 	if m != nil && m.now != nil {
 		jm.now = m.now
 	}
+	jm.registerRunners()
 	go jm.ticker()
 	return jm
+}
+
+// registerRunners wires the kind → runner table. Runners are closures so
+// they can use the job-scoped emit callback.
+func (jm *JobManager) registerRunners() {
+	jm.runners = map[string]jobRunner{
+		JobKindReply: {run: jm.runReplyJob},
+		JobKindRegenerate: {run: func(ctx context.Context, job *Job) error {
+			return jm.m.RegenerateTurn(ctx, job.ChatID, job.TurnID, jm.emitFn(job))
+		}},
+		JobKindRegenerateDraft: {run: func(ctx context.Context, job *Job) error {
+			return jm.m.RegenerateDraft(ctx, job.ChatID, job.DraftKey, jm.emitFn(job))
+		}},
+		JobKindImage: {
+			run:       func(ctx context.Context, job *Job) error { return jm.m.runImageJob(ctx, job) },
+			cancelled: func(job *Job) { jm.m.setImageStatus(job, "cancelled", "") },
+			failed:    func(job *Job, err error) { jm.m.setImageStatus(job, "error", err.Error()) },
+		},
+	}
+}
+
+// emitFn adapts the job's reply events to the Reply pipeline callback.
+func (jm *JobManager) emitFn(job *Job) func(ReplyEvent) error {
+	return func(ev ReplyEvent) error {
+		jm.emitReply(job, ev)
+		return nil
+	}
+}
+
+func (jm *JobManager) runReplyJob(ctx context.Context, job *Job) error {
+	return jm.m.Reply(ctx, job.ChatID, job.Prompt, jm.emitFn(job))
 }
 
 func (jm *JobManager) ticker() {
@@ -265,15 +329,36 @@ func jobFromContext(ctx context.Context) *Job {
 func (m *Manager) JobView(job *Job) JobView { return m.jobs.view(job) }
 
 func (m *Manager) StartReply(ctx context.Context, chatID int64, text, requestID string) (*Job, error) {
-	return m.jobs.submit(ctx, chatID, "reply", 0, text, requestID)
+	return m.jobs.submit(ctx, chatID, JobKindReply, 0, 0, "", text, requestID)
 }
 
-// StartRegenerate enqueues a regenerate job.
-func (m *Manager) StartRegenerate(ctx context.Context, chatID, member int64, requestID string) (*Job, error) {
-	return m.jobs.submit(ctx, chatID, "regenerate", member, "", requestID)
+// StartRegenerate enqueues a regenerate job for a committed turn.
+func (m *Manager) StartRegenerate(ctx context.Context, chatID, turnID int64, requestID string) (*Job, error) {
+	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
+	if err != nil {
+		return nil, err
+	}
+	member := int64(0)
+	if turn.Meta.OwnerKind == "party" {
+		member = turn.Meta.OwnerMember
+	}
+	return m.jobs.submit(ctx, chatID, JobKindRegenerate, member, turnID, "", "", requestID)
 }
 
-func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, member int64, text, requestID string) (*Job, error) {
+// StartRegenerateDraft enqueues a regenerate job for an active draft.
+func (m *Manager) StartRegenerateDraft(ctx context.Context, chatID int64, key, requestID string) (*Job, error) {
+	draft, ok := m.DraftView(ctx, chatID, key)
+	if !ok {
+		return nil, fmt.Errorf("chat: draft not found")
+	}
+	member := int64(0)
+	if draft.OwnerKind == "party" {
+		member = draft.OwnerMember
+	}
+	return m.jobs.submit(ctx, chatID, JobKindRegenerateDraft, member, 0, key, "", requestID)
+}
+
+func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, member, turnID int64, draftKey, text, requestID string) (*Job, error) {
 	if member < 0 {
 		return nil, fmt.Errorf("%w: member must be >= 0", apperr.ErrValidation)
 	}
@@ -316,23 +401,24 @@ func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, mem
 	aux := jm.jobAux(gen)
 	op := OpChat
 	priority := PriorityText
-	if kind == "image" {
+	if kind == JobKindImage {
 		op = OpImage
 		priority = PriorityImage
 	}
-	if member > 0 && kind == "regenerate" {
+	if member > 0 && kind == JobKindRegenerate {
 		priority = PriorityText
 	}
 	now := jm.now()
 	jobCtx, cancel := context.WithCancel(context.Background())
+	jobCtx = api.WithClientInfo(jobCtx, api.ClientInfoFrom(ctx))
 	job := &Job{
-		ID: newJobID(), RequestID: requestID, ChatID: chatID, Member: member,
+		ID: newJobID(), RequestID: requestID, ChatID: chatID, Member: member, TurnID: turnID, DraftKey: draftKey,
 		Kind: kind, Operation: op, Priority: priority, Prompt: text,
 		State: JobQueued, Phase: "queued", CreatedAt: now,
 		ctx: jobCtx, cancel: cancel, done: make(chan struct{}),
 		gen: gen, pool: aux.pool, apiID: aux.apiID, connID: aux.connID,
 		apiCap: aux.apiCap, connCap: aux.connCap,
-		target:  targetKey{ChatID: chatID, Member: member, Type: op},
+		target:  targetKey{ChatID: chatID, Member: member, TurnID: turnID, DraftKey: draftKey, Type: op},
 		buffers: map[int64]string{},
 	}
 	jm.mu.Lock()
@@ -355,7 +441,7 @@ func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, mem
 }
 
 func (jm *JobManager) prepareResource(ctx context.Context, chatID int64, kind string, member int64) (*generation, error) {
-	if kind == "image" {
+	if kind == JobKindImage {
 		return nil, fmt.Errorf("%w: image generation is not wired yet", apperr.ErrValidation)
 	}
 	if member > 0 {
@@ -486,18 +572,13 @@ func (jm *JobManager) startLocked(job *Job, now time.Time) {
 
 func (jm *JobManager) run(job *Job) {
 	jobCtx := context.WithValue(job.ctx, jobContextKey{}, job)
-	emit := func(ev ReplyEvent) error {
-		jm.emitReply(job, ev)
-		return nil
+	runner, ok := jm.runners[job.Kind]
+	if !ok {
+		runner = jm.runners[JobKindReply]
 	}
 	var err error
-	switch job.Kind {
-	case "image":
-		err = jm.m.runImageJob(jobCtx, job)
-	case "regenerate":
-		err = jm.m.RegenerateFor(jobCtx, job.ChatID, job.Member, emit)
-	default:
-		err = jm.m.Reply(jobCtx, job.ChatID, job.Prompt, emit)
+	if runner.run != nil {
+		err = runner.run(jobCtx, job)
 	}
 	jm.finish(job, err)
 }
@@ -572,8 +653,8 @@ func (jm *JobManager) finish(job *Job, err error) {
 	if errors.Is(err, context.Canceled) || errors.Is(job.ctx.Err(), context.Canceled) {
 		job.State = JobCancelled
 		job.Phase = "cancelled"
-		if job.Kind == "image" {
-			jm.m.setImageStatus(job, "cancelled", "")
+		if runner := jm.runners[job.Kind]; runner.cancelled != nil {
+			runner.cancelled(job)
 		}
 		job.buffers = nil
 		jm.pruneChatLocked(job.ChatID)
@@ -588,8 +669,8 @@ func (jm *JobManager) finish(job *Job, err error) {
 		job.State = JobError
 		job.Phase = "error"
 		job.Err = err
-		if job.Kind == "image" {
-			jm.m.setImageStatus(job, "error", err.Error())
+		if runner := jm.runners[job.Kind]; runner.failed != nil {
+			runner.failed(job, err)
 		}
 		job.buffers = nil
 		jm.pruneChatLocked(job.ChatID)
@@ -882,7 +963,7 @@ func (jm *JobManager) view(job *Job) JobView {
 
 func (jm *JobManager) viewLocked(job *Job) JobView {
 	v := JobView{
-		ID: job.ID, ChatID: job.ChatID, Member: job.Member,
+		ID: job.ID, ChatID: job.ChatID, Member: job.Member, TurnID: job.TurnID, DraftKey: job.DraftKey,
 		Kind: job.Kind, Operation: job.Operation, State: job.State,
 		Phase: job.Phase, Priority: job.Priority, QueuePos: job.QueuePos,
 		Prompt: job.Prompt, Attempt: job.Attempt, MaxAttempts: jm.genCfgLocked().MaxAttempts,
@@ -978,8 +1059,8 @@ func (jm *JobManager) cancelJob(chatID int64, jobID string) bool {
 	}
 	wasQueued := job.State == JobQueued
 	if wasQueued {
-		if job.Kind == "image" {
-			jm.m.setImageStatus(job, "cancelled", "")
+		if runner := jm.runners[job.Kind]; runner.cancelled != nil {
+			runner.cancelled(job)
 		}
 		job.State = JobCancelled
 		job.Phase = "cancelled"

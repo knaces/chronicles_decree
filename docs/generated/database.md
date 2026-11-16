@@ -2,9 +2,96 @@
 
 # Database schema
 
-Generated from a fresh store after the current migrations. The same schema applies to existing stores after `storage.Open`.
+Generated from a fresh store after the current migrations. The global system DB, one profile DB, and one chat DB are shown.
 
-## App_Core.db
+## App_Core.db (system)
+
+`schema_version`: **1**
+
+### `invitations`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `token_hash` | TEXT | yes | — | yes |
+| 1 | `user_id` | INTEGER | no | — | no |
+| 2 | `created_at` | INTEGER | no | — | no |
+| 3 | `expires_at` | INTEGER | no | — | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `invitations_expires` | no | expires_at | c | no |
+| `sqlite_autoindex_invitations_1` | yes | token_hash | pk | no |
+| `sqlite_autoindex_invitations_2` | yes | user_id | u | no |
+
+Foreign keys:
+
+| From | To | On update | On delete |
+|---|---|---|---|
+| `user_id` | `users.id` | NO ACTION | CASCADE |
+
+### `schema_version`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `version` | INTEGER | no | — | no |
+
+### `sessions`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `token_hash` | TEXT | yes | — | yes |
+| 1 | `user_id` | INTEGER | no | — | no |
+| 2 | `created_at` | INTEGER | no | — | no |
+| 3 | `expires_at` | INTEGER | no | — | no |
+| 4 | `last_seen_at` | INTEGER | no | — | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sessions_user` | no | user_id | c | no |
+| `sqlite_autoindex_sessions_1` | yes | token_hash | pk | no |
+
+Foreign keys:
+
+| From | To | On update | On delete |
+|---|---|---|---|
+| `user_id` | `users.id` | NO ACTION | CASCADE |
+
+### `system_config`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `key` | TEXT | yes | — | yes |
+| 1 | `value` | TEXT | no | — | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_system_config_1` | yes | key | pk | no |
+
+### `users`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `username` | TEXT | no | — | no |
+| 2 | `password_hash` | TEXT | no | `''` | no |
+| 3 | `role` | TEXT | no | `'user'` | no |
+| 4 | `created_at` | INTEGER | no | `unixepoch()` | no |
+| 5 | `updated_at` | INTEGER | no | `unixepoch()` | no |
+| 6 | `last_login_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_users_1` | yes | username | u | no |
+
+## profile.db
 
 `schema_version`: **1**
 
@@ -26,15 +113,12 @@ Generated from a fresh store after the current migrations. The same schema appli
 | 1 | `name` | TEXT | no | — | no |
 | 2 | `note` | TEXT | no | `''` | no |
 | 3 | `description` | TEXT | no | `''` | no |
-| 4 | `party_single_response_pre` | TEXT | no | `''` | no |
-| 5 | `party_single_response_post` | TEXT | no | `''` | no |
-| 6 | `image_style` | TEXT | no | `''` | no |
-| 7 | `tags` | TEXT | yes | — | no |
-| 8 | `config` | TEXT | yes | — | no |
-| 9 | `source` | TEXT | no | `''` | no |
-| 10 | `source_key` | TEXT | no | `''` | no |
-| 11 | `created_at` | INTEGER | no | — | no |
-| 12 | `updated_at` | INTEGER | no | — | no |
+| 4 | `tags` | TEXT | yes | — | no |
+| 5 | `config` | TEXT | yes | — | no |
+| 6 | `source` | TEXT | no | `''` | no |
+| 7 | `source_key` | TEXT | no | `''` | no |
+| 8 | `created_at` | INTEGER | no | — | no |
+| 9 | `updated_at` | INTEGER | no | — | no |
 
 Indexes:
 
@@ -125,10 +209,9 @@ Indexes:
 | 1 | `name` | TEXT | no | — | no |
 | 2 | `note` | TEXT | no | `''` | no |
 | 3 | `text` | TEXT | no | — | no |
-| 4 | `owner` | TEXT | no | `''` | no |
-| 5 | `position` | REAL | no | `0` | no |
-| 6 | `created_at` | INTEGER | no | — | no |
-| 7 | `updated_at` | INTEGER | no | — | no |
+| 4 | `position` | REAL | no | `0` | no |
+| 5 | `created_at` | INTEGER | no | — | no |
+| 6 | `updated_at` | INTEGER | no | — | no |
 
 Indexes:
 
@@ -169,7 +252,7 @@ Indexes:
 
 ## Chat_[ID].db
 
-`schema_version`: **1**
+`schema_version`: **3**
 
 ### `chatlog`
 
@@ -185,6 +268,7 @@ Indexes:
 | 7 | `compressed_text` | TEXT | yes | — | no |
 | 8 | `position` | REAL | no | `0` | no |
 | 9 | `origin` | TEXT | no | `''` | no |
+| 10 | `meta` | TEXT | no | `'{}'` | no |
 
 Indexes:
 
@@ -218,6 +302,13 @@ Indexes:
 | 19 | `created_at` | INTEGER | no | `0` | no |
 | 20 | `updated_at` | INTEGER | no | `0` | no |
 
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `idx_image_anchor` | no | anchor_turn_id | c | no |
+| `idx_image_position` | no | position | c | no |
+
 ### `lorebook`
 
 | # | Column | Type | Nullable | Default | PK |
@@ -247,16 +338,48 @@ Indexes:
 |---|---|---|---|---|---|
 | 0 | `version` | INTEGER | no | — | no |
 
-### `swipe`
+### `turn_draft`
 
 | # | Column | Type | Nullable | Default | PK |
 |---|---|---|---|---|---|
-| 0 | `member` | INTEGER | yes | — | yes |
-| 1 | `variants` | TEXT | no | — | no |
-| 2 | `selected` | INTEGER | no | `0` | no |
-| 3 | `anchor_turn_id` | INTEGER | no | `0` | no |
-| 4 | `dirty` | INTEGER | no | `1` | no |
+| 0 | `draft_key` | TEXT | yes | — | yes |
+| 1 | `group_id` | TEXT | no | — | no |
+| 2 | `slot` | TEXT | no | — | no |
+| 3 | `target_turn_id` | INTEGER | no | `0` | no |
+| 4 | `position` | REAL | no | `0` | no |
+| 5 | `anchor_turn_id` | INTEGER | no | `0` | no |
+| 6 | `variants` | TEXT | no | `'[]'` | no |
+| 7 | `selected` | INTEGER | no | `0` | no |
+| 8 | `dirty` | INTEGER | no | `1` | no |
+| 9 | `stale` | INTEGER | no | `0` | no |
+| 10 | `can_regenerate` | INTEGER | no | `1` | no |
+| 11 | `auto_commit_at` | INTEGER | no | `0` | no |
+| 12 | `meta` | TEXT | no | `'{}'` | no |
+| 13 | `updated_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `idx_turn_draft_group` | no | group_id, position | c | no |
+| `sqlite_autoindex_turn_draft_1` | yes | draft_key | pk | no |
+
+### `turn_group`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `group_id` | TEXT | yes | — | yes |
+| 1 | `anchor_turn_id` | INTEGER | no | `0` | no |
+| 2 | `state` | TEXT | no | `'transient'` | no |
+| 3 | `auto_commit_at` | INTEGER | no | `0` | no |
+| 4 | `created_at` | INTEGER | no | `0` | no |
 | 5 | `updated_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_turn_group_1` | yes | group_id | pk | no |
 
 ### `universe_settings`
 

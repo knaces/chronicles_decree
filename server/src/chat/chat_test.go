@@ -80,13 +80,11 @@ const cardJSON = `{
   "post_instructions": [
     {"name": "format_reminder", "note": "tail", "instructions": "Numbered options.", "default_toggle": true}
   ],
-  "party_group_response_pre": "CARD GROUP PRE",
-  "party_group_response_post": "CARD GROUP POST",
-  "image_style": "CARD STYLE",
   "scenarios": [
     {"name": "pokemon", "note": "poke",
      "instruction": "Gyms and routes.",
      "post_instruction": "Stamp badges.",
+     "image_style": "SCENARIO STYLE",
      "first_messages": ["greet one", "greet two", "greet three"]}
   ]
 }`
@@ -102,7 +100,7 @@ func TestCreateSession(t *testing.T) {
 	// A chat connection must exist before it can be stamped on the session.
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://127.0.0.1:9", API: "openai",
+		Type: "chat", Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

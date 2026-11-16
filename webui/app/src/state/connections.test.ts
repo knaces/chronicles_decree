@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { connectionsFor, isChatCapable, isImageCapable } from "./connections";
+import type { Connection } from "../api/types";
+
+function conn(patch: Partial<Connection>): Connection {
+  return { id: 1, type: "chat", name: "c", api_id: 1, ...patch } as Connection;
+}
+
+describe("connection capability helpers", () => {
+  it("treats multimodal as chat-capable", () => {
+    expect(isChatCapable(conn({ type: "multimodal" }))).toBe(true);
+    expect(isChatCapable(conn({ type: "chat" }))).toBe(true);
+    expect(isChatCapable(conn({ type: "image" }))).toBe(false);
+    expect(isChatCapable(conn({ type: "image_textgen" }))).toBe(false);
+  });
+
+  it("requires the multimodal image flag for image capability", () => {
+    expect(isImageCapable(conn({ type: "image" }))).toBe(true);
+    expect(isImageCapable(conn({ type: "multimodal", config: { multimodal: { image: true } } }))).toBe(true);
+    expect(isImageCapable(conn({ type: "multimodal", config: { multimodal: { image: false } } }))).toBe(false);
+    expect(isImageCapable(conn({ type: "multimodal" }))).toBe(false);
+    expect(isImageCapable(conn({ type: "chat" }))).toBe(false);
+  });
+
+  it("filters a mixed list per need", () => {
+    const list = [
+      conn({ id: 1, type: "chat" }),
+      conn({ id: 2, type: "multimodal", config: { multimodal: { image: true } } }),
+      conn({ id: 3, type: "image" }),
+      conn({ id: 4, type: "image_textgen" }),
+    ];
+    expect(connectionsFor(list, "chat").map((c) => c.id)).toEqual([1, 2]);
+    expect(connectionsFor(list, "image").map((c) => c.id)).toEqual([2, 3]);
+  });
+});

@@ -27,8 +27,10 @@ var ErrNotFound = errors.New("storage: not found")
 var ErrInUse = errors.New("storage: in use")
 
 const (
-	// AppCoreFile is the global database file (spec §SQLite schema).
-	AppCoreFile = "App_Core.db"
+	// ProfileFile is the per-user profile/library database.
+	ProfileFile = "profile.db"
+	// SystemFile is the global auth/system database.
+	SystemFile = "App_Core.db"
 	// DefaultIdleTTL implements the spec's "lazy closing": idle per-chat
 	// handles are closed after this long and reopened on demand.
 	DefaultIdleTTL = 5 * time.Minute
@@ -58,17 +60,17 @@ func Open(dataDir string) (*Manager, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("storage: create data dir %q: %w", dataDir, err)
 	}
-	core, err := openSQLite(filepath.Join(dataDir, AppCoreFile))
+	core, err := openSQLite(filepath.Join(dataDir, ProfileFile))
 	if err != nil {
-		return nil, fmt.Errorf("storage: open %s: %w", AppCoreFile, err)
+		return nil, fmt.Errorf("storage: open %s: %w", ProfileFile, err)
 	}
-	if err := execSchema(core, appCoreStatements); err != nil {
+	if err := execSchema(core, profileStatements); err != nil {
 		_ = core.Close()
-		return nil, fmt.Errorf("storage: %s schema: %w", AppCoreFile, err)
+		return nil, fmt.Errorf("storage: %s schema: %w", ProfileFile, err)
 	}
-	if err := migrateCore(core); err != nil {
+	if err := migrateProfile(core); err != nil {
 		_ = core.Close()
-		return nil, fmt.Errorf("storage: %s migration: %w", AppCoreFile, err)
+		return nil, fmt.Errorf("storage: %s migration: %w", ProfileFile, err)
 	}
 	return &Manager{
 		dataDir: dataDir,

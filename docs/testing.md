@@ -6,6 +6,8 @@
 |---|---|---|
 | Go unit/integration | `server/src/**/*_test.go` | yes |
 | Go race suite | same | yes, Linux |
+| Auth/session/migration | `server/src/auth/`, `bootstrap/`, `storage/` | yes |
+| Profile isolation | `server/src/space/` + HTTP tests | yes |
 | Webui state/logic | `webui/app/src/**/*.test.ts` (node) | yes |
 | Webui components | `webui/app/src/components/**/*.test.ts` (happy-dom) | yes |
 | Docs generator | `server/cmd/docsgen/*_test.go` | yes |
@@ -41,9 +43,15 @@ PowerShell: `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1`.
 ## Go tests
 
 - Each package uses temp directories for storage.
-- Migrations have legacy-upgrade tests.
+- Fresh DBs run to `schema_version = 1`; there are no legacy upgrade tests yet.
 - HTTP tests use `httptest` and shared fixtures in `httpapi_test.go`.
 - Chat/job/image tests use mock providers and temp stores.
+- Auth tests cover conditional autologin, password changes, sessions, invites,
+  last-admin protection, and profile-data deletion.
+- API tests cover strict providers, endpoint modes, client-address fallback,
+  and the native KoboldCpp transport.
+- Storage window tests cover cursor boundaries, empty windows, filters, and
+  `focus`; `BenchmarkTurnWindow10k` measures tail-window SQL.
 - Keep tests parallel where they do not share globals.
 
 ## Webui tests
@@ -51,14 +59,22 @@ PowerShell: `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1`.
 - State/controller tests run in the node environment by default.
 - Component tests use `// @vitest-environment happy-dom` (or the config glob).
 - The store is a singleton; component tests should mock it or reset its fields.
-- `virtual-list` and windowing helpers have pure tests for range math.
+- `virtual-scroller` range/layout helpers have pure tests; `chat-history` tests
+  assert visible-row virtualization.
+- `history` config normalization and pull-window merges have node tests.
 
 Current component coverage targets:
 
 - `lorebook-entry-editor` — input/keyword/name/save/remove events.
 - `universe-editor` — form/JSON switching, save payload, hidden-field
   preservation from the Lorebook tab.
-- `chat-history` — 120-turn window, load-older growth, button disappearance.
+- `chat-history` — visible slice virtualization and the history-browser entry
+  point.
+- `history-browser` — configured filter, independent pull windows, lazy older
+  window.
+- `settings-account` — password state and session list.
+- `login-screen` — optional single-mode password and invite acceptance.
+- `settings-users` — last-admin guard and protected actions.
 
 ## Docs generator tests
 
@@ -70,9 +86,12 @@ CI runs `go run ./cmd/docsgen -root .. -check`.
 
 `scripts/e2e/` is an optional local harness:
 
-- `mock-provider.mjs` — OpenAI-compatible chat/mock endpoint.
-- `ui-smoke.mjs` — landing, universe editor tabs/save, lorebook entry.
-- `ui-reply-smoke.mjs` — live reply through `ReplyRuntime`.
+- fresh temp data dir; first-run setup creates the admin automatically
+- single-user autologin is the default
+- `mock-provider.mjs` — OpenAI-compatible and native KoboldCpp mock endpoints.
+- `ui-smoke.mjs` — passwordless single-user setup, landing menu with Settings dropdown (tab routing + Users), universe editor tabs/save, lorebook entry.
+- `ui-reply-smoke.mjs` — live OpenAI reply, chat Global → Settings nested menu routing, history browser, and native KoboldCpp reply through a client-IP endpoint.
+- Menu E2E paths use stable `data-menu-id` hooks rather than label matching.
 - `run.ps1` / `run.sh` — temp data/templates, server, provider, browser, cleanup.
 
 Requirements: Node 22+ (global `WebSocket`), Go, and Edge/Chrome. Set

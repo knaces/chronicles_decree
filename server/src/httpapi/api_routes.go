@@ -200,6 +200,92 @@ func (h *handlers) secretFor(ctx context.Context, rc api.ResolvedConnection) (st
 	return value, nil
 }
 
+// listProviders returns the registered provider catalog.
+func (h *handlers) listProviders(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]any{"providers": api.Providers()})
+}
+
+// clientInfo reports the address candidates seen for this request and,
+// optionally, the effective endpoint for one connection.
+func (h *handlers) clientInfo(w http.ResponseWriter, r *http.Request) {
+	info := api.ClientInfoFrom(r.Context())
+	out := map[string]any{
+		"remote_ip": info.RemoteIP,
+		"proxy_ip":  info.ProxyIP,
+		"hint_ip":   info.HintIP,
+	}
+	if raw := r.URL.Query().Get("api_id"); raw != "" {
+		id, ok := parseQueryID(w, raw, "api_id")
+		if !ok {
+			return
+		}
+		a, err := h.deps.APIs.GetAPI(r.Context(), id)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		endpoint := api.EndpointConfig{}
+		if a.Config != nil {
+			endpoint = a.Config.Endpoint
+		}
+		out["api"] = map[string]any{
+			"id":          a.ID,
+			"name":        a.Name,
+			"protocol":    a.Protocol,
+			"mode":        endpoint.Mode,
+			"source":      endpoint.Client.Source,
+			"trust_proxy": endpoint.Client.TrustProxy,
+			"use_webrtc":  endpoint.Client.UseWebRTC,
+		}
+		rc, err := h.deps.APIs.ResolveAPI(r.Context(), id)
+		if err != nil {
+			out["resolution_error"] = err.Error()
+		} else {
+			out["effective_ip"] = rc.ClientIP
+			out["endpoint_source"] = rc.EndpointSource
+			out["base_url"] = rc.Connection
+		}
+	}
+	if raw := r.URL.Query().Get("connection_id"); raw != "" {
+		id, ok := parseQueryID(w, raw, "connection_id")
+		if !ok {
+			return
+		}
+		conn, err := h.deps.APIs.GetConnection(r.Context(), id)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		parent, _ := h.deps.APIs.GetAPI(r.Context(), conn.APIID)
+		endpoint := api.EndpointConfig{}
+		if parent.Config != nil {
+			endpoint = parent.Config.Endpoint
+		}
+		if endpoint.Mode == "" && conn.Config != nil {
+			endpoint = conn.Config.Endpoint
+		}
+		out["connection"] = map[string]any{
+			"id":          conn.ID,
+			"api_id":      conn.APIID,
+			"name":        parent.Name,
+			"protocol":    parent.Protocol,
+			"mode":        endpoint.Mode,
+			"source":      endpoint.Client.Source,
+			"trust_proxy": endpoint.Client.TrustProxy,
+			"use_webrtc":  endpoint.Client.UseWebRTC,
+		}
+		rc, err := h.deps.APIs.ResolveConnection(r.Context(), id)
+		if err != nil {
+			out["resolution_error"] = err.Error()
+		} else {
+			out["effective_ip"] = rc.ClientIP
+			out["endpoint_source"] = rc.EndpointSource
+			out["base_url"] = rc.Connection
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
 // listAPIModels asks the provider for its model ids (GET <base>/models).
 func (h *handlers) listAPIModels(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
@@ -224,14 +310,42 @@ func (h *handlers) listAPIModels(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"models": models})
 }
 
+// listConnectionModels resolves a connection endpoint (including a
+// client-IP target) before asking for models.
+func (h *handlers) listConnectionModels(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	rc, err := h.deps.APIs.ResolveConnection(r.Context(), id)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	secret, err := h.secretFor(r.Context(), rc)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+		return
+	}
+	models, err := h.client().ListModels(r.Context(), rc, secret)
+	if err != nil {
+		writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error()})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"models": models, "base_url": rc.Connection, "endpoint_source": rc.EndpointSource})
+}
+
 // connectionTestResult is deliberately non-fatal: provider failures
 // come back as ok=false so the UI can show the reason inline.
 type connectionTestResult struct {
-	OK        bool   `json:"ok"`
-	Model     string `json:"model,omitempty"`
-	LatencyMS int64  `json:"latency_ms"`
-	Reply     string `json:"reply,omitempty"`
-	Error     string `json:"error,omitempty"`
+	OK             bool   `json:"ok"`
+	Model          string `json:"model,omitempty"`
+	BaseURL        string `json:"base_url,omitempty"`
+	EndpointSource string `json:"endpoint_source,omitempty"`
+	ClientIP       string `json:"client_ip,omitempty"`
+	LatencyMS      int64  `json:"latency_ms"`
+	Reply          string `json:"reply,omitempty"`
+	Error          string `json:"error,omitempty"`
 }
 
 // testConnection sends one tiny non-streaming completion ("ping").
@@ -249,7 +363,10 @@ func (h *handlers) testConnection(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	result := connectionTestResult{Model: rc.Model}
+	result := connectionTestResult{
+		Model: rc.Model, BaseURL: rc.Connection,
+		EndpointSource: rc.EndpointSource, ClientIP: rc.ClientIP,
+	}
 	if strings.TrimSpace(rc.Model) == "" {
 		result.Error = "model is required"
 		writeJSON(w, http.StatusOK, result)

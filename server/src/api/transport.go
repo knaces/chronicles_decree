@@ -83,6 +83,9 @@ func (c *Client) Stream(
 	opts ChatOptions,
 	onDelta func(string) error,
 ) (string, error) {
+	if strings.EqualFold(rc.API, ProviderKoboldCpp) {
+		return c.streamKobold(ctx, rc, secret, msgs, opts, onDelta)
+	}
 	body := requestBody(rc, msgs, opts)
 	payload, err := json.Marshal(body)
 	if err != nil {
@@ -159,6 +162,9 @@ func applyAuth(req *http.Request, scheme, secret string) {
 // BuildRequestBody exposes the exact provider request body construction
 // for diagnostics (same merge order as Stream).
 func BuildRequestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[string]any {
+	if strings.EqualFold(rc.API, ProviderKoboldCpp) {
+		return koboldRequestBody(rc, msgs, opts)
+	}
 	return requestBody(rc, msgs, opts)
 }
 

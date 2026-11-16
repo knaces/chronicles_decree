@@ -1,6 +1,6 @@
 // Chat open/close navigation on top of the store and URL history.
 import { store } from "./store";
-import { commitIfDirty } from "./swipe";
+import { commitIfDirty } from "./drafts";
 import { routeForChat, routeForLanding } from "../router";
 
 export interface NavigationHooks {

@@ -27,6 +27,7 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/promptbook"
@@ -185,6 +186,13 @@ type Engine struct {
 	loreCooldown  map[string]int64
 	lorePending   map[int64]bool
 
+	// Chat state notes: the rendered static prefix is compared to detect
+	// a rebuild, while volatile/transient notes refresh without one.
+	stateStaticText string
+	stateVolatile   []Block
+	stateTransient  []Block
+	stateDirty      bool
+
 	lastSeenID        int64
 	lastActivity      int64
 	turnsSinceRebuild int
@@ -210,6 +218,12 @@ func (e *Engine) noteChange(change Change) {
 			}
 			e.lorePending[change.RefID] = true
 		}
+		return
+	}
+	if change.Kind == ChangeState {
+		// State notes re-render in place; a static-placement edit is
+		// detected on the next pull and rebuilds then.
+		e.stateDirty = true
 		return
 	}
 	if change.OldestTouched <= 0 {
@@ -255,16 +269,17 @@ func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error)
 	} else if err := e.rollAppend(ctx, m); err != nil {
 		return Payload{}, err
 	}
-	return e.snapshot(), nil
+	return e.snapshot(m.RebuildTurns), nil
 }
 
-// rebuild re-derives everything from the DB.
+// rebuild re-derives everything from the DB: shared inputs first, then
+// the ordered contributor list (see contributors.go), then allocation.
 func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error {
 	settings, err := m.store.GetUniverseSettings(ctx, e.chatID)
 	if err != nil {
 		return err
 	}
-	rc := resolveConnection(ctx, m, settings["connection.chat"])
+	rc := resolveConnection(ctx, m, settings[chatsettings.Connection])
 	var counter tokenizer.Counter
 	var contextSize int
 	if rc != nil {
@@ -276,10 +291,6 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 		maxWindow = contextSize
 	}
 
-	instrToggles := parseToggles(settings[SettingTogglesKey])
-	postToggles := parseToggles(settings[SettingPostTogglesKey])
-	promptToggles := parseToggles(settings[SettingPromptbookTogglesKey])
-
 	// The profile feeds two static inputs: the chat-define block and the
 	// user's promptbook references. Read it once.
 	var profile user.Profile
@@ -290,136 +301,37 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 		}
 	}
 
-	var static, post []Block
 	var card universe.Universe
 	hasCard := false
 	if m.universes != nil {
-		card, hasCard = m.universes.Get(settings["universe.name"])
-	}
-	if hasCard {
-		for _, ins := range card.Instructions {
-			if !enabled(instrToggles, ins.Name, ins.DefaultToggle) {
-				continue
-			}
-			static = append(static, Block{
-				Section: SectionStatic, Source: SourceCardInstruction, Name: ins.Name,
-				Role: "system", Text: ins.Instructions, Tokens: count(counter, ins.Instructions),
-			})
-		}
-	}
-
-	// Promptbook supplements: universe refs, then user refs, then
-	// chat-scoped refs (deduped, first wins). They slot between card
-	// instructions and the scenario instruction per the spec's static order.
-	refs := mergeRefs(card.Promptbook, promptbookRefs(profile.Config), chatPromptRefs(settings[SettingPromptbookRefsKey]))
-	if m.promptbook != nil && len(refs) > 0 {
-		entries, err := m.promptbook.Resolve(ctx, refs)
-		if err != nil {
-			return err
-		}
-		for _, entry := range entries {
-			if !enabled(promptToggles, entry.Name, true) {
-				continue
-			}
-			static = append(static, Block{
-				Section: SectionStatic, Source: SourceUserSupplement, Name: entry.Name,
-				Role: "system", Text: entry.Text, Tokens: count(counter, entry.Text),
-			})
-		}
-	}
-
-	if hasCard {
-		if scenarioName := settings["scenario.name"]; scenarioName != "" {
-			if sc, ok := card.Scenario(scenarioName); ok {
-				if sc.Instruction != "" {
-					static = append(static, Block{
-						Section: SectionStatic, Source: SourceScenarioInstruction, Name: sc.Name,
-						Role: "system", Text: sc.Instruction, Tokens: count(counter, sc.Instruction),
-					})
-				}
-				if sc.PostInstruction != "" {
-					post = append(post, Block{
-						Section: SectionVolatile, Source: SourceScenarioPostInstruction, Name: sc.Name,
-						Role: "system", Text: sc.PostInstruction, Tokens: count(counter, sc.PostInstruction),
-					})
-				}
-			}
-		}
-		for _, ins := range card.PostInstructions {
-			if !enabled(postToggles, ins.Name, ins.DefaultToggle) {
-				continue
-			}
-			post = append(post, Block{
-				Section: SectionVolatile, Source: SourceCardPostInstruction, Name: ins.Name,
-				Role: "system", Text: ins.Instructions, Tokens: count(counter, ins.Instructions),
-			})
-		}
-	}
-
-	// Chat defines (static order ends with the basic user identity).
-	if profile.Name != "" {
-		text := "The user is " + profile.Name + "."
-		static = append(static, Block{
-			Section: SectionStatic, Source: SourceChatDefine, Name: "user",
-			Role: "system", Text: text, Tokens: count(counter, text),
-		})
-	}
-
-	// Party cast (participant sheets) sits after chat defines and before
-	// the baked lorebook block.
-	party, err := m.partyCastBlock(ctx, e.chatID, counter)
-	if err != nil {
-		return err
-	}
-	if party != nil {
-		static = append(static, *party)
+		card, hasCard = m.universes.Get(settings[chatsettings.Universe])
 	}
 
 	turns, err := m.store.ListChatTurns(ctx, e.chatID)
 	if err != nil {
 		return err
 	}
+
+	env := &rebuildEnv{
+		chatID: e.chatID, settings: settings, counter: counter,
+		profile: profile, card: card, hasCard: hasCard, turns: turns,
+		instrToggles:  parseToggles(settings[SettingTogglesKey]),
+		postToggles:   parseToggles(settings[SettingPostTogglesKey]),
+		promptToggles: parseToggles(settings[SettingPromptbookTogglesKey]),
+	}
+
 	e.counter = counter
 	e.maxWindow = maxWindow
-
-	// Lorebook: a rebuild consolidates static matches into one block and
-	// refreshes the transient section. Probability is a final gate and
-	// always lands in the transient block.
-	entries, err := m.loadLoreEntries(ctx, e.chatID)
-	if err != nil {
-		return err
-	}
-	loreCtx, err := m.loreContext(ctx, e.chatID, turns, counter)
-	if err != nil {
-		return err
-	}
-	if e.loreCooldown == nil {
-		e.loreCooldown = map[string]int64{}
-	}
-	matches := lorebooks.Evaluate(entries, loreCtx, m.lorebookRandFn(), e.loreCooldown)
-	baked := make([]lorebooks.Entry, 0, len(matches))
-	transient := make([]lorebooks.Entry, 0, len(matches))
-	for _, match := range matches {
-		switch match.Placement {
-		case lorebooks.PlacementStatic:
-			baked = append(baked, match.Entry)
-		case lorebooks.PlacementTransient:
-			transient = append(transient, match.Entry)
+	e.static = nil
+	e.post = nil
+	e.loreAppends = nil
+	e.lorePending = nil
+	e.stateDirty = false
+	for _, c := range rebuildContributors {
+		if err := c.contribute(ctx, m, e, env); err != nil {
+			return err
 		}
 	}
-	if text := lorebooks.RenderBaked(baked); text != "" {
-		static = append(static, Block{
-			Section: SectionStatic, Source: SourceLorebookBaked, Name: "references",
-			Role: "system", Text: text, Tokens: count(counter, text),
-		})
-	}
-
-	e.static = static
-	e.post = post
-	e.loreBaked = tagsOf(baked)
-	e.loreAppends = nil
-	e.loreTransient = e.transientBlocks(transient)
-	e.lorePending = nil
 	e.compose(turns, m.RebuildTurns)
 	e.lastSeenID = maxTurnID(turns)
 	e.lastActivity = activity
@@ -431,7 +343,7 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 }
 
 // rollAppend pulls new rows, applies pending lorebook changes, appends
-// newly triggered references, re-rolls dynamic notes, and recomposes.
+// newly triggered references, re-renders state notes, and recomposes.
 func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 	turns, err := m.store.ListChatTurns(ctx, e.chatID)
 	if err != nil {
@@ -469,6 +381,26 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 		if activity, err := m.store.LastActivity(ctx, e.chatID); err == nil {
 			e.lastActivity = activity
 		}
+	}
+
+	// State notes: a volatile-only edit re-renders in place; a
+	// static-placement edit changes the cached prefix and rebuilds.
+	if e.stateDirty {
+		e.stateDirty = false
+		settings, err := m.store.GetUniverseSettings(ctx, e.chatID)
+		if err != nil {
+			return err
+		}
+		static, volatile, transient := renderState(settings, e.counter)
+		if stateText(static) != e.stateStaticText {
+			activity, err := m.store.LastActivity(ctx, e.chatID)
+			if err != nil {
+				return err
+			}
+			return e.rebuild(ctx, m, activity)
+		}
+		e.stateVolatile = volatile
+		e.stateTransient = transient
 	}
 
 	// Transient notes re-roll on every pull (regeneration rerolls).
@@ -638,26 +570,30 @@ func (e *Engine) hasAppend(tag string) bool {
 }
 
 // compose rebuilds the payload: static → scroll (summary head, middle,
-// verbatim base, lorebook appends) → transient references → volatile
-// (turns closest to the model) → post instructions.
+// verbatim base, lorebook appends) → transient references → state notes
+// → volatile (turns closest to the model) → post instructions.
 func (e *Engine) compose(turns []storage.ChatTurn, rb int) {
 	maxWindow := e.maxWindow
 	if maxWindow <= 0 {
 		maxWindow = DefaultMaxWindow
 	}
 	overhead := tokensOf(e.static) + tokensOf(e.post) +
-		tokensOf(e.loreTransient) + tokensOf(e.loreAppends)
+		tokensOf(e.loreTransient) + tokensOf(e.loreAppends) +
+		tokensOf(e.stateVolatile) + tokensOf(e.stateTransient)
 
 	scrollBlocks, volatileTurnBlocks, summaryText := allocateTurnsFor(
 		turns, e.counter, maxWindow, rb, overhead, e.turnGrouping)
 
 	e.blocks = make([]Block, 0,
 		len(e.static)+len(scrollBlocks)+len(e.loreAppends)+
-			len(e.loreTransient)+len(volatileTurnBlocks)+len(e.post))
+			len(e.loreTransient)+len(e.stateVolatile)+len(e.stateTransient)+
+			len(volatileTurnBlocks)+len(e.post))
 	e.blocks = append(e.blocks, e.static...)
 	e.blocks = append(e.blocks, scrollBlocks...)
 	e.blocks = append(e.blocks, e.loreAppends...)
 	e.blocks = append(e.blocks, e.loreTransient...)
+	e.blocks = append(e.blocks, e.stateTransient...)
+	e.blocks = append(e.blocks, e.stateVolatile...)
 	e.blocks = append(e.blocks, volatileTurnBlocks...)
 	e.blocks = append(e.blocks, e.post...)
 	_ = summaryText // embedded in scrollBlocks
@@ -848,7 +784,9 @@ func allocateTurnsFor(turns []storage.ChatTurn, counter tokenizer.Counter, maxWi
 	for _, group := range middle {
 		for _, t := range group {
 			text := middleText(t)
-			blocks = append(blocks, turnBlock(t, text, count(counter, text), SectionScroll))
+			block := turnBlock(t, text, count(counter, text), SectionScroll)
+			block.Compressed = turnCompressed(t)
+			blocks = append(blocks, block)
 		}
 	}
 	for _, group := range verbatim {
@@ -888,10 +826,15 @@ func turnBlock(t storage.ChatTurn, text string, tok int, section Section) Block 
 
 // middleText prefers the background compressor's output.
 func middleText(t storage.ChatTurn) string {
-	if t.Compressed && t.CompressedText != nil && *t.CompressedText != "" {
+	if turnCompressed(t) {
 		return *t.CompressedText
 	}
 	return t.Text
+}
+
+// turnCompressed reports whether the middle buffer used compressed text.
+func turnCompressed(t storage.ChatTurn) bool {
+	return t.Compressed && t.CompressedText != nil && *t.CompressedText != ""
 }
 
 func joinSummaries(turns []storage.ChatTurn) string {
@@ -935,10 +878,21 @@ func (e *Engine) recount() {
 }
 
 // snapshot returns a defensive copy of the payload.
-func (e *Engine) snapshot() Payload {
+// snapshot returns the current payload with its window budget metadata.
+func (e *Engine) snapshot(rb int) Payload {
 	blocks := make([]Block, len(e.blocks))
 	copy(blocks, e.blocks)
-	return Payload{Blocks: blocks, TotalTokens: e.totalTokens}
+	maxWindow := e.maxWindow
+	if maxWindow <= 0 {
+		maxWindow = DefaultMaxWindow
+	}
+	return Payload{
+		Blocks:            blocks,
+		TotalTokens:       e.totalTokens,
+		MaxWindow:         maxWindow,
+		RebuildTurns:      rb,
+		TurnsSinceRebuild: e.turnsSinceRebuild,
+	}
 }
 
 // count tokenizes with the connection counter (rune fallback).
@@ -1151,7 +1105,7 @@ func (m *Manager) loreContext(ctx context.Context, chatID int64, turns []storage
 		return out, err
 	}
 	if m.universes != nil {
-		if card, ok := m.universes.Get(settings["universe.name"]); ok {
+		if card, ok := m.universes.Get(settings[chatsettings.Universe]); ok {
 			instToggles := parseToggles(settings[SettingTogglesKey])
 			var b strings.Builder
 			for _, ins := range card.Instructions {
@@ -1161,7 +1115,7 @@ func (m *Manager) loreContext(ctx context.Context, chatID int64, turns []storage
 				b.WriteString(ins.Instructions)
 				b.WriteString("\n")
 			}
-			if sc, ok := card.Scenario(settings["scenario.name"]); ok {
+			if sc, ok := card.Scenario(settings[chatsettings.Scenario]); ok {
 				b.WriteString(sc.Instruction)
 				b.WriteString("\n")
 			}
@@ -1211,10 +1165,11 @@ func maxTurnID(turns []storage.ChatTurn) int64 {
 	return max
 }
 
-// Setting keys mirrored from chat (scroll cannot import chat).
+// Setting keys shared with chat through chatsettings (scroll cannot
+// import chat).
 const (
-	SettingTogglesKey           = "toggles.instructions"
-	SettingPostTogglesKey       = "toggles.post_instructions"
-	SettingPromptbookTogglesKey = "toggles.promptbook"
-	SettingPromptbookRefsKey    = "promptbook.refs"
+	SettingTogglesKey           = chatsettings.TogglesInstructions
+	SettingPostTogglesKey       = chatsettings.TogglesPostInstructions
+	SettingPromptbookTogglesKey = chatsettings.TogglesPromptbook
+	SettingPromptbookRefsKey    = chatsettings.PromptbookRefs
 )

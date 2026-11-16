@@ -3,18 +3,22 @@ import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api } from "../api/client";
 import { sync } from "../state/sync";
-import { commitIfDirty } from "../state/swipe";
+import { commitIfDirty } from "../state/drafts";
 import { openWindowFor, parseRoute, routeForLanding, type Route } from "../router";
 import type { CompressorConfig } from "../state/compressor";
 import { debugConfig } from "../state/debug";
+import { auth } from "../state/auth";
 import { ReplyRuntime } from "../state/reply-runtime";
 import { HealthMonitor } from "../state/health-monitor";
 import { ChatNavigator } from "../state/navigation";
 import { CompressorRuntime } from "../state/compressor-runtime";
 import { toast } from "../state/toast";
 import { infoDialog } from "./prompt-dialog";
-import type { LibraryKind } from "./library-screen";
-import type { Overlay } from "./app-overlays";
+import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
+import type { LibraryKind } from "./library-types";
+import type { SettingsTab } from "./settings-tabs";
+import type { Overlay } from "./overlay-types";
+import type { AuthStatus, InviteInfo } from "../api/types";
 
 import "./landing-menu";
 import "./chat-menu";
@@ -26,8 +30,12 @@ import "./prompt-bar";
 import "./party-manager";
 import "./media-rail";
 import "./settings";
+import "./debug-screen";
+import "./context-inspector";
+import "./user-management";
 import "./toast-host";
 import "./app-overlays";
+import "./login-screen";
 
 // Master entry: route/window lifecycle, child-window dispatch, and the
 // compressor that serializes background work for this window.
@@ -36,6 +44,12 @@ export class AppShell extends LitElement {
     _partyOpen: { state: true },
     _mediaRailCollapsed: { state: true },
     _overlay: { state: true },
+    _authStatus: { state: true },
+    _authReady: { state: true },
+    _authBusy: { state: true },
+    _authError: { state: true },
+    _inviteInfo: { state: true },
+    _inviteError: { state: true },
   };
 
   static styles = [
@@ -100,6 +114,13 @@ export class AppShell extends LitElement {
   private _mediaRailCollapsed = false;
   private _mediaRailBeforeWindow = false;
   private _overlay: Overlay | null = null;
+  private _authStatus: AuthStatus | null = null;
+  private _authReady = false;
+  private _authBusy = false;
+  private _authError = "";
+  private _inviteInfo: InviteInfo | null = null;
+  private _inviteError = "";
+  private inviteToken: string | null = new URLSearchParams(location.search).get("invite");
   private imageTimer?: ReturnType<typeof setInterval>;
 
   // Clientside compression (spec §4A): leader-elected background worker.
@@ -107,6 +128,9 @@ export class AppShell extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.addEventListener("open-history-browser", this.openHistoryBrowser);
+    this.addEventListener("open-debug-window", this.openDebugWindow);
+    this.addEventListener("open-lorebook-window", this.openLorebookWindow);
     if (this.windowKind !== null) {
       window.addEventListener("pagehide", this.onChildWindowHide);
     }
@@ -132,17 +156,19 @@ export class AppShell extends LitElement {
         return;
       }
       if (!store.activeChatId || msg.chatId !== store.activeChatId) return;
-      if (msg.type === "TURN_UPDATE" || msg.type === "SWIPE_COMMIT") {
-        void store.refreshTurns();
-        void store.refreshSwipes();
+      if (msg.type === "CHAT_SETTINGS_CHANGED") {
+        void (async () => {
+          await store.refreshChatSettings();
+          await Promise.all([store.refreshTurns(), store.refreshImages()]);
+        })();
+        return;
+      }
+      if (msg.type === "TURN_UPDATE" || msg.type === "DRAFT_COMMIT") {
+        void Promise.all([store.refreshTurns(), store.refreshDrafts()]);
         this.compressor.poke();
       }
-      if (msg.type === "SWIPE_UPDATE") {
-        const payload = msg.payload as { member?: number } | undefined;
-        void store.refreshSwipe(payload?.member ?? 0);
-      }
-      if (msg.type === "SWIPE_CLEAR") {
-        void store.refreshSwipes();
+      if (msg.type === "DRAFT_UPDATE") {
+        void store.refreshDrafts();
       }
       if (msg.type === "SEND_PROMPT" && this.windowKind === null) {
         // A child prompt-bar window has no queue of its own.
@@ -155,7 +181,8 @@ export class AppShell extends LitElement {
     window.addEventListener("popstate", this.onPopState);
     window.addEventListener("online", this.onOnline);
     window.addEventListener("offline", this.onOffline);
-    void this.applyRoute();
+    window.addEventListener("auth-expired", this.onAuthExpired);
+    void this.initAuth();
     void this.compressor.init();
     void this.health.init();
     this.imageTimer = setInterval(() => {
@@ -167,6 +194,9 @@ export class AppShell extends LitElement {
   }
 
   disconnectedCallback(): void {
+    this.removeEventListener("open-history-browser", this.openHistoryBrowser);
+    this.removeEventListener("open-debug-window", this.openDebugWindow);
+    this.removeEventListener("open-lorebook-window", this.openLorebookWindow);
     this.unsubscribe?.();
     this.unsubscribeStore?.();
     this.unsubscribeQueue?.();
@@ -174,6 +204,7 @@ export class AppShell extends LitElement {
     window.removeEventListener("popstate", this.onPopState);
     window.removeEventListener("online", this.onOnline);
     window.removeEventListener("offline", this.onOffline);
+    window.removeEventListener("auth-expired", this.onAuthExpired);
     window.removeEventListener("pagehide", this.onChildWindowHide);
     this.health.dispose();
     if (this.imageTimer) clearInterval(this.imageTimer);
@@ -195,6 +226,108 @@ export class AppShell extends LitElement {
     void this.applyRoute();
   };
 
+  private async initAuth(): Promise<void> {
+    try {
+      this._authStatus = await auth.load();
+      if (this.inviteToken && !this._authStatus.authenticated) {
+        try {
+          this._inviteInfo = await auth.validateInvite(this.inviteToken);
+        } catch (err) {
+          this._inviteError = err instanceof Error ? err.message : String(err);
+        }
+      }
+    } catch (err) {
+      this._authError = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._authReady = true;
+      this.requestUpdate();
+    }
+    if (this._authStatus?.authenticated) {
+      await this.applyRoute();
+    }
+  }
+
+  private onAuthExpired = (): void => {
+    void (async () => {
+      try {
+        this._authStatus = await auth.load();
+      } catch {
+        // keep the current login surface
+      }
+      this._authReady = true;
+      this._overlay = null;
+      this.requestUpdate();
+    })();
+  };
+
+  private async onLogin(e: CustomEvent<{ username: string; password: string }>): Promise<void> {
+    this._authBusy = true;
+    this._authError = "";
+    try {
+      await auth.login(e.detail.username, e.detail.password);
+      this._authStatus = auth.status;
+      await this.applyRoute();
+    } catch (err) {
+      this._authError = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._authBusy = false;
+      this.requestUpdate();
+    }
+  }
+
+  private async onSetup(e: CustomEvent<{
+    username: string;
+    password: string;
+    mode: "single" | "multi";
+  }>): Promise<void> {
+    this._authBusy = true;
+    this._authError = "";
+    try {
+      await auth.setup(e.detail.username, e.detail.password, e.detail.mode);
+      this._authStatus = auth.status;
+      await this.applyRoute();
+    } catch (err) {
+      this._authError = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._authBusy = false;
+      this.requestUpdate();
+    }
+  }
+
+  private async onAcceptInvite(e: CustomEvent<{ password: string }>): Promise<void> {
+    if (!this.inviteToken) return;
+    this._authBusy = true;
+    this._authError = "";
+    this._inviteError = "";
+    try {
+      await auth.acceptInvite(this.inviteToken, e.detail.password);
+      this._authStatus = auth.status;
+      this._inviteInfo = null;
+      this.inviteToken = null;
+      const url = new URL(location.href);
+      url.searchParams.delete("invite");
+      history.replaceState({}, "", url.pathname + url.search);
+      await this.applyRoute();
+    } catch (err) {
+      this._authError = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._authBusy = false;
+      this.requestUpdate();
+    }
+  }
+
+  private async logout(): Promise<void> {
+    try {
+      await auth.logout();
+    } finally {
+      this._authStatus = auth.status;
+      this._overlay = null;
+      store.clearChat();
+      this.renderedChatId = null;
+      this.requestUpdate();
+    }
+  }
+
   /** Loads the chat the URL asks for, or returns to the landing page. */
   private async applyRoute(): Promise<void> {
     this.route = parseRoute();
@@ -209,6 +342,8 @@ export class AppShell extends LitElement {
         store.clearChat();
         this.renderedChatId = null;
       }
+    } else if (this.windowKind === "debug" || this.windowKind === "global-lorebook") {
+      // These windows are useful without a chat; do not auto-resume one.
     } else {
       await this.navigator.bootstrap();
     }
@@ -258,8 +393,14 @@ export class AppShell extends LitElement {
     }
   };
 
-  private openSettings = (): void => {
-    this._overlay = { kind: "settings" };
+  private openSettings = (event?: Event): void => {
+    const detail = (event as CustomEvent<{ tab?: SettingsTab }> | undefined)?.detail;
+    this._overlay = { kind: "settings", tab: detail?.tab };
+  };
+
+  private openUsers = (): void => {
+    if (!auth.isAdmin) return;
+    this._overlay = { kind: "users" };
   };
 
   private closeOverlay = (): void => {
@@ -267,7 +408,11 @@ export class AppShell extends LitElement {
   };
 
   private closeChatOverlays(): void {
-    if (this._overlay?.kind === "chat-settings" || this._overlay?.kind === "chat-lorebook") {
+    if (
+      this._overlay?.kind === "chat-settings" ||
+      this._overlay?.kind === "chat-lorebook" ||
+      this._overlay?.kind === "history"
+    ) {
       this._overlay = null;
     }
   }
@@ -281,9 +426,24 @@ export class AppShell extends LitElement {
     this.closeOverlay();
   };
 
-  private openChatSettings = (): void => {
+  private openChatSettings = (event?: Event): void => {
     if (store.activeChatId === null) return;
-    this._overlay = { kind: "chat-settings" };
+    const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
+    const tab = detail?.tab;
+    this._overlay = { kind: "chat-settings", tab: tab === "images" || tab === "history" || tab === "state" ? tab : tab === "general" ? "general" : undefined };
+  };
+
+  /** Opens the "you need a connection" guide for one blocked action. */
+  private showConnectionGuide(need: ConnectionNeed, reason: "missing" | "unselected"): void {
+    this._overlay = { kind: "connection-guide", need, reason };
+  }
+
+  private openConnectionGuide = (event: Event): void => {
+    const detail = (event as CustomEvent<{ need?: ConnectionNeed; reason?: "missing" | "unselected" }>).detail;
+    this.showConnectionGuide(
+      detail?.need === "image" ? "image" : "chat",
+      detail?.reason === "unselected" ? "unselected" : "missing",
+    );
   };
 
   private openChatLorebook = (event?: Event): void => {
@@ -291,8 +451,40 @@ export class AppShell extends LitElement {
     this._overlay = { kind: "chat-lorebook", global: !!detail?.global };
   };
 
+  private openContext = (): void => {
+    if (store.activeChatId === null) return;
+    this._overlay = { kind: "context" };
+  };
+
+  private openContextWindow = (): void => {
+    this._overlay = null;
+    openWindowFor("context", store.activeChatId);
+  };
+
   private openHistoryWindow = (): void => {
     openWindowFor("chat-history", store.activeChatId);
+  };
+
+  private openDebugWindow = (): void => {
+    this._overlay = null;
+    openWindowFor("debug", store.activeChatId);
+  };
+
+  private openLorebookWindow = (event: Event): void => {
+    const global = !!(event as CustomEvent<{ global?: boolean }>).detail?.global;
+    this._overlay = null;
+    openWindowFor(global ? "global-lorebook" : "chat-lorebook", global ? null : store.activeChatId);
+  };
+
+  private openHistoryBrowser = (): void => {
+    if (store.activeChatId === null) return;
+    this._overlay = { kind: "history" };
+  };
+
+  private onJumpToTurn = async (event: CustomEvent<{ id: number }>): Promise<void> => {
+    this.closeOverlay();
+    if (store.activeChatId === null || !event.detail?.id) return;
+    await store.focusTurn(event.detail.id);
   };
 
   private onOpenLibrary = (e: CustomEvent<string>): void => {
@@ -310,7 +502,20 @@ export class AppShell extends LitElement {
   private async handleSend(text: string): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId || !text.trim()) return;
-    if (text.trim().startsWith("/image") || !debugConfig().showPayloadBeforeSend) {
+    const wantsImage = text.trim().startsWith("/image");
+    const info = store.chatInfo;
+    if (wantsImage) {
+      if (!info?.image || (info.image.image_connection ?? 0) < 1) {
+        store.restorePrompt(text);
+        this.showConnectionGuide("image", (await hasConnectionsFor("image")) ? "unselected" : "missing");
+        return;
+      }
+    } else if (info && !info.connection_id) {
+      store.restorePrompt(text);
+      this.showConnectionGuide("chat", (await hasConnectionsFor("chat")) ? "unselected" : "missing");
+      return;
+    }
+    if (wantsImage || !debugConfig().showPayloadBeforeSend) {
       try {
         await this.runtime.submit(text);
       } catch (err) {
@@ -388,17 +593,50 @@ export class AppShell extends LitElement {
         return html`<div class="single"><party-manager></party-manager></div>`;
       case "media-rail":
         return html`<div class="single"><media-rail expanded></media-rail></div>`;
+      case "users":
+        return html`<user-management @close=${this.closeSettings}></user-management>`;
       case "settings":
         return html`<div class="single"><settings-screen
+          .initialTab=${(this.route?.tab ?? "") as SettingsTab | ""}
           @close=${this.closeSettings}
           @compressor-config=${this.onCompressorConfig}
+          @logout=${this.logout}
         ></settings-screen></div>`;
+      case "debug":
+        return html`<debug-screen @close=${this.closeSettings}></debug-screen>`;
+      case "context":
+        return html`<div class="single">
+          <context-inspector class="plain" @close=${this.closeSettings}></context-inspector>
+        </div>`;
+      case "chat-lorebook":
+        return html`<div class="single">
+          <chat-lorebook standalone .global=${false} @close=${this.closeSettings}></chat-lorebook>
+        </div>`;
+      case "global-lorebook":
+        return html`<div class="single">
+          <chat-lorebook standalone .global=${true} @close=${this.closeSettings}></chat-lorebook>
+        </div>`;
       default:
         return html`<div class="notice">Unknown window.</div>`;
     }
   }
 
   render() {
+    if (!this._authReady || !this._authStatus?.authenticated) {
+      return html`
+        <login-screen
+          .setup=${this._authStatus?.setup_required ?? false}
+          .busy=${this._authBusy}
+          .error=${this._authError}
+          .invite=${this._inviteInfo}
+          .inviteError=${this._inviteError}
+          @login=${this.onLogin}
+          @setup=${this.onSetup}
+          @accept-invite=${this.onAcceptInvite}
+        ></login-screen>
+        <toast-host></toast-host>
+      `;
+    }
     if (this.windowKind) {
       return html`${this.renderSingle(this.windowKind)}<toast-host></toast-host>
         ${this._overlay
@@ -408,6 +646,8 @@ export class AppShell extends LitElement {
               @compressor-config=${this.onCompressorConfig}
               @confirm-preview=${this.confirmPreview}
               @cancel-preview=${this.cancelPreview}
+              @jump-to-turn=${this.onJumpToTurn}
+              @logout=${this.logout}
             ></app-overlays>`
           : null}`;
     }
@@ -421,11 +661,15 @@ export class AppShell extends LitElement {
         @open-party-window=${this.openPartyWindow}
         @chat-deleted=${this.onChatDeleted}
         @open-settings=${this.openSettings}
+        @open-users=${this.openUsers}
         @open-library=${this.onOpenLibrary}
         @open-chat-settings=${this.openChatSettings}
         @open-chat-lorebook=${this.openChatLorebook}
+        @open-connection-guide=${this.openConnectionGuide}
+        @open-context=${this.openContext}
         @close-chat=${this.closeChat}
         @compressor-config=${this.onCompressorConfig}
+        @logout=${this.logout}
       >
         ${active ? html`<chat-menu></chat-menu>` : html`<landing-menu></landing-menu>`}
       </header>
@@ -439,19 +683,28 @@ export class AppShell extends LitElement {
             @open-chat-settings=${this.openChatSettings}
             @open-chat-lorebook=${this.openChatLorebook}
             @open-history-window=${this.openHistoryWindow}
+            @open-history-browser=${this.openHistoryBrowser}
             @open-media-window=${this.openMediaWindow}
             @toggle-media-rail=${() => (this._mediaRailCollapsed = !this._mediaRailCollapsed)}
+            @open-connection-guide=${this.openConnectionGuide}
+            @open-context=${this.openContext}
           ></chat-workspace>`
         : html`<chat-explorer
             @select-chat=${this.onSelectChat}
             @chat-deleted=${this.onChatDeleted}
+            @open-connection-guide=${this.openConnectionGuide}
           ></chat-explorer>`}
       <app-overlays
         .overlay=${this._overlay}
         @close-overlay=${this.closeOverlay}
+        @open-settings=${this.openSettings}
+        @open-chat-settings=${this.openChatSettings}
+        @open-context-window=${this.openContextWindow}
         @compressor-config=${this.onCompressorConfig}
         @confirm-preview=${this.confirmPreview}
         @cancel-preview=${this.cancelPreview}
+        @jump-to-turn=${this.onJumpToTurn}
+        @logout=${this.logout}
       ></app-overlays>
       <toast-host></toast-host>
     `;

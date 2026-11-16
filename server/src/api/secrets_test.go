@@ -25,7 +25,7 @@ func TestSecretReferenceValidation(t *testing.T) {
 
 	// No checker: references accepted (validation disabled).
 	if _, err := m.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://x/v1", API: "openai",
+		Type: "chat", Connection: "https://x/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "missing"},
 	}); err != nil {
 		t.Fatalf("without checker create should pass: %v", err)
@@ -34,13 +34,13 @@ func TestSecretReferenceValidation(t *testing.T) {
 	// With checker: unknown rejected, known accepted.
 	m.SecretChecker = fakeChecker{known: map[string]bool{"openai": true}}
 	if _, err := m.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://y/v1", API: "openai",
+		Type: "chat", Connection: "https://y/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "missing"},
 	}); err == nil {
 		t.Fatal("create with unknown secret should fail")
 	}
 	created, err := m.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://z/v1", API: "openai",
+		Type: "chat", Connection: "https://z/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "openai"},
 	})
 	if err != nil {

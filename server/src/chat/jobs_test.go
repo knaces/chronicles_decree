@@ -73,6 +73,7 @@ func TestJobLifecycleAndReplay(t *testing.T) {
 	if view.State != chat.JobDone {
 		t.Fatalf("job = %+v", view)
 	}
+	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil || len(turns) != 2 || turns[1].Text != "hello" {
 		t.Fatalf("turns = %+v, err=%v", turns, err)
@@ -104,6 +105,7 @@ func TestJobSurvivesDetachedSubscriber(t *testing.T) {
 	if view.State != chat.JobDone {
 		t.Fatalf("job = %+v", view)
 	}
+	commitDrafts(t, m, chatID)
 	turns, _ := store.ListChatTurns(ctx, chatID)
 	if len(turns) != 2 || turns[1].Text != "blocked reply" {
 		t.Fatalf("turns = %+v", turns)

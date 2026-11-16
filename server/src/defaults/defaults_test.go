@@ -51,4 +51,33 @@ func TestShippedDefaultsParse(t *testing.T) {
 	if d.User.PartySingleResponsePre == "" || d.User.PartyGroupResponsePre == "" {
 		t.Fatalf("shipped defaults missing base prompts: %+v", d.User)
 	}
+	if d.User.UniversePartyResponseMethod.MaxHistoryContext <= 0 {
+		t.Fatalf("shipped defaults missing universe response method: %+v", d.User)
+	}
+	if len(d.User.UniverseResponsePartyPacing.Select) == 0 {
+		t.Fatalf("shipped defaults missing party pacing: %+v", d.User)
+	}
+	if d.User.UniverseSinglePartyPre == "" || d.User.UniverseGroupPartyPost == "" {
+		t.Fatalf("shipped defaults missing universe response prompts: %+v", d.User)
+	}
+}
+
+func TestPacingDirective(t *testing.T) {
+	t.Parallel()
+	p := Pacing{Select: []string{"a", "b"}}
+	if got := p.Directive(); got != "a" {
+		t.Fatalf("default index = %q", got)
+	}
+	p.Index = 5
+	if got := p.Directive(); got != "b" {
+		t.Fatalf("clamp high = %q", got)
+	}
+	p.Index = -2
+	if got := p.Directive(); got != "a" {
+		t.Fatalf("clamp low = %q", got)
+	}
+	p.Select = nil
+	if got := p.Directive(); got != "" {
+		t.Fatalf("empty list = %q", got)
+	}
 }

@@ -1,21 +1,41 @@
-// Durable swipe resync: the server returns a list and the store indexes it
-// per member, always keeping a member-0 slot for the main reply.
 import { describe, expect, it } from "vitest";
-import { swipesToMap } from "./store";
+import { mergeImages, mergeTurns } from "./store";
+import type { ChatTurn, ImageView } from "../api/types";
 
-describe("swipesToMap", () => {
-  it("indexes member states by id", () => {
-    const map = swipesToMap([
-      { variants: ["a"], index: 0, total: 1, dirty: false, member: 3 },
-      { variants: ["b", "c"], index: 1, total: 2, dirty: true, member: 0 },
-    ]);
-    expect(map[0].variants).toEqual(["b", "c"]);
-    expect(map[0].index).toBe(1);
-    expect(map[3].variants).toEqual(["a"]);
+function turn(id: number, position: number): ChatTurn {
+  return {
+    id,
+    ts: 0,
+    role: "user",
+    member: 0,
+    text: `turn ${id}`,
+    position,
+    compressed: false,
+  };
+}
+
+function image(id: number, position: number): ImageView {
+  return {
+    id,
+    url: "",
+    ts: 0,
+    position,
+    member: 0,
+    status: "ready",
+    origin: "manual",
+    created_at: 0,
+    updated_at: 0,
+  };
+}
+
+describe("pull-window merge", () => {
+  it("merges older turns by id without duplicates", () => {
+    const merged = mergeTurns([turn(3, 3000), turn(4, 4000)], [turn(1, 1000), turn(2, 2000), turn(3, 3000)]);
+    expect(merged.map((t) => t.id)).toEqual([1, 2, 3, 4]);
   });
 
-  it("provides an empty member-0 slot when absent", () => {
-    const map = swipesToMap([]);
-    expect(map[0]).toMatchObject({ variants: [], total: 0, dirty: false, member: 0 });
+  it("merges older images by id in display order", () => {
+    const merged = mergeImages([image(3, 3000)], [image(1, 1000), image(2, 2000), image(3, 3000)]);
+    expect(merged.map((i) => i.id)).toEqual([1, 2, 3]);
   });
 });

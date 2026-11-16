@@ -3,11 +3,11 @@ import { parseRoute, routeForChat, routeForLanding, routeForWindow } from "./rou
 
 describe("parseRoute", () => {
   it("defaults to the landing page", () => {
-    expect(parseRoute("")).toEqual({ windowKind: null, chatId: null, landing: true });
+    expect(parseRoute("")).toEqual({ windowKind: null, chatId: null, landing: true, tab: null });
   });
 
   it("parses a chat id", () => {
-    expect(parseRoute("?chat=3")).toEqual({ windowKind: null, chatId: 3, landing: false });
+    expect(parseRoute("?chat=3")).toEqual({ windowKind: null, chatId: 3, landing: false, tab: null });
   });
 
   it("rejects invalid chat ids", () => {
@@ -21,7 +21,23 @@ describe("parseRoute", () => {
       windowKind: "chat-history",
       chatId: 4,
       landing: false,
+      tab: null,
     });
+  });
+
+  it("parses a settings deep-link tab", () => {
+    expect(parseRoute("?window=settings&tab=images").tab).toBe("images");
+    expect(parseRoute("?window=settings").tab).toBeNull();
+    // The tab only applies to the settings window.
+    expect(parseRoute("?window=debug&tab=images").tab).toBeNull();
+  });
+
+  it("parses debug, context, and lorebook child windows", () => {
+    expect(parseRoute("?window=debug&chat=4").windowKind).toBe("debug");
+    expect(parseRoute("?window=context&chat=4").windowKind).toBe("context");
+    expect(parseRoute("?window=chat-lorebook&chat=4").windowKind).toBe("chat-lorebook");
+    expect(parseRoute("?window=global-lorebook").windowKind).toBe("global-lorebook");
+    expect(parseRoute("?window=global-lorebook").chatId).toBeNull();
   });
 
   it("ignores unknown window kinds but keeps the chat", () => {
@@ -57,5 +73,10 @@ describe("route builders", () => {
   it("builds a pinned child-window route", () => {
     expect(routeForWindow("party-manager", 7)).toBe("/default/?window=party-manager&chat=7");
     expect(routeForWindow("settings")).toBe("/default/?window=settings");
+    expect(routeForWindow("settings", null, "history")).toBe("/default/?window=settings&tab=history");
+    expect(routeForWindow("debug", 7)).toBe("/default/?window=debug&chat=7");
+    expect(routeForWindow("context", 7)).toBe("/default/?window=context&chat=7");
+    expect(routeForWindow("chat-lorebook", 7)).toBe("/default/?window=chat-lorebook&chat=7");
+    expect(routeForWindow("global-lorebook")).toBe("/default/?window=global-lorebook");
   });
 });
