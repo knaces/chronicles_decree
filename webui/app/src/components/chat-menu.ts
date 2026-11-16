@@ -141,6 +141,10 @@ export class ChatMenu extends LitElement {
     dispatchMenuCommand(this, { type: "toggle-party-panel" });
   }
 
+  private toggleActivity(): void {
+    dispatchMenuCommand(this, { type: "toggle-activity-panel" });
+  }
+
   private openChatSettings(): void {
     dispatchMenuCommand(this, { type: "open-chat-settings" });
   }
@@ -156,6 +160,7 @@ export class ChatMenu extends LitElement {
       <button ?disabled=${!store.activeChatId} @click=${this.openChatSettings}>Chat settings</button>
       <button @click=${this.openChatLorebook}>Lorebooks</button>
       <button @click=${this.toggleParty}>Party panel</button>
+      <button @click=${this.toggleActivity}>Activity panel</button>
       <span class="spacer"></span>
       <app-menu .items=${this.menuItems()} @menu-select=${this.onMenuSelect}></app-menu>
     `;

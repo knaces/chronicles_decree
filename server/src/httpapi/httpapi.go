@@ -154,6 +154,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /chats/{id}/keepalive", h.keepAlive)
 	mux.HandleFunc("POST /chats/{id}/reply", h.reply)
 	mux.HandleFunc("POST /chats/{id}/regenerate", h.regenerate)
+	mux.HandleFunc("POST /chats/{id}/continue", h.continueTurn)
 	mux.HandleFunc("GET /chats/{id}/images", h.listImages)
 	mux.HandleFunc("POST /chats/{id}/images", h.startImage)
 	mux.HandleFunc("GET /chats/{id}/images/{imageID}", h.getImageAsset)

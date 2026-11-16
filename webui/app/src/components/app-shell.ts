@@ -42,6 +42,7 @@ import "./login-screen";
 export class AppShell extends LitElement {
   static properties = {
     _partyOpen: { state: true },
+    _activityOpen: { state: true },
     _mediaRailCollapsed: { state: true },
     _overlay: { state: true },
     _authStatus: { state: true },
@@ -111,6 +112,7 @@ export class AppShell extends LitElement {
   private renderedChatId: number | null = null;
   private _partyOpen = true;
   private _partyBeforeWindow = true;
+  private _activityOpen = false;
   private _mediaRailCollapsed = false;
   private _mediaRailBeforeWindow = false;
   private _overlay: Overlay | null = null;
@@ -370,6 +372,10 @@ export class AppShell extends LitElement {
 
   private togglePartyPanel = (): void => {
     this._partyOpen = !this._partyOpen;
+  };
+
+  private toggleActivityPanel = (): void => {
+    this._activityOpen = !this._activityOpen;
   };
 
   private openPartyWindow = (): void => {
@@ -663,6 +669,7 @@ export class AppShell extends LitElement {
         @toggle-compressor=${this.toggleCompressor}
         @compressor-rate=${this.onCompressorRate}
         @toggle-party-panel=${this.togglePartyPanel}
+        @toggle-activity-panel=${this.toggleActivityPanel}
         @open-party-window=${this.openPartyWindow}
         @chat-deleted=${this.onChatDeleted}
         @open-settings=${this.openSettings}
@@ -681,6 +688,7 @@ export class AppShell extends LitElement {
       ${active
         ? html`<chat-workspace
             .partyOpen=${this._partyOpen}
+            .activityOpen=${this._activityOpen}
             .mediaCollapsed=${this._mediaRailCollapsed}
             @select-chat=${this.onSelectChat}
             @send-prompt=${this.onSend}

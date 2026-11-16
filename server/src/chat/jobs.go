@@ -203,6 +203,7 @@ const (
 	JobKindReply           = "reply"
 	JobKindRegenerate      = "regenerate"
 	JobKindRegenerateDraft = "regenerate_draft"
+	JobKindContinue        = "continue"
 	JobKindImage           = "image"
 )
 
@@ -260,6 +261,9 @@ func (jm *JobManager) registerRunners() {
 		}},
 		JobKindRegenerateDraft: {run: func(ctx context.Context, job *Job) error {
 			return jm.m.RegenerateDraft(ctx, job.ChatID, job.DraftKey, jm.emitFn(job))
+		}},
+		JobKindContinue: {run: func(ctx context.Context, job *Job) error {
+			return jm.m.Continue(ctx, job.ChatID, job.TurnID, jm.emitFn(job))
 		}},
 		JobKindImage: {
 			run:       func(ctx context.Context, job *Job) error { return jm.m.runImageJob(ctx, job) },
@@ -344,6 +348,21 @@ func (m *Manager) StartRegenerate(ctx context.Context, chatID, turnID int64, req
 		member = turn.Meta.OwnerMember
 	}
 	return m.jobs.submit(ctx, chatID, JobKindRegenerate, member, turnID, "", "", requestID)
+}
+
+// StartContinue enqueues a continue job (new message after the tail).
+func (m *Manager) StartContinue(ctx context.Context, chatID, turnID int64, requestID string) (*Job, error) {
+	tail, err := m.tailTurn(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if tail.Role != "assistant" {
+		return nil, fmt.Errorf("%w: the newest turn is not an assistant reply", apperr.ErrValidation)
+	}
+	if turnID > 0 && tail.ID != turnID {
+		return nil, fmt.Errorf("%w: only the newest turn can be continued", apperr.ErrValidation)
+	}
+	return m.jobs.submit(ctx, chatID, JobKindContinue, 0, tail.ID, "", "", requestID)
 }
 
 // StartRegenerateDraft enqueues a regenerate job for an active draft.

@@ -14,6 +14,7 @@ export type MenuCommand =
   | { type: "open-debug"; tab?: "overview" | "terminal" }
   | { type: "close-chat" }
   | { type: "toggle-party-panel" }
+  | { type: "toggle-activity-panel" }
   | { type: "toggle-compressor" }
   | { type: "compressor-rate"; rate: number };
 

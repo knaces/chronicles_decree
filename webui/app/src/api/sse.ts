@@ -239,6 +239,39 @@ function logSSEEvent(
   }
 }
 
+/** Starts a "new message" continuation after the tail and attaches to it. */
+export async function streamContinue(
+  chatId: number,
+  turnId: number,
+  handlers: ReplyHandlers,
+  signal?: AbortSignal,
+): Promise<void> {
+  const id = requestId();
+  logLine("info", "sse", `continue requested (chat ${chatId}, after turn ${turnId})`, chatId);
+  const res = await fetch(`/chats/${chatId}/continue`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({ turn_id: turnId, request_id: id }),
+    signal,
+  });
+  if (!res.ok) {
+    let msg = `continue: ${res.status}`;
+    try {
+      const data = (await res.json()) as { error?: string };
+      if (data.error) msg = data.error;
+    } catch {
+      // ignore
+    }
+    logLine("error", "sse", `continue rejected: ${msg}`, chatId);
+    handlers.onError?.(msg);
+    throw new Error(msg);
+  }
+  const data = (await res.json()) as { job: JobView };
+  logLine("debug", "sse", `continue queued job ${data.job.id}`, chatId);
+  handlers.onQueued?.(data.job);
+  await attachJob(chatId, data.job, handlers, 0, signal);
+}
+
 /** Attaches to one job, replaying from `after` and reconnecting on drops. */
 export async function attachJob(
   chatId: number,

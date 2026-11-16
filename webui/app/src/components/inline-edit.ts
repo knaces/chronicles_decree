@@ -1,5 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
+import "./rich-text";
 
 // Reusable inline text editor: display, edit, save, cancel.
 export class InlineEdit extends LitElement {
@@ -164,7 +165,9 @@ export class InlineEdit extends LitElement {
       `;
     }
     return html`
-      <div class="view ${this.value.trim() ? "" : "empty"}">${this.value || "No text."}</div>
+      <div class="view ${this.value.trim() ? "" : "empty"}">
+        <rich-text .text=${this.value}></rich-text>
+      </div>
       ${this.editable
         ? html`<div class="row">
             <button type="button" class="edit" ?disabled=${this.busy} @click=${this.start}>edit</button>

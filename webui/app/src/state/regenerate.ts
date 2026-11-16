@@ -1,5 +1,5 @@
 // Shared regeneration path for history turns and active drafts.
-import { streamDraftRegenerate, streamReply, type ReplyHandlers } from "../api/sse";
+import { streamDraftRegenerate, streamContinue, streamReply, type ReplyHandlers } from "../api/sse";
 import { store } from "./store";
 import { sync } from "./sync";
 
@@ -7,6 +7,9 @@ function handlers(chatId: number, label: number): ReplyHandlers {
   return {
     onDelta: (chunk) => {
       store.setGeneration({ buffer: store.generation.buffer + chunk });
+    },
+    onReasoning: (chunk) => {
+      store.setGeneration({ reasoning: (store.generation.reasoning ?? "") + chunk });
     },
     onDone: async (text) => {
       store.setGeneration({ streaming: false, buffer: text });
@@ -30,6 +33,16 @@ function handlers(chatId: number, label: number): ReplyHandlers {
         text: (current?.text ?? "") + chunk,
       });
     },
+    onPartyReasoning: (chunk, partyMember) => {
+      const current = store.partyJobs[partyMember];
+      store.setPartyJob({
+        member: partyMember,
+        name: current?.name ?? store.memberName(partyMember),
+        state: "generating",
+        text: current?.text ?? "",
+        reasoning: (current?.reasoning ?? "") + chunk,
+      });
+    },
     onPartyDone: async (text, _swipe, partyMember) => {
       store.setPartyJob({ member: partyMember, name: store.memberName(partyMember), state: "done", text });
       await Promise.all([store.refreshTurns(), store.refreshDrafts(), store.refreshParty()]);
@@ -51,7 +64,7 @@ function handlers(chatId: number, label: number): ReplyHandlers {
 
 async function run(chatId: number, label: number, starter: (h: ReplyHandlers) => Promise<void>): Promise<void> {
   if (store.generation.streaming) return;
-  store.setGeneration({ streaming: true, buffer: "", error: "" });
+  store.setGeneration({ streaming: true, buffer: "", reasoning: "", error: "" });
   sync.post({ type: "GENERATION_START", chatId });
   try {
     await starter(handlers(chatId, label));
@@ -70,4 +83,14 @@ export function regenerateTurn(chatId: number, turnId: number): Promise<void> {
 export function regenerateDraft(chatId: number, draftKey: string): Promise<void> {
   if (!draftKey) return Promise.resolve();
   return run(chatId, 0, (h) => streamDraftRegenerate(chatId, draftKey, h));
+}
+
+/**
+ * Generate a brand-new assistant message after the tail, keeping the
+ * current replies in context (the "new message" action; swiping keeps the
+ * older variant-replacement behavior).
+ */
+export function continueTurn(chatId: number, turnId: number): Promise<void> {
+  if (turnId < 1) return Promise.resolve();
+  return run(chatId, turnId, (h) => streamContinue(chatId, turnId, h));
 }

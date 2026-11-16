@@ -5,6 +5,7 @@ import { store, mergeTurns } from "../state/store";
 import { reasoningOf } from "../state/turn-meta";
 import type { ChatTurn } from "../api/types";
 import "./virtual-scroller";
+import "./rich-text";
 import type { VirtualScroller } from "./virtual-scroller";
 
 // Read-only older/filtered history. Pulls independent windows from the
@@ -106,6 +107,36 @@ export class HistoryBrowser extends LitElement {
       }
       .meta .spacer {
         flex: 1;
+      }
+      .turn-line {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-size: 11px;
+        color: var(--muted);
+        font-variant-numeric: tabular-nums;
+        min-width: 0;
+      }
+      .turn-line .turn-text {
+        flex: 1 1 auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .turn-line .badge {
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0 6px;
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .turn-line button {
+        flex: 0 0 auto;
+        margin-left: auto;
+        padding: 0 6px;
+        line-height: 16px;
+        font-size: 12px;
       }
       .text {
         white-space: pre-wrap;
@@ -269,13 +300,10 @@ export class HistoryBrowser extends LitElement {
     const reasoning = reasoningOf(turn.meta);
     return html`
       <div class="turn ${turn.role} ${turn.origin ?? ""}" title=${turn.summary ?? ""}>
-        <div class="meta">
-          <span>Turn ${turn.id}</span>
-          <span>${owner}</span>
-          ${turn.origin ? html`<span>${turn.origin}</span>` : null}
-          ${turn.compressed ? html`<span>compressed</span>` : null}
-          <span>${new Date(turn.ts * 1000).toLocaleString()}</span>
-          <span class="spacer"></span>
+        <div class="turn-line">
+          <span class="turn-text">
+            <span>#${turn.id}</span><span>: </span><span>${owner}</span><span> - </span><span>${new Date(turn.ts * 1000).toLocaleString()}</span>${turn.origin ? html`<span class="badge">${turn.origin}</span>` : null}${turn.compressed ? html`<span class="badge">compressed</span>` : null}
+          </span>
           <button title="Jump to this turn in history" @click=${() => this.jump(turn)}>↗</button>
         </div>
         ${turn.summary ? html`<div class="meta">${turn.summary}</div>` : null}
@@ -285,7 +313,7 @@ export class HistoryBrowser extends LitElement {
               <div class="thinking-text">${reasoning}</div>
             </details>`
           : null}
-        <div class="text">${turn.text}</div>
+        <div class="text"><rich-text .text=${turn.text}></rich-text></div>
       </div>
     `;
   };

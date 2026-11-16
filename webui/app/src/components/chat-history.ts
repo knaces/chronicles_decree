@@ -6,26 +6,30 @@ import { parseRoute } from "../router";
 import { confirmAction, promptText } from "./prompt-dialog";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
-import { regenerateTurn } from "../state/regenerate";
+import { regenerateTurn, continueTurn } from "../state/regenerate";
 import { reasoningOf } from "../state/turn-meta";
 import type { ChatTurn, ImageView } from "../api/types";
 import "./virtual-scroller";
 import "./inline-edit";
+import "./last-reply";
 import type { VirtualScroller, Key } from "./virtual-scroller";
 
 type ChatRow =
   | { kind: "turn"; turn: ChatTurn }
-  | { kind: "image"; image: ImageView };
+  | { kind: "image"; image: ImageView }
+  | { kind: "tail"; turns: ChatTurn[] };
 
 // Main chat tail: a fixed newest pull rendered through the virtual scroller.
-// Older/filtered history lives in the history-browser overlay. Streaming
-// output lives in the reply tray (last-reply), so a reply never appears here
-// and then jumps away once it is committed as a draft.
+// Older/filtered history lives in the history-browser overlay. The newest
+// assistant group is reserved for the scroller's tail row (last-reply), so
+// it can be swiped/continued and then joins history when a new group starts.
 export class ChatHistory extends LitElement {
   static properties = {
     _turns: { state: true },
     _rows: { state: true },
     _draftDirty: { state: true },
+    _streaming: { state: true },
+    _buffer: { state: true },
     _focusedTurnId: { state: true },
   };
 
@@ -79,6 +83,12 @@ export class ChatHistory extends LitElement {
         border-left: 3px solid var(--border);
         border-radius: 0 4px 4px 0;
       }
+      .tail {
+        padding: 0 8px 4px;
+      }
+      .tail last-reply {
+        display: block;
+      }
       .turn.focused {
         background: rgba(124, 156, 255, 0.12);
         outline: 1px solid var(--accent);
@@ -104,41 +114,48 @@ export class ChatHistory extends LitElement {
       }
       .turn-head {
         display: flex;
-        flex-wrap: wrap;
-        gap: 8px;
         align-items: center;
+        gap: 8px;
         font-size: 11px;
         color: var(--muted);
         margin: 0 0 3px;
         min-height: 20px;
       }
-      .turn-head .turn-no {
-        font-variant-numeric: tabular-nums;
-        color: var(--fg);
-        opacity: 0.85;
-      }
-      .turn-head .owner {
-        color: var(--fg);
-        font-weight: 600;
-        max-width: 180px;
+      .turn-line {
+        flex: 1 1 auto;
+        min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
+        font-variant-numeric: tabular-nums;
       }
-      .turn-head .spacer {
-        flex: 1;
+      .turn-line .turn-no {
+        color: var(--fg);
+        opacity: 0.85;
       }
-      .turn-head .badge {
+      .turn-line .owner {
+        color: var(--fg);
+        font-weight: 600;
+      }
+      .turn-line .time {
+        color: var(--muted);
+      }
+      .turn-line .badge {
+        display: inline-block;
+        margin-left: 6px;
         border: 1px solid var(--border);
         border-radius: 999px;
         padding: 0 6px;
         font-size: 10px;
         color: var(--muted);
+        line-height: 15px;
       }
       .icons {
         display: flex;
+        flex: 0 0 auto;
         gap: 2px;
         align-items: center;
+        margin-left: auto;
         opacity: 0.55;
       }
       .turn:hover .icons,
@@ -229,6 +246,8 @@ export class ChatHistory extends LitElement {
   declare _turns: ChatTurn[];
   declare _rows: ChatRow[];
   declare _draftDirty: boolean;
+  declare _streaming: boolean;
+  declare _buffer: string;
   declare _focusedTurnId: number | null;
 
   private unsubscribe?: () => void;
@@ -260,6 +279,8 @@ export class ChatHistory extends LitElement {
     const focusChanged = store.focusedTurnId !== this._focusedTurnId;
     this._turns = store.turns;
     this._draftDirty = Object.values(store.drafts).some((d) => d.dirty && d.total > 0);
+    this._streaming = store.generation.streaming;
+    this._buffer = store.generation.buffer;
     this._focusedTurnId = store.focusedTurnId;
     this._rows = this.buildRows();
     if (focusChanged && store.focusedTurnId !== null) {
@@ -268,8 +289,36 @@ export class ChatHistory extends LitElement {
     }
   }
 
+  /** Newest assistant group, reserved for the tail row when nothing is open. */
+  private tailTurns(turns: ChatTurn[]): ChatTurn[] {
+    if (turns.length === 0) return [];
+    if (Object.values(store.drafts).some((d) => d.total > 0)) return [];
+    const last = turns[turns.length - 1];
+    if (last.role !== "assistant") return [];
+    const meta = last.meta;
+    if (meta?.system || meta?.source === "injected" || meta?.owner_kind === "greeting") return [];
+    const groupId = meta?.group_id ?? "";
+    if (!groupId) return [last];
+    const out: ChatTurn[] = [];
+    for (let i = turns.length - 1; i >= 0; i--) {
+      const turn = turns[i];
+      if (turn.role !== "assistant" || (turn.meta?.group_id ?? "") !== groupId) break;
+      out.unshift(turn);
+    }
+    return out;
+  }
+
+  private hasLiveTail(): boolean {
+    if (this._streaming) return true;
+    if (Object.values(store.drafts).some((d) => d.total > 0)) return true;
+    return Object.values(store.partyJobs).some((job) => job.state !== "done");
+  }
+
   private buildRows(): ChatRow[] {
     const turns = this._turns ?? [];
+    const tail = this.tailTurns(turns);
+    const tailIds = new Set(tail.map((turn) => turn.id));
+    const historyTurns = turns.filter((turn) => !tailIds.has(turn.id));
     const minPosition = turns.length ? turns[0].position : Number.NEGATIVE_INFINITY;
     const turnIds = new Set(turns.map((turn) => turn.id));
     const images = (store.images ?? [])
@@ -284,8 +333,8 @@ export class ChatHistory extends LitElement {
     const rows: ChatRow[] = [];
     let ti = 0;
     let ii = 0;
-    while (ti < turns.length || ii < images.length) {
-      const turn = turns[ti];
+    while (ti < historyTurns.length || ii < images.length) {
+      const turn = historyTurns[ti];
       const image = images[ii];
       if (turn && (!image || turn.position <= image.position)) {
         rows.push({ kind: "turn", turn });
@@ -295,18 +344,60 @@ export class ChatHistory extends LitElement {
         ii++;
       }
     }
+    if (tail.length > 0 || this.hasLiveTail()) {
+      rows.push({ kind: "tail", turns: tail });
+    }
     return rows;
   }
 
   private rowKey = (row: ChatRow): Key => {
     if (row.kind === "turn") return `t:${row.turn.id}`;
-    return `i:${row.image.id}`;
+    if (row.kind === "image") return `i:${row.image.id}`;
+    return "tail";
   };
 
   private renderRow = (row: ChatRow) => {
     if (row.kind === "turn") return this.renderTurn(row.turn);
-    return this.renderImage(row.image);
+    if (row.kind === "image") return this.renderImage(row.image);
+    return this.renderTail(row.turns);
   };
+
+  private renderTail(turns: ChatTurn[]) {
+    return html`
+      <div class="tail">
+        <last-reply
+          .turns=${turns}
+          hide-empty
+          @swipe-turn=${(e: CustomEvent<ChatTurn>) => this.swipe(e.detail)}
+          @continue-turn=${(e: CustomEvent<ChatTurn>) => this.continueMessage(e.detail)}
+          @branch-turn=${(e: CustomEvent<ChatTurn>) => this.branch(e.detail)}
+          @delete-turn=${(e: CustomEvent<ChatTurn>) => this.deleteTurn(e.detail)}
+          @edit-turn=${(e: CustomEvent<{ turn: ChatTurn; text: string }>) =>
+            this.edit(e.detail.turn, e.detail.text)}
+        ></last-reply>
+      </div>
+    `;
+  }
+
+  private async swipe(turn: ChatTurn): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || this._draftDirty || this._streaming) return;
+    try {
+      await regenerateTurn(chatId, turn.id);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  private async continueMessage(turn: ChatTurn): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || this._streaming) return;
+    try {
+      await continueTurn(chatId, turn.id);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
 
   protected updated(): void {
     const scroller = this.renderRoot.querySelector("virtual-scroller") as VirtualScroller<ChatRow> | null;
@@ -324,7 +415,7 @@ export class ChatHistory extends LitElement {
         return;
       }
     }
-    if (this.stickBottom && (tailChanged || this._rows.length === 0)) {
+    if (this.stickBottom && (this._streaming || tailChanged || this._rows.length === 0)) {
       setTimeout(() => scroller.scrollToBottom(), 0);
     }
   }
@@ -358,7 +449,13 @@ export class ChatHistory extends LitElement {
   }
 
   private openSettings(): void {
-    this.dispatchEvent(new CustomEvent("open-chat-settings", { bubbles: true, composed: true }));
+    this.dispatchEvent(
+      new CustomEvent("open-chat-settings", {
+        detail: { tab: "history" },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   private popOut(): void {
@@ -385,24 +482,6 @@ export class ChatHistory extends LitElement {
       await api.chats.editTurn(chatId, turn.id, text);
       await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
       sync.post({ type: "TURN_UPDATE", chatId, payload: { turn: turn.id } });
-    } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
-    }
-  }
-
-  private canRegenerate(turn: ChatTurn): boolean {
-    if (turn.role !== "assistant") return false;
-    const meta = turn.meta;
-    if (!meta) return turn.member !== null;
-    if (meta.system || meta.source === "injected") return false;
-    return meta.owner_kind === "universe" || meta.owner_kind === "party" || turn.member !== null;
-  }
-
-  private async regenerate(turn: ChatTurn): Promise<void> {
-    const chatId = store.activeChatId;
-    if (!chatId || !this.canRegenerate(turn) || this._draftDirty) return;
-    try {
-      await regenerateTurn(chatId, turn.id);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
     }
@@ -435,6 +514,15 @@ export class ChatHistory extends LitElement {
 
   private async move(turn: ChatTurn, before: number): Promise<void> {
     if (!store.activeChatId) return;
+    if (before === 0) {
+      const ok = await confirmAction(
+        "Move to the end",
+        "Moving this turn to the end makes it the newest message and clears its regeneration lineage. Continue?",
+        true,
+        "Move",
+      );
+      if (!ok) return;
+    }
     await api.chats.moveTurn(store.activeChatId, turn.id, before);
     await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
   }
@@ -451,21 +539,10 @@ export class ChatHistory extends LitElement {
         title=${turn.summary ?? ""}
       >
         <div class="turn-head">
-          <span class="turn-no">Turn ${turn.id}</span>
-          <span class="owner">${this.ownerLabel(turn)}</span>
-          ${turn.origin ? html`<span class="badge">${turn.origin}</span>` : null}
-          ${turn.compressed ? html`<span class="badge">compressed</span>` : null}
-          <span class="time">${this.formatTurnTime(turn.ts)}</span>
-          <span class="spacer"></span>
+          <span class="turn-line">
+            <span class="turn-no">#${turn.id}</span><span>: </span><span class="owner">${this.ownerLabel(turn)}</span><span> - </span><span class="time">${this.formatTurnTime(turn.ts)}</span>${turn.origin ? html`<span class="badge">${turn.origin}</span>` : null}${turn.compressed ? html`<span class="badge">compressed</span>` : null}
+          </span>
           <div class="icons">
-            ${this.canRegenerate(turn)
-              ? html`<button
-                  class="icon"
-                  title="Regenerate this turn"
-                  ?disabled=${this._draftDirty}
-                  @click=${() => this.regenerate(turn)}
-                >↻</button>`
-              : null}
             <button
               class="icon"
               title="Branch chat from this turn"

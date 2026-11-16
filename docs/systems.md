@@ -191,6 +191,15 @@ these entries instead of adding another prompt path.
   variant's reasoning is stored in `TurnMeta.extra.reasoning` on commit.
 - `<preplan>` blocks are extracted into summaries and stripped from visible
   output.
+- The newest assistant group is the **tail**: swipe regeneration only applies
+  to it (`RegenerateTurn` rejects other turns and excludes the swiped reply
+  from the prompt), while `POST /chats/{id}/continue` appends a brand-new
+  message after it with the current replies kept in context (party phases
+  run like a normal reply, no user turn is appended).
+- Chat text renders through the client formatter (`state/rich-text.ts`):
+  HTML comments are stripped, and headings, code fences, pipe tables, quotes,
+  flat lists, emphasis, and dialogue/action colors are rendered as escaped
+  Lit templates (never raw HTML).
 
 ## Media assets
 

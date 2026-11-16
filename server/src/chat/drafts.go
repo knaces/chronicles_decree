@@ -829,17 +829,22 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	if target.Role != "assistant" {
 		return fmt.Errorf("%w: only assistant turns can be regenerated", apperr.ErrValidation)
 	}
-	if !canRegenerateMeta(target.Meta) {
-		return fmt.Errorf("%w: this message's owner/target cannot be regenerated yet", apperr.ErrValidation)
+	if target.Meta.System || target.Meta.Source == "injected" || target.Meta.OwnerKind == "greeting" {
+		return fmt.Errorf("%w: this message cannot be regenerated", apperr.ErrValidation)
+	}
+	turns, err := m.store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	// Regeneration reopens a turn as swipes; only the newest group is
+	// swipeable so moving history can never delete unrelated turns.
+	if !inTailGroup(turns, target) {
+		return fmt.Errorf("%w: only the newest group can be regenerated", apperr.ErrValidation)
 	}
 	groupID := target.Meta.GroupID
 	if groupID == "" {
 		groupID = newGroupID(chatID)
 		target.Meta.GroupID = groupID
-	}
-	turns, err := m.store.ListChatTurns(ctx, chatID)
-	if err != nil {
-		return err
 	}
 	groupTurns := []storage.ChatTurn{}
 	for _, t := range turns {

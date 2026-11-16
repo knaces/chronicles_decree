@@ -77,6 +77,29 @@ func (h *handlers) regenerate(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
 }
 
+// continueTurn starts a continue job: a new assistant message after the
+// current tail, with the existing replies kept in context.
+func (h *handlers) continueTurn(w http.ResponseWriter, r *http.Request) {
+	chatID, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var req regenerateRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	job, err := h.deps.Chats.StartContinue(r.Context(), chatID, req.TurnID, req.RequestID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if wantsStream(r) {
+		h.streamJob(w, r, chatID, job.ID, 0)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
+}
+
 // streamJob attaches to one job and writes its SSE stream.
 func (h *handlers) streamJob(w http.ResponseWriter, r *http.Request, chatID int64, jobID string, after int64) {
 	view, ok := h.deps.Chats.GetJob(chatID, jobID)

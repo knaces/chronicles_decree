@@ -61,6 +61,9 @@
 | `server/src/chat/chat_test.go` | `TestCreateSessionValidation` | test |
 | `server/src/chat/chat_test.go` | `TestGreetingAutofill` | test |
 | `server/src/chat/chat_test.go` | `TestMutationNotifications` | test |
+| `server/src/chat/continue_test.go` | `TestContinueAppendsAfterTail` | test |
+| `server/src/chat/continue_test.go` | `TestMoveToBottomClearsRegenerationLineage` | test |
+| `server/src/chat/continue_test.go` | `TestRegenerateRejectsNonTail` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteSession` | test |
 | `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftCommit` | test |
 | `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftReseedsOnScenarioChange` | test |
@@ -322,8 +325,10 @@
 | `webui/app/src/components/chat-history-panel.test.ts` | saves only changed history fields |
 | `webui/app/src/components/chat-history.test.ts` | chat history virtualization |
 | `webui/app/src/components/chat-history.test.ts` | keeps streaming output out of history |
+| `webui/app/src/components/chat-history.test.ts` | opens chat settings on the History tab |
 | `webui/app/src/components/chat-history.test.ts` | renders a header with turn number, owner, time, and inline editing |
 | `webui/app/src/components/chat-history.test.ts` | renders only a visible slice and opens the history browser |
+| `webui/app/src/components/chat-history.test.ts` | reserves the newest assistant group for the tail row |
 | `webui/app/src/components/chat-history.test.ts` | shows saved reasoning as a collapsible block |
 | `webui/app/src/components/chat-images-panel.test.ts` | chat images panel |
 | `webui/app/src/components/chat-images-panel.test.ts` | resets a field through the clear list |
@@ -392,6 +397,11 @@
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
+| `webui/app/src/components/rich-text.test.ts` | escapes raw HTML instead of executing it |
+| `webui/app/src/components/rich-text.test.ts` | marks dialogue spans |
+| `webui/app/src/components/rich-text.test.ts` | never renders HTML comments |
+| `webui/app/src/components/rich-text.test.ts` | renders headings, tables, and code blocks |
+| `webui/app/src/components/rich-text.test.ts` | rich text renderer |
 | `webui/app/src/components/settings-account.test.ts` | account settings |
 | `webui/app/src/components/settings-account.test.ts` | lists sessions and marks the current one |
 | `webui/app/src/components/settings-account.test.ts` | shows autologin and sets a first password |
@@ -515,6 +525,13 @@
 | `webui/app/src/state/reply-runtime.test.ts` | reply runtime handlers |
 | `webui/app/src/state/reply-runtime.test.ts` | tracks a queued job and snapshots main/party buffers |
 | `webui/app/src/state/reply-runtime.test.ts` | tracks party lifecycle and clears the attached job on terminal events |
+| `webui/app/src/state/rich-text.test.ts` | keeps paragraph line breaks |
+| `webui/app/src/state/rich-text.test.ts` | marks dialogue and inline formatting |
+| `webui/app/src/state/rich-text.test.ts` | parses headings, rules, and code fences |
+| `webui/app/src/state/rich-text.test.ts` | parses pipe tables |
+| `webui/app/src/state/rich-text.test.ts` | parses quotes and flat lists |
+| `webui/app/src/state/rich-text.test.ts` | rich text parser |
+| `webui/app/src/state/rich-text.test.ts` | strips HTML comments, including multi-line ones |
 | `webui/app/src/state/store.test.ts` | merges older images by id in display order |
 | `webui/app/src/state/store.test.ts` | merges older turns by id without duplicates |
 | `webui/app/src/state/store.test.ts` | pull-window merge |

@@ -4,8 +4,10 @@ import { store } from "../state/store";
 import { commitGroup, editDraft, selectDraft } from "../state/drafts";
 import { regenerateDraft } from "../state/regenerate";
 import { turnMetaLabel, reasoningOf } from "../state/turn-meta";
-import type { DraftState, PartyJob } from "../api/types";
+import type { ChatTurn, DraftState, PartyJob } from "../api/types";
 import "./draft-carousel";
+import "./rich-text";
+import "./inline-edit";
 
 interface DraftBox {
   draft: DraftState;
@@ -24,9 +26,13 @@ interface PendingBox {
   error?: string;
 }
 
-// Transient current-turn surface: all drafts in the active groups.
+// Tail surface: the newest assistant group plus live drafts/streaming.
+// Rendered inside the chat-history scroller (as the last row) and in the
+// `?window=last-reply` child window.
 export class LastReply extends LitElement {
   static properties = {
+    turns: { attribute: false },
+    hideEmpty: { type: Boolean },
     _drafts: { state: true },
     _groups: { state: true },
     _jobs: { state: true },
@@ -59,6 +65,9 @@ export class LastReply extends LitElement {
       }
       .box.greeting {
         border-left-color: #9a7bd0;
+      }
+      .box.tail {
+        border-left-color: #6fbf73;
       }
       .box.stale {
         opacity: 0.7;
@@ -126,6 +135,8 @@ export class LastReply extends LitElement {
     `,
   ];
 
+  declare turns: ChatTurn[];
+  declare hideEmpty: boolean;
   declare _drafts: Record<string, DraftState>;
   declare _groups: typeof store.groups;
   declare _jobs: Record<number, PartyJob>;
@@ -133,6 +144,18 @@ export class LastReply extends LitElement {
   declare _buffer: string;
   declare _error: string;
   private unsubscribe?: () => void;
+
+  constructor() {
+    super();
+    this.turns = [];
+    this.hideEmpty = false;
+    this._drafts = {};
+    this._groups = [];
+    this._jobs = {};
+    this._streaming = false;
+    this._buffer = "";
+    this._error = "";
+  }
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -209,6 +232,31 @@ export class LastReply extends LitElement {
     return out;
   }
 
+  private ownerLabel(turn: ChatTurn): string {
+    if (turn.member === null) {
+      return turn.role === "assistant" ? "Universe" : turn.role === "user" ? "User" : "System";
+    }
+    return store.memberName(turn.member);
+  }
+
+  private formatTime(ts: number): string {
+    if (!ts) return "";
+    return new Date(ts * 1000).toLocaleString(undefined, {
+      month: "short",
+      day: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  private canSwipe(turn: ChatTurn): boolean {
+    if (turn.role !== "assistant") return false;
+    const meta = turn.meta;
+    if (!meta) return true;
+    if (meta.system || meta.source === "injected" || meta.owner_kind === "greeting") return false;
+    return true;
+  }
+
   private identifier(draft: DraftState): string {
     const parts = [draft.slot];
     const label = turnMetaLabel(draft.meta);
@@ -242,11 +290,22 @@ export class LastReply extends LitElement {
     await regenerateDraft(chatId, draft.draft_key);
   }
 
+  private emit(name: string, turn: ChatTurn): void {
+    this.dispatchEvent(
+      new CustomEvent<ChatTurn>(name, { detail: turn, bubbles: true, composed: true }),
+    );
+  }
+
   render() {
     const drafts = this.draftBoxes();
     const pending = this.pendingBoxes();
-    if (drafts.length === 0 && pending.length === 0) {
-      return html`<div class="empty">No current turn generation.</div>`;
+    // The committed newest group is the tail only when nothing is open;
+    // open drafts represent that group and the committed rows are gone.
+    const tail = drafts.length === 0 && pending.length === 0 ? this.turns ?? [] : [];
+    if (drafts.length === 0 && pending.length === 0 && tail.length === 0) {
+      return this.hideEmpty
+        ? html``
+        : html`<div class="empty">No current turn generation.</div>`;
     }
     return html`
       <div class="boxes">
@@ -265,7 +324,7 @@ export class LastReply extends LitElement {
                     <div class="thinking-text">${box.reasoning}</div>
                   </details>`
                 : null}
-              <div class="text">${box.text}</div>
+              <div class="text"><rich-text .text=${box.text}></rich-text></div>
             </div>
           `,
         )}
@@ -307,6 +366,62 @@ export class LastReply extends LitElement {
             </div>
           `,
         )}
+        ${tail.map((turn) => {
+          const reasoning = reasoningOf(turn.meta);
+          return html`
+            <div class="box tail ${turn.member !== null && turn.member > 0 ? "party" : ""}">
+              <div class="head">
+                <span class="name">#${turn.id}: ${this.ownerLabel(turn)}</span>
+                <span class="state">- ${this.formatTime(turn.ts)}</span>
+                <span class="spacer"></span>
+                ${this.canSwipe(turn)
+                  ? html`<button
+                      class="regen"
+                      title="Swipe: regenerate alternatives for this message (the reply is left out of the prompt)"
+                      ?disabled=${this._streaming}
+                      @click=${() => this.emit("swipe-turn", turn)}
+                    >swipe</button>`
+                  : null}
+                <button
+                  class="regen"
+                  title="New message: generate another reply with this one kept in context"
+                  ?disabled=${this._streaming}
+                  @click=${() => this.emit("continue-turn", turn)}
+                >new message</button>
+                <button
+                  class="regen"
+                  title="Branch chat from this turn"
+                  ?disabled=${this._streaming}
+                  @click=${() => this.emit("branch-turn", turn)}
+                >branch</button>
+                <button
+                  class="regen"
+                  title="Delete turn"
+                  ?disabled=${this._streaming}
+                  @click=${() => this.emit("delete-turn", turn)}
+                >delete</button>
+              </div>
+              ${reasoning
+                ? html`<details class="thinking">
+                    <summary>thinking · ${reasoning.length} chars</summary>
+                    <div class="thinking-text">${reasoning}</div>
+                  </details>`
+                : null}
+              <div class="text">
+                <inline-edit
+                  .value=${turn.text}
+                  .editable=${!this._streaming}
+                  @save=${(e: CustomEvent<{ text: string }>) =>
+                    this.dispatchEvent(new CustomEvent("edit-turn", {
+                      detail: { turn, text: e.detail.text },
+                      bubbles: true,
+                      composed: true,
+                    }))}
+                ></inline-edit>
+              </div>
+            </div>
+          `;
+        })}
       </div>
     `;
   }

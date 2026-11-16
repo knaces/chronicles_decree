@@ -11,7 +11,8 @@ vi.mock("../state/store", () => {
     chatInfo: { turns: 150 } as Record<string, unknown>,
     drafts: {},
     groups: [],
-    generation: { streaming: false, buffer: "", error: "" },
+    partyJobs: {} as Record<number, unknown>,
+    generation: { streaming: false, buffer: "", reasoning: "", error: "" },
     subscribe: vi.fn(() => () => {}),
     memberName: vi.fn(() => "You"),
   };
@@ -74,18 +75,70 @@ describe("chat history virtualization", () => {
       origin: "",
       compressed: false,
       meta: { owner_kind: "universe", target_kind: "user", source: "llm" },
+    }, {
+      id: 2,
+      ts: 0,
+      role: "user",
+      member: 0,
+      text: "next",
+      position: 2000,
+      origin: "",
+      compressed: false,
     }];
     const { scroller } = await mount();
     const root = scroller.shadowRoot!;
     expect(root.querySelector("inline-edit")).toBeTruthy();
-    expect(root.querySelector(".turn-head .turn-no")?.textContent).toContain("Turn 1");
+    expect(root.querySelector(".turn-head .turn-no")?.textContent).toContain("#1");
     expect(root.querySelector(".turn-head .owner")?.textContent).toContain("You");
     expect(root.querySelector(".turn-head .time")).toBeTruthy();
   });
 
+  it("reserves the newest assistant group for the tail row", async () => {
+    store.turns = [{
+      id: 1,
+      ts: 0,
+      role: "user",
+      member: 0,
+      text: "prompt",
+      position: 1000,
+      origin: "",
+      compressed: false,
+    }, {
+      id: 2,
+      ts: 0,
+      role: "assistant",
+      member: null,
+      text: "tail reply",
+      position: 2000,
+      origin: "",
+      compressed: false,
+      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+    }];
+    const { scroller } = await mount();
+    const rows = scroller.shadowRoot!;
+    const turnTexts = [...rows.querySelectorAll(".turn .view")].map((el) => el.textContent ?? "");
+    expect(turnTexts.some((text) => text.includes("tail reply"))).toBe(false);
+    const tail = rows.querySelector("last-reply") as (HTMLElement & {
+      shadowRoot: ShadowRoot | null;
+      updateComplete: Promise<unknown>;
+    });
+    expect(tail).toBeTruthy();
+    await tail.updateComplete;
+    const editor = tail.shadowRoot?.querySelector("inline-edit") as
+      | (HTMLElement & { shadowRoot: ShadowRoot | null; updateComplete: Promise<unknown> })
+      | null;
+    await editor?.updateComplete;
+    const body = editor?.shadowRoot?.querySelector("rich-text") as
+      | (HTMLElement & { shadowRoot: ShadowRoot | null; updateComplete: Promise<unknown> })
+      | null;
+    await body?.updateComplete;
+    expect(body?.shadowRoot?.textContent).toContain("tail reply");
+    expect(tail.shadowRoot?.textContent).toContain("#2");
+  });
+
   it("keeps streaming output out of history", async () => {
     store.turns = turns(1);
-    store.generation = { streaming: true, buffer: "partial reply", error: "" };
+    store.generation = { streaming: true, buffer: "partial reply", reasoning: "", error: "" };
     const { scroller } = await mount();
     expect(scroller.shadowRoot!.textContent).not.toContain("partial reply");
   });
@@ -101,12 +154,32 @@ describe("chat history virtualization", () => {
       origin: "",
       compressed: false,
       meta: { owner_kind: "universe", target_kind: "user", source: "llm", extra: { reasoning: "why it matters" } },
+    }, {
+      id: 3,
+      ts: 0,
+      role: "user",
+      member: 0,
+      text: "later",
+      position: 2000,
+      origin: "",
+      compressed: false,
     }];
     const { scroller } = await mount();
     const details = scroller.shadowRoot!.querySelector("details.thinking");
     expect(details).toBeTruthy();
     expect(details!.textContent).toContain("why it matters");
     expect(details!.hasAttribute("open")).toBe(false);
+  });
+
+  it("opens chat settings on the History tab", async () => {
+    const { el, scroller } = await mount();
+    const events: Array<{ tab?: string } | undefined> = [];
+    el.addEventListener("open-chat-settings", (e) => events.push((e as CustomEvent).detail));
+    const settings = el.shadowRoot!.querySelector<HTMLButtonElement>('.head button[title="Chat settings"]');
+    expect(settings).toBeTruthy();
+    settings!.click();
+    expect(events).toEqual([{ tab: "history" }]);
+    expect(scroller.shadowRoot!.querySelectorAll(".row").length).toBeGreaterThan(0);
   });
 
   it("renders only a visible slice and opens the history browser", async () => {

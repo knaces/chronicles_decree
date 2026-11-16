@@ -41,7 +41,9 @@ describe("inline edit", () => {
     const cancel = [...root.querySelectorAll("button")].find((b) => b.textContent?.trim() === "cancel") as HTMLButtonElement;
     cancel.click();
     await el.updateComplete;
-    expect(root.textContent).toContain("hello");
+    const rich = root.querySelector("rich-text") as (HTMLElement & { updateComplete?: Promise<unknown> }) | null;
+    await rich?.updateComplete;
+    expect(rich?.shadowRoot?.textContent).toContain("hello");
   });
 
   it("hides the edit button when not editable", async () => {

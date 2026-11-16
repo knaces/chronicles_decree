@@ -38,6 +38,9 @@ export function dispatchMenuCommand(host: EventTarget, command: MenuCommand): vo
     case "toggle-party-panel":
       emit(host, "toggle-party-panel");
       return;
+    case "toggle-activity-panel":
+      emit(host, "toggle-activity-panel");
+      return;
     case "toggle-compressor":
       emit(host, "toggle-compressor");
       return;

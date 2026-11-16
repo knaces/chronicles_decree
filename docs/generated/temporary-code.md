@@ -4,7 +4,7 @@
 
 Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../temporary-code.md](../temporary-code.md).
 
-17 marker(s).
+18 marker(s).
 
 | Location | Text |
 |---|---|
@@ -24,4 +24,5 @@ Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../temporary
 | `server/src/image/image_test.go:135` | t.Fatal("native stub should report not implemented") |
 | `server/src/scroll/seams.go:15` | // config (TODO): "background only" (default, never waits) / |
 | `server/src/scroll/seams.go:34` | // finishes a rebuild. Not implemented yet (no-op). |
+| `webui/app/src/state/rich-text.ts:8` | // TODO(formatting): nested lists, table alignment, per-theme dialogue/action |
 | `webui/app/src/workers/compressor.ts:6` | // CALIBRATION TODO: LLMLingua-2 is a token classifier; the exact label |

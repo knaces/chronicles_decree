@@ -534,6 +534,25 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	if err := m.store.MoveChatTurn(ctx, chatID, turnID, beforeTurnID); err != nil {
 		return err
 	}
+	// Moving a turn to the end makes it the tail: drop its regeneration
+	// lineage so a later swipe only reopens this turn instead of deleting
+	// group siblings that now sit elsewhere in history.
+	if beforeTurnID == 0 {
+		if turn, err := m.store.ChatTurnByID(ctx, chatID, turnID); err == nil {
+			meta := turn.Meta
+			if meta.GroupID != "" || meta.ReplyToTurnID != 0 || len(meta.ReplyToTurnIDs) > 0 ||
+				meta.AnchorTurnID != 0 || len(meta.ReplyToDraftKeys) > 0 {
+				meta.GroupID = ""
+				meta.ReplyToTurnID = 0
+				meta.ReplyToTurnIDs = nil
+				meta.ReplyToDraftKeys = nil
+				meta.AnchorTurnID = 0
+				if err := m.store.SetChatTurnMeta(ctx, chatID, turnID, meta); err != nil {
+					return err
+				}
+			}
+		}
+	}
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
 		return err
 	}

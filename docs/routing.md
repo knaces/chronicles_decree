@@ -130,7 +130,7 @@ stable UI/E2E targeting.
 
 - Landing: Universes, Promptbook, Characters, Lorebooks, **Settings ▾** (tab
   list + Users for admins).
-- Chat: Chat settings, Lorebooks, Party panel, **Global ▾** (Close chat,
+- Chat: Chat settings, Lorebooks, Party panel, Activity panel, **Global ▾** (Close chat,
   **Debug ▸** Overview/Terminal, libraries, **Settings ▸** tab list + Users,
   compressor controls).
 - Settings selections open the full Settings surface at the chosen tab via

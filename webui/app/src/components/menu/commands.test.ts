@@ -31,6 +31,7 @@ describe("menu commands", () => {
     [{ type: "open-debug", tab: "terminal" }, "open-debug-window", { tab: "terminal" }],
     [{ type: "close-chat" }, "close-chat", undefined],
     [{ type: "toggle-party-panel" }, "toggle-party-panel", undefined],
+    [{ type: "toggle-activity-panel" }, "toggle-activity-panel", undefined],
     [{ type: "toggle-compressor" }, "toggle-compressor", undefined],
     [{ type: "compressor-rate", rate: 0.75 }, "compressor-rate", 0.75],
   ])("dispatches %j as %s", (command, eventName, detail) => {
