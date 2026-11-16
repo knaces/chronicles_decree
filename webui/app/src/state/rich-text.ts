@@ -4,9 +4,6 @@
 // removed, fenced/inline code, headings, rules, quotes, flat lists,
 // pipe tables, bold/italic/strikethrough, and dialogue/action styling.
 // Everything is rendered as Lit templates (escaped); raw HTML never runs.
-//
-// TODO(formatting): nested lists, table alignment, per-theme dialogue/action
-// palettes, code copy, and streaming-safe incremental parsing (D-043).
 
 export type InlineNode =
   | { kind: "text"; text: string }
@@ -16,14 +13,21 @@ export type InlineNode =
   | { kind: "code"; text: string }
   | { kind: "dialogue"; children: InlineNode[] };
 
+export type TableAlign = "" | "left" | "center" | "right";
+
+export interface ListItemNode {
+  children: InlineNode[];
+  sub: BlockNode[];
+}
+
 export type BlockNode =
   | { kind: "paragraph"; children: InlineNode[] }
   | { kind: "heading"; level: number; children: InlineNode[] }
   | { kind: "code"; text: string }
   | { kind: "hr" }
   | { kind: "quote"; children: BlockNode[] }
-  | { kind: "list"; ordered: boolean; items: InlineNode[][] }
-  | { kind: "table"; header: string[]; rows: string[][] }
+  | { kind: "list"; ordered: boolean; items: ListItemNode[] }
+  | { kind: "table"; header: string[]; align: TableAlign[]; rows: string[][] }
   | { kind: "blank"; lines: number };
 
 /** Removes HTML comments (single or multi-line) from display text. */
@@ -101,9 +105,71 @@ function splitCells(line: string): string[] {
 const HEADING_RE = /^(#{1,6})\s+(.*)$/;
 const HR_RE = /^\s*(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
-const UL_RE = /^\s*[-*+]\s+(.*)$/;
-const OL_RE = /^\s*\d+[.)]\s+(.*)$/;
+const LIST_RE = /^(\s*)([-*+]|\d+[.)])\s+(.*)$/;
 const FENCE_RE = /^\s*```/;
+
+interface RawListItem {
+  indent: number;
+  ordered: boolean;
+  text: string;
+}
+
+interface ListFrame {
+  indent: number;
+  node: Extract<BlockNode, { kind: "list" }>;
+  last: ListItemNode | null;
+}
+
+function rawListItem(line: string): RawListItem | null {
+  const match = LIST_RE.exec(line);
+  if (!match) return null;
+  return {
+    indent: match[1].replace(/\t/g, "  ").length,
+    ordered: /\d/.test(match[2]),
+    text: match[3].trim(),
+  };
+}
+
+/** Builds a nested list tree from indentation levels. */
+function buildList(raw: RawListItem[]): BlockNode {
+  const root: ListFrame = {
+    indent: raw[0].indent,
+    node: { kind: "list", ordered: raw[0].ordered, items: [] },
+    last: null,
+  };
+  const stack: ListFrame[] = [root];
+  for (const entry of raw) {
+    while (stack.length > 1 && entry.indent < stack[stack.length - 1].indent) {
+      stack.pop();
+    }
+    let top = stack[stack.length - 1];
+    if (entry.indent > top.indent) {
+      const nested: ListFrame = {
+        indent: entry.indent,
+        node: { kind: "list", ordered: entry.ordered, items: [] },
+        last: null,
+      };
+      if (top.last) top.last.sub.push(nested.node);
+      stack.push(nested);
+      top = nested;
+    }
+    const item: ListItemNode = { children: parseInline(entry.text), sub: [] };
+    top.node.items.push(item);
+    top.last = item;
+  }
+  return root.node;
+}
+
+function tableAlignments(separator: string): TableAlign[] {
+  return splitCells(separator).map((cell) => {
+    const left = cell.startsWith(":");
+    const right = cell.endsWith(":");
+    if (left && right) return "center";
+    if (right) return "right";
+    if (left) return "left";
+    return "";
+  });
+}
 
 /** Parses message text into block nodes in one pass. */
 export function parseRichText(input: string): BlockNode[] {
@@ -159,13 +225,14 @@ export function parseRichText(input: string): BlockNode[] {
 
     if (isPipeRow(line) && i + 1 < lines.length && isTableSeparator(lines[i + 1])) {
       const header = splitCells(line);
+      const align = tableAlignments(lines[i + 1]);
       const rows: string[][] = [];
       i += 2;
       while (i < lines.length && isPipeRow(lines[i])) {
         rows.push(splitCells(lines[i]));
         i++;
       }
-      blocks.push({ kind: "table", header, rows });
+      blocks.push({ kind: "table", header, align, rows });
       continue;
     }
 
@@ -181,18 +248,18 @@ export function parseRichText(input: string): BlockNode[] {
       continue;
     }
 
-    const ul = UL_RE.exec(line);
-    const ol = OL_RE.exec(line);
-    if (ul || ol) {
-      const ordered = !ul;
-      const items: InlineNode[][] = [];
+    const listItem = rawListItem(line);
+    if (listItem) {
+      const base = listItem.indent;
+      const raw: RawListItem[] = [];
       while (i < lines.length) {
-        const current = ordered ? OL_RE.exec(lines[i]) : UL_RE.exec(lines[i]);
-        if (!current) break;
-        items.push(parseInline(current[1].trim()));
+        const current = rawListItem(lines[i]);
+        if (!current || current.indent < base) break;
+        if (current.indent === base && current.ordered !== listItem.ordered) break;
+        raw.push(current);
         i++;
       }
-      blocks.push({ kind: "list", ordered, items });
+      blocks.push(buildList(raw));
       continue;
     }
 
@@ -206,8 +273,7 @@ export function parseRichText(input: string): BlockNode[] {
         HEADING_RE.test(current) ||
         HR_RE.test(current) ||
         QUOTE_RE.test(current) ||
-        UL_RE.test(current) ||
-        OL_RE.test(current) ||
+        rawListItem(current) !== null ||
         (isPipeRow(current) && i + 1 < lines.length && isTableSeparator(lines[i + 1]))
       ) {
         break;
@@ -225,4 +291,36 @@ export function parseRichText(input: string): BlockNode[] {
     }
   }
   return blocks;
+}
+
+/**
+ * Streaming helper: reuses the parsed prefix when text only grew at a safe
+ * boundary (blank line outside an open code fence). Returns null when the
+ * caller must do a full parse.
+ */
+export function parseRichTextIncremental(
+  previousText: string,
+  previousBlocks: BlockNode[],
+  nextText: string,
+): BlockNode[] | null {
+  if (!previousText || !nextText.startsWith(previousText)) return null;
+  let trailing = 0;
+  while (trailing < previousText.length && previousText[previousText.length - 1 - trailing] === "\n") {
+    trailing++;
+  }
+  // Need at least one complete blank line as a stable block boundary.
+  if (trailing < 2) return null;
+  const fences = previousText
+    .split("\n")
+    .filter((line) => FENCE_RE.test(line)).length;
+  if (fences % 2 !== 0) return null;
+  const suffix = nextText.slice(previousText.length);
+  if (!suffix) return previousBlocks;
+  const suffixBlocks = parseRichText(suffix);
+  if (suffixBlocks.length === 0) return null;
+  return [
+    ...previousBlocks,
+    { kind: "blank", lines: trailing - 1 },
+    ...suffixBlocks,
+  ];
 }

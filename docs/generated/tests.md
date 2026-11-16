@@ -413,7 +413,9 @@
 | `webui/app/src/components/rich-text.test.ts` | escapes raw HTML instead of executing it |
 | `webui/app/src/components/rich-text.test.ts` | marks dialogue spans |
 | `webui/app/src/components/rich-text.test.ts` | never renders HTML comments |
+| `webui/app/src/components/rich-text.test.ts` | offers a copy button on code blocks |
 | `webui/app/src/components/rich-text.test.ts` | renders headings, tables, and code blocks |
+| `webui/app/src/components/rich-text.test.ts` | renders nested lists and aligned table columns |
 | `webui/app/src/components/rich-text.test.ts` | renders preserved blank lines as spacers |
 | `webui/app/src/components/rich-text.test.ts` | rich text renderer |
 | `webui/app/src/components/settings-account.test.ts` | account settings |
@@ -545,10 +547,13 @@
 | `webui/app/src/state/rich-text.test.ts` | keeps paragraph line breaks |
 | `webui/app/src/state/rich-text.test.ts` | marks dialogue and inline formatting |
 | `webui/app/src/state/rich-text.test.ts` | parses headings, rules, and code fences |
+| `webui/app/src/state/rich-text.test.ts` | parses nested lists by indentation |
 | `webui/app/src/state/rich-text.test.ts` | parses pipe tables |
 | `webui/app/src/state/rich-text.test.ts` | parses quotes and flat lists |
 | `webui/app/src/state/rich-text.test.ts` | preserves consecutive blank lines |
 | `webui/app/src/state/rich-text.test.ts` | preserves leading indentation |
+| `webui/app/src/state/rich-text.test.ts` | reads pipe-table alignment |
+| `webui/app/src/state/rich-text.test.ts` | reuses a safe prefix while streaming |
 | `webui/app/src/state/rich-text.test.ts` | rich text parser |
 | `webui/app/src/state/rich-text.test.ts` | strips HTML comments, including multi-line ones |
 | `webui/app/src/state/store.test.ts` | merges older images by id in display order |

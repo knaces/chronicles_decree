@@ -11,6 +11,8 @@ export const sharedStyles = css`
     --muted: #9aa3b2;
     --accent: #7c9cff;
     --danger: #ff6b6b;
+    --dialogue: #d9c48a;
+    --action: var(--muted);
     color: var(--text);
     font-family: "Segoe UI", system-ui, sans-serif;
     font-size: 14px;

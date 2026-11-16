@@ -1,9 +1,12 @@
 import { LitElement, html, css, nothing, type TemplateResult } from "lit";
 import { sharedStyles } from "./styles";
+import { toast } from "../state/toast";
 import {
   parseRichText,
+  parseRichTextIncremental,
   type BlockNode,
   type InlineNode,
+  type TableAlign,
 } from "../state/rich-text";
 
 // Renders parsed chat text (never raw HTML) with roleplay-friendly styling.
@@ -124,8 +127,26 @@ export class RichText extends LitElement {
         color: var(--dialogue, #d9c48a);
       }
       .action {
-        color: var(--muted);
+        color: var(--action, var(--muted));
         font-style: italic;
+      }
+      .code-block {
+        position: relative;
+      }
+      .code-block .copy {
+        position: absolute;
+        top: 4px;
+        right: 4px;
+        padding: 0 6px;
+        font-size: 10px;
+        line-height: 16px;
+        color: var(--muted);
+        background: var(--panel);
+        opacity: 0.35;
+      }
+      .code-block:hover .copy,
+      .code-block .copy:focus-visible {
+        opacity: 1;
       }
       .empty {
         color: var(--muted);
@@ -134,10 +155,38 @@ export class RichText extends LitElement {
   ];
 
   declare text: string;
+  private cacheSource = "";
+  private cacheBlocks: BlockNode[] = [];
 
   constructor() {
     super();
     this.text = "";
+  }
+
+  private blocks(): BlockNode[] {
+    if (this.text === this.cacheSource) return this.cacheBlocks;
+    const incremental = parseRichTextIncremental(
+      this.cacheSource,
+      this.cacheBlocks,
+      this.text,
+    );
+    this.cacheSource = this.text;
+    this.cacheBlocks = incremental ?? parseRichText(this.text);
+    return this.cacheBlocks;
+  }
+
+  private async copyCode(text: string): Promise<void> {
+    try {
+      await navigator.clipboard.writeText(text);
+      toast("code copied", "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "copy failed", "error");
+    }
+  }
+
+  private alignStyle(align: TableAlign[] | undefined, index: number): string {
+    const value = align?.[index] ?? "";
+    return value ? `text-align:${value}` : "";
   }
 
   private inline(nodes: InlineNode[]): unknown {
@@ -186,25 +235,44 @@ export class RichText extends LitElement {
                   : html`<h6>${this.inline(node.children)}</h6>`;
       }
       case "code":
-        return html`<pre><code>${node.text}</code></pre>`;
+        return html`<div class="code-block">
+          <button class="copy" title="Copy code" @click=${() => void this.copyCode(node.text)}>copy</button>
+          <pre><code>${node.text}</code></pre>
+        </div>`;
       case "hr":
         return html`<hr />`;
       case "blank":
         return html`<div class="blank" style=${`height:${Math.max(1, node.lines) * 1.4}em`}></div>`;
       case "quote":
         return html`<blockquote>${node.children.map((child) => this.block(child))}</blockquote>`;
-      case "list":
-        return node.ordered
-          ? html`<ol>${node.items.map((item) => html`<li>${this.inline(item)}</li>`)}</ol>`
-          : html`<ul>${node.items.map((item) => html`<li>${this.inline(item)}</li>`)}</ul>`;
+      case "list": {
+        const items = node.items.map(
+          (item) => html`<li>
+            ${this.inline(item.children)}
+            ${item.sub.length > 0 ? item.sub.map((child) => this.block(child)) : nothing}
+          </li>`,
+        );
+        return node.ordered ? html`<ol>${items}</ol>` : html`<ul>${items}</ul>`;
+      }
       case "table":
         return html`<table>
           <thead>
-            <tr>${node.header.map((cell) => html`<th>${this.inline([{ kind: "text", text: cell }])}</th>`)}</tr>
+            <tr>${node.header.map(
+              (cell, index) =>
+                html`<th style=${this.alignStyle(node.align, index)}>${this.inline([
+                  { kind: "text", text: cell },
+                ])}</th>`,
+            )}</tr>
           </thead>
           <tbody>
             ${node.rows.map(
-              (row) => html`<tr>${row.map((cell) => html`<td>${this.inline([{ kind: "text", text: cell }])}</td>`)}</tr>`,
+              (row) =>
+                html`<tr>${row.map(
+                  (cell, index) =>
+                    html`<td style=${this.alignStyle(node.align, index)}>${this.inline([
+                      { kind: "text", text: cell },
+                    ])}</td>`,
+                )}</tr>`,
             )}
           </tbody>
         </table>`;
@@ -217,7 +285,7 @@ export class RichText extends LitElement {
     if (!this.text || !this.text.trim()) {
       return html`<div class="prose empty">No text.</div>`;
     }
-    const blocks = parseRichText(this.text);
+    const blocks = this.blocks();
     return html`<div class="prose">${blocks.map((block) => this.block(block))}</div>`;
   }
 }

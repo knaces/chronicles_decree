@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseInline, parseRichText, stripComments } from "./rich-text";
+import { parseInline, parseRichText, parseRichTextIncremental, stripComments } from "./rich-text";
 
 function textOf(nodes: ReturnType<typeof parseRichText>): string {
   return JSON.stringify(nodes);
@@ -42,6 +42,42 @@ describe("rich text parser", () => {
     expect(blocks[0].kind).toBe("quote");
     expect(blocks[1]).toMatchObject({ kind: "list", ordered: false });
     expect(blocks[2]).toMatchObject({ kind: "list", ordered: true });
+  });
+
+  it("parses nested lists by indentation", () => {
+    const blocks = parseRichText("- one\n  - child a\n  - child b\n- two");
+    expect(blocks).toHaveLength(1);
+    const list = blocks[0] as Extract<(typeof blocks)[number], { kind: "list" }>;
+    expect(list.kind).toBe("list");
+    expect(list.items).toHaveLength(2);
+    expect(list.items[0].sub).toHaveLength(1);
+    const nested = list.items[0].sub[0] as Extract<(typeof blocks)[number], { kind: "list" }>;
+    expect(nested.kind).toBe("list");
+    expect(nested.items).toHaveLength(2);
+  });
+
+  it("reads pipe-table alignment", () => {
+    const blocks = parseRichText("| Left | Center | Right |\n| :--- | :---: | ---: |\n| a | b | c |");
+    expect(blocks[0]).toMatchObject({
+      kind: "table",
+      align: ["left", "center", "right"],
+    });
+  });
+
+  it("reuses a safe prefix while streaming", () => {
+    const first = "hello\n\nworld\n\n";
+    const blocks = parseRichText(first);
+    const grown = parseRichTextIncremental(first, blocks, first + "next");
+    expect(grown).not.toBeNull();
+    expect(grown!.map((block) => block.kind)).toEqual([
+      "paragraph",
+      "blank",
+      "paragraph",
+      "blank",
+      "paragraph",
+    ]);
+    // Prefix changed → no reuse.
+    expect(parseRichTextIncremental(first, blocks, "HELLO\n\nworld")).toBeNull();
   });
 
   it("marks dialogue and inline formatting", () => {

@@ -52,4 +52,18 @@ describe("rich text renderer", () => {
     expect(blank).toBeTruthy();
     expect(blank!.getAttribute("style")).toContain("height:2.8em");
   });
+
+  it("renders nested lists and aligned table columns", async () => {
+    const el = await mount("- one\n  - child\n- two\n\n| L | R |\n| :--- | ---: |\n| a | b |");
+    const root = el.shadowRoot!;
+    expect(root.querySelectorAll("ul > li > ul > li")).toHaveLength(1);
+    const cells = root.querySelectorAll("table td");
+    expect(cells[0].getAttribute("style")).toContain("text-align:left");
+    expect(cells[1].getAttribute("style")).toContain("text-align:right");
+  });
+
+  it("offers a copy button on code blocks", async () => {
+    const el = await mount("```\ncode here\n```");
+    expect(el.shadowRoot!.querySelector(".code-block button.copy")).toBeTruthy();
+  });
 });
