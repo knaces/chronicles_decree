@@ -83,6 +83,18 @@ describe("chat turn row", () => {
     expect(events[4].detail).toMatchObject({ text: "edited text" });
   });
 
+  it("exposes edit in the header and hides the inline action", async () => {
+    const el = await mount(turn());
+    const root = el.shadowRoot!;
+    const edit = root.querySelector<HTMLButtonElement>('button[title="Edit this turn"]');
+    expect(edit).toBeTruthy();
+    const editor = root.querySelector("inline-edit") as HTMLElement & { hideAction?: boolean };
+    expect(editor.hideAction).toBe(true);
+    edit!.click();
+    await (editor as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    expect(editor.shadowRoot!.querySelector("textarea")).toBeTruthy();
+  });
+
   it("shows a summary and a jump action in browser mode", async () => {
     const el = await mount(turn({ summary: "a summary" }), { browser: true });
     const root = el.shadowRoot!;

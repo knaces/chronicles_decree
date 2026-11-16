@@ -134,6 +134,10 @@ export class SettingsPromptbook extends LitElement {
     });
   }
 
+  private notifyChanged(): void {
+    window.dispatchEvent(new CustomEvent("chronicles:promptbook-changed"));
+  }
+
   private async save(e: Event, existing?: PromptbookEntry): Promise<void> {
     e.preventDefault();
     this._error = "";
@@ -148,6 +152,7 @@ export class SettingsPromptbook extends LitElement {
       toast(existing ? `saved ${name}` : `created ${name}`, "success");
       await this.load();
       this._selected = name;
+      this.notifyChanged();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -167,6 +172,7 @@ export class SettingsPromptbook extends LitElement {
       toast(`deleted ${entry.name}`, "success");
       if (this._selected === entry.name) this._selected = null;
       await this.load();
+      this.notifyChanged();
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;

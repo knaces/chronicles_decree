@@ -120,7 +120,7 @@ export class LastReply extends LitElement {
         padding: 6px 8px;
       }
       .text {
-        white-space: pre-wrap;
+        min-width: 0;
       }
       .thinking {
         margin: 2px 0 6px;

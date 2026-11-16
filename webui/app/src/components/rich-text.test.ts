@@ -44,4 +44,12 @@ describe("rich text renderer", () => {
     expect(root.querySelector("img")).toBeNull();
     expect(root.textContent).toContain("<img");
   });
+
+  it("renders preserved blank lines as spacers", async () => {
+    const el = await mount("a\n\n\nb");
+    const root = el.shadowRoot!;
+    const blank = root.querySelector(".blank") as HTMLElement | null;
+    expect(blank).toBeTruthy();
+    expect(blank!.getAttribute("style")).toContain("height:2.8em");
+  });
 });

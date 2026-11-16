@@ -1,0 +1,92 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const apiMock = vi.hoisted(() => ({
+  chats: { get: vi.fn(), updateSettings: vi.fn() },
+  connections: { list: vi.fn() },
+  user: { get: vi.fn() },
+  universes: { get: vi.fn() },
+}));
+
+vi.mock("../api/client", () => ({ api: apiMock }));
+vi.mock("../state/store", () => ({
+  store: { activeChatId: 1, chatInfo: null, setChatInfo: vi.fn() },
+}));
+vi.mock("../state/sync", () => ({ sync: { post: vi.fn() } }));
+vi.mock("../state/toast", () => ({ toast: vi.fn() }));
+
+import "./chat-settings";
+import type { ChatSettings } from "./chat-settings";
+
+beforeEach(() => {
+  apiMock.chats.get.mockResolvedValue({
+    id: 1,
+    universe: "Testverse",
+    scenario: "Starter",
+    connection_id: 2,
+    name: "chat",
+    instructions: {},
+    post_instructions: {},
+    promptbook: {},
+    promptbook_refs: [],
+  });
+  apiMock.connections.list.mockResolvedValue({
+    connections: [
+      { id: 2, type: "chat", name: "Local", api_id: 1 },
+      { id: 3, type: "chat", name: "Remote", api_id: 1 },
+    ],
+  });
+  apiMock.user.get.mockResolvedValue({ config: {} });
+  apiMock.universes.get.mockResolvedValue({
+    name: "Testverse",
+    scenarios: [{ name: "Starter" }, { name: "Alternate" }],
+    instructions: [],
+    post_instructions: [],
+  });
+});
+
+afterEach(() => {
+  document.body.innerHTML = "";
+  vi.clearAllMocks();
+});
+
+async function mount(): Promise<ChatSettings> {
+  const el = document.createElement("chat-settings") as ChatSettings;
+  document.body.appendChild(el);
+  await vi.waitFor(() => expect(apiMock.universes.get).toHaveBeenCalled());
+  await el.updateComplete;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await el.updateComplete;
+  return el;
+}
+
+function selects(el: ChatSettings): HTMLSelectElement[] {
+  return [...el.shadowRoot!.querySelectorAll<HTMLSelectElement>("select")];
+}
+
+describe("chat settings general", () => {
+  it("selects the chat's saved scenario and connection after options load", async () => {
+    const el = await mount();
+    const all = selects(el);
+    const scenario = all.find((select) =>
+      [...select.options].some((option) => option.value === "Alternate"),
+    )!;
+    const connection = all.find((select) =>
+      [...select.options].some((option) => option.value === "3"),
+    )!;
+
+    expect([...scenario.options].find((option) => option.value === "Starter")?.selected).toBe(true);
+    expect(scenario.value).toBe("Starter");
+    expect([...connection.options].find((option) => option.value === "2")?.selected).toBe(true);
+    expect(connection.value).toBe("2");
+  });
+
+  it("reloads when promptbook entries change", async () => {
+    await mount();
+    const before = apiMock.chats.get.mock.calls.length;
+    window.dispatchEvent(new CustomEvent("chronicles:promptbook-changed"));
+    await vi.waitFor(() =>
+      expect(apiMock.chats.get.mock.calls.length).toBeGreaterThan(before),
+    );
+  });
+});

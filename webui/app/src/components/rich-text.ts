@@ -23,11 +23,33 @@ export class RichText extends LitElement {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
       }
-      .prose > * {
-        margin: 0 0 6px;
+      .prose p,
+      .prose h1,
+      .prose h2,
+      .prose h3,
+      .prose h4,
+      .prose h5,
+      .prose h6,
+      .prose blockquote,
+      .prose ul,
+      .prose ol,
+      .prose pre,
+      .prose table,
+      .prose hr {
+        margin: 0;
       }
-      .prose > *:last-child {
-        margin-bottom: 0;
+      .prose ul,
+      .prose ol,
+      .prose table,
+      .prose thead,
+      .prose tbody,
+      .prose tr,
+      .prose th,
+      .prose td {
+        white-space: normal;
+      }
+      .blank {
+        display: block;
       }
       h1,
       h2,
@@ -167,6 +189,8 @@ export class RichText extends LitElement {
         return html`<pre><code>${node.text}</code></pre>`;
       case "hr":
         return html`<hr />`;
+      case "blank":
+        return html`<div class="blank" style=${`height:${Math.max(1, node.lines) * 1.4}em`}></div>`;
       case "quote":
         return html`<blockquote>${node.children.map((child) => this.block(child))}</blockquote>`;
       case "list":

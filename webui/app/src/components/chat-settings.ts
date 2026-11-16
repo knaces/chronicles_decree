@@ -143,8 +143,19 @@ export class ChatSettings extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    window.addEventListener("chronicles:promptbook-changed", this.onPromptbookChanged);
     void this.load();
   }
+
+  disconnectedCallback(): void {
+    window.removeEventListener("chronicles:promptbook-changed", this.onPromptbookChanged);
+    super.disconnectedCallback();
+  }
+
+  /** Promptbook writes elsewhere refresh the referenced toggles while open. */
+  private onPromptbookChanged = (): void => {
+    void this.load();
+  };
 
   protected firstUpdated(): void {
     if (this.initialTab && TABS.some((tab) => tab.id === this.initialTab)) {
@@ -152,6 +163,9 @@ export class ChatSettings extends LitElement {
     }
   }
 
+  // TODO(reset): add a "reset to original settings" action that restores the
+  // instruction/post-instruction/promptbook toggles (and scenario/connection)
+  // to the session's creation values plus card defaults, with confirmation.
   private async load(): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) {
@@ -265,15 +279,19 @@ export class ChatSettings extends LitElement {
       </label>
       <div class="grid">
         <label>Scenario
-          <select .value=${this._scenario} @change=${(e: Event) => this.changeScenario((e.target as HTMLSelectElement).value)}>
-            <option value="">none</option>
-            ${(card?.scenarios ?? []).map((s) => html`<option value=${s.name}>${s.name}</option>`)}
+          <select @change=${(e: Event) => this.changeScenario((e.target as HTMLSelectElement).value)}>
+            <option value="" ?selected=${this._scenario === ""}>none</option>
+            ${(card?.scenarios ?? []).map(
+              (s) => html`<option value=${s.name} ?selected=${s.name === this._scenario}>${s.name}</option>`,
+            )}
           </select>
         </label>
         <label>Connection
-          <select .value=${this._connection} @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}>
-            <option value="0">none</option>
-            ${this._connections.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}
+          <select @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}>
+            <option value="0" ?selected=${this._connection === "0"}>none</option>
+            ${this._connections.map(
+              (c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === this._connection}>${c.name}</option>`,
+            )}
           </select>
         </label>
       </div>

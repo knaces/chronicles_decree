@@ -340,8 +340,12 @@
 | `webui/app/src/components/chat-menu.test.ts` | opens Settings on a nested tab |
 | `webui/app/src/components/chat-menu.test.ts` | opens the context inspector from the Global dropdown |
 | `webui/app/src/components/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
+| `webui/app/src/components/chat-settings.test.ts` | chat settings general |
+| `webui/app/src/components/chat-settings.test.ts` | reloads when promptbook entries change |
+| `webui/app/src/components/chat-settings.test.ts` | selects the chat |
 | `webui/app/src/components/chat-turn-row.test.ts` | chat turn row |
 | `webui/app/src/components/chat-turn-row.test.ts` | emits branch, move, delete, and save events |
+| `webui/app/src/components/chat-turn-row.test.ts` | exposes edit in the header and hides the inline action |
 | `webui/app/src/components/chat-turn-row.test.ts` | renders saved reasoning collapsed |
 | `webui/app/src/components/chat-turn-row.test.ts` | renders the #N: owner - time header with inline actions |
 | `webui/app/src/components/chat-turn-row.test.ts` | shows a summary and a jump action in browser mode |
@@ -408,6 +412,7 @@
 | `webui/app/src/components/rich-text.test.ts` | marks dialogue spans |
 | `webui/app/src/components/rich-text.test.ts` | never renders HTML comments |
 | `webui/app/src/components/rich-text.test.ts` | renders headings, tables, and code blocks |
+| `webui/app/src/components/rich-text.test.ts` | renders preserved blank lines as spacers |
 | `webui/app/src/components/rich-text.test.ts` | rich text renderer |
 | `webui/app/src/components/settings-account.test.ts` | account settings |
 | `webui/app/src/components/settings-account.test.ts` | lists sessions and marks the current one |
@@ -540,6 +545,8 @@
 | `webui/app/src/state/rich-text.test.ts` | parses headings, rules, and code fences |
 | `webui/app/src/state/rich-text.test.ts` | parses pipe tables |
 | `webui/app/src/state/rich-text.test.ts` | parses quotes and flat lists |
+| `webui/app/src/state/rich-text.test.ts` | preserves consecutive blank lines |
+| `webui/app/src/state/rich-text.test.ts` | preserves leading indentation |
 | `webui/app/src/state/rich-text.test.ts` | rich text parser |
 | `webui/app/src/state/rich-text.test.ts` | strips HTML comments, including multi-line ones |
 | `webui/app/src/state/store.test.ts` | merges older images by id in display order |

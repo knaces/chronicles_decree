@@ -23,7 +23,8 @@ export type BlockNode =
   | { kind: "hr" }
   | { kind: "quote"; children: BlockNode[] }
   | { kind: "list"; ordered: boolean; items: InlineNode[][] }
-  | { kind: "table"; header: string[]; rows: string[][] };
+  | { kind: "table"; header: string[]; rows: string[][] }
+  | { kind: "blank"; lines: number };
 
 /** Removes HTML comments (single or multi-line) from display text. */
 export function stripComments(text: string): string {
@@ -115,7 +116,15 @@ export function parseRichText(input: string): BlockNode[] {
     const line = lines[i];
 
     if (!line.trim()) {
-      i++;
+      let blanks = 0;
+      while (i < lines.length && !lines[i].trim()) {
+        blanks++;
+        i++;
+      }
+      // Keep internal blank runs (source spacing); drop trailing ones.
+      if (blocks.length > 0 && i < lines.length) {
+        blocks.push({ kind: "blank", lines: blanks });
+      }
       continue;
     }
 

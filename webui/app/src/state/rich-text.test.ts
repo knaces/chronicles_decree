@@ -14,7 +14,9 @@ describe("rich text parser", () => {
   });
 
   it("parses headings, rules, and code fences", () => {
-    const blocks = parseRichText("# Title\n\n---\n\n```js\nconst x = 1;\n```");
+    const blocks = parseRichText("# Title\n\n---\n\n```js\nconst x = 1;\n```").filter(
+      (block) => block.kind !== "blank",
+    );
     expect(blocks[0]).toMatchObject({ kind: "heading", level: 1 });
     expect(blocks[1]).toEqual({ kind: "hr" });
     expect(blocks[2]).toMatchObject({ kind: "code", text: "const x = 1;" });
@@ -34,7 +36,9 @@ describe("rich text parser", () => {
   });
 
   it("parses quotes and flat lists", () => {
-    const blocks = parseRichText("> quoted line\n\n- one\n- two\n\n1. first\n2. second");
+    const blocks = parseRichText("> quoted line\n\n- one\n- two\n\n1. first\n2. second").filter(
+      (block) => block.kind !== "blank",
+    );
     expect(blocks[0].kind).toBe("quote");
     expect(blocks[1]).toMatchObject({ kind: "list", ordered: false });
     expect(blocks[2]).toMatchObject({ kind: "list", ordered: true });
@@ -52,7 +56,18 @@ describe("rich text parser", () => {
 
   it("keeps paragraph line breaks", () => {
     const blocks = parseRichText("line one\nline two\n\nnew paragraph");
-    expect(blocks).toHaveLength(2);
+    expect(blocks).toHaveLength(3);
     expect(JSON.stringify(blocks[0])).toContain("line one\\nline two");
+  });
+
+  it("preserves consecutive blank lines", () => {
+    const blocks = parseRichText("a\n\n\nb");
+    expect(blocks.map((block) => block.kind)).toEqual(["paragraph", "blank", "paragraph"]);
+    expect(blocks[1]).toMatchObject({ kind: "blank", lines: 2 });
+  });
+
+  it("preserves leading indentation", () => {
+    const blocks = parseRichText("  indented\n    more");
+    expect(JSON.stringify(blocks)).toContain("  indented\\n    more");
   });
 });

@@ -170,6 +170,14 @@ export class ChatTurnRow extends LitElement {
     this.dispatchEvent(new CustomEvent(name, { detail, bubbles: true, composed: true }));
   }
 
+  /** Starts editing from the header action. */
+  private beginEdit(): void {
+    const editor = this.renderRoot.querySelector("inline-edit") as
+      | (HTMLElement & { beginEdit?: () => void })
+      | null;
+    editor?.beginEdit?.();
+  }
+
   render() {
     const turn = this.turn;
     const reasoning = reasoningOf(turn.meta);
@@ -191,6 +199,12 @@ export class ChatTurnRow extends LitElement {
                   @click=${() => this.emit("jump-turn", turn)}
                 >↗</button>`
               : html`
+                  <button
+                    class="icon"
+                    title="Edit this turn"
+                    ?disabled=${this.draftDirty}
+                    @click=${() => this.beginEdit()}
+                  >✎</button>
                   <button
                     class="icon"
                     title="Branch chat from this turn"
@@ -233,6 +247,7 @@ export class ChatTurnRow extends LitElement {
           <inline-edit
             .value=${turn.text}
             .editable=${!this.browser && !this.draftDirty}
+            .hideAction=${true}
             @save=${(e: CustomEvent<{ text: string }>) =>
               this.emit("save-turn", { turn, text: e.detail.text })}
           ></inline-edit>

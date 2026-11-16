@@ -22,7 +22,6 @@ export class InlineEdit extends LitElement {
         min-width: 0;
       }
       .view {
-        white-space: pre-wrap;
         overflow-wrap: anywhere;
       }
       .view.empty {
@@ -173,9 +172,7 @@ export class InlineEdit extends LitElement {
       `;
     }
     return html`
-      <div class="view ${this.value.trim() ? "" : "empty"}">
-        <rich-text .text=${this.value}></rich-text>
-      </div>
+      <div class="view ${this.value.trim() ? "" : "empty"}"><rich-text .text=${this.value}></rich-text></div>
       ${this.editable && !this.hideAction
         ? html`<div class="row">
             <button type="button" class="edit" ?disabled=${this.busy} @click=${this.start}>edit</button>
