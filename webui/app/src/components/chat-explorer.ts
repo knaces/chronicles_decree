@@ -220,7 +220,7 @@ export class ChatExplorer extends LitElement {
     this._card = null;
     this._scenario = "";
     this._name = "";
-    this._connection = "0";
+    this._connection = "";
     this._connections = [];
     this._promptbook = [];
     this._profileRefs = [];
@@ -249,13 +249,24 @@ export class ChatExplorer extends LitElement {
   /** Re-pulls the chat-capable connection list after settings changes. */
   private async refreshConnections(): Promise<void> {
     try {
-      this._connections = await loadConnectionsFor("chat");
-      if (this._connection && !this._connections.some((c) => String(c.id) === this._connection)) {
-        this._connection = "";
-      }
+      const previous = new Set(this._connections.map((c) => String(c.id)));
+      const connections = await loadConnectionsFor("chat");
+      this._connections = connections;
+      const added = connections.find((c) => !previous.has(String(c.id)));
+      this.syncConnectionSelection(added);
     } catch {
       // keep the previous list on a transient failure
     }
+  }
+
+  /** Keeps a real connection selected; prefers a newly added one. */
+  private syncConnectionSelection(preferred?: Connection): void {
+    const ids = new Set(this._connections.map((c) => String(c.id)));
+    if (this._connection && ids.has(this._connection)) return;
+    const pick = preferred && ids.has(String(preferred.id))
+      ? preferred
+      : this._connections[0];
+    this._connection = pick ? String(pick.id) : "";
   }
 
   private async load(): Promise<void> {
@@ -270,6 +281,7 @@ export class ChatExplorer extends LitElement {
       this._chats = chats.chats;
       this._universes = universes.universes;
       this._connections = connections;
+      this.syncConnectionSelection();
       this._promptbook = prompts.entries;
       const config = (user.config ?? {}) as Record<string, unknown>;
       this._profileRefs = Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [];
@@ -495,8 +507,11 @@ export class ChatExplorer extends LitElement {
                   </label>
                   ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
                   <label class="meta">Connection
-                    <select .value=${this._connection} @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}>
-                      <option value="0">configure later</option>
+                    <select
+                      .value=${this._connection}
+                      ?disabled=${this._connections.length === 0}
+                      @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}
+                    >
                       ${this._connections.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}
                     </select>
                   </label>
