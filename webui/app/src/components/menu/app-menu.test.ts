@@ -75,6 +75,21 @@ describe("app-menu", () => {
     expect(el.shadowRoot!.querySelector('[data-panel-path="settings"]')).toBeNull();
   });
 
+  it("marks submenu-bearing panels so nesting is not clipped", async () => {
+    const el = await mount(rootItems());
+    button(el, "Settings").click();
+    await settle(el);
+    const panel = el.shadowRoot!.querySelector('[data-panel-path="settings"]')!;
+    expect(panel.classList.contains("has-children")).toBe(true);
+    expect(panel.classList.contains("leaf")).toBe(false);
+
+    button(el, "Nested").click();
+    await settle(el);
+    const nested = el.shadowRoot!.querySelector('[data-panel-path="settings|nested"]')!;
+    expect(nested.classList.contains("leaf")).toBe(true);
+    expect(nested.classList.contains("has-children")).toBe(false);
+  });
+
   it("opens a root dropdown on hover while another is open", async () => {
     const el = await mount(rootItems());
     button(el, "Settings").click();

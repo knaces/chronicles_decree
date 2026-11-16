@@ -366,6 +366,7 @@
 | `webui/app/src/components/menu/app-menu.test.ts` | exposes stable menu ids for host and panel items |
 | `webui/app/src/components/menu/app-menu.test.ts` | ignores disabled items |
 | `webui/app/src/components/menu/app-menu.test.ts` | keeps the menu open when custom content is clicked |
+| `webui/app/src/components/menu/app-menu.test.ts` | marks submenu-bearing panels so nesting is not clipped |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a root dropdown on hover while another is open |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a submenu on click and emits the selected leaf path |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a submenu on hover and closes it after a leave delay |

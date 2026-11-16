@@ -59,8 +59,6 @@ export class AppMenu extends LitElement {
         z-index: 200;
         min-width: 190px;
         max-height: calc(100vh - 16px);
-        overflow-y: auto;
-        overscroll-behavior: contain;
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 8px;
@@ -68,6 +66,15 @@ export class AppMenu extends LitElement {
         display: grid;
         gap: 2px;
         box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      }
+      /* Leaf panels scroll; panels that contain submenus must not clip them. */
+      .panel.leaf {
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      .panel.has-children {
+        overflow: visible;
+        max-height: none;
       }
       .panel.align-right {
         left: auto;
@@ -307,9 +314,10 @@ export class AppMenu extends LitElement {
   private renderPanel(items: MenuItem[], path: MenuPath, rootAlign?: "left" | "right"): TemplateResult {
     const root = path.length === 1;
     const alignRight = root && (rootAlign === "right" || this.align === "right");
+    const hasChildren = items.some((item) => "children" in item && !!item.children?.length);
     return html`
       <div
-        class="panel ${alignRight ? "align-right" : ""} ${root ? "" : "submenu"}"
+        class="panel ${alignRight ? "align-right" : ""} ${root ? "" : "submenu"} ${hasChildren ? "has-children" : "leaf"}"
         role="menu"
         data-panel-path=${path.join("|")}
       >
