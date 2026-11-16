@@ -925,32 +925,13 @@ export class SettingsConnections extends LitElement {
               </select>
             </label>`
           : null}
-        ${endpointMode === "api"
-          ? html`<label>base URL
-              <input name="connection" .value=${a?.connection ?? ""} placeholder="https://api.openai.com/v1 (or local)" />
-              <span class="hint">API mode uses this URL; client/fixed modes resolve the address at call time.</span>
-            </label>`
-          : null}
-        <label>secret name
-          <input name="secret_name" list="secretNames" .value=${cfg.secret_name ?? ""} placeholder="select or type" />
-        </label>
-        <label>auth scheme
-          <select name="auth_scheme" .value=${cfg.auth_scheme ?? "bearer"}>
-            <option value="bearer">bearer</option>
-            <option value="x-api-key">x-api-key</option>
-            <option value="none">none</option>
-          </select>
-        </label>
-        <label>max concurrent (absolute)
-          <input name="max_concurrency" type="number" min="0" .value=${String(cfg.max_concurrency ?? 0)} />
-        </label>
-        <label class="full">headers JSON
-          <textarea name="headers" .value=${JSON.stringify(cfg.headers ?? {}, null, 2)}></textarea>
-        </label>
-
-        ${provider && endpointMode !== "api"
-          ? html`
-              <div class="full endpoint-box">
+        <div class="full endpoint-box">
+          ${endpointMode === "api"
+            ? html`<label>base URL
+                <input name="connection" .value=${a?.connection ?? ""} placeholder="https://api.openai.com/v1 (or local)" />
+                <span class="hint">API mode uses this URL; client/fixed modes resolve the address at call time.</span>
+              </label>`
+            : html`
                 <div class="row-actions">
                   <strong>Endpoint details</strong>
                   ${endpointMode === "fixed" || endpointMode === "client"
@@ -1012,16 +993,32 @@ export class SettingsConnections extends LitElement {
                       </label>
                       ${info
                         ? html`<div class="hint">
-                            remote ${info.remote_ip || "?"}  |  proxy ${info.proxy_ip || "?"}  |  hint ${info.hint_ip || "?"}
-                            ${info.endpoint_source ? html`  |  using ${info.endpoint_source}` : null}
-                            ${info.resolution_error ? html`  |  ${info.resolution_error}` : null}
+                            remote ${info.remote_ip || "?"} | proxy ${info.proxy_ip || "?"} | hint ${info.hint_ip || "?"}
+                            ${info.endpoint_source ? html` | using ${info.endpoint_source}` : null}
+                            ${info.resolution_error ? html` | ${info.resolution_error}` : null}
                           </div>`
                         : null}
                     `
                   : null}
-              </div>
-            `
-          : null}
+              `}
+        </div>
+        <label>secret name
+          <input name="secret_name" list="secretNames" .value=${cfg.secret_name ?? ""} placeholder="select or type" />
+        </label>
+        <label>auth scheme
+          <select name="auth_scheme" .value=${cfg.auth_scheme ?? "bearer"}>
+            <option value="bearer">bearer</option>
+            <option value="x-api-key">x-api-key</option>
+            <option value="none">none</option>
+          </select>
+        </label>
+        <label>max concurrent (absolute)
+          <input name="max_concurrency" type="number" min="0" .value=${String(cfg.max_concurrency ?? 0)} />
+        </label>
+        <label class="full">headers JSON
+          <textarea name="headers" .value=${JSON.stringify(cfg.headers ?? {}, null, 2)}></textarea>
+        </label>
+
         <div class="row-actions full">
           <button type="submit">${a ? "save" : "create provider endpoint"}</button>
           ${a ? html`<button type="button" @click=${() => void this.deleteAPI(a.id)}>delete</button>` : null}
