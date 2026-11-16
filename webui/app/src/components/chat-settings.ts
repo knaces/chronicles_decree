@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { store } from "../state/store";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
+import { confirmAction } from "./prompt-dialog";
 import type { ChatInfo, ConnectionSummary, UniverseCard } from "../api/types";
 import "./ui-tabs";
 import "./chat-images-panel";
@@ -163,9 +164,6 @@ export class ChatSettings extends LitElement {
     }
   }
 
-  // TODO(reset): add a "reset to original settings" action that restores the
-  // instruction/post-instruction/promptbook toggles (and scenario/connection)
-  // to the session's creation values plus card defaults, with confirmation.
   private async load(): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) {
@@ -251,6 +249,38 @@ export class ChatSettings extends LitElement {
       sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
       await store.refreshTurns();
       toast("chat settings saved", "success");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  /** Clears every per-chat toggle override, returning to card defaults. */
+  private async resetToggles(): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || !this._info) return;
+    const ok = await confirmAction(
+      "Reset toggles",
+      "Reset instruction, post-instruction, and promptbook toggles to the universe defaults?",
+      true,
+      "Reset",
+    );
+    if (!ok) return;
+    this._error = "";
+    try {
+      const updated = await api.chats.updateSettings(chatId, {
+        instructions: {},
+        post_instructions: {},
+        promptbook: {},
+      });
+      this._info = updated;
+      this._instructions = { ...(updated.instructions ?? {}) };
+      this._post = { ...(updated.post_instructions ?? {}) };
+      this._promptbook = { ...(updated.promptbook ?? {}) };
+      store.setChatInfo(updated);
+      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      toast("toggles reset to defaults", "success");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -349,7 +379,12 @@ export class ChatSettings extends LitElement {
             </div>`
         : null}
 
-      <div class="row"><button @click=${this.save}>save general settings</button></div>
+      <div class="row">
+        <button @click=${this.save}>save general settings</button>
+        <button title="Reset every instruction/post-instruction/promptbook toggle to the universe defaults" @click=${this.resetToggles}>
+          reset toggles
+        </button>
+      </div>
     `;
   }
 

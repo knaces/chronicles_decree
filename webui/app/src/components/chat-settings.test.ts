@@ -14,6 +14,7 @@ vi.mock("../state/store", () => ({
 }));
 vi.mock("../state/sync", () => ({ sync: { post: vi.fn() } }));
 vi.mock("../state/toast", () => ({ toast: vi.fn() }));
+vi.mock("./prompt-dialog", () => ({ confirmAction: vi.fn(async () => true) }));
 
 import "./chat-settings";
 import type { ChatSettings } from "./chat-settings";
@@ -88,5 +89,31 @@ describe("chat settings general", () => {
     await vi.waitFor(() =>
       expect(apiMock.chats.get.mock.calls.length).toBeGreaterThan(before),
     );
+  });
+
+  it("resets the toggle overrides after confirmation", async () => {
+    apiMock.chats.updateSettings.mockResolvedValue({
+      id: 1,
+      universe: "Testverse",
+      scenario: "Starter",
+      connection_id: 2,
+      name: "chat",
+      instructions: {},
+      post_instructions: {},
+      promptbook: {},
+      promptbook_refs: [],
+    });
+    const el = await mount();
+    const reset = [...el.shadowRoot!.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "reset toggles",
+    );
+    expect(reset).toBeTruthy();
+    reset!.click();
+    await vi.waitFor(() => expect(apiMock.chats.updateSettings).toHaveBeenCalled());
+    expect(apiMock.chats.updateSettings).toHaveBeenCalledWith(1, {
+      instructions: {},
+      post_instructions: {},
+      promptbook: {},
+    });
   });
 });
