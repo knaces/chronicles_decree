@@ -29,6 +29,9 @@ export function dispatchMenuCommand(host: EventTarget, command: MenuCommand): vo
     case "open-context":
       emit(host, "open-context");
       return;
+    case "open-debug":
+      emit(host, "open-debug-window", command.tab ? { tab: command.tab } : undefined);
+      return;
     case "close-chat":
       emit(host, "close-chat");
       return;

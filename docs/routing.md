@@ -131,9 +131,11 @@ stable UI/E2E targeting.
 - Landing: Universes, Promptbook, Characters, Lorebooks, **Settings ▾** (tab
   list + Users for admins).
 - Chat: Chat settings, Lorebooks, Party panel, **Global ▾** (Close chat,
-  libraries, **Settings ▸** tab list + Users, compressor controls).
+  **Debug ▸** Overview/Terminal, libraries, **Settings ▸** tab list + Users,
+  compressor controls).
 - Settings selections open the full Settings surface at the chosen tab via
-  `open-settings { tab }`; Users emits `open-users`.
+  `open-settings { tab }`; Users emits `open-users`; Debug emits
+  `open-debug-window { tab }`, which opens the `debug` child window.
 
 Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 
@@ -143,8 +145,9 @@ Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 - `party-manager`
 - `media-rail`
 - `settings` (optionally `&tab=<tab>` for a deep link)
+- `debug` (optionally `&tab=overview|terminal`; Overview holds payload
+  preview + connection checks, Terminal is the live client activity log)
 - `users`
-- `debug`
 - `context`
 - `chat-lorebook`
 - `global-lorebook`

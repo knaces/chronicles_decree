@@ -83,6 +83,14 @@ export class ChatMenu extends LitElement {
     const children: MenuItem[] = [
       { id: "close-chat", label: "Close chat", danger: true, command: { type: "close-chat" } },
       { id: "context", label: "Context window", command: { type: "open-context" } },
+      {
+        id: "debug",
+        label: "Debug",
+        children: [
+          { id: "debug-overview", label: "Overview", command: { type: "open-debug" } },
+          { id: "debug-terminal", label: "Terminal", command: { type: "open-debug", tab: "terminal" } },
+        ],
+      },
       divider(),
       ...libraryMenuItems(),
       { id: "settings", label: "Settings", children: settingsMenuItems(auth.isAdmin) },

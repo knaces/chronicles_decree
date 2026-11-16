@@ -50,7 +50,10 @@ export function parseRoute(search: string = location.search): Route {
   const chatRaw = params.get("chat");
   const chatId = chatRaw ? Number(chatRaw) : NaN;
   const validChat = Number.isInteger(chatId) && chatId > 0 ? chatId : null;
-  const tab = windowKind === "settings" ? (params.get("tab") ?? "").trim() || null : null;
+  const tab =
+    windowKind === "settings" || windowKind === "debug"
+      ? (params.get("tab") ?? "").trim() || null
+      : null;
   return {
     windowKind,
     chatId: validChat,
@@ -82,7 +85,7 @@ export function routeForWindow(kind: WindowKind, chatId?: number | null, tab?: s
   url.search = "";
   url.searchParams.set("window", kind);
   if (chatId && chatId > 0) url.searchParams.set("chat", String(chatId));
-  if (kind === "settings" && tab) url.searchParams.set("tab", tab);
+  if ((kind === "settings" || kind === "debug") && tab) url.searchParams.set("tab", tab);
   return url.pathname + url.search;
 }
 

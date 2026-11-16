@@ -11,6 +11,7 @@ export type MenuCommand =
   | { type: "open-chat-settings" }
   | { type: "open-chat-lorebook"; global: boolean }
   | { type: "open-context" }
+  | { type: "open-debug"; tab?: "overview" | "terminal" }
   | { type: "close-chat" }
   | { type: "toggle-party-panel" }
   | { type: "toggle-compressor" }

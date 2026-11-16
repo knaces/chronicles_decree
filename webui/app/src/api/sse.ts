@@ -1,6 +1,7 @@
 // SSE helpers: the reply stream is a POST (fetch + ReadableStream);
 // replay/catch-up is a plain GET (EventSource).
 import type { JobView } from "./types";
+import { logLine } from "../state/log";
 
 export interface SSEEvent {
   id: number;
@@ -116,6 +117,12 @@ export async function streamReply(
   const id = requestId();
   const endpoint = mode === "reply" ? "reply" : "regenerate";
   const body = mode === "reply" ? { text, request_id: id } : { turn_id: target, request_id: id };
+  logLine(
+    "info",
+    "sse",
+    `${endpoint} requested (chat ${chatId}${mode === "regenerate" ? `, turn ${target}` : ""})`,
+    chatId,
+  );
   const res = await fetch(`/chats/${chatId}/${endpoint}`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -130,10 +137,12 @@ export async function streamReply(
     } catch {
       // ignore
     }
+    logLine("error", "sse", `${endpoint} rejected: ${msg}`, chatId);
     handlers.onError?.(msg);
     throw new Error(msg);
   }
   const data = (await res.json()) as { job: JobView };
+  logLine("debug", "sse", `${endpoint} queued job ${data.job.id}`, chatId);
   handlers.onQueued?.(data.job);
   await attachJob(chatId, data.job, handlers, 0, signal);
 }
@@ -146,6 +155,7 @@ export async function streamDraftRegenerate(
   signal?: AbortSignal,
 ): Promise<void> {
   const id = requestId();
+  logLine("info", "sse", `regenerate draft ${draftKey} requested (chat ${chatId})`, chatId);
   const res = await fetch(`/chats/${chatId}/drafts/${encodeURIComponent(draftKey)}/regenerate`, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -160,12 +170,65 @@ export async function streamDraftRegenerate(
     } catch {
       // ignore
     }
+    logLine("error", "sse", `draft regenerate rejected: ${msg}`, chatId);
     handlers.onError?.(msg);
     throw new Error(msg);
   }
   const data = (await res.json()) as { job: JobView };
+  logLine("debug", "sse", `draft regenerate queued job ${data.job.id}`, chatId);
   handlers.onQueued?.(data.job);
   await attachJob(chatId, data.job, handlers, 0, signal);
+}
+
+/** Mirrors one job frame into the client activity log. */
+function logSSEEvent(
+  chatId: number,
+  jobId: string,
+  event: string,
+  payload: Record<string, unknown>,
+  member: number,
+): void {
+  const textLen = String(payload.text ?? "").length;
+  const at = member ? ` member ${member}` : "";
+  switch (event) {
+    case "delta":
+    case "party_delta":
+      logLine("debug", "sse", `job ${jobId} ${event} +${textLen} chars${at}`, chatId);
+      return;
+    case "start":
+    case "party_start":
+      logLine("info", "sse", `job ${jobId} ${event}${at}`, chatId);
+      return;
+    case "done":
+    case "party_done":
+      logLine("info", "sse", `job ${jobId} ${event}${at} (${textLen} chars)`, chatId);
+      return;
+    case "cancelled":
+      logLine("warn", "sse", `job ${jobId} cancelled`, chatId);
+      return;
+    case "job_done":
+      logLine("debug", "sse", `job ${jobId} finished`, chatId);
+      return;
+    case "error":
+      logLine("error", "sse", `job ${jobId} error: ${String(payload.error ?? "reply failed")}`, chatId);
+      return;
+    case "party_error":
+      logLine("error", "sse", `job ${jobId} party error${at}: ${String(payload.error ?? "failed")}`, chatId);
+      return;
+    case "throttled":
+      logLine(
+        "warn",
+        "sse",
+        `job ${jobId} throttled: retry in ${Number(payload.retry_after ?? 0)}s (attempt ${Number(payload.attempt ?? 0)}/${Number(payload.max_attempts ?? 0)})`,
+        chatId,
+      );
+      return;
+    case "snapshot":
+      logLine("debug", "sse", `job ${jobId} snapshot`, chatId);
+      return;
+    default:
+      logLine("debug", "sse", `job ${jobId} ${event}`, chatId);
+  }
 }
 
 /** Attaches to one job, replaying from `after` and reconnecting on drops. */
@@ -179,6 +242,7 @@ export async function attachJob(
   let cursor = after;
   let backoff = 500;
   for (;;) {
+    logLine("debug", "sse", `job ${job.id} attaching (after ${cursor})`, chatId);
     const res = await fetch(
       `/chats/${chatId}/jobs/${encodeURIComponent(job.id)}/events?after=${cursor}`,
       { headers: { Accept: "text/event-stream" }, signal },
@@ -191,14 +255,17 @@ export async function attachJob(
       } catch {
         // ignore
       }
+      logLine("error", "sse", `job ${job.id} attach failed: ${msg}`, chatId);
       handlers.onError?.(msg);
       throw new Error(msg);
     }
+    logLine("debug", "sse", `job ${job.id} stream open`, chatId);
     let terminal = false;
     await streamSSE(res.body, (ev) => {
       cursor = Math.max(cursor, ev.id || 0);
       const payload = ev.data ? (JSON.parse(ev.data) as Record<string, unknown>) : {};
       const m = Number(payload.member ?? 0) || 0;
+      logSSEEvent(chatId, job.id, ev.event, payload, m);
       switch (ev.event) {
         case "queued":
           if (payload.job) handlers.onQueued?.(payload.job as JobView);
@@ -255,6 +322,7 @@ export async function attachJob(
       }
     });
     if (terminal) return;
+    logLine("warn", "sse", `job ${job.id} stream ended early, retrying in ${backoff}ms`, chatId);
     await sleep(backoff, signal);
     backoff = Math.min(10_000, backoff * 2);
   }

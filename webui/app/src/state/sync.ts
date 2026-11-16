@@ -1,5 +1,7 @@
 // Cross-window / cross-tab sync via BroadcastChannel (spec: explicit
 // event schema + REST verify by id).
+import { logLine } from "./log";
+
 export interface SyncMessage {
   type:
     | "TURN_UPDATE"
@@ -29,6 +31,7 @@ export class Sync {
 
   constructor() {
     this.channel?.addEventListener("message", (ev: MessageEvent<SyncMessage>) => {
+      logLine("debug", "sync", `← ${ev.data?.type ?? "?"}${ev.data?.chatId ? ` chat ${ev.data.chatId}` : ""}`, ev.data?.chatId);
       for (const h of this.handlers) h(ev.data);
     });
   }
@@ -39,6 +42,7 @@ export class Sync {
   }
 
   post(msg: SyncMessage): void {
+    logLine("debug", "sync", `→ ${msg.type}${msg.chatId ? ` chat ${msg.chatId}` : ""}`, msg.chatId);
     this.channel?.postMessage(msg);
   }
 }

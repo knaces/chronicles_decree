@@ -2,6 +2,7 @@
 // health, and the debug-config subscription that gates them.
 import { api } from "../api/client";
 import { store } from "./store";
+import { logLine } from "./log";
 import { debugConfig, loadDebugConfig, subscribeDebugConfig } from "./debug";
 
 export interface HealthMonitorOptions {
@@ -13,6 +14,7 @@ export class HealthMonitor {
   private readonly isChildWindow: () => boolean;
   private unsubscribeDebug?: () => void;
   private key = "";
+  private lastServer: "unknown" | "ok" | "down" = "unknown";
   private keepaliveTimer?: ReturnType<typeof setInterval>;
   private serverTimer?: ReturnType<typeof setInterval>;
   private providerTimer?: ReturnType<typeof setInterval>;
@@ -89,13 +91,19 @@ export class HealthMonitor {
   private async checkServer(): Promise<void> {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);
+    let next: "ok" | "down" = "down";
     try {
       const res = await fetch("/healthz", { signal: controller.signal });
-      store.setServerHealth(res.ok ? "ok" : "down");
+      next = res.ok ? "ok" : "down";
     } catch {
-      store.setServerHealth("down");
+      next = "down";
     } finally {
       clearTimeout(timer);
+    }
+    store.setServerHealth(next);
+    if (next !== this.lastServer) {
+      this.lastServer = next;
+      logLine(next === "ok" ? "info" : "warn", "health", `server ${next}`);
     }
   }
 
@@ -107,9 +115,22 @@ export class HealthMonitor {
     }
     store.setApiHealthState(true);
     try {
-      store.setApiHealthState(false, await api.connections.health(connectionId));
-    } catch {
+      const health = await api.connections.health(connectionId);
+      store.setApiHealthState(false, health);
+      logLine(
+        health.ok ? "debug" : "warn",
+        "health",
+        `provider ${health.ok ? "ok" : health.reachable ? "reachable" : "unreachable"} (${health.latency_ms ?? 0}ms)`,
+        store.activeChatId ?? undefined,
+      );
+    } catch (err) {
       store.setApiHealthState(false, null);
+      logLine(
+        "warn",
+        "health",
+        `provider check failed: ${err instanceof Error ? err.message : String(err)}`,
+        store.activeChatId ?? undefined,
+      );
     }
   }
 }

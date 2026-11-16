@@ -194,8 +194,14 @@ export class SettingsDebug extends LitElement {
     return html`<span class="pill bad">unreachable</span>`;
   }
 
-  private popOut(): void {
-    this.dispatchEvent(new CustomEvent("open-debug-window", { bubbles: true, composed: true }));
+  private popOut(tab?: "terminal"): void {
+    this.dispatchEvent(
+      new CustomEvent("open-debug-window", {
+        detail: tab ? { tab } : undefined,
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   render() {
@@ -205,8 +211,9 @@ export class SettingsDebug extends LitElement {
       ${this.standalone
         ? null
         : html`<div class="row">
-            <button @click=${this.popOut}>pop out debug</button>
-            <span class="hint">Open this whole Debug screen in its own window.</span>
+            <button @click=${() => this.popOut()}>pop out debug</button>
+            <button @click=${() => this.popOut("terminal")}>pop out terminal</button>
+            <span class="hint">Open this screen in its own window (Overview + Terminal tabs) to watch it next to the chat.</span>
           </div>`}
       <fieldset>
         <legend>Payload</legend>

@@ -1,6 +1,7 @@
 // Chat open/close navigation on top of the store and URL history.
 import { store } from "./store";
 import { commitIfDirty } from "./drafts";
+import { logLine } from "./log";
 import { routeForChat, routeForLanding } from "../router";
 
 export interface NavigationHooks {
@@ -22,11 +23,13 @@ export class ChatNavigator {
     try {
       const last = Number(localStorage.getItem("chronicles.lastChat") || 0);
       if (last > 0) {
+        logLine("info", "chat", `resuming chat ${last}`, last);
         await store.load(last);
         localStorage.setItem("chronicles.lastChat", String(last));
         return last;
       }
-    } catch {
+    } catch (err) {
+      logLine("error", "chat", `resume failed: ${err instanceof Error ? err.message : String(err)}`);
       localStorage.removeItem("chronicles.lastChat");
       store.clearChat();
     }
@@ -43,7 +46,9 @@ export class ChatNavigator {
       }
     }
     try {
+      const started = Date.now();
       await store.load(id);
+      logLine("info", "chat", `opened chat ${id} in ${Date.now() - started}ms`, id);
       localStorage.setItem("chronicles.lastChat", String(id));
       if (navigate && this.hooks.isMaster()) {
         history.pushState({ chat: id }, "", routeForChat(id));
@@ -53,6 +58,7 @@ export class ChatNavigator {
     } catch (err) {
       // Keep the explorer visible; the card stays selectable.
       console.error("open chat failed", err);
+      logLine("error", "chat", `open chat ${id} failed: ${err instanceof Error ? err.message : String(err)}`, id);
       store.clearChat();
       this.hooks.onCleared();
       if (this.hooks.isMaster()) history.replaceState({}, "", routeForLanding());

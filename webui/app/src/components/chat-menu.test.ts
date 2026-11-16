@@ -87,6 +87,17 @@ describe("chat menu", () => {
     expect(events).toEqual([{ tab: "history" }]);
   });
 
+  it("opens the debug terminal from the Global submenu", async () => {
+    const el = await mount();
+    const events: Array<{ tab?: string } | undefined> = [];
+    el.addEventListener("open-debug-window", (e) => events.push((e as CustomEvent).detail));
+    await openGlobal(el);
+    itemButton(el, "Debug").click();
+    await appMenu(el).updateComplete;
+    itemButton(el, "Terminal").click();
+    expect(events).toEqual([{ tab: "terminal" }]);
+  });
+
   it("keeps Global open while toggling the compressor", async () => {
     const el = await mount();
     let toggled = 0;

@@ -28,8 +28,9 @@ describe("parseRoute", () => {
   it("parses a settings deep-link tab", () => {
     expect(parseRoute("?window=settings&tab=images").tab).toBe("images");
     expect(parseRoute("?window=settings").tab).toBeNull();
-    // The tab only applies to the settings window.
-    expect(parseRoute("?window=debug&tab=images").tab).toBeNull();
+    // Debug windows accept their own tab; other windows ignore it.
+    expect(parseRoute("?window=debug&tab=terminal").tab).toBe("terminal");
+    expect(parseRoute("?window=chat-history&tab=terminal").tab).toBeNull();
   });
 
   it("parses debug, context, and lorebook child windows", () => {
@@ -75,6 +76,7 @@ describe("route builders", () => {
     expect(routeForWindow("settings")).toBe("/default/?window=settings");
     expect(routeForWindow("settings", null, "history")).toBe("/default/?window=settings&tab=history");
     expect(routeForWindow("debug", 7)).toBe("/default/?window=debug&chat=7");
+    expect(routeForWindow("debug", 7, "terminal")).toBe("/default/?window=debug&chat=7&tab=terminal");
     expect(routeForWindow("context", 7)).toBe("/default/?window=context&chat=7");
     expect(routeForWindow("chat-lorebook", 7)).toBe("/default/?window=chat-lorebook&chat=7");
     expect(routeForWindow("global-lorebook")).toBe("/default/?window=global-lorebook");

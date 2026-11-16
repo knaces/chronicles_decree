@@ -328,6 +328,7 @@
 | `webui/app/src/components/chat-menu.test.ts` | nests Settings and Users inside the Global dropdown |
 | `webui/app/src/components/chat-menu.test.ts` | opens Settings on a nested tab |
 | `webui/app/src/components/chat-menu.test.ts` | opens the context inspector from the Global dropdown |
+| `webui/app/src/components/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
 | `webui/app/src/components/connection-guide.test.ts` | connection guide |
 | `webui/app/src/components/connection-guide.test.ts` | routes an unselected image connection to Chat Settings → Images |
 | `webui/app/src/components/connection-guide.test.ts` | tells the user to create a missing chat connection |
@@ -335,6 +336,11 @@
 | `webui/app/src/components/context-inspector.test.ts` | emits close and pop-out events |
 | `webui/app/src/components/context-inspector.test.ts` | pulls a context when none is cached |
 | `webui/app/src/components/context-inspector.test.ts` | renders budget metrics and section groups with compressed and summary markers |
+| `webui/app/src/components/debug-terminal.test.ts` | debug terminal |
+| `webui/app/src/components/debug-terminal.test.ts` | filters by level and source |
+| `webui/app/src/components/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
+| `webui/app/src/components/debug-terminal.test.ts` | renders logged lines with source and level classes |
+| `webui/app/src/components/debug-terminal.test.ts` | shows an empty hint before any activity |
 | `webui/app/src/components/history-browser.test.ts` | history browser |
 | `webui/app/src/components/history-browser.test.ts` | pulls an older window when the scroller asks for one |
 | `webui/app/src/components/history-browser.test.ts` | starts from the configured role filter and pulls its own window |
@@ -387,6 +393,9 @@
 | `webui/app/src/components/settings-connections.test.ts` | settings connections local endpoint |
 | `webui/app/src/components/settings-connections.test.ts` | shows endpoint policy on the provider account |
 | `webui/app/src/components/settings-connections.test.ts` | shows provider-specific profile fields on the connection |
+| `webui/app/src/components/settings-debug.test.ts` | hides the popout row when the screen is already standalone |
+| `webui/app/src/components/settings-debug.test.ts` | offers both popout targets and tags the terminal one |
+| `webui/app/src/components/settings-debug.test.ts` | settings debug |
 | `webui/app/src/components/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
 | `webui/app/src/components/settings-shared.test.ts` | shared folder |
 | `webui/app/src/components/settings-tabs.test.ts` | filters admin-only tabs |
@@ -476,6 +485,12 @@
 | `webui/app/src/state/history.test.ts` | history config |
 | `webui/app/src/state/history.test.ts` | rejects an unknown filter |
 | `webui/app/src/state/history.test.ts` | returns defaults for junk |
+| `webui/app/src/state/log.test.ts` | carries a chat id when known |
+| `webui/app/src/state/log.test.ts` | client activity log |
+| `webui/app/src/state/log.test.ts` | drops debug lines unless verbose is on |
+| `webui/app/src/state/log.test.ts` | formats lines for copy |
+| `webui/app/src/state/log.test.ts` | keeps the ring buffer bounded |
+| `webui/app/src/state/log.test.ts` | records info lines in order |
 | `webui/app/src/state/navigation.test.ts` | chat navigation |
 | `webui/app/src/state/navigation.test.ts` | clears the chat and falls back to landing when loading fails |
 | `webui/app/src/state/navigation.test.ts` | does not write history in a child window |

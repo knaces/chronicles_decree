@@ -27,6 +27,8 @@ describe("menu commands", () => {
     [{ type: "open-users" }, "open-users", undefined],
     [{ type: "open-chat-settings" }, "open-chat-settings", undefined],
     [{ type: "open-chat-lorebook", global: true }, "open-chat-lorebook", { global: true }],
+    [{ type: "open-debug" }, "open-debug-window", undefined],
+    [{ type: "open-debug", tab: "terminal" }, "open-debug-window", { tab: "terminal" }],
     [{ type: "close-chat" }, "close-chat", undefined],
     [{ type: "toggle-party-panel" }, "toggle-party-panel", undefined],
     [{ type: "toggle-compressor" }, "toggle-compressor", undefined],

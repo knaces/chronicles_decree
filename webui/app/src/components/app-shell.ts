@@ -465,9 +465,11 @@ export class AppShell extends LitElement {
     openWindowFor("chat-history", store.activeChatId);
   };
 
-  private openDebugWindow = (): void => {
+  private openDebugWindow = (event?: Event): void => {
+    const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
+    const tab = detail?.tab === "terminal" ? "terminal" : null;
     this._overlay = null;
-    openWindowFor("debug", store.activeChatId);
+    openWindowFor("debug", store.activeChatId, tab);
   };
 
   private openLorebookWindow = (event: Event): void => {
@@ -603,7 +605,10 @@ export class AppShell extends LitElement {
           @logout=${this.logout}
         ></settings-screen></div>`;
       case "debug":
-        return html`<debug-screen @close=${this.closeSettings}></debug-screen>`;
+        return html`<debug-screen
+          .initialTab=${(this.route?.tab ?? "") as "overview" | "terminal" | ""}
+          @close=${this.closeSettings}
+        ></debug-screen>`;
       case "context":
         return html`<div class="single">
           <context-inspector class="plain" @close=${this.closeSettings}></context-inspector>

@@ -44,6 +44,7 @@ import type {
   UniverseSummary,
 } from "./types";
 import { getClientIPHint } from "../state/client-address";
+import { logLine } from "../state/log";
 
 export class ApiError extends Error {
   constructor(
@@ -63,12 +64,27 @@ async function request<T>(
   if (body !== undefined) headers["Content-Type"] = "application/json";
   const hint = getClientIPHint();
   if (hint) headers["X-Chronicles-Client-IP"] = hint;
-  const res = await fetch(path, {
-    method,
-    credentials: "same-origin",
-    headers: Object.keys(headers).length ? headers : undefined,
-    body: body === undefined ? undefined : JSON.stringify(body),
-  });
+  const started = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(path, {
+      method,
+      credentials: "same-origin",
+      headers: Object.keys(headers).length ? headers : undefined,
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logLine("error", "http", `${method} ${path} failed: ${message}`);
+    throw err;
+  }
+  const ms = Date.now() - started;
+  const size = body === undefined ? "" : ` (${JSON.stringify(body).length}b)`;
+  logLine(
+    res.ok ? "info" : "error",
+    "http",
+    `${method} ${path} → ${res.status} ${ms}ms${size}`,
+  );
   if (res.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("auth-expired"));
   }
