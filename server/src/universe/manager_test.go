@@ -479,3 +479,43 @@ func TestRequiredRoundTrip(t *testing.T) {
 		t.Fatalf("required not persisted: %+v", got)
 	}
 }
+
+// TestDelimiterCardParsesAndCopies pins the <<< >>> text blocks on load
+// and on Copy (Copy reads the folder card directly).
+func TestDelimiterCardParsesAndCopies(t *testing.T) {
+	t.Parallel()
+	body := `{
+		"name": "Delimited",
+		"instructions": [
+			{"name": "gate", "instructions": <<<<tag>
+He said "hi" // and /* left */.
+Second line.>>>, "default_toggle": true}
+		]
+	}`
+	want := "<tag>\nHe said \"hi\" // and /* left */.\nSecond line."
+
+	parsed, err := universe.ParseUniverse([]byte(body))
+	if err != nil {
+		t.Fatalf("ParseUniverse: %v", err)
+	}
+	if got := parsed.Instructions[0].Instructions; got != want {
+		t.Fatalf("instructions = %q, want %q", got, want)
+	}
+
+	root := filepath.Join(t.TempDir(), "universes")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	writeFixture(t, root, "Delimited", body)
+	m := universe.New(root)
+	if err := m.Load(); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	copied, err := m.Copy("Delimited", "DelimitedCopy")
+	if err != nil {
+		t.Fatalf("Copy: %v", err)
+	}
+	if got := copied.Instructions[0].Instructions; got != want {
+		t.Fatalf("copied instructions = %q, want %q", got, want)
+	}
+}

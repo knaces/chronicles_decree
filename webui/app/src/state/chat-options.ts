@@ -2,7 +2,25 @@
 // and an advanced JSON remainder, then merge them back on save.
 
 export type MaxTokenKey = "max_tokens" | "max_completion_tokens";
-export type ReasoningEffort = "" | "low" | "medium" | "high";
+export type ReasoningEffort =
+  | ""
+  | "none"
+  | "minimal"
+  | "low"
+  | "medium"
+  | "high"
+  | "xhigh"
+  | "max";
+
+const REASONING_EFFORTS: ReadonlySet<string> = new Set([
+  "none",
+  "minimal",
+  "low",
+  "medium",
+  "high",
+  "xhigh",
+  "max",
+]);
 
 export interface ChatDraft {
   context_size: number | null;
@@ -17,6 +35,8 @@ export interface ChatDraft {
   frequency_penalty: number | null;
   presence_penalty: number | null;
   reasoning_effort: ReasoningEffort;
+  reasoning_min_tokens: number | null;
+  reasoning_max_tokens: number | null;
   request_reasoning: boolean;
 }
 
@@ -34,6 +54,8 @@ const MANAGED = new Set([
   "frequency_penalty",
   "presence_penalty",
   "reasoning_effort",
+  "reasoning_min_tokens",
+  "reasoning_max_tokens",
   "request_reasoning",
   "request_json",
 ]);
@@ -82,6 +104,8 @@ export function defaultChatDraft(): ChatDraft {
     frequency_penalty: null,
     presence_penalty: null,
     reasoning_effort: "",
+    reasoning_min_tokens: null,
+    reasoning_max_tokens: null,
     request_reasoning: false,
   };
 }
@@ -108,9 +132,11 @@ export function draftFromChat(chat: Record<string, unknown> | undefined): ChatDr
   draft.repetition_penalty = num(c.repetition_penalty);
   draft.frequency_penalty = num(c.frequency_penalty);
   draft.presence_penalty = num(c.presence_penalty);
-  if (c.reasoning_effort === "low" || c.reasoning_effort === "medium" || c.reasoning_effort === "high") {
-    draft.reasoning_effort = c.reasoning_effort;
+  if (typeof c.reasoning_effort === "string" && REASONING_EFFORTS.has(c.reasoning_effort)) {
+    draft.reasoning_effort = c.reasoning_effort as ReasoningEffort;
   }
+  draft.reasoning_min_tokens = num(c.reasoning_min_tokens);
+  draft.reasoning_max_tokens = num(c.reasoning_max_tokens);
   draft.request_reasoning = c.request_reasoning === true;
   return draft;
 }
@@ -150,6 +176,18 @@ export function validateChatDraft(draft: ChatDraft): string | null {
   if (draft.max_response !== null && (!Number.isInteger(draft.max_response) || draft.max_response < 0)) {
     return "max response must be a non-negative integer";
   }
+  if (draft.reasoning_min_tokens !== null &&
+      (!Number.isInteger(draft.reasoning_min_tokens) || draft.reasoning_min_tokens < 0)) {
+    return "min reasoning tokens must be a non-negative integer";
+  }
+  if (draft.reasoning_max_tokens !== null &&
+      (!Number.isInteger(draft.reasoning_max_tokens) || draft.reasoning_max_tokens < 0)) {
+    return "max reasoning tokens must be a non-negative integer";
+  }
+  if (draft.reasoning_min_tokens !== null && draft.reasoning_max_tokens !== null &&
+      draft.reasoning_min_tokens > draft.reasoning_max_tokens) {
+    return "min reasoning tokens must be <= max reasoning tokens";
+  }
   return null;
 }
 
@@ -178,6 +216,8 @@ export function mergeChat(
   if (draft.frequency_penalty !== null) put("frequency_penalty", draft.frequency_penalty);
   if (draft.presence_penalty !== null) put("presence_penalty", draft.presence_penalty);
   if (draft.reasoning_effort) put("reasoning_effort", draft.reasoning_effort);
+  if (draft.reasoning_min_tokens !== null) put("reasoning_min_tokens", draft.reasoning_min_tokens);
+  if (draft.reasoning_max_tokens !== null) put("reasoning_max_tokens", draft.reasoning_max_tokens);
   if (draft.request_reasoning) put("request_reasoning", true);
   if (requestJson && Object.keys(requestJson).length > 0) put("request_json", requestJson);
   return chat;

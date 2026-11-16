@@ -291,6 +291,7 @@
 | `server/src/universe/manager_test.go` | `TestBadFolderSkippedButOthersLoad` | test |
 | `server/src/universe/manager_test.go` | `TestCharacterCardsLoad` | test |
 | `server/src/universe/manager_test.go` | `TestCopyAndDelete` | test |
+| `server/src/universe/manager_test.go` | `TestDelimiterCardParsesAndCopies` | test |
 | `server/src/universe/manager_test.go` | `TestDuplicateNamesAcrossFolders` | test |
 | `server/src/universe/manager_test.go` | `TestLoadAndValidate` | test |
 | `server/src/universe/manager_test.go` | `TestMissingRootBoots` | test |
@@ -418,9 +419,11 @@
 | `webui/app/src/state/chat-options.test.ts` | chat option helpers |
 | `webui/app/src/state/chat-options.test.ts` | keeps unmanaged chat keys advanced |
 | `webui/app/src/state/chat-options.test.ts` | merges only set values and preserves advanced keys |
+| `webui/app/src/state/chat-options.test.ts` | merges reasoning token bounds and effort |
 | `webui/app/src/state/chat-options.test.ts` | omits request_json when the body editor is empty |
 | `webui/app/src/state/chat-options.test.ts` | prefers max_tokens when both are present |
 | `webui/app/src/state/chat-options.test.ts` | reads a draft including the modern max-token key |
+| `webui/app/src/state/chat-options.test.ts` | reads reasoning token bounds and extended effort values |
 | `webui/app/src/state/chat-options.test.ts` | splits params.chat from other sections |
 | `webui/app/src/state/chat-options.test.ts` | switches the max-token key and never keeps both |
 | `webui/app/src/state/chat-options.test.ts` | validates the hard ranges |

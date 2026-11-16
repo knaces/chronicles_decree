@@ -2,6 +2,32 @@
 
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
+## 2026-11-16 - Connections polish, reasoning bounds, delimiter copy fix
+
+**Scope**
+- Connections form: endpoint mode moved next to the base URL; the base URL
+  renders only for `api` mode, and endpoint details (scheme/port/host/client)
+  only for the other modes. Row delete is a red `×`; legacy double-encoded
+  strings on the screen were replaced with ASCII.
+- Chat options: `reasoning_effort` accepts
+  `none|minimal|low|medium|high|xhigh|max`; added `reasoning_min_tokens` /
+  `reasoning_max_tokens` (non-negative, min <= max) as structured numeric
+  inputs and top-level request fields.
+- `universe.Copy` now expands `<<< ... >>>` before decoding the folder card;
+  regression test covers a `<<<<tag>` block with quotes and comment-like text.
+- The LIES template's multi-line scenario instruction was converted from a
+  quoted string to a `<<<` block. The reported `{` error was a stale
+  `builds/templates` copy; the build scripts refresh it.
+
+**Decisions**
+- Reasoning token bounds are top-level extension fields; `request_json` stays
+  the escape hatch for provider-specific nested shapes.
+- The delete control uses a red `×` (no text label).
+
+**Verification**
+- Go tests, webui tests/tsc, and `scripts/check.ps1`; the LIES card parses after
+  a rebuild (10 instruction sets).
+
 ## 2026-11-16 - Linux build and deployment packaging
 
 **Scope**
@@ -25,8 +51,7 @@ phase; do not log every commit here.
 - Install to `/opt/chronicles-decree`, data in `/var/lib/chronicles-decree`,
   dedicated `chronicles` user, hardened systemd unit with `ReadWritePaths`.
 - First-run setup stays loopback-only; the unit may bind `0.0.0.0` after setup.
-- A Windows host build keeps the flat `builds/` layout; all other targets use
-  `builds/<target>/`.
+- Every target (including the Windows host) packages into `builds/<target>/`.
 
 **Verification**
 - `bash -n` on the shell scripts; the cross-built linux/amd64 binary reports

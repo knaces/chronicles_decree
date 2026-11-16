@@ -1,6 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
-import type { ChatDraft } from "../state/chat-options";
+import type { ChatDraft, ReasoningEffort } from "../state/chat-options";
 
 type NumericKey = Exclude<
   keyof ChatDraft,
@@ -184,6 +184,8 @@ export class ChatOptionsEditor extends LitElement {
       frequency_penalty: null,
       presence_penalty: null,
       reasoning_effort: "",
+      reasoning_min_tokens: null,
+      reasoning_max_tokens: null,
       request_reasoning: false,
     };
   }
@@ -206,7 +208,8 @@ export class ChatOptionsEditor extends LitElement {
   }
 
   private setReasoningEffort(value: string): void {
-    const effort = value === "low" || value === "medium" || value === "high" ? value : "";
+    const allowed = new Set(["none", "minimal", "low", "medium", "high", "xhigh", "max"]);
+    const effort = allowed.has(value) ? (value as ReasoningEffort) : "";
     this.emit({ ...this.draft, reasoning_effort: effort });
   }
 
@@ -370,10 +373,62 @@ export class ChatOptionsEditor extends LitElement {
             @change=${(e: Event) => this.setReasoningEffort((e.target as HTMLSelectElement).value)}
           >
             <option value="">default</option>
+            <option value="none">none</option>
+            <option value="minimal">minimal</option>
             <option value="low">low</option>
             <option value="medium">medium</option>
             <option value="high">high</option>
+            <option value="xhigh">xhigh</option>
+            <option value="max">max</option>
           </select>
+        </div>
+        <div class="reasoning">
+          <span class="label">Min reasoning tokens</span>
+          <div class="limits">
+            <input
+              type="number"
+              min="0"
+              step="1"
+              placeholder="unset"
+              .value=${this.draft.reasoning_min_tokens === null ? "" : String(this.draft.reasoning_min_tokens)}
+              @change=${(e: Event) => {
+                const raw = (e.target as HTMLInputElement).value.trim();
+                const n = raw ? Number(raw) : NaN;
+                this.set("reasoning_min_tokens", Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
+              }}
+            />
+            <button
+              type="button"
+              class="reset"
+              title="unset"
+              ?disabled=${this.draft.reasoning_min_tokens === null}
+              @click=${() => this.set("reasoning_min_tokens", null)}
+            >×</button>
+          </div>
+        </div>
+        <div class="reasoning">
+          <span class="label">Max reasoning tokens</span>
+          <div class="limits">
+            <input
+              type="number"
+              min="0"
+              step="1"
+              placeholder="unset"
+              .value=${this.draft.reasoning_max_tokens === null ? "" : String(this.draft.reasoning_max_tokens)}
+              @change=${(e: Event) => {
+                const raw = (e.target as HTMLInputElement).value.trim();
+                const n = raw ? Number(raw) : NaN;
+                this.set("reasoning_max_tokens", Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
+              }}
+            />
+            <button
+              type="button"
+              class="reset"
+              title="unset"
+              ?disabled=${this.draft.reasoning_max_tokens === null}
+              @click=${() => this.set("reasoning_max_tokens", null)}
+            >×</button>
+          </div>
         </div>
         <label class="toggle">
           <input

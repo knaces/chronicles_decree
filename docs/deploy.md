@@ -41,8 +41,8 @@ builds/linux-amd64/
 builds/chronicles-decree-linux-amd64.tar.gz
 ```
 
-`builds/<target>/` is used for every non-Windows-host target; a Windows host
-build keeps the flat `builds/` layout.
+Every target (including a Windows host build) packages into `builds/<target>/`;
+the outputs below use `linux-amd64` as the example.
 
 ## Install
 

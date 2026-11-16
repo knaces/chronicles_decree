@@ -1,7 +1,7 @@
 # Builds the server binary and packages a runtime folder.
 #
 # Usage:
-#   scripts/build.ps1                              # host target (flat builds/)
+#   scripts/build.ps1                              # host target (builds/windows-amd64)
 #   scripts/build.ps1 -Target linux-amd64          # cross-build a Linux package
 #   scripts/build.ps1 -Target linux-amd64 -Tar     # ... plus a .tar.gz
 #   scripts/build.ps1 -Version 1.2.3 -KeepSymbols
@@ -57,18 +57,12 @@ if (-not $Version) {
     if (-not $Version) { $Version = "dev" }
 }
 
-if ($Target -eq $hostTarget) {
-    $out = $builds
-    $bin = "chronicles-server.exe"
-    $dbtool = "chronicles-dbtool.exe"
-} else {
-    $out = Join-Path $builds $Target
-    $bin = "chronicles-server"
-    $dbtool = "chronicles-dbtool"
-    if ($goos -eq "windows") {
-        $bin = "$bin.exe"
-        $dbtool = "$dbtool.exe"
-    }
+$out = Join-Path $builds $Target
+$bin = "chronicles-server"
+$dbtool = "chronicles-dbtool"
+if ($goos -eq "windows") {
+    $bin = "$bin.exe"
+    $dbtool = "$dbtool.exe"
 }
 
 if ($SkipWebUI -and -not (Test-Path (Join-Path $webui "default"))) {
@@ -127,8 +121,17 @@ if (-not $SkipWebUI) {
 }
 
 Write-Host "==> package ($out)"
-foreach ($name in @("templates", "webui", "packaging")) {
-    Remove-Item -Recurse -Force (Join-Path $out $name) -ErrorAction SilentlyContinue
+foreach ($path in @(
+        (Join-Path $out "templates"),
+        (Join-Path $out "webui"),
+        (Join-Path $out "packaging"),
+        # The retired flat layout must not shadow the target package.
+        (Join-Path $builds "templates"),
+        (Join-Path $builds "webui")
+    )) {
+    if (Test-Path $path) {
+        Remove-Item -Recurse -Force -Path $path -ErrorAction Stop
+    }
 }
 Copy-Item -Recurse -Force (Join-Path $repo "templates") (Join-Path $out "templates")
 New-Item -ItemType Directory -Force -Path (Join-Path $out "webui") | Out-Null
@@ -140,14 +143,10 @@ if ($goos -eq "linux") {
 }
 
 if ($Tar) {
-    if ($Target -eq $hostTarget) {
-        Write-Warning "tar skipped for the flat Windows host output"
-    } else {
-        $tarPath = Join-Path $builds "chronicles-decree-$Target.tar.gz"
-        & tar -C $builds -czf $tarPath $Target
-        if ($LASTEXITCODE -ne 0) { throw "tar failed" }
-        Write-Host "packaged $tarPath"
-    }
+    $tarPath = Join-Path $builds "chronicles-decree-$Target.tar.gz"
+    & tar -C $builds -czf $tarPath $Target
+    if ($LASTEXITCODE -ne 0) { throw "tar failed" }
+    Write-Host "packaged $tarPath"
 }
 
 Write-Host "built $(Join-Path $out $bin) ($Version)"

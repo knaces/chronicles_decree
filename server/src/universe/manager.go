@@ -302,7 +302,12 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 		return Universe{}, fmt.Errorf("universe: read copied card: %w", err)
 	}
 	var card Universe
-	if err := json.Unmarshal(raw, &card); err != nil {
+	expanded, err := jsonc.Expand(raw)
+	if err != nil {
+		_ = os.RemoveAll(dstDir)
+		return Universe{}, fmt.Errorf("universe: decode copied card: %w", err)
+	}
+	if err := json.Unmarshal(expanded, &card); err != nil {
 		_ = os.RemoveAll(dstDir)
 		return Universe{}, fmt.Errorf("universe: decode copied card: %w", err)
 	}

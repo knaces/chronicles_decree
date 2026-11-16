@@ -51,6 +51,32 @@ describe("chat option helpers", () => {
     expect(draft.max_response).toBe(128);
   });
 
+  it("reads reasoning token bounds and extended effort values", () => {
+    const draft = draftFromChat({
+      reasoning_effort: "xhigh",
+      reasoning_min_tokens: 64,
+      reasoning_max_tokens: 4096,
+    });
+    expect(draft.reasoning_effort).toBe("xhigh");
+    expect(draft.reasoning_min_tokens).toBe(64);
+    expect(draft.reasoning_max_tokens).toBe(4096);
+  });
+
+  it("merges reasoning token bounds and effort", () => {
+    const draft = {
+      ...defaultChatDraft(),
+      reasoning_effort: "minimal" as const,
+      reasoning_min_tokens: 32,
+      reasoning_max_tokens: 512,
+    };
+    const chat = mergeChat(draft, {});
+    expect(chat).toEqual({
+      reasoning_effort: "minimal",
+      reasoning_min_tokens: 32,
+      reasoning_max_tokens: 512,
+    });
+  });
+
   it("merges only set values and preserves advanced keys", () => {
     const draft = { ...defaultChatDraft(), temperature: 0, top_p: 0.8, top_k: 50 };
     const chat = mergeChat(draft, { path: "/chat", stop: ["X"] }, { seed: 1 });
@@ -95,6 +121,12 @@ describe("chat option helpers", () => {
     );
     expect(validateChatDraft({ ...defaultChatDraft(), top_k: 1.5 })).toContain("top_k");
     expect(validateChatDraft({ ...defaultChatDraft(), context_size: -1 })).toContain("context size");
+    expect(validateChatDraft({ ...defaultChatDraft(), reasoning_min_tokens: -1 })).toContain(
+      "min reasoning tokens",
+    );
+    expect(
+      validateChatDraft({ ...defaultChatDraft(), reasoning_min_tokens: 900, reasoning_max_tokens: 100 }),
+    ).toContain("min reasoning tokens must be <= max reasoning tokens");
     expect(validateChatDraft({ ...defaultChatDraft(), temperature: 0.7 })).toBeNull();
   });
 });

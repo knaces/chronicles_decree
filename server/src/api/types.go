@@ -203,9 +203,14 @@ type ChatOptions struct {
 	// Stream selects SSE streaming for this connection's requests.
 	Stream bool `json:"stream,omitempty"`
 
-	// ReasoningEffort is the reasoning knob ("low"|"medium"|"high",
-	// OpenAI-style; o1/o3/gpt-5 family). Empty = provider default.
+	// ReasoningEffort is the reasoning knob (none|minimal|low|medium|
+	// high|xhigh|max, OpenAI-style; o1/o3/gpt-5 family). Empty =
+	// provider default.
 	ReasoningEffort string `json:"reasoning_effort,omitempty"`
+	// ReasoningMinTokens / ReasoningMaxTokens are provider-specific
+	// reasoning budget hints. 0 = unset; when both are set, min <= max.
+	ReasoningMinTokens int `json:"reasoning_min_tokens,omitempty"`
+	ReasoningMaxTokens int `json:"reasoning_max_tokens,omitempty"`
 	// RequestReasoning asks the provider to emit reasoning alongside
 	// the answer (Anthropic-style "thinking" enable). Whether it has
 	// any effect depends on the endpoint.
@@ -271,9 +276,15 @@ func (c *ChatOptions) Validate() error {
 		return fmt.Errorf("%w: chat.presence_penalty %v out of range -2..2", apperr.ErrValidation, c.PresencePenalty)
 	}
 	switch c.ReasoningEffort {
-	case "", "low", "medium", "high":
+	case "", "none", "minimal", "low", "medium", "high", "xhigh", "max":
 	default:
-		return fmt.Errorf("%w: chat.reasoning_effort %q must be low|medium|high", apperr.ErrValidation, c.ReasoningEffort)
+		return fmt.Errorf("%w: chat.reasoning_effort %q must be none|minimal|low|medium|high|xhigh|max", apperr.ErrValidation, c.ReasoningEffort)
+	}
+	if c.ReasoningMinTokens < 0 || c.ReasoningMaxTokens < 0 {
+		return fmt.Errorf("%w: chat reasoning token bounds must be >= 0", apperr.ErrValidation)
+	}
+	if c.ReasoningMinTokens > 0 && c.ReasoningMaxTokens > 0 && c.ReasoningMinTokens > c.ReasoningMaxTokens {
+		return fmt.Errorf("%w: chat.reasoning_min_tokens must be <= chat.reasoning_max_tokens", apperr.ErrValidation)
 	}
 	if c.TimeoutSecs < 0 {
 		return fmt.Errorf("%w: chat.timeout_secs %d negative", apperr.ErrValidation, c.TimeoutSecs)

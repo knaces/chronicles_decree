@@ -216,6 +216,12 @@ func requestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[st
 	if opts.ReasoningEffort != "" {
 		put("reasoning_effort", opts.ReasoningEffort)
 	}
+	if opts.ReasoningMinTokens != 0 {
+		put("reasoning_min_tokens", opts.ReasoningMinTokens)
+	}
+	if opts.ReasoningMaxTokens != 0 {
+		put("reasoning_max_tokens", opts.ReasoningMaxTokens)
+	}
 	if opts.RequestReasoning {
 		put("request_reasoning", true)
 	}

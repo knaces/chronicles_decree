@@ -7,8 +7,7 @@
 #   scripts/build.sh --target linux-amd64 --tar
 #   scripts/build.sh --version 1.2.3 --debug
 #
-# Windows host output stays flat in builds/ (existing behavior); every other
-# target packages into builds/<target>/.
+# Every target packages into builds/<target>/ (including the Windows host).
 set -euo pipefail
 
 repo="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -89,18 +88,12 @@ case "$goarch" in
     ;;
 esac
 
-if [ "$target" = "windows-amd64" ] && [ "$host_os" = "windows" ]; then
-  out="$builds"
-  bin="chronicles-server.exe"
-  dbtool="chronicles-dbtool.exe"
-else
-  out="$builds/$target"
-  bin="chronicles-server"
-  dbtool="chronicles-dbtool"
-  if [ "$goos" = "windows" ]; then
-    bin="$bin.exe"
-    dbtool="$dbtool.exe"
-  fi
+out="$builds/$target"
+bin="chronicles-server"
+dbtool="chronicles-dbtool"
+if [ "$goos" = "windows" ]; then
+  bin="$bin.exe"
+  dbtool="$dbtool.exe"
 fi
 
 if [ -z "$version" ]; then
@@ -143,6 +136,10 @@ fi
 
 echo "==> package ($out)"
 rm -rf "$out/templates" "$out/webui" "$out/packaging"
+# The retired flat layout must not shadow the target package.
+if [ "$out" != "$builds" ]; then
+  rm -rf "$builds/templates" "$builds/webui"
+fi
 cp -R "$repo/templates" "$out/templates"
 mkdir -p "$out/webui"
 cp "$repo/webui/index.html" "$out/webui/index.html"
@@ -154,12 +151,8 @@ if [ "$goos" = "linux" ]; then
 fi
 
 if [ "$make_tar" -eq 1 ]; then
-  if [ "$out" = "$builds" ]; then
-    echo "==> tar skipped for the flat Windows host output" >&2
-  else
-    tar -C "$builds" -czf "$builds/chronicles-decree-$target.tar.gz" "$target"
-    echo "packaged $builds/chronicles-decree-$target.tar.gz"
-  fi
+  tar -C "$builds" -czf "$builds/chronicles-decree-$target.tar.gz" "$target"
+  echo "packaged $builds/chronicles-decree-$target.tar.gz"
 fi
 
 echo "built $out/$bin ($version)"

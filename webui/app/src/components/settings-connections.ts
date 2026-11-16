@@ -166,7 +166,7 @@ export class SettingsConnections extends LitElement {
       }
       .del {
         padding: 0 5px;
-        color: var(--muted);
+        color: var(--danger);
         border-color: transparent;
         background: transparent;
       }
@@ -550,10 +550,14 @@ export class SettingsConnections extends LitElement {
     this._ok = "";
     try {
       const protocol = this.field(form, "protocol").trim() || "openai";
+      const endpointMode = this.field(form, "endpoint_mode") || "api";
+      const connection = endpointMode === "api"
+        ? this.field(form, "connection").trim()
+        : (existing?.connection ?? "").trim();
       const payload: Omit<API, "id"> = {
         name: this.field(form, "name").trim() || protocol,
         type: this.field(form, "type") as API["type"],
-        connection: this.field(form, "connection").trim(),
+        connection,
         protocol,
         config: {
           name: this.field(form, "name").trim() || protocol,
@@ -783,7 +787,7 @@ export class SettingsConnections extends LitElement {
           <span class="name">${title}</span>
           <span class="meta">${meta}</span>
         </button>
-        <button class="del" title="delete" @click=${onDelete}>Ã—</button>
+        <button class="del" title="delete" @click=${onDelete}>×</button>
       </div>
     `;
 
@@ -831,7 +835,7 @@ export class SettingsConnections extends LitElement {
                   "connection",
                   c.id,
                   c.name,
-                  `${this.apiLabel(c.api_id)} Â· ${c.config?.model || "no model"}`,
+                  `${this.apiLabel(c.api_id)}  |  ${c.config?.model || "no model"}`,
                   () => void this.deleteConnection(c.id),
                 ),
               )
@@ -906,10 +910,27 @@ export class SettingsConnections extends LitElement {
             ${types.map((type) => html`<option value=${type}>${type}</option>`)}
           </select>
         </label>
-        <label class="full">base URL
-          <input name="connection" .value=${a?.connection ?? ""} placeholder="https://api.openai.com/v1 (or local)" />
-          <span class="hint">Used by endpoint mode â€œapiâ€; client/fixed modes do not need it.</span>
-        </label>
+        ${provider
+          ? html`<label>endpoint
+              <select
+                name="endpoint_mode"
+                .value=${endpointMode}
+                @change=${(e: Event) => {
+                  this._apiEndpointMode = (e.target as HTMLSelectElement).value as typeof this._apiEndpointMode;
+                }}
+              >
+                ${provider.endpoint_modes.map(
+                  (mode) => html`<option value=${mode}>${mode === "api" ? "api base URL" : mode}</option>`,
+                )}
+              </select>
+            </label>`
+          : null}
+        ${endpointMode === "api"
+          ? html`<label>base URL
+              <input name="connection" .value=${a?.connection ?? ""} placeholder="https://api.openai.com/v1 (or local)" />
+              <span class="hint">API mode uses this URL; client/fixed modes resolve the address at call time.</span>
+            </label>`
+          : null}
         <label>secret name
           <input name="secret_name" list="secretNames" .value=${cfg.secret_name ?? ""} placeholder="select or type" />
         </label>
@@ -927,24 +948,11 @@ export class SettingsConnections extends LitElement {
           <textarea name="headers" .value=${JSON.stringify(cfg.headers ?? {}, null, 2)}></textarea>
         </label>
 
-        ${provider
+        ${provider && endpointMode !== "api"
           ? html`
               <div class="full endpoint-box">
                 <div class="row-actions">
-                  <strong>Endpoint</strong>
-                  <label>mode
-                    <select
-                      name="endpoint_mode"
-                      .value=${endpointMode}
-                      @change=${(e: Event) => {
-                        this._apiEndpointMode = (e.target as HTMLSelectElement).value as typeof this._apiEndpointMode;
-                      }}
-                    >
-                      ${provider.endpoint_modes.map(
-                        (mode) => html`<option value=${mode}>${mode === "api" ? "API base URL" : mode}</option>`,
-                      )}
-                    </select>
-                  </label>
+                  <strong>Endpoint details</strong>
                   ${endpointMode === "fixed" || endpointMode === "client"
                     ? html`
                         <label>scheme
@@ -971,9 +979,6 @@ export class SettingsConnections extends LitElement {
                       </label>`
                     : null}
                 </div>
-                ${endpointMode === "api"
-                  ? html`<div class="hint">Uses the base URL above.</div>`
-                  : null}
                 ${endpointMode === "client"
                   ? html`
                       <div class="row-actions">
@@ -985,7 +990,7 @@ export class SettingsConnections extends LitElement {
                               this._apiClientSource = (e.target as HTMLSelectElement).value as typeof this._apiClientSource;
                             }}
                           >
-                            <option value="auto">auto (proxy â†’ socket â†’ hint)</option>
+                            <option value="auto">auto (proxy -> socket -> hint)</option>
                             <option value="proxy">proxy header only</option>
                             <option value="remote">direct socket only</option>
                             <option value="hint">browser hint first</option>
@@ -994,7 +999,7 @@ export class SettingsConnections extends LitElement {
                         <label class="check"><input type="checkbox" name="trust_proxy" .checked=${client.trust_proxy ?? false} /> trust proxy headers</label>
                         <label class="check"><input type="checkbox" name="use_webrtc" .checked=${client.use_webrtc ?? true} /> try WebRTC detection</label>
                         <button type="button" ?disabled=${this._detecting} @click=${this.detectAddress}>
-                          ${this._detecting ? "detectingâ€¦" : "detect local address"}
+                          ${this._detecting ? "detecting..." : "detect local address"}
                         </button>
                       </div>
                       <label class="full">client address hint
@@ -1007,9 +1012,9 @@ export class SettingsConnections extends LitElement {
                       </label>
                       ${info
                         ? html`<div class="hint">
-                            remote ${info.remote_ip || "?"} Â· proxy ${info.proxy_ip || "?"} Â· hint ${info.hint_ip || "?"}
-                            ${info.endpoint_source ? html` Â· using ${info.endpoint_source}` : null}
-                            ${info.resolution_error ? html` Â· ${info.resolution_error}` : null}
+                            remote ${info.remote_ip || "?"}  |  proxy ${info.proxy_ip || "?"}  |  hint ${info.hint_ip || "?"}
+                            ${info.endpoint_source ? html`  |  using ${info.endpoint_source}` : null}
+                            ${info.resolution_error ? html`  |  ${info.resolution_error}` : null}
                           </div>`
                         : null}
                     `
@@ -1071,7 +1076,7 @@ export class SettingsConnections extends LitElement {
           </select>
         </label>
         <div class="full hint">
-          ${api ? `Via ${api.name || api.protocol} Â· ${api.protocol}` : "Choose a provider endpoint."}
+          ${api ? `Via ${api.name || api.protocol}  |  ${api.protocol}` : "Choose a provider endpoint."}
         </div>
         <label>model
           <div class="row-actions">
@@ -1084,7 +1089,7 @@ export class SettingsConnections extends LitElement {
                 if (c?.id) void this.loadConnectionModels(c.id, true);
                 else void this.loadModels(Number(apiId), true);
               }}
-            >${this._modelsLoading ? "loadingâ€¦" : "models"}</button>
+            >${this._modelsLoading ? "loading..." : "models"}</button>
           </div>
         </label>
         <label>tokenizer
@@ -1175,7 +1180,7 @@ export class SettingsConnections extends LitElement {
                   @chat-options-change=${this.onChatDraft}
                 ></chat-options-editor>
               </div>
-              <label class="full">advanced chat JSON (unmanaged keys: path, stop, seed, stream, â€¦)
+              <label class="full">advanced chat JSON (unmanaged keys: path, stop, seed, stream, ...)
                 <textarea name="advanced_chat" .value=${JSON.stringify(advanced, null, 2)}></textarea>
               </label>
               <label class="full">other params JSON (sections outside chat)
@@ -1204,7 +1209,7 @@ export class SettingsConnections extends LitElement {
           ${c
             ? html`
                 <button type="button" ?disabled=${this._testing} @click=${() => void this.testConnection(c)}>
-                  ${this._testing ? "testingâ€¦" : "test connection"}
+                  ${this._testing ? "testing..." : "test connection"}
                 </button>
                 <button type="button" @click=${() => void this.deleteConnection(c.id)}>delete</button>
               `
@@ -1212,11 +1217,11 @@ export class SettingsConnections extends LitElement {
         </div>
         ${test
           ? html`<div class="status ${test.ok ? "ok" : "error"}">
-              ${test.ok ? "ok" : "failed"} Â· ${test.model ?? ""}${test.latency_ms ? ` Â· ${test.latency_ms} ms` : ""}
-              ${test.base_url ? html` Â· ${test.base_url}` : null}
-              ${test.endpoint_source ? html` Â· via ${test.endpoint_source}` : null}
-              ${test.reply ? html` Â· reply: ${test.reply}` : null}
-              ${test.error ? html` Â· ${test.error}` : null}
+              ${test.ok ? "ok" : "failed"}  |  ${test.model ?? ""}${test.latency_ms ? `  |  ${test.latency_ms} ms` : ""}
+              ${test.base_url ? html`  |  ${test.base_url}` : null}
+              ${test.endpoint_source ? html`  |  via ${test.endpoint_source}` : null}
+              ${test.reply ? html`  |  reply: ${test.reply}` : null}
+              ${test.error ? html`  |  ${test.error}` : null}
             </div>`
           : null}
       </form>
