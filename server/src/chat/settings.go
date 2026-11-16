@@ -36,6 +36,9 @@ type SettingsPatch struct {
 	// LorebookRefs attaches named user lorebooks to this chat. Nil =
 	// untouched; an empty array clears the attachment list.
 	LorebookRefs []string `json:"lorebook_refs,omitempty"`
+	// PromptbookRefs attaches named promptbook entries to this chat.
+	// Nil = untouched; an empty array clears the chat-scoped list.
+	PromptbookRefs []string `json:"promptbook_refs,omitempty"`
 	// Party replaces the chat-level override object (nil = untouched).
 	Party *PartySettingsPatch `json:"party,omitempty"`
 	// Image replaces the chat-level image override (nil = untouched).
@@ -183,6 +186,13 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 			return fmt.Errorf("chat: lorebook refs: %w", err)
 		}
 		values[SettingLorebookRefs] = string(raw)
+	}
+	if patch.PromptbookRefs != nil {
+		raw, err := json.Marshal(normalizeRefs(patch.PromptbookRefs))
+		if err != nil {
+			return fmt.Errorf("chat: promptbook refs: %w", err)
+		}
+		values[SettingPromptbookRefs] = string(raw)
 	}
 	if patch.Party != nil {
 		eff, err := m.EffectivePartySettings(ctx, chatID)

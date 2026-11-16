@@ -26,6 +26,7 @@ func TestUpdateSettings(t *testing.T) {
 		Instructions:     map[string]bool{"core_rules": false, "always_rules": false},
 		PostInstructions: map[string]bool{"format_reminder": false},
 		Promptbook:       map[string]bool{"style_guide": false},
+		PromptbookRefs:   []string{"style_guide"},
 	})
 	if err != nil {
 		t.Fatalf("UpdateSettings: %v", err)
@@ -45,6 +46,9 @@ func TestUpdateSettings(t *testing.T) {
 	if updated.Promptbook["style_guide"] != false {
 		t.Fatalf("promptbook = %v", updated.Promptbook)
 	}
+	if len(updated.PromptbookRefs) != 1 || updated.PromptbookRefs[0] != "style_guide" {
+		t.Fatalf("promptbook refs = %v", updated.PromptbookRefs)
+	}
 	// Settings changes request a full scroll rebuild.
 	if len(fs.notifies) != 1 || fs.notifies[0].Kind != "settings" {
 		t.Fatalf("notify = %+v, want settings", fs.notifies)
@@ -58,12 +62,15 @@ func TestUpdateSettings(t *testing.T) {
 
 	// Clearing the scenario works.
 	empty := ""
-	again, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{Scenario: &empty})
+	again, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{Scenario: &empty, PromptbookRefs: []string{}})
 	if err != nil {
 		t.Fatalf("clear scenario: %v", err)
 	}
 	if again.ScenarioName != "" {
 		t.Fatalf("scenario not cleared: %q", again.ScenarioName)
+	}
+	if len(again.PromptbookRefs) != 0 {
+		t.Fatalf("promptbook refs not cleared: %v", again.PromptbookRefs)
 	}
 }
 

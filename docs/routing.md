@@ -145,6 +145,7 @@ Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 - `party-manager`
 - `media-rail`
 - `settings` (optionally `&tab=<tab>` for a deep link)
+- `chat-settings` (optionally `&chat=<id>` and `&tab=general|images|history|state`; standalone layout, popped out from the Chat Settings overlay)
 - `debug` (optionally `&tab=overview|terminal`; Overview holds payload
   preview + connection checks, Terminal is the live client activity log)
 - `users`

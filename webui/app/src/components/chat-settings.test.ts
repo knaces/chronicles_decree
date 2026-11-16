@@ -6,6 +6,7 @@ const apiMock = vi.hoisted(() => ({
   connections: { list: vi.fn() },
   user: { get: vi.fn() },
   universes: { get: vi.fn() },
+  promptbook: { list: vi.fn() },
 }));
 
 vi.mock("../api/client", () => ({ api: apiMock }));
@@ -38,6 +39,9 @@ beforeEach(() => {
     ],
   });
   apiMock.user.get.mockResolvedValue({ config: {} });
+  apiMock.promptbook.list.mockResolvedValue({
+    entries: [{ name: "Smoke entry", owner: "", note: "", text: "x" }],
+  });
   apiMock.universes.get.mockResolvedValue({
     name: "Testverse",
     scenarios: [{ name: "Starter" }, { name: "Alternate" }],
@@ -114,6 +118,30 @@ describe("chat settings general", () => {
       instructions: {},
       post_instructions: {},
       promptbook: {},
+    });
+  });
+
+  it("attaches a promptbook entry to the chat", async () => {
+    apiMock.chats.updateSettings.mockResolvedValue({
+      id: 1,
+      universe: "Testverse",
+      scenario: "Starter",
+      connection_id: 2,
+      name: "chat",
+      instructions: {},
+      post_instructions: {},
+      promptbook: {},
+      promptbook_refs: ["Smoke entry"],
+    });
+    const el = await mount();
+    const attach = el.shadowRoot!.querySelector<HTMLButtonElement>(
+      'button[title="Attach this entry to the chat"]',
+    );
+    expect(attach).toBeTruthy();
+    attach!.click();
+    await vi.waitFor(() => expect(apiMock.chats.updateSettings).toHaveBeenCalled());
+    expect(apiMock.chats.updateSettings).toHaveBeenCalledWith(1, {
+      promptbook_refs: ["Smoke entry"],
     });
   });
 });

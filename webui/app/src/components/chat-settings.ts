@@ -25,6 +25,7 @@ const TABS = [
 export class ChatSettings extends LitElement {
   static properties = {
     initialTab: { attribute: false },
+    standalone: { type: Boolean },
     _tab: { state: true },
     _info: { state: true },
     _card: { state: true },
@@ -33,6 +34,9 @@ export class ChatSettings extends LitElement {
     _post: { state: true },
     _promptbook: { state: true },
     _promptRefs: { state: true },
+    _allPrompts: { state: true },
+    _chatRefs: { state: true },
+    _profileRefs: { state: true },
     _scenario: { state: true },
     _name: { state: true },
     _connection: { state: true },
@@ -50,6 +54,18 @@ export class ChatSettings extends LitElement {
         display: grid;
         place-items: center;
         background: rgba(0, 0, 0, 0.5);
+      }
+      :host([standalone]) {
+        background: var(--bg);
+        place-items: stretch;
+      }
+      :host([standalone]) .box {
+        width: 100%;
+        max-height: none;
+        height: 100%;
+        border: none;
+        border-radius: 0;
+        padding: 14px;
       }
       .box {
         width: min(920px, 96vw);
@@ -87,6 +103,18 @@ export class ChatSettings extends LitElement {
         border-color: var(--accent);
         color: var(--accent);
       }
+      .link {
+        padding: 0 4px;
+        font-size: 10px;
+        line-height: 16px;
+        color: var(--muted);
+        border-color: transparent;
+        background: transparent;
+      }
+      .link:hover {
+        color: var(--accent);
+        border-color: var(--border);
+      }
       .row {
         display: flex;
         gap: 6px;
@@ -104,6 +132,11 @@ export class ChatSettings extends LitElement {
         justify-content: space-between;
         align-items: center;
       }
+      .head-actions {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
       .tab-body {
         display: grid;
         gap: 10px;
@@ -113,6 +146,7 @@ export class ChatSettings extends LitElement {
 
   declare _tab: Tab;
   declare initialTab: string;
+  declare standalone: boolean;
   declare _info: ChatInfo | null;
   declare _card: UniverseCard | null;
   declare _connections: ConnectionSummary[];
@@ -120,6 +154,9 @@ export class ChatSettings extends LitElement {
   declare _post: Record<string, boolean>;
   declare _promptbook: Record<string, boolean>;
   declare _promptRefs: string[];
+  declare _allPrompts: string[];
+  declare _chatRefs: string[];
+  declare _profileRefs: string[];
   declare _scenario: string;
   declare _name: string;
   declare _connection: string;
@@ -128,6 +165,7 @@ export class ChatSettings extends LitElement {
   constructor() {
     super();
     this.initialTab = "";
+    this.standalone = false;
     this._tab = "general";
     this._info = null;
     this._card = null;
@@ -136,6 +174,9 @@ export class ChatSettings extends LitElement {
     this._post = {};
     this._promptbook = {};
     this._promptRefs = [];
+    this._allPrompts = [];
+    this._chatRefs = [];
+    this._profileRefs = [];
     this._scenario = "";
     this._name = "";
     this._connection = "0";
@@ -171,10 +212,11 @@ export class ChatSettings extends LitElement {
       return;
     }
     try {
-      const [info, conns, user] = await Promise.all([
+      const [info, conns, user, prompts] = await Promise.all([
         api.chats.get(chatId),
         api.connections.list(),
         api.user.get(),
+        api.promptbook.list(),
       ]);
       this._info = info;
       this._connections = conns.connections.filter((c) => c.type === "chat" || c.type === "multimodal");
@@ -188,8 +230,11 @@ export class ChatSettings extends LitElement {
       this._promptbook = { ...(info.promptbook ?? {}) };
       const config = (user.config ?? {}) as Record<string, unknown>;
       const userRefs = Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [];
+      this._profileRefs = Array.from(new Set(userRefs));
+      this._chatRefs = Array.from(new Set(info.promptbook_refs ?? []));
+      this._allPrompts = prompts.entries.map((entry) => entry.name).sort((a, b) => a.localeCompare(b));
       this._promptRefs = Array.from(
-        new Set([...userRefs, ...(info.promptbook_refs ?? [])]),
+        new Set([...this._profileRefs, ...this._chatRefs]),
       );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -288,6 +333,42 @@ export class ChatSettings extends LitElement {
     }
   }
 
+  private promptList(): string[] {
+    return Array.from(new Set([...this._allPrompts, ...this._promptRefs])).sort((a, b) =>
+      a.localeCompare(b),
+    );
+  }
+
+  /** Replaces the chat-scoped promptbook refs and refreshes the session. */
+  private async patchPromptRefs(next: string[]): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || !this._info) return;
+    this._error = "";
+    try {
+      const updated = await api.chats.updateSettings(chatId, { promptbook_refs: next });
+      this._info = updated;
+      store.setChatInfo(updated);
+      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      this._chatRefs = Array.from(new Set(updated.promptbook_refs ?? []));
+      this._promptRefs = Array.from(new Set([...this._profileRefs, ...this._chatRefs]));
+      toast("promptbook attachments updated", "success");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private attachPrompt(name: string): Promise<void> {
+    if (this._chatRefs.includes(name)) return Promise.resolve();
+    return this.patchPromptRefs([...this._chatRefs, name]);
+  }
+
+  private detachPrompt(name: string): Promise<void> {
+    if (!this._chatRefs.includes(name)) return Promise.resolve();
+    return this.patchPromptRefs(this._chatRefs.filter((entry) => entry !== name));
+  }
+
   private scenarioNote(): string {
     return this._card?.scenarios?.find((s) => s.name === this._scenario)?.note ?? "";
   }
@@ -363,17 +444,35 @@ export class ChatSettings extends LitElement {
         })}
       </div>
 
-      ${this._promptRefs.length
+      ${this._allPrompts.length || this._promptRefs.length
         ? html`<h4>Promptbook</h4>
             <div class="checks">
-              ${this._promptRefs.map((name) => {
+              ${this.promptList().map((name) => {
+                const referenced = this._promptRefs.includes(name);
                 const checked = this._promptbook[name] ?? true;
+                const profileRef = this._profileRefs.includes(name);
+                const chatRef = this._chatRefs.includes(name);
                 return html`<span class="check">
-                  <button
-                    class="toggle ${checked ? "on" : ""}"
-                    @click=${() => this.toggleInstruction("promptbook", name, !checked)}
-                  >${checked ? "on" : "off"}</button>
+                  ${referenced
+                    ? html`<button
+                        class="toggle ${checked ? "on" : ""}"
+                        title="Per-chat toggle"
+                        @click=${() => this.toggleInstruction("promptbook", name, !checked)}
+                      >${checked ? "on" : "off"}</button>`
+                    : html`<span class="muted" title="Not attached to this chat">—</span>`}
                   ${name}
+                  ${profileRef ? html`<span class="muted">profile</span>` : null}
+                  ${chatRef
+                    ? html`<button
+                        class="link"
+                        title="Remove this entry from the chat"
+                        @click=${() => void this.detachPrompt(name)}
+                      >remove</button>`
+                    : html`<button
+                        class="link"
+                        title="Attach this entry to the chat"
+                        @click=${() => void this.attachPrompt(name)}
+                      >attach</button>`}
                 </span>`;
               })}
             </div>`
@@ -388,13 +487,29 @@ export class ChatSettings extends LitElement {
     `;
   }
 
+  /** Opens this panel in a chat-pinned child window. */
+  private popOut(): void {
+    this.dispatchEvent(
+      new CustomEvent("open-chat-settings-window", {
+        detail: { tab: this._tab },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   render() {
     const info = this._info;
     return html`
       <div class="box">
         <div class="head">
           <h3>Chat settings ${info ? html`<span class="muted">#${info.id} · ${info.universe}</span>` : null}</h3>
-          <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
+          <div class="head-actions">
+            ${this.standalone
+              ? null
+              : html`<button title="Open chat settings in its own window" @click=${this.popOut}>pop out</button>`}
+            <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
+          </div>
         </div>
         <ui-tabs
           .tabs=${TABS}

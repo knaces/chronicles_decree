@@ -30,6 +30,7 @@ import "./prompt-bar";
 import "./party-manager";
 import "./media-rail";
 import "./settings";
+import "./chat-settings";
 import "./debug-screen";
 import "./context-inspector";
 import "./user-management";
@@ -133,6 +134,7 @@ export class AppShell extends LitElement {
     this.addEventListener("open-history-browser", this.openHistoryBrowser);
     this.addEventListener("open-debug-window", this.openDebugWindow);
     this.addEventListener("open-lorebook-window", this.openLorebookWindow);
+    this.addEventListener("open-chat-settings-window", this.openChatSettingsWindow);
     window.addEventListener("chronicles:connections-changed", this.onConnectionsChanged);
     if (this.windowKind !== null) {
       window.addEventListener("pagehide", this.onChildWindowHide);
@@ -204,6 +206,7 @@ export class AppShell extends LitElement {
     this.removeEventListener("open-history-browser", this.openHistoryBrowser);
     this.removeEventListener("open-debug-window", this.openDebugWindow);
     this.removeEventListener("open-lorebook-window", this.openLorebookWindow);
+    this.removeEventListener("open-chat-settings-window", this.openChatSettingsWindow);
     window.removeEventListener("chronicles:connections-changed", this.onConnectionsChanged);
     this.unsubscribe?.();
     this.unsubscribeStore?.();
@@ -492,6 +495,12 @@ export class AppShell extends LitElement {
     openWindowFor("chat-history", store.activeChatId);
   };
 
+  private openChatSettingsWindow = (event: Event): void => {
+    const tab = (event as CustomEvent<{ tab?: string }>).detail?.tab ?? "";
+    this._overlay = null;
+    openWindowFor("chat-settings", store.activeChatId, tab || null);
+  };
+
   private openDebugWindow = (event?: Event): void => {
     const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
     const tab = detail?.tab === "terminal" ? "terminal" : null;
@@ -631,6 +640,12 @@ export class AppShell extends LitElement {
           @compressor-config=${this.onCompressorConfig}
           @logout=${this.logout}
         ></settings-screen></div>`;
+      case "chat-settings":
+        return html`<div class="single"><chat-settings
+          .initialTab=${this.route?.tab ?? ""}
+          .standalone=${true}
+          @close=${this.closeSettings}
+        ></chat-settings></div>`;
       case "debug":
         return html`<debug-screen
           .initialTab=${(this.route?.tab ?? "") as "overview" | "terminal" | ""}

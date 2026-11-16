@@ -137,6 +137,7 @@ Extracted from `server/src/httpapi` route registrations.
 
 - `chat-history`
 - `chat-lorebook`
+- `chat-settings`
 - `context`
 - `debug`
 - `global-lorebook`
