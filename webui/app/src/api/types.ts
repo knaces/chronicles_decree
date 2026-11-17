@@ -215,7 +215,12 @@ export interface Character {
   id: number;
   name: string;
   note?: string;
+  persona?: boolean;
   description?: string;
+  notes?: string;
+  description_trigger?: LorebookSpec;
+  notes_trigger?: LorebookSpec;
+  entries?: Record<string, LorebookSpec>;
   tags?: string[];
   config?: Record<string, unknown>;
   source?: string;
@@ -318,7 +323,18 @@ export interface UniverseCard {
   instructions?: InstructionSet[];
   post_instructions?: InstructionSet[];
   scenarios?: UniverseScenario[];
-  characters?: { key: string; name: string; description?: string }[];
+  characters?: {
+    key: string;
+    name: string;
+    note?: string;
+    persona?: boolean;
+    description?: string;
+    notes?: string;
+    description_trigger?: LorebookSpec;
+    notes_trigger?: LorebookSpec;
+    entries?: Record<string, LorebookSpec>;
+    tags?: string[];
+  }[];
   lorebook?: Record<string, LorebookSpec>;
 }
 

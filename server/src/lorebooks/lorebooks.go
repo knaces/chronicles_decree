@@ -27,10 +27,11 @@ import (
 
 // Homes (G groups).
 const (
-	HomeChat     = "chat"     // G1
-	HomeUniverse = "universe" // G2
-	HomeGlobal   = "global"   // G3 (reserved)
-	HomeUser     = "user"     // G4 (reserved)
+	HomeChat      = "chat"      // G1
+	HomeUniverse  = "universe"  // G2
+	HomeGlobal    = "global"    // G3 (reserved)
+	HomeUser      = "user"      // G4 (reserved)
+	HomeCharacter = "character" // G5 (character-sheet entries)
 )
 
 // Turn types.
@@ -169,6 +170,8 @@ func GroupID(home string) string {
 		return "G3"
 	case HomeUser:
 		return "G4"
+	case HomeCharacter:
+		return "G5"
 	default:
 		return "G1" // chat
 	}

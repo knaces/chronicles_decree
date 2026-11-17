@@ -576,12 +576,17 @@ func (m *Manager) seedParty(ctx context.Context, chatID int64) error {
 	if err != nil {
 		return err
 	}
-	for i, ch := range chars {
+	next := int64(1)
+	for _, ch := range chars {
+		if ch.Persona {
+			continue
+		}
 		if err := m.store.PutPartyMember(ctx, chatID, storage.PartyMember{
-			ID: int64(i + 1), Persona: ch.ID,
+			ID: next, Persona: ch.ID,
 		}); err != nil {
 			return err
 		}
+		next++
 	}
 	return nil
 }

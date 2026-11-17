@@ -14,7 +14,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/auth` | 1 | 1 | src/apperr, src/storage |
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 1 |  |
-| `src/character` | 2 | 3 | src/apperr, src/identity, src/storage |
+| `src/character` | 2 | 4 | src/apperr, src/identity, src/lorebooks, src/storage |
 | `src/chat` | 22 | 24 | src/api, src/apperr, src/character, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/regex, src/scroll, src/storage, src/summarizer, src/universe, src/user |
 | `src/chatsettings` | 2 | 1 | src/apperr |
 | `src/compressor` | 1 | 0 |  |
@@ -29,7 +29,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/media` | 1 | 1 |  |
 | `src/promptbook` | 1 | 1 | src/apperr, src/storage |
 | `src/regex` | 1 | 1 | src/macros |
-| `src/scroll` | 5 | 4 | src/api, src/character, src/chatsettings, src/lorebookmgr, src/lorebooks, src/promptbook, src/storage, src/tokenizer, src/universe, src/user |
+| `src/scroll` | 5 | 5 | src/api, src/character, src/chatsettings, src/identity, src/lorebookmgr, src/lorebooks, src/promptbook, src/storage, src/tokenizer, src/universe, src/user |
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/space` | 1 | 1 | src/api, src/character, src/chat, src/defaults, src/lorebookmgr, src/promptbook, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/storage` | 17 | 9 |  |
@@ -113,6 +113,7 @@ flowchart LR
   p21 --> p4
   p22 --> p19
   p23 --> p10
+  p23 --> p14
   p23 --> p17
   p23 --> p18
   p23 --> p21
@@ -149,6 +150,7 @@ flowchart LR
   p6 --> p26
   p6 --> p5
   p8 --> p14
+  p8 --> p18
   p8 --> p26
   p8 --> p4
   p9 --> p10

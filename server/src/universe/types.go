@@ -67,12 +67,17 @@ type Universe struct {
 // CharacterCard is one character sheet shipped with a universe folder.
 // Shape mirrors the global character sheet; Key is the file stem.
 type CharacterCard struct {
-	Key         string         `json:"key"`
-	Name        string         `json:"name"`
-	Note        string         `json:"note,omitempty"`
-	Description string         `json:"description,omitempty"`
-	Tags        []string       `json:"tags,omitempty"`
-	Config      map[string]any `json:"config,omitempty"`
+	Key                string                    `json:"key"`
+	Name               string                    `json:"name"`
+	Note               string                    `json:"note,omitempty"`
+	Persona            bool                      `json:"persona,omitempty"`
+	Description        string                    `json:"description,omitempty"`
+	Notes              string                    `json:"notes,omitempty"`
+	DescriptionTrigger *lorebooks.Spec           `json:"description_trigger,omitempty"`
+	NotesTrigger       *lorebooks.Spec           `json:"notes_trigger,omitempty"`
+	Entries            map[string]lorebooks.Spec `json:"entries,omitempty"`
+	Tags               []string                  `json:"tags,omitempty"`
+	Config             map[string]any            `json:"config,omitempty"`
 }
 
 // Character returns the card with the given key.

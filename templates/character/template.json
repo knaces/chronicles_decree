@@ -1,11 +1,40 @@
 {
 	"name": "${character id/name}",
 	"note": "${brief summary of what it is for UI}",
-	"created_by": "${creator}",
-	"version": "${versioning}",
+	"persona": false,
 	"tags": ["${tagging system}"],
 
-	// The whole character sheet is one description blob: appearance,
-	// personality, history, voice — whatever the model needs.
-	"description": "${character data}"
+	// Characters are specialized lorebooks. The description is a required
+	// plain-text entry: static, always inserted (every turn by default).
+	"description": "${static character data}",
+
+	// The description trigger may be adjusted; the defaults are shown.
+	"description_trigger": {
+		"enabled": true,
+		"on_turn_count": 1,
+		"keyword": { "list": [], "fuzzy": false },
+		"scope": { "chat": true, "active_party": true }
+	},
+
+	// Notes is the required transient entry: inserted when the character
+	// name (fuzzy) appears in the scanned window.
+	"notes": "${transient scene notes}",
+	"notes_trigger": {
+		"enabled": true,
+		"transient": true,
+		"keyword": { "list": ["${display name}"], "fuzzy": true },
+		"scope": { "chat": true, "active_party": false }
+	},
+
+	// Optional extra entries use the full lorebook trigger shape.
+	"entries": {
+		"${entryname}": {
+			"enabled": true,
+			"description": "${content}",
+			"transient": false,
+			"priority": 1000,
+			"keyword": { "list": ["${keyword}"], "fuzzy": true },
+			"scope": { "chat": true, "active_party": true }
+		}
+	}
 }

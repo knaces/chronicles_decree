@@ -39,9 +39,11 @@
 	],
 
 	// Character cards are folder assets: <folder>/characters/*.json.
-	// They are predefined party members (like lorebook entries), imported
-	// or reset into the profile library, never referenced here. Per-chat
-	// edits live in the user's database, not in this file.
+	// They are predefined party members (specialized lorebooks: required
+	// description/notes plus optional trigger entries), imported or reset
+	// into the profile library, never referenced here. Per-chat edits live
+	// in the user's database, not in this file. Shape:
+	// templates/character/template.json.
 
 	// Lorebook entries are keyed by rule name. Only description and the
 	// keyword block are required; every other field has a default.

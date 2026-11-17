@@ -65,10 +65,18 @@ JSON, and disallow unknown fields.
   `default_toggle` (starting state) and `required` (always on; per-chat toggles
   cannot disable it).
 - Character sheets are per-profile (`profile.db.character`); party membership is
-  per-chat. Universe `characters/` cards are predefined party members (static
-  assets, like lorebook entries), imported or reset into the profile library and
-  tracked by `(source, source_key)`; they are never references, and per-chat
-  edits live in the user/chat database.
+  per-chat. Each sheet is a **specialized lorebook**: metadata (`name`, `note`,
+  `persona`, `tags`), a required `description` (plain text synthesized as a
+  static entry, default `on_turn_count: 1` / every turn), a required `notes`
+  (plain text synthesized as a transient entry, default fuzzy display-name
+  keyword), and an optional `entries` map of full lorebook specs. The two
+  triggers are editable. Description/notes/entries are inserted through the same
+  G5 reference pipeline as lorebooks; the normal `# Party` block is a names-only
+  cast list, while party reaction prompts still use the full descriptions.
+  Universe `characters/` cards are predefined party members (static assets,
+  imported or reset into the profile library and tracked by
+  `(source, source_key)`); they are never references, and per-chat edits live in
+  the user/chat database.
 
 ## Sharing
 
@@ -101,10 +109,12 @@ by one ordered contributor list (`server/src/scroll/contributors.go`); the list
 is never sorted at runtime and `scroll_test.go` pins the exact block order.
 
 1. **Static:** card instructions → profile/chat promptbook supplements → scenario instruction → chat
-   defines → party cast → baked lorebook references → static state notes.
+   defines → party cast (names only) → baked lorebook references (G1/G2/G4 plus
+   G5 character description/entries) → static state notes.
 2. **Scroll:** summary head → compressed middle → verbatim base → living
    lorebook appends → new turns.
-3. **Transient:** transient/probability references, then transient state notes.
+3. **Transient:** transient/probability references (including G5 character notes),
+   then transient state notes.
 4. **Volatile:** volatile state notes → latest four turns → post instructions.
 
 Static content is not rebuilt every turn. Chat mutations notify the Scroll;

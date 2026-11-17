@@ -16,6 +16,7 @@ type migration struct {
 
 var profileMigrations = []migration{
 	{version: 1, name: "baseline", apply: baselineMigration},
+	{version: 2, name: "character lorebook fields", apply: profileCharacterLorebookMigration},
 }
 
 var chatMigrations = []migration{
@@ -29,6 +30,36 @@ var systemMigrations = []migration{
 }
 
 func baselineMigration(context.Context, *sql.Tx) error { return nil }
+
+// profileCharacterLorebookMigration turns character rows into specialized
+// lorebook sheets: persona flag plus the required notes/trigger columns and
+// the optional entries map.
+func profileCharacterLorebookMigration(ctx context.Context, tx *sql.Tx) error {
+	columns := []struct {
+		name string
+		stmt string
+	}{
+		{"persona", `ALTER TABLE character ADD COLUMN persona INTEGER NOT NULL DEFAULT 0`},
+		{"notes", `ALTER TABLE character ADD COLUMN notes TEXT`},
+		{"description_trigger", `ALTER TABLE character ADD COLUMN description_trigger TEXT`},
+		{"notes_trigger", `ALTER TABLE character ADD COLUMN notes_trigger TEXT`},
+		{"entries", `ALTER TABLE character ADD COLUMN entries TEXT`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('character') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 func chatTurnDraftsMigration(ctx context.Context, tx *sql.Tx) error {
 	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS swipe`); err != nil {

@@ -27,19 +27,29 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/storage"
 )
 
 // Character is one character sheet (persona and NPC share the shape).
 //
-// Sheets are deliberately small: Description is the character data.
-// Party prompt text lives on the profile/chat, never on cards.
+// Characters are specialized lorebooks. Description and Notes are plain
+// text; their triggers are stored as lorebook specs so Scroll can insert
+// them through the normal reference pipeline. Entries is the optional
+// escape hatch for full custom lorebook entries.
 type Character struct {
 	ID          int64    `json:"id"`
 	Name        string   `json:"name"`
-	Note        string   `json:"note,omitempty"` // meta only, never prompt text
+	Note        string   `json:"note,omitempty"`    // meta only, never prompt text
+	Persona     bool     `json:"persona,omitempty"` // self/player character
 	Description string   `json:"description,omitempty"`
+	Notes       string   `json:"notes,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
+	// DescriptionTrigger / NotesTrigger hold the lorebook trigger fields
+	// only (Description is sourced from the text fields above).
+	DescriptionTrigger *lorebooks.Spec           `json:"description_trigger,omitempty"`
+	NotesTrigger       *lorebooks.Spec           `json:"notes_trigger,omitempty"`
+	Entries            map[string]lorebooks.Spec `json:"entries,omitempty"`
 	// Config is an escape hatch for future sheet extensions.
 	Config map[string]any `json:"config,omitempty"`
 	// Source/SourceKey mark imported universe cards.
@@ -247,6 +257,9 @@ func (m *Manager) ImportSheet(ctx context.Context, c Character, mode string) (Ch
 		name = identity.Canonical(identity.Prefix(m.now()), name)
 	}
 	c.Name = name
+	if err := normalizeCharacter(&c); err != nil {
+		return Character{}, "", err
+	}
 
 	existing, err := m.GetByName(ctx, name)
 	if err != nil && !errors.Is(err, storage.ErrNotFound) {
@@ -404,7 +417,117 @@ func validate(c Character) error {
 	return nil
 }
 
+func boolPtr(v bool) *bool { return &v }
+func intPtr(v int) *int    { return &v }
+
+func defaultDescriptionTrigger() lorebooks.Spec {
+	return lorebooks.Spec{
+		Enabled:     boolPtr(true),
+		OnTurnCount: intPtr(1),
+		Keyword:     &lorebooks.Keyword{},
+		Scope:       lorebooks.ScopeSpec{Chat: boolPtr(true), ActiveParty: boolPtr(true)},
+	}
+}
+
+func defaultNotesTrigger(display string) lorebooks.Spec {
+	return lorebooks.Spec{
+		Enabled:   boolPtr(true),
+		Transient: true,
+		Keyword:   &lorebooks.Keyword{List: []string{display}, Fuzzy: boolPtr(true)},
+		Scope:     lorebooks.ScopeSpec{Chat: boolPtr(true), ActiveParty: boolPtr(false)},
+	}
+}
+
+// normalizeCharacter applies the two required-entry defaults and validates
+// the trigger/entry specs. Trigger descriptions are cleared before storage;
+// the text fields remain the single source of truth.
+func normalizeCharacter(c *Character) error {
+	if err := validate(*c); err != nil {
+		return err
+	}
+	display := identity.DisplayName(c.Name)
+
+	if c.DescriptionTrigger == nil {
+		spec := defaultDescriptionTrigger()
+		c.DescriptionTrigger = &spec
+	} else {
+		spec := *c.DescriptionTrigger
+		if spec.Keyword == nil {
+			spec.Keyword = &lorebooks.Keyword{}
+		}
+		if spec.OnTurnCount == nil {
+			spec.OnTurnCount = intPtr(1)
+		}
+		c.DescriptionTrigger = &spec
+	}
+	if text := strings.TrimSpace(c.Description); text != "" {
+		c.DescriptionTrigger.Description = text
+	}
+	if err := validateTrigger(*c.DescriptionTrigger, display+" description"); err != nil {
+		return fmt.Errorf("%w: description: %v", apperr.ErrValidation, err)
+	}
+	c.DescriptionTrigger.Description = ""
+
+	if c.NotesTrigger == nil {
+		spec := defaultNotesTrigger(display)
+		c.NotesTrigger = &spec
+	} else {
+		spec := *c.NotesTrigger
+		if spec.Keyword == nil {
+			spec.Keyword = &lorebooks.Keyword{}
+		}
+		if len(spec.Keyword.List) == 0 && strings.TrimSpace(display) != "" {
+			spec.Keyword.List = []string{display}
+			if spec.Keyword.Fuzzy == nil {
+				spec.Keyword.Fuzzy = boolPtr(true)
+			}
+		}
+		c.NotesTrigger = &spec
+	}
+	if text := strings.TrimSpace(c.Notes); text != "" {
+		c.NotesTrigger.Description = text
+	}
+	if err := validateTrigger(*c.NotesTrigger, display+" notes"); err != nil {
+		return fmt.Errorf("%w: notes: %v", apperr.ErrValidation, err)
+	}
+	c.NotesTrigger.Description = ""
+
+	for name, spec := range c.Entries {
+		key := strings.TrimSpace(name)
+		if key == "" {
+			return fmt.Errorf("%w: character entry name is required", apperr.ErrValidation)
+		}
+		if spec.Keyword == nil {
+			spec.Keyword = &lorebooks.Keyword{}
+		}
+		if strings.TrimSpace(spec.Description) == "" {
+			return fmt.Errorf("%w: entry %q: description is required", apperr.ErrValidation, key)
+		}
+		if err := validateTrigger(spec, key); err != nil {
+			return fmt.Errorf("%w: entry %q: %v", apperr.ErrValidation, key, err)
+		}
+		if key != name {
+			delete(c.Entries, name)
+			c.Entries[key] = spec
+		} else {
+			c.Entries[name] = spec
+		}
+	}
+	return nil
+}
+
+func validateTrigger(spec lorebooks.Spec, name string) error {
+	if strings.TrimSpace(spec.Description) == "" {
+		spec.Description = name
+	}
+	_, err := spec.Normalize(name)
+	return err
+}
+
 func toRecord(c Character) (storage.CharacterRecord, error) {
+	if err := normalizeCharacter(&c); err != nil {
+		return storage.CharacterRecord{}, err
+	}
 	var config string
 	if len(c.Config) > 0 {
 		b, err := json.Marshal(c.Config)
@@ -413,23 +536,62 @@ func toRecord(c Character) (storage.CharacterRecord, error) {
 		}
 		config = string(b)
 	}
+	triggers := func(spec *lorebooks.Spec) string {
+		if spec == nil {
+			return ""
+		}
+		b, err := json.Marshal(spec)
+		if err != nil {
+			return ""
+		}
+		return string(b)
+	}
+	entries := ""
+	if len(c.Entries) > 0 {
+		b, err := json.Marshal(c.Entries)
+		if err != nil {
+			return storage.CharacterRecord{}, fmt.Errorf("character: entries: %w", err)
+		}
+		entries = string(b)
+	}
 	return storage.CharacterRecord{
-		ID: c.ID, Name: c.Name, Note: c.Note, Description: c.Description,
-		Tags: c.Tags, Config: config,
+		ID: c.ID, Name: c.Name, Note: c.Note, Persona: c.Persona,
+		Description: c.Description, Notes: c.Notes,
+		DescriptionTrigger: triggers(c.DescriptionTrigger),
+		NotesTrigger:       triggers(c.NotesTrigger),
+		Entries:            entries,
+		Tags:               c.Tags, Config: config,
 		Source: c.Source, SourceKey: c.SourceKey, CreatedAt: c.CreatedAt,
 	}, nil
 }
 
 func fromRecord(rec storage.CharacterRecord) (Character, error) {
 	c := Character{
-		ID: rec.ID, Name: rec.Name, Note: rec.Note, Description: rec.Description,
-		Tags:   rec.Tags,
-		Source: rec.Source, SourceKey: rec.SourceKey,
+		ID: rec.ID, Name: rec.Name, Note: rec.Note, Persona: rec.Persona,
+		Description: rec.Description, Notes: rec.Notes,
+		Tags:      rec.Tags,
+		Source:    rec.Source,
+		SourceKey: rec.SourceKey,
 		CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
 	}
 	if strings.TrimSpace(rec.Config) != "" {
 		if err := json.Unmarshal([]byte(rec.Config), &c.Config); err != nil {
 			return Character{}, fmt.Errorf("character %d config: %w", rec.ID, err)
+		}
+	}
+	if strings.TrimSpace(rec.DescriptionTrigger) != "" {
+		if err := json.Unmarshal([]byte(rec.DescriptionTrigger), &c.DescriptionTrigger); err != nil {
+			return Character{}, fmt.Errorf("character %d description trigger: %w", rec.ID, err)
+		}
+	}
+	if strings.TrimSpace(rec.NotesTrigger) != "" {
+		if err := json.Unmarshal([]byte(rec.NotesTrigger), &c.NotesTrigger); err != nil {
+			return Character{}, fmt.Errorf("character %d notes trigger: %w", rec.ID, err)
+		}
+	}
+	if strings.TrimSpace(rec.Entries) != "" {
+		if err := json.Unmarshal([]byte(rec.Entries), &c.Entries); err != nil {
+			return Character{}, fmt.Errorf("character %d entries: %w", rec.ID, err)
 		}
 	}
 	return c, nil

@@ -747,6 +747,7 @@ export class PartyManager extends LitElement {
     const isUserSlot = member.id === 0;
     const job = this._jobs[member.id];
     const active = this._active === member.id;
+    const personas = store.characters.filter((c) => c.persona || c.id === member.persona);
     return html`
       <div
         class="member ${active ? "active" : ""} ${job?.state === "generating" ? "generating" : ""}"
@@ -767,10 +768,13 @@ export class PartyManager extends LitElement {
                     this.setPersona(member, Number((e.target as HTMLSelectElement).value) || 0)}
                 >
                   <option value="0">original user (no persona)</option>
-                  ${store.characters.map(
+                  ${personas.map(
                     (c) => html`<option value=${String(c.id)}>${displayName(c.name)}</option>`,
                   )}
                 </select>
+                ${personas.some((c) => c.persona)
+                  ? null
+                  : html`<span class="muted">No self personas. Mark a character as self persona in the library.</span>`}
               </label>
             </div>`
           : null}
@@ -1270,9 +1274,10 @@ export class CharacterPicker extends LitElement {
 
   private filtered(): Character[] {
     const query = this._query.trim().toLowerCase();
-    if (!query) return this._characters;
-    return this._characters.filter((c) =>
-      [c.name, c.note ?? "", c.description ?? "", ...(c.tags ?? [])]
+    const pool = this._characters.filter((c) => !c.persona);
+    if (!query) return pool;
+    return pool.filter((c) =>
+      [c.name, c.note ?? "", c.description ?? "", c.notes ?? "", ...(c.tags ?? [])]
         .join(" ")
         .toLowerCase()
         .includes(query),
@@ -1360,10 +1365,11 @@ export class CharacterPicker extends LitElement {
 
   render() {
     const characters = this.filtered();
+    const npcs = this._characters.filter((c) => !c.persona).length;
     return html`
       <div class="picker">
         ${this._error ? html`<div class="error">${this._error}</div>` : null}
-        <div class="section-title">profile characters</div>
+        <div class="section-title">profile NPCs</div>
         <input
           placeholder="search characters (name, tags, description)"
           .value=${this._query}
@@ -1377,7 +1383,7 @@ export class CharacterPicker extends LitElement {
             .resetKey=${this._query}
           ></virtual-list>
           ${characters.length === 0
-            ? html`<span class="muted">${this._characters.length ? "No matches." : "No characters yet."}</span>`
+            ? html`<span class="muted">${npcs ? "No matches." : "No NPC characters yet. Mark a character as NPC in the library (self personas are hidden here)."}</span>`
             : null}
         </div>
         <form class="create" @submit=${this.create}>

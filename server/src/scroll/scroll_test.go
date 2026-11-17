@@ -958,12 +958,12 @@ func TestPartyCastBlock(t *testing.T) {
 	if b.Section != scroll.SectionStatic {
 		t.Fatalf("party section = %s", b.Section)
 	}
-	for _, want := range []string{"# Party", "## Mira", "A wandering scout."} {
+	for _, want := range []string{"# Party", "- Mira", "- Blank"} {
 		if !strings.Contains(b.Text, want) {
 			t.Fatalf("party text missing %q:\n%s", want, b.Text)
 		}
 	}
-	for _, unwanted := range []string{"Ghost", "Blank"} {
+	for _, unwanted := range []string{"Ghost", "A wandering scout."} {
 		if strings.Contains(b.Text, unwanted) {
 			t.Fatalf("party text leaked %q:\n%s", unwanted, b.Text)
 		}

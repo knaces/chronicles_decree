@@ -17,20 +17,26 @@ import (
 
 // CharacterRecord is one character sheet row.
 type CharacterRecord struct {
-	ID          int64
-	Name        string
-	Note        string
-	Description string
-	Tags        []string
-	Config      string // JSON object; character package owns the shape
-	Source      string
-	SourceKey   string
-	CreatedAt   int64
-	UpdatedAt   int64
+	ID                 int64
+	Name               string
+	Note               string
+	Persona            bool
+	Description        string
+	Notes              string
+	DescriptionTrigger string // JSON lorebook spec (trigger fields only)
+	NotesTrigger       string // JSON lorebook spec (trigger fields only)
+	Entries            string // JSON map[string]lorebooks.Spec
+	Tags               []string
+	Config             string // JSON object; character package owns the shape
+	Source             string
+	SourceKey          string
+	CreatedAt          int64
+	UpdatedAt          int64
 }
 
-const characterColumns = `id, name, note, description,
-	tags, config, source, source_key, created_at, updated_at`
+const characterColumns = `id, name, note, persona, description, notes,
+	description_trigger, notes_trigger, entries, tags, config,
+	source, source_key, created_at, updated_at`
 
 // ListCharacters returns every sheet ordered by name.
 func (m *Manager) ListCharacters(ctx context.Context) ([]CharacterRecord, error) {
@@ -90,10 +96,12 @@ func (m *Manager) InsertCharacter(ctx context.Context, rec CharacterRecord) (Cha
 		return CharacterRecord{}, err
 	}
 	res, err := m.core.ExecContext(ctx,
-		`INSERT INTO character (name, note, description,
+		`INSERT INTO character (name, note, persona, description, notes,
+			description_trigger, notes_trigger, entries,
 			tags, config, source, source_key, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		rec.Name, rec.Note, rec.Description,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		rec.Name, rec.Note, rec.Persona, rec.Description, rec.Notes,
+		rec.DescriptionTrigger, rec.NotesTrigger, rec.Entries,
 		tags, config, rec.Source, rec.SourceKey, rec.CreatedAt, rec.UpdatedAt,
 	)
 	if err != nil {
@@ -114,10 +122,12 @@ func (m *Manager) UpdateCharacter(ctx context.Context, rec CharacterRecord) (Cha
 		return CharacterRecord{}, err
 	}
 	res, err := m.core.ExecContext(ctx,
-		`UPDATE character SET name=?, note=?, description=?,
+		`UPDATE character SET name=?, note=?, persona=?, description=?, notes=?,
+			description_trigger=?, notes_trigger=?, entries=?,
 			tags=?, config=?, source=?, source_key=?, updated_at=?
 		 WHERE id = ?`,
-		rec.Name, rec.Note, rec.Description,
+		rec.Name, rec.Note, rec.Persona, rec.Description, rec.Notes,
+		rec.DescriptionTrigger, rec.NotesTrigger, rec.Entries,
 		tags, config, rec.Source, rec.SourceKey, rec.UpdatedAt, rec.ID,
 	)
 	if err != nil {
@@ -161,11 +171,18 @@ func characterArgs(rec CharacterRecord) (tags, config any, err error) {
 func scanCharacter(sc interface{ Scan(dest ...any) error }) (CharacterRecord, error) {
 	var rec CharacterRecord
 	var tags, config sql.NullString
-	if err := sc.Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Description,
+	var notes, descTrigger, notesTrigger, entries sql.NullString
+	if err := sc.Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Persona,
+		&rec.Description, &notes,
+		&descTrigger, &notesTrigger, &entries,
 		&tags, &config, &rec.Source, &rec.SourceKey,
 		&rec.CreatedAt, &rec.UpdatedAt); err != nil {
 		return CharacterRecord{}, err
 	}
+	rec.Notes = notes.String
+	rec.DescriptionTrigger = descTrigger.String
+	rec.NotesTrigger = notesTrigger.String
+	rec.Entries = entries.String
 	if tags.Valid && tags.String != "" {
 		if err := json.Unmarshal([]byte(tags.String), &rec.Tags); err != nil {
 			return CharacterRecord{}, fmt.Errorf("character %d tags: %w", rec.ID, err)

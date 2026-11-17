@@ -34,6 +34,23 @@ func RenderParty(participants []Participant) string {
 	return "# Party\n\n" + strings.Join(parts, "\n\n")
 }
 
+// RenderPartyNames renders the lightweight "# Party" cast list used by
+// the normal Scroll payload. Descriptions/notes are inserted through the
+// character lorebook entries instead.
+func RenderPartyNames(participants []Participant) string {
+	var names []string
+	for _, p := range participants {
+		name := strings.TrimSpace(identity.DisplayName(p.Character.Name))
+		if name != "" {
+			names = append(names, "- "+name)
+		}
+	}
+	if len(names) == 0 {
+		return ""
+	}
+	return "# Party\n\n" + strings.Join(names, "\n")
+}
+
 func writeField(b *strings.Builder, label, value string) {
 	value = strings.TrimSpace(value)
 	if value == "" {

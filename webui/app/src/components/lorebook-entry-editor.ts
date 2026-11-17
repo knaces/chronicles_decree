@@ -25,6 +25,8 @@ export class LorebookEntryEditor extends LitElement {
     name: { type: String },
     entryKey: { type: String },
     nameEditable: { type: Boolean },
+    hideName: { type: Boolean },
+    textLabel: { type: String },
     showActions: { type: Boolean },
     busy: { type: Boolean },
     _draft: { state: true },
@@ -108,6 +110,8 @@ export class LorebookEntryEditor extends LitElement {
   declare name: string;
   declare entryKey: string;
   declare nameEditable: boolean;
+  declare hideName: boolean;
+  declare textLabel: string;
   declare showActions: boolean;
   declare busy: boolean;
   declare _draft: LorebookSpec;
@@ -120,6 +124,8 @@ export class LorebookEntryEditor extends LitElement {
     this.name = "";
     this.entryKey = "";
     this.nameEditable = false;
+    this.hideName = false;
+    this.textLabel = "description";
     this.showActions = false;
     this.busy = false;
     this._draft = blankSpec();
@@ -213,14 +219,16 @@ export class LorebookEntryEditor extends LitElement {
     return html`
       <div class="editor">
         <div class="grid">
-          <label>name
-            <input
-              .value=${this._nameDraft}
-              ?disabled=${!this.nameEditable || this.busy}
-              @input=${this.inputName}
-              @change=${this.commitName}
-            />
-          </label>
+          ${this.hideName
+            ? null
+            : html`<label>name
+                <input
+                  .value=${this._nameDraft}
+                  ?disabled=${!this.nameEditable || this.busy}
+                  @input=${this.inputName}
+                  @change=${this.commitName}
+                />
+              </label>`}
           <label>turn type
             <select
               .value=${spec.turn_type ?? "user"}
@@ -237,7 +245,7 @@ export class LorebookEntryEditor extends LitElement {
               @change=${(e: Event) => this.setSpec({ priority: this.number(e) })} />
           </label>
         </div>
-        <label>description
+        <label>${this.textLabel}
           <textarea .value=${spec.description}
             @input=${(e: Event) => this.setSpec({ description: (e.target as HTMLTextAreaElement).value })}></textarea>
         </label>

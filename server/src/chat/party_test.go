@@ -23,10 +23,14 @@ func TestPartySeedFromProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create character: %v", err)
 	}
+	self, err := chars.Create(ctx, character.Character{Name: "Self", Persona: true})
+	if err != nil {
+		t.Fatalf("Create self persona: %v", err)
+	}
 	users := user.New(store)
 	if _, err := users.Update(ctx, user.Profile{
 		Name:   "Knace",
-		Config: map[string]any{"characters": []any{mira.Name, "Missing"}},
+		Config: map[string]any{"characters": []any{mira.Name, self.Name, "Missing"}},
 	}); err != nil {
 		t.Fatalf("profile: %v", err)
 	}

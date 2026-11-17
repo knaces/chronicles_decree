@@ -93,7 +93,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **1**
+`schema_version`: **2**
 
 ### `api`
 
@@ -119,6 +119,11 @@ Indexes:
 | 7 | `source_key` | TEXT | no | `''` | no |
 | 8 | `created_at` | INTEGER | no | — | no |
 | 9 | `updated_at` | INTEGER | no | — | no |
+| 10 | `persona` | INTEGER | no | `0` | no |
+| 11 | `notes` | TEXT | yes | — | no |
+| 12 | `description_trigger` | TEXT | yes | — | no |
+| 13 | `notes_trigger` | TEXT | yes | — | no |
+| 14 | `entries` | TEXT | yes | — | no |
 
 Indexes:
 

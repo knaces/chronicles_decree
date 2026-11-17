@@ -46,11 +46,16 @@ func TestFreshProfileBaseline(t *testing.T) {
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	if got := schemaVersion(t, store.Core()); got != 1 {
-		t.Fatalf("schema version = %d, want 1", got)
+	if got := schemaVersion(t, store.Core()); got != 2 {
+		t.Fatalf("schema version = %d, want 2", got)
 	}
 	if column(t, store.Core(), "character", "image_style") {
 		t.Fatal("character.image_style should not exist")
+	}
+	for _, name := range []string{"persona", "notes", "description_trigger", "notes_trigger", "entries"} {
+		if !column(t, store.Core(), "character", name) {
+			t.Fatalf("character.%s missing", name)
+		}
 	}
 	if !column(t, store.Core(), "lorebook", "book") {
 		t.Fatal("lorebook.book missing")

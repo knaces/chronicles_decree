@@ -47,6 +47,7 @@
 | `server/src/bundle/bundle_test.go` | `TestRejectsUnsafePaths` | test |
 | `server/src/bundle/bundle_test.go` | `TestRoundTrip` | test |
 | `server/src/bundle/bundle_test.go` | `TestWriteRejectsDuplicateAndUnsafe` | test |
+| `server/src/character/character_lorebook_test.go` | `TestCharacterLorebookFields` | test |
 | `server/src/character/character_test.go` | `TestCreateUpdateValidation` | test |
 | `server/src/character/character_test.go` | `TestImport` | test |
 | `server/src/character/character_test.go` | `TestResolveAndRender` | test |
@@ -237,6 +238,7 @@
 | `server/src/scroll/allocate_test.go` | `TestAllocateGroupingChangesVolatileTail` | test |
 | `server/src/scroll/allocate_test.go` | `TestAllocatePrefersCompressed` | test |
 | `server/src/scroll/allocate_test.go` | `TestGroupTurnsModes` | test |
+| `server/src/scroll/character_notes_test.go` | `TestCharacterNotesPipeline` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMarksCompressedTurns` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMetadata` | test |
 | `server/src/scroll/scroll_test.go` | `TestChatScopedPromptbookRefs` | test |
