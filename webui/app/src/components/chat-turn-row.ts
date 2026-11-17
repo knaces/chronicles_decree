@@ -64,10 +64,6 @@ export class ChatTurnRow extends LitElement {
       .turn.universe {
         border-left-color: #6f86bf;
       }
-      .turn.browser .text-body {
-        max-height: 220px;
-        overflow: auto;
-      }
       .turn-head {
         display: flex;
         align-items: center;

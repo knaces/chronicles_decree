@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api } from "../api/client";
+import { displayName } from "../api/naming";
 import { sync } from "../state/sync";
 import { commitIfDirty } from "../state/drafts";
 import { openWindowFor, parseRoute, routeForLanding, type Route } from "../router";
@@ -52,6 +53,7 @@ export class AppShell extends LitElement {
     _authError: { state: true },
     _inviteInfo: { state: true },
     _inviteError: { state: true },
+    _chatLabel: { state: true },
   };
 
   static styles = [
@@ -67,6 +69,25 @@ export class AppShell extends LitElement {
       }
       header {
         display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+        background: var(--panel);
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+      header .chat-label {
+        margin-left: auto;
+        min-width: 0;
+        max-width: min(40vw, 420px);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        text-align: right;
+        font-size: 12px;
+        color: var(--muted);
+        flex: 0 1 auto;
       }
       .single {
         padding: 8px;
@@ -123,6 +144,7 @@ export class AppShell extends LitElement {
   private _authError = "";
   private _inviteInfo: InviteInfo | null = null;
   private _inviteError = "";
+  private _chatLabel = "";
   private inviteToken: string | null = new URLSearchParams(location.search).get("invite");
   private imageTimer?: ReturnType<typeof setInterval>;
 
@@ -144,6 +166,11 @@ export class AppShell extends LitElement {
       if (store.activeChatId !== this.renderedChatId) {
         this.renderedChatId = store.activeChatId;
         this.closeChatOverlays();
+        this.requestUpdate();
+      }
+      const label = this.computeChatLabel();
+      if (label !== this._chatLabel) {
+        this._chatLabel = label;
         this.requestUpdate();
       }
       this.compressor.sync();
@@ -624,6 +651,18 @@ export class AppShell extends LitElement {
     this.requestUpdate();
   };
 
+  private computeChatLabel(): string {
+    const info = store.chatInfo;
+    const fallback = info
+      ? `${displayName(info.universe)}${info.scenario ? " / " + info.scenario : ""}`
+      : store.activeChatId
+        ? `chat #${store.activeChatId}`
+        : "";
+    return info?.name && info.name !== info.scenario && info.name !== info.universe
+      ? info.name
+      : fallback;
+  }
+
   renderSingle(kind: string) {
     switch (kind) {
       case "chat-history":
@@ -724,7 +763,11 @@ export class AppShell extends LitElement {
         @compressor-config=${this.onCompressorConfig}
         @logout=${this.logout}
       >
-        ${active ? html`<chat-menu></chat-menu>` : html`<landing-menu></landing-menu>`}
+        ${active
+          ? html`<chat-menu></chat-menu>${this._chatLabel
+              ? html`<span class="chat-label" title=${this._chatLabel}>${this._chatLabel}</span>`
+              : null}`
+          : html`<landing-menu></landing-menu>`}
       </header>
       ${active
         ? html`<chat-workspace

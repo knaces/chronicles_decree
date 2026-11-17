@@ -1,7 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
-import { displayName } from "../api/naming";
 import { auth } from "../state/auth";
 import "./menu/app-menu";
 import type { MenuItem, MenuItemAction } from "./menu/types";
@@ -11,7 +10,6 @@ import { dispatchMenuCommand } from "./menu/commands";
 // Chat-page menu: chat actions plus a Global dropdown for app-wide items.
 export class ChatMenu extends LitElement {
   static properties = {
-    _label: { state: true },
     _enabled: { state: true },
     _rate: { state: true },
   };
@@ -23,24 +21,12 @@ export class ChatMenu extends LitElement {
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 6px 8px;
-        border-bottom: 1px solid var(--border);
-        background: var(--panel);
         flex-wrap: wrap;
+        min-width: 0;
       }
       .brand {
         font-weight: 600;
         margin-right: 4px;
-      }
-      .label {
-        font-size: 12px;
-        color: var(--muted);
-        max-width: min(40vw, 360px);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-        text-align: right;
-        margin-left: 8px;
       }
       .spacer {
         flex: 1;
@@ -48,14 +34,12 @@ export class ChatMenu extends LitElement {
     `,
   ];
 
-  declare _label: string;
   declare _enabled: boolean;
   declare _rate: number;
   private unsubscribe?: () => void;
 
   connectedCallback(): void {
     super.connectedCallback();
-    this._label = "";
     this._enabled = store.compressorConfig.enabled;
     this._rate = store.compressorConfig.rate;
     this.unsubscribe = store.subscribe(() => this.sync());
@@ -70,15 +54,6 @@ export class ChatMenu extends LitElement {
   private sync(): void {
     this._enabled = store.compressorConfig.enabled;
     this._rate = store.compressorConfig.rate;
-    const info = store.chatInfo;
-    const fallback = info
-      ? `${displayName(info.universe)}${info.scenario ? " / " + info.scenario : ""}`
-      : store.activeChatId
-        ? `chat #${store.activeChatId}`
-        : "";
-    this._label = info?.name && info.name !== info.scenario && info.name !== info.universe
-      ? info.name
-      : fallback;
   }
 
   private menuItems(): MenuItem[] {
@@ -163,7 +138,6 @@ export class ChatMenu extends LitElement {
       <button @click=${this.toggleParty}>Party panel</button>
       <button @click=${this.toggleActivity}>Activity panel</button>
       <span class="spacer"></span>
-      ${this._label ? html`<span class="label" title=${this._label}>${this._label}</span>` : null}
       <app-menu .items=${this.menuItems()} @menu-select=${this.onMenuSelect}></app-menu>
     `;
   }

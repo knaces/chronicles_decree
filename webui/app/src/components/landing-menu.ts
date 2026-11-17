@@ -23,10 +23,8 @@ export class LandingMenu extends LitElement {
         display: flex;
         align-items: center;
         gap: 8px;
-        padding: 6px 8px;
-        border-bottom: 1px solid var(--border);
-        background: var(--panel);
         flex-wrap: wrap;
+        min-width: 0;
       }
       .brand {
         font-weight: 600;
