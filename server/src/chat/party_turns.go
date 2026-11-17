@@ -84,16 +84,30 @@ func (m *Manager) partyRoster(ctx context.Context, chatID int64) ([]partyMember,
 	return out, nil
 }
 
-// selectPartyMembers applies each member's trigger and the party sort.
+// selectPartyMembers applies each member's trigger set and the party sort.
 func (m *Manager) selectPartyMembers(ctx context.Context, chatID int64, settings PartySettings, latestReply string) ([]partyMember, error) {
 	roster, err := m.partyRoster(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
+	turns, err := m.store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	counts := partyTurnCountsFor(turns)
 	reply := strings.ToLower(latestReply)
 	var chosen []partyMember
 	var rr []partyMember
 	for _, pm := range roster {
+		if pm.Cfg.Triggers != nil {
+			if resolvePartyToggle(&pm.Cfg, reply) {
+				_ = m.setPartyToggleActive(ctx, chatID, pm.Row, true)
+			}
+			if partyTriggerFires(pm.Cfg, counts, reply, m.partyRand) {
+				chosen = append(chosen, pm)
+			}
+			continue
+		}
 		switch pm.Cfg.Trigger {
 		case "", PartyTriggerAlways:
 			chosen = append(chosen, pm)
@@ -128,6 +142,124 @@ func (m *Manager) selectPartyMembers(ctx context.Context, chatID int64, settings
 		sort.SliceStable(chosen, func(i, j int) bool { return chosen[i].Row.ID < chosen[j].Row.ID })
 	}
 	return chosen, nil
+}
+
+// partyTurnCounts is the cadence input for turn-counter triggers.
+type partyTurnCounts struct {
+	Universe int
+	Round    int
+	Any      int
+}
+
+func partyTurnCountsFor(turns []storage.ChatTurn) partyTurnCounts {
+	counts := partyTurnCounts{Any: len(turns)}
+	for _, turn := range turns {
+		if turn.Role == "user" {
+			counts.Round++
+		}
+		if turn.Role == "assistant" && turn.Member == nil && turn.Origin != "party" {
+			counts.Universe++
+		}
+	}
+	return counts
+}
+
+func (c partyTurnCounts) basis(name string) int {
+	switch name {
+	case PartyTurnBasisUniverse:
+		return c.Universe
+	case PartyTurnBasisRound:
+		return c.Round
+	default:
+		return c.Any
+	}
+}
+
+// resolvePartyToggle activates a toggled trigger when its keywords appear.
+// It returns true when the active state changed and needs persisting.
+func resolvePartyToggle(cfg *PartyConfig, reply string) bool {
+	if cfg.Triggers == nil || cfg.Triggers.Toggle == nil {
+		return false
+	}
+	toggle := cfg.Triggers.Toggle
+	if toggle.Active || !keywordMatch(reply, toggle.Keywords) {
+		return false
+	}
+	toggle.Active = true
+	return true
+}
+
+// partyTriggerFires ORs every concurrent trigger. Legacy trigger fields
+// are handled by the caller when Triggers is nil.
+func partyTriggerFires(cfg PartyConfig, counts partyTurnCounts, reply string, rand func() float64) bool {
+	triggers := cfg.Triggers
+	if triggers == nil {
+		return false
+	}
+	if turn := triggers.Turn; turn != nil && turn.Every > 0 {
+		count := counts.basis(turn.Basis)
+		if count > 0 && (turn.Every == 1 || count%turn.Every == 0) {
+			return true
+		}
+	}
+	if prob := triggers.Probability; prob != nil && prob.Chance > 0 && rand() < prob.Chance {
+		return true
+	}
+	if keywords := triggers.Keywords; keywords != nil && keywordMatch(reply, keywords.Keywords) {
+		return true
+	}
+	if toggle := triggers.Toggle; toggle != nil && toggle.Active {
+		return true
+	}
+	return false
+}
+
+// setPartyToggleActive persists the toggled-trigger state without dropping
+// unknown config keys.
+func (m *Manager) setPartyToggleActive(ctx context.Context, chatID int64, row storage.PartyMember, active bool) error {
+	raw := partyConfigMap(row.Config)
+	triggers, _ := raw["triggers"].(map[string]any)
+	if triggers == nil {
+		triggers = map[string]any{}
+		raw["triggers"] = triggers
+	}
+	toggle, _ := triggers["toggle"].(map[string]any)
+	if toggle == nil {
+		toggle = map[string]any{}
+		triggers["toggle"] = toggle
+	}
+	toggle["active"] = active
+	return m.putPartyConfig(ctx, chatID, row, raw)
+}
+
+// recordLastSpoke marks when a turn-based member last spoke.
+func (m *Manager) recordLastSpoke(ctx context.Context, chatID int64, row storage.PartyMember, turn int64) error {
+	raw := partyConfigMap(row.Config)
+	state, _ := raw["state"].(map[string]any)
+	if state == nil {
+		state = map[string]any{}
+		raw["state"] = state
+	}
+	state["last_spoke_turn"] = turn
+	return m.putPartyConfig(ctx, chatID, row, raw)
+}
+
+func partyConfigMap(raw string) map[string]any {
+	out := map[string]any{}
+	if strings.TrimSpace(raw) != "" {
+		_ = json.Unmarshal([]byte(raw), &out)
+	}
+	return out
+}
+
+func (m *Manager) putPartyConfig(ctx context.Context, chatID int64, row storage.PartyMember, raw map[string]any) error {
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return err
+	}
+	return m.store.PutPartyMember(ctx, chatID, storage.PartyMember{
+		ID: row.ID, Persona: row.Persona, Config: string(b),
+	})
 }
 
 func (m *Manager) shuffle(items []partyMember) {
@@ -188,9 +320,28 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 	if err != nil || len(members) == 0 {
 		return nil
 	}
+	turnMode := settings.PartyResponse == PartyResponseTurn
+	if turnMode {
+		// Turn-based individual generation picks one triggered member and
+		// rotates by last-spoken order.
+		sort.SliceStable(members, func(i, j int) bool {
+			li, lj := lastSpoke(members[i].Cfg), lastSpoke(members[j].Cfg)
+			if li != lj {
+				return li < lj
+			}
+			return members[i].Row.ID < members[j].Row.ID
+		})
+		members = members[:1]
+	}
+	var turnNumber int64
+	if turnMode {
+		if turns, err := m.store.ListChatTurns(ctx, chatID); err == nil {
+			turnNumber = int64(len(turns))
+		}
+	}
 
 	var results []partyResult
-	if settings.PartyResponse == PartyResponseIndividual {
+	if settings.PartyResponse == PartyResponseIndividual || turnMode {
 		for _, pm := range members {
 			gen, err := m.preparePartyMemberGeneration(ctx, chatID, pm)
 			if err != nil {
@@ -220,6 +371,9 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 				continue
 			}
 			results = append(results, res)
+			if turnMode {
+				_ = m.recordLastSpoke(ctx, chatID, pm.Row, turnNumber)
+			}
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: pm.Row.ID, Text: res.Text})
 		}
 	} else {
@@ -321,26 +475,20 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 
 // markOffstage sets state.present=false without dropping other keys.
 func (m *Manager) markOffstage(ctx context.Context, chatID int64, pm partyMember) error {
-	var raw map[string]any
-	if strings.TrimSpace(pm.Row.Config) != "" {
-		_ = json.Unmarshal([]byte(pm.Row.Config), &raw)
-	}
-	if raw == nil {
-		raw = map[string]any{}
-	}
+	raw := partyConfigMap(pm.Row.Config)
 	state, _ := raw["state"].(map[string]any)
 	if state == nil {
 		state = map[string]any{}
 	}
 	state["present"] = false
 	raw["state"] = state
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return err
+	// OFFSTAGE also disables a toggled trigger until it is re-enabled.
+	if triggers, ok := raw["triggers"].(map[string]any); ok {
+		if toggle, ok := triggers["toggle"].(map[string]any); ok {
+			toggle["active"] = false
+		}
 	}
-	if err := m.store.PutPartyMember(ctx, chatID, storage.PartyMember{
-		ID: pm.Row.ID, Persona: pm.Row.Persona, Config: string(b),
-	}); err != nil {
+	if err := m.putPartyConfig(ctx, chatID, pm.Row, raw); err != nil {
 		return err
 	}
 	m.notify(chatID, scroll.Change{Kind: scroll.ChangeParty})

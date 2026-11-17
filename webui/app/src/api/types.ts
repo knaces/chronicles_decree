@@ -116,7 +116,7 @@ export interface UniversePartyResponseMethod {
 
 export interface PartySettings {
   enabled: boolean;
-  party_response: "grouped" | "individual";
+  party_response: "grouped" | "individual" | "individual-turn";
   universe_response: "user" | "grouped" | "individual";
   sort: "position" | "random";
   group_connection: "party" | "chat";
@@ -140,7 +140,7 @@ export interface PartySettings {
 /** Raw per-chat overrides (absent/0 = inherit profile/universe). */
 export interface PartySettingsOverride {
   enabled?: boolean;
-  party_response?: "grouped" | "individual";
+  party_response?: "grouped" | "individual" | "individual-turn";
   universe_response?: "user" | "grouped" | "individual";
   sort?: "position" | "random";
   group_connection?: "party" | "chat";
@@ -164,11 +164,43 @@ export interface PartySettingsOverride {
 
 export type PartyTrigger = "always" | "probability" | "round-robin" | "keyword";
 
+export type PartyTurnBasis = "universe" | "round" | "any";
+
+export interface PartyTurnTrigger {
+  /** 0 = disabled, 1 = always, 2+ = fire every N turns. */
+  every?: number;
+  basis?: PartyTurnBasis;
+}
+
+export interface PartyProbabilityTrigger {
+  /** 0..1 chance per turn. */
+  chance?: number;
+}
+
+export interface PartyKeywordTrigger {
+  keywords?: string[];
+}
+
+export interface PartyToggleTrigger {
+  keywords?: string[];
+  active?: boolean;
+}
+
+/** Concurrent triggers: any enabled trigger can make the member speak. */
+export interface PartyTriggers {
+  turn?: PartyTurnTrigger;
+  probability?: PartyProbabilityTrigger;
+  keywords?: PartyKeywordTrigger;
+  toggle?: PartyToggleTrigger;
+}
+
 export interface PartyConfig {
   enabled?: boolean;
+  /** Legacy single trigger; read when `triggers` is absent. */
   trigger?: PartyTrigger;
   probability?: number;
   keywords?: string[];
+  triggers?: PartyTriggers;
   connection_id?: number;
   state?: Record<string, unknown>;
 }

@@ -110,6 +110,9 @@
 | `server/src/chat/party_instructions_test.go` | `TestPartyPromptAssembly` | test |
 | `server/src/chat/party_test.go` | `TestPartyConfigAndNotifications` | test |
 | `server/src/chat/party_test.go` | `TestPartySeedFromProfile` | test |
+| `server/src/chat/party_triggers_config_test.go` | `TestPartyTriggerConfig` | test |
+| `server/src/chat/party_triggers_internal_test.go` | `TestPartyTriggerFires` | test |
+| `server/src/chat/party_triggers_internal_test.go` | `TestPartyTurnCountsFor` | test |
 | `server/src/chat/regex_test.go` | `TestRegexTransforms` | test |
 | `server/src/chat/reply_test.go` | `TestReplyGenerationGuard` | test |
 | `server/src/chat/reply_test.go` | `TestReplyKeepsReasoning` | test |
