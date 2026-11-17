@@ -96,6 +96,7 @@ export function routeForWindow(kind: WindowKind, chatId?: number | null, tab?: s
 const WINDOW_SIZES: Partial<Record<WindowKind, [number, number]>> = {
   debug: [980, 820],
   "chat-settings": [900, 860],
+  "party-manager": [680, 820],
   context: [900, 800],
   "chat-lorebook": [1200, 820],
   "global-lorebook": [1200, 820],
