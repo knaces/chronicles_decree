@@ -198,17 +198,17 @@ B. The Front-Loaded System Anchor (<preplan>)
 	- Executed directly by the primary LLM at generation start. This acts as a Chain-of-Thought steering mechanism to lock character consistency and track statistics without data drift. System extract outputted preplan as old summaries and fully stripped from the text.
 	- The Operational Reality: After everything filled (Verbatim and Compressed), summaries are used to fill in old history
 		- Brief 50-100 token target
-		```text
-			Chain-of-Thought
-			Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose. 
+```text
+	Chain-of-Thought
+	Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose. 
 
-			Use this exact format:
-			<preplan>
-			LOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer
-			</preplan>
+	Use this exact format:
+	<preplan>
+	LOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer
+	</preplan>
 
-			CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
-		```
+	CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
+```
 
 ## Universe cards
 - One folder per universe: `universe.json` plus `characters/*.json` (predefined party members, static assets imported or reset into the profile library; never references) and optional `assets/`.
@@ -262,26 +262,26 @@ B. The Front-Loaded System Anchor (<preplan>)
 	- `/lorebooks` is the global aggregate view; G3 is reserved for a future global book.
 - Lorebook format
 	- Grouped reference
-	```text
-		\# References
-		\#\# G1
-		\#\#\# R1
-		{data}
+```text
+	# References
+	## G1
+	### R1
+	{data}
 
-		\#\#\# R2
-		{date}
+	### R2
+	{date}
 
-		\#\# G3
-		\#\#\# R23
-	```
+	## G3
+	### R23
+```
 	- References shothand (1-2 Reference)
-	```text
-		[G1,R1]
-		{data}
+```text
+	[G1,R1]
+	{data}
 
-		[G4,R3]
-		{data}
-	```
+	[G4,R3]
+	{data}
+```
 
 ## LLM Party
 - Natively supported. Party attached to universe. Member 0 = User
@@ -312,14 +312,14 @@ B. The Front-Loaded System Anchor (<preplan>)
 			- Toggled Triggers: keyword name/nickname based toggles the on or manual toggle on | disabled by manual toggle off or special LLM instruction of OFFSTAGE
 		- consolidated group request system
 			- Designed to consolidate and parse group responses in a specific less cognitive attention friction method possible (xml turn tags)
-			```text
-				<turn character="Name">
-				-Physical actions or expressions* "Spoken dialogue."
-				</turn>
-				<turn character="Second Name">
-				-Physical actions* "Spoken dialogue."
-				</turn>
-			```
+```text
+	<turn character="Name">
+	-Physical actions or expressions* "Spoken dialogue."
+	</turn>
+	<turn character="Second Name">
+	-Physical actions* "Spoken dialogue."
+	</turn>
+```
 	- Universe Response Generation: Individual or a single consolidated universe group response or prepended alongside user prompt.
 - Aspect Payload
 	1. Universe normal reply to the scene (user, or user + injected party group) - user payload
