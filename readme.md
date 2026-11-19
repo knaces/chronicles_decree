@@ -182,7 +182,7 @@ flowchart LR
 		- New Session: if (last message chat_sid) = (current chat_sid) && ts_lastactivity within 5 minutes including session_keepalive
 
 ## Dual-Engine Narrative Truncation & Compression Pipeline
-A. The Async Mid-Tier Cleaner (LLMLingua-2)
+- The Async Mid-Tier Cleaner (LLMLingua-2)
 	- Continuously background worker processing turns using LLMLingua-2 and saved into DB. Graceful Fallback on Compression to raw content if rebuild happens before compression finish
 	- Compression Settings:
 		- Compression rate default 0.65  //should be configurable since .55 to .7 are all sorta valid options
@@ -194,21 +194,21 @@ A. The Async Mid-Tier Cleaner (LLMLingua-2)
 			- Server Background Processing: Backup Method. LLMLingua-2 using Hugot using ONNX Runtime in separate background process. Low priority phase
 			-  danielfcramos/llmlingua-2_onnx-output-quantized - https://huggingface.co/danielfcramos/llmlingua-2-onnx-quantized  //note 512-token context limit
 		- The Operational Reality: When the rebuild_payload() checkpoint fires, after Verbatim is allocated, compressed turns are then filled in until the max is reached before using preplan summaries
-B. The Front-Loaded System Anchor (<preplan>)
+- The Front-Loaded System Anchor (<preplan>)
 	- Executed directly by the primary LLM at generation start. This acts as a Chain-of-Thought steering mechanism to lock character consistency and track statistics without data drift. System extract outputted preplan as old summaries and fully stripped from the text.
 	- The Operational Reality: After everything filled (Verbatim and Compressed), summaries are used to fill in old history
 		- Brief 50-100 token target
-```text
-	Chain-of-Thought
-	Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose. 
-
-	Use this exact format:
-	<preplan>
-	LOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer
-	</preplan>
-
-	CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
-```
+		```text
+			Chain-of-Thought
+			Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose. 
+		
+			Use this exact format:
+			<preplan>
+			LOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer
+			</preplan>
+		
+			CRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.
+		```
 
 ## Universe cards
 - One folder per universe: `universe.json` plus `characters/*.json` (predefined party members, static assets imported or reset into the profile library; never references) and optional `assets/`.
@@ -262,26 +262,26 @@ B. The Front-Loaded System Anchor (<preplan>)
 	- `/lorebooks` is the global aggregate view; G3 is reserved for a future global book.
 - Lorebook format
 	- Grouped reference
-```text
-	# References
-	## G1
-	### R1
-	{data}
-
-	### R2
-	{date}
-
-	## G3
-	### R23
-```
+	```text
+		# References
+		## G1
+		### R1
+		{data}
+	
+		### R2
+		{date}
+	
+		## G3
+		### R23
+	```
 	- References shothand (1-2 Reference)
-```text
-	[G1,R1]
-	{data}
-
-	[G4,R3]
-	{data}
-```
+	```text
+		[G1,R1]
+		{data}
+	
+		[G4,R3]
+		{data}
+	```
 
 ## LLM Party
 - Natively supported. Party attached to universe. Member 0 = User
@@ -312,14 +312,14 @@ B. The Front-Loaded System Anchor (<preplan>)
 			- Toggled Triggers: keyword name/nickname based toggles the on or manual toggle on | disabled by manual toggle off or special LLM instruction of OFFSTAGE
 		- consolidated group request system
 			- Designed to consolidate and parse group responses in a specific less cognitive attention friction method possible (xml turn tags)
-```text
-	<turn character="Name">
-	-Physical actions or expressions* "Spoken dialogue."
-	</turn>
-	<turn character="Second Name">
-	-Physical actions* "Spoken dialogue."
-	</turn>
-```
+			```text
+				<turn character="Name">
+				-Physical actions or expressions* "Spoken dialogue."
+				</turn>
+				<turn character="Second Name">
+				-Physical actions* "Spoken dialogue."
+				</turn>
+			```
 	- Universe Response Generation: Individual or a single consolidated universe group response or prepended alongside user prompt.
 - Aspect Payload
 	1. Universe normal reply to the scene (user, or user + injected party group) - user payload
@@ -327,28 +327,28 @@ B. The Front-Loaded System Anchor (<preplan>)
 	3. Optional universe response to party (individual or consolidated) - reaction payload
 	4. User prompt as a normal message; deferred party replies injected near it (transient, uncached) - user payload
 - Conceptual Party Flow
-```mermaid
-flowchart BT
-	UMR[Universe Main Reply] --with party--> party_members
-	UMR[Universe Main Reply] --just user--> user
+	```mermaid
+	flowchart BT
+		UMR[Universe Main Reply] --with party--> party_members
+		UMR[Universe Main Reply] --just user--> user
+		
+		subgraph party_members
+			llm_generated_replies --> IGR@{ shape: documents, label: "Individual Party LLM Gen Replies"}
+			llm_generated_replies --> GGR[Consolidated group]
 	
-	subgraph party_members
-		llm_generated_replies --> IGR@{ shape: documents, label: "Individual Party LLM Gen Replies"}
-		llm_generated_replies --> GGR[Consolidated group]
-
-		IGR & GGR --> party_pending_replies
-	end
-
-	party_pending_replies --Universe Individual Response--> UPR[Universe Reply per individual]
-	party_pending_replies --Universe Group Response--> UPRG[Universe Reply to consolidated replies]
-
-	UPR & UPRG & party_pending_replies --If not injected,<br>held until commited--> pending_chat_history
-
-	user o--Trigger Commit--> pending_chat_history --> chat_history
-
-	party_pending_replies --If no universe direct replies, Injected with User<br>Universe responds to everyone--> user --Commit previous Universe main replies and current user message--> chat_history
-	user --new main reply generated--> UMR
-```
+			IGR & GGR --> party_pending_replies
+		end
+	
+		party_pending_replies --Universe Individual Response--> UPR[Universe Reply per individual]
+		party_pending_replies --Universe Group Response--> UPRG[Universe Reply to consolidated replies]
+	
+		UPR & UPRG & party_pending_replies --If not injected,<br>held until commited--> pending_chat_history
+	
+		user o--Trigger Commit--> pending_chat_history --> chat_history
+	
+		party_pending_replies --If no universe direct replies, Injected with User<br>Universe responds to everyone--> user --Commit previous Universe main replies and current user message--> chat_history
+		user --new main reply generated--> UMR
+	```
 - Todo: Expand capabilities for more flexibility in use. Building a chatroom style, freeform style that exist on same level as universe including disable universe generation, and possibly others that can reasonable fit within original design structure.
 
 ## Image generation
