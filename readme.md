@@ -198,7 +198,7 @@ B. The Front-Loaded System Anchor (<preplan>)
 	- Executed directly by the primary LLM at generation start. This acts as a Chain-of-Thought steering mechanism to lock character consistency and track statistics without data drift. System extract outputted preplan as old summaries and fully stripped from the text.
 	- The Operational Reality: After everything filled (Verbatim and Compressed), summaries are used to fill in old history
 		- Brief 50-100 token target
-		```
+		```text
 			Chain-of-Thought
 			Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose. 
 
@@ -263,16 +263,16 @@ B. The Front-Loaded System Anchor (<preplan>)
 - Lorebook format
 	- Grouped reference
 	```text
-		# References
-		## G1
-		### R1
+		\# References
+		\#\# G1
+		\#\#\# R1
 		{data}
 
-		### R2
+		\#\#\# R2
 		{date}
 
-		## G3
-		### R23
+		\#\# G3
+		\#\#\# R23
 	```
 	- References shothand (1-2 Reference)
 	```text
@@ -312,7 +312,7 @@ B. The Front-Loaded System Anchor (<preplan>)
 			- Toggled Triggers: keyword name/nickname based toggles the on or manual toggle on | disabled by manual toggle off or special LLM instruction of OFFSTAGE
 		- consolidated group request system
 			- Designed to consolidate and parse group responses in a specific less cognitive attention friction method possible (xml turn tags)
-			```
+			```text
 				<turn character="Name">
 				-Physical actions or expressions* "Spoken dialogue."
 				</turn>
