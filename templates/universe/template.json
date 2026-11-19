@@ -4,9 +4,13 @@
 	"created_by": "${creator}",
 	"version": "${versioning}",
 	"tags": ["${tagging system}"],
+	"example": "${optional normal universe example text}",
+	"party_example": "${optional party-generation example text}",
 
 	// Long prompt text may use <<< ... >>> instead of a quoted string:
 	// quotes, backslashes, and newlines need no escaping inside.
+	// Prompt macros: {{user}}, {{universe}}/{{self}} (this card),
+	// {{allparty}}, {{allnotuser}}. {{party}} is party-prompt only.
 	"instructions": [
 		{
 			"name": "${instruction id/name}",
@@ -39,24 +43,35 @@
 	],
 
 	// Character cards are folder assets: <folder>/characters/*.json.
-	// They are predefined party members (specialized lorebooks: required
-	// description/notes plus optional trigger entries), imported or reset
-	// into the profile library, never referenced here. Per-chat edits live
-	// in the user's database, not in this file. Shape:
+	// They are predefined party members (specialized lorebooks: description
+	// and notes are content + trigger objects, plus optional entries),
+	// imported or reset into the profile library, never referenced here.
+	// Per-chat edits live in the user's database, not in this file. Shape:
 	// templates/character/template.json.
 
-	// Lorebook entries are keyed by rule name. Only description and the
-	// keyword block are required; every other field has a default.
+	// Lorebook entries are keyed by rule name. Only description is
+	// required; every other field has a default.
+	//
+	// Triggering (enabled is the only absolute gate):
+	//   Conditions are OR'd in this priority order:
+	//     1. on_turn_count cadence
+	//     2. keyword / BM25
+	//     3. probability
+	//   The first satisfied condition triggers. An entry with none of the
+	//   three configured is ALWAYS-ON (deliberate default: a silent entry
+	//   is more error-prone). on_turn_count: 1 spells always-on explicitly.
+	//   scope/match_turns/match_token_window/turn_type/match_cooldown
+	//   bound what the keyword method scans and when a method may fire.
 	"lorebook": {
 		"${entryname}": {
 			"enabled": true,              // master toggle; default true
 			"description": "${content}",  // reference text injected into the prompt
 
-			"transient": false,           // late block for frequently edited notes; default false
+			"transient": false,           // late block re-rendered every pull; default false
 			"priority": 1000,             // insertion order; default 1000
 			"ignore_budget": false,       // do not count against the context budget; default false
 
-			"scope": {                    // areas to scan against
+			"scope": {                    // text scanned by the keyword method
 				"chat": true,             // chat history; default true
 				"instructions": false,    // active universe instructions; default false
 				"active_party": true,     // active party character text; default true
@@ -65,25 +80,47 @@
 				"recursion_only": 0       // minimum level required to trigger; default 0
 			},
 
-			"turn_type": "user",          // user | universe | any; default user
+			"turn_type": "user",          // role filter for the keyword scan: user | universe | any; default user
+			"match_cooldown": 0,          // minimum turns between triggers; 0 disables; default 0
 
-			// Match window
-			"match_turns": 4,             // turns to look back; default 4
-			"match_token_window": 2000,   // minimum tokens to scan; default 2000
-			"match_cooldown": 0,          // turns between triggers; default 0
+			// --- Trigger methods (OR, evaluated in this order) ---
+			// 1. turn-count cadence: fires when current turn % N == 0.
+			//    N = 1 fires every turn; 0 disables the method (default 0).
+			"on_turn_count": 0,
 
-			// Match methods (any method may trigger)
-			"on_turn_count": 0,           // every N turns; 0 disables; default 0
-			"keyword": {
-				"list": ["${keyword}"],
-				"fuzzy": true             // fuzzy keyword matching; default true
+			// 2. keyword/BM25: fires when any keyword matches the scoped
+			//    text (fuzzy) or BM25 scores above the threshold.
+			//    An empty list disables the method.
+			"match" : {
+				// Match window (keyword/BM25 only)
+					"match_turns": 4,             // turns to look back; default 4
+					"match_token_window": 2000,   // minimum tokens to scan; default 2000
+				
+				"keyword": {
+					"list": ["${keyword}"],
+					"fuzzy": true             // fuzzy keyword matching; default true
+				},
+				"score_match": {              // BM25 matching or RRF(BM25 + Vectors) for 300+ token entries
+					"enabled": true,          // Enable predictive pattern matching
+					
+					// BM25
+					"BM25": {   
+						"k": 1.2,             // term saturation
+						"b": 0.4,             // length normalization
+						"tk": 4,              // top-K limit
+					},
+					
+					// Vector settings (Used in conjunction wtih BM25 with RRF
+					"vector": {
+						"st": 0.70,          // Similarity Threshold
+						"tk": 8,             // Max Vector Results (Top-K)
+						"k": 60              // RRF Constant (k)
+					}
+				}
 			},
-			"score_match": {              // BM25 matching
-				"k": 1.2,                 // term saturation
-				"b": 0.4,                 // length normalization
-				"tk": 4                   // top-K limit
-			},
-			"probability": 0              // 0-100, final gate; always transient; default 0
+			// 3. probability: rolled only when methods 1-2 missed; a hit
+			//    always places the reference in the transient block.
+			"probability": 0              // 0-100 chance; 0 disables; default 0
 		}
 	}
 }

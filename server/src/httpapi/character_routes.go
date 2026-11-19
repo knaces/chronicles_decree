@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 
@@ -30,7 +29,6 @@ func (h *handlers) createCharacter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusCreated, saved)
 }
 
@@ -64,8 +62,19 @@ func (h *handlers) patchCharacter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusOK, saved)
+}
+
+// reloadCharacters re-scans the character template folders and forces
+// template-sourced rows to match the files. Library rows without a template
+// source are untouched.
+func (h *handlers) reloadCharacters(w http.ResponseWriter, r *http.Request) {
+	report, err := h.deps.Characters.SyncTemplates(r.Context(), true)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, report)
 }
 
 // deleteCharacter removes one sheet (dangling party refs are skipped).
@@ -78,7 +87,6 @@ func (h *handlers) deleteCharacter(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -112,42 +120,22 @@ func (h *handlers) importCharacter(w http.ResponseWriter, r *http.Request) {
 	}
 	saved, err := h.deps.Characters.Import(r.Context(),
 		"universe:"+universeName, key, character.Character{
-			Name: sheet.Name, Note: sheet.Note, Persona: sheet.Persona,
-			Description: sheet.Description, Notes: sheet.Notes,
-			DescriptionTrigger: sheet.DescriptionTrigger,
-			NotesTrigger:       sheet.NotesTrigger,
-			Entries:            sheet.Entries,
-			Tags:               sheet.Tags, Config: sheet.Config,
+			Name:        sheet.Name,
+			Note:        sheet.Note,
+			CreatedBy:   sheet.CreatedBy,
+			Version:     sheet.Version,
+			Persona:     sheet.Persona,
+			Personality: sheet.Personality,
+			Example:     sheet.Example,
+			Description: sheet.Description,
+			Notes:       sheet.Notes,
+			Entries:     sheet.Entries,
+			Tags:        sheet.Tags,
+			Config:      sheet.Config,
 		})
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusOK, saved)
-}
-
-type addPartyRequest struct {
-	Persona int64           `json:"persona"`
-	Config  json.RawMessage `json:"config,omitempty"`
-}
-
-// addPartyMember appends an NPC to the chat roster with the next id.
-func (h *handlers) addPartyMember(w http.ResponseWriter, r *http.Request) {
-	chatID, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
-	var req addPartyRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	member, err := h.deps.Chats.AddPartyMember(r.Context(), chatID, req.Persona, string(req.Config))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, partyResource{
-		ID: member.ID, Persona: member.Persona, Config: rawIfValid(member.Config),
-	})
 }

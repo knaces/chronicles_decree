@@ -92,48 +92,24 @@ func (s HistorySettings) apply(p *HistorySettingsPatch) HistorySettings {
 	return s
 }
 
-func parseHistoryPatch(raw any) *HistorySettingsPatch {
-	if raw == nil {
-		return nil
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
-	}
-	var p HistorySettingsPatch
-	if json.Unmarshal(b, &p) != nil {
-		return nil
-	}
-	return &p
+// historySettingsLayer is the layered defaults -> profile -> chat setting.
+var historySettingsLayer = settingsLayer[HistorySettings, HistorySettingsPatch]{
+	profileKey: "history",
+	chatKey:    chatsettings.History,
+	defaults:   func(*Manager) HistorySettings { return defaultHistorySettings() },
+	apply:      func(s HistorySettings, p *HistorySettingsPatch) HistorySettings { return s.apply(p) },
 }
 
 // historySettingsLayers returns inherited profile settings and the
 // effective settings after the chat override.
 func (m *Manager) historySettingsLayers(ctx context.Context, settings map[string]string) (HistorySettings, HistorySettings) {
-	inherited := defaultHistorySettings()
-	if m.users != nil {
-		if profile, err := m.users.Get(ctx); err == nil {
-			inherited = inherited.apply(parseHistoryPatch(profile.Config["history"]))
-		}
-	}
-	effective := inherited
-	if raw := settings[SettingHistory]; raw != "" {
-		var p HistorySettingsPatch
-		if json.Unmarshal([]byte(raw), &p) == nil {
-			effective = effective.apply(&p)
-		}
-	}
-	return inherited, effective
+	return historySettingsLayer.layers(ctx, m, settings)
 }
 
 // EffectiveHistorySettings resolves profile defaults <- chat override.
 func (m *Manager) EffectiveHistorySettings(ctx context.Context, chatID int64) (HistorySettings, error) {
-	settings, err := m.store.GetUniverseSettings(ctx, chatID)
-	if err != nil {
-		return HistorySettings{}, err
-	}
-	_, effective := m.historySettingsLayers(ctx, settings)
-	return effective, nil
+	_, effective, err := historySettingsLayer.resolve(ctx, m, chatID)
+	return effective, err
 }
 
 // buildHistorySettingsPatch validates and merges a sparse chat history
@@ -157,11 +133,7 @@ func (m *Manager) buildHistorySettingsPatch(ctx context.Context, chatID int64, p
 	if patch.DefaultFilter != "" && !validHistoryFilter(patch.DefaultFilter) {
 		return "", fmt.Errorf("%w: invalid history filter %q", apperr.ErrValidation, patch.DefaultFilter)
 	}
-	stored := ""
-	if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil {
-		stored = settings[SettingHistory]
-	}
-	return chatsettings.MergeJSON(stored, patch, patch.Clear)
+	return historySettingsLayer.storePatch(ctx, m, chatID, patch, patch.Clear)
 }
 
 // ParseHistorySettingsPatch decodes a stored override.

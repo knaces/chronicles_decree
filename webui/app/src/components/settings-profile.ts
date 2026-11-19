@@ -2,12 +2,22 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
-import { mergeConfig } from "../state/config";
-import type { Character, Connection, Defaults, PromptbookEntry } from "../api/types";
+import { loadProfile, patchProfile } from "../state/profile";
+import { connections, connectionsFor } from "../state/connections";
+import { effectiveParty, profileGenerationPatch, profilePartyPatch, settingsDraft } from "../state/party";
+import type { PartySettingsDraft } from "../state/party";
+import { effectiveInstructGrouping } from "../state/grouping";
+import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry, ScrollSettings } from "../api/types";
 import "./settings-account";
+import "./party-settings-form";
 
 const DEFAULT_NAME = "User";
 const DEFAULT_NOTE = "# {{user}}: POV | User's presence and Agency";
+
+const SCROLL_BLOCK_DEFAULTS = {
+  verbatim: { min_tokens: 4000, max_tokens: 12000, min_turns: 4, max_turns: 8 },
+  middle: { min_tokens: 2000, max_tokens: 12000, min_turns: 8, max_turns: 16 },
+} as const;
 
 // Profile tab: identity, default characters/promptbook, party defaults.
 export class SettingsProfile extends LitElement {
@@ -19,6 +29,9 @@ export class SettingsProfile extends LitElement {
     _books: { state: true },
     _selectedBooks: { state: true },
     _party: { state: true },
+    _partyDraft: { state: true },
+    _grouping: { state: true },
+    _scroll: { state: true },
     _base: { state: true },
     _connections: { state: true },
     _connDefaults: { state: true },
@@ -57,6 +70,11 @@ export class SettingsProfile extends LitElement {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 6px;
+      }
+      .grouping-row {
+        display: grid;
+        gap: 2px;
+        margin-top: 6px;
       }
       .checks {
         display: grid;
@@ -99,6 +117,9 @@ export class SettingsProfile extends LitElement {
   declare _books: PromptbookEntry[];
   declare _selectedBooks: Record<string, boolean>;
   declare _party: Record<string, unknown>;
+  declare _partyDraft: PartySettingsDraft | null;
+  declare _grouping: InstructGrouping;
+  declare _scroll: ScrollSettings;
   declare _base: Defaults | null;
   declare _connections: Connection[];
   declare _connDefaults: Record<string, unknown>;
@@ -114,6 +135,9 @@ export class SettingsProfile extends LitElement {
     this._books = [];
     this._selectedBooks = {};
     this._party = {};
+    this._partyDraft = null;
+    this._grouping = {};
+    this._scroll = { cache: {} };
     this._base = null;
     this._connections = [];
     this._connDefaults = {};
@@ -128,26 +152,73 @@ export class SettingsProfile extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [user, chars, books, conns, defaults] = await Promise.all([
-        api.user.get(),
+      const [profile, chars, books, conns, defaults] = await Promise.all([
+        loadProfile(),
         api.characters.list(),
         api.promptbook.list(),
-        api.connections.list("chat"),
+        connections.load().then((list) => connectionsFor(list, "chat")),
         api.defaults.get(),
       ]);
       this._base = defaults;
-      this._name = user.name || DEFAULT_NAME;
-      this._note = user.note || DEFAULT_NOTE;
+      this._name = profile.name || DEFAULT_NAME;
+      this._note = profile.note || DEFAULT_NOTE;
       this._chars = chars.characters;
       this._books = books.entries;
-      this._connections = conns.connections;
-      const config = (user.config ?? {}) as Record<string, unknown>;
+      this._connections = conns;
+      const config = profile.config;
       const selected = new Set((config.characters as string[]) ?? []);
       const booksSel = new Set((config.promptbook as string[]) ?? []);
       this._selectedChars = Object.fromEntries(this._chars.map((c) => [c.name, selected.has(c.name)]));
       this._selectedBooks = Object.fromEntries(this._books.map((b) => [b.name, booksSel.has(b.name)]));
       const party = { ...((config.party as Record<string, unknown>) ?? {}) };
+      const generation = {
+        party_generation: config.party_generation,
+        universe_generation: config.universe_generation,
+      };
       this._party = party;
+      this._partyDraft = settingsDraft(party, effectiveParty(party, generation), generation);
+      this._grouping = effectiveInstructGrouping(
+        defaults.user.instruct_grouping,
+        config.instruct_grouping,
+      );
+      const storedScroll = (config.scroll as Partial<ScrollSettings>) ?? {};
+      this._scroll = {
+        min_history_turns:
+          storedScroll.min_history_turns ?? defaults.user.scroll?.min_history_turns ?? 4,
+        turn_grouping:
+          storedScroll.turn_grouping ?? defaults.user.scroll?.turn_grouping ?? "full_round",
+        party_turn_grouping:
+          storedScroll.party_turn_grouping ?? defaults.user.scroll?.party_turn_grouping ?? "party_rows",
+        cache: {
+          ...(defaults.user.scroll?.cache ?? {}),
+          ...(storedScroll.cache ?? {}),
+        },
+        blocks: {
+          verbatim: {
+            min_tokens: 4000,
+            max_tokens: 12000,
+            min_turns: 4,
+            max_turns: 8,
+            ...(defaults.user.scroll?.blocks?.verbatim ?? {}),
+            ...(storedScroll.blocks?.verbatim ?? {}),
+          },
+          middle: {
+            min_tokens: 2000,
+            max_tokens: 12000,
+            min_turns: 8,
+            max_turns: 16,
+            ...(defaults.user.scroll?.blocks?.middle ?? {}),
+            ...(storedScroll.blocks?.middle ?? {}),
+          },
+        },
+        lore: {
+          max_tokens: 12000,
+          max_percent: 25,
+          compress_rate: 0.65,
+          ...(defaults.user.scroll?.lore ?? {}),
+          ...(storedScroll.lore ?? {}),
+        },
+      };
       this._connDefaults = { ...((config.connections as Record<string, unknown>) ?? {}) };
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
@@ -158,73 +229,94 @@ export class SettingsProfile extends LitElement {
     this._error = "";
     this._saved = "";
     try {
-      const user = await api.user.get();
-      const config = mergeConfig(user.config as Record<string, unknown> | undefined, {
-        characters: Object.entries(this._selectedChars).filter(([, on]) => on).map(([name]) => name),
-        promptbook: Object.entries(this._selectedBooks).filter(([, on]) => on).map(([name]) => name),
-        party: this._party,
-        connections: this._connDefaults,
+      // Name/note ride with the config patch; the server merges config keys
+      // so this screen cannot drop a domain saved by another screen.
+      await patchProfile({
+        name: this._name,
+        note: this._note,
+        config: {
+          characters: Object.entries(this._selectedChars).filter(([, on]) => on).map(([name]) => name),
+          promptbook: Object.entries(this._selectedBooks).filter(([, on]) => on).map(([name]) => name),
+          party: this._partyDraft
+            ? profilePartyPatch(this._partyDraft, this._party)
+            : this._party,
+          ...(this._partyDraft ? profileGenerationPatch(this._partyDraft) : {}),
+          connections: this._connDefaults,
+          instruct_grouping: this._grouping,
+          scroll: this._scroll,
+        },
       });
-      await api.user.put({ name: this._name, note: this._note, config });
       this._saved = "saved";
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
   }
 
-  private partyField(key: string, fallback: string | number): string {
-    const v = this._party[key];
-    return v === undefined || v === null ? String(fallback) : String(v);
-  }
-
-  private universeMethod(key: string, fallback: string | number | boolean): string | number | boolean {
-    const method = this._party.universe_party_response_method as Record<string, unknown> | undefined;
-    const value = method?.[key];
-    return value === undefined || value === null ? fallback : (value as string | number | boolean);
-  }
-
-  private updateUniverseMethod(patch: Record<string, unknown>): void {
-    const current = (this._party.universe_party_response_method as Record<string, unknown>) ?? {};
-    this._party = { ...this._party, universe_party_response_method: { ...current, ...patch } };
-  }
-
   private pacingOptions(): string[] {
-    return this._base?.user.universe_response_party_pacing?.select ?? [];
-  }
-
-  private pacingIndex(): number {
-    const pacing = this._party.universe_response_party_pacing as Record<string, unknown> | undefined;
-    const raw = pacing?.index ?? this._base?.user.universe_response_party_pacing?.index ?? 0;
-    return Number(raw) || 0;
-  }
-
-  private updatePacing(index: number): void {
-    const pacing = (this._party.universe_response_party_pacing as Record<string, unknown>) ?? {};
-    this._party = {
-      ...this._party,
-      universe_response_party_pacing: { ...pacing, index },
-    };
-  }
-
-  private universeField(label: string, prefix: string) {
-    const preKey = `universe_${prefix}_response_pre`;
-    const postKey = `universe_${prefix}_response_post`;
-    return html`
-      <div class="hint">${label}</div>
-      <label>pre (append)
-        <textarea placeholder="appended to the defaults.json base" .value=${this.partyField(preKey, "")}
-          @change=${(e: Event) => (this._party = { ...this._party, [preKey]: (e.target as HTMLTextAreaElement).value })}></textarea>
-      </label>
-      <label>post (append)
-        <textarea placeholder="appended to the defaults.json base" .value=${this.partyField(postKey, "")}
-          @change=${(e: Event) => (this._party = { ...this._party, [postKey]: (e.target as HTMLTextAreaElement).value })}></textarea>
-      </label>
-    `;
+    return this._base?.user.universe_generation?.party?.pacing?.select ?? [];
   }
 
   private connDefault(key: string): string {
     const v = Number(this._connDefaults[key] ?? 0);
     return Number.isFinite(v) && v > 0 ? String(v) : "0";
+  }
+
+  private scrollBlockField(
+    block: "verbatim" | "middle",
+    key: "min_tokens" | "max_tokens" | "min_turns" | "max_turns",
+    label: string,
+  ) {
+    const current = this._scroll.blocks?.[block] ?? {};
+    const value = current[key] ?? SCROLL_BLOCK_DEFAULTS[block][key];
+    return html`
+      <label>${label}
+        <input
+          type="number"
+          min="0"
+          .value=${String(value)}
+          @change=${(e: Event) => {
+            const n = Number((e.target as HTMLInputElement).value) || 0;
+            const next = { ...current, [key]: n };
+            this._scroll = {
+              ...this._scroll,
+              blocks: { ...this._scroll.blocks, [block]: next },
+            };
+          }}
+        />
+      </label>
+    `;
+  }
+
+  private groupField(key: keyof InstructGrouping, label: string) {
+    return html`
+      <label>${label}
+        <input
+          .value=${this._grouping[key] ?? ""}
+          placeholder="(no delimiter)"
+          @change=${(e: Event) =>
+            (this._grouping = {
+              ...this._grouping,
+              [key]: (e.target as HTMLInputElement).value,
+            })}
+        />
+      </label>
+    `;
+  }
+
+  private groupingRow(
+    label: string,
+    headerKey: keyof InstructGrouping,
+    footerKey: keyof InstructGrouping,
+  ) {
+    return html`
+      <div class="grouping-row">
+        <span class="hint">${label}</span>
+        <div class="grid">
+          ${this.groupField(headerKey, "Header")}
+          ${this.groupField(footerKey, "Footer")}
+        </div>
+      </div>
+    `;
   }
 
   render() {
@@ -281,103 +373,130 @@ export class SettingsProfile extends LitElement {
       </fieldset>
 
       <fieldset>
+        <legend>Prompt grouping (paired delimiters)</legend>
+        <div class="hint">
+          Wraps the four core prompt groups. Each side is independent: empty removes that
+          delimiter, so headers-only or fully ungrouped prompts are valid. Appended references and
+          chat history are never wrapped.
+        </div>
+        ${this.groupingRow("System instructions", "instruct_system_header", "instruct_system_footer")}
+        ${this.groupingRow("Scenario block", "instruct_scenario_header", "instruct_scenario_footer")}
+        ${this.groupingRow("Core references (baked)", "instruct_static_header", "instruct_static_footer")}
+        ${this.groupingRow("Dynamic references (transient)", "instruct_volatile_header", "instruct_volatile_footer")}
+      </fieldset>
+
+      <fieldset>
+        <legend>Scroll cache</legend>
+        <div class="hint">
+          One cache per chat + connection identity (base URL, secret account, model).
+          Closed chats rebuild on re-entry; idle and hard TTLs bound the local cache.
+        </div>
+        <div class="grid">
+          <label>min history turns
+            <input type="number" min="1" .value=${String(this._scroll.min_history_turns ?? 4)}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, min_history_turns: Number((e.target as HTMLInputElement).value) || 4 })} />
+          </label>
+          <label>turn grouping
+            <select .value=${this._scroll.turn_grouping ?? "full_round"}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, turn_grouping: (e.target as HTMLSelectElement).value as ScrollSettings["turn_grouping"] })}>
+              <option value="full_round">full round</option>
+              <option value="party_rows">party rows</option>
+            </select>
+          </label>
+          <label>party turn grouping
+            <select .value=${this._scroll.party_turn_grouping ?? "party_rows"}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, party_turn_grouping: (e.target as HTMLSelectElement).value as ScrollSettings["party_turn_grouping"] })}>
+              <option value="full_round">full round</option>
+              <option value="party_rows">party rows</option>
+            </select>
+          </label>
+          <label>idle TTL (seconds)
+            <input type="number" min="0" .value=${String(this._scroll.cache?.ttl_secs ?? 86400)}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, ttl_secs: Number((e.target as HTMLInputElement).value) || 0 } })} />
+          </label>
+          <label>death TTL (seconds)
+            <input type="number" min="0" .value=${String(this._scroll.cache?.death_secs ?? 604800)}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, death_secs: Number((e.target as HTMLInputElement).value) || 0 } })} />
+          </label>
+          <label>prompt cache key
+            <select .value=${this._scroll.cache?.prompt_cache_key ?? "auto"}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, prompt_cache_key: (e.target as HTMLSelectElement).value as "auto" | "on" | "off" } })}>
+              <option value="auto">auto</option>
+              <option value="on">on</option>
+              <option value="off">off</option>
+            </select>
+          </label>
+          <label>previous response id
+            <select .value=${this._scroll.cache?.previous_response_id ?? "auto"}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, previous_response_id: (e.target as HTMLSelectElement).value as "auto" | "on" | "off" } })}>
+              <option value="auto">auto</option>
+              <option value="on">on</option>
+              <option value="off">off</option>
+            </select>
+          </label>
+          <div class="hint" style="grid-column: 1 / -1">
+            Verbatim / middle block thresholds. Min is the floor (keep pulling history until met);
+            max is the hard cap (stop at whichever token/turn cap is hit first).
+          </div>
+          ${this.scrollBlockField("verbatim", "min_tokens", "verbatim min tokens")}
+          ${this.scrollBlockField("verbatim", "max_tokens", "verbatim max tokens")}
+          ${this.scrollBlockField("verbatim", "min_turns", "verbatim min turns")}
+          ${this.scrollBlockField("verbatim", "max_turns", "verbatim max turns")}
+          ${this.scrollBlockField("middle", "min_tokens", "middle min tokens")}
+          ${this.scrollBlockField("middle", "max_tokens", "middle max tokens")}
+          ${this.scrollBlockField("middle", "min_turns", "middle min turns")}
+          ${this.scrollBlockField("middle", "max_turns", "middle max turns")}
+          <div class="hint" style="grid-column: 1 / -1">
+            Baked-reference budget. Effective cap is the smaller non-zero of the token limit
+            and the percentage of the target window. Zero disables that side.
+          </div>
+          <label>lore max tokens
+            <input type="number" min="0" .value=${String(this._scroll.lore?.max_tokens ?? 12000)}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, lore: { ...this._scroll.lore, max_tokens: Number((e.target as HTMLInputElement).value) || 0 } })} />
+          </label>
+          <label>lore max percent
+            <input type="number" min="0" max="80" .value=${String(this._scroll.lore?.max_percent ?? 25)}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, lore: { ...this._scroll.lore, max_percent: Number((e.target as HTMLInputElement).value) || 0 } })} />
+          </label>
+          <label>lore compress rate
+            <input type="number" min="0.1" max="0.9" step="0.05" .value=${String(this._scroll.lore?.compress_rate ?? 0.65)}
+              @change=${(e: Event) =>
+                (this._scroll = { ...this._scroll, lore: { ...this._scroll.lore, compress_rate: Number((e.target as HTMLInputElement).value) || 0.65 } })} />
+          </label>
+        </div>
+      </fieldset>
+
+      <fieldset>
         <legend>Default party settings</legend>
         <div class="hint">Fallback generation settings; per-chat overrides live in the Party panel. Prompt fields below are appends to the base in <code>templates/defaults.json</code>.</div>
         ${this._base
           ? html`<details class="hint">
               <summary>Show base prompts</summary>
-              <div>Single: ${this._base.user.party_single_response_pre ?? ""}</div>
-              <div>Group: ${this._base.user.party_group_response_pre ?? ""}</div>
-              <div>Universe user: ${this._base.user.universe_user_response_pre || "(none)"}</div>
-              <div>Universe single party: ${this._base.user.universe_singleparty_response_pre ?? ""}</div>
-              <div>Universe group party: ${this._base.user.universe_groupparty_response_pre ?? ""}</div>
+              <div>Party single: ${this._base.user.party_generation?.single ?? ""}</div>
+              <div>Party group: ${this._base.user.party_generation?.group ?? ""}</div>
+              <div>Universe user final: ${this._base.user.universe_generation?.user?.final_instruct || "(none)"}</div>
+              <div>Universe party post: ${this._base.user.universe_generation?.party?.post_instruct ?? ""}</div>
+              <div>Universe party final: ${this._base.user.universe_generation?.party?.final_instruct ?? ""}</div>
             </details>`
           : null}
-        <div class="grid">
-          <label class="check">
-            <input
-              type="checkbox"
-              .checked=${this._party.enabled !== false}
-              @change=${(e: Event) => (this._party = { ...this._party, enabled: (e.target as HTMLInputElement).checked })}
-            />
-            enabled
-          </label>
-          <label>Party response
-            <select @change=${(e: Event) => (this._party = { ...this._party, party_response: (e.target as HTMLSelectElement).value })}>
-              <option value="grouped" ?selected=${this.partyField("party_response", "grouped") === "grouped"}>grouped</option>
-              <option value="individual" ?selected=${this.partyField("party_response", "grouped") === "individual"}>individual</option>
-            </select>
-          </label>
-          <label>Universe response
-            <select @change=${(e: Event) => (this._party = { ...this._party, universe_response: (e.target as HTMLSelectElement).value })}>
-              <option value="user" ?selected=${this.partyField("universe_response", "user") === "user"}>user</option>
-              <option value="grouped" ?selected=${this.partyField("universe_response", "user") === "grouped"}>grouped</option>
-              <option value="individual" ?selected=${this.partyField("universe_response", "user") === "individual"}>individual</option>
-            </select>
-          </label>
-          <label>Sort
-            <select @change=${(e: Event) => (this._party = { ...this._party, sort: (e.target as HTMLSelectElement).value })}>
-              <option value="position" ?selected=${this.partyField("sort", "position") === "position"}>position</option>
-              <option value="random" ?selected=${this.partyField("sort", "position") === "random"}>random</option>
-            </select>
-          </label>
-          <label>Group connection
-            <select @change=${(e: Event) => (this._party = { ...this._party, group_connection: (e.target as HTMLSelectElement).value })}>
-              <option value="party" ?selected=${this.partyField("group_connection", "party") === "party"}>party</option>
-              <option value="chat" ?selected=${this.partyField("group_connection", "party") === "chat"}>chat</option>
-            </select>
-          </label>
-          <label>Chain limit
-            <input type="number" min="1" max="32" .value=${this.partyField("chain_limit", 4)} @change=${(e: Event) => (this._party = { ...this._party, chain_limit: Number((e.target as HTMLInputElement).value) })} />
-          </label>
-        </div>
-        <label>Single response pre (append)
-          <textarea placeholder="appended to the defaults.json base" .value=${this.partyField("party_single_response_pre", "")} @change=${(e: Event) => (this._party = { ...this._party, party_single_response_pre: (e.target as HTMLTextAreaElement).value })}></textarea>
-          <span class="hint">Appended after the base individual prompt. {{user}} and {{party}} expand at request time.</span>
-        </label>
-        <label>Single response post (append)
-          <textarea placeholder="appended to the defaults.json base" .value=${this.partyField("party_single_response_post", "")} @change=${(e: Event) => (this._party = { ...this._party, party_single_response_post: (e.target as HTMLTextAreaElement).value })}></textarea>
-          <span class="hint">Appended before the final user message for a single member reaction.</span>
-        </label>
-        <label>Group response pre (append)
-          <textarea placeholder="appended to the defaults.json base" .value=${this.partyField("party_group_response_pre", "")} @change=${(e: Event) => (this._party = { ...this._party, party_group_response_pre: (e.target as HTMLTextAreaElement).value })}></textarea>
-          <span class="hint">Appended after the base group prompt. {{party}} expands to the member list.</span>
-        </label>
-        <label>Group response post (append)
-          <textarea placeholder="appended to the defaults.json base" .value=${this.partyField("party_group_response_post", "")} @change=${(e: Event) => (this._party = { ...this._party, party_group_response_post: (e.target as HTMLTextAreaElement).value })}></textarea>
-          <span class="hint">Appended before the final user message for the consolidated call.</span>
-        </label>
-
-        <div class="hint">Universe response to party generation. Pacing is a permission, not a command; the party rarely drives the scene.</div>
-        <div class="grid">
-          <label class="check">
-            <input
-              type="checkbox"
-              .checked=${this.universeMethod("specialized", false) === true}
-              @change=${(e: Event) => this.updateUniverseMethod({ specialized: (e.target as HTMLInputElement).checked })}
-            />
-            specialized party payload (breaks cache)
-          </label>
-          <label>Max history context
-            <input
-              type="number"
-              min="512"
-              step="512"
-              .value=${String(this.universeMethod("max_history_context", 16000))}
-              @change=${(e: Event) => this.updateUniverseMethod({ max_history_context: Number((e.target as HTMLInputElement).value) || 16000 })}
-            />
-          </label>
-          <label>Party pacing
-            <select @change=${(e: Event) => this.updatePacing(Number((e.target as HTMLSelectElement).value) || 0)}>
-              ${this.pacingOptions().map(
-                (option, index) => html`<option value=${String(index)} ?selected=${index === this.pacingIndex()}>${option}</option>`,
-              )}
-            </select>
-          </label>
-        </div>
-        ${this.universeField("Universe response to the user (main scene reply)", "user")}
-        ${this.universeField("Universe response to one party member", "singleparty")}
-        ${this.universeField("Universe response to a consolidated party group", "groupparty")}
+        ${this._partyDraft
+          ? html`<party-settings-form
+              mode="profile"
+              .draft=${this._partyDraft}
+              .connections=${this._connections}
+              .pacingOptions=${this.pacingOptions()}
+              @draft-change=${(e: CustomEvent<PartySettingsDraft>) => (this._partyDraft = e.detail)}
+            ></party-settings-form>`
+          : null}
       </fieldset>
 
       <fieldset>

@@ -1,8 +1,10 @@
 # Foundation Consolidation Plan (Phases 18–21)
 
-> **Status:** proposed. Absorb into `docs/history.md` stage by stage as each
-> phase lands, then delete this file. IDs `C-*` are plan-local; promote durable
-> deferrals to `docs/deferred.md` with the next free `D-###`.
+> **Status:** proposed, sequencing superseded by
+> [priority-audit.md](priority-audit.md) (which re-verifies this plan against the
+> code and adds data-integrity items first). Absorb into `docs/history.md` stage
+> by stage as each phase lands, then delete this file. IDs `C-*` are plan-local;
+> promote durable deferrals to `docs/deferred.md` with the next free `D-###`.
 
 ## Intent
 

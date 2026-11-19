@@ -8,7 +8,10 @@ import (
 
 // DeleteTurnsFrom removes every committed post from fromTurnID through the
 // newest reply (fromTurnID 0 = the newest group), discards open draft
-// groups, and optionally removes images anchored in the deleted range.
+// groups, and optionally removes images anchored in the deleted range. When
+// the deletion leaves a user prompt without a reply (deleting an assistant
+// reply), that orphan prompt is removed too so the previous assistant reply
+// becomes the tail and stays swipeable.
 func (m *Manager) DeleteTurnsFrom(ctx context.Context, chatID, fromTurnID int64, includeImages bool) (deleted, images int, err error) {
 	// Stop generation first: a running job would otherwise append its reply
 	// after the deletion (and hold target locks). Cancellation waits outside
@@ -47,7 +50,7 @@ func (m *Manager) DeleteTurnsFrom(ctx context.Context, chatID, fromTurnID int64,
 		}
 	}
 
-	ids, err := m.store.DeleteChatTurnsFromPosition(ctx, chatID, startPos)
+	ids, removed, err := m.store.DeleteChatTurnsFromPositionWithOrphanPrompt(ctx, chatID, startPos, includeImages)
 	if err != nil {
 		return 0, 0, err
 	}
@@ -55,23 +58,18 @@ func (m *Manager) DeleteTurnsFrom(ctx context.Context, chatID, fromTurnID int64,
 	if deleted == 0 {
 		return 0, 0, nil
 	}
+	if err := m.store.MarkPromptStaleFrom(ctx, chatID, startPos, true); err != nil {
+		return 0, 0, err
+	}
 
-	if includeImages {
-		turnIDs := make(map[int64]bool, len(ids))
-		for _, id := range ids {
-			turnIDs[id] = true
-		}
-		if all, listErr := m.store.ListImages(ctx, chatID, nil); listErr == nil {
-			for _, img := range all {
-				if img.AnchorTurnID == nil || !turnIDs[*img.AnchorTurnID] {
-					continue
-				}
-				if err := m.deleteImageLocked(ctx, chatID, img.ID); err == nil {
-					images++
-				}
-			}
+	// Rows (turns + images) committed together; asset files are removed
+	// after commit. A missing file is not an error.
+	for _, img := range removed {
+		if img.Path != "" {
+			_ = m.media.Delete(img.Path)
 		}
 	}
+	images = len(removed)
 
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
 		return deleted, images, err

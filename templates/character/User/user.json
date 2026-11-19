@@ -1,0 +1,25 @@
+{
+	"name": "User",
+	"note": "Generic User",
+	"created_by": "knace",
+	"version": "1.0",
+	"tags": ["generic","user"],
+
+	"persona": true,
+
+	"description": {
+		"content": "",
+		"enabled": true,
+		"on_turn_count": 1,
+		"keyword": { "list": [], "fuzzy": false },
+		"scope": { "chat": true, "active_party": true }
+	},
+
+	"notes": {
+		"content": "${transient scene notes}",
+		"enabled": true,
+		"transient": true,
+		"keyword": { "list": ["${display name}"], "fuzzy": true },
+		"scope": { "chat": true, "active_party": false }
+	}
+}

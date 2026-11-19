@@ -6,7 +6,9 @@ const (
 	// optimized 16").
 	DefaultRebuildTurns = 16
 	// DefaultMaxWindow is the target envelope ceiling.
-	DefaultMaxWindow = 40000
+	DefaultMaxWindow = 48000
+	// DefaultMinWindow is the target fill after instructions.
+	DefaultMinWindow = 24000
 	// sessionGapSeconds is the same-session window (5 minutes
 	// including session_keepalive).
 	sessionGapSeconds int64 = 300
@@ -35,6 +37,9 @@ const (
 	LorebookAdded   ChangeAction = "added"
 	LorebookUpdated ChangeAction = "updated"
 	LorebookDeleted ChangeAction = "deleted"
+	// LorebookCompressed replaces the baked rendering text and forces a
+	// rebuild instead of appending an update directive.
+	LorebookCompressed ChangeAction = "compressed"
 )
 
 // Change is chat's update notification to the scroll engine.

@@ -17,6 +17,7 @@ import (
 type fakeTransport struct {
 	chunks    []string
 	reasoning []string
+	usage     *api.Usage
 	gotMsgs   []api.Message
 	gotOpts   api.ChatOptions
 	gotRC     api.ResolvedConnection
@@ -29,6 +30,11 @@ func (f *fakeTransport) Stream(_ context.Context, rc api.ResolvedConnection, sec
 	f.gotSecret = secret
 	f.gotMsgs = msgs
 	f.gotOpts = opts
+	if f.usage != nil {
+		if err := onDelta(api.Delta{Usage: f.usage}); err != nil {
+			return "", err
+		}
+	}
 	for _, r := range f.reasoning {
 		if err := onDelta(api.Delta{Reasoning: r}); err != nil {
 			return "", err
@@ -46,6 +52,9 @@ func (f *fakeTransport) Stream(_ context.Context, rc api.ResolvedConnection, sec
 type fakeSecrets struct{}
 
 func (fakeSecrets) Get(context.Context, string) (string, error) { return "sk-test", nil }
+func (fakeSecrets) Account(context.Context, string) (string, error) {
+	return "testaccount", nil
+}
 
 // newReplyStack builds a session with a real api+connection row and a
 // fake transport, so the pipeline's connection resolution is real.
@@ -348,5 +357,66 @@ func TestReplyKeepsReasoning(t *testing.T) {
 	}
 	if strings.Contains(last.Text, "step one") {
 		t.Fatalf("reasoning leaked into the visible text: %q", last.Text)
+	}
+}
+
+// TestReplyPromptMetadata pins provider usage/timing storage on the draft
+// variant and its committed turn, plus stale marking after an edit.
+func TestReplyPromptMetadata(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	tr := &fakeTransport{
+		chunks: []string{"Hello"},
+		usage: &api.Usage{
+			PromptTokens: 120, CompletionTokens: 5, TotalTokens: 125,
+			CacheReadTokens: 40, CacheCreationTokens: 10,
+		},
+	}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+
+	main := draftBySlot(t, m, chatID, "main")
+	if len(main.Prompts) != 1 || main.Prompts[0] == nil {
+		t.Fatalf("draft prompts = %v", main.Prompts)
+	}
+	prompt := main.Prompts[0]
+	if prompt.PromptTokens != 120 || prompt.CompletionTokens != 5 || prompt.TotalTokens != 125 {
+		t.Fatalf("draft prompt tokens = %+v", prompt)
+	}
+	if prompt.CacheReadTokens != 40 || prompt.CacheCreationTokens != 10 {
+		t.Fatalf("draft prompt cache = %+v", prompt)
+	}
+	if prompt.Source != "usage" || prompt.Model != "test-model" {
+		t.Fatalf("draft prompt source/model = %+v", prompt)
+	}
+	if prompt.GeneratedAt == 0 || prompt.FinishedAt < prompt.GeneratedAt {
+		t.Fatalf("draft prompt times = generated %d finished %d", prompt.GeneratedAt, prompt.FinishedAt)
+	}
+
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	last := turns[len(turns)-1]
+	if last.Meta.Prompt == nil || last.Meta.Prompt.TotalTokens != 125 {
+		t.Fatalf("committed prompt = %+v", last.Meta.Prompt)
+	}
+	if last.Meta.Prompt.Stale {
+		t.Fatal("fresh prompt marked stale")
+	}
+
+	if err := m.EditTurn(ctx, chatID, last.ID, "edited reply"); err != nil {
+		t.Fatalf("EditTurn: %v", err)
+	}
+	edited, err := m.GetTurn(ctx, chatID, last.ID)
+	if err != nil {
+		t.Fatalf("GetTurn: %v", err)
+	}
+	if edited.Meta.Prompt == nil || !edited.Meta.Prompt.Stale {
+		t.Fatalf("edited prompt = %+v, want stale", edited.Meta.Prompt)
 	}
 }

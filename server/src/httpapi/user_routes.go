@@ -27,7 +27,20 @@ func (h *handlers) putUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	// Identity/promptbook refs feed the static block: rebuild open chats.
-	h.deps.Chats.InvalidateAll()
+	writeJSON(w, http.StatusOK, p)
+}
+
+// patchUser applies a sparse profile update. Config keys merge server-side so
+// concurrent windows/settings screens do not clobber each other.
+func (h *handlers) patchUser(w http.ResponseWriter, r *http.Request) {
+	var req user.ProfilePatch
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	p, err := h.deps.Users.Patch(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, p)
 }

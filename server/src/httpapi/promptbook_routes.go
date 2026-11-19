@@ -54,8 +54,6 @@ func (h *handlers) putPromptbook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	// The static block changed: rebuild every open session.
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusOK, entry)
 }
 
@@ -71,6 +69,5 @@ func (h *handlers) deletePromptbook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	w.WriteHeader(http.StatusNoContent)
 }

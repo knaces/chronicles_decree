@@ -24,6 +24,8 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/imageasset"
 	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/lorebooks"
 )
@@ -44,6 +46,11 @@ type Universe struct {
 	Version   string   `json:"version,omitempty"` // free-form string, not semver-parsed
 	Tags      []string `json:"tags,omitempty"`
 
+	// Example / PartyExample are plain generation text. Example is the
+	// normal universe example; PartyExample is used by party generation.
+	Example      string `json:"example,omitempty"`
+	PartyExample string `json:"party_example,omitempty"`
+
 	// Instructions are the card's base instruction sets, each
 	// toggleable on/off per chat (DefaultToggle = starting state).
 	Instructions []InstructionSet `json:"instructions,omitempty"`
@@ -62,22 +69,28 @@ type Universe struct {
 	// entries): imported or reset into the profile library, never
 	// referenced by the card. Populated by the loader, never written.
 	Characters []CharacterCard `json:"characters,omitempty"`
+	// Images is the tagged cover gallery stored in <folder>/images/.
+	// The first asset is the default cover.
+	Images []imageasset.Asset `json:"images,omitempty"`
 }
 
 // CharacterCard is one character sheet shipped with a universe folder.
-// Shape mirrors the global character sheet; Key is the file stem.
+// It uses the global character sheet shape (description/notes are
+// content + trigger objects); Key is the file stem.
 type CharacterCard struct {
-	Key                string                    `json:"key"`
-	Name               string                    `json:"name"`
-	Note               string                    `json:"note,omitempty"`
-	Persona            bool                      `json:"persona,omitempty"`
-	Description        string                    `json:"description,omitempty"`
-	Notes              string                    `json:"notes,omitempty"`
-	DescriptionTrigger *lorebooks.Spec           `json:"description_trigger,omitempty"`
-	NotesTrigger       *lorebooks.Spec           `json:"notes_trigger,omitempty"`
-	Entries            map[string]lorebooks.Spec `json:"entries,omitempty"`
-	Tags               []string                  `json:"tags,omitempty"`
-	Config             map[string]any            `json:"config,omitempty"`
+	Key         string                    `json:"key"`
+	Name        string                    `json:"name"`
+	Note        string                    `json:"note,omitempty"`
+	CreatedBy   string                    `json:"created_by,omitempty"`
+	Version     string                    `json:"version,omitempty"`
+	Tags        []string                  `json:"tags,omitempty"`
+	Persona     bool                      `json:"persona,omitempty"`
+	Personality string                    `json:"personality,omitempty"`
+	Example     string                    `json:"example,omitempty"`
+	Description character.Entry           `json:"description"`
+	Notes       character.Entry           `json:"notes"`
+	Entries     map[string]lorebooks.Spec `json:"entries,omitempty"`
+	Config      map[string]any            `json:"config,omitempty"`
 }
 
 // Character returns the card with the given key.
@@ -234,6 +247,11 @@ func (u *Universe) Validate() error {
 	if _, err := u.LorebookEntries(); err != nil {
 		return err
 	}
+	images, err := imageasset.Normalize(u.Images)
+	if err != nil {
+		return vf("universe %q: %v", u.Name, err)
+	}
+	u.Images = images
 	return nil
 }
 

@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ChatTurn } from "../api/types";
+import type { ChatTurn, ImageView } from "../api/types";
 
 vi.mock("../state/store", () => {
   const store = {
     activeChatId: 1 as number | null,
     turns: [] as ChatTurn[],
-    images: [],
+    images: [] as ImageView[],
     turnsHasMore: true,
     focusedTurnId: null as number | null,
     chatInfo: { turns: 150 } as Record<string, unknown>,
@@ -45,6 +45,18 @@ async function mount() {
   };
   await scroller.updateComplete;
   return { el, scroller };
+}
+
+/** Descends through the row wrapper into the shared turn view. */
+async function turnViewRoot(
+  row: HTMLElement & { shadowRoot: ShadowRoot | null },
+): Promise<ShadowRoot> {
+  const view = row.shadowRoot!.querySelector("turn-view") as HTMLElement & {
+    shadowRoot: ShadowRoot | null;
+    updateComplete: Promise<unknown>;
+  };
+  await view.updateComplete;
+  return view.shadowRoot!;
 }
 
 beforeEach(() => {
@@ -93,7 +105,7 @@ describe("chat history virtualization", () => {
     };
     expect(row).toBeTruthy();
     await row.updateComplete;
-    const rowRoot = row.shadowRoot!;
+    const rowRoot = await turnViewRoot(row);
     expect(rowRoot.querySelector("inline-edit")).toBeTruthy();
     expect(rowRoot.querySelector(".turn-head .turn-no")?.textContent).toContain("#1");
     expect(rowRoot.querySelector(".turn-head .owner")?.textContent).toContain("You");
@@ -132,7 +144,11 @@ describe("chat history virtualization", () => {
     });
     expect(tail).toBeTruthy();
     await tail.updateComplete;
-    const editor = tail.shadowRoot?.querySelector("inline-edit") as
+    const view = tail.shadowRoot?.querySelector("turn-view") as
+      | (HTMLElement & { shadowRoot: ShadowRoot | null; updateComplete: Promise<unknown> })
+      | null;
+    await view?.updateComplete;
+    const editor = view?.shadowRoot?.querySelector("inline-edit") as
       | (HTMLElement & { shadowRoot: ShadowRoot | null; updateComplete: Promise<unknown> })
       | null;
     await editor?.updateComplete;
@@ -141,7 +157,181 @@ describe("chat history virtualization", () => {
       | null;
     await body?.updateComplete;
     expect(body?.shadowRoot?.textContent).toContain("tail reply");
-    expect(tail.shadowRoot?.textContent).toContain("#2");
+    expect(view?.shadowRoot?.querySelector(".turn-no")?.textContent).toContain("#2");
+  });
+
+  it("renders images anchored to the tail after the reserved reply", async () => {
+    store.turns = [{
+      id: 1,
+      ts: 0,
+      role: "user",
+      member: 0,
+      text: "prompt",
+      position: 1000,
+      origin: "",
+      compressed: false,
+    }, {
+      id: 2,
+      ts: 0,
+      role: "assistant",
+      member: null,
+      text: "tail reply",
+      position: 2000,
+      origin: "",
+      compressed: false,
+      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+    }];
+    store.images = [{
+      id: 11,
+      url: "/images/11",
+      ts: 0,
+      position: 3000,
+      anchor_turn_id: 2,
+      member: 0,
+      status: "ready",
+      origin: "manual",
+      created_at: 0,
+      updated_at: 0,
+    }];
+    const { scroller } = await mount();
+    const tail = scroller.shadowRoot!.querySelector("last-reply") as HTMLElement | null;
+    expect(tail).toBeTruthy();
+    const wrap = tail!.closest(".tail")!;
+    expect(wrap.querySelector("chat-image-row")).toBeTruthy();
+    expect(scroller.shadowRoot!.querySelectorAll("chat-image-row")).toHaveLength(1);
+  });
+
+  it("takes a trailing user prompt as the tail with a generate action", async () => {
+    store.turns = [{
+      id: 1,
+      ts: 0,
+      role: "assistant",
+      member: null,
+      text: "earlier reply",
+      position: 1000,
+      origin: "",
+      compressed: false,
+      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+    }, {
+      id: 2,
+      ts: 0,
+      role: "user",
+      member: 0,
+      text: "orphaned prompt",
+      position: 2000,
+      origin: "",
+      compressed: false,
+    }];
+    const { scroller } = await mount();
+    const rows = scroller.shadowRoot!;
+    const historyRows = [...rows.querySelectorAll<HTMLElement & { turn?: { text?: string } }>("chat-turn-row")];
+    expect(historyRows.some((row) => row.turn?.text?.includes("orphaned prompt"))).toBe(false);
+    expect(historyRows.some((row) => row.turn?.text?.includes("earlier reply"))).toBe(true);
+    const tail = rows.querySelector("last-reply") as (HTMLElement & {
+      shadowRoot: ShadowRoot | null;
+      updateComplete: Promise<unknown>;
+    });
+    expect(tail).toBeTruthy();
+    await tail.updateComplete;
+    const view = tail.shadowRoot?.querySelector("turn-view") as
+      | (HTMLElement & { shadowRoot: ShadowRoot | null; updateComplete: Promise<unknown> })
+      | null;
+    await view?.updateComplete;
+    expect(view?.shadowRoot?.querySelector(".turn-no")?.textContent).toContain("#2");
+    expect(view?.shadowRoot?.textContent).toContain("awaiting reply");
+    expect(tail.shadowRoot?.textContent).toContain("generate reply");
+  });
+
+  it("takes a committed greeting as the tail with greeting swipe controls", async () => {
+    store.turns = [{
+      id: 1,
+      ts: 0,
+      role: "assistant",
+      member: null,
+      text: "greeting one",
+      position: 1000,
+      origin: "greeting",
+      compressed: false,
+      meta: {
+        owner_kind: "greeting",
+        target_kind: "user",
+        source: "injected",
+        system: true,
+        group_id: "greeting",
+      },
+    }];
+    (store as unknown as { chatInfo: unknown }).chatInfo = {
+      turns: 1,
+      greetings: ["greeting one", "greeting two"],
+      greeting_index: 0,
+    };
+    const { scroller } = await mount();
+    const rows = scroller.shadowRoot!;
+    expect(rows.querySelectorAll("chat-turn-row")).toHaveLength(0);
+    const tail = rows.querySelector("last-reply") as (HTMLElement & {
+      shadowRoot: ShadowRoot | null;
+      updateComplete: Promise<unknown>;
+    });
+    expect(tail).toBeTruthy();
+    await tail.updateComplete;
+    expect(tail.shadowRoot?.textContent).toContain("greeting 1/2");
+    expect(tail.shadowRoot?.textContent).toContain("›");
+  });
+
+  it("moves a trailing prompt into history while its reply generates", async () => {
+    store.turns = [{
+      id: 7,
+      ts: 0,
+      role: "user",
+      member: 0,
+      text: "retransmitted prompt",
+      position: 1000,
+      origin: "",
+      compressed: false,
+    }];
+    store.generation = { streaming: true, buffer: "", reasoning: "", error: "" };
+    const { scroller } = await mount();
+    const rows = scroller.shadowRoot!;
+    const historyRows = [...rows.querySelectorAll<HTMLElement & { turn?: { text?: string } }>("chat-turn-row")];
+    expect(historyRows.some((row) => row.turn?.text?.includes("retransmitted prompt"))).toBe(true);
+    const tail = rows.querySelector("last-reply") as (HTMLElement & {
+      shadowRoot: ShadowRoot | null;
+      updateComplete: Promise<unknown>;
+    });
+    expect(tail).toBeTruthy();
+    await tail.updateComplete;
+    expect(tail.shadowRoot?.textContent).toContain("pending");
+  });
+
+  it("keeps the committed tail visible while the next reply streams", async () => {
+    store.turns = [{
+      id: 3,
+      ts: 0,
+      role: "assistant",
+      member: null,
+      text: "kept reply",
+      position: 1000,
+      origin: "",
+      compressed: false,
+      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+    }];
+    store.generation = { streaming: true, buffer: "next reply", reasoning: "", error: "" };
+    const { scroller } = await mount();
+    const rows = scroller.shadowRoot!;
+    const tail = rows.querySelector("last-reply") as (HTMLElement & {
+      shadowRoot: ShadowRoot | null;
+      updateComplete: Promise<unknown>;
+    });
+    expect(tail).toBeTruthy();
+    await tail.updateComplete;
+    // The committed post stays in the tail; the pending reply follows it.
+    const view = tail.shadowRoot?.querySelector("turn-view") as
+      | (HTMLElement & { shadowRoot: ShadowRoot | null; updateComplete: Promise<unknown> })
+      | null;
+    expect(view).toBeTruthy();
+    await view?.updateComplete;
+    expect(view?.shadowRoot?.querySelector(".turn-no")?.textContent).toContain("#3");
+    expect(tail.shadowRoot?.querySelector(".turn.pending")?.textContent).toContain("pending");
   });
 
   it("keeps streaming output out of history", async () => {
@@ -178,7 +368,8 @@ describe("chat history virtualization", () => {
       updateComplete: Promise<unknown>;
     };
     await row.updateComplete;
-    const details = row.shadowRoot!.querySelector("details.thinking");
+    const rowRoot = await turnViewRoot(row);
+    const details = rowRoot.querySelector("details.thinking");
     expect(details).toBeTruthy();
     expect(details!.textContent).toContain("why it matters");
     expect(details!.hasAttribute("open")).toBe(false);

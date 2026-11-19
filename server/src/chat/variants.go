@@ -9,9 +9,10 @@ import (
 
 // Variant is one swipe candidate for a reply.
 type Variant struct {
-	Text      string `json:"text"`
-	Summary   string `json:"summary,omitempty"`
-	Reasoning string `json:"reasoning,omitempty"`
+	Text      string              `json:"text"`
+	Summary   string              `json:"summary,omitempty"`
+	Reasoning string              `json:"reasoning,omitempty"`
+	Prompt    *storage.PromptMeta `json:"prompt,omitempty"`
 }
 
 func encodeVariants(variants []Variant) string {
@@ -20,6 +21,17 @@ func encodeVariants(variants []Variant) string {
 		return "[]"
 	}
 	return string(b)
+}
+
+// stalePromptMeta copies a prompt record with Stale set. A nil or already
+// stale record is returned unchanged so callers can detect a real change.
+func stalePromptMeta(prompt *storage.PromptMeta) *storage.PromptMeta {
+	if prompt == nil || prompt.Stale {
+		return prompt
+	}
+	stale := *prompt
+	stale.Stale = true
+	return &stale
 }
 
 // withReasoning stores provider "thinking" in the turn metadata. It rides in

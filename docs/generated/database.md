@@ -93,7 +93,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **2**
+`schema_version`: **7**
 
 ### `api`
 
@@ -124,6 +124,11 @@ Indexes:
 | 12 | `description_trigger` | TEXT | yes | — | no |
 | 13 | `notes_trigger` | TEXT | yes | — | no |
 | 14 | `entries` | TEXT | yes | — | no |
+| 15 | `created_by` | TEXT | no | `''` | no |
+| 16 | `version` | TEXT | no | `''` | no |
+| 17 | `images` | TEXT | yes | — | no |
+| 18 | `personality` | TEXT | no | `''` | no |
+| 19 | `example` | TEXT | no | `''` | no |
 
 Indexes:
 
@@ -224,6 +229,26 @@ Indexes:
 |---|---|---|---|---|
 | `sqlite_autoindex_promptbook_1` | yes | name | u | no |
 
+### `quick_reply`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `name` | TEXT | no | — | no |
+| 2 | `text` | TEXT | no | — | no |
+| 3 | `shortcut` | TEXT | no | `''` | no |
+| 4 | `category` | TEXT | no | `''` | no |
+| 5 | `position` | REAL | no | `0` | no |
+| 6 | `created_at` | INTEGER | no | — | no |
+| 7 | `updated_at` | INTEGER | no | — | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `quick_reply_shortcut` | yes |  | c | yes |
+| `sqlite_autoindex_quick_reply_1` | yes | name | u | no |
+
 ### `schema_version`
 
 | # | Column | Type | Nullable | Default | PK |
@@ -246,6 +271,21 @@ Indexes:
 |---|---|---|---|---|
 | `sqlite_autoindex_secret_1` | yes | name | u | no |
 
+### `universe_override`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `universe` | TEXT | yes | — | yes |
+| 1 | `config` | TEXT | no | `'{}'` | no |
+| 2 | `created_at` | INTEGER | no | — | no |
+| 3 | `updated_at` | INTEGER | no | — | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_universe_override_1` | yes | universe | pk | no |
+
 ### `user`
 
 | # | Column | Type | Nullable | Default | PK |
@@ -257,7 +297,26 @@ Indexes:
 
 ## Chat_[ID].db
 
-`schema_version`: **3**
+`schema_version`: **5**
+
+### `chat_state`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `name` | TEXT | no | — | no |
+| 2 | `note` | TEXT | no | `''` | no |
+| 3 | `text` | TEXT | no | `''` | no |
+| 4 | `section` | TEXT | no | `'volatile'` | no |
+| 5 | `ord` | INTEGER | no | `0` | no |
+| 6 | `enabled` | INTEGER | no | `1` | no |
+| 7 | `writable` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `chat_state_name` | yes | name | c | no |
 
 ### `chatlog`
 
@@ -361,6 +420,7 @@ Indexes:
 | 11 | `auto_commit_at` | INTEGER | no | `0` | no |
 | 12 | `meta` | TEXT | no | `'{}'` | no |
 | 13 | `updated_at` | INTEGER | no | `0` | no |
+| 14 | `pending` | INTEGER | no | `0` | no |
 
 Indexes:
 

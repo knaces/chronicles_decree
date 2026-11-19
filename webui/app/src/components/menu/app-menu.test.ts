@@ -149,6 +149,18 @@ describe("app-menu", () => {
     expect(events).toEqual([]);
   });
 
+  it("skips disabled items when arrowing", async () => {
+    const el = await mount(rootItems());
+    button(el, "Settings").click();
+    await settle(el);
+    const nested = button(el, "Nested");
+    nested.focus();
+    nested.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await settle(el);
+    const active = el.shadowRoot!.activeElement as HTMLElement | null;
+    expect(active?.textContent?.trim()).toBe("Profile");
+  });
+
   it("keeps the menu open when custom content is clicked", async () => {
     const el = await mount(rootItems());
     button(el, "Settings").click();

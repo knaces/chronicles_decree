@@ -112,7 +112,7 @@ func TestEndpointResolutionModes(t *testing.T) {
 	}
 }
 
-func TestEndpointValidationAndFallback(t *testing.T) {
+func TestEndpointValidation(t *testing.T) {
 	t.Parallel()
 	m := newManager(t)
 	ctx := context.Background()
@@ -123,31 +123,6 @@ func TestEndpointValidationAndFallback(t *testing.T) {
 		}},
 	}); err == nil {
 		t.Fatal("fixed endpoint with a path was accepted")
-	}
-	// Legacy connection-level endpoint remains readable as a fallback.
-	a, err := m.CreateAPI(ctx, api.API{Type: "chat", Protocol: api.ProviderKoboldCpp})
-	if err != nil {
-		t.Fatalf("create kobold api: %v", err)
-	}
-	conn, err := m.CreateConnection(ctx, api.Connection{
-		Type: "chat", Name: "legacy-hint", APIID: a.ID,
-		Config: &api.ConnectionConfig{
-			Model: "local-model",
-			Endpoint: api.EndpointConfig{
-				Mode: "client", Port: 5001,
-				Client: api.ClientEndpointConfig{Source: "hint"},
-			},
-		},
-	})
-	if err != nil {
-		t.Fatalf("create legacy connection: %v", err)
-	}
-	// Public hints are ignored and fall back to the remote socket.
-	rc, err := m.ResolveConnection(api.WithClientInfo(ctx, api.ClientInfo{
-		RemoteIP: "192.168.1.42", HintIP: "8.8.8.8",
-	}), conn.ID)
-	if err != nil || rc.Connection != "http://192.168.1.42:5001" || rc.EndpointSource != "remote" {
-		t.Fatalf("legacy endpoint fallback = %+v, %v", rc, err)
 	}
 }
 

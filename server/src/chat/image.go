@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
-	"time"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
@@ -72,7 +71,7 @@ func (m *Manager) StartImage(ctx context.Context, chatID int64, req ImagePromptR
 		return ImageView{}, nil, err
 	}
 	if settings.ImageConnectionID < 1 {
-		return ImageView{}, nil, fmt.Errorf("%w: image_connection is not configured", apperr.ErrValidation)
+		return ImageView{}, nil, fmt.Errorf("%w: image_connection is not configured", apperr.ErrNotConfigured)
 	}
 	if _, err := m.resolveImageGeneration(ctx, settings.ImageConnectionID); err != nil {
 		return ImageView{}, nil, err
@@ -191,18 +190,25 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 
 	var prompt string
 	native := targetConn.Type == "multimodal" && targetConn.Config != nil && targetConn.Config.Multimodal.Image
+	imageOpts := imageOptionsFrom(target.rc.Params)
+	driver, err := image.Select(imageOpts.Provider, native)
+	if err != nil {
+		m.failImage(job, err)
+		return err
+	}
 	if native {
-		msgs, err := m.imageTextMessages(ctx, job.ChatID, settings)
+		msgs, err := m.imageTextMessages(ctx, job.ChatID, settings, true)
 		if err != nil {
 			m.failImage(job, err)
 			return err
 		}
 		req := image.Request{
-			Prompt: settings.Prompt, Negative: settings.Negative, Style: settings.Style,
+			Prompt:   focusDirective(settings.Focus, settings.FocusText),
+			Negative: settings.Negative, Style: settings.Style,
 			Width: settings.Width, Height: settings.Height, Steps: settings.Steps, CFG: settings.CFG,
 			Focus: settings.Focus, FocusText: settings.FocusText,
 		}
-		res, err := (image.NativeStub{}).GenerateNative(ctx, target.rc, target.secret, req, imageOptionsFrom(target.rc.Params), msgs)
+		res, err := driver.Native.GenerateNative(ctx, target.rc, target.secret, req, imageOpts, msgs)
 		m.reportImageProvider(target, err)
 		if err != nil {
 			m.failImage(job, err)
@@ -221,7 +227,7 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 		m.failImage(job, err)
 		return err
 	}
-	msgs, err := m.imageTextMessages(ctx, job.ChatID, settings)
+	msgs, err := m.imageTextMessages(ctx, job.ChatID, settings, false)
 	if err != nil {
 		m.failImage(job, err)
 		return err
@@ -245,8 +251,8 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 		Style:    settings.Style, Width: settings.Width, Height: settings.Height,
 		Steps: settings.Steps, CFG: settings.CFG, Focus: settings.Focus, FocusText: settings.FocusText,
 	}
-	provider := &image.OpenAIImages{}
-	res, err := provider.Generate(ctx, target.rc, target.secret, req, imageOptionsFrom(target.rc.Params))
+	provider := driver.TwoStep
+	res, err := provider.Generate(ctx, target.rc, target.secret, req, imageOpts)
 	m.reportImageProvider(target, err)
 	if err != nil {
 		m.failImage(job, err)
@@ -307,55 +313,16 @@ func (m *Manager) finishImage(job *Job, settings ImageSettings, target *generati
 // --- image job helpers ---
 
 func (jm *JobManager) submitImage(ctx context.Context, chatID, imageID int64, requestID string) (*Job, error) {
-	settings, err := jm.m.EffectiveImageSettings(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	gen, err := jm.m.resolveImageGeneration(ctx, settings.ImageConnectionID)
-	if err != nil {
-		return nil, err
-	}
-	aux := jm.jobAux(gen)
-	now := jm.now()
-	jobCtx, cancel := context.WithCancel(context.Background())
-	jobCtx = api.WithClientInfo(jobCtx, api.ClientInfoFrom(ctx))
-	job := &Job{
-		ID: newJobID(), RequestID: requestID, ChatID: chatID, Member: 0,
-		Kind: JobKindImage, Operation: OpImage, Priority: PriorityImage,
-		State: JobQueued, Phase: "queued", CreatedAt: now,
-		ctx: jobCtx, cancel: cancel, done: make(chan struct{}),
-		gen: gen, pool: aux.pool, apiID: aux.apiID, connID: aux.connID,
-		apiCap: aux.apiCap, connCap: aux.connCap,
-		target:  targetKey{ChatID: chatID, Member: 0, Type: OpImage},
-		buffers: map[int64]string{}, ImageID: imageID,
-	}
-	jm.mu.Lock()
-	cfg := jm.genCfgLocked()
-	queuedGlobal, queuedChat := 0, 0
-	for _, other := range jm.jobs {
-		if other.State == JobQueued {
-			queuedGlobal++
-			if other.ChatID == chatID {
-				queuedChat++
-			}
+	return jm.enqueue(ctx, jobSpec{
+		chatID: chatID, kind: JobKindImage, op: OpImage, priority: PriorityImage,
+		requestID: requestID, imageID: imageID,
+	}, func() (*generation, error) {
+		settings, err := jm.m.EffectiveImageSettings(ctx, chatID)
+		if err != nil {
+			return nil, err
 		}
-	}
-	if queuedGlobal >= cfg.GlobalQueueMax {
-		jm.mu.Unlock()
-		return nil, &QueueFullError{Limit: "global_queue", RetryAfter: time.Second}
-	}
-	if queuedChat >= cfg.PerChatQueueMax {
-		jm.mu.Unlock()
-		return nil, &QueueFullError{Limit: "chat_queue", RetryAfter: time.Second}
-	}
-	jm.jobs[job.ID] = job
-	jm.byChat[chatID] = append(jm.byChat[chatID], job)
-	jm.pending = append(jm.pending, job)
-	jm.poolLocked(job.pool)
-	jm.mu.Unlock()
-	jm.publish(job, "queued", func(ev *JobEvent) { view := jm.view(job); ev.Job = &view })
-	jm.signal()
-	return job, nil
+		return jm.m.resolveImageGeneration(ctx, settings.ImageConnectionID)
+	})
 }
 
 func (m *Manager) setImageStatus(job *Job, status, msg string) {
@@ -408,17 +375,15 @@ func (m *Manager) maybeAutoImage(ctx context.Context, chatID, turnID int64, repl
 	if settings.Auto.Source != "" && settings.Auto.Source != "universe" {
 		return // reserved for any-turn sources
 	}
-	counter := 0
-	if st, err := m.store.GetUniverseSettings(ctx, chatID); err == nil {
-		_, _ = fmt.Sscanf(st[SettingImageCounter], "%d", &counter)
+	counter, err := m.store.BumpSettingInt(ctx, chatID, SettingImageCounter)
+	if err != nil {
+		return
 	}
-	counter++
-	_ = m.store.SetUniverseSetting(ctx, chatID, SettingImageCounter, fmt.Sprintf("%d", counter))
 	every := settings.Auto.EveryN
 	if every < 1 {
 		every = 1
 	}
-	if counter%every != 0 {
+	if counter%int64(every) != 0 {
 		return
 	}
 	prob := settings.Auto.Probability

@@ -2,10 +2,14 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, libraryStyles } from "./styles";
 import { api } from "../api/client";
 import type { PromptbookEntry } from "../api/types";
+import { loadProfile } from "../state/profile";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
 import { downloadJson } from "../state/download";
+import { matchesSearch } from "../state/search";
+import { formValue } from "../state/forms";
 import "./virtual-list";
+import "./library-shell";
 
 type RefFilter = "all" | "referenced" | "unreferenced";
 type Sort = "name" | "updated";
@@ -20,7 +24,6 @@ export class SettingsPromptbook extends LitElement {
     _ref: { state: true },
     _sort: { state: true },
     _error: { state: true },
-    _ok: { state: true },
   };
 
   static styles = [
@@ -54,7 +57,6 @@ export class SettingsPromptbook extends LitElement {
   declare _ref: RefFilter;
   declare _sort: Sort;
   declare _error: string;
-  declare _ok: string;
 
   constructor() {
     super();
@@ -65,7 +67,6 @@ export class SettingsPromptbook extends LitElement {
     this._ref = "all";
     this._sort = "name";
     this._error = "";
-    this._ok = "";
   }
 
   connectedCallback(): void {
@@ -75,12 +76,12 @@ export class SettingsPromptbook extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [books, user] = await Promise.all([
+      const [books, profile] = await Promise.all([
         api.promptbook.list(),
-        api.user.get(),
+        loadProfile(),
       ]);
       this._entries = books.entries;
-      const config = (user.config ?? {}) as Record<string, unknown>;
+      const config = profile.config;
       const refs = new Set<string>(
         Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [],
       );
@@ -93,23 +94,13 @@ export class SettingsPromptbook extends LitElement {
     }
   }
 
-  private field(form: HTMLFormElement, name: string): string {
-    return (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null)?.value ?? "";
-  }
-
   private filtered(): PromptbookEntry[] {
-    const q = this._query.trim().toLowerCase();
     const refs = new Set(this._refs);
     const list = this._entries.filter((entry) => {
       const referenced = refs.has(entry.name);
       if (this._ref === "referenced" && !referenced) return false;
       if (this._ref === "unreferenced" && referenced) return false;
-      if (!q) return true;
-      return (
-        entry.name.toLowerCase().includes(q) ||
-        (entry.note ?? "").toLowerCase().includes(q) ||
-        entry.text.toLowerCase().includes(q)
-      );
+      return matchesSearch([entry.name, entry.note, entry.text], this._query);
     });
     return list.sort((a, b) =>
       this._sort === "updated" ? (b.updated_at ?? 0) - (a.updated_at ?? 0) : a.name.localeCompare(b.name),
@@ -127,7 +118,6 @@ export class SettingsPromptbook extends LitElement {
   private createNew(): void {
     this._selected = null;
     this._error = "";
-    this._ok = "";
     requestAnimationFrame(() => {
       const input = this.renderRoot.querySelector('input[name="name"]') as HTMLInputElement | null;
       input?.focus();
@@ -141,13 +131,12 @@ export class SettingsPromptbook extends LitElement {
   private async save(e: Event, existing?: PromptbookEntry): Promise<void> {
     e.preventDefault();
     this._error = "";
-    this._ok = "";
     const form = e.target as HTMLFormElement;
-    const name = (existing?.name ?? this.field(form, "name")).trim();
+    const name = (existing?.name ?? formValue(form, "name")).trim();
     try {
       await api.promptbook.put(name, {
-        text: this.field(form, "text"),
-        note: this.field(form, "note"),
+        text: formValue(form, "text"),
+        note: formValue(form, "note"),
       });
       toast(existing ? `saved ${name}` : `created ${name}`, "success");
       await this.load();
@@ -240,47 +229,50 @@ export class SettingsPromptbook extends LitElement {
   render() {
     const entries = this.filtered();
     return html`
-      <div class="sidebar">
-        <div class="sidebar-head">
-          <input
-            placeholder="search name / note / text…"
-            .value=${this._query}
-            @input=${(e: Event) => (this._query = (e.target as HTMLInputElement).value)}
-          />
-          <button title="new entry" @click=${this.createNew}>+</button>
-        </div>
-        <div class="filters">
-          <select .value=${this._ref} @change=${(e: Event) => (this._ref = (e.target as HTMLSelectElement).value as RefFilter)}>
-            <option value="all">any reference</option>
-            <option value="referenced">referenced</option>
-            <option value="unreferenced">unreferenced</option>
-          </select>
-          <select .value=${this._sort} @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}>
-            <option value="name">name A–Z</option>
-            <option value="updated">recently updated</option>
-          </select>
-        </div>
-        <div class="count">${entries.length} of ${this._entries.length} entries</div>
-        <div class="list">
-          ${entries.length
-            ? html`<virtual-list
-                .items=${entries}
-                .rowHeight=${58}
-                .selectedKey=${this._selected}
-                .resetKey=${this.resetKey()}
-                .renderItem=${this.renderRow}
-              ></virtual-list>`
-            : html`<div class="empty">No matching entries.</div>`}
-        </div>
-      </div>
-      <div class="detail">
-        <div class="detail-head"><h3>Promptbook</h3></div>
-        <div class="detail-body">
+      <library-shell
+        title="Promptbook"
+        .count=${entries.length}
+        .total=${this._entries.length}
+        unit="entries"
+        .query=${this._query}
+        searchPlaceholder="search name / note / text…"
+        createTitle="new entry"
+        emptyList="No matching entries."
+        @library-search=${(e: CustomEvent<string>) => (this._query = e.detail)}
+        @library-create=${this.createNew}
+      >
+        <select
+          slot="filters"
+          .value=${this._ref}
+          @change=${(e: Event) => (this._ref = (e.target as HTMLSelectElement).value as RefFilter)}
+        >
+          <option value="all">any reference</option>
+          <option value="referenced">referenced</option>
+          <option value="unreferenced">unreferenced</option>
+        </select>
+        <select
+          slot="filters"
+          .value=${this._sort}
+          @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}
+        >
+          <option value="name">name A–Z</option>
+          <option value="updated">recently updated</option>
+        </select>
+        ${entries.length
+          ? html`<virtual-list
+              slot="list"
+              .items=${entries}
+              .rowHeight=${58}
+              .selectedKey=${this._selected}
+              .resetKey=${this.resetKey()}
+              .renderItem=${this.renderRow}
+            ></virtual-list>`
+          : null}
+        <div slot="detail">
           ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
-          ${this._ok ? html`<div class="status-ok">${this._ok}</div>` : null}
           ${this.renderEditor()}
         </div>
-      </div>
+      </library-shell>
     `;
   }
 }

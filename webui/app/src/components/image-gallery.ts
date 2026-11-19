@@ -1,0 +1,374 @@
+// Tagged image gallery shared by character sheets and universe cards.
+// The first asset is the default avatar/cover; tags are free-form
+// (`expression:*`, `state:*`, `scene`, `alt`).
+import { LitElement, html, css } from "lit";
+import type { ImageAsset, ImagineRequest } from "../api/types";
+import { formStyles } from "./styles";
+import { toast } from "../state/toast";
+
+/** Per-entity gallery operations; each returns the updated asset list. */
+export interface GalleryOps {
+  upload: (file: File, tags: string[], note: string) => Promise<ImageAsset[]>;
+  update: (file: string, tags: string[], note: string) => Promise<ImageAsset[]>;
+  remove: (file: string) => Promise<ImageAsset[]>;
+  primary: (file: string) => Promise<ImageAsset[]>;
+  /** Optional "Imagine" generation (profile image connection). */
+  generate?: (req: ImagineRequest) => Promise<ImageAsset[]>;
+}
+
+export class ImageGallery extends LitElement {
+  static properties = {
+    images: { attribute: false },
+    imageUrl: { attribute: false },
+    ops: { attribute: false },
+    disabledHint: { type: String },
+    _busy: { state: true },
+    _error: { state: true },
+    _tags: { state: true },
+    _note: { state: true },
+    _imaginePrompt: { state: true },
+    _imagineStyle: { state: true },
+    _imagineNegative: { state: true },
+    _imagineTags: { state: true },
+  };
+
+  declare images: ImageAsset[];
+  declare imageUrl: (file: string) => string;
+  /** null disables editing (new unsaved entity, read-only template). */
+  declare ops: GalleryOps | null;
+  declare disabledHint: string;
+  declare _busy: boolean;
+  declare _error: string;
+  declare _tags: string;
+  declare _note: string;
+  declare _imaginePrompt: string;
+  declare _imagineStyle: string;
+  declare _imagineNegative: string;
+  declare _imagineTags: string;
+
+  constructor() {
+    super();
+    this.images = [];
+    this.imageUrl = () => "";
+    this.ops = null;
+    this.disabledHint = "Save the entity first to add images.";
+    this._busy = false;
+    this._error = "";
+    this._tags = "";
+    this._note = "";
+    this._imaginePrompt = "";
+    this._imagineStyle = "";
+    this._imagineNegative = "";
+    this._imagineTags = "";
+  }
+
+  static styles = [
+    formStyles,
+    css`
+      :host {
+        display: block;
+      }
+      .gallery {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 10px;
+        margin: 8px 0;
+      }
+      .card {
+        border: 1px solid var(--border, #34363d);
+        border-radius: 8px;
+        padding: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        background: var(--surface-2, #1d1f25);
+      }
+      .thumb {
+        aspect-ratio: 1;
+        border-radius: 6px;
+        overflow: hidden;
+        background: var(--surface-1, #17181d);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      .thumb img {
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        display: block;
+      }
+      .card.primary {
+        border-color: var(--accent, #7aa2f7);
+      }
+      .card-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        color: var(--muted, #9aa0aa);
+      }
+      .file {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
+      }
+      .card label {
+        font-size: 11px;
+      }
+      .card input {
+        width: 100%;
+      }
+      .card-actions {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .card-actions button {
+        font-size: 11px;
+        padding: 2px 6px;
+      }
+      .upload {
+        border-top: 1px dashed var(--border, #34363d);
+        padding-top: 8px;
+        display: grid;
+        gap: 6px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        align-items: end;
+      }
+      .upload .actions {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 6px;
+        align-items: end;
+        flex-wrap: wrap;
+      }
+      .badge-default {
+        font-size: 10px;
+        color: var(--accent, #7aa2f7);
+      }
+      @media (max-width: 640px) {
+        .upload {
+          grid-template-columns: 1fr;
+        }
+      }
+      .imagine {
+        border-top: 1px dashed var(--border, #34363d);
+        margin-top: 8px;
+        padding-top: 8px;
+      }
+      .imagine summary {
+        cursor: pointer;
+        font-size: 12px;
+        color: var(--muted, #9aa0aa);
+      }
+      .imagine-form {
+        display: grid;
+        gap: 6px;
+        margin-top: 6px;
+      }
+      .imagine-form .row {
+        display: grid;
+        gap: 6px;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      }
+      .imagine-form textarea {
+        min-height: 3em;
+      }
+      @media (max-width: 640px) {
+        .imagine-form .row {
+          grid-template-columns: 1fr;
+        }
+      }
+    `,
+  ];
+
+  private async run(op: () => Promise<ImageAsset[]>): Promise<void> {
+    if (!this.ops || this._busy) return;
+    this._busy = true;
+    this._error = "";
+    try {
+      const images = await op();
+      this.images = images ?? [];
+      this.dispatchEvent(
+        new CustomEvent<ImageAsset[]>("gallery-change", { detail: this.images }),
+      );
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+      toast(this._error, "error");
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  private async upload(): Promise<void> {
+    const input = this.renderRoot.querySelector<HTMLInputElement>('input[type="file"]');
+    const file = input?.files?.[0];
+    if (!file) return;
+    await this.run(() => this.ops!.upload(file, parseTags(this._tags), this._note.trim()));
+    if (input) input.value = "";
+    this._tags = "";
+    this._note = "";
+  }
+
+  private async generate(): Promise<void> {
+    if (!this.ops?.generate) return;
+    const req: ImagineRequest = {
+      prompt: this._imaginePrompt.trim(),
+      negative: this._imagineNegative.trim(),
+      style: this._imagineStyle.trim(),
+      tags: parseTags(this._imagineTags),
+    };
+    await this.run(() => this.ops!.generate!(req));
+    this._imaginePrompt = "";
+    this._imagineStyle = "";
+    this._imagineNegative = "";
+    this._imagineTags = "";
+  }
+
+  private card(asset: ImageAsset, index: number) {
+    const editable = this.ops !== null;
+    return html`
+      <div class="card ${index === 0 ? "primary" : ""}">
+        <div class="thumb">
+          <img src=${this.imageUrl(asset.file)} alt=${asset.file} loading="lazy" />
+        </div>
+        <div class="card-head">
+          <span class="file" title=${asset.file}>${asset.file}</span>
+          ${index === 0 ? html`<span class="badge-default">default</span>` : null}
+        </div>
+        <label>tags (comma)
+          <input
+            .value=${(asset.tags ?? []).join(", ")}
+            ?disabled=${!editable || this._busy}
+            @change=${(e: Event) =>
+              this.run(() =>
+                this.ops!.update(
+                  asset.file,
+                  parseTags((e.target as HTMLInputElement).value),
+                  asset.note ?? "",
+                ),
+              )}
+          />
+        </label>
+        <label>note
+          <input
+            .value=${asset.note ?? ""}
+            ?disabled=${!editable || this._busy}
+            @change=${(e: Event) =>
+              this.run(() =>
+                this.ops!.update(
+                  asset.file,
+                  asset.tags ?? [],
+                  (e.target as HTMLInputElement).value.trim(),
+                ),
+              )}
+          />
+        </label>
+        <div class="card-actions">
+          ${index > 0
+            ? html`<button type="button" ?disabled=${!editable || this._busy}
+                @click=${() => this.run(() => this.ops!.primary(asset.file))}>set default</button>`
+            : null}
+          <button type="button" ?disabled=${!editable || this._busy}
+            @click=${() => this.run(() => this.ops!.remove(asset.file))}>remove</button>
+        </div>
+      </div>
+    `;
+  }
+
+  render() {
+    const editable = this.ops !== null;
+    return html`
+      <div class="gallery">
+        ${this.images.length
+          ? this.images.map((asset, index) => this.card(asset, index))
+          : html`<div class="hint">No images yet.</div>`}
+      </div>
+      ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
+      ${editable
+        ? html`
+            <div class="upload">
+              <label>image file
+                <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" ?disabled=${this._busy} />
+              </label>
+              <label>tags (comma)
+                <input .value=${this._tags} ?disabled=${this._busy}
+                  placeholder="default, expression:happy"
+                  @input=${(e: Event) => (this._tags = (e.target as HTMLInputElement).value)} />
+              </label>
+              <div class="actions">
+                <label>note
+                  <input .value=${this._note} ?disabled=${this._busy}
+                    @input=${(e: Event) => (this._note = (e.target as HTMLInputElement).value)} />
+                </label>
+                <button type="button" ?disabled=${this._busy} @click=${() => this.upload()}>
+                  ${this._busy ? "working…" : "upload"}
+                </button>
+                <span class="hint">png / jpeg / webp / gif, up to 8 MiB</span>
+              </div>
+            </div>
+            ${this.ops?.generate
+              ? html`
+                  <details class="imagine">
+                    <summary>Imagine (generate with the profile image connection)</summary>
+                    <div class="imagine-form">
+                      <label>prompt / direction
+                        <textarea .value=${this._imaginePrompt} ?disabled=${this._busy}
+                          placeholder="optional extra direction (subject, pose, mood…)"
+                          @input=${(e: Event) =>
+                            (this._imaginePrompt = (e.target as HTMLTextAreaElement).value)}></textarea>
+                      </label>
+                      <div class="row">
+                        <label>style
+                          <input .value=${this._imagineStyle} ?disabled=${this._busy}
+                            placeholder="inherits the profile/image-target style"
+                            @input=${(e: Event) =>
+                              (this._imagineStyle = (e.target as HTMLInputElement).value)} />
+                        </label>
+                        <label>negative
+                          <input .value=${this._imagineNegative} ?disabled=${this._busy}
+                            placeholder="inherits the image negative prompt"
+                            @input=${(e: Event) =>
+                              (this._imagineNegative = (e.target as HTMLInputElement).value)} />
+                        </label>
+                      </div>
+                      <div class="row">
+                        <label>tags (comma)
+                          <input .value=${this._imagineTags} ?disabled=${this._busy}
+                            placeholder="generated + these tags"
+                            @input=${(e: Event) =>
+                              (this._imagineTags = (e.target as HTMLInputElement).value)} />
+                        </label>
+                        <div class="actions">
+                          <button type="button" ?disabled=${this._busy} @click=${() => this.generate()}>
+                            ${this._busy ? "working…" : "generate"}
+                          </button>
+                          <span class="hint">No textgen connection? A metadata prompt is used.</span>
+                        </div>
+                      </div>
+                    </div>
+                  </details>
+                `
+              : null}
+          `
+        : html`<div class="hint">${this.disabledHint}</div>`}
+    `;
+  }
+}
+
+function parseTags(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((tag) => tag.trim())
+    .filter(Boolean);
+}
+
+customElements.define("image-gallery", ImageGallery);
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "image-gallery": ImageGallery;
+  }
+}

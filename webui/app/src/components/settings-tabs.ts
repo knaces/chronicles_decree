@@ -1,6 +1,8 @@
 // Shared Settings tab catalog for the Settings screen and menu submenus.
 export type SettingsTab =
   | "profile"
+  | "appearance"
+  | "quickreplies"
   | "connections"
   | "compression"
   | "generation"
@@ -19,6 +21,8 @@ export interface SettingsTabDef {
 
 export const SETTINGS_TABS: SettingsTabDef[] = [
   { id: "profile", label: "Profile" },
+  { id: "appearance", label: "Appearance" },
+  { id: "quickreplies", label: "Quick replies" },
   { id: "connections", label: "Connections" },
   { id: "compression", label: "Compression" },
   { id: "generation", label: "Generation" },

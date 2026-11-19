@@ -82,7 +82,48 @@ func scan(raw []byte, delimiters bool) ([]byte, error) {
 			out = append(out, c)
 		}
 	}
-	return out, nil
+	return stripTrailingCommas(out), nil
+}
+
+// stripTrailingCommas removes a comma followed only by whitespace and
+// then `}` or `]`. JSONC tolerates trailing commas; encoding/json does
+// not, and the shipped templates use them. String literals are left
+// untouched (the scanner already handled escapes).
+func stripTrailingCommas(raw []byte) []byte {
+	out := make([]byte, 0, len(raw))
+	inString := false
+	escaped := false
+	for i := 0; i < len(raw); i++ {
+		c := raw[i]
+		if inString {
+			out = append(out, c)
+			switch {
+			case escaped:
+				escaped = false
+			case c == '\\':
+				escaped = true
+			case c == '"':
+				inString = false
+			}
+			continue
+		}
+		switch c {
+		case '"':
+			inString = true
+			out = append(out, c)
+		case ',':
+			j := i + 1
+			for j < len(raw) && (raw[j] == ' ' || raw[j] == '\t' || raw[j] == '\n' || raw[j] == '\r') {
+				j++
+			}
+			if j >= len(raw) || (raw[j] != '}' && raw[j] != ']') {
+				out = append(out, c)
+			}
+		default:
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // appendJSONString writes src as an escaped JSON string literal.

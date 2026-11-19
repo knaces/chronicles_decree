@@ -244,6 +244,19 @@ var chatStatements = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_image_position ON image(position)`,
 	`CREATE INDEX IF NOT EXISTS idx_image_anchor ON image(anchor_turn_id)`,
+	// Named chat-state notes (the writing substrate for scene/dice/
+	// inventory trackers). `ord` avoids the SQL keyword.
+	`CREATE TABLE IF NOT EXISTS chat_state (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL,
+		note TEXT NOT NULL DEFAULT '',
+		text TEXT NOT NULL DEFAULT '',
+		section TEXT NOT NULL DEFAULT 'volatile',
+		ord INTEGER NOT NULL DEFAULT 0,
+		enabled INTEGER NOT NULL DEFAULT 1,
+		writable INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE UNIQUE INDEX IF NOT EXISTS chat_state_name ON chat_state(name)`,
 }
 
 // execSchema runs statements one at a time. Statements must not contain

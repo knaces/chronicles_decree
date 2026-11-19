@@ -3,6 +3,11 @@ import type { TemplateResult } from "lit";
 import { visibleRange } from "../state/virtual";
 
 // Fixed-height virtualized list. The parent supplies the row template.
+//
+// Row presentation belongs to this component: templates render inside this
+// shadow root, so the owning screen's CSS cannot reach them. Use the provided
+// `.row`, `.row-main`, `.row-name`, `.row-meta`, and `.badge` classes (and
+// plain <button> actions) so every list stays visually consistent.
 export class VirtualList<T = unknown> extends LitElement {
   static properties = {
     items: { attribute: false },
@@ -83,6 +88,25 @@ export class VirtualList<T = unknown> extends LitElement {
       border-radius: 999px;
       padding: 0 5px;
       white-space: nowrap;
+    }
+    .row button {
+      flex: 0 0 auto;
+      padding: 0 6px;
+      line-height: 18px;
+      font: inherit;
+      font-size: 11px;
+      background: var(--panel);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+    }
+    .row button:hover:not(:disabled) {
+      border-color: var(--accent);
+    }
+    .row button:disabled {
+      opacity: 0.45;
+      cursor: default;
     }
   `;
 

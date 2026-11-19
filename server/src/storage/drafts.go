@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // TurnGroupRecord is one transient generation group.
@@ -30,6 +31,7 @@ type TurnDraftRecord struct {
 	Selected      int
 	Dirty         bool
 	Stale         bool
+	Pending       bool
 	CanRegenerate bool
 	AutoCommitAt  int64
 	Meta          TurnMeta
@@ -41,7 +43,12 @@ func (m *Manager) CreateTurnGroup(ctx context.Context, chatID int64, g TurnGroup
 	if err != nil {
 		return err
 	}
-	_, err = db.ExecContext(ctx,
+	return upsertTurnGroup(ctx, db, g)
+}
+
+// upsertTurnGroup writes one group row through any execer.
+func upsertTurnGroup(ctx context.Context, ex execer, g TurnGroupRecord) error {
+	_, err := ex.ExecContext(ctx,
 		`INSERT INTO turn_group (group_id, anchor_turn_id, state, auto_commit_at, created_at, updated_at)
 		 VALUES (?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(group_id) DO UPDATE SET
@@ -119,6 +126,11 @@ func (m *Manager) PutTurnDraft(ctx context.Context, chatID int64, d TurnDraftRec
 	if err != nil {
 		return err
 	}
+	return putTurnDraft(ctx, db, d)
+}
+
+// putTurnDraft upserts one draft row through any execer.
+func putTurnDraft(ctx context.Context, ex execer, d TurnDraftRecord) error {
 	dirty, stale, can := 0, 0, 0
 	if d.Dirty {
 		dirty = 1
@@ -126,39 +138,95 @@ func (m *Manager) PutTurnDraft(ctx context.Context, chatID int64, d TurnDraftRec
 	if d.Stale {
 		stale = 1
 	}
+	pending := 0
+	if d.Pending {
+		pending = 1
+	}
 	if d.CanRegenerate {
 		can = 1
 	}
-	_, err = db.ExecContext(ctx,
+	_, err := ex.ExecContext(ctx,
 		`INSERT INTO turn_draft
 		 (draft_key, group_id, slot, target_turn_id, position, anchor_turn_id,
-		  variants, selected, dirty, stale, can_regenerate, auto_commit_at, meta, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		  variants, selected, dirty, stale, pending, can_regenerate, auto_commit_at, meta, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		 ON CONFLICT(draft_key) DO UPDATE SET
 		   group_id=excluded.group_id, slot=excluded.slot, target_turn_id=excluded.target_turn_id,
 		   position=excluded.position, anchor_turn_id=excluded.anchor_turn_id,
 		   variants=excluded.variants, selected=excluded.selected, dirty=excluded.dirty,
-		   stale=excluded.stale, can_regenerate=excluded.can_regenerate,
+		   stale=excluded.stale, pending=excluded.pending, can_regenerate=excluded.can_regenerate,
 		   auto_commit_at=excluded.auto_commit_at, meta=excluded.meta, updated_at=excluded.updated_at`,
 		d.DraftKey, d.GroupID, d.Slot, d.TargetTurnID, d.Position, d.AnchorTurnID,
-		d.Variants, d.Selected, dirty, stale, can, d.AutoCommitAt, EncodeTurnMeta(d.Meta), d.UpdatedAt)
+		d.Variants, d.Selected, dirty, stale, pending, can, d.AutoCommitAt, EncodeTurnMeta(d.Meta), d.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("storage: put turn draft: %w", err)
 	}
 	return nil
 }
 
+// ReopenGroup turns a committed group back into a transient one in a single
+// transaction: the group row is upserted, the committed turns are removed,
+// stale drafts for the group are cleared, and the new draft rows are written.
+// A failure therefore cannot lose a reply while leaving a half-built group.
+func (m *Manager) ReopenGroup(ctx context.Context, chatID int64, g TurnGroupRecord, removeTurnIDs []int64, drafts []TurnDraftRecord) error {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("storage: reopen group begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+
+	if err := upsertTurnGroup(ctx, tx, g); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM turn_draft WHERE group_id = ?`, g.GroupID); err != nil {
+		return fmt.Errorf("storage: reopen group clear drafts: %w", err)
+	}
+	if len(removeTurnIDs) > 0 {
+		const chunk = 400
+		for start := 0; start < len(removeTurnIDs); start += chunk {
+			end := start + chunk
+			if end > len(removeTurnIDs) {
+				end = len(removeTurnIDs)
+			}
+			part := removeTurnIDs[start:end]
+			placeholders := strings.TrimSuffix(strings.Repeat("?,", len(part)), ",")
+			args := make([]any, 0, len(part))
+			for _, id := range part {
+				args = append(args, id)
+			}
+			if _, err := tx.ExecContext(ctx,
+				`DELETE FROM chatlog WHERE id IN (`+placeholders+`)`, args...); err != nil {
+				return fmt.Errorf("storage: reopen group remove turns: %w", err)
+			}
+		}
+	}
+	for _, d := range drafts {
+		if err := putTurnDraft(ctx, tx, d); err != nil {
+			return err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("storage: reopen group commit: %w", err)
+	}
+	return nil
+}
+
 func scanTurnDraft(scan func(...any) error) (TurnDraftRecord, error) {
 	var d TurnDraftRecord
-	var dirty, stale, can int
+	var dirty, stale, pending, can int
 	var meta string
 	if err := scan(&d.DraftKey, &d.GroupID, &d.Slot, &d.TargetTurnID, &d.Position,
-		&d.AnchorTurnID, &d.Variants, &d.Selected, &dirty, &stale, &can,
+		&d.AnchorTurnID, &d.Variants, &d.Selected, &dirty, &stale, &pending, &can,
 		&d.AutoCommitAt, &meta, &d.UpdatedAt); err != nil {
 		return TurnDraftRecord{}, err
 	}
 	d.Dirty = dirty != 0
 	d.Stale = stale != 0
+	d.Pending = pending != 0
 	d.CanRegenerate = can != 0
 	d.Meta = DecodeTurnMeta(meta)
 	return d, nil
@@ -171,7 +239,7 @@ func (m *Manager) GetTurnDraft(ctx context.Context, chatID int64, key string) (T
 	}
 	row := db.QueryRowContext(ctx,
 		`SELECT draft_key, group_id, slot, target_turn_id, position, anchor_turn_id,
-		        variants, selected, dirty, stale, can_regenerate, auto_commit_at, meta, updated_at
+		        variants, selected, dirty, stale, pending, can_regenerate, auto_commit_at, meta, updated_at
 		 FROM turn_draft WHERE draft_key = ?`, key)
 	d, err := scanTurnDraft(row.Scan)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -190,7 +258,7 @@ func (m *Manager) ListTurnDrafts(ctx context.Context, chatID int64) ([]TurnDraft
 	}
 	rows, err := db.QueryContext(ctx,
 		`SELECT draft_key, group_id, slot, target_turn_id, position, anchor_turn_id,
-		        variants, selected, dirty, stale, can_regenerate, auto_commit_at, meta, updated_at
+		        variants, selected, dirty, stale, pending, can_regenerate, auto_commit_at, meta, updated_at
 		 FROM turn_draft ORDER BY group_id, position, slot`)
 	if err != nil {
 		return nil, fmt.Errorf("storage: list turn drafts: %w", err)
@@ -214,7 +282,7 @@ func (m *Manager) ListTurnDraftsByGroup(ctx context.Context, chatID int64, group
 	}
 	rows, err := db.QueryContext(ctx,
 		`SELECT draft_key, group_id, slot, target_turn_id, position, anchor_turn_id,
-		        variants, selected, dirty, stale, can_regenerate, auto_commit_at, meta, updated_at
+		        variants, selected, dirty, stale, pending, can_regenerate, auto_commit_at, meta, updated_at
 		 FROM turn_draft WHERE group_id = ? ORDER BY position, slot`, groupID)
 	if err != nil {
 		return nil, fmt.Errorf("storage: list group drafts: %w", err)

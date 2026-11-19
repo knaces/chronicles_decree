@@ -88,7 +88,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 | `server/src/universe/` | Folder-backed universe cards, validation, copy/delete |
 | `server/src/api/` | Provider/connection model, transport, tokenizer selection |
 | `server/src/secrets/` | AES-GCM secret storage |
-| `server/src/image/`, `tts/`, `compressor/`, `summarizer/` | Image providers, TTS placeholder, compression stub, `<preplan>` extraction |
+| `server/src/image/`, `tts/`, `compressor/`, `summarizer/` | Image providers, TTS placeholder, server compression (heuristic + sidecar), `<preplan>` extraction |
 | `server/cmd/docsgen/` | Documentation extractor |
 | `webui/app/src/` | Lit frontend source |
 | `webui/app/src/components/` | Screens, panels, shared UI primitives |

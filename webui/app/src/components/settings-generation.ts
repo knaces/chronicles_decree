@@ -1,7 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
-import { api } from "../api/client";
-import { saveUserConfig } from "../state/config";
+import { configObject, loadProfile, saveUserConfig } from "../state/profile";
 
 // Generation tab: queue caps and adaptive throttling policy.
 export class SettingsGeneration extends LitElement {
@@ -104,9 +103,7 @@ export class SettingsGeneration extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const user = await api.user.get();
-      const gen = ((user.config as Record<string, unknown> | undefined)?.["generation"] ??
-        {}) as Record<string, unknown>;
+      const gen = configObject(await loadProfile(), "generation");
       const ad = (gen["adaptive"] ?? {}) as Record<string, unknown>;
       this._globalQueue = Number(gen["global_queue_max"] ?? 32) || 32;
       this._chatQueue = Number(gen["per_chat_queue_max"] ?? 32) || 32;
@@ -125,9 +122,7 @@ export class SettingsGeneration extends LitElement {
 
   private async save(): Promise<void> {
     try {
-      const user = await api.user.get();
-      const existing = ((user.config as Record<string, unknown> | undefined)?.["generation"] ??
-        {}) as Record<string, unknown>;
+      const existing = configObject(await loadProfile(), "generation");
       await saveUserConfig({
         generation: {
           ...existing,

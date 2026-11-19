@@ -12,11 +12,14 @@ import type {
   SecretInfo,
 } from "../api/types";
 import { sync } from "../state/sync";
+import { formValue } from "../state/forms";
+import { connections } from "../state/connections";
 import { toast } from "../state/toast";
 import { getClientIPHint, setClientIPHint, detectLocalAddresses } from "../state/client-address";
 import { confirmAction } from "./prompt-dialog";
+import { renderAPIForm, renderConnectionForm } from "./connection-form-views";
+import { renderConnectionNav, renderSecretForm } from "./connection-editor-views";
 import {
-  advancedFromChat,
   defaultChatDraft,
   draftFromChat,
   mergeChat,
@@ -48,15 +51,6 @@ type Selection =
   | { kind: "secret"; name: string | null }
   | { kind: "api"; id: number | null }
   | { kind: "connection"; id: number | null };
-
-const TOKENIZERS: [string, string][] = [
-  ["", "Auto (infer from model)"],
-  ["cl100k_base", "cl100k_base"],
-  ["o200k_base", "o200k_base"],
-  ["p50k_base", "p50k_base"],
-  ["r40k_base", "r40k_base"],
-  ["rune", "rune (approximate / unknown)"],
-];
 
 // Connections tab: master-detail editor for secrets, APIs, and their
 // downstream connections (provider discovery + connection testing).
@@ -264,13 +258,16 @@ export class SettingsConnections extends LitElement {
         border-top: 1px dashed var(--border);
         padding-top: 6px;
       }
-      @media (max-width: 760px) {
+      @media (max-width: 780px) {
         :host {
           flex-direction: column;
         }
         nav {
           flex: 0 0 auto;
           max-height: 38vh;
+        }
+        .grid {
+          grid-template-columns: 1fr;
         }
       }
     `,
@@ -334,13 +331,13 @@ export class SettingsConnections extends LitElement {
     try {
       const [apis, conns, secrets, providers, clientInfo] = await Promise.all([
         api.apis.list(),
-        api.connections.list(),
+        connections.load(true),
         api.secrets.list(),
         api.providers.list(),
         api.clientInfo(),
       ]);
       this._apis = apis.apis;
-      this._connections = conns.connections;
+      this._connections = conns;
       this._secrets = secrets.secrets;
       this._providers = providers.providers;
       this._clientInfo = clientInfo;
@@ -368,27 +365,20 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private field(form: HTMLFormElement, name: string): string {
-    return (
-      (form.elements.namedItem(name) as HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement | null)
-        ?.value ?? ""
-    );
-  }
-
-  private apiFor(id: number): API | undefined {
+  apiFor(id: number): API | undefined {
     return this._apis.find((a) => a.id === id);
   }
 
-  private apiLabel(id: number): string {
+  apiLabel(id: number): string {
     const a = this.apiFor(id);
     return a ? `${a.name || a.protocol} · ${a.protocol} #${a.id}` : `api #${id}`;
   }
 
-  private providerSpec(key: string): ProviderSpec | undefined {
+  providerSpec(key: string): ProviderSpec | undefined {
     return this._providers.find((p) => p.key === key);
   }
 
-  private providerForApi(id: number): ProviderSpec | undefined {
+  providerForApi(id: number): ProviderSpec | undefined {
     const a = this.apiFor(id);
     return a ? this.providerSpec(a.protocol) : undefined;
   }
@@ -405,23 +395,24 @@ export class SettingsConnections extends LitElement {
       : undefined;
   }
 
-  private secretInUse(name: string): boolean {
+  secretInUse(name: string): boolean {
     return this._apis.some((a) => a.config?.secret_name === name);
   }
 
   private connectionsChanged(): void {
+    connections.invalidate();
     sync.post({ type: "CONNECTIONS_CHANGED" });
     window.dispatchEvent(new CustomEvent("chronicles:connections-changed"));
   }
 
-  private isSelected(kind: Selection["kind"], key: string | number | null): boolean {
+  isSelected(kind: Selection["kind"], key: string | number | null): boolean {
     const sel = this._selection;
     if (!sel || sel.kind !== kind) return false;
     if (kind === "secret") return sel.kind === "secret" && sel.name === key;
     return sel.kind !== "secret" && sel.id === key;
   }
 
-  private select(kind: Selection["kind"], key: string | number | null): void {
+  select(kind: Selection["kind"], key: string | number | null): void {
     this._error = "";
     this._ok = "";
     this._test = null;
@@ -457,11 +448,11 @@ export class SettingsConnections extends LitElement {
     this._chatDraft = draftFromChat(chat);
   }
 
-  private onChatDraft = (e: CustomEvent<ChatDraft>): void => {
+  onChatDraft = (e: CustomEvent<ChatDraft>): void => {
     this._chatDraft = e.detail;
   };
 
-  private async loadModels(apiId: number, force = false): Promise<void> {
+  async loadModels(apiId: number, force = false): Promise<void> {
     if (!apiId) return;
     if (!force && apiId === this._modelsApiId) return;
     this._modelsLoading = true;
@@ -481,7 +472,7 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private async loadConnectionModels(connId: number, force = false): Promise<void> {
+  async loadConnectionModels(connId: number, force = false): Promise<void> {
     if (!connId) return;
     if (!force && connId === this._modelsConnectionId) return;
     this._modelsLoading = true;
@@ -516,7 +507,7 @@ export class SettingsConnections extends LitElement {
     return undefined;
   }
 
-  private async detectAddress(): Promise<void> {
+  async detectAddress(): Promise<void> {
     this._detecting = true;
     try {
       const found = await detectLocalAddresses();
@@ -548,34 +539,34 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private saveHint(value: string): void {
+  saveHint(value: string): void {
     setClientIPHint(value);
     void this.loadClientInfo(this.selectedEndpointAPIId());
   }
 
-  private async saveAPI(e: Event, existing?: API): Promise<void> {
+  async saveAPI(e: Event, existing?: API): Promise<void> {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
     this._error = "";
     this._ok = "";
     try {
-      const protocol = this.field(form, "protocol").trim() || "openai";
-      const endpointMode = this.field(form, "endpoint_mode") || "api";
+      const protocol = formValue(form, "protocol").trim() || "openai";
+      const endpointMode = formValue(form, "endpoint_mode") || "api";
       const connection = endpointMode === "api"
-        ? this.field(form, "connection").trim()
+        ? formValue(form, "connection").trim()
         : (existing?.connection ?? "").trim();
       const payload: Omit<API, "id"> = {
-        name: this.field(form, "name").trim() || protocol,
-        type: this.field(form, "type") as API["type"],
+        name: formValue(form, "name").trim() || protocol,
+        type: formValue(form, "type") as API["type"],
         connection,
         protocol,
         config: {
-          name: this.field(form, "name").trim() || protocol,
+          name: formValue(form, "name").trim() || protocol,
           endpoint: this.apiEndpoint(form),
-          secret_name: this.field(form, "secret_name").trim() || undefined,
-          auth_scheme: this.field(form, "auth_scheme") || undefined,
-          headers: headers(this.field(form, "headers"), "headers"),
-          max_concurrency: Number(this.field(form, "max_concurrency")) || undefined,
+          secret_name: formValue(form, "secret_name").trim() || undefined,
+          auth_scheme: formValue(form, "auth_scheme") || undefined,
+          headers: headers(formValue(form, "headers"), "headers"),
+          max_concurrency: Number(formValue(form, "max_concurrency")) || undefined,
         },
       };
       const saved = existing
@@ -593,7 +584,7 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private async deleteAPI(id: number): Promise<void> {
+  async deleteAPI(id: number): Promise<void> {
     if (!(await confirmAction(
       "Delete API",
       "Delete this API? Connections under it must be removed first.",
@@ -610,18 +601,18 @@ export class SettingsConnections extends LitElement {
   }
 
   private apiEndpoint(form: HTMLFormElement): EndpointConfig {
-    const mode = (this.field(form, "endpoint_mode") || "api") as EndpointConfig["mode"];
+    const mode = (formValue(form, "endpoint_mode") || "api") as EndpointConfig["mode"];
     const endpoint: EndpointConfig = { mode };
     if (mode === "fixed" || mode === "client") {
-      endpoint.scheme = (this.field(form, "endpoint_scheme") || "http") as EndpointConfig["scheme"];
-      endpoint.port = Number(this.field(form, "endpoint_port")) || undefined;
+      endpoint.scheme = (formValue(form, "endpoint_scheme") || "http") as EndpointConfig["scheme"];
+      endpoint.port = Number(formValue(form, "endpoint_port")) || undefined;
     }
     if (mode === "fixed") {
-      endpoint.host = this.field(form, "endpoint_host").trim();
+      endpoint.host = formValue(form, "endpoint_host").trim();
     }
     if (mode === "client") {
       endpoint.client = {
-        source: (this.field(form, "client_source") || "auto") as NonNullable<EndpointConfig["client"]>["source"],
+        source: (formValue(form, "client_source") || "auto") as NonNullable<EndpointConfig["client"]>["source"],
         trust_proxy: (form.elements.namedItem("trust_proxy") as HTMLInputElement | null)?.checked ?? false,
         use_webrtc: (form.elements.namedItem("use_webrtc") as HTMLInputElement | null)?.checked ?? false,
       };
@@ -632,26 +623,26 @@ export class SettingsConnections extends LitElement {
   private providerConfig(form: HTMLFormElement, providerKey: string): Record<string, unknown> | undefined {
     if (providerKey !== "koboldcpp") return undefined;
     return {
-      prompt_template: this.field(form, "kobold_prompt_template").trim() || undefined,
-      max_context_length: Number(this.field(form, "kobold_max_context_length")) || undefined,
-      rep_pen: Number(this.field(form, "kobold_rep_pen")) || undefined,
+      prompt_template: formValue(form, "kobold_prompt_template").trim() || undefined,
+      max_context_length: Number(formValue(form, "kobold_max_context_length")) || undefined,
+      rep_pen: Number(formValue(form, "kobold_rep_pen")) || undefined,
     };
   }
 
-  private async saveConnection(e: Event, existing?: Connection): Promise<void> {
+  async saveConnection(e: Event, existing?: Connection): Promise<void> {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
     this._error = "";
     this._ok = "";
     try {
-      const type = this.field(form, "type") as Connection["type"];
-      const apiId = Number(this.field(form, "api_id"));
+      const type = formValue(form, "type") as Connection["type"];
+      const apiId = Number(formValue(form, "api_id"));
       const providerKey = this.apiFor(apiId)?.protocol ?? this._apiProtocol;
       let params: Record<string, unknown>;
       if (type === "chat") {
-        const other = parseObject(this.field(form, "other_params"), "other params");
-        const advanced = parseObject(this.field(form, "advanced_chat"), "advanced chat JSON");
-        const bodyRaw = this.field(form, "request_json").trim();
+        const other = parseObject(formValue(form, "other_params"), "other params");
+        const advanced = parseObject(formValue(form, "advanced_chat"), "advanced chat JSON");
+        const bodyRaw = formValue(form, "request_json").trim();
         const body = bodyRaw ? parseObject(bodyRaw, "body JSON") : null;
         const invalid = validateChatDraft(this._chatDraft);
         if (invalid) throw new Error(invalid);
@@ -659,20 +650,27 @@ export class SettingsConnections extends LitElement {
         params = { ...other };
         if (Object.keys(chat).length > 0) params.chat = chat;
       } else {
-        params = parseObject(this.field(form, "params"), "params");
+        params = parseObject(formValue(form, "params"), "params");
       }
 
       const payload: Omit<Connection, "id"> = {
         type,
-        name: this.field(form, "name"),
+        name: formValue(form, "name"),
         api_id: apiId,
         config: {
-          model: this.field(form, "model").trim(),
+          model: formValue(form, "model").trim(),
           provider_config: this.providerConfig(form, providerKey),
-          tokenizer: this.field(form, "tokenizer") || undefined,
+          tokenizer: formValue(form, "tokenizer") || undefined,
           params,
-          extra_header: headers(this.field(form, "extra_header"), "extra_header"),
-          max_concurrency: Number(this.field(form, "max_concurrency")) || undefined,
+          extra_header: headers(formValue(form, "extra_header"), "extra_header"),
+          max_concurrency: Number(formValue(form, "max_concurrency")) || undefined,
+          party_specialized: (form.elements.namedItem("party_specialized_enabled") as HTMLInputElement | null)?.checked
+            ? {
+                enabled: true,
+                min_window: Number(formValue(form, "party_specialized_min")) || 24000,
+                max_window: Number(formValue(form, "party_specialized_max")) || 48000,
+              }
+            : undefined,
           multimodal:
             type === "multimodal"
               ? {
@@ -682,14 +680,14 @@ export class SettingsConnections extends LitElement {
                   documents: (form.elements.namedItem("mm_documents") as HTMLInputElement | null)?.checked ?? false,
                 }
               : undefined,
-          image_textgen_pre: this.field(form, "image_textgen_pre").trim() || undefined,
-          image_textgen_post: this.field(form, "image_textgen_post").trim() || undefined,
-          image_width: Number(this.field(form, "image_width")) || undefined,
-          image_height: Number(this.field(form, "image_height")) || undefined,
-          image_steps: Number(this.field(form, "image_steps")) || undefined,
-          image_cfg: Number(this.field(form, "image_cfg")) || undefined,
-          image_prompt: this.field(form, "image_prompt").trim() || undefined,
-          image_negativeprompt: this.field(form, "image_negativeprompt").trim() || undefined,
+          image_textgen_pre: formValue(form, "image_textgen_pre").trim() || undefined,
+          image_textgen_post: formValue(form, "image_textgen_post").trim() || undefined,
+          image_width: Number(formValue(form, "image_width")) || undefined,
+          image_height: Number(formValue(form, "image_height")) || undefined,
+          image_steps: Number(formValue(form, "image_steps")) || undefined,
+          image_cfg: Number(formValue(form, "image_cfg")) || undefined,
+          image_prompt: formValue(form, "image_prompt").trim() || undefined,
+          image_negativeprompt: formValue(form, "image_negativeprompt").trim() || undefined,
         },
       };
       const saved = existing
@@ -710,7 +708,7 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private async deleteConnection(id: number): Promise<void> {
+  async deleteConnection(id: number): Promise<void> {
     if (!(await confirmAction("Delete connection", "Delete this connection?", true, "Delete"))) return;
     try {
       await api.connections.remove(id);
@@ -724,7 +722,7 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private async copyConnection(c: Connection): Promise<void> {
+  async copyConnection(c: Connection): Promise<void> {
     this._error = "";
     this._ok = "";
     try {
@@ -739,7 +737,7 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private async testConnection(c: Connection): Promise<void> {
+  async testConnection(c: Connection): Promise<void> {
     this._testing = true;
     this._test = null;
     try {
@@ -755,12 +753,12 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private async saveSecret(e: Event, existing: string | null): Promise<void> {
+  async saveSecret(e: Event, existing: string | null): Promise<void> {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
-    const name = (existing ?? this.field(form, "name")).trim();
-    const value = this.field(form, "value");
-    const account = this.field(form, "account").trim();
+    const name = (existing ?? formValue(form, "name")).trim();
+    const value = formValue(form, "value");
+    const account = formValue(form, "account").trim();
     if (!name || !value) {
       this._error = "secret name and value are required";
       return;
@@ -777,7 +775,7 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private async deleteSecret(name: string): Promise<void> {
+  async deleteSecret(name: string): Promise<void> {
     if (!(await confirmAction("Delete secret", `Delete secret "${name}"?`, true, "Delete"))) return;
     try {
       await api.secrets.remove(name);
@@ -790,483 +788,27 @@ export class SettingsConnections extends LitElement {
     }
   }
 
-  private apiOptions(selected?: number) {
+  apiOptions(selected?: number) {
     return this._apis.map(
       (a) => html`<option value=${String(a.id)} ?selected=${a.id === selected}>${a.name || a.protocol} · ${a.protocol} #${a.id}</option>`,
     );
   }
 
-  private renderNav() {
-    const item = (
-      kind: Selection["kind"],
-      key: string | number,
-      title: string,
-      meta: string,
-      onDelete: () => void,
-      onCopy?: () => void,
-    ) => html`
-      <div class="row">
-        <button
-          class="item ${this.isSelected(kind, key) ? "selected" : ""}"
-          @click=${() => this.select(kind, key)}
-        >
-          <span class="name">${title}</span>
-          <span class="meta">${meta}</span>
-        </button>
-        ${onCopy ? html`<button class="copy" title="copy" @click=${onCopy}>copy</button>` : null}
-        <button class="del" title="delete" @click=${onDelete}>×</button>
-      </div>
-    `;
-
-    return html`
-      <nav>
-        <div class="group">
-          <div class="group-head">
-            <strong>Secrets</strong>
-            <button title="new secret" @click=${() => this.select("secret", null)}>+</button>
-          </div>
-          ${this._secrets.length
-            ? this._secrets.map((s) =>
-                item(
-                  "secret",
-                  s.name,
-                  s.account ? `${s.name} (${s.account})` : s.name,
-                  this.secretInUse(s.name) ? "in use" : "write-only value",
-                  () => void this.deleteSecret(s.name),
-                ),
-              )
-            : html`<span class="hint">none yet</span>`}
-        </div>
-
-        <div class="group">
-          <div class="group-head">
-            <strong>APIs</strong>
-            <button title="new API" @click=${() => this.select("api", null)}>+</button>
-          </div>
-          ${this._apis.length
-            ? this._apis.map((a) =>
-                item("api", a.id, `${a.name || a.protocol} #${a.id}`, `${a.protocol} · ${a.type} · ${a.connection || "configured endpoint"}`, () => void this.deleteAPI(a.id),
-                ),
-              )
-            : html`<span class="hint">none yet</span>`}
-        </div>
-
-        <div class="group">
-          <div class="group-head">
-            <strong>Connections</strong>
-            <button title="new connection" @click=${() => this.select("connection", null)}>+</button>
-          </div>
-          ${this._connections.length
-            ? this._connections.map((c) =>
-                item(
-                  "connection",
-                  c.id,
-                  c.name,
-                  `${this.apiLabel(c.api_id)}  |  ${c.config?.model || "no model"}`,
-                  () => void this.deleteConnection(c.id),
-                  () => void this.copyConnection(c),
-                ),
-              )
-            : html`<span class="hint">none yet</span>`}
-        </div>
-      </nav>
-    `;
-  }
-
-  private renderSecretForm(name: string | null) {
-    const account = name ? this._secrets.find((s) => s.name === name)?.account ?? "" : "";
-    return html`
-      <h3>${name ? `Secret: ${name}` : "New secret"}</h3>
-      <form class="grid" @submit=${(e: Event) => this.saveSecret(e, name)}>
-        <label>name
-          <input name="name" .value=${name ?? ""} ?readonly=${name !== null} placeholder="e.g. openai" />
-        </label>
-        <label>account (lowercase alphanumeric, optional)
-          <input name="account" .value=${account} placeholder="e.g. work" />
-        </label>
-        <label>value (write-only)
-          <input name="value" type="password" placeholder=${name ? "new value" : "secret value"} />
-        </label>
-        <div class="row-actions full">
-          <button type="submit">${name ? "update value" : "create secret"}</button>
-          ${name ? html`<button type="button" @click=${() => void this.deleteSecret(name)}>delete</button>` : null}
-          <span class="hint">The stored value is never returned by the server.</span>
-        </div>
-      </form>
-    `;
-  }
-
-  private renderAPIForm(a?: API) {
-    const cfg = a?.config ?? {};
-    const protocol = this._apiProtocol || a?.protocol || "openai";
-    const provider = this.providerSpec(protocol);
-    const endpoint = cfg.endpoint ?? { mode: "api" };
-    const endpointMode = this._apiEndpointMode || endpoint.mode || "api";
-    const client = endpoint.client ?? {};
-    const clientSource = this._apiClientSource || client.source || "auto";
-    const defaultPort = provider?.default_local_port ?? 0;
-    const info = this._clientInfo;
-    const types = provider?.connection_types?.length
-      ? provider.connection_types
-      : ["chat", "image", "multimodal", "image_textgen"];
-    return html`
-      <h3>${a ? `Provider endpoint: ${a.name || a.protocol} #${a.id}` : "New provider endpoint"}</h3>
-      <form class="grid" @submit=${(e: Event) => this.saveAPI(e, a)}>
-        <label>name
-          <input name="name" .value=${a?.name ?? ""} placeholder="OpenAI, OpenRouter, Local Kobold" />
-        </label>
-        <label>protocol
-          <select
-            name="protocol"
-            .value=${protocol}
-            @change=${(e: Event) => {
-              const next = (e.target as HTMLSelectElement).value;
-              this._apiProtocol = next;
-              const spec = this.providerSpec(next);
-              if (spec && !spec.endpoint_modes.includes(this._apiEndpointMode)) {
-                this._apiEndpointMode = "api";
-              }
-            }}
-          >
-            ${this._providers.map(
-              (p) => html`<option value=${p.key}>${p.label}</option>`,
-            )}
-          </select>
-        </label>
-        <label>type
-          <select name="type" .value=${a?.type ?? types[0] ?? "chat"}>
-            ${types.map((type) => html`<option value=${type}>${type}</option>`)}
-          </select>
-        </label>
-        ${provider
-          ? html`<label>endpoint
-              <select
-                name="endpoint_mode"
-                .value=${endpointMode}
-                @change=${(e: Event) => {
-                  this._apiEndpointMode = (e.target as HTMLSelectElement).value as typeof this._apiEndpointMode;
-                }}
-              >
-                ${provider.endpoint_modes.map(
-                  (mode) => html`<option value=${mode}>${mode === "api" ? "api base URL" : mode}</option>`,
-                )}
-              </select>
-            </label>`
-          : null}
-        <div class="full endpoint-box">
-          ${endpointMode === "api"
-            ? html`<label>base URL
-                <input name="connection" .value=${a?.connection ?? ""} placeholder="https://api.openai.com/v1 (or local)" />
-                <span class="hint">API mode uses this URL; client/fixed modes resolve the address at call time.</span>
-              </label>`
-            : html`
-                <div class="row-actions">
-                  <strong>Endpoint details</strong>
-                  ${endpointMode === "fixed" || endpointMode === "client"
-                    ? html`
-                        <label>scheme
-                          <select name="endpoint_scheme" .value=${endpoint.scheme ?? "http"}>
-                            <option value="http">http</option>
-                            <option value="https">https</option>
-                          </select>
-                        </label>
-                        <label>port
-                          <input
-                            name="endpoint_port"
-                            type="number"
-                            min="1"
-                            max="65535"
-                            .value=${String(endpoint.port ?? defaultPort)}
-                            placeholder=${defaultPort ? String(defaultPort) : "port"}
-                          />
-                        </label>
-                      `
-                    : null}
-                  ${endpointMode === "fixed"
-                    ? html`<label>host / IP
-                        <input name="endpoint_host" .value=${endpoint.host ?? ""} placeholder="192.168.1.50" />
-                      </label>`
-                    : null}
-                </div>
-                ${endpointMode === "client"
-                  ? html`
-                      <div class="row-actions">
-                        <label>client address source
-                          <select
-                            name="client_source"
-                            .value=${clientSource}
-                            @change=${(e: Event) => {
-                              this._apiClientSource = (e.target as HTMLSelectElement).value as typeof this._apiClientSource;
-                            }}
-                          >
-                            <option value="auto">auto (proxy -> socket -> hint)</option>
-                            <option value="proxy">proxy header only</option>
-                            <option value="remote">direct socket only</option>
-                            <option value="hint">browser hint first</option>
-                          </select>
-                        </label>
-                        <label class="check"><input type="checkbox" name="trust_proxy" .checked=${client.trust_proxy ?? false} /> trust proxy headers</label>
-                        <label class="check"><input type="checkbox" name="use_webrtc" .checked=${client.use_webrtc ?? true} /> try WebRTC detection</label>
-                        <button type="button" ?disabled=${this._detecting} @click=${this.detectAddress}>
-                          ${this._detecting ? "detecting..." : "detect local address"}
-                        </button>
-                      </div>
-                      <label class="full">client address hint
-                        <input
-                          .value=${getClientIPHint()}
-                          placeholder="manual LAN address, e.g. 192.168.1.42"
-                          @change=${(e: Event) => this.saveHint((e.target as HTMLInputElement).value)}
-                        />
-                        <span class="hint">Stored per browser. WebRTC is best-effort and may be blocked.</span>
-                      </label>
-                      ${info
-                        ? html`<div class="hint">
-                            remote ${info.remote_ip || "?"} | proxy ${info.proxy_ip || "?"} | hint ${info.hint_ip || "?"}
-                            ${info.endpoint_source ? html` | using ${info.endpoint_source}` : null}
-                            ${info.resolution_error ? html` | ${info.resolution_error}` : null}
-                          </div>`
-                        : null}
-                    `
-                  : null}
-              `}
-        </div>
-        <label>secret name
-          <input name="secret_name" list="secretNames" .value=${cfg.secret_name ?? ""} placeholder="select or type" />
-        </label>
-        <label>auth scheme
-          <select name="auth_scheme" .value=${cfg.auth_scheme ?? "bearer"}>
-            <option value="bearer">bearer</option>
-            <option value="x-api-key">x-api-key</option>
-            <option value="none">none</option>
-          </select>
-        </label>
-        <label>max concurrent (absolute)
-          <input name="max_concurrency" type="number" min="0" .value=${String(cfg.max_concurrency ?? 0)} />
-        </label>
-        <label class="full">headers JSON
-          <textarea name="headers" .value=${JSON.stringify(cfg.headers ?? {}, null, 2)}></textarea>
-        </label>
-
-        <div class="row-actions full">
-          <button type="submit">${a ? "save" : "create provider endpoint"}</button>
-          ${a ? html`<button type="button" @click=${() => void this.deleteAPI(a.id)}>delete</button>` : null}
-        </div>
-      </form>
-    `;
-  }
-
-  private renderConnectionForm(c?: Connection) {
-    const cfg = c?.config ?? {};
-    const { chat, other } = splitParams((cfg.params ?? {}) as Record<string, unknown>);
-    const advanced = advancedFromChat(chat);
-    const body = chat.request_json;
-    const bodyText = body && typeof body === "object" ? JSON.stringify(body, null, 2) : "";
-    const apiId = c?.api_id ?? this._connectionApiId ?? this._apis[0]?.id;
-    const provider = this.providerForApi(Number(apiId));
-    const providerKey = provider?.key ?? this._apiProtocol;
-    const api = this.apiFor(Number(apiId));
-    const providerConfig = (cfg.provider_config ?? {}) as Record<string, unknown>;
-    const test = this._test;
-    const isChat = this._connectionType !== "image";
-    const isImageTarget = this._connectionType === "image" || this._connectionType === "multimodal";
-    return html`
-      <h3>${c ? `Connection: ${c.name} #${c.id}` : "New connection"}</h3>
-      <form class="grid" @submit=${(e: Event) => this.saveConnection(e, c)}>
-        <label>type
-          <select
-            name="type"
-            .value=${this._connectionType}
-            @change=${(e: Event) => {
-              this._connectionType = (e.target as HTMLSelectElement).value as "chat" | "image" | "multimodal" | "image_textgen";
-            }}
-          >
-            <option value="chat">chat</option>
-            <option value="image">image</option>
-            <option value="multimodal">multimodal</option>
-            <option value="image_textgen">image_textgen</option>
-          </select>
-        </label>
-        <label>name <input name="name" .value=${c?.name ?? ""} /></label>
-        <label>provider endpoint
-          <select
-            name="api_id"
-            @change=${(e: Event) => {
-              const id = Number((e.target as HTMLSelectElement).value);
-              this._connectionApiId = id;
-              this._apiProtocol = this.apiFor(id)?.protocol ?? "openai";
-              void this.loadModels(id, true);
-            }}
-          >
-            ${this.apiOptions(Number(apiId))}
-          </select>
-        </label>
-        <div class="full hint">
-          ${api ? `Via ${api.name || api.protocol}  |  ${api.protocol}` : "Choose a provider endpoint."}
-        </div>
-        <label>model
-          <div class="row-actions">
-            <input name="model" list="modelOptions" .value=${cfg.model ?? ""} placeholder="model id" />
-            <button
-              type="button"
-              title="fetch model list from the provider"
-              ?disabled=${this._modelsLoading || !apiId}
-              @click=${() => {
-                if (c?.id) void this.loadConnectionModels(c.id, true);
-                else void this.loadModels(Number(apiId), true);
-              }}
-            >${this._modelsLoading ? "loading..." : "models"}</button>
-          </div>
-        </label>
-        <label>tokenizer
-          <select name="tokenizer" .value=${cfg.tokenizer ?? ""}>
-            ${TOKENIZERS.map(
-              ([value, label]) => html`<option value=${value} ?selected=${(cfg.tokenizer ?? "") === value}>${label}</option>`,
-            )}
-          </select>
-        </label>
-        <label>max concurrent
-          <input name="max_concurrency" type="number" min="0" .value=${String(cfg.max_concurrency ?? 0)} />
-        </label>
-
-
-        ${providerKey === "koboldcpp"
-          ? html`
-              <div class="full endpoint-box">
-                <div class="row-actions">
-                  <strong>KoboldCpp</strong>
-                  <label>max context length
-                    <input
-                      name="kobold_max_context_length"
-                      type="number"
-                      min="0"
-                      .value=${String(providerConfig.max_context_length ?? 0)}
-                    />
-                  </label>
-                  <label>rep pen
-                    <input
-                      name="kobold_rep_pen"
-                      type="number"
-                      min="0"
-                      max="2"
-                      step="0.05"
-                      .value=${String(providerConfig.rep_pen ?? 0)}
-                    />
-                  </label>
-                </div>
-                <label class="full">prompt template
-                  <textarea name="kobold_prompt_template" .value=${String(providerConfig.prompt_template ?? "")}></textarea>
-                  <span class="hint">Supports {{system}} and {{messages}}. Empty uses the built-in roleplay template.</span>
-                </label>
-              </div>
-            `
-          : null}
-
-        ${this._connectionType === "multimodal"
-          ? html`
-              <div class="full row-actions">
-                <span class="hint">multimodal capabilities</span>
-                <label class="check"><input type="checkbox" name="mm_image" .checked=${cfg.multimodal?.image ?? false} /> image</label>
-                <label class="check"><input type="checkbox" name="mm_audio_generate" .checked=${cfg.multimodal?.audio_generate ?? false} /> audio generate</label>
-                <label class="check"><input type="checkbox" name="mm_audio_stream" .checked=${cfg.multimodal?.audio_stream ?? false} /> audio stream</label>
-                <label class="check"><input type="checkbox" name="mm_documents" .checked=${cfg.multimodal?.documents ?? false} /> documents</label>
-              </div>
-            `
-          : null}
-
-        ${isImageTarget
-          ? html`
-              <label class="full">image text-generation pre
-                <textarea name="image_textgen_pre" .value=${cfg.image_textgen_pre ?? ""}></textarea>
-              </label>
-              <label class="full">image text-generation post
-                <textarea name="image_textgen_post" .value=${cfg.image_textgen_post ?? ""}></textarea>
-              </label>
-              <div class="grid full">
-                <label>width <input name="image_width" type="number" min="0" .value=${String(cfg.image_width ?? 0)} /></label>
-                <label>height <input name="image_height" type="number" min="0" .value=${String(cfg.image_height ?? 0)} /></label>
-                <label>steps <input name="image_steps" type="number" min="0" .value=${String(cfg.image_steps ?? 0)} /></label>
-                <label>CFG <input name="image_cfg" type="number" min="0" step="0.1" .value=${String(cfg.image_cfg ?? 0)} /></label>
-              </div>
-              <label class="full">image prompt template
-                <textarea name="image_prompt" .value=${cfg.image_prompt ?? ""}></textarea>
-              </label>
-              <label class="full">image negative prompt
-                <textarea name="image_negativeprompt" .value=${cfg.image_negativeprompt ?? ""}></textarea>
-              </label>
-            `
-          : null}
-
-        ${isChat
-          ? html`
-              <div class="full options">
-                <h4>Chat options</h4>
-                <chat-options-editor
-                  .draft=${this._chatDraft}
-                  @chat-options-change=${this.onChatDraft}
-                ></chat-options-editor>
-              </div>
-              <label class="full">advanced chat JSON (unmanaged keys: path, stop, seed, stream, ...)
-                <textarea name="advanced_chat" .value=${JSON.stringify(advanced, null, 2)}></textarea>
-              </label>
-              <label class="full">other params JSON (sections outside chat)
-                <textarea name="other_params" .value=${JSON.stringify(other, null, 2)}></textarea>
-              </label>
-              <label class="full">body JSON (merged last; params.chat.request_json)
-                <textarea name="request_json" .value=${bodyText}></textarea>
-              </label>
-            `
-          : html`<label class="full">params JSON
-              <textarea name="params" .value=${JSON.stringify(cfg.params ?? {}, null, 2)}></textarea>
-            </label>`}
-
-        <label class="full">extra headers JSON
-          <textarea name="extra_header" .value=${JSON.stringify(cfg.extra_header ?? {}, null, 2)}></textarea>
-        </label>
-        <datalist id="modelOptions">
-          ${this._models.map((m) => html`<option value=${m.id}></option>`)}
-        </datalist>
-        ${this._modelsError ? html`<div class="error full">models: ${this._modelsError}</div>` : null}
-        ${this._models.length
-          ? html`<div class="hint full">${this._models.length} model(s) from ${this._modelsConnectionId ? `connection #${this._modelsConnectionId}` : this.apiLabel(this._modelsApiId)}</div>`
-          : null}
-        <div class="row-actions full">
-          <button type="submit">${c ? "save" : "create connection"}</button>
-          ${c
-            ? html`
-                <button type="button" ?disabled=${this._testing} @click=${() => void this.testConnection(c)}>
-                  ${this._testing ? "testing..." : "test connection"}
-                </button>
-                <button type="button" @click=${() => void this.deleteConnection(c.id)}>delete</button>
-              `
-            : html`<span class="hint">save first to test</span>`}
-        </div>
-        ${test
-          ? html`<div class="status ${test.ok ? "ok" : "error"}">
-              ${test.ok ? "ok" : "failed"}  |  ${test.model ?? ""}${test.latency_ms ? `  |  ${test.latency_ms} ms` : ""}
-              ${test.base_url ? html`  |  ${test.base_url}` : null}
-              ${test.endpoint_source ? html`  |  via ${test.endpoint_source}` : null}
-              ${test.reply ? html`  |  reply: ${test.reply}` : null}
-              ${test.error ? html`  |  ${test.error}` : null}
-            </div>`
-          : null}
-      </form>
-    `;
-  }
 
   private renderEditor() {
     const sel = this._selection;
     if (!sel) {
       return html`<div class="muted">Select an item on the left, or create one with a + button.</div>`;
     }
-    if (sel.kind === "secret") return this.renderSecretForm(sel.name);
+    if (sel.kind === "secret") return renderSecretForm(this, sel.name);
     if (sel.kind === "api") {
-      if (sel.id === null) return this.renderAPIForm();
+      if (sel.id === null) return renderAPIForm(this);
       const a = this.selectedAPI();
-      return a ? this.renderAPIForm(a) : html`<div class="muted">API not found.</div>`;
+      return a ? renderAPIForm(this, a) : html`<div class="muted">API not found.</div>`;
     }
-    if (sel.id === null) return this.renderConnectionForm();
+    if (sel.id === null) return renderConnectionForm(this);
     const c = this.selectedConnection();
-    return c ? this.renderConnectionForm(c) : html`<div class="muted">Connection not found.</div>`;
+    return c ? renderConnectionForm(this, c) : html`<div class="muted">Connection not found.</div>`;
   }
 
   render() {
@@ -1274,7 +816,7 @@ export class SettingsConnections extends LitElement {
       <datalist id="secretNames">
         ${this._secrets.map((s) => html`<option value=${s.name}></option>`)}
       </datalist>
-      ${this.renderNav()}
+      ${renderConnectionNav(this, this._selection)}
       <main>
         ${this._error ? html`<div class="error">${this._error}</div>` : null}
         ${this._ok ? html`<div class="ok">${this._ok}</div>` : null}

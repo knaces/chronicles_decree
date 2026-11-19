@@ -59,12 +59,12 @@ export class ChatMenu extends LitElement {
   private menuItems(): MenuItem[] {
     const children: MenuItem[] = [
       { id: "close-chat", label: "Close chat", danger: true, command: { type: "close-chat" } },
-      { id: "context", label: "Context window", command: { type: "open-context" } },
       {
         id: "debug",
         label: "Debug",
         children: [
           { id: "debug-overview", label: "Overview", command: { type: "open-debug" } },
+          { id: "debug-capture", label: "Capture", command: { type: "open-debug", tab: "capture" } },
           { id: "debug-terminal", label: "Terminal", command: { type: "open-debug", tab: "terminal" } },
         ],
       },
@@ -126,6 +126,10 @@ export class ChatMenu extends LitElement {
     dispatchMenuCommand(this, { type: "open-chat-settings" });
   }
 
+  private openContext(): void {
+    dispatchMenuCommand(this, { type: "open-context" });
+  }
+
   private openChatLorebook(): void {
     dispatchMenuCommand(this, { type: "open-chat-lorebook", global: false });
   }
@@ -134,6 +138,7 @@ export class ChatMenu extends LitElement {
     return html`
       <span class="brand">Chronicles Decree</span>
       <button ?disabled=${!store.activeChatId} @click=${this.openChatSettings}>Chat settings</button>
+      <button ?disabled=${!store.activeChatId} @click=${this.openContext}>Context</button>
       <button @click=${this.openChatLorebook}>Lorebooks</button>
       <button @click=${this.toggleParty}>Party panel</button>
       <button @click=${this.toggleActivity}>Activity panel</button>

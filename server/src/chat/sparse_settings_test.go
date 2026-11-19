@@ -1,0 +1,116 @@
+package chat
+
+import (
+	"context"
+	"testing"
+
+	"chronicles-decree/server/src/user"
+)
+
+// testSettings/testPatch are a minimal sparse setting used to pin the
+// generic layering contract without depending on a real domain type.
+type testSettings struct {
+	A int
+	B string
+}
+
+type testPatch struct {
+	A *int    `json:"a,omitempty"`
+	B *string `json:"b,omitempty"`
+}
+
+// TestSettingsLayerOrder pins defaults -> profile -> customize -> chat.
+func TestSettingsLayerOrder(t *testing.T) {
+	m, store, chatID := newT0Stack(t)
+	ctx := context.Background()
+	users := user.New(store)
+	m.SetCharacterDeps(nil, users)
+	if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
+		"test": map[string]any{"a": 5, "b": "profile"},
+	}}); err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if err := store.SetUniverseSetting(ctx, chatID, "test.settings", `{"a":9}`); err != nil {
+		t.Fatalf("chat setting: %v", err)
+	}
+
+	layer := settingsLayer[testSettings, testPatch]{
+		profileKey: "test",
+		chatKey:    "test.settings",
+		defaults:   func(*Manager) testSettings { return testSettings{A: 1, B: "default"} },
+		apply: func(s testSettings, p *testPatch) testSettings {
+			if p == nil {
+				return s
+			}
+			if p.A != nil {
+				s.A = *p.A
+			}
+			if p.B != nil {
+				s.B = *p.B
+			}
+			return s
+		},
+		customize: func(_ context.Context, _ *Manager, _ map[string]string, _ *user.Profile, v testSettings) testSettings {
+			v.B = "custom:" + v.B
+			return v
+		},
+	}
+
+	settings, err := store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	inherited, effective := layer.layers(ctx, m, settings)
+	if inherited.A != 5 || inherited.B != "custom:profile" {
+		t.Fatalf("inherited = %+v", inherited)
+	}
+	if effective.A != 9 || effective.B != "custom:profile" {
+		t.Fatalf("effective = %+v", effective)
+	}
+}
+
+// TestSettingsLayerIgnoresGarbage pins that a malformed profile/stored patch
+// inherits instead of failing the read.
+func TestSettingsLayerIgnoresGarbage(t *testing.T) {
+	m, store, chatID := newT0Stack(t)
+	ctx := context.Background()
+	users := user.New(store)
+	m.SetCharacterDeps(nil, users)
+	if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
+		"test": "not-an-object",
+	}}); err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if err := store.SetUniverseSetting(ctx, chatID, "test.settings", "{broken"); err != nil {
+		t.Fatalf("chat setting: %v", err)
+	}
+
+	layer := settingsLayer[testSettings, testPatch]{
+		profileKey: "test",
+		chatKey:    "test.settings",
+		defaults:   func(*Manager) testSettings { return testSettings{A: 1, B: "default"} },
+		apply:      func(s testSettings, p *testPatch) testSettings { return s },
+	}
+	settings, err := store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	inherited, effective := layer.layers(ctx, m, settings)
+	if inherited.A != 1 || inherited.B != "default" || effective != inherited {
+		t.Fatalf("inherited=%+v effective=%+v", inherited, effective)
+	}
+}
+
+// TestSettingsLayerResolveMissingChat pins the error path.
+func TestSettingsLayerResolveMissingChat(t *testing.T) {
+	m, _, _ := newT0Stack(t)
+	layer := settingsLayer[testSettings, testPatch]{
+		profileKey: "test",
+		chatKey:    "test.settings",
+		defaults:   func(*Manager) testSettings { return testSettings{} },
+		apply:      func(s testSettings, p *testPatch) testSettings { return s },
+	}
+	if _, _, err := layer.resolve(context.Background(), m, 99999); err == nil {
+		t.Fatal("missing chat should error")
+	}
+}

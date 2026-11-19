@@ -186,6 +186,9 @@ func writeJobEvent(w http.ResponseWriter, ev chat.JobEvent) error {
 	if ev.Err != "" {
 		payload["error"] = ev.Err
 	}
+	if ev.Code != "" {
+		payload["code"] = ev.Code
+	}
 	if ev.Job != nil {
 		payload["job"] = ev.Job
 	}

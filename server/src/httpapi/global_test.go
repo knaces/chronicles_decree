@@ -33,7 +33,7 @@ func newAuthStack(t *testing.T) *authStack {
 		t.Fatalf("system: %v", err)
 	}
 	authMgr := auth.New(system)
-	spaces := space.NewManager(data, "", defaults.Defaults{}, api.NewClient())
+	spaces := space.NewManager(data, "", "", defaults.Defaults{}, api.NewClient())
 	mux := http.NewServeMux()
 	httpapi.MountGlobal(mux, httpapi.GlobalDeps{
 		System: system, Auth: authMgr, Spaces: spaces,

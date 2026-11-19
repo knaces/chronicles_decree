@@ -2,10 +2,11 @@ package chat_test
 
 import (
 	"context"
+	"errors"
 	"testing"
 
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chat"
-	"chronicles-decree/server/src/scroll"
 )
 
 // TestUpdateSettings pins scenario switching, toggle storage, and the
@@ -74,17 +75,94 @@ func TestUpdateSettings(t *testing.T) {
 	}
 }
 
-// TestInvalidateAll pins the cross-chat rebuild hook used by promptbook
-// and user-profile writes.
-func TestInvalidateAll(t *testing.T) {
+// TestUpdateSettingsContextAndCompressor pins the per-chat window budget
+// and compression overrides: values round-trip, clears inherit, invalid
+// budgets are rejected.
+func TestUpdateSettingsContextAndCompressor(t *testing.T) {
 	t.Parallel()
-	m, fs, _ := newStack(t)
-	m.InvalidateAll()
-	if len(fs.notifyAll) != 1 {
-		t.Fatalf("notifyAll = %+v, want 1", fs.notifyAll)
+	m, _, _ := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
 	}
-	if fs.notifyAll[0].Kind != scroll.ChangeSettings {
-		t.Fatalf("kind = %q, want settings", fs.notifyAll[0].Kind)
+
+	maxTokens, rebuildTurns := 12000, 8
+	rate, keep, minChars := 0.5, 6, 120
+	chunkSize, chunkOverlap := 512, 25
+	model := "Xenova/test"
+	quantize := "fp16"
+	updated, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
+		Context: &chat.ContextSettingsPatch{MaxTokens: &maxTokens, RebuildTurns: &rebuildTurns},
+		Compressor: &chat.CompressorSettingsPatch{
+			Rate: &rate, KeepTurns: &keep, MinChars: &minChars,
+			ChunkSize: &chunkSize, ChunkOverlap: &chunkOverlap,
+			Model: &model, Quantize: &quantize,
+		},
+	})
+	if err != nil {
+		t.Fatalf("UpdateSettings: %v", err)
+	}
+	if updated.Context == nil || updated.Context.MaxTokens != 12000 || updated.Context.RebuildTurns != 8 {
+		t.Fatalf("context = %+v", updated.Context)
+	}
+	if updated.Compressor["rate"] != 0.5 || updated.Compressor["keep_turns"] != float64(6) {
+		t.Fatalf("compressor = %+v", updated.Compressor)
+	}
+	if updated.Compressor["quantize"] != "fp16" {
+		t.Fatalf("compressor quantize = %+v", updated.Compressor)
+	}
+	if updated.Compressor["chunk_size"] != float64(512) || updated.Compressor["chunk_overlap"] != float64(25) {
+		t.Fatalf("compressor chunks = %+v", updated.Compressor)
+	}
+
+	// Clears return individual fields to inherited values.
+	updated, err = m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
+		Context:    &chat.ContextSettingsPatch{Clear: []string{"max_tokens"}},
+		Compressor: &chat.CompressorSettingsPatch{Clear: []string{"keep_turns"}},
+	})
+	if err != nil {
+		t.Fatalf("clear UpdateSettings: %v", err)
+	}
+	if updated.Context == nil || updated.Context.MaxTokens != 0 || updated.Context.RebuildTurns != 8 {
+		t.Fatalf("context after clear = %+v", updated.Context)
+	}
+	if _, ok := updated.Compressor["keep_turns"]; ok {
+		t.Fatalf("keep_turns not cleared: %+v", updated.Compressor)
+	}
+	if updated.Compressor["rate"] != 0.5 {
+		t.Fatalf("compressor rate lost: %+v", updated.Compressor)
+	}
+
+	bad := 999
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
+		Context: &chat.ContextSettingsPatch{RebuildTurns: &bad},
+	}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("invalid rebuild turns = %v", err)
+	}
+	badRate := 2.0
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
+		Compressor: &chat.CompressorSettingsPatch{Rate: &badRate},
+	}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("invalid rate = %v", err)
+	}
+	badQuantize := "q3"
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
+		Compressor: &chat.CompressorSettingsPatch{Quantize: &badQuantize},
+	}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("invalid quantize = %v", err)
+	}
+	badChunk := 300
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
+		Compressor: &chat.CompressorSettingsPatch{ChunkSize: &badChunk},
+	}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("invalid chunk size = %v", err)
+	}
+	badOverlap := 31
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{
+		Compressor: &chat.CompressorSettingsPatch{ChunkOverlap: &badOverlap},
+	}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("invalid chunk overlap = %v", err)
 	}
 }
 

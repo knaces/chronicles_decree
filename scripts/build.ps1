@@ -141,10 +141,15 @@ if (-not $SkipWebUI) {
 }
 
 Write-Host "==> package ($out)"
+$companionSrc = Join-Path $repo "companion"
+if (-not (Test-Path (Join-Path $companionSrc "compressor_server.py"))) {
+    throw "companion/compressor_server.py is missing; the build cannot package autolaunch"
+}
 foreach ($path in @(
         (Join-Path $out "templates"),
         (Join-Path $out "webui"),
         (Join-Path $out "packaging"),
+        (Join-Path $out "companion"),
         # The retired flat layout must not shadow the target package.
         (Join-Path $builds "templates"),
         (Join-Path $builds "webui")
@@ -157,6 +162,10 @@ Copy-Item -Recurse -Force (Join-Path $repo "templates") (Join-Path $out "templat
 New-Item -ItemType Directory -Force -Path (Join-Path $out "webui") | Out-Null
 Copy-Item -Force (Join-Path $webui "index.html") (Join-Path $out "webui")
 Copy-Item -Recurse -Force (Join-Path $webui "default") (Join-Path $out "webui\default")
+New-Item -ItemType Directory -Force -Path (Join-Path $out "companion") | Out-Null
+foreach ($name in @("compressor_server.py", "requirements.txt", "README.md")) {
+    Copy-Item -Force (Join-Path $repo "companion\$name") (Join-Path $out "companion")
+}
 Set-Content -Path (Join-Path $out "VERSION") -Value $Version
 if ($goos -eq "linux") {
     Copy-Item -Recurse -Force (Join-Path $repo "packaging") (Join-Path $out "packaging")

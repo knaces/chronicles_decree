@@ -1,7 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
-import { api } from "../api/client";
-import { saveUserConfig } from "../state/config";
+import { configObject, loadProfile, saveUserConfig } from "../state/profile";
+import { connections, connectionsFor } from "../state/connections";
 import type { Connection } from "../api/types";
 
 // Images tab: application defaults for automatic and manual images.
@@ -85,9 +85,9 @@ export class SettingsImages extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [user, conns] = await Promise.all([api.user.get(), api.connections.list()]);
-      this._connections = conns.connections;
-      const raw = ((user.config as Record<string, unknown> | undefined)?.["image"] ?? {}) as Record<string, unknown>;
+      const [profile, conns] = await Promise.all([loadProfile(), connections.load()]);
+      this._connections = conns;
+      const raw = configObject(profile, "image");
       const auto = (raw["auto"] ?? {}) as Record<string, unknown>;
       this._f = {
         ...raw,
@@ -112,21 +112,16 @@ export class SettingsImages extends LitElement {
   }
 
   private imageConnections(): Connection[] {
-    return this._connections.filter(
-      (c) => c.type === "image" || (c.type === "multimodal" && c.config?.multimodal?.image === true),
-    );
+    return connectionsFor(this._connections, "image");
   }
 
   private textConnections(): Connection[] {
-    return this._connections.filter(
-      (c) => c.type === "image_textgen" || c.type === "chat" || c.type === "multimodal",
-    );
+    return connectionsFor(this._connections, "image_text");
   }
 
   private async save(): Promise<void> {
     try {
-      const user = await api.user.get();
-      const existing = ((user.config as Record<string, unknown> | undefined)?.["image"] ?? {}) as Record<string, unknown>;
+      const existing = configObject(await loadProfile(), "image");
       await saveUserConfig({
         image: {
           ...existing,

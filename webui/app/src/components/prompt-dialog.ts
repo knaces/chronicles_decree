@@ -1,4 +1,4 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, nothing } from "lit";
 import { sharedStyles } from "./styles";
 
 type DialogMode = "prompt" | "confirm" | "info";
@@ -87,6 +87,7 @@ export class PromptDialog extends LitElement {
   declare _danger: boolean;
 
   private resolve?: (value: string | boolean | void | null) => void;
+  private previousFocus: HTMLElement | null = null;
 
   constructor() {
     super();
@@ -117,11 +118,18 @@ export class PromptDialog extends LitElement {
     this._danger = options.danger ?? false;
     this._open = true;
     this.hidden = false;
+    this.previousFocus =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.requestUpdate();
     void this.updateComplete.then(() => {
       const input = this.renderRoot.querySelector("input") as HTMLInputElement | null;
-      input?.focus();
-      input?.select();
+      if (input) {
+        input.focus();
+        input.select();
+        return;
+      }
+      const actions = this.renderRoot.querySelectorAll<HTMLElement>(".actions button");
+      (actions[actions.length - 1] ?? null)?.focus();
     });
     return new Promise((resolve) => {
       this.resolve = resolve;
@@ -130,11 +138,14 @@ export class PromptDialog extends LitElement {
 
   private finish(value: string | boolean | void | null): void {
     const resolve = this.resolve;
+    const restore = this.previousFocus;
     this.resolve = undefined;
+    this.previousFocus = null;
     this._open = false;
     this.hidden = true;
     this.requestUpdate();
     resolve?.(value);
+    restore?.focus();
   }
 
   private submit(): void {
@@ -149,7 +160,32 @@ export class PromptDialog extends LitElement {
     if (e.key === "Escape") {
       e.preventDefault();
       this.cancel();
-    } else if (e.key === "Enter" && (this._mode !== "prompt" || !e.shiftKey)) {
+      return;
+    }
+    if (e.key === "Tab") {
+      // Focus trap: keep Tab inside the dialog.
+      const focusable = [
+        ...this.renderRoot.querySelectorAll<HTMLElement>(
+          'input, textarea, select, button, [tabindex]:not([tabindex="-1"])',
+        ),
+      ].filter((el) => !el.hasAttribute("disabled"));
+      if (focusable.length === 0) {
+        e.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      const active = this.shadowRoot?.activeElement as HTMLElement | null;
+      if (e.shiftKey && (active === first || !active)) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && active === last) {
+        e.preventDefault();
+        first.focus();
+      }
+      return;
+    }
+    if (e.key === "Enter" && (this._mode !== "prompt" || !e.shiftKey)) {
       e.preventDefault();
       this.submit();
     }
@@ -158,13 +194,21 @@ export class PromptDialog extends LitElement {
   render() {
     if (!this._open) return html``;
     return html`
-      <div class="box" @keydown=${this.onKey}>
-        <h3>${this._title}</h3>
-        ${this._message ? html`<div class="message">${this._message}</div>` : null}
+      <div
+        class="box"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="prompt-dialog-title"
+        aria-describedby=${this._message ? "prompt-dialog-message" : nothing}
+        @keydown=${this.onKey}
+      >
+        <h3 id="prompt-dialog-title">${this._title}</h3>
+        ${this._message ? html`<div class="message" id="prompt-dialog-message">${this._message}</div>` : null}
         ${this._mode === "prompt"
           ? html`<input
               .value=${this._value}
               placeholder=${this._placeholder}
+              aria-label=${this._title}
               @input=${(e: Event) => (this._value = (e.target as HTMLInputElement).value)}
             />`
           : null}

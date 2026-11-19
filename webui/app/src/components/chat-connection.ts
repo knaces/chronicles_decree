@@ -2,10 +2,11 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api } from "../api/client";
-import { sync } from "../state/sync";
 import { toast } from "../state/toast";
-import { loadConnectionsFor } from "../state/connections";
+import { connections, connectionsFor } from "../state/connections";
 import type { Connection } from "../api/types";
+import "./ui-select";
+import type { SelectChangeDetail, SelectOption } from "./ui-select";
 
 // Chat connection quick-selector, docked left of the activity box.
 export class ChatConnection extends LitElement {
@@ -18,15 +19,15 @@ export class ChatConnection extends LitElement {
     sharedStyles,
     css`
       :host {
-        display: flex;
-        align-items: center;
-        flex: 0 0 180px;
+        display: block;
+        width: 100%;
         min-width: 0;
+        flex: 0 0 auto;
       }
-      select.conn {
+      ui-select.conn {
+        display: block;
         width: 100%;
         font-size: 12px;
-        align-self: center;
       }
       button.conn {
         width: 100%;
@@ -41,9 +42,8 @@ export class ChatConnection extends LitElement {
   declare _connections: Connection[];
   declare _connectionId: string;
   private unsubscribe?: () => void;
-  private unsubscribeSync?: () => void;
+  private unsubscribeConnections?: () => void;
   private loadedChat: number | null = null;
-  private refreshTimer?: ReturnType<typeof setInterval>;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -52,50 +52,27 @@ export class ChatConnection extends LitElement {
     this.unsubscribe = store.subscribe(() => {
       if (store.activeChatId !== this.loadedChat) {
         this.loadedChat = store.activeChatId;
-        void this.loadConnections();
         void this.loadConnection();
       } else if (store.chatInfo) {
         const id = String(store.chatInfo.connection_id ?? 0);
         if (id !== this._connectionId) this._connectionId = id;
       }
     });
-    this.unsubscribeSync = sync.on((msg) => {
-      if (msg.type === "CONNECTIONS_CHANGED") void this.loadConnections();
+    this.unsubscribeConnections = connections.subscribe((list) => {
+      this._connections = connectionsFor(list, "chat");
+      this.applySavedConnection();
     });
-    window.addEventListener("focus", this.onFocus);
-    window.addEventListener("chronicles:connections-changed", this.onFocus);
-    document.addEventListener("visibilitychange", this.onFocus);
-    this.refreshTimer = setInterval(() => {
-      if (!document.hidden) void this.loadConnections();
-    }, 30_000);
-    void this.loadConnections();
     void this.loadConnection();
   }
 
   disconnectedCallback(): void {
     this.unsubscribe?.();
-    this.unsubscribeSync?.();
-    window.removeEventListener("focus", this.onFocus);
-    window.removeEventListener("chronicles:connections-changed", this.onFocus);
-    document.removeEventListener("visibilitychange", this.onFocus);
-    if (this.refreshTimer) clearInterval(this.refreshTimer);
+    this.unsubscribeConnections?.();
     super.disconnectedCallback();
   }
 
-  private onFocus = (): void => {
-    if (document.hidden) return;
-    void this.loadConnections();
-  };
-
-  private async loadConnections(): Promise<void> {
-    try {
-      this._connections = await loadConnectionsFor("chat");
-    } catch {
-      this._connections = [];
-    }
-    // Keep the saved chat connection selected even when the list arrives
-    // after the initial render (a stale `.value` used to fall back to the
-    // first option).
+  /** Keep the saved chat connection selected after the list arrives. */
+  private applySavedConnection(): void {
     const storeId = String(store.chatInfo?.connection_id ?? 0);
     if (storeId !== "0") this._connectionId = storeId;
     if (
@@ -108,7 +85,7 @@ export class ChatConnection extends LitElement {
 
   /** Re-pulls the list and re-applies the chat's saved connection. */
   async refresh(): Promise<void> {
-    await this.loadConnections();
+    await connections.reload();
     await this.loadConnection();
   }
 
@@ -136,10 +113,10 @@ export class ChatConnection extends LitElement {
     }
   }
 
-  private async changeConnection(e: Event): Promise<void> {
+  private async changeConnection(key: string | number): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
-    const value = Number((e.target as HTMLSelectElement).value) || 0;
+    const value = Number(key) || 0;
     this._connectionId = String(value);
     try {
       const updated = await api.chats.updateSettings(chatId, { connection_id: value });
@@ -163,6 +140,19 @@ export class ChatConnection extends LitElement {
     );
   }
 
+  private connectionOptions(): SelectOption[] {
+    return [
+      { key: "0", label: "no connection" },
+      ...this._connections.map((connection) => ({
+        key: String(connection.id),
+        label: connection.name,
+        meta: [connection.type, connection.provider, connection.config?.model]
+          .filter(Boolean)
+          .join(" · "),
+      })),
+    ];
+  }
+
   render() {
     if (this._connections.length === 0) {
       return html`
@@ -172,18 +162,18 @@ export class ChatConnection extends LitElement {
       `;
     }
     return html`
-      <select
+      <ui-select
         class="conn"
-        title="Chat connection"
+        .items=${this.connectionOptions()}
         .value=${this._connectionId}
-        @change=${this.changeConnection}
+        placeholder="no connection"
+        searchable
+        virtual
+        row-height="30"
+        menu-height="280"
         ?disabled=${!store.activeChatId}
-      >
-        <option value="0" ?selected=${this._connectionId === "0"}>no connection</option>
-        ${this._connections.map(
-          (c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === this._connectionId}>${c.name}</option>`,
-        )}
-      </select>
+        @change=${(e: CustomEvent<SelectChangeDetail>) => void this.changeConnection(e.detail.key)}
+      ></ui-select>
     `;
   }
 }

@@ -3,8 +3,10 @@ import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import { store } from "../state/store";
-import { loadConnectionsFor } from "../state/connections";
-import { sync } from "../state/sync";
+import { connections, connectionsFor } from "../state/connections";
+import { loadProfile } from "../state/profile";
+import { matchesSearch } from "../state/search";
+import { universeImageURL } from "../state/entity-images";
 import type {
   ChatSummary,
   Connection,
@@ -13,6 +15,9 @@ import type {
   UniverseSummary,
 } from "../api/types";
 import { confirmAction } from "./prompt-dialog";
+import "./ui-select";
+import "./entity-avatar";
+import type { SelectChangeDetail, SelectOption } from "./ui-select";
 
 // Chat explorer / landing page: resume the last chat, filter history, or
 // create a new chat from the universe list. Single active chat model.
@@ -136,6 +141,21 @@ export class ChatExplorer extends LitElement {
         background: var(--panel);
         padding: 6px 8px;
       }
+      .universe-card {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        min-width: 0;
+      }
+      .universe-text {
+        min-width: 0;
+      }
+      .universe-text strong {
+        display: block;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .last {
         border-color: var(--accent);
       }
@@ -198,10 +218,7 @@ export class ChatExplorer extends LitElement {
   declare _connection: string;
   declare _connections: Connection[];
 
-  private _syncOff?: () => void;
-  private readonly onConnectionsChanged = (): void => {
-    void this.refreshConnections();
-  };
+  private unsubscribeConnections?: () => void;
   declare _promptbook: PromptbookEntry[];
   declare _profileRefs: string[];
   declare _promptFilter: string;
@@ -232,31 +249,19 @@ export class ChatExplorer extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    window.addEventListener("chronicles:connections-changed", this.onConnectionsChanged);
-    this._syncOff = sync.on((msg) => {
-      if (msg.type === "CONNECTIONS_CHANGED") void this.refreshConnections();
+    this.unsubscribeConnections = connections.subscribe((list) => {
+      const previous = new Set(this._connections.map((c) => String(c.id)));
+      const chat = connectionsFor(list, "chat");
+      this._connections = chat;
+      const added = previous.size > 0 ? chat.find((c) => !previous.has(String(c.id))) : undefined;
+      this.syncConnectionSelection(added);
     });
     void this.load();
   }
 
   disconnectedCallback(): void {
-    window.removeEventListener("chronicles:connections-changed", this.onConnectionsChanged);
-    this._syncOff?.();
-    this._syncOff = undefined;
+    this.unsubscribeConnections?.();
     super.disconnectedCallback();
-  }
-
-  /** Re-pulls the chat-capable connection list after settings changes. */
-  private async refreshConnections(): Promise<void> {
-    try {
-      const previous = new Set(this._connections.map((c) => String(c.id)));
-      const connections = await loadConnectionsFor("chat");
-      this._connections = connections;
-      const added = connections.find((c) => !previous.has(String(c.id)));
-      this.syncConnectionSelection(added);
-    } catch {
-      // keep the previous list on a transient failure
-    }
   }
 
   /** Keeps a real connection selected; prefers new, then the last used. */
@@ -279,19 +284,19 @@ export class ChatExplorer extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [chats, universes, connections, prompts, user] = await Promise.all([
+      const [chats, universes, chatConns, prompts, profile] = await Promise.all([
         api.chats.list(),
         api.universes.list(),
-        loadConnectionsFor("chat"),
+        connections.load().then((list) => connectionsFor(list, "chat")),
         api.promptbook.list(),
-        api.user.get(),
+        loadProfile(),
       ]);
       this._chats = chats.chats;
       this._universes = universes.universes;
-      this._connections = connections;
+      this._connections = chatConns;
       this.syncConnectionSelection();
       this._promptbook = prompts.entries;
-      const config = (user.config ?? {}) as Record<string, unknown>;
+      const config = profile.config;
       this._profileRefs = Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [];
       if (!this._selected && this._universes.length > 0) {
         await this.selectUniverse(this._universes[0].name);
@@ -309,16 +314,11 @@ export class ChatExplorer extends LitElement {
   /** Promptbook entries available as chat-scoped extras. */
   private extraPromptEntries(): PromptbookEntry[] {
     const defaults = new Set(this.defaultPromptRefs());
-    const q = this._promptFilter.trim().toLowerCase();
-    return this._promptbook.filter((entry) => {
-      if (defaults.has(entry.name)) return false;
-      if (!q) return true;
-      return (
-        entry.name.toLowerCase().includes(q) ||
-        (entry.note ?? "").toLowerCase().includes(q) ||
-        entry.text.toLowerCase().includes(q)
-      );
-    });
+    return this._promptbook.filter(
+      (entry) =>
+        !defaults.has(entry.name) &&
+        matchesSearch([entry.name, entry.note, entry.text], this._promptFilter),
+    );
   }
 
   private togglePrompt(name: string): void {
@@ -328,22 +328,14 @@ export class ChatExplorer extends LitElement {
   }
 
   private filteredChats(): ChatSummary[] {
-    const q = this._filter.trim().toLowerCase();
-    if (!q) return this._chats;
-    return this._chats.filter(
-      (c) =>
-        String(c.id).includes(q) ||
-        (c.name ?? "").toLowerCase().includes(q) ||
-        c.universe.toLowerCase().includes(q) ||
-        (c.scenario ?? "").toLowerCase().includes(q),
+    return this._chats.filter((c) =>
+      matchesSearch([c.id, c.name, c.universe, c.scenario], this._filter),
     );
   }
 
   private filteredUniverses(): UniverseSummary[] {
-    const q = this._universeFilter.trim().toLowerCase();
-    if (!q) return this._universes;
-    return this._universes.filter(
-      (u) => u.name.toLowerCase().includes(q) || displayName(u.name).toLowerCase().includes(q) || (u.note ?? "").toLowerCase().includes(q),
+    return this._universes.filter((u) =>
+      matchesSearch([u.name, displayName(u.name), u.note], this._universeFilter),
     );
   }
 
@@ -396,6 +388,26 @@ export class ChatExplorer extends LitElement {
         composed: true,
       }),
     );
+  }
+
+  private openConnections(): void {
+    this.dispatchEvent(
+      new CustomEvent("open-settings", {
+        detail: { tab: "connections" },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private connectionOptions(): SelectOption[] {
+    return this._connections.map((connection) => ({
+      key: String(connection.id),
+      label: connection.name,
+      meta: [connection.type, connection.provider, connection.config?.model]
+        .filter(Boolean)
+        .join(" · "),
+    }));
   }
 
   private async create(): Promise<void> {
@@ -498,8 +510,13 @@ export class ChatExplorer extends LitElement {
                 class="card ${u.name === this._selected ? "last" : ""}"
                 @click=${() => this.selectUniverse(u.name)}
               >
-                <strong>${displayName(u.name)}</strong>
-                <div class="meta">${u.note ?? ""}</div>
+                <div class="universe-card">
+                  <entity-avatar .src=${u.image ? universeImageURL(u.name, u.image) : ""} .name=${displayName(u.name)} .size=${34}></entity-avatar>
+                  <div class="universe-text">
+                    <strong>${displayName(u.name)}</strong>
+                    <div class="meta">${u.note ?? ""}</div>
+                  </div>
+                </div>
               </div>`,
             )}
           </div>
@@ -522,13 +539,21 @@ export class ChatExplorer extends LitElement {
                   </label>
                   ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
                   <label class="meta">Connection
-                    <select
+                    <ui-select
+                      .items=${this.connectionOptions()}
                       .value=${this._connection}
+                      placeholder=${this._connections.length ? "select a connection…" : "no connections"}
+                      searchable
+                      virtual
+                      row-height="30"
+                      menu-height="280"
+                      empty-text="No chat connections yet"
                       ?disabled=${this._connections.length === 0}
-                      @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}
-                    >
-                      ${this._connections.map((c) => html`<option value=${String(c.id)}>${c.name}</option>`)}
-                    </select>
+                      action-icon="+"
+                      action-title="Create a connection in Settings → Connections"
+                      @change=${(e: CustomEvent<SelectChangeDetail>) => (this._connection = String(e.detail.key))}
+                      @select-action=${this.openConnections}
+                    ></ui-select>
                   </label>
                   ${this._connections.length === 0
                     ? html`<div class="meta">

@@ -10,6 +10,7 @@ import type {
   ContextPayload,
   GenerationState,
   ImageView,
+  JobView,
   PartyJob,
   PartyMember,
   PartySettings,
@@ -50,6 +51,23 @@ export function mergeImages(existing: ImageView[], incoming: ImageView[]): Image
   return [...byId.values()].sort((a, b) => a.position - b.position || a.id - b.id);
 }
 
+/**
+ * Committed turns to keep visible while a swipe regenerates their group.
+ * Falls back to the clicked turn when the group id is missing or the pull
+ * window no longer holds the siblings.
+ */
+export function swipeOriginalsForGroup(
+  turns: ChatTurn[],
+  groupId: string,
+  fallback?: ChatTurn,
+): ChatTurn[] {
+  if (groupId) {
+    const siblings = turns.filter((turn) => (turn.meta?.group_id ?? "") === groupId);
+    if (siblings.length > 0) return siblings;
+  }
+  return fallback ? [fallback] : [];
+}
+
 export class Store {
   activeChatId: number | null = null;
   chatInfo: ChatInfo | null = null;
@@ -65,14 +83,23 @@ export class Store {
   /** Active transient draft groups and their messages. */
   groups: DraftGroup[] = [];
   drafts: Record<string, DraftState> = {};
+  /**
+   * Committed turns captured before a swipe reopens their group, keyed by
+   * group id. They render as a read-only "original" until the variant lands.
+   */
+  swipeOriginals: Record<string, ChatTurn[]> = {};
   generation: GenerationState = { streaming: false, buffer: "", reasoning: "", error: "" };
+  /** Active server-side jobs for the current chat (queue rows). */
+  activeJobs: JobView[] = [];
   /** Last pulled context window (blocks + budget metadata). */
   context: ContextPayload | null = null;
   queue: QueueItem[] = [];
   status = "idle";
-  lastEventId = 0;
   compressorStatus: CompressorStatus = "off";
   compressorBacklog = 0;
+  compressorError = "";
+  compressorProgress = 0;
+  compressorProgressFile = "";
   compressorConfig: CompressorConfig = { ...defaultCompressorConfig };
 
   // Connection/network health (master window monitor).
@@ -100,6 +127,8 @@ export class Store {
   private historyLoaded = false;
   /** Debounce for context pulls (diagnostic; never hot-looped). */
   private contextTimer?: ReturnType<typeof setTimeout>;
+  /** Guards `refreshJobs` against overlapping polls. */
+  private jobsLoading = false;
 
   subscribe(cb: Listener): () => void {
     this.listeners.add(cb);
@@ -149,10 +178,12 @@ export class Store {
     this.focusedTurnId = null;
     this.groups = groups.groups;
     this.drafts = draftsToMap(groups.groups.flatMap((g) => g.drafts));
+    this.swipeOriginals = {};
     this.partyRoster = party.party;
     this.partySettings = info.party ?? null;
     this.chatInfo = info;
     this.generation = { streaming: false, buffer: "", reasoning: "", error: "" };
+    this.activeJobs = [];
     this.resetPartyJobs();
     if (this.characters.length === 0) {
       try {
@@ -165,6 +196,7 @@ export class Store {
     }
     this.emit();
     void this.refreshContext();
+    void this.refreshJobs();
   }
 
   /** Replaces the cached session metadata (scenario/connection/toggles). */
@@ -216,6 +248,29 @@ export class Store {
   clearPromptDraft(): void {
     if (this.promptDraft === null) return;
     this.promptDraft = null;
+    this.emit();
+  }
+
+  /**
+   * Inserts the submitted user prompt locally so it appears immediately while
+   * the reply job starts. The next `refreshTurns` replaces it with the
+   * server-persisted row.
+   */
+  addOptimisticTurn(text: string): void {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    const last = this.turns[this.turns.length - 1];
+    const turn: ChatTurn = {
+      id: -Date.now(),
+      ts: Math.floor(Date.now() / 1000),
+      role: "user",
+      member: 0,
+      text: trimmed,
+      compressed: false,
+      position: (last?.position ?? 0) + 1000,
+      origin: "",
+    };
+    this.turns = [...this.turns, turn];
     this.emit();
   }
 
@@ -312,7 +367,8 @@ export class Store {
     }, delay);
   }
 
-  async refreshImages(): Promise<void> {    const chatId = this.activeChatId;
+  async refreshImages(): Promise<void> {
+    const chatId = this.activeChatId;
     if (chatId === null) return;
     const res = await api.chats.images(chatId, { limit: this.effectiveHistoryConfig().main_images });
     if (this.activeChatId !== chatId) return;
@@ -345,7 +401,35 @@ export class Store {
     if (this.activeChatId !== chatId) return;
     this.groups = res.groups;
     this.drafts = draftsToMap(res.groups.flatMap((g) => g.drafts));
+    // A committed/deleted group drops its captured original.
+    this.pruneSwipeOriginals(new Set(res.groups.map((group) => group.group_id)));
     this.emit();
+  }
+
+  /** Keeps the committed original visible while its group is swiped. */
+  captureSwipeOriginal(groupId: string, turns: ChatTurn[]): void {
+    if (!groupId || turns.length === 0) return;
+    this.swipeOriginals = {
+      ...this.swipeOriginals,
+      [groupId]: turns.map((turn) => ({ ...turn })),
+    };
+    this.emit();
+  }
+
+  /** Drops every captured original (the swipe finished or failed). */
+  clearSwipeOriginals(): void {
+    if (Object.keys(this.swipeOriginals).length === 0) return;
+    this.swipeOriginals = {};
+    this.emit();
+  }
+
+  /** Drops captures whose group is no longer open. Callers emit. */
+  pruneSwipeOriginals(groupIds: Set<string>): void {
+    const kept = Object.entries(this.swipeOriginals).filter(([groupId]) =>
+      groupIds.has(groupId),
+    );
+    if (kept.length === Object.keys(this.swipeOriginals).length) return;
+    this.swipeOriginals = Object.fromEntries(kept);
   }
 
   /** Replace one draft in the cache after select/edit. */
@@ -366,6 +450,23 @@ export class Store {
     if (this.activeChatId !== chatId) return;
     this.partyRoster = res.party;
     this.emit();
+  }
+
+  /** Refreshes the active server-job list without stacking requests. */
+  async refreshJobs(): Promise<void> {
+    const chatId = this.activeChatId;
+    if (chatId === null || this.jobsLoading) return;
+    this.jobsLoading = true;
+    try {
+      const res = await api.chats.jobs(chatId, "active");
+      if (this.activeChatId !== chatId) return;
+      this.activeJobs = res.jobs;
+      this.emit();
+    } catch {
+      // Keep the last known list; the next poll retries.
+    } finally {
+      this.jobsLoading = false;
+    }
   }
 
   async refreshCharacters(): Promise<void> {
@@ -415,6 +516,9 @@ export class Store {
   }
 
   setPartyJob(job: PartyJob): void {
+    // Row 0 is the user, never an NPC reaction. A grouped party start has no
+    // member id; the UI must not label that stream with the user persona.
+    if (!job || job.member <= 0) return;
     this.partyJobs = { ...this.partyJobs, [job.member]: job };
     if (!this.partyOrder.includes(job.member)) {
       this.partyOrder = [...this.partyOrder, job.member];
@@ -441,6 +545,22 @@ export class Store {
   setCompressor(status: CompressorStatus, backlog: number): void {
     this.compressorStatus = status;
     this.compressorBacklog = backlog;
+    if (status !== "unavailable" && status !== "error") this.compressorError = "";
+    if (status !== "loading") {
+      this.compressorProgress = 0;
+      this.compressorProgressFile = "";
+    }
+    this.emit();
+  }
+
+  setCompressorProgress(progress: number, file?: string): void {
+    this.compressorProgress = Math.max(0, Math.min(1, progress));
+    if (file !== undefined) this.compressorProgressFile = file;
+    this.emit();
+  }
+
+  setCompressorError(message: string): void {
+    this.compressorError = message;
     this.emit();
   }
 
@@ -466,7 +586,9 @@ export class Store {
     this.focusedTurnId = null;
     this.groups = [];
     this.drafts = {};
+    this.swipeOriginals = {};
     this.generation = { streaming: false, buffer: "", reasoning: "", error: "" };
+    this.activeJobs = [];
     this.partyRoster = [];
     this.partySettings = null;
     this.apiHealth = null;

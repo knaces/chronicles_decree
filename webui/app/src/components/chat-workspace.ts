@@ -1,5 +1,17 @@
 import { LitElement, html, css, type PropertyValues } from "lit";
 import { sharedStyles } from "./styles";
+import {
+  ACTIVITY_MAX,
+  ACTIVITY_MIN,
+  PARTY_MAX,
+  PARTY_MIN,
+  PROMPT_MAX,
+  PROMPT_MIN,
+  layoutConfig,
+  loadLayout,
+  railKeyWidth,
+  saveLayout,
+} from "../state/layout";
 import "./chat-history";
 import "./media-rail";
 import "./chat-connection";
@@ -17,6 +29,8 @@ export class ChatWorkspace extends LitElement {
     activityOpen: { type: Boolean },
     mediaCollapsed: { type: Boolean },
     _promptHeight: { state: true },
+    _partyWidth: { state: true },
+    _activityWidth: { state: true },
   };
 
   static styles = [
@@ -38,13 +52,16 @@ export class ChatWorkspace extends LitElement {
         overflow: hidden;
       }
       main.party-open {
-        grid-template-columns: 260px 1fr;
+        grid-template-columns: var(--party-w, 260px) 8px 1fr;
+        gap: 0;
       }
       main.activity-open {
-        grid-template-columns: 1fr 260px;
+        grid-template-columns: 1fr 8px var(--activity-w, 260px);
+        gap: 0;
       }
       main.party-open.activity-open {
-        grid-template-columns: 260px 1fr 260px;
+        grid-template-columns: var(--party-w, 260px) 8px 1fr 8px var(--activity-w, 260px);
+        gap: 0;
       }
       aside.party,
       aside.activity {
@@ -98,18 +115,66 @@ export class ChatWorkspace extends LitElement {
       .splitter:hover {
         border-color: var(--accent);
       }
+      .rail-splitter {
+        position: relative;
+        cursor: ew-resize;
+        touch-action: none;
+        user-select: none;
+        background: transparent;
+      }
+      .rail-splitter::before {
+        content: "";
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        left: 3px;
+        width: 2px;
+        border-radius: 1px;
+        background: #333;
+      }
+      .rail-splitter:hover::before,
+      .rail-splitter:focus-visible::before {
+        background: var(--accent);
+      }
+      .rail-splitter:focus-visible {
+        outline: none;
+      }
       @media (max-width: 1100px) {
         main.party-open.activity-open {
-          grid-template-columns: 220px 1fr;
+          grid-template-columns:
+            min(var(--party-w, 260px), 220px) 8px 1fr 8px
+            min(var(--activity-w, 260px), 220px);
         }
       }
       @media (max-width: 900px) {
         main.activity-open,
-        main.party-open.activity-open {
+        main.party-open.activity-open,
+        main.party-open {
           grid-template-columns: 1fr;
         }
-        main.activity-open aside.activity {
+        .rail-splitter {
           display: none;
+        }
+        /* Rails become drawers instead of disappearing: the toolbar toggles
+           stay usable and the connection selector/queue remain reachable. */
+        main.party-open aside.party,
+        main.activity-open aside.activity {
+          position: fixed;
+          top: 0;
+          bottom: 0;
+          z-index: 45;
+          width: min(300px, 86vw);
+          background: var(--bg);
+          border: 1px solid var(--border);
+          padding: 8px;
+          overflow-y: auto;
+          box-shadow: 0 0 40px rgba(0, 0, 0, 0.45);
+        }
+        main.party-open aside.party {
+          left: 0;
+        }
+        main.activity-open aside.activity {
+          right: 0;
         }
       }
     `,
@@ -119,13 +184,35 @@ export class ChatWorkspace extends LitElement {
   declare activityOpen: boolean;
   declare mediaCollapsed: boolean;
   declare _promptHeight: number;
+  declare _partyWidth: number;
+  declare _activityWidth: number;
+  private layoutTouched = false;
+  private saveTimer?: number;
 
   constructor() {
     super();
     this.partyOpen = true;
     this.activityOpen = false;
     this.mediaCollapsed = false;
-    this._promptHeight = initialPromptHeight();
+    const layout = layoutConfig();
+    this._promptHeight = layout.promptHeight;
+    this._partyWidth = layout.partyWidth;
+    this._activityWidth = layout.activityWidth;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    void loadLayout().then((layout) => {
+      if (this.layoutTouched) return;
+      this._promptHeight = layout.promptHeight;
+      this._partyWidth = layout.partyWidth;
+      this._activityWidth = layout.activityWidth;
+    });
+  }
+
+  disconnectedCallback(): void {
+    if (this.saveTimer) window.clearTimeout(this.saveTimer);
+    super.disconnectedCallback();
   }
 
   protected updated(changed: PropertyValues): void {
@@ -137,17 +224,82 @@ export class ChatWorkspace extends LitElement {
     }
   }
 
-  private startPromptResize(event: PointerEvent): void {
+  private setRailWidth(side: "party" | "activity", width: number): void {
+    if (side === "party") {
+      this._partyWidth = Math.min(PARTY_MAX, Math.max(PARTY_MIN, Math.round(width)));
+    } else {
+      this._activityWidth = Math.min(ACTIVITY_MAX, Math.max(ACTIVITY_MIN, Math.round(width)));
+    }
+  }
+
+  private startRailResize(event: PointerEvent, side: "party" | "activity"): void {
     event.preventDefault();
-    const startY = event.clientY;
-    const startHeight = this._promptHeight;
+    this.layoutTouched = true;
+    const startX = event.clientX;
+    const startWidth = side === "party" ? this._partyWidth : this._activityWidth;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
     const onMove = (move: PointerEvent) => {
-      this._promptHeight = Math.max(70, Math.min(420, startHeight - (move.clientY - startY)));
+      const delta = move.clientX - startX;
+      this.setRailWidth(side, side === "party" ? startWidth + delta : startWidth - delta);
     };
     const onUp = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
-      localStorage.setItem("chronicles.promptHeight", String(this._promptHeight));
+      document.body.style.userSelect = previousSelect;
+      this.saveRailWidths();
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  }
+
+  /** Arrow keys move the divider; Home/End jump to the bounds. */
+  private onRailKey(event: KeyboardEvent, side: "party" | "activity"): void {
+    const current = side === "party" ? this._partyWidth : this._activityWidth;
+    const next = railKeyWidth(side, event.key, current);
+    if (next === null) return;
+    event.preventDefault();
+    this.layoutTouched = true;
+    this.setRailWidth(side, next);
+    this.scheduleSave();
+  }
+
+  private scheduleSave(): void {
+    if (this.saveTimer) window.clearTimeout(this.saveTimer);
+    this.saveTimer = window.setTimeout(() => {
+      this.saveTimer = undefined;
+      this.saveRailWidths();
+    }, 300);
+  }
+
+  private saveRailWidths(): void {
+    if (this.saveTimer) {
+      window.clearTimeout(this.saveTimer);
+      this.saveTimer = undefined;
+    }
+    void saveLayout({
+      partyWidth: this._partyWidth,
+      activityWidth: this._activityWidth,
+      promptHeight: this._promptHeight,
+    });
+  }
+
+  private startPromptResize(event: PointerEvent): void {
+    event.preventDefault();
+    this.layoutTouched = true;
+    const startY = event.clientY;
+    const startHeight = this._promptHeight;
+    const previousSelect = document.body.style.userSelect;
+    document.body.style.userSelect = "none";
+    const onMove = (move: PointerEvent) => {
+      const next = startHeight - (move.clientY - startY);
+      this._promptHeight = Math.max(PROMPT_MIN, Math.min(PROMPT_MAX, Math.round(next)));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+      document.body.style.userSelect = previousSelect;
+      this.saveRailWidths();
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
@@ -158,31 +310,58 @@ export class ChatWorkspace extends LitElement {
       .filter(Boolean)
       .join(" ");
     return html`
-      <main class=${classes}>
-        <aside class="party"><party-manager></party-manager></aside>
+      <main
+        class=${classes}
+        style=${`--party-w:${this._partyWidth}px;--activity-w:${this._activityWidth}px`}
+      >
+        ${this.partyOpen
+          ? html`
+              <aside class="party"><party-manager></party-manager></aside>
+              <div
+                class="rail-splitter"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize the party rail"
+                aria-valuemin=${PARTY_MIN}
+                aria-valuemax=${PARTY_MAX}
+                aria-valuenow=${this._partyWidth}
+                tabindex="0"
+                title="drag or use arrow keys to resize the party rail"
+                @pointerdown=${(e: PointerEvent) => this.startRailResize(e, "party")}
+                @keydown=${(e: KeyboardEvent) => this.onRailKey(e, "party")}
+              ></div>
+            `
+          : null}
         <div class="left">
           <chat-history></chat-history>
           <media-rail ?collapsed=${this.mediaCollapsed}></media-rail>
           <div class="splitter" title="drag to resize prompt" @pointerdown=${this.startPromptResize}></div>
           <prompt-bar style=${`height:${this._promptHeight}px`}></prompt-bar>
         </div>
-        <aside class="activity">
-          <activity-box></activity-box>
-          <chat-connection></chat-connection>
-        </aside>
+        ${this.activityOpen
+          ? html`
+              <div
+                class="rail-splitter"
+                role="separator"
+                aria-orientation="vertical"
+                aria-label="Resize the activity rail"
+                aria-valuemin=${ACTIVITY_MIN}
+                aria-valuemax=${ACTIVITY_MAX}
+                aria-valuenow=${this._activityWidth}
+                tabindex="0"
+                title="drag or use arrow keys to resize the activity rail"
+                @pointerdown=${(e: PointerEvent) => this.startRailResize(e, "activity")}
+                @keydown=${(e: KeyboardEvent) => this.onRailKey(e, "activity")}
+              ></div>
+              <aside class="activity">
+                <activity-box></activity-box>
+                <chat-connection></chat-connection>
+              </aside>
+            `
+          : null}
       </main>
     `;
   }
 }
 
 customElements.define("chat-workspace", ChatWorkspace);
-
-function initialPromptHeight(): number {
-  try {
-    const raw = Number(localStorage.getItem("chronicles.promptHeight"));
-    if (Number.isFinite(raw) && raw >= 70 && raw <= 420) return raw;
-  } catch {
-    // storage unavailable
-  }
-  return 150;
-}

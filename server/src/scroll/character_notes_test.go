@@ -22,8 +22,8 @@ func TestCharacterNotesPipeline(t *testing.T) {
 	chars := character.New(store)
 	mira, err := chars.Create(ctx, character.Character{
 		Name:        "Mira",
-		Description: "A wandering scout.",
-		Notes:       "Her old scar aches in the cold.",
+		Description: character.Entry{Content: "A wandering scout."},
+		Notes:       character.Entry{Content: "Her old scar aches in the cold."},
 		Entries: map[string]lorebooks.Spec{
 			"scar": {
 				Description: "The scar is a map of the northern pass.",

@@ -32,10 +32,10 @@ describe("rich text renderer", () => {
     expect(root.querySelector("pre code")?.textContent).toContain("code");
   });
 
-  it("marks dialogue spans", async () => {
+  it("marks dialogue spans without dropping the quote characters", async () => {
     const el = await mount('He said "hello" quietly.');
     const dialogue = el.shadowRoot!.querySelector(".dialogue");
-    expect(dialogue?.textContent).toContain("hello");
+    expect(dialogue?.textContent).toContain('"hello"');
   });
 
   it("escapes raw HTML instead of executing it", async () => {

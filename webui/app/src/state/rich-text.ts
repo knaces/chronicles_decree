@@ -70,7 +70,16 @@ export function parseInline(input: string): InlineNode[] {
       if (rule.kind === "code") {
         nodes.push({ kind: "code", text: inner });
       } else if (rule.kind === "dialogue") {
-        nodes.push({ kind: "dialogue", children: parseInline(inner) });
+        // Quotes are dialogue content, not formatting delimiters: keep the
+        // original opening/closing characters around the styled text.
+        nodes.push({
+          kind: "dialogue",
+          children: [
+            { kind: "text", text: m[0][0] },
+            ...parseInline(inner),
+            { kind: "text", text: m[0][m[0].length - 1] },
+          ],
+        });
       } else {
         nodes.push({ kind: rule.kind, children: parseInline(inner) });
       }

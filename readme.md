@@ -139,19 +139,17 @@ flowchart LR
 - Automated reactive throttle system with a pool per unique combination ( baseurl, accountname, model, provider, requesttype ) - automatically scales back to accepted concurrent limits with a slow incremental recovery test system
 
 ## ScrollCache
-- Active Target Window Envelope: 24,000 to 40,000 tokens (Optimized to guarantee low Time-To-First-Token latency and limit attention decay).
-- The Allocation Model: RB = Rebuild config with default optimized 16
-	- Verbatim Tail Block (Highest Priority): Settings of ( 4000 tokens, 4 turns ) to ( 128000 tokens, RB turns )
-		- Default Max Threshold = Min( 12000 tokens, 8 turns ) 
-		- Default Min Threshold = Min( 4000 tokens, 4 turns )
-		- Calculation = Max ( Min Threshold, Max Threshold )
-		- Basically get the smallest of 12k Token or the last 8 turns and make sure there are at least 4 turns of data and 4k tokens.
-	- Middle Buffer Block - LLMLingua-2: Settings of (2000 token, 7 turns) to (24000 token, RB turns). Can be disabled.
-		- Default Max Threshold = Min( 12000 tokens, and RB turns)
-		- Default Min Threshold = Min( 2000 tokens, 8 turns )
-		- Calculation = Max ( Min Threshold, Max Threshold )
-	- Basically get the smallest of 12k Token or the last RB turns and make sure there are at least 8 turns of data and 2k tokens.
-	- Remainder to Turn Summaries
+- Active Target Window Envelope: 24,000 to 48,000 tokens (target minimum 24k, hard context max 48k; optimized to guarantee low Time-To-First-Token latency and limit attention decay).
+- The connection `min_window` is the **target window minimum**. Instructions, lore, state, and post blocks are subtracted first; the remainder is the working budget for history. The payload reports `target_window`, `working_tokens`, and a `budget_warning` when that working amount is over or nearly exhausted.
+- The Allocation Model: RB = Rebuild config with default optimized 16. Thresholds are configurable under `user.scroll.blocks` and clamped to sane ranges (min <= max).
+	- Verbatim Block (Highest Priority): `scroll.blocks.verbatim` (defaults: 4000 min tokens / 4 min turns, 12000 max tokens / 8 max turns).
+		- Max Threshold = stop at whichever cap is hit first: 12000 tokens or 8 turns.
+		- Min Threshold = keep pulling history until at least 4000 tokens and 4 turns.
+	- Middle Buffer Block - LLMLingua-2: `scroll.blocks.middle` (defaults: 2000 min tokens / 8 min turns, 12000 max tokens / RB max turns). Can be disabled.
+		- Max Threshold = stop at whichever cap is hit first: 12000 tokens or RB turns.
+		- Min Threshold = keep pulling history until at least 2000 tokens and 8 turns.
+	- Remainder to Turn Summaries.
+- Baked references are capped by `scroll.lore` (`max_tokens` and/or `max_percent` of the target window; effective cap = smaller non-zero). Entries are included in priority order, `ignore_budget` entries are always kept, and dropped names/warnings appear in the context payload. Lore entries can carry a `compressed` rendering previewed and accepted in the editor; matching still uses the original text.
 - The Trigger Optimization Rule: To keep prompt cache processing efficient, the frame avoids shifting on every single turn. Instead, it locks into a static state until a checkpoint boundary is breached:
 	- if ( newsession || currentContextTokens >= MaxWindow || scrollTurns >= RB ) { rebuild_payload() } 
 - Context Window Payload & KV-Cache Strategy
@@ -175,7 +173,7 @@ flowchart LR
 				- New User Message
 		- Transient Block - Rebuilt every pull, late in the prompt
 			- Transient-marked lorebook references
-			- Probability-fired references (final gate)
+			- Probability-triggered references (last-priority path)
 		- Volatile Block - Not Cached, Dynamic or Sacrificed to be closer to attention
 			- Dynamic Notes / chat state notes (manual today; trackers reuse the same entries)
 			- Latest Verbatim chat 4 turns
@@ -200,7 +198,7 @@ B. The Front-Loaded System Anchor (<preplan>)
 	- Executed directly by the primary LLM at generation start. This acts as a Chain-of-Thought steering mechanism to lock character consistency and track statistics without data drift. System extract outputted preplan as old summaries and fully stripped from the text.
 	- The Operational Reality: After everything filled (Verbatim and Compressed), summaries are used to fill in old history
 		- Brief 50-100 token target
-		- ```
+		```
 			Chain-of-Thought
 			Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose. 
 
@@ -221,7 +219,7 @@ B. The Front-Loaded System Anchor (<preplan>)
 ## Unified Lorebook Architecture 
 - Matches traditional World Info systems but uses a named rule map with per-entry condition scopes and a late transient block.
 - Entry shape (templates/universe/template.json is canonical):
-	- Keyed by rule name. `description` and the `keyword` block are required; every other field defaults.
+	- Keyed by rule name. `description` is required; every other field defaults (a missing `keyword` block is an empty list, so an entry with no other condition is always-on).
 	- `enabled` (default true), `transient`, `priority` (default 1000), `ignore_budget`
 	- `scope { chat, instructions, active_party, lorebooks, recursion_max, recursion_only }`
 	- `turn_type` (user | universe | any; default user)
@@ -239,13 +237,13 @@ B. The Front-Loaded System Anchor (<preplan>)
 	- `/lorebook?scope=&lorebook=` manages one whole book: GET returns the entry map, POST creates (409 if it exists), PUT replaces, DELETE removes. For chat, pass `chat=<id>` (or `lorebook=<id>`).
 	- `/lorebook/entry?scope=&lorebook=&entry=` manages one entry: GET/POST/PUT/DELETE with the entry name required.
 - Chat attachment: the chat book and its universe book are automatic; named user books are attached through `lorebook_refs` on the chat and are the only user books that resolve into that chat's prompt.
-- Condition order: enabled -> scope text -> match window/cooldown -> turn_type -> turn count -> keyword (exact+fuzzy)/BM25 -> probability (final gate).
+- Condition model: `enabled` is the only absolute gate. After it, the trigger methods are OR'd in priority order — turn-count cadence -> keyword (exact+fuzzy)/BM25 -> probability — and the first satisfied method triggers. An entry with none of those configured is always-on (the deliberate default; `on_turn_count: 1` is the explicit spelling). Scope text, match window (`match_turns`/`match_token_window`), turn type, cooldown, and recursion bound what a method scans or when it may fire, not whether it must match.
 - Placement:
 	- Static references bake into the consolidated `# References` block on rebuild.
 	- New or updated references triggered between rebuilds append to the Scroll Block.
-	- `transient: true` and every probability-fired reference land in the late transient block, ordered by priority, so they do not disturb the cached prefix.
+	- `transient: true` references and probability-triggered references (rolled only when the turn/keyword methods miss) land in the late transient block, ordered by priority, so they do not disturb the cached prefix.
 - Trigger Types:
-	- Always On (no keywords) - Baked / Rolling Append
+	- Always On (no conditions configured, or `on_turn_count: 1`) - Baked / Rolling Append
 	- Match based - Baked / Rolling Append
 		- Keyword match system
 			- Matching:
@@ -263,7 +261,8 @@ B. The Front-Loaded System Anchor (<preplan>)
 	- Chat Level: A chat-specific book (G1), plus the universe book and any attached user books. Only attached user books are visible/resolved for the chat.
 	- `/lorebooks` is the global aggregate view; G3 is reserved for a future global book.
 - Lorebook format
-	- Grouped reference ```
+	- Grouped reference
+	```text
 		# References
 		## G1
 		### R1
@@ -274,28 +273,33 @@ B. The Front-Loaded System Anchor (<preplan>)
 
 		## G3
 		### R23
-		```
-	- References shothand (1-2 Reference) ```
+	```
+	- References shothand (1-2 Reference)
+	```text
 		[G1,R1]
 		{data}
 
 		[G4,R3]
 		{data}
-		```
+	```
 
 ## LLM Party
 - Natively supported. Party attached to universe. Member 0 = User
 - Source: Can exist in universe templates for import, self created, and imported from other users
 - Instruction scopes (append-only, never replacement):
-	- defaults.json `user.party_*`: the base single/group prompt
-	- Profile (`user.config.party`): additional appends
+	- defaults.json `user.party_generation` / `user.universe_generation`: the base single/group prompts, wrappers, pacing, and post instructions
+	- Profile (`user.config.party` / `user.config.party_generation` / `user.config.universe_generation`): additional appends and connection defaults
 	- Chat/party overrides: additional appends
 	Universe and character cards never contribute party prompt text. Resolution order is base -> profile -> chat. Each layer appends its non-empty text; the base formatting rules are never removed.
+- Party generation and universe generation are separate pipelines. Authoritative block order, cache identity, and the universe `user`/`grouped`/`individual` modes live in `docs/plans/party-generation.md` and `docs/plans/scrollcache-identity.md`.
+- Party generation piggybacks the universe payload when the call runs on the universe connection identity (base URL + secret account + model) and `party_specialized.enabled` is false: `party_generation.single|group` -> `[party_personality]`+`[party_example]` -> triggered lore -> cached scroll minus the last four continuous turns -> `post_instruct`. A different connection uses the short format automatically (party instructions -> triggered lore -> history bounded by the connection's `min_window`/`context_size`, or its `party_specialized` window) with its own identity cache. Enabling `party_specialized` on the universe connection is the deliberate cache-breaking choice.
 - Universe response to party:
-	- `universe_party_response_method {specialized, max_history_context}` selects Scroll-prefix reuse (cache-safe) or a lean custom payload capped at a token budget.
-	- `universe_singleparty_response_pre/post` and `universe_groupparty_response_pre/post` wrap individual/group reactions.
-	- `universe_response_party_pacing {select, index}` is a permission line ("allowed to advance...") placed before the post; option lists live in defaults.json, overrides carry the index.
-	- `universe_user_response_pre/post` wrap the normal scene reply; deferred mode adds a transient notice naming the committed party turns instead of re-injecting them.
+	- The default reuses the universe connection's scroll cache; a different universe party-response connection (or `party_specialized.enabled`) selects the short universe-party payload bounded by that connection's window.
+	- `universe_generation.party.header/footer` wrap the party message(s); `party.pacing` + `party.post_instruct` follow.
+	- `universe_generation.party.final_instruct` is always appended for party reactions; `universe_generation.user.final_instruct` is used for user replies.
+	- `universe_response=user` has no separate reaction call: party turns sit before the user turn, `party.post_instruct` is prepended to the user post instructions, and pacing is not inserted.
+- Character `personality`/`example` and universe `example`/`party_example` are the party-specific blocks; `description`/`notes`/`entries` remain G5 lore.
+- The optional universe party-response connection is a profile-database override (profile default + per-universe `universe_override` row), never a universe card or `defaults.json` value.
 - Response formats:
 	- Grouped: `<turn character="Name">...</turn>` blocks, one per character. `OFFSTAGE` inside a block marks that member absent.
 	- Individual: the member's raw response text; a bare `OFFSTAGE` marks the member absent.
@@ -308,7 +312,7 @@ B. The Front-Loaded System Anchor (<preplan>)
 			- Toggled Triggers: keyword name/nickname based toggles the on or manual toggle on | disabled by manual toggle off or special LLM instruction of OFFSTAGE
 		- consolidated group request system
 			- Designed to consolidate and parse group responses in a specific less cognitive attention friction method possible (xml turn tags)
-			- ```
+			```
 				<turn character="Name">
 				-Physical actions or expressions* "Spoken dialogue."
 				</turn>
@@ -379,14 +383,3 @@ flowchart BT
 - `sudo bash packaging/install.sh` installs to `/opt/chronicles-decree` with data in `/var/lib/chronicles-decree` and enables `chronicles-decree.service`.
 - First-run setup is loopback-only: use `ssh -L 8080:127.0.0.1:8080` or a local browser. Configuration is via `/etc/chronicles-decree.env` (`CHRONICLES_DATA`, `CHRONICLES_LISTEN`, ...).
 - See [docs/deploy.md](docs/deploy.md) for upgrade, backup/restore, firewall, and troubleshooting.
-
-## Server API
-- /lorebooks [get] | list books; `return=books|entries|complete`; filters `scope`, `lorebook`, `q`, `chat` (listing only)
-- /lorebook [get / post / put / delete] | `scope=[user,universe,chat]`, `lorebook=[user book name / universe name / chat id]`; whole book
-- /lorebook/entry [get / post / put / delete] | same scope/book args plus `entry=[entry name]`; one entry
-- /chats/{id}/state [get / put] | per-chat state notes; `PATCH /chats/{id}` `{"state": bool}` toggles them
-- /chats/{id}/branch [post] | `{"turn_id":N,"name":"..."}`; copy the story through a turn into a new chat
-- /export [get], /import [post] | JSON bundles (primary); `mode=skip|overwrite|copy`
-- /export/bundle [get], /import/bundle [post] | optional `tar.zst` archives; kind `universe|character`
-- /chats/{id}/jobs/{jobID}/events [get] | resumable per-job SSE stream (`after=<eventID>`)
-

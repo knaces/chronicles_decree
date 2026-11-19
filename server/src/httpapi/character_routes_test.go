@@ -14,7 +14,7 @@ func TestCharacterRoutes(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	res := doJSON(t, http.MethodPost, ts.URL+"/characters",
-		`{"name":"Mira","description":"A wandering scout.","tags":["npc"]}`)
+		`{"name":"Mira","description":{"content":"A wandering scout."},"tags":["npc"]}`)
 	if res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create = %d, want 201", res.StatusCode)
@@ -46,7 +46,7 @@ func TestCharacterRoutes(t *testing.T) {
 		r.Body.Close()
 	}
 	// Missing name -> 400; strict decode -> 400.
-	if r := doJSON(t, http.MethodPost, ts.URL+"/characters", `{"description":"x"}`); r.StatusCode != http.StatusBadRequest {
+	if r := doJSON(t, http.MethodPost, ts.URL+"/characters", `{"description":{"content":"x"}}`); r.StatusCode != http.StatusBadRequest {
 		r.Body.Close()
 		t.Fatalf("missing name = %d, want 400", r.StatusCode)
 	} else {
@@ -61,7 +61,7 @@ func TestCharacterRoutes(t *testing.T) {
 
 	// Rename via PATCH.
 	res = doJSON(t, http.MethodPatch, ts.URL+"/characters/"+strconv.FormatInt(id, 10),
-		`{"name":"Mira Two","description":"Edited."}`)
+		`{"name":"Mira Two","description":{"content":"Edited."}}`)
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
 		t.Fatalf("patch = %d", res.StatusCode)

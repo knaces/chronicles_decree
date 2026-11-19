@@ -7,19 +7,17 @@ export interface SyncMessage {
     | "TURN_UPDATE"
     | "GENERATION_START"
     | "GENERATION_DELTA"
-    | "GENERATION_DONE"
     | "GENERATION_ERROR"
     | "DRAFT_UPDATE"
     | "DRAFT_COMMIT"
     | "CONNECTIONS_CHANGED"
     | "CHARACTERS_CHANGED"
+    | "QUICK_REPLIES_CHANGED"
+    | "UI_CHANGED"
     | "CHAT_SETTINGS_CHANGED"
-    | "SEND_PROMPT"
     | "PARTY_WINDOW_CLOSED"
-    | "MEDIA_WINDOW_CLOSED"
-    | "STATUS";
+    | "MEDIA_WINDOW_CLOSED";
   chatId?: number;
-  eventId?: number;
   payload?: unknown;
 }
 

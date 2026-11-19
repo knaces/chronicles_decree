@@ -46,6 +46,23 @@ export class AppOverlays extends LitElement {
     this.overlay = null;
   }
 
+  connectedCallback(): void {
+    super.connectedCallback();
+    document.addEventListener("keydown", this.onDocumentKey);
+  }
+
+  disconnectedCallback(): void {
+    document.removeEventListener("keydown", this.onDocumentKey);
+    super.disconnectedCallback();
+  }
+
+  private onDocumentKey = (e: KeyboardEvent): void => {
+    // Dialogs (prompt-dialog) preventDefault their Escape handling first.
+    if (e.key !== "Escape" || !this.overlay || e.defaultPrevented) return;
+    e.preventDefault();
+    this.close();
+  };
+
   private close(): void {
     this.dispatchEvent(new CustomEvent("close-overlay"));
   }

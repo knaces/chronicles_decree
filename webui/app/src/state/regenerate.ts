@@ -1,73 +1,23 @@
-// Shared regeneration path for history turns and active drafts.
-import { streamDraftRegenerate, streamContinue, streamReply, type ReplyHandlers } from "../api/sse";
+// Shared regeneration path for history turns, active drafts, and continue.
+//
+// The stream handlers are the same ones the reply queue and reattached jobs
+// use (createReplyHandlers), so party/main behavior cannot drift between the
+// initial reply and a swipe/new-message regeneration.
+import { streamContinue, streamDraftRegenerate, streamReply, type ReplyHandlers } from "../api/sse";
+import { beginGeneration, createReplyHandlers } from "./reply-runtime";
 import { store } from "./store";
-import { sync } from "./sync";
 
-function handlers(chatId: number, label: number): ReplyHandlers {
-  return {
-    onDelta: (chunk) => {
-      store.setGeneration({ buffer: store.generation.buffer + chunk });
-    },
-    onReasoning: (chunk) => {
-      store.setGeneration({ reasoning: (store.generation.reasoning ?? "") + chunk });
-    },
-    onDone: async (text) => {
-      store.setGeneration({ streaming: false, buffer: text });
-      await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
-      sync.post({ type: "DRAFT_UPDATE", chatId, payload: { turnId: label } });
-    },
-    onPartyStart: (partyMember) => {
-      store.setPartyJob({
-        member: partyMember,
-        name: store.memberName(partyMember),
-        state: "generating",
-        text: "",
-      });
-    },
-    onPartyDelta: (chunk, partyMember) => {
-      const current = store.partyJobs[partyMember];
-      store.setPartyJob({
-        member: partyMember,
-        name: current?.name ?? store.memberName(partyMember),
-        state: "generating",
-        text: (current?.text ?? "") + chunk,
-      });
-    },
-    onPartyReasoning: (chunk, partyMember) => {
-      const current = store.partyJobs[partyMember];
-      store.setPartyJob({
-        member: partyMember,
-        name: current?.name ?? store.memberName(partyMember),
-        state: "generating",
-        text: current?.text ?? "",
-        reasoning: (current?.reasoning ?? "") + chunk,
-      });
-    },
-    onPartyDone: async (text, _swipe, partyMember) => {
-      store.setPartyJob({ member: partyMember, name: store.memberName(partyMember), state: "done", text });
-      await Promise.all([store.refreshTurns(), store.refreshDrafts(), store.refreshParty()]);
-    },
-    onPartyError: (message, partyMember) => {
-      store.setPartyJob({
-        member: partyMember,
-        name: store.memberName(partyMember),
-        state: "error",
-        text: store.partyJobs[partyMember]?.text ?? "",
-        error: message,
-      });
-    },
-    onError: (message) => {
-      store.setGeneration({ streaming: false, error: message });
-    },
-  };
-}
-
-async function run(chatId: number, label: number, starter: (h: ReplyHandlers) => Promise<void>): Promise<void> {
+async function run(chatId: number, starter: (h: ReplyHandlers) => Promise<void>): Promise<void> {
   if (store.generation.streaming) return;
-  store.setGeneration({ streaming: true, buffer: "", reasoning: "", error: "" });
-  sync.post({ type: "GENERATION_START", chatId });
+  beginGeneration(chatId);
   try {
-    await starter(handlers(chatId, label));
+    await starter(createReplyHandlers(chatId));
+  } catch (err) {
+    // onError usually ran; guarantee the UI never sticks in streaming.
+    const message = err instanceof Error ? err.message : String(err);
+    if (store.generation.streaming) {
+      store.setGeneration({ streaming: false, error: store.generation.error || message });
+    }
   } finally {
     if (store.generation.streaming) store.setGeneration({ streaming: false });
   }
@@ -76,13 +26,13 @@ async function run(chatId: number, label: number, starter: (h: ReplyHandlers) =>
 /** Regenerate one committed history turn. */
 export function regenerateTurn(chatId: number, turnId: number): Promise<void> {
   if (turnId < 1) return Promise.resolve();
-  return run(chatId, turnId, (h) => streamReply(chatId, "regenerate", undefined, h, turnId));
+  return run(chatId, (h) => streamReply(chatId, "regenerate", undefined, h, turnId));
 }
 
 /** Regenerate one active transient draft. */
 export function regenerateDraft(chatId: number, draftKey: string): Promise<void> {
   if (!draftKey) return Promise.resolve();
-  return run(chatId, 0, (h) => streamDraftRegenerate(chatId, draftKey, h));
+  return run(chatId, (h) => streamDraftRegenerate(chatId, draftKey, h));
 }
 
 /**
@@ -92,5 +42,5 @@ export function regenerateDraft(chatId: number, draftKey: string): Promise<void>
  */
 export function continueTurn(chatId: number, turnId: number): Promise<void> {
   if (turnId < 1) return Promise.resolve();
-  return run(chatId, turnId, (h) => streamContinue(chatId, turnId, h));
+  return run(chatId, (h) => streamContinue(chatId, turnId, h));
 }

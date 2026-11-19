@@ -232,3 +232,49 @@ func turnIDs(turns []storage.ChatTurn) []int64 {
 	}
 	return ids
 }
+
+// TestMarkPromptStaleFrom pins prompt staleness scoping: the edited turn and
+// every later prompt become stale, earlier ones stay current.
+func TestMarkPromptStaleFrom(t *testing.T) {
+	t.Parallel()
+	store := newManager(t)
+	ctx := context.Background()
+	chatID, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	assistant := int64(0)
+	meta := storage.TurnMeta{Prompt: &storage.PromptMeta{PromptTokens: 10, TotalTokens: 10}}
+	first, err := store.AppendChatTurnMeta(ctx, chatID, "assistant", &assistant, "one", "", "", meta)
+	if err != nil {
+		t.Fatalf("append first: %v", err)
+	}
+	second, err := store.AppendChatTurnMeta(ctx, chatID, "assistant", &assistant, "two", "", "", meta)
+	if err != nil {
+		t.Fatalf("append second: %v", err)
+	}
+	third, err := store.AppendChatTurnMeta(ctx, chatID, "assistant", &assistant, "three", "", "", meta)
+	if err != nil {
+		t.Fatalf("append third: %v", err)
+	}
+	if err := store.MarkPromptStaleFrom(ctx, chatID, second.Position, true); err != nil {
+		t.Fatalf("MarkPromptStaleFrom: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	byID := map[int64]storage.ChatTurn{}
+	for _, turn := range turns {
+		byID[turn.ID] = turn
+	}
+	if byID[first.ID].Meta.Prompt == nil || byID[first.ID].Meta.Prompt.Stale {
+		t.Fatalf("first prompt stale = %+v", byID[first.ID].Meta.Prompt)
+	}
+	if byID[second.ID].Meta.Prompt == nil || !byID[second.ID].Meta.Prompt.Stale {
+		t.Fatalf("second prompt stale = %+v", byID[second.ID].Meta.Prompt)
+	}
+	if byID[third.ID].Meta.Prompt == nil || !byID[third.ID].Meta.Prompt.Stale {
+		t.Fatalf("third prompt stale = %+v", byID[third.ID].Meta.Prompt)
+	}
+}

@@ -1,29 +1,38 @@
 {
 	"name": "${character id/name}",
 	"note": "${brief summary of what it is for UI}",
-	"persona": false,
+	"created_by": "${creator}",
+	"version": "${versioning}",
 	"tags": ["${tagging system}"],
 
-	// Characters are specialized lorebooks. The description is a required
-	// plain-text entry: static, always inserted (every turn by default).
-	"description": "${static character data}",
+	"persona": false,
 
-	// The description trigger may be adjusted; the defaults are shown.
-	"description_trigger": {
+	// Plain party-generation text; not lorebook entries.
+	"personality": "${optional party personality text}",
+	"example": "${optional party example lines}",
+
+	// Characters are specialized lorebooks. Description and notes are
+	// one object each: the prompt content plus the lorebook trigger
+	// fields that place it. Every field is optional; the defaults are
+	// shown here.
+	// Prompt macros: {{user}}, {{universe}}, {{self}} (this character),
+	// {{allparty}}, {{allnotuser}}. {{party}} is party-prompt only.
+	"description": {
+		"content": "${static character data}",
 		"enabled": true,
 		"on_turn_count": 1,
-		"keyword": { "list": [], "fuzzy": false },
+		"keyword": { "list": [], "fuzzy": true },
 		"scope": { "chat": true, "active_party": true }
 	},
 
-	// Notes is the required transient entry: inserted when the character
+	// Notes defaults to the transient block: inserted when the character
 	// name (fuzzy) appears in the scanned window.
-	"notes": "${transient scene notes}",
-	"notes_trigger": {
+	"notes": {
+		"content": "${transient scene notes}",
 		"enabled": true,
 		"transient": true,
 		"keyword": { "list": ["${display name}"], "fuzzy": true },
-		"scope": { "chat": true, "active_party": false }
+		"scope": { "chat": true, "active_party": true }
 	},
 
 	// Optional extra entries use the full lorebook trigger shape.
@@ -33,7 +42,9 @@
 			"description": "${content}",
 			"transient": false,
 			"priority": 1000,
-			"keyword": { "list": ["${keyword}"], "fuzzy": true },
+			"match": {
+				"keyword": { "list": ["${keyword}"], "fuzzy": true }
+			},
 			"scope": { "chat": true, "active_party": true }
 		}
 	}

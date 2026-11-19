@@ -1,0 +1,166 @@
+import { describe, expect, it } from "vitest";
+import type { PartyConfig, PartySettings } from "../api/types";
+import {
+  chatPartyPatch,
+  DEFAULT_PARTY_SETTINGS,
+  effectiveParty,
+  profilePartyPatch,
+  settingsDraft,
+  triggerConfig,
+  triggerDraft,
+  triggerSummary,
+} from "./party";
+
+function cfg(patch: Partial<PartyConfig> = {}): PartyConfig {
+  return { ...patch };
+}
+
+describe("party trigger draft", () => {
+  it("reads the modern concurrent triggers", () => {
+    const draft = triggerDraft(
+      cfg({
+        connection_id: 4,
+        triggers: {
+          turn: { every: 3, basis: "universe" },
+          probability: { chance: 0.25 },
+          keywords: { keywords: ["Mira", "Doc"] },
+          toggle: { keywords: ["storm"], active: true },
+        },
+      }),
+    );
+    expect(draft).toEqual({
+      turnEvery: 3,
+      turnBasis: "universe",
+      probability: 25,
+      keywords: "Mira, Doc",
+      toggleKeywords: "storm",
+      toggleActive: true,
+      connectionId: 4,
+    });
+  });
+
+  it("writes triggers and preserves unknown keys", () => {
+    const next = triggerConfig(
+      cfg({ state: { present: false } }),
+      {
+        turnEvery: 2,
+        turnBasis: "round",
+        probability: 150,
+        keywords: " Mira ,, Doc ",
+        toggleKeywords: "storm",
+        toggleActive: false,
+        connectionId: 0,
+      },
+    );
+    expect(next.connection_id).toBeUndefined();
+    expect(next.state).toEqual({ present: false });
+    expect(next.triggers).toEqual({
+      turn: { every: 2, basis: "round" },
+      probability: { chance: 1 },
+      keywords: { keywords: ["Mira", "Doc"] },
+      toggle: { keywords: ["storm"], active: false },
+    });
+  });
+
+  it("keeps a positive connection and clamps the counter", () => {
+    const next = triggerConfig(cfg(), {
+      turnEvery: -3,
+      turnBasis: "any",
+      probability: 0,
+      keywords: "",
+      toggleKeywords: "",
+      toggleActive: false,
+      connectionId: 7,
+    });
+    expect(next.connection_id).toBe(7);
+    expect(next.triggers?.turn?.every).toBe(0);
+  });
+});
+
+describe("party trigger summary", () => {
+  it("summarizes triggers", () => {
+    expect(triggerSummary(cfg({ triggers: { turn: { every: 1, basis: "round" } } }))).toBe("always");
+    expect(
+      triggerSummary(cfg({ triggers: { turn: { every: 2, basis: "universe" } } })),
+    ).toBe("every 2 universe");
+    expect(
+      triggerSummary(
+        cfg({
+          triggers: {
+            turn: { every: 0, basis: "any" },
+            probability: { chance: 0.3 },
+            keywords: { keywords: ["a", "b", "c"] },
+          },
+        }),
+      ),
+    ).toBe("30% · kw: a/b");
+    expect(triggerSummary(cfg())).toBe("always");
+    expect(triggerSummary(cfg({ triggers: {} }))).toBe("no triggers");
+  });
+});
+
+describe("party settings draft", () => {
+  const effective: PartySettings = {
+    ...DEFAULT_PARTY_SETTINGS,
+    party_response: "individual-turn",
+    universe_response: "grouped",
+    chain_limit: 8,
+    universe_generation: {
+      ...DEFAULT_PARTY_SETTINGS.universe_generation,
+      party: {
+        ...DEFAULT_PARTY_SETTINGS.universe_generation.party,
+        pacing: { select: ["calm", "tense"], index: 1 },
+      },
+    },
+  };
+
+  it("shows effective selects and raw append/connection values", () => {
+    const raw = {
+      party_response_connection: 5,
+      party_generation: { single: "APPEND" },
+      universe_generation: {
+        user: { footer: "TAIL" },
+        party: { pacing: { index: 1 } },
+      },
+    };
+    const draft = settingsDraft(raw, effective, raw);
+    expect(draft.party_response).toBe("individual-turn");
+    expect(draft.universe_response).toBe("grouped");
+    expect(draft.chain_limit).toBe(8);
+    expect(draft.response_connection).toBe(5);
+    expect(draft.single).toBe("APPEND");
+    expect(draft.user_footer).toBe("TAIL");
+    expect(draft.pacing_index).toBe(1);
+    expect(draft.universe_state_notes).toBe(true);
+  });
+
+  it("maps a draft to the per-chat patch", () => {
+    const draft = settingsDraft({}, effective);
+    const patch = chatPartyPatch({
+      ...draft,
+      party_response: "individual-turn",
+      response_connection: 2,
+      universe_state_notes: false,
+      user_header: "u-header",
+      party_footer: "p-footer",
+      party_post_instruct: "p-post",
+      party_final: "p-final",
+    });
+    expect(patch.party_response).toBe("individual-turn");
+    expect(patch.party_response_connection).toBe(2);
+    expect(patch.universe_response_state_notes).toBe(false);
+    expect(patch.universe_generation?.user?.header).toBe("u-header");
+    expect(patch.universe_generation?.party?.footer).toBe("p-footer");
+    expect(patch.universe_generation?.party?.post_instruct).toBe("p-post");
+    expect(patch.universe_generation?.party?.final_instruct).toBe("p-final");
+  });
+
+  it("keeps profile-only keys and splits generation from party", () => {
+    const existing = { custom: 1 };
+    const draft = settingsDraft(existing, effectiveParty(existing));
+    const patch = profilePartyPatch({ ...draft, pacing_index: 1, party_post: "P" }, existing);
+    expect(patch.custom).toBe(1);
+    expect(patch.party_generation).toBeUndefined();
+    expect(patch.universe_generation).toBeUndefined();
+  });
+});

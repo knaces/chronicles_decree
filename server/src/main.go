@@ -19,6 +19,9 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/auth"
 	"chronicles-decree/server/src/bootstrap"
+	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/companion"
+	"chronicles-decree/server/src/compressor"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
 	"chronicles-decree/server/src/space"
@@ -56,6 +59,7 @@ func main() {
 		port         = flag.Int("port", envInt("CHRONICLES_PORT", 0), "HTTP port override (uses the configured/default host)")
 		dataDir      = flag.String("data", envString("CHRONICLES_DATA", "data"), "data directory (App_Core.db + users/<id>/profile.db)")
 		univRoot     = flag.String("universe-root", envString("CHRONICLES_UNIVERSE_ROOT", ""), "root of read-only universe templates (default: <exe dir>/templates/universe)")
+		charRoot     = flag.String("character-root", envString("CHRONICLES_CHARACTER_ROOT", ""), "root of character templates seeded into each profile (default: <exe dir>/templates/character)")
 		webuiDir     = flag.String("webui-root", envString("CHRONICLES_WEBUI_ROOT", ""), "root of the built webui (default: <exe dir>/webui)")
 		defaultsPath = flag.String("defaults", envString("CHRONICLES_DEFAULTS", ""), "path to defaults.json (default: <exe dir>/templates/defaults.json)")
 		showVersion  = flag.Bool("version", false, "print the build version and exit")
@@ -74,10 +78,24 @@ func main() {
 	if err != nil {
 		log.Printf("defaults: %v (using built-in fallbacks)", err)
 	}
+	compressor.SetCompanionEndpoint(
+		appDefaults.App.Companion.Listen, appDefaults.App.Companion.Port)
 
 	system, authManager, err := bootstrap.Prepare(*dataDir)
 	if err != nil {
 		log.Fatalf("bootstrap: %v", err)
+	}
+	var companionSupervisor *companion.Supervisor
+	if appDefaults.App.Companion.AutoLaunch {
+		script := companion.Path()
+		companionSupervisor = companion.New(companion.Config{
+			Enabled: true,
+			Host:    appDefaults.App.Companion.Listen,
+			Port:    appDefaults.App.Companion.Port,
+			Script:  script,
+			Python:  companion.Python(script, appDefaults.App.Companion.Python),
+		}, log.Printf)
+		companionSupervisor.Start()
 	}
 
 	listenSet := false
@@ -96,7 +114,11 @@ func main() {
 	if strings.TrimSpace(templateRoot) == "" {
 		templateRoot = universe.DefaultRoot()
 	}
-	spaces := space.NewManager(*dataDir, templateRoot, appDefaults, client)
+	characterRoot := *charRoot
+	if strings.TrimSpace(characterRoot) == "" {
+		characterRoot = character.DefaultRoot()
+	}
+	spaces := space.NewManager(*dataDir, templateRoot, characterRoot, appDefaults, client)
 
 	mux := http.NewServeMux()
 	httpapi.MountGlobal(mux, httpapi.GlobalDeps{
@@ -135,6 +157,9 @@ func main() {
 
 	closeCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
+	if companionSupervisor != nil {
+		companionSupervisor.Close()
+	}
 	spaces.Close(closeCtx)
 	if err := system.Close(); err != nil {
 		log.Printf("system storage close: %v", err)

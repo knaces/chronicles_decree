@@ -67,13 +67,16 @@ describe("chat menu", () => {
     expect(settingsPanel.textContent).toContain("History");
   });
 
-  it("opens the context inspector from the Global dropdown", async () => {
+  it("opens the context inspector from the main menu bar", async () => {
     const el = await mount();
     let opened = 0;
     el.addEventListener("open-context", () => opened++);
     await openGlobal(el);
-    expect(directGlobalLabels(el).some((label) => label.startsWith("Context"))).toBe(true);
-    itemButton(el, "Context").click();
+    expect(directGlobalLabels(el).some((label) => label.startsWith("Context"))).toBe(false);
+    const bar = [...el.shadowRoot!.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Context",
+    );
+    bar?.click();
     expect(opened).toBe(1);
   });
 

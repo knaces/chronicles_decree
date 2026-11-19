@@ -11,7 +11,7 @@ func TestParseAppliesFallbacks(t *testing.T) {
 	d, err := Parse([]byte(`{
 		// annotated template
 		"app": {"port": 9000, "listen": "0.0.0.0"},
-		"user": {"party_group_response_pre": "GROUP"}
+		"user": {"party_generation": {"group": "GROUP"}}
 	}`))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
@@ -19,10 +19,10 @@ func TestParseAppliesFallbacks(t *testing.T) {
 	if d.App.Port != 9000 || d.App.Listen != "0.0.0.0" {
 		t.Fatalf("app = %+v", d.App)
 	}
-	if d.User.PartyGroupResponsePre != "GROUP" {
-		t.Fatalf("group pre = %q", d.User.PartyGroupResponsePre)
+	if d.User.PartyGeneration.Group != "GROUP" {
+		t.Fatalf("group pre = %q", d.User.PartyGeneration.Group)
 	}
-	if d.User.PartySingleResponsePre == "" {
+	if d.User.PartyGeneration.Single == "" {
 		t.Fatal("single pre fallback missing")
 	}
 }
@@ -38,6 +38,57 @@ func TestParseDefaultsOnEmpty(t *testing.T) {
 	}
 }
 
+func TestInstructGroupingParseAndMerge(t *testing.T) {
+	t.Parallel()
+	d, err := Parse([]byte(`{
+		"user": {"instruct_grouping": {
+			"instruct_system_header": "<rules>",
+			"instruct_system_footer": "</rules>",
+			"instruct_scenario_header": "<scenario>",
+			"instruct_scenario_footer": "</scenario>"
+		}}
+	}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if d.User.InstructGrouping.SystemHeader != "<rules>" ||
+		d.User.InstructGrouping.ScenarioFooter != "</scenario>" {
+		t.Fatalf("grouping = %+v", d.User.InstructGrouping)
+	}
+
+	// Present keys win (including explicit empties); absent keys inherit.
+	merged := MergeInstructGrouping(d.User.InstructGrouping, map[string]any{
+		"instruct_system_footer": "",
+		"instruct_static_header": "<refs>",
+	})
+	if merged.SystemHeader != "<rules>" || merged.SystemFooter != "" {
+		t.Fatalf("merged system = %+v", merged)
+	}
+	if merged.StaticHeader != "<refs>" || merged.ScenarioHeader != "<scenario>" {
+		t.Fatalf("merged inheritance = %+v", merged)
+	}
+	// Malformed input leaves the base untouched.
+	if got := MergeInstructGrouping(d.User.InstructGrouping, "nope"); got != d.User.InstructGrouping {
+		t.Fatalf("malformed merge = %+v", got)
+	}
+}
+
+func TestCompanionDefaults(t *testing.T) {
+	t.Parallel()
+	d, err := Parse([]byte(`{"app":{"companion":{"autolaunch":true,"listen":"127.0.0.1","port":8099}}}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if !d.App.Companion.AutoLaunch || d.App.Companion.Listen != "127.0.0.1" || d.App.Companion.Port != 8099 {
+		t.Fatalf("companion = %+v", d.App.Companion)
+	}
+	empty, _ := Parse([]byte(`{}`))
+	if empty.App.Companion.Port != 8099 || empty.App.Companion.Listen != "127.0.0.1" ||
+		empty.App.Companion.AutoLaunch {
+		t.Fatalf("companion fallback = %+v", empty.App.Companion)
+	}
+}
+
 func TestShippedDefaultsParse(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join("..", "..", "..", "templates", "defaults.json")
@@ -48,17 +99,37 @@ func TestShippedDefaultsParse(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Load shipped defaults: %v", err)
 	}
-	if d.User.PartySingleResponsePre == "" || d.User.PartyGroupResponsePre == "" {
+	if d.User.PartyGeneration.Single == "" || d.User.PartyGeneration.Group == "" {
 		t.Fatalf("shipped defaults missing base prompts: %+v", d.User)
 	}
-	if d.User.UniversePartyResponseMethod.MaxHistoryContext <= 0 {
-		t.Fatalf("shipped defaults missing universe response method: %+v", d.User)
+	if d.User.PartyGeneration.PostInstruct == "" {
+		t.Fatalf("shipped defaults missing party post instruction: %+v", d.User)
 	}
-	if len(d.User.UniverseResponsePartyPacing.Select) == 0 {
+	if len(d.User.UniverseGeneration.Party.Pacing.Select) == 0 {
 		t.Fatalf("shipped defaults missing party pacing: %+v", d.User)
 	}
-	if d.User.UniverseSinglePartyPre == "" || d.User.UniverseGroupPartyPost == "" {
-		t.Fatalf("shipped defaults missing universe response prompts: %+v", d.User)
+	if d.User.UniverseGeneration.Party.PostInstruct == "" ||
+		d.User.UniverseGeneration.Party.FinalInstruct == "" {
+		t.Fatalf("shipped defaults missing universe party prompts: %+v", d.User)
+	}
+	if d.User.InstructGrouping.SystemHeader == "" || d.User.InstructGrouping.VolatileFooter == "" {
+		t.Fatalf("shipped defaults missing instruction grouping: %+v", d.User.InstructGrouping)
+	}
+	if d.User.UniverseGeneration.User.FinalInstruct == "" {
+		t.Fatal("shipped defaults missing universe user final instruction")
+	}
+	if d.User.Scroll.MinHistoryTurns != 4 ||
+		d.User.Scroll.Cache.TTLSecs <= 0 ||
+		d.User.Scroll.Cache.DeathSecs <= 0 ||
+		d.User.Scroll.PartyTurnGrouping == "" ||
+		d.User.Scroll.Blocks.Verbatim.MaxTokens <= 0 ||
+		d.User.Scroll.Blocks.Middle.MaxTurns <= 0 ||
+		d.User.Scroll.Lore.MaxTokens <= 0 ||
+		d.User.Scroll.Lore.MaxPercent <= 0 {
+		t.Fatalf("shipped defaults missing scroll settings: %+v", d.User.Scroll)
+	}
+	if d.App.Companion.Port == 0 || d.App.Companion.Listen == "" {
+		t.Fatalf("shipped defaults missing companion config: %+v", d.App.Companion)
 	}
 }
 
@@ -79,5 +150,48 @@ func TestPacingDirective(t *testing.T) {
 	p.Select = nil
 	if got := p.Directive(); got != "" {
 		t.Fatalf("empty list = %q", got)
+	}
+}
+
+func TestParseCompressionDefaults(t *testing.T) {
+	t.Parallel()
+	d, err := Parse([]byte(`{
+		"app": {"compression": {
+			"enabled": true, "model": "Xenova/test",
+			"server": {"force_tokens": ["\n", "?"], "drop_consecutive": false}
+		}}
+	}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if d.App.Compression.Model != "Xenova/test" ||
+		len(d.App.Compression.Server.ForceTokens) != 2 ||
+		d.App.Compression.Server.ForceTokens[0] != "\n" ||
+		d.App.Compression.Server.DropConsecutive {
+		t.Fatalf("compression = %+v", d.App.Compression)
+	}
+}
+
+func TestCompressionFallbackHasLLMLinguaKnobs(t *testing.T) {
+	t.Parallel()
+	d, err := Parse([]byte(`{}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if len(d.App.Compression.Server.ForceTokens) != len(defaultForceTokens) ||
+		!d.App.Compression.Server.DropConsecutive ||
+		d.App.Compression.Model == "" {
+		t.Fatalf("fallback compression = %+v", d.App.Compression)
+	}
+}
+
+func TestParsePartyWrap(t *testing.T) {
+	t.Parallel()
+	d, err := Parse([]byte(`{"user":{"party_prefix":"### {{self}}","party_suffix":"END"}}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if d.User.PartyPrefix != "### {{self}}" || d.User.PartySuffix != "END" {
+		t.Fatalf("party wrap = %q / %q", d.User.PartyPrefix, d.User.PartySuffix)
 	}
 }

@@ -48,24 +48,35 @@ describe("context inspector", () => {
   it("renders budget metrics and section groups with compressed and summary markers", async () => {
     storeMock.context = payload;
     const el = await mount();
-    const text = el.shadowRoot!.textContent ?? "";
+    let text = el.shadowRoot!.textContent ?? "";
     expect(text).toContain("107 / 40k tokens");
     expect(text).toContain("rebuild in 12 turn(s) of 16");
     expect(text).toContain("compressed turns: 1");
     expect(text).toContain("summary head: 40 tokens");
+
+    (el as unknown as { _tab: string })._tab = "static";
+    await el.updateComplete;
+    text = el.shadowRoot!.textContent ?? "";
     expect(text).toContain("static");
     expect(text).toContain("scroll");
-    expect(text).toContain("volatile");
     expect(text).toContain("compressed");
     expect(text).toContain("turn 3");
-    // No data for transient -> no transient group.
+    // No data for transient -> no transient group on any tab.
     expect(text).not.toContain("transient");
+
+    (el as unknown as { _tab: string })._tab = "volatile";
+    await el.updateComplete;
+    text = el.shadowRoot!.textContent ?? "";
+    expect(text).toContain("volatile");
+    expect(text).toContain("latest");
   });
 
   it("pulls a context when none is cached", async () => {
-    await mount();
+    const el = await mount();
     expect(storeMock.refreshContext).toHaveBeenCalled();
-    const text = document.querySelector("context-inspector")!.shadowRoot!.textContent ?? "";
+    (el as unknown as { _tab: string })._tab = "static";
+    await el.updateComplete;
+    const text = el.shadowRoot!.textContent ?? "";
     expect(text).toContain("No context yet");
   });
 

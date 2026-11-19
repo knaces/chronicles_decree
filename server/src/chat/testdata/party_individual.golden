@@ -1,0 +1,28 @@
+--- 0 system ---
+Narrate.
+--- 1 user ---
+previous
+--- 2 system ---
+# Party
+
+## Mira
+
+Mira sheet.
+--- 3 assistant ---
+Main reply.
+--- 4 system ---
+You are Mira. Respond in character to the current scene.
+
+SINGLE PRE for Mira by User
+
+# Party
+
+## Mira
+
+Mira sheet.
+--- 5 user ---
+Generate a reply for User without blurring characters into one voice.
+
+SINGLE POST for Mira
+
+Continue the scene. Write Mira's next reaction in character. Reply with the response text only; write OFFSTAGE alone if the character is not present.

@@ -27,7 +27,7 @@ func TestJSONImportCopySuffix(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	// Character: create returns the canonical name.
-	res := doJSON(t, http.MethodPost, ts.URL+"/characters", `{"name":"Mira","description":"Scout."}`)
+	res := doJSON(t, http.MethodPost, ts.URL+"/characters", `{"name":"Mira","description":{"content":"Scout."}}`)
 	if res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create character = %d", res.StatusCode)
@@ -53,7 +53,9 @@ func TestJSONImportCopySuffix(t *testing.T) {
 	}
 
 	// Different content: copy mode allocates the next slot.
-	changed := mutateFirstItem(t, body, func(m map[string]any) { m["description"] = "Veteran." })
+	changed := mutateFirstItem(t, body, func(m map[string]any) {
+		m["description"] = map[string]any{"content": "Veteran."}
+	})
 	status, out = importJSONBundle(t, ts.URL+"/import?mode=copy", changed)
 	if status != http.StatusOK || out["renamed"] != float64(1) {
 		t.Fatalf("character copy import = %d: %+v", status, out)

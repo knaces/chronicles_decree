@@ -466,11 +466,6 @@ func (m *Manager) ResolveConnection(ctx context.Context, connID int64) (Resolved
 	if a.Config != nil {
 		ep = a.Config.Endpoint
 	}
-	// Compatibility fallback for data written by the first local-provider
-	// implementation, where endpoint policy lived on the connection.
-	if strings.TrimSpace(ep.Mode) == "" && c.Config != nil && strings.TrimSpace(c.Config.Endpoint.Mode) != "" {
-		ep = c.Config.Endpoint
-	}
 	base, source, clientIP, err := resolveEndpoint(ctx, a.Protocol, a.Connection, ep)
 	if err != nil {
 		return ResolvedConnection{}, err
@@ -507,6 +502,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, connID int64) (Resolved
 		rc.Model = c.Config.Model
 		rc.Tokenizer = c.Config.Tokenizer
 		rc.ProviderConfig = c.Config.ProviderConfig
+		rc.PartySpecialized = c.Config.PartySpecialized
 	}
 	return rc, nil
 }

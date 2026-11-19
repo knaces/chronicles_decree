@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/macros"
 	"chronicles-decree/server/src/regex"
 )
@@ -20,16 +21,36 @@ func (m *Manager) profileName(ctx context.Context) string {
 	return macros.DefaultUser
 }
 
+// userDisplayName resolves {{user}}: the chat's user-row persona when one
+// is selected, else the profile name.
+func (m *Manager) userDisplayName(ctx context.Context, chatID int64) string {
+	if m.characters != nil {
+		if rows, err := m.store.ListPartyMembers(ctx, chatID); err == nil {
+			for _, row := range rows {
+				if row.ID != 0 || row.Persona < 1 {
+					continue
+				}
+				if ch, err := m.characters.Get(ctx, row.Persona); err == nil {
+					if display := identity.DisplayName(ch.Name); display != "" {
+						return display
+					}
+				}
+			}
+		}
+	}
+	return m.profileName(ctx)
+}
+
 // regexEngine compiles the user rule set for one chat. {{user}} is
 // expanded in find/replace; invalid rules are skipped.
-func (m *Manager) regexEngine(ctx context.Context, _ int64) *regex.Engine {
+func (m *Manager) regexEngine(ctx context.Context, chatID int64) *regex.Engine {
 	var rules []regex.Rule
 	if m.users != nil {
 		if profile, err := m.users.Get(ctx); err == nil {
 			rules = append(rules, regexRulesFromConfig(profile.Config)...)
 		}
 	}
-	engine, _ := regex.CompileUser(rules, m.profileName(ctx))
+	engine, _ := regex.CompileUser(rules, m.userDisplayName(ctx, chatID))
 	return engine
 }
 
@@ -54,5 +75,5 @@ func regexRulesFromConfig(config map[string]any) []regex.Rule {
 // expands {{user}}.
 func (m *Manager) applyOutbound(ctx context.Context, chatID int64, text string) string {
 	text = m.regexEngine(ctx, chatID).Apply(text, regex.DirectionOutbound)
-	return macros.ExpandUser(text, m.profileName(ctx))
+	return macros.ExpandUser(text, m.userDisplayName(ctx, chatID))
 }

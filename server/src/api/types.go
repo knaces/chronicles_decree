@@ -108,12 +108,6 @@ type ConnectionConfig struct {
 	// Model is the provider model id (e.g. "gpt-4o-mini").
 	Model string `json:"model,omitempty"`
 
-	// Endpoint is legacy connection-level endpoint data from the first
-	// local-provider implementation. New writes put endpoint policy on
-	// APIConfig.Endpoint; this field is read only as a compatibility
-	// fallback.
-	Endpoint EndpointConfig `json:"endpoint,omitempty"`
-
 	// ProviderConfig carries provider-specific options (for example the
 	// KoboldCpp prompt template and native generation knobs). Provider
 	// adapters own its shape.
@@ -154,6 +148,20 @@ type ConnectionConfig struct {
 	// MaxConcurrency caps concurrent calls on this connection. Effective
 	// limit is min(api limit, this). 0 = default.
 	MaxConcurrency int `json:"max_concurrency,omitempty"`
+
+	// PartySpecialized selects the short party payload for calls on this
+	// connection. Enabled on the universe connection is the deliberate
+	// cache-breaking choice; a different connection uses the short format
+	// automatically.
+	PartySpecialized *PartySpecializedConfig `json:"party_specialized,omitempty"`
+}
+
+// PartySpecializedConfig is the connection-level party specialization
+// window. The max defaults to the connection context_size when zero.
+type PartySpecializedConfig struct {
+	Enabled   bool `json:"enabled"`
+	MinWindow int  `json:"min_window,omitempty"`
+	MaxWindow int  `json:"max_window,omitempty"`
 }
 
 // Params section keys: the chat system and image pipeline each own a
@@ -188,6 +196,9 @@ type ChatOptions struct {
 	// 0 = unlimited / provider-advertised default. Feeds the Scroll's
 	// MaxWindow math (spec §2) so it never overflows the real window.
 	ContextSize int `json:"context_size,omitempty"` // 0 = unlimited
+	// MinWindow is the ScrollCache target fill after instructions. 0 =
+	// fall back to the default (24k).
+	MinWindow int `json:"min_window,omitempty"`
 
 	// MaxTokens caps completion tokens (classic OpenAI name).
 	MaxTokens int `json:"max_tokens,omitempty"`
@@ -223,6 +234,12 @@ type ChatOptions struct {
 	// "/chat/completions" or "/v1/chat/completions". Empty =
 	// provider default (derived from the api row's provider key).
 	Path string `json:"path,omitempty"`
+
+	// PromptCacheKey / PreviousResponseID are derived per ScrollCache
+	// entry, never connection params. Providers that do not support them
+	// ignore the fields.
+	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`
+	PreviousResponseID string `json:"previous_response_id,omitempty"`
 
 	// RequestJSON is a raw JSON request-body fragment the caller
 	// supplies verbatim. It is merged last (wins over typed fields),
@@ -262,6 +279,12 @@ func (c *ChatOptions) Validate() error {
 	}
 	if c.ContextSize < 0 {
 		return fmt.Errorf("%w: chat.context_size %d negative", apperr.ErrValidation, c.ContextSize)
+	}
+	if c.MinWindow < 0 {
+		return fmt.Errorf("%w: chat.min_window %d negative", apperr.ErrValidation, c.MinWindow)
+	}
+	if c.ContextSize > 0 && c.MinWindow > c.ContextSize {
+		return fmt.Errorf("%w: chat.min_window %d exceeds context_size %d", apperr.ErrValidation, c.MinWindow, c.ContextSize)
 	}
 	if c.MaxTokens < 0 {
 		return fmt.Errorf("%w: chat.max_tokens %d negative", apperr.ErrValidation, c.MaxTokens)
@@ -350,6 +373,10 @@ type ImageOptions struct {
 
 	// Path is appended to the base URL (e.g. "/images/generations").
 	Path string `json:"path,omitempty"`
+	// Provider names an explicit image driver (params.image.provider).
+	// Empty selects the mode default (openai for two-step, native for
+	// multimodal connections).
+	Provider string `json:"provider,omitempty"`
 	// TimeoutSecs caps each request; 0 = transport default.
 	TimeoutSecs int `json:"timeout_secs,omitempty"`
 	// RequestJSON is a raw JSON body fragment, merged last (wins).
@@ -382,19 +409,21 @@ func (i *ImageOptions) Validate() error {
 // package) dials this; the chat system consumes
 // Params[SectionChat] / Params[SectionImage] and owns their shape.
 type ResolvedConnection struct {
-	ID         int64             `json:"id"`
-	Type       string            `json:"type"`
-	Name       string            `json:"name"`
-	Provider   string            `json:"provider,omitempty"`
-	APIID      int64             `json:"api_id"`
-	API        string            `json:"api"`        // provider key
-	Connection string            `json:"connection"` // effective base URL
-	Model      string            `json:"model,omitempty"`
-	Tokenizer  string            `json:"tokenizer,omitempty"` // direct token-counter override
-	Params     map[string]any    `json:"params,omitempty"`
-	SecretName string            `json:"secret_name,omitempty"`
-	AuthScheme string            `json:"auth_scheme,omitempty"` // "bearer" (default) | "x-api-key" | "none"
-	Headers    map[string]string `json:"headers,omitempty"`
+	ID         int64          `json:"id"`
+	Type       string         `json:"type"`
+	Name       string         `json:"name"`
+	Provider   string         `json:"provider,omitempty"`
+	APIID      int64          `json:"api_id"`
+	API        string         `json:"api"`        // provider key
+	Connection string         `json:"connection"` // effective base URL
+	Model      string         `json:"model,omitempty"`
+	Tokenizer  string         `json:"tokenizer,omitempty"` // direct token-counter override
+	Params     map[string]any `json:"params,omitempty"`
+	// PartySpecialized mirrors the connection-level specialization setting.
+	PartySpecialized *PartySpecializedConfig `json:"party_specialized,omitempty"`
+	SecretName       string                  `json:"secret_name,omitempty"`
+	AuthScheme       string                  `json:"auth_scheme,omitempty"` // "bearer" (default) | "x-api-key" | "none"
+	Headers          map[string]string       `json:"headers,omitempty"`
 	// EndpointMode is api|client|fixed; EndpointSource reports the
 	// selected client address source when mode=client.
 	EndpointMode   string          `json:"endpoint_mode,omitempty"`
@@ -454,6 +483,16 @@ func (e *TypeError) Error() string {
 func validateConfig(connType string, cfg *ConnectionConfig) error {
 	if cfg == nil {
 		return nil
+	}
+	if cfg.PartySpecialized != nil {
+		p := cfg.PartySpecialized
+		if p.MinWindow < 0 || p.MaxWindow < 0 {
+			return fmt.Errorf("%w: party_specialized windows must be >= 0", apperr.ErrValidation)
+		}
+		if p.MaxWindow > 0 && p.MinWindow > p.MaxWindow {
+			return fmt.Errorf("%w: party_specialized.min_window %d exceeds max_window %d",
+				apperr.ErrValidation, p.MinWindow, p.MaxWindow)
+		}
 	}
 	switch connType {
 	case "chat", "image_textgen":

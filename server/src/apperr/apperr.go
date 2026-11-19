@@ -1,15 +1,22 @@
-// Package apperr carries cross-cutting error sentinels so the HTTP
-// layer can map domain failures to status codes without guessing.
+// Package apperr carries cross-cutting error sentinels and stable machine
+// codes so the HTTP layer (and the UI) can classify failures without
+// guessing from message text.
 //
 // Convention: domain packages wrap caller-input failures with
 // apperr.ErrValidation (HTTP 400). Resource-missing errors keep using
 // storage.ErrNotFound (HTTP 404) and reference conflicts
 // storage.ErrInUse (HTTP 409). Queue and duplicate-work rejections use
-// ErrQueueFull (HTTP 429) and ErrBusy (HTTP 409) so the transport never
-// needs a concrete type from a manager package.
+// ErrQueueFull (HTTP 429) and ErrBusy (HTTP 409). Precondition failures the
+// user fixes in settings (missing connection, unresolvable secret, missing
+// image target) use ErrNotConfigured.
 package apperr
 
-import "errors"
+import (
+	"context"
+	"errors"
+
+	"chronicles-decree/server/src/storage"
+)
 
 var (
 	// ErrValidation marks caller input errors (HTTP 400).
@@ -26,4 +33,58 @@ var (
 	ErrConflict = errors.New("conflict")
 	// ErrJobNotFound marks an unknown generation job (HTTP 404).
 	ErrJobNotFound = errors.New("generation job not found")
+	// ErrNotConfigured marks a missing precondition the user must fix in
+	// settings: no chat connection, a deleted/unresolvable connection, a
+	// missing secret, or no image target. The UI routes it to the
+	// connection guide (D-037). It maps to HTTP 400 with code
+	// "not_configured".
+	ErrNotConfigured = errors.New("not configured")
 )
+
+// Stable machine-readable codes. These are API surface: the UI branches on
+// them and they must not be renamed without a client change.
+const (
+	CodeValidation    = "validation"
+	CodeNotFound      = "not_found"
+	CodeInUse         = "in_use"
+	CodeBusy          = "busy"
+	CodeQueueFull     = "queue_full"
+	CodeJobNotFound   = "job_not_found"
+	CodeNotConfigured = "not_configured"
+	CodeConflict      = "conflict"
+	CodeUnauthorized  = "unauthorized"
+	CodeForbidden     = "forbidden"
+	CodeRateLimited   = "rate_limited"
+	CodeTimeout       = "timeout"
+	CodeInternal      = "internal"
+)
+
+// Code classifies an error using the sentinels this package owns. Errors
+// from storage/universe/bundle are classified by the HTTP layer, which knows
+// those packages; everything unrecognized is internal.
+func Code(err error) string {
+	switch {
+	case err == nil:
+		return ""
+	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
+		return CodeTimeout
+	case errors.Is(err, ErrNotConfigured):
+		return CodeNotConfigured
+	case errors.Is(err, ErrValidation):
+		return CodeValidation
+	case errors.Is(err, storage.ErrChatNotFound), errors.Is(err, storage.ErrNotFound):
+		return CodeNotFound
+	case errors.Is(err, storage.ErrInUse):
+		return CodeInUse
+	case errors.Is(err, ErrQueueFull):
+		return CodeQueueFull
+	case errors.Is(err, ErrBusy):
+		return CodeBusy
+	case errors.Is(err, ErrJobNotFound):
+		return CodeJobNotFound
+	case errors.Is(err, ErrConflict):
+		return CodeConflict
+	default:
+		return CodeInternal
+	}
+}

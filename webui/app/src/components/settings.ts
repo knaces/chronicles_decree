@@ -3,6 +3,8 @@ import { sharedStyles } from "./styles";
 import { auth } from "../state/auth";
 import { availableSettingsTabs, type SettingsTab } from "./settings-tabs";
 import "./settings-profile";
+import "./settings-appearance";
+import "./settings-quick-replies";
 import "./settings-compression";
 import "./settings-connections";
 import "./settings-generation";
@@ -107,6 +109,8 @@ export class SettingsScreen extends LitElement {
       </header>
       <main class=${this._tab === "connections" ? "fill" : ""}>
         ${this._tab === "profile" ? html`<settings-profile></settings-profile>` : null}
+        ${this._tab === "appearance" ? html`<settings-appearance></settings-appearance>` : null}
+        ${this._tab === "quickreplies" ? html`<settings-quick-replies></settings-quick-replies>` : null}
         ${this._tab === "connections" ? html`<settings-connections></settings-connections>` : null}
         ${this._tab === "compression" ? html`<settings-compression></settings-compression>` : null}
         ${this._tab === "generation" ? html`<settings-generation></settings-generation>` : null}

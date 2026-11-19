@@ -12,4 +12,8 @@ describe("settings tab catalog", () => {
     expect(availableSettingsTabs(false).map((tab) => tab.id)).not.toContain("system");
     expect(availableSettingsTabs(true).map((tab) => tab.id)).toContain("system");
   });
+
+  it("offers the appearance tab to every user", () => {
+    expect(availableSettingsTabs(false).map((tab) => tab.id)).toContain("appearance");
+  });
 });

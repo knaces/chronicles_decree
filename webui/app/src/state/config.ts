@@ -1,19 +1,38 @@
 // Compressor config persistence: user.config.compressor (server) with a
 // localStorage mirror for instant boot / offline.
-import { api } from "../api/client";
 import {
   type CompressorConfig,
+  compressorConfigFromDefaults,
   defaultCompressorConfig,
   normalizeCompressorConfig,
 } from "./compressor";
+import type { CompressionDefaults } from "../api/types";
+import { api } from "../api/client";
+import { loadProfile, saveUserConfig } from "./profile";
 
 const LS_KEY = "chronicles.compressor";
 
+let defaultsTask: Promise<CompressionDefaults | undefined> | null = null;
+
+/** One cached GET /defaults; the file is the shipped compression default. */
+function loadCompressionDefaults(): Promise<CompressionDefaults | undefined> {
+  if (!defaultsTask) {
+    defaultsTask = api.defaults
+      .get()
+      .then((defaults) => defaults.app?.compression)
+      .catch(() => {
+        defaultsTask = null;
+        return undefined;
+      });
+  }
+  return defaultsTask;
+}
+
 export async function loadCompressorConfig(): Promise<CompressorConfig> {
   try {
-    const user = await api.user.get();
-    const raw = (user.config as Record<string, unknown> | undefined)?.["compressor"];
-    const cfg = normalizeCompressorConfig(raw);
+    const [profile, fileDefaults] = await Promise.all([loadProfile(), loadCompressionDefaults()]);
+    const base = compressorConfigFromDefaults(fileDefaults);
+    const cfg = normalizeCompressorConfig(profile.config["compressor"], base);
     localStorage.setItem(LS_KEY, JSON.stringify(cfg));
     return cfg;
   } catch {
@@ -33,28 +52,4 @@ export async function saveCompressorConfig(cfg: CompressorConfig): Promise<void>
   } catch {
     // server unreachable: localStorage mirror is the fallback
   }
-}
-
-/** Shallow-merges a config patch over the existing user config. */
-export function mergeConfig(
-  existing: Record<string, unknown> | undefined,
-  patch: Record<string, unknown>,
-): Record<string, unknown> {
-  return { ...(existing ?? {}), ...patch };
-}
-
-/**
- * Saves a partial user config, preserving unrelated keys (compressor,
- * unknown future settings). Resolves to the merged config.
- */
-export async function saveUserConfig(
-  patch: Record<string, unknown>,
-): Promise<Record<string, unknown>> {
-  const user = await api.user.get();
-  // A fresh profile has no name yet; the server requires one on update.
-  // "User" is the documented default identity (also used by macros).
-  const name = user.name || "User";
-  const config = mergeConfig(user.config as Record<string, unknown> | undefined, patch);
-  await api.user.put({ name, note: user.note, config });
-  return config;
 }

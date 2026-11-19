@@ -96,7 +96,14 @@ export class SettingsShared extends LitElement {
       }
       const bundle = await res.json();
       const result = await api.importBundle(bundle, this._mode);
-      toast(`imported ${result.imported}, skipped ${result.skipped}`, "success");
+      const extras = [
+        result.duplicates ? `duplicates ${result.duplicates}` : "",
+        result.updated ? `updated ${result.updated}` : "",
+      ].filter(Boolean);
+      toast(
+        `imported ${result.imported}${extras.length ? `, ${extras.join(", ")}` : ""}, skipped ${result.skipped}`,
+        "success",
+      );
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
     }
@@ -117,12 +124,16 @@ export class SettingsShared extends LitElement {
   }
 
   private archiveSummary(report: ArchiveImportReport): string {
-    const installed = report.added + report.overwritten + report.renamed;
+    const installed = report.added + report.overwritten + report.renamed + report.updated;
     const renamed = report.items
       .filter((item) => item.action === "renamed")
       .map((item) => item.name);
     const suffix = renamed.length ? ` (renamed: ${renamed.join(", ")})` : "";
-    return `imported ${installed}, skipped ${report.skipped}${suffix}`;
+    const extras = [
+      report.duplicates ? `duplicates ${report.duplicates}` : "",
+      report.updated ? `updated ${report.updated}` : "",
+    ].filter(Boolean);
+    return `imported ${installed}${extras.length ? `, ${extras.join(", ")}` : ""}, skipped ${report.skipped}${suffix}`;
   }
 
   private async removeFile(file: SharedFile): Promise<void> {

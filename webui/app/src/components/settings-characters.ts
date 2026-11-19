@@ -1,49 +1,26 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles, libraryStyles } from "./styles";
+import { sharedStyles, uiStyles, libraryStyles } from "./styles";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
-import type { Character, LorebookSpec, UniverseCard, UniverseSummary } from "../api/types";
+import type { Character, ImageAsset, UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
 import { store } from "../state/store";
 import { sync } from "../state/sync";
+import { characterAvatarURL } from "../state/entity-images";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
+import { matchesSearch } from "../state/search";
 import "./virtual-list";
-import "./ui-tabs";
-import "./lorebook-entry-editor";
-import "./universe-lorebook-tab";
+import "./library-shell";
+import "./entity-avatar";
+import "./character-editor";
 
 type Sort = "name" | "updated";
-type EditorTab = "general" | "content" | "entries" | "advanced";
 type PersonaFilter = "all" | "persona" | "npc";
 
-function blankDescription(): LorebookSpec {
-  return {
-    enabled: true,
-    description: "",
-    on_turn_count: 1,
-    keyword: { list: [], fuzzy: false },
-    scope: { chat: true, active_party: true },
-  };
-}
-
-function blankNotes(name = ""): LorebookSpec {
-  const display = displayName(name);
-  return {
-    enabled: true,
-    description: "",
-    transient: true,
-    keyword: { list: display ? [display] : [], fuzzy: true },
-    scope: { chat: true, active_party: false },
-  };
-}
-
-function triggerOf(spec: LorebookSpec | null | undefined): LorebookSpec | undefined {
-  if (!spec) return undefined;
-  return { ...spec, description: "" };
-}
-
-// Character library: searchable/filterable list + one selected sheet.
+// Character library: searchable/filterable list, selection, import, and
+// save/delete/export calls. The editable sheet itself lives in
+// <character-editor> (mirroring the universe library/editor split).
 export class SettingsCharacters extends LitElement {
   static properties = {
     _characters: { state: true },
@@ -56,50 +33,25 @@ export class SettingsCharacters extends LitElement {
     _tag: { state: true },
     _sort: { state: true },
     _persona: { state: true },
-    _tab: { state: true },
-    _description: { state: true },
-    _notes: { state: true },
-    _entries: { state: true },
-    _notesNameDefault: { state: true },
+    _editorKey: { state: true },
     _error: { state: true },
-    _ok: { state: true },
   };
 
   static styles = [
     sharedStyles,
+    uiStyles,
     libraryStyles,
     css`
-      .editor-form {
-        display: grid;
-        gap: 8px;
-        max-width: 860px;
-      }
-      .editor-form label {
-        display: grid;
-        gap: 2px;
-        font-size: 12px;
-      }
-      .editor-form label.check {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
-      .editor-form textarea {
-        min-height: 3.4em;
-      }
-      .editor-form textarea.long {
-        min-height: 7em;
-      }
       .import {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 6px 8px;
         margin-bottom: 10px;
-        max-width: 860px;
+        max-width: 900px;
       }
       .import summary {
         cursor: pointer;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
       }
       .import .row {
@@ -108,33 +60,11 @@ export class SettingsCharacters extends LitElement {
         padding: 6px 0;
         cursor: default;
       }
-      .hint {
-        font-size: 11px;
-        color: var(--muted);
-      }
-      .tab-panel {
-        display: grid;
-        gap: 8px;
-        min-width: 0;
-      }
-      .tab-panel[hidden] {
-        display: none;
-      }
-      .content-block {
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
-        display: grid;
-        gap: 6px;
-        min-width: 0;
-      }
-      .content-block h4 {
-        margin: 0;
-        font-size: 13px;
-      }
-      .content-help {
-        font-size: 11px;
-        color: var(--muted);
+      .editor-actions {
+        max-width: 900px;
+        margin-top: 10px;
+        padding-top: 8px;
+        border-top: 1px solid var(--border);
       }
     `,
   ];
@@ -149,13 +79,10 @@ export class SettingsCharacters extends LitElement {
   declare _tag: string;
   declare _sort: Sort;
   declare _persona: PersonaFilter;
-  declare _tab: EditorTab;
-  declare _description: LorebookSpec;
-  declare _notes: LorebookSpec;
-  declare _entries: Record<string, LorebookSpec>;
-  declare _notesNameDefault: string;
+  declare _editorKey: string;
   declare _error: string;
-  declare _ok: string;
+  private newCount = 0;
+  private editorEpoch = 0;
 
   constructor() {
     super();
@@ -169,18 +96,34 @@ export class SettingsCharacters extends LitElement {
     this._tag = "all";
     this._sort = "name";
     this._persona = "all";
-    this._tab = "general";
-    this._description = blankDescription();
-    this._notes = blankNotes();
-    this._entries = {};
-    this._notesNameDefault = "";
+    this._editorKey = "";
     this._error = "";
-    this._ok = "";
   }
 
   connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+  }
+
+  private async reloadTemplates(): Promise<void> {
+    this._error = "";
+    try {
+      const report = await api.characters.reload();
+      await this.load();
+      if (this._selected !== null) this.selectCharacter(this._selected);
+      await store.refreshCharacters();
+      sync.post({ type: "CHARACTERS_CHANGED" });
+      const summary = `+${report.added} added, ${report.updated} updated, ${report.duplicates} unchanged, ${report.skipped} kept`;
+      toast(`character templates: ${summary}`, "success");
+      if (report.warnings?.length) {
+        this._error = report.warnings.join("\n");
+        toast(`${report.warnings.length} template warning(s) — see the detail pane`, "error");
+      }
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      this._error = message;
+      toast(message, "error");
+    }
   }
 
   private async load(): Promise<void> {
@@ -189,47 +132,11 @@ export class SettingsCharacters extends LitElement {
       this._characters = chars.characters;
       this._universes = universes.universes;
       if (this._selected !== null && !this._characters.some((c) => c.id === this._selected)) {
-        this.selectCharacter(null, false);
+        this.selectCharacter(null);
       }
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
-  }
-
-  private field(form: HTMLFormElement, name: string): string {
-    return (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null)?.value ?? "";
-  }
-
-  private payload(form: HTMLFormElement): Partial<Character> & { name: string } {
-    let config: Record<string, unknown> = {};
-    const raw = this.field(form, "config");
-    if (raw.trim()) config = JSON.parse(raw) as Record<string, unknown>;
-    const name = this.field(form, "name").trim();
-    const notes: LorebookSpec = { ...this._notes };
-    const keywordList = notes.keyword?.list ?? [];
-    const currentDefault = this._notesNameDefault.toLowerCase();
-    const usesDefaultKeyword =
-      keywordList.length === 0 ||
-      (keywordList.length === 1 && keywordList[0].toLowerCase() === currentDefault);
-    const display = displayName(name);
-    if (usesDefaultKeyword && display) {
-      notes.keyword = { ...notes.keyword, list: [display], fuzzy: notes.keyword?.fuzzy ?? true };
-    }
-    return {
-      name,
-      note: this.field(form, "note"),
-      persona: (form.elements.namedItem("persona") as HTMLInputElement | null)?.checked ?? false,
-      description: this._description.description,
-      description_trigger: triggerOf(this._description),
-      notes: notes.description,
-      notes_trigger: triggerOf(notes),
-      entries: this._entries,
-      tags: this.field(form, "tags")
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
-      config,
-    };
   }
 
   private sourceLabel(source?: string): string {
@@ -252,21 +159,15 @@ export class SettingsCharacters extends LitElement {
   }
 
   private filtered(): Character[] {
-    const q = this._query.trim().toLowerCase();
     const list = this._characters.filter((c) => {
       if (this._source === "user" && c.source) return false;
       if (this._source !== "all" && this._source !== "user" && c.source !== this._source) return false;
       if (this._tag !== "all" && !(c.tags ?? []).includes(this._tag)) return false;
       if (this._persona === "persona" && !c.persona) return false;
       if (this._persona === "npc" && c.persona) return false;
-      if (!q) return true;
-      return (
-        c.name.toLowerCase().includes(q) ||
-      displayName(c.name).toLowerCase().includes(q) ||
-        (c.note ?? "").toLowerCase().includes(q) ||
-        (c.description ?? "").toLowerCase().includes(q) ||
-        (c.notes ?? "").toLowerCase().includes(q) ||
-        (c.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
+      return matchesSearch(
+        [c.name, displayName(c.name), c.note, c.description?.content, c.notes?.content, ...(c.tags ?? [])],
+        this._query,
       );
     });
     return list.sort((a, b) =>
@@ -280,35 +181,39 @@ export class SettingsCharacters extends LitElement {
     return `${this._query}|${this._source}|${this._tag}|${this._sort}|${this._persona}`;
   }
 
-  private selectCharacter(id: number | null, resetTab = true): void {
+  private selectedCharacter(): Character | undefined {
+    return this._selected === null
+      ? undefined
+      : this._characters.find((c) => c.id === this._selected);
+  }
+
+  private selectCharacter(id: number | null): void {
     this._selected = id;
-    const c = id === null ? undefined : this._characters.find((x) => x.id === id);
-    const description = c?.description_trigger ?? blankDescription();
-    const notes = c?.notes_trigger ?? blankNotes(c?.name ?? "");
-    this._description = { ...description, description: c?.description ?? "" };
-    this._notes = { ...notes, description: c?.notes ?? "" };
-    this._entries = { ...(c?.entries ?? {}) };
-    this._notesNameDefault = displayName(c?.name ?? "");
-    if (resetTab) this._tab = "general";
+    this._editorKey = `${id ?? "new"}#${++this.editorEpoch}`;
   }
 
   private createNew(): void {
     this._error = "";
-    this._ok = "";
     this.selectCharacter(null);
     requestAnimationFrame(() => {
-      const input = this.renderRoot.querySelector('input[name="name"]') as HTMLInputElement | null;
-      input?.focus();
+      const editor = this.renderRoot.querySelector("character-editor") as
+        | (HTMLElement & { focusName?: () => void })
+        | null;
+      editor?.focusName?.();
     });
   }
 
-  private async save(e: Event, existing?: Character): Promise<void> {
-    e.preventDefault();
+  private async saveCharacter(
+    e: CustomEvent<Partial<Character> & { name: string }>,
+  ): Promise<void> {
     this._error = "";
-    this._ok = "";
-    const form = e.target as HTMLFormElement;
+    const existing = this.selectedCharacter();
+    const payload = e.detail;
+    if (!payload.name.trim()) {
+      toast("character name is required", "error");
+      return;
+    }
     try {
-      const payload = this.payload(form);
       const saved = existing
         ? await api.characters.update(existing.id, payload)
         : await api.characters.create(payload);
@@ -316,7 +221,7 @@ export class SettingsCharacters extends LitElement {
       await this.load();
       await store.refreshCharacters();
       sync.post({ type: "CHARACTERS_CHANGED" });
-      this.selectCharacter(saved.id, false);
+      this.selectCharacter(saved.id);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -324,20 +229,31 @@ export class SettingsCharacters extends LitElement {
     }
   }
 
-  private async exportCharacter(character: Character): Promise<void> {
+  /** Keep the list avatar in step with gallery edits before the next save. */
+  private onEditorImages(e: CustomEvent<ImageAsset[]>): void {
+    const id = this._selected;
+    if (id === null) return;
+    this._characters = this._characters.map((c) =>
+      c.id === id ? { ...c, images: e.detail } : c,
+    );
+    void store.refreshCharacters();
+    sync.post({ type: "CHARACTERS_CHANGED" });
+  }
+
+  private async exportCharacter(c: Character): Promise<void> {
     try {
-      const bundle = await api.exportBundle("character", character.name);
-      downloadJson(`chronicles-character-${displayName(character.name)}.json`, bundle);
+      const bundle = await api.exportBundle("character", c.name);
+      downloadJson(`chronicles-character-${displayName(c.name)}.json`, bundle);
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
     }
   }
 
   /** Optional tar.zst archive: sheet + associated images. */
-  private async exportCharacterBundle(character: Character): Promise<void> {
+  private async exportCharacterBundle(c: Character): Promise<void> {
     try {
-      const blob = await api.exportArchive("character", character.name);
-      downloadBlob(`character_${displayName(character.name)}.tar.zst`, blob);
+      const blob = await api.exportArchive("character", c.name);
+      downloadBlob(`character_${displayName(c.name)}.tar.zst`, blob);
       toast("character bundle downloaded", "success");
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
@@ -354,7 +270,7 @@ export class SettingsCharacters extends LitElement {
     try {
       await api.characters.remove(c.id);
       toast(`deleted ${displayName(c.name)}`, "success");
-      if (this._selected === c.id) this.selectCharacter(null, false);
+      if (this._selected === c.id) this.selectCharacter(null);
       await this.load();
       await store.refreshCharacters();
       sync.post({ type: "CHARACTERS_CHANGED" });
@@ -395,12 +311,13 @@ export class SettingsCharacters extends LitElement {
 
   private renderRow = (c: Character, selectedKey: string | number | null) => html`
     <div class="row ${selectedKey === c.id ? "selected" : ""}" @click=${() => this.selectCharacter(c.id)}>
+      <entity-avatar .src=${characterAvatarURL(c.id, c.images)} .name=${displayName(c.name)} .size=${40}></entity-avatar>
       <div class="row-main">
         <span class="row-name">${displayName(c.name)}</span>
-        <span class="row-meta">${this.sourceLabel(c.source)}${c.persona ? " · persona" : ""}${(c.tags ?? []).length ? ` · ${(c.tags ?? []).join(", ")}` : ""}</span>
+        <span class="row-meta">${this.sourceLabel(c.source)}${c.persona ? " · persona" : ""}${c.version ? ` · v${c.version}` : ""}${(c.tags ?? []).length ? ` · ${(c.tags ?? []).join(", ")}` : ""}</span>
       </div>
       ${c.persona ? html`<span class="badge">persona</span>` : null}
-      ${c.source ? html`<span class="badge">imported</span>` : null}
+      ${c.source ? html`<span class="badge">${c.source === "template" ? "template" : "imported"}</span>` : null}
     </div>
   `;
 
@@ -422,147 +339,103 @@ export class SettingsCharacters extends LitElement {
     `;
   }
 
-  private renderEditor() {
-    const c = this._selected === null ? undefined : this._characters.find((x) => x.id === this._selected);
-    const title = c ? `${displayName(c.name)} #${c.id}` : "New character";
-    const key = c?.id ?? "new";
-    const tabs = [
-      { id: "general", label: "General" },
-      { id: "content", label: "Content" },
-      { id: "entries", label: "Entries" },
-      { id: "advanced", label: "Advanced" },
-    ];
+  private renderActions(c: Character) {
     return html`
-      <h3>${title}${c?.persona ? html` <span class="badge">persona</span>` : null}${c?.source ? html` <span class="badge">${this.sourceLabel(c.source)}</span>` : null}</h3>
-      <ui-tabs
-        .tabs=${tabs}
-        .active=${this._tab}
-        @tab-change=${(e: CustomEvent<string>) => (this._tab = e.detail as EditorTab)}
-      ></ui-tabs>
-      <form class="editor-form" @submit=${(e: Event) => this.save(e, c)}>
-        <div class="tab-panel" ?hidden=${this._tab !== "general"}>
-          <div class="form-grid">
-            <label>name <input name="name" .value=${displayName(c?.name)} required /></label>
-            <label>note <input name="note" .value=${c?.note ?? ""} /></label>
-            <label>tags (comma) <input name="tags" .value=${(c?.tags ?? []).join(", ")} /></label>
-            <label class="check">
-              <input type="checkbox" name="persona" .checked=${c?.persona === true} />
-              self persona (player character)
-            </label>
-          </div>
-          <div class="hint">Personas are hidden from the party NPC picker and shown in the user-persona selector.</div>
-        </div>
+      <div class="actions-bar editor-actions">
+        <button type="button" @click=${() => this.exportCharacter(c)}>export JSON</button>
+        <button type="button" title="Sheet + associated images (.tar.zst)" @click=${() => this.exportCharacterBundle(c)}>export bundle</button>
+        <span class="spacer"></span>
+        <button type="button" class="danger" @click=${() => this.deleteCharacter(c)}>delete</button>
+      </div>
+    `;
+  }
 
-        <div class="tab-panel" ?hidden=${this._tab !== "content"}>
-          <section class="content-block">
-            <h4>Description <span class="hint">static · default every turn</span></h4>
-            <div class="content-help">Baked into the cached reference block on rebuild. New triggers append once until then.</div>
-            <lorebook-entry-editor
-              .spec=${this._description}
-              .name=${"description"}
-              .entryKey=${`character:${key}:description`}
-              .nameEditable=${false}
-              .hideName=${true}
-              .textLabel=${"description"}
-              .showActions=${false}
-              @spec-change=${(e: CustomEvent<LorebookSpec>) => (this._description = e.detail)}
-            ></lorebook-entry-editor>
-          </section>
-          <section class="content-block">
-            <h4>Notes <span class="hint">transient · fuzzy name</span></h4>
-            <div class="content-help">Inserted in the transient reference block when the character name appears in the scanned window. match_turns keeps it sticky.</div>
-            <lorebook-entry-editor
-              .spec=${this._notes}
-              .name=${"notes"}
-              .entryKey=${`character:${key}:notes`}
-              .nameEditable=${false}
-              .hideName=${true}
-              .textLabel=${"notes"}
-              .showActions=${false}
-              @spec-change=${(e: CustomEvent<LorebookSpec>) => (this._notes = e.detail)}
-            ></lorebook-entry-editor>
-          </section>
-        </div>
-
-        <div class="tab-panel" ?hidden=${this._tab !== "entries"}>
-          <div class="hint">Optional extra lorebook entries for greater fidelity. These use the standard trigger fields.</div>
-          <universe-lorebook-tab
-            .entries=${this._entries}
-            .universe=${`character:${key}`}
-            @entries-change=${(e: CustomEvent<Record<string, LorebookSpec>>) => (this._entries = e.detail)}
-          ></universe-lorebook-tab>
-        </div>
-
-        <div class="tab-panel" ?hidden=${this._tab !== "advanced"}>
-          <label>config JSON <input name="config" .value=${JSON.stringify(c?.config ?? {})} /></label>
-        </div>
-
-        <div class="actions">
-          <button type="submit">${c ? "save" : "create character"}</button>
-          ${c ? html`
-          <button type="button" @click=${() => this.exportCharacter(c)}>export JSON</button>
-          <button type="button" title="Sheet + associated images (.tar.zst)" @click=${() => this.exportCharacterBundle(c)}>export bundle</button>
-        ` : null}
-          ${c ? html`<button type="button" @click=${() => this.deleteCharacter(c)}>delete</button>` : null}
-        </div>
-      </form>
+  private renderEditor() {
+    const c = this.selectedCharacter();
+    return html`
+      <character-editor
+        .character=${c ?? null}
+        .existing=${!!c}
+        .imagesEditable=${!!c}
+        .sourceLabel=${c ? this.sourceLabel(c.source) : ""}
+        .editorKey=${this._editorKey}
+        @save=${this.saveCharacter}
+        @images-change=${this.onEditorImages}
+      ></character-editor>
+      ${c ? this.renderActions(c) : null}
     `;
   }
 
   render() {
     const characters = this.filtered();
     return html`
-      <div class="sidebar">
-        <div class="sidebar-head">
-          <input
-            placeholder="search name / note / description / tags…"
-            .value=${this._query}
-            @input=${(e: Event) => (this._query = (e.target as HTMLInputElement).value)}
-          />
-          <button title="new character" @click=${this.createNew}>+</button>
-        </div>
-        <div class="filters">
-          <select .value=${this._source} @change=${(e: Event) => (this._source = (e.target as HTMLSelectElement).value)}>
-            <option value="all">all sources</option>
-            <option value="user">user</option>
-            ${this.sourceOptions().map((s) => html`<option value=${s}>${this.sourceLabel(s)}</option>`)}
-          </select>
-          <select .value=${this._tag} @change=${(e: Event) => (this._tag = (e.target as HTMLSelectElement).value)}>
-            <option value="all">all tags</option>
-            ${this.tagOptions().map((t) => html`<option value=${t}>${t}</option>`)}
-          </select>
-          <select .value=${this._persona} @change=${(e: Event) => (this._persona = (e.target as HTMLSelectElement).value as PersonaFilter)}>
-            <option value="all">all characters</option>
-            <option value="persona">personas</option>
-            <option value="npc">NPCs</option>
-          </select>
-          <select .value=${this._sort} @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}>
-            <option value="name">name A–Z</option>
-            <option value="updated">recently updated</option>
-          </select>
-        </div>
-        <div class="count">${characters.length} of ${this._characters.length} characters</div>
-        <div class="list">
-          ${characters.length
-            ? html`<virtual-list
-                .items=${characters}
-                .rowHeight=${58}
-                .selectedKey=${this._selected}
-                .resetKey=${this.resetKey()}
-                .renderItem=${this.renderRow}
-              ></virtual-list>`
-            : html`<div class="empty">No matching characters.</div>`}
-        </div>
-      </div>
-      <div class="detail">
-        <div class="detail-head"><h3>Characters</h3></div>
-        <div class="detail-body">
+      <library-shell
+        title="Characters"
+        .count=${characters.length}
+        .total=${this._characters.length}
+        unit="characters"
+        .query=${this._query}
+        searchPlaceholder="search name / note / description / tags…"
+        createTitle="new character"
+        emptyList="No matching characters."
+        @library-search=${(e: CustomEvent<string>) => (this._query = e.detail)}
+        @library-create=${this.createNew}
+      >
+        <select
+          slot="filters"
+          .value=${this._source}
+          @change=${(e: Event) => (this._source = (e.target as HTMLSelectElement).value)}
+        >
+          <option value="all">all sources</option>
+          <option value="user">user</option>
+          ${this.sourceOptions().map((s) => html`<option value=${s}>${this.sourceLabel(s)}</option>`)}
+        </select>
+        <select
+          slot="filters"
+          .value=${this._tag}
+          @change=${(e: Event) => (this._tag = (e.target as HTMLSelectElement).value)}
+        >
+          <option value="all">all tags</option>
+          ${this.tagOptions().map((t) => html`<option value=${t}>${t}</option>`)}
+        </select>
+        <select
+          slot="filters"
+          .value=${this._persona}
+          @change=${(e: Event) => (this._persona = (e.target as HTMLSelectElement).value as PersonaFilter)}
+        >
+          <option value="all">all characters</option>
+          <option value="persona">personas</option>
+          <option value="npc">NPCs</option>
+        </select>
+        <select
+          slot="filters"
+          .value=${this._sort}
+          @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}
+        >
+          <option value="name">name A–Z</option>
+          <option value="updated">recently updated</option>
+        </select>
+        <button
+          slot="filters"
+          title="reload templates/character/*/*.json and apply them to template-sourced sheets"
+          @click=${this.reloadTemplates}
+        >reload templates</button>
+        ${characters.length
+          ? html`<virtual-list
+              slot="list"
+              .items=${characters}
+              .rowHeight=${58}
+              .selectedKey=${this._selected}
+              .resetKey=${this.resetKey()}
+              .renderItem=${this.renderRow}
+            ></virtual-list>`
+          : null}
+        <div slot="detail">
           ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
-          ${this._ok ? html`<div class="status-ok">${this._ok}</div>` : null}
           ${this.renderImport()}
           ${this.renderEditor()}
         </div>
-      </div>
+      </library-shell>
     `;
   }
 }

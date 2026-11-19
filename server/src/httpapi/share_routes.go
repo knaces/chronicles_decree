@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -10,6 +9,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/library"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/promptbook"
@@ -125,46 +125,28 @@ func (h *handlers) importBundle(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "unsupported bundle format"})
 		return
 	}
-	mode := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("mode")))
-	if mode == "" {
-		mode = "skip"
-	}
-	if mode != "skip" && mode != "overwrite" && mode != "copy" {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "mode must be skip, overwrite, or copy"})
+	mode, err := library.ParseMode(r.URL.Query().Get("mode"))
+	if err != nil {
+		writeError(w, err)
 		return
 	}
-	imported, skipped, renamed, duplicates, updated := 0, 0, 0, 0, 0
+	var tally library.Tally
 	for _, raw := range req.Items {
 		action, err := h.importItem(r, req.Kind, mode, raw)
 		if err != nil {
 			writeError(w, err)
 			return
 		}
-		switch action {
-		case "skipped":
-			skipped++
-		case "renamed":
-			renamed++
-			imported++
-		case "duplicate":
-			duplicates++
-		case "updated":
-			updated++
-			imported++
-		default:
-			imported++
-		}
+		tally.Add(action)
 	}
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusOK, map[string]any{
-		"imported": imported, "skipped": skipped, "renamed": renamed,
-		"duplicates": duplicates, "updated": updated,
+		"imported": tally.Imported(), "skipped": tally.Skipped, "renamed": tally.Renamed,
+		"duplicates": tally.Duplicate, "updated": tally.Updated,
 	})
 }
 
-// importItem stores one JSON bundle item and reports the action taken
-// (added|overwritten|renamed|skipped|duplicate|updated).
-func (h *handlers) importItem(r *http.Request, kind, mode string, raw json.RawMessage) (string, error) {
+// importItem stores one JSON bundle item and reports the action taken.
+func (h *handlers) importItem(r *http.Request, kind string, mode library.Mode, raw json.RawMessage) (library.Action, error) {
 	ctx := r.Context()
 	switch kind {
 	case "promptbook":
@@ -172,25 +154,32 @@ func (h *handlers) importItem(r *http.Request, kind, mode string, raw json.RawMe
 		if err := json.Unmarshal(raw, &entry); err != nil {
 			return "", err
 		}
-		action := "added"
+		entry.Name = strings.TrimSpace(entry.Name)
+		exists := false
 		if _, err := h.deps.Promptbook.Get(ctx, entry.Name); err == nil {
-			switch mode {
-			case "overwrite":
-				action = "overwritten"
-			case "copy":
-				entry.Name = h.uniquePromptbookName(ctx, entry.Name)
-				action = "renamed"
-			default:
-				return "skipped", nil
-			}
+			exists = true
 		} else if !errors.Is(err, storage.ErrNotFound) {
 			return "", err
 		}
-		entry.Name = strings.TrimSpace(entry.Name)
+		decision, err := library.Resolve(exists, false, false, mode, func() (string, error) {
+			return library.Unique(entry.Name, func(candidate string) bool {
+				_, err := h.deps.Promptbook.Get(ctx, candidate)
+				return err == nil
+			}), nil
+		})
+		if err != nil {
+			return "", err
+		}
+		if decision.Action == library.ActionSkipped {
+			return decision.Action, nil
+		}
+		if decision.Action == library.ActionRenamed {
+			entry.Name = decision.Name
+		}
 		if _, err := h.deps.Promptbook.Upsert(ctx, entry); err != nil {
 			return "", err
 		}
-		return action, nil
+		return decision.Action, nil
 	case "character":
 		var entry character.Character
 		if err := json.Unmarshal(raw, &entry); err != nil {
@@ -203,28 +192,36 @@ func (h *handlers) importItem(r *http.Request, kind, mode string, raw json.RawMe
 		if err := json.Unmarshal(raw, &entry); err != nil {
 			return "", err
 		}
-		if strings.TrimSpace(entry.Name) == "" {
+		entry.Name = strings.TrimSpace(entry.Name)
+		if entry.Name == "" {
 			return "", fmt.Errorf("lorebook name is required")
 		}
-		target := lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: entry.Name}
-		action := "added"
-		if _, err := h.deps.Lorebooks.Book(ctx, target); err == nil {
-			switch mode {
-			case "overwrite":
-				action = "overwritten"
-			case "copy":
-				target.ID = h.uniqueLorebookName(ctx, entry.Name)
-				action = "renamed"
-			default:
-				return "skipped", nil
-			}
+		exists := false
+		if _, err := h.deps.Lorebooks.Book(ctx, lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: entry.Name}); err == nil {
+			exists = true
 		} else if !errors.Is(err, storage.ErrNotFound) {
 			return "", err
+		}
+		decision, err := library.Resolve(exists, false, false, mode, func() (string, error) {
+			return library.Unique(entry.Name, func(candidate string) bool {
+				_, err := h.deps.Lorebooks.Book(ctx, lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: candidate})
+				return err == nil
+			}), nil
+		})
+		if err != nil {
+			return "", err
+		}
+		if decision.Action == library.ActionSkipped {
+			return decision.Action, nil
+		}
+		target := lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: entry.Name}
+		if decision.Action == library.ActionRenamed {
+			target.ID = decision.Name
 		}
 		if _, err := h.deps.Lorebooks.PutBook(ctx, target, entry.Entries); err != nil {
 			return "", err
 		}
-		return action, nil
+		return decision.Action, nil
 	case "universe":
 		card, err := universe.ParseUniverse(raw)
 		if err != nil {
@@ -235,27 +232,6 @@ func (h *handlers) importItem(r *http.Request, kind, mode string, raw json.RawMe
 	default:
 		return "", fmt.Errorf("unsupported import kind %q", kind)
 	}
-}
-
-func (h *handlers) uniquePromptbookName(ctx context.Context, base string) string {
-	for i := 2; i < 1000; i++ {
-		candidate := fmt.Sprintf("%s (%d)", base, i)
-		if _, err := h.deps.Promptbook.Get(ctx, candidate); errors.Is(err, storage.ErrNotFound) {
-			return candidate
-		}
-	}
-	return base + " (copy)"
-}
-
-func (h *handlers) uniqueLorebookName(ctx context.Context, base string) string {
-	for i := 2; i < 1000; i++ {
-		candidate := fmt.Sprintf("%s (%d)", base, i)
-		_, err := h.deps.Lorebooks.Book(ctx, lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: candidate})
-		if errors.Is(err, storage.ErrNotFound) {
-			return candidate
-		}
-	}
-	return base + " (copy)"
 }
 
 func bundleFileName(kind, name string) string {

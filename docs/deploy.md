@@ -42,12 +42,33 @@ builds/linux-amd64/
   templates/                 defaults.json + universe templates
   webui/                     index.html + built default UI
   packaging/                 systemd unit, install/uninstall, README
+  companion/                 Python LLMLingua-2 companion (optional autolaunch)
   VERSION
 builds/chronicles-decree-linux-amd64.tar.gz
 ```
 
 Every target (including a Windows host build) packages into `builds/<target>/`;
 the outputs below use `linux-amd64` as the example.
+
+### Compression companion
+
+`companion/` ships with the package but is not a Go component. The app
+autolaunches it when `templates/defaults.json` has
+`app.companion.autolaunch: true` (default port `8099`). Install its Python
+requirements once and make the interpreter reachable by the service:
+
+```bash
+cd /opt/chronicles-decree/companion
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+```
+
+The supervisor prefers `companion/.venv` and then `python3`/`python` on PATH;
+set `app.companion.python` to pin an interpreter. With
+`autolaunch: false`, run the companion yourself (`python3 compressor_server.py
+--host 127.0.0.1 --port 8099`) or point the profile's compressor endpoint at
+another instance. If the companion is absent the server worker falls back to
+its heuristic.
 
 ## Install
 
@@ -98,6 +119,7 @@ system settings. The systemd unit passes no flags, so
 | `CHRONICLES_PORT` | port when `CHRONICLES_LISTEN` is unset |
 | `CHRONICLES_WEBUI_ROOT` | built web UI root (default `<exe dir>/webui`) |
 | `CHRONICLES_UNIVERSE_ROOT` | universe template root (default `<exe dir>/templates/universe`) |
+| `CHRONICLES_CHARACTER_ROOT` | character template root seeded into each profile (default `<exe dir>/templates/character`) |
 | `CHRONICLES_DEFAULTS` | `defaults.json` path (default `<exe dir>/templates/defaults.json`) |
 
 `/opt/chronicles-decree/chronicles-server -version` prints the packaged version.

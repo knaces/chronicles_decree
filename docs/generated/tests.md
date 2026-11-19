@@ -12,8 +12,11 @@
 | `server/cmd/docsgen/main_test.go` | `TestScanHTTPRoutesEmptyFails` | test |
 | `server/cmd/docsgen/main_test.go` | `TestScanMarkers` | test |
 | `server/cmd/docsgen/main_test.go` | `TestUnionExtraction` | test |
+| `server/src/api/http_test.go` | `TestDoJSONStatus` | test |
+| `server/src/api/http_test.go` | `TestDoRequest` | test |
+| `server/src/api/http_test.go` | `TestDoRequestRequiresBaseURL` | test |
 | `server/src/api/local_test.go` | `TestEndpointResolutionModes` | test |
-| `server/src/api/local_test.go` | `TestEndpointValidationAndFallback` | test |
+| `server/src/api/local_test.go` | `TestEndpointValidation` | test |
 | `server/src/api/local_test.go` | `TestKoboldNativeTransport` | test |
 | `server/src/api/local_test.go` | `TestProviderCatalogIsStrict` | test |
 | `server/src/api/manager_test.go` | `TestAPICRUD` | test |
@@ -24,15 +27,22 @@
 | `server/src/api/models_test.go` | `TestListModels` | test |
 | `server/src/api/options_test.go` | `TestChatOptionsValidation` | test |
 | `server/src/api/options_test.go` | `TestImageOptionsValidation` | test |
+| `server/src/api/protocol_test.go` | `TestBuildRequestBodyKobold` | test |
+| `server/src/api/protocol_test.go` | `TestBuildRequestBodyOpenAI` | test |
+| `server/src/api/protocol_test.go` | `TestUnknownProtocolFallsBackToOpenAI` | test |
 | `server/src/api/secrets_test.go` | `TestListConnectionsForAPI` | test |
 | `server/src/api/secrets_test.go` | `TestSecretReferenceValidation` | test |
 | `server/src/api/transport_test.go` | `TestAuthSchemes` | test |
 | `server/src/api/transport_test.go` | `TestCancellation` | test |
 | `server/src/api/transport_test.go` | `TestNonStreaming` | test |
 | `server/src/api/transport_test.go` | `TestNonStreamingReasoning` | test |
+| `server/src/api/transport_test.go` | `TestNonStreamingUsageAliases` | test |
 | `server/src/api/transport_test.go` | `TestProviderError` | test |
 | `server/src/api/transport_test.go` | `TestStreaming` | test |
 | `server/src/api/transport_test.go` | `TestStreamingReasoning` | test |
+| `server/src/api/transport_test.go` | `TestStreamingUsage` | test |
+| `server/src/apperr/apperr_test.go` | `TestCode` | test |
+| `server/src/apperr/apperr_test.go` | `TestSentinelDistinctness` | test |
 | `server/src/auth/auth_test.go` | `TestAuthenticationAndSessions` | test |
 | `server/src/auth/auth_test.go` | `TestInvitations` | test |
 | `server/src/auth/auth_test.go` | `TestLastAdminProtection` | test |
@@ -51,10 +61,19 @@
 | `server/src/character/character_test.go` | `TestCreateUpdateValidation` | test |
 | `server/src/character/character_test.go` | `TestImport` | test |
 | `server/src/character/character_test.go` | `TestResolveAndRender` | test |
+| `server/src/character/images_test.go` | `TestDeleteRemovesImages` | test |
+| `server/src/character/images_test.go` | `TestImageGallery` | test |
+| `server/src/character/images_test.go` | `TestImageGalleryRename` | test |
 | `server/src/character/import_test.go` | `TestAssetDir` | test |
 | `server/src/character/import_test.go` | `TestImportSheetModes` | test |
+| `server/src/character/import_test.go` | `TestImportSheetUpgrade` | test |
+| `server/src/character/sheet_shape_test.go` | `TestSheetJSONShape` | test |
+| `server/src/character/sheet_shape_test.go` | `TestSheetTransientRoundTrip` | test |
+| `server/src/character/templates_test.go` | `TestSyncTemplates` | test |
 | `server/src/chat/branch_test.go` | `TestBranchDefaultsAndValidation` | test |
+| `server/src/chat/branch_test.go` | `TestBranchFailureRemovesDestination` | test |
 | `server/src/chat/branch_test.go` | `TestBranchSession` | test |
+| `server/src/chat/branch_test.go` | `TestBranchSkipsMissingImageAsset` | test |
 | `server/src/chat/branch_test.go` | `TestCreateSessionName` | test |
 | `server/src/chat/chat_test.go` | `TestActivityStamps` | test |
 | `server/src/chat/chat_test.go` | `TestContextWindowProxy` | test |
@@ -62,11 +81,19 @@
 | `server/src/chat/chat_test.go` | `TestCreateSessionValidation` | test |
 | `server/src/chat/chat_test.go` | `TestGreetingAutofill` | test |
 | `server/src/chat/chat_test.go` | `TestMutationNotifications` | test |
+| `server/src/chat/connections_test.go` | `TestResolveConnectionFetchesSecret` | test |
+| `server/src/chat/connections_test.go` | `TestValidateConnectionUses` | test |
 | `server/src/chat/continue_test.go` | `TestContinueAppendsAfterTail` | test |
+| `server/src/chat/continue_test.go` | `TestContinueFromUserTail` | test |
+| `server/src/chat/continue_test.go` | `TestContinueUsesSharedMainReplyPipeline` | test |
 | `server/src/chat/continue_test.go` | `TestMoveToBottomClearsRegenerationLineage` | test |
 | `server/src/chat/continue_test.go` | `TestRegenerateRejectsNonTail` | test |
+| `server/src/chat/continue_test.go` | `TestStartContinueFromUserTail` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteSession` | test |
+| `server/src/chat/delete_test.go` | `TestDeleteTurnsFromAssistantRewindsPrompt` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteTurnsFromRange` | test |
+| `server/src/chat/entity_image_test.go` | `TestGenerateEntityImageFallback` | test |
+| `server/src/chat/entity_image_test.go` | `TestGenerateEntityImageRequiresConnection` | test |
 | `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftCommit` | test |
 | `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftReseedsOnScenarioChange` | test |
 | `server/src/chat/image_internal_test.go` | `TestApplyPromptTemplate` | test |
@@ -81,7 +108,7 @@
 | `server/src/chat/image_test.go` | `TestImageHistoryMinimums` | test |
 | `server/src/chat/image_test.go` | `TestImageJobTwoStep` | test |
 | `server/src/chat/image_test.go` | `TestImageOverrideClearAndNone` | test |
-| `server/src/chat/image_test.go` | `TestNativeImageStubFails` | test |
+| `server/src/chat/image_test.go` | `TestNativeImageGeneration` | test |
 | `server/src/chat/image_test.go` | `TestScenarioScopedImageStyle` | test |
 | `server/src/chat/jobs_internal_test.go` | `TestJobManagerClose` | test |
 | `server/src/chat/jobs_internal_test.go` | `TestJobRequestTTL` | test |
@@ -92,6 +119,8 @@
 | `server/src/chat/jobs_test.go` | `TestJobLifecycleAndReplay` | test |
 | `server/src/chat/jobs_test.go` | `TestJobSurvivesDetachedSubscriber` | test |
 | `server/src/chat/jobs_test.go` | `TestQueueFull` | test |
+| `server/src/chat/macros_test.go` | `TestPromptRulesUserPersona` | test |
+| `server/src/chat/macros_test.go` | `TestRosterDisplayNames` | test |
 | `server/src/chat/metadata_test.go` | `TestDraftRegenerationMetadataRoundTrip` | test |
 | `server/src/chat/metadata_test.go` | `TestReplyDraftMetadata` | test |
 | `server/src/chat/overrides_test.go` | `TestPartyOverrideMerges` | test |
@@ -106,32 +135,74 @@
 | `server/src/chat/party_engine_test.go` | `TestPartyOffstage` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartySettingsResolve` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartySwipePerMember` | test |
+| `server/src/chat/party_flow_test.go` | `TestPartyFlowOrder` | test |
+| `server/src/chat/party_flow_test.go` | `TestPartyGroupedOrderFollowsSelection` | test |
 | `server/src/chat/party_instructions_test.go` | `TestEffectivePartySettingsPrecedence` | test |
 | `server/src/chat/party_instructions_test.go` | `TestPartyConnectionResolution` | test |
+| `server/src/chat/party_instructions_test.go` | `TestPartyGroupedExpandsPartyContext` | test |
 | `server/src/chat/party_instructions_test.go` | `TestPartyPromptAssembly` | test |
+| `server/src/chat/party_instructions_test.go` | `TestSinglePartyMemberUsesIndividualPrompt` | test |
+| `server/src/chat/party_parse_test.go` | `TestParseGroupSections` | test |
+| `server/src/chat/party_placeholder_test.go` | `TestPartyGroupedDropsUnmatchedPlaceholder` | test |
+| `server/src/chat/party_placeholder_test.go` | `TestPartyPlaceholdersReserveSlots` | test |
 | `server/src/chat/party_test.go` | `TestPartyConfigAndNotifications` | test |
 | `server/src/chat/party_test.go` | `TestPartySeedFromProfile` | test |
 | `server/src/chat/party_triggers_config_test.go` | `TestPartyTriggerConfig` | test |
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTriggerFires` | test |
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTurnCountsFor` | test |
+| `server/src/chat/payload_internal_test.go` | `TestPromptMetaStoresRequest` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestBudgetKeepsNewestTurn` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestBudgetNeverTrimsInstructions` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestBudgetTrimsOldestHistory` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestBudgetUnderWindow` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestBudgetUsesCounterForSyntheticBlocks` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesFinalRole` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesFinalRoleLeavesChatTurn` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesPartyWrap` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesRosterMacros` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesSkipsOutboundRules` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesSpeakerTags` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesTransforms` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesUniverseMacro` | test |
+| `server/src/chat/prompt_golden_test.go` | `TestPromptGoldenPartyGrouped` | test |
+| `server/src/chat/prompt_golden_test.go` | `TestPromptGoldenPartyIndividual` | test |
+| `server/src/chat/prompt_golden_test.go` | `TestPromptGoldenPreviewWithDraft` | test |
+| `server/src/chat/prompt_golden_test.go` | `TestPromptGoldenScene` | test |
+| `server/src/chat/prompt_golden_test.go` | `TestPromptGoldenUniverseReaction` | test |
+| `server/src/chat/prompt_pipeline_test.go` | `TestFinalMessageRoleSetting` | test |
+| `server/src/chat/prompt_pipeline_test.go` | `TestPartyPromptHonorsInboundRegex` | test |
+| `server/src/chat/prompt_pipeline_test.go` | `TestPartyPromptTagsHistoricalSpeakers` | test |
+| `server/src/chat/prompt_pipeline_test.go` | `TestPartyPromptUsesConfiguredMessageWrap` | test |
+| `server/src/chat/prompt_pipeline_test.go` | `TestPreviewBudgetReportsTail` | test |
+| `server/src/chat/prompt_pipeline_test.go` | `TestPreviewPartySharesScenePrefix` | test |
 | `server/src/chat/regex_test.go` | `TestRegexTransforms` | test |
 | `server/src/chat/reply_test.go` | `TestReplyGenerationGuard` | test |
 | `server/src/chat/reply_test.go` | `TestReplyKeepsReasoning` | test |
 | `server/src/chat/reply_test.go` | `TestReplyPipeline` | test |
+| `server/src/chat/reply_test.go` | `TestReplyPromptMetadata` | test |
 | `server/src/chat/reply_test.go` | `TestReplyTransportErrorKeepsUserTurn` | test |
 | `server/src/chat/reply_test.go` | `TestReplyWithoutConnection` | test |
 | `server/src/chat/settings_test.go` | `TestGreetingTurnFollowsSelection` | test |
-| `server/src/chat/settings_test.go` | `TestInvalidateAll` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettings` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsClearsSwipes` | test |
+| `server/src/chat/settings_test.go` | `TestUpdateSettingsContextAndCompressor` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsGreeting` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsInvalidConnection` | test |
+| `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerIgnoresGarbage` | test |
+| `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerOrder` | test |
+| `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerResolveMissingChat` | test |
+| `server/src/chat/state_internal_test.go` | `TestApplyStateWrites` | test |
+| `server/src/chat/state_internal_test.go` | `TestExtractReplyBlocks` | test |
 | `server/src/chat/state_test.go` | `TestPutStateNormalizes` | test |
 | `server/src/chat/state_test.go` | `TestSetStateEnabled` | test |
+| `server/src/chat/state_test.go` | `TestStatePerRowAndLargeList` | test |
+| `server/src/chat/t0_test.go` | `TestPartyConfigMutationKeepsConcurrentWrites` | test |
+| `server/src/chat/t0_test.go` | `TestReopenGroupIsAtomic` | test |
+| `server/src/chat/universe_prompt_test.go` | `TestFinalUniverseInstruction` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestPartyNamesStripPrefix` | test |
+| `server/src/chat/universe_prompt_test.go` | `TestUniversePartyReactionWrappersAndFinal` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionPayloadDefault` | test |
-| `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionPayloadSpecialized` | test |
-| `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionSpecializedBudget` | test |
+| `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionStateNotesToggle` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseUserPayload` | test |
 | `server/src/chat/variants_test.go` | `TestWithReasoning` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestKeysFromTags` | test |
@@ -139,9 +210,29 @@
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergePreservesUnrelatedStoredKeys` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeRejectsUnknownKeys` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeSparseKeepsEarlierFields` | test |
+| `server/src/chatsettings/state_test.go` | `TestParseStateBlock` | test |
+| `server/src/chatsettings/state_test.go` | `TestWritableNamesAndInstruction` | test |
+| `server/src/companion/supervisor_test.go` | `TestEndpoint` | test |
+| `server/src/companion/supervisor_test.go` | `TestPythonOverride` | test |
+| `server/src/companion/supervisor_test.go` | `TestRequestShutdown` | test |
+| `server/src/companion/supervisor_test.go` | `TestShutdownTokensAreUnique` | test |
+| `server/src/companion/supervisor_test.go` | `TestSupervisorMissingScript` | test |
+| `server/src/compressor/compressor_test.go` | `TestConfigFromProfile` | test |
+| `server/src/compressor/compressor_test.go` | `TestConfigFromProfileServerQuantize` | test |
+| `server/src/compressor/compressor_test.go` | `TestHeuristicCompress` | test |
+| `server/src/compressor/compressor_test.go` | `TestLLMLinguaProvider` | test |
+| `server/src/compressor/compressor_test.go` | `TestProviderForCompanionHealth` | test |
+| `server/src/compressor/service_test.go` | `TestServiceScan` | test |
+| `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserMatchesParse` | test |
+| `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserPreservesValues` | test |
+| `server/src/defaults/defaults_test.go` | `TestCompanionDefaults` | test |
+| `server/src/defaults/defaults_test.go` | `TestCompressionFallbackHasLLMLinguaKnobs` | test |
+| `server/src/defaults/defaults_test.go` | `TestInstructGroupingParseAndMerge` | test |
 | `server/src/defaults/defaults_test.go` | `TestPacingDirective` | test |
 | `server/src/defaults/defaults_test.go` | `TestParseAppliesFallbacks` | test |
+| `server/src/defaults/defaults_test.go` | `TestParseCompressionDefaults` | test |
 | `server/src/defaults/defaults_test.go` | `TestParseDefaultsOnEmpty` | test |
+| `server/src/defaults/defaults_test.go` | `TestParsePartyWrap` | test |
 | `server/src/defaults/defaults_test.go` | `TestShippedDefaultsParse` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIConnectionRoutes` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIModelsAndConnectionTest` | test |
@@ -151,6 +242,7 @@
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleRejectsBadInput` | test |
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleUniverseImportCopy` | test |
 | `server/src/httpapi/character_routes_test.go` | `TestCharacterRoutes` | test |
+| `server/src/httpapi/character_templates_test.go` | `TestCharacterReloadRoute` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestChatLifecycle` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestChatPayloadPreviewAndKeepAlive` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestChatTurnRoutes` | test |
@@ -160,6 +252,12 @@
 | `server/src/httpapi/chat_routes_test.go` | `TestPatchChatSettings` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestReplyRoute` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestSwipeRoutes` | test |
+| `server/src/httpapi/entity_image_routes_test.go` | `TestCharacterImageRoutes` | test |
+| `server/src/httpapi/entity_image_routes_test.go` | `TestUniverseImageRoutes` | test |
+| `server/src/httpapi/entity_imagine_test.go` | `TestCharacterImagineRoute` | test |
+| `server/src/httpapi/entity_imagine_test.go` | `TestImagineRouteRequiresConnection` | test |
+| `server/src/httpapi/error_codes_test.go` | `TestErrorCodes` | test |
+| `server/src/httpapi/error_codes_test.go` | `TestJobErrorEventCarriesCode` | test |
 | `server/src/httpapi/global_test.go` | `TestAccountSessions` | test |
 | `server/src/httpapi/global_test.go` | `TestAuthSetupLoginAndAdmin` | test |
 | `server/src/httpapi/global_test.go` | `TestInviteFlow` | test |
@@ -179,6 +277,7 @@
 | `server/src/httpapi/party_routes_test.go` | `TestPartyRoutes` | test |
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookInContext` | test |
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookRoutes` | test |
+| `server/src/httpapi/quickreply_routes_test.go` | `TestQuickReplyRoutes` | test |
 | `server/src/httpapi/secret_routes_test.go` | `TestSecretsRoutes` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportCopySuffix` | test |
 | `server/src/httpapi/state_routes_test.go` | `TestStateRoutes` | test |
@@ -187,6 +286,7 @@
 | `server/src/httpapi/universe_routes_test.go` | `TestPutUniverse` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniverseCopyDelete` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniversesRoutes` | test |
+| `server/src/httpapi/user_routes_test.go` | `TestPatchUserMergesConfig` | test |
 | `server/src/httpapi/user_routes_test.go` | `TestUserRoutes` | test |
 | `server/src/httpapi/window_routes_test.go` | `TestTurnPullWindowsAndFilters` | test |
 | `server/src/identity/identity_test.go` | `TestAllocate` | test |
@@ -195,39 +295,77 @@
 | `server/src/identity/identity_test.go` | `TestDisplayAndPrefix` | test |
 | `server/src/identity/identity_test.go` | `TestFingerprint` | test |
 | `server/src/identity/identity_test.go` | `TestValidateDisplay` | test |
-| `server/src/image/image_test.go` | `TestNativeStub` | test |
+| `server/src/image/driver_test.go` | `TestRegisterGuards` | test |
+| `server/src/image/driver_test.go` | `TestSelectCapability` | test |
+| `server/src/image/driver_test.go` | `TestSelectDefaults` | test |
+| `server/src/image/image_test.go` | `TestNativeChatContentPart` | test |
+| `server/src/image/image_test.go` | `TestNativeChatNoImage` | test |
+| `server/src/image/image_test.go` | `TestNativeChatRequest` | test |
+| `server/src/image/image_test.go` | `TestNativeChatStringDataURL` | test |
 | `server/src/image/image_test.go` | `TestOpenAIImagesError` | test |
 | `server/src/image/image_test.go` | `TestOpenAIImagesRequest` | test |
 | `server/src/image/image_test.go` | `TestOpenAIImagesURLResult` | test |
+| `server/src/imageasset/imageasset_test.go` | `TestNormalize` | test |
+| `server/src/imageasset/imageasset_test.go` | `TestNormalizeRejectsUnsafeFiles` | test |
+| `server/src/imageasset/imageasset_test.go` | `TestSaveResolveRemove` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestAnnotatedTemplatesParse` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestExpandDelimiterInsideStringStaysLiteral` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestExpandDelimiters` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestExpandUnterminated` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestStripHandlesEscapedQuotes` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestStripPreservesStringsAndStructure` | test |
+| `server/src/jsonc/jsonc_test.go` | `TestTrailingCommas` | test |
+| `server/src/library/library_test.go` | `TestParseMode` | test |
+| `server/src/library/library_test.go` | `TestResolve` | test |
+| `server/src/library/library_test.go` | `TestSlug` | test |
+| `server/src/library/library_test.go` | `TestTally` | test |
+| `server/src/library/library_test.go` | `TestUnique` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestBooksAndBulk` | test |
+| `server/src/lorebookmgr/manager_test.go` | `TestCompressedUpdateNotifies` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestEntryCRUD` | test |
+| `server/src/lorebookmgr/manager_test.go` | `TestNotifiesEntryChanges` | test |
+| `server/src/lorebookmgr/manager_test.go` | `TestPreviewCompress` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestResolveChat` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestUserBooksAndChatFilter` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestValidation` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestCooldown` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestEvaluatePlacements` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestMatchWindowOnlyForMatchers` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestNestedMatchSpec` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestNormalizeDefaults` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestProbabilityOnlyEntry` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestRecursion` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestRenderAppendUpdateTransient` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestRenderBaked` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestRenderBakedLimit` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestScoreMatchBM25AndVector` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestScoreMatchEnabledGate` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestSpecCompressedRoundTrip` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestTag` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestTriggeredKeywordFuzzyAndDisabled` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestTurnTypeWindowAndCadence` | test |
+| `server/src/macros/macros_test.go` | `TestExpandAll` | test |
 | `server/src/macros/macros_test.go` | `TestExpandParty` | test |
+| `server/src/macros/macros_test.go` | `TestExpandSelf` | test |
+| `server/src/macros/macros_test.go` | `TestExpandUniverse` | test |
 | `server/src/macros/macros_test.go` | `TestExpandUser` | test |
 | `server/src/media/media_test.go` | `TestAbsRejectsEscapes` | test |
 | `server/src/media/media_test.go` | `TestDeleteChatRemovesTree` | test |
 | `server/src/media/media_test.go` | `TestExtensionForMIME` | test |
 | `server/src/media/media_test.go` | `TestWriteReadDelete` | test |
+| `server/src/notify/notify_test.go` | `TestBusCancelIsStable` | test |
+| `server/src/notify/notify_test.go` | `TestBusNilSafety` | test |
+| `server/src/notify/notify_test.go` | `TestBusPublishAndCancel` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestManagerCRUD` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestResolve` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestUpsertValidation` | test |
+| `server/src/quickreplies/quickreplies_test.go` | `TestDelete` | test |
+| `server/src/quickreplies/quickreplies_test.go` | `TestReorder` | test |
+| `server/src/quickreplies/quickreplies_test.go` | `TestShortcutCollision` | test |
+| `server/src/quickreplies/quickreplies_test.go` | `TestUpsertNormalizes` | test |
+| `server/src/refs/refs_test.go` | `TestMerge` | test |
+| `server/src/refs/refs_test.go` | `TestNormalize` | test |
+| `server/src/refs/refs_test.go` | `TestNormalizeFold` | test |
 | `server/src/regex/regex_test.go` | `TestCompileApplyOrder` | test |
 | `server/src/regex/regex_test.go` | `TestFlagsAndCaptures` | test |
 | `server/src/regex/regex_test.go` | `TestInvalidRulesSkipped` | test |
@@ -237,18 +375,36 @@
 | `server/src/scroll/allocate_test.go` | `TestAllocateFloor` | test |
 | `server/src/scroll/allocate_test.go` | `TestAllocateGroupingChangesVolatileTail` | test |
 | `server/src/scroll/allocate_test.go` | `TestAllocatePrefersCompressed` | test |
+| `server/src/scroll/allocate_test.go` | `TestAllocationBlockSettings` | test |
 | `server/src/scroll/allocate_test.go` | `TestGroupTurnsModes` | test |
+| `server/src/scroll/allocate_test.go` | `TestNormalizeBlockSafeguards` | test |
+| `server/src/scroll/allocate_test.go` | `TestSummaryFallback` | test |
+| `server/src/scroll/allocate_test.go` | `TestSummaryHeadBudget` | test |
+| `server/src/scroll/allocate_test.go` | `TestSummaryHeadUsesFallback` | test |
+| `server/src/scroll/budget_test.go` | `TestBakedLoreBudgetDropsOversizedEntries` | test |
+| `server/src/scroll/budget_test.go` | `TestBudgetWarningWhenInstructionsConsumeTarget` | test |
 | `server/src/scroll/character_notes_test.go` | `TestCharacterNotesPipeline` | test |
+| `server/src/scroll/context_test.go` | `TestContextSettingsBudgetOverride` | test |
+| `server/src/scroll/example_test.go` | `TestUniverseExampleStaticBlock` | test |
+| `server/src/scroll/grouping_internal_test.go` | `TestWrapRuns` | test |
+| `server/src/scroll/grouping_internal_test.go` | `TestWrapRunsOneSidedAndEmpty` | test |
+| `server/src/scroll/grouping_test.go` | `TestInstructGroupingProfileOverride` | test |
+| `server/src/scroll/grouping_test.go` | `TestInstructGroupingWrapsCoreGroups` | test |
+| `server/src/scroll/identity_test.go` | `TestIdentityCachesIsolateModels` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMarksCompressedTurns` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMetadata` | test |
+| `server/src/scroll/notify_internal_test.go` | `TestLorebookChangeMapping` | test |
+| `server/src/scroll/scroll_test.go` | `TestCharacterSelfMacro` | test |
 | `server/src/scroll/scroll_test.go` | `TestChatScopedPromptbookRefs` | test |
 | `server/src/scroll/scroll_test.go` | `TestCompressedTextInPayload` | test |
 | `server/src/scroll/scroll_test.go` | `TestContextWindowLayout` | test |
 | `server/src/scroll/scroll_test.go` | `TestDirtyEditRebuild` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookAppendLifecycle` | test |
+| `server/src/scroll/scroll_test.go` | `TestLorebookAppendOnlyOnce` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookBakedOnRebuild` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookDeleteBakedRebuilds` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookEditBakedAppendsUpdate` | test |
+| `server/src/scroll/scroll_test.go` | `TestLorebookProbabilityDoesNotDuplicateBaked` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookProbabilityTransient` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookUniverseEntries` | test |
 | `server/src/scroll/scroll_test.go` | `TestNoUserChatDefineBlock` | test |
@@ -258,6 +414,7 @@
 | `server/src/scroll/scroll_test.go` | `TestPromptbookStaticOrder` | test |
 | `server/src/scroll/scroll_test.go` | `TestPromptbookToggleAndDangling` | test |
 | `server/src/scroll/scroll_test.go` | `TestRollingAppend` | test |
+| `server/src/scroll/scroll_test.go` | `TestSelfMacroExpansion` | test |
 | `server/src/scroll/scroll_test.go` | `TestUserChatDefineBlock` | test |
 | `server/src/scroll/scroll_test.go` | `TestWindowCutoff` | test |
 | `server/src/scroll/state_test.go` | `TestContributorOrderPinned` | test |
@@ -265,17 +422,24 @@
 | `server/src/scroll/state_test.go` | `TestStateStaticEditRebuilds` | test |
 | `server/src/scroll/state_test.go` | `TestStateToggleDisablesAll` | test |
 | `server/src/scroll/state_test.go` | `TestStateVolatileEditDoesNotRebuild` | test |
+| `server/src/scroll/state_test.go` | `TestStateWriterBlock` | test |
 | `server/src/secrets/secrets_test.go` | `TestDeleteGuard` | test |
 | `server/src/secrets/secrets_test.go` | `TestSecretRoundTrip` | test |
 | `server/src/secrets/secrets_test.go` | `TestStrictReferencePolicy` | test |
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
+| `server/src/space/space_test.go` | `TestSpaceSeedsCharacterTemplates` | test |
 | `server/src/space/space_test.go` | `TestSpacesAreIsolated` | test |
+| `server/src/storage/branch_test.go` | `TestCloneChatBranchCopiesRows` | test |
+| `server/src/storage/branch_test.go` | `TestCloneChatBranchRollsBack` | test |
 | `server/src/storage/character_test.go` | `TestCharacterCRUD` | test |
 | `server/src/storage/character_test.go` | `TestCharacterSourceLookup` | test |
+| `server/src/storage/chat_state_migration_test.go` | `TestChatStateMigration` | test |
+| `server/src/storage/chat_state_test.go` | `TestChatStateRepo` | test |
 | `server/src/storage/chatlog_test.go` | `TestAppendAfterMove` | test |
 | `server/src/storage/chatlog_test.go` | `TestChatTurnPositions` | test |
 | `server/src/storage/chatlog_test.go` | `TestChatTurnRebalance` | test |
+| `server/src/storage/chatlog_test.go` | `TestMarkPromptStaleFrom` | test |
 | `server/src/storage/chatlog_test.go` | `TestSetCompressedText` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteChat` | test |
 | `server/src/storage/image_test.go` | `TestImageCRUD` | test |
@@ -287,16 +451,26 @@
 | `server/src/storage/manager_test.go` | `TestOpenCore` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshChatBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshProfileBaseline` | test |
+| `server/src/storage/payloads_test.go` | `TestClearPromptRequests` | test |
 | `server/src/storage/promptbook_test.go` | `TestPromptbookCRUD` | test |
+| `server/src/storage/quickreply_test.go` | `TestQuickReplyCRUD` | test |
 | `server/src/storage/secret_test.go` | `TestSecretRepo` | test |
+| `server/src/storage/universe_override_test.go` | `TestUniverseOverrideRoundTrip` | test |
 | `server/src/storage/window_test.go` | `BenchmarkTurnWindow10k` | benchmark |
 | `server/src/storage/window_test.go` | `TestImageWindowPagination` | test |
 | `server/src/storage/window_test.go` | `TestTurnWindowPaginationAndFilters` | test |
 | `server/src/summarizer/summarizer_test.go` | `TestExtract` | test |
+| `server/src/textmatch/textmatch_test.go` | `TestBM25` | test |
+| `server/src/textmatch/textmatch_test.go` | `TestBM25ExplicitZeroKnobs` | test |
+| `server/src/textmatch/textmatch_test.go` | `TestKeywords` | test |
+| `server/src/textmatch/textmatch_test.go` | `TestKeywordsFuzzy` | test |
+| `server/src/textmatch/textmatch_test.go` | `TestPreparedMatchesSimpleAPI` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestCountKnownEncodings` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestEndToEndViaStorage` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestModelInference` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestTokenizerOverridePrecedence` | test |
+| `server/src/universe/images_test.go` | `TestUniverseImageCopyAndTemplate` | test |
+| `server/src/universe/images_test.go` | `TestUniverseImageGallery` | test |
 | `server/src/universe/import_test.go` | `TestExportFolderPrefersOwningRoot` | test |
 | `server/src/universe/import_test.go` | `TestImportModes` | test |
 | `server/src/universe/import_test.go` | `TestImportRejectsBrokenFolder` | test |
@@ -314,6 +488,7 @@
 | `server/src/universe/manager_test.go` | `TestSaveUniverse` | test |
 | `server/src/universe/manager_test.go` | `TestShippedCYOAParses` | test |
 | `server/src/universe/manager_test.go` | `TestValidation` | test |
+| `server/src/universe/templates_test.go` | `TestShippedUniversesLoad` | test |
 | `server/src/user/user_test.go` | `TestProfileRoundTrip` | test |
 | `server/src/user/user_test.go` | `TestUpdateValidation` | test |
 
@@ -321,21 +496,36 @@
 
 | File | Case |
 |---|---|
+| `webui/app/src/api/client.test.ts` | keeps the fallback for non-JSON bodies |
+| `webui/app/src/api/client.test.ts` | keeps the fallback when the body has no error field |
+| `webui/app/src/api/client.test.ts` | reads the server message and machine code |
+| `webui/app/src/api/client.test.ts` | unwrapError |
 | `webui/app/src/api/sse.test.ts` | defaults event to message |
 | `webui/app/src/api/sse.test.ts` | ignores comments and empty frames |
+| `webui/app/src/api/sse.test.ts` | job capture |
 | `webui/app/src/api/sse.test.ts` | joins multiple data lines |
 | `webui/app/src/api/sse.test.ts` | parseFrame |
 | `webui/app/src/api/sse.test.ts` | parses id/event/data |
+| `webui/app/src/api/sse.test.ts` | records the request body and stream lifecycle |
+| `webui/app/src/components/character-editor.test.ts` | character editor |
+| `webui/app/src/components/character-editor.test.ts` | emits the current sheet as a save payload |
+| `webui/app/src/components/character-editor.test.ts` | opens an existing sheet on Content and a new sheet on General |
+| `webui/app/src/components/character-editor.test.ts` | reloads its draft when the editor key changes |
 | `webui/app/src/components/chat-history-panel.test.ts` | chat history panel |
 | `webui/app/src/components/chat-history-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat-history-panel.test.ts` | saves only changed history fields |
 | `webui/app/src/components/chat-history.test.ts` | chat history virtualization |
 | `webui/app/src/components/chat-history.test.ts` | keeps streaming output out of history |
+| `webui/app/src/components/chat-history.test.ts` | keeps the committed tail visible while the next reply streams |
+| `webui/app/src/components/chat-history.test.ts` | moves a trailing prompt into history while its reply generates |
 | `webui/app/src/components/chat-history.test.ts` | opens chat settings on the History tab |
 | `webui/app/src/components/chat-history.test.ts` | renders a header with turn number, owner, time, and inline editing |
+| `webui/app/src/components/chat-history.test.ts` | renders images anchored to the tail after the reserved reply |
 | `webui/app/src/components/chat-history.test.ts` | renders only a visible slice and opens the history browser |
 | `webui/app/src/components/chat-history.test.ts` | reserves the newest assistant group for the tail row |
 | `webui/app/src/components/chat-history.test.ts` | shows saved reasoning as a collapsible block |
+| `webui/app/src/components/chat-history.test.ts` | takes a committed greeting as the tail with greeting swipe controls |
+| `webui/app/src/components/chat-history.test.ts` | takes a trailing user prompt as the tail with a generate action |
 | `webui/app/src/components/chat-images-panel.test.ts` | chat images panel |
 | `webui/app/src/components/chat-images-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat-images-panel.test.ts` | shows an inherited field and saves a sparse override |
@@ -344,7 +534,7 @@
 | `webui/app/src/components/chat-menu.test.ts` | keeps Global open while toggling the compressor |
 | `webui/app/src/components/chat-menu.test.ts` | nests Settings and Users inside the Global dropdown |
 | `webui/app/src/components/chat-menu.test.ts` | opens Settings on a nested tab |
-| `webui/app/src/components/chat-menu.test.ts` | opens the context inspector from the Global dropdown |
+| `webui/app/src/components/chat-menu.test.ts` | opens the context inspector from the main menu bar |
 | `webui/app/src/components/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
 | `webui/app/src/components/chat-settings.test.ts` | attaches a promptbook entry to the chat |
 | `webui/app/src/components/chat-settings.test.ts` | chat settings general |
@@ -365,6 +555,10 @@
 | `webui/app/src/components/context-inspector.test.ts` | emits close and pop-out events |
 | `webui/app/src/components/context-inspector.test.ts` | pulls a context when none is cached |
 | `webui/app/src/components/context-inspector.test.ts` | renders budget metrics and section groups with compressed and summary markers |
+| `webui/app/src/components/debug-capture.test.ts` | debug capture panel |
+| `webui/app/src/components/debug-capture.test.ts` | shows an empty state before any job |
+| `webui/app/src/components/debug-capture.test.ts` | shows the request, stream text, and timeline for the newest job |
+| `webui/app/src/components/debug-capture.test.ts` | switches the selected job |
 | `webui/app/src/components/debug-terminal.test.ts` | debug terminal |
 | `webui/app/src/components/debug-terminal.test.ts` | filters by level and source |
 | `webui/app/src/components/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
@@ -383,10 +577,14 @@
 | `webui/app/src/components/landing-menu.test.ts` | landing menu |
 | `webui/app/src/components/landing-menu.test.ts` | opens Settings on the selected tab |
 | `webui/app/src/components/landing-menu.test.ts` | opens user management from the Settings dropdown |
+| `webui/app/src/components/last-reply.test.ts` | keeps the committed tail visible while the next reply streams |
+| `webui/app/src/components/last-reply.test.ts` | keeps the swiped original visible above its draft |
 | `webui/app/src/components/last-reply.test.ts` | last reply transient drafts |
 | `webui/app/src/components/last-reply.test.ts` | moves edit into the header and supports compact mode |
+| `webui/app/src/components/last-reply.test.ts` | renders a pending party placeholder with live job text |
 | `webui/app/src/components/last-reply.test.ts` | renders an anchor identifier and regen for a reply draft |
 | `webui/app/src/components/last-reply.test.ts` | renders the greeting draft without regeneration |
+| `webui/app/src/components/last-reply.test.ts` | renders the main draft before live party pending boxes |
 | `webui/app/src/components/login-screen.test.ts` | accepts an invite and requires a password |
 | `webui/app/src/components/login-screen.test.ts` | allows a blank password in single-user setup |
 | `webui/app/src/components/login-screen.test.ts` | emits login rather than setup |
@@ -395,6 +593,10 @@
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | lorebook entry editor |
+| `webui/app/src/components/lorebook-entry-editor.test.ts` | maps the cadence control onto on_turn_count |
+| `webui/app/src/components/lorebook-entry-editor.test.ts` | migrates the flat matcher fields into the nested match block |
+| `webui/app/src/components/lorebook-entry-editor.test.ts` | summarizes the configured trigger methods in priority order |
+| `webui/app/src/components/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings, migrating flat knobs |
 | `webui/app/src/components/menu/app-menu.test.ts` | app-menu |
 | `webui/app/src/components/menu/app-menu.test.ts` | applies right alignment and danger styling |
 | `webui/app/src/components/menu/app-menu.test.ts` | closes on outside click |
@@ -410,6 +612,7 @@
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a submenu with ArrowRight |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens and closes a root dropdown on click |
 | `webui/app/src/components/menu/app-menu.test.ts` | restores focus to the root trigger when Escape closes the menu |
+| `webui/app/src/components/menu/app-menu.test.ts` | skips disabled items when arrowing |
 | `webui/app/src/components/menu/builders.test.ts` | builds Settings tabs plus Users for admins |
 | `webui/app/src/components/menu/builders.test.ts` | builds shared library items with typed commands |
 | `webui/app/src/components/menu/builders.test.ts` | creates separators |
@@ -417,10 +620,13 @@
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
+| `webui/app/src/components/prompt-dialog.test.ts` | closes on Escape even when nothing was clicked |
 | `webui/app/src/components/prompt-dialog.test.ts` | creates an upgraded host and resolves a confirmation |
-| `webui/app/src/components/prompt-dialog.test.ts` | prompt dialog |
+| `webui/app/src/components/prompt-dialog.test.ts` | focuses the input for prompts |
+| `webui/app/src/components/prompt-dialog.test.ts` | is a modal dialog and focuses the confirm button |
+| `webui/app/src/components/prompt-dialog.test.ts` | prompt dialog accessibility |
 | `webui/app/src/components/rich-text.test.ts` | escapes raw HTML instead of executing it |
-| `webui/app/src/components/rich-text.test.ts` | marks dialogue spans |
+| `webui/app/src/components/rich-text.test.ts` | marks dialogue spans without dropping the quote characters |
 | `webui/app/src/components/rich-text.test.ts` | never renders HTML comments |
 | `webui/app/src/components/rich-text.test.ts` | offers a copy button on code blocks |
 | `webui/app/src/components/rich-text.test.ts` | renders headings, tables, and code blocks |
@@ -430,6 +636,10 @@
 | `webui/app/src/components/settings-account.test.ts` | account settings |
 | `webui/app/src/components/settings-account.test.ts` | lists sessions and marks the current one |
 | `webui/app/src/components/settings-account.test.ts` | shows autologin and sets a first password |
+| `webui/app/src/components/settings-appearance.test.ts` | appearance settings |
+| `webui/app/src/components/settings-appearance.test.ts` | applies palette changes and custom CSS |
+| `webui/app/src/components/settings-appearance.test.ts` | previews font size changes through the document variables |
+| `webui/app/src/components/settings-appearance.test.ts` | renders typography, layout, palette, and advanced controls |
 | `webui/app/src/components/settings-connections.test.ts` | copies a connection with a COPY suffix |
 | `webui/app/src/components/settings-connections.test.ts` | settings connections local endpoint |
 | `webui/app/src/components/settings-connections.test.ts` | shows endpoint policy on the provider account |
@@ -440,6 +650,7 @@
 | `webui/app/src/components/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
 | `webui/app/src/components/settings-shared.test.ts` | shared folder |
 | `webui/app/src/components/settings-tabs.test.ts` | filters admin-only tabs |
+| `webui/app/src/components/settings-tabs.test.ts` | offers the appearance tab to every user |
 | `webui/app/src/components/settings-tabs.test.ts` | registers the settings screen custom element |
 | `webui/app/src/components/settings-tabs.test.ts` | settings tab catalog |
 | `webui/app/src/components/settings-users.test.ts` | shows the last-admin badge and protects last-admin actions |
@@ -447,6 +658,18 @@
 | `webui/app/src/components/status-bar.test.ts` | reflects live state changes |
 | `webui/app/src/components/status-bar.test.ts` | renders one metric per line |
 | `webui/app/src/components/status-bar.test.ts` | status bar |
+| `webui/app/src/components/turn-detail.test.ts` | renders stored prompt metadata and the stale state |
+| `webui/app/src/components/turn-detail.test.ts` | turn detail prompt tab |
+| `webui/app/src/components/ui-select.test.ts` | emits select-action from the right button without opening |
+| `webui/app/src/components/ui-select.test.ts` | filters options through the search box |
+| `webui/app/src/components/ui-select.test.ts` | navigates with the keyboard and skips disabled options |
+| `webui/app/src/components/ui-select.test.ts` | opens the dropdown and selects an option |
+| `webui/app/src/components/ui-select.test.ts` | shows the placeholder and then the selected label |
+| `webui/app/src/components/ui-select.test.ts` | ui-select |
+| `webui/app/src/components/ui-select.test.ts` | virtualizes long option lists |
+| `webui/app/src/components/ui-tabs.test.ts` | exposes tab semantics and roving tabindex |
+| `webui/app/src/components/ui-tabs.test.ts` | moves with arrows, Home, and End |
+| `webui/app/src/components/ui-tabs.test.ts` | ui-tabs |
 | `webui/app/src/components/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
 | `webui/app/src/components/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |
 | `webui/app/src/components/universe-editor.test.ts` | switches to JSON mode and back |
@@ -471,6 +694,13 @@
 | `webui/app/src/state/auth.test.ts` | auth controller |
 | `webui/app/src/state/auth.test.ts` | loads and derives login/setup/admin state |
 | `webui/app/src/state/auth.test.ts` | logs in and out through the controller |
+| `webui/app/src/state/capture.test.ts` | caps retained jobs to the newest entries |
+| `webui/app/src/state/capture.test.ts` | clears every capture |
+| `webui/app/src/state/capture.test.ts` | drops oversized request bodies instead of keeping them |
+| `webui/app/src/state/capture.test.ts` | generation capture |
+| `webui/app/src/state/capture.test.ts` | keeps the request body and coalesces deltas into streams |
+| `webui/app/src/state/capture.test.ts` | never downgrades an error to done |
+| `webui/app/src/state/capture.test.ts` | records attach failures and cancellation |
 | `webui/app/src/state/chat-options.test.ts` | chat option helpers |
 | `webui/app/src/state/chat-options.test.ts` | defaults streaming on and only stores the off switch |
 | `webui/app/src/state/chat-options.test.ts` | keeps unmanaged chat keys advanced |
@@ -485,27 +715,51 @@
 | `webui/app/src/state/chat-options.test.ts` | validates the hard ranges |
 | `webui/app/src/state/client-address.test.ts` | client address hint |
 | `webui/app/src/state/client-address.test.ts` | stores and clears a manual hint |
+| `webui/app/src/state/compressor-score.test.ts` | always keeps special tokens |
+| `webui/app/src/state/compressor-score.test.ts` | compressor token salience |
+| `webui/app/src/state/compressor-score.test.ts` | keeps the highest LLMLingua keep/drop probabilities |
+| `webui/app/src/state/compressor-score.test.ts` | scores base-model vocabulary logits by token entropy |
 | `webui/app/src/state/compressor.test.ts` | CompressorController |
 | `webui/app/src/state/compressor.test.ts` | claims a per-chat lock name when enabled |
+| `webui/app/src/state/compressor.test.ts` | clamps overlap to 30% and never stalls |
 | `webui/app/src/state/compressor.test.ts` | compresses the backlog oldest-first and reports progress |
+| `webui/app/src/state/compressor.test.ts` | compressor chunk windows |
+| `webui/app/src/state/compressor.test.ts` | compressor quantization |
+| `webui/app/src/state/compressor.test.ts` | compressorConfigFromDefaults |
 | `webui/app/src/state/compressor.test.ts` | does not start a loop when disabled |
+| `webui/app/src/state/compressor.test.ts` | drops blank lines |
+| `webui/app/src/state/compressor.test.ts` | effectiveCompressorConfig |
+| `webui/app/src/state/compressor.test.ts` | falls back to the built-in config when the block is absent |
+| `webui/app/src/state/compressor.test.ts` | force token editor |
+| `webui/app/src/state/compressor.test.ts` | inherits absent keys and ignores junk |
 | `webui/app/src/state/compressor.test.ts` | keeps valid overrides and clamps invalid ones |
+| `webui/app/src/state/compressor.test.ts` | maps the shipped snake_case block |
 | `webui/app/src/state/compressor.test.ts` | marks the runtime unavailable when the worker cannot load |
 | `webui/app/src/state/compressor.test.ts` | normalizeCompressorConfig |
+| `webui/app/src/state/compressor.test.ts` | only offers exports the checkpoint ships |
+| `webui/app/src/state/compressor.test.ts` | overlays chat overrides over the profile config |
+| `webui/app/src/state/compressor.test.ts` | passes the resolved dtype and reloads when quantization changes |
 | `webui/app/src/state/compressor.test.ts` | reports ready with no work when nothing is eligible |
+| `webui/app/src/state/compressor.test.ts` | reports the load error and restarts after an unavailable worker |
+| `webui/app/src/state/compressor.test.ts` | resolves auto to each checkpoint |
 | `webui/app/src/state/compressor.test.ts` | returns defaults for junk input |
+| `webui/app/src/state/compressor.test.ts` | returns nothing for empty input |
 | `webui/app/src/state/compressor.test.ts` | returns oldest first regardless of input order |
 | `webui/app/src/state/compressor.test.ts` | reuses the worker for repeated ticks |
+| `webui/app/src/state/compressor.test.ts` | round-trips newline, quote, and backslash tokens |
 | `webui/app/src/state/compressor.test.ts` | selectCompressible |
 | `webui/app/src/state/compressor.test.ts` | skips the newest keepTurns, compressed turns and short text |
 | `webui/app/src/state/compressor.test.ts` | skips turns whose compressed text is unchanged |
-| `webui/app/src/state/config.test.ts` | handles a missing config |
-| `webui/app/src/state/config.test.ts` | lets the patch win on key collisions |
-| `webui/app/src/state/config.test.ts` | mergeConfig |
-| `webui/app/src/state/config.test.ts` | preserves unrelated keys |
+| `webui/app/src/state/compressor.test.ts` | splits with the configured overlap |
+| `webui/app/src/state/compressor.test.ts` | uses one window when the text fits |
+| `webui/app/src/state/connections-reactor.test.ts` | connections reactor |
+| `webui/app/src/state/connections-reactor.test.ts` | notifies subscribers on load and stops when they leave |
+| `webui/app/src/state/connections-reactor.test.ts` | serves the cached list until invalidated |
+| `webui/app/src/state/connections-reactor.test.ts` | shares one request between concurrent loads |
 | `webui/app/src/state/connections.test.ts` | connection capability helpers |
 | `webui/app/src/state/connections.test.ts` | filters a mixed list per need |
 | `webui/app/src/state/connections.test.ts` | requires the multimodal image flag for image capability |
+| `webui/app/src/state/connections.test.ts` | treats chat, multimodal, and image_textgen as prompt-text capable |
 | `webui/app/src/state/connections.test.ts` | treats multimodal as chat-capable |
 | `webui/app/src/state/context.test.ts` | clamps percent and survives an empty payload |
 | `webui/app/src/state/context.test.ts` | computes budget metrics |
@@ -513,14 +767,23 @@
 | `webui/app/src/state/context.test.ts` | formats compact token counts and the meter text |
 | `webui/app/src/state/context.test.ts` | groups blocks by section in prompt order and keeps block order |
 | `webui/app/src/state/context.test.ts` | ignores unknown sections instead of misplacing them |
+| `webui/app/src/state/context.test.ts` | splits groups by inspector tab |
 | `webui/app/src/state/debug.test.ts` | accepts snake_case payloads from stored config |
 | `webui/app/src/state/debug.test.ts` | accepts the camelCase round-trip written by the UI |
-| `webui/app/src/state/debug.test.ts` | defaults payload preview off and connection checks on |
+| `webui/app/src/state/debug.test.ts` | defaults payload preview/storage off and connection checks on |
 | `webui/app/src/state/debug.test.ts` | normalizeDebugConfig |
+| `webui/app/src/state/entity-images.test.ts` | builds encoded character and universe URLs |
+| `webui/app/src/state/entity-images.test.ts` | derives fallback initials |
+| `webui/app/src/state/entity-images.test.ts` | entity images |
+| `webui/app/src/state/entity-images.test.ts` | selects the first asset as default |
 | `webui/app/src/state/generations.test.ts` | generations |
 | `webui/app/src/state/generations.test.ts` | ignores the greeting before any user turn |
 | `webui/app/src/state/generations.test.ts` | keeps only responses after the last user turn |
 | `webui/app/src/state/generations.test.ts` | uses the latest response per member |
+| `webui/app/src/state/grouping.test.ts` | instruction grouping |
+| `webui/app/src/state/grouping.test.ts` | normalizes only string keys |
+| `webui/app/src/state/grouping.test.ts` | overrides defaults key by key and keeps explicit empties |
+| `webui/app/src/state/grouping.test.ts` | returns the defaults when nothing is stored |
 | `webui/app/src/state/health-monitor.test.ts` | does not poll when connection checks are disabled |
 | `webui/app/src/state/health-monitor.test.ts` | health monitor |
 | `webui/app/src/state/health-monitor.test.ts` | restarts timers when the active chat changes |
@@ -530,6 +793,19 @@
 | `webui/app/src/state/history.test.ts` | history config |
 | `webui/app/src/state/history.test.ts` | rejects an unknown filter |
 | `webui/app/src/state/history.test.ts` | returns defaults for junk |
+| `webui/app/src/state/jobs.test.ts` | job display helpers |
+| `webui/app/src/state/jobs.test.ts` | labels kinds and image jobs |
+| `webui/app/src/state/jobs.test.ts` | labels state, queue position, and member |
+| `webui/app/src/state/jobs.test.ts` | only queued and running jobs can be cancelled |
+| `webui/app/src/state/layout.test.ts` | accepts snake_case and camelCase |
+| `webui/app/src/state/layout.test.ts` | clamps at the bounds and ignores other keys |
+| `webui/app/src/state/layout.test.ts` | clamps out-of-range values and rounds |
+| `webui/app/src/state/layout.test.ts` | defaults missing values |
+| `webui/app/src/state/layout.test.ts` | falls back on junk values |
+| `webui/app/src/state/layout.test.ts` | moves the activity divider in the opposite direction |
+| `webui/app/src/state/layout.test.ts` | moves the party divider with the arrow keys |
+| `webui/app/src/state/layout.test.ts` | normalizeLayout |
+| `webui/app/src/state/layout.test.ts` | railKeyWidth |
 | `webui/app/src/state/log.test.ts` | carries a chat id when known |
 | `webui/app/src/state/log.test.ts` | client activity log |
 | `webui/app/src/state/log.test.ts` | drops debug lines unless verbose is on |
@@ -541,13 +817,46 @@
 | `webui/app/src/state/navigation.test.ts` | does not write history in a child window |
 | `webui/app/src/state/navigation.test.ts` | opens a chat and pushes history only in the master window |
 | `webui/app/src/state/navigation.test.ts` | restores the remembered chat on bootstrap |
+| `webui/app/src/state/overrides.test.ts` | SparseOverrides |
+| `webui/app/src/state/overrides.test.ts` | carries patch and clear together |
+| `webui/app/src/state/overrides.test.ts` | falls back to the effective config when no inherited layer exists |
+| `webui/app/src/state/overrides.test.ts` | re-adding a value drops a pending clear |
+| `webui/app/src/state/overrides.test.ts` | records the normalized value in the pending patch |
+| `webui/app/src/state/overrides.test.ts` | reset all lists every overridable key |
+| `webui/app/src/state/overrides.test.ts` | reset reverts to the inherited layer and clears the field |
+| `webui/app/src/state/overrides.test.ts` | starts clean and reads the effective config |
+| `webui/app/src/state/party-config.test.ts` | keeps a positive connection and clamps the counter |
+| `webui/app/src/state/party-config.test.ts` | keeps profile-only keys and splits generation from party |
+| `webui/app/src/state/party-config.test.ts` | maps a draft to the per-chat patch |
+| `webui/app/src/state/party-config.test.ts` | party settings draft |
+| `webui/app/src/state/party-config.test.ts` | party trigger draft |
+| `webui/app/src/state/party-config.test.ts` | party trigger summary |
+| `webui/app/src/state/party-config.test.ts` | reads the modern concurrent triggers |
+| `webui/app/src/state/party-config.test.ts` | shows effective selects and raw append/connection values |
+| `webui/app/src/state/party-config.test.ts` | summarizes triggers |
+| `webui/app/src/state/party-config.test.ts` | writes triggers and preserves unknown keys |
 | `webui/app/src/state/party.test.ts` | clears the active chat view after deletion |
 | `webui/app/src/state/party.test.ts` | party store helpers |
 | `webui/app/src/state/party.test.ts` | resolves member names from roster + character library |
 | `webui/app/src/state/party.test.ts` | tracks live party jobs in insertion order and overwrites in place |
+| `webui/app/src/state/profile.test.ts` | defaults a fresh profile to an empty config object |
+| `webui/app/src/state/profile.test.ts` | handles a missing config |
+| `webui/app/src/state/profile.test.ts` | keeps object config and ignores junk |
+| `webui/app/src/state/profile.test.ts` | lets the patch win on key collisions |
+| `webui/app/src/state/profile.test.ts` | mergeConfig |
+| `webui/app/src/state/profile.test.ts` | normalizeProfile |
+| `webui/app/src/state/profile.test.ts` | preserves unrelated keys |
+| `webui/app/src/state/profile.test.ts` | removes cleared keys before applying the patch |
 | `webui/app/src/state/queue.test.ts` | GenerationQueue |
 | `webui/app/src/state/queue.test.ts` | records failures without blocking the next item |
 | `webui/app/src/state/queue.test.ts` | runs queued replies serially and in order |
+| `webui/app/src/state/quick-replies.test.ts` | appends trailing text after the snippet |
+| `webui/app/src/state/quick-replies.test.ts` | expands a leading shortcut case-insensitively |
+| `webui/app/src/state/quick-replies.test.ts` | finds entries by name |
+| `webui/app/src/state/quick-replies.test.ts` | leaves unmatched text and /image alone |
+| `webui/app/src/state/quick-replies.test.ts` | notifies local subscribers on publish |
+| `webui/app/src/state/quick-replies.test.ts` | quick replies |
+| `webui/app/src/state/quick-replies.test.ts` | suggests shortcuts in command mode |
 | `webui/app/src/state/reply-runtime.test.ts` | appends deltas and records errors |
 | `webui/app/src/state/reply-runtime.test.ts` | refreshes and pokes the compressor when a reply completes |
 | `webui/app/src/state/reply-runtime.test.ts` | reply runtime handlers |
@@ -565,19 +874,42 @@
 | `webui/app/src/state/rich-text.test.ts` | reuses a safe prefix while streaming |
 | `webui/app/src/state/rich-text.test.ts` | rich text parser |
 | `webui/app/src/state/rich-text.test.ts` | strips HTML comments, including multi-line ones |
+| `webui/app/src/state/search.test.ts` | does not match across field boundaries |
+| `webui/app/src/state/search.test.ts` | ignores null and undefined fields |
+| `webui/app/src/state/search.test.ts` | matches any field case-insensitively |
+| `webui/app/src/state/search.test.ts` | matches every row for an empty or whitespace query |
+| `webui/app/src/state/search.test.ts` | matches numbers by their string form |
+| `webui/app/src/state/search.test.ts` | matchesSearch |
 | `webui/app/src/state/selection.test.ts` | counts nothing before an anchor is picked |
 | `webui/app/src/state/selection.test.ts` | includes open draft groups in the count |
 | `webui/app/src/state/selection.test.ts` | notifies subscribers on begin, change, and cancel |
 | `webui/app/src/state/selection.test.ts` | post selection |
 | `webui/app/src/state/selection.test.ts` | selects a post through the newest reply |
+| `webui/app/src/state/selection.test.ts` | selects from the clicked post without pulling in the prompt above it |
 | `webui/app/src/state/selection.test.ts` | selects only the newest group for the tail anchor |
+| `webui/app/src/state/store.test.ts` | appends a local user turn after the current tail |
+| `webui/app/src/state/store.test.ts` | captures, prunes and clears |
+| `webui/app/src/state/store.test.ts` | ignores blank prompts |
+| `webui/app/src/state/store.test.ts` | ignores the user row and keeps NPC jobs |
 | `webui/app/src/state/store.test.ts` | merges older images by id in display order |
 | `webui/app/src/state/store.test.ts` | merges older turns by id without duplicates |
+| `webui/app/src/state/store.test.ts` | optimistic user post |
+| `webui/app/src/state/store.test.ts` | party job attribution |
 | `webui/app/src/state/store.test.ts` | pull-window merge |
+| `webui/app/src/state/store.test.ts` | selects the committed turns of one group |
+| `webui/app/src/state/store.test.ts` | swipe originals |
 | `webui/app/src/state/toast.test.ts` | adds toasts and auto-dismisses them |
 | `webui/app/src/state/toast.test.ts` | caps the queue at four entries |
 | `webui/app/src/state/toast.test.ts` | dismisses manually |
 | `webui/app/src/state/toast.test.ts` | toast queue |
+| `webui/app/src/state/ui.test.ts` | accepts snake_case and camelCase |
+| `webui/app/src/state/ui.test.ts` | applyUi |
+| `webui/app/src/state/ui.test.ts` | clamps out-of-range numbers |
+| `webui/app/src/state/ui.test.ts` | defaults missing values |
+| `webui/app/src/state/ui.test.ts` | falls back on invalid colors and keeps an empty action |
+| `webui/app/src/state/ui.test.ts` | normalizeUi |
+| `webui/app/src/state/ui.test.ts` | removes the line-height override when set to default |
+| `webui/app/src/state/ui.test.ts` | writes typography, spacing, radii, colors, and custom CSS |
 | `webui/app/src/state/universe-form.test.ts` | expands <<< >>> text blocks before parsing |
 | `webui/app/src/state/universe-form.test.ts` | parses JSON arrays and rejects non-arrays |
 | `webui/app/src/state/universe-form.test.ts` | requires names and rejects duplicates across sections |

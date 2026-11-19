@@ -9,10 +9,14 @@ package scroll
 
 import (
 	"context"
+	"strconv"
 	"strings"
 
 	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/lorebooks"
+	"chronicles-decree/server/src/macros"
+	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
 	"chronicles-decree/server/src/universe"
@@ -48,6 +52,7 @@ type contributor struct {
 // otherwise.
 var rebuildContributors = []contributor{
 	{"card-instructions", contributeCardInstructions},
+	{"card-example", contributeCardExample},
 	{"promptbook", contributePromptbook},
 	{"scenario", contributeScenario},
 	{"chat-define", contributeChatDefine},
@@ -62,15 +67,33 @@ func contributeCardInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 	if !env.hasCard {
 		return nil
 	}
+	self := identity.DisplayName(env.card.Name)
 	for _, ins := range env.card.Instructions {
 		if !ins.Enabled(env.instrToggles) {
 			continue
 		}
+		text := macros.ExpandSelf(ins.Instructions, self)
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceCardInstruction, Name: ins.Name,
-			Role: "system", Text: ins.Instructions, Tokens: count(env.counter, ins.Instructions),
+			Role: "system", Text: text, Tokens: count(env.counter, text),
 		})
 	}
+	return nil
+}
+
+// contributeCardExample adds the optional universe example text.
+func contributeCardExample(_ context.Context, _ *Manager, e *Engine, env *rebuildEnv) error {
+	if !env.hasCard {
+		return nil
+	}
+	text := strings.TrimSpace(macros.ExpandSelf(env.card.Example, identity.DisplayName(env.card.Name)))
+	if text == "" {
+		return nil
+	}
+	e.static = append(e.static, Block{
+		Section: SectionStatic, Source: SourceCardExample, Name: "example",
+		Role: "system", Text: text, Tokens: count(env.counter, text),
+	})
 	return nil
 }
 
@@ -80,12 +103,12 @@ func contributePromptbook(ctx context.Context, m *Manager, e *Engine, env *rebui
 	if m.promptbook == nil {
 		return nil
 	}
-	refs := mergeRefs(promptbookRefs(env.profile.Config),
+	refsList := refs.Merge(promptbookRefs(env.profile.Config),
 		chatPromptRefs(env.settings[chatsettings.PromptbookRefs]))
-	if len(refs) == 0 {
+	if len(refsList) == 0 {
 		return nil
 	}
-	entries, err := m.promptbook.Resolve(ctx, refs)
+	entries, err := m.promptbook.Resolve(ctx, refsList)
 	if err != nil {
 		return err
 	}
@@ -115,16 +138,19 @@ func contributeScenario(_ context.Context, _ *Manager, e *Engine, env *rebuildEn
 	if !ok {
 		return nil
 	}
+	self := identity.DisplayName(env.card.Name)
 	if sc.Instruction != "" {
+		text := macros.ExpandSelf(sc.Instruction, self)
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceScenarioInstruction, Name: sc.Name,
-			Role: "system", Text: sc.Instruction, Tokens: count(env.counter, sc.Instruction),
+			Role: "system", Text: text, Tokens: count(env.counter, text),
 		})
 	}
 	if sc.PostInstruction != "" {
+		text := macros.ExpandSelf(sc.PostInstruction, self)
 		e.post = append(e.post, Block{
 			Section: SectionVolatile, Source: SourceScenarioPostInstruction, Name: sc.Name,
-			Role: "system", Text: sc.PostInstruction, Tokens: count(env.counter, sc.PostInstruction),
+			Role: "system", Text: text, Tokens: count(env.counter, text),
 		})
 	}
 	return nil
@@ -182,11 +208,30 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 			transient = append(transient, match.Entry)
 		}
 	}
-	if text := lorebooks.RenderBaked(baked); text != "" {
+	cap := m.loreBudget(ctx, e.minWindow)
+	text, used, dropped := lorebooks.RenderBakedLimit(baked, func(s string) int {
+		return count(env.counter, s)
+	}, cap)
+	if text != "" {
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceLorebookBaked, Name: "references",
-			Role: "system", Text: text, Tokens: count(env.counter, text),
+			Role: "system", Text: text, Tokens: used,
 		})
+	}
+	e.loreBakedTokens = used
+	e.loreBudget = cap
+	e.loreDropped = dropped
+	e.loreCapWarning = ""
+	if len(dropped) > 0 {
+		e.loreCapWarning = "baked reference budget dropped " + strconv.Itoa(len(dropped)) + " entr"
+		if len(dropped) == 1 {
+			e.loreCapWarning += "y"
+		} else {
+			e.loreCapWarning += "ies"
+		}
+		e.loreCapWarning += ": " + strings.Join(dropped, ", ")
+	} else if cap > 0 && used > cap {
+		e.loreCapWarning = "baked references exceed the budget because of ignore_budget entries"
 	}
 	e.loreBaked = tagsOf(baked)
 	e.loreTransient = e.transientBlocks(transient)
@@ -199,13 +244,15 @@ func contributePostInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 	if !env.hasCard {
 		return nil
 	}
+	self := identity.DisplayName(env.card.Name)
 	for _, ins := range env.card.PostInstructions {
 		if !ins.Enabled(env.postToggles) {
 			continue
 		}
+		text := macros.ExpandSelf(ins.Instructions, self)
 		e.post = append(e.post, Block{
 			Section: SectionVolatile, Source: SourceCardPostInstruction, Name: ins.Name,
-			Role: "system", Text: ins.Instructions, Tokens: count(env.counter, ins.Instructions),
+			Role: "system", Text: text, Tokens: count(env.counter, text),
 		})
 	}
 	return nil
@@ -213,26 +260,53 @@ func contributePostInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 
 // contributeState renders the chat's state notes. Static-placed entries
 // join the cached prefix; volatile/transient entries are cached on the
-// engine and re-rendered cheaply when notes change.
-func contributeState(_ context.Context, _ *Manager, e *Engine, env *rebuildEnv) error {
-	static, volatile, transient := renderState(env.settings, env.counter)
+// engine and re-rendered cheaply when notes change. The writer
+// instruction is volatile and only appears when a note is writable.
+func contributeState(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
+	entries, err := loadStateEntries(ctx, m, e.chatID, env.settings)
+	if err != nil {
+		return err
+	}
+	static, volatile, transient, writer := renderState(entries, env.counter)
 	e.static = append(e.static, static...)
 	e.stateStaticText = stateText(static)
 	e.stateVolatile = volatile
 	e.stateTransient = transient
+	e.stateWriter = writer
 	return nil
 }
 
-// renderState splits the chat's enabled notes into one block per
-// placement (nil slices when a placement has no entries).
-func renderState(settings map[string]string, counter tokenizer.Counter) (static, volatile, transient []Block) {
+// loadStateEntries reads the state table (nil when the chat toggle is off).
+func loadStateEntries(ctx context.Context, m *Manager, chatID int64, settings map[string]string) ([]chatsettings.StateEntry, error) {
 	if !chatsettings.StateEnabled(settings) {
-		return nil, nil, nil
+		return nil, nil
 	}
-	entries := chatsettings.ParseState(settings[chatsettings.State])
+	records, err := m.store.ListChatState(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	return chatsettings.FromRecords(records), nil
+}
+
+// renderState splits the chat's enabled notes into one block per
+// placement (nil slices when a placement has no entries) plus the
+// model-writer instruction block.
+func renderState(entries []chatsettings.StateEntry, counter tokenizer.Counter) (static, volatile, transient, writer []Block) {
 	return renderStateBlocks(chatsettings.RenderState(entries, chatsettings.StateSectionStatic), SectionStatic, counter),
 		renderStateBlocks(chatsettings.RenderState(entries, chatsettings.StateSectionVolatile), SectionVolatile, counter),
-		renderStateBlocks(chatsettings.RenderState(entries, chatsettings.StateSectionTransient), SectionTransient, counter)
+		renderStateBlocks(chatsettings.RenderState(entries, chatsettings.StateSectionTransient), SectionTransient, counter),
+		renderStateWriter(chatsettings.StateWriteInstruction(entries), counter)
+}
+
+// renderStateWriter wraps the writer instruction in one volatile block.
+func renderStateWriter(text string, counter tokenizer.Counter) []Block {
+	if strings.TrimSpace(text) == "" {
+		return nil
+	}
+	return []Block{{
+		Section: SectionVolatile, Source: SourceStateWriter, Name: "state-writer",
+		Role: "system", Text: text, Tokens: count(counter, text),
+	}}
 }
 
 // renderStateBlocks wraps rendered state text in one block (nil when

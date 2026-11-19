@@ -21,35 +21,50 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/imageasset"
+	"chronicles-decree/server/src/library"
 	"chronicles-decree/server/src/lorebooks"
+	"chronicles-decree/server/src/notify"
+	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/storage"
 )
 
 // Character is one character sheet (persona and NPC share the shape).
 //
-// Characters are specialized lorebooks. Description and Notes are plain
-// text; their triggers are stored as lorebook specs so Scroll can insert
-// them through the normal reference pipeline. Entries is the optional
-// escape hatch for full custom lorebook entries.
+// Characters are specialized lorebooks. Description and Notes are prose
+// blocks; each carries its own content plus the lorebook trigger fields
+// that place it, so one object is the whole entry. Entries is the
+// optional escape hatch for full custom lorebook entries.
 type Character struct {
-	ID          int64    `json:"id"`
-	Name        string   `json:"name"`
-	Note        string   `json:"note,omitempty"`    // meta only, never prompt text
-	Persona     bool     `json:"persona,omitempty"` // self/player character
-	Description string   `json:"description,omitempty"`
-	Notes       string   `json:"notes,omitempty"`
-	Tags        []string `json:"tags,omitempty"`
-	// DescriptionTrigger / NotesTrigger hold the lorebook trigger fields
-	// only (Description is sourced from the text fields above).
-	DescriptionTrigger *lorebooks.Spec           `json:"description_trigger,omitempty"`
-	NotesTrigger       *lorebooks.Spec           `json:"notes_trigger,omitempty"`
-	Entries            map[string]lorebooks.Spec `json:"entries,omitempty"`
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+	// Note is meta text only; it never reaches the prompt.
+	Note string `json:"note,omitempty"`
+	// Flat metadata, matching the universe card style.
+	CreatedBy string   `json:"created_by,omitempty"`
+	Version   string   `json:"version,omitempty"`
+	Tags      []string `json:"tags,omitempty"`
+	// Persona marks a self/player character.
+	Persona bool `json:"persona,omitempty"`
+	// Personality/Example are plain party-generation text. They are not
+	// lorebook entries; description/notes/entries stay in the G5 pipeline.
+	Personality string `json:"personality,omitempty"`
+	Example     string `json:"example,omitempty"`
+	// Description and Notes always render as objects; missing fields
+	// take the documented defaults (see Entry).
+	Description Entry                     `json:"description"`
+	Notes       Entry                     `json:"notes"`
+	Entries     map[string]lorebooks.Spec `json:"entries,omitempty"`
+	// Images is the tagged gallery; the first asset is the default
+	// avatar. Files live under the per-character asset directory.
+	Images []imageasset.Asset `json:"images,omitempty"`
 	// Config is an escape hatch for future sheet extensions.
 	Config map[string]any `json:"config,omitempty"`
 	// Source/SourceKey mark imported universe cards.
@@ -59,16 +74,95 @@ type Character struct {
 	UpdatedAt int64  `json:"updated_at"`
 }
 
+// Entry is one prose block (description or notes): its content plus the
+// lorebook trigger fields that place it. Every field is optional on
+// input; normalizeSheet fills the documented defaults:
+//
+//	description: enabled, always (on_turn_count 1), chat + active_party
+//	notes:       enabled, transient, fuzzy character-name keyword
+type Entry struct {
+	// Content is the prompt text; empty content never renders.
+	Content          string                `json:"content"`
+	Enabled          *bool                 `json:"enabled,omitempty"`
+	Transient        *bool                 `json:"transient,omitempty"`
+	Priority         *int                  `json:"priority,omitempty"`
+	IgnoreBudget     bool                  `json:"ignore_budget,omitempty"`
+	Scope            *lorebooks.ScopeSpec  `json:"scope,omitempty"`
+	TurnType         string                `json:"turn_type,omitempty"`
+	MatchTurns       *int                  `json:"match_turns,omitempty"`
+	MatchTokenWindow *int                  `json:"match_token_window,omitempty"`
+	MatchCooldown    *int                  `json:"match_cooldown,omitempty"`
+	OnTurnCount      *int                  `json:"on_turn_count,omitempty"`
+	Keyword          *lorebooks.Keyword    `json:"keyword,omitempty"`
+	ScoreMatch       *lorebooks.ScoreMatch `json:"score_match,omitempty"`
+	Probability      *float64              `json:"probability,omitempty"`
+}
+
+// Spec renders the entry in the shared lorebook shape (content becomes
+// the reference description).
+func (e Entry) Spec() lorebooks.Spec {
+	spec := lorebooks.Spec{
+		Enabled:          e.Enabled,
+		Description:      e.Content,
+		Priority:         e.Priority,
+		IgnoreBudget:     e.IgnoreBudget,
+		TurnType:         e.TurnType,
+		MatchTurns:       e.MatchTurns,
+		MatchTokenWindow: e.MatchTokenWindow,
+		MatchCooldown:    e.MatchCooldown,
+		OnTurnCount:      e.OnTurnCount,
+		Keyword:          e.Keyword,
+		ScoreMatch:       e.ScoreMatch,
+		Probability:      e.Probability,
+	}
+	if e.Transient != nil {
+		spec.Transient = *e.Transient
+	}
+	if e.Scope != nil {
+		spec.Scope = *e.Scope
+	}
+	return spec
+}
+
+// entryFromSpec rebuilds an entry from the stored trigger spec plus the
+// plain-text column (the trigger's description is never persisted).
+// transient is the stored three-state value: nil means "not set".
+func entryFromSpec(content string, spec lorebooks.Spec, transient *bool) Entry {
+	entry := Entry{
+		Content:          content,
+		Enabled:          spec.Enabled,
+		Transient:        transient,
+		Priority:         spec.Priority,
+		IgnoreBudget:     spec.IgnoreBudget,
+		TurnType:         spec.TurnType,
+		MatchTurns:       spec.MatchTurns,
+		MatchTokenWindow: spec.MatchTokenWindow,
+		MatchCooldown:    spec.MatchCooldown,
+		OnTurnCount:      spec.OnTurnCount,
+		Keyword:          spec.Keyword,
+		Probability:      spec.Probability,
+	}
+	scope := spec.Scope
+	entry.Scope = &scope
+	if spec.ScoreMatch != nil {
+		score := *spec.ScoreMatch
+		entry.ScoreMatch = &score
+	}
+	return entry
+}
+
 // PromptText reports whether the sheet has prompt-bearing content
 // (note/source metadata does not count).
 func (c Character) PromptText() bool {
-	return strings.TrimSpace(c.Description) != ""
+	return strings.TrimSpace(c.Description.Content) != ""
 }
 
 // Manager owns global character definitions.
 type Manager struct {
-	store *storage.Manager
-	clock func() time.Time
+	store        *storage.Manager
+	clock        func() time.Time
+	templateRoot string
+	notify.Publisher
 }
 
 // New wraps a storage manager.
@@ -128,13 +222,7 @@ func (m *Manager) GetByName(ctx context.Context, name string) (Character, error)
 // Resolve maps names to sheets in order, skipping missing names.
 func (m *Manager) Resolve(ctx context.Context, names []string) ([]Character, error) {
 	out := make([]Character, 0, len(names))
-	seen := make(map[string]bool, len(names))
-	for _, raw := range names {
-		name := strings.TrimSpace(raw)
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
+	for _, name := range refs.Normalize(names) {
 		c, err := m.GetByName(ctx, name)
 		if errors.Is(err, storage.ErrNotFound) {
 			continue
@@ -176,7 +264,12 @@ func (m *Manager) create(ctx context.Context, c Character) (Character, error) {
 	if err != nil {
 		return Character{}, err
 	}
-	return fromRecord(saved)
+	out, err := fromRecord(saved)
+	if err != nil {
+		return Character{}, err
+	}
+	m.emitChanged()
+	return out, nil
 }
 
 // Update replaces an existing sheet by id. The prefix is immutable: the
@@ -215,29 +308,57 @@ func (m *Manager) update(ctx context.Context, c, current Character) (Character, 
 	}
 	c.Source = current.Source
 	c.SourceKey = current.SourceKey
+	// A sheet write that omits images (nil) keeps the gallery; the
+	// per-image routes own changes, and an explicit [] clears it.
+	if c.Images == nil {
+		c.Images = current.Images
+	}
 	rec, err := toRecord(c)
 	if err != nil {
 		return Character{}, err
 	}
 	rec.ID = c.ID
 	rec.CreatedAt = current.CreatedAt
+	rollback := m.moveAssetDir(m.AssetDir(current.Name), m.AssetDir(c.Name))
 	saved, err := m.store.UpdateCharacter(ctx, rec)
+	if err != nil {
+		rollback()
+		return Character{}, err
+	}
+	out, err := fromRecord(saved)
 	if err != nil {
 		return Character{}, err
 	}
-	return fromRecord(saved)
+	m.emitChanged()
+	return out, nil
 }
 
-// Delete removes a sheet by id. Dangling party/card references are
-// tolerated and skipped at use time.
+// Delete removes a sheet by id and its gallery directory. Dangling
+// party/card references are tolerated and skipped at use time.
 func (m *Manager) Delete(ctx context.Context, id int64) error {
-	return m.store.DeleteCharacter(ctx, id)
+	sheet, err := m.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := m.store.DeleteCharacter(ctx, id); err != nil {
+		return err
+	}
+	_ = os.RemoveAll(m.ImageDir(sheet))
+	m.emitChanged()
+	return nil
+}
+
+// emitChanged reports a library write. Character sheets feed the G5
+// lorebook references and the party cast, so every write rebuilds open
+// sessions.
+func (m *Manager) emitChanged() {
+	m.Emit(notify.Change{Kind: notify.KindCharacters})
 }
 
 // ImportSheet installs one shared sheet into the library. mode is
 // skip|overwrite|copy; copy renames with a numeric suffix. Imported
 // sheets lose any universe provenance (source/source_key).
-func (m *Manager) ImportSheet(ctx context.Context, c Character, mode string) (Character, string, error) {
+func (m *Manager) ImportSheet(ctx context.Context, c Character, mode library.Mode) (Character, library.Action, error) {
 	c.ID = 0
 	c.Source = ""
 	c.SourceKey = ""
@@ -270,34 +391,38 @@ func (m *Manager) ImportSheet(ctx context.Context, c Character, mode string) (Ch
 		if ferr != nil {
 			return Character{}, "", ferr
 		}
-		switch {
-		case same:
-			// The same file imported twice: never create a copy.
-			return existing, "duplicate", nil
-		case mode == "skip":
-			return existing, "skipped", nil
-		case mode == "copy":
-			code := identity.CodeOf(name)
-			if len(code) < 3 {
-				code = identity.Prefix(m.now())
-			}
-			allocated, aerr := identity.Allocate(code, identity.DisplayName(name), m.nameTaken(ctx))
-			if aerr != nil {
-				return Character{}, "", aerr
-			}
-			c.Name = allocated
-			saved, cerr := m.create(ctx, c)
-			return saved, "renamed", cerr
-		case mode == "overwrite":
+		decision, derr := library.Resolve(true, same,
+			identity.CanUpgrade(c.CreatedBy, c.Version, existing.CreatedBy, existing.Version),
+			mode, func() (string, error) {
+				code := identity.CodeOf(name)
+				if len(code) > 3 {
+					code = code[:3]
+				}
+				if len(code) < 3 {
+					code = identity.Prefix(m.now())
+				}
+				return identity.Allocate(code, identity.DisplayName(name), m.nameTaken(ctx))
+			})
+		if derr != nil {
+			return Character{}, "", derr
+		}
+		switch decision.Action {
+		case library.ActionDuplicate, library.ActionSkipped:
+			return existing, decision.Action, nil
+		case library.ActionUpdated, library.ActionOverwritten:
 			c.ID = existing.ID
 			saved, uerr := m.update(ctx, c, existing)
-			return saved, "overwritten", uerr
+			return saved, decision.Action, uerr
+		case library.ActionRenamed:
+			c.Name = decision.Name
+			saved, cerr := m.create(ctx, c)
+			return saved, decision.Action, cerr
 		default:
 			return Character{}, "", fmt.Errorf("character %q: %w", name, storage.ErrInUse)
 		}
 	}
 	saved, err := m.create(ctx, c)
-	return saved, "added", err
+	return saved, library.ActionAdded, err
 }
 
 // nameTaken reports whether a canonical name exists (copy allocation).
@@ -319,32 +444,11 @@ func sheetForFingerprint(c Character) Character {
 	return c
 }
 
-// AssetDir is the reserved per-character asset directory used by bundles
-// for associated images (<data>/characters/<slug>). No producer exists
-// yet; the directory is created on import when the bundle has images.
+// AssetDir is the per-character asset directory for gallery images
+// (<data>/characters/<slug>). Uploads and bundles both use it; a rename
+// moves it with the sheet.
 func (m *Manager) AssetDir(name string) string {
-	return filepath.Join(m.store.DataDir(), "characters", slugify(name))
-}
-
-func slugify(name string) string {
-	var b strings.Builder
-	for _, r := range strings.TrimSpace(name) {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-			b.WriteRune(r)
-		case r == '-', r == '_':
-			b.WriteRune(r)
-		case r == ' ':
-			b.WriteRune('-')
-		default:
-			b.WriteRune('_')
-		}
-	}
-	out := strings.Trim(b.String(), "-_")
-	if out == "" {
-		return "character"
-	}
-	return out
+	return filepath.Join(m.store.DataDir(), "characters", library.Slug(name, "character"))
 }
 
 // Import upserts a universe card into the global library. Re-importing
@@ -400,13 +504,23 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 		if err != nil {
 			return Character{}, err
 		}
-		return fromRecord(saved)
+		out, err := fromRecord(saved)
+		if err != nil {
+			return Character{}, err
+		}
+		m.emitChanged()
+		return out, nil
 	}
 	saved, err := m.store.InsertCharacter(ctx, rec)
 	if err != nil {
 		return Character{}, err
 	}
-	return fromRecord(saved)
+	out, err := fromRecord(saved)
+	if err != nil {
+		return Character{}, err
+	}
+	m.emitChanged()
+	return out, nil
 }
 
 // validate enforces the sheet contract: name required, config JSON object.
@@ -420,77 +534,94 @@ func validate(c Character) error {
 func boolPtr(v bool) *bool { return &v }
 func intPtr(v int) *int    { return &v }
 
-func defaultDescriptionTrigger() lorebooks.Spec {
-	return lorebooks.Spec{
-		Enabled:     boolPtr(true),
-		OnTurnCount: intPtr(1),
-		Keyword:     &lorebooks.Keyword{},
-		Scope:       lorebooks.ScopeSpec{Chat: boolPtr(true), ActiveParty: boolPtr(true)},
+// Sheet entry kinds select the default trigger shape.
+const (
+	entryDescription = iota
+	entryNotes
+)
+
+// normalizeSheetEntry fills every missing field with the documented
+// default. Content is never touched.
+func normalizeSheetEntry(entry *Entry, kind int, display string) {
+	if entry.Enabled == nil {
+		entry.Enabled = boolPtr(true)
+	}
+	if entry.Keyword == nil {
+		entry.Keyword = &lorebooks.Keyword{}
+	}
+	if entry.Keyword.List == nil {
+		// Keep the wire shape stable: an empty keyword list is [] not null.
+		entry.Keyword.List = []string{}
+	}
+	if entry.Scope == nil {
+		entry.Scope = &lorebooks.ScopeSpec{}
+	}
+	switch kind {
+	case entryNotes:
+		if entry.Transient == nil {
+			entry.Transient = boolPtr(true)
+		}
+		if len(entry.Keyword.List) == 0 && strings.TrimSpace(display) != "" {
+			entry.Keyword.List = []string{display}
+		}
+		if entry.Keyword.Fuzzy == nil {
+			entry.Keyword.Fuzzy = boolPtr(true)
+		}
+		if entry.Scope.Chat == nil {
+			entry.Scope.Chat = boolPtr(true)
+		}
+		if entry.Scope.ActiveParty == nil {
+			entry.Scope.ActiveParty = boolPtr(false)
+		}
+	default:
+		if entry.OnTurnCount == nil {
+			entry.OnTurnCount = intPtr(1)
+		}
+		if entry.Keyword.Fuzzy == nil {
+			entry.Keyword.Fuzzy = boolPtr(false)
+		}
+		if entry.Scope.Chat == nil {
+			entry.Scope.Chat = boolPtr(true)
+		}
+		if entry.Scope.ActiveParty == nil {
+			entry.Scope.ActiveParty = boolPtr(true)
+		}
 	}
 }
 
-func defaultNotesTrigger(display string) lorebooks.Spec {
-	return lorebooks.Spec{
-		Enabled:   boolPtr(true),
-		Transient: true,
-		Keyword:   &lorebooks.Keyword{List: []string{display}, Fuzzy: boolPtr(true)},
-		Scope:     lorebooks.ScopeSpec{Chat: boolPtr(true), ActiveParty: boolPtr(false)},
+// validateSheetEntry runs the shared lorebook contract against the
+// entry's trigger fields. Empty content is allowed (it simply never
+// renders); a synthetic description satisfies the required-field check.
+func validateSheetEntry(entry Entry, name string) error {
+	spec := entry.Spec()
+	if strings.TrimSpace(spec.Description) == "" {
+		spec.Description = name
 	}
+	if spec.Keyword == nil {
+		spec.Keyword = &lorebooks.Keyword{}
+	}
+	_, err := spec.Normalize(name)
+	return err
 }
 
-// normalizeCharacter applies the two required-entry defaults and validates
-// the trigger/entry specs. Trigger descriptions are cleared before storage;
-// the text fields remain the single source of truth.
+// normalizeCharacter applies the description/notes defaults and validates
+// the trigger/entry specs. Contents remain the single source of truth;
+// stored trigger JSON never carries the description.
 func normalizeCharacter(c *Character) error {
 	if err := validate(*c); err != nil {
 		return err
 	}
 	display := identity.DisplayName(c.Name)
 
-	if c.DescriptionTrigger == nil {
-		spec := defaultDescriptionTrigger()
-		c.DescriptionTrigger = &spec
-	} else {
-		spec := *c.DescriptionTrigger
-		if spec.Keyword == nil {
-			spec.Keyword = &lorebooks.Keyword{}
-		}
-		if spec.OnTurnCount == nil {
-			spec.OnTurnCount = intPtr(1)
-		}
-		c.DescriptionTrigger = &spec
-	}
-	if text := strings.TrimSpace(c.Description); text != "" {
-		c.DescriptionTrigger.Description = text
-	}
-	if err := validateTrigger(*c.DescriptionTrigger, display+" description"); err != nil {
+	normalizeSheetEntry(&c.Description, entryDescription, display)
+	if err := validateSheetEntry(c.Description, display+" description"); err != nil {
 		return fmt.Errorf("%w: description: %v", apperr.ErrValidation, err)
 	}
-	c.DescriptionTrigger.Description = ""
 
-	if c.NotesTrigger == nil {
-		spec := defaultNotesTrigger(display)
-		c.NotesTrigger = &spec
-	} else {
-		spec := *c.NotesTrigger
-		if spec.Keyword == nil {
-			spec.Keyword = &lorebooks.Keyword{}
-		}
-		if len(spec.Keyword.List) == 0 && strings.TrimSpace(display) != "" {
-			spec.Keyword.List = []string{display}
-			if spec.Keyword.Fuzzy == nil {
-				spec.Keyword.Fuzzy = boolPtr(true)
-			}
-		}
-		c.NotesTrigger = &spec
-	}
-	if text := strings.TrimSpace(c.Notes); text != "" {
-		c.NotesTrigger.Description = text
-	}
-	if err := validateTrigger(*c.NotesTrigger, display+" notes"); err != nil {
+	normalizeSheetEntry(&c.Notes, entryNotes, display)
+	if err := validateSheetEntry(c.Notes, display+" notes"); err != nil {
 		return fmt.Errorf("%w: notes: %v", apperr.ErrValidation, err)
 	}
-	c.NotesTrigger.Description = ""
 
 	for name, spec := range c.Entries {
 		key := strings.TrimSpace(name)
@@ -513,6 +644,11 @@ func normalizeCharacter(c *Character) error {
 			c.Entries[name] = spec
 		}
 	}
+	images, err := imageasset.Normalize(c.Images)
+	if err != nil {
+		return fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
+	c.Images = images
 	return nil
 }
 
@@ -522,6 +658,26 @@ func validateTrigger(spec lorebooks.Spec, name string) error {
 	}
 	_, err := spec.Normalize(name)
 	return err
+}
+
+// storedEntry is the trigger JSON shape. The explicit transient pointer
+// preserves the difference between "unset" and false (the shared Spec
+// uses a plain bool with omitempty).
+type storedEntry struct {
+	lorebooks.Spec
+	Transient *bool `json:"transient,omitempty"`
+}
+
+// triggerJSON stores an entry's trigger fields only: the description is
+// the plain-text column, never duplicated into the JSON.
+func triggerJSON(entry Entry) (string, error) {
+	spec := entry.Spec()
+	spec.Description = ""
+	b, err := json.Marshal(storedEntry{Spec: spec, Transient: entry.Transient})
+	if err != nil {
+		return "", err
+	}
+	return string(b), nil
 }
 
 func toRecord(c Character) (storage.CharacterRecord, error) {
@@ -536,15 +692,13 @@ func toRecord(c Character) (storage.CharacterRecord, error) {
 		}
 		config = string(b)
 	}
-	triggers := func(spec *lorebooks.Spec) string {
-		if spec == nil {
-			return ""
-		}
-		b, err := json.Marshal(spec)
-		if err != nil {
-			return ""
-		}
-		return string(b)
+	descriptionTrigger, err := triggerJSON(c.Description)
+	if err != nil {
+		return storage.CharacterRecord{}, fmt.Errorf("character: description trigger: %w", err)
+	}
+	notesTrigger, err := triggerJSON(c.Notes)
+	if err != nil {
+		return storage.CharacterRecord{}, fmt.Errorf("character: notes trigger: %w", err)
 	}
 	entries := ""
 	if len(c.Entries) > 0 {
@@ -554,21 +708,35 @@ func toRecord(c Character) (storage.CharacterRecord, error) {
 		}
 		entries = string(b)
 	}
+	images := ""
+	if len(c.Images) > 0 {
+		b, err := json.Marshal(c.Images)
+		if err != nil {
+			return storage.CharacterRecord{}, fmt.Errorf("character: images: %w", err)
+		}
+		images = string(b)
+	}
 	return storage.CharacterRecord{
 		ID: c.ID, Name: c.Name, Note: c.Note, Persona: c.Persona,
-		Description: c.Description, Notes: c.Notes,
-		DescriptionTrigger: triggers(c.DescriptionTrigger),
-		NotesTrigger:       triggers(c.NotesTrigger),
+		CreatedBy: c.CreatedBy, Version: c.Version,
+		Personality: strings.TrimSpace(c.Personality), Example: strings.TrimSpace(c.Example),
+		Description: c.Description.Content, Notes: c.Notes.Content,
+		DescriptionTrigger: descriptionTrigger,
+		NotesTrigger:       notesTrigger,
 		Entries:            entries,
+		Images:             images,
 		Tags:               c.Tags, Config: config,
 		Source: c.Source, SourceKey: c.SourceKey, CreatedAt: c.CreatedAt,
 	}, nil
 }
 
+// fromRecord rebuilds a sheet and fills entry defaults so legacy rows and
+// hand-written JSON still return complete description/notes objects.
 func fromRecord(rec storage.CharacterRecord) (Character, error) {
 	c := Character{
 		ID: rec.ID, Name: rec.Name, Note: rec.Note, Persona: rec.Persona,
-		Description: rec.Description, Notes: rec.Notes,
+		CreatedBy: rec.CreatedBy, Version: rec.Version,
+		Personality: rec.Personality, Example: rec.Example,
 		Tags:      rec.Tags,
 		Source:    rec.Source,
 		SourceKey: rec.SourceKey,
@@ -579,19 +747,31 @@ func fromRecord(rec storage.CharacterRecord) (Character, error) {
 			return Character{}, fmt.Errorf("character %d config: %w", rec.ID, err)
 		}
 	}
+	description := storedEntry{}
 	if strings.TrimSpace(rec.DescriptionTrigger) != "" {
-		if err := json.Unmarshal([]byte(rec.DescriptionTrigger), &c.DescriptionTrigger); err != nil {
+		if err := json.Unmarshal([]byte(rec.DescriptionTrigger), &description); err != nil {
 			return Character{}, fmt.Errorf("character %d description trigger: %w", rec.ID, err)
 		}
 	}
+	notes := storedEntry{}
 	if strings.TrimSpace(rec.NotesTrigger) != "" {
-		if err := json.Unmarshal([]byte(rec.NotesTrigger), &c.NotesTrigger); err != nil {
+		if err := json.Unmarshal([]byte(rec.NotesTrigger), &notes); err != nil {
 			return Character{}, fmt.Errorf("character %d notes trigger: %w", rec.ID, err)
 		}
 	}
+	c.Description = entryFromSpec(rec.Description, description.Spec, description.Transient)
+	c.Notes = entryFromSpec(rec.Notes, notes.Spec, notes.Transient)
+	display := identity.DisplayName(c.Name)
+	normalizeSheetEntry(&c.Description, entryDescription, display)
+	normalizeSheetEntry(&c.Notes, entryNotes, display)
 	if strings.TrimSpace(rec.Entries) != "" {
 		if err := json.Unmarshal([]byte(rec.Entries), &c.Entries); err != nil {
 			return Character{}, fmt.Errorf("character %d entries: %w", rec.ID, err)
+		}
+	}
+	if strings.TrimSpace(rec.Images) != "" {
+		if err := json.Unmarshal([]byte(rec.Images), &c.Images); err != nil {
+			return Character{}, fmt.Errorf("character %d images: %w", rec.ID, err)
 		}
 	}
 	return c, nil

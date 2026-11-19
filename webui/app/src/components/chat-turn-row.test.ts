@@ -27,6 +27,16 @@ async function mount(value: ChatTurn, props: Partial<ChatTurnRow> = {}): Promise
   return el;
 }
 
+/** Descends through the row wrapper into the shared turn view. */
+async function viewRoot(el: ChatTurnRow): Promise<ShadowRoot> {
+  const view = el.shadowRoot!.querySelector("turn-view") as HTMLElement & {
+    shadowRoot: ShadowRoot | null;
+    updateComplete: Promise<unknown>;
+  };
+  await view.updateComplete;
+  return view.shadowRoot!;
+}
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -35,12 +45,14 @@ describe("chat turn row", () => {
   it("renders the #N: owner - time header with inline actions", async () => {
     const el = await mount(turn({ member: 0 }));
     const root = el.shadowRoot!;
-    expect(root.querySelector(".turn-no")?.textContent).toContain("#7");
-    expect(root.querySelector(".owner")?.textContent).toContain("You");
-    expect(root.querySelector(".time")?.textContent).toContain("3:04");
-    const head = root.querySelector(".turn-head")!;
-    expect(head.querySelector(".icons")).toBeTruthy();
-    expect(head.lastElementChild?.classList.contains("icons")).toBe(true);
+    const view = await viewRoot(el);
+    expect(view.querySelector(".turn-no")?.textContent).toContain("#7");
+    expect(view.querySelector(".owner")?.textContent).toContain("You");
+    expect(view.querySelector(".time")?.textContent).toContain("3:04");
+    expect(view.querySelector(".turn-head")).toBeTruthy();
+    const icons = root.querySelector(".icons");
+    expect(icons).toBeTruthy();
+    expect(icons?.getAttribute("slot")).toBe("actions");
   });
 
   it("emits branch, move, delete, and save events", async () => {
@@ -56,7 +68,8 @@ describe("chat turn row", () => {
     button("Move up").click();
     button("Move down").click();
     button("Delete turn").click();
-    const editor = root.querySelector("inline-edit") as HTMLElement & {
+    const view = await viewRoot(el);
+    const editor = view.querySelector("inline-edit") as HTMLElement & {
       beginEdit?: () => void;
       shadowRoot: ShadowRoot | null;
       updateComplete: Promise<unknown>;
@@ -88,24 +101,31 @@ describe("chat turn row", () => {
     const root = el.shadowRoot!;
     const edit = root.querySelector<HTMLButtonElement>('button[title="Edit this turn"]');
     expect(edit).toBeTruthy();
-    const editor = root.querySelector("inline-edit") as HTMLElement & { hideAction?: boolean };
+    const view = await viewRoot(el);
+    const editor = view.querySelector("inline-edit") as HTMLElement & {
+      hideAction?: boolean;
+      shadowRoot: ShadowRoot | null;
+      updateComplete: Promise<unknown>;
+    };
     expect(editor.hideAction).toBe(true);
     edit!.click();
-    await (editor as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    await editor.updateComplete;
     expect(editor.shadowRoot!.querySelector("textarea")).toBeTruthy();
   });
 
   it("shows a summary and a jump action in browser mode", async () => {
     const el = await mount(turn({ summary: "a summary" }), { browser: true });
     const root = el.shadowRoot!;
-    expect(root.querySelector(".summary")?.textContent).toContain("a summary");
+    const view = await viewRoot(el);
+    expect(view.querySelector(".turn-summary")?.textContent).toContain("a summary");
     expect(root.querySelector('button[title="Jump to this turn in history"]')).toBeTruthy();
     expect(root.querySelector('button[title="Delete turn"]')).toBeNull();
   });
 
   it("renders saved reasoning collapsed", async () => {
     const el = await mount(turn({ meta: { extra: { reasoning: "because" } } }));
-    const details = el.shadowRoot!.querySelector("details.thinking");
+    const view = await viewRoot(el);
+    const details = view.querySelector("details.thinking");
     expect(details?.textContent).toContain("because");
     expect(details?.hasAttribute("open")).toBe(false);
   });

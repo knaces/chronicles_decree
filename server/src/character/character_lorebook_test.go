@@ -10,7 +10,7 @@ import (
 )
 
 // TestCharacterLorebookFields pins the specialized-lorebook sheet: defaults
-// for the required description/notes entries, persona, and optional entries.
+// for the description/notes entries, persona, and optional entries.
 func TestCharacterLorebookFields(t *testing.T) {
 	t.Parallel()
 	m := newManager(t)
@@ -18,8 +18,8 @@ func TestCharacterLorebookFields(t *testing.T) {
 	saved, err := m.Create(ctx, character.Character{
 		Name:        "Mira",
 		Persona:     true,
-		Description: "A scout.",
-		Notes:       "Her old scar aches.",
+		Description: character.Entry{Content: "A scout."},
+		Notes:       character.Entry{Content: "Her old scar aches."},
 		Entries: map[string]lorebooks.Spec{
 			"scar": {
 				Description: "The scar is a map of the northern pass.",
@@ -30,31 +30,48 @@ func TestCharacterLorebookFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
-	if !saved.Persona || saved.Notes != "Her old scar aches." {
+	if !saved.Persona || saved.Notes.Content != "Her old scar aches." {
 		t.Fatalf("saved = %+v", saved)
 	}
-	if saved.DescriptionTrigger == nil || saved.DescriptionTrigger.OnTurnCount == nil ||
-		*saved.DescriptionTrigger.OnTurnCount != 1 || saved.DescriptionTrigger.Transient {
-		t.Fatalf("description trigger = %+v", saved.DescriptionTrigger)
+	desc := saved.Description
+	if desc.Enabled == nil || !*desc.Enabled || desc.OnTurnCount == nil || *desc.OnTurnCount != 1 {
+		t.Fatalf("description defaults = %+v", desc)
 	}
-	if saved.NotesTrigger == nil || !saved.NotesTrigger.Transient || saved.NotesTrigger.Keyword == nil {
-		t.Fatalf("notes trigger = %+v", saved.NotesTrigger)
+	if desc.Transient != nil {
+		t.Fatalf("description should not be transient: %+v", desc)
 	}
-	if got := saved.NotesTrigger.Keyword.List; len(got) != 1 || got[0] != "Mira" || saved.NotesTrigger.Keyword.Fuzzy == nil || !*saved.NotesTrigger.Keyword.Fuzzy {
-		t.Fatalf("notes keywords = %+v", saved.NotesTrigger.Keyword)
+	if desc.Keyword == nil || desc.Keyword.Fuzzy == nil || *desc.Keyword.Fuzzy {
+		t.Fatalf("description keyword = %+v", desc.Keyword)
+	}
+	if desc.Scope == nil || desc.Scope.Chat == nil || !*desc.Scope.Chat ||
+		desc.Scope.ActiveParty == nil || !*desc.Scope.ActiveParty {
+		t.Fatalf("description scope = %+v", desc.Scope)
+	}
+	notes := saved.Notes
+	if notes.Transient == nil || !*notes.Transient || notes.Keyword == nil {
+		t.Fatalf("notes defaults = %+v", notes)
+	}
+	if got := notes.Keyword.List; len(got) != 1 || got[0] != "Mira" || notes.Keyword.Fuzzy == nil || !*notes.Keyword.Fuzzy {
+		t.Fatalf("notes keywords = %+v", notes.Keyword)
+	}
+	if notes.Scope == nil || notes.Scope.Chat == nil || !*notes.Scope.Chat ||
+		notes.Scope.ActiveParty == nil || *notes.Scope.ActiveParty {
+		t.Fatalf("notes scope = %+v", notes.Scope)
 	}
 	if saved.Entries["scar"].Description == "" {
 		t.Fatalf("entries = %+v", saved.Entries)
 	}
 
-	saved.Notes = "A newer note."
+	transient := true
+	saved.Notes = character.Entry{Content: "A newer note."}
 	saved.Persona = false
-	saved.DescriptionTrigger.Transient = true
+	saved.Description.Transient = &transient
 	updated, err := m.Update(ctx, saved)
 	if err != nil {
 		t.Fatalf("Update: %v", err)
 	}
-	if updated.Notes != "A newer note." || updated.Persona || !updated.DescriptionTrigger.Transient {
+	if updated.Notes.Content != "A newer note." || updated.Persona ||
+		updated.Description.Transient == nil || !*updated.Description.Transient {
 		t.Fatalf("updated = %+v", updated)
 	}
 

@@ -88,6 +88,9 @@ describe("rich text parser", () => {
     expect(kinds).toContain("strong");
     const dialogue = nodes.find((node) => node.kind === "dialogue");
     expect(JSON.stringify(dialogue)).toContain("hello");
+    // The quote characters are content and must survive formatting.
+    const children = (dialogue as { children: Array<{ text?: string }> }).children;
+    expect(children.map((child) => child.text ?? "").join("")).toBe('"hello"');
   });
 
   it("keeps paragraph line breaks", () => {

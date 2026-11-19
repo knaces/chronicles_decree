@@ -161,6 +161,20 @@ export class SettingsDebug extends LitElement {
     }
   }
 
+  private async clearPayloads(): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId) {
+      toast("no active chat", "error");
+      return;
+    }
+    try {
+      const res = await api.chats.clearPayloads(chatId);
+      toast(`cleared ${res.cleared} stored payload(s)`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
   private async checkNow(): Promise<void> {
     const connectionId = Number(store.chatInfo?.connection_id ?? 0);
     if (!connectionId) {
@@ -194,7 +208,7 @@ export class SettingsDebug extends LitElement {
     return html`<span class="pill bad">unreachable</span>`;
   }
 
-  private popOut(tab?: "terminal"): void {
+  private popOut(tab?: "terminal" | "capture"): void {
     this.dispatchEvent(
       new CustomEvent("open-debug-window", {
         detail: tab ? { tab } : undefined,
@@ -202,6 +216,10 @@ export class SettingsDebug extends LitElement {
         composed: true,
       }),
     );
+  }
+
+  private openUiKit(): void {
+    this.dispatchEvent(new CustomEvent("open-ui-kit", { bubbles: true, composed: true }));
   }
 
   render() {
@@ -212,8 +230,10 @@ export class SettingsDebug extends LitElement {
         ? null
         : html`<div class="row">
             <button @click=${() => this.popOut()}>pop out debug</button>
+            <button @click=${() => this.popOut("capture")}>pop out capture</button>
             <button @click=${() => this.popOut("terminal")}>pop out terminal</button>
-            <span class="hint">Open this screen in its own window (Overview + Terminal tabs) to watch it next to the chat.</span>
+            <button @click=${this.openUiKit}>open UI kit</button>
+            <span class="hint">Open this screen in its own window (Overview + Capture + Terminal tabs) to watch it next to the chat.</span>
           </div>`}
       <fieldset>
         <legend>Payload</legend>
@@ -228,6 +248,23 @@ export class SettingsDebug extends LitElement {
         <span class="hint">
           Each send opens an approximate preview (scroll blocks, provider messages, final JSON body) built before the turn is committed. The committed request may differ slightly. Cancel returns the text to the prompt bar.
         </span>
+        <label class="check">
+          <input
+            type="checkbox"
+            .checked=${this._cfg.storePayload}
+            @change=${(e: Event) => this.toggle("storePayload", (e.target as HTMLInputElement).checked)}
+          />
+          Store exact request payload with generated turns
+        </label>
+        <span class="hint">
+          Opt-in. Stores the provider body (not auth headers) on each turn/draft, up to 1 MiB,
+          so the Turn details Payload tab can show the real bytes. Disable to stop new captures.
+        </span>
+        <div class="row">
+          <button ?disabled=${!store.activeChatId} @click=${() => void this.clearPayloads()}>
+            clear stored payloads (this chat)
+          </button>
+        </div>
         <label>draft text (optional preview)
           <textarea
             .value=${this._text}

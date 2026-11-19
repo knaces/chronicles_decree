@@ -2,6 +2,8 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, formStyles } from "./styles";
 import { api } from "../api/client";
 import { store } from "../state/store";
+import { loadProfile } from "../state/profile";
+import { connections, connectionsFor } from "../state/connections";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
@@ -222,14 +224,14 @@ export class ChatSettings extends LitElement {
     this.loadedChatId = chatId;
     this._error = "";
     try {
-      const [info, conns, user, prompts] = await Promise.all([
+      const [info, conns, profile, prompts] = await Promise.all([
         api.chats.get(chatId),
-        api.connections.list(),
-        api.user.get(),
+        connections.load(),
+        loadProfile(),
         api.promptbook.list(),
       ]);
       this._info = info;
-      this._connections = conns.connections.filter((c) => c.type === "chat" || c.type === "multimodal");
+      this._connections = connectionsFor(conns, "chat");
       this._scenario = info.scenario ?? "";
       this._name = info.name ?? "";
       this._connection = String(info.connection_id ?? 0);
@@ -238,7 +240,7 @@ export class ChatSettings extends LitElement {
       this._instructions = { ...(info.instructions ?? {}) };
       this._post = { ...(info.post_instructions ?? {}) };
       this._promptbook = { ...(info.promptbook ?? {}) };
-      const config = (user.config ?? {}) as Record<string, unknown>;
+      const config = profile.config;
       const userRefs = Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [];
       this._profileRefs = Array.from(new Set(userRefs));
       this._chatRefs = Array.from(new Set(info.promptbook_refs ?? []));

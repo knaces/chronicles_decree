@@ -4,24 +4,15 @@
 
 Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../temporary-code.md](../temporary-code.md).
 
-17 marker(s).
+8 marker(s).
 
 | Location | Text |
 |---|---|
 | `server/src/api/endpoint.go:42` | return fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
 | `server/src/api/endpoint.go:146` | return "", "bridge", "", fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
-| `server/src/chat/image.go:205` | res, err := (image.NativeStub{}).GenerateNative(ctx, target.rc, target.secret, req, imageOptionsFrom(target.rc.Params), msgs) |
-| `server/src/chat/image_test.go:694` | if got.Status != "error" \|\| !strings.Contains(got.Error, "not implemented") { |
 | `server/src/chat/universe_prompt.go:17` | // TODO(character-injection): character sheets will eventually carry a |
-| `server/src/chat/universe_prompt.go:23` | // TODO(final-role): the final instruction message is hard-coded to the |
-| `server/src/image/image.go:169` | // NativeStub reports that native multimodal image generation is not |
-| `server/src/image/image.go:171` | type NativeStub struct{} |
-| `server/src/image/image.go:173` | func (NativeStub) GenerateNative(context.Context, api.ResolvedConnection, string, Request, api.ImageOptions, []api.Message) (Result, error) { |
-| `server/src/image/image.go:174` | return Result{}, fmt.Errorf("image: native multimodal image generation is not implemented for this connection") |
-| `server/src/image/image_test.go:129` | // TestNativeStub pins the explicit not-implemented path. |
-| `server/src/image/image_test.go:130` | func TestNativeStub(t *testing.T) { |
-| `server/src/image/image_test.go:132` | _, err := (image.NativeStub{}).GenerateNative(context.Background(), |
-| `server/src/image/image_test.go:135` | t.Fatal("native stub should report not implemented") |
+| `server/src/image/driver_test.go:11` | // OpenAIImages/NativeStub branches. |
 | `server/src/scroll/seams.go:15` | // config (TODO): "background only" (default, never waits) / |
 | `server/src/scroll/seams.go:34` | // finishes a rebuild. Not implemented yet (no-op). |
-| `webui/app/src/workers/compressor.ts:6` | // CALIBRATION TODO: LLMLingua-2 is a token classifier; the exact label |
+| `webui/app/src/components/party-manager.ts:599` | // TODO: party display modes. Committed party turns currently disappear from |
+| `webui/app/src/components/party-manager.ts:630` | // TODO(out-of-turn party generation): add a Generate action to |

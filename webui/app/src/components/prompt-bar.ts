@@ -4,7 +4,6 @@ import { store } from "../state/store";
 import { api } from "../api/client";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
-import { parseRoute } from "../router";
 import {
   beginSelection,
   cancelSelection,
@@ -13,28 +12,90 @@ import {
   subscribeSelection,
 } from "../state/selection";
 import { confirmAction } from "./prompt-dialog";
+import { dispatchMenuCommand } from "./menu/commands";
+import {
+  findQuickReply,
+  loadQuickReplies,
+  quickRepliesSnapshot,
+  quickReplySuggestions,
+  subscribeQuickReplies,
+} from "../state/quick-replies";
+import type { QuickReply } from "../api/types";
 import "./menu/app-menu";
 import type { MenuItem } from "./menu/types";
 
 // Prompt input: emits "send-prompt" (the shell owns the queue). The drop-up
-// menu drives range selection/deletion through the newest reply.
+// menu drives range selection/deletion and quick replies.
 export class PromptBar extends LitElement {
   static properties = {
     _text: { state: true },
     _busy: { state: true },
     _selectionActive: { state: true },
     _selectedCount: { state: true },
+    _quickReplies: { state: true },
+    _suggestions: { state: true },
+    _suggestIndex: { state: true },
   };
 
   static styles = [
     sharedStyles,
     css`
       :host {
+        position: relative;
         display: flex;
         gap: 8px;
         padding: 8px 0;
         align-items: stretch;
         height: 100%;
+      }
+      .suggest {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: calc(100% + 4px);
+        z-index: 30;
+        max-height: 260px;
+        overflow: auto;
+        display: flex;
+        flex-direction: column;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+        padding: 4px;
+      }
+      .suggest-row {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        text-align: left;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        padding: 4px 6px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .suggest-row.active {
+        background: rgba(124, 156, 255, 0.16);
+      }
+      .suggest-shortcut {
+        font-family: var(--mono, monospace);
+        color: var(--accent);
+        font-size: 11px;
+        flex: 0 0 auto;
+      }
+      .suggest-name {
+        font-weight: 600;
+        flex: 0 0 auto;
+      }
+      .suggest-text {
+        color: var(--muted);
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        flex: 1;
       }
       textarea {
         flex: 1;
@@ -55,8 +116,12 @@ export class PromptBar extends LitElement {
   declare _busy: boolean;
   declare _selectionActive: boolean;
   declare _selectedCount: number;
+  declare _quickReplies: QuickReply[];
+  declare _suggestions: QuickReply[];
+  declare _suggestIndex: number;
   private unsubscribe?: () => void;
   private unsubscribeSelection?: () => void;
+  private unsubscribeReplies?: () => void;
 
   connectedCallback(): void {
     super.connectedCallback();
@@ -64,12 +129,21 @@ export class PromptBar extends LitElement {
     this._busy = false;
     this._selectionActive = false;
     this._selectedCount = 0;
+    this._quickReplies = quickRepliesSnapshot();
+    this._suggestions = [];
+    this._suggestIndex = 0;
+    this.unsubscribeReplies = subscribeQuickReplies((items) => {
+      this._quickReplies = items;
+      this.refreshSuggestions();
+    });
+    void loadQuickReplies();
     this.unsubscribe = store.subscribe(() => {
       this._busy = store.generation.streaming ||
         store.queue.some((q) => q.state === "pending" || q.state === "running");
       if (store.promptDraft !== null) {
         this._text = store.promptDraft;
         store.clearPromptDraft();
+        this.refreshSuggestions();
       }
       this.syncSelection();
     });
@@ -81,6 +155,7 @@ export class PromptBar extends LitElement {
   disconnectedCallback(): void {
     this.unsubscribe?.();
     this.unsubscribeSelection?.();
+    this.unsubscribeReplies?.();
     window.removeEventListener("keydown", this.onEscape);
     super.disconnectedCallback();
   }
@@ -132,13 +207,49 @@ export class PromptBar extends LitElement {
             label: "Cancel selection",
             disabled: !active,
           },
+          { kind: "separator", id: "posts-sep" },
+          {
+            id: "quick-replies",
+            label: "Quick replies",
+            disabled: this._quickReplies.length === 0,
+            children: [
+              ...this.quickReplyItems("qr-insert:"),
+              { kind: "separator", id: "qr-sep" },
+              { id: "qr-manage", label: "Manage quick replies…" },
+            ],
+          },
+          {
+            id: "send-quick-reply",
+            label: "Send quick reply",
+            disabled: this._quickReplies.length === 0,
+            children: this.quickReplyItems("qr-send:"),
+          },
         ],
       },
     ];
   }
 
+  private quickReplyItems(prefix: string): MenuItem[] {
+    return this._quickReplies.map((reply) => ({
+      id: `${prefix}${reply.name}`,
+      label: reply.shortcut ? `${reply.name} (${reply.shortcut})` : reply.name,
+    }));
+  }
+
   private onMenuSelect = (event: CustomEvent<{ id?: string }>): void => {
-    switch (event.detail?.id) {
+    const id = event.detail?.id ?? "";
+    if (id.startsWith("qr-insert:")) {
+      this.insertQuickReply(id.slice("qr-insert:".length));
+      return;
+    }
+    if (id.startsWith("qr-send:")) {
+      this.sendQuickReply(id.slice("qr-send:".length));
+      return;
+    }
+    switch (id) {
+      case "qr-manage":
+        dispatchMenuCommand(this, { type: "open-settings", tab: "quickreplies" });
+        break;
       case "select-posts":
         beginSelection(selectionState().fromTurnId);
         break;
@@ -151,6 +262,26 @@ export class PromptBar extends LitElement {
     }
   };
 
+  /** Inserts a snippet into the composer without sending it. */
+  private insertQuickReply(name: string): void {
+    const reply = findQuickReply(name);
+    if (!reply) return;
+    const current = this._text.trimEnd();
+    this._text = current ? `${current}\n${reply.text}` : reply.text;
+    void this.updateComplete.then(() => {
+      const area = this.renderRoot.querySelector<HTMLTextAreaElement>("textarea");
+      if (!area) return;
+      area.focus();
+      area.setSelectionRange(this._text.length, this._text.length);
+    });
+  }
+
+  /** Sends a snippet immediately (macros expand at send time). */
+  private sendQuickReply(name: string): void {
+    const reply = findQuickReply(name);
+    if (reply) this.sendText(reply.text);
+  }
+
   /** Deletes the selected post through the newest reply, images included. */
   private async deleteSelected(): Promise<void> {
     const chatId = store.activeChatId;
@@ -160,7 +291,7 @@ export class PromptBar extends LitElement {
     const anchor = state.fromTurnId === 0 ? "the newest group" : `#${state.fromTurnId}`;
     const ok = await confirmAction(
       "Delete posts",
-      `Delete ${count} post${count === 1 ? "" : "s"} from ${anchor} through the last reply? Images anchored in that range are deleted too.`,
+      `Delete ${count} post${count === 1 ? "" : "s"} from ${anchor} through the last reply? The prompt left without a reply is removed too. Images anchored in that range are deleted too.`,
       true,
       "Delete",
     );
@@ -168,6 +299,9 @@ export class PromptBar extends LitElement {
     try {
       const res = await api.chats.deleteTurnsFrom(chatId, state.fromTurnId, true);
       cancelSelection();
+      // A bulk delete is a rewind: return to the newest window so the
+      // surviving assistant reply is the tail (never keep a jump focus).
+      store.focusedTurnId = null;
       await Promise.all([
         store.refreshTurns(),
         store.refreshDrafts(),
@@ -183,21 +317,86 @@ export class PromptBar extends LitElement {
   }
 
   private send(): void {
-    const text = this._text.trim();
+    this.closeSuggestions();
+    this.sendText(this._text);
+  }
+
+  private sendText(raw: string): void {
+    const text = raw.trim();
     const chatId = store.activeChatId;
     if (!text || this._busy || !chatId) return;
     this._text = "";
-    if (parseRoute().windowKind !== null) {
-      // Child windows have no queue: hand the prompt to the master shell.
-      sync.post({ type: "SEND_PROMPT", chatId, payload: { text } });
-      return;
-    }
+    this.closeSuggestions();
     this.dispatchEvent(
       new CustomEvent("send-prompt", { detail: text, bubbles: true, composed: true }),
     );
   }
 
+  /** Recomputes the slash-shortcut popup from the composer text. */
+  private refreshSuggestions(): void {
+    if (this._selectionActive) {
+      this.closeSuggestions();
+      return;
+    }
+    const items = quickReplySuggestions(this._text);
+    this._suggestions = items;
+    if (this._suggestIndex >= items.length) this._suggestIndex = 0;
+  }
+
+  private closeSuggestions(): void {
+    if (this._suggestions.length === 0) return;
+    this._suggestions = [];
+    this._suggestIndex = 0;
+  }
+
+  /** Replaces the command token with the full snippet and puts the caret last. */
+  private applySuggestion(reply: QuickReply): void {
+    this._text = reply.text;
+    this.closeSuggestions();
+    void this.updateComplete.then(() => {
+      const area = this.renderRoot.querySelector<HTMLTextAreaElement>("textarea");
+      if (!area) return;
+      area.focus();
+      area.setSelectionRange(this._text.length, this._text.length);
+    });
+  }
+
+  private onInput(event: Event): void {
+    this._text = (event.target as HTMLTextAreaElement).value;
+    this.refreshSuggestions();
+  }
+
+  private onBlur(): void {
+    // mousedown on a suggestion prevents blur; a real focus loss closes.
+    window.setTimeout(() => this.closeSuggestions(), 120);
+  }
+
   private onKey(e: KeyboardEvent): void {
+    if (this._suggestions.length > 0) {
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        this._suggestIndex = (this._suggestIndex + 1) % this._suggestions.length;
+        return;
+      }
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        this._suggestIndex =
+          (this._suggestIndex - 1 + this._suggestions.length) % this._suggestions.length;
+        return;
+      }
+      if (e.key === "Escape") {
+        e.preventDefault();
+        e.stopPropagation();
+        this.closeSuggestions();
+        return;
+      }
+      if (e.key === "Enter" || e.key === "Tab") {
+        e.preventDefault();
+        const reply = this._suggestions[this._suggestIndex] ?? this._suggestions[0];
+        if (reply) this.applySuggestion(reply);
+        return;
+      }
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       this.send();
@@ -206,13 +405,37 @@ export class PromptBar extends LitElement {
 
   render() {
     return html`
+      ${this._suggestions.length
+        ? html`
+            <div class="suggest" role="listbox" aria-label="Quick replies">
+              ${this._suggestions.map(
+                (reply, index) => html`
+                  <button
+                    type="button"
+                    role="option"
+                    aria-selected=${index === this._suggestIndex}
+                    class="suggest-row ${index === this._suggestIndex ? "active" : ""}"
+                    @mousedown=${(e: Event) => e.preventDefault()}
+                    @mouseenter=${() => (this._suggestIndex = index)}
+                    @click=${() => this.applySuggestion(reply)}
+                  >
+                    <span class="suggest-shortcut">${reply.shortcut}</span>
+                    <span class="suggest-name">${reply.name}</span>
+                    <span class="suggest-text">${reply.text}</span>
+                  </button>
+                `,
+              )}
+            </div>
+          `
+        : null}
       <textarea
         placeholder=${this._selectionActive
           ? "Selection mode: click a post in history to delete through the last reply"
-          : "Write a message..."}
+          : "Write a message... (/ for quick replies)"}
         .value=${this._text}
-        @input=${(e: Event) => (this._text = (e.target as HTMLTextAreaElement).value)}
+        @input=${this.onInput}
         @keydown=${this.onKey}
+        @blur=${this.onBlur}
         ?disabled=${!store.activeChatId}
       ></textarea>
       <app-menu

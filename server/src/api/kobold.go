@@ -2,7 +2,6 @@ package api
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -100,7 +99,6 @@ func (c *Client) streamKobold(
 			path = "/api/v1/generate"
 		}
 	}
-	url := strings.TrimRight(rc.Connection, "/") + path
 	timeout := 0
 	if opts.TimeoutSecs > 0 {
 		timeout = opts.TimeoutSecs
@@ -112,33 +110,18 @@ func (c *Client) streamKobold(
 		ctx, cancel = context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
 		defer cancel()
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	res, err := DoRequest(ctx, c.HTTP, rc, secret, OutboundRequest{
+		Method: http.MethodPost,
+		Path:   path,
+		Body:   payload,
+		Accept: "text/event-stream, application/json",
+	})
 	if err != nil {
-		return "", fmt.Errorf("api: build kobold request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream, application/json")
-	for k, v := range rc.Headers {
-		req.Header.Set(k, v)
-	}
-	applyAuth(req, rc.AuthScheme, secret)
-	httpClient := c.HTTP
-	if httpClient == nil {
-		httpClient = http.DefaultClient
-	}
-	res, err := httpClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("api: kobold request: %w", err)
+		return "", err
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		snippet, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return "", &HTTPError{
-			StatusCode: res.StatusCode,
-			Status:     res.Status,
-			RetryAfter: retryAfterFrom(res),
-			Body:       strings.TrimSpace(string(snippet)),
-		}
+		return "", StatusError(res)
 	}
 	if !opts.Stream {
 		return readKoboldResult(res.Body)
@@ -320,26 +303,29 @@ func (c *Client) checkHealthKobold(ctx context.Context, rc ResolvedConnection, s
 func (c *Client) koboldGET(ctx context.Context, rc ResolvedConnection, secret, path string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, strings.TrimRight(rc.Connection, "/")+path, nil)
-	if err != nil {
-		return nil, fmt.Errorf("api: build kobold probe: %w", err)
-	}
-	for k, v := range rc.Headers {
-		req.Header.Set(k, v)
-	}
-	applyAuth(req, rc.AuthScheme, secret)
-	httpClient := c.HTTP
-	if httpClient == nil {
-		httpClient = http.DefaultClient
-	}
-	res, err := httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("api: kobold probe: %w", err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	body, _ := io.ReadAll(io.LimitReader(res.Body, 1<<20))
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		return nil, &HTTPError{StatusCode: res.StatusCode, Status: res.Status, Body: strings.TrimSpace(string(body))}
-	}
-	return body, nil
+	return DoJSON(ctx, c.HTTP, rc, secret, OutboundRequest{
+		Method: http.MethodGet, Path: path, Accept: "application/json",
+	}, 1<<20)
+}
+
+// koboldProtocol is the native KoboldCpp dialect: /api/v1/generate and
+// /api/extra/generate/stream with a prompt template.
+type koboldProtocol struct{}
+
+func (koboldProtocol) Body(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[string]any {
+	return koboldRequestBody(rc, msgs, opts)
+}
+
+func (koboldProtocol) Stream(c *Client, ctx context.Context, rc ResolvedConnection, secret string,
+	msgs []Message, opts ChatOptions, onDelta func(Delta) error,
+) (string, error) {
+	return c.streamKobold(ctx, rc, secret, msgs, opts, onDelta)
+}
+
+func (koboldProtocol) ListModels(c *Client, ctx context.Context, rc ResolvedConnection, secret string) ([]Model, error) {
+	return c.listModelsKobold(ctx, rc, secret)
+}
+
+func (koboldProtocol) CheckHealth(c *Client, ctx context.Context, rc ResolvedConnection, secret string) HealthResult {
+	return c.checkHealthKobold(ctx, rc, secret)
 }

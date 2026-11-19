@@ -25,13 +25,61 @@ func writeUniverse(t *testing.T, root, name, note string) {
 	}
 }
 
+func TestSpaceSeedsCharacterTemplates(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	templates := filepath.Join(t.TempDir(), "templates")
+	universeRoot := filepath.Join(templates, "universe")
+	writeUniverse(t, universeRoot, "Template", "read only")
+	charRoot := filepath.Join(templates, "character")
+	heroDir := filepath.Join(charRoot, "Hero")
+	if err := os.MkdirAll(heroDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hero := `{"name":"Hero","created_by":"knace","version":"1.0","description":{"content":"Brave."}}`
+	if err := os.WriteFile(filepath.Join(heroDir, "hero.json"), []byte(hero), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	open := func() (*Manager, *Space) {
+		t.Helper()
+		mgr := NewManager(data, universeRoot, charRoot, defaults.Defaults{}, api.NewClient())
+		sp, err := mgr.Get(context.Background(), 1)
+		if err != nil {
+			mgr.Close(context.Background())
+			t.Fatalf("space: %v", err)
+		}
+		return mgr, sp
+	}
+	mgr, sp := open()
+	list, err := sp.Characters.List(context.Background())
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(list) != 1 || list[0].Source != "template" || list[0].SourceKey != "Hero/hero.json" {
+		t.Fatalf("seeded characters = %+v", list)
+	}
+	mgr.Close(context.Background())
+
+	// Reopening the space (restart) must not duplicate the seeded row.
+	mgr2, sp2 := open()
+	defer mgr2.Close(context.Background())
+	list2, err := sp2.Characters.List(context.Background())
+	if err != nil {
+		t.Fatalf("List after reopen: %v", err)
+	}
+	if len(list2) != 1 {
+		t.Fatalf("re-seeded duplicates = %+v", list2)
+	}
+}
+
 func TestSpacesAreIsolated(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
 	templates := filepath.Join(t.TempDir(), "templates")
 	writeUniverse(t, templates, "Template", "read only")
 
-	mgr := NewManager(data, templates, defaults.Defaults{}, api.NewClient())
+	mgr := NewManager(data, templates, filepath.Join(templates, "character"), defaults.Defaults{}, api.NewClient())
 	defer mgr.Close(context.Background())
 	ctx := context.Background()
 

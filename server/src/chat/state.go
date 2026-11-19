@@ -5,7 +5,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 	"unicode/utf8"
@@ -13,10 +12,11 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/scroll"
+	"chronicles-decree/server/src/summarizer"
 )
 
 const (
-	maxStateEntries = 64
+	maxStateEntries = 512
 	maxStateNameLen = 120
 	maxStateTextLen = 8000
 	stateOrderLimit = 10000
@@ -28,11 +28,11 @@ type StateEntry = chatsettings.StateEntry
 
 // ListState returns the chat's state notes in stored order.
 func (m *Manager) ListState(ctx context.Context, chatID int64) ([]StateEntry, error) {
-	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	records, err := m.store.ListChatState(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
-	return chatsettings.ParseState(settings[chatsettings.State]), nil
+	return chatsettings.FromRecords(records), nil
 }
 
 // StateEnabled reports the chat-level state toggle (default on).
@@ -53,11 +53,7 @@ func (m *Manager) PutState(ctx context.Context, chatID int64, entries []StateEnt
 	if err != nil {
 		return nil, err
 	}
-	raw, err := json.Marshal(normalized)
-	if err != nil {
-		return nil, fmt.Errorf("chat: encode state: %w", err)
-	}
-	if err := m.store.SetUniverseSetting(ctx, chatID, chatsettings.State, string(raw)); err != nil {
+	if err := m.store.ReplaceChatState(ctx, chatID, chatsettings.ToRecords(normalized)); err != nil {
 		return nil, err
 	}
 	// Activity bump keeps the session window alive, matching other
@@ -67,6 +63,42 @@ func (m *Manager) PutState(ctx context.Context, chatID int64, entries []StateEnt
 	}
 	m.notify(chatID, scroll.Change{Kind: scroll.ChangeState})
 	return normalized, nil
+}
+
+// PutStateEntry upserts one note by name (per-row write used by trackers).
+func (m *Manager) PutStateEntry(ctx context.Context, chatID int64, entry StateEntry) (StateEntry, error) {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	normalized, err := normalizeState([]StateEntry{entry})
+	if err != nil {
+		return StateEntry{}, err
+	}
+	if err := m.store.PutChatState(ctx, chatID, chatsettings.ToRecord(normalized[0])); err != nil {
+		return StateEntry{}, err
+	}
+	if err := m.store.TouchActivity(ctx, chatID); err != nil {
+		return StateEntry{}, err
+	}
+	m.notify(chatID, scroll.Change{Kind: scroll.ChangeState})
+	return normalized[0], nil
+}
+
+// DeleteStateEntry removes one note by name.
+func (m *Manager) DeleteStateEntry(ctx context.Context, chatID int64, name string) error {
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return fmt.Errorf("%w: state entry name is required", apperr.ErrValidation)
+	}
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	if err := m.store.DeleteChatState(ctx, chatID, name); err != nil {
+		return err
+	}
+	if err := m.store.TouchActivity(ctx, chatID); err != nil {
+		return err
+	}
+	m.notify(chatID, scroll.Change{Kind: scroll.ChangeState})
+	return nil
 }
 
 // SetStateEnabled flips the chat-level state toggle.
@@ -119,7 +151,71 @@ func normalizeState(entries []StateEntry) ([]StateEntry, error) {
 		out = append(out, StateEntry{
 			Name: name, Note: strings.TrimSpace(entry.Note), Text: text,
 			Section: section, Order: order, Enabled: entry.Enabled,
+			Writable: entry.Writable,
 		})
 	}
 	return out, nil
+}
+
+// extractReplyBlocks strips the model's <preplan> and <state> blocks from
+// a final reply. <state> updates are applied to the writable notes only
+// for main replies (member 0); party variants never write state.
+func (m *Manager) extractReplyBlocks(ctx context.Context, chatID int64, final string, writeState bool) (summary, stripped string) {
+	summary, stripped = summarizer.Extract(final)
+	updates, visible := chatsettings.ParseStateBlock(stripped)
+	if writeState && len(updates) > 0 {
+		// A failed note write must never discard the generated reply.
+		_ = m.applyStateWrites(ctx, chatID, updates)
+	}
+	return summary, visible
+}
+
+// applyStateWrites merges model note updates into the chat's writable
+// notes. Unknown names, disabled notes, empty updates, and over-long text
+// are ignored; notes are never created or cleared here.
+func (m *Manager) applyStateWrites(ctx context.Context, chatID int64, updates map[string]string) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	if !chatsettings.StateEnabled(settings) {
+		return nil
+	}
+	records, err := m.store.ListChatState(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	changed := false
+	for i := range records {
+		record := &records[i]
+		if !record.Writable || !record.Enabled {
+			continue
+		}
+		text, ok := updates[record.Name]
+		if !ok {
+			continue
+		}
+		text = strings.TrimSpace(text)
+		if text == "" || utf8.RuneCountInString(text) > maxStateTextLen {
+			continue
+		}
+		if text == strings.TrimSpace(record.Text) {
+			continue
+		}
+		record.Text = text
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
+	if err := m.store.ReplaceChatState(ctx, chatID, records); err != nil {
+		return err
+	}
+	m.notify(chatID, scroll.Change{Kind: scroll.ChangeState})
+	return nil
 }

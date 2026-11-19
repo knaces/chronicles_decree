@@ -204,6 +204,18 @@ func Same(a, b any) (bool, error) {
 	return af == bf, nil
 }
 
+// CanUpgrade reports whether an incoming shared item is a strictly newer
+// version from the same creator. Unknown or unparsable versions never
+// auto-upgrade (the safe default for third-party re-imports).
+func CanUpgrade(incomingCreator, incomingVersion, existingCreator, existingVersion string) bool {
+	createdBy := strings.TrimSpace(incomingCreator)
+	if createdBy == "" || createdBy != strings.TrimSpace(existingCreator) {
+		return false
+	}
+	cmp, ok := CompareVersions(incomingVersion, existingVersion)
+	return ok && cmp > 0
+}
+
 func base36(v, width int) string {
 	if v <= 0 {
 		return strings.Repeat("0", width)

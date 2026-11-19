@@ -9,22 +9,17 @@ import { store } from "./store";
 import { sync } from "./sync";
 import { commitIfDirty } from "./drafts";
 import { api } from "../api/client";
+import { notifyConnectionNeeded } from "./connections";
+import { pokeCompressor as pokeCompressorHook } from "./generation";
 import type { QueueItem } from "../api/types";
 
 const IMAGE_FOCUS = ["freefocus", "environment", "user", "npc", "target"];
 
-export interface ReplyRuntimeOptions {
-  /** Poked after a reply completes so the compressor can pick up turns. */
-  onCompressorPoke?: () => void;
-}
-
 export class ReplyRuntime {
   private readonly queue: GenerationQueue;
-  private readonly pokeCompressor: () => void;
   private attachedJobId: string | null = null;
 
-  constructor(options: ReplyRuntimeOptions = {}) {
-    this.pokeCompressor = options.onCompressorPoke ?? (() => {});
+  constructor() {
     this.queue = new GenerationQueue((text) => this.runReply(text));
   }
 
@@ -89,9 +84,9 @@ export class ReplyRuntime {
     const chatId = store.activeChatId;
     if (!chatId) throw new Error("No active chat");
     await commitIfDirty(chatId);
-    store.resetPartyJobs();
-    store.setGeneration({ streaming: true, buffer: "", reasoning: "", error: "" });
-    sync.post({ type: "GENERATION_START", chatId });
+    beginGeneration(chatId);
+    // Show the prompt immediately; the server persists it before `start`.
+    store.addOptimisticTurn(text);
     try {
       await streamReply(chatId, "reply", text, this.handlers(chatId));
     } catch (err) {
@@ -110,9 +105,18 @@ export class ReplyRuntime {
       onAttached: (jobId) => {
         this.attachedJobId = jobId;
       },
-      pokeCompressor: this.pokeCompressor,
     });
   }
+}
+
+/**
+ * Resets the generation state for a new stream. Shared by the reply queue and
+ * the regeneration/continue path so both start identically.
+ */
+export function beginGeneration(chatId: number): void {
+  store.resetPartyJobs();
+  store.setGeneration({ streaming: true, buffer: "", reasoning: "", error: "" });
+  sync.post({ type: "GENERATION_START", chatId });
 }
 
 export interface ReplyHandlerOptions {
@@ -122,13 +126,21 @@ export interface ReplyHandlerOptions {
   pokeCompressor?: () => void;
 }
 
+function stripPreplan(text: string): string {
+  let out = text.replace(/<preplan>[\s\S]*?<\/preplan>/gi, "");
+  const open = out.search(/<preplan>/i);
+  if (open >= 0) out = out.slice(0, open);
+  return out.replace(/<\/preplan>/gi, "");
+}
+
 /** Builds the stream handlers shared by live replies and reattached jobs. */
 export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions = {}): ReplyHandlers {
   const onAttached = options.onAttached ?? (() => {});
-  const pokeCompressor = options.pokeCompressor ?? (() => {});
+  const pokeCompressor = options.pokeCompressor ?? pokeCompressorHook;
   return {
     onQueued: (job) => {
       onAttached(job.id);
+      void store.refreshJobs();
       store.setGeneration({
         streaming: true,
         buffer: "",
@@ -142,7 +154,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
     onSnapshot: (job, buffers, reasoning) => {
       store.setGeneration({
         streaming: job.state === "queued" || job.state === "running",
-        buffer: buffers[0] ?? "",
+        buffer: stripPreplan(buffers[0] ?? ""),
         reasoning: reasoning?.[0] ?? "",
         jobId: job.id,
         state: job.state === "queued" ? "queued" : "running",
@@ -154,7 +166,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
             member: id,
             name: store.memberName(id),
             state: "generating",
-            text,
+            text: stripPreplan(text),
             reasoning: reasoning?.[member] ?? "",
           });
         }
@@ -170,8 +182,8 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       });
     },
     onStart: () => {
-      // The user turn is persisted before the start event; show it
-      // immediately while the assistant text streams in.
+      // The user turn is persisted before the start event; refresh so the
+      // optimistic local post is replaced by the real row.
       store.setGeneration({ state: "running" });
       void store.refreshTurns();
     },
@@ -180,12 +192,16 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       store.setGeneration({ reasoning: (store.generation.reasoning ?? "") + chunk });
     },
     onDelta: (chunk) => {
-      store.setGeneration({ buffer: store.generation.buffer + chunk });
+      store.setGeneration({ buffer: stripPreplan(store.generation.buffer + chunk) });
       sync.post({ type: "GENERATION_DELTA", chatId, payload: chunk });
     },
     onDone: async (finalText, _swipe, member) => {
       store.setGeneration({ streaming: false, buffer: finalText });
-      await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
+      // The new variant landed; the carousel owns the original from here.
+      store.clearSwipeOriginals();
+      // Turns first: the committed row must exist before drafts disappear.
+      await store.refreshTurns();
+      await store.refreshDrafts();
       sync.post({ type: "TURN_UPDATE", chatId, payload: { text: finalText, member } });
       pokeCompressor();
     },
@@ -197,6 +213,11 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
         text: "",
         reasoning: "",
       });
+      // Placeholders are written before the first call starts; pull them once
+      // so reserved party/universe rows appear in order during streaming.
+      if (!Object.values(store.drafts).some((d) => d.pending)) {
+        void store.refreshDrafts();
+      }
     },
     onPartyReasoning: (chunk, member) => {
       const current = store.partyJobs[member];
@@ -214,7 +235,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
         member,
         name: current?.name ?? store.memberName(member),
         state: "generating",
-        text: (current?.text ?? "") + chunk,
+        text: stripPreplan((current?.text ?? "") + chunk),
       });
     },
     onPartyDone: async (finalText, _swipe, member) => {
@@ -224,11 +245,9 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
         state: "done",
         text: finalText,
       });
-      await Promise.all([
-        store.refreshTurns(),
-        store.refreshDrafts(),
-        store.refreshParty(),
-      ]);
+      await store.refreshTurns();
+      await store.refreshDrafts();
+      await store.refreshParty();
       sync.post({ type: "TURN_UPDATE", chatId, payload: { text: finalText, member } });
     },
     onPartyError: (message, member) => {
@@ -239,25 +258,41 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
         text: store.partyJobs[member]?.text ?? "",
         error: message,
       });
+      // The server drops a failed placeholder; mirror that.
+      void store.refreshDrafts();
     },
-    onError: (message) => {
+    onError: (message, code) => {
       store.setGeneration({ streaming: false, state: "error", error: message });
+      store.clearSwipeOriginals();
       sync.post({ type: "GENERATION_ERROR", chatId, payload: message });
+      void store.refreshJobs();
+      // Reconcile the optimistic user post with the server: a pre-stream
+      // rejection never persisted it, a later failure did.
+      void store.refreshTurns();
+      notifyConnectionNeeded(code);
     },
     onCancelled: () => {
       onAttached(null);
       store.setGeneration({ streaming: false, state: "cancelled" });
+      store.clearSwipeOriginals();
+      void store.refreshJobs();
+      void store.refreshTurns();
+      void store.refreshDrafts();
     },
     onJobDone: () => {
       onAttached(null);
       store.setGeneration({ streaming: false, state: "done" });
-      void Promise.all([
-        store.refreshTurns(),
-        store.refreshDrafts(),
-        store.refreshParty(),
-        store.refreshImages(),
-      ]);
+      store.clearSwipeOriginals();
+      void store.refreshJobs();
       pokeCompressor();
+      // Turns before drafts: never clear the draft mirror before its
+      // committed replacement is in the store.
+      void (async () => {
+        await store.refreshTurns();
+        await store.refreshDrafts();
+        await store.refreshParty();
+        await store.refreshImages();
+      })();
     },
   };
 }

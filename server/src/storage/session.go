@@ -19,14 +19,7 @@ func (m *Manager) SetUniverseSetting(ctx context.Context, chatID int64, key, val
 	if err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx,
-		`INSERT INTO universe_settings (type, key, value) VALUES ('config', ?, ?)
-		 ON CONFLICT (type, key) DO UPDATE SET value = excluded.value`,
-		key, value,
-	); err != nil {
-		return fmt.Errorf("storage: set universe setting %q: %w", key, err)
-	}
-	return nil
+	return upsertSetting(ctx, db, key, value)
 }
 
 // SetUniverseSettings upserts a batch of config rows in one transaction.
@@ -46,12 +39,8 @@ func (m *Manager) SetUniverseSettings(ctx context.Context, chatID int64, values 
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
 	for key, value := range values {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO universe_settings (type, key, value) VALUES ('config', ?, ?)
-			 ON CONFLICT (type, key) DO UPDATE SET value = excluded.value`,
-			key, value,
-		); err != nil {
-			return fmt.Errorf("storage: set universe setting %q: %w", key, err)
+		if err := upsertSetting(ctx, tx, key, value); err != nil {
+			return err
 		}
 	}
 	if err := tx.Commit(); err != nil {
@@ -165,14 +154,7 @@ func (m *Manager) PutPartyMember(ctx context.Context, chatID int64, p PartyMembe
 	if err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx,
-		`INSERT INTO party (id, persona, config) VALUES (?, ?, ?)
-		 ON CONFLICT (id) DO UPDATE SET persona=excluded.persona, config=excluded.config`,
-		p.ID, p.Persona, p.Config,
-	); err != nil {
-		return fmt.Errorf("storage: put party member %d: %w", p.ID, err)
-	}
-	return nil
+	return putPartyMember(ctx, db, p)
 }
 
 // ListPartyMembers returns the roster in id order.

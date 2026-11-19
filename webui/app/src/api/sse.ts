@@ -1,7 +1,14 @@
 // SSE helpers: the reply stream is a POST (fetch + ReadableStream);
 // replay/catch-up is a plain GET (EventSource).
 import type { JobView } from "./types";
+import { ApiError, unwrapError } from "./client";
 import { logLine } from "../state/log";
+import {
+  beginCapture,
+  bindCaptureJob,
+  finishCapture,
+  recordCapture,
+} from "../state/capture";
 
 export interface SSEEvent {
   id: number;
@@ -74,7 +81,7 @@ export interface ReplyHandlers {
     swipe: { index: number; total: number } | undefined,
     member: number,
   ) => void;
-  onError?: (message: string) => void;
+  onError?: (message: string, code?: string) => void;
   onCancelled?: (job: JobView) => void;
   onJobDone?: (job: JobView) => void;
   onPartyStart?: (member: number) => void;
@@ -85,7 +92,7 @@ export interface ReplyHandlers {
     swipe: { index: number; total: number } | undefined,
     member: number,
   ) => void;
-  onPartyError?: (message: string, member: number) => void;
+  onPartyError?: (message: string, member: number, code?: string) => void;
 }
 
 function requestId(): string {
@@ -111,6 +118,52 @@ function sleep(ms: number, signal?: AbortSignal): Promise<void> {
   });
 }
 
+interface JobStartRequest {
+  chatId: number;
+  path: string;
+  body: unknown;
+  /** Fallback error prefix and activity-log label ("reply", "continue", …). */
+  label: string;
+  handlers: ReplyHandlers;
+  signal?: AbortSignal;
+}
+
+/** Starts one job and attaches to its resumable stream (shared shape). */
+async function startJob(req: JobStartRequest): Promise<void> {
+  const captureKey = beginCapture({
+    chatId: req.chatId,
+    kind: req.label,
+    path: req.path,
+    request: req.body,
+  });
+  let res: Response;
+  try {
+    res = await fetch(req.path, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body: JSON.stringify(req.body),
+      signal: req.signal,
+    });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    const aborted = err instanceof Error && err.name === "AbortError";
+    finishCapture(captureKey, aborted ? "cancelled" : "error", message);
+    throw err;
+  }
+  if (!res.ok) {
+    const { message, code } = await unwrapError(res, `${req.label}: ${res.status}`);
+    logLine("error", "sse", `${req.label} rejected: ${message}`, req.chatId);
+    finishCapture(captureKey, "error", message);
+    req.handlers.onError?.(message, code);
+    throw new ApiError(res.status, message, code);
+  }
+  const data = (await res.json()) as { job: JobView };
+  logLine("debug", "sse", `${req.label} queued job ${data.job.id}`, req.chatId);
+  bindCaptureJob(captureKey, data.job.id);
+  req.handlers.onQueued?.(data.job);
+  await attachJob(req.chatId, data.job, req.handlers, 0, req.signal, captureKey);
+}
+
 /** Starts a reply/regenerate job and attaches to its resumable stream. */
 export async function streamReply(
   chatId: number,
@@ -129,28 +182,14 @@ export async function streamReply(
     `${endpoint} requested (chat ${chatId}${mode === "regenerate" ? `, turn ${target}` : ""})`,
     chatId,
   );
-  const res = await fetch(`/chats/${chatId}/${endpoint}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify(body),
+  await startJob({
+    chatId,
+    path: `/chats/${chatId}/${endpoint}`,
+    body,
+    label: endpoint,
+    handlers,
     signal,
   });
-  if (!res.ok) {
-    let msg = `${mode}: ${res.status}`;
-    try {
-      const data = (await res.json()) as { error?: string };
-      if (data.error) msg = data.error;
-    } catch {
-      // ignore
-    }
-    logLine("error", "sse", `${endpoint} rejected: ${msg}`, chatId);
-    handlers.onError?.(msg);
-    throw new Error(msg);
-  }
-  const data = (await res.json()) as { job: JobView };
-  logLine("debug", "sse", `${endpoint} queued job ${data.job.id}`, chatId);
-  handlers.onQueued?.(data.job);
-  await attachJob(chatId, data.job, handlers, 0, signal);
 }
 
 /** Starts a draft regeneration job and attaches to its stream. */
@@ -162,28 +201,14 @@ export async function streamDraftRegenerate(
 ): Promise<void> {
   const id = requestId();
   logLine("info", "sse", `regenerate draft ${draftKey} requested (chat ${chatId})`, chatId);
-  const res = await fetch(`/chats/${chatId}/drafts/${encodeURIComponent(draftKey)}/regenerate`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ request_id: id }),
+  await startJob({
+    chatId,
+    path: `/chats/${chatId}/drafts/${encodeURIComponent(draftKey)}/regenerate`,
+    body: { request_id: id },
+    label: "regenerate draft",
+    handlers,
     signal,
   });
-  if (!res.ok) {
-    let msg = `regenerate draft: ${res.status}`;
-    try {
-      const data = (await res.json()) as { error?: string };
-      if (data.error) msg = data.error;
-    } catch {
-      // ignore
-    }
-    logLine("error", "sse", `draft regenerate rejected: ${msg}`, chatId);
-    handlers.onError?.(msg);
-    throw new Error(msg);
-  }
-  const data = (await res.json()) as { job: JobView };
-  logLine("debug", "sse", `draft regenerate queued job ${data.job.id}`, chatId);
-  handlers.onQueued?.(data.job);
-  await attachJob(chatId, data.job, handlers, 0, signal);
 }
 
 /** Mirrors one job frame into the client activity log. */
@@ -248,28 +273,14 @@ export async function streamContinue(
 ): Promise<void> {
   const id = requestId();
   logLine("info", "sse", `continue requested (chat ${chatId}, after turn ${turnId})`, chatId);
-  const res = await fetch(`/chats/${chatId}/continue`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ turn_id: turnId, request_id: id }),
+  await startJob({
+    chatId,
+    path: `/chats/${chatId}/continue`,
+    body: { turn_id: turnId, request_id: id },
+    label: "continue",
+    handlers,
     signal,
   });
-  if (!res.ok) {
-    let msg = `continue: ${res.status}`;
-    try {
-      const data = (await res.json()) as { error?: string };
-      if (data.error) msg = data.error;
-    } catch {
-      // ignore
-    }
-    logLine("error", "sse", `continue rejected: ${msg}`, chatId);
-    handlers.onError?.(msg);
-    throw new Error(msg);
-  }
-  const data = (await res.json()) as { job: JobView };
-  logLine("debug", "sse", `continue queued job ${data.job.id}`, chatId);
-  handlers.onQueued?.(data.job);
-  await attachJob(chatId, data.job, handlers, 0, signal);
 }
 
 /** Attaches to one job, replaying from `after` and reconnecting on drops. */
@@ -279,35 +290,50 @@ export async function attachJob(
   handlers: ReplyHandlers,
   after = 0,
   signal?: AbortSignal,
+  captureKey?: string,
 ): Promise<void> {
+  const key =
+    captureKey ??
+    beginCapture({
+      chatId,
+      kind: "attach",
+      path: `/chats/${chatId}/jobs/${encodeURIComponent(job.id)}/events`,
+      attached: true,
+      jobId: job.id,
+    });
+  if (!captureKey) bindCaptureJob(key, job.id);
   let cursor = after;
   let backoff = 500;
   for (;;) {
     logLine("debug", "sse", `job ${job.id} attaching (after ${cursor})`, chatId);
-    const res = await fetch(
-      `/chats/${chatId}/jobs/${encodeURIComponent(job.id)}/events?after=${cursor}`,
-      { headers: { Accept: "text/event-stream" }, signal },
-    );
+    let res: Response;
+    try {
+      res = await fetch(
+        `/chats/${chatId}/jobs/${encodeURIComponent(job.id)}/events?after=${cursor}`,
+        { headers: { Accept: "text/event-stream" }, signal },
+      );
+    } catch (err) {
+      const aborted = err instanceof Error && err.name === "AbortError";
+      finishCapture(key, aborted ? "cancelled" : "error", err instanceof Error ? err.message : String(err));
+      throw err;
+    }
     if (!res.ok || !res.body) {
-      let msg = `attach: ${res.status}`;
-      try {
-        const data = (await res.json()) as { error?: string };
-        if (data.error) msg = data.error;
-      } catch {
-        // ignore
-      }
-      logLine("error", "sse", `job ${job.id} attach failed: ${msg}`, chatId);
-      handlers.onError?.(msg);
-      throw new Error(msg);
+      const { message } = await unwrapError(res, `attach: ${res.status}`);
+      logLine("error", "sse", `job ${job.id} attach failed: ${message}`, chatId);
+      finishCapture(key, "error", message);
+      handlers.onError?.(message);
+      throw new Error(message);
     }
     logLine("debug", "sse", `job ${job.id} stream open`, chatId);
     let terminal = false;
-    await streamSSE(res.body, (ev) => {
-      cursor = Math.max(cursor, ev.id || 0);
-      const payload = ev.data ? (JSON.parse(ev.data) as Record<string, unknown>) : {};
-      const m = Number(payload.member ?? 0) || 0;
-      logSSEEvent(chatId, job.id, ev.event, payload, m);
-      switch (ev.event) {
+    try {
+      await streamSSE(res.body, (ev) => {
+        cursor = Math.max(cursor, ev.id || 0);
+        const payload = ev.data ? (JSON.parse(ev.data) as Record<string, unknown>) : {};
+        const m = Number(payload.member ?? 0) || 0;
+        logSSEEvent(chatId, job.id, ev.event, payload, m);
+        recordCapture(key, ev.event, payload, m);
+        switch (ev.event) {
         case "queued":
           if (payload.job) handlers.onQueued?.(payload.job as JobView);
           break;
@@ -347,7 +373,11 @@ export async function attachJob(
           break;
         }
         case "party_error":
-          handlers.onPartyError?.(String(payload.error ?? "party phase failed"), m);
+          handlers.onPartyError?.(
+            String(payload.error ?? "party phase failed"),
+            m,
+            typeof payload.code === "string" ? payload.code : undefined,
+          );
           break;
         case "throttled":
           handlers.onThrottled?.({
@@ -359,17 +389,31 @@ export async function attachJob(
           break;
         case "cancelled":
           if (payload.job) handlers.onCancelled?.(payload.job as JobView);
+          finishCapture(key, "cancelled");
           terminal = true;
           break;
         case "job_done":
           if (payload.job) handlers.onJobDone?.(payload.job as JobView);
+          finishCapture(key, "done");
           terminal = true;
           break;
         case "error":
-          handlers.onError?.(String(payload.error ?? "reply failed"));
+          handlers.onError?.(
+            String(payload.error ?? "reply failed"),
+            typeof payload.code === "string" ? payload.code : undefined,
+          );
           break;
       }
-    });
+      });
+    } catch (err) {
+      const aborted = err instanceof Error && err.name === "AbortError";
+      finishCapture(
+        key,
+        aborted ? "cancelled" : "error",
+        err instanceof Error ? err.message : String(err),
+      );
+      throw err;
+    }
     if (terminal) return;
     logLine("warn", "sse", `job ${job.id} stream ended early, retrying in ${backoff}ms`, chatId);
     await sleep(backoff, signal);

@@ -24,6 +24,8 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/notify"
+	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -43,6 +45,7 @@ type Entry struct {
 // Manager owns promptbook CRUD over App_Core.db.
 type Manager struct {
 	store *storage.Manager
+	notify.Publisher
 }
 
 // New wraps a storage manager.
@@ -89,6 +92,8 @@ func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 	if err != nil {
 		return Entry{}, err
 	}
+	// The static block changed: every open session rebuilds.
+	m.Emit(notify.Change{Kind: notify.KindPromptbook})
 	return fromRecord(rec), nil
 }
 
@@ -96,7 +101,11 @@ func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 // tolerated and skipped at rebuild time (decision: dangling refs are
 // allowed; the library is separate from the cards that cite it).
 func (m *Manager) Delete(ctx context.Context, name string) error {
-	return m.store.DeletePromptbook(ctx, strings.TrimSpace(name))
+	if err := m.store.DeletePromptbook(ctx, strings.TrimSpace(name)); err != nil {
+		return err
+	}
+	m.Emit(notify.Change{Kind: notify.KindPromptbook})
+	return nil
 }
 
 // Resolve maps reference names to entries in reference order. Missing
@@ -104,13 +113,7 @@ func (m *Manager) Delete(ctx context.Context, name string) error {
 // yet); duplicate references are included once (first wins).
 func (m *Manager) Resolve(ctx context.Context, names []string) ([]Entry, error) {
 	out := make([]Entry, 0, len(names))
-	seen := make(map[string]bool, len(names))
-	for _, raw := range names {
-		name := strings.TrimSpace(raw)
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
+	for _, name := range refs.Normalize(names) {
 		entry, err := m.Get(ctx, name)
 		if errors.Is(err, storage.ErrNotFound) {
 			continue

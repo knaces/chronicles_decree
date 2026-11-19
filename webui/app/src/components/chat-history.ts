@@ -1,8 +1,8 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
-import { store } from "../state/store";
+import { store, swipeOriginalsForGroup } from "../state/store";
 import { api } from "../api/client";
-import { parseRoute } from "../router";
+import { parseRoute, openWindowFor } from "../router";
 import { confirmAction, promptText } from "./prompt-dialog";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
@@ -24,7 +24,7 @@ import type { VirtualScroller, Key } from "./virtual-scroller";
 type ChatRow =
   | { kind: "turn"; turn: ChatTurn }
   | { kind: "image"; image: ImageView }
-  | { kind: "tail"; turns: ChatTurn[] };
+  | { kind: "tail"; turns: ChatTurn[]; images: ImageView[] };
 
 // Main chat tail: a fixed newest pull rendered through the virtual scroller.
 // Older/filtered history lives in the history-browser overlay. The newest
@@ -40,6 +40,7 @@ export class ChatHistory extends LitElement {
     _focusedTurnId: { state: true },
     _selectionActive: { state: true },
     _selectedIds: { state: true },
+    _atBottom: { state: true },
   };
 
   static styles = [
@@ -50,6 +51,7 @@ export class ChatHistory extends LitElement {
         flex-direction: column;
         min-height: 0;
         overflow: hidden;
+        position: relative;
         border: 1px solid var(--border);
         border-radius: 8px;
         background: var(--panel);
@@ -101,10 +103,25 @@ export class ChatHistory extends LitElement {
         min-height: 0;
       }
       .tail {
-        padding: 0 8px 4px;
+        padding: 0 0 4px;
       }
       .tail last-reply {
         display: block;
+      }
+      .jump-latest {
+        position: absolute;
+        right: 14px;
+        bottom: 10px;
+        z-index: 2;
+        border-radius: 999px;
+        padding: 4px 12px;
+        background: var(--panel-raised);
+        border: 1px solid var(--accent);
+        color: var(--accent);
+        box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+      }
+      .jump-latest:hover:not(:disabled) {
+        background: var(--accent-soft);
       }
       @media (max-width: 720px) {
         .top-actions {
@@ -122,6 +139,7 @@ export class ChatHistory extends LitElement {
   declare _focusedTurnId: number | null;
   declare _selectionActive: boolean;
   declare _selectedIds: Set<number>;
+  declare _atBottom: boolean;
 
   private unsubscribe?: () => void;
   private unsubscribeSelection?: () => void;
@@ -135,6 +153,7 @@ export class ChatHistory extends LitElement {
     super.connectedCallback();
     this._selectionActive = false;
     this._selectedIds = new Set();
+    this._atBottom = true;
     this.unsubscribe = store.subscribe(() => this.sync());
     this.unsubscribeSelection = subscribeSelection(() => this.syncSelection());
     this.sync();
@@ -160,6 +179,7 @@ export class ChatHistory extends LitElement {
     if (chatChanged) {
       this.lastChatId = store.activeChatId;
       this.stickBottom = true;
+      this._atBottom = true;
       this.lastTailId = null;
       this.pendingFocus = null;
       if (selectionState().active) cancelSelection();
@@ -182,12 +202,27 @@ export class ChatHistory extends LitElement {
 
   /** Newest assistant group, reserved for the tail row when nothing is open. */
   private tailTurns(turns: ChatTurn[]): ChatTurn[] {
+    // Committed turns are never hidden while drafts/pending refresh: when any
+    // draft exists the tail returns empty, so those rows stay in history, and
+    // last-reply always renders a reserved tail group before drafts/pending.
     if (turns.length === 0) return [];
     if (Object.values(store.drafts).some((d) => d.total > 0)) return [];
     const last = turns[turns.length - 1];
+    // A trailing user prompt is the tail only while idle. Once a reply is
+    // being generated for it, the prompt belongs to history immediately and
+    // the pending generation takes the tail row.
+    if (last.role === "user") {
+      const busy =
+        store.generation.streaming ||
+        Object.values(store.partyJobs).some((job) => job.state !== "done");
+      return busy ? [] : [last];
+    }
     if (last.role !== "assistant") return [];
     const meta = last.meta;
-    if (meta?.system || meta?.source === "injected" || meta?.owner_kind === "greeting") return [];
+    // A committed greeting is the tail too (it is the only assistant left
+    // after rewinding to the start); last-reply swipes its scenario greetings.
+    if (meta?.owner_kind === "greeting" || meta?.source === "injected") return [last];
+    if (meta?.system) return [];
     const groupId = meta?.group_id ?? "";
     if (!groupId) return [last];
     const out: ChatTurn[] = [];
@@ -221,12 +256,19 @@ export class ChatHistory extends LitElement {
             : img.position >= minPosition),
       )
       .sort((a, b) => a.position - b.position || a.id - b.id);
+    // Images anchored to the reserved tail group belong after that reply, not
+    // above it, so they render inside the tail block instead of the history
+    // merge.
+    const tailImages = images.filter(
+      (img) => img.anchor_turn_id != null && tailIds.has(img.anchor_turn_id),
+    );
+    const historyImages = images.filter((img) => !tailImages.includes(img));
     const rows: ChatRow[] = [];
     let ti = 0;
     let ii = 0;
-    while (ti < historyTurns.length || ii < images.length) {
+    while (ti < historyTurns.length || ii < historyImages.length) {
       const turn = historyTurns[ti];
-      const image = images[ii];
+      const image = historyImages[ii];
       if (turn && (!image || turn.position <= image.position)) {
         rows.push({ kind: "turn", turn });
         ti++;
@@ -236,7 +278,7 @@ export class ChatHistory extends LitElement {
       }
     }
     if (tail.length > 0 || this.hasLiveTail()) {
-      rows.push({ kind: "tail", turns: tail });
+      rows.push({ kind: "tail", turns: tail, images: tailImages });
     }
     return rows;
   }
@@ -254,7 +296,7 @@ export class ChatHistory extends LitElement {
         @delete-image=${(e: CustomEvent<ImageView>) => void this.deleteImage(e.detail)}
       ></chat-image-row>`;
     }
-    if (row.kind === "tail") return this.renderTail(row.turns);
+    if (row.kind === "tail") return this.renderTail(row.turns, row.images);
     const index = this._turns.findIndex((turn) => turn.id === row.turn.id);
     const prevId = index > 0 ? this._turns[index - 1].id : 0;
     const next = index >= 0 ? this._turns[index + 1] : undefined;
@@ -268,6 +310,7 @@ export class ChatHistory extends LitElement {
       .selectionMode=${this._selectionActive}
       .selected=${this._selectedIds.has(row.turn.id)}
       @select-turn=${(e: CustomEvent<ChatTurn>) => selectFrom(e.detail.id)}
+      @open-turn-detail=${(e: CustomEvent<ChatTurn>) => this.openTurnDetail(e.detail)}
       @branch-turn=${(e: CustomEvent<ChatTurn>) => this.branch(e.detail)}
       @move-turn=${(e: CustomEvent<{ turn: ChatTurn; before: number }>) =>
         this.move(e.detail.turn, e.detail.before)}
@@ -277,23 +320,31 @@ export class ChatHistory extends LitElement {
     ></chat-turn-row>`;
   };
 
-  private renderTail(turns: ChatTurn[]) {
+  private renderTail(turns: ChatTurn[], images: ImageView[]) {
     return html`
       <div class="tail">
         <last-reply
           .turns=${turns}
-          hide-empty
+          .hideEmpty=${true}
           .compact=${true}
           .selectionMode=${this._selectionActive}
           .selectedIds=${[...this._selectedIds]}
           @select-turn=${(e: CustomEvent<ChatTurn>) => selectFrom(e.detail.id)}
           @swipe-turn=${(e: CustomEvent<ChatTurn>) => this.swipe(e.detail)}
+          @swipe-greeting=${(e: CustomEvent<{ index: number }>) => this.swipeGreeting(e.detail.index)}
+          @open-turn-detail=${(e: CustomEvent<ChatTurn>) => this.openTurnDetail(e.detail)}
           @continue-turn=${(e: CustomEvent<ChatTurn>) => this.continueMessage(e.detail)}
           @branch-turn=${(e: CustomEvent<ChatTurn>) => this.branch(e.detail)}
           @delete-turn=${(e: CustomEvent<ChatTurn>) => this.deleteTurn(e.detail)}
           @edit-turn=${(e: CustomEvent<{ turn: ChatTurn; text: string }>) =>
             this.edit(e.detail.turn, e.detail.text)}
         ></last-reply>
+        ${images.map(
+          (image) => html`<chat-image-row
+            .image=${image}
+            @delete-image=${(e: CustomEvent<ImageView>) => void this.deleteImage(e.detail)}
+          ></chat-image-row>`,
+        )}
       </div>
     `;
   }
@@ -301,11 +352,25 @@ export class ChatHistory extends LitElement {
   private async swipe(turn: ChatTurn): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId || this._draftDirty || this._streaming) return;
+    // Capture the committed group before the server reopens it as drafts so
+    // the original stays visible while the new variant generates.
+    const groupId = turn.meta?.group_id ?? "";
+    store.captureSwipeOriginal(
+      groupId || `turn:${turn.id}`,
+      swipeOriginalsForGroup(this._turns ?? [], groupId, turn),
+    );
     try {
       await regenerateTurn(chatId, turn.id);
     } catch (err) {
+      store.clearSwipeOriginals();
       toast(err instanceof Error ? err.message : String(err), "error");
     }
+  }
+
+  private openTurnDetail(turn: ChatTurn): void {
+    const chatId = store.activeChatId;
+    if (!chatId) return;
+    openWindowFor("turn-detail", chatId, null, { turn: String(turn.id) });
   }
 
   private async continueMessage(turn: ChatTurn): Promise<void> {
@@ -313,6 +378,20 @@ export class ChatHistory extends LitElement {
     if (!chatId || this._streaming) return;
     try {
       await continueTurn(chatId, turn.id);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  /** Selects another scenario first message for the committed greeting. */
+  private async swipeGreeting(index: number): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId || index < 0) return;
+    try {
+      const info = await api.chats.updateSettings(chatId, { greeting_index: index });
+      store.setChatInfo(info);
+      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      await store.refreshTurns();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
     }
@@ -335,19 +414,29 @@ export class ChatHistory extends LitElement {
       }
     }
     if (this.stickBottom && (this._streaming || tailChanged || this._rows.length === 0)) {
+      this._atBottom = true;
       setTimeout(() => scroller.scrollToBottom(), 0);
     }
   }
 
-  private onScrollEnd = (): void => {
+  private updateBottomState(): void {
     const scroller = this.renderRoot.querySelector("virtual-scroller") as VirtualScroller<ChatRow> | null;
-    if (scroller) this.stickBottom = scroller.isAtBottom(96);
-  };
+    if (!scroller) return;
+    this.stickBottom = scroller.isAtBottom(96);
+    this._atBottom = this.stickBottom;
+  }
 
-  private onScrollIndex = (): void => {
+  private onScrollEnd = (): void => this.updateBottomState();
+
+  private onScrollIndex = (): void => this.updateBottomState();
+
+  /** Jumps back to the newest turn when the reader scrolled up. */
+  private jumpToLatest(): void {
+    this.stickBottom = true;
+    this._atBottom = true;
     const scroller = this.renderRoot.querySelector("virtual-scroller") as VirtualScroller<ChatRow> | null;
-    if (scroller) this.stickBottom = scroller.isAtBottom(96);
-  };
+    scroller?.scrollToBottom();
+  }
 
   private openSettings(): void {
     this.dispatchEvent(
@@ -369,6 +458,7 @@ export class ChatHistory extends LitElement {
 
   private async returnToLatest(): Promise<void> {
     this.stickBottom = true;
+    this._atBottom = true;
     await store.returnToLatest();
     await this.updateComplete;
     const scroller = this.renderRoot.querySelector("virtual-scroller") as VirtualScroller<ChatRow> | null;
@@ -381,7 +471,8 @@ export class ChatHistory extends LitElement {
     if (!chatId || !text.trim() || text === turn.text) return;
     try {
       await api.chats.editTurn(chatId, turn.id, text);
-      await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
+      await store.refreshTurns();
+      await store.refreshDrafts();
       sync.post({ type: "TURN_UPDATE", chatId, payload: { turn: turn.id } });
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
@@ -391,7 +482,7 @@ export class ChatHistory extends LitElement {
   private async branch(turn: ChatTurn): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId || this._draftDirty) return;
-    const suggested = `${store.chatInfo?.name ?? "chat"} � branch`;
+    const suggested = `${store.chatInfo?.name ?? "chat"} · branch`;
     const name = await promptText(
       "Branch chat",
       `Copy the story through turn #${turn.id} into a new chat? The source chat stays untouched.`,
@@ -410,7 +501,8 @@ export class ChatHistory extends LitElement {
   private async deleteTurn(turn: ChatTurn): Promise<void> {
     if (!store.activeChatId || !(await confirmAction("Delete turn", "Delete this turn?", true, "Delete"))) return;
     await api.chats.deleteTurn(store.activeChatId, turn.id);
-    await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
+    await store.refreshTurns();
+    await store.refreshDrafts();
   }
 
   private async move(turn: ChatTurn, before: number): Promise<void> {
@@ -425,7 +517,8 @@ export class ChatHistory extends LitElement {
       if (!ok) return;
     }
     await api.chats.moveTurn(store.activeChatId, turn.id, before);
-    await Promise.all([store.refreshTurns(), store.refreshDrafts()]);
+    await store.refreshTurns();
+    await store.refreshDrafts();
   }
 
   private async deleteImage(image: ImageView): Promise<void> {
@@ -472,6 +565,11 @@ export class ChatHistory extends LitElement {
         @scroll-index-change=${this.onScrollIndex}
         @scroll-end=${this.onScrollEnd}
       ></virtual-scroller>
+      ${!this._atBottom && this._rows.length > 0
+        ? html`<button class="jump-latest" title="Jump to the newest turn" @click=${this.jumpToLatest}>
+            ↓ latest
+          </button>`
+        : null}
     `;
   }
 }

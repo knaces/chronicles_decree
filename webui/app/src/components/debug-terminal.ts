@@ -2,6 +2,7 @@ import { LitElement, html, css, type PropertyValues } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 import { sharedStyles } from "./styles";
 import { toast } from "../state/toast";
+import { matchesSearch } from "../state/search";
 import {
   clearLog,
   formatLogEntry,
@@ -180,12 +181,10 @@ export class DebugTerminal extends LitElement {
 
   private visible(): LogEntry[] {
     const min = LEVEL_WEIGHT[this._level === "all" ? "debug" : this._level];
-    const query = this._query.trim().toLowerCase();
     const filtered = this._entries.filter((entry) => {
       if (LEVEL_WEIGHT[entry.level] < min) return false;
       if (this._source !== "all" && entry.source !== this._source) return false;
-      if (!query) return true;
-      return `${entry.source} ${entry.text}`.toLowerCase().includes(query);
+      return matchesSearch([entry.source, entry.text], this._query);
     });
     return filtered.slice(-MAX_LINES);
   }

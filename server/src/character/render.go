@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/macros"
 )
 
 // Participant is a party member joined with its character sheet.
@@ -22,10 +23,11 @@ func RenderParty(participants []Participant) string {
 			continue
 		}
 		var b strings.Builder
+		name := identity.DisplayName(p.Character.Name)
 		b.WriteString("## ")
-		b.WriteString(identity.DisplayName(p.Character.Name))
+		b.WriteString(name)
 		b.WriteString("\n")
-		writeField(&b, "", p.Character.Description)
+		writeField(&b, "", macros.ExpandSelf(p.Character.Description.Content, name))
 		parts = append(parts, strings.TrimRight(b.String(), "\n"))
 	}
 	if len(parts) == 0 {

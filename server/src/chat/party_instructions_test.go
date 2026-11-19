@@ -20,7 +20,7 @@ func TestPartyPromptAssembly(t *testing.T) {
 	ctx := context.Background()
 
 	chars := character.New(store)
-	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("char Mira: %v", err)
 	}
@@ -29,9 +29,11 @@ func TestPartyPromptAssembly(t *testing.T) {
 		t.Fatalf("add Mira: %v", err)
 	}
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
-		PartyResponse:           strPtr(chat.PartyResponseIndividual),
-		PartySingleResponsePre:  strPtr("SINGLE PRE for {{party}}"),
-		PartySingleResponsePost: strPtr("SINGLE POST"),
+		PartyResponse: strPtr(chat.PartyResponseIndividual),
+		PartyGeneration: &chat.PartyGenerationPatch{
+			Single:       strPtr("SINGLE PRE for {{party}}"),
+			PostInstruct: strPtr("SINGLE POST"),
+		},
 	}}); err != nil {
 		t.Fatalf("settings: %v", err)
 	}
@@ -50,12 +52,24 @@ func TestPartyPromptAssembly(t *testing.T) {
 	if len(msgs) < 3 {
 		t.Fatalf("party messages = %+v", msgs)
 	}
-	if msgs[0].Role != "system" || !strings.Contains(msgs[0].Content, "SINGLE PRE for Mira") {
-		t.Fatalf("first message = %+v", msgs[0])
+	// The scene reply and every party reaction must start with the same
+	// cached prefix, otherwise the provider cannot reuse its KV cache.
+	if len(tr.calls[0]) == 0 || msgs[0].Content != tr.calls[0][0].Content {
+		t.Fatalf("party prompt lost the shared scene prefix:\nmain: %+v\nparty: %+v", tr.calls[0], msgs)
 	}
-	if msgs[1].Role != "system" || !strings.Contains(msgs[1].Content, "Mira") ||
-		!strings.Contains(msgs[1].Content, "Scout.") {
-		t.Fatalf("character definition = %+v", msgs[1])
+	var pre *api.Message
+	for i := range msgs {
+		if strings.Contains(msgs[i].Content, "SINGLE PRE for Mira") {
+			pre = &msgs[i]
+		}
+	}
+	if pre == nil || pre.Role != "system" {
+		t.Fatalf("party pre missing: %+v", msgs)
+	}
+	// The party pre and the character definition are adjacent system blocks,
+	// so the shared pipeline merges them into one system message.
+	if !strings.Contains(pre.Content, "Scout.") {
+		t.Fatalf("character definition not merged into the party pre: %+v", pre)
 	}
 	last := msgs[len(msgs)-1]
 	if last.Role != "user" || !strings.Contains(last.Content, "SINGLE POST") ||
@@ -71,10 +85,101 @@ func TestPartyPromptAssembly(t *testing.T) {
 	if !history {
 		t.Fatalf("party prompt missing chat history: %+v", msgs)
 	}
+}
+
+// TestPartyGroupedExpandsPartyContext pins {{party}} in grouped pre/post:
+// the comma list of the reacting members, not a single name.
+func TestPartyGroupedExpandsPartyContext(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	addPartyMembers(t, m, store, chatID, "Mira", "Jax")
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		PartyResponse:    strPtr(chat.PartyResponseGrouped),
+		UniverseResponse: strPtr(chat.UniverseResponseUser),
+		PartyGeneration: &chat.PartyGenerationPatch{
+			Group:        strPtr("GROUP PRE for {{party}}"),
+			PostInstruct: strPtr("GROUP POST for {{party}}"),
+		},
+	}}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	grouped := "<turn character=\"Mira\">Mira line.</turn>\n<turn character=\"Jax\">Jax line.</turn>"
+	tr := &queueTransport{replies: []string{"Main reply.", grouped}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	fs.payload = partyPayload()
+
+	if err := m.Reply(ctx, chatID, "go", func(chat.ReplyEvent) error { return nil }); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if len(tr.calls) < 2 {
+		t.Fatalf("calls = %d, want main + grouped party", len(tr.calls))
+	}
+	msgs := tr.calls[1]
+	foundPre := false
 	for _, msg := range msgs {
-		if strings.Contains(msg.Content, "Narrate.") {
-			t.Fatalf("normal universe instruction leaked into party prompt: %+v", msg)
+		if strings.Contains(msg.Content, "GROUP PRE for Mira, Jax") {
+			foundPre = true
 		}
+	}
+	if !foundPre {
+		t.Fatalf("grouped pre missing: %+v", msgs)
+	}
+	last := msgs[len(msgs)-1]
+	if !strings.Contains(last.Content, "GROUP POST for Mira, Jax") {
+		t.Fatalf("grouped post = %+v", last)
+	}
+	for _, msg := range msgs {
+		if strings.Contains(msg.Content, "{{party}}") {
+			t.Fatalf("unexpanded party token: %+v", msg)
+		}
+	}
+}
+
+// TestSinglePartyMemberUsesIndividualPrompt pins that a grouped setting with
+// only one triggered member degrades to the single-member prompt (no <turn>
+// wrapper instruction).
+func TestSinglePartyMemberUsesIndividualPrompt(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	addPartyMembers(t, m, store, chatID, "Mira")
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		PartyResponse: strPtr(chat.PartyResponseGrouped),
+		PartyGeneration: &chat.PartyGenerationPatch{
+			Single:       strPtr("SINGLE PRE for {{party}}"),
+			Group:        strPtr("GROUP PRE for {{party}}"),
+			PostInstruct: strPtr("SINGLE POST for {{party}}"),
+		},
+	}}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	tr := &queueTransport{replies: []string{"Main reply.", "Mira reacts."}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	fs.payload = partyPayload()
+
+	if err := m.Reply(ctx, chatID, "go", func(chat.ReplyEvent) error { return nil }); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if len(tr.calls) < 2 {
+		t.Fatalf("calls = %d, want main + single party", len(tr.calls))
+	}
+	for _, msg := range tr.calls[1] {
+		if strings.Contains(msg.Content, "GROUP PRE") || strings.Contains(msg.Content, "GROUP POST") {
+			t.Fatalf("single member used grouped prompt: %+v", msg)
+		}
+		if strings.Contains(msg.Content, "<turn character=") {
+			t.Fatalf("single member prompt contains a turn wrapper: %+v", msg)
+		}
+	}
+	foundPre := false
+	for _, msg := range tr.calls[1] {
+		if strings.Contains(msg.Content, "SINGLE PRE for Mira") {
+			foundPre = true
+		}
+	}
+	if !foundPre {
+		t.Fatalf("single pre missing: %+v", tr.calls[1])
 	}
 }
 
@@ -90,14 +195,18 @@ func TestEffectivePartySettingsPrecedence(t *testing.T) {
 		Name: "Tester",
 		Config: map[string]any{
 			"party": map[string]any{
-				"party_single_response_pre":  "USER SINGLE PRE",
-				"party_group_response_pre":   "USER GROUP PRE",
-				"universe_user_response_pre": "PROFILE USER PRE",
-				"universe_party_response_method": map[string]any{
-					"specialized":         true,
-					"max_history_context": 8000.0,
+				"party_generation": map[string]any{
+					"single": "USER SINGLE PRE",
+					"group":  "USER GROUP PRE",
 				},
-				"universe_response_party_pacing": map[string]any{"index": 2.0},
+				"universe_generation": map[string]any{
+					"user": map[string]any{
+						"header": "PROFILE USER HEADER",
+					},
+					"party": map[string]any{
+						"pacing": map[string]any{"index": 2.0},
+					},
+				},
 			},
 			"connections": map[string]any{
 				"party_response_connection":   5.0,
@@ -113,33 +222,37 @@ func TestEffectivePartySettingsPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("effective: %v", err)
 	}
-	if !strings.Contains(eff.PartySingleResponsePre, "USER SINGLE PRE") {
-		t.Fatalf("profile append missing: %q", eff.PartySingleResponsePre)
+	if !strings.Contains(eff.PartyGeneration.Single, "USER SINGLE PRE") {
+		t.Fatalf("profile append missing: %q", eff.PartyGeneration.Single)
 	}
-	if !strings.Contains(eff.PartyGroupResponsePre, "USER GROUP PRE") {
-		t.Fatalf("profile group append wrong: %q", eff.PartyGroupResponsePre)
+	if !strings.Contains(eff.PartyGeneration.Group, "USER GROUP PRE") {
+		t.Fatalf("profile group append wrong: %q", eff.PartyGeneration.Group)
 	}
-	if strings.Contains(eff.PartyGroupResponsePre, "CARD GROUP PRE") {
-		t.Fatalf("universe card leaked into party prompt: %q", eff.PartyGroupResponsePre)
+	if strings.Contains(eff.PartyGeneration.Group, "CARD GROUP PRE") {
+		t.Fatalf("universe card leaked into party prompt: %q", eff.PartyGeneration.Group)
 	}
 	if eff.PartyResponseConnectionID != 5 || eff.PartyGenerationConnectionID != 6 {
 		t.Fatalf("connection defaults = %+v", eff)
 	}
-	if !strings.Contains(eff.UniverseUserResponsePre, "PROFILE USER PRE") {
-		t.Fatalf("profile universe pre missing: %q", eff.UniverseUserResponsePre)
+	if !strings.Contains(eff.UniverseGeneration.User.Header, "PROFILE USER HEADER") {
+		t.Fatalf("profile universe header missing: %q", eff.UniverseGeneration.User.Header)
 	}
-	if !eff.UniversePartyResponseMethod.Specialized ||
-		eff.UniversePartyResponseMethod.MaxHistoryContext != 8000 {
-		t.Fatalf("profile universe method = %+v", eff.UniversePartyResponseMethod)
-	}
-	if eff.UniverseResponsePartyPacing.Index != 2 || len(eff.UniverseResponsePartyPacing.Select) == 0 {
-		t.Fatalf("profile pacing = %+v", eff.UniverseResponsePartyPacing)
+	if eff.UniverseGeneration.Party.Pacing.Index != 2 || len(eff.UniverseGeneration.Party.Pacing.Select) == 0 {
+		t.Fatalf("profile pacing = %+v", eff.UniverseGeneration.Party.Pacing)
 	}
 
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
-		PartySingleResponsePre:      strPtr("CHAT SINGLE PRE"),
-		UniverseUserResponsePost:    strPtr("CHAT USER POST"),
-		UniverseResponsePartyPacing: &chat.PacingPatch{Index: intPtr(3)},
+		PartyGeneration: &chat.PartyGenerationPatch{
+			Single: strPtr("CHAT SINGLE PRE"),
+		},
+		UniverseGeneration: &chat.UniverseGenerationPatch{
+			User: &chat.UniverseUserGenerationPatch{
+				Header: strPtr("CHAT USER HEADER"),
+			},
+			Party: &chat.UniversePartyGenerationPatch{
+				Pacing: &chat.PacingPatch{Index: intPtr(3)},
+			},
+		},
 	}}); err != nil {
 		t.Fatalf("chat override: %v", err)
 	}
@@ -147,15 +260,15 @@ func TestEffectivePartySettingsPrecedence(t *testing.T) {
 	if err != nil {
 		t.Fatalf("effective after override: %v", err)
 	}
-	if !strings.Contains(eff.PartySingleResponsePre, "CHAT SINGLE PRE") ||
-		!strings.Contains(eff.PartySingleResponsePre, "USER SINGLE PRE") {
-		t.Fatalf("chat append should layer over profile: %q", eff.PartySingleResponsePre)
+	if !strings.Contains(eff.PartyGeneration.Single, "CHAT SINGLE PRE") ||
+		!strings.Contains(eff.PartyGeneration.Single, "USER SINGLE PRE") {
+		t.Fatalf("chat append should layer over profile: %q", eff.PartyGeneration.Single)
 	}
-	if !strings.Contains(eff.UniverseUserResponsePost, "CHAT USER POST") {
-		t.Fatalf("chat universe post missing: %q", eff.UniverseUserResponsePost)
+	if eff.UniverseGeneration.User.Header != "CHAT USER HEADER" {
+		t.Fatalf("chat universe header should replace: %q", eff.UniverseGeneration.User.Header)
 	}
-	if eff.UniverseResponsePartyPacing.Index != 3 || len(eff.UniverseResponsePartyPacing.Select) == 0 {
-		t.Fatalf("chat pacing override = %+v", eff.UniverseResponsePartyPacing)
+	if eff.UniverseGeneration.Party.Pacing.Index != 3 || len(eff.UniverseGeneration.Party.Pacing.Select) == 0 {
+		t.Fatalf("chat pacing override = %+v", eff.UniverseGeneration.Party.Pacing)
 	}
 
 	// Explicit chat connections must exist and be chat-type.
@@ -201,7 +314,7 @@ func TestPartyConnectionResolution(t *testing.T) {
 	ctx := context.Background()
 
 	chars := character.New(store)
-	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("char Mira: %v", err)
 	}
@@ -258,14 +371,22 @@ func TestPartyConnectionResolution(t *testing.T) {
 		t.Fatalf("single response connection = %+v, want %d", tr.rcs, respConn.ID)
 	}
 
-	// Grouped party generation uses the profile generation connection.
+	// Grouped party generation uses the profile generation connection. A
+	// second member is required: one triggered member degrades to single.
+	jax, err := chars.Create(ctx, character.Character{Name: "Jax", Description: character.Entry{Content: "Guard."}})
+	if err != nil {
+		t.Fatalf("char Jax: %v", err)
+	}
+	if _, err := m.AddPartyMember(ctx, chatID, jax.ID, `{"trigger":"always"}`); err != nil {
+		t.Fatalf("add Jax: %v", err)
+	}
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
 		PartyResponse:   strPtr(chat.PartyResponseGrouped),
 		GroupConnection: strPtr(chat.PartyConnParty),
 	}}); err != nil {
 		t.Fatalf("group settings: %v", err)
 	}
-	tr = &queueTransport{replies: []string{"Main.", "<Mira: hi>"}}
+	tr = &queueTransport{replies: []string{"Main.", "<turn character=\"Mira\">hi</turn><turn character=\"Jax\">yo</turn>"}}
 	m.SetReplyDeps(tr, fakeSecrets{})
 	if err := m.Reply(ctx, chatID, "go again", func(chat.ReplyEvent) error { return nil }); err != nil {
 		t.Fatalf("Reply grouped: %v", err)

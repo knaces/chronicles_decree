@@ -2,6 +2,25 @@
 
 export type Role = "user" | "assistant" | "system";
 
+export interface PromptMeta {
+  prompt_tokens?: number;
+  completion_tokens?: number;
+  total_tokens?: number;
+  cache_read_tokens?: number;
+  cache_creation_tokens?: number;
+  time_to_generate_ms?: number;
+  first_token_ms?: number;
+  generated_at?: number;
+  finished_at?: number;
+  stale?: boolean;
+  model?: string;
+  connection_id?: number;
+  source?: "usage" | "estimate" | string;
+  request?: unknown;
+  request_bytes?: number;
+  request_truncated?: boolean;
+}
+
 export interface TurnMeta {
   group_id?: string;
   slot?: string;
@@ -19,6 +38,7 @@ export interface TurnMeta {
   source?: "llm" | "injected" | "manual" | string;
   system?: boolean;
   extra?: Record<string, unknown>;
+  prompt?: PromptMeta;
 }
 
 export interface ChatTurn {
@@ -60,14 +80,10 @@ export interface HistoryConfig {
   default_filter: "all" | "user" | "assistant" | "party" | "universe";
 }
 
-export interface HistorySettingsPatch {
-  main_turns?: number;
-  older_turns?: number;
-  main_images?: number;
-  older_images?: number;
-  default_filter?: string;
-  clear?: string[];
-}
+// Chat-level sparse history patch: every config field plus the clear list.
+export type HistorySettingsPatch = Partial<HistoryConfig> & {
+  clear?: (keyof HistoryConfig)[];
+};
 
 export interface DraftState {
   draft_key: string;
@@ -84,10 +100,14 @@ export interface DraftState {
   variants: string[];
   /** Parallel reasoning ("thinking") per variant, when the provider sent any. */
   reasons?: string[];
+  /** Parallel prompt metadata per variant. */
+  prompts?: PromptMeta[];
   index: number;
   total: number;
   dirty: boolean;
   stale: boolean;
+  /** Reserved slot whose call has not produced a variant yet. */
+  pending?: boolean;
   can_regenerate: boolean;
   target_turn_id?: number;
   position: number;
@@ -109,9 +129,38 @@ export interface PacingControl {
   index: number;
 }
 
-export interface UniversePartyResponseMethod {
-  specialized: boolean;
-  max_history_context: number;
+export interface PartyGeneration {
+  single: string;
+  group: string;
+  post_instruct: string;
+}
+
+export interface UniverseUserGeneration {
+  header: string;
+  footer: string;
+  final_instruct: string;
+}
+
+export interface UniversePartyGeneration {
+  pacing: PacingControl;
+  header: string;
+  footer: string;
+  post_instruct: string;
+  final_instruct: string;
+  connection_id?: number;
+}
+
+export interface UniverseGeneration {
+  user: UniverseUserGeneration;
+  party: UniversePartyGeneration;
+}
+
+/** Sparse override shape (pacing may carry only an index). */
+export interface UniverseGenerationOverride {
+  user?: Partial<UniverseUserGeneration>;
+  party?: Omit<Partial<UniversePartyGeneration>, "pacing"> & {
+    pacing?: { select?: string[]; index?: number };
+  };
 }
 
 export interface PartySettings {
@@ -121,20 +170,11 @@ export interface PartySettings {
   sort: "position" | "random";
   group_connection: "party" | "chat";
   chain_limit: number;
-  party_single_response_pre: string;
-  party_single_response_post: string;
-  party_group_response_pre: string;
-  party_group_response_post: string;
   party_response_connection: number;
   party_generation_connection: number;
-  universe_party_response_method: UniversePartyResponseMethod;
-  universe_response_party_pacing: PacingControl;
-  universe_user_response_pre: string;
-  universe_user_response_post: string;
-  universe_singleparty_response_pre: string;
-  universe_singleparty_response_post: string;
-  universe_groupparty_response_pre: string;
-  universe_groupparty_response_post: string;
+  party_generation: PartyGeneration;
+  universe_generation: UniverseGeneration;
+  universe_response_state_notes: boolean;
 }
 
 /** Raw per-chat overrides (absent/0 = inherit profile/universe). */
@@ -145,24 +185,13 @@ export interface PartySettingsOverride {
   sort?: "position" | "random";
   group_connection?: "party" | "chat";
   chain_limit?: number;
-  party_single_response_pre?: string;
-  party_single_response_post?: string;
-  party_group_response_pre?: string;
-  party_group_response_post?: string;
   party_response_connection?: number;
   party_generation_connection?: number;
-  universe_party_response_method?: Partial<UniversePartyResponseMethod>;
-  universe_response_party_pacing?: { select?: string[]; index?: number };
-  universe_user_response_pre?: string;
-  universe_user_response_post?: string;
-  universe_singleparty_response_pre?: string;
-  universe_singleparty_response_post?: string;
-  universe_groupparty_response_pre?: string;
-  universe_groupparty_response_post?: string;
+  party_generation?: Partial<PartyGeneration>;
+  universe_generation?: UniverseGenerationOverride;
+  universe_response_state_notes?: boolean;
   clear?: string[];
 }
-
-export type PartyTrigger = "always" | "probability" | "round-robin" | "keyword";
 
 export type PartyTurnBasis = "universe" | "round" | "any";
 
@@ -196,10 +225,6 @@ export interface PartyTriggers {
 
 export interface PartyConfig {
   enabled?: boolean;
-  /** Legacy single trigger; read when `triggers` is absent. */
-  trigger?: PartyTrigger;
-  probability?: number;
-  keywords?: string[];
   triggers?: PartyTriggers;
   connection_id?: number;
   state?: Record<string, unknown>;
@@ -211,16 +236,77 @@ export interface PartyMember {
   config?: PartyConfig;
 }
 
+export interface CharacterEntry {
+  /** Prompt text; empty content never renders. */
+  content?: string;
+  enabled?: boolean;
+  transient?: boolean;
+  priority?: number;
+  ignore_budget?: boolean;
+  scope?: LorebookScope;
+  turn_type?: "user" | "universe" | "any";
+  match_turns?: number;
+  match_token_window?: number;
+  match_cooldown?: number;
+  on_turn_count?: number;
+  keyword?: { list: string[]; fuzzy?: boolean };
+  score_match?: { k?: number; b?: number; tk?: number };
+  probability?: number;
+}
+
+export interface ImageAsset {
+  /** Stored file name (stable id). */
+  file: string;
+  /** Free-form tags such as `default`, `expression:happy`, `state:wounded`. */
+  tags?: string[];
+  /** Meta note; never prompt text. */
+  note?: string;
+}
+
+/** One "Imagine" request for a character portrait or universe cover. */
+export interface ImagineRequest {
+  prompt?: string;
+  negative?: string;
+  style?: string;
+  /** Extra tags for the resulting gallery asset. */
+  tags?: string[];
+  seed?: number;
+}
+
+/** One template scan result from POST /characters/reload. */
+export interface CharacterTemplateReport {
+  added: number;
+  updated: number;
+  duplicates: number;
+  skipped: number;
+  warnings?: string[];
+}
+
+/** One profile-scoped composer snippet. */
+export interface QuickReply {
+  name: string;
+  text: string;
+  /** Optional slash token (`/hi`); expanded by the composer at send time. */
+  shortcut?: string;
+  category?: string;
+  position: number;
+  created_at?: number;
+  updated_at?: number;
+}
+
 export interface Character {
   id: number;
   name: string;
   note?: string;
+  created_by?: string;
+  version?: string;
   persona?: boolean;
-  description?: string;
-  notes?: string;
-  description_trigger?: LorebookSpec;
-  notes_trigger?: LorebookSpec;
+  personality?: string;
+  example?: string;
+  description: CharacterEntry;
+  notes: CharacterEntry;
   entries?: Record<string, LorebookSpec>;
+  images?: ImageAsset[];
   tags?: string[];
   config?: Record<string, unknown>;
   source?: string;
@@ -249,6 +335,8 @@ export interface ChatInfo {
   history?: HistoryConfig;
   history_inherited?: HistoryConfig;
   history_overrides?: HistorySettingsPatch;
+  context?: ContextSettings;
+  compressor?: CompressorSettings;
   greetings?: string[];
   instructions?: Record<string, boolean>;
   post_instructions?: Record<string, boolean>;
@@ -256,6 +344,25 @@ export interface ChatInfo {
   promptbook_refs?: string[];
   lorebook_refs?: string[];
   state_enabled?: boolean;
+}
+
+/** Per-chat window budget override (0/absent = inherit). */
+export interface ContextSettings {
+  min_tokens?: number;
+  max_tokens?: number;
+  rebuild_turns?: number;
+}
+
+/** Per-chat browser-compression override (absent = inherit profile). */
+export interface CompressorSettings {
+  enabled?: boolean;
+  rate?: number;
+  keep_turns?: number;
+  min_chars?: number;
+  chunk_size?: number;
+  chunk_overlap?: number;
+  model?: string;
+  quantize?: "auto" | "q8" | "q4" | "q4f16" | "fp16" | "fp32";
 }
 
 // One named chat-state note (prompt-injected). Section defaults to
@@ -267,6 +374,8 @@ export interface StateEntry {
   section?: "static" | "volatile" | "transient";
   order?: number;
   enabled?: boolean;
+  /** The model may rewrite this note from a <state> reply block. */
+  writable?: boolean;
 }
 
 export interface ChatState {
@@ -294,6 +403,8 @@ export interface UniverseSummary {
   instruction_sets: number;
   scenarios: number;
   source?: "user" | "template";
+  /** Default cover file name (first gallery asset). */
+  image?: string;
 }
 
 export interface InstructionSet {
@@ -320,6 +431,8 @@ export interface UniverseCard {
   created_by?: string;
   version?: string;
   tags?: string[];
+  example?: string;
+  party_example?: string;
   instructions?: InstructionSet[];
   post_instructions?: InstructionSet[];
   scenarios?: UniverseScenario[];
@@ -327,15 +440,19 @@ export interface UniverseCard {
     key: string;
     name: string;
     note?: string;
-    persona?: boolean;
-    description?: string;
-    notes?: string;
-    description_trigger?: LorebookSpec;
-    notes_trigger?: LorebookSpec;
-    entries?: Record<string, LorebookSpec>;
+    created_by?: string;
+    version?: string;
     tags?: string[];
+    persona?: boolean;
+    personality?: string;
+    example?: string;
+    description: CharacterEntry;
+    notes: CharacterEntry;
+    entries?: Record<string, LorebookSpec>;
+    config?: Record<string, unknown>;
   }[];
   lorebook?: Record<string, LorebookSpec>;
+  images?: ImageAsset[];
 }
 
 export interface LorebookScope {
@@ -347,21 +464,62 @@ export interface LorebookScope {
   recursion_only?: number;
 }
 
+export interface LorebookBM25 {
+  k?: number;
+  b?: number;
+  tk?: number;
+}
+
+export interface LorebookVector {
+  st?: number;
+  tk?: number;
+  k?: number;
+}
+
+export interface LorebookScoreMatch {
+  enabled?: boolean;
+  BM25?: LorebookBM25;
+  vector?: LorebookVector;
+  /** @deprecated flat BM25 knobs; read fallback only. */
+  k?: number;
+  /** @deprecated flat BM25 knobs; read fallback only. */
+  b?: number;
+  /** @deprecated flat BM25 knobs; read fallback only. */
+  tk?: number;
+}
+
+/** Matcher configuration nested under `match` (canonical shape). */
+export interface LorebookMatch {
+  match_turns?: number;
+  match_token_window?: number;
+  keyword?: { list: string[]; fuzzy?: boolean };
+  score_match?: LorebookScoreMatch;
+}
+
 export interface LorebookSpec {
   enabled?: boolean;
   description: string;
+  /** Optional shorter rendering used for prompt text; matching still uses description. */
+  compressed?: string;
+  compressed_at?: number;
+  compressed_model?: string;
   transient?: boolean;
   priority?: number;
   ignore_budget?: boolean;
   scope?: LorebookScope;
   turn_type?: "user" | "universe" | "any";
-  match_turns?: number;
-  match_token_window?: number;
   match_cooldown?: number;
   on_turn_count?: number;
-  keyword: { list: string[]; fuzzy?: boolean };
-  score_match?: { k?: number; b?: number; tk?: number };
   probability?: number;
+  match?: LorebookMatch;
+  /** @deprecated flat matcher fields; read fallback only. */
+  match_turns?: number;
+  /** @deprecated flat matcher fields; read fallback only. */
+  match_token_window?: number;
+  /** @deprecated flat matcher fields; read fallback only. */
+  keyword?: { list: string[]; fuzzy?: boolean };
+  /** @deprecated flat matcher fields; read fallback only. */
+  score_match?: LorebookScoreMatch;
 }
 
 export type LorebookType = "user" | "universe" | "chat";
@@ -389,22 +547,79 @@ export interface LorebookEntry extends LorebookSpec {
   book: string;
 }
 
-export interface Defaults {
-  app: { port: number; listen: string };
-  user: {
-    party_group_response_pre?: string;
-    party_group_response_post?: string;
-    party_single_response_pre?: string;
-    party_single_response_post?: string;
-    universe_party_response_method?: UniversePartyResponseMethod;
-    universe_response_party_pacing?: PacingControl;
-    universe_user_response_pre?: string;
-    universe_user_response_post?: string;
-    universe_singleparty_response_pre?: string;
-    universe_singleparty_response_post?: string;
-    universe_groupparty_response_pre?: string;
-    universe_groupparty_response_post?: string;
+export interface InstructGrouping {
+  instruct_system_header?: string;
+  instruct_system_footer?: string;
+  instruct_scenario_header?: string;
+  instruct_scenario_footer?: string;
+  instruct_static_header?: string;
+  instruct_static_footer?: string;
+  instruct_volatile_header?: string;
+  instruct_volatile_footer?: string;
+}
+
+export interface CompressionDefaults {
+  enabled?: boolean;
+  rate?: number;
+  keep_turns?: number;
+  min_chars?: number;
+  chunk_size?: number;
+  chunk_overlap?: number;
+  model?: string;
+  quantize?: string;
+  server?: {
+    enabled?: boolean;
+    provider?: string;
+    endpoint?: string;
+    model?: string;
+    quantize?: string;
+    timeout_secs?: number;
+    max_per_scan?: number;
+    force_tokens?: string[];
+    drop_consecutive?: boolean;
   };
+}
+
+export interface Defaults {
+  app: { port: number; listen: string; compression?: CompressionDefaults };
+  user: {
+    instruct_grouping?: InstructGrouping;
+    party_generation?: PartyGeneration;
+    universe_generation?: UniverseGeneration;
+    scroll?: ScrollSettings;
+  };
+}
+
+export interface ScrollCacheSettings {
+  ttl_secs?: number;
+  death_secs?: number;
+  previous_response_id?: "auto" | "on" | "off";
+  prompt_cache_key?: "auto" | "on" | "off";
+}
+
+export interface ScrollBlockSettings {
+  min_tokens?: number;
+  max_tokens?: number;
+  min_turns?: number;
+  max_turns?: number;
+}
+
+export interface ScrollLoreSettings {
+  max_tokens?: number;
+  max_percent?: number;
+  compress_rate?: number;
+}
+
+export interface ScrollSettings {
+  min_history_turns?: number;
+  turn_grouping?: "full_round" | "party_rows";
+  party_turn_grouping?: "full_round" | "party_rows";
+  cache?: ScrollCacheSettings;
+  blocks?: {
+    verbatim?: ScrollBlockSettings;
+    middle?: ScrollBlockSettings;
+  };
+  lore?: ScrollLoreSettings;
 }
 
 export interface ConnectionSummary {
@@ -453,6 +668,11 @@ export interface ConnectionConfig {
   params?: Record<string, unknown>;
   extra_header?: Record<string, string>;
   max_concurrency?: number;
+  party_specialized?: {
+    enabled: boolean;
+    min_window?: number;
+    max_window?: number;
+  };
   multimodal?: {
     image?: boolean;
     audio_generate?: boolean;
@@ -573,6 +793,20 @@ export interface PayloadPreview {
   messages: PayloadMessage[];
   body?: Record<string, unknown> | null;
   warning?: string;
+  /** Estimated size of the synthetic/volatile tail after the cached prefix. */
+  tail_tokens?: number;
+  /** History blocks dropped by the prompt budget. */
+  budget_trimmed?: number;
+  /** The prompt still exceeds the window after trimming. */
+  budget_over?: boolean;
+  /** Party-reaction prompts that share the scene prefix (debug preview). */
+  party?: PayloadPartyPreview[];
+}
+
+export interface PayloadPartyPreview {
+  label: string;
+  member?: number;
+  messages: PayloadMessage[];
 }
 
 /** Prompt sections in payload order (cache-critical, never sorted). */
@@ -590,9 +824,19 @@ export interface ContextBlock extends PayloadBlock {
 export interface ContextPayload {
   blocks: ContextBlock[];
   total_tokens: number;
+  min_window?: number;
+  target_window?: number;
+  working_tokens?: number;
+  budget_warning?: string;
+  lore_baked_tokens?: number;
+  lore_budget?: number;
+  lore_dropped?: string[];
+  lore_warning?: string;
   max_window: number;
   rebuild_turns: number;
   turns_since_rebuild: number;
+  prompt_cache_key?: string;
+  previous_response_id?: string;
 }
 
 export interface PromptbookEntry {
@@ -645,7 +889,7 @@ export interface SharedFile {
 export interface ArchiveImportItem {
   kind: string;
   name: string;
-  action: "added" | "overwritten" | "renamed" | "skipped";
+  action: "added" | "overwritten" | "renamed" | "skipped" | "duplicate" | "updated";
 }
 
 /** POST /import/bundle response. */
@@ -656,6 +900,8 @@ export interface ArchiveImportReport {
   overwritten: number;
   renamed: number;
   skipped: number;
+  duplicates: number;
+  updated: number;
 }
 
 export interface SystemInfo {
@@ -718,29 +964,13 @@ export interface ImageSettings {
   image_negativeprompt: string;
 }
 
-export interface ImageSettingsPatch {
-  enabled?: boolean;
-  every_n?: number;
-  probability?: number;
-  source?: string;
-  regex?: string;
-  image_connection?: number;
-  image_text_connection?: number;
-  image_style?: string;
-  focus?: string;
-  focus_text?: string;
-  max_tokens?: number;
-  max_turns?: number;
-  image_textgen_pre?: string;
-  image_textgen_post?: string;
-  image_width?: number;
-  image_height?: number;
-  image_steps?: number;
-  image_cfg?: number;
-  image_prompt?: string;
-  image_negativeprompt?: string;
-  clear?: string[];
-}
+// Chat-level sparse image patch: top-level settings plus the flattened auto
+// block (enabled/every_n/probability/source/regex), which the server accepts
+// as flat keys.
+export type ImageSettingsPatch = Partial<Omit<ImageSettings, "auto">> &
+  Partial<ImageAutoSettings> & {
+    clear?: Array<keyof Omit<ImageSettings, "auto"> | keyof ImageAutoSettings>;
+  };
 
 export interface ImageView {
   id: number;
@@ -812,6 +1042,8 @@ export interface JobView {
   started_at?: number;
   finished_at?: number;
   error?: string;
+  /** Stable machine code for `error` (see apperr.Code). */
+  code?: string;
 }
 
 export type QueueItemState = "pending" | "running" | "done" | "error";

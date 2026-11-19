@@ -5,9 +5,12 @@ import type {
   ArchiveImportReport,
   AuthStatus,
   Character,
+  CharacterTemplateReport,
   ChatInfo,
   ChatState,
-  ChatSummary,  ClientAddressInfo,
+  ChatSummary,
+  ChatTurn,
+  ClientAddressInfo,
   Connection,
   ConnectionHealth,
   ConnectionTest,
@@ -16,6 +19,8 @@ import type {
   ImageView,
   ImageWindow,
   ImageWindowQuery,
+  ImageAsset,
+  ImagineRequest,
   InviteInfo,
   JobView,
   LorebookBook,
@@ -31,6 +36,7 @@ import type {
   PartySettings,
   PromptbookEntry,
   ProviderSpec,
+  QuickReply,
   SecretInfo,
   SessionInfo,
   SharedFile,
@@ -50,9 +56,33 @@ export class ApiError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    readonly code?: string,
   ) {
     super(message);
   }
+}
+
+export interface UnwrappedError {
+  message: string;
+  code?: string;
+}
+
+/**
+ * Reads a `{error, code}` error body without throwing. The fallback is used
+ * only when the body carries no message; `code` stays undefined for non-JSON
+ * or empty bodies.
+ */
+export async function unwrapError(res: Response, fallback: string): Promise<UnwrappedError> {
+  let message = fallback;
+  let code: string | undefined;
+  try {
+    const data = (await res.json()) as { error?: string; code?: string };
+    if (data.error) message = data.error;
+    if (data.code) code = data.code;
+  } catch {
+    // non-JSON / empty error body
+  }
+  return { message, code };
 }
 
 async function request<T>(
@@ -89,14 +119,8 @@ async function request<T>(
     window.dispatchEvent(new CustomEvent("auth-expired"));
   }
   if (!res.ok) {
-    let msg = `${method} ${path}: ${res.status}`;
-    try {
-      const data = (await res.json()) as { error?: string };
-      if (data.error) msg = data.error;
-    } catch {
-      // non-JSON error body
-    }
-    throw new ApiError(res.status, msg);
+    const { message, code } = await unwrapError(res, `${method} ${path}: ${res.status}`);
+    throw new ApiError(res.status, message, code);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -109,6 +133,41 @@ function queryString(q: Record<string, string | number | boolean | undefined>): 
   }
   const text = params.toString();
   return text ? `?${text}` : "";
+}
+
+/** Uploads one gallery image as multipart; returns the updated entity. */
+async function uploadImageAsset<T>(
+  path: string,
+  file: Blob,
+  tags: ImageAsset["tags"],
+  note: string,
+): Promise<T> {
+  const form = new FormData();
+  form.append("file", file, "upload");
+  if (tags?.length) form.append("tags", tags.join(","));
+  if (note.trim()) form.append("note", note.trim());
+  const started = Date.now();
+  let res: Response;
+  try {
+    res = await fetch(path, { method: "POST", credentials: "same-origin", body: form });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    logLine("error", "http", `POST ${path} failed: ${message}`);
+    throw err;
+  }
+  logLine(
+    res.ok ? "info" : "error",
+    "http",
+    `POST ${path} → ${res.status} ${Date.now() - started}ms (${file.size}b upload)`,
+  );
+  if (res.status === 401 && typeof window !== "undefined") {
+    window.dispatchEvent(new CustomEvent("auth-expired"));
+  }
+  if (!res.ok) {
+    const { message, code } = await unwrapError(res, `POST ${path}: ${res.status}`);
+    throw new ApiError(res.status, message, code);
+  }
+  return (await res.json()) as T;
 }
 
 export const api = {
@@ -171,13 +230,7 @@ export const api = {
         body,
       });
       if (!res.ok) {
-        let message = `upload: ${res.status}`;
-        try {
-          const data = (await res.json()) as { error?: string };
-          if (data.error) message = data.error;
-        } catch {
-          // non-JSON
-        }
+        const { message } = await unwrapError(res, `upload: ${res.status}`);
         throw new ApiError(res.status, message);
       }
       return (await res.json()) as { name: string };
@@ -186,21 +239,21 @@ export const api = {
   exportBundle: (kind: string, name?: string) =>
     request<unknown>("GET", `/export?kind=${encodeURIComponent(kind)}${name ? `&name=${encodeURIComponent(name)}` : ""}`),
   importBundle: (bundle: unknown, mode: "skip" | "overwrite" | "copy" = "skip") =>
-    request<{ imported: number; skipped: number; renamed?: number }>("POST", `/import?mode=${mode}`, bundle),
+    request<{
+      imported: number;
+      skipped: number;
+      renamed?: number;
+      duplicates?: number;
+      updated?: number;
+    }>("POST", `/import?mode=${mode}`, bundle),
   // Optional tar.zst sharing layer (external sharing with assets).
   exportArchive: async (kind: string, name?: string): Promise<Blob> => {
     const res = await fetch(`/export/bundle${queryString({ kind, name })}`, {
       credentials: "same-origin",
     });
     if (!res.ok) {
-      let msg = `export: ${res.status}`;
-      try {
-        const data = (await res.json()) as { error?: string };
-        if (data.error) msg = data.error;
-      } catch {
-        // binary/empty error body
-      }
-      throw new ApiError(res.status, msg);
+      const { message } = await unwrapError(res, `export: ${res.status}`);
+      throw new ApiError(res.status, message);
     }
     return res.blob();
   },
@@ -215,14 +268,8 @@ export const api = {
       body: data,
     });
     if (!res.ok) {
-      let msg = `import: ${res.status}`;
-      try {
-        const body = (await res.json()) as { error?: string };
-        if (body.error) msg = body.error;
-      } catch {
-        // binary/empty error body
-      }
-      throw new ApiError(res.status, msg);
+      const { message } = await unwrapError(res, `import: ${res.status}`);
+      throw new ApiError(res.status, message);
     }
     return (await res.json()) as ArchiveImportReport;
   },
@@ -247,14 +294,12 @@ export const api = {
       request<PayloadPreview>("POST", `/chats/${id}/payload`, { text }),
     keepalive: (id: number) =>
       request<{ last_activity: number }>("POST", `/chats/${id}/keepalive`),
+    close: (id: number) => request<{ closed: number }>("POST", `/chats/${id}/close`),
+    clearPayloads: (id: number) => request<{ cleared: number }>("DELETE", `/chats/${id}/payloads`),
     turns: (id: number, query: TurnWindowQuery = {}) =>
       request<TurnWindow>("GET", `/chats/${id}/turns${queryString({ ...query })}`),
-    appendTurn: (id: number, role: string, member: number | null, text: string, limit?: number) =>
-      request<TurnWindow>(
-        "POST",
-        `/chats/${id}/turns${queryString({ limit })}`,
-        { role, member, text },
-      ),
+    turn: (id: number, turnId: number) =>
+      request<ChatTurn>("GET", `/chats/${id}/turns/${turnId}`),
     editTurn: (id: number, turnId: number, text: string) =>
       request<void>("PATCH", `/chats/${id}/turns/${turnId}`, { text }),
     deleteTurn: (id: number, turnId: number) =>
@@ -270,14 +315,10 @@ export const api = {
       request<void>("PUT", `/chats/${id}/turns/${turnId}/compressed`, { text }),
     groups: (id: number) =>
       request<{ groups: DraftGroup[] }>("GET", `/chats/${id}/groups`),
-    drafts: (id: number) =>
-      request<{ drafts: DraftState[] }>("GET", `/chats/${id}/drafts`),
     selectDraft: (id: number, key: string, index: number) =>
       request<DraftState>("POST", `/chats/${id}/drafts/${encodeURIComponent(key)}/select`, { index }),
     editDraft: (id: number, key: string, index: number, text: string) =>
       request<DraftState>("PATCH", `/chats/${id}/drafts/${encodeURIComponent(key)}`, { index, text }),
-    startRegenerateDraft: (id: number, key: string, requestId: string) =>
-      request<{ job: JobView }>("POST", `/chats/${id}/drafts/${encodeURIComponent(key)}/regenerate`, { request_id: requestId }),
     commitGroup: (id: number, groupID: string, final: boolean) =>
       request<void>("POST", `/chats/${id}/groups/${encodeURIComponent(groupID)}/commit`, { final }),
     state: (id: number) => request<ChatState>("GET", `/chats/${id}/state`),
@@ -289,8 +330,6 @@ export const api = {
       request<{ job: JobView }>("POST", `/chats/${id}/regenerate`, { turn_id: turnId, request_id: requestId }),
     jobs: (id: number, state: "active" | "all" = "all") =>
       request<{ jobs: JobView[] }>("GET", `/chats/${id}/jobs?state=${state}`),
-    job: (id: number, jobId: string) =>
-      request<{ job: JobView }>("GET", `/chats/${id}/jobs/${jobId}`),
     cancelJob: (id: number, jobId: string) =>
       request<void>("POST", `/chats/${id}/jobs/${jobId}/cancel`),
     clearJobs: (id: number) =>
@@ -306,8 +345,6 @@ export const api = {
       request<{ image: ImageView; job: JobView }>("POST", `/chats/${id}/images`, body),
     deleteImage: (id: number, imageId: number) =>
       request<void>("DELETE", `/chats/${id}/images/${imageId}`),
-    generationLimits: () =>
-      request<{ pools: unknown[] }>("GET", "/generation/limits"),
     party: (id: number) => request<{ party: PartyMember[] }>("GET", `/chats/${id}/party`),
     addParty: (id: number, persona: number, config?: PartyConfig) =>
       request<PartyMember>("POST", `/chats/${id}/party`, { persona, config }),
@@ -330,19 +367,8 @@ export const api = {
         "/lorebook" + queryString({ scope: type, lorebook: id }),
         { entries },
       ),
-    putBook: (type: LorebookType, id: string, entries: Record<string, LorebookSpec>) =>
-      request<LorebookBookDetail>(
-        "PUT",
-        "/lorebook" + queryString({ scope: type, lorebook: id }),
-        { entries },
-      ),
     deleteBook: (type: LorebookType, id: string) =>
       request<void>("DELETE", "/lorebook" + queryString({ scope: type, lorebook: id })),
-    entry: (type: LorebookType, id: string, entry: string) =>
-      request<LorebookEntry>(
-        "GET",
-        "/lorebook/entry" + queryString({ scope: type, lorebook: id, entry }),
-      ),
     createEntry: (type: LorebookType, id: string, entry: string, spec: LorebookSpec) =>
       request<LorebookEntry>(
         "POST",
@@ -360,10 +386,15 @@ export const api = {
         "DELETE",
         "/lorebook/entry" + queryString({ scope: type, lorebook: id, entry }),
       ),
+    previewCompress: (text: string, rate?: number) =>
+      request<{ compressed: string; rate: number }>(
+        "POST",
+        "/lorebook/entry/compress/preview",
+        { text, rate },
+      ),
   },
   characters: {
     list: () => request<{ characters: Character[] }>("GET", "/characters"),
-    get: (id: number) => request<Character>("GET", `/characters/${id}`),
     create: (c: Partial<Character> & { name: string }) =>
       request<Character>("POST", "/characters", c),
     update: (id: number, c: Partial<Character> & { name: string }) =>
@@ -371,6 +402,20 @@ export const api = {
     remove: (id: number) => request<void>("DELETE", `/characters/${id}`),
     import: (universe: string, key: string) =>
       request<Character>("POST", "/characters/import", { universe, key }),
+    reload: () => request<CharacterTemplateReport>("POST", "/characters/reload"),
+    uploadImage: (id: number, file: Blob, tags: string[], note = "") =>
+      uploadImageAsset<Character>(`/characters/${id}/images`, file, tags, note),
+    generateImage: (id: number, req: ImagineRequest) =>
+      request<Character>("POST", `/characters/${id}/images/generate`, req),
+    updateImage: (id: number, file: string, tags: string[], note = "") =>
+      request<Character>("PATCH", `/characters/${id}/images/${encodeURIComponent(file)}`, {
+        tags,
+        note,
+      }),
+    removeImage: (id: number, file: string) =>
+      request<Character>("DELETE", `/characters/${id}/images/${encodeURIComponent(file)}`),
+    primaryImage: (id: number, file: string) =>
+      request<Character>("PUT", `/characters/${id}/images/primary`, { file }),
   },
   universes: {
     list: () => request<{ universes: UniverseSummary[] }>("GET", "/universes"),
@@ -389,6 +434,34 @@ export const api = {
       request<void>("DELETE", `/universes/${encodeURIComponent(name)}`),
     reload: () =>
       request<{ count: number; warnings: string[] }>("POST", "/universes/reload"),
+    uploadImage: (name: string, file: Blob, tags: string[], note = "") =>
+      uploadImageAsset<UniverseCard>(
+        `/universes/${encodeURIComponent(name)}/images`,
+        file,
+        tags,
+        note,
+      ),
+    generateImage: (name: string, req: ImagineRequest) =>
+      request<UniverseCard>(
+        "POST",
+        `/universes/${encodeURIComponent(name)}/images/generate`,
+        req,
+      ),
+    updateImage: (name: string, file: string, tags: string[], note = "") =>
+      request<UniverseCard>(
+        "PATCH",
+        `/universes/${encodeURIComponent(name)}/images/${encodeURIComponent(file)}`,
+        { tags, note },
+      ),
+    removeImage: (name: string, file: string) =>
+      request<UniverseCard>(
+        "DELETE",
+        `/universes/${encodeURIComponent(name)}/images/${encodeURIComponent(file)}`,
+      ),
+    primaryImage: (name: string, file: string) =>
+      request<UniverseCard>("PUT", `/universes/${encodeURIComponent(name)}/images/primary`, {
+        file,
+      }),
   },
   providers: {
     list: () => request<{ providers: ProviderSpec[] }>("GET", "/providers"),
@@ -406,8 +479,6 @@ export const api = {
     create: (api: Omit<API, "id">) => request<API>("POST", "/apis", api),
     update: (id: number, api: Omit<API, "id">) => request<API>("PATCH", `/apis/${id}`, api),
     remove: (id: number) => request<void>("DELETE", `/apis/${id}`),
-    connections: (id: number) =>
-      request<{ connections: Connection[] }>("GET", `/apis/${id}/connections`),
     models: (id: number) =>
       request<{ models: ModelInfo[] }>("GET", `/apis/${id}/models`),
   },
@@ -417,7 +488,6 @@ export const api = {
         "GET",
         type ? `/connections?type=${encodeURIComponent(type)}` : "/connections",
       ),
-    get: (id: number) => request<Connection>("GET", `/connections/${id}`),
     create: (conn: Omit<Connection, "id">) => request<Connection>("POST", "/connections", conn),
     update: (id: number, conn: Omit<Connection, "id">) =>
       request<Connection>("PATCH", `/connections/${id}`, conn),
@@ -434,18 +504,30 @@ export const api = {
     get: () => request<{ name: string; note?: string; config?: unknown }>("GET", "/user"),
     put: (profile: { name: string; note?: string; config?: unknown }) =>
       request<unknown>("PUT", "/user", profile),
+    patch: (patch: { name?: string; note?: string; config?: unknown; clear?: string[] }) =>
+      request<{ name: string; note?: string; config?: unknown }>("PATCH", "/user", patch),
   },
   defaults: {
     get: () => request<Defaults>("GET", "/defaults"),
   },
   promptbook: {
     list: () => request<{ entries: PromptbookEntry[] }>("GET", "/promptbook"),
-    get: (name: string) =>
-      request<PromptbookEntry>("GET", `/promptbook/${encodeURIComponent(name)}`),
     put: (name: string, entry: { text: string; note?: string }) =>
       request<PromptbookEntry>("PUT", `/promptbook/${encodeURIComponent(name)}`, entry),
     remove: (name: string) =>
       request<void>("DELETE", `/promptbook/${encodeURIComponent(name)}`),
+  },
+  quickReplies: {
+    list: () => request<{ quick_replies: QuickReply[] }>("GET", "/quickreplies"),
+    put: (
+      name: string,
+      entry: { text: string; shortcut?: string; category?: string },
+    ) =>
+      request<QuickReply>("PUT", `/quickreplies/${encodeURIComponent(name)}`, entry),
+    remove: (name: string) =>
+      request<void>("DELETE", `/quickreplies/${encodeURIComponent(name)}`),
+    reorder: (names: string[]) =>
+      request<{ quick_replies: QuickReply[] }>("POST", "/quickreplies/reorder", { names }),
   },
   secrets: {
     list: () => request<{ secrets: SecretInfo[] }>("GET", "/secrets"),

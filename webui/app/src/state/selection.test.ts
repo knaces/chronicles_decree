@@ -23,7 +23,27 @@ function turn(id: number, position: number, group = ""): ChatTurn {
   };
 }
 
+function userTurn(id: number, position: number): ChatTurn {
+  return {
+    id,
+    ts: 0,
+    role: "user",
+    member: 0,
+    text: `turn ${id}`,
+    compressed: false,
+    position,
+  };
+}
+
 const turns = [turn(1, 1000), turn(2, 2000), turn(3, 3000, "g2"), turn(4, 3001, "g2")];
+
+const story = [
+  userTurn(1, 1000),
+  turn(2, 2000, "g1"),
+  turn(3, 2001, "g1"),
+  userTurn(4, 3000),
+  turn(5, 4000, "g2"),
+];
 
 afterEach(() => cancelSelection());
 
@@ -45,6 +65,15 @@ describe("post selection", () => {
   it("selects only the newest group for the tail anchor", () => {
     selectFrom(0);
     expect([...selectedTurnIds(turns)].sort()).toEqual([3, 4]);
+  });
+
+  it("selects from the clicked post without pulling in the prompt above it", () => {
+    selectFrom(5);
+    expect([...selectedTurnIds(story)].sort()).toEqual([5]);
+    selectFrom(2);
+    expect([...selectedTurnIds(story)].sort()).toEqual([2, 3, 4, 5]);
+    selectFrom(3);
+    expect([...selectedTurnIds(story)].sort()).toEqual([3, 4, 5]);
   });
 
   it("counts nothing before an anchor is picked", () => {

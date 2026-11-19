@@ -151,7 +151,11 @@ if [ "$skip_webui" -eq 0 ]; then
 fi
 
 echo "==> package ($out)"
-rm -rf "$out/templates" "$out/webui" "$out/packaging"
+if [ ! -f "$repo/companion/compressor_server.py" ]; then
+  echo "companion/compressor_server.py is missing; cannot package autolaunch" >&2
+  exit 1
+fi
+rm -rf "$out/templates" "$out/webui" "$out/packaging" "$out/companion"
 # The retired flat layout must not shadow the target package.
 if [ "$out" != "$builds" ]; then
   rm -rf "$builds/templates" "$builds/webui"
@@ -160,6 +164,8 @@ cp -R "$repo/templates" "$out/templates"
 mkdir -p "$out/webui"
 cp "$repo/webui/index.html" "$out/webui/index.html"
 cp -R "$repo/webui/default" "$out/webui/default"
+mkdir -p "$out/companion"
+cp "$repo/companion/compressor_server.py" "$repo/companion/requirements.txt" "$repo/companion/README.md" "$out/companion/"
 printf '%s\n' "$version" > "$out/VERSION"
 if [ "$goos" = "linux" ]; then
   cp -R "$repo/packaging" "$out/packaging"

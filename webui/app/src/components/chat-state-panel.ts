@@ -246,6 +246,14 @@ export class ChatStatePanel extends LitElement {
           />
           enabled
         </label>
+        <label class="hint">
+          <input
+            type="checkbox"
+            .checked=${entry.writable === true}
+            @change=${(e: Event) => this.updateEntry(index, { writable: (e.target as HTMLInputElement).checked })}
+          />
+          model-writable
+        </label>
       </div>
     `;
   }

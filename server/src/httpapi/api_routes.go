@@ -261,9 +261,6 @@ func (h *handlers) clientInfo(w http.ResponseWriter, r *http.Request) {
 		if parent.Config != nil {
 			endpoint = parent.Config.Endpoint
 		}
-		if endpoint.Mode == "" && conn.Config != nil {
-			endpoint = conn.Config.Endpoint
-		}
 		out["connection"] = map[string]any{
 			"id":          conn.ID,
 			"api_id":      conn.APIID,

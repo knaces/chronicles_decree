@@ -1,8 +1,20 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
-import { api } from "../api/client";
-import { loadCompressorConfig, saveCompressorConfig, saveUserConfig } from "../state/config";
+import { loadCompressorConfig, saveCompressorConfig } from "../state/config";
+import {
+  COMPRESSOR_CHUNK_SIZES,
+  COMPRESSOR_MODELS,
+  COMPRESSOR_SERVER_MODELS,
+  SERVER_COMPRESSOR_QUANTIZE_OPTIONS,
+  formatForceTokens,
+  parseForceTokens,
+  quantizeOptionsFor,
+  type CompressorChunkSize,
+  type CompressorQuantize,
+  type ServerCompressorQuantize,
+} from "../state/compressor";
+import { configObject, loadProfile, saveUserConfig } from "../state/profile";
 
 // Compression tab: full clientside worker config.
 export class SettingsCompression extends LitElement {
@@ -11,7 +23,19 @@ export class SettingsCompression extends LitElement {
     _rate: { state: true },
     _keep: { state: true },
     _minChars: { state: true },
+    _chunkSize: { state: true },
+    _chunkOverlap: { state: true },
     _model: { state: true },
+    _quantize: { state: true },
+    _serverEnabled: { state: true },
+    _serverProvider: { state: true },
+    _serverEndpoint: { state: true },
+    _serverModel: { state: true },
+    _serverQuantize: { state: true },
+    _serverMaxPerScan: { state: true },
+    _serverForceTokens: { state: true },
+    _serverDropConsecutive: { state: true },
+    _serverTimeout: { state: true },
     _grouping: { state: true },
     _loaded: { state: true },
     _status: { state: true },
@@ -31,13 +55,19 @@ export class SettingsCompression extends LitElement {
         font-size: 12px;
       }
       input,
-      select {
+      select,
+      textarea {
         font: inherit;
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
         border-radius: 4px;
         padding: 3px 5px;
+      }
+      textarea {
+        min-height: 76px;
+        resize: vertical;
+        font-family: var(--mono, monospace);
       }
       .check {
         display: flex;
@@ -47,6 +77,11 @@ export class SettingsCompression extends LitElement {
       .muted {
         color: var(--muted);
       }
+      .error {
+        color: var(--danger);
+        font-size: 12px;
+        overflow-wrap: anywhere;
+      }
     `,
   ];
 
@@ -54,7 +89,19 @@ export class SettingsCompression extends LitElement {
   declare _rate: number;
   declare _keep: number;
   declare _minChars: number;
+  declare _chunkSize: CompressorChunkSize;
+  declare _chunkOverlap: number;
   declare _model: string;
+  declare _quantize: CompressorQuantize;
+  declare _serverEnabled: boolean;
+  declare _serverProvider: "auto" | "heuristic" | "llmlingua2";
+  declare _serverEndpoint: string;
+  declare _serverModel: string;
+  declare _serverQuantize: ServerCompressorQuantize;
+  declare _serverMaxPerScan: number;
+  declare _serverForceTokens: string;
+  declare _serverDropConsecutive: boolean;
+  declare _serverTimeout: number;
   declare _grouping: string;
   declare _loaded: boolean;
   declare _status: string;
@@ -65,7 +112,19 @@ export class SettingsCompression extends LitElement {
     this._rate = 0.65;
     this._keep = 8;
     this._minChars = 80;
+    this._chunkSize = 256;
+    this._chunkOverlap = 20;
     this._model = "";
+    this._quantize = "auto";
+    this._serverEnabled = true;
+    this._serverProvider = "auto";
+    this._serverEndpoint = "";
+    this._serverModel = "";
+    this._serverQuantize = "auto";
+    this._serverMaxPerScan = 4;
+    this._serverForceTokens = "";
+    this._serverDropConsecutive = true;
+    this._serverTimeout = 60;
     this._grouping = "full_round";
     this._loaded = false;
     this._status = "";
@@ -82,34 +141,63 @@ export class SettingsCompression extends LitElement {
     this._rate = cfg.rate;
     this._keep = cfg.keepTurns;
     this._minChars = cfg.minChars;
+    this._chunkSize = cfg.chunkSize;
+    this._chunkOverlap = cfg.chunkOverlap;
     this._model = cfg.model;
+    this._quantize = cfg.quantize;
+    this._serverEnabled = cfg.server.enabled;
+    this._serverProvider = cfg.server.provider;
+    this._serverEndpoint = cfg.server.endpoint;
+    this._serverModel = cfg.server.model;
+    this._serverQuantize = cfg.server.quantize;
+    this._serverMaxPerScan = cfg.server.maxPerScan;
+    this._serverForceTokens = formatForceTokens(cfg.server.forceTokens);
+    this._serverDropConsecutive = cfg.server.dropConsecutive;
+    this._serverTimeout = cfg.server.timeoutSecs;
+    if (!quantizeOptionsFor(this._model).some((option) => option.value === this._quantize)) {
+      this._quantize = "auto";
+    }
     try {
-      const user = await api.user.get();
-      const scroll = (user.config as Record<string, unknown> | undefined)?.["scroll"];
-      const mode = (scroll as Record<string, unknown> | undefined)?.["turn_grouping"];
-      this._grouping = mode === "party_rows" ? "party_rows" : "full_round";
+      const scroll = configObject(await loadProfile(), "scroll");
+      this._grouping = scroll["turn_grouping"] === "party_rows" ? "party_rows" : "full_round";
     } catch {
       this._grouping = "full_round";
     }
     this._loaded = true;
   }
 
-  private async save(): Promise<void> {
-    const cfg = {
+  private currentConfig() {
+    return {
       enabled: this._enabled,
       rate: this._rate,
       keepTurns: this._keep,
       minChars: this._minChars,
+      chunkSize: this._chunkSize,
+      chunkOverlap: this._chunkOverlap,
       model: this._model,
+      quantize: this._quantize,
+      server: {
+        enabled: this._serverEnabled,
+        provider: this._serverProvider,
+        endpoint: this._serverEndpoint,
+        model: this._serverModel,
+        quantize: this._serverQuantize,
+        timeoutSecs: this._serverTimeout,
+        maxPerScan: this._serverMaxPerScan,
+        forceTokens: parseForceTokens(this._serverForceTokens),
+        dropConsecutive: this._serverDropConsecutive,
+      },
     };
+  }
+
+  private async save(): Promise<void> {
+    const cfg = this.currentConfig();
     await saveCompressorConfig(cfg);
     store.setCompressorConfig(cfg);
     try {
-      const user = await api.user.get();
-      const existing = ((user.config as Record<string, unknown> | undefined)?.["scroll"] ??
-        {}) as Record<string, unknown>;
+      const scroll = configObject(await loadProfile(), "scroll");
       await saveUserConfig({
-        scroll: { ...existing, turn_grouping: this._grouping },
+        scroll: { ...scroll, turn_grouping: this._grouping },
       });
     } catch {
       // The profile may be incomplete; the compressor config still saved.
@@ -118,11 +206,64 @@ export class SettingsCompression extends LitElement {
     this._status = "saved";
   }
 
+  /** Restart the worker after an unavailable/error state. */
+  private retry(): void {
+    this.dispatchEvent(
+      new CustomEvent("compressor-config", {
+        detail: this.currentConfig(),
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    this._status = "retrying…";
+  }
+
+  private setModel(value: string): void {
+    this._model = value;
+    const allowed = quantizeOptionsFor(value).map((option) => option.value);
+    if (!allowed.includes(this._quantize)) this._quantize = "auto";
+  }
+
+  private quantizeSelect() {
+    const options = quantizeOptionsFor(this._model);
+    return html`
+      <select
+        ?disabled=${!this._loaded}
+        .value=${this._quantize}
+        @change=${(e: Event) => (this._quantize = (e.target as HTMLSelectElement).value as CompressorQuantize)}
+      >
+        ${options.map(
+          (option) => html`<option value=${option.value} ?selected=${option.value === this._quantize}>
+            ${option.label}
+          </option>`,
+        )}
+      </select>
+    `;
+  }
+
+  private modelSelect(
+    value: string,
+    set: (value: string) => void,
+    models: ReadonlyArray<{ value: string; label: string }> = COMPRESSOR_MODELS,
+  ) {
+    const known = models.some((model) => model.value === value);
+    return html`
+      <select ?disabled=${!this._loaded} .value=${value} @change=${(e: Event) => set((e.target as HTMLSelectElement).value)}>
+        ${models.map(
+          (model) => html`<option value=${model.value} ?selected=${model.value === value}>
+            ${model.label}
+          </option>`,
+        )}
+        ${known ? null : html`<option value=${value} ?selected=${true}>custom: ${value}</option>`}
+      </select>
+    `;
+  }
+
   render() {
     return html`
       <label class="check">
         <input type="checkbox" ?disabled=${!this._loaded} .checked=${this._enabled} @change=${(e: Event) => (this._enabled = (e.target as HTMLInputElement).checked)} />
-        enabled (browser LLMLingua-2 worker; load happens when enabled)
+        enabled (browser compression worker; load happens when enabled)
       </label>
       <label>Rate (fraction of tokens kept)
         <input type="number" min="0.4" max="0.9" step="0.05" ?disabled=${!this._loaded} .value=${String(this._rate)} @change=${(e: Event) => (this._rate = Number((e.target as HTMLInputElement).value))} />
@@ -133,9 +274,119 @@ export class SettingsCompression extends LitElement {
       <label>Minimum characters per turn
         <input type="number" min="0" ?disabled=${!this._loaded} .value=${String(this._minChars)} @change=${(e: Event) => (this._minChars = Number((e.target as HTMLInputElement).value))} />
       </label>
-      <label>Model id
-        <input ?disabled=${!this._loaded} .value=${this._model} @change=${(e: Event) => (this._model = (e.target as HTMLInputElement).value)} />
+      <label>Chunk size (model tokens)
+        <select ?disabled=${!this._loaded} .value=${String(this._chunkSize)} @change=${(e: Event) => (this._chunkSize = Number((e.target as HTMLSelectElement).value) as CompressorChunkSize)}>
+          ${COMPRESSOR_CHUNK_SIZES.map(
+            (size) => html`<option value=${size} ?selected=${size === this._chunkSize}>${size} tokens</option>`,
+          )}
+        </select>
       </label>
+      <label>Chunk overlap (%)
+        <input type="number" min="0" max="30" step="1" ?disabled=${!this._loaded} .value=${String(this._chunkOverlap)} @change=${(e: Event) => (this._chunkOverlap = Math.max(0, Math.min(30, Number((e.target as HTMLInputElement).value) || 0)))} />
+      </label>
+      <label>Browser model
+        ${this.modelSelect(this._model, (value) => this.setModel(value))}
+      </label>
+      <label>Browser quantization
+        ${this.quantizeSelect()}
+      </label>
+      <div class="muted">
+        DistilBERT/DistilRoBERTa are base ONNX models scored by token entropy;
+        the TinyBERT/XLM-R options are LLMLingua-2 keep/drop classifiers.
+        Quantization trades download size and speed for accuracy: DistilRoBERTa
+        ships fp32/fp16/q8, DistilBERT also q4/q4f16. Changing it reloads the
+        model when saved. Long turns are processed in token windows; the overlap
+        is used as context only and never duplicated in the output.
+      </div>
+
+      <fieldset>
+        <legend>Server-side compression</legend>
+        <label class="check">
+          <input
+            type="checkbox"
+            ?disabled=${!this._loaded}
+            .checked=${this._serverEnabled}
+            @change=${(e: Event) => (this._serverEnabled = (e.target as HTMLInputElement).checked)}
+          />
+          enabled (background worker; skips already-compressed turns)
+        </label>
+        <label>Provider
+          <select
+            ?disabled=${!this._loaded}
+            .value=${this._serverProvider}
+            @change=${(e: Event) => (this._serverProvider = (e.target as HTMLSelectElement).value as "auto" | "heuristic" | "llmlingua2")}
+          >
+            <option value="auto">auto (sidecar when configured, else heuristic)</option>
+            <option value="heuristic">heuristic (pure Go, no model)</option>
+            <option value="llmlingua2">LLMLingua-2 HTTP sidecar</option>
+          </select>
+        </label>
+        <label>Sidecar endpoint
+          <input
+            ?disabled=${!this._loaded}
+            placeholder="http://127.0.0.1:8099/compress"
+            .value=${this._serverEndpoint}
+            @change=${(e: Event) => (this._serverEndpoint = (e.target as HTMLInputElement).value)}
+          />
+        </label>
+        <label>Server model
+          ${this.modelSelect(this._serverModel, (value) => (this._serverModel = value), COMPRESSOR_SERVER_MODELS)}
+        </label>
+        <label>Server quantization
+          <select
+            ?disabled=${!this._loaded}
+            .value=${this._serverQuantize}
+            @change=${(e: Event) => (this._serverQuantize = (e.target as HTMLSelectElement).value as ServerCompressorQuantize)}
+          >
+            ${SERVER_COMPRESSOR_QUANTIZE_OPTIONS.map(
+              (option) => html`<option value=${option.value} ?selected=${option.value === this._serverQuantize}>${option.label}</option>`,
+            )}
+          </select>
+        </label>
+        <label>Sidecar timeout (seconds)
+          <input
+            type="number"
+            min="5"
+            ?disabled=${!this._loaded}
+            .value=${String(this._serverTimeout)}
+            @change=${(e: Event) => (this._serverTimeout = Number((e.target as HTMLInputElement).value) || 60)}
+          />
+        </label>
+        <label>Max turns per scan
+          <input
+            type="number"
+            min="1"
+            ?disabled=${!this._loaded}
+            .value=${String(this._serverMaxPerScan)}
+            @change=${(e: Event) => (this._serverMaxPerScan = Math.max(1, Number((e.target as HTMLInputElement).value) || 1))}
+          />
+        </label>
+        <label>Force tokens (one per line; \\n for newline)
+          <textarea
+            ?disabled=${!this._loaded}
+            .value=${this._serverForceTokens}
+            @change=${(e: Event) => (this._serverForceTokens = (e.target as HTMLTextAreaElement).value)}
+          ></textarea>
+        </label>
+        <label class="check">
+          <input
+            type="checkbox"
+            ?disabled=${!this._loaded}
+            .checked=${this._serverDropConsecutive}
+            @change=${(e: Event) => (this._serverDropConsecutive = (e.target as HTMLInputElement).checked)}
+          />
+          drop consecutive tokens
+        </label>
+        <div class="muted">
+          The built-in heuristic drop-in works without extra software. The named
+          LLMLingua-2 models (mBERT Base / XLM-R Large) require a local or remote
+          sidecar exposing <code>POST {text, rate, model} → {text}</code>.
+          Server quantization applies the next time the sidecar loads the model
+          (int8 is CPU dynamic quantization; fp16 prefers CUDA). Force tokens and
+          drop-consecutive are passed to LLMLingua-2 on every request.
+        </div>
+      </fieldset>
+
       <label>Scroll logical turn grouping
         <select ?disabled=${!this._loaded} .value=${this._grouping} @change=${(e: Event) => (this._grouping = (e.target as HTMLSelectElement).value)}>
           <option value="full_round">full round (user prompt + all replies)</option>
@@ -146,9 +397,13 @@ export class SettingsCompression extends LitElement {
         Grouping controls how rows count toward the scroll window and rebuild cadence. Saving
         reallocates open chats on their next pull.
       </div>
-      <div class="muted">status: ${store.compressorStatus}${store.compressorBacklog ? ` (${store.compressorBacklog} queued)` : ""}</div>
+      <div class="muted">status: ${store.compressorStatus}${store.compressorBacklog ? ` (${store.compressorBacklog} queued)` : ""}${store.compressorStatus === "loading" && store.compressorProgress > 0 ? ` — ${Math.round(store.compressorProgress * 100)}%${store.compressorProgressFile ? ` (${store.compressorProgressFile})` : ""}` : ""}</div>
+      ${store.compressorError ? html`<div class="error">${store.compressorError}</div>` : null}
       ${this._status ? html`<div class="muted">${this._status}</div>` : null}
-      <div><button ?disabled=${!this._loaded} @click=${this.save}>save compression</button></div>
+      <div>
+        <button ?disabled=${!this._loaded} @click=${this.save}>save compression</button>
+        <button ?disabled=${!this._loaded || !this._enabled} @click=${this.retry}>retry model load</button>
+      </div>
     `;
   }
 }

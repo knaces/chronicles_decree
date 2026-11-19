@@ -28,11 +28,12 @@ Default listen: `127.0.0.1:8080` (`-listen` or `defaults.json`).
 | System | admin-only `GET/PUT /system` (auth mode, listen/port; restart required) |
 | User | `GET/PUT /user` (current profile only) |
 | Promptbook | `GET /promptbook`, `GET/PUT/DELETE /promptbook/{name}` (private to profile) |
-| Characters | CRUD under `/characters`, plus `POST /characters/import` |
+| Characters | CRUD under `/characters`, plus `POST /characters/import`, `POST /characters/reload` (template sync), and the tagged gallery (`POST /characters/{id}/images`, `POST /characters/{id}/images/generate` (Imagine), `GET/PATCH/DELETE /characters/{id}/images/{file}`, `PUT /characters/{id}/images/primary`) |
+| Quick replies | `GET /quickreplies`, `POST /quickreplies/reorder`, `GET/PUT/DELETE /quickreplies/{name}` (profile-scoped snippets + slash shortcuts) |
 | Secrets | `GET /secrets`, `PUT/DELETE /secrets/{name}` |
 | APIs/connections | CRUD under `/apis` and `/connections`, provider catalog, model discovery, connection test/health |
 | Local client address | `GET /client-info` (optional `connection_id`) |
-| Chats | CRUD `/chats`, `PATCH` settings (incl. `name`), context/payload/keepalive, `POST /chats/{id}/branch` |
+| Chats | CRUD `/chats`, `PATCH` settings (incl. `name`), context/payload/keepalive/close, `POST /chats/{id}/branch` |
 | Turns | `GET/POST /chats/{id}/turns`, patch/delete/move/compressed |
 | Party | `GET/POST /chats/{id}/party`, put/delete member |
 | State | `GET/PUT /chats/{id}/state` (named chat-state notes) |
@@ -40,7 +41,7 @@ Default listen: `127.0.0.1:8080` (`-listen` or `defaults.json`).
 | Turn drafts | `GET /chats/{id}/groups`, `GET /chats/{id}/drafts`, select/edit/regenerate draft, commit group |
 | Images | list/start/get asset/delete under `/chats/{id}/images` |
 | Lorebooks | `/lorebooks` listing only (`return`/filters); `/lorebook` whole-book GET/POST/PUT/DELETE; `/lorebook/entry` single-entry CRUD (`entry` required) |
-| Universes | list/get/put/delete/copy/reload under `/universes` (private + templates) |
+| Universes | list/get/put/delete/copy/reload under `/universes` (private + templates), plus the tagged gallery (`POST /universes/{name}/images`, `POST /universes/{name}/images/generate` (Imagine), `GET/PATCH/DELETE /universes/{name}/images/{file}`, `PUT /universes/{name}/images/primary`) |
 | Share | `GET /export`, `POST /import` (JSON); `GET /export/bundle`, `POST /import/bundle` (tar.zst); `/shared` list/upload/download/delete |
 | Generation | `GET /generation/limits` |
 | Static | `GET /` and `/default/` |
@@ -130,7 +131,7 @@ stable UI/E2E targeting.
 
 - Landing: Universes, Promptbook, Characters, Lorebooks, **Settings ▾** (tab
   list + Users for admins).
-- Chat: Chat settings, Lorebooks, Party panel, Activity panel, **Global ▾** (Close chat,
+- Chat: Chat settings, Context, Lorebooks, Party panel, Activity panel, **Global ▾** (Close chat,
   **Debug ▸** Overview/Terminal, libraries, **Settings ▸** tab list + Users,
   compressor controls).
 - Settings selections open the full Settings surface at the chosen tab via
@@ -140,15 +141,12 @@ stable UI/E2E targeting.
 Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 
 - `chat-history`
-- `last-reply`
-- `prompt-bar`
 - `party-manager`
 - `media-rail`
 - `settings` (optionally `&tab=<tab>` for a deep link)
 - `chat-settings` (optionally `&chat=<id>` and `&tab=general|images|history|state`; standalone layout, popped out from the Chat Settings overlay)
 - `debug` (optionally `&tab=overview|terminal`; Overview holds payload
   preview + connection checks, Terminal is the live client activity log)
-- `users`
 - `context`
 - `chat-lorebook`
 - `global-lorebook`

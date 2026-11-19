@@ -21,6 +21,7 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/bundle"
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/library"
 )
 
 const (
@@ -205,12 +206,9 @@ func (h *handlers) collectCharacterFiles(ctx context.Context, name string) ([]bu
 
 // importBundleArchive installs tar.zst entities with skip|overwrite|copy.
 func (h *handlers) importBundleArchive(w http.ResponseWriter, r *http.Request) {
-	mode := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("mode")))
-	if mode == "" {
-		mode = "skip"
-	}
-	if mode != "skip" && mode != "overwrite" && mode != "copy" {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "mode must be skip, overwrite, or copy"})
+	mode, err := library.ParseMode(r.URL.Query().Get("mode"))
+	if err != nil {
+		writeError(w, err)
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, bundleBodyMax)
@@ -253,32 +251,18 @@ func (h *handlers) importBundleArchive(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
-	added, renamed, overwritten, skipped, duplicates, updated := 0, 0, 0, 0, 0, 0
+	var tally library.Tally
 	for _, item := range imported {
-		switch item.Action {
-		case "added":
-			added++
-		case "renamed":
-			renamed++
-		case "overwritten":
-			overwritten++
-		case "skipped":
-			skipped++
-		case "duplicate":
-			duplicates++
-		case "updated":
-			updated++
-		}
+		tally.Add(library.Action(item.Action))
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"kind": manifest.Kind, "items": imported,
-		"added": added, "renamed": renamed, "overwritten": overwritten,
-		"skipped": skipped, "duplicates": duplicates, "updated": updated,
+		"added": tally.Added, "renamed": tally.Renamed, "overwritten": tally.Overwritten,
+		"skipped": tally.Skipped, "duplicates": tally.Duplicate, "updated": tally.Updated,
 	})
 }
 
-func (h *handlers) importUniverseArchive(r *http.Request, tempDir, mode string) ([]bundleItem, error) {
+func (h *handlers) importUniverseArchive(r *http.Request, tempDir string, mode library.Mode) ([]bundleItem, error) {
 	dirs, err := universeDirs(tempDir)
 	if err != nil {
 		return nil, err
@@ -292,7 +276,7 @@ func (h *handlers) importUniverseArchive(r *http.Request, tempDir, mode string) 
 		if err != nil {
 			return nil, err
 		}
-		items = append(items, bundleItem{Kind: "universe", Name: card.Name, Action: action})
+		items = append(items, bundleItem{Kind: "universe", Name: card.Name, Action: string(action)})
 	}
 	return items, nil
 }
@@ -334,7 +318,7 @@ func universeDirs(root string) ([]string, error) {
 	return dirs, nil
 }
 
-func (h *handlers) importCharacterArchive(r *http.Request, tempDir, mode string) ([]bundleItem, error) {
+func (h *handlers) importCharacterArchive(r *http.Request, tempDir string, mode library.Mode) ([]bundleItem, error) {
 	sheets, err := characterSheets(tempDir)
 	if err != nil {
 		return nil, err
@@ -353,7 +337,7 @@ func (h *handlers) importCharacterArchive(r *http.Request, tempDir, mode string)
 				return nil, err
 			}
 		}
-		items = append(items, bundleItem{Kind: "character", Name: saved.Name, Action: action})
+		items = append(items, bundleItem{Kind: "character", Name: saved.Name, Action: string(action)})
 	}
 	return items, nil
 }

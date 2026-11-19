@@ -14,9 +14,12 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/compressor"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/lorebookmgr"
+	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/quickreplies"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/secrets"
 	"chronicles-decree/server/src/storage"
@@ -30,14 +33,16 @@ type Space struct {
 	Dir   string
 	Store *storage.Manager
 
-	Universes   *universe.Manager
-	APIs        *api.Manager
-	Secrets     *secrets.Manager
-	Promptbooks *promptbook.Manager
-	Characters  *character.Manager
-	Lorebooks   *lorebookmgr.Manager
-	Chats       *chat.Manager
-	Profile     *user.Manager
+	Universes    *universe.Manager
+	APIs         *api.Manager
+	Secrets      *secrets.Manager
+	Promptbooks  *promptbook.Manager
+	Characters   *character.Manager
+	Lorebooks    *lorebookmgr.Manager
+	QuickReplies *quickreplies.Manager
+	Chats        *chat.Manager
+	Profile      *user.Manager
+	Compressor   *compressor.Service
 
 	Defaults  defaults.Defaults
 	Client    *api.Client
@@ -46,11 +51,12 @@ type Space struct {
 
 // Manager lazily opens and caches user spaces.
 type Manager struct {
-	dataDir      string
-	templateRoot string
-	sharedDir    string
-	defaults     defaults.Defaults
-	client       *api.Client
+	dataDir       string
+	templateRoot  string
+	characterRoot string
+	sharedDir     string
+	defaults      defaults.Defaults
+	client        *api.Client
 
 	mu     sync.Mutex
 	spaces map[int64]*Space
@@ -58,11 +64,12 @@ type Manager struct {
 }
 
 // NewManager creates a space manager.
-func NewManager(dataDir, templateUniverseRoot string, appDefaults defaults.Defaults, client *api.Client) *Manager {
+func NewManager(dataDir, templateUniverseRoot, templateCharacterRoot string, appDefaults defaults.Defaults, client *api.Client) *Manager {
 	return &Manager{
 		dataDir: dataDir, templateRoot: templateUniverseRoot,
-		sharedDir: filepath.Join(dataDir, "shared"),
-		defaults:  appDefaults, client: client,
+		characterRoot: templateCharacterRoot,
+		sharedDir:     filepath.Join(dataDir, "shared"),
+		defaults:      appDefaults, client: client,
 		spaces: map[int64]*Space{},
 	}
 }
@@ -111,7 +118,13 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	if err := universes.Load(); err != nil {
 		log.Printf("space %d: universe load warnings: %v", userID, err)
 	}
+	// One change bus per space: managers publish after a committed write and
+	// the scroll engine subscribes, so no route handler has to remember which
+	// caches to invalidate.
+	bus := notify.New()
+	universes.SetNotifier(bus.Publish)
 	profile := user.New(store)
+	profile.SetNotifier(bus.Publish)
 	secretsMgr, err := secrets.New(store, filepath.Join(dir, "secret.key"))
 	if err != nil {
 		return fail(err)
@@ -120,15 +133,50 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	apis.SecretChecker = secretsMgr
 	secretsMgr.References = apis
 	promptbooks := promptbook.New(store)
+	promptbooks.SetNotifier(bus.Publish)
 	characters := character.New(store)
+	characters.SetNotifier(bus.Publish)
+	characters.SetTemplateRoot(m.characterRoot)
+	if report, err := characters.SyncTemplates(ctx, false); err != nil {
+		log.Printf("space %d: character templates: %v", userID, err)
+	} else {
+		if report.Added > 0 || report.Updated > 0 || len(report.Warnings) > 0 {
+			log.Printf("space %d: character templates: %d added, %d updated, %d duplicates, %d skipped",
+				userID, report.Added, report.Updated, report.Duplicates, report.Skipped)
+		}
+		for _, warning := range report.Warnings {
+			log.Printf("space %d: character template: %s", userID, warning)
+		}
+	}
+	replies := quickreplies.New(store)
 	scrollEngine := scroll.New(store, universes, apis, profile, promptbooks, characters)
+	scrollEngine.Subscribe(bus)
+	scrollEngine.SetDefaults(m.defaults.User)
+	scrollEngine.SetSecrets(secretsMgr)
 	lorebooks := lorebookmgr.New(store, universes)
+	lorebooks.SetNotifier(bus.Publish)
 	scrollEngine.SetLorebooks(lorebooks)
 	chats := chat.New(store, universes, apis, scrollEngine)
 	chats.SetDefaults(m.defaults.User)
 	chats.SetReplyDeps(m.client, secretsMgr)
 	chats.SetCharacterDeps(characters, profile)
 	chats.SetLorebookDeps(lorebooks)
+	// Server-side compression runs per profile: settings are re-read before
+	// every scan so changes apply without restarting the space.
+	compressionBase := compressor.ConfigFromDefaults(m.defaults.App.Compression)
+	compressorSvc := compressor.New(store, func(ctx context.Context) compressor.Config {
+		if profile == nil {
+			return compressionBase
+		}
+		p, err := profile.Get(ctx)
+		if err != nil {
+			return compressionBase
+		}
+		return compressor.ConfigFromProfile(p.Config, compressionBase)
+	}, log.Printf)
+	compressorSvc.Start()
+	chats.SetCompressor(compressorSvc.Enqueue)
+	lorebooks.SetCompressor(compressorSvc)
 	if n, err := chats.RecoverInterruptedImages(ctx); err != nil {
 		log.Printf("space %d: recover images: %v", userID, err)
 	} else if n > 0 {
@@ -140,7 +188,9 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		Universes: universes, APIs: apis, Secrets: secretsMgr,
 		Promptbooks: promptbooks, Characters: characters,
 		Lorebooks: lorebooks, Chats: chats, Profile: profile,
-		Defaults: m.defaults, Client: m.client, SharedDir: m.sharedDir,
+		QuickReplies: replies,
+		Compressor:   compressorSvc,
+		Defaults:     m.defaults, Client: m.client, SharedDir: m.sharedDir,
 	}, nil
 }
 
@@ -156,6 +206,9 @@ func (m *Manager) Delete(ctx context.Context, userID int64) error {
 		return fmt.Errorf("space: manager closed")
 	}
 	if sp := m.spaces[userID]; sp != nil {
+		if sp.Compressor != nil {
+			sp.Compressor.Close()
+		}
 		sp.Chats.Close(ctx)
 		if err := sp.Store.Close(); err != nil {
 			return fmt.Errorf("space %d close: %w", userID, err)
@@ -187,6 +240,9 @@ func (m *Manager) Close(ctx context.Context) {
 
 	for _, id := range ids {
 		if sp := spaces[id]; sp != nil {
+			if sp.Compressor != nil {
+				sp.Compressor.Close()
+			}
 			sp.Chats.Close(ctx)
 			if err := sp.Store.Close(); err != nil {
 				log.Printf("space %d close: %v", id, err)

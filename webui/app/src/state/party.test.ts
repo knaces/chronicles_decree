@@ -11,7 +11,10 @@ afterEach(() => {
 
 describe("party store helpers", () => {
   it("resolves member names from roster + character library", () => {
-    const chars: Character[] = [{ id: 7, name: "Mira" }, { id: 8, name: "Jax" }];
+    const chars: Character[] = [
+      { id: 7, name: "Mira", description: {}, notes: {} },
+      { id: 8, name: "Jax", description: {}, notes: {} },
+    ];
     const roster: PartyMember[] = [
       { id: 0, persona: 8 },
       { id: 1, persona: 7 },

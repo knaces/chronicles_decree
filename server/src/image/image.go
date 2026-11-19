@@ -6,7 +6,6 @@
 package image
 
 import (
-	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -42,7 +41,7 @@ type Result struct {
 	Seed   int64
 }
 
-// Provider is one image backend adapter.
+// Provider is one two-step image backend adapter.
 type Provider interface {
 	Generate(ctx context.Context, rc api.ResolvedConnection, secret string, req Request, opts api.ImageOptions) (Result, error)
 }
@@ -58,7 +57,10 @@ type OpenAIImages struct {
 }
 
 func (p *OpenAIImages) Generate(ctx context.Context, rc api.ResolvedConnection, secret string, req Request, opts api.ImageOptions) (Result, error) {
-	url := strings.TrimRight(rc.Connection, "/") + pathOr(opts.Path, "/images/generations")
+	path := strings.TrimSpace(opts.Path)
+	if path == "" {
+		path = "/images/generations"
+	}
 	body := map[string]any{
 		"model":           rc.Model,
 		"prompt":          req.Prompt,
@@ -98,32 +100,19 @@ func (p *OpenAIImages) Generate(ctx context.Context, rc api.ResolvedConnection, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	hreq, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	res, err := api.DoRequest(ctx, p.HTTP, rc, secret, api.OutboundRequest{
+		Method: http.MethodPost, Path: path, Body: payload,
+	})
 	if err != nil {
-		return Result{}, fmt.Errorf("image: build request: %w", err)
-	}
-	hreq.Header.Set("Content-Type", "application/json")
-	for k, v := range rc.Headers {
-		hreq.Header.Set(k, v)
-	}
-	applyAuth(hreq, rc.AuthScheme, secret)
-	client := p.HTTP
-	if client == nil {
-		client = http.DefaultClient
-	}
-	res, err := client.Do(hreq)
-	if err != nil {
-		return Result{}, fmt.Errorf("image: request: %w", err)
+		return Result{}, err
 	}
 	defer func() { _ = res.Body.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		snippet, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return Result{}, &api.HTTPError{
-			StatusCode: res.StatusCode,
-			Status:     res.Status,
-			RetryAfter: retryAfter(res),
-			Body:       strings.TrimSpace(string(snippet)),
-		}
+		return Result{}, api.StatusError(res)
+	}
+	client := p.HTTP
+	if client == nil {
+		client = http.DefaultClient
 	}
 	var decoded struct {
 		Data []struct {
@@ -164,44 +153,4 @@ func (p *OpenAIImages) Generate(ctx context.Context, rc api.ResolvedConnection, 
 		return Result{}, fmt.Errorf("image: provider returned no data")
 	}
 	return Result{Bytes: data, MIME: mime, Width: req.Width, Height: req.Height, Seed: req.Seed}, nil
-}
-
-// NativeStub reports that native multimodal image generation is not
-// implemented yet. It keeps the dispatch path wired for later adapters.
-type NativeStub struct{}
-
-func (NativeStub) GenerateNative(context.Context, api.ResolvedConnection, string, Request, api.ImageOptions, []api.Message) (Result, error) {
-	return Result{}, fmt.Errorf("image: native multimodal image generation is not implemented for this connection")
-}
-
-func applyAuth(req *http.Request, scheme, secret string) {
-	if secret == "" {
-		return
-	}
-	switch scheme {
-	case "", "bearer":
-		if req.Header.Get("Authorization") == "" {
-			req.Header.Set("Authorization", "Bearer "+secret)
-		}
-	case "x-api-key":
-		req.Header.Set("X-Api-Key", secret)
-	}
-}
-
-func pathOr(p, fallback string) string {
-	if strings.TrimSpace(p) == "" {
-		return fallback
-	}
-	return p
-}
-
-func retryAfter(res *http.Response) time.Duration {
-	raw := strings.TrimSpace(res.Header.Get("Retry-After"))
-	if raw == "" {
-		return 0
-	}
-	if secs, err := time.ParseDuration(raw + "s"); err == nil {
-		return secs
-	}
-	return 0
 }

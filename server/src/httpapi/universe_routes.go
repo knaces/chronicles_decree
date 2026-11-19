@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 
+	"chronicles-decree/server/src/imageasset"
 	"chronicles-decree/server/src/universe"
 )
 
@@ -18,6 +19,7 @@ func (h *handlers) listUniverses(w http.ResponseWriter, r *http.Request) {
 			Version: u.Version, Tags: u.Tags,
 			InstructionSets: len(u.Instructions), Scenarios: len(u.Scenarios),
 			Source: h.deps.Universes.Source(u.Name),
+			Image:  defaultImage(u.Images),
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"universes": out})
@@ -56,7 +58,6 @@ func (h *handlers) putUniverse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusOK, saved)
 }
 
@@ -71,7 +72,6 @@ func (h *handlers) deleteUniverse(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -96,7 +96,6 @@ func (h *handlers) copyUniverse(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusCreated, copied)
 }
 
@@ -124,4 +123,14 @@ type universeSummary struct {
 	InstructionSets int      `json:"instruction_sets"`
 	Scenarios       int      `json:"scenarios"`
 	Source          string   `json:"source,omitempty"` // user | template
+	// Image is the default cover's file name (first gallery asset).
+	Image string `json:"image,omitempty"`
+}
+
+// defaultImage reports the default gallery file (first asset).
+func defaultImage(images []imageasset.Asset) string {
+	if len(images) == 0 {
+		return ""
+	}
+	return images[0].File
 }

@@ -1,7 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
-import { api } from "../api/client";
+import { api, ApiError } from "../api/client";
 import { displayName } from "../api/naming";
 import { sync } from "../state/sync";
 import { commitIfDirty } from "../state/drafts";
@@ -16,6 +16,8 @@ import { CompressorRuntime } from "../state/compressor-runtime";
 import { toast } from "../state/toast";
 import { infoDialog } from "./prompt-dialog";
 import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
+import { loadQuickReplies, resolveQuickReply } from "../state/quick-replies";
+import { loadUi, reloadUi } from "../state/ui";
 import type { LibraryKind } from "./library-types";
 import type { SettingsTab } from "./settings-tabs";
 import type { Overlay } from "./overlay-types";
@@ -26,16 +28,15 @@ import "./chat-menu";
 import "./chat-explorer";
 import "./chat-workspace";
 import "./chat-history";
-import "./last-reply";
-import "./prompt-bar";
 import "./party-manager";
 import "./media-rail";
 import "./settings";
 import "./chat-settings";
 import "./debug-screen";
 import "./context-inspector";
-import "./user-management";
 import "./toast-host";
+import "./turn-detail";
+import "./ui-kit";
 import "./app-overlays";
 import "./login-screen";
 
@@ -107,9 +108,7 @@ export class AppShell extends LitElement {
     `,
   ];
 
-  private runtime = new ReplyRuntime({
-    onCompressorPoke: () => this.compressor.poke(),
-  });
+  private runtime = new ReplyRuntime();
   private health = new HealthMonitor({
     isChildWindow: () => this.windowKind !== null,
   });
@@ -147,6 +146,7 @@ export class AppShell extends LitElement {
   private _chatLabel = "";
   private inviteToken: string | null = new URLSearchParams(location.search).get("invite");
   private imageTimer?: ReturnType<typeof setInterval>;
+  private draftTimer?: ReturnType<typeof setInterval>;
 
   // Clientside compression (spec §4A): leader-elected background worker.
   private compressor = new CompressorRuntime();
@@ -157,7 +157,11 @@ export class AppShell extends LitElement {
     this.addEventListener("open-debug-window", this.openDebugWindow);
     this.addEventListener("open-lorebook-window", this.openLorebookWindow);
     this.addEventListener("open-chat-settings-window", this.openChatSettingsWindow);
+    this.addEventListener("open-ui-kit", this.openUiKitWindow);
     window.addEventListener("chronicles:connections-changed", this.onConnectionsChanged);
+    window.addEventListener("chronicles:connection-needed", this.onConnectionNeeded);
+    void loadQuickReplies();
+    void loadUi();
     if (this.windowKind !== null) {
       window.addEventListener("pagehide", this.onChildWindowHide);
     }
@@ -195,6 +199,10 @@ export class AppShell extends LitElement {
         void store.refreshCharacters();
         return;
       }
+      if (msg.type === "UI_CHANGED") {
+        void reloadUi();
+        return;
+      }
       if (!store.activeChatId || msg.chatId !== store.activeChatId) return;
       if (msg.type === "CHAT_SETTINGS_CHANGED") {
         void (async () => {
@@ -204,17 +212,15 @@ export class AppShell extends LitElement {
         return;
       }
       if (msg.type === "TURN_UPDATE" || msg.type === "DRAFT_COMMIT") {
-        void Promise.all([store.refreshTurns(), store.refreshDrafts(), store.refreshImages()]);
+        void (async () => {
+          await store.refreshTurns();
+          await store.refreshDrafts();
+          await store.refreshImages();
+        })();
         this.compressor.poke();
       }
       if (msg.type === "DRAFT_UPDATE") {
         void store.refreshDrafts();
-      }
-      if (msg.type === "SEND_PROMPT" && this.windowKind === null) {
-        // A child prompt-bar window has no queue of its own.
-        const payload = msg.payload as { text?: string } | undefined;
-        const text = String(payload?.text ?? "");
-        if (text.trim()) this.runtime.enqueue(text);
       }
     });
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -231,6 +237,19 @@ export class AppShell extends LitElement {
         void store.refreshImages();
       }
     }, 3000);
+    // The server commits transient groups on its own timer; poll while any
+    // draft exists so a server-side auto-commit lands without a manual refresh.
+    this.draftTimer = setInterval(() => {
+      if (document.hidden || !store.activeChatId) return;
+      if (store.generation.streaming) return;
+      if (Object.values(store.partyJobs).some((job) => job.state !== "done")) return;
+      if (!Object.values(store.drafts).some((draft) => draft.total > 0)) return;
+      void (async () => {
+        const before = Object.keys(store.drafts).length;
+        await store.refreshDrafts();
+        if (Object.keys(store.drafts).length < before) await store.refreshTurns();
+      })();
+    }, 5000);
   }
 
   disconnectedCallback(): void {
@@ -238,7 +257,9 @@ export class AppShell extends LitElement {
     this.removeEventListener("open-debug-window", this.openDebugWindow);
     this.removeEventListener("open-lorebook-window", this.openLorebookWindow);
     this.removeEventListener("open-chat-settings-window", this.openChatSettingsWindow);
+    this.removeEventListener("open-ui-kit", this.openUiKitWindow);
     window.removeEventListener("chronicles:connections-changed", this.onConnectionsChanged);
+    window.removeEventListener("chronicles:connection-needed", this.onConnectionNeeded);
     this.unsubscribe?.();
     this.unsubscribeStore?.();
     this.unsubscribeQueue?.();
@@ -251,6 +272,8 @@ export class AppShell extends LitElement {
     this.health.dispose();
     if (this.imageTimer) clearInterval(this.imageTimer);
     this.imageTimer = undefined;
+    if (this.draftTimer) clearInterval(this.draftTimer);
+    this.draftTimer = undefined;
     this.compressor.dispose();
     super.disconnectedCallback();
   }
@@ -402,6 +425,17 @@ export class AppShell extends LitElement {
       return;
     }
     this.compressor.sync();
+    if (
+      !store.generation.streaming &&
+      !Object.values(store.partyJobs).some((job) => job.state !== "done") &&
+      Object.values(store.drafts).some((draft) => draft.total > 0)
+    ) {
+      void (async () => {
+        const before = Object.keys(store.drafts).length;
+        await store.refreshDrafts();
+        if (Object.keys(store.drafts).length < before) await store.refreshTurns();
+      })();
+    }
   };
 
   private toggleCompressor = (): void => {
@@ -508,6 +542,12 @@ export class AppShell extends LitElement {
     );
   };
 
+  // Server-originated not_configured failures (party turns, auto image,
+  // streamed reply) reach the shell through this window event.
+  private onConnectionNeeded = (event: Event): void => {
+    this.openConnectionGuide(event);
+  };
+
   private openChatLorebook = (event?: Event): void => {
     const detail = (event as CustomEvent<{ global?: boolean }> | undefined)?.detail;
     this._overlay = { kind: "chat-lorebook", global: !!detail?.global };
@@ -535,7 +575,8 @@ export class AppShell extends LitElement {
 
   private openDebugWindow = (event?: Event): void => {
     const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
-    const tab = detail?.tab === "terminal" ? "terminal" : null;
+    const tab =
+      detail?.tab === "terminal" || detail?.tab === "capture" ? detail.tab : null;
     this._overlay = null;
     openWindowFor("debug", store.activeChatId, tab);
   };
@@ -544,6 +585,11 @@ export class AppShell extends LitElement {
     const global = !!(event as CustomEvent<{ global?: boolean }>).detail?.global;
     this._overlay = null;
     openWindowFor(global ? "global-lorebook" : "chat-lorebook", global ? null : store.activeChatId);
+  };
+
+  private openUiKitWindow = (): void => {
+    this._overlay = null;
+    openWindowFor("ui-kit");
   };
 
   private openHistoryBrowser = (): void => {
@@ -569,19 +615,20 @@ export class AppShell extends LitElement {
     void this.handleSend(e.detail);
   }
 
-  private async handleSend(text: string): Promise<void> {
+  private async handleSend(raw: string): Promise<void> {
     const chatId = store.activeChatId;
+    const text = resolveQuickReply(raw);
     if (!chatId || !text.trim()) return;
     const wantsImage = text.trim().startsWith("/image");
     const info = store.chatInfo;
     if (wantsImage) {
       if (!info?.image || (info.image.image_connection ?? 0) < 1) {
-        store.restorePrompt(text);
+        store.restorePrompt(raw);
         this.showConnectionGuide("image", (await hasConnectionsFor("image")) ? "unselected" : "missing");
         return;
       }
     } else if (info && !info.connection_id) {
-      store.restorePrompt(text);
+      store.restorePrompt(raw);
       this.showConnectionGuide("chat", (await hasConnectionsFor("chat")) ? "unselected" : "missing");
       return;
     }
@@ -589,6 +636,12 @@ export class AppShell extends LitElement {
       try {
         await this.runtime.submit(text);
       } catch (err) {
+        if (err instanceof ApiError && err.code === "not_configured") {
+          const need: ConnectionNeed = wantsImage ? "image" : "chat";
+          this.showConnectionGuide(need, (await hasConnectionsFor(need)) ? "unselected" : "missing");
+          if (!wantsImage) store.restorePrompt(raw);
+          return;
+        }
         toast(err instanceof Error ? err.message : String(err), "error");
       }
       return;
@@ -598,7 +651,7 @@ export class AppShell extends LitElement {
       this._overlay = { kind: "preview", payload, text, sending: false };
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
-      store.restorePrompt(text);
+      store.restorePrompt(raw);
     }
   }
 
@@ -635,6 +688,11 @@ export class AppShell extends LitElement {
     } catch {
       // Closing is still allowed; the server autosave timer is the fallback.
     }
+    try {
+      await api.chats.close(chatId);
+    } catch {
+      // Closing the local view must not depend on the stale-mark round trip.
+    }
     store.clearChat();
     localStorage.removeItem("chronicles.lastChat");
     this.renderedChatId = null;
@@ -667,16 +725,10 @@ export class AppShell extends LitElement {
     switch (kind) {
       case "chat-history":
         return html`<div class="single"><chat-history></chat-history></div>`;
-      case "last-reply":
-        return html`<div class="single"><last-reply></last-reply></div>`;
-      case "prompt-bar":
-        return html`<div class="single"><prompt-bar></prompt-bar></div>`;
       case "party-manager":
         return html`<div class="single"><party-manager></party-manager></div>`;
       case "media-rail":
         return html`<div class="single"><media-rail expanded></media-rail></div>`;
-      case "users":
-        return html`<user-management @close=${this.closeSettings}></user-management>`;
       case "settings":
         return html`<div class="single"><settings-screen
           .initialTab=${(this.route?.tab ?? "") as SettingsTab | ""}
@@ -692,12 +744,16 @@ export class AppShell extends LitElement {
         ></chat-settings></div>`;
       case "debug":
         return html`<debug-screen
-          .initialTab=${(this.route?.tab ?? "") as "overview" | "terminal" | ""}
+          .initialTab=${(this.route?.tab ?? "") as "overview" | "capture" | "terminal" | ""}
           @close=${this.closeSettings}
         ></debug-screen>`;
       case "context":
         return html`<div class="single">
           <context-inspector class="plain" @close=${this.closeSettings}></context-inspector>
+        </div>`;
+      case "turn-detail":
+        return html`<div class="single">
+          <turn-detail .turnId=${this.route?.turnId ?? 0} .draftKey=${this.route?.draftKey ?? ""}></turn-detail>
         </div>`;
       case "chat-lorebook":
         return html`<div class="single">
@@ -707,6 +763,8 @@ export class AppShell extends LitElement {
         return html`<div class="single">
           <chat-lorebook standalone .global=${true} @close=${this.closeSettings}></chat-lorebook>
         </div>`;
+      case "ui-kit":
+        return html`<div class="single"><ui-kit></ui-kit></div>`;
       default:
         return html`<div class="notice">Unknown window.</div>`;
     }

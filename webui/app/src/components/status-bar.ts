@@ -101,7 +101,9 @@ export class StatusBar extends LitElement {
   private compressorText(): string {
     switch (store.compressorStatus) {
       case "loading":
-        return "compress: loading model";
+        return store.compressorProgress > 0
+          ? `compress: loading ${Math.round(store.compressorProgress * 100)}%`
+          : "compress: loading model";
       case "working":
         return store.compressorBacklog > 0
           ? `compress: working (${store.compressorBacklog} left)`

@@ -22,7 +22,7 @@ func importFolder(t *testing.T, cardName string) string {
 		t.Fatalf("characters dir: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(dir, "characters", "knight.json"),
-		[]byte(`{"name":"Knight","description":"Oathbound."}`), 0o644); err != nil {
+		[]byte(`{"name":"Knight","created_by":"knace","version":"1.0","description":{"content":"Oathbound."}}`), 0o644); err != nil {
 		t.Fatalf("character: %v", err)
 	}
 	if err := os.MkdirAll(filepath.Join(dir, "assets"), 0o755); err != nil {

@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -209,6 +210,84 @@ func TestBranchSession(t *testing.T) {
 	list, err := m.ListSessions(ctx)
 	if err != nil || len(list) != 2 {
 		t.Fatalf("sessions = %+v, err=%v", list, err)
+	}
+}
+
+// TestBranchSkipsMissingImageAsset pins that a branch still succeeds when a
+// source image file is gone; that image row is simply dropped.
+func TestBranchSkipsMissingImageAsset(t *testing.T) {
+	t.Parallel()
+	m, store, _, chatID := newBranchStack(t)
+	ctx := context.Background()
+	member := int64(0)
+	turn, err := m.AppendTurn(ctx, chatID, "user", &member, "hello")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	anchor := turn.ID
+	if _, err := store.CreateImage(ctx, chatID, storage.ImageRecord{
+		TS: 1, Position: 500, AnchorTurnID: &anchor, Status: "ready", Origin: "manual",
+		Path: "images/" + strconv.FormatInt(chatID, 10) + "/missing.png", MIME: "image/png",
+	}); err != nil {
+		t.Fatalf("CreateImage: %v", err)
+	}
+
+	info, err := m.BranchSession(ctx, chatID, chat.BranchSessionOpts{TurnID: turn.ID})
+	if err != nil {
+		t.Fatalf("BranchSession: %v", err)
+	}
+	images, err := m.ListImages(ctx, info.ID, nil)
+	if err != nil || len(images) != 0 {
+		t.Fatalf("branch images = %+v, err=%v", images, err)
+	}
+}
+
+// TestBranchFailureRemovesDestination pins compensating cleanup: a failure
+// after the clone (scroll link) deletes the destination chat and its assets.
+func TestBranchFailureRemovesDestination(t *testing.T) {
+	t.Parallel()
+	m, fs, store := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	member := int64(0)
+	turn, err := m.AppendTurn(ctx, info.ID, "user", &member, "hello")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	imagesDir := filepath.Join(store.DataDir(), "images", strconv.FormatInt(info.ID, 10))
+	if err := os.MkdirAll(imagesDir, 0o755); err != nil {
+		t.Fatalf("images dir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(imagesDir, "1.png"), []byte("png"), 0o644); err != nil {
+		t.Fatalf("image file: %v", err)
+	}
+	anchor := turn.ID
+	if _, err := store.CreateImage(ctx, info.ID, storage.ImageRecord{
+		TS: 1, Position: 500, AnchorTurnID: &anchor, Status: "ready", Origin: "manual",
+		Path: "images/" + strconv.FormatInt(info.ID, 10) + "/1.png", MIME: "image/png",
+	}); err != nil {
+		t.Fatalf("CreateImage: %v", err)
+	}
+
+	fs.openErr = errors.New("scroll unavailable")
+	if _, err := m.BranchSession(ctx, info.ID, chat.BranchSessionOpts{TurnID: turn.ID}); err == nil {
+		t.Fatal("expected the branch to fail")
+	}
+	sessions, err := m.ListSessions(ctx)
+	if err != nil || len(sessions) != 1 {
+		t.Fatalf("sessions after failed branch = %+v, err=%v", sessions, err)
+	}
+	entries, err := os.ReadDir(filepath.Join(store.DataDir(), "images"))
+	if err != nil {
+		t.Fatalf("read images root: %v", err)
+	}
+	for _, entry := range entries {
+		if entry.Name() != strconv.FormatInt(info.ID, 10) {
+			t.Fatalf("destination assets survived cleanup: %s", entry.Name())
+		}
 	}
 }
 

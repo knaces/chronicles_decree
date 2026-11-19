@@ -5,6 +5,8 @@ import { store } from "../state/store";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
 import { defaultHistoryConfig, normalizeHistoryConfig } from "../state/history";
+import { SparseOverrides } from "../state/overrides";
+import type { FieldAccess } from "../state/overrides";
 import type { ChatInfo, HistoryConfig, HistorySettingsPatch } from "../api/types";
 
 const HISTORY_KEYS = [
@@ -17,15 +19,17 @@ const HISTORY_KEYS = [
 
 type HistoryKey = (typeof HISTORY_KEYS)[number];
 
+// History config is flat; the set path clamps/normalizes before storing.
+const historyAccess: FieldAccess<HistoryConfig, HistoryKey> = {
+  get: (config, key) => config[key],
+  set: (config, key, value) => normalizeHistoryConfig({ ...config, [key]: value }),
+};
+
 // Chat-level history pull overrides layered over profile defaults.
 export class ChatHistoryPanel extends LitElement {
   static properties = {
     chatId: { type: Number },
-    _draft: { state: true },
-    _inherited: { state: true },
-    _overrides: { state: true },
-    _patch: { state: true },
-    _clear: { state: true },
+    _o: { state: true },
     _error: { state: true },
     _busy: { state: true },
   };
@@ -110,22 +114,20 @@ export class ChatHistoryPanel extends LitElement {
   ];
 
   declare chatId: number;
-  declare _draft: HistoryConfig;
-  declare _inherited: HistoryConfig;
-  declare _overrides: HistorySettingsPatch;
-  declare _patch: Partial<Record<HistoryKey, unknown>>;
-  declare _clear: Set<string>;
+  declare _o: SparseOverrides<HistoryConfig, HistorySettingsPatch, HistoryKey>;
   declare _error: string;
   declare _busy: boolean;
 
   constructor() {
     super();
     this.chatId = 0;
-    this._draft = { ...defaultHistoryConfig };
-    this._inherited = { ...defaultHistoryConfig };
-    this._overrides = {};
-    this._patch = {};
-    this._clear = new Set();
+    this._o = SparseOverrides.from(
+      historyAccess,
+      HISTORY_KEYS,
+      { ...defaultHistoryConfig },
+      { ...defaultHistoryConfig },
+      {},
+    );
     this._error = "";
     this._busy = false;
   }
@@ -146,43 +148,33 @@ export class ChatHistoryPanel extends LitElement {
   }
 
   private applyInfo(info: ChatInfo): void {
-    this._draft = info.history ?? { ...defaultHistoryConfig };
-    this._inherited = info.history_inherited ?? this._draft;
-    this._overrides = info.history_overrides ?? {};
-    this._patch = {};
-    this._clear = new Set();
+    this._o = SparseOverrides.from(
+      historyAccess,
+      HISTORY_KEYS,
+      info.history ?? { ...defaultHistoryConfig },
+      info.history_inherited ?? info.history ?? { ...defaultHistoryConfig },
+      info.history_overrides,
+    );
   }
 
   private fieldValue(key: HistoryKey): unknown {
-    return (this._draft as unknown as Record<string, unknown>)[key];
+    return this._o.get(key);
   }
 
   private inheritedFieldValue(key: HistoryKey): unknown {
-    return (this._inherited as unknown as Record<string, unknown>)[key];
+    return this._o.inheritedValue(key);
   }
 
   private setField(key: HistoryKey, value: unknown): void {
-    const next = normalizeHistoryConfig({ ...this._draft, [key]: value });
-    this._draft = next;
-    this._patch = { ...this._patch, [key]: (next as unknown as Record<string, unknown>)[key] };
-    const clear = new Set(this._clear);
-    clear.delete(key);
-    this._clear = clear;
+    this._o = this._o.withValue(key, value);
   }
 
   private reset(key: HistoryKey): void {
-    const next = normalizeHistoryConfig({ ...this._draft, [key]: this.inheritedFieldValue(key) });
-    this._draft = next;
-    const patch = { ...this._patch };
-    delete patch[key];
-    this._patch = patch;
-    this._clear = new Set([...this._clear, key]);
+    this._o = this._o.withReset(key);
   }
 
   private overridden(key: HistoryKey): boolean {
-    if (this._clear.has(key)) return false;
-    if (Object.prototype.hasOwnProperty.call(this._patch, key)) return true;
-    return Object.prototype.hasOwnProperty.call(this._overrides, key);
+    return this._o.isOverridden(key);
   }
 
   private field(label: string, key: HistoryKey, control: unknown) {
@@ -205,9 +197,8 @@ export class ChatHistoryPanel extends LitElement {
     this._busy = true;
     this._error = "";
     try {
-      const history: Record<string, unknown> = { ...this._patch };
-      if (this._clear.size) history.clear = [...this._clear];
-      if (!Object.keys(history).length) return;
+      const history = this._o.payload();
+      if (!history) return;
       const info = await api.chats.updateSettings(this.chatId, { history });
       store.setChatInfo(info);
       sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId: this.chatId });
@@ -229,7 +220,7 @@ export class ChatHistoryPanel extends LitElement {
     this._error = "";
     try {
       const info = await api.chats.updateSettings(this.chatId, {
-        history: { clear: [...HISTORY_KEYS] },
+        history: this._o.resetAllPayload(),
       });
       store.setChatInfo(info);
       sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId: this.chatId });
@@ -246,7 +237,7 @@ export class ChatHistoryPanel extends LitElement {
   }
 
   render() {
-    const dirty = Object.keys(this._patch).length > 0 || this._clear.size > 0;
+    const dirty = this._o.dirty;
     return html`
       <div class="row">
         <span class="hint">

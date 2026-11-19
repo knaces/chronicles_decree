@@ -25,6 +25,7 @@ import (
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/quickreplies"
 	"chronicles-decree/server/src/secrets"
 	"chronicles-decree/server/src/space"
 	"chronicles-decree/server/src/storage"
@@ -34,15 +35,16 @@ import (
 
 // Deps is the manager set the HTTP layer delegates to.
 type Deps struct {
-	Store      *storage.Manager
-	Universes  *universe.Manager
-	Chats      *chat.Manager
-	APIs       *api.Manager
-	Secrets    *secrets.Manager
-	Users      *user.Manager
-	Promptbook *promptbook.Manager
-	Characters *character.Manager
-	Lorebooks  *lorebookmgr.Manager
+	Store        *storage.Manager
+	Universes    *universe.Manager
+	Chats        *chat.Manager
+	APIs         *api.Manager
+	Secrets      *secrets.Manager
+	Users        *user.Manager
+	Promptbook   *promptbook.Manager
+	Characters   *character.Manager
+	Lorebooks    *lorebookmgr.Manager
+	QuickReplies *quickreplies.Manager
 	// Client is the outbound provider transport (model listing,
 	// connection tests); nil = a fresh default client.
 	Client *api.Client
@@ -69,6 +71,7 @@ func (d Deps) Validate() error {
 		{"Promptbook", d.Promptbook != nil},
 		{"Characters", d.Characters != nil},
 		{"Lorebooks", d.Lorebooks != nil},
+		{"QuickReplies", d.QuickReplies != nil},
 	} {
 		if !dep.ok {
 			missing = append(missing, dep.name)
@@ -103,6 +106,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	// User profile.
 	mux.HandleFunc("GET /user", h.getUser)
 	mux.HandleFunc("PUT /user", h.putUser)
+	mux.HandleFunc("PATCH /user", h.patchUser)
 
 	// Promptbook: private instruction supplements (name-keyed).
 	mux.HandleFunc("GET /promptbook", h.listPromptbook)
@@ -110,13 +114,28 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("PUT /promptbook/{name}", h.putPromptbook)
 	mux.HandleFunc("DELETE /promptbook/{name}", h.deletePromptbook)
 
+	// Quick replies: profile-scoped composer snippets with optional slash
+	// shortcuts.
+	mux.HandleFunc("GET /quickreplies", h.listQuickReplies)
+	mux.HandleFunc("POST /quickreplies/reorder", h.reorderQuickReplies)
+	mux.HandleFunc("GET /quickreplies/{name}", h.getQuickReply)
+	mux.HandleFunc("PUT /quickreplies/{name}", h.putQuickReply)
+	mux.HandleFunc("DELETE /quickreplies/{name}", h.deleteQuickReply)
+
 	// Characters: per-user sheets + universe card activation.
 	mux.HandleFunc("GET /characters", h.listCharacters)
 	mux.HandleFunc("POST /characters", h.createCharacter)
 	mux.HandleFunc("POST /characters/import", h.importCharacter)
+	mux.HandleFunc("POST /characters/reload", h.reloadCharacters)
 	mux.HandleFunc("GET /characters/{id}", h.getCharacter)
 	mux.HandleFunc("PATCH /characters/{id}", h.patchCharacter)
 	mux.HandleFunc("DELETE /characters/{id}", h.deleteCharacter)
+	mux.HandleFunc("GET /characters/{id}/images/{file}", h.getCharacterImage)
+	mux.HandleFunc("POST /characters/{id}/images", h.uploadCharacterImage)
+	mux.HandleFunc("POST /characters/{id}/images/generate", h.generateCharacterImage)
+	mux.HandleFunc("PATCH /characters/{id}/images/{file}", h.patchCharacterImage)
+	mux.HandleFunc("DELETE /characters/{id}/images/{file}", h.deleteCharacterImage)
+	mux.HandleFunc("PUT /characters/{id}/images/primary", h.primaryCharacterImage)
 
 	// Secrets (name-keyed; values never leave the server).
 	mux.HandleFunc("GET /secrets", h.listSecrets)
@@ -152,6 +171,8 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /chats/{id}/branch", h.branchChat)
 	mux.HandleFunc("POST /chats/{id}/payload", h.previewPayload)
 	mux.HandleFunc("POST /chats/{id}/keepalive", h.keepAlive)
+	mux.HandleFunc("POST /chats/{id}/close", h.closeChat)
+	mux.HandleFunc("DELETE /chats/{id}/payloads", h.clearPayloads)
 	mux.HandleFunc("POST /chats/{id}/reply", h.reply)
 	mux.HandleFunc("POST /chats/{id}/regenerate", h.regenerate)
 	mux.HandleFunc("POST /chats/{id}/continue", h.continueTurn)
@@ -173,6 +194,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /chats/{id}/drafts/{draftKey}/regenerate", h.regenerateDraft)
 	mux.HandleFunc("POST /chats/{id}/groups/{groupID}/commit", h.commitDraftGroup)
 	mux.HandleFunc("GET /chats/{id}/turns", h.listTurns)
+	mux.HandleFunc("GET /chats/{id}/turns/{turnID}", h.getTurn)
 	mux.HandleFunc("POST /chats/{id}/turns", h.appendTurn)
 	mux.HandleFunc("POST /chats/{id}/turns/delete", h.deleteTurns)
 	mux.HandleFunc("PATCH /chats/{id}/turns/{turnID}", h.editTurn)
@@ -185,6 +207,9 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("DELETE /chats/{id}/party/{memberID}", h.deletePartyMember)
 	mux.HandleFunc("GET /chats/{id}/state", h.getState)
 	mux.HandleFunc("PUT /chats/{id}/state", h.putState)
+	mux.HandleFunc("POST /chats/{id}/state", h.postStateEntry)
+	mux.HandleFunc("PUT /chats/{id}/state/{name}", h.putStateEntry)
+	mux.HandleFunc("DELETE /chats/{id}/state/{name}", h.deleteStateEntry)
 
 	// Lorebook library: listing, whole-book, and single-entry routes.
 	mux.HandleFunc("GET /lorebooks", h.listLorebooks)
@@ -196,6 +221,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /lorebook/entry", h.createLorebookEntry)
 	mux.HandleFunc("PUT /lorebook/entry", h.putLorebookEntry)
 	mux.HandleFunc("DELETE /lorebook/entry", h.deleteLorebookEntry)
+	mux.HandleFunc("POST /lorebook/entry/compress/preview", h.previewLorebookCompression)
 
 	// Import/export bundles for sharing between profiles (JSON, primary).
 	mux.HandleFunc("GET /export", h.exportBundle)
@@ -216,6 +242,12 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("PUT /universes/{name}", h.putUniverse)
 	mux.HandleFunc("DELETE /universes/{name}", h.deleteUniverse)
 	mux.HandleFunc("POST /universes/{name}/copy", h.copyUniverse)
+	mux.HandleFunc("GET /universes/{name}/images/{file}", h.getUniverseImage)
+	mux.HandleFunc("POST /universes/{name}/images", h.uploadUniverseImage)
+	mux.HandleFunc("POST /universes/{name}/images/generate", h.generateUniverseImage)
+	mux.HandleFunc("PATCH /universes/{name}/images/{file}", h.patchUniverseImage)
+	mux.HandleFunc("DELETE /universes/{name}/images/{file}", h.deleteUniverseImage)
+	mux.HandleFunc("PUT /universes/{name}/images/primary", h.primaryUniverseImage)
 	mux.HandleFunc("POST /universes/reload", h.reloadUniverses)
 }
 
@@ -225,7 +257,7 @@ func DepsFromSpace(sp *space.Space) Deps {
 		Store: sp.Store, Universes: sp.Universes, Chats: sp.Chats,
 		APIs: sp.APIs, Secrets: sp.Secrets, Users: sp.Profile,
 		Promptbook: sp.Promptbooks, Characters: sp.Characters,
-		Lorebooks: sp.Lorebooks, Client: sp.Client, Defaults: sp.Defaults,
+		Lorebooks: sp.Lorebooks, QuickReplies: sp.QuickReplies, Client: sp.Client, Defaults: sp.Defaults,
 		SharedDir: sp.SharedDir,
 	}
 }
@@ -295,10 +327,38 @@ func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
 }
 
 func writeJSON(w http.ResponseWriter, code int, v any) {
+	// Hand-written error bodies get the status-derived code; writeError
+	// supplies explicit codes where the status alone is ambiguous.
+	if body, ok := v.(errorBody); ok && body.Code == "" {
+		body.Code = codeForStatus(code)
+		v = body
+	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(code)
 	if err := json.NewEncoder(w).Encode(v); err != nil {
 		log.Printf("httpapi: write json: %v", err)
+	}
+}
+
+// codeForStatus is the fallback classification for direct error bodies.
+func codeForStatus(status int) string {
+	switch status {
+	case http.StatusBadRequest:
+		return apperr.CodeValidation
+	case http.StatusUnauthorized:
+		return apperr.CodeUnauthorized
+	case http.StatusForbidden:
+		return apperr.CodeForbidden
+	case http.StatusNotFound:
+		return apperr.CodeNotFound
+	case http.StatusConflict:
+		return apperr.CodeConflict
+	case http.StatusTooManyRequests:
+		return apperr.CodeRateLimited
+	case http.StatusRequestTimeout, http.StatusGatewayTimeout:
+		return apperr.CodeTimeout
+	default:
+		return apperr.CodeInternal
 	}
 }
 
@@ -308,42 +368,49 @@ type limitReporter interface {
 	LimitInfo() (limit string, retryAfter time.Duration)
 }
 
-// writeError maps domain errors to status codes.
+// writeError maps domain errors to status codes and stable machine codes.
 func writeError(w http.ResponseWriter, err error) {
 	var lim limitReporter
 	switch {
 	case errors.Is(err, context.Canceled):
-		writeJSON(w, http.StatusRequestTimeout, errorBody{Error: "request cancelled"})
+		writeJSON(w, http.StatusRequestTimeout, errorBody{Error: "request cancelled", Code: apperr.CodeTimeout})
 	case errors.Is(err, context.DeadlineExceeded):
-		writeJSON(w, http.StatusGatewayTimeout, errorBody{Error: "request timed out"})
+		writeJSON(w, http.StatusGatewayTimeout, errorBody{Error: "request timed out", Code: apperr.CodeTimeout})
 	case errors.Is(err, apperr.ErrQueueFull):
 		limit, retryAfter := "", time.Duration(0)
 		if errors.As(err, &lim) {
 			limit, retryAfter = lim.LimitInfo()
 		}
 		writeJSON(w, http.StatusTooManyRequests, map[string]any{
-			"error": err.Error(), "limit": limit,
+			"error": err.Error(), "code": apperr.CodeQueueFull, "limit": limit,
 			"retry_after": int(retryAfter.Seconds()),
 		})
 	case errors.Is(err, storage.ErrChatNotFound), errors.Is(err, storage.ErrNotFound),
 		errors.Is(err, universe.ErrNotFound):
-		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
+		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found", Code: apperr.CodeNotFound})
 	case errors.Is(err, storage.ErrInUse):
-		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: apperr.CodeInUse})
 	case errors.Is(err, bundle.ErrInvalidArchive):
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeValidation})
 	case errors.Is(err, apperr.ErrBusy):
-		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: apperr.CodeBusy})
 	case errors.Is(err, apperr.ErrConflict):
-		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: apperr.CodeConflict})
+	case errors.Is(err, apperr.ErrJobNotFound):
+		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error(), Code: apperr.CodeJobNotFound})
+	case errors.Is(err, apperr.ErrNotConfigured):
+		// A missing precondition the user fixes in settings; the UI routes
+		// this code to the connection guide.
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeNotConfigured})
 	case errors.Is(err, apperr.ErrValidation):
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeValidation})
 	default:
 		log.Printf("httpapi: %v", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "internal error"})
+		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "internal error", Code: apperr.CodeInternal})
 	}
 }
 
 type errorBody struct {
 	Error string `json:"error"`
+	Code  string `json:"code"`
 }

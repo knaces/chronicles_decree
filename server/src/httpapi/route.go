@@ -1,0 +1,37 @@
+package httpapi
+
+import (
+	"context"
+	"net/http"
+)
+
+// route is the shared shape of JSON write routes: decode the body, call fn,
+// map a domain error through writeError, then write the result. status 204
+// writes an empty body. Path/query inputs are parsed before the call (path
+// parsing writes its own 400), so fn only sees a validated body.
+func route[TReq any](w http.ResponseWriter, r *http.Request, status int, fn func(context.Context, TReq) (any, error)) {
+	var req TReq
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	out, err := fn(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if status == http.StatusNoContent {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	writeJSON(w, status, out)
+}
+
+// handleErr maps one operation error and reports whether the handler must
+// stop. It is the no-body counterpart of route.
+func handleErr(w http.ResponseWriter, err error) bool {
+	if err == nil {
+		return false
+	}
+	writeError(w, err)
+	return true
+}

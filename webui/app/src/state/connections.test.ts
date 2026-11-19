@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { connectionsFor, isChatCapable, isImageCapable } from "./connections";
+import { connectionsFor, isChatCapable, isImageCapable, isImageTextCapable } from "./connections";
 import type { Connection } from "../api/types";
 
 function conn(patch: Partial<Connection>): Connection {
@@ -22,6 +22,13 @@ describe("connection capability helpers", () => {
     expect(isImageCapable(conn({ type: "chat" }))).toBe(false);
   });
 
+  it("treats chat, multimodal, and image_textgen as prompt-text capable", () => {
+    expect(isImageTextCapable(conn({ type: "image_textgen" }))).toBe(true);
+    expect(isImageTextCapable(conn({ type: "chat" }))).toBe(true);
+    expect(isImageTextCapable(conn({ type: "multimodal" }))).toBe(true);
+    expect(isImageTextCapable(conn({ type: "image" }))).toBe(false);
+  });
+
   it("filters a mixed list per need", () => {
     const list = [
       conn({ id: 1, type: "chat" }),
@@ -31,5 +38,6 @@ describe("connection capability helpers", () => {
     ];
     expect(connectionsFor(list, "chat").map((c) => c.id)).toEqual([1, 2]);
     expect(connectionsFor(list, "image").map((c) => c.id)).toEqual([2, 3]);
+    expect(connectionsFor(list, "image_text").map((c) => c.id)).toEqual([1, 2, 4]);
   });
 });

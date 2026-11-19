@@ -1,18 +1,91 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "./styles";
-import type { LorebookScope, LorebookSpec } from "../api/types";
+import { sharedStyles, uiStyles } from "./styles";
+import { api } from "../api/client";
+import type {
+  LorebookBM25,
+  LorebookMatch,
+  LorebookScope,
+  LorebookScoreMatch,
+  LorebookSpec,
+  LorebookVector,
+} from "../api/types";
+
+/** Canonical matcher view: nested `match` first, flat fields as fallback. */
+function matchOf(spec: LorebookSpec): LorebookMatch {
+  const match = spec.match ?? {};
+  return {
+    match_turns: match.match_turns ?? spec.match_turns,
+    match_token_window: match.match_token_window ?? spec.match_token_window,
+    keyword: match.keyword ?? spec.keyword,
+    score_match: match.score_match ?? spec.score_match,
+  };
+}
+
+/** Applies a matcher patch and rewrites the canonical nested shape. */
+function withMatch(spec: LorebookSpec, patch: Partial<LorebookMatch>): LorebookSpec {
+  const next: LorebookSpec = { ...spec, match: { ...matchOf(spec), ...patch } };
+  delete next.match_turns;
+  delete next.match_token_window;
+  delete next.keyword;
+  delete next.score_match;
+  return next;
+}
+
+/** Canonical score block: nested BM25 knobs, flat fields dropped. */
+function canonicalScore(score: LorebookScoreMatch): LorebookScoreMatch {
+  const next: LorebookScoreMatch = {
+    ...score,
+    BM25: {
+      k: score.BM25?.k ?? score.k,
+      b: score.BM25?.b ?? score.b,
+      tk: score.BM25?.tk ?? score.tk,
+    },
+  };
+  delete next.k;
+  delete next.b;
+  delete next.tk;
+  return next;
+}
 
 function blankSpec(): LorebookSpec {
   return {
     description: "",
     enabled: true,
-    keyword: { list: [], fuzzy: true },
+    match: { keyword: { list: [], fuzzy: true }, score_match: { enabled: true } },
     scope: { chat: true, active_party: true },
   };
 }
 
-// Shared editor for one lorebook entry. Used by the chat lorebook screen
-// and the universe Lorebook tab.
+/** Turn-cadence control state: 0/absent = off, 1 = every turn, N = cadence. */
+type CadenceMode = "off" | "every" | "custom";
+
+function cadenceMode(spec: LorebookSpec): CadenceMode {
+  const count = spec.on_turn_count ?? 0;
+  if (count <= 0) return "off";
+  return count === 1 ? "every" : "custom";
+}
+
+/** Human summary of the configured trigger methods, in engine priority order. */
+function triggerSummary(spec: LorebookSpec, match: LorebookMatch): string[] {
+  const parts: string[] = [];
+  const cadence = spec.on_turn_count ?? 0;
+  if (cadence === 1) parts.push("every turn");
+  else if (cadence > 1) parts.push(`every ${cadence} turns`);
+  const keywords = match.keyword?.list ?? [];
+  if (keywords.length > 0) {
+    parts.push(`${keywords.length} keyword${keywords.length === 1 ? "" : "s"}`);
+  }
+  if ((spec.probability ?? 0) > 0) parts.push(`${spec.probability}% chance`);
+  return parts.length > 0 ? parts : ["always on"];
+}
+
+// Shared editor for one lorebook entry. Used by the chat lorebook screen,
+// the universe Lorebook tab, and the character Content sheet.
+//
+// Layout follows the trigger engine, not the raw schema: status row first
+// (enabled/transient/ignore budget), then the entry text, then the three
+// trigger methods in priority order (turn cadence -> keyword/BM25 ->
+// probability). Placement/scope and vector retrieval are secondary.
 //
 // Emits:
 // - spec-change (LorebookSpec): the whole entry spec after every edit
@@ -32,76 +105,74 @@ export class LorebookEntryEditor extends LitElement {
     _draft: { state: true },
     _nameDraft: { state: true },
     _keywordText: { state: true },
+    _compressing: { state: true },
+    _preview: { state: true },
+    _compressError: { state: true },
+    _compressRate: { state: true },
   };
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: block;
       }
       .editor {
         display: grid;
-        gap: 8px;
+        gap: 10px;
         align-content: start;
+        min-width: 0;
       }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: 12px;
-      }
-      input,
-      select,
-      textarea {
-        font: inherit;
-        background: var(--bg);
-        color: var(--fg);
-        border: 1px solid var(--border);
-        border-radius: 4px;
-        padding: 3px 5px;
-      }
-      textarea {
-        min-height: 7em;
-      }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(3, minmax(0, 1fr));
-        gap: 6px;
-      }
-      .two {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 6px;
-      }
-      .checks {
-        display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 2px 10px;
-      }
-      .check {
+      .entry-head {
         display: flex;
-        gap: 5px;
-        align-items: center;
-        font-size: 12px;
-      }
-      fieldset {
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
-      }
-      legend {
-        font-size: 11px;
-        color: var(--muted);
-      }
-      .actions {
-        display: flex;
-        gap: 6px;
-        align-items: center;
+        align-items: flex-end;
+        gap: 8px;
         flex-wrap: wrap;
       }
-      .muted {
-        color: var(--muted);
-        font-size: 11px;
+      .entry-name {
+        flex: 1 1 220px;
+        max-width: 420px;
+      }
+      .entry-head .badge {
+        margin-bottom: 5px;
+      }
+      .primary-checks {
+        padding: 6px 8px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: rgba(255, 255, 255, 0.015);
+      }
+      .primary-checks .check-row:first-child {
+        font-weight: 600;
+        color: var(--text);
+      }
+      .entry-text textarea {
+        min-height: 7em;
+      }
+      .trigger-head {
+        display: flex;
+        align-items: baseline;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 2px;
+      }
+      .trigger-title {
+        font-size: var(--font-label);
+        font-weight: 600;
+      }
+      .trigger-note {
+        display: block;
+      }
+      summary.section-head {
+        cursor: pointer;
+        list-style-position: inside;
+      }
+      summary.section-head .section-title {
+        display: inline;
+      }
+      details[open] > summary.section-head {
+        border-bottom: 1px solid var(--border);
       }
     `,
   ];
@@ -117,6 +188,10 @@ export class LorebookEntryEditor extends LitElement {
   declare _draft: LorebookSpec;
   declare _nameDraft: string;
   declare _keywordText: string;
+  declare _compressing: boolean;
+  declare _preview: string;
+  declare _compressError: string;
+  declare _compressRate: number;
 
   constructor() {
     super();
@@ -131,6 +206,10 @@ export class LorebookEntryEditor extends LitElement {
     this._draft = blankSpec();
     this._nameDraft = "";
     this._keywordText = "";
+    this._compressing = false;
+    this._preview = "";
+    this._compressError = "";
+    this._compressRate = 0.65;
   }
 
   protected willUpdate(changed: Map<string, unknown>): void {
@@ -140,7 +219,7 @@ export class LorebookEntryEditor extends LitElement {
     if (changed.has("entryKey")) {
       this._draft = this.spec ? { ...this.spec } : blankSpec();
       this._nameDraft = this.name;
-      this._keywordText = (this._draft.keyword?.list ?? []).join(", ");
+      this._keywordText = (matchOf(this._draft).keyword?.list ?? []).join(", ");
     }
   }
 
@@ -155,19 +234,44 @@ export class LorebookEntryEditor extends LitElement {
     this.emitSpec();
   }
 
+  private setMatch(patch: Partial<LorebookMatch>): void {
+    this._draft = withMatch(this._draft, patch);
+    this.emitSpec();
+  }
+
   private setScope(patch: Partial<LorebookScope>): void {
     this._draft = { ...this._draft, scope: { ...this._draft.scope, ...patch } };
     this.emitSpec();
   }
 
-  private setKeyword(patch: Partial<LorebookSpec["keyword"]>): void {
-    this._draft = { ...this._draft, keyword: { ...this._draft.keyword, ...patch } };
-    this.emitSpec();
+  private setKeyword(patch: Partial<NonNullable<LorebookMatch["keyword"]>>): void {
+    const match = matchOf(this._draft);
+    this.setMatch({ keyword: { list: [], fuzzy: true, ...match.keyword, ...patch } });
   }
 
-  private setScore(patch: Partial<NonNullable<LorebookSpec["score_match"]>>): void {
-    this._draft = { ...this._draft, score_match: { ...this._draft.score_match, ...patch } };
-    this.emitSpec();
+  private setScore(patch: Partial<LorebookScoreMatch>): void {
+    const match = matchOf(this._draft);
+    this.setMatch({ score_match: { enabled: true, ...match.score_match, ...patch } });
+  }
+
+  private setBM25(patch: Partial<LorebookBM25>): void {
+    const score = matchOf(this._draft).score_match ?? {};
+    const next = canonicalScore({ ...score, BM25: { ...score.BM25, ...patch } });
+    this.setMatch({ score_match: next });
+  }
+
+  private setVector(patch: Partial<LorebookVector>): void {
+    const score = matchOf(this._draft).score_match ?? {};
+    const next = canonicalScore({ ...score, vector: { ...score.vector, ...patch } });
+    this.setMatch({ score_match: next });
+  }
+
+  /** Cadence select: off / every turn / every N, preserving a custom N. */
+  private setCadence(e: Event): void {
+    const mode = (e.target as HTMLSelectElement).value as CadenceMode;
+    const current = this._draft.on_turn_count ?? 0;
+    const next = mode === "off" ? 0 : mode === "every" ? 1 : current > 1 ? current : 2;
+    this.setSpec({ on_turn_count: next });
   }
 
   private inputKeywords(e: Event): void {
@@ -199,6 +303,43 @@ export class LorebookEntryEditor extends LitElement {
     }));
   }
 
+  private async previewCompression(): Promise<void> {
+    const text = (this._draft.description ?? "").trim();
+    if (!text) {
+      this._compressError = "description is empty";
+      return;
+    }
+    this._compressing = true;
+    this._compressError = "";
+    try {
+      const res = await api.lorebooks.previewCompress(text, this._compressRate);
+      this._preview = res.compressed;
+    } catch (err) {
+      this._compressError = err instanceof Error ? err.message : String(err);
+    } finally {
+      this._compressing = false;
+    }
+  }
+
+  private acceptCompression(): void {
+    if (!this._preview) return;
+    this.setSpec({
+      compressed: this._preview,
+      compressed_at: Math.floor(Date.now() / 1000),
+      compressed_model: "preview",
+    });
+    this._preview = "";
+  }
+
+  private discardCompression(): void {
+    this._preview = "";
+  }
+
+  private clearCompression(): void {
+    this.setSpec({ compressed: "", compressed_at: 0, compressed_model: "" });
+    this._preview = "";
+  }
+
   private save(): void {
     this.dispatchEvent(new CustomEvent("save", {
       detail: { name: this._nameDraft.trim(), spec: this._draft },
@@ -214,14 +355,21 @@ export class LorebookEntryEditor extends LitElement {
   render() {
     const spec = this._draft;
     const scope = spec.scope ?? {};
-    const keyword = spec.keyword ?? { list: [] as string[] };
-    const score = spec.score_match ?? {};
+    const match = matchOf(spec);
+    const keyword = match.keyword ?? { list: [] as string[] };
+    const score = match.score_match ?? {};
+    const bm25 = score.BM25 ?? { k: score.k, b: score.b, tk: score.tk };
+    const vector = score.vector ?? {};
+    const cadence = cadenceMode(spec);
+    const summary = triggerSummary(spec, match);
+    const enabled = spec.enabled !== false;
     return html`
       <div class="editor">
-        <div class="grid">
+        <div class="entry-head">
           ${this.hideName
             ? null
-            : html`<label>name
+            : html`<label class="field entry-name">
+                <span>name</span>
                 <input
                   .value=${this._nameDraft}
                   ?disabled=${!this.nameEditable || this.busy}
@@ -229,110 +377,252 @@ export class LorebookEntryEditor extends LitElement {
                   @change=${this.commitName}
                 />
               </label>`}
-          <label>turn type
-            <select
-              .value=${spec.turn_type ?? "user"}
-              @change=${(e: Event) =>
-                this.setSpec({ turn_type: (e.target as HTMLSelectElement).value as LorebookSpec["turn_type"] })}
-            >
-              <option value="user">user</option>
-              <option value="universe">universe</option>
-              <option value="any">any</option>
-            </select>
+          <span class="spacer"></span>
+          <span class="badge ${enabled ? "accent" : "danger"}" title="Configured trigger methods, in engine priority order">
+            ${enabled ? summary.join(" · ") : "disabled"}
+          </span>
+          ${spec.transient ? html`<span class="badge">transient</span>` : null}
+        </div>
+
+        <div class="check-grid primary-checks">
+          <label class="check-row">
+            <input type="checkbox" .checked=${enabled}
+              @change=${(e: Event) => this.setSpec({ enabled: (e.target as HTMLInputElement).checked })} />
+            enabled
           </label>
-          <label>priority
-            <input type="number" .value=${String(spec.priority ?? 1000)}
-              @change=${(e: Event) => this.setSpec({ priority: this.number(e) })} />
+          <label class="check-row">
+            <input type="checkbox" .checked=${spec.transient === true}
+              @change=${(e: Event) => this.setSpec({ transient: (e.target as HTMLInputElement).checked })} />
+            transient
+          </label>
+          <label class="check-row">
+            <input type="checkbox" .checked=${spec.ignore_budget === true}
+              @change=${(e: Event) => this.setSpec({ ignore_budget: (e.target as HTMLInputElement).checked })} />
+            ignore budget
           </label>
         </div>
-        <label>${this.textLabel}
-          <textarea .value=${spec.description}
+
+        <label class="field entry-text">
+          ${this.textLabel ? html`<span>${this.textLabel}</span>` : null}
+          <textarea aria-label=${this.textLabel || "content"} .value=${spec.description}
             @input=${(e: Event) => this.setSpec({ description: (e.target as HTMLTextAreaElement).value })}></textarea>
         </label>
-        <label>keywords (comma)
-          <input .value=${this._keywordText}
-            @input=${this.inputKeywords} />
-        </label>
-        <div class="checks">
-          <label class="check"><input type="checkbox" .checked=${spec.enabled !== false}
-            @change=${(e: Event) => this.setSpec({ enabled: (e.target as HTMLInputElement).checked })} /> enabled</label>
-          <label class="check"><input type="checkbox" .checked=${spec.transient === true}
-            @change=${(e: Event) => this.setSpec({ transient: (e.target as HTMLInputElement).checked })} /> transient</label>
-          <label class="check"><input type="checkbox" .checked=${spec.ignore_budget === true}
-            @change=${(e: Event) => this.setSpec({ ignore_budget: (e.target as HTMLInputElement).checked })} /> ignore budget</label>
-          <label class="check"><input type="checkbox" .checked=${keyword.fuzzy !== false}
-            @change=${(e: Event) => this.setKeyword({ fuzzy: (e.target as HTMLInputElement).checked })} /> fuzzy keywords</label>
+
+        <details class="section">
+          <summary class="section-head">
+            <span class="section-title">compressed rendering</span>
+            ${spec.compressed ? html`<span class="badge accent">active</span>` : null}
+          </summary>
+          <div class="hint">
+            Optional shorter text used in prompts. Trigger matching still uses the original description.
+            Preview, then accept or discard; nothing is saved until you accept.
+          </div>
+          <label class="field">
+            <span>compressed text</span>
+            <textarea .value=${spec.compressed ?? ""}
+              @input=${(e: Event) => this.setSpec({ compressed: (e.target as HTMLTextAreaElement).value })}></textarea>
+          </label>
+          <div class="row-actions">
+            <label class="field inline">rate
+              <input type="number" min="0.1" max="0.9" step="0.05"
+                .value=${String(this._compressRate)}
+                @change=${(e: Event) => (this._compressRate = Number((e.target as HTMLInputElement).value) || 0.65)} />
+            </label>
+            <button type="button" ?disabled=${this._compressing} @click=${() => void this.previewCompression()}>
+              ${this._compressing ? "compressing." : "compress preview"}
+            </button>
+            <button type="button" ?disabled=${!this._preview} @click=${this.acceptCompression}>use preview</button>
+            <button type="button" ?disabled=${!this._preview} @click=${this.discardCompression}>discard</button>
+            <button type="button" ?disabled=${!spec.compressed} @click=${this.clearCompression}>clear compression</button>
+          </div>
+          ${this._preview
+            ? html`<div class="group">
+                <div class="group-head"><span class="group-title">preview (not saved)</span></div>
+                <div class="plain">${this._preview}</div>
+              </div>`
+            : null}
+          ${this._compressError ? html`<div class="error">${this._compressError}</div>` : null}
+        </details>
+
+        <div class="trigger-head">
+          <span class="trigger-title">trigger methods</span>
+          <span class="hint">checked in priority order; the first one that matches fires</span>
         </div>
-        <fieldset>
-          <legend>Match window</legend>
-          <div class="grid">
-            <label>match turns
-              <input type="number" min="0" .value=${String(spec.match_turns ?? 4)}
-                @change=${(e: Event) => this.setSpec({ match_turns: this.number(e) })} />
+
+        <section class="group">
+          <div class="group-head">
+            <span class="group-index">1</span>
+            <span class="group-title">turn cadence</span>
+            <span class="hint">fires from the turn count alone</span>
+          </div>
+          <div class="grid-2">
+            <label class="field">cadence
+              <select .value=${cadence} @change=${this.setCadence}>
+                <option value="off">off</option>
+                <option value="every">every turn</option>
+                <option value="custom">every N turns</option>
+              </select>
             </label>
-            <label>token window
-              <input type="number" min="0" .value=${String(spec.match_token_window ?? 2000)}
-                @change=${(e: Event) => this.setSpec({ match_token_window: this.number(e) })} />
+            ${cadence === "custom"
+              ? html`<label class="field">N (every N turns)
+                  <input type="number" min="2" .value=${String(spec.on_turn_count ?? 2)}
+                    @change=${(e: Event) => this.setSpec({ on_turn_count: this.number(e) })} />
+                </label>`
+              : null}
+          </div>
+          <span class="hint">off = no turn trigger (stored as 0). every turn is the explicit form of the always-on default.</span>
+        </section>
+
+        <section class="group">
+          <div class="group-head">
+            <span class="group-index">2</span>
+            <span class="group-title">keyword / score match</span>
+            <span class="hint">scans the scoped window for these terms</span>
+          </div>
+          <label class="field">keywords (comma separated)
+            <input .value=${this._keywordText}
+              @input=${this.inputKeywords} />
+          </label>
+          <div class="check-grid">
+            <label class="check-row">
+              <input type="checkbox" .checked=${keyword.fuzzy !== false}
+                @change=${(e: Event) => this.setKeyword({ fuzzy: (e.target as HTMLInputElement).checked })} />
+              fuzzy keywords
             </label>
-            <label>cooldown
+          </div>
+          <div class="grid-3">
+            <label class="field">match turns
+              <input type="number" min="0" .value=${String(match.match_turns ?? 4)}
+                @change=${(e: Event) => this.setMatch({ match_turns: this.number(e) })} />
+            </label>
+            <label class="field">token window
+              <input type="number" min="0" .value=${String(match.match_token_window ?? 2000)}
+                @change=${(e: Event) => this.setMatch({ match_token_window: this.number(e) })} />
+            </label>
+            <label class="field">cooldown (turns)
               <input type="number" min="0" .value=${String(spec.match_cooldown ?? 0)}
                 @change=${(e: Event) => this.setSpec({ match_cooldown: this.number(e) })} />
             </label>
-            <label>every N turns
-              <input type="number" min="0" .value=${String(spec.on_turn_count ?? 0)}
-                @change=${(e: Event) => this.setSpec({ on_turn_count: this.number(e) })} />
+          </div>
+          <div class="subgroup">
+            <label class="check-row">
+              <input type="checkbox" .checked=${score.enabled !== false}
+                @change=${(e: Event) => this.setScore({ enabled: (e.target as HTMLInputElement).checked })} />
+              BM25 score match
             </label>
-            <label>probability (0–100)
-              <input type="number" min="0" max="100" .value=${spec.probability === undefined ? "" : String(spec.probability)}
+            <div class="grid-3">
+              <label class="field">k
+                <input type="number" step="0.1" .value=${String(bm25.k ?? 1.2)}
+                  @change=${(e: Event) => this.setBM25({ k: this.number(e) })} />
+              </label>
+              <label class="field">b
+                <input type="number" step="0.1" .value=${String(bm25.b ?? 0.4)}
+                  @change=${(e: Event) => this.setBM25({ b: this.number(e) })} />
+              </label>
+              <label class="field">top K
+                <input type="number" min="1" .value=${String(bm25.tk ?? 4)}
+                  @change=${(e: Event) => this.setBM25({ tk: this.number(e) })} />
+              </label>
+            </div>
+          </div>
+          <span class="hint">The window is only scanned when the keyword/score matcher runs.</span>
+        </section>
+
+        <section class="group">
+          <div class="group-head">
+            <span class="group-index">3</span>
+            <span class="group-title">probability</span>
+            <span class="hint">last path; fired references are always transient</span>
+          </div>
+          <div class="grid-2">
+            <label class="field">chance (0–100)
+              <input type="number" min="0" max="100"
+                .value=${spec.probability === undefined ? "" : String(spec.probability)}
                 @change=${(e: Event) => this.setSpec({ probability: this.number(e) })} />
             </label>
           </div>
-        </fieldset>
-        <fieldset>
-          <legend>Scope</legend>
-          <div class="checks">
-            <label class="check"><input type="checkbox" .checked=${scope.chat !== false}
-              @change=${(e: Event) => this.setScope({ chat: (e.target as HTMLInputElement).checked })} /> chat</label>
-            <label class="check"><input type="checkbox" .checked=${scope.instructions === true}
-              @change=${(e: Event) => this.setScope({ instructions: (e.target as HTMLInputElement).checked })} /> instructions</label>
-            <label class="check"><input type="checkbox" .checked=${scope.active_party !== false}
-              @change=${(e: Event) => this.setScope({ active_party: (e.target as HTMLInputElement).checked })} /> active party</label>
-            <label class="check"><input type="checkbox" .checked=${scope.lorebooks === true}
-              @change=${(e: Event) => this.setScope({ lorebooks: (e.target as HTMLInputElement).checked })} /> lorebooks</label>
+          <span class="hint">blank = off. Rolled only when the turn cadence and keywords miss.</span>
+        </section>
+
+        <span class="hint trigger-note">
+          Enabled is the absolute gate. Methods OR in priority order: turn cadence →
+          keyword/BM25 → probability. No method configured means always-on (the
+          default); turn cadence "every turn" spells that explicitly.
+        </span>
+
+        <details class="section">
+          <summary class="section-head">
+            <span class="section-title">placement &amp; scope</span>
+            <span class="hint">turn type, priority, scanned sections, recursion</span>
+          </summary>
+          <div class="section-body">
+            <div class="grid-3">
+              <label class="field">turn type
+                <select .value=${spec.turn_type ?? "user"}
+                  @change=${(e: Event) =>
+                    this.setSpec({ turn_type: (e.target as HTMLSelectElement).value as LorebookSpec["turn_type"] })}>
+                  <option value="user">user</option>
+                  <option value="universe">universe</option>
+                  <option value="any">any</option>
+                </select>
+              </label>
+              <label class="field">priority
+                <input type="number" .value=${String(spec.priority ?? 1000)}
+                  @change=${(e: Event) => this.setSpec({ priority: this.number(e) })} />
+              </label>
+            </div>
+            <div class="check-grid">
+              <label class="check-row"><input type="checkbox" .checked=${scope.chat !== false}
+                @change=${(e: Event) => this.setScope({ chat: (e.target as HTMLInputElement).checked })} /> chat</label>
+              <label class="check-row"><input type="checkbox" .checked=${scope.instructions === true}
+                @change=${(e: Event) => this.setScope({ instructions: (e.target as HTMLInputElement).checked })} /> instructions</label>
+              <label class="check-row"><input type="checkbox" .checked=${scope.active_party !== false}
+                @change=${(e: Event) => this.setScope({ active_party: (e.target as HTMLInputElement).checked })} /> active party</label>
+              <label class="check-row"><input type="checkbox" .checked=${scope.lorebooks === true}
+                @change=${(e: Event) => this.setScope({ lorebooks: (e.target as HTMLInputElement).checked })} /> lorebooks</label>
+            </div>
+            <div class="grid-2">
+              <label class="field">recursion max
+                <input type="number" min="1" .value=${String(scope.recursion_max ?? 1)}
+                  @change=${(e: Event) => this.setScope({ recursion_max: this.number(e) })} />
+              </label>
+              <label class="field">recursion only
+                <input type="number" min="0" .value=${String(scope.recursion_only ?? 0)}
+                  @change=${(e: Event) => this.setScope({ recursion_only: this.number(e) })} />
+              </label>
+            </div>
+            <span class="hint">Priority orders matched references; lower numbers render first.</span>
           </div>
-          <div class="two">
-            <label>recursion max
-              <input type="number" min="1" .value=${String(scope.recursion_max ?? 1)}
-                @change=${(e: Event) => this.setScope({ recursion_max: this.number(e) })} />
-            </label>
-            <label>recursion only
-              <input type="number" min="0" .value=${String(scope.recursion_only ?? 0)}
-                @change=${(e: Event) => this.setScope({ recursion_only: this.number(e) })} />
-            </label>
+        </details>
+
+        <details class="section">
+          <summary class="section-head">
+            <span class="section-title">vector retrieval (reserved)</span>
+            <span class="hint">stored per entry; not evaluated yet</span>
+          </summary>
+          <div class="section-body">
+            <div class="grid-3">
+              <label class="field">similarity threshold
+                <input type="number" min="0" max="1" step="0.05" .value=${String(vector.st ?? 0.7)}
+                  @change=${(e: Event) => this.setVector({ st: this.number(e) })} />
+              </label>
+              <label class="field">max results
+                <input type="number" min="1" .value=${String(vector.tk ?? 8)}
+                  @change=${(e: Event) => this.setVector({ tk: this.number(e) })} />
+              </label>
+              <label class="field">RRF k
+                <input type="number" min="1" .value=${String(vector.k ?? 60)}
+                  @change=${(e: Event) => this.setVector({ k: this.number(e) })} />
+              </label>
+            </div>
+            <span class="hint">Stored for the future BM25 + vector RRF retrieval; vectors are not evaluated yet.</span>
           </div>
-        </fieldset>
-        <fieldset>
-          <legend>BM25 score match</legend>
-          <div class="grid">
-            <label>k
-              <input type="number" step="0.1" .value=${String(score.k ?? 1.2)}
-                @change=${(e: Event) => this.setScore({ k: this.number(e) })} />
-            </label>
-            <label>b
-              <input type="number" step="0.1" .value=${String(score.b ?? 0.4)}
-                @change=${(e: Event) => this.setScore({ b: this.number(e) })} />
-            </label>
-            <label>top K
-              <input type="number" min="1" .value=${String(score.tk ?? 4)}
-                @change=${(e: Event) => this.setScore({ tk: this.number(e) })} />
-            </label>
-          </div>
-        </fieldset>
+        </details>
+
         ${this.showActions
-          ? html`<div class="actions">
-              <button type="button" ?disabled=${this.busy} @click=${this.save}>save</button>
-              <button type="button" ?disabled=${this.busy} @click=${this.removeEntry}>delete entry</button>
-              <span class="muted">Conditions run enabled → scope/window → turn type/cadence → keyword/BM25 → probability.</span>
+          ? html`<div class="actions-bar">
+              <button type="button" class="primary" ?disabled=${this.busy} @click=${this.save}>save</button>
+              <button type="button" class="danger" ?disabled=${this.busy} @click=${this.removeEntry}>delete entry</button>
             </div>`
           : null}
       </div>

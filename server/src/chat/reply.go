@@ -8,16 +8,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"strings"
 	"time"
 
 	"chronicles-decree/server/src/api"
-	"chronicles-decree/server/src/identity"
-	"chronicles-decree/server/src/macros"
-	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
-	"chronicles-decree/server/src/summarizer"
 )
 
 // Transport is the outbound provider call (api.Client satisfies it).
@@ -29,6 +24,8 @@ type Transport interface {
 // SecretStore resolves a named secret (secrets.Manager satisfies it).
 type SecretStore interface {
 	Get(ctx context.Context, name string) (string, error)
+	// Account returns the normalized account label used by cache identity.
+	Account(ctx context.Context, name string) (string, error)
 }
 
 // ReplyEventKind names one pipeline event.
@@ -69,28 +66,50 @@ type ReplyEvent struct {
 
 // Reply runs one full turn: commit pending swipes -> user append ->
 // scroll payload -> transport stream -> summary/outbound transforms ->
-// assistant append. Events are emitted synchronously; a non-nil emit
-// error aborts the pipeline.
+// assistant append.
 func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit func(ReplyEvent) error) error {
+	return m.generateMainReply(ctx, chatID, mainReplyPlan{
+		origin: "user",
+		// The user turn (AppendTurn commits any pending swipe first, then
+		// materializes the greeting if this is the first prompt).
+		setup: func(ctx context.Context) (storage.ChatTurn, error) {
+			member := int64(0)
+			return m.AppendTurn(ctx, chatID, "user", &member, text)
+		},
+	}, emit)
+}
+
+// mainReplyPlan is one main universe reply. The shared pipeline owns the
+// provider call, <preplan>/outbound transforms, the main draft, and the
+// party/universe phases; the plan supplies the guard origin and the setup
+// step that produces the anchor turn.
+type mainReplyPlan struct {
+	// origin labels the generation guard (user | continue).
+	origin string
+	// setup runs after the guard is acquired and returns the turn the new
+	// reply anchors after (and replies to).
+	setup func(context.Context) (storage.ChatTurn, error)
+}
+
+// generateMainReply is the one main-reply pipeline behind Reply and Continue.
+// Events are emitted synchronously; a non-nil emit error aborts the pipeline.
+func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan mainReplyPlan, emit func(ReplyEvent) error) error {
 	if m.transport == nil {
 		return fmt.Errorf("chat: reply transport not configured")
 	}
 	// Preconditions first, so a misconfigured session does not orphan
-	// a user turn.
+	// a user turn or finalize drafts for nothing.
 	gen, err := m.prepareGeneration(ctx, chatID)
 	if err != nil {
 		return err
 	}
-	guard := generationKey{ChatID: chatID, Kind: "chat", ConnectionID: gen.rc.ID, Origin: "user"}
+	guard := generationKey{ChatID: chatID, Kind: "chat", ConnectionID: gen.rc.ID, Origin: plan.origin}
 	if err := m.acquireGeneration(guard); err != nil {
 		return err
 	}
 	defer m.releaseGeneration(guard)
 
-	// The user turn (AppendTurn commits any pending swipe first, then
-	// materializes the greeting if this is the first prompt).
-	userMember := int64(0)
-	userTurn, err := m.AppendTurn(ctx, chatID, "user", &userMember, text)
+	anchor, err := plan.setup(ctx)
 	if err != nil {
 		return err
 	}
@@ -102,36 +121,40 @@ func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit fun
 	if err != nil {
 		return err
 	}
+	m.applyCacheHints(ctx, chatID, gen, 0)
 	final, err := m.streamGeneration(ctx, gen, msgs, emit)
 	if err != nil {
 		return err
 	}
+	m.rememberResponseID(ctx, chatID, gen, 0)
+	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 
-	// <preplan> extraction (summary) + outbound transform, on the final
+	// <preplan>/<state> extraction + outbound transform, on the final
 	// text: per-chunk regex would break across boundaries.
-	summary, stripped := summarizer.Extract(final)
+	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, true)
 	visible := m.applyOutbound(ctx, chatID, stripped)
 
-	// Main universe reply becomes a transient draft.
+	// The main universe reply becomes a transient draft.
 	groupID := newGroupID(chatID)
-	if err := m.CreateTurnGroup(ctx, chatID, groupID, userTurn.ID, "generating"); err != nil {
+	if err := m.CreateTurnGroup(ctx, chatID, groupID, anchor.ID, "generating"); err != nil {
 		return err
 	}
 	mainKey := draftKeyFor(groupID, "main")
 	mainMeta := storage.TurnMeta{
 		GroupID: groupID, Slot: "main", Phase: "reply",
 		OwnerKind: "universe", TargetKind: "user",
-		ReplyToTurnID: userTurn.ID, AnchorTurnID: userTurn.ID, Source: "llm",
+		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
 	}
 	mainDraft, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: mainKey, GroupID: groupID, Slot: "main", Kind: "reply",
 		OwnerKind: "universe", TargetKind: "user",
-		ReplyToTurnIDs: []int64{userTurn.ID}, TargetTurnID: userTurn.ID,
-		Position: userTurn.Position + 1000, AnchorTurnID: userTurn.ID,
+		ReplyToTurnIDs: []int64{anchor.ID}, TargetTurnID: anchor.ID,
+		Position: anchor.Position + 1000, AnchorTurnID: anchor.ID,
 		Variants:  []string{visible},
 		Reasons:   []string{gen.reasoning},
 		Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
-		Meta: withReasoning(mainMeta, gen.reasoning),
+		Prompts: []*storage.PromptMeta{promptMeta},
+		Meta:    withReasoning(mainMeta, gen.reasoning),
 	})
 	if err != nil {
 		return err
@@ -140,15 +163,15 @@ func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit fun
 		return err
 	}
 	// Party reactions + universe phase (non-fatal).
-	if err := m.runPartyPhases(ctx, chatID, groupID, mainKey, mainDraft.Position, userTurn.ID, visible, emit); err != nil {
+	if err := m.runPartyPhases(ctx, chatID, groupID, mainKey, mainDraft.Position, anchor.ID, visible, emit); err != nil {
 		return err
 	}
 	_ = m.store.UpdateTurnGroup(ctx, chatID, storage.TurnGroupRecord{
-		GroupID: groupID, AnchorTurnID: userTurn.ID, State: "transient",
-		CreatedAt: userTurn.TS, UpdatedAt: time.Now().Unix(),
+		GroupID: groupID, AnchorTurnID: anchor.ID, State: "transient",
+		CreatedAt: anchor.TS, UpdatedAt: time.Now().Unix(),
 	})
 	m.armGroupTimer(chatID, groupID)
-	m.maybeAutoImage(ctx, chatID, userTurn.ID, visible)
+	m.maybeAutoImage(ctx, chatID, anchor.ID, visible)
 	return nil
 }
 
@@ -175,36 +198,9 @@ func (m *Manager) AppendReplyMeta(ctx context.Context, chatID int64, member *int
 	return turn, nil
 }
 
-// messagesFromPayload flattens structured blocks into provider messages,
-// merging consecutive same-role blocks and applying inbound regex.
-// Member turns are prefixed "Name: " when the party has definitions.
-func messagesFromPayload(p scroll.Payload, names map[int64]string, engine *regex.Engine, user string) []api.Message {
-	var msgs []api.Message
-	for _, b := range p.Blocks {
-		text := macros.ExpandUser(b.Text, user)
-		text = strings.TrimSpace(engine.Apply(text, regex.DirectionInbound))
-		if text == "" {
-			continue
-		}
-		if b.Member != nil && *b.Member > 0 && len(names) > 1 {
-			if name := identity.DisplayName(names[*b.Member]); name != "" {
-				text = name + ": " + text
-			}
-		}
-		role := b.Role
-		switch role {
-		case "user", "assistant", "system":
-		default:
-			role = "system"
-		}
-		if n := len(msgs); n > 0 && msgs[n-1].Role == role {
-			msgs[n-1].Content += "\n\n" + text
-			continue
-		}
-		msgs = append(msgs, api.Message{Role: role, Content: text})
-	}
-	return msgs
-}
+// messagesFromPayload was replaced by chat/prompt.Messages: every surface
+// (scene, party, universe reaction, image prompt, preview) now shares one
+// block→message transform.
 
 // chatOptionsFrom reads params["chat"] into ChatOptions. Streaming is
 // the default unless the section explicitly sets "stream": false.

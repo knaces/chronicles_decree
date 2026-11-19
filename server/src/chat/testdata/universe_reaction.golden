@@ -1,0 +1,26 @@
+--- 0 system ---
+Narrate.
+--- 1 user ---
+previous
+--- 2 system ---
+# Party
+
+## Mira
+
+Mira sheet.
+
+## Jax
+
+Jax sheet.
+--- 3 assistant ---
+Main reply.
+--- 4 system ---
+Party responses:
+Mira: Mira line.
+Jax: Jax line.
+
+Never advance the scene while responding.
+--- 5 user ---
+Respond to the actions/dialog of Mira, Jax.
+--- 6 system ---
+Before the response, emit a <preplan> block summarizing Mira, Jax's present-tense actions and dialogue as ACTORS / ACTION / DIALOGUE / CHANGES, or NO CHANGE, under 30 words, then the reply.

@@ -1,8 +1,7 @@
 // Per-profile history pull settings. Stored in user.config.history with a
 // localStorage mirror so the chat opens instantly while /user loads.
-import { api } from "../api/client";
 import type { HistoryConfig } from "../api/types";
-import { saveUserConfig } from "./config";
+import { loadProfile, saveUserConfig } from "./profile";
 
 export type { HistoryConfig } from "../api/types";
 
@@ -41,9 +40,8 @@ export function normalizeHistoryConfig(raw: unknown): HistoryConfig {
 
 export async function loadHistoryConfig(): Promise<HistoryConfig> {
   try {
-    const user = await api.user.get();
-    const raw = (user.config as Record<string, unknown> | undefined)?.["history"];
-    const cfg = normalizeHistoryConfig(raw);
+    const profile = await loadProfile();
+    const cfg = normalizeHistoryConfig(profile.config["history"]);
     localStorage.setItem(LS_KEY, JSON.stringify(cfg));
     return cfg;
   } catch {

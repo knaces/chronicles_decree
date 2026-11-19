@@ -4,7 +4,6 @@ package chat
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"path/filepath"
 	"strconv"
@@ -12,7 +11,6 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
-	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -27,7 +25,9 @@ type BranchSessionOpts struct {
 // BranchSession copies a chat's story through one turn into a new chat:
 // settings (scenario/connection/toggles/party/image/history/state), the
 // turn rows, party roster, chat lorebook, and images anchored at or
-// before the branch turn. The source chat is never modified.
+// before the branch turn. Everything in the destination chat DB lands in
+// one transaction; media files are compensating. The source chat is never
+// modified.
 func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts BranchSessionOpts) (SessionInfo, error) {
 	if opts.TurnID < 1 {
 		return SessionInfo{}, fmt.Errorf("%w: turn_id is required", apperr.ErrValidation)
@@ -35,10 +35,11 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 	unlock := m.lockChat(srcChatID)
 	defer unlock()
 
-	if _, err := m.store.GetUniverseSettings(ctx, srcChatID); err != nil {
+	settings, err := m.store.GetUniverseSettings(ctx, srcChatID)
+	if err != nil {
 		return SessionInfo{}, err
 	}
-	settings, err := m.store.GetUniverseSettings(ctx, srcChatID)
+	party, err := m.store.ListPartyMembers(ctx, srcChatID)
 	if err != nil {
 		return SessionInfo{}, err
 	}
@@ -57,9 +58,11 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 		return SessionInfo{}, fmt.Errorf("%w: turn %d not found", apperr.ErrValidation, opts.TurnID)
 	}
 	selected := make([]storage.ChatTurn, 0, len(turns))
+	selectedIDs := make(map[int64]bool, len(turns))
 	for _, turn := range turns {
 		if turn.Position <= target.Position {
 			selected = append(selected, turn)
+			selectedIDs[turn.ID] = true
 		}
 	}
 	if len(selected) == 0 {
@@ -74,6 +77,29 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 		return SessionInfo{}, fmt.Errorf("%w: chat name is too long", apperr.ErrValidation)
 	}
 
+	stateRecords, err := m.store.ListChatState(ctx, srcChatID)
+	if err != nil {
+		return SessionInfo{}, err
+	}
+	images, err := m.store.ListImages(ctx, srcChatID, nil)
+	if err != nil {
+		return SessionInfo{}, err
+	}
+	// Images anchored in the copied turns (or positioned before the branch
+	// point) come along with their asset files.
+	branchImages := make([]storage.ImageRecord, 0, len(images))
+	for _, image := range images {
+		include := false
+		if image.AnchorTurnID != nil {
+			include = selectedIDs[*image.AnchorTurnID]
+		} else {
+			include = image.Position <= target.Position
+		}
+		if include && image.Path != "" {
+			branchImages = append(branchImages, image)
+		}
+	}
+
 	now := m.now().Unix()
 	dstChatID, err := m.store.CreateChat(ctx)
 	if err != nil {
@@ -84,7 +110,8 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 		_ = m.media.DeleteChat("images", dstChatID)
 	}
 
-	// Copy settings, restamping identity/provenance.
+	// Settings are restamped with the branch identity/provenance; state
+	// notes move as table rows.
 	copied := make(map[string]string, len(settings)+5)
 	for key, value := range settings {
 		copied[key] = value
@@ -92,72 +119,29 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 	copied[chatsettings.Name] = name
 	copied[chatsettings.BranchOf] = strconv.FormatInt(srcChatID, 10)
 	copied[chatsettings.BranchTurn] = strconv.FormatInt(opts.TurnID, 10)
+	delete(copied, chatsettings.State)
 	copied[SettingCreated] = strconv.FormatInt(now, 10)
 	copied[storage.SettingLastActivity] = strconv.FormatInt(now, 10)
-	if err := m.store.SetUniverseSettings(ctx, dstChatID, copied); err != nil {
-		cleanup()
-		return SessionInfo{}, err
-	}
 
-	// Insert turns with metadata cleared so ids can be remapped after the
-	// insert assigns new ones.
-	sourceMetas := make([]storage.TurnMeta, len(selected))
-	stripped := make([]storage.ChatTurn, len(selected))
-	for i, turn := range selected {
-		sourceMetas[i] = turn.Meta
-		turn.Meta = storage.TurnMeta{}
-		stripped[i] = turn
-	}
-	inserted, err := m.store.InsertChatTurns(ctx, dstChatID, stripped)
-	if err != nil {
-		cleanup()
-		return SessionInfo{}, err
-	}
-	idMap := make(map[int64]int64, len(selected))
-	for i := range selected {
-		idMap[selected[i].ID] = inserted[i].ID
-	}
-	for i, turn := range inserted {
-		meta := remapTurnMeta(sourceMetas[i], idMap)
-		if err := m.store.SetChatTurnMeta(ctx, dstChatID, turn.ID, meta); err != nil {
-			cleanup()
-			return SessionInfo{}, err
+	copyAsset := func(id int64, src storage.ImageRecord) (string, error) {
+		ext := extensionForMIME(src.MIME)
+		if ext == "" {
+			ext = filepath.Ext(src.Path)
 		}
-	}
-
-	// Party roster (ids are chat-local and persona ids profile-global).
-	party, err := m.store.ListPartyMembers(ctx, srcChatID)
-	if err != nil {
-		cleanup()
-		return SessionInfo{}, err
-	}
-	for _, member := range party {
-		if err := m.store.PutPartyMember(ctx, dstChatID, member); err != nil {
-			cleanup()
-			return SessionInfo{}, err
+		rel, err := m.media.Copy(src.Path, "images", dstChatID, strconv.FormatInt(id, 10), ext)
+		if err != nil {
+			// A missing source asset must not fail the whole branch.
+			return "", nil
 		}
+		return rel, nil
 	}
-
-	// Chat lorebook book.
-	if m.lorebooks != nil {
-		srcTarget := lorebookmgr.Target{Type: lorebookmgr.TypeChat, ID: strconv.FormatInt(srcChatID, 10)}
-		book, err := m.lorebooks.Book(ctx, srcTarget)
-		switch {
-		case err == nil && len(book.Entries) > 0:
-			dstTarget := lorebookmgr.Target{Type: lorebookmgr.TypeChat, ID: strconv.FormatInt(dstChatID, 10)}
-			if _, err := m.lorebooks.PutBook(ctx, dstTarget, book.Entries); err != nil {
-				cleanup()
-				return SessionInfo{}, err
-			}
-		case err != nil && !errors.Is(err, storage.ErrNotFound):
-			cleanup()
-			return SessionInfo{}, err
-		}
-	}
-
-	// Images anchored in the copied turns (or positioned before the
-	// branch point) come along with their asset files.
-	if err := m.copyBranchImages(ctx, srcChatID, dstChatID, target.Position, idMap); err != nil {
+	if _, err := m.store.CloneChatBranch(ctx, srcChatID, dstChatID, storage.BranchClone{
+		Settings: copied,
+		Party:    party,
+		State:    stateRecords,
+		Turns:    selected,
+		Images:   branchImages,
+	}, copyAsset); err != nil {
 		cleanup()
 		return SessionInfo{}, err
 	}
@@ -169,81 +153,6 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 		}
 	}
 	return m.SessionInfo(ctx, dstChatID)
-}
-
-// copyBranchImages copies image rows + assets for a branch.
-func (m *Manager) copyBranchImages(ctx context.Context, srcChatID, dstChatID int64, branchPosition float64, idMap map[int64]int64) error {
-	images, err := m.store.ListImages(ctx, srcChatID, nil)
-	if err != nil {
-		return err
-	}
-	for _, image := range images {
-		include := false
-		var anchor *int64
-		if image.AnchorTurnID != nil {
-			if mapped, ok := idMap[*image.AnchorTurnID]; ok {
-				anchor = &mapped
-				include = true
-			}
-		} else if image.Position <= branchPosition {
-			include = true
-		}
-		if !include || image.Path == "" {
-			continue
-		}
-		rec := image
-		rec.ID = 0
-		rec.AnchorTurnID = anchor
-		rec.Path = ""
-		newID, err := m.store.CreateImage(ctx, dstChatID, rec)
-		if err != nil {
-			return err
-		}
-		ext := extensionForMIME(image.MIME)
-		if ext == "" {
-			ext = filepath.Ext(image.Path)
-		}
-		rel, err := m.media.Copy(image.Path, "images", dstChatID, strconv.FormatInt(newID, 10), ext)
-		if err != nil {
-			// A missing source asset must not fail the whole branch.
-			_ = m.store.DeleteImage(ctx, dstChatID, newID)
-			continue
-		}
-		rec.ID = newID
-		rec.Path = rel
-		if err := m.store.UpdateImage(ctx, dstChatID, rec); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// remapTurnMeta rewrites turn ids through the branch map and drops draft
-// keys (no drafts are copied).
-func remapTurnMeta(meta storage.TurnMeta, idMap map[int64]int64) storage.TurnMeta {
-	if meta.ReplyToTurnID != 0 {
-		if mapped, ok := idMap[meta.ReplyToTurnID]; ok {
-			meta.ReplyToTurnID = mapped
-		} else {
-			meta.ReplyToTurnID = 0
-		}
-	}
-	for i, id := range meta.ReplyToTurnIDs {
-		if mapped, ok := idMap[id]; ok {
-			meta.ReplyToTurnIDs[i] = mapped
-		} else {
-			meta.ReplyToTurnIDs[i] = 0
-		}
-	}
-	if meta.AnchorTurnID != 0 {
-		if mapped, ok := idMap[meta.AnchorTurnID]; ok {
-			meta.AnchorTurnID = mapped
-		} else {
-			meta.AnchorTurnID = 0
-		}
-	}
-	meta.ReplyToDraftKeys = nil
-	return meta
 }
 
 // defaultBranchName derives a title from the source chat.

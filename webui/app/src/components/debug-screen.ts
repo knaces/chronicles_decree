@@ -4,12 +4,14 @@ import { store } from "../state/store";
 import { displayName } from "../api/naming";
 import "./settings-debug";
 import "./debug-terminal";
+import "./debug-capture";
 import "./ui-tabs";
 
-export type DebugTab = "overview" | "terminal";
+export type DebugTab = "overview" | "capture" | "terminal";
 
 const TABS = [
   { id: "overview", label: "Overview" },
+  { id: "capture", label: "Capture" },
   { id: "terminal", label: "Terminal" },
 ];
 
@@ -72,6 +74,16 @@ export class DebugScreen extends LitElement {
         flex: 1;
         min-width: 0;
       }
+      main.capture {
+        padding: 8px;
+        overflow: hidden;
+        justify-content: stretch;
+      }
+      main.capture > debug-capture {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
     `,
   ];
 
@@ -102,7 +114,7 @@ export class DebugScreen extends LitElement {
   }
 
   private applyInitialTab(): void {
-    if (this.initialTab === "overview" || this.initialTab === "terminal") {
+    if (this.initialTab === "overview" || this.initialTab === "capture" || this.initialTab === "terminal") {
       this._tab = this.initialTab;
     }
   }
@@ -131,10 +143,12 @@ export class DebugScreen extends LitElement {
         <span class="chat">${this.chatLabel()}</span>
         <button @click=${this.close}>close</button>
       </header>
-      <main class=${this._tab === "terminal" ? "terminal" : ""}>
+      <main class=${this._tab}>
         ${this._tab === "terminal"
           ? html`<debug-terminal></debug-terminal>`
-          : html`<settings-debug .standalone=${true}></settings-debug>`}
+          : this._tab === "capture"
+            ? html`<debug-capture></debug-capture>`
+            : html`<settings-debug .standalone=${true}></settings-debug>`}
       </main>
     `;
   }

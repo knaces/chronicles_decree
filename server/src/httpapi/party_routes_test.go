@@ -18,7 +18,7 @@ func TestPartyRoutes(t *testing.T) {
 	}
 	// A party persona must reference a real character sheet.
 	res := doJSON(t, http.MethodPost, ts.URL+"/characters",
-		`{"name":"Mira","description":"A wandering scout."}`)
+		`{"name":"Mira","description":{"content":"A wandering scout."}}`)
 	if res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create character = %d", res.StatusCode)

@@ -12,14 +12,82 @@ import (
 
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
+	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
 )
+
+type fakeCompressor struct{}
+
+func (fakeCompressor) Compress(_ context.Context, text string, _ float64) (string, error) {
+	if len(text) > 4 {
+		text = text[:4]
+	}
+	return "short:" + text, nil
+}
 
 func spec(desc string, keywords ...string) lorebooks.Spec {
 	return lorebooks.Spec{
 		Description: desc,
 		Keyword:     &lorebooks.Keyword{List: keywords},
+	}
+}
+
+// TestNotifiesEntryChanges pins the change-bus payloads the scroll
+// subscriber maps: chat entry edits carry scope+chat id+entry id, whole-book
+// writes use replaced/deleted with no entry id.
+func TestNotifiesEntryChanges(t *testing.T) {
+	t.Parallel()
+	m, _, chatID := newStack(t)
+	ctx := context.Background()
+	chat := target(lorebookmgr.TypeChat, strconv.FormatInt(chatID, 10))
+	var got []notify.Change
+	m.SetNotifier(func(c notify.Change) { got = append(got, c) })
+
+	created, err := m.CreateEntry(ctx, chat, "bus-rule", spec("bus rule", "bus"))
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := m.UpdateEntry(ctx, chat, "bus-rule", spec("bus rule 2", "bus")); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if err := m.DeleteEntry(ctx, chat, "bus-rule"); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	if _, err := m.PutBook(ctx, chat, map[string]lorebooks.Spec{"whole": spec("whole book")}); err != nil {
+		t.Fatalf("put book: %v", err)
+	}
+	if err := m.DeleteBook(ctx, chat); err != nil {
+		t.Fatalf("delete book: %v", err)
+	}
+
+	wantActions := []notify.Action{
+		notify.ActionAdded, notify.ActionUpdated, notify.ActionDeleted,
+		notify.ActionReplaced, notify.ActionDeleted,
+	}
+	if len(got) != len(wantActions) {
+		t.Fatalf("emissions = %d (%+v), want %d", len(got), got, len(wantActions))
+	}
+	for i, want := range wantActions {
+		c := got[i]
+		if c.Kind != notify.KindLorebook || c.Scope != notify.ScopeChat ||
+			c.ChatID != chatID || c.Target != strconv.FormatInt(chatID, 10) || c.Action != want {
+			t.Fatalf("emission %d = %+v, want chat action %q", i, c, want)
+		}
+		if i < 3 && c.RefID != created.ID {
+			t.Fatalf("emission %d ref id = %d, want entry id %d", i, c.RefID, created.ID)
+		}
+	}
+
+	// Universe lorebook writes persist the card through universe.Save; the
+	// manager must publish exactly one precise lorebook change, not a second
+	// whole-card invalidation.
+	got = nil
+	if _, err := m.CreateEntry(ctx, target(lorebookmgr.TypeUniverse, "CYOA"), "u-rule", spec("u")); err != nil {
+		t.Fatalf("universe create: %v", err)
+	}
+	if len(got) != 1 || got[0].Scope != notify.ScopeUniverse || got[0].Action != notify.ActionAdded {
+		t.Fatalf("universe emissions = %+v, want one added change", got)
 	}
 }
 
@@ -365,5 +433,42 @@ func TestValidation(t *testing.T) {
 	}
 	if _, err := m.Books(ctx, lorebookmgr.BookQuery{ID: "x"}); err == nil {
 		t.Fatal("id without type should fail")
+	}
+}
+
+// TestPreviewCompress pins the non-destructive preview path.
+func TestPreviewCompress(t *testing.T) {
+	t.Parallel()
+	m, _, _ := newStack(t)
+	ctx := context.Background()
+	if _, err := m.PreviewCompress(ctx, "long text", 0.5); err == nil {
+		t.Fatal("missing compressor should error")
+	}
+	m.SetCompressor(fakeCompressor{})
+	out, err := m.PreviewCompress(ctx, "long text", 0.5)
+	if err != nil || out != "short:long" {
+		t.Fatalf("preview = %q %v", out, err)
+	}
+}
+
+// TestCompressedUpdateNotifies pins the rebuild-triggering action.
+func TestCompressedUpdateNotifies(t *testing.T) {
+	t.Parallel()
+	m, _, chatID := newStack(t)
+	ctx := context.Background()
+	chat := target(lorebookmgr.TypeChat, strconv.FormatInt(chatID, 10))
+	var got []notify.Change
+	m.SetNotifier(func(c notify.Change) { got = append(got, c) })
+
+	if _, err := m.CreateEntry(ctx, chat, "compress-me", spec("original", "gate")); err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	if _, err := m.UpdateEntry(ctx, chat, "compress-me", lorebooks.Spec{
+		Description: "original", Compressed: "short",
+	}); err != nil {
+		t.Fatalf("update: %v", err)
+	}
+	if len(got) != 2 || got[1].Action != notify.ActionCompressed {
+		t.Fatalf("changes = %+v, want compressed action", got)
 	}
 }

@@ -8,8 +8,8 @@
 //     instructions manager (public + user-specific). The user layer
 //     only ATTACHES promptbook entries to chats later; the attachment
 //     references will ride in Config.
-//   - Quick replies are user-scoped (spec §7 macro quick reply); the
-//     type lives in quickreplies.go as a stub until their engine lands.
+//   - Quick replies live in their own profile-scoped package
+//     (server/src/quickreplies) with a profile DB table.
 //
 // Dependency rule: user → storage only. Consumers (scroll for the
 // chat-defines block, chat for future attachments) import user.
@@ -22,6 +22,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -41,6 +42,7 @@ type Profile struct {
 // Manager exposes the profile.
 type Manager struct {
 	store *storage.Manager
+	notify.Publisher
 }
 
 // New wraps a storage manager.
@@ -78,5 +80,72 @@ func (m *Manager) Update(ctx context.Context, p Profile) (Profile, error) {
 	}); err != nil {
 		return Profile{}, err
 	}
+	// Identity and promptbook refs feed the static block.
+	m.Emit(notify.Change{Kind: notify.KindProfile})
 	return m.Get(ctx)
+}
+
+// UniverseOverride returns the per-universe config overrides (nil when
+// absent or malformed). Connection data stays profile-scoped.
+func (m *Manager) UniverseOverride(ctx context.Context, universe string) map[string]any {
+	raw, err := m.store.GetUniverseOverride(ctx, universe)
+	if err != nil || strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var cfg map[string]any
+	if json.Unmarshal([]byte(raw), &cfg) != nil {
+		return nil
+	}
+	return cfg
+}
+
+// SetUniverseOverride upserts the per-universe config overrides.
+func (m *Manager) SetUniverseOverride(ctx context.Context, universe string, cfg map[string]any) error {
+	raw := "{}"
+	if len(cfg) > 0 {
+		b, err := json.Marshal(cfg)
+		if err != nil {
+			return fmt.Errorf("user: universe override: %w", err)
+		}
+		raw = string(b)
+	}
+	return m.store.SetUniverseOverride(ctx, universe, raw)
+}
+
+// ProfilePatch is a sparse profile update. Config is shallow-merged into the
+// stored config and Clear removes keys, so two windows (or two settings
+// screens) saving different domains can never drop each other's values the
+// way a whole-object PUT can.
+type ProfilePatch struct {
+	Name   *string        `json:"name,omitempty"`
+	Note   *string        `json:"note,omitempty"`
+	Config map[string]any `json:"config,omitempty"`
+	Clear  []string       `json:"clear,omitempty"`
+}
+
+// Patch applies a sparse profile update and returns the merged profile.
+func (m *Manager) Patch(ctx context.Context, patch ProfilePatch) (Profile, error) {
+	current, err := m.Get(ctx)
+	if err != nil {
+		return Profile{}, err
+	}
+	if patch.Name != nil {
+		current.Name = strings.TrimSpace(*patch.Name)
+	}
+	if patch.Note != nil {
+		current.Note = *patch.Note
+	}
+	if current.Name == "" {
+		return Profile{}, fmt.Errorf("%w: name is required", apperr.ErrValidation)
+	}
+	if current.Config == nil {
+		current.Config = map[string]any{}
+	}
+	for _, key := range patch.Clear {
+		delete(current.Config, key)
+	}
+	for key, value := range patch.Config {
+		current.Config[key] = value
+	}
+	return m.Update(ctx, current)
 }

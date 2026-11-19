@@ -34,6 +34,13 @@ const (
 	History      = "history.settings"
 	Party        = "party.settings"
 
+	// Context is the per-chat window budget override
+	// ({max_tokens, rebuild_turns}; 0 = inherit).
+	Context = "context.settings"
+	// Compressor is the per-chat browser-compressor override (opaque
+	// sparse object; the profile config is the base layer).
+	Compressor = "compressor.settings"
+
 	State       = "state.entries"
 	StateToggle = "state.enabled"
 
@@ -139,4 +146,22 @@ func MergeJSON(stored string, patch any, clear []string) (string, error) {
 		return "", fmt.Errorf("chatsettings: encode override: %w", err)
 	}
 	return string(out), nil
+}
+
+// ContextSettings is the per-chat context-window budget override. Zero
+// fields are unset (inherit the connection/default).
+type ContextSettings struct {
+	MinTokens    int `json:"min_tokens,omitempty"`
+	MaxTokens    int `json:"max_tokens,omitempty"`
+	RebuildTurns int `json:"rebuild_turns,omitempty"`
+}
+
+// ParseContextSettings decodes a stored override (tolerates empty/garbage).
+func ParseContextSettings(raw string) ContextSettings {
+	var out ContextSettings
+	if strings.TrimSpace(raw) == "" {
+		return out
+	}
+	_ = json.Unmarshal([]byte(raw), &out)
+	return out
 }

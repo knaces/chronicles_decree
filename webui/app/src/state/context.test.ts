@@ -4,6 +4,7 @@ import {
   contextMetrics,
   formatTokens,
   groupContext,
+  groupsForTab,
   meterText,
 } from "./context";
 import type { ContextBlock, ContextPayload } from "../api/types";
@@ -49,6 +50,18 @@ describe("context helpers", () => {
   it("ignores unknown sections instead of misplacing them", () => {
     const groups = groupContext(payload([block({ section: "bogus" as never })]));
     expect(groups).toEqual([]);
+  });
+
+  it("splits groups by inspector tab", () => {
+    const p = payload([
+      block({ section: "static", source: "card-instruction" }),
+      block({ section: "scroll", source: "chat-turn" }),
+      block({ section: "transient", source: "lorebook-transient" }),
+      block({ section: "volatile", source: "chat-turn" }),
+    ]);
+    expect(groupsForTab(p, "settings")).toEqual([]);
+    expect(groupsForTab(p, "static").map((g) => g.section)).toEqual(["static", "scroll"]);
+    expect(groupsForTab(p, "volatile").map((g) => g.section)).toEqual(["transient", "volatile"]);
   });
 
   it("computes budget metrics", () => {

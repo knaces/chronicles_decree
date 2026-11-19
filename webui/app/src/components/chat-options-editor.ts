@@ -173,6 +173,7 @@ export class ChatOptionsEditor extends LitElement {
     super();
     this.draft = {
       context_size: null,
+      min_window: null,
       max_response: null,
       max_key: "max_tokens",
       temperature: null,
@@ -307,6 +308,36 @@ export class ChatOptionsEditor extends LitElement {
             title="use provider default"
             ?disabled=${this.draft.context_size === null}
             @click=${() => this.set("context_size", null)}
+          >×</button>
+        </div>
+
+        <div class="opt limit">
+          <span class="label">Min window <span class="state">${this.draft.min_window === null ? "default 24k" : ""}</span></span>
+          <div class="limits">
+            <input
+              type="number"
+              min="0"
+              step="1"
+              placeholder="tokens"
+              .value=${this.draft.min_window === null ? "" : String(this.draft.min_window)}
+              @change=${(e: Event) => {
+                const raw = (e.target as HTMLInputElement).value.trim();
+                const n = raw ? Number(raw) : NaN;
+                this.set("min_window", Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
+              }}
+            />
+            <div class="chips">
+              ${CONTEXT_PRESETS.map(
+                (n) => html`<button type="button" @click=${() => this.set("min_window", n)}>${shortNumber(n)}</button>`,
+              )}
+            </div>
+          </div>
+          <button
+            type="button"
+            class="reset"
+            title="use the 24k target fill"
+            ?disabled=${this.draft.min_window === null}
+            @click=${() => this.set("min_window", null)}
           >×</button>
         </div>
 

@@ -7,7 +7,7 @@ function blank(): LorebookSpec {
   return {
     description: "",
     enabled: true,
-    keyword: { list: [], fuzzy: true },
+    match: { keyword: { list: [], fuzzy: true }, score_match: { enabled: true } },
     scope: { chat: true, active_party: true },
   };
 }
@@ -46,7 +46,108 @@ describe("lorebook entry editor", () => {
     const keywords = keywordLabel?.querySelector("input") as HTMLInputElement;
     keywords.value = "forest, fog";
     keywords.dispatchEvent(new Event("input", { bubbles: true }));
-    expect(specs.at(-1)?.keyword.list).toEqual(["forest", "fog"]);
+    expect(specs.at(-1)?.match?.keyword?.list).toEqual(["forest", "fog"]);
+  });
+
+  it("migrates the flat matcher fields into the nested match block", async () => {
+    const el = await mount();
+    el.spec = {
+      description: "legacy",
+      keyword: { list: ["gate"], fuzzy: false },
+      match_turns: 6,
+      score_match: { k: 2 },
+      scope: { chat: true },
+    };
+    el.entryKey = "legacy";
+    await el.updateComplete;
+    const specs: LorebookSpec[] = [];
+    el.addEventListener("spec-change", (e) => specs.push((e as CustomEvent<LorebookSpec>).detail));
+
+    const keywordLabel = [...el.shadowRoot!.querySelectorAll("label")].find((l) =>
+      l.textContent?.includes("keywords"),
+    );
+    const keywords = keywordLabel?.querySelector("input") as HTMLInputElement;
+    expect(keywords.value).toBe("gate");
+    keywords.value = "gate, seal";
+    keywords.dispatchEvent(new Event("input", { bubbles: true }));
+
+    const next = specs.at(-1)!;
+    expect(next.match?.keyword?.list).toEqual(["gate", "seal"]);
+    expect(next.match?.match_turns).toBe(6);
+    expect(next.keyword).toBeUndefined();
+    expect(next.match_turns).toBeUndefined();
+  });
+
+  it("writes nested BM25 and vector settings, migrating flat knobs", async () => {
+    const el = await mount();
+    el.spec = {
+      description: "scored",
+      score_match: { k: 2, b: 0.10, tk: 4 },
+      match: { keyword: { list: ["gate"] } },
+      scope: { chat: true },
+    };
+    el.entryKey = "scored";
+    await el.updateComplete;
+    const specs: LorebookSpec[] = [];
+    el.addEventListener("spec-change", (e) => specs.push((e as CustomEvent<LorebookSpec>).detail));
+
+    const field = (label: string) =>
+      [...el.shadowRoot!.querySelectorAll("label")]
+        .find((l) => l.textContent?.includes(label))
+        ?.querySelector("input") as HTMLInputElement | undefined;
+
+    const topK = field("top K")!;
+    topK.value = "6";
+    topK.dispatchEvent(new Event("change", { bubbles: true }));
+    let score = specs.at(-1)?.match?.score_match;
+    expect(score?.BM25).toEqual({ k: 2, b: 0.1, tk: 6 });
+    expect(score?.k).toBeUndefined();
+    expect(score?.tk).toBeUndefined();
+
+    const sim = field("similarity threshold")!;
+    sim.value = "0.8";
+    sim.dispatchEvent(new Event("change", { bubbles: true }));
+    score = specs.at(-1)?.match?.score_match;
+    expect(score?.vector?.st).toBe(0.8);
+    expect(score?.BM25?.tk).toBe(6);
+  });
+
+  it("summarizes the configured trigger methods in priority order", async () => {
+    const el = await mount();
+    expect(el.shadowRoot!.querySelector(".badge.accent")?.textContent).toContain("always on");
+
+    el.spec = {
+      ...blank(),
+      on_turn_count: 3,
+      match: { keyword: { list: ["gate", "seal"], fuzzy: true } },
+      probability: 25,
+    };
+    el.entryKey = "summary";
+    await el.updateComplete;
+    const badge = el.shadowRoot!.querySelector(".badge.accent")?.textContent ?? "";
+    expect(badge).toContain("every 3 turns");
+    expect(badge).toContain("2 keywords");
+    expect(badge).toContain("25% chance");
+  });
+
+  it("maps the cadence control onto on_turn_count", async () => {
+    const el = await mount();
+    const specs: LorebookSpec[] = [];
+    el.addEventListener("spec-change", (e) => specs.push((e as CustomEvent<LorebookSpec>).detail));
+    const select = el.shadowRoot!.querySelector("select") as HTMLSelectElement;
+    expect(select.value).toBe("off");
+
+    select.value = "every";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(specs.at(-1)?.on_turn_count).toBe(1);
+
+    select.value = "custom";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(specs.at(-1)?.on_turn_count).toBe(2);
+
+    select.value = "off";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(specs.at(-1)?.on_turn_count).toBe(0);
   });
 
   it("commits the name on change and emits save/remove", async () => {

@@ -19,7 +19,7 @@ func TestPartySeedFromProfile(t *testing.T) {
 	m, _, store := newStack(t)
 	ctx := context.Background()
 	chars := character.New(store)
-	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("Create character: %v", err)
 	}
@@ -59,7 +59,7 @@ func TestPartyConfigAndNotifications(t *testing.T) {
 	m, fs, store := newStack(t)
 	ctx := context.Background()
 	chars := character.New(store)
-	ch, err := chars.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	ch, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("Create character: %v", err)
 	}
@@ -72,7 +72,7 @@ func TestPartyConfigAndNotifications(t *testing.T) {
 	fs.notifies = nil
 
 	member, err := m.AddPartyMember(ctx, info.ID, ch.ID,
-		`{"trigger":"probability","probability":0.4,"connection_id":4,"enabled":false,"state":{"mood":"wary"}}`)
+		`{"triggers":{"probability":{"chance":0.4}},"connection_id":4,"enabled":false,"state":{"mood":"wary"}}`)
 	if err != nil {
 		t.Fatalf("AddPartyMember: %v", err)
 	}
@@ -83,7 +83,8 @@ func TestPartyConfigAndNotifications(t *testing.T) {
 		t.Fatalf("notifies = %+v", fs.notifies)
 	}
 	cfg := chat.ParsePartyConfig(member.Config)
-	if cfg.Trigger != chat.PartyTriggerProbability || cfg.Probability != 0.4 || cfg.ConnectionID != 4 {
+	if cfg.Triggers == nil || cfg.Triggers.Probability == nil ||
+		cfg.Triggers.Probability.Chance != 0.4 || cfg.ConnectionID != 4 {
 		t.Fatalf("config = %+v", cfg)
 	}
 	if cfg.IsEnabled() {
@@ -94,14 +95,14 @@ func TestPartyConfigAndNotifications(t *testing.T) {
 	}
 
 	// Invalid trigger / non-object config -> validation errors.
-	if _, err := m.AddPartyMember(ctx, info.ID, ch.ID, `{"trigger":"bogus"}`); !errors.Is(err, apperr.ErrValidation) {
-		t.Fatalf("bad trigger = %v", err)
+	if _, err := m.AddPartyMember(ctx, info.ID, ch.ID, `{"triggers":{"turn":{"basis":"bogus"}}}`); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("bad basis = %v", err)
 	}
-	if _, err := m.AddPartyMember(ctx, info.ID, ch.ID, `{"trigger":"probability","probability":1.5}`); !errors.Is(err, apperr.ErrValidation) {
+	if _, err := m.AddPartyMember(ctx, info.ID, ch.ID, `{"triggers":{"probability":{"chance":1.5}}}`); !errors.Is(err, apperr.ErrValidation) {
 		t.Fatalf("bad probability = %v", err)
 	}
-	if _, err := m.AddPartyMember(ctx, info.ID, ch.ID, `{"trigger":"keyword"}`); !errors.Is(err, apperr.ErrValidation) {
-		t.Fatalf("keyword without keywords = %v", err)
+	if _, err := m.AddPartyMember(ctx, info.ID, ch.ID, `{"triggers":{"turn":{"every":-1}}}`); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("bad turn counter = %v", err)
 	}
 	// Unknown persona -> validation.
 	if _, err := m.AddPartyMember(ctx, info.ID, 999, ""); !errors.Is(err, apperr.ErrValidation) {

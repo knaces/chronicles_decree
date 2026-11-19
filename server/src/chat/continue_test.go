@@ -99,6 +99,129 @@ func TestContinueAppendsAfterTail(t *testing.T) {
 	}
 }
 
+// TestContinueFromUserTail pins the post-delete recovery path: when the newest
+// turn is a user prompt (a reply was bulk-deleted), Continue generates a reply
+// anchored after that prompt instead of rejecting it.
+func TestContinueFromUserTail(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	tr := &recordingTransport{replies: []string{"recovered reply"}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	user := int64(0)
+	prompt, err := m.AppendTurn(ctx, chatID, "user", &user, "orphaned prompt")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "user", Text: "orphaned prompt"},
+	}}
+
+	if err := m.Continue(ctx, chatID, prompt.ID, noopEmit); err != nil {
+		t.Fatalf("Continue from user tail: %v", err)
+	}
+	main := draftBySlot(t, m, chatID, "main")
+	if len(main.ReplyToTurnIDs) != 1 || main.ReplyToTurnIDs[0] != prompt.ID {
+		t.Fatalf("draft reply-to = %v (prompt %d)", main.ReplyToTurnIDs, prompt.ID)
+	}
+	if main.AnchorTurnID != prompt.ID || main.Variants[0] != "recovered reply" {
+		t.Fatalf("draft = %+v", main)
+	}
+	found := false
+	for _, msg := range tr.last {
+		if msg.Role == "user" && strings.Contains(msg.Content, "orphaned prompt") {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("prompt missing from continue context: %+v", tr.last)
+	}
+
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	last := turns[len(turns)-1]
+	if last.Text != "recovered reply" {
+		t.Fatalf("last turn = %+v", last)
+	}
+	if last.Position <= prompt.Position {
+		t.Fatalf("reply position %v not after prompt %v", last.Position, prompt.Position)
+	}
+}
+
+// TestStartContinueFromUserTail pins the API path: the continue endpoint's
+// job submission must accept the same user tail the pipeline does.
+func TestStartContinueFromUserTail(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&recordingTransport{replies: []string{"reply"}}, fakeSecrets{})
+	user := int64(0)
+	prompt, err := m.AppendTurn(ctx, chatID, "user", &user, "prompt")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	job, err := m.StartContinue(ctx, chatID, prompt.ID, "")
+	if err != nil {
+		t.Fatalf("StartContinue: %v", err)
+	}
+	if job == nil || job.Kind != "continue" || job.TurnID != prompt.ID {
+		t.Fatalf("job = %+v", job)
+	}
+	m.CancelChat(ctx, chatID)
+}
+
+// TestContinueUsesSharedMainReplyPipeline pins that Continue and Reply share
+// one pipeline: the new group is a transient anchored after the tail, and the
+// main draft replies to the tail position.
+func TestContinueUsesSharedMainReplyPipeline(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	tr := &recordingTransport{replies: []string{"first reply", "second reply"}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	tail := turns[len(turns)-1]
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "user", Text: "hi"},
+		{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "assistant", Text: "first reply"},
+	}}
+
+	if err := m.Continue(ctx, chatID, tail.ID, noopEmit); err != nil {
+		t.Fatalf("Continue: %v", err)
+	}
+	groups, err := m.ListDraftGroups(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListDraftGroups: %v", err)
+	}
+	if len(groups) != 1 {
+		t.Fatalf("groups = %+v, want the one continue group", groups)
+	}
+	group := groups[0]
+	if group.State != "transient" || group.AnchorTurnID != tail.ID {
+		t.Fatalf("group = %+v (tail %d)", group, tail.ID)
+	}
+	main := draftBySlot(t, m, chatID, "main")
+	if len(main.ReplyToTurnIDs) != 1 || main.ReplyToTurnIDs[0] != tail.ID ||
+		main.TargetTurnID != tail.ID || main.AnchorTurnID != tail.ID {
+		t.Fatalf("main draft lineage = %+v", main)
+	}
+	if main.Position <= tail.Position {
+		t.Fatalf("main position %.0f should follow tail %.0f", main.Position, tail.Position)
+	}
+}
+
 // TestRegenerateRejectsNonTail pins the tail-only regeneration guard.
 func TestRegenerateRejectsNonTail(t *testing.T) {
 	t.Parallel()

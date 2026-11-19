@@ -1,14 +1,22 @@
 import { describe, expect, it } from "vitest";
 import type { ChatTurn } from "../api/types";
 import {
+  COMPRESSOR_QUANTIZE_OPTIONS,
   CompressorController,
   type CompressorConfig,
   type CompressorStatus,
   type WorkerLike,
+  compressorConfigFromDefaults,
   defaultCompressorConfig,
+  effectiveCompressorConfig,
+  formatForceTokens,
   normalizeCompressorConfig,
+  parseForceTokens,
+  quantizeOptionsFor,
+  resolveCompressorDtype,
   selectCompressible,
 } from "./compressor";
+import { chunkWindows } from "./compressor-score";
 
 function turn(id: number, text: string, compressed = false): ChatTurn {
   return {
@@ -29,11 +37,29 @@ function cfg(patch: Partial<CompressorConfig> = {}): CompressorConfig {
 /** Worker stub: acknowledges init and compresses by shortening text. */
 class FakeWorker implements WorkerLike {
   onmessage: ((ev: MessageEvent) => void) | null = null;
-  readonly sent: { type: string; id?: number; text?: string; rate?: number; model?: string }[] = [];
+  readonly sent: {
+    type: string;
+    id?: number;
+    text?: string;
+    rate?: number;
+    chunkSize?: number;
+    overlap?: number;
+    model?: string;
+    dtype?: string;
+  }[] = [];
   terminated = false;
 
   postMessage(msg: unknown): void {
-    const m = msg as { type: string; id?: number; text?: string; rate?: number; model?: string };
+    const m = msg as {
+      type: string;
+      id?: number;
+      text?: string;
+      rate?: number;
+      chunkSize?: number;
+      overlap?: number;
+      model?: string;
+      dtype?: string;
+    };
     this.sent.push(m);
     queueMicrotask(() => {
       if (m.type === "init") {
@@ -102,16 +128,173 @@ describe("normalizeCompressorConfig", () => {
       keepTurns: 4.8,
       minChars: -3,
       model: "  my/model  ",
+      quantize: "q4",
+      chunkSize: 512,
+      chunkOverlap: 10,
     });
     expect(got.enabled).toBe(true);
     expect(got.rate).toBe(0.5);
     expect(got.keepTurns).toBe(4);
     expect(got.minChars).toBe(defaultCompressorConfig.minChars); // negative rejected
     expect(got.model).toBe("my/model");
+    expect(got.quantize).toBe("q4");
+    expect(got.chunkSize).toBe(512);
+    expect(got.chunkOverlap).toBe(10);
 
-    // Out-of-range rate is ignored.
+    // Out-of-range rate and unknown dtypes are ignored.
     expect(normalizeCompressorConfig({ rate: 0 }).rate).toBe(defaultCompressorConfig.rate);
     expect(normalizeCompressorConfig({ rate: 1.5 }).rate).toBe(defaultCompressorConfig.rate);
+    expect(normalizeCompressorConfig({ quantize: "q3" }).quantize).toBe("auto");
+    expect(normalizeCompressorConfig({ chunkSize: 300 }).chunkSize).toBe(256);
+    expect(normalizeCompressorConfig({ chunkOverlap: 31 }).chunkOverlap).toBe(20);
+
+    const server = normalizeCompressorConfig({
+      server: { forceTokens: ["I", "\n"], dropConsecutive: false, maxPerScan: 2 },
+    });
+    expect(server.server.forceTokens).toEqual(["I", "\n"]);
+    expect(server.server.dropConsecutive).toBe(false);
+    expect(server.server.maxPerScan).toBe(2);
+  });
+});
+
+describe("effectiveCompressorConfig", () => {
+  it("overlays chat overrides over the profile config", () => {
+    const base = cfg({ enabled: true, rate: 0.65, keepTurns: 8, minChars: 80, model: "base" });
+    const got = effectiveCompressorConfig(base, {
+      enabled: false,
+      rate: 0.5,
+      keep_turns: 4,
+      min_chars: 20,
+      chunk_size: 128,
+      chunk_overlap: 10,
+      model: "chat-model",
+      quantize: "fp16",
+    });
+    expect(got).toEqual({
+      enabled: false,
+      rate: 0.5,
+      keepTurns: 4,
+      minChars: 20,
+      chunkSize: 128,
+      chunkOverlap: 10,
+      model: "chat-model",
+      quantize: "fp16",
+      server: base.server,
+    });
+  });
+
+  it("inherits absent keys and ignores junk", () => {
+    const base = cfg({ enabled: true, rate: 0.65, keepTurns: 8, minChars: 80 });
+    const got = effectiveCompressorConfig(base, { rate: 2, keep_turns: "x" });
+    expect(got.enabled).toBe(true);
+    expect(got.rate).toBe(0.65);
+    expect(got.keepTurns).toBe(8);
+    expect(effectiveCompressorConfig(base, null)).toEqual(base);
+  });
+});
+
+describe("compressor quantization", () => {
+  it("resolves auto to each checkpoint's recommended dtype", () => {
+    expect(resolveCompressorDtype("Xenova/distilroberta-base", "auto")).toBe("q8");
+    expect(resolveCompressorDtype("Xenova/distilbert-base-uncased", "auto")).toBe("q8");
+    expect(resolveCompressorDtype("atjsh/llmlingua-2-js-tinybert-meetingbank", "auto")).toBe("fp32");
+    expect(
+      resolveCompressorDtype("atjsh/llmlingua-2-js-xlm-roberta-large-meetingbank", "auto"),
+    ).toBe("q8");
+    expect(resolveCompressorDtype("Xenova/distilroberta-base", "fp16")).toBe("fp16");
+  });
+
+  it("only offers exports the checkpoint ships", () => {
+    expect(quantizeOptionsFor("Xenova/distilroberta-base").map((o) => o.value)).toEqual([
+      "auto",
+      "q8",
+      "fp16",
+      "fp32",
+    ]);
+    expect(
+      quantizeOptionsFor("atjsh/llmlingua-2-js-tinybert-meetingbank").map((o) => o.value),
+    ).toEqual(["auto", "fp32"]);
+    expect(quantizeOptionsFor("custom/model")).toHaveLength(COMPRESSOR_QUANTIZE_OPTIONS.length);
+  });
+});
+
+describe("compressor chunk windows", () => {
+  it("splits with the configured overlap", () => {
+    expect(chunkWindows(100, 32, 25)).toEqual([
+      { start: 0, end: 32 },
+      { start: 24, end: 56 },
+      { start: 48, end: 80 },
+      { start: 72, end: 100 },
+    ]);
+  });
+
+  it("uses one window when the text fits", () => {
+    expect(chunkWindows(40, 128, 20)).toEqual([{ start: 0, end: 40 }]);
+  });
+
+  it("clamps overlap to 30% and never stalls", () => {
+    expect(chunkWindows(10, 8, 100)).toEqual([
+      { start: 0, end: 8 },
+      { start: 6, end: 10 },
+    ]);
+  });
+
+  it("returns nothing for empty input", () => {
+    expect(chunkWindows(0, 256, 20)).toEqual([]);
+  });
+});
+
+describe("compressorConfigFromDefaults", () => {
+  it("maps the shipped snake_case block", () => {
+    const cfg = compressorConfigFromDefaults({
+      enabled: true,
+      rate: 0.5,
+      keep_turns: 4,
+      min_chars: 10,
+      chunk_size: 512,
+      chunk_overlap: 10,
+      model: "file/model",
+      quantize: "fp16",
+      server: {
+        enabled: true,
+        provider: "llmlingua2",
+        endpoint: "http://127.0.0.1:9000/compress",
+        model: "srv/model",
+        quantize: "int8",
+        timeout_secs: 5,
+        max_per_scan: 2,
+        force_tokens: ["I", "\n"],
+        drop_consecutive: false,
+      },
+    });
+    expect(cfg.rate).toBe(0.5);
+    expect(cfg.keepTurns).toBe(4);
+    expect(cfg.chunkSize).toBe(512);
+    expect(cfg.chunkOverlap).toBe(10);
+    expect(cfg.model).toBe("file/model");
+    expect(cfg.quantize).toBe("fp16");
+    expect(cfg.server.provider).toBe("llmlingua2");
+    expect(cfg.server.quantize).toBe("int8");
+    expect(cfg.server.maxPerScan).toBe(2);
+    expect(cfg.server.forceTokens).toEqual(["I", "\n"]);
+    expect(cfg.server.dropConsecutive).toBe(false);
+  });
+
+  it("falls back to the built-in config when the block is absent", () => {
+    expect(compressorConfigFromDefaults(undefined)).toEqual(defaultCompressorConfig);
+  });
+});
+
+describe("force token editor", () => {
+  it("round-trips newline, quote, and backslash tokens", () => {
+    const tokens = ["\n", '"', "\\", "I", "you"];
+    const text = formatForceTokens(tokens);
+    expect(text).toBe("\\n\n\"\n\\\\\nI\nyou");
+    expect(parseForceTokens(text)).toEqual(tokens);
+  });
+
+  it("drops blank lines", () => {
+    expect(parseForceTokens("\nX\n\n")).toEqual(["X"]);
   });
 });
 
@@ -170,8 +353,13 @@ describe("CompressorController", () => {
       { chatId: 99, turnId: 2, text: "c:200" },
       { chatId: 99, turnId: 3, text: "c:100" },
     ]);
-    // Rate rides along with each compress job.
+    // Rate and chunking ride along with each compress job.
     expect(h.worker.compressMessages().map((m) => m.rate)).toEqual([0.65, 0.65, 0.65]);
+    expect(h.worker.compressMessages().map((m) => [m.chunkSize, m.overlap])).toEqual([
+      [256, 20],
+      [256, 20],
+      [256, 20],
+    ]);
     // Backlog shrinks as turns land, then the pass reports ready.
     expect(h.statuses).toEqual([
       ["working", 3],
@@ -238,5 +426,90 @@ describe("CompressorController", () => {
     expect(h.fetched()).toBe(2);
     h.controller.dispose();
     expect(h.worker.terminated).toBe(true);
+  });
+
+  it("reports the load error and restarts after an unavailable worker", async () => {
+    const statuses: [CompressorStatus, number][] = [];
+    const errors: string[] = [];
+    const progress: number[] = [];
+    let workers = 0;
+    const create = (fail: boolean): WorkerLike => ({
+      onmessage: null,
+      postMessage(msg: unknown) {
+        const m = msg as { type?: string };
+        if (m.type === "init") {
+          queueMicrotask(() => {
+            if (fail) {
+              this.onmessage?.({ data: { type: "unavailable", message: "bad model" } } as MessageEvent);
+            } else {
+              this.onmessage?.({
+                data: { type: "progress", progress: 42, file: "model.onnx" },
+              } as MessageEvent);
+              this.onmessage?.({ data: { type: "ready" } } as MessageEvent);
+            }
+          });
+        }
+      },
+      terminate() {},
+    });
+    const controller = new CompressorController({
+      createWorker: () => {
+        workers++;
+        return workers === 1 ? create(true) : create(false);
+      },
+      requestLock: async (_name, run) => run(),
+      fetchTurns: async () => [],
+      putCompressed: async () => undefined,
+      onStatus: (status, backlog) => statuses.push([status, backlog]),
+      onError: (message) => errors.push(message),
+      onProgress: (value) => progress.push(value),
+    });
+    controller.setConfig(cfg({ enabled: true }));
+
+    controller.start(5);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(statuses.at(-1)).toEqual(["unavailable", 0]);
+    expect(errors).toEqual(["bad model"]);
+
+    // The loop is not alive after the failure; a new start must retry.
+    controller.start(5);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(workers).toBe(2);
+    expect(statuses.at(-1)).toEqual(["ready", 0]);
+    expect(progress.at(-1)).toBe(0.42);
+
+    controller.dispose();
+  });
+
+  it("passes the resolved dtype and reloads when quantization changes", async () => {
+    const workers: FakeWorker[] = [];
+    const controller = new CompressorController({
+      createWorker: () => {
+        const worker = new FakeWorker();
+        workers.push(worker);
+        return worker;
+      },
+      requestLock: async (_name, run) => run(),
+      fetchTurns: async () => [],
+      putCompressed: async () => undefined,
+      onStatus: () => undefined,
+    });
+
+    controller.setConfig(
+      cfg({ enabled: true, model: "Xenova/distilroberta-base", quantize: "auto" }),
+    );
+    await controller.tick(1);
+    expect(workers).toHaveLength(1);
+    expect(workers[0]!.sent.find((m) => m.type === "init")).toMatchObject({ dtype: "q8" });
+
+    controller.setConfig(
+      cfg({ enabled: true, model: "Xenova/distilroberta-base", quantize: "fp16" }),
+    );
+    await controller.tick(1);
+    expect(workers).toHaveLength(2);
+    expect(workers[0]!.terminated).toBe(true);
+    expect(workers[1]!.sent.find((m) => m.type === "init")).toMatchObject({ dtype: "fp16" });
+
+    controller.dispose();
   });
 });

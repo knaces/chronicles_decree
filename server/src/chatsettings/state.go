@@ -2,9 +2,18 @@ package chatsettings
 
 import (
 	"encoding/json"
+	"regexp"
 	"sort"
 	"strings"
+
+	"chronicles-decree/server/src/storage"
 )
+
+// StateTag is the reply-block marker the model uses to rewrite notes.
+const StateTag = "state"
+
+// StateNotePrefix starts one note section inside a <state> block.
+const StateNotePrefix = "## "
 
 // State section placements. Volatile is the default: notes live close
 // to attention and are cheap to re-render between rebuilds.
@@ -24,6 +33,9 @@ type StateEntry struct {
 	Section string `json:"section,omitempty"`
 	Order   int    `json:"order,omitempty"`
 	Enabled *bool  `json:"enabled,omitempty"`
+	// Writable lets the model rewrite this note from a <state> reply
+	// block. Off by default so manual notes stay put.
+	Writable bool `json:"writable,omitempty"`
 }
 
 // SectionOr returns the entry's section, defaulting to volatile.
@@ -89,4 +101,131 @@ func RenderState(entries []StateEntry, section string) string {
 		b.WriteString(strings.TrimSpace(entry.Text))
 	}
 	return b.String()
+}
+
+// WritableNames lists the enabled, model-writable note names in render
+// order (the names the model is allowed to rewrite).
+func WritableNames(entries []StateEntry) []string {
+	ordered := make([]StateEntry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IsEnabled() && entry.Writable {
+			ordered = append(ordered, entry)
+		}
+	}
+	if len(ordered) == 0 {
+		return nil
+	}
+	sort.SliceStable(ordered, func(i, j int) bool {
+		if ordered[i].Order != ordered[j].Order {
+			return ordered[i].Order < ordered[j].Order
+		}
+		return ordered[i].Name < ordered[j].Name
+	})
+	names := make([]string, len(ordered))
+	for i, entry := range ordered {
+		names[i] = entry.Name
+	}
+	return names
+}
+
+// StateWriteInstruction renders the prompt block teaching the model the
+// <state> reply format for the writable notes ("" when none).
+func StateWriteInstruction(entries []StateEntry) string {
+	names := WritableNames(entries)
+	if len(names) == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("# State updates\n")
+	b.WriteString("After the scene reply, rewrite the model-writable state notes that changed. ")
+	b.WriteString("Use exactly this block, and omit it when nothing changed:\n\n")
+	b.WriteString("<state>\n")
+	b.WriteString(StateNotePrefix)
+	b.WriteString("Note name\nnew note text\n</state>\n\n")
+	b.WriteString("Only these notes may be updated: ")
+	b.WriteString(strings.Join(names, ", "))
+	b.WriteString(".")
+	return b.String()
+}
+
+// FromRecords maps storage rows to the public note shape.
+func FromRecords(records []storage.ChatStateRecord) []StateEntry {
+	if len(records) == 0 {
+		return nil
+	}
+	out := make([]StateEntry, len(records))
+	for i, rec := range records {
+		enabled := rec.Enabled
+		out[i] = StateEntry{
+			Name: rec.Name, Note: rec.Note, Text: rec.Text,
+			Section: rec.Section, Order: rec.Order,
+			Enabled: &enabled, Writable: rec.Writable,
+		}
+	}
+	return out
+}
+
+// ToRecord maps one note to its storage row (enabled defaults to true).
+func ToRecord(entry StateEntry) storage.ChatStateRecord {
+	return storage.ChatStateRecord{
+		Name: entry.Name, Note: entry.Note, Text: entry.Text,
+		Section: entry.SectionOr(), Order: entry.Order,
+		Enabled: entry.IsEnabled(), Writable: entry.Writable,
+	}
+}
+
+// ToRecords maps a note list to storage rows.
+func ToRecords(entries []StateEntry) []storage.ChatStateRecord {
+	out := make([]storage.ChatStateRecord, len(entries))
+	for i, entry := range entries {
+		out[i] = ToRecord(entry)
+	}
+	return out
+}
+
+var stateBlockRe = regexp.MustCompile(`(?is)<state>(.*?)</state>`)
+
+// ParseStateBlock extracts <state> blocks from a model reply. Each block
+// contains `## Name` sections; later blocks win for the same name. The
+// returned text has every block stripped. Unknown names are returned too;
+// the caller decides which notes are writable.
+func ParseStateBlock(text string) (map[string]string, string) {
+	matches := stateBlockRe.FindAllStringSubmatch(text, -1)
+	if len(matches) == 0 {
+		return nil, strings.TrimSpace(text)
+	}
+	updates := map[string]string{}
+	for _, match := range matches {
+		parseStateSections(match[1], updates)
+	}
+	stripped := strings.TrimSpace(stateBlockRe.ReplaceAllString(text, ""))
+	if len(updates) == 0 {
+		return nil, stripped
+	}
+	return updates, stripped
+}
+
+// parseStateSections reads `## Name` sections into out (last one wins).
+func parseStateSections(body string, out map[string]string) {
+	name := ""
+	var lines []string
+	flush := func() {
+		if name != "" {
+			out[name] = strings.TrimSpace(strings.Join(lines, "\n"))
+		}
+		name = ""
+		lines = nil
+	}
+	for _, line := range strings.Split(body, "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, StateNotePrefix) {
+			flush()
+			name = strings.TrimSpace(strings.TrimPrefix(trimmed, StateNotePrefix))
+			continue
+		}
+		if name != "" {
+			lines = append(lines, line)
+		}
+	}
+	flush()
 }

@@ -14,21 +14,23 @@ type JobSnapshot struct {
 
 // JobEvent is one stream event, replayable per chat.
 type JobEvent struct {
-	ID           int64             `json:"-"`
-	JobID        string            `json:"job_id"`
-	Name         string            `json:"event"`
-	Member       int64             `json:"member,omitempty"`
-	Text         string            `json:"text,omitempty"`
-	Turn         *storage.ChatTurn `json:"turn,omitempty"`
-	Swipe        *SwipeInfo        `json:"swipe,omitempty"`
-	Err          string            `json:"error,omitempty"`
-	Job          *JobView          `json:"job,omitempty"`
-	Snapshot     *JobSnapshot      `json:"snapshot,omitempty"`
-	Image        *ImageView        `json:"image,omitempty"`
-	RetryAfter   int64             `json:"retry_after,omitempty"`
-	Attempt      int               `json:"attempt,omitempty"`
-	MaxAttempts  int               `json:"max_attempts,omitempty"`
-	NetworkIssue bool              `json:"network_issue,omitempty"`
+	ID     int64             `json:"-"`
+	JobID  string            `json:"job_id"`
+	Name   string            `json:"event"`
+	Member int64             `json:"member,omitempty"`
+	Text   string            `json:"text,omitempty"`
+	Turn   *storage.ChatTurn `json:"turn,omitempty"`
+	Swipe  *SwipeInfo        `json:"swipe,omitempty"`
+	Err    string            `json:"error,omitempty"`
+	// Code is the stable machine code for Err (see apperr.Code).
+	Code         string       `json:"code,omitempty"`
+	Job          *JobView     `json:"job,omitempty"`
+	Snapshot     *JobSnapshot `json:"snapshot,omitempty"`
+	Image        *ImageView   `json:"image,omitempty"`
+	RetryAfter   int64        `json:"retry_after,omitempty"`
+	Attempt      int          `json:"attempt,omitempty"`
+	MaxAttempts  int          `json:"max_attempts,omitempty"`
+	NetworkIssue bool         `json:"network_issue,omitempty"`
 }
 
 type jobLog struct {

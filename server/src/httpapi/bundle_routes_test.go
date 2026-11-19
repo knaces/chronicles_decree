@@ -278,7 +278,7 @@ func TestBundleCharacterRoundTrip(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	if res := doJSON(t, http.MethodPost, ts.URL+"/characters",
-		`{"name":"Mira","description":"Scout."}`); res.StatusCode != http.StatusCreated {
+		`{"name":"Mira","description":{"content":"Scout."}}`); res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create character = %d", res.StatusCode)
 	} else {
@@ -287,7 +287,7 @@ func TestBundleCharacterRoundTrip(t *testing.T) {
 
 	// Import an archive that carries an associated image.
 	raw, err := bundle.Buffer(bundle.Manifest{Kind: "character", Name: "Kael", ExportedAt: "2026-01-01T00:00:00Z"}, []bundle.File{
-		{Path: "character_Kael/character.json", Data: []byte(`{"name":"Kael","description":"Ranger."}`)},
+		{Path: "character_Kael/character.json", Data: []byte(`{"name":"Kael","created_by":"knace","version":"1.0","description":{"content":"Ranger."}}`)},
 		{Path: "character_Kael/images/portrait.png", Data: []byte("png")},
 	})
 	if err != nil {
@@ -319,11 +319,24 @@ func TestBundleCharacterRoundTrip(t *testing.T) {
 		t.Fatalf("duplicate = %+v", dup)
 	}
 
-	// Changed sheet: renamed to the next slot, display name kept.
+	// Same creator, higher version: updated in place (even in copy mode).
+	upgraded := rewriteArchive(t, raw, func(files []bundle.File) {
+		for i := range files {
+			if strings.HasSuffix(files[i].Path, "/character.json") {
+				files[i].Data = []byte(`{"name":"Kael","created_by":"knace","version":"1.1","description":{"content":"Veteran."}}`)
+			}
+		}
+	})
+	update := importArchive(t, ts.URL+"/import/bundle?mode=copy", upgraded)
+	if update.Updated != 1 || len(update.Items) != 1 || update.Items[0].Name != name {
+		t.Fatalf("updated = %+v", update)
+	}
+
+	// Different creator: copied to the next slot, display name kept.
 	changed := rewriteArchive(t, raw, func(files []bundle.File) {
 		for i := range files {
 			if strings.HasSuffix(files[i].Path, "/character.json") {
-				files[i].Data = []byte(`{"name":"Kael","description":"Veteran."}`)
+				files[i].Data = []byte(`{"name":"Kael","created_by":"someone-else","version":"2.0","description":{"content":"Veteran."}}`)
 			}
 		}
 	})

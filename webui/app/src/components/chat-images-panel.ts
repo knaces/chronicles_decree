@@ -4,9 +4,13 @@ import { api } from "../api/client";
 import { store } from "../state/store";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
+import { SparseOverrides } from "../state/overrides";
+import type { FieldAccess } from "../state/overrides";
+import { connections, connectionsFor } from "../state/connections";
 import type {
   ChatInfo,
   Connection,
+  ImageAutoSettings,
   ImageSettings,
   ImageSettingsPatch,
 } from "../api/types";
@@ -36,6 +40,24 @@ const IMAGE_KEYS = [
 
 type ImageKey = (typeof IMAGE_KEYS)[number];
 
+// The auto block is exposed as flat keys on the chat patch.
+const AUTO_KEYS = ["enabled", "every_n", "probability", "source", "regex"] as const;
+type AutoKey = (typeof AUTO_KEYS)[number];
+
+function isAutoKey(key: ImageKey): key is AutoKey {
+  return (AUTO_KEYS as readonly string[]).includes(key);
+}
+
+const imageAccess: FieldAccess<ImageSettings, ImageKey> = {
+  get: (config, key) => (isAutoKey(key) ? config.auto[key] : config[key]),
+  set: (config, key, value) => {
+    if (isAutoKey(key)) {
+      return { ...config, auto: { ...config.auto, [key]: value } as ImageAutoSettings };
+    }
+    return { ...config, [key]: value } as ImageSettings;
+  },
+};
+
 function fallbackSettings(): ImageSettings {
   return {
     auto: { enabled: false, every_n: 1, probability: 1, source: "universe", regex: "" },
@@ -62,12 +84,8 @@ function fallbackSettings(): ImageSettings {
 export class ChatImagesPanel extends LitElement {
   static properties = {
     chatId: { type: Number },
-    _draft: { state: true },
-    _inherited: { state: true },
-    _overrides: { state: true },
+    _o: { state: true },
     _connections: { state: true },
-    _patch: { state: true },
-    _clear: { state: true },
     _error: { state: true },
     _busy: { state: true },
   };
@@ -167,24 +185,22 @@ export class ChatImagesPanel extends LitElement {
   ];
 
   declare chatId: number;
-  declare _draft: ImageSettings;
-  declare _inherited: ImageSettings;
-  declare _overrides: ImageSettingsPatch;
+  declare _o: SparseOverrides<ImageSettings, ImageSettingsPatch, ImageKey>;
   declare _connections: Connection[];
-  declare _patch: Partial<Record<ImageKey, unknown>>;
-  declare _clear: Set<string>;
   declare _error: string;
   declare _busy: boolean;
 
   constructor() {
     super();
     this.chatId = 0;
-    this._draft = fallbackSettings();
-    this._inherited = fallbackSettings();
-    this._overrides = {};
+    this._o = SparseOverrides.from(
+      imageAccess,
+      IMAGE_KEYS,
+      fallbackSettings(),
+      fallbackSettings(),
+      {},
+    );
     this._connections = [];
-    this._patch = {};
-    this._clear = new Set();
     this._error = "";
     this._busy = false;
   }
@@ -199,33 +215,31 @@ export class ChatImagesPanel extends LitElement {
     try {
       const [info, conns] = await Promise.all([
         api.chats.get(this.chatId),
-        api.connections.list(),
+        connections.load(),
       ]);
-      this.applyInfo(info, conns.connections);
+      this.applyInfo(info, conns);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
   }
 
   private applyInfo(info: ChatInfo, connections: Connection[]): void {
-    this._draft = info.image ?? fallbackSettings();
-    this._inherited = info.image_inherited ?? this._draft;
-    this._overrides = info.image_overrides ?? {};
+    this._o = SparseOverrides.from(
+      imageAccess,
+      IMAGE_KEYS,
+      info.image ?? fallbackSettings(),
+      info.image_inherited ?? info.image ?? fallbackSettings(),
+      info.image_overrides,
+    );
     this._connections = connections;
-    this._patch = {};
-    this._clear = new Set();
   }
 
   private imageConnections(): Connection[] {
-    return this._connections.filter(
-      (c) => c.type === "image" || (c.type === "multimodal" && c.config?.multimodal?.image === true),
-    );
+    return connectionsFor(this._connections, "image");
   }
 
   private textConnections(): Connection[] {
-    return this._connections.filter(
-      (c) => c.type === "image_textgen" || c.type === "chat" || c.type === "multimodal",
-    );
+    return connectionsFor(this._connections, "image_text");
   }
 
   private connectionName(id: number): string {
@@ -234,77 +248,23 @@ export class ChatImagesPanel extends LitElement {
   }
 
   private fieldValue(key: ImageKey): unknown {
-    switch (key) {
-      case "enabled":
-      case "every_n":
-      case "probability":
-      case "source":
-      case "regex":
-        return this._draft.auto[key];
-      default:
-        return (this._draft as unknown as Record<string, unknown>)[key];
-    }
+    return this._o.get(key);
   }
 
   private inheritedFieldValue(key: ImageKey): unknown {
-    switch (key) {
-      case "enabled":
-      case "every_n":
-      case "probability":
-      case "source":
-      case "regex":
-        return this._inherited.auto[key];
-      default:
-        return (this._inherited as unknown as Record<string, unknown>)[key];
-    }
-  }
-
-  private setDraftValue(draft: ImageSettings, key: ImageKey, value: unknown): void {
-    switch (key) {
-      case "enabled":
-        draft.auto = { ...draft.auto, enabled: Boolean(value) };
-        return;
-      case "every_n":
-        draft.auto = { ...draft.auto, every_n: Number(value) };
-        return;
-      case "probability":
-        draft.auto = { ...draft.auto, probability: Number(value) };
-        return;
-      case "source":
-        draft.auto = { ...draft.auto, source: String(value) };
-        return;
-      case "regex":
-        draft.auto = { ...draft.auto, regex: String(value) };
-        return;
-      default:
-        (draft as unknown as Record<string, unknown>)[key] = value;
-    }
+    return this._o.inheritedValue(key);
   }
 
   private setField(key: ImageKey, value: unknown): void {
-    const draft = { ...this._draft, auto: { ...this._draft.auto } };
-    this.setDraftValue(draft, key, value);
-    this._draft = draft;
-    this._patch = { ...this._patch, [key]: value };
-    const clear = new Set(this._clear);
-    clear.delete(key);
-    this._clear = clear;
+    this._o = this._o.withValue(key, value);
   }
 
   private reset(key: ImageKey): void {
-    const draft = { ...this._draft, auto: { ...this._draft.auto } };
-    this.setDraftValue(draft, key, this.inheritedFieldValue(key));
-    this._draft = draft;
-    const patch = { ...this._patch };
-    delete patch[key];
-    this._patch = patch;
-    this._clear = new Set([...this._clear, key]);
+    this._o = this._o.withReset(key);
   }
 
   private overridden(key: ImageKey): boolean {
-    if (this._clear.has(key)) return false;
-    if (Object.prototype.hasOwnProperty.call(this._patch, key)) return true;
-    return Object.prototype.hasOwnProperty.call(this._overrides, key);
+    return this._o.isOverridden(key);
   }
 
   private inheritedText(key: ImageKey): string {
@@ -359,9 +319,8 @@ export class ChatImagesPanel extends LitElement {
     this._error = "";
     this._busy = true;
     try {
-      const image: Record<string, unknown> = { ...this._patch };
-      if (this._clear.size) image.clear = [...this._clear];
-      if (!Object.keys(image).length) {
+      const image = this._o.payload();
+      if (!image) {
         this._busy = false;
         return;
       }
@@ -385,7 +344,7 @@ export class ChatImagesPanel extends LitElement {
     this._error = "";
     try {
       const info = await api.chats.updateSettings(this.chatId, {
-        image: { clear: [...IMAGE_KEYS] },
+        image: this._o.resetAllPayload(),
       });
       store.setChatInfo(info);
       sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId: this.chatId });
@@ -401,7 +360,7 @@ export class ChatImagesPanel extends LitElement {
   }
 
   render() {
-    const dirty = Object.keys(this._patch).length > 0 || this._clear.size > 0;
+    const dirty = this._o.dirty;
     return html`
       <div class="row">
         <span class="hint">Chat overrides are layered over profile, universe, and image-target defaults.</span>

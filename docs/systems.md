@@ -65,18 +65,74 @@ JSON, and disallow unknown fields.
   `default_toggle` (starting state) and `required` (always on; per-chat toggles
   cannot disable it).
 - Character sheets are per-profile (`profile.db.character`); party membership is
-  per-chat. Each sheet is a **specialized lorebook**: metadata (`name`, `note`,
-  `persona`, `tags`), a required `description` (plain text synthesized as a
-  static entry, default `on_turn_count: 1` / every turn), a required `notes`
-  (plain text synthesized as a transient entry, default fuzzy display-name
-  keyword), and an optional `entries` map of full lorebook specs. The two
-  triggers are editable. Description/notes/entries are inserted through the same
-  G5 reference pipeline as lorebooks; the normal `# Party` block is a names-only
-  cast list, while party reaction prompts still use the full descriptions.
-  Universe `characters/` cards are predefined party members (static assets,
-  imported or reset into the profile library and tracked by
+  per-chat. Each sheet is a **specialized lorebook**: flat metadata (`name`,
+  `note`, `created_by`, `version`, `persona`, `tags`), a `description` object, a
+  `notes` object, and an optional `entries` map of full lorebook specs. The
+  description and notes objects combine the prompt text (`content`) with the
+  lorebook trigger that places it; every field is optional and defaults to an
+  empty content plus the documented trigger defaults (description: enabled /
+  every turn / chat+active_party; notes: enabled / transient / fuzzy
+  display-name keyword / chat only). Description/notes/entries are inserted
+  through the same G5 reference pipeline as lorebooks; the normal `# Party`
+  block is a names-only cast list, while party reaction prompts still use the
+  full descriptions. Universe `characters/` cards are predefined party members
+  (static assets, imported or reset into the profile library and tracked by
   `(source, source_key)`); they are never references, and per-chat edits live in
-  the user/chat database.
+  the user/chat database. `created_by` + `version` drive shared-sheet imports
+  with the same duplicate/upgrade rules as universe cards.
+- **Template characters:** `<character-root>/**/*.json` (default
+  `<exe>/templates/character`) is scanned when a profile space opens. Each file
+  installs a library row with `source=template` and its relative path as
+  `source_key`; missing files are added, identical content is a duplicate,
+  same-creator higher `version` updates in place, and otherwise the library row
+  is kept. `POST /characters/reload` forces template-sourced rows to match the
+  files (IDs stay stable); rows the user created/imported are untouched,
+  deleting a file does not delete a row, and broken files are warnings. The
+  library UI has a **reload templates** button and a `template` badge.
+- **Image galleries:** characters and universes own a tagged gallery
+  (`imageasset.Asset{file, tags, note}`); the first asset is the default
+  avatar/cover. Character galleries persist as `character.images` JSON
+  (profile schema v4) with files in `<data>/characters/<slug>/` (renaming a
+  sheet moves the folder; deleting it removes the folder); universe galleries
+  round-trip in `universe.json` with files in `<root>/<folder>/images/`, so
+  folder copy and `.tar.zst` bundles carry them. Templates serve their shipped
+  images but reject uploads. Uploads are capped at 8 MiB and sniffed to
+  png/jpeg/webp/gif; file names are generated, validated, and confined to the
+  owning directory. Per-entity routes are `POST .../images`,
+  `POST .../images/generate` (Imagine), `GET/PATCH/DELETE .../images/{file}`,
+  and `PUT .../images/primary`; each mutation returns the updated entity.
+  Imagine resolves only the profile image layer (`user.config.image` plus
+  image-target defaults), writes a textgen prompt when
+  `image_text_connection` is set (otherwise a deterministic metadata prompt),
+  calls the image driver, and stores the result as a `generated` gallery
+  asset with the final prompt as its note; failures write nothing. The UI uses
+  the shared `image-gallery` editor (including an **Imagine** section) and
+  `entity-avatar` (initials fallback) in library rows, the character picker,
+  and the party roster. Tags such as `expression:*`/`state:*` are the
+  hook for the future LLM expression system.
+
+## Quick replies
+
+- Profile-scoped snippets in `profile.db.quick_reply` (`name` unique, `text`,
+  optional `shortcut` + `category`, `position`). Name/text are required;
+  shortcuts auto-prefix `/`, are lowercased, cannot contain spaces, must be
+  unique case-insensitively, and `/image` is reserved.
+- `quickreplies.Manager` owns list/get/upsert/delete/reorder; PUT-by-name
+  upserts in place (creation time/position kept) and reorder is stale-client
+  safe (unlisted entries keep their order).
+- Routes: `GET /quickreplies`, `POST /quickreplies/reorder`,
+  `GET/PUT/DELETE /quickreplies/{name}`.
+- The prompt bar menu inserts a snippet into the composer or sends it
+  immediately. A leading slash token (`/hi rest`) expands at send time in the
+  shell, so prompt macros (`{{user}}`, `{{party}}`, …) resolve server-side and
+  `/image` inside a snippet still queues an image.
+- The composer also offers **slash autocomplete**: typing `/` (or a shortcut
+  prefix) with no trailing text opens a suggestion list; ArrowUp/Down moves,
+  Enter/Tab inserts the snippet, Escape closes, and `/image` stays reserved.
+- The WebUI keeps one cached list (`state/quick-replies.ts`, local subscribers
+  plus a `QUICK_REPLIES_CHANGED` broadcast) and edits it in the dedicated
+  **Settings → Quick replies** tab (`settings-quick-replies`: filter, new,
+  create/save/reorder/delete, shortcut validation).
 
 ## Sharing
 
@@ -86,8 +142,12 @@ JSON, and disallow unknown fields.
   (`/export/bundle`, `/import/bundle`) carry a universe's characters/assets or a
   character's reserved images. `data/shared/` holds files/notes for
   cross-profile exchange (`.json`/`.md`/`.txt`/`.zst`).
-- Both layers use `skip|overwrite|copy`; copy allocates the next identity slot
-  for universes/characters and suffixes promptbook/lorebook names.
+- Both layers use `skip|overwrite|copy` through one import contract
+  (`server/src/library`): identical content is reported `duplicate` and never
+  copied, a same-creator higher version is `updated` even in skip mode, and
+  copy allocates the next identity slot for universes/characters or a
+  `(n)` suffix for promptbook/lorebook names. Bundle responses count actions
+  through one tally.
 - Bundles never include secrets or connection credentials. Chat sharing is
   bundle-dependent and deferred.
 - See [sharing.md](sharing.md).
@@ -122,22 +182,138 @@ lorebook edits append updated directives instead of forcing a rebuild unless a
 baked entry is disabled/deleted. State-note edits re-render in place
 (`ChangeState`); only a static-placement note edit rebuilds.
 
+**Summary head fallback.** Older turns are represented by their `<preplan>`
+summary; when a turn has no summary the engine uses its compressed text, then
+its original text, in that order. The head fills only the remaining window
+budget (newest summaries first) so fallback originals cannot overrun the
+window; skipped/older entries are dropped rather than pushing the payload over
+`max_window`.
+
+**Instruction grouping.** Four optional paired delimiters wrap the core groups
+(user-level `user.config.instruct_grouping`, defaults in
+`templates/defaults.json`): system instructions (card instructions +
+promptbook), the scenario instruction, baked references, and transient
+references. They are ordinary payload blocks (`Source = "grouping"`) in the
+group's own section, rendered only when the group has content; each side is
+independent and an empty value removes it. Living appends, history, chat
+defines, party cast, and state notes are never wrapped. Static groups are part
+of the cached prefix; `PUT /user` invalidates open engines.
+
+**Invalidation.** Managers publish after a committed write on the space's
+`notify.Bus` (`server/src/notify`) and the Scroll subscribes once: chat-scoped
+lorebook entry edits keep the append/update path, while character, promptbook,
+universe, profile, and whole-book lorebook writes invalidate every open engine.
+Route handlers never decide what to invalidate, so a new write path cannot
+forget a cache.
+
+**Block → message transform.** `chat/prompt.Messages` is the only converter
+from ordered blocks to provider messages. It expands `{{user}}` and the
+roster macros (see [Macros](#macros)), applies inbound regex, tags member
+turns with `Name: ` when the roster has more than one name (the whole roster,
+so historical speakers stay attributable), clamps roles, and merges
+consecutive same-role runs. Scene, party, universe-reaction, image-textgen,
+and the debug preview all call it; a rule added there applies to every LLM
+surface. `FinalRole` (`user.config.chat.final_message_role`, default `user`)
+moves the trailing *instruction* block (`universe-prompt`, `party-prompt`,
+card/scenario post instruction) to `system` for providers that reject a
+trailing user instruction; a trailing chat turn is never rewritten.
+
+**Budget.** `chat/prompt.Budget` estimates the prompt against the Scroll's
+`max_window`, trims the oldest volatile history first and then the summary
+head, and never trims the cached prefix, instructions, or the newest chat turn.
+The debug payload preview reports `tail_tokens`, `budget_trimmed`, and
+`budget_over`.
+
+## Macros
+
+`server/src/macros` expands prompt tokens in one place; `prompt.Messages` calls
+`ExpandAll` for every block, so scene, party, universe, image, and preview
+surfaces agree.
+
+| Token | Scope | Expansion |
+|---|---|---|
+| `{{user}}` | every prompt block | The chat user-row persona's display name when one is selected, else the profile display name (default `User`). |
+| `{{universe}}` | every prompt block with an active chat | The active universe card's display name (creation prefix stripped); literal when no universe is resolved. |
+| `{{self}}` | universe/character-authored text | The owning entity's display name: the universe card for its instructions/scenario/post-instructions/lorebook, the character for its description/notes/entries and party sheet. Expanded at block creation, so a multi-character party prompt names each sheet correctly. Promptbook, chat text, and state notes leave it literal. |
+| `{{party}}` | party instruction text only | Individual call: the reacting member's name. Grouped call: the comma list. Never expanded in the main scene prompt. |
+| `{{allparty}}` | every prompt block with roster context | Every roster display name, **including the user row**, in roster-id order (0 first, then ascending). Disabled, offstage, and connectionless members are included. |
+| `{{allnotuser}}` | every prompt block with roster context | As above, but excludes the user row positionally (never by name). If the user row was deleted, all names expand. |
+
+- Names use `identity.DisplayName` (creation prefix stripped).
+- The user row (id 0) resolves to its persona character's display name when
+  set, otherwise the profile name.
+- Roster rows without a resolvable character have no name and are skipped.
+- Tokens stay literal when the surface has no roster (or when `allnotuser`
+  would be empty), so a typo is visible instead of silently blank.
+- Expansion order is `{{user}}` → `{{universe}}` →
+  `{{allparty}}`/`{{allnotuser}}` → inbound regex. Outbound regex never sees
+  macros; they are prompt-only.
+- Image textgen (chat scene prompts and entity **Imagine**) expands the same
+  macros in its pre/style/post/focus and entity metadata. Entity Imagine passes
+  the card name (or a character's source universe) for `{{universe}}`.
+- `{{party}}` stays scoped to party builders; it is not a global token.
+
 ## Chat state notes
 
 `chatsettings.StateEntry` is the generic named-note shape: `name`, `note` (meta
 only), `text`, `section` (`volatile` default, or `static`/`transient`), `order`,
-`enabled`. Notes live in `universe_settings[state.entries]`, render in
-`(order, name)` order as one `# State` block per placement, and share the chat
-setting keys/merge rules with every other per-chat override. The manual editor
-is Chat Settings → State. Future trackers (dice, inventory, goals, scene) reuse
-these entries instead of adding another prompt path.
+`enabled`, `writable`. Notes live in the chat DB's `chat_state` table
+(`storage/chat_state.go`, ordered by `ord, name`), so single notes can be
+upserted/deleted and lists can exceed the old 64-entry cap; the shared chat DB
+transaction keeps wording/validation sane. They render in `(order, name)` order
+as one `# State` block per placement, and share the chat setting keys/merge
+rules with every other per-chat override. The manual editor is Chat Settings →
+State. Future trackers (dice, inventory, goals, scene) reuse these entries
+instead of adding another prompt path. API: `GET/PUT` replace the list,
+`POST`/`PUT {name}`/`DELETE {name}` handle one note.
+
+**Model-written notes.** Marking a note `writable` adds a volatile
+`state-writer` instruction listing the writable names and the reply format:
+
+```
+<state>
+## Note name
+new note text
+</state>
+```
+
+The main scene reply (and its regeneration) extracts the block after
+`<preplan>`, strips it from the visible text, and updates only enabled writable
+notes named in the block (unknown, empty, disabled, or over-long updates are
+ignored; notes are never created or cleared). The chat-level state toggle and
+entry `enabled` gates still apply, and party/universe reaction prompts exclude
+the instruction so only the scene reply writes state.
 
 ## Lorebooks
 
-- `lorebooks` is a pure engine: enabled → scope/window → turn type/cadence →
-  keyword/BM25 → probability, with recursion and cycle guards.
+- `lorebooks` is a pure engine: after the absolute `enabled` gate, the
+  trigger methods are **OR'd in priority order** — turn-count cadence →
+  keyword/BM25 → probability. The first satisfied method triggers; an entry
+  with no configured method is **always-on** (the deliberate default, less
+  error-prone than a silently dead entry; `on_turn_count: 1` is the explicit
+  spelling). Scope text, the match window
+  (`match.match_turns` / `match.match_token_window`), turn type, and cooldown
+  bound what a method scans and when it may fire, not whether it must match.
+  `score_match.enabled` gates the BM25 half. Probability is the last-priority
+  trigger path and always places the reference in the transient block; it is
+  only rolled when the turn/keyword methods miss.
+- The entry spec groups its matcher config under `match`
+  (`match_turns`, `match_token_window`, `keyword`, `score_match`);
+  `score_match` carries `enabled`, `BM25{k,b,tk}`, and `vector{st,tk,k}`.
+  Only `description` is required: a missing/empty `keyword` block is an
+  empty list (no keyword condition), and an entry with no turn count or
+  probability is therefore always-on (so a probability-only entry also works). The vector block is parsed, validated, and
+  persisted for the future
+  BM25 + vector RRF retrieval (D-031) but is not evaluated yet. The flat
+  fields are a read-only fallback for older cards and character trigger JSON,
+  and `Spec()` always emits the nested form.
+- Keyword/fuzzy/BM25 scoring is `server/src/textmatch`: case-insensitive
+  substring, fuzzy (single-word edit ratio and multi-word token-set Jaccard at
+  0.85), and BM25 with `Score{k,b,tk}` (nil = defaults, explicit zero honored).
+  Party keyword triggers call the same matcher; retrieval can reuse it.
 - `lorebookmgr` exposes three public scopes: user books, universe card maps,
-  and chat books.
+  and chat books, resolved through one internal `home` adapter per scope
+  (`home.go`), so book/entry CRUD has no per-type switches.
 - `ResolveChat` merges chat → universe → attached user books. Anchors are
   `[G#,R#]` (`G1` chat, `G2` universe, `G4` user; `G3` reserved).
 - Static entries bake into the static block; new/transient/probability entries
@@ -177,12 +353,78 @@ these entries instead of adding another prompt path.
   `/api/extra/generate/stream` with a configurable `{{system}}`/`{{messages}}`
   prompt template; OpenAI-compatible connections keep the existing chat
   completions transport.
+- Wire dialects are a registry (`api/protocol.go`): a protocol implements
+  `Stream`, `ListModels`, `CheckHealth`, and `Body`; OpenAI
+  (`openai.go`) and KoboldCpp (`kobold.go`) register themselves. Client
+  dispatch is one lookup; an unknown/empty protocol falls back to OpenAI.
 - Model discovery uses the API endpoint and is exposed per API and per saved
   connection. Model selection remains on the connection profile.
+- Image backends are a registry too (`image/driver.go`): `openai` (two-step,
+  `/images/generations`) and `native` (`NativeChat`: one OpenAI-compatible
+  chat-completions request with `modalities:["image","text"]`, reading
+  `message.images[]`, content image parts, or `data[]`) register at init.
+  `image.Select(name, native)` picks the driver; `params.image.provider`
+  overrides the default, and a capability mismatch is an explicit error.
+  Native prompts skip the textgen pre/post (there is no prompt-writing stage)
+  and instead carry a direct-image pre plus directive; provider-specific
+  knobs ride in `params.image.request_json`.
+- Outbound provider calls share one scaffold (`api/http.go`): `DoRequest`
+  (URL join, config headers, auth, caller-owned body), `DoJSON` (bounded read
+  + typed status error), `StatusError` (body snippet + `Retry-After` in
+  seconds or HTTP-date). Streaming keeps its timeout policy in the caller.
+- Chat-side connection use is one predicate table (`chat/connections.go`):
+  `validateConnection` (chat/image/image-text capability), `resolveConnection`
+  (validate → resolve endpoint/model), and `generationFor` (secret fetch).
+  Chat, party, image, and image-textgen all resolve through it.
+
+## Errors
+
+Every JSON error body is `{error, code}`. `writeError` maps domain sentinels to
+status + code; hand-written error bodies inherit a status-derived code
+(`validation`, `unauthorized`, `forbidden`, `not_found`, `conflict`,
+`rate_limited`, `timeout`, `internal`). `apperr.Code(err)` is the stable
+classifier (`validation`, `not_found`, `in_use`, `busy`, `queue_full`,
+`job_not_found`, `not_configured`, `conflict`, `timeout`, `internal`).
+
+`ErrNotConfigured` covers the settings preconditions: no chat connection, a
+deleted/unresolvable connection, a missing secret, or no image target. It maps
+to HTTP 400 with code `not_configured`; the webui routes that code to the
+connection guide (pre-send rejection, streamed reply error, and image submit).
+Job views and SSE `error`/`party_error` events carry the same code.
+
+## Layered chat settings
+
+Image, history, and party settings share one engine
+(`server/src/chat/sparse_settings.go`):
+
+1. built-in defaults (party seeds the `defaults.json` base prompts via
+   `defaults.EnsureUser`),
+2. the profile patch (`user.config.image` / `.history` / `.party`),
+3. domain layers (`customize`: scenario `image_style`, image target
+   connection defaults, `user.config.connections` party defaults),
+4. the sparse chat patch stored in `universe_settings` (`image.settings` /
+   `history.settings` / `party.settings`).
+
+Each domain keeps its `apply` semantics (clamping, prompt appends, enum
+validation); the engine owns the one profile read, decode rules, layer order,
+and stored-patch application. Patch writes go through `chatsettings.MergeJSON`,
+so `clear` (return a key to the inherited value) is implemented once.
+`SessionInfo` exposes both the inherited layer and the raw override for
+per-field reset UI.
+
+Name-reference lists (promptbook, character seeding, lorebook attachments,
+Scroll refs) use `refs.Normalize` (exact dedupe) / `refs.NormalizeFold`
+(case-insensitive, lorebook attachments) / `refs.Merge` (profile-then-chat,
+first wins).
 
 ## Replies, jobs, and pools
 
 - `POST /chats/{id}/reply` and `/regenerate` submit an in-memory job.
+- `Reply` and `Continue` run through one `generateMainReply` pipeline: the
+  same guard, prompt build, stream, `<preplan>`/outbound transforms, main
+  draft, party/universe phases, group finalize + autosave timer, and auto
+  image. The plan supplies the guard origin and a setup step (append the user
+  turn, or commit pending groups and anchor after the tail).
 - Jobs are queued globally/per-chat with per-API/connection concurrency caps,
   target locks, and adaptive pools.
 - Job kinds map to runners (`chat/jobs.go`): `reply`, `regenerate`,
@@ -191,9 +433,13 @@ these entries instead of adding another prompt path.
   cases in the scheduler. TTS/ASR are expected to register runners.
 - A pool tracks memory, cooldown, success streaks, and network failures; 429/503
   reduce concurrency, success increments after a timer.
-- Transport is provider-dispatched: OpenAI-compatible chat completions or
-  native KoboldCpp generation, using the resolved endpoint, auth scheme,
-  params, and request JSON.
+- Text and image submissions share `JobManager.enqueue`: generation
+  resolution, the queue-cap check and registry insert (one lock section), job
+  construction, and the `queued` event exist once. Text jobs dedupe request
+  ids; image jobs are always new work.
+- Transport is provider-dispatched through the protocol registry: OpenAI-compatible
+  chat completions or native KoboldCpp generation, using the resolved endpoint,
+  auth scheme, params, and request JSON.
 - SSE events (`queued`, `start`, `reasoning`, `delta`, `done`, party events,
   `snapshot`, `throttled`, `cancelled`, `error`, `job_done`) are replayable per
   chat/job. `reasoning`/`party_reasoning` carry provider "thinking": it streams
@@ -205,11 +451,21 @@ these entries instead of adding another prompt path.
   to it (`RegenerateTurn` rejects other turns and excludes the swiped reply
   from the prompt), while `POST /chats/{id}/continue` appends a brand-new
   message after it with the current replies kept in context (party phases
-  run like a normal reply, no user turn is appended).
+  run like a normal reply, no user turn is appended). A trailing **user
+  prompt** (for example after deleting a single assistant reply) is also a
+  tail and offers **generate reply** through the same continue path; starting
+  that generation moves the prompt into history immediately while the pending
+  reply takes the tail. Bulk deleting from an assistant reply through the
+  newest turn is a rewind: the orphaned prompt is removed too, so the previous
+  assistant reply becomes the tail and stays swipeable. A committed greeting is also a tail when it is the
+  newest turn; its arrows pick another scenario first message
+  (`PATCH /chats/{id} {greeting_index}`), matching the swipe concept for a
+  non-LLM opening.
 - Chat text renders through the client formatter (`state/rich-text.ts`):
   HTML comments are stripped, and headings, code fences, pipe tables, quotes,
   flat lists, emphasis, and dialogue/action colors are rendered as escaped
-  Lit templates (never raw HTML).
+  Lit templates (never raw HTML). Dialogue styling keeps the original
+  opening/closing quote characters; they are content, not formatting markers.
 
 ## Media assets
 
@@ -235,38 +491,78 @@ through it, and deletes chat assets through it.
   back at its original positions.
 - The UI exposes regeneration on the latest/tail group; the backend supports any
   supported assistant turn.
+- History rows and the tail expose a **turn inspector** child window
+  (`?window=turn-detail&chat=<id>&turn=<id>`). It reads the turn fresh from
+  `GET /chats/{id}/turns/{turnID}` and tabs Original, Compressed (when the
+  compressor has filled `compressed_text`), Summary, and Payload. Payload is a
+  placeholder until the Debug option persists per-message request bodies.
 - Party members are chat rows `id=0` (user) / `>0` (NPC) with typed config.
 - Replies may be individual or grouped; grouped output is parsed from
-  `<turn character="Name">` blocks. `OFFSTAGE` hides a member.
-- Party prompt text comes from `templates/defaults.json` plus profile/chat
-  appends only. Universe and character cards never contribute party prompts.
+  `<turn character="Name">` blocks (also accepts `speaker`/`name`/`who`,
+  quoted or unquoted names, and provider-escaped tags). A single triggered
+  member always uses the individual prompt even when the chat setting is
+  grouped, so it never sees the `<turn>` wrapper instruction. `OFFSTAGE`
+  hides a member.
+- Party placement is slot-based: main reply, one reserved slot per selected
+  member in sort/roster order, then the universe reaction after every selected
+  party slot. A grouped response written out of order cannot reorder the
+  committed turns, and a failed/offstage member only leaves a gap, never pulls
+  the universe reply forward.
+- Party and universe generation are **two separate pipelines**; the
+  authoritative block order, cache identity, and connection rules are in
+  `docs/plans/party-generation.md` and `docs/plans/scrollcache-identity.md`.
+  **Party generation** piggybacks the universe payload when the call runs on
+  the universe connection identity (base URL + secret account + model) and
+  `party_specialized.enabled` is false: `single|group` →
+  `[party_personality]`+`[party_example]` → triggered lore → cached scroll
+  minus the last four continuous turns → `post_instruct`. A different
+  connection uses the short format automatically (party instructions →
+  triggered lore → history bounded by the connection's
+  `min_window`/`context_size`, or its `party_specialized` window when enabled)
+  with its own identity cache. Enabling `party_specialized` on the universe
+  connection is the deliberate cache-breaking choice.
+- Party-authored history posts use the configurable
+  `party_prefix`/`party_suffix` (default `### {{self}}` / empty, with
+  `{{self}}` expanding to that post's owner); when both are empty the
+  historical `Name: text` speaker tag is used.
+- The party-settings UI currently exposes the specialized toggle and max
+  history only; dedicated specialized controls are deferred (D-060).
 
 ## Universe response payloads
 
-`chat/universe_prompt.go` builds every universe-facing prompt. The cached
-prefix (static + scroll minus the last four turns + lore appends/transient
-references) is identical across the variants, so KV-cache reuse survives.
+`chat/universe_prompt.go` builds every universe-facing prompt. The three
+response modes are distinct and must not be described as one path:
 
-- **Scene reply (user)**: cached prefix → volatile state notes → character
-  info (active party) → last four turns → `universe_user_response_pre` →
-  deferred party notice (only when the previous group has party turns) →
-  card/scenario post instructions → `universe_user_response_post`.
-- **Party reaction, default**: cached prefix → state notes → character info
-  (reacting members) → last four turns → injected main reply draft →
-  `universe_{singleparty|groupparty}_response_pre` → injected party reply
-  drafts → party pacing line → `universe_{...}_response_post` (user role).
-- **Party reaction, specialized** (`universe_party_response_method.specialized`):
-  pre → character info → state notes → triggered lore + history trimmed
-  newest-first to `max_history_context` tokens → main reply draft → party
-  replies → pacing → post.
-- Pacing is a permission selected from
-  `defaults.json[user.universe_response_party_pacing]`; overrides carry the
-  index only. It applies to party reactions, never the user scene reply.
+- **`user`**: no separate universe reaction call. Committed party turns sit
+  before the user turn, so the next payload contains the party turns followed
+  by the user turn and the universe answers everyone at once.
+  `universe_generation.party.post_instruct` is prepended to the normal user
+  post-instruction block; **pacing is not inserted**. The user message is
+  wrapped by `universe_generation.user.header/footer`, and
+  `universe_generation.user.final_instruct` applies.
+- **`grouped`**: one universe call answers the consolidated party turns. The
+  party block is wrapped by `universe_generation.party.header/footer`, then
+  `party.pacing` and `party.post_instruct` follow.
+  `universe_generation.party.final_instruct` is **always** appended, with a
+  party-specific summary format.
+- **`individual`**: one universe call per party turn (rare). Same shape as
+  grouped, with each party turn wrapped individually; pacing, post, and the
+  party final instruction apply per call.
+- **Short format** (a different universe party-response connection identity,
+  or `party_specialized.enabled` on the shared connection) uses the resolved
+  connection's `party_specialized` window (or its normal
+  `min_window`/`context_size`); the wrapper, pacing, post, and final rules are
+  unchanged.
+- The optional universe party-response connection is resolved from the
+  profile default (`user.config.universe_generation.party.connection_id`) with
+  a per-universe row in `profile.db`; it is never stored in a universe card or
+  `defaults.json`. A different connection identity automatically selects the
+  specialized payload.
 - Drafts stay transient: the main reply and party replies are injected
   explicitly until the next user prompt commits the group. Committed party
-  turns are noticed (not re-injected) by the deferred notice.
-- Card/scenario post instructions are omitted from party reactions (the
-  volatile tail is rebuilt) and kept in the scene reply.
+  turns are ordinary history in `user` mode.
+- Card/scenario post instructions are omitted from separate party reactions
+  (the volatile tail is rebuilt) and kept in the scene reply.
 
 ## Pull windows and virtual history
 
@@ -280,6 +576,21 @@ references) is identical across the variants, so KV-cache reuse survives.
 - `components/virtual-scroller.ts` is a Lit-native, PrimeVue-style scroller:
   `items`, `itemSize`, `numToleratedItems`, lazy loading, `scrollToIndex`,
   prepend anchoring, and measured variable heights via `ResizeObserver`.
+- The reply surface shares one message shape: `components/turn-view.ts`
+  (+ `components/turn-styles.ts`) renders a committed turn's header, optional
+  thinking block, and inline-editable body. `chat-turn-row` wraps it with the
+  history icon actions; `last-reply` wraps it with tail actions. Committed
+  turns always render **before** drafts/pending, so a posted message never
+  disappears while a refresh is in flight; only a draft for the *same* group
+  (regeneration) hides its committed rows. Draft and pending boxes reuse the
+  same `.turn` shell with a dashed accent, and the history panel shows a
+  floating **↓ latest** button when the reader has scrolled away from the
+  newest turn.
+- Refresh ordering is part of the invariant: commit, reply/party/job done,
+  edit, delete, move, and cross-window `TURN_UPDATE`/`DRAFT_COMMIT` all refresh
+  turns **before** drafts, so the draft mirror cannot empty before the
+  committed replacement is in the store. Images anchored to the reserved tail
+  reply render after it inside the tail block, not above it.
 - `components/history-browser.ts` is the older/filtered overlay. It pulls
   independent windows (`older_turns`), filters by role/member/origin/text, and
   can jump to a turn in the main tail.
@@ -288,7 +599,10 @@ references) is identical across the variants, so KV-cache reuse survives.
   `universe_settings[history.settings]`; `SessionInfo.history`,
   `history_inherited`, and `history_overrides` expose the layers. The store and
   history browser use the effective chat config, and Chat Settings → History
-  edits the sparse override.
+  edits the sparse override through the shared `state/overrides.ts` controller
+  (the Images panel uses the same one; each supplies a field accessor for its
+  config shape and the patch types are derived from `Partial<Config>` in
+  `api/types.ts`).
 - Greetings are a transient one-draft turn group, not a synthetic history row.
   Empty chats seed a `greeting` group from the scenario first messages; selecting
   or editing updates that draft. Commit appends the selected greeting as a normal
@@ -299,20 +613,43 @@ references) is identical across the variants, so KV-cache reuse survives.
 ## Context visibility
 
 - `GET /chats/{id}/context` returns the stitched payload plus the window
-  budget: `max_window`, `rebuild_turns`, and `turns_since_rebuild`. Turn blocks
+  budget: `max_window`, `min_window`, `target_window`, `working_tokens`,
+  `budget_warning`, `rebuild_turns`, and `turns_since_rebuild`. Turn blocks
   in the middle buffer carry `compressed: true` when their text came from
   `chatlog.compressed_text`.
+- The budget resolves per pull: chat `context.settings` min/max tokens →
+  connection `ChatOptions.min_window`/`context_size` → defaults (24k target /
+  48k max). Instructions, lore, state, and post blocks are subtracted first;
+  the remainder is the working budget. `budget_warning` is set when that
+  remainder is over or nearly exhausted, and the context inspector shows it.
+- Allocation block thresholds live under `user.scroll.blocks.verbatim` and
+  `user.scroll.blocks.middle` (`min_tokens`/`max_tokens`/`min_turns`/
+  `max_turns`). Min values are floors, max values are hard caps; the server
+  clamps them to sane ranges and enforces `min <= max`.
+- Baked references are capped by `user.scroll.lore` (`max_tokens`/`max_percent`
+  of the target window; effective cap = smaller non-zero). Entries are included
+  in priority order, `ignore_budget` entries are always kept, and
+  `lore_baked_tokens`/`lore_budget`/`lore_dropped`/`lore_warning` ride on the
+  context payload. Lore entries may carry a `compressed` rendering previewed and
+  accepted in the editor; matching still uses the original description.
+- `PATCH /chats/{id}` stores the chat-level min/max/rebuild overrides as a
+  sparse `context.settings` patch (`SessionInfo.context` exposes the raw
+  values), and the same patch stores the chat-level compression override
+  (`compressor.settings`; blank/inherit falls back to `user.config.compressor`).
 - Fetching the context is a normal Scroll pull: it can roll-append or trigger a
   rebuild exactly like the next reply would. The UI pulls on open, on generation
   completion, and after turn/settings mutations (debounced); it never polls, and
   it skips while a reply is streaming.
-- `context-inspector` (overlay or `?window=context`) shows a used/max bar, the
-  rebuild countdown, compressed-turn and summary-head totals, and one group per
-  section (static → scroll → transient → volatile) with source chips and
-  expandable block text. State notes and lorebook references are identifiable by
-  their `source`.
+- `context-inspector` (chat-bar **Context** button, overlay, or `?window=context`)
+  shows a used/max bar, the rebuild countdown, compressed-turn and summary-head
+  totals, and tabs: **Settings** (per-chat max tokens, rebuild turns, and the
+  chat-level compression override), **Static** (static + scroll), and
+  **Volatile** (transient + volatile), with source chips and expandable block
+  text. State notes, instruction-grouping delimiters, and lorebook references
+  are identifiable by their `source`.
 - The status bar shows a compact meter (`ctx 46% (18.4k/40k) · rb 3/16`) that
-  opens the inspector; the chat menu Global dropdown has a "Context window" item.
+  opens the inspector; the chat bar also has the Context button next to Chat
+  settings.
 
 ## Turn metadata
 
@@ -329,6 +666,21 @@ references) is identical across the variants, so KV-cache reuse survives.
   - greeting → user, injected/system
 - Metadata is copied from committed history into reopened drafts and back into
   the new turns on group commit.
+- Generated variants and committed turns also carry `prompt`: prompt /
+  completion / total tokens, cache read/creation tokens, generated and
+  finished timestamps (Unix ms), time-to-generate and first-token latency,
+  model/connection id, and a `stale` flag. Provider usage is read from the
+  final streaming or non-streaming `usage` object (OpenAI cached-token details,
+  Anthropic `cache_read_input_tokens`/`cache_creation_input_tokens`, DeepSeek
+  `prompt_cache_hit_tokens`/`prompt_cache_miss_tokens`); the local tokenizer
+  fills missing counts and sets `source=estimate`. Streaming requests ask for
+  `stream_options.include_usage`, which params/request_json can override.
+- Staleness is context-aware: editing a turn marks its own and every later
+  prompt stale; deleting and reordering mark the affected later prompts (or
+  all prompts for a reorder) stale. Editing a draft variant marks its own and
+  its sibling party/universe prompt variants stale. The turn inspector's
+  **Prompt** tab renders the metadata, and history/tail headers show a
+  `prompt stale` badge.
 - Regeneration requires `source=llm`, a non-system owner, and a supported
   owner/target combination. Greeting/system messages are not regenerable.
 
@@ -349,11 +701,79 @@ references) is identical across the variants, so KV-cache reuse survives.
 
 ## Compression and summaries
 
-- Browser worker (LLMLingua-2) is the primary compressor; it writes
-  `chatlog.compressed_text`.
-- Server compressor is a no-op stub.
-- Summary head uses `chatlog.summary` from `<preplan>` extraction.
-- Compression is opt-in and leader-elected via Web Locks.
+- Browser worker is enabled by default and leader-elected via Web Locks; it
+  writes `chatlog.compressed_text`. Shipped defaults live in
+  `templates/defaults.json` under `app.compression` and are served by
+  `GET /defaults`; `user.config.compressor` overlays them per profile. The
+  default is the DistilRoBERTa base ONNX export (`Xenova/distilroberta-base`,
+  q8 ~83 MB); DistilBERT (`Xenova/distilbert-base-uncased`) is the faster
+  middle option. Base models
+  are scored by token entropy of the vocabulary distribution; the
+  TinyBERT/XLM-R options are LLMLingua-2 keep/drop classifiers.
+  Quantization is a saved setting (`compressor.quantize`: `auto`, `q8`, `q4`,
+  `q4f16`, `fp16`, `fp32`); the selector only offers the ONNX exports the
+  chosen checkpoint actually ships, `auto` picks q8 for the Xenova/XLM-R
+  exports and fp32 for TinyBERT, and changing model or dtype reloads the
+  worker (the cache keys on both).
+  Text is compressed in token windows: `compressor.chunkSize` is 128, 256, or
+  512 tokens (default 256) and `compressor.chunkOverlap` is 0–30% (default 20).
+  Overlap is model context only; a token is emitted at most once, so window
+  boundaries never duplicate text.
+  Model-load progress is reported in the status bar/settings; failures surface
+  the underlying error and the settings provide **retry model load**. A worker
+  module/runtime failure and a stalled init are handled instead of leaving the
+  loop stuck. Deferred (D-057): an automatic retry ladder that drops to a
+  smaller/quantized checkpoint when the selected model fails to load; today the
+  worker stops at `unavailable` and waits for an explicit retry.
+- Server worker (`server/src/compressor`) runs per profile: chat mutations and
+  keepalives enqueue a chat, the worker scans oldest turns (skipping the newest
+  `keepTurns`, short text, and already-compressed rows) and writes
+  `compressed_text`. `provider=auto` probes the **Python companion**
+  (`companion/compressor_server.py`, loopback `127.0.0.1:8099`) at `/health` and
+  uses it when healthy, otherwise the built-in pure-Go extractive heuristic.
+  A companion without `llmlingua` answers `/health` with 503, which counts as
+  unhealthy (one log line, then the heuristic for the probe cache window)
+  instead of sending every turn into a sidecar call that can only fail.
+  Server settings live under `user.config.compressor.server` (`enabled`,
+  `provider`, `endpoint`, `model`, `quantize`, `timeoutSecs`); the server stays
+  CGo-free and never blocks the Scroll. `quantize` is `auto`, `int8`, or `fp16`
+  and is forwarded to the sidecar with each request: `int8` uses PyTorch CPU
+  dynamic quantization, `fp16` halves the weights and is meant for CUDA.
+  Changing the model or quantization loads another cached sidecar instance.
+  LLMLingua `compress_prompt` arguments are configurable too:
+  `force_tokens` (default `["\n", "\"", "*", "!", "?", "I", "you", "he", "she",
+  "they"]`) and `drop_consecutive` (default `true`), both shipped in
+  `defaults.json` and sent with every request. The default sidecar model is
+  `microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank`; XLM-R Large
+  is the larger option.
+- The companion is a separate pure-Python process (`llmlingua` +
+  `onnxruntime`); run `python compressor_server.py --preload mbert` from
+  `companion/`. Protocol: `GET /health`, `POST /compress {text, rate, model,
+  quantize, force_tokens, drop_consecutive}` → `{text, model, quantize}`, and
+  `POST /shutdown` (requires the `X-Shutdown-Token` header the server passes at
+  launch). Models/aliases match the server-side UI ids; `quantize` is `auto`,
+  `int8` (CPU dynamic quantization), or `fp16`.
+- **Lifecycle:** the server generates a per-instance shutdown token, passes it
+  with `--shutdown-token`, and on exit calls `POST /shutdown`, waits up to 5s,
+  then kills the child. On Windows the child also joins a kill-on-close job
+  object, so even a force-killed server cannot leave the companion running.
+  An externally managed companion (no token) rejects `/shutdown` and is never
+  stopped by the server.
+- **Autolaunch:** `templates/defaults.json` `app.companion {autolaunch, listen,
+  port}` controls a Go supervisor (`server/src/companion`) that launches the
+  script next to the exe (or the repo `companion/`) with `--host`/`--port`,
+  probes `/health` every few seconds, restarts after an exit or a >15s
+  unhealthy period, and pipes child stdout/stderr into the server log. `python`
+  may be overridden with `app.companion.python`; otherwise the `.venv` then
+  `python3`/`python` on PATH is used. `autolaunch: false` is for an externally
+  managed companion; the worker health probe still uses it when present.
+- Both paths share `rate` / `keepTurns` / `minChars`; the browser and server
+  model selects are separate lists because transformers.js and Python need
+  different checkpoints.
+- Summary head uses `chatlog.summary` from `<preplan>` extraction, falling back
+  to compressed text and then the original turn when the summary is missing.
+- The sidecar contract is `POST {text, rate, model} → {text}`; an error or
+  empty response leaves the turn raw.
 
 ## Frontend state
 
@@ -389,10 +809,85 @@ references) is identical across the variants, so KV-cache reuse survives.
   with `?window=`. `CHAT_SETTINGS_CHANGED` tells the master to refresh cached
   chat info and the effective pull windows after a child edits settings,
   image/history overrides, or lorebook attachments.
-- `components/ui-tabs.ts` is the shared tab strip (chat settings, Settings).
-- `components/styles.ts` exports `sharedStyles`, `formStyles` (labelled
-  controls, grids, fieldsets, status lines), and `libraryStyles` (master-detail
-  libraries) so screens stop copying form CSS.
+- Accessibility: `prompt-dialog` is a real modal (`role="dialog"`,
+  `aria-modal`, `aria-labelledby`, focus trap, Escape/Enter, opener focus
+  restored); `app-overlays` closes the active overlay on Escape unless a child
+  dialog already handled it; `app-menu` skips disabled entries when arrowing;
+  `ui-tabs` has roving tabindex + arrow/Home/End navigation and
+  `aria-controls` (`panel-prefix`) with `role="tabpanel"` panels where wired;
+  below 900px the chat rails become drawers and settings forms collapse to one
+  column at 780px.
+- `components/ui-tabs.ts` is the shared tab strip (chat settings, Settings,
+  universe editor Form/JSON + General/Lorebook, character editor tabs); its
+  buttons are `type="button"`, so a strip embedded in a form never submits it.
+- `components/ui-select.ts` is the shared dropdown select: optional search
+  filter on the first dropdown line, optional lazy `virtual-scroller` rendering
+  for long lists, optional per-option image icon, and an optional trigger-level
+  action button. Emits `change` (`{ key, option }`) and `select-action`
+  (`{ key }`). Used by the party persona picker, universe/card import, the
+  activity connection selector, the lorebook attach-book picker, and the landing
+  new-chat connection selector.
+- `components/styles.ts` is the design-system layer. `sharedStyles` owns the
+  dark-theme tokens (surface/border/text/accent/danger/success, spacing scale
+  `--space-1..5`, radii, font sizes, control heights, focus ring) plus the base
+  look and variants of native controls (`button` default/`primary`/`danger`/
+  `ghost`, inputs, textareas, selects, checkboxes). `uiStyles` adds layout and
+  field primitives (`.stack`, `.row`, `.grid-2/3`, `.field`, `.check-row`/
+  `.check-grid`, `.section`/`.section-head`/`.section-body`, trigger `.group`,
+  `.badge`, `.empty-state`, `.actions-bar`). `formStyles` (labelled controls,
+  grids, fieldsets, status lines) and `libraryStyles` (master-detail libraries)
+  remain the legacy shapes for screens not yet migrated. New UI composes the
+  tokens/primitives instead of copying control CSS; features that share a
+  composition (library shell, image gallery, lorebook entry editor, tabs,
+  select, party settings form) stay components. The lorebook entry editor is
+  the reference layout: status row (enabled/transient/ignore budget) → entry
+  text → trigger groups in engine priority order (turn cadence →
+  keyword/BM25 → probability) → placement/scope and reserved vector retrieval
+  as secondary disclosures. Character Content reuses it per section and is the
+  default editor tab for an existing character (General remains the tab for a
+  new sheet, where the name lives). The character library mirrors the universe
+  split: `settings-characters` owns list/filter/import/actions while
+  `<character-editor>` owns the sheet tabs, draft state, gallery, and save
+  payload; `<universe-editor>` does the same for cards. `?window=ui-kit`
+  renders the living reference (tokens, buttons, fields, checks, badges,
+  trigger groups, tabs, and a sample message row); Settings → Debug exposes an
+  **open UI kit** action.
+- `components/virtual-list.ts` owns fixed-height list presentation: row
+  templates are stamped inside its shadow root, so the owning screen's CSS
+  cannot reach them. Rows must use `.row`/`.row-main`/`.row-name`/`.row-meta`/
+  `.badge` and plain `<button>` actions (styled by the list); the libraries,
+  lorebook lists, and character picker follow that contract.
+- `components/party-settings-form.ts` (`<party-settings-form>`) is the one
+  party-settings editor: it takes a `PartySettingsDraft` + effective settings +
+  connections and emits `draft-change`/`save`/`cancel`/`reload-connections`.
+  Both the chat party panel (`mode="chat"`, raw append fields + effective
+  hints) and Settings → Profile (`mode="profile"`, appends over
+  `defaults.json`) render it, so options cannot drift. `state/party.ts` owns
+  the pure half: `triggerDraft`/`triggerConfig` (concurrent trigger set +
+  unknown-key preservation), `triggerSummary`, and
+  `settingsDraft`/`chatPartyPatch`/`profilePartyPatch`.
+- `components/character-picker.ts` owns the party Create/Import picker
+  (profile NPCs + quick create + universe-card import); `party-manager.ts`
+  renders it as the `Create / Import` tab.
+- `settings-connections.ts` keeps selection/loading/persistence; nav + secret
+  form come from `components/connection-editor-views.ts`, and the
+  provider-endpoint/connection-profile forms from
+  `components/connection-form-views.ts`, over host interfaces
+  (`ConnectionEditorHost`/`ConnectionFormHost`).
+- `components/library-shell.ts` (`<library-shell>`) owns the master-detail DOM
+  for the three libraries: search + create head, `filters`/`list`/
+  `detail-actions`/`detail` slots, and the count line. It emits
+  `library-search`/`library-create`; promptbook, characters, and universes keep
+  their own data, filtering, and editor and pass only props/slots. The dead
+  `_ok` status state was removed with it.
+- `state/overrides.ts` is the one sparse chat-override controller: immutable
+  (`withValue`/`withReset`), it tracks draft/inherited/stored-overrides/
+  pending-patch/clear and produces the save payload (`payload()`,
+  `resetAllPayload()`). History and images panels hold it in one reactive
+  property and supply only a field accessor (flat history + normalization;
+  image keys flattened out of `auto`). `state/search.ts` (`matchesSearch`) and
+  `state/forms.ts` (`formValue`) are the shared list matcher and form reader
+  used by every library/list/editor screen.
 - Chat Settings tabs: General, Images, History, **State** (`chat-state-panel`).
 - Missing-connection guidance: `connection-guide` is an app-shell overlay with
   `need` (`chat`|`image`) and `reason` (`missing`|`unselected`). It opens from

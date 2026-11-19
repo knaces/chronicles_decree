@@ -9,7 +9,6 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
-	"chronicles-decree/server/src/scroll"
 )
 
 // Route split (readme canonical):
@@ -180,7 +179,6 @@ func (h *handlers) createLorebook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusCreated, book)
 }
 
@@ -202,7 +200,6 @@ func (h *handlers) putLorebook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	writeJSON(w, http.StatusOK, book)
 }
 
@@ -219,7 +216,6 @@ func (h *handlers) deleteLorebook(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.deps.Chats.InvalidateAll()
 	w.WriteHeader(http.StatusNoContent)
 }
 
@@ -266,7 +262,6 @@ func (h *handlers) createLorebookEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.notifyEntry(target, entry, scroll.LorebookAdded)
 	writeJSON(w, http.StatusCreated, entryFrom(entry, target))
 }
 
@@ -290,11 +285,37 @@ func (h *handlers) putLorebookEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.notifyEntry(target, entry, scroll.LorebookUpdated)
 	writeJSON(w, http.StatusOK, entryFrom(entry, target))
 }
 
 // deleteLorebookEntry deletes one entry.
+// previewLorebookCompression returns a compressed candidate without writing it.
+func (h *handlers) previewLorebookCompression(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Text string  `json:"text"`
+		Rate float64 `json:"rate"`
+	}
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if strings.TrimSpace(req.Text) == "" {
+		writeError(w, fmt.Errorf("%w: text is required", apperr.ErrValidation))
+		return
+	}
+	if req.Rate == 0 {
+		req.Rate = 0.65
+	}
+	if req.Rate < 0.1 || req.Rate > 0.9 {
+		writeError(w, fmt.Errorf("%w: rate must be 0.1..0.9", apperr.ErrValidation))
+		return
+	}
+	out, err := h.deps.Lorebooks.PreviewCompress(r.Context(), req.Text, req.Rate)
+	if handleErr(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"compressed": out, "rate": req.Rate})
+}
+
 func (h *handlers) deleteLorebookEntry(w http.ResponseWriter, r *http.Request) {
 	target, ok := targetOrFail(w, r)
 	if !ok {
@@ -318,19 +339,5 @@ func (h *handlers) deleteLorebookEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	h.notifyEntry(target, entry, scroll.LorebookDeleted)
 	w.WriteHeader(http.StatusNoContent)
-}
-
-func (h *handlers) notifyEntry(target lorebookmgr.Target, entry lorebooks.Entry, action scroll.ChangeAction) {
-	if target.Type != lorebookmgr.TypeChat {
-		h.deps.Chats.InvalidateAll()
-		return
-	}
-	chatID, err := strconv.ParseInt(target.ID, 10, 64)
-	if err != nil {
-		h.deps.Chats.InvalidateAll()
-		return
-	}
-	h.deps.Chats.NotifyLorebook(chatID, entry.ID, action)
 }

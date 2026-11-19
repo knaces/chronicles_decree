@@ -78,6 +78,55 @@ func TestStateRoutes(t *testing.T) {
 		res.Body.Close()
 	}
 
+	// Per-row writes: POST upserts, PUT/{name} updates, DELETE/{name}
+	// removes. Every response returns the whole list.
+	res = doJSON(t, http.MethodPost, ts.URL+"/chats/1/state",
+		`{"name":"mood","text":"Wary.","writable":true}`)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("post state entry: %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = doJSON(t, http.MethodPut, ts.URL+"/chats/1/state/inventory",
+		`{"text":"Torch, rope, lantern."}`)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("put state entry: %d", res.StatusCode)
+	}
+	res.Body.Close()
+	res = doJSON(t, http.MethodDelete, ts.URL+"/chats/1/state/disabled", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("delete state entry: %d", res.StatusCode)
+	}
+	res.Body.Close()
+
+	res = doJSON(t, http.MethodGet, ts.URL+"/chats/1/state", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("get state after rows: %d", res.StatusCode)
+	}
+	var rows struct {
+		Entries []struct {
+			Name     string `json:"name"`
+			Text     string `json:"text"`
+			Writable bool   `json:"writable"`
+		} `json:"entries"`
+	}
+	if err := json.NewDecoder(res.Body).Decode(&rows); err != nil {
+		t.Fatalf("decode rows: %v", err)
+	}
+	res.Body.Close()
+	if len(rows.Entries) != 3 {
+		t.Fatalf("rows after per-entry writes = %+v", rows.Entries)
+	}
+	byName := map[string]string{}
+	for _, entry := range rows.Entries {
+		byName[entry.Name] = entry.Text
+	}
+	if byName["inventory"] != "Torch, rope, lantern." || byName["mood"] != "Wary." {
+		t.Fatalf("per-entry writes = %+v", rows.Entries)
+	}
+	if _, ok := byName["disabled"]; ok {
+		t.Fatalf("deleted entry still present: %+v", rows.Entries)
+	}
+
 	// Chat-level toggle rides on PATCH /chats/{id}.
 	res = doJSON(t, http.MethodPatch, ts.URL+"/chats/1", `{"state":false}`)
 	if res.StatusCode != http.StatusOK {

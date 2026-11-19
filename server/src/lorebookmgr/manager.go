@@ -23,6 +23,8 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/lorebooks"
+	"chronicles-decree/server/src/notify"
+	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
 )
@@ -119,15 +121,41 @@ type BookDetail struct {
 	Entries map[string]lorebooks.Spec `json:"entries"`
 }
 
+// Compressor previews a compressed candidate for one lore entry. It must not
+// write anything; the caller decides whether to accept the result.
+type Compressor interface {
+	Compress(ctx context.Context, text string, rate float64) (string, error)
+}
+
 // Manager owns cross-scope lorebook books.
 type Manager struct {
-	store     *storage.Manager
-	universes *universe.Manager
+	store      *storage.Manager
+	universes  *universe.Manager
+	compressor Compressor
+	notify.Publisher
 }
 
 // New builds the unified manager.
 func New(store *storage.Manager, universes *universe.Manager) *Manager {
 	return &Manager{store: store, universes: universes}
+}
+
+// SetCompressor wires the manual compression preview provider.
+func (m *Manager) SetCompressor(c Compressor) { m.compressor = c }
+
+// PreviewCompress returns a compressed candidate for text without writing it.
+func (m *Manager) PreviewCompress(ctx context.Context, text string, rate float64) (string, error) {
+	if m.compressor == nil {
+		return text, fmt.Errorf("%w: compressor unavailable", apperr.ErrNotConfigured)
+	}
+	out, err := m.compressor.Compress(ctx, text, rate)
+	if err != nil {
+		return text, fmt.Errorf("%w: %v", apperr.ErrNotConfigured, err)
+	}
+	if strings.TrimSpace(out) == "" {
+		return text, fmt.Errorf("%w: compressor returned empty text", apperr.ErrValidation)
+	}
+	return out, nil
 }
 
 // ParseType normalizes a public type. Empty means "all" for list calls.
@@ -208,20 +236,6 @@ func (m *Manager) validateTarget(ctx context.Context, t Target) (Target, error) 
 		return Target{Type: TypeChat, ID: strconv.FormatInt(chatID, 10)}, nil
 	}
 	return Target{}, fmt.Errorf("%w: unsupported lorebook type %q", apperr.ErrValidation, typ)
-}
-
-func (m *Manager) bookName(ctx context.Context, t Target) string {
-	switch t.Type {
-	case TypeUser:
-		return t.ID
-	case TypeUniverse:
-		if card, ok := m.universes.Get(t.ID); ok {
-			return card.Name
-		}
-		return t.ID
-	default:
-		return "Chat " + t.ID
-	}
 }
 
 // Books lists book summaries. Type/id narrow the list; ChatID restricts
@@ -394,11 +408,15 @@ func (m *Manager) chatBooks(ctx context.Context, chatID int64, typ Type, id stri
 }
 
 func (m *Manager) bookForTarget(ctx context.Context, target Target, mode Return) (Book, error) {
-	entries, err := m.entriesFor(ctx, target)
+	h, err := m.homeFor(target)
 	if err != nil {
 		return Book{}, err
 	}
-	return bookFromEntries(target.Type, target.ID, m.bookName(ctx, target), entries, mode), nil
+	entries, err := h.entries(ctx)
+	if err != nil {
+		return Book{}, err
+	}
+	return bookFromEntries(target.Type, target.ID, h.name(ctx), entries, mode), nil
 }
 
 // chatAttachments returns the chat's universe and attached user books.
@@ -408,21 +426,11 @@ func (m *Manager) chatAttachments(ctx context.Context, chatID int64) (string, []
 		return "", nil, err
 	}
 	universeName := strings.TrimSpace(settings["universe.name"])
-	var refs []string
+	var list []string
 	if raw := strings.TrimSpace(settings[settingLorebookRefs]); raw != "" {
-		_ = json.Unmarshal([]byte(raw), &refs)
+		_ = json.Unmarshal([]byte(raw), &list)
 	}
-	seen := map[string]bool{}
-	out := make([]string, 0, len(refs))
-	for _, raw := range refs {
-		name := strings.TrimSpace(raw)
-		if name == "" || seen[strings.ToLower(name)] {
-			continue
-		}
-		seen[strings.ToLower(name)] = true
-		out = append(out, name)
-	}
-	return universeName, out, nil
+	return universeName, refs.NormalizeFold(list), nil
 }
 
 func typeRank(t Type) int {
@@ -482,12 +490,18 @@ func (m *Manager) Book(ctx context.Context, t Target) (BookDetail, error) {
 	if err != nil {
 		return BookDetail{}, err
 	}
-	if target.Type == TypeUser {
-		if _, err := m.store.GetLorebookBook(ctx, string(TypeUser), target.ID); err != nil {
-			return BookDetail{}, err
-		}
+	h, err := m.homeFor(target)
+	if err != nil {
+		return BookDetail{}, err
 	}
-	entries, err := m.entriesFor(ctx, target)
+	exists, err := h.bookExists(ctx)
+	if err != nil {
+		return BookDetail{}, err
+	}
+	if !exists {
+		return BookDetail{}, storage.ErrNotFound
+	}
+	entries, err := h.entries(ctx)
 	if err != nil {
 		return BookDetail{}, err
 	}
@@ -496,7 +510,7 @@ func (m *Manager) Book(ctx context.Context, t Target) (BookDetail, error) {
 		specs[entry.Name] = entry.Spec()
 	}
 	return BookDetail{
-		Type: target.Type, ID: target.ID, Name: m.bookName(ctx, target), Entries: specs,
+		Type: target.Type, ID: target.ID, Name: h.name(ctx), Entries: specs,
 	}, nil
 }
 
@@ -507,25 +521,12 @@ func (m *Manager) CreateBook(ctx context.Context, t Target, entries map[string]l
 	if err != nil {
 		return BookDetail{}, err
 	}
-	if target.Type == TypeUser {
-		if _, err := m.store.GetLorebookBook(ctx, string(TypeUser), target.ID); err == nil {
-			return BookDetail{}, storage.ErrInUse
-		} else if !errors.Is(err, storage.ErrNotFound) {
-			return BookDetail{}, err
-		}
-		if _, err := m.store.PutLorebookBook(ctx, storage.LorebookBookRecord{
-			Scope: string(TypeUser), Name: target.ID,
-		}); err != nil {
-			return BookDetail{}, err
-		}
-		return m.PutBook(ctx, target, entries)
-	}
-	existing, err := m.entriesFor(ctx, target)
+	h, err := m.homeFor(target)
 	if err != nil {
 		return BookDetail{}, err
 	}
-	if len(existing) > 0 {
-		return BookDetail{}, storage.ErrInUse
+	if err := h.prepareCreate(ctx); err != nil {
+		return BookDetail{}, err
 	}
 	return m.PutBook(ctx, target, entries)
 }
@@ -544,47 +545,15 @@ func (m *Manager) PutBook(ctx context.Context, t Target, entries map[string]lore
 		}
 		normalized[entry.Name] = entry.Spec()
 	}
-	switch target.Type {
-	case TypeUser:
-		if _, err := m.store.PutLorebookBook(ctx, storage.LorebookBookRecord{
-			Scope: string(TypeUser), Name: target.ID,
-		}); err != nil {
-			return BookDetail{}, err
-		}
-		rows := make([]storage.LorebookRecord, 0, len(normalized))
-		for name, spec := range normalized {
-			raw, err := json.Marshal(spec)
-			if err != nil {
-				return BookDetail{}, fmt.Errorf("lorebookmgr: encode %q: %w", name, err)
-			}
-			rows = append(rows, storage.LorebookRecord{
-				Scope: string(TypeUser), Book: target.ID,
-				Name: name, Config: string(raw), Enabled: enabledOf(spec),
-			})
-		}
-		if err := m.store.ReplaceCoreLorebooks(ctx, string(TypeUser), target.ID, rows); err != nil {
-			return BookDetail{}, err
-		}
-	case TypeChat:
-		chatID, _ := strconv.ParseInt(target.ID, 10, 64)
-		rows := make([]storage.ChatLorebook, 0, len(normalized))
-		for name, spec := range normalized {
-			raw, err := json.Marshal(spec)
-			if err != nil {
-				return BookDetail{}, fmt.Errorf("lorebookmgr: encode %q: %w", name, err)
-			}
-			rows = append(rows, storage.ChatLorebook{
-				Name: name, Config: string(raw), Enabled: enabledOf(spec),
-			})
-		}
-		if err := m.store.ReplaceChatLorebooks(ctx, chatID, rows); err != nil {
-			return BookDetail{}, err
-		}
-	case TypeUniverse:
-		if err := m.universes.ReplaceLorebook(target.ID, normalized); err != nil {
-			return BookDetail{}, err
-		}
+	h, err := m.homeFor(target)
+	if err != nil {
+		return BookDetail{}, err
 	}
+	if err := h.replace(ctx, normalized); err != nil {
+		return BookDetail{}, err
+	}
+	// A whole-book write is not an append-only edit: open sessions rebuild.
+	m.emit(target, notify.ActionReplaced, 0)
 	return m.Book(ctx, target)
 }
 
@@ -594,16 +563,15 @@ func (m *Manager) DeleteBook(ctx context.Context, t Target) error {
 	if err != nil {
 		return err
 	}
-	switch target.Type {
-	case TypeUser:
-		return m.store.DeleteLorebookBook(ctx, string(TypeUser), target.ID)
-	case TypeChat:
-		chatID, _ := strconv.ParseInt(target.ID, 10, 64)
-		return m.store.ReplaceChatLorebooks(ctx, chatID, nil)
-	case TypeUniverse:
-		return m.universes.ReplaceLorebook(target.ID, nil)
+	h, err := m.homeFor(target)
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("%w: unsupported lorebook type %q", apperr.ErrValidation, target.Type)
+	if err := h.clear(ctx); err != nil {
+		return err
+	}
+	m.emit(target, notify.ActionDeleted, 0)
+	return nil
 }
 
 // GetEntry returns one entry by name.
@@ -639,7 +607,12 @@ func (m *Manager) CreateEntry(ctx context.Context, t Target, name string, spec l
 	} else if exists {
 		return lorebooks.Entry{}, storage.ErrInUse
 	}
-	return m.putEntry(ctx, target, name, spec)
+	entry, err := m.putEntry(ctx, target, name, spec)
+	if err != nil {
+		return lorebooks.Entry{}, err
+	}
+	m.emit(target, notify.ActionAdded, entry.ID)
+	return entry, nil
 }
 
 // UpdateEntry replaces an existing entry; missing names return ErrNotFound.
@@ -655,7 +628,16 @@ func (m *Manager) UpdateEntry(ctx context.Context, t Target, name string, spec l
 	if !exists {
 		return lorebooks.Entry{}, storage.ErrNotFound
 	}
-	return m.putEntry(ctx, target, existing.Name, spec)
+	entry, err := m.putEntry(ctx, target, existing.Name, spec)
+	if err != nil {
+		return lorebooks.Entry{}, err
+	}
+	action := notify.ActionUpdated
+	if strings.TrimSpace(existing.Compressed) != strings.TrimSpace(entry.Compressed) {
+		action = notify.ActionCompressed
+	}
+	m.emit(target, action, entry.ID)
+	return entry, nil
 }
 
 // DeleteEntry removes one entry; missing names return ErrNotFound.
@@ -671,16 +653,46 @@ func (m *Manager) DeleteEntry(ctx context.Context, t Target, name string) error 
 	if !exists {
 		return storage.ErrNotFound
 	}
-	switch target.Type {
-	case TypeUser:
-		return m.store.DeleteCoreLorebook(ctx, string(TypeUser), target.ID, entry.Name)
-	case TypeChat:
-		chatID, _ := strconv.ParseInt(target.ID, 10, 64)
-		return m.store.DeleteChatLorebookByName(ctx, chatID, entry.Name)
-	case TypeUniverse:
-		return m.universes.DeleteLorebook(target.ID, entry.Name)
+	h, err := m.homeFor(target)
+	if err != nil {
+		return err
 	}
-	return fmt.Errorf("%w: unsupported lorebook type %q", apperr.ErrValidation, target.Type)
+	if err := h.deleteEntry(ctx, entry.Name); err != nil {
+		return err
+	}
+	m.emit(target, notify.ActionDeleted, entry.ID)
+	return nil
+}
+
+// emit publishes one lorebook change. Entry actions carry the stored entry
+// id (the scroll anchor); whole-book writes pass 0.
+func (m *Manager) emit(target Target, action notify.Action, refID int64) {
+	scope, chatID, ok := notifyScope(target)
+	if !ok {
+		return
+	}
+	m.Emit(notify.Change{
+		Kind: notify.KindLorebook, Scope: scope, Target: target.ID,
+		ChatID: chatID, RefID: refID, Action: action,
+	})
+}
+
+// notifyScope maps a public target to its bus scope (chat targets also
+// carry the numeric chat id).
+func notifyScope(t Target) (notify.Scope, int64, bool) {
+	switch t.Type {
+	case TypeUser:
+		return notify.ScopeUser, 0, true
+	case TypeUniverse:
+		return notify.ScopeUniverse, 0, true
+	case TypeChat:
+		id, err := strconv.ParseInt(t.ID, 10, 64)
+		if err != nil || id <= 0 {
+			return "", 0, false
+		}
+		return notify.ScopeChat, id, true
+	}
+	return "", 0, false
 }
 
 // ResolveChat returns user + universe + chat entries for the scroll
@@ -714,95 +726,19 @@ func (m *Manager) putEntry(ctx context.Context, target Target, name string, spec
 	if err != nil {
 		return lorebooks.Entry{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
 	}
-	raw, err := json.Marshal(normalized.Spec())
+	h, err := m.homeFor(target)
 	if err != nil {
-		return lorebooks.Entry{}, fmt.Errorf("lorebookmgr: encode %q: %w", normalized.Name, err)
+		return lorebooks.Entry{}, err
 	}
-	switch target.Type {
-	case TypeUser:
-		if _, err := m.store.PutLorebookBook(ctx, storage.LorebookBookRecord{
-			Scope: string(TypeUser), Name: target.ID,
-		}); err != nil {
-			return lorebooks.Entry{}, err
-		}
-		rec, err := m.store.PutCoreLorebook(ctx, storage.LorebookRecord{
-			Scope: string(TypeUser), Book: target.ID,
-			Name: normalized.Name, Config: string(raw), Enabled: normalized.Enabled,
-		})
-		if err != nil {
-			return lorebooks.Entry{}, err
-		}
-		return entryFromRecord(lorebooks.HomeUser, rec.ID, rec.Name, rec.Config, rec.Enabled)
-	case TypeChat:
-		chatID, _ := strconv.ParseInt(target.ID, 10, 64)
-		rec, err := m.store.PutChatLorebook(ctx, chatID, storage.ChatLorebook{
-			Name: normalized.Name, Config: string(raw), Enabled: normalized.Enabled,
-		})
-		if err != nil {
-			return lorebooks.Entry{}, err
-		}
-		return entryFromRecord(lorebooks.HomeChat, rec.ID, rec.Name, rec.Config, rec.Enabled)
-	case TypeUniverse:
-		if err := m.universes.PutLorebook(target.ID, normalized.Name, normalized.Spec()); err != nil {
-			return lorebooks.Entry{}, err
-		}
-		entry, ok, err := m.GetEntry(ctx, target, normalized.Name)
-		if err != nil {
-			return lorebooks.Entry{}, err
-		}
-		if !ok {
-			return lorebooks.Entry{}, fmt.Errorf("lorebookmgr: universe %q did not return saved entry", target.ID)
-		}
-		return entry, nil
-	}
-	return lorebooks.Entry{}, fmt.Errorf("%w: unsupported lorebook type %q", apperr.ErrValidation, target.Type)
+	return h.putEntry(ctx, normalized)
 }
 
 func (m *Manager) entriesFor(ctx context.Context, target Target) ([]lorebooks.Entry, error) {
-	switch target.Type {
-	case TypeUser:
-		rows, err := m.store.ListCoreLorebooks(ctx, string(TypeUser), target.ID)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]lorebooks.Entry, 0, len(rows))
-		for _, rec := range rows {
-			entry, err := entryFromRecord(lorebooks.HomeUser, rec.ID, rec.Name, rec.Config, rec.Enabled)
-			if err != nil {
-				continue
-			}
-			out = append(out, entry)
-		}
-		return out, nil
-	case TypeChat:
-		chatID, _ := strconv.ParseInt(target.ID, 10, 64)
-		rows, err := m.store.ListChatLorebook(ctx, chatID)
-		if err != nil {
-			return nil, err
-		}
-		out := make([]lorebooks.Entry, 0, len(rows))
-		for _, rec := range rows {
-			entry, err := entryFromRecord(lorebooks.HomeChat, rec.ID, rec.Name, rec.Config, rec.Enabled)
-			if err != nil {
-				continue
-			}
-			out = append(out, entry)
-		}
-		return out, nil
-	case TypeUniverse:
-		if m.universes == nil {
-			return nil, universe.ErrNotFound
-		}
-		entries, ok, err := m.universes.LorebookEntries(target.ID)
-		if err != nil {
-			return nil, err
-		}
-		if !ok {
-			return nil, universe.ErrNotFound
-		}
-		return entries, nil
+	h, err := m.homeFor(target)
+	if err != nil {
+		return nil, err
 	}
-	return nil, fmt.Errorf("%w: unsupported lorebook type %q", apperr.ErrValidation, target.Type)
+	return h.entries(ctx)
 }
 
 func entryFromRecord(home string, id int64, name, config string, rowEnabled bool) (lorebooks.Entry, error) {

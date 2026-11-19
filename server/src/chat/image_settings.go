@@ -4,11 +4,10 @@ package chat
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 
-	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/user"
 )
 
 // Defaults for image prompt generation.
@@ -16,6 +15,14 @@ const (
 	defaultImageTextgenPre  = "Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composition, and mood."
 	defaultImageTextgenPost = "Return only the image prompt, without explanations or markdown."
 	defaultImagePrompt      = "{{prompt}}"
+)
+
+// Native multimodal generation has no textgen stage: the provider returns
+// pixels, so the built-in prompt-writing defaults are replaced by a direct
+// image instruction. Style, scenario, focus, and history still apply.
+const (
+	nativeImagePre       = "You generate images. Depict the request as a single image, focusing on subject, environment, lighting, composition, and mood."
+	nativeImageDirective = "Generate the image now. Return the image directly, without commentary."
 )
 
 // ImageAutoSettings controls automatic image generation.
@@ -156,87 +163,69 @@ func (s ImageSettings) apply(p *ImageSettingsPatch) ImageSettings {
 	return s
 }
 
-func parseImagePatch(raw any) *ImageSettingsPatch {
-	if raw == nil {
-		return nil
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
-	}
-	var p ImageSettingsPatch
-	if json.Unmarshal(b, &p) != nil {
-		return nil
-	}
-	return &p
+// imageSettingsLayer is the layered image setting. The middle layers are
+// domain-specific: the active scenario's style and the image target
+// connection's model defaults.
+var imageSettingsLayer = settingsLayer[ImageSettings, ImageSettingsPatch]{
+	profileKey: "image",
+	chatKey:    chatsettings.Image,
+	defaults:   func(*Manager) ImageSettings { return defaultImageSettings() },
+	apply:      func(s ImageSettings, p *ImageSettingsPatch) ImageSettings { return s.apply(p) },
+	customize: func(ctx context.Context, m *Manager, settings map[string]string, _ *user.Profile, v ImageSettings) ImageSettings {
+		if m.universes != nil {
+			if card, ok := m.universes.Get(settings[SettingUniverse]); ok {
+				// Style is scenario-scoped: switching the active scenario
+				// switches the bias. No scenario (or an empty style) leaves
+				// the profile value in place.
+				if sc, ok := card.Scenario(settings[SettingScenario]); ok && strings.TrimSpace(sc.ImageStyle) != "" {
+					v.Style = sc.ImageStyle
+				}
+			}
+		}
+		// Image target connection supplies model-specific defaults.
+		if v.ImageConnectionID > 0 && m.apis != nil {
+			if conn, err := m.apis.GetConnection(ctx, v.ImageConnectionID); err == nil && conn.Config != nil {
+				if strings.TrimSpace(conn.Config.ImageTextgenPre) != "" {
+					v.TextgenPre = conn.Config.ImageTextgenPre
+				}
+				if strings.TrimSpace(conn.Config.ImageTextgenPost) != "" {
+					v.TextgenPost = conn.Config.ImageTextgenPost
+				}
+				if conn.Config.ImageWidth > 0 {
+					v.Width = conn.Config.ImageWidth
+				}
+				if conn.Config.ImageHeight > 0 {
+					v.Height = conn.Config.ImageHeight
+				}
+				if conn.Config.ImageSteps > 0 {
+					v.Steps = conn.Config.ImageSteps
+				}
+				if conn.Config.ImageCFG > 0 {
+					v.CFG = conn.Config.ImageCFG
+				}
+				if strings.TrimSpace(conn.Config.ImagePrompt) != "" {
+					v.Prompt = conn.Config.ImagePrompt
+				}
+				if strings.TrimSpace(conn.Config.ImageNegative) != "" {
+					v.Negative = conn.Config.ImageNegative
+				}
+			}
+		}
+		return v
+	},
 }
 
 // EffectiveImageSettings resolves defaults <- user <- universe style <-
 // image target connection <- chat override.
 func (m *Manager) EffectiveImageSettings(ctx context.Context, chatID int64) (ImageSettings, error) {
-	settings, err := m.store.GetUniverseSettings(ctx, chatID)
-	if err != nil {
-		return ImageSettings{}, err
-	}
-	_, effective, err := m.imageSettingsLayers(ctx, settings)
+	_, effective, err := imageSettingsLayer.resolve(ctx, m, chatID)
 	return effective, err
 }
 
 // imageSettingsLayers returns the inherited image settings (everything
 // before the chat override) and the effective settings.
 func (m *Manager) imageSettingsLayers(ctx context.Context, settings map[string]string) (ImageSettings, ImageSettings, error) {
-	inherited := defaultImageSettings()
-	if m.users != nil {
-		if profile, err := m.users.Get(ctx); err == nil {
-			inherited = inherited.apply(parseImagePatch(profile.Config["image"]))
-		}
-	}
-	if m.universes != nil {
-		if card, ok := m.universes.Get(settings[SettingUniverse]); ok {
-			// Style is scenario-scoped: switching the active scenario
-			// switches the bias. No scenario (or an empty style) leaves
-			// the user/profile value in place.
-			if sc, ok := card.Scenario(settings[SettingScenario]); ok && strings.TrimSpace(sc.ImageStyle) != "" {
-				inherited.Style = sc.ImageStyle
-			}
-		}
-	}
-	// Image target connection supplies model-specific defaults.
-	if inherited.ImageConnectionID > 0 && m.apis != nil {
-		if conn, err := m.apis.GetConnection(ctx, inherited.ImageConnectionID); err == nil && conn.Config != nil {
-			if strings.TrimSpace(conn.Config.ImageTextgenPre) != "" {
-				inherited.TextgenPre = conn.Config.ImageTextgenPre
-			}
-			if strings.TrimSpace(conn.Config.ImageTextgenPost) != "" {
-				inherited.TextgenPost = conn.Config.ImageTextgenPost
-			}
-			if conn.Config.ImageWidth > 0 {
-				inherited.Width = conn.Config.ImageWidth
-			}
-			if conn.Config.ImageHeight > 0 {
-				inherited.Height = conn.Config.ImageHeight
-			}
-			if conn.Config.ImageSteps > 0 {
-				inherited.Steps = conn.Config.ImageSteps
-			}
-			if conn.Config.ImageCFG > 0 {
-				inherited.CFG = conn.Config.ImageCFG
-			}
-			if strings.TrimSpace(conn.Config.ImagePrompt) != "" {
-				inherited.Prompt = conn.Config.ImagePrompt
-			}
-			if strings.TrimSpace(conn.Config.ImageNegative) != "" {
-				inherited.Negative = conn.Config.ImageNegative
-			}
-		}
-	}
-	effective := inherited
-	if raw := settings[SettingImage]; raw != "" {
-		var p ImageSettingsPatch
-		if json.Unmarshal([]byte(raw), &p) == nil {
-			effective = effective.apply(&p)
-		}
-	}
+	inherited, effective := imageSettingsLayer.layers(ctx, m, settings)
 	return inherited, effective, nil
 }
 
@@ -284,40 +273,13 @@ func (m *Manager) buildImageSettingsPatch(ctx context.Context, chatID int64, pat
 			return "", err
 		}
 	}
-	stored := ""
-	if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil {
-		stored = settings[SettingImage]
-	}
-	return chatsettings.MergeJSON(stored, patch, patch.Clear)
+	return imageSettingsLayer.storePatch(ctx, m, chatID, patch, patch.Clear)
 }
 
 func (m *Manager) validateImageConnection(ctx context.Context, connID int64) error {
-	if m.apis == nil {
-		return fmt.Errorf("chat: api manager not wired")
-	}
-	conn, err := m.apis.GetConnection(ctx, connID)
-	if err != nil {
-		return fmt.Errorf("%w: image connection %d not found", apperr.ErrValidation, connID)
-	}
-	if !isImageConnectionType(conn.Type) {
-		return fmt.Errorf("%w: connection %d is not an image connection", apperr.ErrValidation, connID)
-	}
-	if conn.Type == "multimodal" && (conn.Config == nil || !conn.Config.Multimodal.Image) {
-		return fmt.Errorf("%w: multimodal connection %d has no image capability", apperr.ErrValidation, connID)
-	}
-	return nil
+	return m.validateConnection(ctx, connID, useImage)
 }
 
 func (m *Manager) validateImageTextConnection(ctx context.Context, connID int64) error {
-	if m.apis == nil {
-		return fmt.Errorf("chat: api manager not wired")
-	}
-	conn, err := m.apis.GetConnection(ctx, connID)
-	if err != nil {
-		return fmt.Errorf("%w: image text connection %d not found", apperr.ErrValidation, connID)
-	}
-	if !isChatConnectionType(conn.Type) && conn.Type != "image_textgen" {
-		return fmt.Errorf("%w: connection %d cannot generate text", apperr.ErrValidation, connID)
-	}
-	return nil
+	return m.validateConnection(ctx, connID, useImageText)
 }

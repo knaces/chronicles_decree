@@ -21,11 +21,16 @@ type CharacterRecord struct {
 	Name               string
 	Note               string
 	Persona            bool
+	CreatedBy          string
+	Version            string
+	Personality        string
+	Example            string
 	Description        string
 	Notes              string
 	DescriptionTrigger string // JSON lorebook spec (trigger fields only)
 	NotesTrigger       string // JSON lorebook spec (trigger fields only)
 	Entries            string // JSON map[string]lorebooks.Spec
+	Images             string // JSON []imageasset.Asset
 	Tags               []string
 	Config             string // JSON object; character package owns the shape
 	Source             string
@@ -34,8 +39,10 @@ type CharacterRecord struct {
 	UpdatedAt          int64
 }
 
-const characterColumns = `id, name, note, persona, description, notes,
-	description_trigger, notes_trigger, entries, tags, config,
+const characterColumns = `id, name, note, persona, created_by, version,
+	personality, example,
+	description, notes,
+	description_trigger, notes_trigger, entries, images, tags, config,
 	source, source_key, created_at, updated_at`
 
 // ListCharacters returns every sheet ordered by name.
@@ -96,12 +103,16 @@ func (m *Manager) InsertCharacter(ctx context.Context, rec CharacterRecord) (Cha
 		return CharacterRecord{}, err
 	}
 	res, err := m.core.ExecContext(ctx,
-		`INSERT INTO character (name, note, persona, description, notes,
-			description_trigger, notes_trigger, entries,
+		`INSERT INTO character (name, note, persona, created_by, version,
+			personality, example,
+			description, notes,
+			description_trigger, notes_trigger, entries, images,
 			tags, config, source, source_key, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		rec.Name, rec.Note, rec.Persona, rec.Description, rec.Notes,
-		rec.DescriptionTrigger, rec.NotesTrigger, rec.Entries,
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		rec.Name, rec.Note, rec.Persona, rec.CreatedBy, rec.Version,
+		rec.Personality, rec.Example,
+		rec.Description, rec.Notes,
+		rec.DescriptionTrigger, rec.NotesTrigger, rec.Entries, rec.Images,
 		tags, config, rec.Source, rec.SourceKey, rec.CreatedAt, rec.UpdatedAt,
 	)
 	if err != nil {
@@ -122,12 +133,16 @@ func (m *Manager) UpdateCharacter(ctx context.Context, rec CharacterRecord) (Cha
 		return CharacterRecord{}, err
 	}
 	res, err := m.core.ExecContext(ctx,
-		`UPDATE character SET name=?, note=?, persona=?, description=?, notes=?,
-			description_trigger=?, notes_trigger=?, entries=?,
+		`UPDATE character SET name=?, note=?, persona=?, created_by=?, version=?,
+			personality=?, example=?,
+			description=?, notes=?,
+			description_trigger=?, notes_trigger=?, entries=?, images=?,
 			tags=?, config=?, source=?, source_key=?, updated_at=?
 		 WHERE id = ?`,
-		rec.Name, rec.Note, rec.Persona, rec.Description, rec.Notes,
-		rec.DescriptionTrigger, rec.NotesTrigger, rec.Entries,
+		rec.Name, rec.Note, rec.Persona, rec.CreatedBy, rec.Version,
+		rec.Personality, rec.Example,
+		rec.Description, rec.Notes,
+		rec.DescriptionTrigger, rec.NotesTrigger, rec.Entries, rec.Images,
 		tags, config, rec.Source, rec.SourceKey, rec.UpdatedAt, rec.ID,
 	)
 	if err != nil {
@@ -171,10 +186,12 @@ func characterArgs(rec CharacterRecord) (tags, config any, err error) {
 func scanCharacter(sc interface{ Scan(dest ...any) error }) (CharacterRecord, error) {
 	var rec CharacterRecord
 	var tags, config sql.NullString
-	var notes, descTrigger, notesTrigger, entries sql.NullString
+	var notes, descTrigger, notesTrigger, entries, images sql.NullString
 	if err := sc.Scan(&rec.ID, &rec.Name, &rec.Note, &rec.Persona,
+		&rec.CreatedBy, &rec.Version,
+		&rec.Personality, &rec.Example,
 		&rec.Description, &notes,
-		&descTrigger, &notesTrigger, &entries,
+		&descTrigger, &notesTrigger, &entries, &images,
 		&tags, &config, &rec.Source, &rec.SourceKey,
 		&rec.CreatedAt, &rec.UpdatedAt); err != nil {
 		return CharacterRecord{}, err
@@ -183,6 +200,7 @@ func scanCharacter(sc interface{ Scan(dest ...any) error }) (CharacterRecord, er
 	rec.DescriptionTrigger = descTrigger.String
 	rec.NotesTrigger = notesTrigger.String
 	rec.Entries = entries.String
+	rec.Images = images.String
 	if tags.Valid && tags.String != "" {
 		if err := json.Unmarshal([]byte(tags.String), &rec.Tags); err != nil {
 			return CharacterRecord{}, fmt.Errorf("character %d tags: %w", rec.ID, err)

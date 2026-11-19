@@ -298,7 +298,9 @@ export class AppMenu extends LitElement {
 
   private focusFirst(path: MenuPath): void {
     const panel = this.renderRoot.querySelector(`[data-panel-path="${path.join("|")}"]`);
-    const first = panel?.querySelector("button, [tabindex]") as HTMLElement | null;
+    const first = panel?.querySelector(
+      'button[data-path]:not([disabled]), [tabindex]:not([tabindex="-1"])',
+    ) as HTMLElement | null;
     first?.focus();
   }
 
@@ -311,10 +313,14 @@ export class AppMenu extends LitElement {
     const own = this.renderRoot.querySelector(`[data-path="${path.join("|")}"]`);
     if (!own) return;
     const container = own.closest('[role="menu"], [role="menubar"]');
-    const buttons = [...(container?.querySelectorAll<HTMLElement>('button[data-path]') ?? [])];
+    // Skip disabled entries so arrows never land on an unreachable item.
+    const buttons = [
+      ...(container?.querySelectorAll<HTMLElement>("button[data-path]:not([disabled])") ?? []),
+    ];
+    if (buttons.length === 0) return;
     const index = buttons.indexOf(own as HTMLElement);
-    if (index < 0) return;
-    const next = buttons[(index + delta + buttons.length) % buttons.length];
+    const start = index < 0 ? 0 : index;
+    const next = buttons[(start + delta + buttons.length) % buttons.length];
     next?.focus();
   }
 

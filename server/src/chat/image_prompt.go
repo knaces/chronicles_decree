@@ -4,62 +4,29 @@ package chat
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"strings"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/chat/prompt"
+	"chronicles-decree/server/src/macros"
 	"chronicles-decree/server/src/media"
 	"chronicles-decree/server/src/scroll"
 )
 
 func (m *Manager) resolveImageGeneration(ctx context.Context, connID int64) (*generation, error) {
-	if err := m.validateImageConnection(ctx, connID); err != nil {
-		return nil, err
-	}
-	rc, err := m.apis.ResolveConnection(ctx, connID)
-	if err != nil {
-		return nil, err
-	}
-	var secret string
-	if rc.SecretName != "" {
-		if m.secrets == nil {
-			return nil, fmt.Errorf("chat: secret store not wired")
-		}
-		secret, err = m.secrets.Get(ctx, rc.SecretName)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return &generation{rc: rc, secret: secret, opts: chatOptionsFrom(rc.Params)}, nil
+	return m.resolveConnection(ctx, connID, useImage)
 }
 
 func (m *Manager) resolveImageTextGeneration(ctx context.Context, chatID int64, settings ImageSettings) (*generation, error) {
 	if settings.ImageTextConnection < 1 {
 		return m.prepareGenerationFor(ctx, chatID, 0)
 	}
-	if err := m.validateImageTextConnection(ctx, settings.ImageTextConnection); err != nil {
-		return nil, err
-	}
-	rc, err := m.apis.ResolveConnection(ctx, settings.ImageTextConnection)
-	if err != nil {
-		return nil, err
-	}
-	var secret string
-	if rc.SecretName != "" {
-		if m.secrets == nil {
-			return nil, fmt.Errorf("chat: secret store not wired")
-		}
-		secret, err = m.secrets.Get(ctx, rc.SecretName)
-		if err != nil {
-			return nil, err
-		}
-	}
-	return &generation{rc: rc, secret: secret, opts: chatOptionsFrom(rc.Params)}, nil
+	return m.resolveConnection(ctx, settings.ImageTextConnection, useImageText)
 }
 
 // runImageJob executes one queued image job.
 
-func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings ImageSettings) ([]api.Message, error) {
+func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings ImageSettings, native bool) ([]api.Message, error) {
 	history, err := m.buildImageHistoryMessages(ctx, chatID, settings)
 	if err != nil {
 		return nil, err
@@ -75,7 +42,11 @@ func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings 
 		}
 	}
 	var msgs []api.Message
-	if pre := strings.TrimSpace(settings.TextgenPre); pre != "" {
+	pre := strings.TrimSpace(settings.TextgenPre)
+	if native {
+		pre = nativeImagePre
+	}
+	if pre != "" {
 		msgs = append(msgs, api.Message{Role: "system", Content: pre})
 	}
 	if style := strings.TrimSpace(settings.Style); style != "" {
@@ -86,10 +57,18 @@ func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings 
 	}
 	msgs = append(msgs, history...)
 	focus := focusDirective(settings.Focus, settings.FocusText)
-	if post := strings.TrimSpace(settings.TextgenPost); post != "" {
+	if native {
+		focus = nativeImageDirective + "\n\n" + focus
+	} else if post := strings.TrimSpace(settings.TextgenPost); post != "" {
 		focus = post + "\n\n" + focus
 	}
 	msgs = append(msgs, api.Message{Role: "user", Content: focus})
+	// The configured pre/style/post and focus text can use prompt macros too.
+	rules := m.promptRules(ctx, chatID)
+	for i := range msgs {
+		content := macros.ExpandAll(msgs[i].Content, rules.User, rules.Roster, rules.RosterHasUser)
+		msgs[i].Content = macros.ExpandUniverse(content, rules.Universe)
+	}
 	return msgs, nil
 }
 
@@ -120,11 +99,7 @@ func (m *Manager) buildImageHistoryMessages(ctx context.Context, chatID int64, s
 	for _, it := range items[start:] {
 		filtered = append(filtered, it.block)
 	}
-	names, err := m.partyNames(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	return messagesFromPayload(scroll.Payload{Blocks: filtered}, names, m.regexEngine(ctx, chatID), m.profileName(ctx)), nil
+	return prompt.Messages(filtered, m.promptRules(ctx, chatID)), nil
 }
 
 func focusDirective(focus, text string) string {

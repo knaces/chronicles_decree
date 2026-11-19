@@ -1,15 +1,22 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "./styles";
+import { sharedStyles, uiStyles } from "./styles";
 import { toast } from "../state/toast";
+import { api } from "../api/client";
 import { parseJsonArray } from "../state/universe-form";
 import { displayName } from "../api/naming";
 import type {
+  ImageAsset,
   InstructionSet,
   LorebookSpec,
   UniverseCard,
   UniverseScenario,
 } from "../api/types";
+import { formValue } from "../state/forms";
+import { universeImageURL } from "../state/entity-images";
+import type { GalleryOps } from "./image-gallery";
 import "./universe-lorebook-tab";
+import "./image-gallery";
+import "./ui-tabs";
 
 type EditorMode = "form" | "json";
 type EditorTab = "general" | "lorebook";
@@ -29,6 +36,7 @@ export class UniverseEditor extends LitElement {
   static properties = {
     card: { attribute: false },
     existing: { type: Boolean },
+    imagesEditable: { type: Boolean },
     editorKey: { type: String },
     _mode: { state: true },
     _tab: { state: true },
@@ -37,6 +45,7 @@ export class UniverseEditor extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       .editor-form {
         display: grid;
@@ -60,40 +69,6 @@ export class UniverseEditor extends LitElement {
         display: grid;
         grid-template-columns: repeat(3, minmax(0, 1fr));
         gap: 6px;
-      }
-      .modes {
-        display: inline-flex;
-        width: fit-content;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        overflow: hidden;
-      }
-      .modes button {
-        border: 0;
-        border-radius: 0;
-        background: transparent;
-        padding: 3px 10px;
-      }
-      .modes button.active {
-        background: var(--accent);
-        color: #11151c;
-      }
-      .tabs {
-        display: inline-flex;
-        width: fit-content;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        overflow: hidden;
-      }
-      .tabs button {
-        border: 0;
-        border-radius: 0;
-        background: transparent;
-        padding: 3px 12px;
-      }
-      .tabs button.active {
-        background: var(--accent);
-        color: #11151c;
       }
       .block {
         border: 1px solid var(--border);
@@ -177,15 +152,13 @@ export class UniverseEditor extends LitElement {
         font-size: 12px;
         color: var(--muted);
       }
-      .actions {
-        display: flex;
+      .content-block {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 8px;
+        display: grid;
         gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      .hint {
-        font-size: 11px;
-        color: var(--muted);
+        min-width: 0;
       }
       @media (max-width: 700px) {
         .meta-row,
@@ -198,6 +171,7 @@ export class UniverseEditor extends LitElement {
 
   declare card: UniverseCard | null;
   declare existing: boolean;
+  declare imagesEditable: boolean;
   declare editorKey: string;
   declare _mode: EditorMode;
   declare _tab: EditorTab;
@@ -207,6 +181,7 @@ export class UniverseEditor extends LitElement {
     super();
     this.card = null;
     this.existing = false;
+    this.imagesEditable = false;
     this.editorKey = "";
     this._mode = "form";
     this._tab = "general";
@@ -242,10 +217,6 @@ export class UniverseEditor extends LitElement {
       bubbles: true,
       composed: true,
     }));
-  }
-
-  private field(form: HTMLFormElement, name: string): string {
-    return (form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null)?.value ?? "";
   }
 
   private list<T>(key: InstructionKind | "scenarios"): T[] {
@@ -348,7 +319,7 @@ export class UniverseEditor extends LitElement {
     const draft = this.draft();
     const form = e.target as HTMLFormElement;
     try {
-      const name = this.field(form, "name").trim();
+      const name = formValue(form, "name").trim();
       const value = (field: string, fallback = ""): string => {
         const el = form.elements.namedItem(field) as HTMLInputElement | HTMLTextAreaElement | null;
         return el ? el.value : fallback;
@@ -357,9 +328,9 @@ export class UniverseEditor extends LitElement {
       let post: InstructionSet[];
       let scenarios: UniverseScenario[];
       if (this._mode === "json") {
-        instructions = parseJsonArray(this.field(form, "instructions"), "instructions JSON") as InstructionSet[];
-        post = parseJsonArray(this.field(form, "post_instructions"), "post instructions JSON") as InstructionSet[];
-        scenarios = parseJsonArray(this.field(form, "scenarios"), "scenarios JSON") as UniverseScenario[];
+        instructions = parseJsonArray(formValue(form, "instructions"), "instructions JSON") as InstructionSet[];
+        post = parseJsonArray(formValue(form, "post_instructions"), "post instructions JSON") as InstructionSet[];
+        scenarios = parseJsonArray(formValue(form, "scenarios"), "scenarios JSON") as UniverseScenario[];
       } else {
         instructions = draft.instructions ?? [];
         post = draft.post_instructions ?? [];
@@ -375,6 +346,8 @@ export class UniverseEditor extends LitElement {
           .split(",")
           .map((s) => s.trim())
           .filter(Boolean),
+        example: value("example", draft.example),
+        party_example: value("party_example", draft.party_example),
         instructions,
         post_instructions: post,
         scenarios,
@@ -557,6 +530,10 @@ export class UniverseEditor extends LitElement {
 
   private renderLorebookTab(c: UniverseCard) {
     return html`
+      <div class="actions-bar">
+        <button type="submit">save universe</button>
+        <span class="hint">Lorebook edits are stored on the card; save applies them.</span>
+      </div>
       <universe-lorebook-tab
         .entries=${c.lorebook ?? {}}
         .universe=${displayName(c.name) || "new"}
@@ -565,8 +542,37 @@ export class UniverseEditor extends LitElement {
     `;
   }
 
+  private galleryOps(name: string): GalleryOps {
+    return {
+      upload: async (file, tags, note) =>
+        (await api.universes.uploadImage(name, file, tags, note)).images ?? [],
+      update: async (file, tags, note) =>
+        (await api.universes.updateImage(name, file, tags, note)).images ?? [],
+      remove: async (file) => (await api.universes.removeImage(name, file)).images ?? [],
+      primary: async (file) => (await api.universes.primaryImage(name, file)).images ?? [],
+      generate: async (req) => (await api.universes.generateImage(name, req)).images ?? [],
+    };
+  }
+
   private renderGeneralMode(c: UniverseCard) {
     return html`
+      <section class="content-block">
+        <strong>Images <span class="hint">first = default cover</span></strong>
+        <div class="hint">Tagged gallery (<code>scene</code>, <code>state:night</code>) stored inside the universe folder, so copy and bundles carry it.</div>
+        <image-gallery
+          .images=${c.images ?? []}
+          .ops=${this.existing && this.imagesEditable ? this.galleryOps(c.name) : null}
+          .imageUrl=${(file: string) => universeImageURL(c.name, file)}
+          disabledHint=${this.existing
+            ? "Template universes are read-only; copy the universe to add images."
+            : "Save the universe first to add images."}
+          @gallery-change=${(e: CustomEvent<ImageAsset[]>) => this.edit({ images: e.detail })}
+        ></image-gallery>
+      </section>
+      <div class="hint">
+        Prompt macros: <code>{{user}}</code>, <code>{{universe}}</code>, <code>{{self}}</code> (this card),
+        <code>{{allparty}}</code>, <code>{{allnotuser}}</code>. <code>{{party}}</code> is party-prompt only.
+      </div>
       ${this.renderInstructionSection("instructions", "Instructions")}
       ${this.renderInstructionSection("post_instructions", "Post instructions")}
       ${this.renderScenarioSection()}
@@ -575,12 +581,15 @@ export class UniverseEditor extends LitElement {
 
   private renderFormMode(c: UniverseCard) {
     return html`
-      <div class="tabs">
-        <button type="button" class=${this._tab === "general" ? "active" : ""}
-          @click=${() => this.switchTab("general")}>General</button>
-        <button type="button" class=${this._tab === "lorebook" ? "active" : ""}
-          @click=${() => this.switchTab("lorebook")}>Lorebook</button>
-      </div>
+      <ui-tabs
+        .tabs=${[
+          { id: "general", label: "General" },
+          { id: "lorebook", label: "Lorebook" },
+        ]}
+        .active=${this._tab}
+        .panelPrefix=${"universe-panel-"}
+        @tab-change=${(e: CustomEvent<string>) => this.switchTab(e.detail as EditorTab)}
+      ></ui-tabs>
       ${this._tab === "lorebook" ? this.renderLorebookTab(c) : this.renderGeneralMode(c)}
     `;
   }
@@ -604,10 +613,14 @@ export class UniverseEditor extends LitElement {
     if (!c) return html`<div class="hint">Select a universe or create one.</div>`;
     return html`
       <form class="editor-form" @submit=${this.save}>
-        <div class="modes">
-          <button type="button" class=${this._mode === "form" ? "active" : ""} @click=${() => this.switchMode("form")}>Form</button>
-          <button type="button" class=${this._mode === "json" ? "active" : ""} @click=${() => this.switchMode("json")}>JSON</button>
-        </div>
+        <ui-tabs
+          .tabs=${[
+            { id: "form", label: "Form" },
+            { id: "json", label: "JSON" },
+          ]}
+          .active=${this._mode}
+          @tab-change=${(e: CustomEvent<string>) => this.switchMode(e.detail as EditorMode)}
+        ></ui-tabs>
 
         <div class="meta-row">
           <label>name <input name="name" .value=${displayName(c.name)} ?disabled=${this.existing} required /></label>
@@ -616,11 +629,13 @@ export class UniverseEditor extends LitElement {
         </div>
         <label>note <input name="note" .value=${c.note ?? ""} /></label>
         <label>tags (comma) <input name="tags" .value=${(c.tags ?? []).join(", ")} /></label>
+        <label>example <textarea name="example" rows="2" .value=${c.example ?? ""}></textarea></label>
+        <label>party example <textarea name="party_example" rows="2" .value=${c.party_example ?? ""}></textarea></label>
 
         ${this._mode === "form" ? this.renderFormMode(c) : this.renderJsonMode(c)}
 
-        <div class="actions">
-          <button type="submit">${this.existing ? "save universe" : "create universe"}</button>
+        <div class="actions-bar">
+          <button type="submit" class="primary">${this.existing ? "save universe" : "create universe"}</button>
         </div>
       </form>
     `;
@@ -634,6 +649,10 @@ function cloneCard(card: UniverseCard | null): UniverseCard | null {
   return {
     ...card,
     tags: [...(card.tags ?? [])],
+    images: (card.images ?? []).map((image) => ({
+      ...image,
+      tags: [...(image.tags ?? [])],
+    })),
     instructions: (card.instructions ?? []).map((i) => ({ ...i })),
     post_instructions: (card.post_instructions ?? []).map((i) => ({ ...i })),
     scenarios: (card.scenarios ?? []).map((s) => ({

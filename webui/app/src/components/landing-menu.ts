@@ -1,7 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
-import { api } from "../api/client";
+import { loadProfile } from "../state/profile";
 import { auth } from "../state/auth";
 import "./menu/app-menu";
 import type { MenuItem, MenuItemAction } from "./menu/types";
@@ -72,7 +72,7 @@ export class LandingMenu extends LitElement {
 
   private async loadUser(): Promise<void> {
     try {
-      this._user = (await api.user.get()).name;
+      this._user = (await loadProfile()).name;
     } catch {
       this._user = "";
     }

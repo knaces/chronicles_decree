@@ -5,7 +5,10 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
+	"errors"
 	"fmt"
+	"strings"
 )
 
 type migration struct {
@@ -17,12 +20,19 @@ type migration struct {
 var profileMigrations = []migration{
 	{version: 1, name: "baseline", apply: baselineMigration},
 	{version: 2, name: "character lorebook fields", apply: profileCharacterLorebookMigration},
+	{version: 3, name: "character sharing metadata", apply: profileCharacterMetadataMigration},
+	{version: 4, name: "character image gallery", apply: profileCharacterImagesMigration},
+	{version: 5, name: "quick replies", apply: profileQuickRepliesMigration},
+	{version: 6, name: "universe overrides", apply: profileUniverseOverrideMigration},
+	{version: 7, name: "character personality and example", apply: profileCharacterPersonalityMigration},
 }
 
 var chatMigrations = []migration{
 	{version: 1, name: "baseline", apply: baselineMigration},
 	{version: 2, name: "turn metadata", apply: chatTurnMetaMigration},
 	{version: 3, name: "turn drafts", apply: chatTurnDraftsMigration},
+	{version: 4, name: "chat state notes", apply: chatStateMigration},
+	{version: 5, name: "pending drafts", apply: chatPendingDraftMigration},
 }
 
 var systemMigrations = []migration{
@@ -59,6 +69,209 @@ func profileCharacterLorebookMigration(ctx context.Context, tx *sql.Tx) error {
 		}
 	}
 	return nil
+}
+
+// profileCharacterMetadataMigration adds the flat sharing metadata that
+// matches the universe card style (created_by + free-form version).
+func profileCharacterMetadataMigration(ctx context.Context, tx *sql.Tx) error {
+	columns := []struct {
+		name string
+		stmt string
+	}{
+		{"created_by", `ALTER TABLE character ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`},
+		{"version", `ALTER TABLE character ADD COLUMN version TEXT NOT NULL DEFAULT ''`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('character') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profileCharacterImagesMigration adds the tagged image gallery column
+// (JSON []imageasset.Asset).
+func profileCharacterImagesMigration(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info('character') WHERE name = 'images'`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists > 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `ALTER TABLE character ADD COLUMN images TEXT`)
+	return err
+}
+
+// profileQuickRepliesMigration creates the profile-scoped quick reply
+// table (named composer snippets with optional slash shortcuts).
+func profileQuickRepliesMigration(ctx context.Context, tx *sql.Tx) error {
+	statements := []string{
+		`CREATE TABLE IF NOT EXISTS quick_reply (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			text TEXT NOT NULL,
+			shortcut TEXT NOT NULL DEFAULT '',
+			category TEXT NOT NULL DEFAULT '',
+			position REAL NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		)`,
+		`CREATE UNIQUE INDEX IF NOT EXISTS quick_reply_shortcut
+			ON quick_reply (lower(shortcut)) WHERE shortcut != ''`,
+	}
+	for _, stmt := range statements {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profileCharacterPersonalityMigration adds the plain party-generation
+// personality/example text fields (not lorebook entries).
+func profileCharacterPersonalityMigration(ctx context.Context, tx *sql.Tx) error {
+	columns := []struct {
+		name string
+		stmt string
+	}{
+		{"personality", `ALTER TABLE character ADD COLUMN personality TEXT NOT NULL DEFAULT ''`},
+		{"example", `ALTER TABLE character ADD COLUMN example TEXT NOT NULL DEFAULT ''`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('character') WHERE name = ?`,
+			column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profileUniverseOverrideMigration creates the per-profile, per-universe
+// override table. Connection data never goes into a shareable universe card.
+func profileUniverseOverrideMigration(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx,
+		`CREATE TABLE IF NOT EXISTS universe_override (
+			universe TEXT PRIMARY KEY,
+			config TEXT NOT NULL DEFAULT '{}',
+			created_at INTEGER NOT NULL,
+			updated_at INTEGER NOT NULL
+		)`)
+	return err
+}
+
+// chatStateMigration creates the state-note table and imports the old
+// universe_settings[state.entries] JSON blob into rows (then drops the
+// key). Malformed blobs are discarded, matching the old parser.
+func chatStateMigration(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx,
+		`CREATE TABLE IF NOT EXISTS chat_state (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL,
+			note TEXT NOT NULL DEFAULT '',
+			text TEXT NOT NULL DEFAULT '',
+			section TEXT NOT NULL DEFAULT 'volatile',
+			ord INTEGER NOT NULL DEFAULT 0,
+			enabled INTEGER NOT NULL DEFAULT 1,
+			writable INTEGER NOT NULL DEFAULT 0
+		)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE UNIQUE INDEX IF NOT EXISTS chat_state_name ON chat_state(name)`); err != nil {
+		return err
+	}
+
+	var raw string
+	err := tx.QueryRowContext(ctx,
+		`SELECT value FROM universe_settings WHERE type='config' AND key='state.entries'`,
+	).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`DELETE FROM universe_settings WHERE type='config' AND key='state.entries'`); err != nil {
+		return err
+	}
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	var entries []struct {
+		Name     string `json:"name"`
+		Note     string `json:"note"`
+		Text     string `json:"text"`
+		Section  string `json:"section"`
+		Order    int    `json:"order"`
+		Enabled  *bool  `json:"enabled"`
+		Writable bool   `json:"writable"`
+	}
+	if err := json.Unmarshal([]byte(raw), &entries); err != nil {
+		return nil // old ParseState ignored garbage too
+	}
+	stmt, err := tx.PrepareContext(ctx,
+		`INSERT INTO chat_state (name, note, text, section, ord, enabled, writable)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = stmt.Close() }()
+	seen := map[string]bool{}
+	for _, entry := range entries {
+		name := strings.TrimSpace(entry.Name)
+		if name == "" || seen[name] {
+			continue
+		}
+		seen[name] = true
+		section := entry.Section
+		if section != "static" && section != "transient" {
+			section = "volatile"
+		}
+		enabled := 1
+		if entry.Enabled != nil && !*entry.Enabled {
+			enabled = 0
+		}
+		if _, err := stmt.ExecContext(ctx, name, strings.TrimSpace(entry.Note), entry.Text,
+			section, entry.Order, enabled, entry.Writable); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// chatPendingDraftMigration adds the pending flag used by reserved party/
+// universe placeholders.
+func chatPendingDraftMigration(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info('turn_draft') WHERE name = 'pending'`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists > 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx,
+		`ALTER TABLE turn_draft ADD COLUMN pending INTEGER NOT NULL DEFAULT 0`)
+	return err
 }
 
 func chatTurnDraftsMigration(ctx context.Context, tx *sql.Tx) error {

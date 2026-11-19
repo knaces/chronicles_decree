@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/universe"
 )
 
@@ -129,7 +130,7 @@ func TestShippedCYOAParses(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ParseUniverse: %v", err)
 	}
-	if u.Name != "CYOA" {
+	if identity.DisplayName(u.Name) != "CYOA" {
 		t.Fatalf("shipped card = %+v", u)
 	}
 	if _, err := u.LorebookEntries(); err != nil {
@@ -169,10 +170,10 @@ func TestCharacterCardsLoad(t *testing.T) {
 		t.Fatalf("mkdir: %v", err)
 	}
 	cards := map[string]string{
-		"knight.json": `{"name":"Knight","description":"Oathbound."}`,
+		"knight.json": `{"name":"Knight","created_by":"knace","version":"1.0","description":{"content":"Oathbound."}}`,
 		"rogue.json":  `{"name":"Rogue","personality":"Sly."}`,
 		"broken.json": `{not json`,
-		"zz_dup.json": `{"name":"Knight","description":"duplicate name"}`,
+		"zz_dup.json": `{"name":"Knight","description":{"content":"duplicate name"}}`,
 	}
 	for name, body := range cards {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
@@ -192,7 +193,8 @@ func TestCharacterCardsLoad(t *testing.T) {
 		t.Fatalf("characters = %d, want 2: %+v", len(u.Characters), u.Characters)
 	}
 	knight, ok := u.Character("knight")
-	if !ok || knight.Name != "Knight" || knight.Description != "Oathbound." {
+	if !ok || knight.Name != "Knight" || knight.Description.Content != "Oathbound." ||
+		knight.CreatedBy != "knace" || knight.Version != "1.0" {
 		t.Fatalf("Character(knight) = %+v, %v", knight, ok)
 	}
 	if _, ok := u.Character("missing"); ok {
@@ -338,7 +340,7 @@ func TestCopyAndDelete(t *testing.T) {
 		t.Fatalf("mkdir characters: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(charsDir, "knight.json"),
-		[]byte(`{"name":"Knight","description":"Oathbound."}`), 0o644); err != nil {
+		[]byte(`{"name":"Knight","created_by":"knace","version":"1.0","description":{"content":"Oathbound."}}`), 0o644); err != nil {
 		t.Fatalf("write character: %v", err)
 	}
 

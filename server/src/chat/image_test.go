@@ -645,16 +645,33 @@ func TestImageConnectionValidation(t *testing.T) {
 	}
 }
 
-// TestNativeImageStubFails pins the native multimodal dispatch: the
-// stub reports not-implemented instead of silently falling back.
-func TestNativeImageStubFails(t *testing.T) {
+// TestNativeImageGeneration pins the native multimodal dispatch: one
+// chat-completions request with the image modality, no textgen prompt call.
+func TestNativeImageGeneration(t *testing.T) {
 	t.Parallel()
 	m, fs, store, chatID := newReplyStack(t)
 	ctx := context.Background()
 
+	var mu sync.Mutex
+	var paths []string
+	var modalities []any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		body, _ := io.ReadAll(r.Body)
+		var decoded map[string]any
+		_ = json.Unmarshal(body, &decoded)
+		mu.Lock()
+		paths = append(paths, r.URL.Path)
+		modalities, _ = decoded["modalities"].([]any)
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = io.WriteString(w, `{"choices":[{"message":{"images":[{"image_url":{"url":"data:image/png;base64,`+
+			base64.StdEncoding.EncodeToString([]byte("native-image"))+`"}}]}}]}`)
+	}))
+	t.Cleanup(srv.Close)
+
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "multimodal", Connection: "http://127.0.0.1:9", Protocol: "openai",
+		Type: "multimodal", Connection: srv.URL, Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -684,15 +701,26 @@ func TestNativeImageStubFails(t *testing.T) {
 		t.Fatalf("StartImage: %v", err)
 	}
 	view := waitJob(t, m, chatID, job.ID)
-	if view.State != chat.JobError {
+	if view.State != chat.JobDone {
 		t.Fatalf("job = %+v", view)
 	}
 	got, err := m.GetImageView(ctx, chatID, img.ID)
 	if err != nil {
 		t.Fatalf("GetImageView: %v", err)
 	}
-	if got.Status != "error" || !strings.Contains(got.Error, "not implemented") {
+	if got.Status != "ready" || got.URL == "" || got.ID != img.ID {
 		t.Fatalf("image row = %+v", got)
+	}
+	if got.Width != 1024 || got.Model != "native-1" {
+		t.Fatalf("image metadata = %+v", got)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(paths) != 1 || paths[0] != "/chat/completions" {
+		t.Fatalf("provider paths = %+v", paths)
+	}
+	if len(modalities) != 2 || modalities[0] != "image" || modalities[1] != "text" {
+		t.Fatalf("modalities = %+v", modalities)
 	}
 }
 

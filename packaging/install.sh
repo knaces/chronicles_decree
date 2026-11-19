@@ -54,10 +54,13 @@ install -m 0755 "$pkg/chronicles-server" "$prefix/chronicles-server"
 if [ -x "$pkg/chronicles-dbtool" ]; then
   install -m 0755 "$pkg/chronicles-dbtool" "$prefix/chronicles-dbtool"
 fi
-rm -rf "$prefix/templates" "$prefix/webui" "$prefix/packaging"
+rm -rf "$prefix/templates" "$prefix/webui" "$prefix/packaging" "$prefix/companion"
 cp -R "$pkg/templates" "$prefix/templates"
 cp -R "$pkg/webui" "$prefix/webui"
 cp -R "$pkg/packaging" "$prefix/packaging"
+if [ -d "$pkg/companion" ]; then
+  cp -R "$pkg/companion" "$prefix/companion"
+fi
 chown -R root:root "$prefix"
 
 echo "==> data $data"

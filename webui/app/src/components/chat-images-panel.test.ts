@@ -85,7 +85,11 @@ async function mount(data: ChatInfo) {
   document.body.appendChild(el);
   await el.updateComplete;
   await vi.waitFor(() => {
-    if (!el.shadowRoot?.textContent?.includes("Automatic generation")) throw new Error("not loaded");
+    // Wait for the shared connections load to land as well as the chat data.
+    const text = el.shadowRoot?.textContent ?? "";
+    if (!text.includes("Automatic generation") || !text.includes("image-target (image)")) {
+      throw new Error("not loaded");
+    }
   });
   return el;
 }

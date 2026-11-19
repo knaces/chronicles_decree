@@ -1,15 +1,16 @@
 // Debug settings: payload preview + continuous connection checks.
-import { api } from "../api/client";
-import { saveUserConfig } from "./config";
+import { loadProfile, saveUserConfig } from "./profile";
 
 export interface DebugConfig {
   showPayloadBeforeSend: boolean;
+  storePayload: boolean;
   connectionChecks: boolean;
 }
 
 const LS_KEY = "chronicles.debug";
 const DEFAULTS: DebugConfig = {
   showPayloadBeforeSend: false,
+  storePayload: false,
   connectionChecks: true,
 };
 
@@ -21,6 +22,7 @@ export function normalizeDebugConfig(raw: unknown): DebugConfig {
   return {
     showPayloadBeforeSend:
       value.show_payload_before_send === true || value.showPayloadBeforeSend === true,
+    storePayload: value.store_payload === true || value.storePayload === true,
     connectionChecks:
       value.connection_checks !== false && value.connectionChecks !== false,
   };
@@ -51,9 +53,8 @@ export function subscribeDebugConfig(fn: (cfg: DebugConfig) => void): () => void
 
 export async function loadDebugConfig(): Promise<DebugConfig> {
   try {
-    const user = await api.user.get();
-    const raw = (user.config as Record<string, unknown> | undefined)?.["debug"];
-    current = normalizeDebugConfig(raw);
+    const profile = await loadProfile();
+    current = normalizeDebugConfig(profile.config["debug"]);
     localStorage.setItem(LS_KEY, JSON.stringify(current));
     emit();
   } catch {

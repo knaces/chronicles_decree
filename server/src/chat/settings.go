@@ -9,6 +9,7 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/scroll"
 )
 
@@ -45,6 +46,10 @@ type SettingsPatch struct {
 	Image *ImageSettingsPatch `json:"image,omitempty"`
 	// History replaces the chat-level history override (nil = untouched).
 	History *HistorySettingsPatch `json:"history,omitempty"`
+	// Context replaces the chat-level window budget override.
+	Context *ContextSettingsPatch `json:"context,omitempty"`
+	// Compressor replaces the chat-level compression override.
+	Compressor *CompressorSettingsPatch `json:"compressor,omitempty"`
 	// State is the chat-level state-note toggle (nil = untouched).
 	State *bool `json:"state,omitempty"`
 	// Name renames the chat (trimmed; empty is rejected).
@@ -81,7 +86,7 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 	// A scenario switch discards the greeting draft instead of
 	// committing it; the new scenario reseeds its own draft below.
 	if patch.Scenario != nil {
-		if err := m.DeleteGreetingDraft(ctx, chatID); err != nil {
+		if err := m.deleteGreetingDraftLocked(ctx, chatID); err != nil {
 			return err
 		}
 	}
@@ -181,14 +186,14 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		values[SettingPromptbookToggles] = raw
 	}
 	if patch.LorebookRefs != nil {
-		raw, err := json.Marshal(normalizeRefs(patch.LorebookRefs))
+		raw, err := json.Marshal(refs.Normalize(patch.LorebookRefs))
 		if err != nil {
 			return fmt.Errorf("chat: lorebook refs: %w", err)
 		}
 		values[SettingLorebookRefs] = string(raw)
 	}
 	if patch.PromptbookRefs != nil {
-		raw, err := json.Marshal(normalizeRefs(patch.PromptbookRefs))
+		raw, err := json.Marshal(refs.Normalize(patch.PromptbookRefs))
 		if err != nil {
 			return fmt.Errorf("chat: promptbook refs: %w", err)
 		}
@@ -212,6 +217,13 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 				return err
 			}
 		}
+		if patch.Party.UniverseGeneration != nil && patch.Party.UniverseGeneration.Party != nil {
+			if id := patch.Party.UniverseGeneration.Party.ConnectionID; id != nil && *id > 0 {
+				if err := m.validateChatConnection(ctx, *id); err != nil {
+					return err
+				}
+			}
+		}
 		raw, err := chatsettings.MergeJSON(settings[SettingParty], patch.Party, patch.Party.Clear)
 		if err != nil {
 			return err
@@ -232,6 +244,28 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		}
 		values[SettingHistory] = raw
 	}
+	if patch.Context != nil {
+		if err := patch.Context.validate(); err != nil {
+			return err
+		}
+		raw, err := chatsettings.MergeJSON(settings[chatsettings.Context],
+			patch.Context, patch.Context.Clear)
+		if err != nil {
+			return err
+		}
+		values[chatsettings.Context] = raw
+	}
+	if patch.Compressor != nil {
+		if err := patch.Compressor.validate(); err != nil {
+			return err
+		}
+		raw, err := chatsettings.MergeJSON(settings[chatsettings.Compressor],
+			patch.Compressor, patch.Compressor.Clear)
+		if err != nil {
+			return err
+		}
+		values[chatsettings.Compressor] = raw
+	}
 	if patch.State != nil {
 		values[chatsettings.StateToggle] = strconv.FormatBool(*patch.State)
 	}
@@ -251,7 +285,7 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		return err
 	}
 	if patch.Scenario != nil {
-		if err := m.EnsureGreetingGroup(ctx, chatID); err != nil {
+		if err := m.ensureGreetingGroupLocked(ctx, chatID); err != nil {
 			return err
 		}
 	}

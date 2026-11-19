@@ -18,6 +18,7 @@ folder holds the working documentation set:
 | [sharing.md](sharing.md) | Export/import bundles and the shared folder |
 | [deploy.md](deploy.md) | Linux build, systemd install, configuration, backup/upgrade |
 | [systems.md](systems.md) | Conceptual subsystems, request/reply flows, prompt order |
+| [../companion/README.md](../companion/README.md) | Python LLMLingua-2 compression companion: install, models, loopback protocol |
 | [database.md](database.md) | SQLite tiers, lifecycle, migrations, table ownership |
 | [routing.md](routing.md) | HTTP/SSE/static routing and frontend URL/window routing |
 | [performance.md](performance.md) | Pull windows, virtual scroller, benchmarks |
@@ -31,8 +32,18 @@ folder holds the working documentation set:
 
 | Plan | Scope |
 |---|---|
-| [plans/foundation-consolidation.md](plans/foundation-consolidation.md) | Phases 18–21: shared primitives, provider registries, prompt-pipeline unification, manager compartmentalization. Absorb into `history.md` as stages land. |
+| [plans/priority-audit.md](plans/priority-audit.md) | Phases 22+: verified audit (data-integrity gaps, duplication, dead surface) and the merged highest→lowest priority list. Supersedes the sequencing of the foundation plan. |
+| [plans/foundation-consolidation.md](plans/foundation-consolidation.md) | Phases 18–21: shared primitives, provider registries, prompt-pipeline unification, manager compartmentalization. Absorbed into `priority-audit.md` as `P-*` items. |
 | [plans/identity-and-sharing.md](plans/identity-and-sharing.md) | Creation-time date-code prefixes on universe/character names and the zstd group-folder import/export contract. |
+| [plans/instruct-grouping.md](plans/instruct-grouping.md) | User-level paired delimiters around the four core prompt groups (system instructions, scenario, baked references, transient references). |
+| [plans/context-screen.md](plans/context-screen.md) | Context promoted to the chat bar with settings/static/volatile tabs, per-chat window/RB budget, chat-level compression, and the trigger-evaluation caching investigation. |
+| [plans/entity-images.md](plans/entity-images.md) | Universe/character image galleries (tagged expressions/states, upload/serve/bundles) and later generated portraits/covers. |
+| [plans/quick-replies.md](plans/quick-replies.md) | Profile-level quick-reply snippets for the prompt bar, slash shortcuts, and send/insert behavior. |
+| [plans/macros.md](plans/macros.md) | Prompt macro semantics: `{{user}}`, context-aware `{{party}}`, new `{{allparty}}` and `{{allnotuser}}`. |
+| [plans/llm-instruction-parse.md](plans/llm-instruction-parse.md) | Generic instruction → structured reply → parse → dispatch framework for expressions, trackers, dice, and guided generation; future Risor scripting seam. |
+| [plans/party-generation.md](plans/party-generation.md) | Authoritative party vs universe generation design: connection-identity specialization, piggyback/specialized payload order, universe user/grouped/individual modes, wrappers/pacing/post/final rules, entity personality/example, profile universe overrides. |
+| [plans/scrollcache-identity.md](plans/scrollcache-identity.md) | Per-chat+connection ScrollCache identity, TTL/death, prompt_cache_key/previous_response_id refresh, party_rows grouping, min/max windows, chat-close staleness, and the party-generation dedicated scroll. |
+| [plans/debugging-improvements.md](plans/debugging-improvements.md) | Debugging plan for live testing: thinking/payload/party diffs, persisted payloads, cache observability, replay, diagnostic bundles, runtime correlation. |
 
 ## Generated docs
 

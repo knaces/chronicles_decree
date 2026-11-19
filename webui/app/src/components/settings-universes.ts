@@ -9,8 +9,12 @@ import { sync } from "../state/sync";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
 import { validateCardNames } from "../state/universe-form";
+import { matchesSearch } from "../state/search";
+import { universeImageURL } from "../state/entity-images";
 import "./virtual-list";
 import "./universe-editor";
+import "./library-shell";
+import "./entity-avatar";
 
 type Sort = "name" | "instructions" | "scenarios";
 
@@ -192,16 +196,9 @@ export class SettingsUniverses extends LitElement {
   }
 
   private filtered(): UniverseSummary[] {
-    const q = this._query.trim().toLowerCase();
     const list = this._universes.filter((u) => {
       if (this._tag !== "all" && !(u.tags ?? []).includes(this._tag)) return false;
-      if (!q) return true;
-      return (
-        u.name.toLowerCase().includes(q) ||
-        displayName(u.name).toLowerCase().includes(q) ||
-        (u.note ?? "").toLowerCase().includes(q) ||
-        (u.tags ?? []).some((tag) => tag.toLowerCase().includes(q))
-      );
+      return matchesSearch([u.name, displayName(u.name), u.note, ...(u.tags ?? [])], this._query);
     });
     return list.sort((a, b) => {
       if (this._sort === "instructions") return b.instruction_sets - a.instruction_sets;
@@ -222,7 +219,17 @@ export class SettingsUniverses extends LitElement {
 
   private onEdit = (e: CustomEvent<UniverseCard>): void => {
     this._editing = e.detail;
+    // Keep the list avatar in step with gallery edits before the next save.
+    if (this._card) {
+      const name = this._card.name;
+      const image = e.detail.images?.[0]?.file ?? "";
+      this._universes = this._universes.map((u) => (u.name === name ? { ...u, image } : u));
+    }
   };
+
+  private summaryFor(name: string): UniverseSummary | undefined {
+    return this._universes.find((u) => u.name === name);
+  }
 
   private async saveUniverse(e: CustomEvent<UniverseCard>): Promise<void> {
     const card = e.detail;
@@ -340,6 +347,7 @@ export class SettingsUniverses extends LitElement {
 
   private renderRow = (u: UniverseSummary, selectedKey: string | number | null) => html`
     <div class="row ${selectedKey === u.name ? "selected" : ""}" @click=${() => this.select(u.name)}>
+      <entity-avatar .src=${u.image ? universeImageURL(u.name, u.image) : ""} .name=${displayName(u.name)} .size=${40}></entity-avatar>
       <div class="row-main">
         <span class="row-name">${displayName(u.name)}</span>
         <span class="row-meta">${u.instruction_sets} instructions · ${u.scenarios} scenarios${u.source === "template" ? " · template" : ""}${(u.tags ?? []).length ? ` · ${(u.tags ?? []).join(", ")}` : ""}</span>
@@ -398,6 +406,7 @@ export class SettingsUniverses extends LitElement {
       <universe-editor
         .card=${card}
         .existing=${existing}
+        .imagesEditable=${existing && this.summaryFor(card.name)?.source !== "template"}
         .editorKey=${this._editorKey}
         @edit=${this.onEdit}
         @save=${this.saveUniverse}
@@ -410,52 +419,55 @@ export class SettingsUniverses extends LitElement {
   render() {
     const universes = this.filtered();
     return html`
-      <div class="sidebar">
-        <div class="sidebar-head">
-          <input
-            placeholder="search name / note / tags…"
-            .value=${this._query}
-            @input=${(e: Event) => (this._query = (e.target as HTMLInputElement).value)}
-          />
-          <button title="new universe" @click=${this.newUniverse}>+</button>
-        </div>
-        <div class="filters">
-          <select .value=${this._tag} @change=${(e: Event) => (this._tag = (e.target as HTMLSelectElement).value)}>
-            <option value="all">all tags</option>
-            ${this.tagOptions().map((t) => html`<option value=${t}>${t}</option>`)}
-          </select>
-          <select .value=${this._sort} @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}>
-            <option value="name">name A–Z</option>
-            <option value="instructions">most instructions</option>
-            <option value="scenarios">most scenarios</option>
-          </select>
-          <button title="reload template folders" @click=${this.reload}>reload</button>
-        </div>
-        <div class="count">${universes.length} of ${this._universes.length} universes</div>
-        <div class="list">
-          ${universes.length
-            ? html`<virtual-list
-                .items=${universes}
-                .rowHeight=${58}
-                .selectedKey=${this._selected}
-                .resetKey=${this.resetKey()}
-                .renderItem=${this.renderRow}
-              ></virtual-list>`
-            : html`<div class="empty">No matching universes.</div>`}
-        </div>
-      </div>
-      <div class="detail">
-        <div class="detail-head">
-          <h3>${this._card ? `Universe: ${this._card.name}` : this._editing ? "New universe" : "Universes"}</h3>
-          <span class="spacer"></span>
-          ${this._warnings.length ? html`<span class="badge">${this._warnings.length} warning(s)</span>` : null}
-        </div>
-        <div class="detail-body">
+      <library-shell
+        title=${this._card ? `Universe: ${this._card.name}` : this._editing ? "New universe" : "Universes"}
+        .count=${universes.length}
+        .total=${this._universes.length}
+        unit="universes"
+        .query=${this._query}
+        searchPlaceholder="search name / note / tags…"
+        createTitle="new universe"
+        emptyList="No matching universes."
+        @library-search=${(e: CustomEvent<string>) => (this._query = e.detail)}
+        @library-create=${this.newUniverse}
+      >
+        <select
+          slot="filters"
+          .value=${this._tag}
+          @change=${(e: Event) => (this._tag = (e.target as HTMLSelectElement).value)}
+        >
+          <option value="all">all tags</option>
+          ${this.tagOptions().map((t) => html`<option value=${t}>${t}</option>`)}
+        </select>
+        <select
+          slot="filters"
+          .value=${this._sort}
+          @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}
+        >
+          <option value="name">name A–Z</option>
+          <option value="instructions">most instructions</option>
+          <option value="scenarios">most scenarios</option>
+        </select>
+        <button slot="filters" title="reload template folders" @click=${this.reload}>reload</button>
+        ${universes.length
+          ? html`<virtual-list
+              slot="list"
+              .items=${universes}
+              .rowHeight=${58}
+              .selectedKey=${this._selected}
+              .resetKey=${this.resetKey()}
+              .renderItem=${this.renderRow}
+            ></virtual-list>`
+          : null}
+        ${this._warnings.length
+          ? html`<span slot="detail-actions" class="badge">${this._warnings.length} warning(s)</span>`
+          : null}
+        <div slot="detail">
           ${this._warnings.map((w) => html`<div class="status-error">${w}</div>`)}
           ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
           ${this.renderEditor()}
         </div>
-      </div>
+      </library-shell>
     `;
   }
 }

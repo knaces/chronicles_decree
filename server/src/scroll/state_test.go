@@ -2,7 +2,6 @@ package scroll_test
 
 import (
 	"context"
-	"encoding/json"
 	"strings"
 	"testing"
 
@@ -15,11 +14,7 @@ import (
 // setState stores chat state notes and the chat-level toggle.
 func setState(t *testing.T, store *storage.Manager, chatID int64, entries []chatsettings.StateEntry) {
 	t.Helper()
-	raw, err := json.Marshal(entries)
-	if err != nil {
-		t.Fatalf("encode state: %v", err)
-	}
-	if err := store.SetUniverseSetting(context.Background(), chatID, chatsettings.State, string(raw)); err != nil {
+	if err := store.ReplaceChatState(context.Background(), chatID, chatsettings.ToRecords(entries)); err != nil {
 		t.Fatalf("store state: %v", err)
 	}
 }
@@ -90,6 +85,56 @@ func TestContributorOrderPinned(t *testing.T) {
 	}
 	if !strings.Contains(payload.Flatten(), "Torch, rope.") {
 		t.Fatalf("static state missing from payload")
+	}
+}
+
+// TestStateWriterBlock pins the model-writer instruction: it appears only
+// when a note is writable and sits before the volatile notes.
+func TestStateWriterBlock(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+	setState(t, store, chatID, []chatsettings.StateEntry{
+		{Name: "scene", Text: "Rain over the harbor.", Writable: true},
+	})
+	addTurns(t, store, chatID, 2)
+	payload, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow: %v", err)
+	}
+	writer, state := -1, -1
+	for i, b := range payload.Blocks {
+		if b.Source == scroll.SourceStateWriter {
+			writer = i
+		}
+		if b.Source == scroll.SourceState && b.Section == scroll.SectionVolatile {
+			state = i
+		}
+	}
+	if writer < 0 {
+		t.Fatalf("writer block missing: %v", sourcesOf(payload))
+	}
+	if state < 0 || writer > state {
+		t.Fatalf("writer should precede volatile notes (writer=%d state=%d)", writer, state)
+	}
+	flat := payload.Flatten()
+	if !strings.Contains(flat, "<state>") || !strings.Contains(flat, "Only these notes may be updated: scene") {
+		t.Fatalf("writer instruction missing:\n%s", flat)
+	}
+
+	// A non-writable note must not produce the instruction.
+	setState(t, store, chatID, []chatsettings.StateEntry{
+		{Name: "scene", Text: "Rain over the harbor."},
+	})
+	m.Notify(chatID, scroll.Change{Kind: scroll.ChangeState})
+	payload, err = m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow 2: %v", err)
+	}
+	for _, b := range payload.Blocks {
+		if b.Source == scroll.SourceStateWriter {
+			t.Fatalf("writer block rendered without writable notes: %v", sourcesOf(payload))
+		}
 	}
 }
 

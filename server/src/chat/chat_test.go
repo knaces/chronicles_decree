@@ -21,9 +21,13 @@ type fakeScroll struct {
 	notifyAll []scroll.Change
 	forgotten []int64
 	payload   scroll.Payload
+	openErr   error
 }
 
-func (f *fakeScroll) Open(chatID int64) error { f.opens = append(f.opens, chatID); return nil }
+func (f *fakeScroll) Open(chatID int64) error {
+	f.opens = append(f.opens, chatID)
+	return f.openErr
+}
 func (f *fakeScroll) ContextWindow(context.Context, int64) (scroll.Payload, error) {
 	return f.payload, nil
 }

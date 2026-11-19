@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { store, mergeTurns } from "../state/store";
+import { openWindowFor } from "../router";
 import type { ChatTurn } from "../api/types";
 import "./virtual-scroller";
 import "./chat-turn-row";
@@ -217,11 +218,17 @@ export class HistoryBrowser extends LitElement {
     );
   }
 
+  private openTurnDetail(turn: ChatTurn): void {
+    if (!store.activeChatId) return;
+    openWindowFor("turn-detail", store.activeChatId, null, { turn: String(turn.id) });
+  }
+
   private renderTurn = (turn: ChatTurn) => html`
     <chat-turn-row
       browser
       .turn=${turn}
       @jump-turn=${(e: CustomEvent<ChatTurn>) => this.jump(e.detail)}
+      @open-turn-detail=${(e: CustomEvent<ChatTurn>) => this.openTurnDetail(e.detail)}
     ></chat-turn-row>
   `;
 

@@ -5,7 +5,6 @@ package api
 
 import (
 	"bufio"
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -25,10 +24,78 @@ type Message struct {
 // Delta is one provider delta: visible content and/or reasoning ("thinking").
 // Providers disagree on the reasoning field name (reasoning_content,
 // reasoning, thinking); the transport normalizes them into Reasoning and
-// never mixes reasoning into the visible text.
+// never mixes reasoning into the visible text. A final frame may also carry
+// token/cache usage; Usage is never mixed into text.
 type Delta struct {
-	Text      string
-	Reasoning string
+	Text       string
+	Reasoning  string
+	Usage      *Usage
+	ResponseID string
+}
+
+// Usage is normalized provider token accounting. CacheReadTokens covers
+// OpenAI prompt-cache reads, Anthropic cache_read_input_tokens, and DeepSeek
+// prompt_cache_hit_tokens; CacheCreationTokens covers Anthropic
+// cache_creation_input_tokens and DeepSeek prompt_cache_miss_tokens.
+type Usage struct {
+	PromptTokens        int `json:"prompt_tokens"`
+	CompletionTokens    int `json:"completion_tokens"`
+	TotalTokens         int `json:"total_tokens"`
+	CacheReadTokens     int `json:"cache_read_tokens,omitempty"`
+	CacheCreationTokens int `json:"cache_creation_tokens,omitempty"`
+}
+
+// usageWire accepts the provider variants in one shape. Pointer fields keep
+// "absent" distinct from an explicit zero.
+type usageWire struct {
+	PromptTokens        *int `json:"prompt_tokens"`
+	CompletionTokens    *int `json:"completion_tokens"`
+	TotalTokens         *int `json:"total_tokens"`
+	InputTokens         *int `json:"input_tokens"`
+	OutputTokens        *int `json:"output_tokens"`
+	PromptTokensDetails *struct {
+		CachedTokens *int `json:"cached_tokens"`
+	} `json:"prompt_tokens_details"`
+	CachedTokens             *int `json:"cached_tokens"`
+	CacheReadInputTokens     *int `json:"cache_read_input_tokens"`
+	CacheCreationInputTokens *int `json:"cache_creation_input_tokens"`
+	PromptCacheHitTokens     *int `json:"prompt_cache_hit_tokens"`
+	PromptCacheMissTokens    *int `json:"prompt_cache_miss_tokens"`
+}
+
+func (w *usageWire) usage() *Usage {
+	if w == nil {
+		return nil
+	}
+	pick := func(values ...*int) int {
+		for _, value := range values {
+			if value != nil {
+				return *value
+			}
+		}
+		return 0
+	}
+	var detailsCached *int
+	if w.PromptTokensDetails != nil {
+		detailsCached = w.PromptTokensDetails.CachedTokens
+	}
+	u := Usage{
+		PromptTokens:     pick(w.PromptTokens, w.InputTokens),
+		CompletionTokens: pick(w.CompletionTokens, w.OutputTokens),
+		TotalTokens:      pick(w.TotalTokens),
+		CacheReadTokens: pick(
+			w.CacheReadInputTokens, w.PromptCacheHitTokens, w.CachedTokens, detailsCached,
+		),
+		CacheCreationTokens: pick(w.CacheCreationInputTokens, w.PromptCacheMissTokens),
+	}
+	if u.TotalTokens == 0 {
+		u.TotalTokens = u.PromptTokens + u.CompletionTokens
+	}
+	if u.PromptTokens == 0 && u.CompletionTokens == 0 && u.TotalTokens == 0 &&
+		u.CacheReadTokens == 0 && u.CacheCreationTokens == 0 {
+		return nil
+	}
+	return &u
 }
 
 // Client is the outbound OpenAI-compatible transport.
@@ -82,9 +149,8 @@ func retryAfterFrom(res *http.Response) time.Duration {
 }
 
 // Stream sends msgs to the provider, invoking onDelta per content and/or
-// reasoning delta, returning the full accumulated text. opts.Stream=false
-// sends one request and emits a single delta. req.JSON (opts.RequestJSON)
-// is merged into the body last, then non-section Params keys.
+// reasoning delta, returning the full accumulated text. The wire dialect is
+// selected by the connection's protocol registration.
 func (c *Client) Stream(
 	ctx context.Context,
 	rc ResolvedConnection,
@@ -93,65 +159,10 @@ func (c *Client) Stream(
 	opts ChatOptions,
 	onDelta func(Delta) error,
 ) (string, error) {
-	if strings.EqualFold(rc.API, ProviderKoboldCpp) {
-		return c.streamKobold(ctx, rc, secret, msgs, opts, onDelta)
-	}
-	body := requestBody(rc, msgs, opts)
-	payload, err := json.Marshal(body)
-	if err != nil {
-		return "", fmt.Errorf("api: encode request: %w", err)
-	}
-
-	url := strings.TrimRight(rc.Connection, "/") + pathOr(opts.Path, "/chat/completions")
-	// Streaming is open-ended: apply only an explicit total timeout. The
-	// non-streaming path keeps the historical 120s default.
-	timeout := 0
-	if opts.TimeoutSecs > 0 {
-		timeout = opts.TimeoutSecs
-	} else if !opts.Stream {
-		timeout = 120
-	}
-	if timeout > 0 {
-		var cancel context.CancelFunc
-		ctx, cancel = context.WithTimeout(ctx, time.Duration(timeout)*time.Second)
-		defer cancel()
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
-	if err != nil {
-		return "", fmt.Errorf("api: build request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", "text/event-stream, application/json")
-	for k, v := range rc.Headers {
-		req.Header.Set(k, v)
-	}
-	applyAuth(req, rc.AuthScheme, secret)
-
-	httpClient := c.HTTP
-	if httpClient == nil {
-		httpClient = http.DefaultClient
-	}
-	res, err := httpClient.Do(req)
-	if err != nil {
-		return "", fmt.Errorf("api: request: %w", err)
-	}
-	defer func() { _ = res.Body.Close() }()
-	if res.StatusCode < 200 || res.StatusCode >= 300 {
-		snippet, _ := io.ReadAll(io.LimitReader(res.Body, 4096))
-		return "", &HTTPError{
-			StatusCode: res.StatusCode,
-			Status:     res.Status,
-			RetryAfter: retryAfterFrom(res),
-			Body:       strings.TrimSpace(string(snippet)),
-		}
-	}
-
-	if !opts.Stream {
-		return readNonStreaming(res.Body, onDelta)
-	}
-	return readStreaming(res.Body, onDelta)
+	return protocolFor(rc).Stream(c, ctx, rc, secret, msgs, opts, onDelta)
 }
+
+// httpClient was replaced by DoRequest, which accepts the client directly.
 
 // applyAuth attaches the key per the connection's scheme. An explicit
 // Authorization header from config wins.
@@ -172,10 +183,7 @@ func applyAuth(req *http.Request, scheme, secret string) {
 // BuildRequestBody exposes the exact provider request body construction
 // for diagnostics (same merge order as Stream).
 func BuildRequestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[string]any {
-	if strings.EqualFold(rc.API, ProviderKoboldCpp) {
-		return koboldRequestBody(rc, msgs, opts)
-	}
-	return requestBody(rc, msgs, opts)
+	return protocolFor(rc).Body(rc, msgs, opts)
 }
 
 // requestBody builds the provider request: model + messages, typed
@@ -185,6 +193,11 @@ func requestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[st
 		"model":    rc.Model,
 		"messages": msgs,
 		"stream":   opts.Stream,
+	}
+	if opts.Stream {
+		// Ask OpenAI-compatible providers for the final usage frame; params or
+		// request_json can override this for strict endpoints.
+		body["stream_options"] = map[string]any{"include_usage": true}
 	}
 	put := func(key string, v any) { body[key] = v }
 	if opts.Temperature != 0 {
@@ -235,6 +248,12 @@ func requestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[st
 	if opts.RequestReasoning {
 		put("request_reasoning", true)
 	}
+	if opts.PromptCacheKey != "" {
+		put("prompt_cache_key", opts.PromptCacheKey)
+	}
+	if opts.PreviousResponseID != "" {
+		put("previous_response_id", opts.PreviousResponseID)
+	}
 
 	// Extension valve: params keys other than the chat/image sections
 	// are merged verbatim into the request body.
@@ -259,6 +278,7 @@ func requestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[st
 // readNonStreaming decodes a classic completion response.
 func readNonStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 	var out struct {
+		ID      string `json:"id"`
 		Choices []struct {
 			Message struct {
 				Content          string `json:"content"`
@@ -267,9 +287,20 @@ func readNonStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 				Thinking         string `json:"thinking"`
 			} `json:"message"`
 		} `json:"choices"`
+		Usage *usageWire `json:"usage"`
 	}
 	if err := json.NewDecoder(r).Decode(&out); err != nil {
 		return "", fmt.Errorf("api: decode response: %w", err)
+	}
+	if usage := out.Usage.usage(); usage != nil {
+		if err := onDelta(Delta{Usage: usage}); err != nil {
+			return "", err
+		}
+	}
+	if out.ID != "" {
+		if err := onDelta(Delta{ResponseID: out.ID}); err != nil {
+			return "", err
+		}
 	}
 	text := ""
 	if len(out.Choices) > 0 {
@@ -304,6 +335,7 @@ func readStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 			break
 		}
 		var chunk struct {
+			ID      string `json:"id"`
 			Choices []struct {
 				Delta struct {
 					Content          string `json:"content"`
@@ -312,9 +344,20 @@ func readStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 					Thinking         string `json:"thinking"`
 				} `json:"delta"`
 			} `json:"choices"`
+			Usage *usageWire `json:"usage"`
 		}
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 			continue // tolerate provider keepalives / non-chat frames
+		}
+		if usage := chunk.Usage.usage(); usage != nil {
+			if err := onDelta(Delta{Usage: usage}); err != nil {
+				return full.String(), err
+			}
+		}
+		if chunk.ID != "" {
+			if err := onDelta(Delta{ResponseID: chunk.ID}); err != nil {
+				return full.String(), err
+			}
 		}
 		if len(chunk.Choices) == 0 {
 			continue

@@ -4,14 +4,18 @@ import { api } from "../api/client";
 import { store } from "./store";
 import {
   CompressorController,
+  effectiveCompressorConfig,
   type CompressorConfig,
   type WorkerLike,
 } from "./compressor";
 import { loadCompressorConfig, saveCompressorConfig } from "./config";
+import { setCompressorPoke } from "./generation";
 
 export class CompressorRuntime {
   private controller: CompressorController;
   private lastChatId: number | null = null;
+  private applied = "";
+  private unsubscribe?: () => void;
 
   constructor() {
     this.controller = new CompressorController({
@@ -33,13 +37,33 @@ export class CompressorRuntime {
       fetchTurns: async (chatId) => (await api.chats.turns(chatId)).turns,
       putCompressed: (chatId, turnId, text) => api.chats.putCompressed(chatId, turnId, text),
       onStatus: (status, backlog) => store.setCompressor(status, backlog),
+      onError: (message) => store.setCompressorError(message),
+      onProgress: (progress, file) => store.setCompressorProgress(progress, file),
     });
+    setCompressorPoke(() => this.controller.poke());
+    this.unsubscribe = store.subscribe(() => this.refresh());
+  }
+
+  /** Effective config: profile settings overlaid with the chat override. */
+  private refresh(): void {
+    const cfg = effectiveCompressorConfig(store.compressorConfig, store.chatInfo?.compressor);
+    const key = JSON.stringify(cfg);
+    if (key === this.applied) return;
+    this.applied = key;
+    this.controller.setConfig(cfg);
+    // A config change can enable/disable compression mid-chat: restart the
+    // loop on the active chat (leader election makes this idempotent).
+    if (store.activeChatId === null) return;
+    this.lastChatId = null;
+    if (cfg.enabled) this.sync();
+    else this.controller.stopLoop();
   }
 
   async init(): Promise<void> {
     const cfg = await loadCompressorConfig();
     store.setCompressorConfig(cfg);
-    this.controller.setConfig(cfg);
+    this.applied = ""; // force the effective (chat-override) config
+    this.refresh();
     this.sync();
   }
 
@@ -59,6 +83,14 @@ export class CompressorRuntime {
     this.controller.poke();
   }
 
+  /** Restarts the loop after an unavailable/error state (model retry). */
+  retry(): void {
+    this.controller.stopLoop();
+    this.lastChatId = null;
+    const cfg = effectiveCompressorConfig(store.compressorConfig, store.chatInfo?.compressor);
+    if (cfg.enabled) this.sync();
+  }
+
   /** Stops for a hidden tab so the leader lock is never held there. */
   pause(): void {
     this.controller.stopLoop();
@@ -75,7 +107,6 @@ export class CompressorRuntime {
 
   async apply(cfg: CompressorConfig): Promise<void> {
     store.setCompressorConfig(cfg);
-    this.controller.setConfig(cfg);
     if (cfg.enabled) {
       this.lastChatId = null; // force a fresh start
       this.sync();
@@ -87,6 +118,7 @@ export class CompressorRuntime {
   }
 
   dispose(): void {
+    this.unsubscribe?.();
     this.controller.dispose();
   }
 }

@@ -1,0 +1,321 @@
+package scroll
+
+import (
+	"context"
+	"strconv"
+	"time"
+
+	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/tokenizer"
+	"chronicles-decree/server/src/universe"
+	"chronicles-decree/server/src/user"
+)
+
+// contextWindow refreshes and returns the payload.
+func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+
+	scrollSettings := m.scrollSettings(ctx)
+	now := time.Now().UnixMilli()
+	if e.cacheActivity > 0 {
+		if scrollSettings.Cache.DeathSecs > 0 &&
+			now-e.cacheActivity > int64(scrollSettings.Cache.DeathSecs)*1000 {
+			e.resetCache()
+		} else if scrollSettings.Cache.TTLSecs > 0 &&
+			now-e.cacheActivity > int64(scrollSettings.Cache.TTLSecs)*1000 {
+			e.built = false
+			e.dirtyFrom = -1
+		}
+	}
+	e.cacheActivity = now
+	if e.createdAt == 0 {
+		e.createdAt = now
+	}
+	if scrollSettings.Cache.DeathSecs > 0 {
+		e.deathAt = now + int64(scrollSettings.Cache.DeathSecs)*1000
+	}
+
+	activity, err := m.store.LastActivity(ctx, e.chatID)
+	if err != nil {
+		return Payload{}, err
+	}
+	e.turnGrouping = m.turnGrouping(ctx)
+	if e.groupingMode != "" {
+		e.turnGrouping = e.groupingMode
+	}
+	e.minHistoryTurns = m.minHistoryTurns(ctx)
+	e.allocation = m.allocationSettings(ctx)
+	turns, err := m.store.ListChatTurns(ctx, e.chatID)
+	if err != nil {
+		return Payload{}, err
+	}
+	groups := len(groupTurns(turns, e.turnGrouping))
+	e.turnsSinceRebuild = groups - e.groupsAtRebuild
+	if e.turnsSinceRebuild < 0 {
+		e.turnsSinceRebuild = 0
+	}
+	newSession := e.built && activity > 0 && e.lastActivity > 0 &&
+		activity-e.lastActivity > sessionGapSeconds
+
+	rb := e.rebuildTurns
+	if rb <= 0 {
+		rb = m.RebuildTurns
+	}
+	needRebuild := !e.built || e.dirtyFrom != 0 || newSession ||
+		e.turnsSinceRebuild >= rb
+	if needRebuild {
+		if err := e.rebuild(ctx, m, activity); err != nil {
+			return Payload{}, err
+		}
+		rb = e.rebuildTurns
+	} else if err := e.rollAppend(ctx, m); err != nil {
+		return Payload{}, err
+	}
+	return e.snapshot(rb), nil
+}
+
+// resetCache drops every derived value so the next pull rebuilds from
+// scratch (death TTL or a deleted session).
+func (e *Engine) resetCache() {
+	e.built = false
+	e.static = nil
+	e.post = nil
+	e.blocks = nil
+	e.totalTokens = 0
+	e.scrollTurns = 0
+	e.loreBaked = nil
+	e.loreAppends = nil
+	e.loreTransient = nil
+	e.loreCooldown = nil
+	e.lorePending = nil
+	e.stateStaticText = ""
+	e.stateVolatile = nil
+	e.stateTransient = nil
+	e.stateWriter = nil
+	e.stateDirty = false
+	e.dirtyFrom = -1
+	e.groupsAtRebuild = 0
+	e.turnsSinceRebuild = 0
+	e.lastSeenID = 0
+	e.promptCacheKey = ""
+	e.previousResponseID = ""
+	e.prefixHash = ""
+	e.createdAt = 0
+}
+
+// rebuild re-derives everything from the DB: shared inputs first, then
+// the ordered contributor list (see contributors.go), then allocation.
+func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error {
+	settings, err := m.store.GetUniverseSettings(ctx, e.chatID)
+	if err != nil {
+		return err
+	}
+	connRaw := settings[chatsettings.Connection]
+	if e.connID > 0 {
+		connRaw = strconv.FormatInt(e.connID, 10)
+	}
+	rc := resolveConnection(ctx, m, connRaw)
+	var counter tokenizer.Counter
+	var contextSize int
+	if rc != nil {
+		counter = counterFor(rc)
+		contextSize = contextSizeOf(rc)
+	}
+	maxWindow := m.MaxWindow
+	if contextSize > 0 {
+		maxWindow = contextSize
+	}
+	minWindow := m.MinWindow
+	if rc != nil {
+		if v := minWindowOf(rc); v > 0 {
+			minWindow = v
+		}
+	}
+
+	// The profile feeds two static inputs: the chat-define block and the
+	// user's promptbook references. Read it once.
+	var profile user.Profile
+	if m.users != nil {
+		profile, err = m.users.Get(ctx)
+		if err != nil {
+			return err
+		}
+	}
+
+	var card universe.Universe
+	hasCard := false
+	if m.universes != nil {
+		card, hasCard = m.universes.Get(settings[chatsettings.Universe])
+	}
+
+	turns, err := m.store.ListChatTurns(ctx, e.chatID)
+	if err != nil {
+		return err
+	}
+
+	env := &rebuildEnv{
+		chatID: e.chatID, settings: settings, counter: counter,
+		profile: profile, card: card, hasCard: hasCard, turns: turns,
+		instrToggles:  parseToggles(settings[SettingTogglesKey]),
+		postToggles:   parseToggles(settings[SettingPostTogglesKey]),
+		promptToggles: parseToggles(settings[SettingPromptbookTogglesKey]),
+	}
+
+	e.counter = counter
+	e.maxWindow = maxWindow
+	chatContext := chatsettings.ParseContextSettings(settings[chatsettings.Context])
+	if chatContext.MaxTokens > 0 {
+		e.maxWindow = chatContext.MaxTokens
+	}
+	if chatContext.MinTokens > 0 {
+		minWindow = chatContext.MinTokens
+	}
+	if e.maxWindow > 0 && minWindow > e.maxWindow {
+		minWindow = e.maxWindow
+	}
+	e.minWindow = minWindow
+	rb := m.RebuildTurns
+	if chatContext.RebuildTurns > 0 {
+		rb = chatContext.RebuildTurns
+	}
+	e.rebuildTurns = rb
+	e.grouping = groupingFor(m.userDefaults, profile.Config)
+	e.static = nil
+	e.post = nil
+	e.loreAppends = nil
+	e.lorePending = nil
+	e.stateDirty = false
+	for _, c := range rebuildContributors {
+		if err := c.contribute(ctx, m, e, env); err != nil {
+			return err
+		}
+	}
+	e.applyGrouping(counter, e.grouping)
+	e.compose(turns, e.rebuildTurns)
+	e.refreshPromptCache(m.scrollSettings(ctx))
+	e.lastSeenID = maxTurnID(turns)
+	e.lastActivity = activity
+	e.turnsSinceRebuild = 0
+	e.groupsAtRebuild = len(groupTurns(turns, e.turnGrouping))
+	e.built = true
+	e.dirtyFrom = 0
+	return nil
+}
+
+// rollAppend pulls new rows, applies pending lorebook changes, appends
+// newly triggered references, re-renders state notes, and recomposes.
+func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
+	turns, err := m.store.ListChatTurns(ctx, e.chatID)
+	if err != nil {
+		return err
+	}
+
+	// Pending lorebook edits: updates append a directive; deleting or
+	// disabling a BAKED reference is the only path that rebuilds.
+	if len(e.lorePending) > 0 {
+		needRebuild, err := e.applyLoreChanges(ctx, m, turns)
+		if err != nil {
+			return err
+		}
+		if needRebuild {
+			activity, err := m.store.LastActivity(ctx, e.chatID)
+			if err != nil {
+				return err
+			}
+			return e.rebuild(ctx, m, activity)
+		}
+	}
+
+	latest := maxTurnID(turns)
+	if latest > e.lastSeenID {
+		newTurns := make([]storage.ChatTurn, 0, len(turns))
+		for _, t := range turns {
+			if t.ID > e.lastSeenID {
+				newTurns = append(newTurns, t)
+			}
+		}
+		if err := e.appendTriggers(ctx, m, newTurns); err != nil {
+			return err
+		}
+		e.lastSeenID = latest
+		if activity, err := m.store.LastActivity(ctx, e.chatID); err == nil {
+			e.lastActivity = activity
+		}
+	}
+
+	// State notes: a volatile-only edit re-renders in place; a
+	// static-placement edit changes the cached prefix and rebuilds.
+	if e.stateDirty {
+		e.stateDirty = false
+		settings, err := m.store.GetUniverseSettings(ctx, e.chatID)
+		if err != nil {
+			return err
+		}
+		entries, err := loadStateEntries(ctx, m, e.chatID, settings)
+		if err != nil {
+			return err
+		}
+		static, volatile, transient, writer := renderState(entries, e.counter)
+		if stateText(static) != e.stateStaticText {
+			activity, err := m.store.LastActivity(ctx, e.chatID)
+			if err != nil {
+				return err
+			}
+			return e.rebuild(ctx, m, activity)
+		}
+		e.stateVolatile = volatile
+		e.stateTransient = transient
+		e.stateWriter = writer
+	}
+
+	// Transient notes re-roll on every pull (regeneration rerolls).
+	if err := e.refreshTransient(ctx, m); err != nil {
+		return err
+	}
+	rb := e.rebuildTurns
+	if rb <= 0 {
+		rb = m.RebuildTurns
+	}
+	e.compose(turns, rb)
+	e.refreshPromptCache(m.scrollSettings(ctx))
+	e.turnsSinceRebuild = len(groupTurns(turns, e.turnGrouping)) - e.groupsAtRebuild
+	if e.turnsSinceRebuild < 0 {
+		e.turnsSinceRebuild = 0
+	}
+	return nil
+}
+
+// compose rebuilds the payload: static → scroll (summary head, middle,
+// verbatim base, lorebook appends) → transient references → state notes
+// → volatile (turns closest to the model) → post instructions.
+func (e *Engine) compose(turns []storage.ChatTurn, rb int) {
+	maxWindow := e.maxWindow
+	if maxWindow <= 0 {
+		maxWindow = DefaultMaxWindow
+	}
+	overhead := tokensOf(e.static) + tokensOf(e.post) +
+		tokensOf(e.loreTransient) + tokensOf(e.loreAppends) +
+		tokensOf(e.stateWriter) + tokensOf(e.stateVolatile) + tokensOf(e.stateTransient)
+
+	scrollBlocks, volatileTurnBlocks, summaryText := allocateTurnsWithSettings(
+		turns, e.counter, e.minWindow, maxWindow, rb, overhead, e.turnGrouping, e.minHistoryTurns, e.allocation)
+	e.overhead = overhead
+
+	e.blocks = make([]Block, 0,
+		len(e.static)+len(scrollBlocks)+len(e.loreAppends)+
+			len(e.loreTransient)+len(e.stateTransient)+len(e.stateWriter)+
+			len(e.stateVolatile)+len(volatileTurnBlocks)+len(e.post))
+	e.blocks = append(e.blocks, e.static...)
+	e.blocks = append(e.blocks, scrollBlocks...)
+	e.blocks = append(e.blocks, e.loreAppends...)
+	e.blocks = append(e.blocks, e.loreTransient...)
+	e.blocks = append(e.blocks, e.stateTransient...)
+	e.blocks = append(e.blocks, e.stateWriter...)
+	e.blocks = append(e.blocks, e.stateVolatile...)
+	e.blocks = append(e.blocks, volatileTurnBlocks...)
+	e.blocks = append(e.blocks, e.post...)
+	_ = summaryText // embedded in scrollBlocks
+	e.recount()
+}

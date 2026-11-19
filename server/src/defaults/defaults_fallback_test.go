@@ -1,0 +1,32 @@
+package defaults_test
+
+import (
+	"reflect"
+	"testing"
+
+	"chronicles-decree/server/src/defaults"
+)
+
+// TestEnsureUserMatchesParse pins that the exported fallback path used by
+// managers built without Load is identical to parsing an empty file.
+func TestEnsureUserMatchesParse(t *testing.T) {
+	parsed, err := defaults.Parse([]byte("{}"))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if got := defaults.EnsureUser(defaults.User{}); !reflect.DeepEqual(got, parsed.User) {
+		t.Fatalf("EnsureUser = %+v, want %+v", got, parsed.User)
+	}
+}
+
+// TestEnsureUserPreservesValues pins that fallbacks only fill empty fields.
+func TestEnsureUserPreservesValues(t *testing.T) {
+	in := defaults.User{PartyGeneration: defaults.PartyGeneration{Single: "custom pre"}}
+	got := defaults.EnsureUser(in)
+	if got.PartyGeneration.Single != "custom pre" {
+		t.Fatalf("custom value overwritten: %q", got.PartyGeneration.Single)
+	}
+	if got.PartyGeneration.Group == "" || got.UniverseGeneration.Party.FinalInstruct == "" {
+		t.Fatalf("fallbacks missing: %+v", got)
+	}
+}

@@ -45,6 +45,9 @@ func TestStreaming(t *testing.T) {
 		if body["stream"] != true || body["model"] != "test-model" {
 			t.Errorf("body = %v", body)
 		}
+		if opts, _ := body["stream_options"].(map[string]any); opts["include_usage"] != true {
+			t.Errorf("stream_options = %v", body["stream_options"])
+		}
 		w.Header().Set("Content-Type", "text/event-stream")
 		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n")
 		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\n")
@@ -215,5 +218,69 @@ func TestCancellation(t *testing.T) {
 		api.ChatOptions{Stream: true}, func(api.Delta) error { return nil })
 	if err == nil {
 		t.Fatal("expected cancellation error")
+	}
+}
+
+// TestStreamingUsage pins the final usage frame (empty choices) and OpenAI
+// cache-detail normalization.
+func TestStreamingUsage(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"Hi\"}}]}\n\n")
+		io.WriteString(w, "data: {\"choices\":[],\"usage\":{\"prompt_tokens\":11,\"completion_tokens\":3,\"total_tokens\":14,\"prompt_tokens_details\":{\"cached_tokens\":8}}}\n\n")
+		io.WriteString(w, "data: [DONE]\n\n")
+	})
+	var usage *api.Usage
+	_, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: true}, func(d api.Delta) error {
+			if d.Usage != nil {
+				usage = d.Usage
+			}
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if usage == nil {
+		t.Fatal("no usage captured")
+	}
+	if usage.PromptTokens != 11 || usage.CompletionTokens != 3 || usage.TotalTokens != 14 {
+		t.Fatalf("usage = %+v", usage)
+	}
+	if usage.CacheReadTokens != 8 {
+		t.Fatalf("cache read = %d, want 8", usage.CacheReadTokens)
+	}
+}
+
+// TestNonStreamingUsageAliases pins Anthropic/DeepSeek input/output and cache
+// aliases on the non-streaming path.
+func TestNonStreamingUsageAliases(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"choices":[{"message":{"content":"ok"}}],"usage":{"input_tokens":9,"output_tokens":4,"cache_read_input_tokens":7,"cache_creation_input_tokens":2}}`)
+	})
+	var usage *api.Usage
+	_, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: false}, func(d api.Delta) error {
+			if d.Usage != nil {
+				usage = d.Usage
+			}
+			return nil
+		})
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if usage == nil {
+		t.Fatal("no usage captured")
+	}
+	if usage.PromptTokens != 9 || usage.CompletionTokens != 4 || usage.TotalTokens != 13 {
+		t.Fatalf("usage = %+v", usage)
+	}
+	if usage.CacheReadTokens != 7 || usage.CacheCreationTokens != 2 {
+		t.Fatalf("cache = read %d created %d", usage.CacheReadTokens, usage.CacheCreationTokens)
 	}
 }

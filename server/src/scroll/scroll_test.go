@@ -300,8 +300,9 @@ func TestCompressedTextInPayload(t *testing.T) {
 		turns = append(turns, turn)
 	}
 
-	// Compress a middle turn (id 8).
-	target := turns[7]
+	// Compress a middle turn (id 16; the verbatim block is the newest
+	// 8 logical turns and the middle buffer sits directly older).
+	target := turns[15]
 	if err := store.SetCompressedText(ctx, chatID, target.ID, "COMPRESSED-2"); err != nil {
 		t.Fatalf("SetCompressedText: %v", err)
 	}
@@ -566,6 +567,7 @@ func countSection(p scroll.Payload, s scroll.Section) int {
 // --- Lorebook engine integration ---
 
 func f64(v float64) *float64 { return &v }
+func intPtr(v int) *int      { return &v }
 
 func addLore(t *testing.T, store *storage.Manager, chatID int64, name string, spec lorebooks.Spec) storage.ChatLorebook {
 	t.Helper()
@@ -623,7 +625,7 @@ func TestLorebookBakedOnRebuild(t *testing.T) {
 		Description: "The gate is sealed at dusk.",
 		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
 	})
-	addLore(t, store, chatID, "World", lorebooks.Spec{Description: "Magic is rare."})
+	addLore(t, store, chatID, "World", lorebooks.Spec{Description: "Magic is rare.", OnTurnCount: intPtr(1)})
 	addLore(t, store, chatID, "Off", lorebooks.Spec{
 		Enabled: boolPtr(false), Description: "Never shown.",
 	})
@@ -759,6 +761,140 @@ func TestLorebookAppendLifecycle(t *testing.T) {
 	}
 }
 
+// TestSelfMacroExpansion pins {{self}} for card instructions, scenarios,
+// post instructions, and universe lorebook entries (the card's own name).
+func TestSelfMacroExpansion(t *testing.T) {
+	t.Parallel()
+	m, _, chatID := newStackCard(t, `{
+	  "name": "CYOA",
+	  "instructions": [{"name":"rules","instructions":"{{self}} rules.","default_toggle":true}],
+	  "post_instructions": [{"name":"tail","instructions":"Stay as {{self}}.","default_toggle":true}],
+	  "scenarios": [{"name":"pokemon","instruction":"{{self}} scene.","post_instruction":"{{self}} tail."}],
+	  "lorebook": {"Realm": {"description": "{{self}} is old.", "on_turn_count": 1}}
+	}`)
+	payload := mustContext(t, m, chatID)
+	text := ""
+	for _, block := range payload.Blocks {
+		text += block.Text + "\n"
+	}
+	for _, want := range []string{"CYOA rules.", "CYOA scene.", "CYOA tail.", "Stay as CYOA.", "CYOA is old."} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("payload missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "{{self}}") {
+		t.Fatalf("self token left literal:\n%s", text)
+	}
+}
+
+// TestCharacterSelfMacro pins {{self}} in a character description (G5).
+func TestCharacterSelfMacro(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	chars := character.New(store)
+	sheet, err := chars.Create(context.Background(), character.Character{
+		Name: "Mira", Description: character.Entry{Content: "{{self}} is a scout."},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := store.PutPartyMember(context.Background(), chatID, storage.PartyMember{ID: 1, Persona: sheet.ID}); err != nil {
+		t.Fatalf("PutPartyMember: %v", err)
+	}
+	payload := mustContext(t, m, chatID)
+	baked := blocksBySource(payload, scroll.SourceLorebookBaked)
+	if len(baked) != 1 || !strings.Contains(baked[0].Text, "Mira is a scout.") {
+		t.Fatalf("character self = %+v", baked)
+	}
+	if strings.Contains(baked[0].Text, "{{self}}") {
+		t.Fatalf("self token left literal:\n%s", baked[0].Text)
+	}
+}
+
+// TestLorebookAppendOnlyOnce pins that a non-baked reference triggered by
+// a new turn is appended exactly once and is not re-inserted on later
+// pulls of the same pending scroll.
+func TestLorebookAppendOnlyOnce(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+
+	addTurns(t, store, chatID, 2)
+	addLore(t, store, chatID, "Gate", lorebooks.Spec{
+		Description: "The gate is sealed.",
+		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+	})
+	if got := blocksBySource(mustContext(t, m, chatID), scroll.SourceLorebookBaked); len(got) != 0 {
+		t.Fatalf("nothing should bake before the keyword appears: %+v", got)
+	}
+
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "we reach the gate", ""); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	for i := 0; i < 3; i++ {
+		payload := mustContext(t, m, chatID)
+		appends := blocksBySource(payload, scroll.SourceLorebookAppend)
+		if len(appends) != 1 {
+			t.Fatalf("pull %d: appends = %+v", i, appends)
+		}
+		if !strings.Contains(appends[0].Text, "The gate is sealed.") {
+			t.Fatalf("pull %d: append text = %q", i, appends[0].Text)
+		}
+		if baked := blocksBySource(payload, scroll.SourceLorebookBaked); len(baked) != 0 {
+			t.Fatalf("pull %d: reference was also baked: %+v", i, baked)
+		}
+	}
+
+	// Another matching turn in the same pending scroll must not append the
+	// same reference a second time.
+	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate opens", ""); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	payload := mustContext(t, m, chatID)
+	if appends := blocksBySource(payload, scroll.SourceLorebookAppend); len(appends) != 1 {
+		t.Fatalf("second matching turn duplicated the append: %+v", appends)
+	}
+}
+
+// TestLorebookProbabilityDoesNotDuplicateBaked pins that a probability
+// re-roll cannot re-insert a reference that is already baked for the
+// current scroll.
+func TestLorebookProbabilityDoesNotDuplicateBaked(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+
+	addTurns(t, store, chatID, 1)
+	addLore(t, store, chatID, "Gate", lorebooks.Spec{
+		Description: "The gate hums.",
+		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Probability: f64(50),
+		MatchTurns:  intPtr(1),
+	})
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate stands", ""); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	first := mustContext(t, m, chatID)
+	if baked := blocksBySource(first, scroll.SourceLorebookBaked); len(baked) != 1 {
+		t.Fatalf("baked = %+v", baked)
+	}
+
+	// The next turn does not contain the keyword, so only the probability
+	// roll could add it; it must not duplicate the baked reference.
+	m.LorebookRand = func() float64 { return 0.1 }
+	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "nothing relevant", ""); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	second := mustContext(t, m, chatID)
+	for _, block := range blocksBySource(second, scroll.SourceLorebookTransient) {
+		if strings.Contains(block.Text, "The gate hums.") {
+			t.Fatalf("baked reference duplicated into transient: %+v", block)
+		}
+	}
+}
+
 // TestLorebookDeleteBakedRebuilds pins the one removal path that
 // rebuilds: deleting/disabling a baked reference.
 func TestLorebookDeleteBakedRebuilds(t *testing.T) {
@@ -767,7 +903,7 @@ func TestLorebookDeleteBakedRebuilds(t *testing.T) {
 	ctx := context.Background()
 
 	addTurns(t, store, chatID, 2)
-	entry := addLore(t, store, chatID, "World", lorebooks.Spec{Description: "Magic is rare."})
+	entry := addLore(t, store, chatID, "World", lorebooks.Spec{Description: "Magic is rare.", OnTurnCount: intPtr(1)})
 	if got := blocksBySource(mustContext(t, m, chatID), scroll.SourceLorebookBaked); len(got) != 1 {
 		t.Fatalf("baked blocks = %d, want 1", len(got))
 	}
@@ -794,11 +930,11 @@ func TestLorebookEditBakedAppendsUpdate(t *testing.T) {
 	m, store, chatID := newStack(t)
 
 	addTurns(t, store, chatID, 2)
-	entry := addLore(t, store, chatID, "World", lorebooks.Spec{Description: "Magic is rare."})
+	entry := addLore(t, store, chatID, "World", lorebooks.Spec{Description: "Magic is rare.", OnTurnCount: intPtr(1)})
 	private := mustContext(t, m, chatID)
 	baked := blocksBySource(private, scroll.SourceLorebookBaked)[0].Text
 
-	updateLore(t, store, chatID, entry.ID, "World", lorebooks.Spec{Description: "Magic is common."})
+	updateLore(t, store, chatID, entry.ID, "World", lorebooks.Spec{Description: "Magic is common.", OnTurnCount: intPtr(1)})
 	m.Notify(chatID, scroll.Change{
 		Kind: scroll.ChangeLorebook, RefID: entry.ID, Action: scroll.LorebookUpdated,
 	})
@@ -870,7 +1006,7 @@ const lorebookCardJSON = `{
     {"name": "pokemon", "instruction": "Gyms and routes."}
   ],
   "lorebook": {
-    "Realm": {"description": "The realm is old.", "keyword": {"list": []}},
+    "Realm": {"description": "The realm is old.", "keyword": {"list": []}, "on_turn_count": 1},
     "Beasts": {"description": "Dragons sleep.", "keyword": {"list": ["dragon"]}}
   }
 }`
@@ -919,12 +1055,12 @@ func TestPartyCastBlock(t *testing.T) {
 
 	chars := character.New(store)
 	mira, err := chars.Create(ctx, character.Character{
-		Name: "Mira", Description: "A wandering scout.",
+		Name: "Mira", Description: character.Entry{Content: "A wandering scout."},
 	})
 	if err != nil {
 		t.Fatalf("Create character: %v", err)
 	}
-	ghost, err := chars.Create(ctx, character.Character{Name: "Ghost", Description: "Faint."})
+	ghost, err := chars.Create(ctx, character.Character{Name: "Ghost", Description: character.Entry{Content: "Faint."}})
 	if err != nil {
 		t.Fatalf("Create ghost: %v", err)
 	}

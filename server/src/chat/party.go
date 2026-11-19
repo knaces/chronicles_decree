@@ -7,7 +7,7 @@
 //
 // Per-member config selects participation: enabled + concurrent triggers
 // (turn counter, probability, single-turn keywords, toggled keywords) +
-// connection/state. Legacy single-trigger fields remain readable.
+// connection/state.
 package chat
 
 import (
@@ -22,15 +22,7 @@ import (
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
-)
-
-// Party trigger types (legacy single-select shape; still read when a
-// member has no concurrent trigger set).
-const (
-	PartyTriggerAlways      = "always"
-	PartyTriggerProbability = "probability"
-	PartyTriggerRoundRobin  = "round-robin"
-	PartyTriggerKeyword     = "keyword"
+	"chronicles-decree/server/src/user"
 )
 
 // Party turn-counter bases: what counts as a turn.
@@ -99,9 +91,6 @@ type PartyToggleTrigger struct {
 // row). Unknown keys are preserved by the store.
 type PartyConfig struct {
 	Enabled      *bool          `json:"enabled,omitempty"`
-	Trigger      string         `json:"trigger,omitempty"`
-	Probability  float64        `json:"probability,omitempty"`
-	Keywords     []string       `json:"keywords,omitempty"`
 	Triggers     *PartyTriggers `json:"triggers,omitempty"`
 	ConnectionID int64          `json:"connection_id,omitempty"`
 	State        map[string]any `json:"state,omitempty"`
@@ -125,8 +114,7 @@ func EncodePartyConfig(cfg PartyConfig) (string, error) {
 	if err := validatePartyConfig(cfg); err != nil {
 		return "", err
 	}
-	if cfg.Enabled == nil && cfg.Trigger == "" && cfg.Probability == 0 &&
-		len(cfg.Keywords) == 0 && cfg.Triggers == nil && cfg.ConnectionID == 0 && len(cfg.State) == 0 {
+	if cfg.Enabled == nil && cfg.Triggers == nil && cfg.ConnectionID == 0 && len(cfg.State) == 0 {
 		return "", nil
 	}
 	b, err := json.Marshal(cfg)
@@ -137,18 +125,6 @@ func EncodePartyConfig(cfg PartyConfig) (string, error) {
 }
 
 func validatePartyConfig(cfg PartyConfig) error {
-	switch cfg.Trigger {
-	case "", PartyTriggerAlways, PartyTriggerProbability, PartyTriggerRoundRobin, PartyTriggerKeyword:
-	default:
-		return fmt.Errorf("%w: party trigger %q must be always|probability|round-robin|keyword",
-			apperr.ErrValidation, cfg.Trigger)
-	}
-	if cfg.Trigger == PartyTriggerProbability && (cfg.Probability < 0 || cfg.Probability > 1) {
-		return fmt.Errorf("%w: probability trigger needs probability in 0..1", apperr.ErrValidation)
-	}
-	if cfg.Trigger == PartyTriggerKeyword && len(cfg.Keywords) == 0 {
-		return fmt.Errorf("%w: keyword trigger needs keywords", apperr.ErrValidation)
-	}
 	if tr := cfg.Triggers; tr != nil {
 		if turn := tr.Turn; turn != nil {
 			if turn.Every < 0 {
@@ -179,21 +155,17 @@ type PartySettings struct {
 	Sort                        string `json:"sort"`
 	GroupConnection             string `json:"group_connection"`
 	ChainLimit                  int    `json:"chain_limit"`
-	PartySingleResponsePre      string `json:"party_single_response_pre"`
-	PartySingleResponsePost     string `json:"party_single_response_post"`
-	PartyGroupResponsePre       string `json:"party_group_response_pre"`
-	PartyGroupResponsePost      string `json:"party_group_response_post"`
 	PartyResponseConnectionID   int64  `json:"party_response_connection"`
 	PartyGenerationConnectionID int64  `json:"party_generation_connection"`
 
-	UniversePartyResponseMethod defaults.UniversePartyResponseMethod `json:"universe_party_response_method"`
-	UniverseResponsePartyPacing defaults.Pacing                      `json:"universe_response_party_pacing"`
-	UniverseUserResponsePre     string                               `json:"universe_user_response_pre"`
-	UniverseUserResponsePost    string                               `json:"universe_user_response_post"`
-	UniverseSinglePartyPre      string                               `json:"universe_singleparty_response_pre"`
-	UniverseSinglePartyPost     string                               `json:"universe_singleparty_response_post"`
-	UniverseGroupPartyPre       string                               `json:"universe_groupparty_response_pre"`
-	UniverseGroupPartyPost      string                               `json:"universe_groupparty_response_post"`
+	// PartyGeneration / UniverseGeneration hold the resolved generation
+	// prompts (defaults + profile/chat appends).
+	PartyGeneration    defaults.PartyGeneration    `json:"party_generation"`
+	UniverseGeneration defaults.UniverseGeneration `json:"universe_generation"`
+
+	// UniverseResponseStateNotes includes volatile state notes in party
+	// reactions (the main scene reply always includes them).
+	UniverseResponseStateNotes bool `json:"universe_response_state_notes"`
 }
 
 // PacingPatch overrides a pacing selection (nil = inherit).
@@ -202,10 +174,34 @@ type PacingPatch struct {
 	Index  *int     `json:"index,omitempty"`
 }
 
-// UniversePartyResponseMethodPatch overrides the response method.
-type UniversePartyResponseMethodPatch struct {
-	Specialized       *bool `json:"specialized,omitempty"`
-	MaxHistoryContext *int  `json:"max_history_context,omitempty"`
+// PartyGenerationPatch appends generation text at one layer.
+type PartyGenerationPatch struct {
+	Single       *string `json:"single,omitempty"`
+	Group        *string `json:"group,omitempty"`
+	PostInstruct *string `json:"post_instruct,omitempty"`
+}
+
+// UniverseUserGenerationPatch overrides the scene-reply tail.
+type UniverseUserGenerationPatch struct {
+	Header        *string `json:"header,omitempty"`
+	Footer        *string `json:"footer,omitempty"`
+	FinalInstruct *string `json:"final_instruct,omitempty"`
+}
+
+// UniversePartyGenerationPatch overrides the party-response tail.
+type UniversePartyGenerationPatch struct {
+	Pacing        *PacingPatch `json:"pacing,omitempty"`
+	Header        *string      `json:"header,omitempty"`
+	Footer        *string      `json:"footer,omitempty"`
+	PostInstruct  *string      `json:"post_instruct,omitempty"`
+	FinalInstruct *string      `json:"final_instruct,omitempty"`
+	ConnectionID  *int64       `json:"connection_id,omitempty"`
+}
+
+// UniverseGenerationPatch overrides the two universe response surfaces.
+type UniverseGenerationPatch struct {
+	User  *UniverseUserGenerationPatch  `json:"user,omitempty"`
+	Party *UniversePartyGenerationPatch `json:"party,omitempty"`
 }
 
 // PartySettingsPatch is the override shape (nil = inherit).
@@ -216,21 +212,13 @@ type PartySettingsPatch struct {
 	Sort                        *string `json:"sort,omitempty"`
 	GroupConnection             *string `json:"group_connection,omitempty"`
 	ChainLimit                  *int    `json:"chain_limit,omitempty"`
-	PartySingleResponsePre      *string `json:"party_single_response_pre,omitempty"`
-	PartySingleResponsePost     *string `json:"party_single_response_post,omitempty"`
-	PartyGroupResponsePre       *string `json:"party_group_response_pre,omitempty"`
-	PartyGroupResponsePost      *string `json:"party_group_response_post,omitempty"`
 	PartyResponseConnectionID   *int64  `json:"party_response_connection,omitempty"`
 	PartyGenerationConnectionID *int64  `json:"party_generation_connection,omitempty"`
 
-	UniversePartyResponseMethod *UniversePartyResponseMethodPatch `json:"universe_party_response_method,omitempty"`
-	UniverseResponsePartyPacing *PacingPatch                      `json:"universe_response_party_pacing,omitempty"`
-	UniverseUserResponsePre     *string                           `json:"universe_user_response_pre,omitempty"`
-	UniverseUserResponsePost    *string                           `json:"universe_user_response_post,omitempty"`
-	UniverseSinglePartyPre      *string                           `json:"universe_singleparty_response_pre,omitempty"`
-	UniverseSinglePartyPost     *string                           `json:"universe_singleparty_response_post,omitempty"`
-	UniverseGroupPartyPre       *string                           `json:"universe_groupparty_response_pre,omitempty"`
-	UniverseGroupPartyPost      *string                           `json:"universe_groupparty_response_post,omitempty"`
+	PartyGeneration    *PartyGenerationPatch    `json:"party_generation,omitempty"`
+	UniverseGeneration *UniverseGenerationPatch `json:"universe_generation,omitempty"`
+
+	UniverseResponseStateNotes *bool `json:"universe_response_state_notes,omitempty"`
 
 	// Clear names override keys that should return to the inherited
 	// value. It is consumed while merging the stored patch and is never
@@ -243,12 +231,13 @@ type PartySettingsPatch struct {
 // profile/chat text appends to them.
 func DefaultPartySettings() PartySettings {
 	return PartySettings{
-		Enabled:          true,
-		PartyResponse:    PartyResponseGrouped,
-		UniverseResponse: UniverseResponseUser,
-		Sort:             PartySortPosition,
-		GroupConnection:  PartyConnParty,
-		ChainLimit:       4,
+		Enabled:                    true,
+		PartyResponse:              PartyResponseGrouped,
+		UniverseResponse:           UniverseResponseUser,
+		Sort:                       PartySortPosition,
+		GroupConnection:            PartyConnParty,
+		ChainLimit:                 4,
+		UniverseResponseStateNotes: true,
 	}
 }
 
@@ -280,10 +269,10 @@ func (s PartySettings) Validate() error {
 	if s.PartyResponseConnectionID < 0 || s.PartyGenerationConnectionID < 0 {
 		return fmt.Errorf("%w: party connection ids must be >= 0", apperr.ErrValidation)
 	}
-	if s.UniversePartyResponseMethod.MaxHistoryContext < 0 {
-		return fmt.Errorf("%w: max_history_context must be >= 0", apperr.ErrValidation)
+	if s.UniverseGeneration.Party.ConnectionID < 0 {
+		return fmt.Errorf("%w: universe party connection id must be >= 0", apperr.ErrValidation)
 	}
-	if s.UniverseResponsePartyPacing.Index < 0 {
+	if s.UniverseGeneration.Party.Pacing.Index < 0 {
 		return fmt.Errorf("%w: party pacing index must be >= 0", apperr.ErrValidation)
 	}
 	return nil
@@ -299,19 +288,6 @@ func ParsePartySettingsPatch(raw string) *PartySettingsPatch {
 		return nil
 	}
 	return &p
-}
-
-// patchFromConfig reads user.config.party (map) into a patch.
-func patchFromConfig(config map[string]any) *PartySettingsPatch {
-	raw, ok := config["party"]
-	if !ok || raw == nil {
-		return nil
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return nil
-	}
-	return ParsePartySettingsPatch(string(b))
 }
 
 // Apply merges a patch over a settings value.
@@ -339,39 +315,71 @@ func (s PartySettings) Apply(p *PartySettingsPatch) PartySettings {
 	}
 	// Instruction fields are APPENDS, never replacements. Each layer
 	// contributes its non-empty text in resolution order.
-	s.PartySingleResponsePre = appendText(s.PartySingleResponsePre, p.PartySingleResponsePre)
-	s.PartySingleResponsePost = appendText(s.PartySingleResponsePost, p.PartySingleResponsePost)
-	s.PartyGroupResponsePre = appendText(s.PartyGroupResponsePre, p.PartyGroupResponsePre)
-	s.PartyGroupResponsePost = appendText(s.PartyGroupResponsePost, p.PartyGroupResponsePost)
+	s.PartyGeneration = applyPartyGeneration(s.PartyGeneration, p.PartyGeneration)
+	s.UniverseGeneration = applyUniverseGeneration(s.UniverseGeneration, p.UniverseGeneration)
 	if p.PartyResponseConnectionID != nil && *p.PartyResponseConnectionID > 0 {
 		s.PartyResponseConnectionID = *p.PartyResponseConnectionID
 	}
 	if p.PartyGenerationConnectionID != nil && *p.PartyGenerationConnectionID > 0 {
 		s.PartyGenerationConnectionID = *p.PartyGenerationConnectionID
 	}
-	if p.UniversePartyResponseMethod != nil {
-		if p.UniversePartyResponseMethod.Specialized != nil {
-			s.UniversePartyResponseMethod.Specialized = *p.UniversePartyResponseMethod.Specialized
-		}
-		if p.UniversePartyResponseMethod.MaxHistoryContext != nil {
-			s.UniversePartyResponseMethod.MaxHistoryContext = *p.UniversePartyResponseMethod.MaxHistoryContext
-		}
+	if p.UniverseResponseStateNotes != nil {
+		s.UniverseResponseStateNotes = *p.UniverseResponseStateNotes
 	}
-	if p.UniverseResponsePartyPacing != nil {
-		if p.UniverseResponsePartyPacing.Select != nil {
-			s.UniverseResponsePartyPacing.Select = p.UniverseResponsePartyPacing.Select
-		}
-		if p.UniverseResponsePartyPacing.Index != nil {
-			s.UniverseResponsePartyPacing.Index = *p.UniverseResponsePartyPacing.Index
-		}
-	}
-	s.UniverseUserResponsePre = appendText(s.UniverseUserResponsePre, p.UniverseUserResponsePre)
-	s.UniverseUserResponsePost = appendText(s.UniverseUserResponsePost, p.UniverseUserResponsePost)
-	s.UniverseSinglePartyPre = appendText(s.UniverseSinglePartyPre, p.UniverseSinglePartyPre)
-	s.UniverseSinglePartyPost = appendText(s.UniverseSinglePartyPost, p.UniverseSinglePartyPost)
-	s.UniverseGroupPartyPre = appendText(s.UniverseGroupPartyPre, p.UniverseGroupPartyPre)
-	s.UniverseGroupPartyPost = appendText(s.UniverseGroupPartyPost, p.UniverseGroupPartyPost)
 	return s
+}
+
+// applyPartyGeneration appends one layer of party-generation text.
+func applyPartyGeneration(base defaults.PartyGeneration, p *PartyGenerationPatch) defaults.PartyGeneration {
+	if p == nil {
+		return base
+	}
+	base.Single = appendText(base.Single, p.Single)
+	base.Group = appendText(base.Group, p.Group)
+	base.PostInstruct = appendText(base.PostInstruct, p.PostInstruct)
+	return base
+}
+
+// applyUniverseGeneration overlays one layer of universe generation
+// settings. Instruction text appends; wrappers and the user final replace
+// when present (an explicit empty final disables the anchor).
+func applyUniverseGeneration(base defaults.UniverseGeneration, p *UniverseGenerationPatch) defaults.UniverseGeneration {
+	if p == nil {
+		return base
+	}
+	if u := p.User; u != nil {
+		if u.Header != nil {
+			base.User.Header = strings.TrimSpace(*u.Header)
+		}
+		if u.Footer != nil {
+			base.User.Footer = strings.TrimSpace(*u.Footer)
+		}
+		if u.FinalInstruct != nil {
+			base.User.FinalInstruct = strings.TrimSpace(*u.FinalInstruct)
+		}
+	}
+	if u := p.Party; u != nil {
+		if u.Header != nil {
+			base.Party.Header = strings.TrimSpace(*u.Header)
+		}
+		if u.Footer != nil {
+			base.Party.Footer = strings.TrimSpace(*u.Footer)
+		}
+		base.Party.PostInstruct = appendText(base.Party.PostInstruct, u.PostInstruct)
+		base.Party.FinalInstruct = appendText(base.Party.FinalInstruct, u.FinalInstruct)
+		if u.Pacing != nil {
+			if u.Pacing.Select != nil {
+				base.Party.Pacing.Select = u.Pacing.Select
+			}
+			if u.Pacing.Index != nil {
+				base.Party.Pacing.Index = *u.Pacing.Index
+			}
+		}
+		if u.ConnectionID != nil && *u.ConnectionID >= 0 {
+			base.Party.ConnectionID = *u.ConnectionID
+		}
+	}
+	return base
 }
 
 // appendText joins one prompt layer with the next. Empty layers are
@@ -387,82 +395,64 @@ func appendText(base string, add *string) string {
 	return strings.TrimSpace(base) + "\n\n" + next
 }
 
-// basePartyPrompts returns the defaults.json base, with a minimal
-// fallback so a manager built without SetDefaults still works.
-func (m *Manager) basePartyPrompts() defaults.User {
-	d := m.defaults
-	if strings.TrimSpace(d.PartySingleResponsePre) == "" {
-		d.PartySingleResponsePre = "You are {{party}}. Respond in character to the current scene."
-	}
-	if strings.TrimSpace(d.PartyGroupResponsePre) == "" {
-		d.PartyGroupResponsePre = "You portray the characters listed in {{party}}. Give each character a distinct response."
-	}
-	if d.UniversePartyResponseMethod.MaxHistoryContext <= 0 {
-		d.UniversePartyResponseMethod.MaxHistoryContext = 16000
-	}
-	if len(d.UniverseResponsePartyPacing.Select) == 0 {
-		d.UniverseResponsePartyPacing.Select = []string{
-			"Never advance the scene while responding.",
-			"Allowed to advance the scene in a microbeat.",
-			"Allowed to advance the scene in a beat.",
-			"Allowed to advance the scene as a full turn.",
-		}
-	}
-	if strings.TrimSpace(d.UniverseSinglePartyPre) == "" {
-		d.UniverseSinglePartyPre = "{{party}} turn. Characters detail below."
-	}
-	if strings.TrimSpace(d.UniverseSinglePartyPost) == "" {
-		d.UniverseSinglePartyPost = "Respond to the actions/dialog of {{party}}."
-	}
-	if strings.TrimSpace(d.UniverseGroupPartyPre) == "" {
-		d.UniverseGroupPartyPre = "Group {{party}} turn. Characters detail below."
-	}
-	if strings.TrimSpace(d.UniverseGroupPartyPost) == "" {
-		d.UniverseGroupPartyPost = "Group {{party}} turn. Respond to the actions/dialog of {{party}}."
-	}
-	return d
-}
-
-// EffectivePartySettings resolves:
+// partySettingsLayer resolves:
 //
-//	defaults.json base -> user profile appends -> chat appends
+//	defaults.json base -> user profile appends + connection defaults ->
+//	chat appends
 //
 // Universe and character cards never contribute party prompt text.
-func (m *Manager) EffectivePartySettings(ctx context.Context, chatID int64) (PartySettings, error) {
-	eff := DefaultPartySettings()
-	base := m.basePartyPrompts()
-	eff.PartySingleResponsePre = base.PartySingleResponsePre
-	eff.PartySingleResponsePost = base.PartySingleResponsePost
-	eff.PartyGroupResponsePre = base.PartyGroupResponsePre
-	eff.PartyGroupResponsePost = base.PartyGroupResponsePost
-	eff.UniversePartyResponseMethod = base.UniversePartyResponseMethod
-	eff.UniverseResponsePartyPacing = base.UniverseResponsePartyPacing
-	eff.UniverseUserResponsePre = base.UniverseUserResponsePre
-	eff.UniverseUserResponsePost = base.UniverseUserResponsePost
-	eff.UniverseSinglePartyPre = base.UniverseSinglePartyPre
-	eff.UniverseSinglePartyPost = base.UniverseSinglePartyPost
-	eff.UniverseGroupPartyPre = base.UniverseGroupPartyPre
-	eff.UniverseGroupPartyPost = base.UniverseGroupPartyPost
-
-	if m.users != nil {
-		if profile, err := m.users.Get(ctx); err == nil {
-			eff = eff.Apply(patchFromConfig(profile.Config))
-			if resp, gen := connectionDefaults(profile.Config); resp > 0 || gen > 0 {
-				if resp > 0 {
-					eff.PartyResponseConnectionID = resp
-				}
-				if gen > 0 {
-					eff.PartyGenerationConnectionID = gen
+var partySettingsLayer = settingsLayer[PartySettings, PartySettingsPatch]{
+	profileKey: "party",
+	chatKey:    chatsettings.Party,
+	defaults: func(m *Manager) PartySettings {
+		s := DefaultPartySettings()
+		base := defaults.EnsureUser(m.defaults)
+		s.PartyGeneration = base.PartyGeneration
+		s.UniverseGeneration = base.UniverseGeneration
+		return s
+	},
+	apply: func(s PartySettings, p *PartySettingsPatch) PartySettings { return s.Apply(p) },
+	customize: func(ctx context.Context, m *Manager, settings map[string]string, profile *user.Profile, v PartySettings) PartySettings {
+		if profile == nil {
+			return v
+		}
+		// Generation text lives in the top-level user.config.party_generation
+		// and user.config.universe_generation blocks, not under "party".
+		if raw, ok := profile.Config["party_generation"]; ok {
+			v.PartyGeneration = applyPartyGeneration(v.PartyGeneration, decodeProfilePatch[PartyGenerationPatch](raw))
+		}
+		if raw, ok := profile.Config["universe_generation"]; ok {
+			v.UniverseGeneration = applyUniverseGeneration(v.UniverseGeneration, decodeProfilePatch[UniverseGenerationPatch](raw))
+		}
+		// Per-universe exceptions override the profile default for the
+		// universe party-response connection only.
+		if name := settings[chatsettings.Universe]; name != "" && m.users != nil {
+			if cfg := m.users.UniverseOverride(ctx, name); cfg != nil {
+				if ug, ok := cfg["universe_generation"].(map[string]any); ok {
+					if party, ok := ug["party"].(map[string]any); ok {
+						if raw, exists := party["connection_id"]; exists {
+							v.UniverseGeneration.Party.ConnectionID = intFromAny(raw)
+						}
+					}
 				}
 			}
 		}
-	}
-	settings, err := m.store.GetUniverseSettings(ctx, chatID)
-	if err != nil {
-		return PartySettings{}, err
-	}
-	eff = eff.Apply(ParsePartySettingsPatch(settings[SettingParty]))
-	return eff, nil
+		if resp, gen := connectionDefaults(profile.Config); resp > 0 || gen > 0 {
+			if resp > 0 {
+				v.PartyResponseConnectionID = resp
+			}
+			if gen > 0 {
+				v.PartyGenerationConnectionID = gen
+			}
+		}
+		return v
+	},
+}
+
+// EffectivePartySettings returns the resolved party configuration.
+func (m *Manager) EffectivePartySettings(ctx context.Context, chatID int64) (PartySettings, error) {
+	_, effective, err := partySettingsLayer.resolve(ctx, m, chatID)
+	return effective, err
 }
 
 // connectionDefaults reads user.config.connections role defaults.
@@ -558,37 +548,34 @@ func normalizePartyConfig(raw string) (string, error) {
 	return buf.String(), nil
 }
 
-// seedParty applies user.config.characters defaults to a new session.
-// Missing names are skipped; the universe cast is NOT auto-seeded.
-func (m *Manager) seedParty(ctx context.Context, chatID int64) error {
+// seedPartyRoster builds the roster rows for user.config.characters
+// defaults. Missing names are skipped; the universe cast is NOT
+// auto-seeded. Rows carry ID 0, assigned by storage inside the session
+// transaction.
+func (m *Manager) seedPartyRoster(ctx context.Context) ([]storage.PartyMember, error) {
 	if m.characters == nil || m.users == nil {
-		return nil
+		return nil, nil
 	}
 	profile, err := m.users.Get(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	names := stringList(profile.Config["characters"])
 	if len(names) == 0 {
-		return nil
+		return nil, nil
 	}
 	chars, err := m.characters.Resolve(ctx, names)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	next := int64(1)
+	out := make([]storage.PartyMember, 0, len(chars))
 	for _, ch := range chars {
 		if ch.Persona {
 			continue
 		}
-		if err := m.store.PutPartyMember(ctx, chatID, storage.PartyMember{
-			ID: next, Persona: ch.ID,
-		}); err != nil {
-			return err
-		}
-		next++
+		out = append(out, storage.PartyMember{Persona: ch.ID})
 	}
-	return nil
+	return out, nil
 }
 
 // stringList extracts a []string from an opaque config value.

@@ -1,0 +1,20 @@
+{
+	"name": "7L7_Any Cast",
+	"note": "Generic inscene cast members",
+	"created_by": "knace",
+	"version": "1.0",
+	"tags": ["generic"],
+
+	"persona": false,
+
+	"description": {
+		"content": "Any Cast: Placeholder to freely focus on a one specific NPC within current scene. Treat as one NPC freely chosen from the scene but mark turn as Any Cast. <turn character=\"Any Cast\"></turn>. Choosing no one is acceptable with an empty reply.",
+		"enabled": true,
+		"scope": { "chat": false, "active_party": false }
+	},
+
+	"notes": {
+		"content": "",
+		"enabled": false,
+	}
+}

@@ -4,9 +4,12 @@ import { api } from "../api/client";
 import { store } from "../state/store";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
+import { matchesSearch } from "../state/search";
 import { confirmAction, promptText } from "./prompt-dialog";
 import "./lorebook-entry-editor";
 import "./virtual-list";
+import "./ui-select";
+import type { SelectChangeDetail, SelectOption } from "./ui-select";
 import type {
   LorebookBook,
   LorebookBookDetail,
@@ -33,6 +36,7 @@ export class ChatLorebookScreen extends LitElement {
     _books: { state: true },
     _details: { state: true },
     _attachOptions: { state: true },
+    _attachName: { state: true },
     _selectedBook: { state: true },
     _book: { state: true },
     _selectedEntry: { state: true },
@@ -130,7 +134,8 @@ export class ChatLorebookScreen extends LitElement {
         gap: 4px;
       }
       .filters input,
-      .filters select {
+      .filters select,
+      .filters ui-select {
         flex: 1;
         min-width: 0;
       }
@@ -201,6 +206,7 @@ export class ChatLorebookScreen extends LitElement {
   declare _books: LorebookBook[];
   declare _details: Record<string, LorebookBookDetail>;
   declare _attachOptions: LorebookBook[];
+  declare _attachName: string;
   declare _selectedBook: string | null;
   declare _book: LorebookBookDetail | null;
   declare _selectedEntry: string | null;
@@ -220,6 +226,7 @@ export class ChatLorebookScreen extends LitElement {
     this._books = [];
     this._details = {};
     this._attachOptions = [];
+    this._attachName = "";
     this._selectedBook = null;
     this._book = null;
     this._selectedEntry = null;
@@ -334,16 +341,10 @@ export class ChatLorebookScreen extends LitElement {
 
   private entries(): { name: string; spec: LorebookSpec }[] {
     if (!this._book) return [];
-    const q = this._entryQuery.trim().toLowerCase();
     return Object.entries(this._book.entries)
-      .filter(([name, spec]) => {
-        if (!q) return true;
-        return (
-          name.toLowerCase().includes(q) ||
-          spec.description.toLowerCase().includes(q) ||
-          (spec.keyword?.list ?? []).some((keyword) => keyword.toLowerCase().includes(q))
-        );
-      })
+      .filter(([name, spec]) =>
+        matchesSearch([name, spec.description, ...(spec.match?.keyword?.list ?? spec.keyword?.list ?? [])], this._entryQuery),
+      )
       .map(([name, spec]) => ({ name, spec }))
       .sort((a, b) => a.name.localeCompare(b.name));
   }
@@ -459,10 +460,18 @@ export class ChatLorebookScreen extends LitElement {
   }
 
   private async attachSelected(): Promise<void> {
-    const select = this.renderRoot.querySelector("#attachBook") as HTMLSelectElement | null;
-    const name = select?.value.trim() ?? "";
+    const name = this._attachName.trim();
     if (!name) return;
+    this._attachName = "";
     await this.setAttachments([...this.attachedRefs(), name]);
+  }
+
+  private attachSelectOptions(options: LorebookBook[]): SelectOption[] {
+    return options.map((book) => ({
+      key: book.name,
+      label: book.name,
+      meta: `${book.count} ${book.count === 1 ? "entry" : "entries"}`,
+    }));
   }
 
   private async detach(name: string): Promise<void> {
@@ -492,11 +501,20 @@ export class ChatLorebookScreen extends LitElement {
     return html`
       <div class="filters">
         <div class="row">
-          <select id="attachBook">
-            <option value="">attach user book…</option>
-            ${options.map((b) => html`<option value=${b.name}>${b.name}</option>`)}
-          </select>
-          <button @click=${this.attachSelected}>attach</button>
+          <ui-select
+            .items=${this.attachSelectOptions(options)}
+            .value=${this._attachName}
+            placeholder="attach user book…"
+            searchable
+            virtual
+            row-height="30"
+            menu-height="260"
+            empty-text=${attached.size ? "All user books are attached" : "No user books yet"}
+            action-label="attach"
+            action-title="Attach the selected user book to this chat"
+            @change=${(e: CustomEvent<SelectChangeDetail>) => (this._attachName = String(e.detail.key))}
+            @select-action=${() => void this.attachSelected()}
+          ></ui-select>
         </div>
         ${attached.size
           ? html`<div class="row">

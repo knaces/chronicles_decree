@@ -19,7 +19,9 @@ export function armAutoCommit(chatId: number, groupID: string): void {
   if (prev) clearTimeout(prev);
   timers.set(key, setTimeout(() => {
     timers.delete(key);
-    void commitGroup(chatId, groupID, false);
+    // The server has its own draft timer; losing the race means the group is
+    // already committed. commitGroup still refreshes in that case.
+    void commitGroup(chatId, groupID, false).catch(() => undefined);
   }, DRAFT_AUTOSAVE_MS));
 }
 
@@ -58,9 +60,22 @@ export async function editDraft(
 
 export async function commitGroup(chatId: number, groupID: string, final: boolean): Promise<void> {
   disarmAutoCommit(chatId, groupID);
-  await api.chats.commitGroup(chatId, groupID, final);
-  await Promise.all([store.refreshDrafts(), store.refreshTurns()]);
+  let failure: unknown;
+  try {
+    await api.chats.commitGroup(chatId, groupID, final);
+  } catch (err) {
+    // The server-side draft timer may have committed this group first.
+    // Refresh below decides whether the failure matters.
+    failure = err;
+  }
+  // Always refresh: a failed/duplicate commit must not leave the post
+  // invisible until a manual refresh.
+  await store.refreshTurns();
+  await store.refreshDrafts();
   sync.post({ type: "DRAFT_COMMIT", chatId, payload: { groupID, final } });
+  if (failure && store.groups.some((group) => group.group_id === groupID)) {
+    throw failure;
+  }
 }
 
 /** Finalize every pending group before a real user turn / navigation. */

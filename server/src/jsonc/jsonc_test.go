@@ -64,6 +64,28 @@ func TestAnnotatedTemplatesParse(t *testing.T) {
 	}
 }
 
+func TestTrailingCommas(t *testing.T) {
+	t.Parallel()
+	raw := []byte(`{
+		"list": [1, 2,],
+		"object": {"a": 1,},
+		"text": "keep, } and , ] inside strings",
+		// comment after a trailing comma
+		"nested": {"b": [3,],},
+	}`)
+	var got map[string]any
+	expanded, err := Expand(raw)
+	if err != nil {
+		t.Fatalf("expand: %v", err)
+	}
+	if err := json.Unmarshal(expanded, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if got["text"] != "keep, } and , ] inside strings" {
+		t.Fatalf("text = %v", got["text"])
+	}
+}
+
 // TestExpandDelimiters pins the <<< ... >>> text syntax.
 func TestExpandDelimiters(t *testing.T) {
 	t.Parallel()

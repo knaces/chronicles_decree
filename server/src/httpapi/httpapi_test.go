@@ -18,7 +18,9 @@ import (
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/httpapi"
 	"chronicles-decree/server/src/lorebookmgr"
+	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/quickreplies"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/secrets"
 	"chronicles-decree/server/src/storage"
@@ -64,7 +66,7 @@ func writeFixtureTree(t *testing.T) string {
 		t.Fatalf("mkdir characters: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(charsDir, "knight.json"),
-		[]byte(`{"name":"Knight","description":"Oathbound."}`), 0o644); err != nil {
+		[]byte(`{"name":"Knight","created_by":"knace","version":"1.0","description":{"content":"Oathbound."}}`), 0o644); err != nil {
 		t.Fatalf("write character: %v", err)
 	}
 	return root
@@ -89,6 +91,7 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 	}
 	users := user.New(store)
 	promptbooks := promptbook.New(store)
+	replies := quickreplies.New(store)
 	characters := character.New(store)
 	characters.SetClock(fixedClock())
 	secretsMgr, err := secrets.New(store, filepath.Join(t.TempDir(), "secret.key"))
@@ -98,8 +101,15 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 	apis := api.New(store)
 	apis.SecretChecker = secretsMgr
 	secretsMgr.References = apis
+	bus := notify.New()
+	universes.SetNotifier(bus.Publish)
+	users.SetNotifier(bus.Publish)
+	promptbooks.SetNotifier(bus.Publish)
+	characters.SetNotifier(bus.Publish)
 	scrollEngine := scroll.New(store, universes, apis, users, promptbooks, characters)
+	scrollEngine.Subscribe(bus)
 	lorebooks := lorebookmgr.New(store, universes)
+	lorebooks.SetNotifier(bus.Publish)
 	scrollEngine.SetLorebooks(lorebooks)
 	chats := chat.New(store, universes, apis, scrollEngine)
 	chats.SetReplyDeps(api.NewClient(), secretsMgr)
@@ -110,6 +120,7 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 		Store: store, Universes: universes, Chats: chats,
 		APIs: apis, Secrets: secretsMgr, Users: users,
 		Promptbook: promptbooks, Characters: characters, Lorebooks: lorebooks,
+		QuickReplies: replies,
 	}
 }
 

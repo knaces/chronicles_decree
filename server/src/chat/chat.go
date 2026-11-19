@@ -26,11 +26,13 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/chat/prompt"
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/media"
+	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
@@ -83,6 +85,10 @@ type Manager struct {
 	// lorebooks is wired for branching (copies the chat book). nil =
 	// the new branch starts with an empty chat book.
 	lorebooks *lorebookmgr.Manager
+
+	// compress enqueues background server-side compression for a chat
+	// (nil = no worker; browser compression still works).
+	compress func(chatID int64)
 
 	// defaults holds the base party prompts loaded from
 	// templates/defaults.json (universe/character/chat text appends to
@@ -224,31 +230,33 @@ type CreateSessionOpts struct {
 
 // SessionInfo is the created/loaded session view.
 type SessionInfo struct {
-	ID               int64                 `json:"id"`
-	Name             string                `json:"name,omitempty"`
-	BranchOf         int64                 `json:"branch_of,omitempty"`
-	BranchTurn       int64                 `json:"branch_turn,omitempty"`
-	UniverseName     string                `json:"universe"`
-	ScenarioName     string                `json:"scenario,omitempty"`
-	GreetingIndex    *int                  `json:"greeting_index,omitempty"` // nil = none selected
-	ConnectionID     int64                 `json:"connection_id,omitempty"`
-	CreatedAt        int64                 `json:"created_at"`
-	LastActivity     int64                 `json:"last_activity"`
-	Instructions     map[string]bool       `json:"instructions,omitempty"`      // per-chat overrides
-	PostInstructions map[string]bool       `json:"post_instructions,omitempty"` // per-chat overrides
-	Promptbook       map[string]bool       `json:"promptbook,omitempty"`        // per-chat toggles
-	PromptbookRefs   []string              `json:"promptbook_refs,omitempty"`   // chat-scoped refs
-	LorebookRefs     []string              `json:"lorebook_refs,omitempty"`     // attached user lorebooks
-	Party            *PartySettings        `json:"party,omitempty"`             // effective party config
-	PartyOverrides   *PartySettingsPatch   `json:"party_overrides,omitempty"`   // raw chat overrides
-	Image            *ImageSettings        `json:"image,omitempty"`             // effective image config
-	ImageInherited   *ImageSettings        `json:"image_inherited,omitempty"`   // image config without chat overrides
-	ImageOverrides   *ImageSettingsPatch   `json:"image_overrides,omitempty"`   // raw chat image overrides
-	History          *HistorySettings      `json:"history,omitempty"`           // effective history pull config
-	HistoryInherited *HistorySettings      `json:"history_inherited,omitempty"` // history without chat overrides
-	HistoryOverrides *HistorySettingsPatch `json:"history_overrides,omitempty"` // raw chat history overrides
-	StateEnabled     bool                  `json:"state_enabled"`               // chat-level state-note toggle
-	Greetings        []string              `json:"greetings,omitempty"`         // scenario first messages
+	ID               int64                         `json:"id"`
+	Name             string                        `json:"name,omitempty"`
+	BranchOf         int64                         `json:"branch_of,omitempty"`
+	BranchTurn       int64                         `json:"branch_turn,omitempty"`
+	UniverseName     string                        `json:"universe"`
+	ScenarioName     string                        `json:"scenario,omitempty"`
+	GreetingIndex    *int                          `json:"greeting_index,omitempty"` // nil = none selected
+	ConnectionID     int64                         `json:"connection_id,omitempty"`
+	CreatedAt        int64                         `json:"created_at"`
+	LastActivity     int64                         `json:"last_activity"`
+	Instructions     map[string]bool               `json:"instructions,omitempty"`      // per-chat overrides
+	PostInstructions map[string]bool               `json:"post_instructions,omitempty"` // per-chat overrides
+	Promptbook       map[string]bool               `json:"promptbook,omitempty"`        // per-chat toggles
+	PromptbookRefs   []string                      `json:"promptbook_refs,omitempty"`   // chat-scoped refs
+	LorebookRefs     []string                      `json:"lorebook_refs,omitempty"`     // attached user lorebooks
+	Party            *PartySettings                `json:"party,omitempty"`             // effective party config
+	PartyOverrides   *PartySettingsPatch           `json:"party_overrides,omitempty"`   // raw chat overrides
+	Image            *ImageSettings                `json:"image,omitempty"`             // effective image config
+	ImageInherited   *ImageSettings                `json:"image_inherited,omitempty"`   // image config without chat overrides
+	ImageOverrides   *ImageSettingsPatch           `json:"image_overrides,omitempty"`   // raw chat image overrides
+	History          *HistorySettings              `json:"history,omitempty"`           // effective history pull config
+	HistoryInherited *HistorySettings              `json:"history_inherited,omitempty"` // history without chat overrides
+	HistoryOverrides *HistorySettingsPatch         `json:"history_overrides,omitempty"` // raw chat history overrides
+	StateEnabled     bool                          `json:"state_enabled"`               // chat-level state-note toggle
+	Context          *chatsettings.ContextSettings `json:"context,omitempty"`           // raw window budget overrides
+	Compressor       map[string]any                `json:"compressor,omitempty"`        // raw compression overrides
+	Greetings        []string                      `json:"greetings,omitempty"`         // scenario first messages
 }
 
 // CreateSession creates a Chat_[ID].db from a universe card: stamps
@@ -299,6 +307,12 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 	if err != nil {
 		return SessionInfo{}, err
 	}
+	cleanup := func() {
+		_ = m.store.DeleteChat(context.Background(), id)
+		if m.media != nil {
+			_ = m.media.DeleteChat("images", id)
+		}
+	}
 	now := m.now().Unix()
 	name := strings.TrimSpace(opts.Name)
 	if name == "" {
@@ -307,33 +321,32 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 	if name == "" {
 		name = identity.DisplayName(opts.UniverseName)
 	}
-	settings := [][2]string{
-		{SettingUniverse, opts.UniverseName},
-		{SettingScenario, scenarioName},
-		{SettingGreeting, strconv.Itoa(greetingIdx)},
-		{SettingConnection, strconv.FormatInt(opts.ConnectionID, 10)},
-		{SettingCreated, strconv.FormatInt(now, 10)},
-		{storage.SettingLastActivity, strconv.FormatInt(now, 10)},
-		{chatsettings.Name, name},
+	settings := map[string]string{
+		SettingUniverse:             opts.UniverseName,
+		SettingScenario:             scenarioName,
+		SettingGreeting:             strconv.Itoa(greetingIdx),
+		SettingConnection:           strconv.FormatInt(opts.ConnectionID, 10),
+		SettingCreated:              strconv.FormatInt(now, 10),
+		storage.SettingLastActivity: strconv.FormatInt(now, 10),
+		chatsettings.Name:           name,
 	}
-	promptRefs := normalizeRefs(opts.Promptbook)
+	promptRefs := refs.Normalize(opts.Promptbook)
 	if len(promptRefs) > 0 {
 		if raw, err := json.Marshal(promptRefs); err == nil {
-			settings = append(settings, [2]string{SettingPromptbookRefs, string(raw)})
+			settings[SettingPromptbookRefs] = string(raw)
 		}
 	}
-	for _, kv := range settings {
-		if err := m.store.SetUniverseSetting(ctx, id, kv[0], kv[1]); err != nil {
-			return SessionInfo{}, err
-		}
-	}
-	// Party row 0 = the original user (spec).
-	if err := m.store.PutPartyMember(ctx, id, storage.PartyMember{ID: 0, Persona: 0}); err != nil {
+	// Row 0 is the original user; user default characters become party
+	// members (universe cards are never auto-seeded; they are imported or
+	// activated explicitly). Settings and roster commit in one transaction.
+	seeded, err := m.seedPartyRoster(ctx)
+	if err != nil {
+		cleanup()
 		return SessionInfo{}, err
 	}
-	// User default characters become party members (universe cards are
-	// never auto-seeded; they are imported/activated explicitly).
-	if err := m.seedParty(ctx, id); err != nil {
+	roster := []storage.PartyMember{{ID: 0, Persona: 0}}
+	if err := m.store.InitChatSession(ctx, id, settings, roster, seeded); err != nil {
+		cleanup()
 		return SessionInfo{}, err
 	}
 
@@ -342,6 +355,7 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 	// materializes on first prompt.
 	if m.scroll != nil {
 		if err := m.scroll.Open(id); err != nil {
+			cleanup()
 			return SessionInfo{}, fmt.Errorf("chat: link scroll engine: %w", err)
 		}
 	}
@@ -484,6 +498,12 @@ func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) erro
 	return m.store.EditChatTurnText(ctx, chatID, first.ID, sc.FirstMessages[idx])
 }
 
+// GetTurn returns one committed turn fresh from the store (turn inspector).
+func (m *Manager) GetTurn(ctx context.Context, chatID, turnID int64) (storage.ChatTurn, error) {
+	return m.store.ChatTurnByID(ctx, chatID, turnID)
+}
+
+// EditTurn changes one turn's text and invalidates its compression state (so
 // the background compressor recompresses) and notifies the engine with
 // the turn id as oldest touched.
 func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text string) error {
@@ -492,7 +512,16 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 		return err
 	}
+	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
+	if err != nil {
+		return err
+	}
 	if err := m.store.EditChatTurnText(ctx, chatID, turnID, text); err != nil {
+		return err
+	}
+	// The edited turn and every later prompt were generated from the old
+	// text; keep the stored metadata but mark it stale.
+	if err := m.store.MarkPromptStaleFrom(ctx, chatID, turn.Position, true); err != nil {
 		return err
 	}
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
@@ -510,7 +539,14 @@ func (m *Manager) DeleteTurn(ctx context.Context, chatID, turnID int64) error {
 	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
 		return err
 	}
+	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
+	if err != nil {
+		return err
+	}
 	if err := m.store.DeleteChatTurn(ctx, chatID, turnID); err != nil {
+		return err
+	}
+	if err := m.store.MarkPromptStaleFrom(ctx, chatID, turn.Position, true); err != nil {
 		return err
 	}
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
@@ -532,6 +568,11 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 		return err
 	}
 	if err := m.store.MoveChatTurn(ctx, chatID, turnID, beforeTurnID); err != nil {
+		return err
+	}
+	// Reordering changes the context of every generated turn; keep the
+	// prompt metadata but flag it stale.
+	if err := m.store.MarkAllPromptsStale(ctx, chatID); err != nil {
 		return err
 	}
 	// Moving a turn to the end makes it the tail: drop its regeneration
@@ -587,6 +628,32 @@ func (m *Manager) ContextWindow(ctx context.Context, chatID int64) (scroll.Paylo
 	return m.scroll.ContextWindow(ctx, chatID)
 }
 
+// CloseSession finalizes pending draft groups and marks every ScrollCache
+// entry for the chat stale. Re-entering rebuilds instead of trusting an old
+// provider cache.
+func (m *Manager) CloseSession(ctx context.Context, chatID int64) error {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+		return err
+	}
+	if err := m.store.TouchActivity(ctx, chatID); err != nil {
+		return err
+	}
+	if s, ok := m.scroll.(interface{ Stale(int64) }); ok {
+		s.Stale(chatID)
+	}
+	return nil
+}
+
+// ClearPayloads removes opt-in stored provider requests from a chat's turns
+// and drafts. Text and the rest of the metadata are untouched.
+func (m *Manager) ClearPayloads(ctx context.Context, chatID int64) (int, error) {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	return m.store.ClearPromptRequests(ctx, chatID)
+}
+
 // KeepAlive bumps the session activity and refreshes the scroll
 // engine's same-session clock without forcing a rebuild.
 func (m *Manager) KeepAlive(ctx context.Context, chatID int64) (int64, error) {
@@ -599,6 +666,9 @@ func (m *Manager) KeepAlive(ctx context.Context, chatID int64) (int64, error) {
 	}
 	if scrollEngine, ok := m.scroll.(interface{ RefreshActivity(int64, int64) }); ok {
 		scrollEngine.RefreshActivity(chatID, activity)
+	}
+	if m.compress != nil {
+		m.compress(chatID)
 	}
 	return activity, nil
 }
@@ -615,30 +685,55 @@ type PayloadPreview struct {
 	Messages     []api.Message  `json:"messages"`
 	Body         map[string]any `json:"body,omitempty"`
 	Warning      string         `json:"warning,omitempty"`
+	// TailTokens is the estimated size of the volatile/synthetic tail
+	// (everything after the cached prefix), BudgetTrimmed is how many
+	// history blocks the budget dropped, and BudgetOver reports that the
+	// prompt still exceeds the window after trimming.
+	TailTokens    int  `json:"tail_tokens"`
+	BudgetTrimmed int  `json:"budget_trimmed,omitempty"`
+	BudgetOver    bool `json:"budget_over,omitempty"`
+	// Party holds the party-reaction previews (one per active member plus a
+	// grouped prompt when applicable), so the shared cached prefix can be
+	// inspected alongside the scene reply.
+	Party []PartyPayloadPreview `json:"party,omitempty"`
+}
+
+// PartyPayloadPreview is one party-reaction prompt preview.
+type PartyPayloadPreview struct {
+	Label    string        `json:"label"`
+	Member   int64         `json:"member,omitempty"`
+	Messages []api.Message `json:"messages"`
 }
 
 // PreviewPayload builds the scroll blocks, provider messages, and final
-// request body for a draft prompt without appending it.
+// request body for a draft prompt without appending it. The draft rides as a
+// normal user block through the shared pipeline, so macros, inbound regex,
+// and role merging behave exactly as in the real request.
 func (m *Manager) PreviewPayload(ctx context.Context, chatID int64, text string) (PayloadPreview, error) {
 	payload, err := m.ContextWindow(ctx, chatID)
 	if err != nil {
 		return PayloadPreview{}, err
 	}
-	names, err := m.partyNames(ctx, chatID)
-	if err != nil {
-		return PayloadPreview{}, err
+	blocks := payload.Blocks
+	if draft := strings.TrimSpace(text); draft != "" {
+		blocks = append(append([]scroll.Block{}, payload.Blocks...), scroll.Block{
+			Section: scroll.SectionVolatile, Source: scroll.SourceChatTurn,
+			Name: "preview", Role: "user", Text: draft,
+		})
 	}
-	msgs := messagesFromPayload(payload, names, m.regexEngine(ctx, chatID), m.profileName(ctx))
-	draft := strings.TrimSpace(text)
-	if draft != "" {
-		if n := len(msgs); n > 0 && msgs[n-1].Role == "user" {
-			msgs[n-1].Content += "\n\n" + draft
-		} else {
-			msgs = append(msgs, api.Message{Role: "user", Content: draft})
+	prefixLen := 0
+	for _, b := range payload.Blocks {
+		if b.Section != scroll.SectionVolatile {
+			prefixLen++
 		}
 	}
+	blocks, budget := prompt.Budget(blocks, prefixLen, payload.MaxWindow, m.tokenCounter(ctx, chatID))
+	msgs := prompt.Messages(blocks, m.promptRules(ctx, chatID))
 
-	preview := PayloadPreview{Blocks: payload.Blocks, Messages: msgs, Stream: true}
+	preview := PayloadPreview{
+		Blocks: blocks, Messages: msgs, Stream: true,
+		TailTokens: budget.TailTokens, BudgetTrimmed: budget.Trimmed, BudgetOver: budget.Over,
+	}
 	settings, err := m.store.GetUniverseSettings(ctx, chatID)
 	if err != nil {
 		return PayloadPreview{}, err
@@ -664,7 +759,45 @@ func (m *Manager) PreviewPayload(ctx context.Context, chatID int64, text string)
 		preview.Stream = opts.Stream
 		preview.Body = api.BuildRequestBody(*rc, msgs, opts)
 	}
+	if party, err := m.previewPartyPayloads(ctx, chatID); err == nil {
+		preview.Party = party
+	}
 	return preview, nil
+}
+
+// previewPartyPayloads builds the party-reaction prompts for the debug
+// inspector: one per active member plus the grouped prompt when the chat uses
+// grouped reactions. They share the scene reply's cached prefix.
+func (m *Manager) previewPartyPayloads(ctx context.Context, chatID int64) ([]PartyPayloadPreview, error) {
+	settings, err := m.EffectivePartySettings(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if !settings.Enabled {
+		return nil, nil
+	}
+	members := m.activeMembers(ctx, chatID)
+	if len(members) == 0 {
+		return nil, nil
+	}
+	out := make([]PartyPayloadPreview, 0, len(members)+1)
+	for _, pm := range members {
+		msgs, _, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, "", pm.Cfg.ConnectionID)
+		if err != nil {
+			continue
+		}
+		out = append(out, PartyPayloadPreview{
+			Label:    "individual · " + identity.DisplayName(pm.Char.Name),
+			Member:   pm.Row.ID,
+			Messages: msgs,
+		})
+	}
+	if len(members) > 1 && settings.PartyResponse == PartyResponseGrouped {
+		if msgs, _, err := m.partyMessages(ctx, chatID, settings, members, true, "", settings.PartyGenerationConnectionID); err == nil {
+			out = append(out, PartyPayloadPreview{Label: "grouped", Messages: msgs})
+		}
+	}
+	return out, nil
 }
 
 // SessionInfo loads the session view from universe_settings.
@@ -710,6 +843,10 @@ func (m *Manager) SessionInfo(ctx context.Context, chatID int64) (SessionInfo, e
 	info.History = &effectiveHistory
 	info.HistoryInherited = &inheritedHistory
 	info.HistoryOverrides = ParseHistorySettingsPatch(settings[SettingHistory])
+	if cs := contextSettingsFromSettings(settings); cs.MaxTokens > 0 || cs.RebuildTurns > 0 {
+		info.Context = &cs
+	}
+	info.Compressor = ParseCompressorSettings(settings[chatsettings.Compressor])
 	if m.universes != nil {
 		if card, ok := m.universes.Get(universeName); ok {
 			info.Instructions = card.ClampToggles(info.Instructions)
@@ -727,8 +864,8 @@ func (m *Manager) SessionInfo(ctx context.Context, chatID int64) (SessionInfo, e
 }
 
 // --- Party roster (membership; definitions live in the character
-// system). Party changes don't notify scroll yet: the engine doesn't
-// consume party until the character system lands.
+// system). Every roster mutation notifies the scroll engine, which
+// rebuilds the cast list.
 
 // ListParty returns the roster in id order.
 func (m *Manager) ListParty(ctx context.Context, chatID int64) ([]storage.PartyMember, error) {
@@ -781,46 +918,26 @@ func (m *Manager) DeletePartyMember(ctx context.Context, chatID, memberID int64)
 	if err := m.store.DeletePartyMember(ctx, chatID, memberID); err != nil {
 		return err
 	}
-	if err := m.DeleteDraftsForMember(ctx, chatID, memberID); err != nil {
+	if err := m.deleteDraftsForMemberLocked(ctx, chatID, memberID); err != nil {
 		return err
 	}
 	m.notify(chatID, scroll.Change{Kind: scroll.ChangeParty})
 	return nil
 }
 
-// NotifyLorebook reports a unified lorebook mutation to the scroll
-// engine. Chat-scoped actions preserve the append/update path; other
-// homes use InvalidateAll at the HTTP layer.
-func (m *Manager) NotifyLorebook(chatID, entryID int64, action scroll.ChangeAction) {
-	m.notify(chatID, scroll.Change{
-		Kind: scroll.ChangeLorebook, RefID: entryID, Action: action,
-	})
-}
-
 // notify reports a change to the scroll engine (no-op when unattached).
+// SetCompressor wires the background server-side compression enqueue hook.
+func (m *Manager) SetCompressor(fn func(chatID int64)) { m.compress = fn }
+
 func (m *Manager) notify(chatID int64, change scroll.Change) {
-	if m.scroll == nil {
-		return
+	if m.scroll != nil {
+		m.scroll.Notify(chatID, change)
 	}
-	m.scroll.Notify(chatID, change)
-}
-
-// scrollInvalidator is optionally implemented by the scroll manager.
-// Kept as an assertion so the three-call Scroll boundary stays small
-// and test fakes keep compiling.
-type scrollInvalidator interface {
-	NotifyAll(change scroll.Change)
-}
-
-// InvalidateAll asks scroll to rebuild every open session. Used when a
-// cross-chat input changes the static block (promptbook edits, user
-// profile changes). No-op when the attached scroll lacks the extension.
-func (m *Manager) InvalidateAll() {
-	if m.scroll == nil {
-		return
-	}
-	if inv, ok := m.scroll.(scrollInvalidator); ok {
-		inv.NotifyAll(scroll.Change{Kind: scroll.ChangeSettings})
+	switch change.Kind {
+	case scroll.ChangeAppended, scroll.ChangeEdited, scroll.ChangeDeleted, scroll.ChangeReordered:
+		if m.compress != nil {
+			m.compress(chatID)
+		}
 	}
 }
 
@@ -861,31 +978,15 @@ func (m *Manager) Close(ctx context.Context) {
 	}
 }
 
-// normalizeRefs trims, drops empties, and dedupes promptbook names
-// (first occurrence wins, preserving selection order).
-func normalizeRefs(in []string) []string {
-	out := make([]string, 0, len(in))
-	seen := make(map[string]bool, len(in))
-	for _, raw := range in {
-		name := strings.TrimSpace(raw)
-		if name == "" || seen[name] {
-			continue
-		}
-		seen[name] = true
-		out = append(out, name)
-	}
-	return out
-}
-
 // parseRefs reads the JSON string array stored in universe_settings.
 // Malformed values are treated as no refs (never fail a session read).
 func parseRefs(raw string) []string {
 	if strings.TrimSpace(raw) == "" {
 		return nil
 	}
-	var refs []string
-	if err := json.Unmarshal([]byte(raw), &refs); err != nil {
+	var list []string
+	if err := json.Unmarshal([]byte(raw), &list); err != nil {
 		return nil
 	}
-	return normalizeRefs(refs)
+	return refs.Normalize(list)
 }

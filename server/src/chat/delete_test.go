@@ -33,6 +33,52 @@ func TestDeleteSession(t *testing.T) {
 	}
 }
 
+// TestDeleteTurnsFromAssistantRewindsPrompt pins rewind semantics: deleting
+// from an assistant reply through the tail also drops the now-orphaned user
+// prompt, so the previous assistant reply becomes the tail.
+func TestDeleteTurnsFromAssistantRewindsPrompt(t *testing.T) {
+	t.Parallel()
+	m, _, store := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	user := int64(0)
+	if _, err := m.AppendTurn(ctx, info.ID, "user", &user, "one"); err != nil {
+		t.Fatalf("AppendTurn 1: %v", err)
+	}
+	if _, err := m.AppendReplyMeta(ctx, info.ID, nil, "reply one", "", "", storage.TurnMeta{GroupID: "g1", Slot: "main"}); err != nil {
+		t.Fatalf("AppendReplyMeta 1: %v", err)
+	}
+	if _, err := m.AppendTurn(ctx, info.ID, "user", &user, "two"); err != nil {
+		t.Fatalf("AppendTurn 2: %v", err)
+	}
+	reply, err := m.AppendReplyMeta(ctx, info.ID, nil, "reply two", "", "", storage.TurnMeta{GroupID: "g2", Slot: "main"})
+	if err != nil {
+		t.Fatalf("AppendReplyMeta 2: %v", err)
+	}
+
+	deleted, _, err := m.DeleteTurnsFrom(ctx, info.ID, reply.ID, true)
+	if err != nil {
+		t.Fatalf("DeleteTurnsFrom: %v", err)
+	}
+	// The assistant reply and the orphaned prompt are both removed.
+	if deleted != 2 {
+		t.Fatalf("deleted = %d, want 2", deleted)
+	}
+	turns, err := store.ListChatTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	if len(turns) != 2 || turns[0].Text != "one" || turns[1].Text != "reply one" {
+		t.Fatalf("remaining turns = %+v", turns)
+	}
+	if turns[len(turns)-1].Role != "assistant" {
+		t.Fatalf("tail role = %q, want assistant", turns[len(turns)-1].Role)
+	}
+}
+
 // TestDeleteTurnsFromRange pins range deletion through the tail: one scroll
 // notification, discarded drafts, and anchored images removed.
 func TestDeleteTurnsFromRange(t *testing.T) {

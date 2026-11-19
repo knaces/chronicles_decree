@@ -44,11 +44,11 @@ func TestPartyIndividualRound(t *testing.T) {
 	ctx := context.Background()
 
 	chars := character.New(store)
-	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("char Mira: %v", err)
 	}
-	jax, err := chars.Create(ctx, character.Character{Name: "Jax", Description: "Pilot."})
+	jax, err := chars.Create(ctx, character.Character{Name: "Jax", Description: character.Entry{Content: "Pilot."}})
 	if err != nil {
 		t.Fatalf("char Jax: %v", err)
 	}
@@ -137,11 +137,11 @@ func TestPartyGroupedRound(t *testing.T) {
 	ctx := context.Background()
 
 	chars := character.New(store)
-	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("char Mira: %v", err)
 	}
-	jax, err := chars.Create(ctx, character.Character{Name: "Jax", Description: "Pilot."})
+	jax, err := chars.Create(ctx, character.Character{Name: "Jax", Description: character.Entry{Content: "Pilot."}})
 	if err != nil {
 		t.Fatalf("char Jax: %v", err)
 	}
@@ -238,7 +238,7 @@ func TestPartySwipePerMember(t *testing.T) {
 	ctx := context.Background()
 
 	chars := character.New(store)
-	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("char Mira: %v", err)
 	}
@@ -319,7 +319,7 @@ func TestPartyOffstage(t *testing.T) {
 	ctx := context.Background()
 
 	chars := character.New(store)
-	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("char Mira: %v", err)
 	}

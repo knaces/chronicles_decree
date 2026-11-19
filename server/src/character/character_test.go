@@ -32,10 +32,10 @@ func TestCreateUpdateValidation(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 
-	if _, err := m.Create(ctx, character.Character{Description: "no name"}); err == nil {
+	if _, err := m.Create(ctx, character.Character{Description: character.Entry{Content: "no name"}}); err == nil {
 		t.Fatal("missing name should fail")
 	}
-	mira, err := m.Create(ctx, character.Character{Name: "Mira", Description: "Scout."})
+	mira, err := m.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
 	if err != nil {
 		t.Fatalf("Create: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestImport(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 
-	card := character.Character{Name: "Knight", Description: "Oathbound."}
+	card := character.Character{Name: "Knight", Description: character.Entry{Content: "Oathbound."}}
 	first, err := m.Import(ctx, "universe:CYOA", "knight", card)
 	if err != nil {
 		t.Fatalf("Import: %v", err)
@@ -88,12 +88,12 @@ func TestImport(t *testing.T) {
 	}
 
 	// Re-import updates in place (same id).
-	card.Description = "Oathbound and silent."
+	card.Description = character.Entry{Content: "Oathbound and silent."}
 	second, err := m.Import(ctx, "universe:CYOA", "knight", card)
 	if err != nil {
 		t.Fatalf("re-import: %v", err)
 	}
-	if second.ID != first.ID || second.Description != "Oathbound and silent." {
+	if second.ID != first.ID || second.Description.Content != "Oathbound and silent." {
 		t.Fatalf("re-import = %+v (first %+v)", second, first)
 	}
 
@@ -112,7 +112,7 @@ func TestResolveAndRender(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 	mira, err := m.Create(ctx, character.Character{
-		Name: "Mira", Description: "A scout.",
+		Name: "Mira", Description: character.Entry{Content: "A scout."},
 	})
 	if err != nil {
 		t.Fatalf("Create: %v", err)

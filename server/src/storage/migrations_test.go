@@ -46,13 +46,16 @@ func TestFreshProfileBaseline(t *testing.T) {
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	if got := schemaVersion(t, store.Core()); got != 2 {
-		t.Fatalf("schema version = %d, want 2", got)
+	if got := schemaVersion(t, store.Core()); got != 7 {
+		t.Fatalf("schema version = %d, want 7", got)
 	}
 	if column(t, store.Core(), "character", "image_style") {
 		t.Fatal("character.image_style should not exist")
 	}
-	for _, name := range []string{"persona", "notes", "description_trigger", "notes_trigger", "entries"} {
+	for _, name := range []string{
+		"persona", "notes", "description_trigger", "notes_trigger", "entries",
+		"created_by", "version", "images", "personality", "example",
+	} {
 		if !column(t, store.Core(), "character", name) {
 			t.Fatalf("character.%s missing", name)
 		}
@@ -62,6 +65,9 @@ func TestFreshProfileBaseline(t *testing.T) {
 	}
 	if column(t, store.Core(), "promptbook", "owner") {
 		t.Fatal("promptbook.owner should not exist")
+	}
+	if !column(t, store.Core(), "quick_reply", "shortcut") {
+		t.Fatal("quick_reply table missing")
 	}
 }
 
@@ -80,8 +86,8 @@ func TestFreshChatBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
-	if got := schemaVersion(t, db); got != 3 {
-		t.Fatalf("chat schema version = %d, want 3", got)
+	if got := schemaVersion(t, db); got != 5 {
+		t.Fatalf("chat schema version = %d, want 5", got)
 	}
 	if !column(t, db, "lorebook", "config") {
 		t.Fatal("chat lorebook.config missing")
@@ -94,6 +100,9 @@ func TestFreshChatBaseline(t *testing.T) {
 	}
 	if !column(t, db, "turn_group", "group_id") || !column(t, db, "turn_draft", "draft_key") {
 		t.Fatal("turn draft tables missing")
+	}
+	if !column(t, db, "chat_state", "writable") {
+		t.Fatal("chat state table missing")
 	}
 	if column(t, db, "swipe", "member") {
 		t.Fatal("legacy swipe table should be removed")

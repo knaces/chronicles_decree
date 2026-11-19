@@ -32,6 +32,9 @@ The data directory also holds:
 
 - `users/<id>/secret.key` — per-profile AES-256-GCM master key (`0600`).
 - `users/<id>/images/<chatID>/` — generated image assets.
+- `users/<id>/characters/<slug>/` — character gallery images.
+- `users/<id>/universes/<folder>/images/` — universe gallery images (inside the
+  universe folder, so copy and bundles carry them).
 - `shared/` — cross-profile bundles and notes.
 - SQLite `-wal`/`-shm` sidecar files.
 
@@ -42,8 +45,8 @@ Versioned migrations live in `server/src/storage/migrations.go`.
 | Tier | Current version | Notes |
 |---|---|---|
 | System | 1 | `users`, `sessions`, `invitations`, `system_config` |
-| Profile | 1 | clean baseline (no upgrade history) |
-| Chat | 3 | chatlog/swipe metadata → turn_group + turn_draft replacement |
+| Profile | 7 | character lorebook fields → sharing metadata → tagged `images` gallery → `quick_reply` snippets → `universe_override` per-profile universe overrides → character `personality`/`example` text |
+| Chat | 4 | chatlog/swipe metadata → turn_group + turn_draft → `chat_state` notes |
 
 - Each DB has its own `schema_version`.
 - Migrations run one version per transaction.
@@ -62,8 +65,10 @@ Versioned migrations live in `server/src/storage/migrations.go`.
 | `api`, `connections` | Profile | `api` |
 | `user` | Profile | `user` |
 | `promptbook` | Profile | `promptbook` |
+| `quick_reply` | Profile | `quickreplies` |
 | `character` | Profile | `character` |
 | `lorebook_book`, `lorebook` | Profile | `lorebookmgr` / `storage` |
+| `universe_override` | Profile | per-universe generation overrides; no connection IDs in cards |
 | `universe_settings` | Chat | `chat` / `storage` |
 | `chatlog` | Chat | `chat` |
 | `party` | Chat | `chat` |
@@ -90,6 +95,32 @@ Universe templates live under `templates/universe`; private universes live under
 - Never import a domain package from `storage`.
 - Keep asset paths under the profile/data directory; validate resolved paths.
 - Update `schema.go`, the migration, the repository, and generated docs together.
+
+## Universe generation overrides (planned, profile v6)
+
+Connections are profile-scoped and universe cards are shareable, so universe
+generation connection choices never live in a card or `defaults.json`.
+
+Profile table (v6):
+
+```
+universe_override
+  universe    TEXT PRIMARY KEY   -- universe name
+  config      TEXT NOT NULL      -- JSON overrides, currently
+                                 -- {"universe_generation":{"party":{"connection_id":N}}}
+  created_at  INTEGER NOT NULL
+  updated_at  INTEGER NOT NULL
+```
+
+Resolution for the universe party-response connection:
+
+1. `universe_override.config` row for the chat's universe;
+2. profile default `user.config.universe_generation.party.connection_id`;
+3. the chat/universe connection.
+
+A different resolved connection identity (base URL + secret account + model)
+from the normal universe connection automatically selects the specialized
+party-response payload. See `plans/party-generation.md`.
 
 ## Backup and integrity
 

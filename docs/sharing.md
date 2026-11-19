@@ -51,12 +51,13 @@ tar. JSON import/export is unchanged and independent of this layer.
 
 ```
 bundle.json                    {"format","version":2,"kind","name","exported_at"}
-universe_CYOA/universe.json     primary card
+universe_CYOA/universe.json     primary card (images[] names its gallery)
 universe_CYOA/characters/*      prebuilt characters
 universe_CYOA/assets/*          associated images/files
+universe_CYOA/images/*          tagged cover gallery (default = first asset)
 universe_CYOA/lorebooks/*       reserved for separated lorebooks
-character_Mira/character.json   primary sheet
-character_Mira/images/*         associated images (reserved folder)
+character_Mira/character.json   primary sheet (images[] names its gallery)
+character_Mira/images/*         gallery files (uploaded or bundled)
 ```
 
 - Export: `GET /export/bundle?kind=universe|character&name=<optional>`; no name
@@ -65,10 +66,12 @@ character_Mira/images/*         associated images (reserved folder)
 - Import: `POST /import/bundle?mode=skip|overwrite|copy` with the archive as the
   raw body (`Content-Type: application/zstd`).
 - Universes import into the profile's private root only; templates are never
-  overwritten. `copy` suffixes the name and rewrites the card. Character images
-  land in `<data>/users/<id>/characters/<slug>/`.
+  overwritten. `copy` suffixes the name and rewrites the card. Character gallery
+  files land in `<data>/users/<id>/characters/<slug>/`; universe galleries ride
+  inside the copied folder.
 - The response reports each installed entity and its action:
-  `{"kind":"universe","items":[{"name":"CYOA (2)","action":"renamed"}],"added":0,"renamed":1,"skipped":0}`.
+  `{"kind":"universe","items":[{"name":"CYOA (2)","action":"renamed"}],"added":0,"renamed":1,"skipped":0,"duplicates":0,"updated":0}`.
+  `action` is one of `added|overwritten|renamed|skipped|duplicate|updated`.
 - Limits: bounded entry count, per-file and total uncompressed size, and path
   length; `..`, absolute paths, duplicate entries, and non-regular tar entries
   are rejected.

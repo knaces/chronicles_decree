@@ -3,11 +3,11 @@ import { parseRoute, routeForChat, routeForLanding, routeForWindow } from "./rou
 
 describe("parseRoute", () => {
   it("defaults to the landing page", () => {
-    expect(parseRoute("")).toEqual({ windowKind: null, chatId: null, landing: true, tab: null });
+    expect(parseRoute("")).toEqual({ windowKind: null, chatId: null, landing: true, tab: null, turnId: null, draftKey: null });
   });
 
   it("parses a chat id", () => {
-    expect(parseRoute("?chat=3")).toEqual({ windowKind: null, chatId: 3, landing: false, tab: null });
+    expect(parseRoute("?chat=3")).toEqual({ windowKind: null, chatId: 3, landing: false, tab: null, turnId: null, draftKey: null });
   });
 
   it("rejects invalid chat ids", () => {
@@ -22,6 +22,8 @@ describe("parseRoute", () => {
       chatId: 4,
       landing: false,
       tab: null,
+      turnId: null,
+      draftKey: null,
     });
   });
 
@@ -37,6 +39,11 @@ describe("parseRoute", () => {
   it("parses debug, context, and lorebook child windows", () => {
     expect(parseRoute("?window=debug&chat=4").windowKind).toBe("debug");
     expect(parseRoute("?window=context&chat=4").windowKind).toBe("context");
+    expect(parseRoute("?window=turn-detail&chat=4&turn=12").windowKind).toBe("turn-detail");
+    expect(parseRoute("?window=turn-detail&chat=4&turn=12").turnId).toBe(12);
+    expect(parseRoute("?window=turn-detail&chat=4&turn=abc").turnId).toBeNull();
+    expect(parseRoute("?window=turn-detail&chat=4&draft=draft-1").draftKey).toBe("draft-1");
+    expect(parseRoute("?window=turn-detail&chat=4&draft=").draftKey).toBeNull();
     expect(parseRoute("?window=chat-lorebook&chat=4").windowKind).toBe("chat-lorebook");
     expect(parseRoute("?window=global-lorebook").windowKind).toBe("global-lorebook");
     expect(parseRoute("?window=global-lorebook").chatId).toBeNull();

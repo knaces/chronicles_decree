@@ -28,6 +28,24 @@ export function groupContext(payload: ContextPayload | null): ContextSectionGrou
   );
 }
 
+/** Inspector tabs: the cached prefix/history vs the dynamic tail. */
+export type ContextTab = "settings" | "static" | "volatile";
+
+const TAB_SECTIONS: Record<Exclude<ContextTab, "settings">, ContextSection[]> = {
+  static: ["static", "scroll"],
+  volatile: ["transient", "volatile"],
+};
+
+/** Block groups for one inspector tab (empty for the settings tab). */
+export function groupsForTab(
+  payload: ContextPayload | null,
+  tab: ContextTab,
+): ContextSectionGroup[] {
+  if (tab === "settings") return [];
+  const sections = TAB_SECTIONS[tab];
+  return groupContext(payload).filter((group) => sections.includes(group.section));
+}
+
 export interface ContextMetrics {
   used: number;
   max: number;

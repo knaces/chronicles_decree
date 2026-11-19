@@ -1,10 +1,60 @@
 package scroll
 
 import (
+	"strings"
 	"testing"
 
 	"chronicles-decree/server/src/storage"
 )
+
+// TestAllocationBlockSettings pins the configurable verbatim/middle caps.
+func TestAllocationBlockSettings(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(30, 1000, false)
+	settings := AllocationSettings{
+		Verbatim: BlockLimits{MinTokens: 4000, MaxTokens: 5000, MinTurns: 4, MaxTurns: 6},
+		Middle:   BlockLimits{MinTokens: 2000, MaxTokens: 3000, MinTurns: 2, MaxTurns: 4},
+	}
+	scrollBlocks, volatileBlocks, _ := allocateTurnsWithSettings(
+		turns, runeCounter{}, 24000, 48000, 16, 0, GroupFullRound, 4, settings)
+
+	if len(volatileBlocks) != 4 {
+		t.Fatalf("volatile blocks = %d, want 4", len(volatileBlocks))
+	}
+	chatTurns := 0
+	tokens := 0
+	for _, b := range append(append([]Block{}, scrollBlocks...), volatileBlocks...) {
+		if b.Source == SourceChatTurn {
+			chatTurns++
+			tokens += b.Tokens
+		}
+	}
+	if chatTurns > 4+2+4 {
+		t.Fatalf("chat-turn blocks = %d, want <= 10", chatTurns)
+	}
+	if tokens > 5000+3000 {
+		t.Fatalf("chat-turn tokens = %d, want <= 8000", tokens)
+	}
+}
+
+// TestNormalizeBlockSafeguards pins range clamping and min <= max.
+func TestNormalizeBlockSafeguards(t *testing.T) {
+	t.Parallel()
+	got := normalizeBlock(BlockLimits{
+		MinTokens: 999999, MaxTokens: -5, MinTurns: 999, MaxTurns: 0,
+	}, DefaultAllocationSettings.Verbatim)
+	if got.MaxTokens != DefaultAllocationSettings.Verbatim.MaxTokens {
+		t.Fatalf("max tokens = %d", got.MaxTokens)
+	}
+	if got.MaxTurns != DefaultAllocationSettings.Verbatim.MaxTurns {
+		t.Fatalf("max turns = %d", got.MaxTurns)
+	}
+	if got.MinTokens > got.MaxTokens || got.MinTurns > got.MaxTurns {
+		t.Fatalf("min exceeds max: %+v", got)
+	}
+}
+
+func strPtr(s string) *string { return &s }
 
 // runeCounter counts runes — deterministic tokens for allocation tests.
 type runeCounter struct{}
@@ -116,6 +166,67 @@ func TestAllocateBudgetCollapsesIntoSummaries(t *testing.T) {
 // TestGroupTurnsModes pins logical-turn grouping: full_round collapses
 // each user prompt plus every derived reply; party_rows keeps user/party
 // rows together but main/system rows are singletons.
+func TestSummaryFallback(t *testing.T) {
+	t.Parallel()
+	if got := summaryTurnText(storage.ChatTurn{Text: "original", Summary: strPtr("summary")}); got != "summary" {
+		t.Fatalf("summary precedence = %q", got)
+	}
+	compressed := "compressed"
+	if got := summaryTurnText(storage.ChatTurn{
+		Text: "original", Compressed: true, CompressedText: &compressed,
+	}); got != "compressed" {
+		t.Fatalf("compressed fallback = %q", got)
+	}
+	if got := summaryTurnText(storage.ChatTurn{Text: " original "}); got != "original" {
+		t.Fatalf("original fallback = %q", got)
+	}
+}
+
+// TestSummaryHeadUsesFallback pins the summary head representation when
+// turns have no preplan: compressed text, then original text.
+func TestSummaryHeadUsesFallback(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(30, 1000, false)
+	compressed := "compressed old turn"
+	turns[2].Compressed = true
+	turns[2].CompressedText = &compressed
+
+	scrollBlocks, _, summaryText := allocateTurns(turns, runeCounter{}, DefaultMaxWindow, DefaultRebuildTurns, 0)
+	if len(scrollBlocks) == 0 || scrollBlocks[0].Source != SourceSummaryHead {
+		t.Fatalf("summary head missing: %+v", scrollBlocks)
+	}
+	if !strings.Contains(summaryText, compressed) {
+		t.Fatalf("compressed fallback missing: %q", summaryText)
+	}
+	if !strings.Contains(summaryText, repeat("x", 1000)) {
+		t.Fatalf("original fallback missing: %q", summaryText)
+	}
+	if scrollBlocks[0].Tokens != len([]rune(summaryText)) {
+		t.Fatalf("summary tokens = %d, text runes = %d", scrollBlocks[0].Tokens, len([]rune(summaryText)))
+	}
+}
+
+// TestSummaryHeadBudget pins that the summary head is bounded and keeps
+// the newest candidates when the window is tight.
+func TestSummaryHeadBudget(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(30, 1000, false)
+	scrollBlocks, _, summaryText := allocateTurns(turns, runeCounter{}, 20000, DefaultRebuildTurns, 0)
+	total := 0
+	for _, b := range scrollBlocks {
+		total += b.Tokens
+	}
+	if total > 20000 {
+		t.Fatalf("scroll tokens = %d over window", total)
+	}
+	if summaryText == "" {
+		t.Fatal("summary head empty despite candidates")
+	}
+	if len([]rune(summaryText)) > 20000 {
+		t.Fatalf("summary head too large: %d runes", len([]rune(summaryText)))
+	}
+}
+
 func TestGroupTurnsModes(t *testing.T) {
 	t.Parallel()
 	member := func(id int64) *int64 { return &id }

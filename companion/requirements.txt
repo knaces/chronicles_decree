@@ -1,0 +1,7 @@
+# Chronicles Decree compression companion (Python 3.10+)
+#
+# LLMLingua pulls PyTorch/Transformers. onnxruntime is needed for the
+# quantized ONNX model; remove it if you only use the PyTorch checkpoints.
+llmlingua>=0.2.2
+onnxruntime>=1.17
+accelerate>=0.30

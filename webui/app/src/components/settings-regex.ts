@@ -1,7 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
-import { api } from "../api/client";
-import { saveUserConfig } from "../state/config";
+import { loadProfile, saveUserConfig } from "../state/profile";
 import type { RegexRule } from "../api/types";
 
 // Regex tab: user-scoped inbound/outbound find/replace rules.
@@ -87,9 +86,8 @@ export class SettingsRegex extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const user = await api.user.get();
-      const config = (user.config ?? {}) as Record<string, unknown>;
-      this._rules = Array.isArray(config.regex) ? (config.regex as RegexRule[]) : [];
+      const profile = await loadProfile();
+      this._rules = Array.isArray(profile.config.regex) ? (profile.config.regex as RegexRule[]) : [];
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }

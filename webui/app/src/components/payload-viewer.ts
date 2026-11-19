@@ -3,7 +3,7 @@ import { sharedStyles } from "./styles";
 import { toast } from "../state/toast";
 import type { PayloadPreview } from "../api/types";
 
-type Tab = "body" | "messages" | "blocks";
+type Tab = "body" | "messages" | "blocks" | "party";
 
 // Read-only payload inspector used by the debug tab and the pre-send modal.
 export class PayloadViewer extends LitElement {
@@ -77,6 +77,17 @@ export class PayloadViewer extends LitElement {
     if (!p) return "";
     if (this._tab === "blocks") return JSON.stringify(p.blocks ?? [], null, 2);
     if (this._tab === "messages") return JSON.stringify(p.messages ?? [], null, 2);
+    if (this._tab === "party") {
+      return JSON.stringify(
+        (p.party ?? []).map((entry) => ({
+          label: entry.label,
+          member: entry.member,
+          messages: entry.messages,
+        })),
+        null,
+        2,
+      );
+    }
     return JSON.stringify(p.body ?? null, null, 2);
   }
 
@@ -98,14 +109,20 @@ export class PayloadViewer extends LitElement {
         <span>${p.model ?? "no model"}</span>
         <span>stream: ${p.stream ? "on" : "off"}</span>
         <span>${p.blocks.length} block(s) · ${p.messages.length} message(s)</span>
+        ${p.party?.length ? html`<span>${p.party.length} party prompt(s)</span>` : null}
+        <span>tail ${p.tail_tokens ?? 0} tok${p.budget_trimmed ? ` · trimmed ${p.budget_trimmed}` : ""}</span>
         <span class="spacer"></span>
         <button @click=${this.copy}>copy</button>
       </div>
       ${p.warning ? html`<div class="warning">${p.warning}</div>` : null}
+      ${p.budget_over
+        ? html`<div class="warning">prompt exceeds the context window even after trimming history</div>`
+        : null}
       <div class="tabs">
         <button class=${this._tab === "body" ? "active" : ""} @click=${() => (this._tab = "body")}>Request body</button>
         <button class=${this._tab === "messages" ? "active" : ""} @click=${() => (this._tab = "messages")}>Messages</button>
         <button class=${this._tab === "blocks" ? "active" : ""} @click=${() => (this._tab = "blocks")}>Blocks</button>
+        <button class=${this._tab === "party" ? "active" : ""} @click=${() => (this._tab = "party")}>Party</button>
       </div>
       <pre>${this.text()}</pre>
       <span class="meta">Auth headers and secrets are never included.</span>

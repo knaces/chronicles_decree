@@ -22,7 +22,8 @@ async function mount() {
   document.body.appendChild(el);
   await el.updateComplete;
   await vi.waitFor(() => {
-    if (!el.shadowRoot?.textContent?.includes("Connections")) throw new Error("not loaded");
+    const text = el.shadowRoot?.textContent ?? "";
+    if (!text.includes("Connections") || !text.includes("Local Kobold")) throw new Error("not loaded");
   });
   return el;
 }
