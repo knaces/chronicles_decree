@@ -141,8 +141,8 @@ sleep 2
 APP_PORT="$server_port" CDP_PORT="$debug_port" MOCK_PORT="$mock_port" \
   "$node_bin" "$repo/scripts/e2e/ui-smoke.mjs"
 if [ "$reply" -eq 1 ]; then
-  # The reply smoke predates the tail-in-scroller layout; it is opt-in until
-  # it is rewritten (see docs/deferred.md D-085).
+  # The reply smoke drives the tail-in-scroller layout end to end; it stays
+  # opt-in here so the landing smoke can run without a mock turn.
   APP_PORT="$server_port" CDP_PORT="$debug_port" MOCK_PORT="$mock_port" \
     "$node_bin" "$repo/scripts/e2e/ui-reply-smoke.mjs"
 else

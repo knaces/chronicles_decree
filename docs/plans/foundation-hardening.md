@@ -177,7 +177,7 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 | 6.6 | Dice-roll prompt buttons - **landed 2026-11-20** | D-054 / FH-22 | `/roll [NdM±K] [prompt]` in the command registry; roll once at enqueue, line prepended | S |
 | 6.7 | Character expressions | D-056 / FH-22 | Tagged gallery ready; parser missing | M |
 | 6.8 | Coverage thresholds - **landed 2026-11-20** | D-011 / FH-23 | `server/cmd/covercheck` enforces total 65% + 12 package floors; wired into `check` and CI | M |
-| 6.9 | E2E in CI + menu helper library - **landed 2026-11-20 (advisory job)** | D-010, D-027 / FH-23 | `menu.mjs` helpers; landing smoke green locally; CI job manual/tag + `continue-on-error`; reply smoke deferred (D-085) | M |
+| 6.9 | E2E in CI + menu helper library - **landed 2026-11-20 (advisory job)** | D-010, D-027 / FH-23 | `menu.mjs` helpers; landing and rewritten reply smokes green locally; CI job manual/tag + `continue-on-error` runs both | M |
 | 6.10 | Schema docs from Go types - **request bodies landed 2026-11-20** | D-015 / FH-23 | `docs/generated/api-requests.md` from `route(...)` handlers; response shapes stay prose | M |
 | 6.11 | Deeper frontend route extraction in docsgen - **landed 2026-11-20** | D-009 / FH-23 | Child-window elements + Settings/chat-settings tabs generated | S |
 | 6.12 | Local Windows `go test -race` - **partially landed 2026-11-20** | D-008 / FH-23 | `check.ps1 -Race` with CGO detection; no compiler on this box | S |
@@ -487,8 +487,8 @@ child-window element table and the Settings/chat-settings tab catalogs.
 behind `data-menu-id`/`data-panel-path`; `ui-smoke.mjs` uses it and now passes
 locally against the current universe editor (`ui-tabs`, `pick-panel`,
 identity-prefixed universe names). The run scripts resolve the packaged binary
-under `builds/<target>/` and pass `-character-root`; the reply smoke is opt-in
-(`--reply`) pending its rewrite (D-085). CI gains an advisory, manual/tag-only
+under `builds/<target>/` and pass `-character-root`; the rewritten reply smoke
+is opt-in (`--reply`) and runs in the advisory CI job. CI gains an advisory, manual/tag-only
 `e2e` job that builds the Linux package and runs the landing smoke.
 **Local race** (D-008): `check.ps1 -Race` runs the suite when `CGO_ENABLED=1`
 and prints a skip note otherwise (this box has no C compiler; CI owns the race

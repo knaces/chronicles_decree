@@ -113,10 +113,13 @@ CI runs `go run ./cmd/docsgen -root .. -check`.
   `installMenuHelpers`/`openMenu`/`clickMenuItem`/`menuHas`/`menuLabels`.
 - `ui-smoke.mjs` — passwordless single-user setup, landing menu with Settings
   dropdown (tab routing + Users), universe editor tabs/save, lorebook entry.
-- `ui-reply-smoke.mjs` — live OpenAI reply, chat Global → Settings nested menu
-  routing, history browser, and native KoboldCpp reply. It predates the
-  tail-in-scroller layout, so it is opt-in (`--reply` / `-Reply`) until it is
-  rewritten (D-085).
+- `ui-reply-smoke.mjs` — the tail-in-scroller reply path: greeting carousel
+  commit, prompt-bar send with a streamed main reply committed from the tail,
+  tail swipe/regenerate with variant commit, chat-settings tabs, Global →
+  Settings → History deep link, and a native KoboldCpp stream. It resolves the
+  live universe/scenario (ui-smoke may have copied the shipped card), asserts
+  reply text on the server-side draft, and stays opt-in (`--reply`/`-Reply`);
+  the CI advisory job passes it.
 - Menu E2E paths use stable `data-menu-id` hooks rather than label matching.
 - `run.ps1` / `run.sh` — temp data/defaults copy, server, provider, browser,
   cleanup; both resolve the packaged binary under `builds/<target>/`.

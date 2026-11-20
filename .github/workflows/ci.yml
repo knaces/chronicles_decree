@@ -58,9 +58,9 @@ jobs:
         run: npm test
 
   e2e:
-    # Advisory browser smoke (landing, menus, settings, universe editor).
-    # Manual/tag-only and non-blocking until the runner image is pinned; the
-    # reply smoke is opt-in (`scripts/e2e/run.sh --reply`, D-085).
+    # Advisory browser smoke (landing, menus, settings, universe editor, and
+    # the reply path). Manual/tag-only and non-blocking until the runner
+    # image/browser is pinned (D-010).
     if: startsWith(github.ref, 'refs/tags/v') || github.event_name == 'workflow_dispatch'
     continue-on-error: true
     runs-on: ubuntu-latest
@@ -82,7 +82,7 @@ jobs:
       - name: Browser smoke
         env:
           CHRONICLES_BROWSER: google-chrome
-        run: ./scripts/e2e/run.sh --require-browser
+        run: ./scripts/e2e/run.sh --require-browser --reply
 
   package:
     # Release artifact: run on a version tag or manually from the Actions tab.

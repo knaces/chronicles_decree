@@ -16,7 +16,7 @@ Chronicles Decree ("ScrollCache Engine") is an LLM roleplay/chat platform: a Go 
 - `go run ./cmd/covercheck -profile coverage.out` - enforce coverage floors (total 65% + curated package floors; `-list` prints every package). Floors live in `server/cmd/covercheck/main.go` and are documented in `docs/testing.md`.
 - `scripts/docs.ps1` / `docs.sh` - regenerate `docs/generated` (`database`, `packages`, `routes` incl. child windows/tab catalogs, `api-requests`, `tests`, `temporary-code`); add `-Check`/`--check` to verify it is current.
 - `scripts/backup.ps1` / `backup.sh` - run `dbtool` VACUUM-INTO backups for the system DB, all profile spaces, the public shared folder, and each profile's private shared folder.
-- `scripts/e2e/run.ps1` / `run.sh` - optional CDP browser smoke against a packaged build under `builds/<target>/` (`-Reply`/`--reply` opts into the stale reply smoke, D-085); `scripts/e2e/menu.mjs` owns the menu shadow-root traversal behind `data-menu-id`/`data-panel-path`. CI runs the landing smoke in an advisory, manual/tag-only job.
+- `scripts/e2e/run.ps1` / `run.sh` - optional CDP browser smoke against a packaged build under `builds/<target>/` (`-Reply`/`--reply` adds the tail-in-scroller reply smoke; the advisory CI job runs both); `scripts/e2e/menu.mjs` owns the menu shadow-root traversal behind `data-menu-id`/`data-panel-path`. CI runs both smokes in an advisory, manual/tag-only job (blocking status waits on a pinned browser image).
 - `golangci-lint run` — lint (config in `server/.golangci.yml`; CI pins `v2.15.0`)
 - Go lives at `C:\Program Files\Go\bin` but is NOT on the system PATH for non-interactive shells — if `go` isn't found, prepend it: `$env:Path = "C:\Program Files\Go\bin;" + $env:Path`
 

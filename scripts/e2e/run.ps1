@@ -114,8 +114,8 @@ try {
     & $node (Join-Path $PSScriptRoot "ui-smoke.mjs")
     if ($LASTEXITCODE -ne 0) { throw "ui-smoke failed" }
     if ($Reply) {
-        # The reply smoke predates the tail-in-scroller layout; it is opt-in
-        # until it is rewritten (see docs/deferred.md D-085).
+        # The reply smoke drives the tail-in-scroller layout end to end; it
+        # stays opt-in here so the landing smoke can run without a mock turn.
         & $node (Join-Path $PSScriptRoot "ui-reply-smoke.mjs")
         if ($LASTEXITCODE -ne 0) { throw "ui-reply-smoke failed" }
     }

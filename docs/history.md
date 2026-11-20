@@ -3,6 +3,43 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Reply E2E smoke rewritten for the tail-in-scroller layout
+
+**Scope**
+- Replaced `scripts/e2e/ui-reply-smoke.mjs` (which still queried `reply-tray`,
+  `.row .turn`, and old API shapes) with a current-DOM smoke: it resolves the
+  live universe/scenario (ui-smoke may copy/rename the shipped card), pins the
+  browser tab to the shell, commits the greeting carousel, sends from the
+  prompt bar, waits for the streamed main reply on the server-side draft, and
+  commits it from the tail. It then swipes the tail, waits for a second
+  variant, commits it, checks the chat-settings tab strip, exercises
+  Global → Settings → History through the shared menu helpers, and streams a
+  native KoboldCpp reply on a second chat.
+- `menu.mjs` now selects the non-`.more` app-menu: the chat header's new
+  compact More menu is the first `app-menu` in the host, so the old helper
+  would have opened the wrong bar.
+- The advisory CI job runs both smokes
+  (`scripts/e2e/run.sh --require-browser --reply`); `run.ps1`/`run.sh` comments
+  no longer call the reply smoke stale.
+
+**Decisions**
+- Reply text is asserted on `GET /chats/{id}/groups` (draft variants) instead
+  of `textContent`: rich-text renders inside its own shadow root, so text
+  content traversal silently misses it. Structure (carousel, commit, tabs)
+  stays a DOM assertion.
+- The smoke discovers a universe + scenario with first messages rather than
+  hard-coding CYOA: the landing smoke saves a private prefixed copy
+  (`7L7_CYOA`), so the shipped name is not guaranteed after it runs.
+- Regeneration waits for `variants.length >= 2` before committing so the test
+  cannot commit the old variant.
+
+**Verification**
+- `scripts/e2e/run.ps1 -Reply` → `UI SMOKE OK` and `REPLY UI SMOKE OK`
+  (greeting commit, OpenAI stream, swipe variant, settings deep link, Kobold
+  stream).
+- D-085 resolved; D-010 still tracks making the job blocking with a pinned
+  browser image. `scripts/check.ps1` green.
+
 ## 2026-11-20 - Menu accessibility, chat-header overflow, compression field check
 
 **Scope**

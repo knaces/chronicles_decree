@@ -18,7 +18,12 @@ export const MENU_HELPERS = `(() => {
     app() {
       const shell = document.querySelector('app-shell')?.shadowRoot;
       const host = shell?.querySelector('landing-menu') ?? shell?.querySelector('chat-menu');
-      return host?.shadowRoot?.querySelector('app-menu')?.shadowRoot ?? null;
+      // Chat hosts a compact More menu first; the page actions live in the
+      // Global app-menu (and landing has only one).
+      const menu =
+        host?.shadowRoot?.querySelector('app-menu:not(.more)') ??
+        host?.shadowRoot?.querySelector('app-menu');
+      return menu?.shadowRoot ?? null;
     },
     /** Opens a top-level menu by id (settings, global, library:universes, ...). */
     open(menuId) {
