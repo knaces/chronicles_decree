@@ -20,7 +20,7 @@ func TestBodyLimit(t *testing.T) {
 
 	huge := strings.Repeat("a", 65<<20)
 	res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"http://127.0.0.1:9","api":"`+huge+`"}`)
+		`{"connection":"http://127.0.0.1:9","api":"`+huge+`"}`)
 	defer res.Body.Close()
 	if res.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Fatalf("status = %d, want 413", res.StatusCode)

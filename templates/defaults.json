@@ -52,13 +52,12 @@
 			"instruct_volatile_footer": "</dynamic_references>"
 		},
 
-		// ScrollCache lifecycle. min_history_turns is the hard safety floor;
-		// turn_grouping is the default allocator grouping and
-		// party_turn_grouping overrides it for party/universe->party payloads.
-		// TTLs are local cache bounds; provider cache keys are derived per
-		// chat+identity entry. Modes: auto | on | off.
+		// ScrollCache lifecycle. turn_grouping is the default allocator
+		// grouping and party_turn_grouping overrides it for
+		// party/universe->party payloads. TTLs are local cache bounds;
+		// provider cache keys are derived per chat+identity entry.
+		// Modes: auto | on | off.
 		"scroll": {
-			"min_history_turns": 4,
 			"turn_grouping": "full_round",
 			"party_turn_grouping": "party_rows",
 			"cache": {
@@ -67,16 +66,34 @@
 				"previous_response_id": "auto",
 				"prompt_cache_key": "auto"
 			},
-			// Target block thresholds. Min = floor (keep pulling until met);
-			// Max = hard cap (stop at whichever token/turn cap is hit first).
-			"blocks": {
-				"verbatim": { "min_tokens": 4000, "max_tokens": 12000, "min_turns": 4, "max_turns": 8 },
-				"middle":   { "min_tokens": 2000, "max_tokens": 12000, "min_turns": 8, "max_turns": 16 }
-			},
-			// Consolidated baked-reference budget. Effective cap is the
-			// smallest non-zero of max_tokens and max_percent% of the target
-			// window. compress_rate is the default preview rate.
-			"lore": { "max_tokens": 12000, "max_percent": 25, "compress_rate": 0.65 }
+			// Legacy consolidated lore cap. Pre-budget profiles are migrated
+			// into scroll.budget on load; compress_rate is the default preview
+			// rate.
+			"lore": { "max_tokens": 12000, "max_percent": 25, "compress_rate": 0.65 },
+
+			// Budget model (see docs/plans/scroll-budget.md). Simple mode uses
+			// the formula; Advanced can override every value. A chat override
+			// supplies the effective max context window (MCW).
+			"budget": {
+				"mode": "simple",              // simple | advanced
+				"preset": "balanced",          // balanced | traditional
+				"compression": "middle",       // high (.5) | middle (.65) | low (.8) | off
+				"rebuild_turns": 0,            // 0 = auto (MCW/4000, clamp 4..32)
+				"instruct_cap_percent": 0,     // 0 = uncapped
+				"current_turn_tokens": 0,      // 0 = formula
+				"current_turn_percent": 5,
+				"recent_rounds": 4,
+				"recent_max_percent": 0,
+				"lore_tokens": 0,              // 0 = that side ignored
+				"lore_percent": 25,
+				"lore_transient_percent": 40,
+				"lore_append_tokens": 0,      // per-append cap; 0 = that side ignored
+				"lore_append_percent": 20,    // share of LORE_BUDGET for living appends
+				"allow_lore_overage": false,
+				"shares": {},                  // omit = formula; 0 = disabled
+				"ramp_min": 8192,
+				"ramp_max": 65536
+			}
 		},
 
 		// Party generation produces party turns. Profile and chat layers
@@ -113,6 +130,18 @@
 				"post_instruct": "Respond to all actions/dialog of {{party}} as {{universe}}.",
 				"final_instruct": "Before generating the universe response, open a <preplan> block summarizing {{party}}'s present-tense actions and dialogue in telegraphic shorthand. Use this exact format:\n<preplan>\nACTORS: Name, Name | ACTION: what they are doing | DIALOGUE: key line or intent | CHANGES: +Item, -Item\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 30 words, close the tag, then write the response."
 			}
+		},
+
+		// Image prompt generation. textgen_pre/post wrap the text model call
+		// that WRITES the image description from the scene. prompt is the
+		// template applied to that description before the image driver runs;
+		// {{prompt}} is the generated description (a template without it is
+		// used as a prefix). negative is optional.
+		"image": {
+			"textgen_pre": "Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composition, and mood.",
+			"textgen_post": "Return only the image prompt, without explanations or markdown.",
+			"prompt": "{{prompt}}",
+			"negative": ""
 		}
 	}
 }

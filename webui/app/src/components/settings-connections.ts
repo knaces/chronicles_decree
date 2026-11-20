@@ -7,6 +7,7 @@ import type {
   Connection,
   ConnectionTest,
   EndpointConfig,
+  ImageDefaults,
   ModelInfo,
   ProviderSpec,
   SecretInfo,
@@ -14,10 +15,11 @@ import type {
 import { sync } from "../state/sync";
 import { formValue } from "../state/forms";
 import { connections } from "../state/connections";
-import { toast } from "../state/toast";
+import { loadDefaults } from "../state/defaults";
+import { ModelCatalog } from "../state/model-catalog";
 import { getClientIPHint, setClientIPHint, detectLocalAddresses } from "../state/client-address";
 import { confirmAction } from "./prompt-dialog";
-import { renderAPIForm, renderConnectionForm } from "./connection-form-views";
+import { renderAPIForm, renderConnectionForm, defaultConnectionType } from "./connection-form-views";
 import { renderConnectionNav, renderSecretForm } from "./connection-editor-views";
 import {
   defaultChatDraft,
@@ -65,19 +67,20 @@ export class SettingsConnections extends LitElement {
     _selection: { state: true },
     _error: { state: true },
     _ok: { state: true },
-    _models: { state: true },
-    _modelsApiId: { state: true },
-    _modelsConnectionId: { state: true },
-    _modelsLoading: { state: true },
-    _modelsError: { state: true },
+
     _test: { state: true },
     _testing: { state: true },
     _chatDraft: { state: true },
     _connectionType: { state: true },
     _connectionApiId: { state: true },
+    _connectionModel: { state: true },
+    _imageDefaults: { state: true },
     _apiProtocol: { state: true },
+    _apiBaseURL: { state: true },
     _apiEndpointMode: { state: true },
     _apiClientSource: { state: true },
+    _navQuery: { state: true },
+    _navType: { state: true },
   };
 
   static styles = [
@@ -105,6 +108,20 @@ export class SettingsConnections extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 2px;
+      }
+      .nav-tools {
+        position: sticky;
+        top: 0;
+        z-index: 1;
+        display: grid;
+        gap: 4px;
+        padding-bottom: 4px;
+        background: var(--panel);
+      }
+      .nav-tools input,
+      .nav-tools select {
+        font-size: 11px;
+        padding: 3px 5px;
       }
       .group-head {
         display: flex;
@@ -135,6 +152,44 @@ export class SettingsConnections extends LitElement {
         background: transparent;
         border: 1px solid transparent;
         padding: 3px 6px;
+      }
+      .line {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        width: 100%;
+        min-width: 0;
+      }
+      .line .name {
+        flex: 1;
+        min-width: 0;
+      }
+      .badge {
+        flex: 0 0 auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        padding: 0 5px;
+        font-size: 9px;
+        line-height: 14px;
+        text-transform: uppercase;
+        letter-spacing: 0.03em;
+        color: var(--muted);
+      }
+      .badge.type-chat {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      .badge.type-image {
+        color: var(--success);
+        border-color: var(--success);
+      }
+      .badge.type-multimodal {
+        color: var(--dialogue);
+        border-color: var(--dialogue);
+      }
+      .badge.type-image_textgen {
+        color: var(--muted);
+        border-color: var(--border-strong);
       }
       .item:hover {
         border-color: var(--border);
@@ -282,19 +337,41 @@ export class SettingsConnections extends LitElement {
   declare _selection: Selection | null;
   declare _error: string;
   declare _ok: string;
-  declare _models: ModelInfo[];
-  declare _modelsApiId: number;
-  declare _modelsConnectionId: number;
-  declare _modelsLoading: boolean;
-  declare _modelsError: string;
+  private catalog = new ModelCatalog(() => this.requestUpdate());
+  get _models(): ModelInfo[] {
+    return this.catalog.models;
+  }
+  get _modelsApiId(): number {
+    return this.catalog.apiId;
+  }
+  get _modelsConnectionId(): number {
+    return this.catalog.connectionId;
+  }
+  get _modelsLoading(): boolean {
+    return this.catalog.loading;
+  }
+  get _modelsError(): string {
+    return this.catalog.error;
+  }
+  get _modelsPath(): string {
+    return this.catalog.modelsPath;
+  }
+  get _modelsFiltered(): boolean {
+    return this.catalog.filtered;
+  }
   declare _test: ConnectionTest | null;
   declare _testing: boolean;
   declare _chatDraft: ChatDraft;
   declare _connectionType: "chat" | "image" | "multimodal" | "image_textgen";
   declare _connectionApiId: number;
+  declare _connectionModel: string;
+  declare _imageDefaults: ImageDefaults;
   declare _apiProtocol: string;
+  declare _apiBaseURL: string;
   declare _apiEndpointMode: "api" | "client" | "fixed" | "bridge";
   declare _apiClientSource: "auto" | "proxy" | "remote" | "hint";
+  declare _navQuery: string;
+  declare _navType: string;
 
   constructor() {
     super();
@@ -307,17 +384,18 @@ export class SettingsConnections extends LitElement {
     this._selection = null;
     this._error = "";
     this._ok = "";
-    this._models = [];
-    this._modelsApiId = 0;
-    this._modelsConnectionId = 0;
-    this._modelsLoading = false;
-    this._modelsError = "";
+
     this._test = null;
     this._testing = false;
     this._chatDraft = defaultChatDraft();
     this._connectionType = "chat";
     this._connectionApiId = 0;
+    this._connectionModel = "";
+    this._imageDefaults = {};
+    this._navQuery = "";
+    this._navType = "";
     this._apiProtocol = "openai";
+    this._apiBaseURL = "";
     this._apiEndpointMode = "api";
     this._apiClientSource = "auto";
   }
@@ -329,18 +407,20 @@ export class SettingsConnections extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [apis, conns, secrets, providers, clientInfo] = await Promise.all([
+      const [apis, conns, secrets, providers, clientInfo, defaults] = await Promise.all([
         api.apis.list(),
         connections.load(true),
         api.secrets.list(),
         api.providers.list(),
         api.clientInfo(),
+        loadDefaults().catch(() => null),
       ]);
       this._apis = apis.apis;
       this._connections = conns;
       this._secrets = secrets.secrets;
       this._providers = providers.providers;
       this._clientInfo = clientInfo;
+      this._imageDefaults = defaults?.user.image ?? {};
       this.pruneSelection();
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
@@ -367,6 +447,14 @@ export class SettingsConnections extends LitElement {
 
   apiFor(id: number): API | undefined {
     return this._apis.find((a) => a.id === id);
+  }
+
+  setNavQuery(value: string): void {
+    this._navQuery = value;
+  }
+
+  setNavType(value: string): void {
+    this._navType = value;
   }
 
   apiLabel(id: number): string {
@@ -416,7 +504,7 @@ export class SettingsConnections extends LitElement {
     this._error = "";
     this._ok = "";
     this._test = null;
-    this._modelsError = "";
+    this.catalog.clearError();
     if (kind === "secret") {
       this._selection = { kind, name: key as string | null };
       return;
@@ -426,6 +514,7 @@ export class SettingsConnections extends LitElement {
       const a = key === null ? undefined : this.apiFor(Number(key));
       const protocol = a?.protocol ?? "openai";
       this._apiProtocol = protocol;
+      this._apiBaseURL = a?.connection ?? "";
       this._apiEndpointMode = (a?.config?.endpoint?.mode ?? "api") as typeof this._apiEndpointMode;
       this._apiClientSource = (a?.config?.endpoint?.client?.source ?? "auto") as typeof this._apiClientSource;
       if (a?.id) void this.loadClientInfo(a.id).then(() => this.maybeDetectAddress(a));
@@ -433,13 +522,14 @@ export class SettingsConnections extends LitElement {
     }
     this._selection = { kind: "connection", id: key as number | null };
     const conn = this.selectedConnection();
-    this._connectionType = conn?.type ?? "chat";
-    this.resetChatDraft(conn);
     const apiId = conn?.api_id ?? this._apis[0]?.id ?? 0;
     this._connectionApiId = apiId;
     this._apiProtocol = this.apiFor(apiId)?.protocol ?? "openai";
-    if (conn?.id) void this.loadConnectionModels(conn.id);
-    else if (apiId) void this.loadModels(apiId);
+    this._connectionType = conn?.type ?? defaultConnectionType(this.providerForApi(apiId));
+    this._connectionModel = conn?.config?.model ?? "";
+    this.resetChatDraft(conn);
+    if (conn?.id) void this.loadConnectionModels(conn.id, false, this._connectionType);
+    else if (apiId) void this.loadModels(apiId, false, this._connectionType);
   }
 
   /** Rebuilds the structured chat draft from a connection's params.chat. */
@@ -452,44 +542,16 @@ export class SettingsConnections extends LitElement {
     this._chatDraft = e.detail;
   };
 
-  async loadModels(apiId: number, force = false): Promise<void> {
-    if (!apiId) return;
-    if (!force && apiId === this._modelsApiId) return;
-    this._modelsLoading = true;
-    this._modelsError = "";
-    try {
-      const res = await api.apis.models(apiId);
-      this._models = res.models;
-      this._modelsApiId = apiId;
-      this._modelsConnectionId = 0;
-    } catch (err) {
-      this._models = [];
-      this._modelsApiId = apiId;
-      this._modelsConnectionId = 0;
-      this._modelsError = err instanceof Error ? err.message : String(err);
-    } finally {
-      this._modelsLoading = false;
-    }
+  onConnectionModel = (value: string): void => {
+    this._connectionModel = value;
+  };
+
+  loadModels(apiId: number, force = false, type?: string, all = false): Promise<void> {
+    return this.catalog.loadAPI(apiId, force, type, all);
   }
 
-  async loadConnectionModels(connId: number, force = false): Promise<void> {
-    if (!connId) return;
-    if (!force && connId === this._modelsConnectionId) return;
-    this._modelsLoading = true;
-    this._modelsError = "";
-    try {
-      const res = await api.connections.models(connId);
-      this._models = res.models;
-      this._modelsConnectionId = connId;
-      this._modelsApiId = 0;
-    } catch (err) {
-      this._models = [];
-      this._modelsConnectionId = connId;
-      this._modelsApiId = 0;
-      this._modelsError = err instanceof Error ? err.message : String(err);
-    } finally {
-      this._modelsLoading = false;
-    }
+  loadConnectionModels(connId: number, force = false, type?: string, all = false): Promise<void> {
+    return this.catalog.loadConnection(connId, force, type, all);
   }
 
   private async loadClientInfo(apiId?: number): Promise<void> {
@@ -557,7 +619,6 @@ export class SettingsConnections extends LitElement {
         : (existing?.connection ?? "").trim();
       const payload: Omit<API, "id"> = {
         name: formValue(form, "name").trim() || protocol,
-        type: formValue(form, "type") as API["type"],
         connection,
         protocol,
         config: {
@@ -576,6 +637,7 @@ export class SettingsConnections extends LitElement {
       await this.load();
       this._selection = { kind: "api", id: saved.id };
       this._apiProtocol = saved.protocol;
+      this._apiBaseURL = saved.connection ?? "";
       this._apiEndpointMode = (saved.config?.endpoint?.mode ?? "api") as typeof this._apiEndpointMode;
       this._apiClientSource = (saved.config?.endpoint?.client?.source ?? "auto") as typeof this._apiClientSource;
       void this.loadClientInfo(saved.id).then(() => this.maybeDetectAddress(saved));
@@ -699,6 +761,7 @@ export class SettingsConnections extends LitElement {
       this._selection = { kind: "connection", id: saved.id };
       this._connectionType = saved.type;
       this._connectionApiId = saved.api_id;
+      this._connectionModel = saved.config?.model ?? "";
       this._apiProtocol = this.apiFor(saved.api_id)?.protocol ?? this._apiProtocol;
       this.resetChatDraft(saved);
       this._test = null;
@@ -816,7 +879,7 @@ export class SettingsConnections extends LitElement {
       <datalist id="secretNames">
         ${this._secrets.map((s) => html`<option value=${s.name}></option>`)}
       </datalist>
-      ${renderConnectionNav(this, this._selection)}
+      ${renderConnectionNav(this)}
       <main>
         ${this._error ? html`<div class="error">${this._error}</div>` : null}
         ${this._ok ? html`<div class="ok">${this._ok}</div>` : null}

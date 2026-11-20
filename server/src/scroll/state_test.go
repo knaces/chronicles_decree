@@ -54,10 +54,10 @@ func TestContributorOrderPinned(t *testing.T) {
 		"scenario-instruction",
 		"chat-define",
 		"state", // static placement closes the cached prefix
-		"chat-turn", "chat-turn",
+		"chat-turn",
 		"state", // transient placement
 		"state", // volatile placement
-		"chat-turn", "chat-turn", "chat-turn", "chat-turn",
+		"chat-turn", "chat-turn", "chat-turn", "chat-turn", "chat-turn",
 		"scenario-post-instruction",
 		"card-post-instruction",
 	}

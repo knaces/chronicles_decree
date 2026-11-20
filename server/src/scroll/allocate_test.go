@@ -4,55 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/storage"
 )
-
-// TestAllocationBlockSettings pins the configurable verbatim/middle caps.
-func TestAllocationBlockSettings(t *testing.T) {
-	t.Parallel()
-	turns := makeTurns(30, 1000, false)
-	settings := AllocationSettings{
-		Verbatim: BlockLimits{MinTokens: 4000, MaxTokens: 5000, MinTurns: 4, MaxTurns: 6},
-		Middle:   BlockLimits{MinTokens: 2000, MaxTokens: 3000, MinTurns: 2, MaxTurns: 4},
-	}
-	scrollBlocks, volatileBlocks, _ := allocateTurnsWithSettings(
-		turns, runeCounter{}, 24000, 48000, 16, 0, GroupFullRound, 4, settings)
-
-	if len(volatileBlocks) != 4 {
-		t.Fatalf("volatile blocks = %d, want 4", len(volatileBlocks))
-	}
-	chatTurns := 0
-	tokens := 0
-	for _, b := range append(append([]Block{}, scrollBlocks...), volatileBlocks...) {
-		if b.Source == SourceChatTurn {
-			chatTurns++
-			tokens += b.Tokens
-		}
-	}
-	if chatTurns > 4+2+4 {
-		t.Fatalf("chat-turn blocks = %d, want <= 10", chatTurns)
-	}
-	if tokens > 5000+3000 {
-		t.Fatalf("chat-turn tokens = %d, want <= 8000", tokens)
-	}
-}
-
-// TestNormalizeBlockSafeguards pins range clamping and min <= max.
-func TestNormalizeBlockSafeguards(t *testing.T) {
-	t.Parallel()
-	got := normalizeBlock(BlockLimits{
-		MinTokens: 999999, MaxTokens: -5, MinTurns: 999, MaxTurns: 0,
-	}, DefaultAllocationSettings.Verbatim)
-	if got.MaxTokens != DefaultAllocationSettings.Verbatim.MaxTokens {
-		t.Fatalf("max tokens = %d", got.MaxTokens)
-	}
-	if got.MaxTurns != DefaultAllocationSettings.Verbatim.MaxTurns {
-		t.Fatalf("max turns = %d", got.MaxTurns)
-	}
-	if got.MinTokens > got.MaxTokens || got.MinTurns > got.MaxTurns {
-		t.Fatalf("min exceeds max: %+v", got)
-	}
-}
 
 func strPtr(s string) *string { return &s }
 
@@ -62,7 +16,7 @@ type runeCounter struct{}
 func (runeCounter) Count(text string) int { return len([]rune(text)) }
 func (runeCounter) Encoding() string      { return "rune" }
 
-// makeTurns builds n turns with textLen runes each and a summary.
+// makeTurns builds n turns with textLen runes each and an optional summary.
 func makeTurns(n, textLen int, withSummaries bool) []storage.ChatTurn {
 	turns := make([]storage.ChatTurn, n)
 	for i := range turns {
@@ -88,84 +42,196 @@ func repeat(s string, n int) string {
 	return string(out)
 }
 
-// TestAllocateDefaults pins the spec allocation: 4 volatile turns, 8
-// verbatim base turns, 12 middle turns (12k cap), rest to summaries.
-func TestAllocateDefaults(t *testing.T) {
-	t.Parallel()
-	turns := makeTurns(30, 1000, true)
-	scrollBlocks, volatileBlocks, summaryText := allocateTurns(turns, runeCounter{}, DefaultMaxWindow, DefaultRebuildTurns, 0)
-
-	if len(volatileBlocks) != 4 {
-		t.Fatalf("volatile blocks = %d, want 4", len(volatileBlocks))
+func budgetCfg(mutate func(*defaults.Budget)) defaults.Budget {
+	cfg := defaults.EnsureBudget(defaults.Budget{})
+	if mutate != nil {
+		mutate(&cfg)
 	}
-	// Summary head + 12 middle + 8 verbatim.
-	if len(scrollBlocks) != 21 {
-		t.Fatalf("scroll blocks = %d, want 21", len(scrollBlocks))
+	return cfg
+}
+
+// TestAllocateBudgetBuckets pins the V/C/S fill and R headroom: the newest
+// groups of the older history go to verbatim, the next older ones to
+// compression, and the oldest to the summary head.
+func TestAllocateBudgetBuckets(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(100, 100, true)
+	cfg := budgetCfg(func(b *defaults.Budget) {
+		b.CurrentTurnTokens = 100
+		b.RecentRounds = 2
+	})
+	scrollBlocks, volatileBlocks, summaryText, report := allocateBudget(
+		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0, 0)
+
+	// CT + MRT are volatile: the current user turn plus the last two rounds.
+	if len(volatileBlocks) != 3 {
+		t.Fatalf("volatile blocks = %d, want 3", len(volatileBlocks))
+	}
+	if report.Hard.CurrentTurn != 100 || report.Hard.Recent != 200 {
+		t.Fatalf("CT/MRT = %d/%d, want 100/200", report.Hard.CurrentTurn, report.Hard.Recent)
+	}
+	if report.AT != 9700 {
+		t.Fatalf("AT = %d, want 9700", report.AT)
+	}
+	if report.Targets.Reserved <= 0 {
+		t.Fatalf("reserved target = %d", report.Targets.Reserved)
+	}
+	if report.Used.Verbatim > report.Targets.Verbatim ||
+		report.Used.Compression > report.Targets.Compression ||
+		report.Used.Summary > report.Targets.Summary {
+		t.Fatalf("used over target: used=%+v targets=%+v", report.Used, report.Targets)
+	}
+	if report.Used.Verbatim == 0 || report.Used.Compression == 0 || report.Used.Summary == 0 {
+		t.Fatalf("expected every bucket filled: used=%+v targets=%+v", report.Used, report.Targets)
+	}
+	if summaryText == "" {
+		t.Fatal("summary head empty")
 	}
 	if scrollBlocks[0].Source != SourceSummaryHead {
 		t.Fatalf("first scroll block = %s, want summary head", scrollBlocks[0].Source)
 	}
-	// Middle covers IDs 7..18, verbatim covers 19..26.
-	if got := scrollBlocks[1].TurnID; got != 7 {
-		t.Fatalf("first middle turn = %d, want 7", got)
-	}
-	if got := scrollBlocks[len(scrollBlocks)-1].TurnID; got != 26 {
-		t.Fatalf("last verbatim turn = %d, want 26", got)
-	}
-	// 30 - 4 volatile - 8 verbatim - 12 middle = 6 summaries.
-	if got := countNewlines(summaryText) + 1; got != 6 {
-		t.Fatalf("summary entries = %d, want 6 (%q)", got, summaryText)
+	// Verbatim is the newest slice of older history, directly before MRT.
+	last := scrollBlocks[len(scrollBlocks)-1]
+	if last.TurnID != 97 {
+		t.Fatalf("last verbatim turn = %d, want 97", last.TurnID)
 	}
 }
 
-// TestAllocateFloor pins the 4k floor pulling extra older turns.
-func TestAllocateFloor(t *testing.T) {
+// TestAllocateBudgetTraditional pins the verbatim-only preset: no
+// compressed blocks and no summary even when older turns have summaries.
+func TestAllocateBudgetTraditional(t *testing.T) {
 	t.Parallel()
-	// 10 turns x 100 runes: older = 6 turns = 600 tokens (below 4k).
-	turns := makeTurns(10, 100, false)
-	scrollBlocks, volatileBlocks, _ := allocateTurns(turns, runeCounter{}, DefaultMaxWindow, DefaultRebuildTurns, 0)
-	if len(volatileBlocks) != 4 {
-		t.Fatalf("volatile = %d, want 4", len(volatileBlocks))
-	}
-	// Verbatim floor pulls all 6 older turns; no middle/summary.
-	if len(scrollBlocks) != 6 {
-		t.Fatalf("scroll blocks = %d, want 6", len(scrollBlocks))
-	}
-}
+	turns := makeTurns(100, 100, true)
+	cfg := budgetCfg(func(b *defaults.Budget) {
+		b.Preset = "traditional"
+		b.CurrentTurnTokens = 100
+		b.RecentRounds = 2
+	})
+	scrollBlocks, _, summaryText, report := allocateBudget(
+		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0, 0)
 
-// TestAllocateBudgetCollapsesIntoSummaries pins overflow handling:
-// oldest middle turns collapse into the summary head.
-func TestAllocateBudgetCollapsesIntoSummaries(t *testing.T) {
-	t.Parallel()
-	turns := makeTurns(30, 1000, true)
-	scrollBlocks, volatileBlocks, summaryText := allocateTurns(turns, runeCounter{}, 14000, DefaultRebuildTurns, 0)
-
-	if len(volatileBlocks) != 4 {
-		t.Fatalf("volatile = %d, want 4", len(volatileBlocks))
+	if report.Targets.Compression != 0 || report.Targets.Summary != 0 || report.SummaryOn {
+		t.Fatalf("traditional targets = %+v (summaryOn=%v)", report.Targets, report.SummaryOn)
 	}
-	total := 0
-	middle := 0
+	if report.Used.Compression != 0 || summaryText != "" {
+		t.Fatalf("traditional used compression=%d summary=%q", report.Used.Compression, summaryText)
+	}
 	for _, b := range scrollBlocks {
-		total += b.Tokens
-		if b.Source == SourceChatTurn {
-			middle++
+		if b.Compressed {
+			t.Fatalf("traditional payload used compressed text for turn %d", b.TurnID)
 		}
 	}
-	total += len(volatileBlocks) * 1000
-	if total > 14000 {
-		t.Fatalf("total = %d, want <= 14000", total)
+}
+
+// TestAllocateBudgetBufferOnlyWithoutUserTurn pins the safety buffer: it is
+// used only when no primary payload (user turn) exists yet.
+func TestAllocateBudgetBufferOnlyWithoutUserTurn(t *testing.T) {
+	t.Parallel()
+	turns := make([]storage.ChatTurn, 0, 6)
+	for i := int64(0); i < 6; i++ {
+		turns = append(turns,
+			storage.ChatTurn{ID: i + 1, Role: "assistant", Text: repeat("x", 100)})
 	}
-	if middle >= 12 {
-		t.Fatalf("middle not collapsed: %d", middle)
+	cfg := budgetCfg(func(b *defaults.Budget) {
+		b.CurrentTurnPercent = 5
+		b.RecentRounds = 2
+	})
+	_, _, _, report := allocateBudget(turns, runeCounter{}, 10000, GroupPartyRows, cfg, 0, 0, 0, 0, 0)
+	if report.Hard.CurrentTurn != 512 {
+		t.Fatalf("CT = %d, want buffer 512", report.Hard.CurrentTurn)
 	}
-	if summaryText == "" {
-		t.Fatal("summary text empty after collapse")
+	if report.Hard.Recent != 200 {
+		t.Fatalf("MRT = %d, want 200", report.Hard.Recent)
 	}
 }
 
-// TestGroupTurnsModes pins logical-turn grouping: full_round collapses
-// each user prompt plus every derived reply; party_rows keeps user/party
-// rows together but main/system rows are singletons.
+// TestAllocateBudgetMeasuresPrimaryPayload pins that the measured user turn
+// replaces the buffer instead of the buffer being added to it.
+func TestAllocateBudgetMeasuresPrimaryPayload(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(5, 100, false)
+	cfg := budgetCfg(func(b *defaults.Budget) {
+		b.CurrentTurnTokens = 2000
+		b.RecentRounds = 2
+	})
+	_, _, _, report := allocateBudget(turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0, 0)
+	if report.Hard.CurrentTurn != 100 {
+		t.Fatalf("CT = %d, want measured 100 (buffer must not be charged)", report.Hard.CurrentTurn)
+	}
+}
+
+// TestAllocateBudgetCTOverage pins the primary payload being measured in full.
+func TestAllocateBudgetCTOverage(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(5, 100, false)
+	turns[len(turns)-1].Text = repeat("y", 4000)
+	cfg := budgetCfg(func(b *defaults.Budget) {
+		b.CurrentTurnPercent = 5 // 500 at 10k, clamped to 512..4000
+		b.RecentRounds = 2
+	})
+	_, _, _, report := allocateBudget(turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0, 0)
+	if report.Hard.CurrentTurn != 4000 {
+		t.Fatalf("CT = %d, want 4000", report.Hard.CurrentTurn)
+	}
+	if report.HardError != "" {
+		t.Fatalf("unexpected hard error: %s", report.HardError)
+	}
+}
+
+// TestAllocateBudgetHardErrorWhenInstructAndCTOverflow pins the protected
+// minimum: INSTRUCT + CT cannot fit, so the pull must fail.
+func TestAllocateBudgetHardErrorWhenInstructAndCTOverflow(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(10, 100, false)
+	cfg := budgetCfg(nil)
+	_, _, _, report := allocateBudget(turns, runeCounter{}, 2000, GroupFullRound, cfg, 5000, 0, 0, 0, 0)
+	if report.AT != 0 {
+		t.Fatalf("AT = %d, want 0", report.AT)
+	}
+	if report.HardError == "" {
+		t.Fatal("missing hard error for INSTRUCT + CT overflow")
+	}
+	if len(report.Warnings) != 0 {
+		t.Fatalf("hard error should not also be a warning: %v", report.Warnings)
+	}
+}
+
+// TestAllocateBudgetMRTDeficitWarns pins the non-fatal deficit path: MRT can
+// push the hard blocks over MCW while INSTRUCT + CT still fit.
+func TestAllocateBudgetMRTDeficitWarns(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(10, 100, false)
+	cfg := budgetCfg(nil)
+	_, _, _, report := allocateBudget(turns, runeCounter{}, 1000, GroupFullRound, cfg, 600, 0, 0, 0, 0)
+	if report.HardError != "" {
+		t.Fatalf("unexpected hard error: %s", report.HardError)
+	}
+	if report.AT != 0 {
+		t.Fatalf("AT = %d, want 0", report.AT)
+	}
+	if len(report.Warnings) == 0 {
+		t.Fatal("missing hard-requirement warning")
+	}
+}
+
+// TestAllocateBudgetLoreStarvation pins that LB is subtracted last and the
+// overage is charged to AT.
+func TestAllocateBudgetLoreStarvation(t *testing.T) {
+	t.Parallel()
+	turns := makeTurns(10, 100, false)
+	cfg := budgetCfg(nil)
+	_, _, _, report := allocateBudget(
+		turns, runeCounter{}, 10000, GroupFullRound, cfg, 1000, 0, 6000, 4000, 2000)
+	if report.Hard.Lore != 6000 || report.LoreOverage != 2000 {
+		t.Fatalf("LB/overage = %d/%d, want 6000/2000", report.Hard.Lore, report.LoreOverage)
+	}
+	// AT = 10000 - 1000 - CT - MRT - 6000; the overage is inside LB.
+	if report.AT >= 10000-1000-6000 {
+		t.Fatalf("AT = %d, expected CT/MRT subtraction", report.AT)
+	}
+}
+
+// TestSummaryFallback pins the summary representation precedence.
 func TestSummaryFallback(t *testing.T) {
 	t.Parallel()
 	if got := summaryTurnText(storage.ChatTurn{Text: "original", Summary: strPtr("summary")}); got != "summary" {
@@ -191,39 +257,29 @@ func TestSummaryHeadUsesFallback(t *testing.T) {
 	turns[2].Compressed = true
 	turns[2].CompressedText = &compressed
 
-	scrollBlocks, _, summaryText := allocateTurns(turns, runeCounter{}, DefaultMaxWindow, DefaultRebuildTurns, 0)
-	if len(scrollBlocks) == 0 || scrollBlocks[0].Source != SourceSummaryHead {
-		t.Fatalf("summary head missing: %+v", scrollBlocks)
+	text, tokens := buildSummaryHead([][]storage.ChatTurn{turns}, runeCounter{}, 30000)
+	if !strings.Contains(text, compressed) {
+		t.Fatalf("compressed fallback missing: %q", text)
 	}
-	if !strings.Contains(summaryText, compressed) {
-		t.Fatalf("compressed fallback missing: %q", summaryText)
+	if !strings.Contains(text, repeat("x", 1000)) {
+		t.Fatalf("original fallback missing: %q", text)
 	}
-	if !strings.Contains(summaryText, repeat("x", 1000)) {
-		t.Fatalf("original fallback missing: %q", summaryText)
-	}
-	if scrollBlocks[0].Tokens != len([]rune(summaryText)) {
-		t.Fatalf("summary tokens = %d, text runes = %d", scrollBlocks[0].Tokens, len([]rune(summaryText)))
+	if tokens != len([]rune(text)) {
+		t.Fatalf("summary tokens = %d, text runes = %d", tokens, len([]rune(text)))
 	}
 }
 
-// TestSummaryHeadBudget pins that the summary head is bounded and keeps
-// the newest candidates when the window is tight.
+// TestSummaryHeadBudget pins that the summary head is bounded and skips
+// entries that cannot fit instead of failing wholesale.
 func TestSummaryHeadBudget(t *testing.T) {
 	t.Parallel()
-	turns := makeTurns(30, 1000, false)
-	scrollBlocks, _, summaryText := allocateTurns(turns, runeCounter{}, 20000, DefaultRebuildTurns, 0)
-	total := 0
-	for _, b := range scrollBlocks {
-		total += b.Tokens
-	}
-	if total > 20000 {
-		t.Fatalf("scroll tokens = %d over window", total)
-	}
-	if summaryText == "" {
+	turns := makeTurns(30, 100, false)
+	text, tokens := buildSummaryHead([][]storage.ChatTurn{turns}, runeCounter{}, 500)
+	if text == "" {
 		t.Fatal("summary head empty despite candidates")
 	}
-	if len([]rune(summaryText)) > 20000 {
-		t.Fatalf("summary head too large: %d runes", len([]rune(summaryText)))
+	if tokens > 500 || len([]rune(text)) > 500 {
+		t.Fatalf("summary head over budget: tokens=%d text=%d", tokens, len([]rune(text)))
 	}
 }
 
@@ -257,9 +313,9 @@ func TestGroupTurnsModes(t *testing.T) {
 	}
 }
 
-// TestAllocateGroupingChangesVolatileTail pins that allocation operates
-// on logical turns: party_rows splits user+main-assistant rounds, so the
-// volatile tail holds fewer raw rows than full_round.
+// TestAllocateGroupingChangesVolatileTail pins that allocation operates on
+// logical turns: party_rows splits user+main-assistant rounds, so the last
+// four rounds hold fewer raw rows than full_round.
 func TestAllocateGroupingChangesVolatileTail(t *testing.T) {
 	t.Parallel()
 	turns := make([]storage.ChatTurn, 0, 16)
@@ -269,46 +325,107 @@ func TestAllocateGroupingChangesVolatileTail(t *testing.T) {
 			storage.ChatTurn{ID: i*2 + 2, Role: "assistant", Text: "reply"},
 		)
 	}
+	cfg := budgetCfg(func(b *defaults.Budget) { b.RecentRounds = 4 })
 
-	_, fullVolatile, _ := allocateTurnsFor(turns, runeCounter{}, DefaultMaxWindow, DefaultRebuildTurns, 0, GroupFullRound)
-	if len(fullVolatile) != 8 {
-		t.Fatalf("full_round volatile = %d rows, want 8", len(fullVolatile))
+	_, fullVolatile, _, _ := allocateBudget(turns, runeCounter{}, DefaultMaxWindow, GroupFullRound, cfg, 0, 0, 0, 0, 0)
+	if len(fullVolatile) != 10 {
+		t.Fatalf("full_round volatile = %d rows, want 10 (current turn + 4 rounds)", len(fullVolatile))
 	}
-	_, rowVolatile, _ := allocateTurnsFor(turns, runeCounter{}, DefaultMaxWindow, DefaultRebuildTurns, 0, GroupPartyRows)
-	if len(rowVolatile) != 4 {
-		t.Fatalf("party_rows volatile = %d rows, want 4", len(rowVolatile))
+	_, rowVolatile, _, _ := allocateBudget(turns, runeCounter{}, DefaultMaxWindow, GroupPartyRows, cfg, 0, 0, 0, 0, 0)
+	if len(rowVolatile) != 6 {
+		t.Fatalf("party_rows volatile = %d rows, want 6 (current turn + following reply + 4 rounds)", len(rowVolatile))
 	}
 }
 
+// TestAllocateCompressionTargetUsesCompressedSize pins the C bucket against
+// the compressor's actual output: the Scroll keep rate (High/Middle/Low)
+// decides how much of each group survives, and C only admits groups whose
+// compressed rendering fits the remaining target. An over-target group falls
+// back to the summary head instead of overflowing the bucket, so the keep rate
+// and the C target can never disagree about what the prompt holds.
+func TestAllocateCompressionTargetUsesCompressedSize(t *testing.T) {
+	t.Parallel()
+	cfg := budgetCfg(func(b *defaults.Budget) {
+		b.CurrentTurnTokens = 100
+		b.RecentRounds = 2
+		zero, tiny := 0.0, 0.02
+		b.Mode = "advanced"
+		b.Shares.Verbatim = &zero
+		b.Shares.Compression = &tiny
+	})
+	turns := makeTurns(40, 100, true)
+	big := repeat("z", 400) // compressed, but far larger than the C target
+	for i := range turns {
+		turns[i].Compressed = true
+		turns[i].CompressedText = &big
+	}
+
+	scrollBlocks, _, summaryText, report := allocateBudget(
+		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0, 0)
+	if report.Targets.Compression <= 0 {
+		t.Fatalf("compression target = %d, want a positive bucket", report.Targets.Compression)
+	}
+	if report.Used.Compression > report.Targets.Compression {
+		t.Fatalf("used compression %d over target %d", report.Used.Compression, report.Targets.Compression)
+	}
+	for _, b := range scrollBlocks {
+		if b.Compressed {
+			t.Fatalf("over-target compressed group placed in C: %+v", b)
+		}
+	}
+	if summaryText == "" {
+		t.Fatal("expected the over-target groups in the summary head")
+	}
+
+	// A compressed rendering that fits is admitted, measured at its own size.
+	fits := repeat("w", 20)
+	for i := range turns {
+		turns[i].CompressedText = &fits
+	}
+	scrollBlocks, _, _, report = allocateBudget(
+		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0, 0)
+	if report.Used.Compression == 0 {
+		t.Fatal("compressed groups that fit should fill C")
+	}
+	if report.Used.Compression > report.Targets.Compression {
+		t.Fatalf("used compression %d over target %d", report.Used.Compression, report.Targets.Compression)
+	}
+	for _, b := range scrollBlocks {
+		if b.Tokens == len([]rune(big)) {
+			t.Fatalf("raw-size text leaked into the payload: %+v", b)
+		}
+		if b.Compressed && b.Tokens != len([]rune(fits)) {
+			t.Fatalf("compressed block tokens = %d, want %d", b.Tokens, len([]rune(fits)))
+		}
+	}
+}
+
+// TestAllocatePrefersCompressed pins that the middle bucket uses the
+// compressor output when present.
 func TestAllocatePrefersCompressed(t *testing.T) {
 	t.Parallel()
-	turns := makeTurns(30, 1000, true)
-	// Compress one middle turn (id 10) down to 10 runes.
+	turns := makeTurns(100, 100, true)
 	compressed := repeat("y", 10)
-	turns[9].Compressed = true
-	turns[9].CompressedText = &compressed
+	turns[60].Compressed = true
+	turns[60].CompressedText = &compressed
+	cfg := budgetCfg(func(b *defaults.Budget) {
+		b.CurrentTurnTokens = 100
+		b.RecentRounds = 2
+		zero, half := 0.0, 0.5
+		b.Mode = "advanced"
+		b.Shares.Verbatim = &zero
+		b.Shares.Compression = &half
+	})
 
-	scrollBlocks, _, _ := allocateTurns(turns, runeCounter{}, DefaultMaxWindow, DefaultRebuildTurns, 0)
-	found := false
+	scrollBlocks, _, _, _ := allocateBudget(
+		turns, runeCounter{}, 10000, GroupFullRound, cfg, 0, 0, 0, 0, 0)
 	for _, b := range scrollBlocks {
-		if b.TurnID == 10 {
-			found = true
-			if b.Tokens != 10 {
-				t.Fatalf("compressed turn tokens = %d, want 10", b.Tokens)
+		if b.TurnID == 61 {
+			if b.Tokens != 10 || !b.Compressed {
+				t.Fatalf("compressed turn = %+v, want 10 tokens marked compressed", b)
 			}
+			return
 		}
 	}
-	if !found {
-		t.Fatal("compressed turn not in payload")
-	}
-}
-
-func countNewlines(s string) int {
-	n := 0
-	for _, r := range s {
-		if r == '\n' {
-			n++
-		}
-	}
-	return n
+	t.Fatal("compressed turn not in the compression bucket")
 }

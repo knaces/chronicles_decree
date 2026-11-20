@@ -18,16 +18,48 @@ type sharedFile struct {
 	Modified int64  `json:"modified"`
 }
 
+// Public shared folder (all profiles).
 func (h *handlers) listShared(w http.ResponseWriter, r *http.Request) {
-	dir := h.deps.SharedDir
+	h.listSharedDir(w, h.deps.SharedDir)
+}
+
+func (h *handlers) putShared(w http.ResponseWriter, r *http.Request) {
+	h.putSharedDir(w, r, h.deps.SharedDir)
+}
+
+func (h *handlers) getShared(w http.ResponseWriter, r *http.Request) {
+	h.getSharedDir(w, r, h.deps.SharedDir)
+}
+
+func (h *handlers) deleteShared(w http.ResponseWriter, r *http.Request) {
+	h.deleteSharedDir(w, r, h.deps.SharedDir)
+}
+
+// Profile-private shared folder (same rules, isolated per profile).
+func (h *handlers) listProfileShared(w http.ResponseWriter, r *http.Request) {
+	h.listSharedDir(w, h.deps.ProfileSharedDir)
+}
+
+func (h *handlers) putProfileShared(w http.ResponseWriter, r *http.Request) {
+	h.putSharedDir(w, r, h.deps.ProfileSharedDir)
+}
+
+func (h *handlers) getProfileShared(w http.ResponseWriter, r *http.Request) {
+	h.getSharedDir(w, r, h.deps.ProfileSharedDir)
+}
+
+func (h *handlers) deleteProfileShared(w http.ResponseWriter, r *http.Request) {
+	h.deleteSharedDir(w, r, h.deps.ProfileSharedDir)
+}
+
+func (h *handlers) listSharedDir(w http.ResponseWriter, dir string) {
 	if dir == "" {
 		writeJSON(w, http.StatusOK, map[string]any{"files": []sharedFile{}})
 		return
 	}
 	_ = os.MkdirAll(dir, 0o755)
 	entries, err := os.ReadDir(dir)
-	if err != nil {
-		writeError(w, err)
+	if handleErr(w, err) {
 		return
 	}
 	files := make([]sharedFile, 0, len(entries))
@@ -47,25 +79,23 @@ func (h *handlers) listShared(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"files": files})
 }
 
-func (h *handlers) putShared(w http.ResponseWriter, r *http.Request) {
+func (h *handlers) putSharedDir(w http.ResponseWriter, r *http.Request, dir string) {
 	name := sharedName(r.URL.Query().Get("name"))
 	if name == "" {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "valid file name is required"})
 		return
 	}
-	if h.deps.SharedDir == "" {
+	if dir == "" {
 		writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: "shared folder unavailable"})
 		return
 	}
-	if err := os.MkdirAll(h.deps.SharedDir, 0o755); err != nil {
-		writeError(w, err)
+	if err := os.MkdirAll(dir, 0o755); handleErr(w, err) {
 		return
 	}
 	r.Body = http.MaxBytesReader(w, r.Body, sharedMaxBytes)
-	target := filepath.Join(h.deps.SharedDir, name)
-	tmp, err := os.CreateTemp(h.deps.SharedDir, ".upload-*")
-	if err != nil {
-		writeError(w, err)
+	target := filepath.Join(dir, name)
+	tmp, err := os.CreateTemp(dir, ".upload-*")
+	if handleErr(w, err) {
 		return
 	}
 	tmpName := tmp.Name()
@@ -79,27 +109,26 @@ func (h *handlers) putShared(w http.ResponseWriter, r *http.Request) {
 			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "shared file too large"})
 			return
 		}
-		writeError(w, err)
+		if handleErr(w, err) {
+			return
+		}
+	}
+	if handleErr(w, tmp.Close()) {
 		return
 	}
-	if err := tmp.Close(); err != nil {
-		writeError(w, err)
-		return
-	}
-	if err := os.Rename(tmpName, target); err != nil {
-		writeError(w, err)
+	if handleErr(w, os.Rename(tmpName, target)) {
 		return
 	}
 	writeJSON(w, http.StatusCreated, map[string]any{"name": name})
 }
 
-func (h *handlers) getShared(w http.ResponseWriter, r *http.Request) {
+func (h *handlers) getSharedDir(w http.ResponseWriter, r *http.Request, dir string) {
 	name := sharedName(r.PathValue("name"))
-	if name == "" || h.deps.SharedDir == "" {
+	if name == "" || dir == "" {
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
 		return
 	}
-	path := filepath.Join(h.deps.SharedDir, name)
+	path := filepath.Join(dir, name)
 	info, err := os.Stat(path)
 	if err != nil || info.IsDir() {
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
@@ -122,19 +151,20 @@ func (h *handlers) getShared(w http.ResponseWriter, r *http.Request) {
 	http.ServeContent(w, r, name, info.ModTime(), file)
 }
 
-func (h *handlers) deleteShared(w http.ResponseWriter, r *http.Request) {
+func (h *handlers) deleteSharedDir(w http.ResponseWriter, r *http.Request, dir string) {
 	name := sharedName(r.PathValue("name"))
-	if name == "" || h.deps.SharedDir == "" {
+	if name == "" || dir == "" {
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
 		return
 	}
-	if err := os.Remove(filepath.Join(h.deps.SharedDir, name)); err != nil {
+	if err := os.Remove(filepath.Join(dir, name)); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			writeJSON(w, http.StatusNotFound, errorBody{Error: "not found"})
 			return
 		}
-		writeError(w, err)
-		return
+		if handleErr(w, err) {
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

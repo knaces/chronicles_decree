@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import {
   UI_DEFAULTS,
+  UI_PRESETS,
   applyUi,
   loadUi,
   resetUi,
@@ -154,6 +155,12 @@ export class SettingsAppearance extends LitElement {
     this.applyPatch({ colors: { ...UI_DEFAULTS.colors } });
   }
 
+  /** Applies one shipped palette, keeping typography/density/CSS. */
+  private preset(name: keyof typeof UI_PRESETS): void {
+    this.applyPatch({ colors: { ...UI_PRESETS[name] } });
+    toast(`${name} palette applied`, "success");
+  }
+
   /** Line-height choices; keeps a hand-edited value visible. */
   private lineOptions(cfg: UiConfig): number[] {
     const options = [0, 1.2, 1.35, 1.5, 1.7, 2];
@@ -237,6 +244,11 @@ export class SettingsAppearance extends LitElement {
 
       <section>
         <h3>Palette</h3>
+        <div class="row">
+          <button @click=${() => this.preset("dark")}>dark (default)</button>
+          <button @click=${() => this.preset("light")}>light</button>
+          <button @click=${() => this.preset("contrast")}>high contrast</button>
+        </div>
         <div class="colors">
           ${COLOR_FIELDS.map(
             (field) => html`

@@ -12,7 +12,6 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/scroll"
-	"chronicles-decree/server/src/summarizer"
 )
 
 const (
@@ -157,17 +156,12 @@ func normalizeState(entries []StateEntry) ([]StateEntry, error) {
 	return out, nil
 }
 
-// extractReplyBlocks strips the model's <preplan> and <state> blocks from
-// a final reply. <state> updates are applied to the writable notes only
-// for main replies (member 0); party variants never write state.
-func (m *Manager) extractReplyBlocks(ctx context.Context, chatID int64, final string, writeState bool) (summary, stripped string) {
-	summary, stripped = summarizer.Extract(final)
-	updates, visible := chatsettings.ParseStateBlock(stripped)
-	if writeState && len(updates) > 0 {
-		// A failed note write must never discard the generated reply.
-		_ = m.applyStateWrites(ctx, chatID, updates)
-	}
-	return summary, visible
+// extractReplyBlocks strips the model's registered reply blocks (<preplan>,
+// <state>) from a final reply. <state> updates are applied to the writable
+// notes only for main replies (main=true); party variants never write state.
+func (m *Manager) extractReplyBlocks(ctx context.Context, chatID int64, final string, main bool) (summary, stripped string) {
+	result := m.runReplyActions(ctx, chatID, final, main)
+	return preplanSummary(result), result.Visible
 }
 
 // applyStateWrites merges model note updates into the chat's writable

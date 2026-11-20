@@ -148,3 +148,76 @@ func Find(list []Asset, file string) (Asset, bool) {
 	}
 	return Asset{}, false
 }
+
+// Add appends one asset and normalizes the result. The returned slice is a
+// copy; the input is not modified.
+func Add(list []Asset, asset Asset) ([]Asset, error) {
+	out := append(append([]Asset{}, list...), asset)
+	return Normalize(out)
+}
+
+// Update replaces one asset's tags/note. It reports whether the file was
+// found; a missing file leaves the input untouched.
+func Update(list []Asset, file, note string, tags []string) ([]Asset, bool, error) {
+	out := append([]Asset{}, list...)
+	found := false
+	for i := range out {
+		if out[i].File != file {
+			continue
+		}
+		out[i].Tags = tags
+		out[i].Note = note
+		found = true
+	}
+	if !found {
+		return list, false, nil
+	}
+	normalized, err := Normalize(out)
+	if err != nil {
+		return list, true, err
+	}
+	return normalized, true, nil
+}
+
+// Delete removes one asset. It reports whether the file was found; a missing
+// file leaves the input untouched.
+func Delete(list []Asset, file string) ([]Asset, bool, error) {
+	out := make([]Asset, 0, len(list))
+	found := false
+	for _, asset := range list {
+		if asset.File == file {
+			found = true
+			continue
+		}
+		out = append(out, asset)
+	}
+	if !found {
+		return list, false, nil
+	}
+	normalized, err := Normalize(out)
+	if err != nil {
+		return list, false, err
+	}
+	return normalized, true, nil
+}
+
+// Promote moves one asset to the front (the default avatar/cover). It reports
+// whether the file was found; a missing file leaves the input untouched.
+func Promote(list []Asset, file string) ([]Asset, bool, error) {
+	primary, ok := Find(list, file)
+	if !ok {
+		return list, false, nil
+	}
+	out := make([]Asset, 0, len(list))
+	out = append(out, primary)
+	for _, asset := range list {
+		if asset.File != file {
+			out = append(out, asset)
+		}
+	}
+	normalized, err := Normalize(out)
+	if err != nil {
+		return list, false, err
+	}
+	return normalized, true, nil
+}

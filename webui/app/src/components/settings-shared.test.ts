@@ -7,6 +7,10 @@ const apiMock = vi.hoisted(() => ({
     url: vi.fn((name: string) => `/shared/${name}`),
     upload: vi.fn(),
     remove: vi.fn(),
+    profileList: vi.fn(),
+    profileUrl: vi.fn((name: string) => `/shared/private/${name}`),
+    profileUpload: vi.fn(),
+    profileRemove: vi.fn(),
   },
   importArchive: vi.fn(),
   importBundle: vi.fn(),
@@ -25,6 +29,7 @@ beforeEach(() => {
   apiMock.shared.list.mockResolvedValue({
     files: [{ name: "universe_x.tar.zst", size: 2048, modified: 1 }],
   });
+  apiMock.shared.profileList.mockResolvedValue({ files: [] });
   apiMock.importArchive.mockResolvedValue({
     kind: "universe",
     items: [{ kind: "universe", name: "X (2)", action: "renamed" }],

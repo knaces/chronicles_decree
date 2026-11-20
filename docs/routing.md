@@ -42,7 +42,7 @@ Default listen: `127.0.0.1:8080` (`-listen` or `defaults.json`).
 | Images | list/start/get asset/delete under `/chats/{id}/images` |
 | Lorebooks | `/lorebooks` listing only (`return`/filters); `/lorebook` whole-book GET/POST/PUT/DELETE; `/lorebook/entry` single-entry CRUD (`entry` required) |
 | Universes | list/get/put/delete/copy/reload under `/universes` (private + templates), plus the tagged gallery (`POST /universes/{name}/images`, `POST /universes/{name}/images/generate` (Imagine), `GET/PATCH/DELETE /universes/{name}/images/{file}`, `PUT /universes/{name}/images/primary`) |
-| Share | `GET /export`, `POST /import` (JSON); `GET /export/bundle`, `POST /import/bundle` (tar.zst); `/shared` list/upload/download/delete |
+| Share | `GET /export`, `POST /import` (JSON); `GET /export/bundle`, `POST /import/bundle` (tar.zst); `/shared` public and `/shared/private` profile list/upload/download/delete |
 | Generation | `GET /generation/limits` |
 | Static | `GET /` and `/default/` |
 

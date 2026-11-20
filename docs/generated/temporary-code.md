@@ -4,15 +4,9 @@
 
 Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../temporary-code.md](../temporary-code.md).
 
-8 marker(s).
+2 marker(s).
 
 | Location | Text |
 |---|---|
 | `server/src/api/endpoint.go:42` | return fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
 | `server/src/api/endpoint.go:146` | return "", "bridge", "", fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
-| `server/src/chat/universe_prompt.go:17` | // TODO(character-injection): character sheets will eventually carry a |
-| `server/src/image/driver_test.go:11` | // OpenAIImages/NativeStub branches. |
-| `server/src/scroll/seams.go:15` | // config (TODO): "background only" (default, never waits) / |
-| `server/src/scroll/seams.go:34` | // finishes a rebuild. Not implemented yet (no-op). |
-| `webui/app/src/components/party-manager.ts:599` | // TODO: party display modes. Committed party turns currently disappear from |
-| `webui/app/src/components/party-manager.ts:630` | // TODO(out-of-turn party generation): add a Generate action to |

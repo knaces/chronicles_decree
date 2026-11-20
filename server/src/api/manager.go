@@ -55,7 +55,7 @@ func (m *Manager) checkSecret(ctx context.Context, name string) error {
 // SecretReferenced reports whether any api config references a secret
 // (satisfies secrets.ReferenceChecker).
 func (m *Manager) SecretReferenced(ctx context.Context, name string) (bool, error) {
-	apis, err := m.ListAPIs(ctx, "")
+	apis, err := m.ListAPIs(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -76,13 +76,9 @@ func validateConcurrency(n int) error {
 }
 
 func (m *Manager) CreateAPI(ctx context.Context, a API) (API, error) {
-	a.Type = strings.TrimSpace(a.Type)
 	a.Name = strings.TrimSpace(a.Name)
 	a.Protocol = strings.ToLower(strings.TrimSpace(a.Protocol))
 	a.Connection = strings.TrimSpace(a.Connection)
-	if !validType(a.Type) {
-		return API{}, fmt.Errorf("%w: type %q must be 'chat' or 'image'", apperr.ErrValidation, a.Type)
-	}
 	if a.Protocol == "" {
 		return API{}, fmt.Errorf("%w: protocol is required", apperr.ErrValidation)
 	}
@@ -90,10 +86,7 @@ func (m *Manager) CreateAPI(ctx context.Context, a API) (API, error) {
 	if err != nil {
 		return API{}, err
 	}
-	if !providerSupportsType(spec, a.Type) {
-		return API{}, fmt.Errorf("%w: protocol %q does not support %q connections",
-			apperr.ErrValidation, a.Protocol, a.Type)
-	}
+	a.Connection = providerBaseURL(spec, a.Connection)
 	if a.Name == "" {
 		a.Name = spec.Label
 	}
@@ -116,7 +109,7 @@ func (m *Manager) CreateAPI(ctx context.Context, a API) (API, error) {
 		return API{}, err
 	}
 	row, err := m.store.CreateAPI(ctx, storage.APIRecord{
-		Type: a.Type, Connection: a.Connection, API: a.Protocol, Config: marshalConfig(a.Config),
+		Connection: a.Connection, API: a.Protocol, Config: marshalConfig(a.Config),
 	})
 	if err != nil {
 		return API{}, err
@@ -133,9 +126,9 @@ func (m *Manager) GetAPI(ctx context.Context, id int64) (API, error) {
 	return apiFromRecord(row), nil
 }
 
-// ListAPIs returns api rows, optionally filtered by type (” = all).
-func (m *Manager) ListAPIs(ctx context.Context, apiType string) ([]API, error) {
-	rows, err := m.store.ListAPIs(ctx, apiType)
+// ListAPIs returns every provider account row.
+func (m *Manager) ListAPIs(ctx context.Context) ([]API, error) {
+	rows, err := m.store.ListAPIs(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -151,12 +144,6 @@ func (m *Manager) UpdateAPI(ctx context.Context, id int64, a API) (API, error) {
 	existing, err := m.GetAPI(ctx, id)
 	if err != nil {
 		return API{}, err
-	}
-	if a.Type != "" {
-		if !validType(a.Type) {
-			return API{}, fmt.Errorf("%w: type %q must be 'chat' or 'image'", apperr.ErrValidation, a.Type)
-		}
-		existing.Type = a.Type
 	}
 	if a.Name != "" {
 		existing.Name = strings.TrimSpace(a.Name)
@@ -192,10 +179,7 @@ func (m *Manager) UpdateAPI(ctx context.Context, id int64, a API) (API, error) {
 	if err != nil {
 		return API{}, err
 	}
-	if !providerSupportsType(spec, existing.Type) {
-		return API{}, fmt.Errorf("%w: protocol %q does not support %q connections",
-			apperr.ErrValidation, existing.Protocol, existing.Type)
-	}
+	existing.Connection = providerBaseURL(spec, existing.Connection)
 	if err := validateEndpointConfig(spec, existing.Config.Endpoint); err != nil {
 		return API{}, err
 	}
@@ -213,7 +197,7 @@ func (m *Manager) UpdateAPI(ctx context.Context, id int64, a API) (API, error) {
 		}
 	}
 	row, err := m.store.UpdateAPI(ctx, id, storage.APIRecord{
-		Type: existing.Type, Connection: existing.Connection, API: existing.Protocol,
+		Connection: existing.Connection, API: existing.Protocol,
 		Config: marshalConfig(existing.Config),
 	})
 	if err != nil {
@@ -229,7 +213,8 @@ func (m *Manager) DeleteAPI(ctx context.Context, id int64) error {
 }
 
 // CreateConnection inserts a downstream connection row on top of api_id.
-// type is optional: it inherits the parent api's type when omitted.
+// The connection type is the connection's own setting; an empty type falls
+// back to the first type the parent protocol supports (chat when possible).
 func (m *Manager) CreateConnection(ctx context.Context, c Connection) (Connection, error) {
 	c.Type = strings.TrimSpace(c.Type)
 	c.Name = strings.TrimSpace(c.Name)
@@ -241,20 +226,14 @@ func (m *Manager) CreateConnection(ctx context.Context, c Connection) (Connectio
 	if err != nil {
 		return Connection{}, err
 	}
-	if c.Type == "" {
-		c.Type = parent.Type
-	}
-	if !validType(c.Type) {
-		return Connection{}, fmt.Errorf("%w: connection type %q must be 'chat' or 'image'", apperr.ErrValidation, c.Type)
-	}
-	if parent.Type != c.Type {
-		return Connection{}, fmt.Errorf(
-			"%w: connection type %q must match parent api %d type %q",
-			apperr.ErrValidation, c.Type, c.APIID, parent.Type)
-	}
 	spec, err := validateProvider(parent.Protocol)
 	if err != nil {
 		return Connection{}, err
+	}
+	c.Type = defaultConnectionType(spec, c.Type)
+	if !validType(c.Type) {
+		return Connection{}, fmt.Errorf("%w: connection type %q must be one of %s",
+			apperr.ErrValidation, c.Type, strings.Join(spec.ConnectionTypes, ", "))
 	}
 	if !providerSupportsType(spec, c.Type) {
 		return Connection{}, fmt.Errorf("%w: protocol %q does not support %q connections",
@@ -329,18 +308,8 @@ func (m *Manager) UpdateConnection(ctx context.Context, id int64, c Connection) 
 	}
 	if c.Type != "" {
 		if !validType(c.Type) {
-			return Connection{}, fmt.Errorf("%w: connection type %q must be 'chat' or 'image'", apperr.ErrValidation, c.Type)
-		}
-		if c.Type != existing.Type {
-			parent, err := m.GetAPI(ctx, existing.APIID)
-			if err != nil {
-				return Connection{}, err
-			}
-			if parent.Type != c.Type {
-				return Connection{}, fmt.Errorf(
-					"%w: connection type %q must match parent api type %q",
-					apperr.ErrValidation, c.Type, parent.Type)
-			}
+			return Connection{}, fmt.Errorf("%w: connection type %q must be one of chat, image, multimodal, image_textgen",
+				apperr.ErrValidation, c.Type)
 		}
 		existing.Type = c.Type
 	}
@@ -351,13 +320,8 @@ func (m *Manager) UpdateConnection(ctx context.Context, id int64, c Connection) 
 		existing.Provider = strings.TrimSpace(c.Provider)
 	}
 	if c.APIID != 0 {
-		parent, err := m.GetAPI(ctx, c.APIID)
-		if err != nil {
+		if _, err := m.GetAPI(ctx, c.APIID); err != nil {
 			return Connection{}, err
-		}
-		if parent.Type != existing.Type {
-			return Connection{}, fmt.Errorf(
-				"api: connection type %q must match new parent api type %q", existing.Type, parent.Type)
 		}
 		existing.APIID = c.APIID
 	}
@@ -404,35 +368,40 @@ func (m *Manager) DeleteConnection(ctx context.Context, id int64) error {
 }
 
 // ResolveAPI folds an api row into a dialable target without any
-// downstream connection choices (no model/params/tokenizer). Model
+// downstream connection choices (no type/model/params/tokenizer). Model
 // listing and other api-level probes use this.
 func (m *Manager) ResolveAPI(ctx context.Context, apiID int64) (ResolvedConnection, error) {
 	a, err := m.GetAPI(ctx, apiID)
 	if err != nil {
 		return ResolvedConnection{}, err
 	}
-	if _, err := validateProvider(a.Protocol); err != nil {
+	spec, err := validateProvider(a.Protocol)
+	if err != nil {
 		return ResolvedConnection{}, err
 	}
+	spec = refineProvider(spec, providerBaseURL(spec, a.Connection))
 	ep := EndpointConfig{}
 	if a.Config != nil {
 		ep = a.Config.Endpoint
 	}
-	base, source, clientIP, err := resolveEndpoint(ctx, a.Protocol, a.Connection, ep)
+	base, source, clientIP, err := resolveEndpoint(ctx, a.Protocol, providerBaseURL(spec, a.Connection), ep)
 	if err != nil {
 		return ResolvedConnection{}, err
 	}
 	rc := ResolvedConnection{
-		Type:           a.Type,
-		APIID:          a.ID,
-		API:            a.Protocol,
-		Provider:       a.Name,
-		Connection:     base,
-		AuthScheme:     a.Config.AuthScheme(),
-		Headers:        make(map[string]string),
-		EndpointMode:   normalizedEndpoint(ep).Mode,
-		EndpointSource: source,
-		ClientIP:       clientIP,
+		APIID:             a.ID,
+		API:               a.Protocol,
+		EffectiveProvider: effectiveProviderKey(spec, a.Protocol),
+		Provider:          a.Name,
+		Connection:        base,
+		ChatPath:          spec.DefaultChatPath,
+		ModelsPath:        spec.DefaultModelsPath,
+		ImagePath:         spec.DefaultImagePath,
+		AuthScheme:        a.Config.AuthScheme(),
+		Headers:           make(map[string]string),
+		EndpointMode:      normalizedEndpoint(ep).Mode,
+		EndpointSource:    source,
+		ClientIP:          clientIP,
 	}
 	if a.Config != nil {
 		for k, v := range a.Config.Headers {
@@ -458,6 +427,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, connID int64) (Resolved
 	if err != nil {
 		return ResolvedConnection{}, err
 	}
+	spec = refineProvider(spec, providerBaseURL(spec, a.Connection))
 	if !providerSupportsType(spec, c.Type) {
 		return ResolvedConnection{}, fmt.Errorf("%w: protocol %q does not support %q connections",
 			apperr.ErrValidation, a.Protocol, c.Type)
@@ -466,7 +436,7 @@ func (m *Manager) ResolveConnection(ctx context.Context, connID int64) (Resolved
 	if a.Config != nil {
 		ep = a.Config.Endpoint
 	}
-	base, source, clientIP, err := resolveEndpoint(ctx, a.Protocol, a.Connection, ep)
+	base, source, clientIP, err := resolveEndpoint(ctx, a.Protocol, providerBaseURL(spec, a.Connection), ep)
 	if err != nil {
 		return ResolvedConnection{}, err
 	}
@@ -475,18 +445,22 @@ func (m *Manager) ResolveConnection(ctx context.Context, connID int64) (Resolved
 		providerName = c.Provider
 	}
 	rc := ResolvedConnection{
-		ID:             c.ID,
-		Type:           c.Type,
-		Name:           c.Name,
-		Provider:       providerName,
-		APIID:          a.ID,
-		API:            a.Protocol,
-		Connection:     base,
-		AuthScheme:     a.Config.AuthScheme(),
-		Headers:        make(map[string]string),
-		EndpointMode:   normalizedEndpoint(ep).Mode,
-		EndpointSource: source,
-		ClientIP:       clientIP,
+		ID:                c.ID,
+		Type:              c.Type,
+		Name:              c.Name,
+		Provider:          providerName,
+		APIID:             a.ID,
+		API:               a.Protocol,
+		EffectiveProvider: effectiveProviderKey(spec, a.Protocol),
+		Connection:        base,
+		ChatPath:          spec.DefaultChatPath,
+		ModelsPath:        ModelsPathFor(spec, c.Type),
+		ImagePath:         spec.DefaultImagePath,
+		AuthScheme:        a.Config.AuthScheme(),
+		Headers:           make(map[string]string),
+		EndpointMode:      normalizedEndpoint(ep).Mode,
+		EndpointSource:    source,
+		ClientIP:          clientIP,
 	}
 	if a.Config != nil {
 		for k, v := range a.Config.Headers {
@@ -520,7 +494,7 @@ func marshalConfig(v any) json.RawMessage {
 }
 
 func apiFromRecord(r storage.APIRecord) API {
-	a := API{ID: r.ID, Type: r.Type, Connection: r.Connection, Protocol: r.API}
+	a := API{ID: r.ID, Connection: r.Connection, Protocol: r.API}
 	if len(r.Config) > 0 {
 		a.Config = new(APIConfig)
 		_ = json.Unmarshal(r.Config, a.Config)

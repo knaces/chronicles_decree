@@ -3,20 +3,20 @@ import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
-import { matchesSearch } from "../state/search";
 import { characterAvatarURL } from "../state/entity-images";
+import { formList } from "../state/forms";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
 import type { Character, UniverseSummary } from "../api/types";
-import "./virtual-list";
+import "./pick-panel";
 import "./ui-select";
-import "./entity-avatar";
+import "./ui-multiselect";
+import type { PickFilterOption, PickItem } from "./pick-panel";
 import type { SelectChangeDetail, SelectOption } from "./ui-select";
 
 export class CharacterPicker extends LitElement {
   static properties = {
     _characters: { state: true },
-    _query: { state: true },
     _universes: { state: true },
     _universe: { state: true },
     _cards: { state: true },
@@ -45,7 +45,6 @@ export class CharacterPicker extends LitElement {
         color: var(--muted);
       }
       .list {
-        height: 240px;
         min-height: 120px;
         display: flex;
         flex-direction: column;
@@ -104,7 +103,6 @@ export class CharacterPicker extends LitElement {
   ];
 
   declare _characters: Character[];
-  declare _query: string;
   declare _universes: UniverseSummary[];
   declare _universe: string;
   declare _cards: { key: string; name: string }[];
@@ -116,7 +114,6 @@ export class CharacterPicker extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this._characters = store.characters;
-    this._query = "";
     this._universes = [];
     this._universe = "";
     this._cards = [];
@@ -154,15 +151,61 @@ export class CharacterPicker extends LitElement {
     if (this._universes.length === 0) void this.loadUniverses();
   }
 
-  private filtered(): Character[] {
-    const pool = this._characters.filter((c) => !c.persona);
-    return pool.filter((c) =>
-      matchesSearch(
-        [c.name, c.note, c.description?.content, c.notes?.content, ...(c.tags ?? [])],
-        this._query,
-      ),
-    );
+  private characterItems(): PickItem[] {
+    return this._characters
+      .filter((c) => !c.persona)
+      .map((c) => ({
+        key: String(c.id),
+        label: displayName(c.name),
+        meta: this.sourceLabel(c.source),
+        note: c.note,
+        icon: characterAvatarURL(c.id, c.images),
+        avatar: true,
+        tags: [
+          `source:${c.source || "user"}`,
+          ...(c.tags ?? []).map((tag) => `tag:${tag}`),
+        ],
+        keywords: [c.name, c.description?.content ?? "", c.notes?.content ?? ""],
+      }));
   }
+
+  private characterFilters(): PickFilterOption[] {
+    const items = this.characterItems();
+    const count = (key: string) =>
+      items.filter((item) => item.tags?.includes(key)).length;
+    const filters: PickFilterOption[] = [];
+    const sources = new Set<string>();
+    for (const c of this._characters) if (!c.persona) sources.add(c.source || "user");
+    for (const source of [...sources].sort()) {
+      filters.push({
+        key: `source:${source}`,
+        label: this.sourceLabel(source === "user" ? "" : source),
+        count: count(`source:${source}`),
+        group: "source",
+      });
+    }
+    const tags = new Set<string>();
+    for (const c of this._characters) for (const tag of c.tags ?? []) tags.add(tag);
+    for (const tag of [...tags].sort()) {
+      filters.push({
+        key: `tag:${tag}`,
+        label: `#${tag}`,
+        count: count(`tag:${tag}`),
+        group: "tag",
+      });
+    }
+    return filters.filter((filter) => (filter.count ?? 0) > 0);
+  }
+
+  private addAction = (item: PickItem) => html`
+    <button
+      title="add to party"
+      @click=${(e: Event) => {
+        e.stopPropagation();
+        void this.add(Number(item.key));
+      }}
+    >add</button>
+  `;
 
   private sourceLabel(source?: string): string {
     if (!source) return "user";
@@ -211,6 +254,12 @@ export class CharacterPicker extends LitElement {
     }
   }
 
+  private tagPool(): string[] {
+    const tags = new Set<string>();
+    for (const c of this._characters) for (const tag of c.tags ?? []) tags.add(tag);
+    return [...tags].sort();
+  }
+
   private async create(e: Event): Promise<void> {
     e.preventDefault();
     const form = e.target as HTMLFormElement;
@@ -223,9 +272,12 @@ export class CharacterPicker extends LitElement {
         name,
         note: fields["note"].value.trim(),
         description: { content: fields["description"].value },
-        tags: fields["tags"].value.split(",").map((s) => s.trim()).filter(Boolean),
+        tags: formList(form, "tags"),
       });
       form.reset();
+      (form.querySelector('ui-multiselect[name="tags"]') as
+        | (HTMLElement & { clear?: () => void })
+        | null)?.clear?.();
       await store.refreshCharacters();
       sync.post({ type: "CHARACTERS_CHANGED" });
       await this.add(character.id);
@@ -248,45 +300,40 @@ export class CharacterPicker extends LitElement {
     }
   }
 
-  private renderRow = (character: Character) => html`
-    <div class="row" title=${character.note ?? ""}>
-      <entity-avatar .src=${characterAvatarURL(character.id, character.images)} .name=${displayName(character.name)} .size=${24}></entity-avatar>
-      <div class="row-main">
-        <span class="row-name">${displayName(character.name)}</span>
-        <span class="row-meta">${this.sourceLabel(character.source)}</span>
-      </div>
-      <button @click=${() => this.add(character.id)}>add</button>
-    </div>
-  `;
-
   render() {
-    const characters = this.filtered();
     const npcs = this._characters.filter((c) => !c.persona).length;
     return html`
       <div class="picker">
         ${this._error ? html`<div class="error">${this._error}</div>` : null}
         <div class="section-title">profile NPCs</div>
-        <input
-          placeholder="search characters (name, tags, description)"
-          .value=${this._query}
-          @input=${(e: Event) => (this._query = (e.target as HTMLInputElement).value)}
-        />
         <div class="list">
-          <virtual-list
-            .items=${characters}
-            .rowHeight=${32}
-            .renderItem=${this.renderRow}
-            .resetKey=${this._query}
-          ></virtual-list>
-          ${characters.length === 0
-            ? html`<span class="muted">${npcs ? "No matches." : "No NPC characters yet. Mark a character as NPC in the library (self personas are hidden here)."}</span>`
-            : null}
+          <pick-panel
+            .items=${this.characterItems()}
+            .filters=${this.characterFilters()}
+            .rowActions=${this.addAction}
+            .resetKey=${"party-characters"}
+            resizable
+            default-height="240"
+            min-height="140"
+            max-height="520"
+            storage-key="chronicles.partyPickerHeight"
+            row-height="40"
+            search-placeholder="search characters (name, tags, description)"
+            empty-text=${npcs
+              ? "No NPC characters yet."
+              : "No NPC characters yet. Mark a character as NPC in the library (self personas are hidden here)."}
+            no-results-text="No matches."
+          ></pick-panel>
         </div>
         <form class="create" @submit=${this.create}>
           <div class="section-title">create character</div>
           <div class="fields">
             <input name="name" placeholder="name (required)" />
-            <input name="tags" placeholder="tags (comma)" />
+            <ui-multiselect
+              name="tags"
+              .options=${this.tagPool()}
+              placeholder="tags…"
+            ></ui-multiselect>
             <textarea name="note" rows="2" placeholder="note (meta only)"></textarea>
             <textarea name="description" rows="3" placeholder="description (prompt text)"></textarea>
           </div>

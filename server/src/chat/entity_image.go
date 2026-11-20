@@ -76,35 +76,29 @@ func (m *Manager) GenerateEntityImage(ctx context.Context, req EntityImageReques
 		settings.CFG = req.CFG
 	}
 
-	target, err := m.resolveImageGeneration(ctx, settings.ImageConnectionID)
+	backend, err := m.resolveImageBackend(ctx, settings.ImageConnectionID)
 	if err != nil {
 		return EntityImageResult{}, err
 	}
-	targetConn, err := m.apis.GetConnection(ctx, settings.ImageConnectionID)
-	if err != nil {
-		return EntityImageResult{}, err
-	}
-	native := targetConn.Type == "multimodal" && targetConn.Config != nil && targetConn.Config.Multimodal.Image
-	imageOpts := imageOptionsFrom(target.rc.Params)
-	driver, err := image.Select(imageOpts.Provider, native)
-	if err != nil {
-		return EntityImageResult{}, err
-	}
-	messages := entityImageMessages(req, settings, native)
+	messages := entityImageMessages(req, settings, backend.native)
 	messages = m.expandEntityMessages(ctx, messages, req.Universe, req.Name)
 	userName := m.profileName(ctx)
+	imageModel := strings.TrimSpace(backend.target.rc.Model)
 	expand := func(text string) string {
-		return expandEntityText(text, userName, req.Universe, req.Name)
+		return expandImageModel(expandEntityText(text, userName, req.Universe, req.Name), imageModel)
+	}
+	for i := range messages {
+		messages[i].Content = expandImageModel(messages[i].Content, imageModel)
 	}
 
-	if native {
+	if backend.native {
 		ireq := image.Request{
 			Prompt: expand(entityFallbackPrompt(req, settings)), Negative: expand(entityNegative(req, settings)),
 			Style: expand(settings.Style), Width: settings.Width, Height: settings.Height,
 			Steps: settings.Steps, CFG: settings.CFG, Seed: req.Seed,
 		}
-		res, err := driver.Native.GenerateNative(ctx, target.rc, target.secret, ireq, imageOpts, messages)
-		m.reportImageProvider(target, err)
+		res, err := backend.driver.Native.GenerateNative(ctx, backend.target.rc, backend.target.secret, ireq, backend.opts, messages)
+		m.reportImageProvider(backend.target, err)
 		if err != nil {
 			return EntityImageResult{}, err
 		}
@@ -117,14 +111,10 @@ func (m *Manager) GenerateEntityImage(ctx context.Context, req EntityImageReques
 		if err != nil {
 			return EntityImageResult{}, err
 		}
-		if m.transport == nil {
-			return EntityImageResult{}, fmt.Errorf("image: text generation transport is not configured")
-		}
-		final, err := m.jobs.call(ctx, textGen, messages, 0, nil, func(api.Delta) error { return nil })
+		prompt, err = m.imageTextgen(ctx, textGen, messages)
 		if err != nil {
 			return EntityImageResult{}, err
 		}
-		prompt = strings.TrimSpace(final)
 	}
 	if prompt == "" {
 		prompt = entityFallbackPrompt(req, settings)
@@ -136,8 +126,8 @@ func (m *Manager) GenerateEntityImage(ctx context.Context, req EntityImageReques
 		Style:    expand(settings.Style), Width: settings.Width, Height: settings.Height,
 		Steps: settings.Steps, CFG: settings.CFG, Seed: req.Seed,
 	}
-	res, err := driver.TwoStep.Generate(ctx, target.rc, target.secret, ireq, imageOpts)
-	m.reportImageProvider(target, err)
+	res, err := backend.driver.TwoStep.Generate(ctx, backend.target.rc, backend.target.secret, ireq, backend.opts)
+	m.reportImageProvider(backend.target, err)
 	if err != nil {
 		return EntityImageResult{}, err
 	}
@@ -233,12 +223,9 @@ func entityNegative(req EntityImageRequest, settings ImageSettings) string {
 // configured negative prompt template is expanded with the final prompt.
 func applyNegativeTemplate(template, explicit, prompt string) string {
 	if explicit = strings.TrimSpace(explicit); explicit != "" {
-		if strings.Contains(explicit, "{{prompt}}") {
-			return strings.ReplaceAll(explicit, "{{prompt}}", prompt)
-		}
-		return explicit
+		return renderNegativePrompt(explicit, prompt)
 	}
-	return applyPromptTemplate(template, prompt)
+	return renderNegativePrompt(template, prompt)
 }
 
 func trimmedTags(tags []string) []string {

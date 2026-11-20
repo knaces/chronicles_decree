@@ -1,0 +1,65 @@
+// Universe cards, summaries, instruction sets, and scenarios.
+
+import type { CharacterEntry, ImageAsset } from "./types-character";
+import type { LorebookSpec } from "./types-lorebook";
+
+export interface UniverseSummary {
+  name: string;
+  note?: string;
+  created_by?: string;
+  version?: string;
+  tags?: string[];
+  instruction_sets: number;
+  scenarios: number;
+  source?: "user" | "template";
+  /** Default cover file name (first gallery asset). */
+  image?: string;
+}
+
+export interface InstructionSet {
+  name: string;
+  note?: string;
+  instructions: string;
+  default_toggle?: boolean;
+  /** Always on; per-chat toggles cannot disable it. */
+  required?: boolean;
+}
+
+export interface UniverseScenario {
+  name: string;
+  note?: string;
+  instruction?: string;
+  post_instruction?: string;
+  image_style?: string;
+  first_messages?: string[];
+}
+
+export interface UniverseCard {
+  name: string;
+  note?: string;
+  created_by?: string;
+  version?: string;
+  tags?: string[];
+  example?: string;
+  party_example?: string;
+  instructions?: InstructionSet[];
+  post_instructions?: InstructionSet[];
+  scenarios?: UniverseScenario[];
+  characters?: {
+    key: string;
+    name: string;
+    note?: string;
+    created_by?: string;
+    version?: string;
+    tags?: string[];
+    persona?: boolean;
+    personality?: string;
+    example?: string;
+    description: CharacterEntry;
+    notes: CharacterEntry;
+    entries?: Record<string, LorebookSpec>;
+    config?: Record<string, unknown>;
+  }[];
+  lorebook?: Record<string, LorebookSpec>;
+  images?: ImageAsset[];
+}

@@ -10,13 +10,17 @@ import {
   updateDebugConfig,
   type DebugConfig,
 } from "../state/debug";
-import type { PayloadPreview } from "../api/types";
+import type { PayloadPreview, SystemInfo } from "../api/types";
+import { captureJobs } from "../state/capture";
+import { logEntries } from "../state/log";
+import { buildDiagnosticBundle, diagnosticFilename, downloadJSON } from "../state/diagnostics";
 import "./payload-viewer";
+import "./ui-toggle";
 
 // Debug tab: payload preview + connection/network health.
 export class SettingsDebug extends LitElement {
   static properties = {
-    standalone: { type: Boolean },
+    standalone: { type: Boolean, reflect: true },
     _cfg: { state: true },
     _text: { state: true },
     _payload: { state: true },
@@ -175,8 +179,32 @@ export class SettingsDebug extends LitElement {
     }
   }
 
-  private async checkNow(): Promise<void> {
-    const connectionId = Number(store.chatInfo?.connection_id ?? 0);
+  /** Downloads the support bundle (system, chat, context, jobs, logs). */
+  private async downloadBundle(): Promise<void> {
+    let system: SystemInfo | null = null;
+    try {
+      system = await api.system.get();
+    } catch {
+      system = null;
+    }
+    const now = new Date();
+    downloadJSON(
+      diagnosticFilename(now),
+      buildDiagnosticBundle({
+        system,
+        chat: store.chatInfo,
+        chatId: store.activeChatId,
+        context: store.context,
+        jobs: store.activeJobs,
+        capture: captureJobs(),
+        log: logEntries(),
+        now,
+      }),
+    );
+    toast("diagnostic bundle downloaded", "success");
+  }
+
+  private async checkNow(): Promise<void> {    const connectionId = Number(store.chatInfo?.connection_id ?? 0);
     if (!connectionId) {
       toast("chat has no connection configured", "error");
       return;
@@ -208,7 +236,7 @@ export class SettingsDebug extends LitElement {
     return html`<span class="pill bad">unreachable</span>`;
   }
 
-  private popOut(tab?: "terminal" | "capture"): void {
+  private popOut(tab?: "terminal" | "capture" | "images"): void {
     this.dispatchEvent(
       new CustomEvent("open-debug-window", {
         detail: tab ? { tab } : undefined,
@@ -231,31 +259,26 @@ export class SettingsDebug extends LitElement {
         : html`<div class="row">
             <button @click=${() => this.popOut()}>pop out debug</button>
             <button @click=${() => this.popOut("capture")}>pop out capture</button>
+            <button @click=${() => this.popOut("images")}>pop out image lab</button>
             <button @click=${() => this.popOut("terminal")}>pop out terminal</button>
             <button @click=${this.openUiKit}>open UI kit</button>
             <span class="hint">Open this screen in its own window (Overview + Capture + Terminal tabs) to watch it next to the chat.</span>
           </div>`}
       <fieldset>
         <legend>Payload</legend>
-        <label class="check">
-          <input
-            type="checkbox"
-            .checked=${this._cfg.showPayloadBeforeSend}
-            @change=${(e: Event) => this.toggle("showPayloadBeforeSend", (e.target as HTMLInputElement).checked)}
-          />
-          Show full payload before submission
-        </label>
+        <ui-toggle
+          label="Show full payload before submission"
+          .checked=${this._cfg.showPayloadBeforeSend}
+          @change=${(e: CustomEvent<boolean>) => this.toggle("showPayloadBeforeSend", e.detail)}
+        ></ui-toggle>
         <span class="hint">
           Each send opens an approximate preview (scroll blocks, provider messages, final JSON body) built before the turn is committed. The committed request may differ slightly. Cancel returns the text to the prompt bar.
         </span>
-        <label class="check">
-          <input
-            type="checkbox"
-            .checked=${this._cfg.storePayload}
-            @change=${(e: Event) => this.toggle("storePayload", (e.target as HTMLInputElement).checked)}
-          />
-          Store exact request payload with generated turns
-        </label>
+        <ui-toggle
+          label="Store exact request payload with generated turns"
+          .checked=${this._cfg.storePayload}
+          @change=${(e: CustomEvent<boolean>) => this.toggle("storePayload", e.detail)}
+        ></ui-toggle>
         <span class="hint">
           Opt-in. Stores the provider body (not auth headers) on each turn/draft, up to 1 MiB,
           so the Turn details Payload tab can show the real bytes. Disable to stop new captures.
@@ -283,15 +306,24 @@ export class SettingsDebug extends LitElement {
       </fieldset>
 
       <fieldset>
+        <legend>Diagnostics</legend>
+        <span class="hint">
+          One JSON file with the system/build identity, the current chat's context payload, active
+          jobs, recent capture entries, and the terminal tail. Auth headers and secrets are never
+          included.
+        </span>
+        <div class="row">
+          <button @click=${() => void this.downloadBundle()}>download bundle</button>
+        </div>
+      </fieldset>
+
+      <fieldset>
         <legend>Connection checks</legend>
-        <label class="check">
-          <input
-            type="checkbox"
-            .checked=${this._cfg.connectionChecks}
-            @change=${(e: Event) => this.toggle("connectionChecks", (e.target as HTMLInputElement).checked)}
-          />
-          Continuous connection checks
-        </label>
+        <ui-toggle
+          label="Continuous connection checks"
+          .checked=${this._cfg.connectionChecks}
+          @change=${(e: CustomEvent<boolean>) => this.toggle("connectionChecks", e.detail)}
+        ></ui-toggle>
         <span class="hint">
           Keeps the chat session alive (~60s) and checks the app (~30s) and provider (~5min) so network problems show up in the status bar.
         </span>

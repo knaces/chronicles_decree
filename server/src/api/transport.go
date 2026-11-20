@@ -180,12 +180,6 @@ func applyAuth(req *http.Request, scheme, secret string) {
 	}
 }
 
-// BuildRequestBody exposes the exact provider request body construction
-// for diagnostics (same merge order as Stream).
-func BuildRequestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[string]any {
-	return protocolFor(rc).Body(rc, msgs, opts)
-}
-
 // requestBody builds the provider request: model + messages, typed
 // options (non-zero only), extension params, then request_json last.
 func requestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[string]any {

@@ -72,3 +72,22 @@ Visible last.`
 		t.Fatalf("empty block = %v %q", updates, stripped)
 	}
 }
+
+// TestParseStateSections is the reply-action entry point: it parses already
+// extracted block bodies, merging them in reply order (later wins).
+func TestParseStateSections(t *testing.T) {
+	t.Parallel()
+	if updates := ParseStateSections(nil); updates != nil {
+		t.Fatalf("no bodies = %v", updates)
+	}
+	if updates := ParseStateSections([]string{"no sections here"}); updates != nil {
+		t.Fatalf("bodies without sections = %v", updates)
+	}
+	updates := ParseStateSections([]string{
+		"## Scene\none\n## Mood\ncalm",
+		"## Scene\ntwo",
+	})
+	if updates["Scene"] != "two" || updates["Mood"] != "calm" {
+		t.Fatalf("merged sections = %v", updates)
+	}
+}

@@ -37,15 +37,7 @@ markers.
   new backends, not a placeholder.
 - `server/src/tts/` — placeholder package with the `tts.Provider` seam
   (D-005); implement or delete when a TTS transport is chosen.
-- `webui/app/src/components/party-manager.ts` — party display modes are
-  incomplete: committed party turns only live in main last-reply, the panel
-  mirrors live drafts, and the popout has no full-message surface. Add a
-  panel | last-reply | both setting; panel mode needs swipe controls,
-  generation status, a compact context window, a hover/click side overlay,
-  and block-level regeneration for consecutive party replies.
-- `webui/app/src/components/party-manager.ts` — no out-of-turn party
-  generation. Each enabled, onstage NPC row needs a Generate action that runs
-  its individual party prompt (no main reply, no universe phase), appending to
-  an open draft group or creating a standalone party-only group at the tail.
-  Disable it while that member or the main turn is generating.
-- Retired architectural text under `docs/archive/` — historical only.
+- `webui/app/src/components/party-manager.ts` — party display mode and the
+  per-member Generate action landed 2026-11-20 (FH-18). Remaining: block-level
+  regeneration of consecutive party replies is deferred (D-084); the panel's
+  committed list expands in place instead of a hover/click side overlay.

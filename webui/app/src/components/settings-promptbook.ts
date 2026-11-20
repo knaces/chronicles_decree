@@ -6,13 +6,22 @@ import { loadProfile } from "../state/profile";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
 import { downloadJson } from "../state/download";
-import { matchesSearch } from "../state/search";
 import { formValue } from "../state/forms";
-import "./virtual-list";
+import "./pick-panel";
 import "./library-shell";
+import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
+import { PICK_SORTS } from "./pick-panel";
 
-type RefFilter = "all" | "referenced" | "unreferenced";
-type Sort = "name" | "updated";
+const PROMPT_SORTS: PickSortOption[] = [
+  ...PICK_SORTS,
+  {
+    key: "updated",
+    label: "Recently updated",
+    compare: (a, b) =>
+      (b.values?.updated ?? 0) - (a.values?.updated ?? 0) ||
+      a.label.localeCompare(b.label),
+  },
+];
 
 // Promptbook library: searchable/filterable list + one selected editor.
 export class SettingsPromptbook extends LitElement {
@@ -20,9 +29,7 @@ export class SettingsPromptbook extends LitElement {
     _entries: { state: true },
     _refs: { state: true },
     _selected: { state: true },
-    _query: { state: true },
-    _ref: { state: true },
-    _sort: { state: true },
+    _visible: { state: true },
     _error: { state: true },
   };
 
@@ -53,9 +60,7 @@ export class SettingsPromptbook extends LitElement {
   declare _entries: PromptbookEntry[];
   declare _refs: string[];
   declare _selected: string | null;
-  declare _query: string;
-  declare _ref: RefFilter;
-  declare _sort: Sort;
+  declare _visible: number;
   declare _error: string;
 
   constructor() {
@@ -63,9 +68,7 @@ export class SettingsPromptbook extends LitElement {
     this._entries = [];
     this._refs = [];
     this._selected = null;
-    this._query = "";
-    this._ref = "all";
-    this._sort = "name";
+    this._visible = 0;
     this._error = "";
   }
 
@@ -94,21 +97,31 @@ export class SettingsPromptbook extends LitElement {
     }
   }
 
-  private filtered(): PromptbookEntry[] {
-    const refs = new Set(this._refs);
-    const list = this._entries.filter((entry) => {
-      const referenced = refs.has(entry.name);
-      if (this._ref === "referenced" && !referenced) return false;
-      if (this._ref === "unreferenced" && referenced) return false;
-      return matchesSearch([entry.name, entry.note, entry.text], this._query);
-    });
-    return list.sort((a, b) =>
-      this._sort === "updated" ? (b.updated_at ?? 0) - (a.updated_at ?? 0) : a.name.localeCompare(b.name),
-    );
+  private promptItems(): PickItem[] {
+    return this._entries.map((entry) => ({
+      key: entry.name,
+      label: entry.name,
+      meta: entry.note || entry.text.slice(0, 90),
+      tags: [this.referenced(entry.name) ? "referenced" : "unreferenced"],
+      badges: this.referenced(entry.name) ? ["referenced"] : [],
+      values: { updated: entry.updated_at ?? 0 },
+      keywords: [entry.note ?? "", entry.text],
+    }));
   }
 
-  private resetKey(): string {
-    return `${this._query}|${this._ref}|${this._sort}`;
+  private promptFilters(): PickFilterOption[] {
+    const items = this.promptItems();
+    const count = (key: string) =>
+      items.filter((item) => item.tags?.includes(key)).length;
+    return [
+      { key: "referenced", label: "referenced", count: count("referenced"), group: "ref" },
+      {
+        key: "unreferenced",
+        label: "unreferenced",
+        count: count("unreferenced"),
+        group: "ref",
+      },
+    ].filter((filter) => (filter.count ?? 0) > 0);
   }
 
   private referenced(name: string): boolean {
@@ -169,19 +182,6 @@ export class SettingsPromptbook extends LitElement {
     }
   }
 
-  private renderRow = (entry: PromptbookEntry, selectedKey: string | number | null) => html`
-    <div
-      class="row ${selectedKey === entry.name ? "selected" : ""}"
-      @click=${() => (this._selected = entry.name)}
-    >
-      <div class="row-main">
-        <span class="row-name">${entry.name}</span>
-        <span class="row-meta">${entry.note || entry.text.slice(0, 90)}</span>
-      </div>
-      ${this.referenced(entry.name) ? html`<span class="badge">referenced</span>` : null}
-    </div>
-  `;
-
   private async exportEntry(name: string): Promise<void> {
     try {
       const bundle = await api.exportBundle("promptbook", name);
@@ -227,47 +227,33 @@ export class SettingsPromptbook extends LitElement {
   }
 
   render() {
-    const entries = this.filtered();
     return html`
       <library-shell
         title="Promptbook"
-        .count=${entries.length}
+        list-title="Promptbook"
+        own-search
+        .count=${this._visible}
         .total=${this._entries.length}
         unit="entries"
-        .query=${this._query}
-        searchPlaceholder="search name / note / text…"
         createTitle="new entry"
         emptyList="No matching entries."
-        @library-search=${(e: CustomEvent<string>) => (this._query = e.detail)}
         @library-create=${this.createNew}
       >
-        <select
-          slot="filters"
-          .value=${this._ref}
-          @change=${(e: Event) => (this._ref = (e.target as HTMLSelectElement).value as RefFilter)}
-        >
-          <option value="all">any reference</option>
-          <option value="referenced">referenced</option>
-          <option value="unreferenced">unreferenced</option>
-        </select>
-        <select
-          slot="filters"
-          .value=${this._sort}
-          @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}
-        >
-          <option value="name">name A–Z</option>
-          <option value="updated">recently updated</option>
-        </select>
-        ${entries.length
-          ? html`<virtual-list
-              slot="list"
-              .items=${entries}
-              .rowHeight=${58}
-              .selectedKey=${this._selected}
-              .resetKey=${this.resetKey()}
-              .renderItem=${this.renderRow}
-            ></virtual-list>`
-          : null}
+        <pick-panel
+          slot="list"
+          .items=${this.promptItems()}
+          .selectedKey=${this._selected}
+          .sorts=${PROMPT_SORTS}
+          .filters=${this.promptFilters()}
+          .resetKey=${"promptbook"}
+          row-height="58"
+          search-placeholder="search name / note / text…"
+          empty-text="No entries."
+          no-results-text="No matching entries."
+          @select=${(e: CustomEvent<string>) => (this._selected = e.detail)}
+          @visible-change=${(e: CustomEvent<{ count: number }>) =>
+            (this._visible = e.detail.count)}
+        ></pick-panel>
         <div slot="detail">
           ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
           ${this.renderEditor()}

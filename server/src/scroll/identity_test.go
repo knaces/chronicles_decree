@@ -18,7 +18,7 @@ func TestIdentityCachesIsolateModels(t *testing.T) {
 
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://127.0.0.1:9", Protocol: "openai",
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

@@ -37,7 +37,7 @@ func TestCharacterImagineRoute(t *testing.T) {
 	deps := newTestDeps(t, writeFixtureTree(t))
 	ctx := context.Background()
 	apiRow, err := deps.APIs.CreateAPI(ctx, api.API{
-		Type: "image", Name: "mock", Connection: srv.URL, Protocol: "openai",
+		Name: "mock", Connection: srv.URL, Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

@@ -80,6 +80,11 @@ func buildDocs(root string) (map[string]string, error) {
 		return nil, err
 	}
 	docs["routes.md"] = banner + routes
+	types, err := buildTypesDoc(root)
+	if err != nil {
+		return nil, err
+	}
+	docs["api-requests.md"] = banner + types
 	packages, err := buildPackagesDoc(root)
 	if err != nil {
 		return nil, err
@@ -391,6 +396,7 @@ func buildRoutesDoc(root string) (string, error) {
 			fmt.Fprintf(&b, "- `%s`\n", kind)
 		}
 	}
+	writeFrontendDocs(&b, root)
 	b.WriteString("\n## Frontend overlays\n\n")
 	if len(overlays) == 0 {
 		b.WriteString("_No overlay kinds found._\n")

@@ -8,147 +8,160 @@ Extracted from `server/src/httpapi` route registrations.
 
 | Method | Path | Handler | Source |
 |---|---|---|---|
-|  | `/` | `h` | `server/src/httpapi/dispatch.go:64` |
-| GET | `/` | `http.FileServer(http.Dir(root))` | `server/src/httpapi/httpapi.go:273` |
+|  | `/` | `h` | `server/src/httpapi/dispatch.go:68` |
+| GET | `/` | `http.FileServer(http.Dir(root))` | `server/src/httpapi/httpapi.go:285` |
 | POST | `/account/password` | `h.accountOnly(h.accountPassword)` | `server/src/httpapi/account_routes.go:14` |
 | GET | `/account/sessions` | `h.accountOnly(h.listAccountSessions)` | `server/src/httpapi/account_routes.go:15` |
 | POST | `/account/sessions/revoke-others` | `h.accountOnly(h.revokeOtherSessions)` | `server/src/httpapi/account_routes.go:17` |
 | DELETE | `/account/sessions/{id}` | `h.accountOnly(h.revokeAccountSession)` | `server/src/httpapi/account_routes.go:16` |
-| GET | `/apis` | `h.listAPIs` | `server/src/httpapi/httpapi.go:148` |
-| POST | `/apis` | `h.createAPI` | `server/src/httpapi/httpapi.go:149` |
-| DELETE | `/apis/{id}` | `h.deleteAPI` | `server/src/httpapi/httpapi.go:152` |
-| GET | `/apis/{id}` | `h.getAPI` | `server/src/httpapi/httpapi.go:150` |
-| PATCH | `/apis/{id}` | `h.patchAPI` | `server/src/httpapi/httpapi.go:151` |
-| GET | `/apis/{id}/connections` | `h.listAPIConnections` | `server/src/httpapi/httpapi.go:153` |
-| GET | `/apis/{id}/models` | `h.listAPIModels` | `server/src/httpapi/httpapi.go:154` |
+| GET | `/apis` | `h.listAPIs` | `server/src/httpapi/httpapi.go:154` |
+| POST | `/apis` | `h.createAPI` | `server/src/httpapi/httpapi.go:155` |
+| DELETE | `/apis/{id}` | `h.deleteAPI` | `server/src/httpapi/httpapi.go:158` |
+| GET | `/apis/{id}` | `h.getAPI` | `server/src/httpapi/httpapi.go:156` |
+| PATCH | `/apis/{id}` | `h.patchAPI` | `server/src/httpapi/httpapi.go:157` |
+| GET | `/apis/{id}/connections` | `h.listAPIConnections` | `server/src/httpapi/httpapi.go:159` |
+| GET | `/apis/{id}/models` | `h.listAPIModels` | `server/src/httpapi/httpapi.go:160` |
 | POST | `/auth/accept-invite` | `h.acceptInvite` | `server/src/httpapi/auth_routes.go:18` |
 | GET | `/auth/invite` | `h.validateInvite` | `server/src/httpapi/auth_routes.go:17` |
 | POST | `/auth/login` | `h.authLogin` | `server/src/httpapi/auth_routes.go:15` |
 | POST | `/auth/logout` | `h.authLogout` | `server/src/httpapi/auth_routes.go:16` |
 | POST | `/auth/setup` | `h.authSetup` | `server/src/httpapi/auth_routes.go:14` |
 | GET | `/auth/status` | `h.authStatus` | `server/src/httpapi/auth_routes.go:13` |
-| GET | `/characters` | `h.listCharacters` | `server/src/httpapi/httpapi.go:126` |
-| POST | `/characters` | `h.createCharacter` | `server/src/httpapi/httpapi.go:127` |
-| POST | `/characters/import` | `h.importCharacter` | `server/src/httpapi/httpapi.go:128` |
-| POST | `/characters/reload` | `h.reloadCharacters` | `server/src/httpapi/httpapi.go:129` |
-| DELETE | `/characters/{id}` | `h.deleteCharacter` | `server/src/httpapi/httpapi.go:132` |
-| GET | `/characters/{id}` | `h.getCharacter` | `server/src/httpapi/httpapi.go:130` |
-| PATCH | `/characters/{id}` | `h.patchCharacter` | `server/src/httpapi/httpapi.go:131` |
-| POST | `/characters/{id}/images` | `h.uploadCharacterImage` | `server/src/httpapi/httpapi.go:134` |
-| POST | `/characters/{id}/images/generate` | `h.generateCharacterImage` | `server/src/httpapi/httpapi.go:135` |
-| PUT | `/characters/{id}/images/primary` | `h.primaryCharacterImage` | `server/src/httpapi/httpapi.go:138` |
-| DELETE | `/characters/{id}/images/{file}` | `h.deleteCharacterImage` | `server/src/httpapi/httpapi.go:137` |
-| GET | `/characters/{id}/images/{file}` | `h.getCharacterImage` | `server/src/httpapi/httpapi.go:133` |
-| PATCH | `/characters/{id}/images/{file}` | `h.patchCharacterImage` | `server/src/httpapi/httpapi.go:136` |
-| GET | `/chats` | `h.listChats` | `server/src/httpapi/httpapi.go:165` |
-| POST | `/chats` | `h.createChat` | `server/src/httpapi/httpapi.go:166` |
-| DELETE | `/chats/{id}` | `h.deleteChat` | `server/src/httpapi/httpapi.go:168` |
-| GET | `/chats/{id}` | `h.getChat` | `server/src/httpapi/httpapi.go:167` |
-| PATCH | `/chats/{id}` | `h.patchChat` | `server/src/httpapi/httpapi.go:169` |
-| POST | `/chats/{id}/branch` | `h.branchChat` | `server/src/httpapi/httpapi.go:171` |
-| POST | `/chats/{id}/close` | `h.closeChat` | `server/src/httpapi/httpapi.go:174` |
-| GET | `/chats/{id}/context` | `h.getContext` | `server/src/httpapi/httpapi.go:170` |
-| POST | `/chats/{id}/continue` | `h.continueTurn` | `server/src/httpapi/httpapi.go:178` |
-| GET | `/chats/{id}/drafts` | `h.listDrafts` | `server/src/httpapi/httpapi.go:191` |
-| PATCH | `/chats/{id}/drafts/{draftKey}` | `h.patchDraft` | `server/src/httpapi/httpapi.go:193` |
-| POST | `/chats/{id}/drafts/{draftKey}/regenerate` | `h.regenerateDraft` | `server/src/httpapi/httpapi.go:194` |
-| POST | `/chats/{id}/drafts/{draftKey}/select` | `h.selectDraft` | `server/src/httpapi/httpapi.go:192` |
-| GET | `/chats/{id}/groups` | `h.listDraftGroups` | `server/src/httpapi/httpapi.go:190` |
-| POST | `/chats/{id}/groups/{groupID}/commit` | `h.commitDraftGroup` | `server/src/httpapi/httpapi.go:195` |
-| GET | `/chats/{id}/images` | `h.listImages` | `server/src/httpapi/httpapi.go:179` |
-| POST | `/chats/{id}/images` | `h.startImage` | `server/src/httpapi/httpapi.go:180` |
-| DELETE | `/chats/{id}/images/{imageID}` | `h.deleteImage` | `server/src/httpapi/httpapi.go:182` |
-| GET | `/chats/{id}/images/{imageID}` | `h.getImageAsset` | `server/src/httpapi/httpapi.go:181` |
-| GET | `/chats/{id}/jobs` | `h.listJobs` | `server/src/httpapi/httpapi.go:184` |
-| POST | `/chats/{id}/jobs/cancel-active` | `h.cancelActiveJobs` | `server/src/httpapi/httpapi.go:189` |
-| POST | `/chats/{id}/jobs/clear` | `h.clearJobs` | `server/src/httpapi/httpapi.go:188` |
-| GET | `/chats/{id}/jobs/{jobID}` | `h.getJob` | `server/src/httpapi/httpapi.go:185` |
-| POST | `/chats/{id}/jobs/{jobID}/cancel` | `h.cancelJob` | `server/src/httpapi/httpapi.go:187` |
-| GET | `/chats/{id}/jobs/{jobID}/events` | `h.jobEvents` | `server/src/httpapi/httpapi.go:186` |
-| POST | `/chats/{id}/keepalive` | `h.keepAlive` | `server/src/httpapi/httpapi.go:173` |
-| GET | `/chats/{id}/party` | `h.listParty` | `server/src/httpapi/httpapi.go:204` |
-| POST | `/chats/{id}/party` | `h.addPartyMember` | `server/src/httpapi/httpapi.go:205` |
-| DELETE | `/chats/{id}/party/{memberID}` | `h.deletePartyMember` | `server/src/httpapi/httpapi.go:207` |
-| PUT | `/chats/{id}/party/{memberID}` | `h.putPartyMember` | `server/src/httpapi/httpapi.go:206` |
-| POST | `/chats/{id}/payload` | `h.previewPayload` | `server/src/httpapi/httpapi.go:172` |
-| DELETE | `/chats/{id}/payloads` | `h.clearPayloads` | `server/src/httpapi/httpapi.go:175` |
-| POST | `/chats/{id}/regenerate` | `h.regenerate` | `server/src/httpapi/httpapi.go:177` |
-| POST | `/chats/{id}/reply` | `h.reply` | `server/src/httpapi/httpapi.go:176` |
-| GET | `/chats/{id}/state` | `h.getState` | `server/src/httpapi/httpapi.go:208` |
-| POST | `/chats/{id}/state` | `h.postStateEntry` | `server/src/httpapi/httpapi.go:210` |
-| PUT | `/chats/{id}/state` | `h.putState` | `server/src/httpapi/httpapi.go:209` |
-| DELETE | `/chats/{id}/state/{name}` | `h.deleteStateEntry` | `server/src/httpapi/httpapi.go:212` |
-| PUT | `/chats/{id}/state/{name}` | `h.putStateEntry` | `server/src/httpapi/httpapi.go:211` |
-| GET | `/chats/{id}/turns` | `h.listTurns` | `server/src/httpapi/httpapi.go:196` |
-| POST | `/chats/{id}/turns` | `h.appendTurn` | `server/src/httpapi/httpapi.go:198` |
-| POST | `/chats/{id}/turns/delete` | `h.deleteTurns` | `server/src/httpapi/httpapi.go:199` |
-| DELETE | `/chats/{id}/turns/{turnID}` | `h.deleteTurn` | `server/src/httpapi/httpapi.go:201` |
-| GET | `/chats/{id}/turns/{turnID}` | `h.getTurn` | `server/src/httpapi/httpapi.go:197` |
-| PATCH | `/chats/{id}/turns/{turnID}` | `h.editTurn` | `server/src/httpapi/httpapi.go:200` |
-| PUT | `/chats/{id}/turns/{turnID}/compressed` | `h.putCompressed` | `server/src/httpapi/httpapi.go:202` |
-| POST | `/chats/{id}/turns/{turnID}/move` | `h.moveTurn` | `server/src/httpapi/httpapi.go:203` |
-| GET | `/client-info` | `h.clientInfo` | `server/src/httpapi/httpapi.go:147` |
-| GET | `/connections` | `h.listConnections` | `server/src/httpapi/httpapi.go:155` |
-| POST | `/connections` | `h.createConnection` | `server/src/httpapi/httpapi.go:156` |
-| DELETE | `/connections/{id}` | `h.deleteConnection` | `server/src/httpapi/httpapi.go:159` |
-| GET | `/connections/{id}` | `h.getConnection` | `server/src/httpapi/httpapi.go:157` |
-| PATCH | `/connections/{id}` | `h.patchConnection` | `server/src/httpapi/httpapi.go:158` |
-| GET | `/connections/{id}/health` | `h.connectionHealth` | `server/src/httpapi/httpapi.go:162` |
-| GET | `/connections/{id}/models` | `h.listConnectionModels` | `server/src/httpapi/httpapi.go:160` |
-| POST | `/connections/{id}/test` | `h.testConnection` | `server/src/httpapi/httpapi.go:161` |
-| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:60` |
-| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/httpapi.go:95` |
-| GET | `/export` | `h.exportBundle` | `server/src/httpapi/httpapi.go:227` |
-| GET | `/export/bundle` | `h.exportBundleArchive` | `server/src/httpapi/httpapi.go:230` |
-| GET | `/generation/limits` | `h.generationLimits` | `server/src/httpapi/httpapi.go:183` |
-| GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:59` |
-| GET | `/healthz` | `h.healthz` | `server/src/httpapi/httpapi.go:93` |
-| POST | `/import` | `h.importBundle` | `server/src/httpapi/httpapi.go:228` |
-| POST | `/import/bundle` | `h.importBundleArchive` | `server/src/httpapi/httpapi.go:231` |
-| DELETE | `/lorebook` | `h.deleteLorebook` | `server/src/httpapi/httpapi.go:219` |
-| GET | `/lorebook` | `h.getLorebook` | `server/src/httpapi/httpapi.go:216` |
-| POST | `/lorebook` | `h.createLorebook` | `server/src/httpapi/httpapi.go:217` |
-| PUT | `/lorebook` | `h.putLorebook` | `server/src/httpapi/httpapi.go:218` |
-| DELETE | `/lorebook/entry` | `h.deleteLorebookEntry` | `server/src/httpapi/httpapi.go:223` |
-| GET | `/lorebook/entry` | `h.getLorebookEntry` | `server/src/httpapi/httpapi.go:220` |
-| POST | `/lorebook/entry` | `h.createLorebookEntry` | `server/src/httpapi/httpapi.go:221` |
-| PUT | `/lorebook/entry` | `h.putLorebookEntry` | `server/src/httpapi/httpapi.go:222` |
-| POST | `/lorebook/entry/compress/preview` | `h.previewLorebookCompression` | `server/src/httpapi/httpapi.go:224` |
-| GET | `/lorebooks` | `h.listLorebooks` | `server/src/httpapi/httpapi.go:215` |
-| GET | `/promptbook` | `h.listPromptbook` | `server/src/httpapi/httpapi.go:112` |
-| DELETE | `/promptbook/{name}` | `h.deletePromptbook` | `server/src/httpapi/httpapi.go:115` |
-| GET | `/promptbook/{name}` | `h.getPromptbook` | `server/src/httpapi/httpapi.go:113` |
-| PUT | `/promptbook/{name}` | `h.putPromptbook` | `server/src/httpapi/httpapi.go:114` |
-| GET | `/providers` | `h.listProviders` | `server/src/httpapi/httpapi.go:146` |
-| GET | `/quickreplies` | `h.listQuickReplies` | `server/src/httpapi/httpapi.go:119` |
-| POST | `/quickreplies/reorder` | `h.reorderQuickReplies` | `server/src/httpapi/httpapi.go:120` |
-| DELETE | `/quickreplies/{name}` | `h.deleteQuickReply` | `server/src/httpapi/httpapi.go:123` |
-| GET | `/quickreplies/{name}` | `h.getQuickReply` | `server/src/httpapi/httpapi.go:121` |
-| PUT | `/quickreplies/{name}` | `h.putQuickReply` | `server/src/httpapi/httpapi.go:122` |
-| GET | `/secrets` | `h.listSecrets` | `server/src/httpapi/httpapi.go:141` |
-| DELETE | `/secrets/{name}` | `h.deleteSecret` | `server/src/httpapi/httpapi.go:143` |
-| PUT | `/secrets/{name}` | `h.putSecret` | `server/src/httpapi/httpapi.go:142` |
-| GET | `/shared` | `h.listShared` | `server/src/httpapi/httpapi.go:234` |
-| POST | `/shared` | `h.putShared` | `server/src/httpapi/httpapi.go:235` |
-| DELETE | `/shared/{name}` | `h.deleteShared` | `server/src/httpapi/httpapi.go:237` |
-| GET | `/shared/{name}` | `h.getShared` | `server/src/httpapi/httpapi.go:236` |
+| GET | `/characters` | `h.listCharacters` | `server/src/httpapi/httpapi.go:132` |
+| POST | `/characters` | `h.createCharacter` | `server/src/httpapi/httpapi.go:133` |
+| POST | `/characters/import` | `h.importCharacter` | `server/src/httpapi/httpapi.go:134` |
+| POST | `/characters/reload` | `h.reloadCharacters` | `server/src/httpapi/httpapi.go:135` |
+| DELETE | `/characters/{id}` | `h.deleteCharacter` | `server/src/httpapi/httpapi.go:138` |
+| GET | `/characters/{id}` | `h.getCharacter` | `server/src/httpapi/httpapi.go:136` |
+| PATCH | `/characters/{id}` | `h.patchCharacter` | `server/src/httpapi/httpapi.go:137` |
+| POST | `/characters/{id}/images` | `h.uploadCharacterImage` | `server/src/httpapi/httpapi.go:140` |
+| POST | `/characters/{id}/images/generate` | `h.generateCharacterImage` | `server/src/httpapi/httpapi.go:141` |
+| PUT | `/characters/{id}/images/primary` | `h.primaryCharacterImage` | `server/src/httpapi/httpapi.go:144` |
+| DELETE | `/characters/{id}/images/{file}` | `h.deleteCharacterImage` | `server/src/httpapi/httpapi.go:143` |
+| GET | `/characters/{id}/images/{file}` | `h.getCharacterImage` | `server/src/httpapi/httpapi.go:139` |
+| PATCH | `/characters/{id}/images/{file}` | `h.patchCharacterImage` | `server/src/httpapi/httpapi.go:142` |
+| GET | `/chats` | `h.listChats` | `server/src/httpapi/httpapi.go:171` |
+| POST | `/chats` | `h.createChat` | `server/src/httpapi/httpapi.go:172` |
+| DELETE | `/chats/{id}` | `h.deleteChat` | `server/src/httpapi/httpapi.go:174` |
+| GET | `/chats/{id}` | `h.getChat` | `server/src/httpapi/httpapi.go:173` |
+| PATCH | `/chats/{id}` | `h.patchChat` | `server/src/httpapi/httpapi.go:175` |
+| POST | `/chats/{id}/branch` | `h.branchChat` | `server/src/httpapi/httpapi.go:177` |
+| POST | `/chats/{id}/close` | `h.closeChat` | `server/src/httpapi/httpapi.go:180` |
+| GET | `/chats/{id}/context` | `h.getContext` | `server/src/httpapi/httpapi.go:176` |
+| POST | `/chats/{id}/continue` | `h.continueTurn` | `server/src/httpapi/httpapi.go:184` |
+| GET | `/chats/{id}/drafts` | `h.listDrafts` | `server/src/httpapi/httpapi.go:199` |
+| PATCH | `/chats/{id}/drafts/{draftKey}` | `h.patchDraft` | `server/src/httpapi/httpapi.go:201` |
+| POST | `/chats/{id}/drafts/{draftKey}/regenerate` | `h.regenerateDraft` | `server/src/httpapi/httpapi.go:202` |
+| POST | `/chats/{id}/drafts/{draftKey}/select` | `h.selectDraft` | `server/src/httpapi/httpapi.go:200` |
+| GET | `/chats/{id}/groups` | `h.listDraftGroups` | `server/src/httpapi/httpapi.go:198` |
+| POST | `/chats/{id}/groups/{groupID}/commit` | `h.commitDraftGroup` | `server/src/httpapi/httpapi.go:203` |
+| GET | `/chats/{id}/images` | `h.listImages` | `server/src/httpapi/httpapi.go:186` |
+| POST | `/chats/{id}/images` | `h.startImage` | `server/src/httpapi/httpapi.go:187` |
+| DELETE | `/chats/{id}/images/{imageID}` | `h.deleteImage` | `server/src/httpapi/httpapi.go:190` |
+| GET | `/chats/{id}/images/{imageID}` | `h.getImageAsset` | `server/src/httpapi/httpapi.go:188` |
+| POST | `/chats/{id}/images/{imageID}/regenerate` | `h.regenerateImage` | `server/src/httpapi/httpapi.go:189` |
+| GET | `/chats/{id}/jobs` | `h.listJobs` | `server/src/httpapi/httpapi.go:192` |
+| POST | `/chats/{id}/jobs/cancel-active` | `h.cancelActiveJobs` | `server/src/httpapi/httpapi.go:197` |
+| POST | `/chats/{id}/jobs/clear` | `h.clearJobs` | `server/src/httpapi/httpapi.go:196` |
+| GET | `/chats/{id}/jobs/{jobID}` | `h.getJob` | `server/src/httpapi/httpapi.go:193` |
+| POST | `/chats/{id}/jobs/{jobID}/cancel` | `h.cancelJob` | `server/src/httpapi/httpapi.go:195` |
+| GET | `/chats/{id}/jobs/{jobID}/events` | `h.jobEvents` | `server/src/httpapi/httpapi.go:194` |
+| POST | `/chats/{id}/keepalive` | `h.keepAlive` | `server/src/httpapi/httpapi.go:179` |
+| GET | `/chats/{id}/party` | `h.listParty` | `server/src/httpapi/httpapi.go:212` |
+| POST | `/chats/{id}/party` | `h.addPartyMember` | `server/src/httpapi/httpapi.go:213` |
+| POST | `/chats/{id}/party/generate` | `h.startParty` | `server/src/httpapi/httpapi.go:185` |
+| DELETE | `/chats/{id}/party/{memberID}` | `h.deletePartyMember` | `server/src/httpapi/httpapi.go:215` |
+| PUT | `/chats/{id}/party/{memberID}` | `h.putPartyMember` | `server/src/httpapi/httpapi.go:214` |
+| POST | `/chats/{id}/payload` | `h.previewPayload` | `server/src/httpapi/httpapi.go:178` |
+| DELETE | `/chats/{id}/payloads` | `h.clearPayloads` | `server/src/httpapi/httpapi.go:181` |
+| POST | `/chats/{id}/regenerate` | `h.regenerate` | `server/src/httpapi/httpapi.go:183` |
+| POST | `/chats/{id}/reply` | `h.reply` | `server/src/httpapi/httpapi.go:182` |
+| GET | `/chats/{id}/state` | `h.getState` | `server/src/httpapi/httpapi.go:216` |
+| POST | `/chats/{id}/state` | `h.postStateEntry` | `server/src/httpapi/httpapi.go:218` |
+| PUT | `/chats/{id}/state` | `h.putState` | `server/src/httpapi/httpapi.go:217` |
+| DELETE | `/chats/{id}/state/{name}` | `h.deleteStateEntry` | `server/src/httpapi/httpapi.go:220` |
+| PUT | `/chats/{id}/state/{name}` | `h.putStateEntry` | `server/src/httpapi/httpapi.go:219` |
+| GET | `/chats/{id}/turns` | `h.listTurns` | `server/src/httpapi/httpapi.go:204` |
+| POST | `/chats/{id}/turns` | `h.appendTurn` | `server/src/httpapi/httpapi.go:206` |
+| POST | `/chats/{id}/turns/delete` | `h.deleteTurns` | `server/src/httpapi/httpapi.go:207` |
+| DELETE | `/chats/{id}/turns/{turnID}` | `h.deleteTurn` | `server/src/httpapi/httpapi.go:209` |
+| GET | `/chats/{id}/turns/{turnID}` | `h.getTurn` | `server/src/httpapi/httpapi.go:205` |
+| PATCH | `/chats/{id}/turns/{turnID}` | `h.editTurn` | `server/src/httpapi/httpapi.go:208` |
+| PUT | `/chats/{id}/turns/{turnID}/compressed` | `h.putCompressed` | `server/src/httpapi/httpapi.go:210` |
+| POST | `/chats/{id}/turns/{turnID}/move` | `h.moveTurn` | `server/src/httpapi/httpapi.go:211` |
+| GET | `/client-info` | `h.clientInfo` | `server/src/httpapi/httpapi.go:153` |
+| GET | `/connections` | `h.listConnections` | `server/src/httpapi/httpapi.go:161` |
+| POST | `/connections` | `h.createConnection` | `server/src/httpapi/httpapi.go:162` |
+| DELETE | `/connections/{id}` | `h.deleteConnection` | `server/src/httpapi/httpapi.go:165` |
+| GET | `/connections/{id}` | `h.getConnection` | `server/src/httpapi/httpapi.go:163` |
+| PATCH | `/connections/{id}` | `h.patchConnection` | `server/src/httpapi/httpapi.go:164` |
+| GET | `/connections/{id}/health` | `h.connectionHealth` | `server/src/httpapi/httpapi.go:168` |
+| GET | `/connections/{id}/models` | `h.listConnectionModels` | `server/src/httpapi/httpapi.go:166` |
+| POST | `/connections/{id}/test` | `h.testConnection` | `server/src/httpapi/httpapi.go:167` |
+| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:64` |
+| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/httpapi.go:101` |
+| GET | `/export` | `h.exportBundle` | `server/src/httpapi/httpapi.go:235` |
+| GET | `/export/bundle` | `h.exportBundleArchive` | `server/src/httpapi/httpapi.go:238` |
+| GET | `/generation/limits` | `h.generationLimits` | `server/src/httpapi/httpapi.go:191` |
+| GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:63` |
+| GET | `/healthz` | `h.healthz` | `server/src/httpapi/httpapi.go:99` |
+| POST | `/import` | `h.importBundle` | `server/src/httpapi/httpapi.go:236` |
+| POST | `/import/bundle` | `h.importBundleArchive` | `server/src/httpapi/httpapi.go:239` |
+| DELETE | `/lorebook` | `h.deleteLorebook` | `server/src/httpapi/httpapi.go:227` |
+| GET | `/lorebook` | `h.getLorebook` | `server/src/httpapi/httpapi.go:224` |
+| POST | `/lorebook` | `h.createLorebook` | `server/src/httpapi/httpapi.go:225` |
+| PUT | `/lorebook` | `h.putLorebook` | `server/src/httpapi/httpapi.go:226` |
+| DELETE | `/lorebook/entry` | `h.deleteLorebookEntry` | `server/src/httpapi/httpapi.go:231` |
+| GET | `/lorebook/entry` | `h.getLorebookEntry` | `server/src/httpapi/httpapi.go:228` |
+| POST | `/lorebook/entry` | `h.createLorebookEntry` | `server/src/httpapi/httpapi.go:229` |
+| PUT | `/lorebook/entry` | `h.putLorebookEntry` | `server/src/httpapi/httpapi.go:230` |
+| POST | `/lorebook/entry/compress/preview` | `h.previewLorebookCompression` | `server/src/httpapi/httpapi.go:232` |
+| GET | `/lorebooks` | `h.listLorebooks` | `server/src/httpapi/httpapi.go:223` |
+| GET | `/promptbook` | `h.listPromptbook` | `server/src/httpapi/httpapi.go:118` |
+| DELETE | `/promptbook/{name}` | `h.deletePromptbook` | `server/src/httpapi/httpapi.go:121` |
+| GET | `/promptbook/{name}` | `h.getPromptbook` | `server/src/httpapi/httpapi.go:119` |
+| PUT | `/promptbook/{name}` | `h.putPromptbook` | `server/src/httpapi/httpapi.go:120` |
+| GET | `/providers` | `h.listProviders` | `server/src/httpapi/httpapi.go:152` |
+| GET | `/quickreplies` | `h.listQuickReplies` | `server/src/httpapi/httpapi.go:125` |
+| POST | `/quickreplies/reorder` | `h.reorderQuickReplies` | `server/src/httpapi/httpapi.go:126` |
+| DELETE | `/quickreplies/{name}` | `h.deleteQuickReply` | `server/src/httpapi/httpapi.go:129` |
+| GET | `/quickreplies/{name}` | `h.getQuickReply` | `server/src/httpapi/httpapi.go:127` |
+| PUT | `/quickreplies/{name}` | `h.putQuickReply` | `server/src/httpapi/httpapi.go:128` |
+| GET | `/secrets` | `h.listSecrets` | `server/src/httpapi/httpapi.go:147` |
+| DELETE | `/secrets/{name}` | `h.deleteSecret` | `server/src/httpapi/httpapi.go:149` |
+| PUT | `/secrets/{name}` | `h.putSecret` | `server/src/httpapi/httpapi.go:148` |
+| GET | `/shared` | `h.listShared` | `server/src/httpapi/httpapi.go:242` |
+| POST | `/shared` | `h.putShared` | `server/src/httpapi/httpapi.go:243` |
+| GET | `/shared/private` | `h.listProfileShared` | `server/src/httpapi/httpapi.go:246` |
+| POST | `/shared/private` | `h.putProfileShared` | `server/src/httpapi/httpapi.go:247` |
+| DELETE | `/shared/private/{name}` | `h.deleteProfileShared` | `server/src/httpapi/httpapi.go:249` |
+| GET | `/shared/private/{name}` | `h.getProfileShared` | `server/src/httpapi/httpapi.go:248` |
+| DELETE | `/shared/{name}` | `h.deleteShared` | `server/src/httpapi/httpapi.go:245` |
+| GET | `/shared/{name}` | `h.getShared` | `server/src/httpapi/httpapi.go:244` |
 | GET | `/system` | `h.adminOnly(h.getSystem)` | `server/src/httpapi/admin_routes.go:23` |
 | PUT | `/system` | `h.adminOnly(h.putSystem)` | `server/src/httpapi/admin_routes.go:24` |
-| GET | `/universes` | `h.listUniverses` | `server/src/httpapi/httpapi.go:240` |
-| POST | `/universes/reload` | `h.reloadUniverses` | `server/src/httpapi/httpapi.go:251` |
-| DELETE | `/universes/{name}` | `h.deleteUniverse` | `server/src/httpapi/httpapi.go:243` |
-| GET | `/universes/{name}` | `h.getUniverse` | `server/src/httpapi/httpapi.go:241` |
-| PUT | `/universes/{name}` | `h.putUniverse` | `server/src/httpapi/httpapi.go:242` |
-| POST | `/universes/{name}/copy` | `h.copyUniverse` | `server/src/httpapi/httpapi.go:244` |
-| POST | `/universes/{name}/images` | `h.uploadUniverseImage` | `server/src/httpapi/httpapi.go:246` |
-| POST | `/universes/{name}/images/generate` | `h.generateUniverseImage` | `server/src/httpapi/httpapi.go:247` |
-| PUT | `/universes/{name}/images/primary` | `h.primaryUniverseImage` | `server/src/httpapi/httpapi.go:250` |
-| DELETE | `/universes/{name}/images/{file}` | `h.deleteUniverseImage` | `server/src/httpapi/httpapi.go:249` |
-| GET | `/universes/{name}/images/{file}` | `h.getUniverseImage` | `server/src/httpapi/httpapi.go:245` |
-| PATCH | `/universes/{name}/images/{file}` | `h.patchUniverseImage` | `server/src/httpapi/httpapi.go:248` |
-| GET | `/user` | `h.getUser` | `server/src/httpapi/httpapi.go:107` |
-| PATCH | `/user` | `h.patchUser` | `server/src/httpapi/httpapi.go:109` |
-| PUT | `/user` | `h.putUser` | `server/src/httpapi/httpapi.go:108` |
+| GET | `/system/backups` | `h.adminOnly(h.listBackups)` | `server/src/httpapi/backup_routes.go:10` |
+| POST | `/system/backups` | `h.adminOnly(h.createBackup)` | `server/src/httpapi/backup_routes.go:11` |
+| GET | `/system/backups/pending` | `h.adminOnly(h.getPendingRestore)` | `server/src/httpapi/backup_routes.go:12` |
+| DELETE | `/system/backups/{name}` | `h.adminOnly(h.deleteBackup)` | `server/src/httpapi/backup_routes.go:15` |
+| GET | `/system/backups/{name}` | `h.adminOnly(h.getBackup)` | `server/src/httpapi/backup_routes.go:13` |
+| GET | `/system/backups/{name}/download` | `h.adminOnly(h.downloadBackup)` | `server/src/httpapi/backup_routes.go:14` |
+| POST | `/system/backups/{name}/restore` | `h.adminOnly(h.restoreBackup)` | `server/src/httpapi/backup_routes.go:16` |
+| GET | `/universes` | `h.listUniverses` | `server/src/httpapi/httpapi.go:252` |
+| POST | `/universes/reload` | `h.reloadUniverses` | `server/src/httpapi/httpapi.go:263` |
+| DELETE | `/universes/{name}` | `h.deleteUniverse` | `server/src/httpapi/httpapi.go:255` |
+| GET | `/universes/{name}` | `h.getUniverse` | `server/src/httpapi/httpapi.go:253` |
+| PUT | `/universes/{name}` | `h.putUniverse` | `server/src/httpapi/httpapi.go:254` |
+| POST | `/universes/{name}/copy` | `h.copyUniverse` | `server/src/httpapi/httpapi.go:256` |
+| POST | `/universes/{name}/images` | `h.uploadUniverseImage` | `server/src/httpapi/httpapi.go:258` |
+| POST | `/universes/{name}/images/generate` | `h.generateUniverseImage` | `server/src/httpapi/httpapi.go:259` |
+| PUT | `/universes/{name}/images/primary` | `h.primaryUniverseImage` | `server/src/httpapi/httpapi.go:262` |
+| DELETE | `/universes/{name}/images/{file}` | `h.deleteUniverseImage` | `server/src/httpapi/httpapi.go:261` |
+| GET | `/universes/{name}/images/{file}` | `h.getUniverseImage` | `server/src/httpapi/httpapi.go:257` |
+| PATCH | `/universes/{name}/images/{file}` | `h.patchUniverseImage` | `server/src/httpapi/httpapi.go:260` |
+| GET | `/user` | `h.getUser` | `server/src/httpapi/httpapi.go:113` |
+| PATCH | `/user` | `h.patchUser` | `server/src/httpapi/httpapi.go:115` |
+| PUT | `/user` | `h.putUser` | `server/src/httpapi/httpapi.go:114` |
 | GET | `/users` | `h.adminOnly(h.listUsers)` | `server/src/httpapi/admin_routes.go:15` |
 | POST | `/users` | `h.adminOnly(h.createUser)` | `server/src/httpapi/admin_routes.go:16` |
 | POST | `/users/invite` | `h.adminOnly(h.createUserInvite)` | `server/src/httpapi/admin_routes.go:17` |
@@ -162,6 +175,7 @@ Extracted from `server/src/httpapi` route registrations.
 
 `?window=` kinds from `router.ts`:
 
+- `activity`
 - `chat-history`
 - `chat-lorebook`
 - `chat-settings`
@@ -173,6 +187,54 @@ Extracted from `server/src/httpapi` route registrations.
 - `settings`
 - `turn-detail`
 - `ui-kit`
+
+## Frontend child windows
+
+`?window=` kinds from `app-shell-windows.ts` (element rendered):
+
+| Kind | Element |
+|---|---|
+| `chat-history` | `history-browser` |
+| `party-manager` | `party-manager` |
+| `media-rail` | `media-rail` |
+| `activity` | `activity-panel` |
+| `settings` | `settings-screen` |
+| `chat-settings` | `chat-settings` |
+| `debug` | `debug-screen` |
+| `context` | `context-inspector` |
+| `turn-detail` | `turn-detail` |
+| `chat-lorebook` | `chat-lorebook` |
+| `global-lorebook` | `chat-lorebook` |
+| `ui-kit` | `ui-kit` |
+
+## Settings tabs
+
+From `settings-tabs.ts` (`?window=settings&tab=`):
+
+- `system` — System (admin)
+- `backup` — Backup (admin)
+- `connections` — Connections
+- `generation` — Global Queue
+- `images` — Images
+- `compression` — Compression
+- `scroll` — Scroll
+- `profile` — Profile
+- `appearance` — Appearance
+- `history` — History
+- `quickreplies` — Quick replies
+- `regex` — Regex
+- `shared` — Shared
+- `debug` — Debug
+- `about` — About
+
+## Chat settings tabs
+
+From `chat-settings.ts` (`?window=chat-settings&tab=`):
+
+- `general` — General
+- `images` — Images
+- `history` — History
+- `state` — State
 
 ## Frontend overlays
 

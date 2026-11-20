@@ -13,10 +13,10 @@ import (
 // system. Config blobs are JSON; the api package owns their types.
 // This layer does SQL only — no validation, no semantics.
 
-// APIRecord is one api row.
+// APIRecord is one api row: a provider account. It deliberately carries no
+// connection type; type/model live on ConnectionRecord.
 type APIRecord struct {
 	ID         int64
-	Type       string // 'chat' | 'image'
 	Connection string // base URL
 	API        string // provider key
 	Config     json.RawMessage
@@ -25,7 +25,7 @@ type APIRecord struct {
 // ConnectionRecord is one connections row.
 type ConnectionRecord struct {
 	ID       int64
-	Type     string // 'chat' | 'image'; equals parent APIRecord.Type
+	Type     string // 'chat' | 'image' | 'multimodal' | 'image_textgen'
 	Name     string
 	Provider string // upstream router/aggregator
 	APIID    int64
@@ -35,8 +35,8 @@ type ConnectionRecord struct {
 // CreateAPI inserts an api row.
 func (m *Manager) CreateAPI(ctx context.Context, r APIRecord) (APIRecord, error) {
 	res, err := m.core.ExecContext(ctx,
-		`INSERT INTO api (type, connection, api, config) VALUES (?, ?, ?, ?)`,
-		r.Type, r.Connection, r.API, rawOrNull(r.Config),
+		`INSERT INTO api (connection, api, config) VALUES (?, ?, ?)`,
+		r.Connection, r.API, rawOrNull(r.Config),
 	)
 	if err != nil {
 		return APIRecord{}, fmt.Errorf("storage: create api: %w", err)
@@ -53,8 +53,8 @@ func (m *Manager) GetAPI(ctx context.Context, id int64) (APIRecord, error) {
 	var r APIRecord
 	var config sql.NullString
 	err := m.core.QueryRowContext(ctx,
-		`SELECT id, type, connection, api, config FROM api WHERE id = ?`, id,
-	).Scan(&r.ID, &r.Type, &r.Connection, &r.API, &config)
+		`SELECT id, connection, api, config FROM api WHERE id = ?`, id,
+	).Scan(&r.ID, &r.Connection, &r.API, &config)
 	if errors.Is(err, sql.ErrNoRows) {
 		return APIRecord{}, fmt.Errorf("storage: api %d: %w", id, ErrNotFound)
 	}
@@ -65,16 +65,10 @@ func (m *Manager) GetAPI(ctx context.Context, id int64) (APIRecord, error) {
 	return r, nil
 }
 
-// ListAPIs returns api rows, optionally filtered by type (” = all).
-func (m *Manager) ListAPIs(ctx context.Context, apiType string) ([]APIRecord, error) {
-	q := `SELECT id, type, connection, api, config FROM api`
-	args := []any{}
-	if apiType != "" {
-		q += ` WHERE type = ?`
-		args = append(args, apiType)
-	}
-	q += ` ORDER BY id`
-	rows, err := m.core.QueryContext(ctx, q, args...)
+// ListAPIs returns every api row in id order.
+func (m *Manager) ListAPIs(ctx context.Context) ([]APIRecord, error) {
+	rows, err := m.core.QueryContext(ctx,
+		`SELECT id, connection, api, config FROM api ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("storage: list apis: %w", err)
 	}
@@ -83,7 +77,7 @@ func (m *Manager) ListAPIs(ctx context.Context, apiType string) ([]APIRecord, er
 	for rows.Next() {
 		var r APIRecord
 		var config sql.NullString
-		if err := rows.Scan(&r.ID, &r.Type, &r.Connection, &r.API, &config); err != nil {
+		if err := rows.Scan(&r.ID, &r.Connection, &r.API, &config); err != nil {
 			return nil, fmt.Errorf("storage: scan api: %w", err)
 		}
 		r.Config = json.RawMessage(config.String)
@@ -95,8 +89,8 @@ func (m *Manager) ListAPIs(ctx context.Context, apiType string) ([]APIRecord, er
 // UpdateAPI overwrites an api row's mutable columns.
 func (m *Manager) UpdateAPI(ctx context.Context, id int64, r APIRecord) (APIRecord, error) {
 	_, err := m.core.ExecContext(ctx,
-		`UPDATE api SET type=?, connection=?, api=?, config=? WHERE id=?`,
-		r.Type, r.Connection, r.API, rawOrNull(r.Config), id,
+		`UPDATE api SET connection=?, api=?, config=? WHERE id=?`,
+		r.Connection, r.API, rawOrNull(r.Config), id,
 	)
 	if err != nil {
 		return APIRecord{}, fmt.Errorf("storage: update api %d: %w", id, err)

@@ -113,6 +113,103 @@ func TestBuildSchemaDoc(t *testing.T) {
 	}
 }
 
+func TestBuildTypesDoc(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "server", "src", "thing", "types.go"), `package thing
+
+// Thing is a wire type.
+type Thing struct {
+	// Name is the label.
+	Name string `+"`json:\"name\"`"+`
+	Skip int    `+"`json:\"-\"`"+`
+	Untagged int
+	hidden   string
+}
+`)
+	writeFile(t, filepath.Join(root, "server", "src", "httpapi", "routes.go"), `package httpapi
+
+import (
+	"context"
+	"net/http"
+
+	"example/thing"
+)
+
+func mount(mux *http.ServeMux, h *handlers) {
+	mux.HandleFunc("POST /things", h.createThing)
+	mux.HandleFunc("GET /things", h.listThings)
+}
+
+func (h *handlers) createThing(w http.ResponseWriter, r *http.Request) {
+	route(w, r, 200, func(ctx context.Context, req thing.Thing) (any, error) {
+		return nil, nil
+	})
+}
+
+func (h *handlers) listThings(w http.ResponseWriter, r *http.Request) {}
+
+func route[TReq any](w http.ResponseWriter, r *http.Request, status int, fn func(context.Context, TReq) (any, error)) {
+}
+`)
+	doc, err := buildTypesDoc(root)
+	if err != nil {
+		t.Fatalf("types doc: %v", err)
+	}
+	for _, want := range []string{
+		"# API request bodies",
+		"| `thing.Thing` | POST /things |",
+		"## `thing.Thing`",
+		"Defined in `server/src/thing/types.go`.",
+		"| `Name` | `name` | `string` | Name is the label. |",
+		// An untagged exported field still serializes under its Go name.
+		"| `Untagged` | — | `int` |  |",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Fatalf("types doc missing %q:\n%s", want, doc)
+		}
+	}
+	if strings.Contains(doc, "GET /things") {
+		t.Fatal("read-only routes have no request body")
+	}
+	if strings.Contains(doc, "`Skip`") || strings.Contains(doc, "hidden") {
+		t.Fatalf("ignored/unexported fields leaked into the doc:\n%s", doc)
+	}
+}
+
+func TestFrontendRouteDocs(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "webui", "app", "src", "components", "app-shell-windows.ts"), "switch (kind) {\n"+
+		"  case \"party-manager\":\n    return html`<div class=\"single\"><party-manager></party-manager></div>`;\n"+
+		"  case \"settings\":\n    return html`<div class=\"single\"><settings-screen></settings-screen></div>`;\n"+
+		"  default:\n    return html`<div>nope</div>`;\n}\n")
+	writeFile(t, filepath.Join(root, "webui", "app", "src", "components", "settings-tabs.ts"),
+		"export const SETTINGS_TABS = [\n  { id: \"system\", label: \"System\", admin: true },\n  { id: \"profile\", label: \"Profile\" },\n];\n")
+	writeFile(t, filepath.Join(root, "webui", "app", "src", "components", "chat-settings.ts"),
+		"const TABS = [\n  { id: \"general\", label: \"General\" },\n];\n")
+
+	windows := frontendWindows(root)
+	if len(windows) != 2 || windows[0].Element != "party-manager" || windows[1].Element != "settings-screen" {
+		t.Fatalf("windows = %+v", windows)
+	}
+	tabs := tabCatalog(root, "components/settings-tabs.ts")
+	if len(tabs) != 2 || !tabs[0].Admin || tabs[1].Admin {
+		t.Fatalf("settings tabs = %+v", tabs)
+	}
+	if got := tabCatalog(root, "components/chat-settings.ts"); len(got) != 1 || got[0].ID != "general" {
+		t.Fatalf("chat tabs = %+v", got)
+	}
+
+	var b strings.Builder
+	writeFrontendDocs(&b, root)
+	for _, want := range []string{"## Frontend child windows", "| `party-manager` | `party-manager` |", "## Settings tabs", "`system` — System (admin)"} {
+		if !strings.Contains(b.String(), want) {
+			t.Fatalf("frontend docs missing %q:\n%s", want, b.String())
+		}
+	}
+}
+
 func TestCheckDocs(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

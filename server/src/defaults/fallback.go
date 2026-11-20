@@ -1,0 +1,70 @@
+package defaults
+
+// fallbackApp and fallbackUser keep a bare binary usable when the
+// template file is missing. They are intentionally shorter than the
+// shipped defaults.json: the file, not this code, is the canonical text.
+var (
+	defaultForceTokens = []string{"\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"}
+	fallbackApp        = App{
+		Port: 8080, Listen: "127.0.0.1",
+		Companion: Companion{Listen: "127.0.0.1", Port: 8099},
+		Compression: Compression{
+			Enabled: true, Rate: 0.65, KeepTurns: 8, MinChars: 80,
+			ChunkSize: 256, ChunkOverlap: 20,
+			Model: "Xenova/distilroberta-base", Quantize: "auto",
+			Server: CompressionServer{
+				Enabled: true, Provider: "auto",
+				Model:    "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+				Quantize: "auto", TimeoutSecs: 60, MaxPerScan: 4,
+				ForceTokens: defaultForceTokens, DropConsecutive: true,
+			},
+		},
+	}
+	fallbackUser = User{
+		PartyGeneration: PartyGeneration{
+			Single:       "You are {{party}}. Respond in character to the current scene.",
+			Group:        "You portray the characters listed in {{party}}. Give each character a distinct response.",
+			PostInstruct: "Generate a reply for {{user}} without blurring characters into one voice.",
+		},
+		UniverseGeneration: UniverseGeneration{
+			User: UniverseUserGeneration{
+				FinalInstruct: "Before the response, emit a <preplan> block with LOC / ACTORS / CHANGES / CLOCK in telegraphic shorthand under 30 words, then the reply.",
+			},
+			Party: UniversePartyGeneration{
+				Pacing: Pacing{
+					Select: []string{
+						"Never advance the scene while responding.",
+						"Allowed to advance the scene in a microbeat.",
+						"Allowed to advance the scene in a beat.",
+						"Allowed to advance the scene as a full turn.",
+					},
+				},
+				PostInstruct:  "Respond to the actions/dialog of {{party}}.",
+				FinalInstruct: "Before the response, emit a <preplan> block summarizing {{party}}'s present-tense actions and dialogue as ACTORS / ACTION / DIALOGUE / CHANGES, or NO CHANGE, under 30 words, then the reply.",
+			},
+		},
+		Scroll: Scroll{
+			TurnGrouping:      "full_round",
+			PartyTurnGrouping: "party_rows",
+			Cache: ScrollCache{
+				TTLSecs:            86400,
+				DeathSecs:          604800,
+				PreviousResponseID: "auto",
+				PromptCacheKey:     "auto",
+			},
+			Lore: ScrollLore{MaxTokens: 12000, MaxPercent: 25, CompressRate: 0.65},
+			Budget: Budget{
+				Mode: "simple", Preset: "balanced", Compression: "middle",
+				CurrentTurnPercent: 5, RecentRounds: 4,
+				LorePercent: 25, LoreTransientPercent: 40,
+				LoreAppendPercent: 20,
+				RampMin:           8192, RampMax: 65536,
+			},
+		},
+		Image: ImageDefaults{
+			TextgenPre:  "Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composition, and mood.",
+			TextgenPost: "Return only the image prompt, without explanations or markdown.",
+			Prompt:      "{{prompt}}",
+		},
+	}
+)

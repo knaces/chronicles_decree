@@ -5,13 +5,15 @@ import { displayName } from "../api/naming";
 import "./settings-debug";
 import "./debug-terminal";
 import "./debug-capture";
+import "./debug-image-lab";
 import "./ui-tabs";
 
-export type DebugTab = "overview" | "capture" | "terminal";
+export type DebugTab = "overview" | "capture" | "images" | "terminal";
 
 const TABS = [
   { id: "overview", label: "Overview" },
   { id: "capture", label: "Capture" },
+  { id: "images", label: "Images" },
   { id: "terminal", label: "Terminal" },
 ];
 
@@ -74,6 +76,10 @@ export class DebugScreen extends LitElement {
         flex: 1;
         min-width: 0;
       }
+      main.images > debug-image-lab {
+        flex: 0 1 820px;
+        min-width: 0;
+      }
       main.capture {
         padding: 8px;
         overflow: hidden;
@@ -114,7 +120,7 @@ export class DebugScreen extends LitElement {
   }
 
   private applyInitialTab(): void {
-    if (this.initialTab === "overview" || this.initialTab === "capture" || this.initialTab === "terminal") {
+    if (this.initialTab === "overview" || this.initialTab === "capture" || this.initialTab === "images" || this.initialTab === "terminal") {
       this._tab = this.initialTab;
     }
   }
@@ -148,7 +154,9 @@ export class DebugScreen extends LitElement {
           ? html`<debug-terminal></debug-terminal>`
           : this._tab === "capture"
             ? html`<debug-capture></debug-capture>`
-            : html`<settings-debug .standalone=${true}></settings-debug>`}
+            : this._tab === "images"
+              ? html`<debug-image-lab></debug-image-lab>`
+              : html`<settings-debug .standalone=${true}></settings-debug>`}
       </main>
     `;
   }

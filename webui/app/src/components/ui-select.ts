@@ -1,7 +1,16 @@
 import { LitElement, html, css } from "lit";
 import type { TemplateResult } from "lit";
 import { sharedStyles } from "./styles";
-import { matchesSearch } from "../state/search";
+import {
+  filterCombobox,
+  firstEnabledIndex,
+  isComboboxOpenKey,
+  lastEnabledIndex,
+  measureComboboxMenu,
+  moveComboboxActive,
+  sameMenuPosition,
+  type MenuPosition,
+} from "./combobox";
 import "./virtual-scroller";
 
 export interface SelectOption {
@@ -22,14 +31,6 @@ export interface SelectOption {
 export interface SelectChangeDetail {
   key: string | number;
   option: SelectOption;
-}
-
-interface MenuPosition {
-  left: number;
-  width: number;
-  top: number | null;
-  bottom: number | null;
-  maxHeight: number;
 }
 
 function sameKey(a: unknown, b: unknown): boolean {
@@ -56,6 +57,7 @@ export class UISelect extends LitElement {
     virtual: { type: Boolean },
     rowHeight: { type: Number, attribute: "row-height" },
     menuHeight: { type: Number, attribute: "menu-height" },
+    menuMinWidth: { type: Number, attribute: "menu-min-width" },
     actionLabel: { type: String, attribute: "action-label" },
     actionIcon: { type: String, attribute: "action-icon" },
     actionTitle: { type: String, attribute: "action-title" },
@@ -146,7 +148,17 @@ export class UISelect extends LitElement {
       .search {
         flex: 0 0 auto;
         margin: 6px;
+        padding: 4px 7px;
+        min-width: 0;
         font-size: 12px;
+        background: var(--bg);
+        color: var(--fg);
+        border: 1px solid var(--border);
+        border-radius: 5px;
+      }
+      .search:focus {
+        outline: none;
+        border-color: var(--accent);
       }
       .options {
         min-height: 0;
@@ -229,6 +241,7 @@ export class UISelect extends LitElement {
   declare virtual: boolean;
   declare rowHeight: number;
   declare menuHeight: number;
+  declare menuMinWidth: number;
   declare actionLabel: string;
   declare actionIcon: string;
   declare actionTitle: string;
@@ -240,7 +253,6 @@ export class UISelect extends LitElement {
   declare _query: string;
   declare _active: number;
   declare _pos: MenuPosition;
-
   constructor() {
     super();
     this.items = [];
@@ -251,6 +263,7 @@ export class UISelect extends LitElement {
     this.virtual = false;
     this.rowHeight = 30;
     this.menuHeight = 300;
+    this.menuMinWidth = 0;
     this.actionLabel = "";
     this.actionIcon = "";
     this.actionTitle = "";
@@ -297,47 +310,22 @@ export class UISelect extends LitElement {
   }
 
   private filtered(): SelectOption[] {
-    const items = this.items ?? [];
-    return items.filter((option) =>
-      matchesSearch([option.label, option.meta, ...(option.keywords ?? [])], this._query),
-    );
-  }
-
-  private firstEnabledIndex(options: SelectOption[]): number {
-    return options.findIndex((option) => !option.disabled);
+    return filterCombobox(this.items ?? [], this._query, (option) => [
+      option.label,
+      option.meta,
+      ...(option.keywords ?? []),
+    ]);
   }
 
   private measure(): void {
     const control = this.renderRoot.querySelector(".control") as HTMLElement | null;
     if (!control) return;
-    const rect = control.getBoundingClientRect();
-    const margin = 8;
-    const desired = Math.max(120, this.menuHeight || 300);
-    const spaceBelow = window.innerHeight - rect.bottom - margin;
-    const spaceAbove = rect.top - margin;
-    const openUp = spaceBelow < Math.min(desired, 180) && spaceAbove > spaceBelow;
-    // Reserve room for the search box so the whole panel stays on screen.
-    const chrome = this.searchable ? 38 : 0;
-    const available = Math.max(96, openUp ? spaceAbove : spaceBelow);
-    const maxHeight = Math.max(60, Math.min(desired, available) - chrome);
-    const width = Math.max(160, rect.width || 0);
-    const next: MenuPosition = {
-      left: Math.max(margin, Math.min(rect.left || 0, window.innerWidth - width - margin)),
-      width,
-      top: openUp ? null : Math.max(margin, rect.bottom + 2),
-      bottom: openUp ? Math.max(margin, window.innerHeight - rect.top + 2) : null,
-      maxHeight,
-    };
-    const current = this._pos;
-    if (
-      current.left === next.left &&
-      current.width === next.width &&
-      current.top === next.top &&
-      current.bottom === next.bottom &&
-      current.maxHeight === next.maxHeight
-    ) {
-      return;
-    }
+    const next = measureComboboxMenu(control, {
+      desired: this.menuHeight || 300,
+      searchable: this.searchable,
+      minWidth: this.menuMinWidth,
+    });
+    if (sameMenuPosition(this._pos, next)) return;
     this._pos = next;
   }
 
@@ -346,7 +334,7 @@ export class UISelect extends LitElement {
     this._query = "";
     const options = this.filtered();
     const selected = options.findIndex((option) => sameKey(option.key, this.value));
-    this._active = selected >= 0 ? selected : this.firstEnabledIndex(options);
+    this._active = selected >= 0 ? selected : firstEnabledIndex(options);
     this.measure();
     this._open = true;
     document.addEventListener("pointerdown", this.onDocPointerDown, true);
@@ -412,12 +400,8 @@ export class UISelect extends LitElement {
 
   private moveActive(delta: number): void {
     const options = this.filtered();
-    if (options.length === 0) return;
-    let index = this._active;
-    for (let step = 0; step < options.length; step++) {
-      index = (index + delta + options.length) % options.length;
-      if (!options[index]?.disabled) break;
-    }
+    const index = moveComboboxActive(options, this._active, delta);
+    if (index < 0) return;
     this._active = index;
     if (this.virtual) {
       const scroller = this.renderRoot.querySelector("virtual-scroller") as
@@ -432,7 +416,7 @@ export class UISelect extends LitElement {
     if (origin instanceof HTMLElement && origin.closest(".action")) return;
     const fromSearch = origin instanceof HTMLInputElement;
     if (!this._open) {
-      if (["Enter", " ", "ArrowDown", "ArrowUp"].includes(event.key)) {
+      if (isComboboxOpenKey(event.key)) {
         event.preventDefault();
         void this.openMenu();
       }
@@ -457,7 +441,7 @@ export class UISelect extends LitElement {
     if (event.key === "Enter") {
       event.preventDefault();
       const options = this.filtered();
-      const index = this._active >= 0 ? this._active : this.firstEnabledIndex(options);
+      const index = this._active >= 0 ? this._active : firstEnabledIndex(options);
       const option = options[index];
       if (option) this.choose(option);
       return;
@@ -466,26 +450,19 @@ export class UISelect extends LitElement {
       if (fromSearch) return;
       event.preventDefault();
       const options = this.filtered();
-      this._active = this.firstEnabledIndex(options);
+      this._active = firstEnabledIndex(options);
       return;
     }
     if (event.key === "End") {
       if (fromSearch) return;
       event.preventDefault();
-      const options = this.filtered();
-      for (let index = options.length - 1; index >= 0; index--) {
-        if (!options[index].disabled) {
-          this._active = index;
-          break;
-        }
-      }
+      this._active = lastEnabledIndex(this.filtered());
     }
   }
 
   private onQueryInput(event: Event): void {
     this._query = (event.target as HTMLInputElement).value;
-    const options = this.filtered();
-    this._active = this.firstEnabledIndex(options);
+    this._active = firstEnabledIndex(this.filtered());
   }
 
   private renderIcon(option: SelectOption | null) {

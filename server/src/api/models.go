@@ -13,6 +13,60 @@ import (
 type Model struct {
 	ID      string `json:"id"`
 	OwnedBy string `json:"owned_by,omitempty"`
+	// Metadata is informational: it never changes the request by itself.
+	ContextWindow        int     `json:"context_window,omitempty"`
+	MaxOutputTokens      int     `json:"max_output_tokens,omitempty"`
+	InputCostPerMillion  float64 `json:"input_cost_per_million,omitempty"`
+	OutputCostPerMillion float64 `json:"output_cost_per_million,omitempty"`
+	Mode                 string  `json:"mode,omitempty"`
+	SupportsVision       bool    `json:"supports_vision,omitempty"`
+	SupportsReasoning    bool    `json:"supports_reasoning,omitempty"`
+	MetadataSource       string  `json:"metadata_source,omitempty"`
+}
+
+// FilterModelsForType narrows a mixed provider catalog to a connection type.
+// It is conservative on purpose: a model without any mode information is kept
+// (many providers publish ids only), and an all-unknown catalog is returned
+// unchanged. That keeps the picker useful instead of silently empty.
+func FilterModelsForType(models []Model, connType string) []Model {
+	if connType == "" || len(models) == 0 {
+		return models
+	}
+	known := false
+	out := make([]Model, 0, len(models))
+	for _, m := range models {
+		mode := strings.ToLower(strings.TrimSpace(m.Mode))
+		if mode == "" {
+			// Unknown modes are kept for text transports (most id-only
+			// catalogs are chat models) but not for image pickers, which rely
+			// on an explicit image catalog.
+			if connType != "image" {
+				out = append(out, m)
+			}
+			continue
+		}
+		known = true
+		if modelModeMatches(mode, connType) {
+			out = append(out, m)
+		}
+	}
+	if !known || len(out) == 0 {
+		return models
+	}
+	return out
+}
+
+func modelModeMatches(mode, connType string) bool {
+	imageMode := mode == "image" || strings.HasPrefix(mode, "image_")
+	switch connType {
+	case "image":
+		return imageMode
+	case "chat", "multimodal", "image_textgen":
+		return !imageMode &&
+			mode != "embedding" && mode != "rerank" && mode != "moderation" &&
+			!strings.HasPrefix(mode, "audio")
+	}
+	return true
 }
 
 // ListModels fetches the provider's model list. It uses the same base

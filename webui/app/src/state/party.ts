@@ -2,6 +2,7 @@
 // settings screen, and the trigger modal. Keeping the parsing/migration and
 // payload building here means both editors produce the same shape.
 import type {
+  DraftState,
   PartyConfig,
   PartyGeneration,
   PartySettings,
@@ -124,6 +125,7 @@ export const DEFAULT_PARTY_SETTINGS: PartySettings = {
   chain_limit: 4,
   party_response_connection: 0,
   party_generation_connection: 0,
+  display: "both",
   party_generation: { single: "", group: "", post_instruct: "" },
   universe_generation: {
     user: { header: "", footer: "", final_instruct: "" },
@@ -146,6 +148,7 @@ export interface PartySettingsDraft {
   universe_response: PartySettings["universe_response"];
   sort: PartySettings["sort"];
   group_connection: PartySettings["group_connection"];
+  display: PartySettings["display"];
   chain_limit: number;
   response_connection: number;
   generation_connection: number;
@@ -221,6 +224,7 @@ export function settingsDraft(
     universe_response: effective.universe_response,
     sort: effective.sort,
     group_connection: effective.group_connection,
+    display: effective.display,
     chain_limit: effective.chain_limit,
     response_connection: rawNumber(raw, "party_response_connection"),
     generation_connection: rawNumber(raw, "party_generation_connection"),
@@ -249,6 +253,7 @@ export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride
     universe_response: draft.universe_response,
     sort: draft.sort,
     group_connection: draft.group_connection,
+    display: draft.display,
     chain_limit: draft.chain_limit,
     party_response_connection: draft.response_connection,
     party_generation_connection: draft.generation_connection,
@@ -274,6 +279,15 @@ export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride
     },
     universe_response_state_notes: draft.universe_state_notes,
   };
+}
+
+/** The live party draft for one member (committed turns live in history). */
+export function partyDraftFor(drafts: Record<string, DraftState>, memberId: number): DraftState | null {
+  return (
+    Object.values(drafts).find(
+      (draft) => draft.kind === "party" && draft.owner_member === memberId && draft.total > 0,
+    ) ?? null
+  );
 }
 
 /** Draft -> profile `config.party` patch (structural settings only). */

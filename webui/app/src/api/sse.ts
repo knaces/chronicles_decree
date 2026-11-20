@@ -283,6 +283,26 @@ export async function streamContinue(
   });
 }
 
+/** Out-of-turn party reactions (no new user prompt or main reply). A member
+ * id limits the job to that one member. */
+export async function streamParty(
+  chatId: number,
+  handlers: ReplyHandlers,
+  signal?: AbortSignal,
+  member = 0,
+): Promise<void> {
+  const id = requestId();
+  logLine("info", "sse", `party generate requested (chat ${chatId}${member ? `, member ${member}` : ""})`, chatId);
+  await startJob({
+    chatId,
+    path: `/chats/${chatId}/party/generate`,
+    body: member > 0 ? { request_id: id, member } : { request_id: id },
+    label: member > 0 ? `party · member ${member}` : "party",
+    handlers,
+    signal,
+  });
+}
+
 /** Attaches to one job, replaying from `after` and reconnecting on drops. */
 export async function attachJob(
   chatId: number,

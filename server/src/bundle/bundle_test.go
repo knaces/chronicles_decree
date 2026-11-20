@@ -30,6 +30,14 @@ func TestRoundTrip(t *testing.T) {
 	if manifest.Format != bundle.Format || manifest.Version != bundle.Version || manifest.Kind != "universe" {
 		t.Fatalf("manifest = %+v", manifest)
 	}
+	if len(manifest.Files) != 2 {
+		t.Fatalf("manifest files = %+v", manifest.Files)
+	}
+	for _, entry := range manifest.Files {
+		if entry.Size <= 0 || len(entry.SHA256) != 64 {
+			t.Fatalf("integrity entry = %+v", entry)
+		}
+	}
 	if len(got) != 2 {
 		t.Fatalf("files = %+v", got)
 	}

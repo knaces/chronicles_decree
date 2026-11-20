@@ -105,7 +105,7 @@ func TestSheetJSONShape(t *testing.T) {
 		t.Fatalf("notes keyword = %T", notes["keyword"])
 	}
 	names, ok := notesKeyword["list"].([]any)
-	if !ok || len(names) != 1 || names[0] != "Mira" || notesKeyword["fuzzy"] != true {
+	if !ok || len(names) != 1 || names[0] != "{{self}}" || notesKeyword["fuzzy"] != true {
 		t.Fatalf("notes keyword = %+v", notesKeyword)
 	}
 	notesScope, ok := notes["scope"].(map[string]any)

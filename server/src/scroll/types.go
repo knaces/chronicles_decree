@@ -1,14 +1,9 @@
 package scroll
 
-// Engine tunables (spec §2 defaults).
+// Engine tunables.
 const (
-	// DefaultRebuildTurns is RB ("Rebuild config with default
-	// optimized 16").
-	DefaultRebuildTurns = 16
-	// DefaultMaxWindow is the target envelope ceiling.
+	// DefaultMaxWindow is the default max context window (MCW).
 	DefaultMaxWindow = 48000
-	// DefaultMinWindow is the target fill after instructions.
-	DefaultMinWindow = 24000
 	// sessionGapSeconds is the same-session window (5 minutes
 	// including session_keepalive).
 	sessionGapSeconds int64 = 300

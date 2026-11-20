@@ -45,6 +45,8 @@ function shortNumber(n: number): string {
 export class ChatOptionsEditor extends LitElement {
   static properties = {
     draft: { attribute: false },
+    modelContextWindow: { type: Number, attribute: "model-context-window" },
+    modelMaxOutputTokens: { type: Number, attribute: "model-max-output-tokens" },
   };
 
   static styles = [
@@ -168,12 +170,15 @@ export class ChatOptionsEditor extends LitElement {
   ];
 
   declare draft: ChatDraft;
+  declare modelContextWindow: number;
+  declare modelMaxOutputTokens: number;
 
   constructor() {
     super();
+    this.modelContextWindow = 0;
+    this.modelMaxOutputTokens = 0;
     this.draft = {
       context_size: null,
-      min_window: null,
       max_response: null,
       max_key: "max_tokens",
       temperature: null,
@@ -282,24 +287,36 @@ export class ChatOptionsEditor extends LitElement {
       <fieldset>
         <legend>Limits</legend>
         <div class="opt limit">
-          <span class="label">Context size <span class="state">${this.draft.context_size === null ? "default" : ""}</span></span>
+          <span class="label">Context size <span class="state">${this.draft.context_size === null ? "default" : ""}${this.modelContextWindow > 0 ? ` · model max ${shortNumber(this.modelContextWindow)}` : ""}</span></span>
           <div class="limits">
             <input
               type="number"
               min="0"
+              max=${this.modelContextWindow > 0 ? this.modelContextWindow : undefined}
               step="1"
               placeholder="tokens"
               .value=${this.draft.context_size === null ? "" : String(this.draft.context_size)}
               @change=${(e: Event) => {
                 const raw = (e.target as HTMLInputElement).value.trim();
                 const n = raw ? Number(raw) : NaN;
-                this.set("context_size", Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
+                let value = Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
+                if (value !== null && this.modelContextWindow > 0) {
+                  value = Math.min(value, this.modelContextWindow);
+                }
+                this.set("context_size", value);
               }}
             />
             <div class="chips">
-              ${CONTEXT_PRESETS.map(
+              ${CONTEXT_PRESETS.filter((n) => this.modelContextWindow === 0 || n <= this.modelContextWindow).map(
                 (n) => html`<button type="button" @click=${() => this.set("context_size", n)}>${shortNumber(n)}</button>`,
               )}
+              ${this.modelContextWindow > 0
+                ? html`<button
+                    type="button"
+                    title="use the model's maximum input window"
+                    @click=${() => this.set("context_size", this.modelContextWindow)}
+                  >${shortNumber(this.modelContextWindow)} max</button>`
+                : null}
             </div>
           </div>
           <button
@@ -312,48 +329,23 @@ export class ChatOptionsEditor extends LitElement {
         </div>
 
         <div class="opt limit">
-          <span class="label">Min window <span class="state">${this.draft.min_window === null ? "default 24k" : ""}</span></span>
+          <span class="label">Max response <span class="state">${this.draft.max_response === null ? "default" : ""}${this.modelMaxOutputTokens > 0 ? ` · model max ${shortNumber(this.modelMaxOutputTokens)}` : ""}</span></span>
           <div class="limits">
             <input
               type="number"
               min="0"
-              step="1"
-              placeholder="tokens"
-              .value=${this.draft.min_window === null ? "" : String(this.draft.min_window)}
-              @change=${(e: Event) => {
-                const raw = (e.target as HTMLInputElement).value.trim();
-                const n = raw ? Number(raw) : NaN;
-                this.set("min_window", Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
-              }}
-            />
-            <div class="chips">
-              ${CONTEXT_PRESETS.map(
-                (n) => html`<button type="button" @click=${() => this.set("min_window", n)}>${shortNumber(n)}</button>`,
-              )}
-            </div>
-          </div>
-          <button
-            type="button"
-            class="reset"
-            title="use the 24k target fill"
-            ?disabled=${this.draft.min_window === null}
-            @click=${() => this.set("min_window", null)}
-          >×</button>
-        </div>
-
-        <div class="opt limit">
-          <span class="label">Max response <span class="state">${this.draft.max_response === null ? "default" : ""}</span></span>
-          <div class="limits">
-            <input
-              type="number"
-              min="0"
+              max=${this.modelMaxOutputTokens > 0 ? this.modelMaxOutputTokens : undefined}
               step="1"
               placeholder="tokens"
               .value=${this.draft.max_response === null ? "" : String(this.draft.max_response)}
               @change=${(e: Event) => {
                 const raw = (e.target as HTMLInputElement).value.trim();
                 const n = raw ? Number(raw) : NaN;
-                this.set("max_response", Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
+                let value = Number.isFinite(n) ? Math.max(0, Math.round(n)) : null;
+                if (value !== null && this.modelMaxOutputTokens > 0) {
+                  value = Math.min(value, this.modelMaxOutputTokens);
+                }
+                this.set("max_response", value);
               }}
             />
             <select

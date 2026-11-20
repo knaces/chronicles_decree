@@ -24,7 +24,6 @@ const REASONING_EFFORTS: ReadonlySet<string> = new Set([
 
 export interface ChatDraft {
   context_size: number | null;
-  min_window: number | null;
   max_response: number | null;
   max_key: MaxTokenKey;
   temperature: number | null;
@@ -46,6 +45,8 @@ export interface ChatDraft {
 /** Options the structured editor owns; everything else stays advanced. */
 const MANAGED = new Set([
   "context_size",
+  // Legacy target fill: removed by the budget redesign; kept here so the
+  // advanced JSON editor strips a stale value instead of resaving it.
   "min_window",
   "max_tokens",
   "max_completion_tokens",
@@ -98,7 +99,6 @@ function num(value: unknown): number | null {
 export function defaultChatDraft(): ChatDraft {
   return {
     context_size: null,
-    min_window: null,
     max_response: null,
     max_key: "max_tokens",
     temperature: null,
@@ -122,7 +122,6 @@ export function draftFromChat(chat: Record<string, unknown> | undefined): ChatDr
   const c = asObject(chat);
   const draft = defaultChatDraft();
   draft.context_size = num(c.context_size);
-  draft.min_window = num(c.min_window);
   const maxComplete = num(c.max_completion_tokens);
   const maxClassic = num(c.max_tokens);
   if (maxClassic !== null) {
@@ -182,13 +181,6 @@ export function validateChatDraft(draft: ChatDraft): string | null {
   if (draft.context_size !== null && (!Number.isInteger(draft.context_size) || draft.context_size < 0)) {
     return "context size must be a non-negative integer";
   }
-  if (draft.min_window !== null && (!Number.isInteger(draft.min_window) || draft.min_window < 0)) {
-    return "min window must be a non-negative integer";
-  }
-  if (draft.min_window !== null && draft.context_size !== null && draft.context_size > 0 &&
-      draft.min_window > draft.context_size) {
-    return "min window must be <= context size";
-  }
   if (draft.max_response !== null && (!Number.isInteger(draft.max_response) || draft.max_response < 0)) {
     return "max response must be a non-negative integer";
   }
@@ -222,7 +214,6 @@ export function mergeChat(
     chat[key] = value;
   };
   if (draft.context_size !== null) put("context_size", draft.context_size);
-  if (draft.min_window !== null) put("min_window", draft.min_window);
   if (draft.max_response !== null) put(draft.max_key, draft.max_response);
   if (draft.temperature !== null) put("temperature", draft.temperature);
   if (draft.top_p !== null) put("top_p", draft.top_p);

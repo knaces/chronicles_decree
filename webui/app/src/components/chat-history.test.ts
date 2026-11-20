@@ -201,6 +201,49 @@ describe("chat history virtualization", () => {
     expect(scroller.shadowRoot!.querySelectorAll("chat-image-row")).toHaveLength(1);
   });
 
+  it("collapses regenerated variants into one image row", async () => {
+    store.turns = [{
+      id: 1,
+      ts: 0,
+      role: "user",
+      member: 0,
+      text: "prompt",
+      position: 1000,
+      origin: "",
+      compressed: false,
+    }, {
+      id: 2,
+      ts: 0,
+      role: "assistant",
+      member: null,
+      text: "tail reply",
+      position: 2000,
+      origin: "",
+      compressed: false,
+      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+    }];
+    const base = {
+      url: "/images/11",
+      ts: 0,
+      anchor_turn_id: 2,
+      member: 0,
+      origin: "manual",
+      created_at: 0,
+      updated_at: 0,
+    };
+    store.images = [
+      { ...base, id: 11, position: 3000, status: "ready" as const },
+      { ...base, id: 12, position: 3100, status: "ready" as const, variant_of: 11 },
+      { ...base, id: 13, position: 3200, status: "ready" as const, variant_of: 11 },
+    ];
+    const { scroller } = await mount();
+    const rows = scroller.shadowRoot!.querySelectorAll("chat-image-row");
+    expect(rows).toHaveLength(1);
+    const row = rows[0] as HTMLElement & { variants?: ImageView[]; variantIndex?: number };
+    expect(row.variants?.map((img) => img.id)).toEqual([11, 12, 13]);
+    expect(row.variantIndex).toBe(2);
+  });
+
   it("takes a trailing user prompt as the tail with a generate action", async () => {
     store.turns = [{
       id: 1,

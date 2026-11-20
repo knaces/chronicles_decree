@@ -15,25 +15,17 @@ import (
 // --- Apis ---
 
 func (h *handlers) listAPIs(w http.ResponseWriter, r *http.Request) {
-	apis, err := h.deps.APIs.ListAPIs(r.Context(), r.URL.Query().Get("type"))
-	if err != nil {
-		writeError(w, err)
+	apis, err := h.deps.APIs.ListAPIs(r.Context())
+	if handleErr(w, err) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"apis": apis})
 }
 
 func (h *handlers) createAPI(w http.ResponseWriter, r *http.Request) {
-	var req api.API
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	created, err := h.deps.APIs.CreateAPI(r.Context(), req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, created)
+	route(w, r, http.StatusCreated, func(ctx context.Context, req api.API) (any, error) {
+		return h.deps.APIs.CreateAPI(ctx, req)
+	})
 }
 
 func (h *handlers) getAPI(w http.ResponseWriter, r *http.Request) {
@@ -42,8 +34,7 @@ func (h *handlers) getAPI(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a, err := h.deps.APIs.GetAPI(r.Context(), id)
-	if err != nil {
-		writeError(w, err)
+	if handleErr(w, err) {
 		return
 	}
 	writeJSON(w, http.StatusOK, a)
@@ -54,16 +45,9 @@ func (h *handlers) patchAPI(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req api.API
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	updated, err := h.deps.APIs.UpdateAPI(r.Context(), id, req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, updated)
+	route(w, r, http.StatusOK, func(ctx context.Context, req api.API) (any, error) {
+		return h.deps.APIs.UpdateAPI(ctx, id, req)
+	})
 }
 
 func (h *handlers) deleteAPI(w http.ResponseWriter, r *http.Request) {
@@ -71,8 +55,7 @@ func (h *handlers) deleteAPI(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.deps.APIs.DeleteAPI(r.Context(), id); err != nil {
-		writeError(w, err)
+	if handleErr(w, h.deps.APIs.DeleteAPI(r.Context(), id)) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -84,8 +67,7 @@ func (h *handlers) listAPIConnections(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	conns, err := h.deps.APIs.ListConnectionsForAPI(r.Context(), id)
-	if err != nil {
-		writeError(w, err)
+	if handleErr(w, err) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"connections": conns})
@@ -101,32 +83,23 @@ func (h *handlers) listConnections(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		conns, err := h.deps.APIs.ListConnectionsForAPI(r.Context(), apiID)
-		if err != nil {
-			writeError(w, err)
+		if handleErr(w, err) {
 			return
 		}
 		writeJSON(w, http.StatusOK, map[string]any{"connections": conns})
 		return
 	}
 	conns, err := h.deps.APIs.ListConnections(r.Context(), q.Get("type"))
-	if err != nil {
-		writeError(w, err)
+	if handleErr(w, err) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"connections": conns})
 }
 
 func (h *handlers) createConnection(w http.ResponseWriter, r *http.Request) {
-	var req api.Connection
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	created, err := h.deps.APIs.CreateConnection(r.Context(), req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, created)
+	route(w, r, http.StatusCreated, func(ctx context.Context, req api.Connection) (any, error) {
+		return h.deps.APIs.CreateConnection(ctx, req)
+	})
 }
 
 func (h *handlers) getConnection(w http.ResponseWriter, r *http.Request) {
@@ -135,8 +108,7 @@ func (h *handlers) getConnection(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.deps.APIs.GetConnection(r.Context(), id)
-	if err != nil {
-		writeError(w, err)
+	if handleErr(w, err) {
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
@@ -147,16 +119,9 @@ func (h *handlers) patchConnection(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req api.Connection
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	updated, err := h.deps.APIs.UpdateConnection(r.Context(), id, req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, updated)
+	route(w, r, http.StatusOK, func(ctx context.Context, req api.Connection) (any, error) {
+		return h.deps.APIs.UpdateConnection(ctx, id, req)
+	})
 }
 
 func (h *handlers) deleteConnection(w http.ResponseWriter, r *http.Request) {
@@ -164,8 +129,7 @@ func (h *handlers) deleteConnection(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.deps.APIs.DeleteConnection(r.Context(), id); err != nil {
-		writeError(w, err)
+	if handleErr(w, h.deps.APIs.DeleteConnection(r.Context(), id)) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
@@ -283,9 +247,33 @@ func (h *handlers) clientInfo(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// modelType reads the optional ?type= override used by the connection form
+// (an unsaved connection has no row to resolve).
+// wantsAllModels reports the picker's "show all" escape hatch.
+func wantsAllModels(r *http.Request) bool {
+	raw := strings.TrimSpace(r.URL.Query().Get("all"))
+	return raw == "1" || raw == "true"
+}
+
+func modelType(w http.ResponseWriter, r *http.Request) (string, bool) {
+	raw := strings.TrimSpace(r.URL.Query().Get("type"))
+	if raw == "" {
+		return "", true
+	}
+	if !api.ValidConnectionType(raw) {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid connection type"})
+		return "", false
+	}
+	return raw, true
+}
+
 // listAPIModels asks the provider for its model ids (GET <base>/models).
 func (h *handlers) listAPIModels(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	connType, ok := modelType(w, r)
 	if !ok {
 		return
 	}
@@ -294,6 +282,11 @@ func (h *handlers) listAPIModels(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	if connType != "" {
+		if path := api.ModelsPath(rc.API, connType); path != "" {
+			rc.ModelsPath = path
+		}
+	}
 	secret, err := h.secretFor(r.Context(), rc)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
@@ -304,13 +297,27 @@ func (h *handlers) listAPIModels(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"models": models})
+	filtered := !wantsAllModels(r)
+	if filtered {
+		models = api.FilterModelsForType(h.enrichModels(rc, models), connType)
+	} else {
+		models = h.enrichModels(rc, models)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"models": models, "models_path": rc.ModelsPath, "filtered": filtered,
+	})
 }
 
 // listConnectionModels resolves a connection endpoint (including a
-// client-IP target) before asking for models.
+// client-IP target) before asking for models. The saved connection type
+// selects the provider catalog (NanoGPT text vs image models); an explicit
+// ?type= override lets the form preview a type change before saving.
 func (h *handlers) listConnectionModels(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	connType, ok := modelType(w, r)
 	if !ok {
 		return
 	}
@@ -319,6 +326,11 @@ func (h *handlers) listConnectionModels(w http.ResponseWriter, r *http.Request) 
 		writeError(w, err)
 		return
 	}
+	if connType == "" {
+		connType = rc.Type
+	} else if path := api.ModelsPath(rc.API, connType); path != "" {
+		rc.ModelsPath = path
+	}
 	secret, err := h.secretFor(r.Context(), rc)
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error()})
@@ -329,7 +341,56 @@ func (h *handlers) listConnectionModels(w http.ResponseWriter, r *http.Request) 
 		writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error()})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"models": models, "base_url": rc.Connection, "endpoint_source": rc.EndpointSource})
+	filtered := !wantsAllModels(r)
+	if filtered {
+		models = api.FilterModelsForType(h.enrichModels(rc, models), connType)
+	} else {
+		models = h.enrichModels(rc, models)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"models": models, "filtered": filtered,
+		"base_url": rc.Connection, "endpoint_source": rc.EndpointSource,
+		"models_path": rc.ModelsPath, "effective_provider": rc.EffectiveProvider,
+	})
+}
+
+// enrichModels fills optional context/price metadata from the cached
+// LiteLLM catalog. Provider-supplied fields win; LiteLLM only fills gaps.
+func (h *handlers) enrichModels(rc api.ResolvedConnection, models []api.Model) []api.Model {
+	if h.deps.ModelInfo == nil || len(models) == 0 {
+		return models
+	}
+	provider := rc.API
+	if rc.EffectiveProvider != "" {
+		provider = rc.EffectiveProvider
+	}
+	for i := range models {
+		entry, ok := h.deps.ModelInfo.Lookup(provider, models[i].ID)
+		if !ok {
+			continue
+		}
+		if models[i].ContextWindow == 0 {
+			models[i].ContextWindow = entry.ContextWindow
+		}
+		if models[i].MaxOutputTokens == 0 {
+			models[i].MaxOutputTokens = entry.MaxOutputTokens
+		}
+		if models[i].InputCostPerMillion == 0 {
+			models[i].InputCostPerMillion = entry.InputCostPerToken * 1_000_000
+		}
+		if models[i].OutputCostPerMillion == 0 {
+			models[i].OutputCostPerMillion = entry.OutputCostPerToken * 1_000_000
+		}
+		if models[i].Mode == "" {
+			models[i].Mode = entry.Mode
+		}
+		models[i].SupportsVision = models[i].SupportsVision || entry.SupportsVision
+		models[i].SupportsReasoning = models[i].SupportsReasoning || entry.SupportsReasoning
+		if models[i].MetadataSource == "" {
+			models[i].MetadataSource = "litellm"
+		}
+	}
+	return models
 }
 
 // connectionTestResult is deliberately non-fatal: provider failures

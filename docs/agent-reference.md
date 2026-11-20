@@ -36,7 +36,8 @@ From `webui/`:
 
 ```bash
 npm test
-npm run build      # tsc --noEmit && vite build -> webui/default
+npm run lint:unused   # tsc --noUnusedLocals --noUnusedParameters
+npm run build         # tsc --noEmit && vite build -> webui/default
 ```
 
 Full local gate:

@@ -10,6 +10,7 @@ const storeMock = vi.hoisted(() => ({
   generation: { streaming: false, buffer: "", error: "" },
   activeChatId: 1 as number | null,
   swipeOriginals: {} as Record<string, any[]>,
+  partySettings: null as any,
   subscribe: vi.fn(() => () => {}),
   memberName: vi.fn((id: number) => `Member ${id}`),
 }));
@@ -58,6 +59,7 @@ afterEach(() => {
   storeMock.groups = [];
   storeMock.partyJobs = {};
   storeMock.swipeOriginals = {};
+  storeMock.partySettings = null;
   storeMock.generation = { streaming: false, buffer: "", error: "" };
 });
 
@@ -119,8 +121,7 @@ describe("last reply transient drafts", () => {
     expect([...root.querySelectorAll("button")].some((b) => b.textContent?.trim() === "regen")).toBe(true);
   });
 
-  it("renders the main draft before live party pending boxes", async () => {
-    storeMock.drafts = {
+  it("renders the main draft before live party pending boxes", async () => {    storeMock.drafts = {
       main: draft({ anchor_turn_id: 12 }),
     };
     storeMock.groups = [{ group_id: "g1", drafts: [] }];
@@ -132,6 +133,29 @@ describe("last reply transient drafts", () => {
     expect(boxes).toHaveLength(2);
     expect(boxes[0].textContent).toContain("Universe");
     expect(boxes[1].textContent).toContain("Member 2");
+  });
+
+  it("hides party text in the tail when the panel is the reading surface", async () => {
+    storeMock.partySettings = { display: "panel" };
+    storeMock.drafts = {
+      main: draft({ anchor_turn_id: 12 }),
+      party: draft({
+        draft_key: "group:g1:party:2",
+        slot: "party:2",
+        kind: "party",
+        owner_kind: "party",
+        owner_member: 2,
+        variants: ["Mira line."],
+      }),
+    };
+    storeMock.partyJobs = {
+      2: { member: 2, name: "Mira", state: "done", text: "Mira line." },
+    };
+    storeMock.groups = [{ group_id: "g1", drafts: [] }];
+    const el = await mount();
+    const root = el.shadowRoot!;
+    expect(root.textContent).toContain("Universe");
+    expect(root.textContent).not.toContain("Mira line.");
   });
 
   it("renders a pending party placeholder with live job text", async () => {

@@ -42,6 +42,60 @@ func TestConfigFromProfile(t *testing.T) {
 	}
 }
 
+func TestKeepForLevel(t *testing.T) {
+	t.Parallel()
+	if KeepForLevel("high") != 0.5 || KeepForLevel("middle") != 0.65 ||
+		KeepForLevel("low") != 0.8 || KeepForLevel("off") != 0 {
+		t.Fatal("compression level mapping drifted")
+	}
+	// Unknown/empty levels stay at the middle default; case/space are ignored.
+	if KeepForLevel("bogus") != 0.65 || KeepForLevel("") != 0.65 || KeepForLevel(" HIGH ") != 0.5 {
+		t.Fatal("compression level defaulting drifted")
+	}
+}
+
+// TestConfigFromProfileScrollLevel pins that the Scroll budget level owns the
+// effective keep rate and switch, while the stored compressor.rate stays the
+// fallback for profiles without a level.
+func TestConfigFromProfileScrollLevel(t *testing.T) {
+	t.Parallel()
+	base := DefaultConfig()
+	level := func(value string) map[string]any {
+		return map[string]any{
+			"compressor": map[string]any{"rate": 0.9},
+			"scroll": map[string]any{
+				"budget": map[string]any{"compression": value},
+			},
+		}
+	}
+
+	// No level: the stored rate is used as-is.
+	cfg := ConfigFromProfile(map[string]any{"compressor": map[string]any{"rate": 0.9}}, base)
+	if cfg.Rate != 0.9 || !cfg.Enabled {
+		t.Fatalf("no level = %+v", cfg)
+	}
+
+	for levelName, want := range map[string]float64{"high": 0.5, "middle": 0.65, "low": 0.8} {
+		cfg = ConfigFromProfile(level(levelName), base)
+		if cfg.Rate != want || !cfg.Enabled {
+			t.Fatalf("level %q = %+v", levelName, cfg)
+		}
+	}
+
+	// Off disables the server worker entirely (the C bucket is disabled too).
+	cfg = ConfigFromProfile(level("off"), base)
+	if cfg.Enabled {
+		t.Fatalf("off level left the worker enabled: %+v", cfg)
+	}
+
+	// An explicit server.enabled false is not re-enabled by a level.
+	offBase := base
+	offBase.Enabled = false
+	if cfg := ConfigFromProfile(level("high"), offBase); cfg.Enabled || cfg.Rate != 0.5 {
+		t.Fatalf("explicit disable = %+v", cfg)
+	}
+}
+
 func TestProviderForCompanionHealth(t *testing.T) {
 	t.Parallel()
 	svc := New(nil, func(context.Context) Config { return DefaultConfig() }, nil)

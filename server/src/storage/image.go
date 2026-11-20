@@ -28,11 +28,17 @@ type ImageRecord struct {
 	Width        int
 	Height       int
 	Seed         int64
-	Provider     string
-	Model        string
-	Error        string
-	CreatedAt    int64
-	UpdatedAt    int64
+	// Steps/CFG are per-image generation overrides (0 = inherit the
+	// connection defaults). Seed doubles as the override seed until the
+	// provider reports the result seed.
+	Steps     int
+	CFG       float64
+	VariantOf int64
+	Provider  string
+	Model     string
+	Error     string
+	CreatedAt int64
+	UpdatedAt int64
 }
 
 // CreateImage inserts one image row and returns its id.
@@ -44,11 +50,11 @@ func (m *Manager) CreateImage(ctx context.Context, chatID int64, r ImageRecord) 
 	res, err := db.ExecContext(ctx,
 		`INSERT INTO image (ts, position, anchor_turn_id, member, status, origin,
 		 prompt, negative, focus, focus_text, path, mime, width, height, seed,
-		 provider, model, error, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 steps, cfg, variant_of, provider, model, error, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.TS, r.Position, nullableInt(r.AnchorTurnID), r.Member, r.Status, r.Origin,
 		r.Prompt, r.Negative, r.Focus, r.FocusText, r.Path, r.MIME, r.Width, r.Height, r.Seed,
-		r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
+		r.Steps, r.CFG, r.VariantOf, r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("storage: create image %d: %w", chatID, err)
@@ -66,6 +72,7 @@ func (m *Manager) GetImage(ctx context.Context, chatID, imageID int64) (ImageRec
 		`SELECT id, ts, position, anchor_turn_id, member, status, origin,
 		 COALESCE(prompt,''), COALESCE(negative,''), COALESCE(focus,''), COALESCE(focus_text,''),
 		 COALESCE(path,''), COALESCE(mime,''), COALESCE(width,0), COALESCE(height,0), COALESCE(seed,0),
+		 COALESCE(steps,0), COALESCE(cfg,0), COALESCE(variant_of,0),
 		 COALESCE(provider,''), COALESCE(model,''), COALESCE(error,''), created_at, updated_at
 		 FROM image WHERE id = ?`, imageID)
 	r, err := scanImage(row.Scan)
@@ -130,6 +137,7 @@ func (m *Manager) ListImagesWindow(ctx context.Context, chatID int64, q ImageWin
 		`SELECT id, ts, position, anchor_turn_id, member, status, origin,
 			COALESCE(prompt,''), COALESCE(negative,''), COALESCE(focus,''), COALESCE(focus_text,''),
 			COALESCE(path,''), COALESCE(mime,''), COALESCE(width,0), COALESCE(height,0), COALESCE(seed,0),
+			COALESCE(steps,0), COALESCE(cfg,0), COALESCE(variant_of,0),
 			COALESCE(provider,''), COALESCE(model,''), COALESCE(error,''), created_at, updated_at
 		 FROM image WHERE `+strings.Join(where, " AND ")+`
 		 ORDER BY position DESC, id DESC LIMIT ?`, args...)
@@ -171,6 +179,7 @@ func (m *Manager) ListImages(ctx context.Context, chatID int64, anchorTurnID *in
 	q := `SELECT id, ts, position, anchor_turn_id, member, status, origin,
 		COALESCE(prompt,''), COALESCE(negative,''), COALESCE(focus,''), COALESCE(focus_text,''),
 		COALESCE(path,''), COALESCE(mime,''), COALESCE(width,0), COALESCE(height,0), COALESCE(seed,0),
+		COALESCE(steps,0), COALESCE(cfg,0), COALESCE(variant_of,0),
 		COALESCE(provider,''), COALESCE(model,''), COALESCE(error,''), created_at, updated_at
 		FROM image`
 	args := []any{}
@@ -203,10 +212,12 @@ func (m *Manager) UpdateImage(ctx context.Context, chatID int64, r ImageRecord) 
 	}
 	_, err = db.ExecContext(ctx,
 		`UPDATE image SET status=?, prompt=?, negative=?, focus=?, focus_text=?,
-		 path=?, mime=?, width=?, height=?, seed=?, provider=?, model=?, error=?, updated_at=?
+		 path=?, mime=?, width=?, height=?, seed=?, steps=?, cfg=?, provider=?, model=?,
+		 error=?, updated_at=?
 		 WHERE id = ?`,
 		r.Status, r.Prompt, r.Negative, r.Focus, r.FocusText,
-		r.Path, r.MIME, r.Width, r.Height, r.Seed, r.Provider, r.Model, r.Error, r.UpdatedAt, r.ID,
+		r.Path, r.MIME, r.Width, r.Height, r.Seed, r.Steps, r.CFG,
+		r.Provider, r.Model, r.Error, r.UpdatedAt, r.ID,
 	)
 	if err != nil {
 		return fmt.Errorf("storage: update image %d/%d: %w", chatID, r.ID, err)
@@ -278,6 +289,7 @@ func scanImage(scan func(...any) error) (ImageRecord, error) {
 	var seed sql.NullInt64
 	if err := scan(&r.ID, &r.TS, &r.Position, &anchor, &r.Member, &r.Status, &r.Origin,
 		&r.Prompt, &r.Negative, &r.Focus, &r.FocusText, &r.Path, &r.MIME, &r.Width, &r.Height, &seed,
+		&r.Steps, &r.CFG, &r.VariantOf,
 		&r.Provider, &r.Model, &r.Error, &r.CreatedAt, &r.UpdatedAt); err != nil {
 		return ImageRecord{}, err
 	}

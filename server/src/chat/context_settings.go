@@ -12,7 +12,6 @@ import (
 // inherit; clear names return to inherited values. Zero values are
 // treated as unset by the readers.
 type ContextSettingsPatch struct {
-	MinTokens    *int     `json:"min_tokens,omitempty"`
 	MaxTokens    *int     `json:"max_tokens,omitempty"`
 	RebuildTurns *int     `json:"rebuild_turns,omitempty"`
 	Clear        []string `json:"clear,omitempty"`
@@ -20,14 +19,8 @@ type ContextSettingsPatch struct {
 
 // validate rejects impossible budgets before anything is written.
 func (p ContextSettingsPatch) validate() error {
-	if p.MinTokens != nil && (*p.MinTokens < 0 || *p.MinTokens > 2_000_000) {
-		return fmt.Errorf("%w: context min_tokens must be 0..2000000", apperr.ErrValidation)
-	}
 	if p.MaxTokens != nil && (*p.MaxTokens < 0 || *p.MaxTokens > 2_000_000) {
 		return fmt.Errorf("%w: context max_tokens must be 0..2000000", apperr.ErrValidation)
-	}
-	if p.MinTokens != nil && p.MaxTokens != nil && *p.MaxTokens > 0 && *p.MinTokens > *p.MaxTokens {
-		return fmt.Errorf("%w: context min_tokens exceeds max_tokens", apperr.ErrValidation)
 	}
 	if p.RebuildTurns != nil && (*p.RebuildTurns < 0 || *p.RebuildTurns > 256) {
 		return fmt.Errorf("%w: context rebuild_turns must be 0..256", apperr.ErrValidation)

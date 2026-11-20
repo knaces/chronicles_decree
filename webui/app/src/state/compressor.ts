@@ -97,6 +97,60 @@ export const COMPRESSOR_MODELS = [
   },
 ];
 
+/**
+ * Model load ladder (D-057): the configured checkpoint first, then
+ * progressively smaller/quantized exports. The ladder is session-only - the
+ * saved config always keeps the user's explicit choice, so the next save or
+ * reload tries that model again.
+ */
+export const COMPRESSOR_FALLBACK_LADDER: readonly CompressorModelStep[] = [
+  { model: "Xenova/distilroberta-base", dtype: "q8" },
+  { model: "Xenova/distilbert-base-uncased", dtype: "q8" },
+  { model: "atjsh/llmlingua-2-js-tinybert-meetingbank", dtype: "fp32" },
+];
+
+/** One model-load attempt: transformers.js repo id plus ONNX dtype. */
+export interface CompressorModelStep {
+  model: string;
+  dtype: string;
+}
+
+/** The active fallback: what was requested vs what actually loaded. */
+export interface CompressorFallback {
+  requested: string;
+  model: string;
+  /** Why the configured checkpoint failed (first attempt only). */
+  reason: string;
+}
+
+/** Load order: the configured model/dtype, then each distinct ladder step. */
+export function compressorLoadingLadder(
+  model: string,
+  quantize: CompressorQuantize,
+): CompressorModelStep[] {
+  const steps: CompressorModelStep[] = [
+    { model, dtype: resolveCompressorDtype(model, quantize) },
+  ];
+  const seen = new Set(steps.map((step) => `${step.model}|${step.dtype}`));
+  for (const step of COMPRESSOR_FALLBACK_LADDER) {
+    const key = `${step.model}|${step.dtype}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    steps.push({ ...step });
+  }
+  return steps;
+}
+
+/** Friendly label for a checkpoint id (falls back to the id itself). */
+export function compressorModelLabel(model: string): string {
+  return COMPRESSOR_MODELS.find((entry) => entry.value === model)?.label ?? model;
+}
+
+/** Short repo name for compact readouts (DistilBERT, tinybert-…). */
+export function shortCompressorModel(model: string): string {
+  return model.split("/").pop() || model;
+}
+
 /** Server sidecar models (Python transformers checkpoints). */
 export const COMPRESSOR_SERVER_MODELS = [
   {
@@ -365,6 +419,8 @@ export interface CompressorDeps {
   onStatus: (status: CompressorStatus, backlog: number) => void;
   /** Detailed failure reason for the settings/status UI (optional). */
   onError?: (message: string) => void;
+  /** Active model fallback, or null when the configured model loaded. */
+  onFallback?: (fallback: CompressorFallback | null) => void;
   /** Model-download progress (0..1) and current file (optional). */
   onProgress?: (progress: number, file?: string) => void;
 }
@@ -386,8 +442,15 @@ export class CompressorController {
   private wake: (() => void) | null = null;
   /** True only while the loop is actually alive (not merely selected). */
   private running = false;
+  /** Session-only model fallback (D-057); null when the configured model loaded. */
+  private fallback: CompressorFallback | null = null;
 
   constructor(private readonly deps: CompressorDeps) {}
+
+  /** The model this session actually uses when it differs from the config. */
+  get fallbackInfo(): CompressorFallback | null {
+    return this.fallback;
+  }
 
   setConfig(cfg: CompressorConfig): void {
     this.cfg = cfg;
@@ -520,12 +583,55 @@ export class CompressorController {
     const key = `${this.cfg.model}|${this.cfg.quantize}`;
     if (this.workerInit && this.workerKey === key) return this.workerInit;
     this.disposeWorker();
-    const worker = this.deps.createWorker();
-    if (!worker) return Promise.reject(new Error("worker unavailable"));
-    this.worker = worker;
     this.workerKey = key;
+    const init = this.loadLadder(key);
+    this.workerInit = init;
+    // Reset after a failed load so re-enabling can retry (the model
+    // download may fail offline).
+    init.catch(() => {
+      if (this.workerInit === init) {
+        this.workerInit = null;
+        this.disposeWorker();
+      }
+    });
+    return init;
+  }
 
-    const init = new Promise<void>((resolve, reject) => {
+  /**
+   * Walks the load ladder (D-057) until one checkpoint answers `ready`.
+   * A fallback only changes what this session uses: the config keeps the
+   * configured model, so saving or pressing "retry model load" starts again
+   * from it.
+   */
+  private async loadLadder(key: string): Promise<void> {
+    const steps = compressorLoadingLadder(this.cfg.model, this.cfg.quantize);
+    let firstError = "";
+    for (const step of steps) {
+      const worker = this.deps.createWorker();
+      if (!worker) throw new Error("worker unavailable");
+      this.worker = worker;
+      try {
+        await this.initWorker(worker, step);
+        this.setFallback(
+          step.model === this.cfg.model
+            ? null
+            : { requested: this.cfg.model, model: step.model, reason: firstError },
+        );
+        return;
+      } catch (err) {
+        const message = err instanceof Error ? err.message : String(err);
+        if (!firstError) firstError = message;
+        this.teardownWorker(worker);
+        // A config change replaced the ladder; the new one owns the worker.
+        if (this.workerKey !== key) throw err;
+      }
+    }
+    throw new Error(firstError || "model load failed");
+  }
+
+  /** Loads one checkpoint on one worker; resolves on `ready`. */
+  private initWorker(worker: WorkerLike, step: CompressorModelStep): Promise<void> {
+    return new Promise<void>((resolve, reject) => {
       let settled = false;
       const timeout = setTimeout(() => {
         if (settled) return;
@@ -588,34 +694,39 @@ export class CompressorController {
           this.pending.delete(msg.id);
         }
       };
-      worker.postMessage({
-        type: "init",
-        model: this.cfg.model,
-        dtype: resolveCompressorDtype(this.cfg.model, this.cfg.quantize),
-      });
+      worker.postMessage({ type: "init", model: step.model, dtype: step.dtype });
     });
+  }
 
-    this.workerInit = init;
-    // Reset after a failed load so re-enabling can retry (the model
-    // download may fail offline).
-    init.catch(() => {
-      if (this.workerInit === init) {
-        this.workerInit = null;
-        this.disposeWorker();
-      }
-    });
-    return init;
+  /** Records the active fallback and reports changes to the UI. */
+  private setFallback(next: CompressorFallback | null): void {
+    const before = this.fallback;
+    if (before === next) return;
+    if (
+      before &&
+      next &&
+      before.model === next.model &&
+      before.requested === next.requested &&
+      before.reason === next.reason
+    ) {
+      return;
+    }
+    this.fallback = next;
+    this.deps.onFallback?.(next);
+  }
+
+  /** Terminates one worker without touching the configured worker key. */
+  private teardownWorker(worker: WorkerLike | null = this.worker): void {
+    for (const p of this.pending.values()) p.reject(new Error("worker disposed"));
+    this.pending.clear();
+    worker?.terminate();
+    if (this.worker === worker) this.worker = null;
   }
 
   private disposeWorker(): void {
     this.workerInit = null;
     this.workerKey = "";
-    for (const p of this.pending.values()) p.reject(new Error("worker disposed"));
-    this.pending.clear();
-    if (this.worker) {
-      this.worker.terminate();
-      this.worker = null;
-    }
+    this.teardownWorker();
   }
 
   private compress(text: string): Promise<string> {

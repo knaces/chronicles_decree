@@ -43,56 +43,7 @@ func normalizeGrouping(mode string) string {
 	return GroupFullRound
 }
 
-// minHistoryTurns reads scroll.min_history_turns (default 4). This is the
-// hard floor of newest logical turns kept verbatim.
-func (m *Manager) minHistoryTurns(ctx context.Context) int {
-	s := m.scrollSettings(ctx)
-	if s.MinHistoryTurns > 0 {
-		return s.MinHistoryTurns
-	}
-	return 4
-}
-
-// allocationSettings maps the profile scroll block settings onto the
-// allocator thresholds. Values are clamped to sane ranges and min <= max.
-func (m *Manager) allocationSettings(ctx context.Context) AllocationSettings {
-	s := m.scrollSettings(ctx)
-	out := DefaultAllocationSettings
-	out.Verbatim = normalizeBlock(BlockLimits{
-		MinTokens: s.Blocks.Verbatim.MinTokens,
-		MaxTokens: s.Blocks.Verbatim.MaxTokens,
-		MinTurns:  s.Blocks.Verbatim.MinTurns,
-		MaxTurns:  s.Blocks.Verbatim.MaxTurns,
-	}, DefaultAllocationSettings.Verbatim)
-	out.Middle = normalizeBlock(BlockLimits{
-		MinTokens: s.Blocks.Middle.MinTokens,
-		MaxTokens: s.Blocks.Middle.MaxTokens,
-		MinTurns:  s.Blocks.Middle.MinTurns,
-		MaxTurns:  s.Blocks.Middle.MaxTurns,
-	}, DefaultAllocationSettings.Middle)
-	return out
-}
-
-func normalizeBlock(b, def BlockLimits) BlockLimits {
-	if b.MaxTokens <= 0 {
-		b.MaxTokens = def.MaxTokens
-	}
-	if b.MaxTurns <= 0 {
-		b.MaxTurns = def.MaxTurns
-	}
-	b.MinTokens = clampInt(b.MinTokens, 0, 64000)
-	b.MaxTokens = clampInt(b.MaxTokens, 512, 64000)
-	b.MinTurns = clampInt(b.MinTurns, 0, 64)
-	b.MaxTurns = clampInt(b.MaxTurns, 1, 64)
-	if b.MinTokens > b.MaxTokens {
-		b.MinTokens = b.MaxTokens
-	}
-	if b.MinTurns > b.MaxTurns {
-		b.MinTurns = b.MaxTurns
-	}
-	return b
-}
-
+// clampInt clamps v into [lo, hi].
 func clampInt(v, lo, hi int) int {
 	if v < lo {
 		return lo
@@ -103,21 +54,103 @@ func clampInt(v, lo, hi int) int {
 	return v
 }
 
-// loreBudget resolves the effective baked-reference cap. The effective cap is
-// the smallest non-zero of the absolute token limit and the percentage of the
-// target window. A zero result means "no cap".
-func (m *Manager) loreBudget(ctx context.Context, targetWindow int) int {
+// loreBudget resolves the effective LORE_BUDGET ceiling (never the actual
+// LB usage). The effective cap is the smallest non-zero of the absolute token
+// limit and the percentage of MCW. A zero result means "no cap".
+func (m *Manager) loreBudget(ctx context.Context, mcw int) int {
 	s := m.scrollSettings(ctx)
-	tokens := clampInt(s.Lore.MaxTokens, 0, 64000)
-	percent := clampInt(s.Lore.MaxPercent, 0, 80)
+	tokens := clampInt(s.Budget.LoreTokens, 0, 64000)
+	percent := clampInt(s.Budget.LorePercent, 0, 80)
 	cap := 0
 	if tokens > 0 {
 		cap = tokens
 	}
-	if percent > 0 && targetWindow > 0 {
-		pct := targetWindow * percent / 100
+	if percent > 0 && mcw > 0 {
+		pct := mcw * percent / 100
 		if cap == 0 || pct < cap {
 			cap = pct
+		}
+	}
+	return cap
+}
+
+// allowLoreOverage reports whether lore above the ceiling is kept (and charged
+// to AT) instead of trimmed. Per-entry ignore_budget always overrides.
+func (m *Manager) allowLoreOverage(ctx context.Context) bool {
+	return m.scrollSettings(ctx).Budget.AllowLoreOverage
+}
+
+// loreRenderCap is the cap passed to the renderers: -1 (uncapped) when
+// overage is allowed or the configured ceiling is zero, else the ceiling.
+func (m *Manager) loreRenderCap(ctx context.Context, mcw int) int {
+	if m.allowLoreOverage(ctx) {
+		return -1
+	}
+	if cap := m.loreBudget(ctx, mcw); cap > 0 {
+		return cap
+	}
+	return -1
+}
+
+// transientLoreBudget is the sub-cap for transient/probability references.
+func (m *Manager) transientLoreBudget(ctx context.Context, mcw int) int {
+	total := m.loreBudget(ctx, mcw)
+	if total <= 0 {
+		return -1
+	}
+	pct := clampInt(m.scrollSettings(ctx).Budget.LoreTransientPercent, 0, 100)
+	if pct <= 0 {
+		pct = 40
+	}
+	return total * pct / 100
+}
+
+// loreTransientCap is the transient cap after baked usage while preserving the
+// total LORE_BUDGET ceiling. -1 means uncapped (overage allowed or no ceiling).
+func (m *Manager) loreTransientCap(ctx context.Context, mcw, bakedUsed int) int {
+	if m.allowLoreOverage(ctx) {
+		return -1
+	}
+	total := m.loreBudget(ctx, mcw)
+	cap := m.transientLoreBudget(ctx, mcw)
+	if total > 0 {
+		remaining := total - bakedUsed
+		if remaining < 0 {
+			remaining = 0
+		}
+		if cap < 0 || cap > remaining {
+			cap = remaining
+		}
+	}
+	return cap
+}
+
+// loreAppendCap is the budget for living appends between rebuilds. It is
+// layered on the global LORE_BUDGET: the configured sides choose the cap, and
+// the remaining global room after build lore is a hard upper bound. -1 means
+// uncapped (no global ceiling and no configured side).
+func (m *Manager) loreAppendCap(ctx context.Context, mcw, buildUsed int) int {
+	s := m.scrollSettings(ctx)
+	total := m.loreBudget(ctx, mcw)
+	tokens := clampInt(s.Budget.LoreAppendTokens, 0, 64000)
+	percent := clampInt(s.Budget.LoreAppendPercent, 0, 100)
+	cap := -1
+	if tokens > 0 {
+		cap = tokens
+	}
+	if percent > 0 && total > 0 {
+		pct := total * percent / 100
+		if cap < 0 || pct < cap {
+			cap = pct
+		}
+	}
+	if total > 0 {
+		remaining := total - buildUsed
+		if remaining < 0 {
+			remaining = 0
+		}
+		if cap < 0 || cap > remaining {
+			cap = remaining
 		}
 	}
 	return cap
@@ -164,23 +197,6 @@ func contextSizeOf(rc *api.ResolvedConnection) int {
 		return 0
 	}
 	return opts.ContextSize
-}
-
-// minWindowOf reads ChatOptions.min_window (0 = unset).
-func minWindowOf(rc *api.ResolvedConnection) int {
-	raw, ok := rc.Params[api.SectionChat]
-	if !ok || raw == nil {
-		return 0
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return 0
-	}
-	var opts api.ChatOptions
-	if err := json.Unmarshal(b, &opts); err != nil {
-		return 0
-	}
-	return opts.MinWindow
 }
 
 // parseToggles decodes a stored toggle map.

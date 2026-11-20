@@ -3,6 +3,7 @@ package defaults
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -118,18 +119,23 @@ func TestShippedDefaultsParse(t *testing.T) {
 	if d.User.UniverseGeneration.User.FinalInstruct == "" {
 		t.Fatal("shipped defaults missing universe user final instruction")
 	}
-	if d.User.Scroll.MinHistoryTurns != 4 ||
-		d.User.Scroll.Cache.TTLSecs <= 0 ||
+	if d.User.Scroll.Cache.TTLSecs <= 0 ||
 		d.User.Scroll.Cache.DeathSecs <= 0 ||
 		d.User.Scroll.PartyTurnGrouping == "" ||
-		d.User.Scroll.Blocks.Verbatim.MaxTokens <= 0 ||
-		d.User.Scroll.Blocks.Middle.MaxTurns <= 0 ||
+		d.User.Scroll.Budget.Mode == "" ||
+		d.User.Scroll.Budget.RecentRounds <= 0 ||
 		d.User.Scroll.Lore.MaxTokens <= 0 ||
 		d.User.Scroll.Lore.MaxPercent <= 0 {
 		t.Fatalf("shipped defaults missing scroll settings: %+v", d.User.Scroll)
 	}
 	if d.App.Companion.Port == 0 || d.App.Companion.Listen == "" {
 		t.Fatalf("shipped defaults missing companion config: %+v", d.App.Companion)
+	}
+	if d.User.Image.TextgenPre == "" || d.User.Image.TextgenPost == "" {
+		t.Fatalf("shipped defaults missing image textgen wrappers: %+v", d.User.Image)
+	}
+	if !strings.Contains(d.User.Image.Prompt, "{{prompt}}") {
+		t.Fatalf("shipped image prompt template must include {{prompt}}: %q", d.User.Image.Prompt)
 	}
 }
 
@@ -193,5 +199,38 @@ func TestParsePartyWrap(t *testing.T) {
 	}
 	if d.User.PartyPrefix != "### {{self}}" || d.User.PartySuffix != "END" {
 		t.Fatalf("party wrap = %q / %q", d.User.PartyPrefix, d.User.PartySuffix)
+	}
+}
+
+// TestMergeScrollExplicitBudgetZeros pins new-style budget ownership: an
+// explicit mode makes lore caps and the instruction cap literal, so 0 disables
+// a side instead of inheriting the shipped default.
+func TestMergeScrollExplicitBudgetZeros(t *testing.T) {
+	t.Parallel()
+	base := EnsureUser(User{}).Scroll
+	stored := map[string]any{
+		"lore": map[string]any{"max_tokens": 12000, "max_percent": 25},
+		"budget": map[string]any{
+			"mode": "advanced", "lore_tokens": 0, "lore_percent": 0,
+			"allow_lore_overage": false, "instruct_cap_percent": 0,
+			"recent_rounds": 4,
+		},
+	}
+	merged := MergeScroll(base, stored)
+	if merged.Budget.LoreTokens != 0 || merged.Budget.LorePercent != 0 {
+		t.Fatalf("lore caps = %d/%d, want explicit 0/0", merged.Budget.LoreTokens, merged.Budget.LorePercent)
+	}
+	if merged.Budget.AllowLoreOverage {
+		t.Fatal("allow_lore_overage should be explicit false")
+	}
+	if merged.Budget.RecentRounds != 4 {
+		t.Fatalf("recent rounds = %d", merged.Budget.RecentRounds)
+	}
+	// Legacy-only profiles still migrate their lore caps.
+	legacy := MergeScroll(base, map[string]any{
+		"lore": map[string]any{"max_tokens": 5000, "max_percent": 20},
+	})
+	if legacy.Budget.LoreTokens != 5000 || legacy.Budget.LorePercent != 20 {
+		t.Fatalf("legacy lore migration = %d/%d", legacy.Budget.LoreTokens, legacy.Budget.LorePercent)
 	}
 }

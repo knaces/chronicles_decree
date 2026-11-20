@@ -82,7 +82,7 @@ multiuser; otherwise there would be no account that single mode can authenticate
 - **User** role:
   - own profile, libraries, connections, secrets, and chats
   - own password and sessions
-  - shared folder read/write
+  - public shared folder read/write, plus the profile-private shared folder
 - Invite links are copied manually; there is no email delivery.
 - Deleting an account closes its space and removes the entire
   `users/<id>/` directory.

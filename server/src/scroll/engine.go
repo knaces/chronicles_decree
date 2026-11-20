@@ -4,23 +4,15 @@
 // compressed_text; this engine is READ-ONLY — it pulls chatlog rows,
 // settings, and the universe card itself.
 //
-// Allocation follows spec §2/§3 walking back from the newest turn:
-//
-//	volatile tail   last 4 turns, verbatim
-//	verbatim base   up to 8 turns / 12k tokens (floor 4k tokens)
-//	middle buffer   up to RB turns / 12k tokens, compressed text preferred
-//	summary head    everything older, joined chatlog.summary blocks
-//
-// Fill priority: verbatim → compressed middle → summaries. When over
-// the window, the oldest middle/verbatim turns collapse into the
-// summary head instead of being dropped.
+// Allocation is planned in two layers: this file keeps the engine contract and
+// state, rebuild.go runs the pull cycle, allocate_budget.go fills the V/C/S
+// buckets, and budget.go owns the pure arithmetic.
 package scroll
 
 import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"fmt"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +23,7 @@ import (
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/lorebookmgr"
+	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
@@ -49,19 +42,12 @@ type Manager struct {
 	lorebooks  *lorebookmgr.Manager
 	secrets    secretAccounts
 
-	// Seams for recalculated material (no-op until the background
-	// compressor / preplan summarizer land).
-	Compressor Compressor
-	Summarizer Summarizer
-
 	// LorebookRand drives probability rolls. nil = math/rand/v2;
 	// tests inject a deterministic source.
 	LorebookRand func() float64
 
-	// RebuildTurns (RB) and MaxWindow are the envelope defaults.
-	RebuildTurns int
-	MaxWindow    int
-	MinWindow    int
+	// MaxWindow is the envelope default (MCW fallback) for tests/embedding.
+	MaxWindow int
 
 	// userDefaults supplies the base prompt configuration (instruction
 	// grouping) until a profile overrides it.
@@ -77,9 +63,7 @@ func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager,
 	return &Manager{
 		store: store, universes: universes, apis: apis, users: users,
 		promptbook: promptbooks, characters: characters,
-		Compressor: NoopCompressor{}, Summarizer: NoopSummarizer{},
-		RebuildTurns: DefaultRebuildTurns, MaxWindow: DefaultMaxWindow,
-		MinWindow: DefaultMinWindow,
+		MaxWindow: DefaultMaxWindow,
 		engines:   map[engineKey]*Engine{},
 	}
 }
@@ -276,14 +260,15 @@ type Engine struct {
 
 	built       bool
 	counter     tokenizer.Counter
-	maxWindow   int // connection context size override; 0 = use manager envelope
-	minWindow   int // target fill; 0 = use manager default
+	maxWindow   int // MCW: chat context max or connection context_size; 0 = default
 	static      []Block
+	staticRaw   []Block // pre-grouping static run (lore can be re-trimmed)
 	post        []Block
 	blocks      []Block
 	totalTokens int
 	scrollTurns int
-	overhead    int
+	budget      BudgetReport
+	budgetCfg   defaults.Budget
 
 	// Cache lifecycle (milliseconds).
 	cacheActivity      int64
@@ -307,13 +292,25 @@ type Engine struct {
 	loreDropped     []string
 	loreCapWarning  string
 
+	loreAppendDeferred []string
+	loreAppendWarning  string
+
+	// Matched entries retained so compose can re-trim lore to fit after CT/MRT
+	// are measured (LB starves last).
+	loreBakedEntries     []lorebooks.Entry
+	loreTransientEntries []lorebooks.Entry
+
+	loreTransientDropped []string
+	loreTransientWarning string
+
 	// Chat state notes: the rendered static prefix is compared to detect
 	// a rebuild, while volatile/transient notes refresh without one.
-	stateStaticText string
-	stateVolatile   []Block
-	stateTransient  []Block
-	stateWriter     []Block
-	stateDirty      bool
+	stateStaticText   string
+	stateStaticTokens int
+	stateVolatile     []Block
+	stateTransient    []Block
+	stateWriter       []Block
+	stateDirty        bool
 
 	// grouping is the effective paired-delimiter config for this chat.
 	grouping defaults.InstructGrouping
@@ -327,8 +324,6 @@ type Engine struct {
 	groupsAtRebuild   int
 	turnGrouping      string
 	groupingMode      string
-	allocation        AllocationSettings
-	minHistoryTurns   int
 	dirtyFrom         int64 // 0 clean; >0 invalidate at id; -1 full
 }
 
@@ -443,7 +438,7 @@ func (e *Engine) recount() {
 }
 
 // snapshot returns a defensive copy of the payload.
-// snapshot returns the current payload with its window budget metadata.
+// snapshot returns the current payload with its budget metadata.
 func (e *Engine) snapshot(rb int) Payload {
 	blocks := make([]Block, len(e.blocks))
 	copy(blocks, e.blocks)
@@ -451,25 +446,23 @@ func (e *Engine) snapshot(rb int) Payload {
 	if maxWindow <= 0 {
 		maxWindow = DefaultMaxWindow
 	}
-	target := e.minWindow
-	if target <= 0 || target > maxWindow {
-		target = maxWindow
+	budget := e.budget
+	warnings := append([]string(nil), budget.Warnings...)
+	if e.loreCapWarning != "" {
+		warnings = append(warnings, e.loreCapWarning)
 	}
-	working := target - e.overhead
-	warning := ""
-	if working <= 0 {
-		warning = fmt.Sprintf("instructions and lore use %d of the %d target tokens; history is over budget", e.overhead, target)
-	} else if target > 0 && working < target/10 {
-		warning = fmt.Sprintf("instructions and lore leave only %d of %d target tokens for history", working, target)
+	if e.loreTransientWarning != "" {
+		warnings = append(warnings, e.loreTransientWarning)
+	}
+	if e.loreAppendWarning != "" {
+		warnings = append(warnings, e.loreAppendWarning)
 	}
 	return Payload{
 		Blocks:             blocks,
 		TotalTokens:        e.totalTokens,
 		MaxWindow:          maxWindow,
-		MinWindow:          e.minWindow,
-		TargetWindow:       target,
-		WorkingTokens:      working,
-		BudgetWarning:      warning,
+		Budget:             &budget,
+		Warnings:           warnings,
 		LoreBakedTokens:    e.loreBakedTokens,
 		LoreBudget:         e.loreBudget,
 		LoreDropped:        e.loreDropped,

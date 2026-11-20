@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 	"strings"
 
@@ -10,8 +11,7 @@ import (
 // listCharacters returns every sheet ordered by name.
 func (h *handlers) listCharacters(w http.ResponseWriter, r *http.Request) {
 	chars, err := h.deps.Characters.List(r.Context())
-	if err != nil {
-		writeError(w, err)
+	if handleErr(w, err) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"characters": chars})
@@ -19,17 +19,10 @@ func (h *handlers) listCharacters(w http.ResponseWriter, r *http.Request) {
 
 // createCharacter stores a new sheet (name required, unique).
 func (h *handlers) createCharacter(w http.ResponseWriter, r *http.Request) {
-	var req character.Character
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	req.ID = 0
-	saved, err := h.deps.Characters.Create(r.Context(), req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, saved)
+	route(w, r, http.StatusCreated, func(ctx context.Context, req character.Character) (any, error) {
+		req.ID = 0
+		return h.deps.Characters.Create(ctx, req)
+	})
 }
 
 // getCharacter returns one sheet by id.
@@ -39,8 +32,7 @@ func (h *handlers) getCharacter(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	c, err := h.deps.Characters.Get(r.Context(), id)
-	if err != nil {
-		writeError(w, err)
+	if handleErr(w, err) {
 		return
 	}
 	writeJSON(w, http.StatusOK, c)
@@ -52,17 +44,10 @@ func (h *handlers) patchCharacter(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req character.Character
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	req.ID = id
-	saved, err := h.deps.Characters.Update(r.Context(), req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	route(w, r, http.StatusOK, func(ctx context.Context, req character.Character) (any, error) {
+		req.ID = id
+		return h.deps.Characters.Update(ctx, req)
+	})
 }
 
 // reloadCharacters re-scans the character template folders and forces
@@ -70,8 +55,7 @@ func (h *handlers) patchCharacter(w http.ResponseWriter, r *http.Request) {
 // source are untouched.
 func (h *handlers) reloadCharacters(w http.ResponseWriter, r *http.Request) {
 	report, err := h.deps.Characters.SyncTemplates(r.Context(), true)
-	if err != nil {
-		writeError(w, err)
+	if handleErr(w, err) {
 		return
 	}
 	writeJSON(w, http.StatusOK, report)
@@ -83,8 +67,7 @@ func (h *handlers) deleteCharacter(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if err := h.deps.Characters.Delete(r.Context(), id); err != nil {
-		writeError(w, err)
+	if handleErr(w, h.deps.Characters.Delete(r.Context(), id)) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

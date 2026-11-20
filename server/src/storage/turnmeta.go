@@ -50,23 +50,26 @@ type PromptMeta struct {
 }
 
 type TurnMeta struct {
-	GroupID          string         `json:"group_id,omitempty"`
-	Slot             string         `json:"slot,omitempty"`
-	Phase            string         `json:"phase,omitempty"`
-	GroupMode        string         `json:"group_mode,omitempty"`
-	OwnerKind        string         `json:"owner_kind,omitempty"`
-	OwnerMember      int64          `json:"owner_member,omitempty"`
-	TargetKind       string         `json:"target_kind,omitempty"`
-	TargetMember     int64          `json:"target_member,omitempty"`
-	TargetMembers    []int64        `json:"target_members,omitempty"`
-	ReplyToTurnID    int64          `json:"reply_to_turn_id,omitempty"`
-	ReplyToTurnIDs   []int64        `json:"reply_to_turn_ids,omitempty"`
-	ReplyToDraftKeys []string       `json:"reply_to_draft_keys,omitempty"`
-	AnchorTurnID     int64          `json:"anchor_turn_id,omitempty"`
-	Source           string         `json:"source,omitempty"`
-	System           bool           `json:"system,omitempty"`
-	Extra            map[string]any `json:"extra,omitempty"`
-	Prompt           *PromptMeta    `json:"prompt,omitempty"`
+	GroupID          string   `json:"group_id,omitempty"`
+	Slot             string   `json:"slot,omitempty"`
+	Phase            string   `json:"phase,omitempty"`
+	GroupMode        string   `json:"group_mode,omitempty"`
+	OwnerKind        string   `json:"owner_kind,omitempty"`
+	OwnerMember      int64    `json:"owner_member,omitempty"`
+	TargetKind       string   `json:"target_kind,omitempty"`
+	TargetMember     int64    `json:"target_member,omitempty"`
+	TargetMembers    []int64  `json:"target_members,omitempty"`
+	ReplyToTurnID    int64    `json:"reply_to_turn_id,omitempty"`
+	ReplyToTurnIDs   []int64  `json:"reply_to_turn_ids,omitempty"`
+	ReplyToDraftKeys []string `json:"reply_to_draft_keys,omitempty"`
+	AnchorTurnID     int64    `json:"anchor_turn_id,omitempty"`
+	// JobID is the generation job that produced this draft/turn, so a turn
+	// can be followed into the debug capture and job views.
+	JobID  string         `json:"job_id,omitempty"`
+	Source string         `json:"source,omitempty"`
+	System bool           `json:"system,omitempty"`
+	Extra  map[string]any `json:"extra,omitempty"`
+	Prompt *PromptMeta    `json:"prompt,omitempty"`
 }
 
 // DecodeTurnMeta parses a stored JSON blob; invalid content yields an

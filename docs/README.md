@@ -17,6 +17,7 @@ folder holds the working documentation set:
 | [auth.md](auth.md) | Modes, accounts, sessions, per-profile spaces, LAN |
 | [sharing.md](sharing.md) | Export/import bundles and the shared folder |
 | [deploy.md](deploy.md) | Linux build, systemd install, configuration, backup/upgrade |
+| [versioning.md](versioning.md) | Build, schema, sharing-format, and API version rules; the pre-1.0 → 1.0 compatibility boundary |
 | [systems.md](systems.md) | Conceptual subsystems, request/reply flows, prompt order |
 | [../companion/README.md](../companion/README.md) | Python LLMLingua-2 compression companion: install, models, loopback protocol |
 | [database.md](database.md) | SQLite tiers, lifecycle, migrations, table ownership |
@@ -30,10 +31,24 @@ folder holds the working documentation set:
 
 ## Plans
 
+**Active plan:** [plans/foundation-hardening.md](plans/foundation-hardening.md) —
+truth → integrity → generalization → compartmentalization → deletion → shipped
+gaps → deferred features. [plans/roadmap.md](plans/roadmap.md) remains the
+inventory reference; its wave sequencing is superseded. The audits below are
+design references and historical records.
+
+Every plan opens with a status line: `active`, `landed`, `implemented`,
+`partially landed`, `deferred`, or `historical`/`superseded`. A plan whose work
+is fully absorbed keeps its status line and stops being edited; retired text
+that no longer matches the code is deleted (git history retains it).
+
 | Plan | Scope |
 |---|---|
-| [plans/priority-audit.md](plans/priority-audit.md) | Phases 22+: verified audit (data-integrity gaps, duplication, dead surface) and the merged highest→lowest priority list. Supersedes the sequencing of the foundation plan. |
-| [plans/foundation-consolidation.md](plans/foundation-consolidation.md) | Phases 18–21: shared primitives, provider registries, prompt-pipeline unification, manager compartmentalization. Absorbed into `priority-audit.md` as `P-*` items. |
+| [plans/foundation-hardening.md](plans/foundation-hardening.md) | Active (2026-11-19). Foundation-first replan: doc/status reconciliation, verified crud removal, gallery atomicity, one prepared-prompt path, bundle integrity, copy/route helpers, reaction builder, combobox core, server/UI compartmentalization, then shipped-gap UX and deferred features. Supersedes the sequencing of `roadmap.md`. |
+| [plans/roadmap.md](plans/roadmap.md) | Inventory reference. Four tracks (`FEAT` implement, `QUAL` improve, `GEN` generalize, `CMP` compartmentalize), baseline, and the deferred map. Its wave sequencing is superseded by `foundation-hardening.md`. |
+| [plans/wave-1.md](plans/wave-1.md) | Historical: Wave 1 execution record (`QUAL-02` filter multiselect, `GEN-04` request-body alias removal, `GEN-01`/`GEN-03` image pipeline stages); landed 2026-11-18. |
+| [plans/priority-audit.md](plans/priority-audit.md) | Historical audit (2026-11-17): verified data-integrity gaps, duplication, dead surface, and the merged priority list through rank 53. Phases 22–25 and ranks 28–41 landed. |
+| [plans/foundation-consolidation.md](plans/foundation-consolidation.md) | Historical (Phases 18–21): shared primitives, provider registries, prompt-pipeline unification, manager compartmentalization. Absorbed into `priority-audit.md` as `P-*` items. |
 | [plans/identity-and-sharing.md](plans/identity-and-sharing.md) | Creation-time date-code prefixes on universe/character names and the zstd group-folder import/export contract. |
 | [plans/instruct-grouping.md](plans/instruct-grouping.md) | User-level paired delimiters around the four core prompt groups (system instructions, scenario, baked references, transient references). |
 | [plans/context-screen.md](plans/context-screen.md) | Context promoted to the chat bar with settings/static/volatile tabs, per-chat window/RB budget, chat-level compression, and the trigger-evaluation caching investigation. |
@@ -42,15 +57,19 @@ folder holds the working documentation set:
 | [plans/macros.md](plans/macros.md) | Prompt macro semantics: `{{user}}`, context-aware `{{party}}`, new `{{allparty}}` and `{{allnotuser}}`. |
 | [plans/llm-instruction-parse.md](plans/llm-instruction-parse.md) | Generic instruction → structured reply → parse → dispatch framework for expressions, trackers, dice, and guided generation; future Risor scripting seam. |
 | [plans/party-generation.md](plans/party-generation.md) | Authoritative party vs universe generation design: connection-identity specialization, piggyback/specialized payload order, universe user/grouped/individual modes, wrappers/pacing/post/final rules, entity personality/example, profile universe overrides. |
-| [plans/scrollcache-identity.md](plans/scrollcache-identity.md) | Per-chat+connection ScrollCache identity, TTL/death, prompt_cache_key/previous_response_id refresh, party_rows grouping, min/max windows, chat-close staleness, and the party-generation dedicated scroll. |
+| [plans/scrollcache-identity.md](plans/scrollcache-identity.md) | Per-chat+connection ScrollCache identity, TTL/death, prompt_cache_key/previous_response_id refresh, party_rows grouping, min/max windows, chat-close staleness, and the party-generation dedicated scroll. Window arithmetic superseded by `scroll-budget.md`. |
+| [plans/scroll-budget.md](plans/scroll-budget.md) | Scroll budget redesign: hard requirements (INSTRUCT/CT/MRT/LB) then a context-scaled AT split (V/C/R/S), Simple/Traditional/Advanced modes, `min_window` removal, budget payload, and the segmented context bar. |
+| [plans/scroll-context-profiles.md](plans/scroll-context-profiles.md) | Historical (superseded by `scroll-budget.md`): per-size context profiles and the MT/AW + VB/CB allocator. |
 | [plans/debugging-improvements.md](plans/debugging-improvements.md) | Debugging plan for live testing: thinking/payload/party diffs, persisted payloads, cache observability, replay, diagnostic bundles, runtime correlation. |
+| [plans/tts.md](plans/tts.md) | Text-to-speech pipeline: `tts` connections, provider registry + OpenAI-compatible adapter, chat-schema v6 clips, job priority, speak/playback UI, and settings. |
 
 ## Generated docs
 
 | Doc | Contents |
 |---|---|
 | [generated/database.md](generated/database.md) | Final tables, columns, indexes, foreign keys, schema versions |
-| [generated/routes.md](generated/routes.md) | HTTP routes with handlers/source lines; frontend window/overlay kinds |
+| [generated/routes.md](generated/routes.md) | HTTP routes with handlers/source lines; frontend window/overlay kinds, child-window elements, and Settings/chat-settings tab catalogs |
+| [generated/api-requests.md](generated/api-requests.md) | Per write route: the decoded request type and its exported fields (JSON name, type, doc) |
 | [generated/packages.md](generated/packages.md) | Package inventory, internal imports, Mermaid graph |
 | [generated/tests.md](generated/tests.md) | Go and webui test inventory |
 | [generated/temporary-code.md](generated/temporary-code.md) | Marker registry with file:line |
@@ -67,6 +86,8 @@ folder holds the working documentation set:
    `TODO`, `FIXME`, `XXX`, `HACK`, and known stub markers.
 7. `readme.md` remains canonical. If a curated doc and `readme.md` conflict,
    fix `readme.md` first, then the curated doc.
+8. Version changes follow [versioning.md](versioning.md): bump the code
+   constant/schema version, then the docs; the version is never a doc-only edit.
 
 ## Commands
 
@@ -74,7 +95,8 @@ folder holds the working documentation set:
 # from the repo root
 ./scripts/docs.sh            # regenerate docs/generated
 ./scripts/docs.sh --check    # verify committed generated docs are current
-./scripts/check.sh           # gofmt/vet/test/lint/docs + webui tsc/tests/build
+./scripts/check.sh           # gofmt/vet/test+coverage/lint/docs + webui tsc/tests/build
+./scripts/e2e/run.sh         # optional CDP browser smoke (built package + Edge/Chrome)
 ./scripts/backup.sh          # VACUUM INTO backup + manifest
 ```
 
@@ -88,6 +110,6 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1
 
 ## Archive
 
-`archive/architectural-spec.txt` is the retired architectural text export. It is
-kept for historical reference only and is **not** authoritative. New design
-notes belong in `readme.md` or the curated docs above.
+Retired material is removed once its live content is absorbed into `readme.md`
+or a curated doc; git history keeps the old text. There is no `archive/`
+folder at rest.

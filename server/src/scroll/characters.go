@@ -92,6 +92,7 @@ func (m *Manager) loadLoreEntries(ctx context.Context, chatID int64) ([]lorebook
 				for i := range entries {
 					if entries[i].Home == lorebooks.HomeUniverse {
 						entries[i].Description = macros.ExpandSelf(entries[i].Description, self)
+						entries[i].Keywords = expandKeywords(entries[i].Keywords, self)
 					}
 				}
 			}
@@ -144,13 +145,14 @@ func (m *Manager) characterNoteEntries(ctx context.Context, chatID int64) ([]lor
 
 	var entries []lorebooks.Entry
 	var nextID int64 = 1
-	add := func(name string, spec lorebooks.Spec) {
+	add := func(name string, spec lorebooks.Spec, self string) {
 		if strings.TrimSpace(spec.Description) == "" {
 			return
 		}
 		if spec.Keyword == nil {
 			spec.Keyword = &lorebooks.Keyword{}
 		}
+		spec.Keyword = expandKeywordList(spec.Keyword, self)
 		entry, err := spec.Normalize(name)
 		if err != nil {
 			return // bad stored data must not break a prompt
@@ -165,12 +167,12 @@ func (m *Manager) characterNoteEntries(ctx context.Context, chatID int64) ([]lor
 		if text := strings.TrimSpace(ch.Description.Content); text != "" {
 			spec := ch.Description.Spec()
 			spec.Description = display + ":\n" + macros.ExpandSelf(text, display)
-			add(display+" description", spec)
+			add(display+" description", spec, display)
 		}
 		if text := strings.TrimSpace(ch.Notes.Content); text != "" {
 			spec := ch.Notes.Spec()
 			spec.Description = display + ":\n" + macros.ExpandSelf(text, display)
-			add(display+" notes", spec)
+			add(display+" notes", spec, display)
 		}
 		names := make([]string, 0, len(ch.Entries))
 		for name := range ch.Entries {
@@ -185,8 +187,28 @@ func (m *Manager) characterNoteEntries(ctx context.Context, chatID int64) ([]lor
 			if body := strings.TrimSpace(spec.Description); body != "" {
 				spec.Description = display + " / " + name + ":\n" + macros.ExpandSelf(body, display)
 			}
-			add(display+": "+name, spec)
+			add(display+": "+name, spec, display)
 		}
 	}
 	return entries, nil
+}
+
+// expandKeywordList resolves {{self}} inside keyword lists so authored
+// defaults (notably character notes) match the owning entity's name.
+func expandKeywordList(keyword *lorebooks.Keyword, self string) *lorebooks.Keyword {
+	if keyword == nil || len(keyword.List) == 0 {
+		return keyword
+	}
+	return &lorebooks.Keyword{List: expandKeywords(keyword.List, self), Fuzzy: keyword.Fuzzy}
+}
+
+func expandKeywords(list []string, self string) []string {
+	if len(list) == 0 {
+		return list
+	}
+	out := make([]string, len(list))
+	for i, item := range list {
+		out[i] = strings.TrimSpace(macros.ExpandSelf(item, self))
+	}
+	return out
 }

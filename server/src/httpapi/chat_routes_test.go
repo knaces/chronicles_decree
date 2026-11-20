@@ -253,7 +253,7 @@ func TestChatPayloadPreviewAndKeepAlive(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	if r := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"https://provider.test/v1","protocol":"openai","config":{"auth_scheme":"none"}}`); r.StatusCode != http.StatusCreated {
+		`{"connection":"https://provider.test/v1","protocol":"openai","config":{"auth_scheme":"none"}}`); r.StatusCode != http.StatusCreated {
 		r.Body.Close()
 		t.Fatalf("create api = %d", r.StatusCode)
 	} else {
@@ -373,7 +373,7 @@ func TestReplyRoute(t *testing.T) {
 
 	// Provider api + connection (auth none).
 	if res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"`+providerSrv.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
+		`{"connection":"`+providerSrv.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create api: %d", res.StatusCode)
 	} else {
@@ -590,7 +590,7 @@ func TestSwipeRoutes(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	if res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"`+providerSrv.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
+		`{"connection":"`+providerSrv.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create api: %d", res.StatusCode)
 	} else {

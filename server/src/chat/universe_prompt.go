@@ -14,11 +14,9 @@
 // KV-cache reuse is preserved. Everything the builder adds starts at the
 // volatile boundary.
 //
-// TODO(character-injection): character sheets will eventually carry a
-// static block plus a transient block driven by a lorebook-style trigger
-// system. Today the tail block is the consolidated # Party rendering of
-// the reacting members. Revisit the injected subset and dedupe against
-// the static cast.
+// Character sheets contribute G5 lorebook references through the Scroll;
+// this tail block is the consolidated # Party rendering of the reacting
+// members.
 package chat
 
 import (
@@ -82,98 +80,97 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 			members = reacting
 		}
 	}
-	blocks, prefixLen, err := m.universeBlocks(ctx, chatID, settings, kind, members, results, mainReply, payload, specialized)
-	if err != nil {
-		return nil, err
-	}
-	maxWindow := payload.MaxWindow
-	if specialized {
-		maxWindow = partySpecializedWindow(partyGen, maxWindow)
-	}
-	blocks, _ = prompt.Budget(blocks, prefixLen, maxWindow, m.tokenCounter(ctx, chatID))
-	return prompt.Messages(blocks, m.promptRules(ctx, chatID)), nil
+	plan := m.universePlan(ctx, chatID, settings, kind, members, results, mainReply, payload, specialized, partyGen)
+	return m.reactionMessages(ctx, chatID, plan), nil
 }
 
-// universeBlocks assembles the ordered synthetic tail around the cached
-// Scroll prefix. prefixLen reports how many leading blocks are the cached
-// prefix (0 for the specialized layout, which drops it); the budget never
-// trims those.
-func (m *Manager) universeBlocks(ctx context.Context, chatID int64,
+// universePlan describes one universe reaction prompt. The layout decides
+// which shared pieces exist; blocks() owns their order.
+func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	settings PartySettings, kind universeResponseKind,
 	members []partyMember, results []partyResult, mainReply string,
-	payload scroll.Payload, specialized bool,
-) ([]scroll.Block, int, error) {
+	payload scroll.Payload, specialized bool, partyGen *generation,
+) reactionPlan {
 	prefix, stateNotes, turns, postInstructions := splitUniversePayload(payload.Blocks)
-	includeState := !kind.party() || settings.UniverseResponseStateNotes
-
-	blocks := make([]scroll.Block, 0, len(prefix)+len(turns)+16)
-	blocks = append(blocks, prefix...)
-	if includeState {
-		blocks = append(blocks, stateNotes...)
-	}
-	prefixLen := len(prefix)
-
-	if kind == universeResponseUser {
-		if info := characterInfoBlock(m.activeMembers(ctx, chatID)); info != nil {
-			blocks = append(blocks, *info)
-		}
-		userGen := settings.UniverseGeneration.User
-		blocks = append(blocks, wrapUserTurns(turns, userGen.Header, userGen.Footer)...)
-		notice := m.deferredPartyNotice(ctx, chatID)
-		if notice != "" {
-			blocks = append(blocks, universeSystemBlock(scroll.SourceDeferredParty, "deferred-party", notice))
-		}
-		if notice != "" {
-			// In universe_response=user the party post instruction is
-			// prepended to the user post-instruction block, and only when
-			// committed party turns are actually present.
-			if post := strings.TrimSpace(settings.UniverseGeneration.Party.PostInstruct); post != "" {
-				blocks = append(blocks, universeUserBlock("party-post", post))
-			}
-		}
-		blocks = append(blocks, postInstructions...)
-		if final := strings.TrimSpace(userGen.FinalInstruct); final != "" {
-			blocks = append(blocks, universeSystemBlock(scroll.SourceFinalInstruction, "final", final))
-		}
-		return blocks, prefixLen, nil
-	}
-
-	if specialized {
-		blocks, prefixLen := m.universeShortBlocks(ctx, chatID, settings, members, results, mainReply, payload)
-		return blocks, prefixLen, nil
-	}
-
 	partyConfig := settings.UniverseGeneration.Party
 	partyName := partyLabel(members)
 	// {{party}} is builder context; {{user}} is expanded by prompt.Messages.
 	post := macros.ExpandParty(strings.TrimSpace(partyConfig.PostInstruct), partyName)
 	final := macros.ExpandParty(strings.TrimSpace(partyConfig.FinalInstruct), partyName)
+	reactions := partyReactionsText(results, m.defaults.PartyPrefix, m.defaults.PartySuffix)
 
-	if info := characterInfoBlock(members); info != nil {
-		blocks = append(blocks, *info)
+	if kind == universeResponseUser {
+		userGen := settings.UniverseGeneration.User
+		notice := m.deferredPartyNotice(ctx, chatID)
+		plan := reactionPlan{
+			layout: layoutUniverseUser,
+			prefix: prefix, state: stateNotes,
+			activeInfo:       characterInfoBlock(m.activeMembers(ctx, chatID)),
+			wrappedTurns:     wrapUserTurns(turns, userGen.Header, userGen.Footer),
+			notice:           notice,
+			postInstructions: postInstructions,
+			final:            strings.TrimSpace(userGen.FinalInstruct), finalName: "final",
+			prefixLen: len(prefix), maxWindow: payload.MaxWindow,
+		}
+		if notice != "" {
+			plan.partyPost = strings.TrimSpace(partyConfig.PostInstruct)
+		}
+		return plan
 	}
-	blocks = append(blocks, turns...)
-	if reply := strings.TrimSpace(mainReply); reply != "" {
-		blocks = append(blocks, scroll.Block{
-			Section: scroll.SectionVolatile, Source: scroll.SourceTransientTurn,
-			Name: "main", Role: "assistant", Text: reply,
-		})
+
+	maxWindow := payload.MaxWindow
+	if specialized {
+		maxWindow = partySpecializedWindow(partyGen, maxWindow)
 	}
-	if reactions := partyReactionsText(results, m.defaults.PartyPrefix, m.defaults.PartySuffix); reactions != "" {
-		blocks = append(blocks, universeSystemBlock(scroll.SourcePartyReaction, "party",
-			wrapText(reactions, partyConfig.Header, partyConfig.Footer)))
+	if specialized {
+		lore, history := shortContext(payload.Blocks)
+		memberInfo := characterInfoBlock(members)
+		includeState := settings.UniverseResponseStateNotes
+		blocksState := []scroll.Block(nil)
+		if includeState {
+			blocksState = stateNotes
+		}
+		prefixLen := len(lore) + len(blocksState)
+		if memberInfo != nil {
+			prefixLen++
+		}
+		return reactionPlan{
+			layout: layoutUniverseShort,
+			lore:   lore, state: blocksState, turns: history,
+			memberInfo:     memberInfo,
+			mainReply:      mainReply,
+			reactions:      reactions,
+			reactionHeader: partyConfig.Header, reactionFooter: partyConfig.Footer,
+			pacing: partyConfig.Pacing.Directive(), post: fallbackReactionPost(post),
+			postName: "party", final: final, finalName: "party-final",
+			prefixLen: prefixLen, maxWindow: maxWindow,
+		}
 	}
-	if pacing := partyConfig.Pacing.Directive(); pacing != "" {
-		blocks = append(blocks, universeSystemBlock(scroll.SourceUniversePrompt, "party-pacing", pacing))
+
+	blocksState := []scroll.Block(nil)
+	if settings.UniverseResponseStateNotes {
+		blocksState = stateNotes
 	}
-	if post == "" {
-		post = "Respond to the party's reactions."
+	return reactionPlan{
+		layout: layoutUniverseParty,
+		prefix: prefix, state: blocksState, turns: turns,
+		memberInfo:     characterInfoBlock(members),
+		mainReply:      mainReply,
+		reactions:      reactions,
+		reactionHeader: partyConfig.Header, reactionFooter: partyConfig.Footer,
+		pacing: partyConfig.Pacing.Directive(), post: fallbackReactionPost(post),
+		postName: "party", final: final, finalName: "party-final",
+		prefixLen: len(prefix), maxWindow: maxWindow,
 	}
-	blocks = append(blocks, universeUserBlock("party", post))
-	if final != "" {
-		blocks = append(blocks, universeSystemBlock(scroll.SourceFinalInstruction, "party-final", final))
+}
+
+// fallbackReactionPost keeps the historical default when the configured party
+// post instruction is empty.
+func fallbackReactionPost(post string) string {
+	if strings.TrimSpace(post) == "" {
+		return "Respond to the party's reactions."
 	}
-	return blocks, prefixLen, nil
+	return post
 }
 
 // wrapUserTurns wraps the newest user turn in the configured header/footer.
@@ -212,52 +209,6 @@ func wrapText(text, header, footer string) string {
 		parts = append(parts, footer)
 	}
 	return strings.Join(parts, "\n")
-}
-
-// universeShortBlocks builds the short universe->party payload: triggered
-// lore, the reacting sheets, history bounded by the connection window, the
-// wrapped party message(s), pacing, post instruction, and the party final.
-func (m *Manager) universeShortBlocks(ctx context.Context, chatID int64, settings PartySettings,
-	members []partyMember, results []partyResult, mainReply string, payload scroll.Payload,
-) ([]scroll.Block, int) {
-	partyGen := settings.UniverseGeneration.Party
-	lore, history := shortContext(payload.Blocks)
-
-	blocks := make([]scroll.Block, 0, len(lore)+len(history)+8)
-	blocks = append(blocks, lore...)
-	if info := characterInfoBlock(members); info != nil {
-		blocks = append(blocks, *info)
-	}
-	if settings.UniverseResponseStateNotes {
-		_, state, _, _ := splitUniversePayload(payload.Blocks)
-		blocks = append(blocks, state...)
-	}
-	prefixLen := len(blocks)
-	blocks = append(blocks, history...)
-	if reply := strings.TrimSpace(mainReply); reply != "" {
-		blocks = append(blocks, scroll.Block{
-			Section: scroll.SectionVolatile, Source: scroll.SourceTransientTurn,
-			Name: "main", Role: "assistant", Text: reply,
-		})
-	}
-	partyName := partyLabel(members)
-	post := macros.ExpandParty(strings.TrimSpace(partyGen.PostInstruct), partyName)
-	final := macros.ExpandParty(strings.TrimSpace(partyGen.FinalInstruct), partyName)
-	if reactions := partyReactionsText(results, m.defaults.PartyPrefix, m.defaults.PartySuffix); reactions != "" {
-		blocks = append(blocks, universeSystemBlock(scroll.SourcePartyReaction, "party",
-			wrapText(reactions, partyGen.Header, partyGen.Footer)))
-	}
-	if pacing := partyGen.Pacing.Directive(); pacing != "" {
-		blocks = append(blocks, universeSystemBlock(scroll.SourceUniversePrompt, "party-pacing", pacing))
-	}
-	if post == "" {
-		post = "Respond to the party's reactions."
-	}
-	blocks = append(blocks, universeUserBlock("party", post))
-	if final != "" {
-		blocks = append(blocks, universeSystemBlock(scroll.SourceFinalInstruction, "party-final", final))
-	}
-	return blocks, prefixLen
 }
 
 // splitUniversePayload partitions Scroll blocks into the cached prefix

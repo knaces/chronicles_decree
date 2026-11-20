@@ -4,16 +4,17 @@
 // of stream handlers, so party/main reply behavior cannot drift between
 // the two paths.
 import { GenerationQueue } from "./queue";
-import { attachJob, streamReply, type ReplyHandlers } from "../api/sse";
+import { attachJob, streamReply, streamParty, type ReplyHandlers } from "../api/sse";
 import { store } from "./store";
 import { sync } from "./sync";
 import { commitIfDirty } from "./drafts";
 import { api } from "../api/client";
+import { parseImageCommand, parsePartyCommand, resolveRollCommand } from "./commands";
 import { notifyConnectionNeeded } from "./connections";
 import { pokeCompressor as pokeCompressorHook } from "./generation";
 import type { QueueItem } from "../api/types";
 
-const IMAGE_FOCUS = ["freefocus", "environment", "user", "npc", "target"];
+
 
 export class ReplyRuntime {
   private readonly queue: GenerationQueue;
@@ -28,6 +29,23 @@ export class ReplyRuntime {
   }
 
   enqueue(text: string): void {
+    // Dice resolve here so the queued prompt (and its de-dupe key) is the
+    // final text; a roll is never re-rolled later.
+    const rolled = resolveRollCommand(text);
+    if (rolled !== text) {
+      this.queue.enqueue(rolled);
+      return;
+    }
+    // Belt-and-braces: no send path may commit an image command as a chat
+    // message (for example the pre-send payload preview's confirm path).
+    if (parseImageCommand(text)) {
+      void this.submit(text);
+      return;
+    }
+    if (parsePartyCommand(text)) {
+      void this.startParty();
+      return;
+    }
     this.queue.enqueue(text);
   }
 
@@ -36,19 +54,47 @@ export class ReplyRuntime {
     const chatId = store.activeChatId;
     const trimmed = text.trim();
     if (!chatId || !trimmed) return;
-    if (trimmed.startsWith("/image")) {
-      const rest = trimmed.slice("/image".length).trim();
-      const [first, ...tail] = rest.split(/\s+/);
-      const focus = IMAGE_FOCUS.includes(first) ? first : "";
-      const focusText = focus ? tail.join(" ") : rest;
-      await api.chats.startImage(chatId, {
-        focus: focus || undefined,
-        focus_text: focusText || undefined,
-      });
+    const rolled = resolveRollCommand(trimmed);
+    if (rolled !== trimmed) {
+      this.queue.enqueue(rolled);
+      return;
+    }
+    const command = parseImageCommand(trimmed);
+    if (command) {
+      if (command.mode === "raw") {
+        await api.chats.startImage(chatId, { mode: "raw", prompt: command.prompt });
+      } else {
+        await api.chats.startImage(chatId, {
+          focus: command.focus,
+          focus_text: command.focusText,
+        });
+      }
       await store.refreshImages();
       return;
     }
+    if (parsePartyCommand(trimmed)) {
+      await this.startParty();
+      return;
+    }
     this.queue.enqueue(text);
+  }
+
+  /** Out-of-turn party reactions (no new user prompt or main reply). A
+   * member id generates that member alone, bypassing triggers. */
+  async startParty(member = 0): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId) return;
+    beginGeneration(chatId);
+    try {
+      await streamParty(chatId, this.handlers(chatId), undefined, member);
+    } catch (err) {
+      const message = err instanceof Error ? err.message : String(err);
+      if (store.generation.streaming) {
+        store.setGeneration({ streaming: false, error: store.generation.error || message });
+      }
+    } finally {
+      if (store.generation.streaming) store.setGeneration({ streaming: false });
+    }
   }
 
   isBusy(): boolean {

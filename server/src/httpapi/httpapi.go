@@ -19,11 +19,13 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/backup"
 	"chronicles-decree/server/src/bundle"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/lorebookmgr"
+	"chronicles-decree/server/src/modelinfo"
 	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/quickreplies"
 	"chronicles-decree/server/src/secrets"
@@ -48,11 +50,15 @@ type Deps struct {
 	// Client is the outbound provider transport (model listing,
 	// connection tests); nil = a fresh default client.
 	Client *api.Client
+	// ModelInfo enriches provider model lists with cached LiteLLM metadata.
+	ModelInfo *modelinfo.Service
 	// Defaults are the consolidated app/user defaults from
 	// templates/defaults.json (exposed to the UI for prefill).
 	Defaults defaults.Defaults
 	// SharedDir is the cross-user bundle/note drop area.
 	SharedDir string
+	// ProfileSharedDir is the per-profile drop area (same rules, isolated).
+	ProfileSharedDir string
 }
 
 // Validate reports missing required managers so startup fails fast.
@@ -176,9 +182,11 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /chats/{id}/reply", h.reply)
 	mux.HandleFunc("POST /chats/{id}/regenerate", h.regenerate)
 	mux.HandleFunc("POST /chats/{id}/continue", h.continueTurn)
+	mux.HandleFunc("POST /chats/{id}/party/generate", h.startParty)
 	mux.HandleFunc("GET /chats/{id}/images", h.listImages)
 	mux.HandleFunc("POST /chats/{id}/images", h.startImage)
 	mux.HandleFunc("GET /chats/{id}/images/{imageID}", h.getImageAsset)
+	mux.HandleFunc("POST /chats/{id}/images/{imageID}/regenerate", h.regenerateImage)
 	mux.HandleFunc("DELETE /chats/{id}/images/{imageID}", h.deleteImage)
 	mux.HandleFunc("GET /generation/limits", h.generationLimits)
 	mux.HandleFunc("GET /chats/{id}/jobs", h.listJobs)
@@ -230,11 +238,15 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /export/bundle", h.exportBundleArchive)
 	mux.HandleFunc("POST /import/bundle", h.importBundleArchive)
 
-	// Shared cross-user bundle/note folder.
+	// Shared bundle/note folders: public (all profiles) and profile-private.
 	mux.HandleFunc("GET /shared", h.listShared)
 	mux.HandleFunc("POST /shared", h.putShared)
 	mux.HandleFunc("GET /shared/{name}", h.getShared)
 	mux.HandleFunc("DELETE /shared/{name}", h.deleteShared)
+	mux.HandleFunc("GET /shared/private", h.listProfileShared)
+	mux.HandleFunc("POST /shared/private", h.putProfileShared)
+	mux.HandleFunc("GET /shared/private/{name}", h.getProfileShared)
+	mux.HandleFunc("DELETE /shared/private/{name}", h.deleteProfileShared)
 
 	// Universes (private root + read-only templates).
 	mux.HandleFunc("GET /universes", h.listUniverses)
@@ -258,7 +270,7 @@ func DepsFromSpace(sp *space.Space) Deps {
 		APIs: sp.APIs, Secrets: sp.Secrets, Users: sp.Profile,
 		Promptbook: sp.Promptbooks, Characters: sp.Characters,
 		Lorebooks: sp.Lorebooks, QuickReplies: sp.QuickReplies, Client: sp.Client, Defaults: sp.Defaults,
-		SharedDir: sp.SharedDir,
+		SharedDir: sp.SharedDir, ProfileSharedDir: sp.ProfileSharedDir,
 	}
 }
 
@@ -386,10 +398,14 @@ func writeError(w http.ResponseWriter, err error) {
 			"retry_after": int(retryAfter.Seconds()),
 		})
 	case errors.Is(err, storage.ErrChatNotFound), errors.Is(err, storage.ErrNotFound),
-		errors.Is(err, universe.ErrNotFound):
+		errors.Is(err, universe.ErrNotFound), errors.Is(err, backup.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "not found", Code: apperr.CodeNotFound})
+	case errors.Is(err, backup.ErrInvalidName):
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeValidation})
 	case errors.Is(err, storage.ErrInUse):
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: apperr.CodeInUse})
+	case errors.Is(err, universe.ErrExists):
+		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: apperr.CodeConflict})
 	case errors.Is(err, bundle.ErrInvalidArchive):
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: apperr.CodeValidation})
 	case errors.Is(err, apperr.ErrBusy):

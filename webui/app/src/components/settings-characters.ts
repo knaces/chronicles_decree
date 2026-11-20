@@ -9,14 +9,22 @@ import { sync } from "../state/sync";
 import { characterAvatarURL } from "../state/entity-images";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
-import { matchesSearch } from "../state/search";
-import "./virtual-list";
+import "./pick-panel";
 import "./library-shell";
-import "./entity-avatar";
 import "./character-editor";
+import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
+import { PICK_SORTS } from "./pick-panel";
 
-type Sort = "name" | "updated";
-type PersonaFilter = "all" | "persona" | "npc";
+const CHARACTER_SORTS: PickSortOption[] = [
+  ...PICK_SORTS,
+  {
+    key: "updated",
+    label: "Recently updated",
+    compare: (a, b) =>
+      (b.values?.updated ?? 0) - (a.values?.updated ?? 0) ||
+      a.label.localeCompare(b.label),
+  },
+];
 
 // Character library: searchable/filterable list, selection, import, and
 // save/delete/export calls. The editable sheet itself lives in
@@ -28,11 +36,7 @@ export class SettingsCharacters extends LitElement {
     _universe: { state: true },
     _card: { state: true },
     _selected: { state: true },
-    _query: { state: true },
-    _source: { state: true },
-    _tag: { state: true },
-    _sort: { state: true },
-    _persona: { state: true },
+    _visible: { state: true },
     _editorKey: { state: true },
     _error: { state: true },
   };
@@ -74,14 +78,9 @@ export class SettingsCharacters extends LitElement {
   declare _universe: string;
   declare _card: UniverseCard | null;
   declare _selected: number | null;
-  declare _query: string;
-  declare _source: string;
-  declare _tag: string;
-  declare _sort: Sort;
-  declare _persona: PersonaFilter;
+  declare _visible: number;
   declare _editorKey: string;
   declare _error: string;
-  private newCount = 0;
   private editorEpoch = 0;
 
   constructor() {
@@ -91,11 +90,7 @@ export class SettingsCharacters extends LitElement {
     this._universe = "";
     this._card = null;
     this._selected = null;
-    this._query = "";
-    this._source = "all";
-    this._tag = "all";
-    this._sort = "name";
-    this._persona = "all";
+    this._visible = 0;
     this._editorKey = "";
     this._error = "";
   }
@@ -146,39 +141,74 @@ export class SettingsCharacters extends LitElement {
       : source;
   }
 
-  private sourceOptions(): string[] {
-    const sources = new Set<string>();
-    for (const c of this._characters) if (c.source) sources.add(c.source);
-    return [...sources].sort();
+  private sourceKey(source?: string): string {
+    return `source:${source || "user"}`;
   }
 
-  private tagOptions(): string[] {
+  private characterItems(): PickItem[] {
+    return this._characters.map((c) => ({
+      key: String(c.id),
+      label: displayName(c.name),
+      meta: `${this.sourceLabel(c.source)}${c.persona ? " · persona" : ""}${c.version ? ` · v${c.version}` : ""}`,
+      note: c.note,
+      icon: characterAvatarURL(c.id, c.images),
+      avatar: true,
+      tags: [
+        this.sourceKey(c.source),
+        `persona:${c.persona ? "persona" : "npc"}`,
+        ...(c.tags ?? []).map((tag) => `tag:${tag}`),
+      ],
+      badges: [
+        ...(c.persona ? ["persona"] : []),
+        ...(c.source ? [c.source === "template" ? "template" : "imported"] : []),
+      ],
+      values: { updated: c.updated_at ?? 0 },
+      keywords: [c.name, c.description?.content ?? "", c.notes?.content ?? ""],
+    }));
+  }
+
+  /** Persona, source, and tag chips; every group must match. */
+  private characterFilters(): PickFilterOption[] {
+    const items = this.characterItems();
+    const count = (key: string) =>
+      items.filter((item) => item.tags?.includes(key)).length;
+    const filters: PickFilterOption[] = [
+      {
+        key: "persona:persona",
+        label: "personas",
+        count: count("persona:persona"),
+        group: "persona",
+      },
+      {
+        key: "persona:npc",
+        label: "NPCs",
+        count: count("persona:npc"),
+        group: "persona",
+      },
+    ];
+    const sources = new Set<string>();
+    for (const c of this._characters) sources.add(this.sourceKey(c.source));
+    for (const key of [...sources].sort()) {
+      const raw = key.slice("source:".length);
+      const label =
+        raw === "user"
+          ? "user"
+          : raw.startsWith("universe:")
+            ? `universe: ${displayName(raw.slice("universe:".length))}`
+            : raw;
+      filters.push({ key, label, count: count(key), group: "source" });
+    }
     const tags = new Set<string>();
     for (const c of this._characters) for (const tag of c.tags ?? []) tags.add(tag);
-    return [...tags].sort();
-  }
-
-  private filtered(): Character[] {
-    const list = this._characters.filter((c) => {
-      if (this._source === "user" && c.source) return false;
-      if (this._source !== "all" && this._source !== "user" && c.source !== this._source) return false;
-      if (this._tag !== "all" && !(c.tags ?? []).includes(this._tag)) return false;
-      if (this._persona === "persona" && !c.persona) return false;
-      if (this._persona === "npc" && c.persona) return false;
-      return matchesSearch(
-        [c.name, displayName(c.name), c.note, c.description?.content, c.notes?.content, ...(c.tags ?? [])],
-        this._query,
-      );
-    });
-    return list.sort((a, b) =>
-      this._sort === "updated"
-        ? (b.updated_at ?? 0) - (a.updated_at ?? 0)
-        : displayName(a.name).localeCompare(displayName(b.name)),
-    );
-  }
-
-  private resetKey(): string {
-    return `${this._query}|${this._source}|${this._tag}|${this._sort}|${this._persona}`;
+    for (const tag of [...tags].sort()) {
+      filters.push({
+        key: `tag:${tag}`,
+        label: `#${tag}`,
+        count: count(`tag:${tag}`),
+        group: "tag",
+      });
+    }
+    return filters.filter((filter) => (filter.count ?? 0) > 0);
   }
 
   private selectedCharacter(): Character | undefined {
@@ -309,18 +339,6 @@ export class SettingsCharacters extends LitElement {
     }
   }
 
-  private renderRow = (c: Character, selectedKey: string | number | null) => html`
-    <div class="row ${selectedKey === c.id ? "selected" : ""}" @click=${() => this.selectCharacter(c.id)}>
-      <entity-avatar .src=${characterAvatarURL(c.id, c.images)} .name=${displayName(c.name)} .size=${40}></entity-avatar>
-      <div class="row-main">
-        <span class="row-name">${displayName(c.name)}</span>
-        <span class="row-meta">${this.sourceLabel(c.source)}${c.persona ? " · persona" : ""}${c.version ? ` · v${c.version}` : ""}${(c.tags ?? []).length ? ` · ${(c.tags ?? []).join(", ")}` : ""}</span>
-      </div>
-      ${c.persona ? html`<span class="badge">persona</span>` : null}
-      ${c.source ? html`<span class="badge">${c.source === "template" ? "template" : "imported"}</span>` : null}
-    </div>
-  `;
-
   private renderImport() {
     return html`
       <details class="import">
@@ -350,6 +368,12 @@ export class SettingsCharacters extends LitElement {
     `;
   }
 
+  private characterTagPool(): string[] {
+    const tags = new Set<string>();
+    for (const c of this._characters) for (const tag of c.tags ?? []) tags.add(tag);
+    return [...tags].sort();
+  }
+
   private renderEditor() {
     const c = this.selectedCharacter();
     return html`
@@ -358,6 +382,7 @@ export class SettingsCharacters extends LitElement {
         .existing=${!!c}
         .imagesEditable=${!!c}
         .sourceLabel=${c ? this.sourceLabel(c.source) : ""}
+        .tagOptions=${this.characterTagPool()}
         .editorKey=${this._editorKey}
         @save=${this.saveCharacter}
         @images-change=${this.onEditorImages}
@@ -367,69 +392,38 @@ export class SettingsCharacters extends LitElement {
   }
 
   render() {
-    const characters = this.filtered();
     return html`
       <library-shell
         title="Characters"
-        .count=${characters.length}
+        list-title="Characters"
+        own-search
+        .count=${this._visible}
         .total=${this._characters.length}
         unit="characters"
-        .query=${this._query}
-        searchPlaceholder="search name / note / description / tags…"
         createTitle="new character"
         emptyList="No matching characters."
-        @library-search=${(e: CustomEvent<string>) => (this._query = e.detail)}
         @library-create=${this.createNew}
       >
-        <select
-          slot="filters"
-          .value=${this._source}
-          @change=${(e: Event) => (this._source = (e.target as HTMLSelectElement).value)}
-        >
-          <option value="all">all sources</option>
-          <option value="user">user</option>
-          ${this.sourceOptions().map((s) => html`<option value=${s}>${this.sourceLabel(s)}</option>`)}
-        </select>
-        <select
-          slot="filters"
-          .value=${this._tag}
-          @change=${(e: Event) => (this._tag = (e.target as HTMLSelectElement).value)}
-        >
-          <option value="all">all tags</option>
-          ${this.tagOptions().map((t) => html`<option value=${t}>${t}</option>`)}
-        </select>
-        <select
-          slot="filters"
-          .value=${this._persona}
-          @change=${(e: Event) => (this._persona = (e.target as HTMLSelectElement).value as PersonaFilter)}
-        >
-          <option value="all">all characters</option>
-          <option value="persona">personas</option>
-          <option value="npc">NPCs</option>
-        </select>
-        <select
-          slot="filters"
-          .value=${this._sort}
-          @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}
-        >
-          <option value="name">name A–Z</option>
-          <option value="updated">recently updated</option>
-        </select>
         <button
           slot="filters"
           title="reload templates/character/*/*.json and apply them to template-sourced sheets"
           @click=${this.reloadTemplates}
         >reload templates</button>
-        ${characters.length
-          ? html`<virtual-list
-              slot="list"
-              .items=${characters}
-              .rowHeight=${58}
-              .selectedKey=${this._selected}
-              .resetKey=${this.resetKey()}
-              .renderItem=${this.renderRow}
-            ></virtual-list>`
-          : null}
+        <pick-panel
+          slot="list"
+          .items=${this.characterItems()}
+          .selectedKey=${this._selected}
+          .sorts=${CHARACTER_SORTS}
+          .filters=${this.characterFilters()}
+          .resetKey=${"characters"}
+          row-height="58"
+          search-placeholder="search name / note / description / tags…"
+          empty-text="No characters."
+          no-results-text="No matching characters."
+          @select=${(e: CustomEvent<string>) => this.selectCharacter(Number(e.detail))}
+          @visible-change=${(e: CustomEvent<{ count: number }>) =>
+            (this._visible = e.detail.count)}
+        ></pick-panel>
         <div slot="detail">
           ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
           ${this.renderImport()}

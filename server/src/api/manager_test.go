@@ -25,10 +25,9 @@ func newManager(t *testing.T) *api.Manager {
 	return api.New(store)
 }
 
-func newTestAPI(t *testing.T, m *api.Manager, apiType string) api.API {
+func newTestAPI(t *testing.T, m *api.Manager) api.API {
 	t.Helper()
 	a, err := m.CreateAPI(context.Background(), api.API{
-		Type:       apiType,
 		Connection: "https://api.openai.com/v1",
 		Protocol:   "openai",
 		Config: &api.APIConfig{
@@ -49,22 +48,16 @@ func TestAPICRUD(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 
-	// Validation: bad type, missing/unknown provider key.
-	if _, err := m.CreateAPI(ctx, api.API{Type: "bogus", Protocol: "x", Connection: "y"}); err == nil {
-		t.Error("CreateAPI with bad type should fail")
+	// Validation: missing/unknown provider key.
+	if _, err := m.CreateAPI(ctx, api.API{Connection: "y"}); err == nil {
+		t.Error("CreateAPI without protocol should fail")
 	}
-	if _, err := m.CreateAPI(ctx, api.API{Type: "chat", Connection: "y"}); err == nil {
-		t.Error("CreateAPI without api key should fail")
-	}
-	if _, err := m.CreateAPI(ctx, api.API{Type: "chat", Protocol: "unknown", Connection: "y"}); err == nil {
+	if _, err := m.CreateAPI(ctx, api.API{Protocol: "unknown", Connection: "y"}); err == nil {
 		t.Error("CreateAPI with unknown provider should fail")
-	}
-	if _, err := m.CreateAPI(ctx, api.API{Type: "image", Protocol: api.ProviderKoboldCpp}); err == nil {
-		t.Error("koboldcpp image connection should fail")
 	}
 
 	// Create -> Get round-trip.
-	created := newTestAPI(t, m, "chat")
+	created := newTestAPI(t, m)
 	got, err := m.GetAPI(ctx, created.ID)
 	if err != nil {
 		t.Fatalf("GetAPI: %v", err)
@@ -86,27 +79,20 @@ func TestAPICRUD(t *testing.T) {
 	if updated.Connection != "https://api.anthropic.com/v1" {
 		t.Fatalf("connection update failed: %s", updated.Connection)
 	}
-	if updated.Protocol != "openai" || updated.Type != "chat" {
+	if updated.Protocol != "openai" {
 		t.Fatalf("update clobbered untouched fields: %+v", updated)
 	}
 	if updated.Config == nil || updated.Config.SecretName != "openai-key" {
 		t.Fatalf("update clobbered config: %+v", updated.Config)
 	}
 
-	// List with type filter.
-	listed, err := m.ListAPIs(ctx, "chat")
+	// List returns every provider account (no type dimension).
+	listed, err := m.ListAPIs(ctx)
 	if err != nil {
 		t.Fatalf("ListAPIs: %v", err)
 	}
 	if len(listed) != 1 {
-		t.Fatalf("ListAPIs(chat) = %d rows, want 1", len(listed))
-	}
-	listedImage, err := m.ListAPIs(ctx, "image")
-	if err != nil {
-		t.Fatalf("ListAPIs: %v", err)
-	}
-	if len(listedImage) != 0 {
-		t.Fatalf("ListAPIs(image) = %d rows, want 0", len(listedImage))
+		t.Fatalf("ListAPIs = %d rows, want 1", len(listed))
 	}
 
 	// Not-found on missing id.
@@ -130,7 +116,7 @@ func TestAPIDeleteBlockedByConnections(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 
-	a := newTestAPI(t, m, "chat")
+	a := newTestAPI(t, m)
 	if _, err := m.CreateConnection(ctx, api.Connection{
 		Type: "chat", Name: "gpt-4o", APIID: a.ID,
 		Config: &api.ConnectionConfig{Model: "gpt-4o"},
@@ -144,20 +130,28 @@ func TestAPIDeleteBlockedByConnections(t *testing.T) {
 }
 
 // TestConnectionCRUD walks downstream connection rows through
-// create/get/update/delete, enforcing parent/type consistency.
+// create/get/update/delete. Type is a connection setting: one provider
+// account can back chat and image connections, limited only by what the
+// protocol supports.
 func TestConnectionCRUD(t *testing.T) {
 	t.Parallel()
 	m := newManager(t)
 	ctx := context.Background()
 
-	chatAPI := newTestAPI(t, m, "chat")
-	imageAPI := newTestAPI(t, m, "image")
+	account := newTestAPI(t, m)
+	kobold, err := m.CreateAPI(ctx, api.API{
+		Protocol: api.ProviderKoboldCpp,
+		Config:   &api.APIConfig{Endpoint: api.EndpointConfig{Mode: "fixed", Host: "127.0.0.1", Port: 5001}},
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI kobold: %v", err)
+	}
 
-	// Type must match parent api.
+	// The protocol must support the connection type.
 	if _, err := m.CreateConnection(ctx, api.Connection{
-		Type: "image", Name: "dall-e", APIID: chatAPI.ID,
+		Type: "image", Name: "dall-e", APIID: kobold.ID,
 	}); err == nil {
-		t.Fatal("CreateConnection with mismatched type should fail")
+		t.Fatal("koboldcpp image connection should fail")
 	}
 	// Parent must exist.
 	if _, err := m.CreateConnection(ctx, api.Connection{
@@ -166,8 +160,9 @@ func TestConnectionCRUD(t *testing.T) {
 		t.Fatal("CreateConnection with missing parent should fail")
 	}
 
+	// The same account backs a chat connection and an image connection.
 	created, err := m.CreateConnection(ctx, api.Connection{
-		Type: "chat", Name: "gpt-4o", Provider: "openrouter", APIID: chatAPI.ID,
+		Type: "chat", Name: "gpt-4o", Provider: "openrouter", APIID: account.ID,
 		Config: &api.ConnectionConfig{
 			Model:  "gpt-4o",
 			Params: map[string]any{"temperature": 0.7},
@@ -175,6 +170,20 @@ func TestConnectionCRUD(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("CreateConnection: %v", err)
+	}
+	imageConn, err := m.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "dall-e", APIID: account.ID,
+		Config: &api.ConnectionConfig{Model: "gpt-image-1"},
+	})
+	if err != nil {
+		t.Fatalf("image connection on the same account: %v", err)
+	}
+	// An omitted type defaults to chat when the protocol supports it.
+	implicit, err := m.CreateConnection(ctx, api.Connection{
+		Name: "implicit", APIID: account.ID, Config: &api.ConnectionConfig{Model: "m"},
+	})
+	if err != nil || implicit.Type != "chat" {
+		t.Fatalf("implicit type = %+v, %v", implicit, err)
 	}
 	got, err := m.GetConnection(ctx, created.ID)
 	if err != nil {
@@ -198,15 +207,15 @@ func TestConnectionCRUD(t *testing.T) {
 	if updated.Name != "gpt-4o-mini" || updated.Config.Model != "gpt-4o-mini" {
 		t.Fatalf("update failed: %+v", updated)
 	}
-	if updated.APIID != chatAPI.ID || updated.Type != "chat" {
+	if updated.APIID != account.ID || updated.Type != "chat" {
 		t.Fatalf("update clobbered parent/type: %+v", updated)
 	}
 
-	// Update to a mismatched parent type must fail.
-	if _, err := m.UpdateConnection(ctx, created.ID, api.Connection{
-		APIID: imageAPI.ID,
+	// Moving to an account whose protocol cannot serve the type fails.
+	if _, err := m.UpdateConnection(ctx, imageConn.ID, api.Connection{
+		APIID: kobold.ID,
 	}); err == nil {
-		t.Fatal("UpdateConnection to mismatched parent type should fail")
+		t.Fatal("UpdateConnection of an image connection to a kobold parent should fail")
 	}
 
 	// List by type filter.
@@ -214,15 +223,20 @@ func TestConnectionCRUD(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListConnections: %v", err)
 	}
-	if len(chatConns) != 1 {
-		t.Fatalf("ListConnections(chat) = %d, want 1", len(chatConns))
+	if len(chatConns) != 2 {
+		t.Fatalf("ListConnections(chat) = %d, want 2", len(chatConns))
 	}
 
-	// Delete connection, then api becomes deletable.
-	if err := m.DeleteConnection(ctx, created.ID); err != nil {
-		t.Fatalf("DeleteConnection: %v", err)
+	// Delete connections, then api becomes deletable.
+	if err := m.DeleteAPI(ctx, account.ID); !errors.Is(err, api.ErrInUse) {
+		t.Fatalf("DeleteAPI with connections still attached = %v, want ErrInUse", err)
 	}
-	if err := m.DeleteAPI(ctx, chatAPI.ID); err != nil {
+	for _, connID := range []int64{created.ID, implicit.ID, imageConn.ID} {
+		if err := m.DeleteConnection(ctx, connID); err != nil {
+			t.Fatalf("DeleteConnection: %v", err)
+		}
+	}
+	if err := m.DeleteAPI(ctx, account.ID); err != nil {
 		t.Fatalf("DeleteAPI after ref removal: %v", err)
 	}
 }
@@ -235,7 +249,7 @@ func TestResolveConnection(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 
-	a := newTestAPI(t, m, "chat")
+	a := newTestAPI(t, m)
 
 	conn, err := m.CreateConnection(ctx, api.Connection{
 		Type: "chat", Name: "chat-default", APIID: a.ID,

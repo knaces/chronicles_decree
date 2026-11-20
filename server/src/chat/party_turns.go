@@ -9,6 +9,7 @@ import (
 	"sort"
 	"strings"
 
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/scroll"
@@ -117,16 +118,25 @@ func (m *Manager) reservePartyDraft(ctx context.Context, chatID int64, groupID s
 		GroupID: groupID, Slot: slot, Phase: "party",
 		OwnerKind: "party", OwnerMember: pm.Row.ID,
 		TargetKind: "universe", ReplyToTurnID: mainTurnID,
-		ReplyToDraftKeys: []string{mainKey},
+		ReplyToDraftKeys: replyToDraftKeys(mainKey),
 		AnchorTurnID:     mainTurnID, Source: "llm",
 	}
 	_, _ = m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: draftKeyFor(groupID, slot), GroupID: groupID, Slot: slot, Kind: "party",
 		OwnerKind: "party", OwnerMember: pm.Row.ID, TargetKind: "universe",
-		ReplyToDraftKeys: []string{mainKey}, TargetTurnID: mainTurnID,
+		ReplyToDraftKeys: replyToDraftKeys(mainKey), TargetTurnID: mainTurnID,
 		Position: mainPosition + float64(seq)*1000, AnchorTurnID: mainTurnID,
 		Pending: true, Meta: meta,
 	})
+}
+
+// replyToDraftKeys maps an optional main-draft key to the metadata list.
+// Out-of-turn party generation has no main draft.
+func replyToDraftKeys(mainKey string) []string {
+	if strings.TrimSpace(mainKey) == "" {
+		return nil
+	}
+	return []string{mainKey}
 }
 
 // discardPartyDraft removes a placeholder that never produced a reply
@@ -138,14 +148,34 @@ func (m *Manager) discardPartyDraft(ctx context.Context, chatID int64, groupID s
 
 // runPartyPhases runs the party and universe phases after the main
 // reply. The main reply is already committed; failures are reported and
-// never roll it back.
-func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mainKey string, mainPosition float64, mainTurnID int64, latestReply string, emit func(ReplyEvent) error) error {
+// never roll it back. forcedMember > 0 bypasses triggers and generation-mode
+// selection and reacts as that one member.
+func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mainKey string, mainPosition float64, mainTurnID int64, latestReply string, reactUniverse bool, forcedMember int64, emit func(ReplyEvent) error) error {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil || !settings.Enabled {
 		return nil
 	}
 	members, err := m.selectPartyMembers(ctx, chatID, settings, latestReply)
-	if err != nil || len(members) == 0 {
+	if err != nil {
+		return nil
+	}
+	if forcedMember > 0 {
+		roster, err := m.partyRoster(ctx, chatID)
+		if err != nil {
+			return err
+		}
+		members = nil
+		for _, pm := range roster {
+			if pm.Row.ID == forcedMember {
+				members = []partyMember{pm}
+				break
+			}
+		}
+		if len(members) == 0 {
+			return fmt.Errorf("%w: party member %d is not in this chat", apperr.ErrValidation, forcedMember)
+		}
+	}
+	if len(members) == 0 {
 		return nil
 	}
 	turnMode := settings.PartyResponse == PartyResponseTurn
@@ -303,6 +333,9 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 	sort.SliceStable(results, func(i, j int) bool {
 		return memberSlot[results[i].Member] < memberSlot[results[j].Member]
 	})
+	if !reactUniverse {
+		return nil
+	}
 	return m.runUniversePhase(ctx, chatID, groupID, mainPosition, settings, members, results, latestReply, emit)
 }
 
@@ -342,13 +375,13 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 		GroupID: groupID, Slot: slot, Phase: "party",
 		OwnerKind: "party", OwnerMember: pm.Row.ID,
 		TargetKind: "universe", ReplyToTurnID: mainTurnID,
-		ReplyToDraftKeys: []string{mainKey},
+		ReplyToDraftKeys: replyToDraftKeys(mainKey),
 		AnchorTurnID:     mainTurnID, Source: "llm",
 	}
 	_, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "party",
 		OwnerKind: "party", OwnerMember: pm.Row.ID, TargetKind: "universe",
-		ReplyToDraftKeys: []string{mainKey}, TargetTurnID: mainTurnID,
+		ReplyToDraftKeys: replyToDraftKeys(mainKey), TargetTurnID: mainTurnID,
 		Position: mainPosition + float64(seq)*1000, AnchorTurnID: mainTurnID,
 		Variants: []string{text}, Reasons: []string{reasoning},
 		Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,

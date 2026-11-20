@@ -2,10 +2,10 @@ package chatsettings
 
 import (
 	"encoding/json"
-	"regexp"
 	"sort"
 	"strings"
 
+	"chronicles-decree/server/src/action"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -183,26 +183,30 @@ func ToRecords(entries []StateEntry) []storage.ChatStateRecord {
 	return out
 }
 
-var stateBlockRe = regexp.MustCompile(`(?is)<state>(.*?)</state>`)
-
 // ParseStateBlock extracts <state> blocks from a model reply. Each block
 // contains `## Name` sections; later blocks win for the same name. The
 // returned text has every block stripped. Unknown names are returned too;
 // the caller decides which notes are writable.
 func ParseStateBlock(text string) (map[string]string, string) {
-	matches := stateBlockRe.FindAllStringSubmatch(text, -1)
-	if len(matches) == 0 {
-		return nil, strings.TrimSpace(text)
+	bodies, stripped := action.Extract(text, StateTag)
+	updates := ParseStateSections(bodies)
+	return updates, strings.TrimSpace(stripped)
+}
+
+// ParseStateSections merges `## Name` sections from block bodies (in reply
+// order, last one wins). It returns nil when no section was found.
+func ParseStateSections(bodies []string) map[string]string {
+	if len(bodies) == 0 {
+		return nil
 	}
 	updates := map[string]string{}
-	for _, match := range matches {
-		parseStateSections(match[1], updates)
+	for _, body := range bodies {
+		parseStateSections(body, updates)
 	}
-	stripped := strings.TrimSpace(stateBlockRe.ReplaceAllString(text, ""))
 	if len(updates) == 0 {
-		return nil, stripped
+		return nil
 	}
-	return updates, stripped
+	return updates
 }
 
 // parseStateSections reads `## Name` sections into out (last one wins).

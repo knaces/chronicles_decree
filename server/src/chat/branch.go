@@ -11,6 +11,7 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/media"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -124,10 +125,7 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 	copied[storage.SettingLastActivity] = strconv.FormatInt(now, 10)
 
 	copyAsset := func(id int64, src storage.ImageRecord) (string, error) {
-		ext := extensionForMIME(src.MIME)
-		if ext == "" {
-			ext = filepath.Ext(src.Path)
-		}
+		ext := media.ExtensionForMIMEOr(src.MIME, filepath.Ext(src.Path))
 		rel, err := m.media.Copy(src.Path, "images", dstChatID, strconv.FormatInt(id, 10), ext)
 		if err != nil {
 			// A missing source asset must not fail the whole branch.

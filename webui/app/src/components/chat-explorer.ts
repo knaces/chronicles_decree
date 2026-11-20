@@ -1,12 +1,9 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
-import { displayName } from "../api/naming";
 import { store } from "../state/store";
 import { connections, connectionsFor } from "../state/connections";
 import { loadProfile } from "../state/profile";
-import { matchesSearch } from "../state/search";
-import { universeImageURL } from "../state/entity-images";
 import type {
   ChatSummary,
   Connection,
@@ -17,17 +14,17 @@ import type {
 import { confirmAction } from "./prompt-dialog";
 import "./ui-select";
 import "./entity-avatar";
-import type { SelectChangeDetail, SelectOption } from "./ui-select";
+import "./pick-panel";
+import { renderChatList, renderLastChat, renderNewChat } from "./chat-explorer-views";
 
 // Chat explorer / landing page: resume the last chat, filter history, or
-// create a new chat from the universe list. Single active chat model.
+// create a new chat from the universe list. State and actions live here;
+// the three regions are rendered by `chat-explorer-views.ts`.
 export class ChatExplorer extends LitElement {
   static properties = {
     overlay: { type: Boolean },
     _chats: { state: true },
-    _filter: { state: true },
     _universes: { state: true },
-    _universeFilter: { state: true },
     _selected: { state: true },
     _card: { state: true },
     _scenario: { state: true },
@@ -79,14 +76,12 @@ export class ChatExplorer extends LitElement {
         min-height: 0;
         gap: 6px;
       }
-      .scroll {
-        overflow: auto;
-        min-height: 0;
-        display: grid;
-        gap: 4px;
+      .chats {
+        flex: 1;
+        min-height: 160px;
       }
       .universes {
-        max-height: 180px;
+        width: 100%;
       }
       .newchat {
         overflow: auto;
@@ -131,6 +126,16 @@ export class ChatExplorer extends LitElement {
         gap: 5px;
         align-items: center;
         font-size: 12px;
+      }
+      .prompt-copy {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+      .prompt-note {
+        color: var(--muted);
+        font-size: 11px;
+        overflow-wrap: anywhere;
       }
       .prompt-row .meta {
         margin-left: auto;
@@ -203,14 +208,22 @@ export class ChatExplorer extends LitElement {
         top: 8px;
         right: 8px;
       }
+      @media (max-width: 760px) {
+        .cols {
+          grid-template-columns: 1fr;
+          height: auto;
+        }
+        .universes {
+          height: 220px;
+          flex: 0 0 220px;
+        }
+      }
     `,
   ];
 
   declare overlay: boolean;
   declare _chats: ChatSummary[];
-  declare _filter: string;
   declare _universes: UniverseSummary[];
-  declare _universeFilter: string;
   declare _selected: string;
   declare _card: UniverseCard | null;
   declare _scenario: string;
@@ -230,9 +243,7 @@ export class ChatExplorer extends LitElement {
     super();
     this.overlay = false;
     this._chats = [];
-    this._filter = "";
     this._universes = [];
-    this._universeFilter = "";
     this._selected = "";
     this._card = null;
     this._scenario = "";
@@ -306,45 +317,31 @@ export class ChatExplorer extends LitElement {
     }
   }
 
-  /** Entries already included by the user profile. */
-  private defaultPromptRefs(): string[] {
-    return Array.from(new Set(this._profileRefs));
-  }
-
-  /** Promptbook entries available as chat-scoped extras. */
-  private extraPromptEntries(): PromptbookEntry[] {
-    const defaults = new Set(this.defaultPromptRefs());
-    return this._promptbook.filter(
-      (entry) =>
-        !defaults.has(entry.name) &&
-        matchesSearch([entry.name, entry.note, entry.text], this._promptFilter),
-    );
-  }
-
-  private togglePrompt(name: string): void {
+  /** Toggles one chat-scoped promptbook extra. */
+  togglePrompt(name: string): void {
     this._selectedPrompts = this._selectedPrompts.includes(name)
       ? this._selectedPrompts.filter((n) => n !== name)
       : [...this._selectedPrompts, name];
   }
 
-  private filteredChats(): ChatSummary[] {
-    return this._chats.filter((c) =>
-      matchesSearch([c.id, c.name, c.universe, c.scenario], this._filter),
-    );
+  setName(value: string): void {
+    this._name = value;
   }
 
-  private filteredUniverses(): UniverseSummary[] {
-    return this._universes.filter((u) =>
-      matchesSearch([u.name, displayName(u.name), u.note], this._universeFilter),
-    );
+  setConnection(value: string): void {
+    this._connection = value;
   }
 
-  private open(id: number): void {
+  setPromptFilter(value: string): void {
+    this._promptFilter = value;
+  }
+
+  open(id: number): void {
     this.dispatchEvent(new CustomEvent<number>("select-chat", { detail: id, bubbles: true, composed: true }));
     if (this.overlay) this.dispatchEvent(new CustomEvent("close"));
   }
 
-  private async deleteChat(id: number, e: Event): Promise<void> {
+  async deleteChat(id: number, e: Event): Promise<void> {
     e.stopPropagation();
     if (!(await confirmAction("Delete chat", `Permanently delete chat #${id}?`, true, "Delete"))) return;
     try {
@@ -358,12 +355,12 @@ export class ChatExplorer extends LitElement {
     }
   }
 
-  private async restart(): Promise<void> {
+  async restart(): Promise<void> {
     await this.load();
     if (store.activeChatId) this.open(store.activeChatId);
   }
 
-  private async selectUniverse(name: string): Promise<void> {
+  async selectUniverse(name: string): Promise<void> {
     this._selected = name;
     this._scenario = "";
     this._name = "";
@@ -376,11 +373,11 @@ export class ChatExplorer extends LitElement {
     }
   }
 
-  private chooseScenario(name: string): void {
+  chooseScenario(name: string): void {
     this._scenario = name;
   }
 
-  private guideConnection(): void {
+  guideConnection(): void {
     this.dispatchEvent(
       new CustomEvent("open-connection-guide", {
         detail: { need: "chat", reason: "missing" },
@@ -390,7 +387,7 @@ export class ChatExplorer extends LitElement {
     );
   }
 
-  private openConnections(): void {
+  openConnections(): void {
     this.dispatchEvent(
       new CustomEvent("open-settings", {
         detail: { tab: "connections" },
@@ -400,17 +397,7 @@ export class ChatExplorer extends LitElement {
     );
   }
 
-  private connectionOptions(): SelectOption[] {
-    return this._connections.map((connection) => ({
-      key: String(connection.id),
-      label: connection.name,
-      meta: [connection.type, connection.provider, connection.config?.model]
-        .filter(Boolean)
-        .join(" · "),
-    }));
-  }
-
-  private async create(): Promise<void> {
+  async create(): Promise<void> {
     if (!this._selected || this._busy) return;
     this._busy = true;
     try {
@@ -443,168 +430,15 @@ export class ChatExplorer extends LitElement {
     }
   }
 
-  private fmtTime(ts: number): string {
-    if (!ts) return "";
-    return new Date(ts * 1000).toLocaleString();
-  }
-
   render() {
-    const last = this._chats[0];
-    const list = this.filteredChats();
-    const universes = this.filteredUniverses();
-    const scenario = this._card?.scenarios?.find((s) => s.name === this._scenario);
-    const defaultPrompts = this.defaultPromptRefs();
-    const extraPrompts = this.extraPromptEntries();
     return html`
       ${this.overlay
         ? html`<button class="close" @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>`
         : null}
       <h2>Chats</h2>
       <div class="cols">
-        <div class="col">
-          ${last
-            ? html`<div class="card last">
-                <div class="row">
-                  <strong>Last chat</strong>
-                  <span class="meta">#${last.id} · ${last.universe}${last.scenario ? " / " + last.scenario : ""}</span>
-                  <span class="spacer"></span>
-                  <button @click=${() => this.open(last.id)}>Resume</button>
-                </div>
-                <div class="meta">${this.fmtTime(last.last_activity)} · ${last.turns} turns</div>
-              </div>`
-            : html`<div class="muted">No chats yet. Create one from the right.</div>`}
-          <div class="row">
-            <input
-              placeholder="filter chats (id / universe / scenario)…"
-              .value=${this._filter}
-              @input=${(e: Event) => (this._filter = (e.target as HTMLInputElement).value)}
-            />
-            <button @click=${this.restart}>Restart chat</button>
-          </div>
-          <div class="scroll">
-            ${list.map(
-              (c) => html`<div class="card" @dblclick=${() => this.open(c.id)} title="double-click to open">
-                <div class="row">
-                  <button @click=${() => this.open(c.id)}>#${c.id}</button>
-                  <span>${c.name || displayName(c.universe)}${c.scenario ? " / " + c.scenario : ""}</span>
-                  <span class="spacer"></span>
-                  <span class="meta">${c.turns} turns</span>
-                  <button @click=${() => this.open(c.id)}>Resume</button>
-                  <button title="delete" @click=${(e: Event) => this.deleteChat(c.id, e)}>×</button>
-                </div>
-                <div class="meta">${this.fmtTime(c.last_activity)}</div>
-              </div>`,
-            )}
-          </div>
-        </div>
-        <div class="col">
-          <h3>New chat</h3>
-          <input
-            placeholder="filter universes…"
-            .value=${this._universeFilter}
-            @input=${(e: Event) => (this._universeFilter = (e.target as HTMLInputElement).value)}
-          />
-          <div class="scroll universes">
-            ${universes.map(
-              (u) => html`<div
-                class="card ${u.name === this._selected ? "last" : ""}"
-                @click=${() => this.selectUniverse(u.name)}
-              >
-                <div class="universe-card">
-                  <entity-avatar .src=${u.image ? universeImageURL(u.name, u.image) : ""} .name=${displayName(u.name)} .size=${34}></entity-avatar>
-                  <div class="universe-text">
-                    <strong>${displayName(u.name)}</strong>
-                    <div class="meta">${u.note ?? ""}</div>
-                  </div>
-                </div>
-              </div>`,
-            )}
-          </div>
-          ${this._card
-            ? html`
-                <div class="newchat">
-                  <h3>${displayName(this._card.name)}</h3>
-                  <label class="meta">Chat name
-                    <input
-                      placeholder="default: scenario or universe"
-                      .value=${this._name}
-                      @input=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)}
-                    />
-                  </label>
-                  <label class="meta">Scenario
-                    <select .value=${this._scenario} @change=${(e: Event) => this.chooseScenario((e.target as HTMLSelectElement).value)}>
-                      <option value="">none</option>
-                      ${(this._card.scenarios ?? []).map((s) => html`<option value=${s.name}>${s.name}</option>`)}
-                    </select>
-                  </label>
-                  ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
-                  <label class="meta">Connection
-                    <ui-select
-                      .items=${this.connectionOptions()}
-                      .value=${this._connection}
-                      placeholder=${this._connections.length ? "select a connection…" : "no connections"}
-                      searchable
-                      virtual
-                      row-height="30"
-                      menu-height="280"
-                      empty-text="No chat connections yet"
-                      ?disabled=${this._connections.length === 0}
-                      action-icon="+"
-                      action-title="Create a connection in Settings → Connections"
-                      @change=${(e: CustomEvent<SelectChangeDetail>) => (this._connection = String(e.detail.key))}
-                      @select-action=${this.openConnections}
-                    ></ui-select>
-                  </label>
-                  ${this._connections.length === 0
-                    ? html`<div class="meta">
-                        No chat connections yet.
-                        <button type="button" class="link" @click=${this.guideConnection}>
-                          Create one in Settings → Connections
-                        </button>
-                      </div>`
-                    : null}
-
-                  <div class="promptbook">
-                    <h4>Promptbook</h4>
-                    ${defaultPrompts.length
-                      ? html`<div class="chips">
-                          ${defaultPrompts.map((name) => html`<span class="chip" title="included by the universe/profile">${name} · default</span>`)}
-                        </div>`
-                      : null}
-                    ${this._promptbook.length === 0
-                      ? html`<div class="muted">No promptbook entries yet.</div>`
-                      : html`
-                          <input
-                            placeholder="filter promptbook…"
-                            .value=${this._promptFilter}
-                            @input=${(e: Event) => (this._promptFilter = (e.target as HTMLInputElement).value)}
-                          />
-                          <div class="prompt-list">
-                            ${extraPrompts.length
-                              ? extraPrompts.map(
-                                  (entry) => html`<label class="prompt-row">
-                                    <input
-                                      type="checkbox"
-                                      .checked=${this._selectedPrompts.includes(entry.name)}
-                                      @change=${() => this.togglePrompt(entry.name)}
-                                    />
-                                    <span title=${entry.text.slice(0, 300)}>${entry.name}</span>
-                                  </label>`,
-                                )
-                              : html`<div class="muted">All entries are already included by default.</div>`}
-                          </div>
-                        `}
-                    ${this._selectedPrompts.length
-                      ? html`<div class="meta">${this._selectedPrompts.length} extra selected</div>`
-                      : null}
-                  </div>
-
-                  <button ?disabled=${this._busy} @click=${this.create}>${this._busy ? "creating…" : "create chat"}</button>
-                </div>
-              `
-            : null}
-          ${this._error ? html`<div class="error">${this._error}</div>` : null}
-        </div>
+        <div class="col">${renderLastChat(this)}${renderChatList(this)}</div>
+        <div class="col">${renderNewChat(this)}</div>
       </div>
     `;
   }

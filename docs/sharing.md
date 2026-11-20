@@ -50,7 +50,7 @@ For external sharing where a universe's folder or a character's images matter,
 tar. JSON import/export is unchanged and independent of this layer.
 
 ```
-bundle.json                    {"format","version":2,"kind","name","exported_at"}
+bundle.json                    {"format","version":3,"kind","name","exported_at","files":[...]}
 universe_CYOA/universe.json     primary card (images[] names its gallery)
 universe_CYOA/characters/*      prebuilt characters
 universe_CYOA/assets/*          associated images/files
@@ -75,24 +75,35 @@ character_Mira/images/*         gallery files (uploaded or bundled)
 - Limits: bounded entry count, per-file and total uncompressed size, and path
   length; `..`, absolute paths, duplicate entries, and non-regular tar entries
   are rejected.
+- Integrity: `bundle.json` carries `files: [{path,size,sha256}]`; import
+  verifies every entry's size and SHA-256. v2 archives without the list remain
+  readable; v3 archives with a missing, extra, or tampered entry are rejected.
 - The archive is optional: a plain JSON bundle remains valid and importable.
 
-## Shared folder
+## Shared folders
 
-`data/shared/` is visible to every authenticated profile:
+Two drop areas share the same file rules:
+
+- **Public** — `data/shared/`, visible to every authenticated profile.
+- **Profile** — `users/<id>/shared/`, private to that profile (never listed by
+  another account).
+
+Both enforce:
 
 - flat sanitized names; no path traversal
 - `.json`, `.md`, `.txt`, `.zst` only (32 MB per file)
-- list/download/upload/delete via `/shared`
-- UI: Settings → Shared (upload, import a local `.zst`, or import a shared file)
+- list/download/upload/delete
+- UI: Settings → Shared has a public card and a profile card (upload, import a
+  local `.zst`, or import a shared file)
 
-Use it to leave a bundle or a short note for another profile, or to download a
-bundle and post it on a website. Import from the same screen.
+Use the public folder to leave a bundle or a short note for another profile, or
+to download a bundle and post it on a website. The profile folder is a personal
+drop area with the same import flow. Import from the same screen.
 
 ## Notes
 
 - Chat sharing is bundle-dependent (turns + cast + images + lorebook + state)
   and is deferred (D-038). Internal chat branching does not use bundles.
 - Import never overwrites a profile's unrelated data; conflicts are per item.
-- Per-profile public folders are a later feature; the system-wide shared folder
-  is the current cross-profile mechanism.
+- Per-profile backups include `users/<id>/shared/`; the system folder is copied
+  as `shared/`.

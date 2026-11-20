@@ -93,17 +93,16 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **7**
+`schema_version`: **8**
 
 ### `api`
 
 | # | Column | Type | Nullable | Default | PK |
 |---|---|---|---|---|---|
 | 0 | `id` | INTEGER | yes | — | yes |
-| 1 | `type` | TEXT | no | — | no |
-| 2 | `connection` | TEXT | no | — | no |
-| 3 | `api` | TEXT | no | — | no |
-| 4 | `config` | TEXT | yes | — | no |
+| 1 | `connection` | TEXT | no | — | no |
+| 2 | `api` | TEXT | no | — | no |
+| 3 | `config` | TEXT | yes | — | no |
 
 ### `character`
 
@@ -297,7 +296,7 @@ Indexes:
 
 ## Chat_[ID].db
 
-`schema_version`: **5**
+`schema_version`: **6**
 
 ### `chat_state`
 
@@ -360,11 +359,14 @@ Indexes:
 | 13 | `width` | INTEGER | yes | — | no |
 | 14 | `height` | INTEGER | yes | — | no |
 | 15 | `seed` | INTEGER | yes | — | no |
-| 16 | `provider` | TEXT | yes | — | no |
-| 17 | `model` | TEXT | yes | — | no |
-| 18 | `error` | TEXT | yes | — | no |
-| 19 | `created_at` | INTEGER | no | `0` | no |
-| 20 | `updated_at` | INTEGER | no | `0` | no |
+| 16 | `steps` | INTEGER | no | `0` | no |
+| 17 | `cfg` | REAL | no | `0` | no |
+| 18 | `variant_of` | INTEGER | no | `0` | no |
+| 19 | `provider` | TEXT | yes | — | no |
+| 20 | `model` | TEXT | yes | — | no |
+| 21 | `error` | TEXT | yes | — | no |
+| 22 | `created_at` | INTEGER | no | `0` | no |
+| 23 | `updated_at` | INTEGER | no | `0` | no |
 
 Indexes:
 

@@ -26,6 +26,7 @@ func (m *Manager) createDraftLocked(ctx context.Context, chatID int64, d DraftSt
 	if err != nil {
 		return DraftState{}, err
 	}
+	stampJobCorrelation(ctx, &st.meta)
 	if err := m.store.PutTurnDraft(ctx, chatID, m.draftRecord(st)); err != nil {
 		return DraftState{}, err
 	}

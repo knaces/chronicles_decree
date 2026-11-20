@@ -156,7 +156,7 @@ func TestStrictReferencePolicy(t *testing.T) {
 	m.References = apis
 
 	if _, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://api.openai.com/v1", Protocol: "openai",
+		Connection: "https://api.openai.com/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "openai"},
 	}); err == nil {
 		t.Fatal("CreateAPI with unknown secret should fail")
@@ -166,7 +166,7 @@ func TestStrictReferencePolicy(t *testing.T) {
 		t.Fatalf("Set: %v", err)
 	}
 	created, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://api.openai.com/v1", Protocol: "openai",
+		Connection: "https://api.openai.com/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "openai"},
 	})
 	if err != nil {

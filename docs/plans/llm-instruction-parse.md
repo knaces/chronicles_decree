@@ -1,6 +1,9 @@
 # Plan — Generic LLM instruction & parse framework
 
-**Status:** proposed (future; note only)
+**Status:** first slice landed 2026-11-20 (FH-22, D-052). `server/src/action/`
+is the registry; `<preplan>` and `<state>` are its two built-in actions. The
+Remaining work is additional actions (expressions, trackers, guided generation)
+and the scripting seam.
 
 ## Motivation
 
@@ -32,6 +35,22 @@ and fifth bespoke parser and gives user-extensible behavior later.
   actions are stripped or left visible by policy (decide per action).
 - A first slice can wrap the two existing blocks (`preplan`, `state`) as
   built-in actions without changing wire output, proving the seam.
+
+### Landed slice
+
+`action.Action{Tag, MainOnly, Parse, Apply}` + `action.Run(ctx, text, actions,
+req) → {Visible, Blocks, Errors}`. Blocks are stripped only for registered
+tags (unknown tags stay visible), in slice order, and a parse/handler failure
+is collected instead of discarding the reply. `chat/actions.go` holds the
+ordered built-ins: `<preplan>` is strip-only (its bodies join into the history
+summary) and `<state>` is `MainOnly` (parses `## Name` sections through
+`chatsettings.ParseStateSections`, writes enabled writable notes). The syntax
+lives once in `action.Pattern`; `summarizer` and `chatsettings` keep their
+public helpers as thin wrappers.
+
+Still open: a per-action instruction builder for blocks that need prompt text
+(today the Scroll contributors own state/instruction text), per-chat toggles,
+and additional actions (expressions, trackers, guided generation).
 
 ## Scripting seam (future)
 

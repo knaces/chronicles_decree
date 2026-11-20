@@ -274,7 +274,7 @@ func TestEffectivePartySettingsPrecedence(t *testing.T) {
 	// Explicit chat connections must exist and be chat-type.
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://127.0.0.1:9", Protocol: "openai",
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -321,7 +321,7 @@ func TestPartyConnectionResolution(t *testing.T) {
 	users := user.New(store)
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://127.0.0.1:9", Protocol: "openai",
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

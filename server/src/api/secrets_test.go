@@ -25,7 +25,7 @@ func TestSecretReferenceValidation(t *testing.T) {
 
 	// No checker: references accepted (validation disabled).
 	if _, err := m.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://x/v1", Protocol: "openai",
+		Connection: "https://x/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "missing"},
 	}); err != nil {
 		t.Fatalf("without checker create should pass: %v", err)
@@ -34,13 +34,13 @@ func TestSecretReferenceValidation(t *testing.T) {
 	// With checker: unknown rejected, known accepted.
 	m.SecretChecker = fakeChecker{known: map[string]bool{"openai": true}}
 	if _, err := m.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://y/v1", Protocol: "openai",
+		Connection: "https://y/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "missing"},
 	}); err == nil {
 		t.Fatal("create with unknown secret should fail")
 	}
 	created, err := m.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://z/v1", Protocol: "openai",
+		Connection: "https://z/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "openai"},
 	})
 	if err != nil {
@@ -71,8 +71,8 @@ func TestListConnectionsForAPI(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 
-	a1 := newTestAPI(t, m, "chat")
-	a2 := newTestAPI(t, m, "chat")
+	a1 := newTestAPI(t, m)
+	a2 := newTestAPI(t, m)
 	if _, err := m.CreateConnection(ctx, api.Connection{
 		Type: "chat", Name: "one", APIID: a1.ID,
 	}); err != nil {

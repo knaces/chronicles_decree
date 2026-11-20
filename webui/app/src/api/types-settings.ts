@@ -1,0 +1,139 @@
+// Profile and chat configuration: defaults, scroll budget, prompts.
+
+import type { PartyGeneration, UniverseGeneration } from "./types-party";
+
+export interface InstructGrouping {
+  instruct_system_header?: string;
+  instruct_system_footer?: string;
+  instruct_scenario_header?: string;
+  instruct_scenario_footer?: string;
+  instruct_static_header?: string;
+  instruct_static_footer?: string;
+  instruct_volatile_header?: string;
+  instruct_volatile_footer?: string;
+}
+
+export interface CompressionDefaults {
+  enabled?: boolean;
+  rate?: number;
+  keep_turns?: number;
+  min_chars?: number;
+  chunk_size?: number;
+  chunk_overlap?: number;
+  model?: string;
+  quantize?: string;
+  server?: {
+    enabled?: boolean;
+    provider?: string;
+    endpoint?: string;
+    model?: string;
+    quantize?: string;
+    timeout_secs?: number;
+    max_per_scan?: number;
+    force_tokens?: string[];
+    drop_consecutive?: boolean;
+  };
+}
+
+export interface ImageDefaults {
+  textgen_pre?: string;
+  textgen_post?: string;
+  prompt?: string;
+  negative?: string;
+}
+
+export interface Defaults {
+  app: { port: number; listen: string; compression?: CompressionDefaults };
+  user: {
+    instruct_grouping?: InstructGrouping;
+    party_generation?: PartyGeneration;
+    universe_generation?: UniverseGeneration;
+    scroll?: ScrollSettings;
+    image?: ImageDefaults;
+  };
+}
+/** Per-chat window budget override (0/absent = inherit). */
+export interface ContextSettings {
+  max_tokens?: number;
+  rebuild_turns?: number;
+}
+
+/** Per-chat browser-compression override (absent = inherit profile). */
+export interface CompressorSettings {
+  enabled?: boolean;
+  rate?: number;
+  keep_turns?: number;
+  min_chars?: number;
+  chunk_size?: number;
+  chunk_overlap?: number;
+  model?: string;
+  quantize?: "auto" | "q8" | "q4" | "q4f16" | "fp16" | "fp32";
+}
+
+export interface ScrollCacheSettings {
+  ttl_secs?: number;
+  death_secs?: number;
+  previous_response_id?: "auto" | "on" | "off";
+  prompt_cache_key?: "auto" | "on" | "off";
+}
+
+export interface ScrollLoreSettings {
+  max_tokens?: number;
+  max_percent?: number;
+  compress_rate?: number;
+}
+
+/** AT shares. An absent key uses the formula; an explicit 0 disables it. */
+export interface BudgetShares {
+  verbatim?: number;
+  compression?: number;
+  reserved?: number;
+  summary?: number;
+}
+
+/** Simple/Advanced budget configuration (user.config.scroll.budget). */
+export interface ScrollBudgetSettings {
+  mode?: "simple" | "advanced";
+  preset?: "balanced" | "traditional";
+  compression?: "high" | "middle" | "low" | "off";
+  /** 0 = auto (MCW / 4000, clamped 4..32). */
+  rebuild_turns?: number;
+  instruct_cap_percent?: number;
+  current_turn_tokens?: number;
+  current_turn_percent?: number;
+  recent_rounds?: number;
+  recent_max_percent?: number;
+  lore_tokens?: number;
+  lore_percent?: number;
+  lore_transient_percent?: number;
+  lore_append_tokens?: number;
+  lore_append_percent?: number;
+  allow_lore_overage?: boolean;
+  shares?: BudgetShares;
+  ramp_min?: number;
+  ramp_max?: number;
+}
+
+export interface ScrollSettings {
+  turn_grouping?: "full_round" | "party_rows";
+  party_turn_grouping?: "full_round" | "party_rows";
+  cache?: ScrollCacheSettings;
+  lore?: ScrollLoreSettings;
+  budget?: ScrollBudgetSettings;
+}
+export interface PromptbookEntry {
+  name: string;
+  note?: string;
+  text: string;
+  position?: number;
+  created_at?: number;
+  updated_at?: number;
+}
+export interface RegexRule {
+  name: string;
+  find: string;
+  replace: string;
+  flags?: string;
+  direction?: "inbound" | "outbound" | "both";
+  enabled?: boolean;
+}

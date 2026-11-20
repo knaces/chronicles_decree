@@ -148,6 +148,7 @@ describe("party settings draft", () => {
     });
     expect(patch.party_response).toBe("individual-turn");
     expect(patch.party_response_connection).toBe(2);
+    expect(patch.display).toBe("both");
     expect(patch.universe_response_state_notes).toBe(false);
     expect(patch.universe_generation?.user?.header).toBe("u-header");
     expect(patch.universe_generation?.party?.footer).toBe("p-footer");
@@ -162,5 +163,13 @@ describe("party settings draft", () => {
     expect(patch.custom).toBe(1);
     expect(patch.party_generation).toBeUndefined();
     expect(patch.universe_generation).toBeUndefined();
+  });
+
+  it("carries the party display mode through the draft and patch", () => {
+    const effective: PartySettings = { ...DEFAULT_PARTY_SETTINGS, display: "panel" };
+    const draft = settingsDraft({}, effective);
+    expect(draft.display).toBe("panel");
+    const patch = chatPartyPatch({ ...draft, display: "last-reply" });
+    expect(patch.display).toBe("last-reply");
   });
 });

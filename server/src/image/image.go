@@ -59,6 +59,9 @@ type OpenAIImages struct {
 func (p *OpenAIImages) Generate(ctx context.Context, rc api.ResolvedConnection, secret string, req Request, opts api.ImageOptions) (Result, error) {
 	path := strings.TrimSpace(opts.Path)
 	if path == "" {
+		path = strings.TrimSpace(rc.ImagePath)
+	}
+	if path == "" {
 		path = "/images/generations"
 	}
 	body := map[string]any{

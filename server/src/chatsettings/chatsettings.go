@@ -151,7 +151,6 @@ func MergeJSON(stored string, patch any, clear []string) (string, error) {
 // ContextSettings is the per-chat context-window budget override. Zero
 // fields are unset (inherit the connection/default).
 type ContextSettings struct {
-	MinTokens    int `json:"min_tokens,omitempty"`
 	MaxTokens    int `json:"max_tokens,omitempty"`
 	RebuildTurns int `json:"rebuild_turns,omitempty"`
 }

@@ -3,14 +3,9 @@ package chat
 import (
 	"context"
 	"fmt"
-	"math/rand/v2"
-	"regexp"
-	"strconv"
 	"strings"
 
-	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
-	"chronicles-decree/server/src/image"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -31,11 +26,17 @@ type ImageView struct {
 	Width      int     `json:"width,omitempty"`
 	Height     int     `json:"height,omitempty"`
 	Seed       int64   `json:"seed,omitempty"`
-	Provider   string  `json:"provider,omitempty"`
-	Model      string  `json:"model,omitempty"`
-	Error      string  `json:"error,omitempty"`
-	CreatedAt  int64   `json:"created_at"`
-	UpdatedAt  int64   `json:"updated_at"`
+	// Steps/CFG are per-image generation overrides; 0 means the connection
+	// default was used.
+	Steps int     `json:"steps,omitempty"`
+	CFG   float64 `json:"cfg,omitempty"`
+	// VariantOf groups regenerated variants with their original image.
+	VariantOf int64  `json:"variant_of,omitempty"`
+	Provider  string `json:"provider,omitempty"`
+	Model     string `json:"model,omitempty"`
+	Error     string `json:"error,omitempty"`
+	CreatedAt int64  `json:"created_at"`
+	UpdatedAt int64  `json:"updated_at"`
 }
 
 func imageView(chatID int64, r storage.ImageRecord) ImageView {
@@ -44,6 +45,7 @@ func imageView(chatID int64, r storage.ImageRecord) ImageView {
 		Member: r.Member, Status: r.Status, Origin: r.Origin,
 		Prompt: r.Prompt, Negative: r.Negative, Focus: r.Focus, FocusText: r.FocusText,
 		Width: r.Width, Height: r.Height, Seed: r.Seed,
+		Steps: r.Steps, CFG: r.CFG, VariantOf: r.VariantOf,
 		Provider: r.Provider, Model: r.Model, Error: r.Error,
 		CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
@@ -58,6 +60,9 @@ type ImagePromptRequest struct {
 	Focus     string `json:"focus,omitempty"`
 	FocusText string `json:"focus_text,omitempty"`
 	Prompt    string `json:"prompt,omitempty"`
+	// Mode "raw" skips history + textgen and sends Prompt directly to the
+	// image driver. Empty/other values use the normal scene path.
+	Mode      string `json:"mode,omitempty"`
 	TurnID    *int64 `json:"turn_id,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
 }
@@ -66,6 +71,16 @@ type ImagePromptRequest struct {
 func (m *Manager) StartImage(ctx context.Context, chatID int64, req ImagePromptRequest, origin string) (ImageView, *Job, error) {
 	unlock := m.lockChat(chatID)
 	defer unlock()
+	mode := strings.TrimSpace(strings.ToLower(req.Mode))
+	if mode != "" && mode != "raw" {
+		return ImageView{}, nil, fmt.Errorf("%w: image mode %q must be raw", apperr.ErrValidation, req.Mode)
+	}
+	if mode == "raw" {
+		origin = "manual-raw"
+		if strings.TrimSpace(req.Prompt) == "" {
+			return ImageView{}, nil, fmt.Errorf("%w: raw image prompt is required", apperr.ErrValidation)
+		}
+	}
 	settings, err := m.EffectiveImageSettings(ctx, chatID)
 	if err != nil {
 		return ImageView{}, nil, err
@@ -99,6 +114,113 @@ func (m *Manager) StartImage(ctx context.Context, chatID int64, req ImagePromptR
 		TS: now, Position: pos, AnchorTurnID: anchor, Member: 0,
 		Status: "queued", Origin: origin, Prompt: strings.TrimSpace(req.Prompt),
 		Focus: focus, FocusText: focusText, CreatedAt: now, UpdatedAt: now,
+	}
+	id, err := m.store.CreateImage(ctx, chatID, rec)
+	if err != nil {
+		return ImageView{}, nil, err
+	}
+	rec.ID = id
+	view := imageView(chatID, rec)
+	job, err := m.jobs.submitImage(ctx, chatID, id, req.RequestID)
+	if err != nil {
+		_ = m.store.DeleteImage(ctx, chatID, id)
+		return ImageView{}, nil, err
+	}
+	return view, job, nil
+}
+
+// ImageRegenerateRequest overrides one new variant of an existing image.
+// Empty/zero fields inherit the source row; a nil seed lets the provider
+// pick a new one (pass an explicit seed to reproduce a roll).
+type ImageRegenerateRequest struct {
+	Prompt    string  `json:"prompt,omitempty"`
+	Negative  string  `json:"negative,omitempty"`
+	Focus     string  `json:"focus,omitempty"`
+	FocusText string  `json:"focus_text,omitempty"`
+	Width     int     `json:"width,omitempty"`
+	Height    int     `json:"height,omitempty"`
+	Steps     int     `json:"steps,omitempty"`
+	CFG       float64 `json:"cfg,omitempty"`
+	Seed      *int64  `json:"seed,omitempty"`
+	RequestID string  `json:"request_id,omitempty"`
+}
+
+// RegenerateImage queues a variant of an existing image (or retries a failed
+// one) with optional generator overrides. The source row is untouched.
+func (m *Manager) RegenerateImage(ctx context.Context, chatID, imageID int64, req ImageRegenerateRequest) (ImageView, *Job, error) {
+	unlock := m.lockChat(chatID)
+	defer unlock()
+	source, err := m.store.GetImage(ctx, chatID, imageID)
+	if err != nil {
+		return ImageView{}, nil, err
+	}
+	settings, err := m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		return ImageView{}, nil, err
+	}
+	if settings.ImageConnectionID < 1 {
+		return ImageView{}, nil, fmt.Errorf("%w: image_connection is not configured", apperr.ErrNotConfigured)
+	}
+	if _, err := m.resolveImageGeneration(ctx, settings.ImageConnectionID); err != nil {
+		return ImageView{}, nil, err
+	}
+	prompt := strings.TrimSpace(req.Prompt)
+	if prompt == "" {
+		prompt = strings.TrimSpace(source.Prompt)
+	}
+	if source.Origin == "manual-raw" && prompt == "" {
+		return ImageView{}, nil, fmt.Errorf("%w: raw image prompt is required", apperr.ErrValidation)
+	}
+	negative := strings.TrimSpace(req.Negative)
+	if negative == "" {
+		negative = source.Negative
+	}
+	focus := strings.TrimSpace(req.Focus)
+	if focus == "" {
+		focus = source.Focus
+	}
+	focusText := strings.TrimSpace(req.FocusText)
+	if focusText == "" {
+		focusText = source.FocusText
+	}
+	width, height := req.Width, req.Height
+	if width <= 0 {
+		width = source.Width
+	}
+	if height <= 0 {
+		height = source.Height
+	}
+	steps := req.Steps
+	if steps <= 0 {
+		steps = source.Steps
+	}
+	cfg := req.CFG
+	if cfg <= 0 {
+		cfg = source.CFG
+	}
+	var seed int64
+	if req.Seed != nil {
+		seed = *req.Seed
+	}
+	root := source.ID
+	if source.VariantOf > 0 {
+		root = source.VariantOf
+	}
+	origin := source.Origin
+	if origin == "" {
+		origin = "manual"
+	}
+	pos, err := m.store.NextImagePosition(ctx, chatID)
+	if err != nil {
+		return ImageView{}, nil, err
+	}
+	now := m.now().Unix()
+	rec := storage.ImageRecord{
+		TS: now, Position: pos, AnchorTurnID: source.AnchorTurnID, Member: 0,
+		Status: "queued", Origin: origin, Prompt: prompt, Negative: negative,
+		Focus: focus, FocusText: focusText, Width: width, Height: height,
+		Steps: steps, CFG: cfg, Seed: seed, VariantOf: root,
+		CreatedAt: now, UpdatedAt: now,
 	}
 	id, err := m.store.CreateImage(ctx, chatID, rec)
 	if err != nil {
@@ -168,254 +290,6 @@ func (m *Manager) deleteImageLocked(ctx context.Context, chatID, imageID int64) 
 	return m.store.DeleteImage(ctx, chatID, imageID)
 }
 
-func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
-	settings, err := m.EffectiveImageSettings(ctx, job.ChatID)
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	target, err := m.resolveImageGeneration(ctx, settings.ImageConnectionID)
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	targetConn, err := m.apis.GetConnection(ctx, settings.ImageConnectionID)
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	m.setImageStatus(job, "generating", "")
-	jm := m.jobs
-	jm.publishImage(job, "image_start")
-
-	var prompt string
-	native := targetConn.Type == "multimodal" && targetConn.Config != nil && targetConn.Config.Multimodal.Image
-	imageOpts := imageOptionsFrom(target.rc.Params)
-	driver, err := image.Select(imageOpts.Provider, native)
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	if native {
-		msgs, err := m.imageTextMessages(ctx, job.ChatID, settings, true)
-		if err != nil {
-			m.failImage(job, err)
-			return err
-		}
-		req := image.Request{
-			Prompt:   focusDirective(settings.Focus, settings.FocusText),
-			Negative: settings.Negative, Style: settings.Style,
-			Width: settings.Width, Height: settings.Height, Steps: settings.Steps, CFG: settings.CFG,
-			Focus: settings.Focus, FocusText: settings.FocusText,
-		}
-		res, err := driver.Native.GenerateNative(ctx, target.rc, target.secret, req, imageOpts, msgs)
-		m.reportImageProvider(target, err)
-		if err != nil {
-			m.failImage(job, err)
-			return err
-		}
-		return m.finishImage(job, settings, target, req, res)
-	}
-
-	textGen, err := m.resolveImageTextGeneration(ctx, job.ChatID, settings)
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	if m.transport == nil {
-		err := fmt.Errorf("chat: reply transport not configured")
-		m.failImage(job, err)
-		return err
-	}
-	msgs, err := m.imageTextMessages(ctx, job.ChatID, settings, false)
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	final, err := m.jobs.call(ctx, textGen, msgs, 0, nil, func(api.Delta) error { return nil })
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	prompt = strings.TrimSpace(final)
-	if prompt == "" {
-		err := fmt.Errorf("image: text generation returned an empty prompt")
-		m.failImage(job, err)
-		return err
-	}
-	// Persist the generated prompt before the provider call.
-	_ = m.updateImagePrompt(job, prompt, "")
-	req := image.Request{
-		Prompt:   applyPromptTemplate(settings.Prompt, prompt),
-		Negative: applyPromptTemplate(settings.Negative, prompt),
-		Style:    settings.Style, Width: settings.Width, Height: settings.Height,
-		Steps: settings.Steps, CFG: settings.CFG, Focus: settings.Focus, FocusText: settings.FocusText,
-	}
-	provider := driver.TwoStep
-	res, err := provider.Generate(ctx, target.rc, target.secret, req, imageOpts)
-	m.reportImageProvider(target, err)
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	return m.finishImage(job, settings, target, req, res)
-}
-
-// reportImageProvider feeds direct provider calls into the adaptive pool
-// (native and two-step image requests do not go through jm.call).
-func (m *Manager) reportImageProvider(gen *generation, err error) {
-	jm := m.jobs
-	pool := jm.jobAux(gen).pool
-	if err == nil {
-		jm.reportSuccess(pool)
-		return
-	}
-	switch classifyFailure(err) {
-	case failureConcurrency:
-		jm.reportConcurrencyFailure(pool, err)
-	case failureAuth, failureValidation:
-		jm.reportTerminal(pool)
-	default:
-		jm.reportNetworkFailure(pool)
-	}
-}
-
-func (m *Manager) finishImage(job *Job, settings ImageSettings, target *generation, req image.Request, res image.Result) error {
-	ext := extensionForMIME(res.MIME)
-	rel, err := m.media.Write("images", job.ChatID, strconv.FormatInt(job.ImageID, 10), ext, res.Bytes)
-	if err != nil {
-		m.failImage(job, err)
-		return err
-	}
-	rec, err := m.store.GetImage(context.Background(), job.ChatID, job.ImageID)
-	if err != nil {
-		return err
-	}
-	rec.Status = "ready"
-	rec.Path = rel
-	rec.MIME = res.MIME
-	rec.Width = res.Width
-	rec.Height = res.Height
-	rec.Seed = res.Seed
-	rec.Provider = target.rc.Provider
-	rec.Model = target.rc.Model
-	rec.Prompt = req.Prompt
-	rec.Negative = req.Negative
-	rec.Error = ""
-	rec.UpdatedAt = m.now().Unix()
-	if err := m.store.UpdateImage(context.Background(), job.ChatID, rec); err != nil {
-		return err
-	}
-	m.jobs.publishImage(job, "image_done")
-	return nil
-}
-
-// --- image job helpers ---
-
-func (jm *JobManager) submitImage(ctx context.Context, chatID, imageID int64, requestID string) (*Job, error) {
-	return jm.enqueue(ctx, jobSpec{
-		chatID: chatID, kind: JobKindImage, op: OpImage, priority: PriorityImage,
-		requestID: requestID, imageID: imageID,
-	}, func() (*generation, error) {
-		settings, err := jm.m.EffectiveImageSettings(ctx, chatID)
-		if err != nil {
-			return nil, err
-		}
-		return jm.m.resolveImageGeneration(ctx, settings.ImageConnectionID)
-	})
-}
-
-func (m *Manager) setImageStatus(job *Job, status, msg string) {
-	if job.ImageID == 0 {
-		return
-	}
-	rec, err := m.store.GetImage(context.Background(), job.ChatID, job.ImageID)
-	if err != nil {
-		return
-	}
-	rec.Status = status
-	rec.Error = msg
-	rec.UpdatedAt = m.now().Unix()
-	_ = m.store.UpdateImage(context.Background(), job.ChatID, rec)
-}
-
-func (m *Manager) updateImagePrompt(job *Job, prompt, negative string) error {
-	if job.ImageID == 0 {
-		return nil
-	}
-	rec, err := m.store.GetImage(context.Background(), job.ChatID, job.ImageID)
-	if err != nil {
-		return err
-	}
-	rec.Prompt = prompt
-	rec.Negative = negative
-	rec.UpdatedAt = m.now().Unix()
-	return m.store.UpdateImage(context.Background(), job.ChatID, rec)
-}
-
-func (m *Manager) failImage(job *Job, err error) {
-	m.setImageStatus(job, "error", err.Error())
-	m.jobs.publishImage(job, "image_error")
-}
-
-func (jm *JobManager) publishImage(job *Job, name string) {
-	view, err := jm.m.GetImageView(context.Background(), job.ChatID, job.ImageID)
-	if err != nil {
-		view = ImageView{ID: job.ImageID, Status: "error", Error: err.Error()}
-	}
-	jm.publish(job, name, func(ev *JobEvent) { ev.Image = &view })
-}
-
-// maybeAutoImage queues an auto image after a main reply.
-func (m *Manager) maybeAutoImage(ctx context.Context, chatID, turnID int64, replyText string) {
-	settings, err := m.EffectiveImageSettings(ctx, chatID)
-	if err != nil || !settings.Auto.Enabled || settings.ImageConnectionID < 1 {
-		return
-	}
-	if settings.Auto.Source != "" && settings.Auto.Source != "universe" {
-		return // reserved for any-turn sources
-	}
-	counter, err := m.store.BumpSettingInt(ctx, chatID, SettingImageCounter)
-	if err != nil {
-		return
-	}
-	every := settings.Auto.EveryN
-	if every < 1 {
-		every = 1
-	}
-	if counter%int64(every) != 0 {
-		return
-	}
-	prob := settings.Auto.Probability
-	if prob <= 0 {
-		return
-	}
-	if prob < 1 && rand.Float64() > prob {
-		return
-	}
-	if strings.TrimSpace(settings.Auto.Regex) != "" {
-		re, err := regexp.Compile(settings.Auto.Regex)
-		if err != nil || !re.MatchString(replyText) {
-			return
-		}
-	}
-	_, _, _ = m.StartImage(ctx, chatID, ImagePromptRequest{TurnID: &turnID}, "auto")
-}
-
-func (m *Manager) latestAssistantTurn(ctx context.Context, chatID int64) *storage.ChatTurn {
-	turns, err := m.store.ListChatTurns(ctx, chatID)
-	if err != nil {
-		return nil
-	}
-	for i := len(turns) - 1; i >= 0; i-- {
-		if turns[i].Role == "assistant" {
-			t := turns[i]
-			return &t
-		}
-	}
-	return nil
-}
-
 // ImageAssetPath returns the absolute asset path for serving. The path
 // must stay inside the data directory (defense-in-depth against a
 // corrupted row).
@@ -432,22 +306,4 @@ func (m *Manager) ImageAssetPath(ctx context.Context, chatID, imageID int64) (st
 		return "", "", fmt.Errorf("chat: image %d: %w", imageID, storage.ErrNotFound)
 	}
 	return abs, rec.MIME, nil
-}
-
-// RecoverInterruptedImages marks queued/generating rows as failed. Jobs
-// are in-memory, so at startup every pending image is an orphan.
-func (m *Manager) RecoverInterruptedImages(ctx context.Context) (int64, error) {
-	ids, err := m.store.ChatIDs(ctx)
-	if err != nil {
-		return 0, err
-	}
-	var total int64
-	for _, chatID := range ids {
-		n, err := m.store.MarkInterruptedImages(ctx, chatID, "interrupted by restart")
-		if err != nil {
-			return total, err
-		}
-		total += n
-	}
-	return total, nil
 }

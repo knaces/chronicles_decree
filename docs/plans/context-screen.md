@@ -41,12 +41,10 @@ let the user tune the window from it.
   Each tab scrolls independently (the host keeps `min-height: 0`,
   `overflow: auto`).
 - **Settings tab:**
-  - **Max tokens** — per-chat window override (0/blank inherits the
+  - **Max context window** — per-chat MCW override (blank inherits the
     connection's `chat.context_size`, else the 48k default).
-  - **Min tokens** — per-chat target fill (0/blank inherits the connection's
-    `chat.min_window`, else the 24k default).
-  - **Max turns for rebuild** — per-chat RB override (blank inherits the
-    server's RB, default 16).
+  - **Max turns for rebuild** — per-chat RBT override (blank inherits
+    `scroll.budget.rebuild_turns`, then auto by MCW).
   - **Chat compression** — chat-scoped override of the browser
     compressor: enabled (inherit/on/off), rate, keep-newest turns,
     minimum characters, model. Blank = inherit the profile setting.

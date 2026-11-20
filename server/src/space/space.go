@@ -47,6 +47,9 @@ type Space struct {
 	Defaults  defaults.Defaults
 	Client    *api.Client
 	SharedDir string
+	// ProfileSharedDir is the per-profile drop area (same file rules,
+	// isolated from other accounts).
+	ProfileSharedDir string
 }
 
 // Manager lazily opens and caches user spaces.
@@ -172,7 +175,8 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		if err != nil {
 			return compressionBase
 		}
-		return compressor.ConfigFromProfile(p.Config, compressionBase)
+		cfg := compressor.ConfigFromProfile(p.Config, compressionBase)
+		return cfg
 	}, log.Printf)
 	compressorSvc.Start()
 	chats.SetCompressor(compressorSvc.Enqueue)
@@ -191,6 +195,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		QuickReplies: replies,
 		Compressor:   compressorSvc,
 		Defaults:     m.defaults, Client: m.client, SharedDir: m.sharedDir,
+		ProfileSharedDir: filepath.Join(dir, "shared"),
 	}, nil
 }
 

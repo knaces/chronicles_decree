@@ -7,6 +7,7 @@ export type WindowKind =
   | "chat-history"
   | "party-manager"
   | "media-rail"
+  | "activity"
   | "settings"
   | "chat-settings"
   | "debug"
@@ -33,6 +34,7 @@ function kindOf(raw: string | null): WindowKind | null {
     case "chat-history":
     case "party-manager":
     case "media-rail":
+    case "activity":
     case "settings":
     case "chat-settings":
     case "debug":
@@ -117,6 +119,7 @@ const WINDOW_SIZES: Partial<Record<WindowKind, [number, number]>> = {
   debug: [980, 820],
   "chat-settings": [900, 860],
   "party-manager": [680, 820],
+  activity: [520, 760],
   context: [900, 800],
   "turn-detail": [960, 760],
   "chat-lorebook": [1200, 820],

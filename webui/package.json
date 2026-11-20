@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
+    "lint:unused": "tsc --noEmit --noUnusedLocals --noUnusedParameters",
     "test": "vitest run"
   },
   "dependencies": {

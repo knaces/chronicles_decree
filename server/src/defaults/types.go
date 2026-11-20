@@ -1,0 +1,257 @@
+package defaults
+
+import "strings"
+
+// Companion configures the Python LLMLingua-2 companion process.
+type Companion struct {
+	AutoLaunch bool   `json:"autolaunch"`
+	Listen     string `json:"listen,omitempty"`
+	Port       int    `json:"port,omitempty"`
+	// Python overrides interpreter discovery (optional).
+	Python string `json:"python,omitempty"`
+}
+
+// CompressionServer configures the server-side LLMLingua-2 worker.
+type CompressionServer struct {
+	Enabled         bool     `json:"enabled"`
+	Provider        string   `json:"provider,omitempty"`
+	Endpoint        string   `json:"endpoint,omitempty"`
+	Model           string   `json:"model,omitempty"`
+	Quantize        string   `json:"quantize,omitempty"`
+	TimeoutSecs     int      `json:"timeout_secs,omitempty"`
+	MaxPerScan      int      `json:"max_per_scan,omitempty"`
+	ForceTokens     []string `json:"force_tokens,omitempty"`
+	DropConsecutive bool     `json:"drop_consecutive"`
+}
+
+// Compression holds the shipped defaults for the browser worker and the
+// server sidecar. Profiles override them under user.config.compressor.
+type Compression struct {
+	Enabled      bool              `json:"enabled"`
+	Rate         float64           `json:"rate"`
+	KeepTurns    int               `json:"keep_turns"`
+	MinChars     int               `json:"min_chars"`
+	ChunkSize    int               `json:"chunk_size"`
+	ChunkOverlap int               `json:"chunk_overlap"`
+	Model        string            `json:"model"`
+	Quantize     string            `json:"quantize,omitempty"`
+	Server       CompressionServer `json:"server"`
+}
+
+// App holds bootstrap values used before App_Core.db opens.
+type App struct {
+	Port        int         `json:"port"`
+	Listen      string      `json:"listen"`
+	Companion   Companion   `json:"companion,omitempty"`
+	Compression Compression `json:"compression,omitempty"`
+}
+
+// Pacing is one selectable scene-advance permission. Index selects the
+// active option; out-of-range indices clamp to the nearest option.
+type Pacing struct {
+	Select []string `json:"select,omitempty"`
+	Index  int      `json:"index"`
+}
+
+// Directive returns the selected pacing line ("" when the list is empty).
+func (p Pacing) Directive() string {
+	if len(p.Select) == 0 {
+		return ""
+	}
+	i := p.Index
+	if i < 0 {
+		i = 0
+	}
+	if i >= len(p.Select) {
+		i = len(p.Select) - 1
+	}
+	return strings.TrimSpace(p.Select[i])
+}
+
+// PartyGeneration holds the party-generation instruction text. Profile and
+// chat layers append to these strings; the shipped defaults are the base.
+type PartyGeneration struct {
+	Single       string `json:"single,omitempty"`
+	Group        string `json:"group,omitempty"`
+	PostInstruct string `json:"post_instruct,omitempty"`
+}
+
+// UniverseUserGeneration is the normal scene-reply tail. FinalInstruct is
+// the <preplan> anchor; a profile/chat layer may replace it (an explicit
+// empty value disables it).
+type UniverseUserGeneration struct {
+	Header        string `json:"header,omitempty"`
+	Footer        string `json:"footer,omitempty"`
+	FinalInstruct string `json:"final_instruct,omitempty"`
+}
+
+// UniversePartyGeneration is the universe's response to party turns.
+// ConnectionID is a profile-scoped override; it is never written to a
+// universe card or the shipped defaults file.
+type UniversePartyGeneration struct {
+	Pacing        Pacing `json:"pacing,omitempty"`
+	Header        string `json:"header,omitempty"`
+	Footer        string `json:"footer,omitempty"`
+	PostInstruct  string `json:"post_instruct,omitempty"`
+	FinalInstruct string `json:"final_instruct,omitempty"`
+	ConnectionID  int64  `json:"connection_id,omitempty"`
+}
+
+// UniverseGeneration groups the two universe response surfaces.
+type UniverseGeneration struct {
+	User  UniverseUserGeneration  `json:"user,omitempty"`
+	Party UniversePartyGeneration `json:"party,omitempty"`
+}
+
+// ScrollCache configures the per-chat/per-identity ScrollCache lifecycle.
+type ScrollCache struct {
+	TTLSecs            int    `json:"ttl_secs,omitempty"`
+	DeathSecs          int    `json:"death_secs,omitempty"`
+	PreviousResponseID string `json:"previous_response_id,omitempty"` // auto | on | off
+	PromptCacheKey     string `json:"prompt_cache_key,omitempty"`     // auto | on | off
+}
+
+// ScrollLore configures the consolidated baked-reference budget and the
+// default compression rate used by the lore preview action. Pre-budget
+// profiles used these as the cap; they are migrated into Budget on merge.
+type ScrollLore struct {
+	MaxTokens    int     `json:"max_tokens,omitempty"`
+	MaxPercent   int     `json:"max_percent,omitempty"`
+	CompressRate float64 `json:"compress_rate,omitempty"`
+}
+
+// Scroll holds the profile-level ScrollCache settings.
+type Scroll struct {
+	TurnGrouping      string      `json:"turn_grouping,omitempty"`
+	PartyTurnGrouping string      `json:"party_turn_grouping,omitempty"`
+	Cache             ScrollCache `json:"cache,omitempty"`
+	Lore              ScrollLore  `json:"lore,omitempty"`
+	Budget            Budget      `json:"budget,omitempty"`
+}
+
+// BudgetShares are Advanced-mode AT shares. A nil pointer means "use the
+// formula"; a non-nil 0 disables the bucket.
+type BudgetShares struct {
+	Verbatim    *float64 `json:"verbatim,omitempty"`
+	Compression *float64 `json:"compression,omitempty"`
+	Reserved    *float64 `json:"reserved,omitempty"`
+	Summary     *float64 `json:"summary,omitempty"`
+}
+
+// Budget carries the Simple/Advanced budget configuration. Empty/zero values
+// fall back to the shipped formula; a chat override supplies the effective
+// max context window separately.
+type Budget struct {
+	Mode                 string       `json:"mode,omitempty"`          // simple | advanced
+	Preset               string       `json:"preset,omitempty"`        // balanced | traditional
+	Compression          string       `json:"compression,omitempty"`   // high | middle | low | off
+	RebuildTurns         int          `json:"rebuild_turns,omitempty"` // 0 = auto (MCW/4000)
+	InstructCapPercent   int          `json:"instruct_cap_percent,omitempty"`
+	CurrentTurnTokens    int          `json:"current_turn_tokens,omitempty"`
+	CurrentTurnPercent   int          `json:"current_turn_percent,omitempty"`
+	RecentRounds         int          `json:"recent_rounds,omitempty"`
+	RecentMaxPercent     int          `json:"recent_max_percent,omitempty"`
+	LoreTokens           int          `json:"lore_tokens,omitempty"`
+	LorePercent          int          `json:"lore_percent,omitempty"`
+	LoreTransientPercent int          `json:"lore_transient_percent,omitempty"`
+	LoreAppendTokens     int          `json:"lore_append_tokens,omitempty"`
+	LoreAppendPercent    int          `json:"lore_append_percent,omitempty"`
+	AllowLoreOverage     bool         `json:"allow_lore_overage,omitempty"`
+	Shares               BudgetShares `json:"shares,omitempty"`
+	RampMin              int          `json:"ramp_min,omitempty"`
+	RampMax              int          `json:"ramp_max,omitempty"`
+}
+
+// InstructGrouping is the paired-delimiter configuration wrapped around
+// the four core prompt groups: system instructions, the scenario block,
+// baked (core) references, and transient (volatile) references. Each side
+// is independent: an empty value removes that delimiter, so headers-only
+// and fully ungrouped prompts are valid. The Scroll does not wrap the
+// append scroll or the volatile tail.
+type InstructGrouping struct {
+	SystemHeader   string `json:"instruct_system_header,omitempty"`
+	SystemFooter   string `json:"instruct_system_footer,omitempty"`
+	ScenarioHeader string `json:"instruct_scenario_header,omitempty"`
+	ScenarioFooter string `json:"instruct_scenario_footer,omitempty"`
+	StaticHeader   string `json:"instruct_static_header,omitempty"`
+	StaticFooter   string `json:"instruct_static_footer,omitempty"`
+	VolatileHeader string `json:"instruct_volatile_header,omitempty"`
+	VolatileFooter string `json:"instruct_volatile_footer,omitempty"`
+}
+
+// MergeInstructGrouping overlays a stored profile object
+// (user.config.instruct_grouping) over the defaults. Present keys win,
+// including explicit empty strings; absent keys inherit. Non-string
+// values are ignored so a malformed config cannot corrupt the prompt.
+func MergeInstructGrouping(base InstructGrouping, raw any) InstructGrouping {
+	if raw == nil {
+		return base
+	}
+	stored, ok := raw.(map[string]any)
+	if !ok {
+		return base
+	}
+	set := func(dst *string, key string) {
+		if v, ok := stored[key].(string); ok {
+			*dst = v
+		}
+	}
+	set(&base.SystemHeader, "instruct_system_header")
+	set(&base.SystemFooter, "instruct_system_footer")
+	set(&base.ScenarioHeader, "instruct_scenario_header")
+	set(&base.ScenarioFooter, "instruct_scenario_footer")
+	set(&base.StaticHeader, "instruct_static_header")
+	set(&base.StaticFooter, "instruct_static_footer")
+	set(&base.VolatileHeader, "instruct_volatile_header")
+	set(&base.VolatileFooter, "instruct_volatile_footer")
+	return base
+}
+
+// User holds the base party prompts and any future first-run profile
+// defaults. Profiles and chats append to these strings; universe and
+// character cards never contribute party prompt text.
+type User struct {
+	InstructGrouping InstructGrouping `json:"instruct_grouping,omitempty"`
+
+	// PartyPrefix/PartySuffix wrap each party-authored history post in
+	// multi-party prompts. {{self}} expands to that post's owner.
+	PartyPrefix string `json:"party_prefix,omitempty"`
+	PartySuffix string `json:"party_suffix,omitempty"`
+
+	// PartyGeneration / UniverseGeneration carry the base generation
+	// prompts. Profiles and chats append to them; universe and character
+	// cards never contribute party prompt text.
+	PartyGeneration    PartyGeneration    `json:"party_generation,omitempty"`
+	UniverseGeneration UniverseGeneration `json:"universe_generation,omitempty"`
+
+	// Scroll holds the ScrollCache defaults (global floor, grouping, TTLs).
+	Scroll Scroll `json:"scroll,omitempty"`
+
+	// Image holds the default prompt-generation instructions. The
+	// text-generation pre/post wrappers surround the model call that
+	// writes the image description; Prompt is the template applied to that
+	// description before the image driver runs ({{prompt}} = description).
+	Image ImageDefaults `json:"image,omitempty"`
+}
+
+// ImageDefaults is the shipped image-prompt-generation text.
+type ImageDefaults struct {
+	// TextgenPre is the system instruction for the model that writes the
+	// image description from the scene.
+	TextgenPre string `json:"textgen_pre,omitempty"`
+	// TextgenPost is appended to the user message asking for that
+	// description (before the focus line).
+	TextgenPost string `json:"textgen_post,omitempty"`
+	// Prompt is the image prompt template. {{prompt}} is replaced with the
+	// generated description; a template without it is used as a prefix.
+	Prompt string `json:"prompt,omitempty"`
+	// Negative is the optional negative prompt template. {{prompt}} also
+	// resolves there when present.
+	Negative string `json:"negative,omitempty"`
+}
+
+// Defaults is the whole file.
+type Defaults struct {
+	App  App  `json:"app"`
+	User User `json:"user"`
+}

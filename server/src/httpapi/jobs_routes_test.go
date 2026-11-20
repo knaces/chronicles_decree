@@ -29,7 +29,7 @@ func TestJobRoutes(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	if res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"`+providerSrv.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
+		`{"connection":"`+providerSrv.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create api: %d", res.StatusCode)
 	} else {

@@ -163,7 +163,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 		return err
 	}
 	// Party reactions + universe phase (non-fatal).
-	if err := m.runPartyPhases(ctx, chatID, groupID, mainKey, mainDraft.Position, anchor.ID, visible, emit); err != nil {
+	if err := m.runPartyPhases(ctx, chatID, groupID, mainKey, mainDraft.Position, anchor.ID, visible, true, 0, emit); err != nil {
 		return err
 	}
 	_ = m.store.UpdateTurnGroup(ctx, chatID, storage.TurnGroupRecord{
@@ -197,10 +197,6 @@ func (m *Manager) AppendReplyMeta(ctx context.Context, chatID int64, member *int
 	m.notify(chatID, scroll.Change{OldestTouched: 0, Kind: scroll.ChangeAppended})
 	return turn, nil
 }
-
-// messagesFromPayload was replaced by chat/prompt.Messages: every surface
-// (scene, party, universe reaction, image prompt, preview) now shares one
-// block→message transform.
 
 // chatOptionsFrom reads params["chat"] into ChatOptions. Streaming is
 // the default unless the section explicitly sets "stream": false.

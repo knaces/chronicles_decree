@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "./styles";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
-import { formValue } from "../state/forms";
+import { formList, formValue } from "../state/forms";
 import { characterImageURL } from "../state/entity-images";
 import { toast } from "../state/toast";
 import type { Character, CharacterEntry, ImageAsset, LorebookSpec } from "../api/types";
@@ -11,6 +11,7 @@ import "./ui-tabs";
 import "./lorebook-entry-editor";
 import "./universe-lorebook-tab";
 import "./image-gallery";
+import "./ui-multiselect";
 
 type EditorTab = "content" | "general" | "entries" | "advanced";
 
@@ -24,13 +25,12 @@ function blankDescription(): LorebookSpec {
   };
 }
 
-function blankNotes(name = ""): LorebookSpec {
-  const display = displayName(name);
+function blankNotes(_name = ""): LorebookSpec {
   return {
     enabled: true,
     description: "",
     transient: true,
-    keyword: { list: display ? [display] : [], fuzzy: true },
+    keyword: { list: ["{{self}}"], fuzzy: true },
     scope: { chat: true, active_party: false },
   };
 }
@@ -62,6 +62,7 @@ export class CharacterEditor extends LitElement {
     imagesEditable: { type: Boolean },
     editorKey: { type: String },
     sourceLabel: { type: String },
+    tagOptions: { attribute: false },
     _tab: { state: true },
     _description: { state: true },
     _notes: { state: true },
@@ -115,6 +116,7 @@ export class CharacterEditor extends LitElement {
   declare imagesEditable: boolean;
   declare editorKey: string;
   declare sourceLabel: string;
+  declare tagOptions: string[];
   declare _tab: EditorTab;
   declare _description: LorebookSpec;
   declare _notes: LorebookSpec;
@@ -130,6 +132,7 @@ export class CharacterEditor extends LitElement {
     this.imagesEditable = false;
     this.editorKey = "";
     this.sourceLabel = "";
+    this.tagOptions = [];
     this._tab = "general";
     this._description = blankDescription();
     this._notes = blankNotes();
@@ -168,10 +171,11 @@ export class CharacterEditor extends LitElement {
     const currentDefault = this._notesNameDefault.toLowerCase();
     const usesDefaultKeyword =
       keywordList.length === 0 ||
-      (keywordList.length === 1 && keywordList[0].toLowerCase() === currentDefault);
-    const display = displayName(name);
-    if (usesDefaultKeyword && display) {
-      notes.keyword = { ...notes.keyword, list: [display], fuzzy: notes.keyword?.fuzzy ?? true };
+      (keywordList.length === 1 &&
+        (keywordList[0] === "{{self}}" ||
+          keywordList[0].toLowerCase() === currentDefault));
+    if (usesDefaultKeyword) {
+      notes.keyword = { ...notes.keyword, list: ["{{self}}"], fuzzy: notes.keyword?.fuzzy ?? true };
     }
     return {
       name,
@@ -185,10 +189,7 @@ export class CharacterEditor extends LitElement {
       notes: specToEntry(notes),
       entries: this._entries,
       images: this._images,
-      tags: formValue(form, "tags")
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean),
+      tags: formList(form, "tags"),
       config,
     };
   }
@@ -237,9 +238,9 @@ export class CharacterEditor extends LitElement {
     const key = c?.id ?? "new";
     const title = c ? `${displayName(c.name)} #${c.id}` : "New character";
     const tabs = [
-      { id: "content", label: "Content" },
       { id: "general", label: "General" },
-      { id: "entries", label: "Entries" },
+      { id: "content", label: "Content" },
+      { id: "entries", label: "Extra Lore" },
       { id: "advanced", label: "Advanced" },
     ];
     return html`
@@ -257,7 +258,14 @@ export class CharacterEditor extends LitElement {
             <label class="field"><span>note</span><input name="note" .value=${c?.note ?? ""} /></label>
             <label class="field"><span>created_by</span><input name="created_by" .value=${c?.created_by ?? ""} placeholder="creator label" /></label>
             <label class="field"><span>version</span><input name="version" .value=${c?.version ?? ""} placeholder="1.0" /></label>
-            <label class="field full"><span>tags (comma)</span><input name="tags" .value=${(c?.tags ?? []).join(", ")} /></label>
+            <label class="field full"><span>tags</span>
+            <ui-multiselect
+              name="tags"
+              .values=${c?.tags ?? []}
+              .options=${this.tagOptions}
+              placeholder="add a tag…"
+            ></ui-multiselect>
+          </label>
           </div>
           <div class="grid-2">
             <label class="field full"><span>party personality</span>
@@ -314,6 +322,7 @@ export class CharacterEditor extends LitElement {
                 .hideName=${true}
                 .textLabel=${""}
                 .showActions=${false}
+                .triggersCollapsed=${true}
                 @spec-change=${(e: CustomEvent<LorebookSpec>) => (this._description = e.detail)}
               ></lorebook-entry-editor>
             </div>
@@ -324,7 +333,7 @@ export class CharacterEditor extends LitElement {
               <span class="hint">transient · fuzzy name match</span>
             </div>
             <div class="section-body">
-              <span class="hint">Inserted in the transient reference block when the character name appears in the scanned window. match_turns keeps it sticky.</span>
+              <span class="hint">Inserted in the transient reference block when the character name appears in the scanned window. The default keyword <code>{{self}}</code> expands to the character name at match time; match_turns keeps it sticky.</span>
               <lorebook-entry-editor
                 .spec=${this._notes}
                 .name=${"notes"}
@@ -333,6 +342,7 @@ export class CharacterEditor extends LitElement {
                 .hideName=${true}
                 .textLabel=${""}
                 .showActions=${false}
+                .triggersCollapsed=${true}
                 @spec-change=${(e: CustomEvent<LorebookSpec>) => (this._notes = e.detail)}
               ></lorebook-entry-editor>
             </div>
@@ -349,6 +359,12 @@ export class CharacterEditor extends LitElement {
         </div>
 
         <div class="tab-panel" role="tabpanel" id="character-panel-advanced" ?hidden=${this._tab !== "advanced"}>
+          <div class="content-help">
+            <strong>config JSON</strong> is an escape hatch for future or custom sheet fields.
+            It is stored verbatim, is not part of any prompt, and normal editing never needs it.
+            Content, triggers, extra lore, metadata, and images are edited in the other tabs.
+            Leave it as <code>{}</code> unless a field is explicitly documented elsewhere.
+          </div>
           <label class="field"><span>config JSON</span><input name="config" .value=${JSON.stringify(c?.config ?? {})} /></label>
         </div>
 

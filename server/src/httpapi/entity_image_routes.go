@@ -133,18 +133,16 @@ func pathFile(w http.ResponseWriter, r *http.Request) (string, bool) {
 	return file, true
 }
 
-// --- Characters ---
-
-func (h *handlers) uploadCharacterImage(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
+// uploadGalleryImage is the shared upload shape: the caller resolves the
+// entity, then this helper reads the upload, calls add, and writes 201.
+func uploadGalleryImage(w http.ResponseWriter, r *http.Request,
+	add func(context.Context, galleryUpload) (any, error),
+) {
 	upload, ok := readGalleryUpload(w, r)
 	if !ok {
 		return
 	}
-	saved, err := h.deps.Characters.AddImage(r.Context(), id, upload.data, upload.ext, upload.note, upload.tags)
+	saved, err := add(r.Context(), upload)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -152,11 +150,10 @@ func (h *handlers) uploadCharacterImage(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusCreated, saved)
 }
 
-func (h *handlers) patchCharacterImage(w http.ResponseWriter, r *http.Request) {
-	id, ok := pathID(w, r, "id")
-	if !ok {
-		return
-	}
+// patchGalleryImage is the shared tags/note shape.
+func patchGalleryImage(w http.ResponseWriter, r *http.Request,
+	update func(context.Context, string, imageTagsRequest) (any, error),
+) {
 	file, ok := pathFile(w, r)
 	if !ok {
 		return
@@ -165,12 +162,78 @@ func (h *handlers) patchCharacterImage(w http.ResponseWriter, r *http.Request) {
 	if !decodeBody(w, r, &req) {
 		return
 	}
-	saved, err := h.deps.Characters.UpdateImage(r.Context(), id, file, req.Note, req.Tags)
+	saved, err := update(r.Context(), file, req)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, saved)
+}
+
+// deleteGalleryImage is the shared delete shape.
+func deleteGalleryImage(w http.ResponseWriter, r *http.Request,
+	remove func(context.Context, string) (any, error),
+) {
+	file, ok := pathFile(w, r)
+	if !ok {
+		return
+	}
+	saved, err := remove(r.Context(), file)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saved)
+}
+
+// primaryGalleryImage is the shared primary/default shape.
+func primaryGalleryImage(w http.ResponseWriter, r *http.Request,
+	promote func(context.Context, string) (any, error),
+) {
+	var req imageFileRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	saved, err := promote(r.Context(), strings.TrimSpace(req.File))
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, saved)
+}
+
+// galleryImageFile is the shared serving shape.
+func galleryImageFile(w http.ResponseWriter, r *http.Request, resolve func(string) (string, error)) {
+	file, ok := pathFile(w, r)
+	if !ok {
+		return
+	}
+	path, err := resolve(file)
+	serveGalleryImage(w, r, path, err)
+}
+
+// --- Characters ---
+
+func (h *handlers) uploadCharacterImage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	uploadGalleryImage(w, r, func(ctx context.Context, upload galleryUpload) (any, error) {
+		saved, err := h.deps.Characters.AddImage(ctx, id, upload.data, upload.ext, upload.note, upload.tags)
+		return saved, err
+	})
+}
+
+func (h *handlers) patchCharacterImage(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	patchGalleryImage(w, r, func(ctx context.Context, file string, req imageTagsRequest) (any, error) {
+		saved, err := h.deps.Characters.UpdateImage(ctx, id, file, req.Note, req.Tags)
+		return saved, err
+	})
 }
 
 func (h *handlers) deleteCharacterImage(w http.ResponseWriter, r *http.Request) {
@@ -178,16 +241,10 @@ func (h *handlers) deleteCharacterImage(w http.ResponseWriter, r *http.Request) 
 	if !ok {
 		return
 	}
-	file, ok := pathFile(w, r)
-	if !ok {
-		return
-	}
-	saved, err := h.deps.Characters.DeleteImage(r.Context(), id, file)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	deleteGalleryImage(w, r, func(ctx context.Context, file string) (any, error) {
+		saved, err := h.deps.Characters.DeleteImage(ctx, id, file)
+		return saved, err
+	})
 }
 
 func (h *handlers) primaryCharacterImage(w http.ResponseWriter, r *http.Request) {
@@ -195,16 +252,10 @@ func (h *handlers) primaryCharacterImage(w http.ResponseWriter, r *http.Request)
 	if !ok {
 		return
 	}
-	var req imageFileRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	saved, err := h.deps.Characters.SetPrimaryImage(r.Context(), id, strings.TrimSpace(req.File))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	primaryGalleryImage(w, r, func(ctx context.Context, file string) (any, error) {
+		saved, err := h.deps.Characters.SetPrimaryImage(ctx, id, file)
+		return saved, err
+	})
 }
 
 func (h *handlers) getCharacterImage(w http.ResponseWriter, r *http.Request) {
@@ -212,12 +263,9 @@ func (h *handlers) getCharacterImage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	file, ok := pathFile(w, r)
-	if !ok {
-		return
-	}
-	path, err := h.deps.Characters.ImageFile(r.Context(), id, file)
-	serveGalleryImage(w, r, path, err)
+	galleryImageFile(w, r, func(file string) (string, error) {
+		return h.deps.Characters.ImageFile(r.Context(), id, file)
+	})
 }
 
 // generateEntityImageRequest is the "Imagine" request for one entity.
@@ -239,14 +287,6 @@ func generatedAssetNote(prompt string) string {
 		runes = runes[:500]
 	}
 	return string(runes)
-}
-
-// generatedAssetExt maps a provider MIME to a stored extension.
-func generatedAssetExt(mimeType string) string {
-	if ext := media.ExtensionForMIME(mimeType); ext != "" {
-		return ext
-	}
-	return ".png"
 }
 
 func (h *handlers) generateCharacterImage(w http.ResponseWriter, r *http.Request) {
@@ -280,7 +320,7 @@ func (h *handlers) generateCharacterImage(w http.ResponseWriter, r *http.Request
 	}
 	tags := append([]string{"generated"}, req.Tags...)
 	saved, err := h.deps.Characters.AddImage(ctx, id, result.Bytes,
-		generatedAssetExt(result.MIME), generatedAssetNote(result.Prompt), tags)
+		media.ExtensionForMIMEOr(result.MIME, ".png"), generatedAssetNote(result.Prompt), tags)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -317,7 +357,7 @@ func (h *handlers) generateUniverseImage(w http.ResponseWriter, r *http.Request)
 	}
 	tags := append([]string{"generated"}, req.Tags...)
 	saved, err := h.deps.Universes.AddImage(name, result.Bytes,
-		generatedAssetExt(result.MIME), generatedAssetNote(result.Prompt), tags)
+		media.ExtensionForMIMEOr(result.MIME, ".png"), generatedAssetNote(result.Prompt), tags)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -329,69 +369,39 @@ func (h *handlers) generateUniverseImage(w http.ResponseWriter, r *http.Request)
 
 func (h *handlers) uploadUniverseImage(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	upload, ok := readGalleryUpload(w, r)
-	if !ok {
-		return
-	}
-	saved, err := h.deps.Universes.AddImage(name, upload.data, upload.ext, upload.note, upload.tags)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, saved)
+	uploadGalleryImage(w, r, func(ctx context.Context, upload galleryUpload) (any, error) {
+		saved, err := h.deps.Universes.AddImage(name, upload.data, upload.ext, upload.note, upload.tags)
+		return saved, err
+	})
 }
 
 func (h *handlers) patchUniverseImage(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	file, ok := pathFile(w, r)
-	if !ok {
-		return
-	}
-	var req imageTagsRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	saved, err := h.deps.Universes.UpdateImage(name, file, req.Note, req.Tags)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	patchGalleryImage(w, r, func(_ context.Context, file string, req imageTagsRequest) (any, error) {
+		saved, err := h.deps.Universes.UpdateImage(name, file, req.Note, req.Tags)
+		return saved, err
+	})
 }
 
 func (h *handlers) deleteUniverseImage(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	file, ok := pathFile(w, r)
-	if !ok {
-		return
-	}
-	saved, err := h.deps.Universes.DeleteImage(name, file)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	deleteGalleryImage(w, r, func(_ context.Context, file string) (any, error) {
+		saved, err := h.deps.Universes.DeleteImage(name, file)
+		return saved, err
+	})
 }
 
 func (h *handlers) primaryUniverseImage(w http.ResponseWriter, r *http.Request) {
 	name := r.PathValue("name")
-	var req imageFileRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	saved, err := h.deps.Universes.SetPrimaryImage(name, strings.TrimSpace(req.File))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	primaryGalleryImage(w, r, func(_ context.Context, file string) (any, error) {
+		saved, err := h.deps.Universes.SetPrimaryImage(name, file)
+		return saved, err
+	})
 }
 
 func (h *handlers) getUniverseImage(w http.ResponseWriter, r *http.Request) {
-	file, ok := pathFile(w, r)
-	if !ok {
-		return
-	}
-	path, err := h.deps.Universes.ImageFile(r.PathValue("name"), file)
-	serveGalleryImage(w, r, path, err)
+	name := r.PathValue("name")
+	galleryImageFile(w, r, func(file string) (string, error) {
+		return h.deps.Universes.ImageFile(name, file)
+	})
 }

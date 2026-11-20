@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 
 	"chronicles-decree/server/src/apperr"
@@ -80,6 +81,44 @@ func TestUniverseImageGallery(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("deleted file still on disk: %v", err)
+	}
+}
+
+// TestUniverseImageConcurrentAdds is the FH-03 guardrail: two uploads racing
+// on one card must both survive. It is skipped until the gallery mutation is
+// one serialized read-modify-write; enable it with the FH-03 fix.
+func TestUniverseImageConcurrentAdds(t *testing.T) {
+	m, _ := newImportManager(t)
+	card, err := m.Save(universe.Universe{
+		Name:         "Concurrent",
+		Instructions: []universe.InstructionSet{{Name: "rules", Instructions: "Narrate."}},
+	}, false)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := m.AddImage(card.Name, []byte("png"), ".png", "", nil)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent AddImage: %v", err)
+		}
+	}
+	got, ok := m.Get(card.Name)
+	if !ok {
+		t.Fatal("universe vanished")
+	}
+	if len(got.Images) != 2 {
+		t.Fatalf("concurrent adds lost an asset: %+v", got.Images)
 	}
 }
 

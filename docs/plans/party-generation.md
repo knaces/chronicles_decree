@@ -7,6 +7,12 @@ D-061 settings migration has landed: the old `party_single_response_*` /
 `universe_*` keys are removed, and generation text lives under
 `party_generation` / `universe_generation`.
 
+> **Window update:** [scroll-budget.md](scroll-budget.md) removes the chat
+> `min_window`; a call's budget is MCW (chat override → connection
+> `context_size` → default) with the hard-requirement + AT buckets. The
+> `party_specialized` short-format window is unchanged and remains its own
+> explicit target.
+
 ## The two pipelines
 
 These are separate systems and must never be described as one prompt path.
@@ -44,7 +50,7 @@ instructions; it still uses its own scroll/cache structure.
 - Universe connection + `party_specialized.enabled == true` → short format,
   with the cache warning.
 - The short-format window comes from the connection's `party_specialized`
-  when enabled, otherwise the connection's normal `min_window`/`context_size`.
+  when enabled, otherwise the connection's normal `context_size` (MCW).
 
 ### Universe-party specialization
 
@@ -52,7 +58,8 @@ instructions; it still uses its own scroll/cache structure.
   connection and that connection's `party_specialized.enabled` is false.
 - A different universe party-response connection uses the short format
   automatically; enabling `party_specialized` forces it on the shared
-  connection.
+  connection; otherwise the short format uses the connection's `context_size`
+  (MCW).
 - The short window is the resolved connection's `party_specialized` window,
   or its normal `min_window`/`context_size` when specialization is off.
 
@@ -182,8 +189,8 @@ The migration replaces these old keys and their profile/chat overrides:
 - `universe_user_response_pre`, `universe_user_response_post`
 - `universe_singleparty_response_pre`, `universe_singleparty_response_post`
 - `universe_groupparty_response_pre`, `universe_groupparty_response_post`
-- `party_generation.max_history_context` → connection `min_window`/
-  `context_size` + `party_specialized`
+- `party_generation.max_history_context` → connection `context_size` (MCW)
+  + `party_specialized`
 - `universe_generation.party.max_history_context` → connection
   `party_specialized` or the connection's normal window
 - `party_generation.universe_specialized` / `force_specialized` → removed;

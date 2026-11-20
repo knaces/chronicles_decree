@@ -80,6 +80,13 @@ export class VirtualList<T = unknown> extends LitElement {
       text-overflow: ellipsis;
       white-space: nowrap;
     }
+    .row-note {
+      font-size: 11px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
     .badge {
       flex: 0 0 auto;
       font-size: 10px;

@@ -18,12 +18,14 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/auth"
+	"chronicles-decree/server/src/backup"
 	"chronicles-decree/server/src/bootstrap"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/companion"
 	"chronicles-decree/server/src/compressor"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
+	"chronicles-decree/server/src/modelinfo"
 	"chronicles-decree/server/src/space"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
@@ -81,10 +83,17 @@ func main() {
 	compressor.SetCompanionEndpoint(
 		appDefaults.App.Companion.Listen, appDefaults.App.Companion.Port)
 
+	// A staged restore is applied before any database handle opens.
+	if err := backup.ApplyPending(*dataDir); err != nil {
+		log.Fatalf("restore: %v", err)
+	}
 	system, authManager, err := bootstrap.Prepare(*dataDir)
 	if err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
+	catalog := modelinfo.New(*dataDir)
+	catalog.Start()
+	defer catalog.Close()
 	var companionSupervisor *companion.Supervisor
 	if appDefaults.App.Companion.AutoLaunch {
 		script := companion.Path()
@@ -119,10 +128,11 @@ func main() {
 		characterRoot = character.DefaultRoot()
 	}
 	spaces := space.NewManager(*dataDir, templateRoot, characterRoot, appDefaults, client)
+	backups := backup.New(*dataDir)
 
 	mux := http.NewServeMux()
 	httpapi.MountGlobal(mux, httpapi.GlobalDeps{
-		System: system, Auth: authManager, Spaces: spaces,
+		System: system, Auth: authManager, Spaces: spaces, Backups: backups, Catalog: catalog,
 		Defaults: appDefaults, StaticRoot: webuiRoot(*webuiDir),
 		Version: buildVersion, Listen: hostOf(addr), Port: portOf(addr),
 	})

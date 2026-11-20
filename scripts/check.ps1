@@ -1,15 +1,19 @@
 <#
 .SYNOPSIS
-Runs the local quality gate: formatting, vet, tests, lint, docs, webui.
+Runs the local quality gate: formatting, vet, tests, coverage floors, lint, docs, webui.
 
 .EXAMPLE
 scripts/check.ps1
 scripts/check.ps1 -SkipWebUI
+scripts/check.ps1 -SkipCoverage
+scripts/check.ps1 -Race
 #>
 [CmdletBinding()]
 param(
     [switch]$SkipWebUI,
-    [switch]$SkipLint
+    [switch]$SkipLint,
+    [switch]$SkipCoverage,
+    [switch]$Race
 )
 
 Set-StrictMode -Version Latest
@@ -51,7 +55,24 @@ try {
         throw "gofmt found unformatted files"
     }
     Invoke-Step "go vet" { & $go vet ./... }
-    Invoke-Step "go test" { & $go test ./... }
+    if ($Race) {
+        # -race needs CGO and a C compiler; a box without one skips cleanly
+        # instead of failing the gate (CI runs the race suite on Linux).
+        $cgo = (& $go env CGO_ENABLED).Trim()
+        if ($cgo -eq "1") {
+            Invoke-Step "go test -race" { & $go test -race ./... }
+        }
+        else {
+            Write-Host "==> go test -race (CGO disabled: install a C compiler or set CGO_ENABLED=1; skipped)"
+        }
+    }
+    if ($SkipCoverage) {
+        Invoke-Step "go test" { & $go test ./... }
+    }
+    else {
+        Invoke-Step "go test" { & $go test "-coverprofile=coverage.out" ./... }
+        Invoke-Step "coverage floors" { & $go run ./cmd/covercheck -profile coverage.out }
+    }
     if (-not $SkipLint) {
         $lintCmd = Get-Command "golangci-lint" -ErrorAction SilentlyContinue
         $lintPath = if ($lintCmd) { $lintCmd.Source } else { "" }
@@ -76,8 +97,10 @@ if (-not $SkipWebUI) {
     Push-Location $webui
     try {
         $testCmd = '"' + $npm + '" test 2>&1'
+        $unusedCmd = '"' + $npm + '" run lint:unused 2>&1'
         $buildCmd = '"' + $npm + '" run build 2>&1'
         Invoke-Step "webui tests" { & cmd.exe /d /c $testCmd }
+        Invoke-Step "webui unused symbols" { & cmd.exe /d /c $unusedCmd }
         Invoke-Step "webui build" { & cmd.exe /d /c $buildCmd }
     }
     finally {

@@ -84,22 +84,18 @@ type Block struct {
 type Payload struct {
 	Blocks      []Block `json:"blocks"`
 	TotalTokens int     `json:"total_tokens"`
-	// MaxWindow is the effective envelope (connection context_size or
-	// the default 48k).
+	// MaxWindow is the effective envelope (MCW: chat context max or
+	// connection context_size, default 48k).
 	MaxWindow int `json:"max_window"`
-	// MinWindow is the target fill after instructions.
-	MinWindow int `json:"min_window"`
-	// TargetWindow is the effective target fill (connection min_window or
-	// the default), clamped to MaxWindow.
-	TargetWindow int `json:"target_window,omitempty"`
-	// WorkingTokens is TargetWindow minus instructions/lore/post overhead:
-	// the amount left for history.
-	WorkingTokens int `json:"working_tokens,omitempty"`
-	// BudgetWarning is set when instructions/lore leave too little history
-	// room (or exceed the target window).
-	BudgetWarning string `json:"budget_warning,omitempty"`
+	// Budget is the planner snapshot (hard blocks, AT, targets, used,
+	// warnings). The UI must read this instead of recomputing.
+	Budget *BudgetReport `json:"budget,omitempty"`
+	// Warnings are the non-fatal budget notices (also copied into
+	// Budget.Warnings for convenience).
+	Warnings []string `json:"warnings,omitempty"`
 	// LoreBakedTokens / LoreBudget / LoreDropped / LoreWarning describe the
-	// consolidated baked-reference block.
+	// consolidated baked-reference block. LoreBudget is the ceiling; the
+	// actual usage is Budget.Hard.Lore.
 	LoreBakedTokens int      `json:"lore_baked_tokens,omitempty"`
 	LoreBudget      int      `json:"lore_budget,omitempty"`
 	LoreDropped     []string `json:"lore_dropped,omitempty"`

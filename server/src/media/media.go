@@ -125,3 +125,12 @@ func ExtensionForMIME(mime string) string {
 		return ""
 	}
 }
+
+// ExtensionForMIMEOr is ExtensionForMIME with an explicit fallback for an
+// unknown or empty MIME type.
+func ExtensionForMIMEOr(mime, fallback string) string {
+	if ext := ExtensionForMIME(mime); ext != "" {
+		return ext
+	}
+	return fallback
+}

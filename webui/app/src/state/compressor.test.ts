@@ -4,9 +4,12 @@ import {
   COMPRESSOR_QUANTIZE_OPTIONS,
   CompressorController,
   type CompressorConfig,
+  type CompressorFallback,
   type CompressorStatus,
   type WorkerLike,
   compressorConfigFromDefaults,
+  compressorLoadingLadder,
+  compressorModelLabel,
   defaultCompressorConfig,
   effectiveCompressorConfig,
   formatForceTokens,
@@ -15,6 +18,7 @@ import {
   quantizeOptionsFor,
   resolveCompressorDtype,
   selectCompressible,
+  shortCompressorModel,
 } from "./compressor";
 import { chunkWindows } from "./compressor-score";
 
@@ -319,6 +323,151 @@ describe("selectCompressible", () => {
   });
 });
 
+describe("compressor model ladder", () => {
+  it("starts from the configured checkpoint and appends smaller exports", () => {
+    expect(
+      compressorLoadingLadder("Xenova/distilroberta-base", "auto").map((s) => `${s.model}|${s.dtype}`),
+    ).toEqual([
+      "Xenova/distilroberta-base|q8",
+      "Xenova/distilbert-base-uncased|q8",
+      "atjsh/llmlingua-2-js-tinybert-meetingbank|fp32",
+    ]);
+    // A configured model that is already a ladder step is not repeated.
+    expect(
+      compressorLoadingLadder("atjsh/llmlingua-2-js-tinybert-meetingbank", "auto").map((s) => s.model),
+    ).toEqual([
+      "atjsh/llmlingua-2-js-tinybert-meetingbank",
+      "Xenova/distilroberta-base",
+      "Xenova/distilbert-base-uncased",
+    ]);
+    // Custom ids keep the user's choice first, dtype resolved from the flag.
+    expect(compressorLoadingLadder("acme/custom", "fp16")[0]).toEqual({
+      model: "acme/custom",
+      dtype: "fp16",
+    });
+  });
+
+  it("labels checkpoints for notices and readouts", () => {
+    expect(compressorModelLabel("Xenova/distilbert-base-uncased")).toContain("DistilBERT");
+    expect(compressorModelLabel("acme/custom")).toBe("acme/custom");
+    expect(shortCompressorModel("Xenova/distilbert-base-uncased")).toBe("distilbert-base-uncased");
+  });
+});
+
+describe("CompressorController fallback", () => {
+  class LadderWorker implements WorkerLike {
+    onmessage: ((ev: MessageEvent) => void) | null = null;
+    onerror: ((ev: ErrorEvent) => void) | null = null;
+    readonly sent: { type: string; id?: number; model?: string; dtype?: string }[] = [];
+    constructor(
+      private readonly fail: boolean,
+      private readonly reason = "bad model",
+    ) {}
+
+    postMessage(msg: unknown): void {
+      const m = msg as { type: string; id?: number; text?: string; model?: string; dtype?: string };
+      this.sent.push(m);
+      queueMicrotask(() => {
+        if (m.type === "init") {
+          this.onmessage?.({
+            data: this.fail
+              ? { type: "unavailable", message: this.reason }
+              : { type: "ready" },
+          } as MessageEvent);
+        } else if (m.type === "compress") {
+          this.onmessage?.({
+            data: { type: "result", id: m.id, text: `c:${m.text?.length ?? 0}` },
+          } as MessageEvent);
+        }
+      });
+    }
+
+    terminate(): void {}
+  }
+
+  function ladderHarness(failures: boolean[], config = cfg({ enabled: true, keepTurns: 0, minChars: 10 })) {
+    const workers: LadderWorker[] = [];
+    const fallbacks: (CompressorFallback | null)[] = [];
+    const errors: string[] = [];
+    const statuses: [CompressorStatus, number][] = [];
+    const puts: { chatId: number; turnId: number; text: string }[] = [];
+    const controller = new CompressorController({
+      createWorker: () => {
+        const worker = new LadderWorker(failures[workers.length] ?? false);
+        workers.push(worker);
+        return worker;
+      },
+      requestLock: async (_name, run) => run(),
+      fetchTurns: async () => [turn(1, "x".repeat(100))],
+      putCompressed: async (chatId, turnId, text) => {
+        puts.push({ chatId, turnId, text });
+      },
+      onStatus: (status, backlog) => statuses.push([status, backlog]),
+      onError: (message) => errors.push(message),
+      onFallback: (fallback) => fallbacks.push(fallback),
+    });
+    controller.setConfig(config);
+    return { controller, workers, fallbacks, errors, statuses, puts, config };
+  }
+
+  it("retries the next smaller checkpoint and reports it", async () => {
+    const h = ladderHarness([true, false]);
+    const done = await h.controller.tick(3);
+
+    expect(done).toBe(1);
+    expect(h.workers).toHaveLength(2);
+    expect(h.workers[0]!.sent[0]).toMatchObject({
+      type: "init",
+      model: "Xenova/distilroberta-base",
+      dtype: "q8",
+    });
+    expect(h.workers[1]!.sent[0]).toMatchObject({
+      type: "init",
+      model: "Xenova/distilbert-base-uncased",
+      dtype: "q8",
+    });
+    expect(h.fallbacks).toEqual([
+      { requested: "Xenova/distilroberta-base", model: "Xenova/distilbert-base-uncased", reason: "bad model" },
+    ]);
+    expect(h.controller.fallbackInfo?.model).toBe("Xenova/distilbert-base-uncased");
+    // Failures after the first are not promoted to the UI error line.
+    expect(h.errors).toEqual([]);
+    // The saved choice is untouched: a later save still writes the configured model.
+    expect(h.config.model).toBe("Xenova/distilroberta-base");
+    expect(h.puts).toEqual([{ chatId: 3, turnId: 1, text: "c:100" }]);
+    h.controller.dispose();
+  });
+
+  it("clears the fallback when the configured model loads again", async () => {
+    const h = ladderHarness([true, false]);
+    await h.controller.tick(1);
+    expect(h.controller.fallbackInfo).not.toBeNull();
+
+    // Retry (settings button) restarts the ladder at the configured model.
+    h.controller.setConfig(cfg({ enabled: true, keepTurns: 0, minChars: 10, quantize: "fp16" }));
+    h.workers.length = 0;
+    await h.controller.tick(1);
+    expect(h.workers[0]!.sent[0]).toMatchObject({
+      model: "Xenova/distilroberta-base",
+      dtype: "fp16",
+    });
+    expect(h.fallbacks.at(-1)).toBeNull();
+    expect(h.controller.fallbackInfo).toBeNull();
+    h.controller.dispose();
+  });
+
+  it("reports unavailable when every ladder step fails", async () => {
+    const h = ladderHarness([true, true, true]);
+    h.controller.start(8);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(h.workers).toHaveLength(3);
+    expect(h.statuses.at(-1)?.[0]).toBe("unavailable");
+    expect(h.errors).toEqual(["bad model"]);
+    expect(h.controller.fallbackInfo).toBeNull();
+    h.controller.dispose();
+  });
+});
+
 describe("CompressorController", () => {
   it("does not start a loop when disabled", async () => {
     const h = harness([turn(1, "x".repeat(100))], cfg({ enabled: false }));
@@ -433,6 +582,7 @@ describe("CompressorController", () => {
     const errors: string[] = [];
     const progress: number[] = [];
     let workers = 0;
+    let failing = true;
     const create = (fail: boolean): WorkerLike => ({
       onmessage: null,
       postMessage(msg: unknown) {
@@ -455,7 +605,7 @@ describe("CompressorController", () => {
     const controller = new CompressorController({
       createWorker: () => {
         workers++;
-        return workers === 1 ? create(true) : create(false);
+        return create(failing);
       },
       requestLock: async (_name, run) => run(),
       fetchTurns: async () => [],
@@ -468,13 +618,16 @@ describe("CompressorController", () => {
 
     controller.start(5);
     await new Promise((resolve) => setTimeout(resolve, 0));
+    // The whole load ladder is tried before the runtime is called unavailable.
+    expect(workers).toBe(3);
     expect(statuses.at(-1)).toEqual(["unavailable", 0]);
     expect(errors).toEqual(["bad model"]);
 
     // The loop is not alive after the failure; a new start must retry.
+    failing = false;
     controller.start(5);
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(workers).toBe(2);
+    expect(workers).toBe(4);
     expect(statuses.at(-1)).toEqual(["ready", 0]);
     expect(progress.at(-1)).toBe(0.42);
 

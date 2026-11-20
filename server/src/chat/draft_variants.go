@@ -139,6 +139,9 @@ func (m *Manager) addDraftVariantLocked(ctx context.Context, chatID int64, key s
 	d.variants = append(d.variants, v)
 	d.index = len(d.variants) - 1
 	d.dirty = true
+	// A regenerated variant now comes from this job; point the draft at it.
+	d.meta.JobID = ""
+	stampJobCorrelation(ctx, &d.meta)
 	state := d.view()
 	m.draftMu.Unlock()
 	if err := m.persistDraft(ctx, chatID, key); err != nil {

@@ -93,5 +93,6 @@ export function formatTokens(tokens: number): string {
 export function meterText(payload: ContextPayload | null): string {
   if (!payload || payload.max_window <= 0) return "";
   const metrics = contextMetrics(payload);
-  return `ctx ${metrics.percent}% (${formatTokens(metrics.used)}/${formatTokens(metrics.max)}) · rb ${metrics.rebuildIn}/${payload.rebuild_turns}`;
+  const warned = (payload.warnings?.length ?? 0) > 0 || (payload.budget?.warnings?.length ?? 0) > 0;
+  return `ctx ${metrics.percent}% (${formatTokens(metrics.used)}/${formatTokens(metrics.max)}) · rb ${metrics.rebuildIn}/${payload.rebuild_turns}${warned ? " · ⚠" : ""}`;
 }

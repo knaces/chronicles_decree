@@ -199,10 +199,16 @@ export class LastReply extends LitElement {
     this._swipeOriginals = store.swipeOriginals ?? {};
   }
 
+  /** Party text renders in the tail unless the chat reads it in the panel. */
+  private partyTextVisible(): boolean {
+    return (store.partySettings?.display ?? "both") !== "panel";
+  }
+
   private draftBoxes(): DraftBox[] {
     const groupOrder = new Map(this._groups.map((g, i) => [g.group_id, i]));
     return Object.values(this._drafts)
       .filter((d) => d.total > 0 && !d.pending)
+      .filter((d) => this.partyTextVisible() || d.owner_kind !== "party")
       .sort((a, b) => {
         const ga = groupOrder.get(a.group_id) ?? 0;
         const gb = groupOrder.get(b.group_id) ?? 0;
@@ -264,6 +270,7 @@ export class LastReply extends LitElement {
       });
     for (const draft of placeholders) {
       if (draft.kind === "party") {
+        if (!this.partyTextVisible()) continue;
         const member = draft.owner_member ?? 0;
         if (member <= 0) continue;
         reserved.add(member);
@@ -290,6 +297,7 @@ export class LastReply extends LitElement {
       });
     }
     for (const [key, job] of Object.entries(this._jobs)) {
+      if (!this.partyTextVisible()) break;
       if (job.state === "done") continue;
       const member = Number(key);
       if (!Number.isFinite(member) || member <= 0) continue;

@@ -25,6 +25,7 @@ var profileMigrations = []migration{
 	{version: 5, name: "quick replies", apply: profileQuickRepliesMigration},
 	{version: 6, name: "universe overrides", apply: profileUniverseOverrideMigration},
 	{version: 7, name: "character personality and example", apply: profileCharacterPersonalityMigration},
+	{version: 8, name: "drop api type", apply: profileDropAPITypeMigration},
 }
 
 var chatMigrations = []migration{
@@ -33,6 +34,7 @@ var chatMigrations = []migration{
 	{version: 3, name: "turn drafts", apply: chatTurnDraftsMigration},
 	{version: 4, name: "chat state notes", apply: chatStateMigration},
 	{version: 5, name: "pending drafts", apply: chatPendingDraftMigration},
+	{version: 6, name: "image variants", apply: chatImageVariantsMigration},
 }
 
 var systemMigrations = []migration{
@@ -164,6 +166,23 @@ func profileCharacterPersonalityMigration(ctx context.Context, tx *sql.Tx) error
 	return nil
 }
 
+// profileDropAPITypeMigration removes the old api.type column. Type is now a
+// connection setting only; a provider account can back chat and image
+// connections at the same time. Fresh databases never create the column, so
+// the existence check keeps the migration idempotent.
+func profileDropAPITypeMigration(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info('api') WHERE name = 'type'`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `ALTER TABLE api DROP COLUMN type`)
+	return err
+}
+
 // profileUniverseOverrideMigration creates the per-profile, per-universe
 // override table. Connection data never goes into a shareable universe card.
 func profileUniverseOverrideMigration(ctx context.Context, tx *sql.Tx) error {
@@ -260,6 +279,33 @@ func chatStateMigration(ctx context.Context, tx *sql.Tx) error {
 
 // chatPendingDraftMigration adds the pending flag used by reserved party/
 // universe placeholders.
+// chatImageVariantsMigration adds the per-image generation overrides and the
+// variant grouping key (0 = original, otherwise the original image id).
+func chatImageVariantsMigration(ctx context.Context, tx *sql.Tx) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"variant_of", `ALTER TABLE image ADD COLUMN variant_of INTEGER NOT NULL DEFAULT 0`},
+		{"steps", `ALTER TABLE image ADD COLUMN steps INTEGER NOT NULL DEFAULT 0`},
+		{"cfg", `ALTER TABLE image ADD COLUMN cfg REAL NOT NULL DEFAULT 0`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('image') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func chatPendingDraftMigration(ctx context.Context, tx *sql.Tx) error {
 	var exists int
 	if err := tx.QueryRowContext(ctx,

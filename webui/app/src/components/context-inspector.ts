@@ -4,25 +4,23 @@ import { store } from "../state/store";
 import { api } from "../api/client";
 import { toast } from "../state/toast";
 import { loadCompressorConfig } from "../state/config";
-import {
-  contextMetrics,
-  formatTokens,
-  groupsForTab,
-  CONTEXT_SECTIONS,
-  type ContextSectionGroup,
-  type ContextTab,
-} from "../state/context";
-import {
-  COMPRESSOR_CHUNK_SIZES,
-  COMPRESSOR_QUANTIZE_OPTIONS,
-  type CompressorConfig,
-} from "../state/compressor";
-import type { ContextBlock, ContextSettings, CompressorSettings } from "../api/types";
+import { type ContextTab } from "../state/context";
+import { type CompressorConfig } from "../state/compressor";
+import type { ContextSettings, CompressorSettings } from "../api/types";
 import "./ui-tabs";
+import "./budget-bar";
+import {
+  renderContextBlocks,
+  renderContextHeader,
+  renderContextMeter,
+  renderContextSettings,
+  renderContextTabs,
+} from "./context-views";
 
 // Context surface: what is baked, what is compressed, what is volatile,
 // how close the next rebuild is, and the per-chat budget/compression
-// overrides that shape it.
+// overrides that shape it. State and actions live here; the pieces are
+// rendered by `context-views.ts`.
 export class ContextInspector extends LitElement {
   static properties = {
     _open: { state: true },
@@ -32,7 +30,6 @@ export class ContextInspector extends LitElement {
     _saving: { state: true },
     _profileCompressor: { state: true },
     _maxTokens: { state: true },
-    _minTokens: { state: true },
     _rebuildTurns: { state: true },
     _compEnabled: { state: true },
     _rate: { state: true },
@@ -302,7 +299,6 @@ export class ContextInspector extends LitElement {
     const context = store.chatInfo?.context;
     const compressor = store.chatInfo?.compressor;
     this._maxTokens = numberText(context?.max_tokens);
-    this._minTokens = numberText(context?.min_tokens);
     this._rebuildTurns = numberText(context?.rebuild_turns);
     this._compEnabled =
       typeof compressor?.enabled === "boolean" ? String(compressor.enabled) : "";
@@ -315,7 +311,7 @@ export class ContextInspector extends LitElement {
     this._quantize = compressor?.quantize ?? "";
   }
 
-  private async refresh(): Promise<void> {
+  async refresh(): Promise<void> {
     this._busy = true;
     try {
       await store.refreshContext();
@@ -324,15 +320,15 @@ export class ContextInspector extends LitElement {
     }
   }
 
-  private toggle(index: number): void {
+  toggle(index: number): void {
     this._open = { ...this._open, [index]: !this._open[index] };
   }
 
-  private popOut(): void {
+  popOut(): void {
     this.dispatchEvent(new CustomEvent("open-context-window", { bubbles: true, composed: true }));
   }
 
-  private close(): void {
+  close(): void {
     this.dispatchEvent(new CustomEvent("close", { bubbles: true, composed: true }));
   }
 
@@ -342,8 +338,6 @@ export class ContextInspector extends LitElement {
     const clearContext = context.clear as string[];
     if (this._maxTokens.trim() === "") clearContext.push("max_tokens");
     else context.max_tokens = Number(this._maxTokens);
-    if (this._minTokens.trim() === "") clearContext.push("min_tokens");
-    else context.min_tokens = Number(this._minTokens);
     if (this._rebuildTurns.trim() === "") clearContext.push("rebuild_turns");
     else context.rebuild_turns = Number(this._rebuildTurns);
 
@@ -369,7 +363,7 @@ export class ContextInspector extends LitElement {
     return { context, compressor };
   }
 
-  private async save(): Promise<void> {
+  async save(): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
     this._saving = true;
@@ -386,13 +380,13 @@ export class ContextInspector extends LitElement {
     }
   }
 
-  private async reset(): Promise<void> {
+  async reset(): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
     this._saving = true;
     try {
       const info = await api.chats.updateSettings(chatId, {
-        context: { clear: ["max_tokens", "min_tokens", "rebuild_turns"] },
+        context: { clear: ["max_tokens", "rebuild_turns"] },
         compressor: { clear: ["enabled", "rate", "keep_turns", "min_chars", "chunk_size", "chunk_overlap", "model", "quantize"] },
       });
       store.setChatInfo(info);
@@ -406,249 +400,17 @@ export class ContextInspector extends LitElement {
     }
   }
 
-  private numberField(
-    label: string,
-    value: string,
-    placeholder: string,
-    set: (value: string) => void,
-    min = "0",
-    max = "",
-  ) {
-    return html`
-      <label>${label}
-        <input
-          type="number"
-          min=${min}
-          max=${max}
-          .value=${value}
-          placeholder=${placeholder}
-          @change=${(e: Event) => set((e.target as HTMLInputElement).value)}
-        />
-      </label>
-    `;
-  }
-
   render() {
     const payload = store.context;
-    const metrics = contextMetrics(payload);
     const context = (store.chatInfo?.context ?? {}) as ContextSettings;
     const compressor = (store.chatInfo?.compressor ?? {}) as CompressorSettings;
     return html`
-      <header>
-        <h3>Context</h3>
-        <span class="muted">${store.chatInfo ? `${store.chatInfo.universe}${store.chatInfo.scenario ? " / " + store.chatInfo.scenario : ""}` : "no chat"}</span>
-        <span class="spacer"></span>
-        <button ?disabled=${this._busy || store.activeChatId === null} @click=${this.refresh}>refresh</button>
-        <button title="Open in a child window" @click=${this.popOut}>pop out</button>
-        <button @click=${this.close}>close</button>
-      </header>
-
-      <ui-tabs
-        .tabs=${[
-          { id: "settings", label: "Settings" },
-          { id: "static", label: "Static" },
-          { id: "volatile", label: "Volatile" },
-        ]}
-        .active=${this._tab}
-        panel-prefix="ctx-panel-"
-        @tab-change=${(e: CustomEvent<string>) => (this._tab = e.detail as ContextTab)}
-      ></ui-tabs>
-
-      ${payload
-        ? html`
-            <div class="meter">
-              <div class="bar"><span style=${`width:${metrics.percent}%`}></span></div>
-              <div class="facts">
-                <span>${formatTokens(metrics.used)} / ${formatTokens(metrics.max)} tokens (${metrics.percent}%)</span>
-                <span>rebuild in ${metrics.rebuildIn} turn(s) of ${payload.rebuild_turns}</span>
-                <span>compressed turns: ${metrics.compressedTurns}</span>
-                <span>summary head: ${formatTokens(metrics.summaryTokens)} tokens</span>
-                <span>baked lore: ${formatTokens(payload.lore_baked_tokens ?? 0)}${payload.lore_budget ? ` / ${formatTokens(payload.lore_budget)}` : ""}</span>
-              </div>
-              ${payload.budget_warning
-                ? html`<div class="hint" style="color:var(--danger)">${payload.budget_warning}</div>`
-                : null}
-              ${payload.lore_warning
-                ? html`<div class="hint" style="color:var(--danger)">${payload.lore_warning}</div>`
-                : null}
-            </div>
-          `
-        : null}
-
+      ${renderContextHeader(this)}
+      ${renderContextTabs(this)}
+      ${renderContextMeter(payload)}
       ${this._tab === "settings"
-        ? html`
-            <div class="panel" role="tabpanel" id="ctx-panel-settings">
-              <fieldset>
-                <legend>Window budget (this chat)</legend>
-                <div class="settings-grid">
-                  ${this.numberField(
-                    "Min tokens (target fill)",
-                    this._minTokens,
-                    payload ? `inherit (${payload.min_window})` : "inherit",
-                    (value) => (this._minTokens = value),
-                  )}
-                  ${this.numberField(
-                    "Max tokens",
-                    this._maxTokens,
-                    payload ? `inherit (${payload.max_window})` : "inherit",
-                    (value) => (this._maxTokens = value),
-                  )}
-                  ${this.numberField(
-                    "Max turns before rebuild",
-                    this._rebuildTurns,
-                    payload ? `inherit (${payload.rebuild_turns})` : "inherit",
-                    (value) => (this._rebuildTurns = value),
-                    "1",
-                  )}
-                </div>
-                <div class="hint">
-                  Blank inherits: min tokens falls back to the connection's target fill (24k), max tokens to
-                  its context size (then the default window), and rebuild turns to the server default.
-                  ${context.max_tokens ? ` chat tokens: ${context.max_tokens}.` : ""}
-                  ${context.min_tokens ? ` chat min: ${context.min_tokens}.` : ""}
-                  ${context.rebuild_turns ? ` chat rebuild turns: ${context.rebuild_turns}.` : ""}
-                </div>
-              </fieldset>
-
-              <fieldset>
-                <legend>Chat compression (browser LLMLingua-2)</legend>
-                <div class="settings-grid">
-                  <label>Enabled
-                    <select
-                      .value=${this._compEnabled}
-                      @change=${(e: Event) => (this._compEnabled = (e.target as HTMLSelectElement).value)}
-                    >
-                      <option value="">inherit (${this._profileCompressor?.enabled ? "on" : "off"})</option>
-                      <option value="true">on</option>
-                      <option value="false">off</option>
-                    </select>
-                  </label>
-                  ${this.numberField(
-                    "Rate (fraction kept)",
-                    this._rate,
-                    this._profileCompressor ? `inherit (${this._profileCompressor.rate})` : "inherit",
-                    (value) => (this._rate = value),
-                    "0",
-                  )}
-                  ${this.numberField(
-                    "Keep newest N turns raw",
-                    this._keepTurns,
-                    this._profileCompressor ? `inherit (${this._profileCompressor.keepTurns})` : "inherit",
-                    (value) => (this._keepTurns = value),
-                  )}
-                  ${this.numberField(
-                    "Minimum characters per turn",
-                    this._minChars,
-                    this._profileCompressor ? `inherit (${this._profileCompressor.minChars})` : "inherit",
-                    (value) => (this._minChars = value),
-                  )}
-                  <label>Chunk size (tokens)
-                    <select
-                      .value=${this._chunkSize}
-                      @change=${(e: Event) => (this._chunkSize = (e.target as HTMLSelectElement).value)}
-                    >
-                      <option value="">inherit (${this._profileCompressor?.chunkSize ?? 256})</option>
-                      ${COMPRESSOR_CHUNK_SIZES.map(
-                        (size) => html`<option value=${size}>${size}</option>`,
-                      )}
-                    </select>
-                  </label>
-                  ${this.numberField(
-                    "Chunk overlap (%)",
-                    this._chunkOverlap,
-                    this._profileCompressor ? `inherit (${this._profileCompressor.chunkOverlap}%)` : "inherit",
-                    (value) => (this._chunkOverlap = value),
-                    "0",
-                    "30",
-                  )}
-                  <label>Model id
-                    <input
-                      .value=${this._model}
-                      placeholder=${this._profileCompressor?.model ?? "inherit"}
-                      @change=${(e: Event) => (this._model = (e.target as HTMLInputElement).value)}
-                    />
-                  </label>
-                  <label>Quantization
-                    <select
-                      .value=${this._quantize}
-                      @change=${(e: Event) => (this._quantize = (e.target as HTMLSelectElement).value)}
-                    >
-                      <option value="">inherit (${this._profileCompressor?.quantize ?? "auto"})</option>
-                      ${COMPRESSOR_QUANTIZE_OPTIONS.map(
-                        (option) => html`<option value=${option.value}>${option.label}</option>`,
-                      )}
-                    </select>
-                  </label>
-                </div>
-                <div class="hint">
-                  Blank fields inherit the profile compression settings (Settings → Compression);
-                  changes apply to this chat only.
-                  ${compressor.model ? ` chat model: ${compressor.model}.` : ""}
-                  ${compressor.quantize ? ` quantize: ${compressor.quantize}.` : ""}
-                </div>
-              </fieldset>
-
-              <div class="actions">
-                <button ?disabled=${this._saving || !store.activeChatId} @click=${this.save}>save</button>
-                <button ?disabled=${this._saving || !store.activeChatId} @click=${this.reset}>reset to inherited</button>
-                ${this._saving ? html`<span class="hint">saving…</span>` : null}
-              </div>
-            </div>
-          `
-        : this.renderBlocks(this._tab)}
-    `;
-  }
-
-  private renderBlocks(tab: ContextTab) {
-    const payload = store.context;
-    const groups = groupsForTab(payload, tab);
-    if (!payload) {
-      return html`<div class="empty" role="tabpanel" id=${`ctx-panel-${tab}`}>
-        No context yet${store.activeChatId === null ? "." : " — refresh to pull it."}
-      </div>`;
-    }
-    return html`
-      <div class="panel" role="tabpanel" id=${`ctx-panel-${tab}`}>
-        ${groups.length
-          ? groups.map((group) => this.renderSection(group))
-          : html`<div class="empty">No ${tab} blocks in the current window.</div>`}
-        <div class="facts">
-          <span>Pulling the context can rebuild the window, exactly like the next reply would.</span>
-        </div>
-      </div>
-    `;
-  }
-
-  private renderSection(group: ContextSectionGroup) {
-    return html`
-      <div class="section">
-        <div class="section-head">
-          <span>${group.section}</span>
-          <span class="spacer"></span>
-          <span>${group.blocks.length} block(s) · ${formatTokens(group.tokens)} tok</span>
-        </div>
-        ${group.blocks.map((block) => this.renderBlock(block, group))}
-      </div>
-    `;
-  }
-
-  private renderBlock(block: ContextBlock, group: ContextSectionGroup) {
-    const index = CONTEXT_SECTIONS.indexOf(group.section) * 1000 + group.blocks.indexOf(block);
-    const open = !!this._open[index];
-    const meta: string[] = [];
-    if (block.name) meta.push(block.name);
-    if (block.role) meta.push(block.role);
-    if (block.member !== null && block.member !== undefined) meta.push(`member ${block.member}`);
-    if (block.turn_id) meta.push(`turn ${block.turn_id}`);
-    return html`
-      <div class="row" @click=${() => this.toggle(index)}>
-        <span class="chip ${block.compressed ? "compressed" : ""}">${block.compressed ? `${block.source} · compressed` : block.source}</span>
-        <div class="main">
-          <div class="title">${meta.join(" · ")}</div>
-          <div class="text ${open ? "open" : ""}">${block.text}</div>
-        </div>
-        <span class="tokens">${block.tokens} tok</span>
-      </div>
+        ? renderContextSettings(this, payload, context, compressor)
+        : renderContextBlocks(this, this._tab)}
     `;
   }
 }

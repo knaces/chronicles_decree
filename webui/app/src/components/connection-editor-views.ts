@@ -13,8 +13,12 @@ export interface ConnectionEditorHost {
   _secrets: SecretInfo[];
   _apis: API[];
   _connections: Connection[];
+  _navQuery: string;
+  _navType: string;
   isSelected(kind: ConnectionSelection["kind"], key: string | number | null): boolean;
   select(kind: ConnectionSelection["kind"], key: string | number | null): void;
+  setNavQuery(value: string): void;
+  setNavType(value: string): void;
   secretInUse(name: string): boolean;
   apiLabel(id: number): string;
   deleteSecret(name: string): Promise<void>;
@@ -24,7 +28,28 @@ export interface ConnectionEditorHost {
   saveSecret(e: Event, existing: string | null): Promise<void>;
 }
 
-export function renderConnectionNav(host: ConnectionEditorHost, selection: ConnectionSelection | null) {
+const CONNECTION_TYPES = ["chat", "image", "multimodal", "image_textgen"] as const;
+
+function typeBadge(type: string) {
+  return html`<span class="badge type-${type}">${type.replace("_", " ")}</span>`;
+}
+
+export function renderConnectionNav(host: ConnectionEditorHost) {
+    const query = (host._navQuery ?? "").trim().toLowerCase();
+    const typeFilter = host._navType ?? "";
+    const matches = (...parts: (string | number | undefined)[]) =>
+      !query ||
+      parts.some((part) => String(part ?? "").toLowerCase().includes(query));
+    const secrets = host._secrets.filter((s) => matches(s.name, s.account));
+    const apis = host._apis.filter((a) => matches(a.name, a.protocol, a.connection));
+    const connections = host._connections.filter(
+      (c) =>
+        (!typeFilter || c.type === typeFilter) &&
+        matches(c.name, c.type, c.config?.model, host.apiLabel(c.api_id)),
+    );
+    const connectionCount = (apiId: number) =>
+      host._connections.filter((c) => c.api_id === apiId).length;
+
     const item = (
       kind: ConnectionSelection["kind"],
       key: string | number,
@@ -32,13 +57,17 @@ export function renderConnectionNav(host: ConnectionEditorHost, selection: Conne
       meta: string,
       onDelete: () => void,
       onCopy?: () => void,
+      badge?: unknown,
     ) => html`
       <div class="row">
         <button
           class="item ${host.isSelected(kind, key) ? "selected" : ""}"
           @click=${() => host.select(kind, key)}
         >
-          <span class="name">${title}</span>
+          <span class="line">
+            <span class="name">${title}</span>
+            ${badge ?? null}
+          </span>
           <span class="meta">${meta}</span>
         </button>
         ${onCopy ? html`<button class="copy" title="copy" @click=${onCopy}>copy</button>` : null}
@@ -48,13 +77,33 @@ export function renderConnectionNav(host: ConnectionEditorHost, selection: Conne
 
     return html`
       <nav>
+        <div class="nav-tools">
+          <input
+            class="search"
+            type="search"
+            placeholder="filter names, models, types…"
+            .value=${host._navQuery}
+            @input=${(e: Event) => host.setNavQuery((e.target as HTMLInputElement).value)}
+          />
+          <select
+            title="connection type"
+            .value=${host._navType}
+            @change=${(e: Event) => host.setNavType((e.target as HTMLSelectElement).value)}
+          >
+            <option value="">all connection types</option>
+            ${CONNECTION_TYPES.map(
+              (type) => html`<option value=${type}>${type.replace("_", " ")}</option>`,
+            )}
+          </select>
+        </div>
+
         <div class="group">
           <div class="group-head">
-            <strong>Secrets</strong>
+            <strong>Secrets (${secrets.length})</strong>
             <button title="new secret" @click=${() => host.select("secret", null)}>+</button>
           </div>
-          ${host._secrets.length
-            ? host._secrets.map((s) =>
+          ${secrets.length
+            ? secrets.map((s) =>
                 item(
                   "secret",
                   s.name,
@@ -63,29 +112,34 @@ export function renderConnectionNav(host: ConnectionEditorHost, selection: Conne
                   () => void host.deleteSecret(s.name),
                 ),
               )
-            : html`<span class="hint">none yet</span>`}
+            : html`<span class="hint">${query ? "no matches" : "none yet"}</span>`}
         </div>
 
         <div class="group">
           <div class="group-head">
-            <strong>APIs</strong>
+            <strong>APIs (${apis.length})</strong>
             <button title="new API" @click=${() => host.select("api", null)}>+</button>
           </div>
-          ${host._apis.length
-            ? host._apis.map((a) =>
-                item("api", a.id, `${a.name || a.protocol} #${a.id}`, `${a.protocol} · ${a.type} · ${a.connection || "configured endpoint"}`, () => void host.deleteAPI(a.id),
+          ${apis.length
+            ? apis.map((a) =>
+                item(
+                  "api",
+                  a.id,
+                  a.name || `${a.protocol} API`,
+                  `${a.protocol} · #${a.id} · ${a.connection || "configured endpoint"} · ${connectionCount(a.id)} connection(s)`,
+                  () => void host.deleteAPI(a.id),
                 ),
               )
-            : html`<span class="hint">none yet</span>`}
+            : html`<span class="hint">${query ? "no matches" : "none yet"}</span>`}
         </div>
 
         <div class="group">
           <div class="group-head">
-            <strong>Connections</strong>
+            <strong>Connections (${connections.length})</strong>
             <button title="new connection" @click=${() => host.select("connection", null)}>+</button>
           </div>
-          ${host._connections.length
-            ? host._connections.map((c) =>
+          ${connections.length
+            ? connections.map((c) =>
                 item(
                   "connection",
                   c.id,
@@ -93,9 +147,10 @@ export function renderConnectionNav(host: ConnectionEditorHost, selection: Conne
                   `${host.apiLabel(c.api_id)}  |  ${c.config?.model || "no model"}`,
                   () => void host.deleteConnection(c.id),
                   () => void host.copyConnection(c),
+                  typeBadge(c.type),
                 ),
               )
-            : html`<span class="hint">none yet</span>`}
+            : html`<span class="hint">${query || typeFilter ? "no matches" : "none yet"}</span>`}
         </div>
       </nav>
     `;

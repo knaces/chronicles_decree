@@ -1,0 +1,138 @@
+package chat
+
+import (
+	"context"
+	"strings"
+
+	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/scroll"
+)
+
+// PayloadPreview is a dry-run of the next provider request (no turn is
+// persisted, no secret is included).
+type PayloadPreview struct {
+	ConnectionID int64          `json:"connection_id,omitempty"`
+	Provider     string         `json:"provider,omitempty"`
+	Model        string         `json:"model,omitempty"`
+	BaseURL      string         `json:"base_url,omitempty"`
+	Stream       bool           `json:"stream"`
+	Blocks       []scroll.Block `json:"blocks"`
+	Messages     []api.Message  `json:"messages"`
+	Body         map[string]any `json:"body,omitempty"`
+	Warning      string         `json:"warning,omitempty"`
+	// TailTokens is the estimated size of the volatile/synthetic tail
+	// (everything after the cached prefix), BudgetTrimmed is how many
+	// history blocks the budget dropped, and BudgetOver reports that the
+	// prompt still exceeds the window after trimming.
+	TailTokens    int  `json:"tail_tokens"`
+	BudgetTrimmed int  `json:"budget_trimmed,omitempty"`
+	BudgetOver    bool `json:"budget_over,omitempty"`
+	// Party holds the party-reaction previews (one per active member plus a
+	// grouped prompt when applicable), so the shared cached prefix can be
+	// inspected alongside the scene reply.
+	Party []PartyPayloadPreview `json:"party,omitempty"`
+}
+
+// PartyPayloadPreview is one party-reaction prompt preview.
+type PartyPayloadPreview struct {
+	Label    string        `json:"label"`
+	Member   int64         `json:"member,omitempty"`
+	Messages []api.Message `json:"messages"`
+}
+
+// PreviewPayload builds the scroll blocks, provider messages, and final
+// request body for a draft prompt without appending it. The draft rides as a
+// normal user block through the shared pipeline, so macros, inbound regex,
+// and role merging behave exactly as in the real request.
+func (m *Manager) PreviewPayload(ctx context.Context, chatID int64, text string) (PayloadPreview, error) {
+	payload, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		return PayloadPreview{}, err
+	}
+	blocks := payload.Blocks
+	if draft := strings.TrimSpace(text); draft != "" {
+		blocks = append(append([]scroll.Block{}, payload.Blocks...), scroll.Block{
+			Section: scroll.SectionVolatile, Source: scroll.SourceChatTurn,
+			Name: "preview", Role: "user", Text: draft,
+		})
+	}
+	prefixLen := 0
+	for _, b := range payload.Blocks {
+		if b.Section != scroll.SectionVolatile {
+			prefixLen++
+		}
+	}
+	rendered := m.renderMessages(ctx, chatID, blocks, prefixLen, payload.MaxWindow)
+	blocks, budget := rendered.Blocks, rendered.Budget
+	msgs := rendered.Messages
+
+	preview := PayloadPreview{
+		Blocks: blocks, Messages: msgs, Stream: true,
+		TailTokens: budget.TailTokens, BudgetTrimmed: budget.Trimmed, BudgetOver: budget.Over,
+	}
+	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		return PayloadPreview{}, err
+	}
+	connID, _ := parseInt64(settings[SettingConnection])
+	var rc *api.ResolvedConnection
+	if connID > 0 && m.apis != nil {
+		resolved, err := m.apis.ResolveConnection(ctx, connID)
+		if err != nil {
+			preview.Warning = err.Error()
+		} else {
+			rc = &resolved
+			preview.ConnectionID = resolved.ID
+			preview.Provider = resolved.Provider
+			preview.Model = resolved.Model
+			preview.BaseURL = resolved.Connection
+		}
+	} else {
+		preview.Warning = "no connection configured"
+	}
+	if rc != nil {
+		opts := chatOptionsFrom(rc.Params)
+		preview.Stream = opts.Stream
+		preview.Body = api.BuildBody(*rc, msgs, opts)
+	}
+	if party, err := m.previewPartyPayloads(ctx, chatID); err == nil {
+		preview.Party = party
+	}
+	return preview, nil
+}
+
+// previewPartyPayloads builds the party-reaction prompts for the debug
+// inspector: one per active member plus the grouped prompt when the chat uses
+// grouped reactions. They share the scene reply's cached prefix.
+func (m *Manager) previewPartyPayloads(ctx context.Context, chatID int64) ([]PartyPayloadPreview, error) {
+	settings, err := m.EffectivePartySettings(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if !settings.Enabled {
+		return nil, nil
+	}
+	members := m.activeMembers(ctx, chatID)
+	if len(members) == 0 {
+		return nil, nil
+	}
+	out := make([]PartyPayloadPreview, 0, len(members)+1)
+	for _, pm := range members {
+		msgs, _, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, "", pm.Cfg.ConnectionID)
+		if err != nil {
+			continue
+		}
+		out = append(out, PartyPayloadPreview{
+			Label:    "individual · " + identity.DisplayName(pm.Char.Name),
+			Member:   pm.Row.ID,
+			Messages: msgs,
+		})
+	}
+	if len(members) > 1 && settings.PartyResponse == PartyResponseGrouped {
+		if msgs, _, err := m.partyMessages(ctx, chatID, settings, members, true, "", settings.PartyGenerationConnectionID); err == nil {
+			out = append(out, PartyPayloadPreview{Label: "grouped", Messages: msgs})
+		}
+	}
+	return out, nil
+}

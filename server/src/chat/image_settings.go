@@ -7,19 +7,13 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/user"
 )
 
-// Defaults for image prompt generation.
-const (
-	defaultImageTextgenPre  = "Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composition, and mood."
-	defaultImageTextgenPost = "Return only the image prompt, without explanations or markdown."
-	defaultImagePrompt      = "{{prompt}}"
-)
-
 // Native multimodal generation has no textgen stage: the provider returns
-// pixels, so the built-in prompt-writing defaults are replaced by a direct
-// image instruction. Style, scenario, focus, and history still apply.
+// pixels, so the prompt-writing defaults are replaced by a direct image
+// instruction. Style, scenario, focus, and history still apply.
 const (
 	nativeImagePre       = "You generate images. Depict the request as a single image, focusing on subject, environment, lighting, composition, and mood."
 	nativeImageDirective = "Generate the image now. Return the image directly, without commentary."
@@ -82,15 +76,16 @@ type ImageSettingsPatch struct {
 	Clear []string `json:"clear,omitempty"`
 }
 
-func defaultImageSettings() ImageSettings {
+func defaultImageSettings(base defaults.ImageDefaults) ImageSettings {
 	return ImageSettings{
 		Auto:       ImageAutoSettings{Enabled: false, EveryN: 1, Probability: 1, Source: "universe"},
 		Focus:      "freefocus",
 		MaxTokens:  4000,
 		MaxTurns:   8,
-		TextgenPre: defaultImageTextgenPre, TextgenPost: defaultImageTextgenPost,
+		TextgenPre: strings.TrimSpace(base.TextgenPre), TextgenPost: strings.TrimSpace(base.TextgenPost),
 		Width: 1024, Height: 1024, Steps: 28, CFG: 6.5,
-		Prompt: defaultImagePrompt,
+		Prompt:   strings.TrimSpace(base.Prompt),
+		Negative: strings.TrimSpace(base.Negative),
 	}
 }
 
@@ -169,8 +164,10 @@ func (s ImageSettings) apply(p *ImageSettingsPatch) ImageSettings {
 var imageSettingsLayer = settingsLayer[ImageSettings, ImageSettingsPatch]{
 	profileKey: "image",
 	chatKey:    chatsettings.Image,
-	defaults:   func(*Manager) ImageSettings { return defaultImageSettings() },
-	apply:      func(s ImageSettings, p *ImageSettingsPatch) ImageSettings { return s.apply(p) },
+	defaults: func(m *Manager) ImageSettings {
+		return defaultImageSettings(defaults.EnsureUser(m.defaults).Image)
+	},
+	apply: func(s ImageSettings, p *ImageSettingsPatch) ImageSettings { return s.apply(p) },
 	customize: func(ctx context.Context, m *Manager, settings map[string]string, _ *user.Profile, v ImageSettings) ImageSettings {
 		if m.universes != nil {
 			if card, ok := m.universes.Get(settings[SettingUniverse]); ok {

@@ -40,6 +40,66 @@ func TestNormalizeRejectsUnsafeFiles(t *testing.T) {
 	}
 }
 
+func TestGalleryMutations(t *testing.T) {
+	t.Parallel()
+	base := []imageasset.Asset{{File: "a.png", Tags: []string{"default"}}}
+
+	added, err := imageasset.Add(base, imageasset.Asset{
+		File: " b.png ", Tags: []string{" scene ", "scene"}, Note: " cover ",
+	})
+	if err != nil {
+		t.Fatalf("Add: %v", err)
+	}
+	if len(added) != 2 || added[1].File != "b.png" || added[1].Note != "cover" || len(added[1].Tags) != 1 {
+		t.Fatalf("Add = %+v", added)
+	}
+	if len(base) != 1 {
+		t.Fatalf("Add mutated the input: %+v", base)
+	}
+
+	updated, found, err := imageasset.Update(added, "b.png", "night", []string{"state:night"})
+	if err != nil || !found {
+		t.Fatalf("Update = %v, %v", found, err)
+	}
+	if updated[1].Note != "night" || updated[1].Tags[0] != "state:night" {
+		t.Fatalf("updated = %+v", updated[1])
+	}
+	if _, found, err := imageasset.Update(updated, "missing.png", "", nil); err != nil || found {
+		t.Fatalf("missing Update = %v, %v", found, err)
+	}
+
+	promoted, found, err := imageasset.Promote(updated, "b.png")
+	if err != nil || !found {
+		t.Fatalf("Promote = %v, %v", found, err)
+	}
+	if promoted[0].File != "b.png" || promoted[1].File != "a.png" {
+		t.Fatalf("promoted = %+v", promoted)
+	}
+
+	deleted, found, err := imageasset.Delete(promoted, "a.png")
+	if err != nil || !found {
+		t.Fatalf("Delete = %v, %v", found, err)
+	}
+	if len(deleted) != 1 || deleted[0].File != "b.png" {
+		t.Fatalf("deleted = %+v", deleted)
+	}
+	if _, found, err := imageasset.Delete(deleted, "missing.png"); err != nil || found {
+		t.Fatalf("missing Delete = %v, %v", found, err)
+	}
+}
+
+func TestGalleryMutationRejectsBadNote(t *testing.T) {
+	t.Parallel()
+	base := []imageasset.Asset{{File: "a.png"}}
+	tooLong := strings.Repeat("x", 501)
+	if _, err := imageasset.Add(base, imageasset.Asset{File: "b.png", Note: tooLong}); err == nil {
+		t.Fatal("Add should reject an over-long note")
+	}
+	if _, found, err := imageasset.Update(base, "a.png", tooLong, nil); err == nil || !found {
+		t.Fatalf("Update = %v, %v", found, err)
+	}
+}
+
 func TestSaveResolveRemove(t *testing.T) {
 	t.Parallel()
 	dir := filepath.Join(t.TempDir(), "gallery")

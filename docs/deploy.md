@@ -31,7 +31,10 @@ From Windows (no Linux toolchain needed):
 The web UI is platform-neutral, so the Windows build produces the same package.
 
 Both scripts stamp `main.buildVersion` from `git describe --tags --always
---dirty`; override with `--version` / `-Version`.
+--dirty`; override with `--version` / `-Version`. Release tags follow SemVer
+(`vMAJOR.MINOR.PATCH`) once the structure freezes; until 1.0 the packaged
+`VERSION`/`-version` still must match the tag, but data compatibility is not yet
+promised. See [versioning.md](versioning.md).
 
 ### Output
 
@@ -149,9 +152,13 @@ sudo -u chronicles /opt/chronicles-decree/chronicles-dbtool \
   -data /var/lib/chronicles-decree -out /var/backups/chronicles/$(date +%F)
 ```
 
-A systemd timer or cron entry works for scheduled backups. Restore: stop the
-service, replace the data directory, start the service. `dbtool -check` runs
-integrity checks without writing a backup.
+A systemd timer or cron entry works for scheduled backups. The admin UI
+(Settings → Backup) also creates snapshots under
+`/var/lib/chronicles-decree/backups`, lists/downloads them as zip, and stages a
+restore; a staged restore is applied before the next server start, so restart
+the service after confirming it. CLI restore remains: stop the service, replace
+the data directory, start the service. `dbtool -check` runs integrity checks
+without writing a backup.
 
 ### Uninstall
 

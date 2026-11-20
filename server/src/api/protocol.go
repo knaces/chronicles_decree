@@ -53,4 +53,6 @@ func BuildBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[stri
 func init() {
 	registerProtocol(ProviderOpenAI, openAIProtocol{})
 	registerProtocol(ProviderKoboldCpp, koboldProtocol{})
+	registerProtocol(ProviderOpenRouter, openAIProtocol{})
+	registerProtocol(ProviderNanoGPT, openAIProtocol{})
 }

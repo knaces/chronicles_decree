@@ -1,0 +1,284 @@
+package chat
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/image"
+	"chronicles-decree/server/src/media"
+	"chronicles-decree/server/src/storage"
+)
+
+// imageSettingsWithOverrides applies a row's per-image generator overrides.
+// Zero values keep the resolved chat/connection defaults.
+func imageSettingsWithOverrides(settings ImageSettings, rec storage.ImageRecord) ImageSettings {
+	if rec.Width > 0 {
+		settings.Width = rec.Width
+	}
+	if rec.Height > 0 {
+		settings.Height = rec.Height
+	}
+	if rec.Steps > 0 {
+		settings.Steps = rec.Steps
+	}
+	if rec.CFG > 0 {
+		settings.CFG = rec.CFG
+	}
+	return settings
+}
+
+func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
+	settings, err := m.EffectiveImageSettings(ctx, job.ChatID)
+	if err != nil {
+		m.failImage(job, err)
+		return err
+	}
+	backend, err := m.resolveImageBackend(ctx, settings.ImageConnectionID)
+	if err != nil {
+		m.failImage(job, err)
+		return err
+	}
+	rec, err := m.store.GetImage(ctx, job.ChatID, job.ImageID)
+	if err != nil {
+		m.failImage(job, err)
+		return err
+	}
+	// A regenerated variant carries its own generator overrides.
+	settings = imageSettingsWithOverrides(settings, rec)
+	raw := rec.Origin == "manual-raw"
+	m.setImageStatus(job, "generating", "")
+	jm := m.jobs
+	jm.publishImage(job, "image_start")
+	imageModel := strings.TrimSpace(backend.target.rc.Model)
+
+	if backend.native {
+		var msgs []api.Message
+		var req image.Request
+		if raw {
+			req = image.Request{
+				Prompt: expandImageModel(strings.TrimSpace(rec.Prompt), imageModel), Negative: expandImageModel(settings.Negative, imageModel),
+				Style: expandImageModel(settings.Style, imageModel),
+				Width: settings.Width, Height: settings.Height, Steps: settings.Steps, CFG: settings.CFG,
+				Seed:  rec.Seed,
+				Focus: settings.Focus, FocusText: expandImageModel(settings.FocusText, imageModel),
+			}
+		} else {
+			msgs, err = m.imageTextMessages(ctx, job.ChatID, settings, true, imageModel)
+			if err != nil {
+				m.failImage(job, err)
+				return err
+			}
+			req = image.Request{
+				Prompt:   expandImageModel(focusDirective(settings.Focus, settings.FocusText), imageModel),
+				Negative: expandImageModel(settings.Negative, imageModel),
+				Style:    expandImageModel(settings.Style, imageModel),
+				Width:    settings.Width, Height: settings.Height, Steps: settings.Steps, CFG: settings.CFG,
+				Seed:  rec.Seed,
+				Focus: settings.Focus, FocusText: expandImageModel(settings.FocusText, imageModel),
+			}
+		}
+		res, err := backend.driver.Native.GenerateNative(ctx, backend.target.rc, backend.target.secret, req, backend.opts, msgs)
+		m.reportImageProvider(backend.target, err)
+		if err != nil {
+			err = imageProviderError(err)
+			m.failImage(job, err)
+			return err
+		}
+		return m.finishImage(job, settings, backend.target, req, res)
+	}
+
+	var prompt string
+	if raw {
+		prompt = strings.TrimSpace(rec.Prompt)
+		if prompt == "" {
+			err := fmt.Errorf("image: raw prompt is empty")
+			m.failImage(job, err)
+			return err
+		}
+		prompt = expandImageModel(prompt, imageModel)
+	} else {
+		textGen, err := m.resolveImageTextGeneration(ctx, job.ChatID, settings)
+		if err != nil {
+			m.failImage(job, err)
+			return err
+		}
+		msgs, err := m.imageTextMessages(ctx, job.ChatID, settings, false, imageModel)
+		if err != nil {
+			m.failImage(job, err)
+			return err
+		}
+		prompt, err = m.imageTextgen(ctx, textGen, msgs)
+		if err != nil {
+			m.failImage(job, err)
+			return err
+		}
+		if prompt == "" {
+			err := fmt.Errorf("image: text generation returned an empty prompt")
+			m.failImage(job, err)
+			return err
+		}
+		// Persist the generated prompt before the provider call.
+		_ = m.updateImagePrompt(job, prompt, "")
+	}
+	req := image.Request{
+		Prompt:   prompt,
+		Negative: expandImageModel(settings.Negative, imageModel),
+		Style:    expandImageModel(settings.Style, imageModel),
+		Width:    settings.Width, Height: settings.Height,
+		Steps: settings.Steps, CFG: settings.CFG, Seed: rec.Seed, Focus: settings.Focus,
+		FocusText: expandImageModel(settings.FocusText, imageModel),
+	}
+	if !raw {
+		req.Prompt = expandImageModel(applyPromptTemplate(settings.Prompt, prompt), imageModel)
+		req.Negative = expandImageModel(renderNegativePrompt(settings.Negative, prompt), imageModel)
+	}
+	res, err := backend.driver.TwoStep.Generate(ctx, backend.target.rc, backend.target.secret, req, backend.opts)
+	m.reportImageProvider(backend.target, err)
+	if err != nil {
+		err = imageProviderError(err)
+		m.failImage(job, err)
+		return err
+	}
+	return m.finishImage(job, settings, backend.target, req, res)
+}
+
+// reportImageProvider feeds direct provider calls into the adaptive pool
+// (native and two-step image requests do not go through jm.call).
+func (m *Manager) reportImageProvider(gen *generation, err error) {
+	jm := m.jobs
+	pool := jm.jobAux(gen).pool
+	if err == nil {
+		jm.reportSuccess(pool)
+		return
+	}
+	switch classifyFailure(err) {
+	case failureConcurrency:
+		jm.reportConcurrencyFailure(pool, err)
+	case failureAuth, failureValidation:
+		jm.reportTerminal(pool)
+	default:
+		jm.reportNetworkFailure(pool)
+	}
+}
+
+func (m *Manager) finishImage(job *Job, settings ImageSettings, target *generation, req image.Request, res image.Result) error {
+	ext := media.ExtensionForMIMEOr(res.MIME, ".png")
+	rel, err := m.media.Write("images", job.ChatID, strconv.FormatInt(job.ImageID, 10), ext, res.Bytes)
+	if err != nil {
+		m.failImage(job, err)
+		return err
+	}
+	rec, err := m.store.GetImage(context.Background(), job.ChatID, job.ImageID)
+	if err != nil {
+		return err
+	}
+	rec.Status = "ready"
+	rec.Path = rel
+	rec.MIME = res.MIME
+	rec.Width = res.Width
+	rec.Height = res.Height
+	rec.Seed = res.Seed
+	rec.Provider = target.rc.Provider
+	rec.Model = target.rc.Model
+	rec.Prompt = req.Prompt
+	rec.Negative = req.Negative
+	rec.Error = ""
+	rec.UpdatedAt = m.now().Unix()
+	if err := m.store.UpdateImage(context.Background(), job.ChatID, rec); err != nil {
+		return err
+	}
+	m.jobs.publishImage(job, "image_done")
+	return nil
+}
+
+// --- image job helpers ---
+
+func (jm *JobManager) submitImage(ctx context.Context, chatID, imageID int64, requestID string) (*Job, error) {
+	return jm.enqueue(ctx, jobSpec{
+		chatID: chatID, kind: JobKindImage, op: OpImage, priority: PriorityImage,
+		requestID: requestID, imageID: imageID,
+	}, func() (*generation, error) {
+		settings, err := jm.m.EffectiveImageSettings(ctx, chatID)
+		if err != nil {
+			return nil, err
+		}
+		return jm.m.resolveImageGeneration(ctx, settings.ImageConnectionID)
+	})
+}
+
+func (m *Manager) setImageStatus(job *Job, status, msg string) {
+	if job.ImageID == 0 {
+		return
+	}
+	rec, err := m.store.GetImage(context.Background(), job.ChatID, job.ImageID)
+	if err != nil {
+		return
+	}
+	rec.Status = status
+	rec.Error = msg
+	rec.UpdatedAt = m.now().Unix()
+	_ = m.store.UpdateImage(context.Background(), job.ChatID, rec)
+}
+
+func (m *Manager) updateImagePrompt(job *Job, prompt, negative string) error {
+	if job.ImageID == 0 {
+		return nil
+	}
+	rec, err := m.store.GetImage(context.Background(), job.ChatID, job.ImageID)
+	if err != nil {
+		return err
+	}
+	rec.Prompt = prompt
+	rec.Negative = negative
+	rec.UpdatedAt = m.now().Unix()
+	return m.store.UpdateImage(context.Background(), job.ChatID, rec)
+}
+
+func (m *Manager) failImage(job *Job, err error) {
+	m.setImageStatus(job, "error", err.Error())
+	m.jobs.publishImage(job, "image_error")
+}
+
+// imageProviderError maps an auth rejection to a configuration message. A
+// 401 on image generation almost always means the provider endpoint has no
+// secret (or the wrong one), not that the prompt was bad.
+func imageProviderError(err error) error {
+	var status *api.HTTPError
+	if errors.As(err, &status) && (status.StatusCode == 401 || status.StatusCode == 403) {
+		return fmt.Errorf(
+			"%w: image provider rejected the API key (%d). Check the provider endpoint's secret and auth scheme",
+			apperr.ErrNotConfigured, status.StatusCode)
+	}
+	return err
+}
+
+func (jm *JobManager) publishImage(job *Job, name string) {
+	view, err := jm.m.GetImageView(context.Background(), job.ChatID, job.ImageID)
+	if err != nil {
+		view = ImageView{ID: job.ImageID, Status: "error", Error: err.Error()}
+	}
+	jm.publish(job, name, func(ev *JobEvent) { ev.Image = &view })
+}
+
+// RecoverInterruptedImages marks queued/generating rows as failed. Jobs
+// are in-memory, so at startup every pending image is an orphan.
+func (m *Manager) RecoverInterruptedImages(ctx context.Context) (int64, error) {
+	ids, err := m.store.ChatIDs(ctx)
+	if err != nil {
+		return 0, err
+	}
+	var total int64
+	for _, chatID := range ids {
+		n, err := m.store.MarkInterruptedImages(ctx, chatID, "interrupted by restart")
+		if err != nil {
+			return total, err
+		}
+		total += n
+	}
+	return total, nil
+}

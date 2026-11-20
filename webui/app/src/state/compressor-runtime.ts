@@ -39,6 +39,7 @@ export class CompressorRuntime {
       onStatus: (status, backlog) => store.setCompressor(status, backlog),
       onError: (message) => store.setCompressorError(message),
       onProgress: (progress, file) => store.setCompressorProgress(progress, file),
+      onFallback: (fallback) => store.setCompressorFallback(fallback),
     });
     setCompressorPoke(() => this.controller.poke());
     this.unsubscribe = store.subscribe(() => this.refresh());

@@ -2,7 +2,11 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import type { LorebookSpec } from "../api/types";
 import { toast } from "../state/toast";
+import { entryMeta, entryTags } from "../state/lorebook-filter";
 import "./lorebook-entry-editor";
+import "./pick-panel";
+import "./ui-splitter";
+import { PICK_PRIORITY_SORTS, type PickFilterOption, type PickItem } from "./pick-panel";
 
 function blankEntry(): LorebookSpec {
   return {
@@ -19,6 +23,7 @@ export class UniverseLorebookTab extends LitElement {
     entries: { attribute: false },
     universe: { type: String },
     _selected: { state: true },
+    _listWidth: { state: true },
   };
 
   static styles = [
@@ -26,15 +31,18 @@ export class UniverseLorebookTab extends LitElement {
     css`
       .lorebook-layout {
         display: grid;
-        grid-template-columns: 230px 1fr;
+        grid-template-columns: var(--list-w, 300px) 6px 1fr;
         gap: 8px;
         min-height: 460px;
       }
       .lorebook-list {
         border: 1px solid var(--border);
         border-radius: 6px;
-        overflow: auto;
+        overflow: hidden;
         max-height: 560px;
+        min-height: 240px;
+        display: flex;
+        flex-direction: column;
       }
       .lorebook-row {
         width: 100%;
@@ -95,12 +103,14 @@ export class UniverseLorebookTab extends LitElement {
   declare entries: Record<string, LorebookSpec>;
   declare universe: string;
   declare _selected: string | null;
+  declare _listWidth: number;
 
   constructor() {
     super();
     this.entries = {};
     this.universe = "";
     this._selected = null;
+    this._listWidth = 300;
   }
 
   protected willUpdate(changed: Map<string, unknown>): void {
@@ -153,33 +163,74 @@ export class UniverseLorebookTab extends LitElement {
     this.emit({ ...this.entries, [name]: spec });
   }
 
+  private items(): PickItem[] {
+    return Object.entries(this.entries).map(([name, spec]) => ({
+      key: name,
+      label: name,
+      meta: entryMeta(spec),
+      note: spec.description,
+      tags: entryTags(spec),
+      priority: spec.priority ?? 0,
+      badges: [spec.enabled !== false ? "on" : "off"],
+    }));
+  }
+
+  /** Only offer trigger-type filters that at least one entry uses. */
+  private filters(): PickFilterOption[] {
+    const items = this.items();
+    const count = (tag: string) =>
+      items.filter((item) => item.tags?.includes(tag)).length;
+    return [
+      { key: "turn", label: "turn", count: count("turn"), group: "trigger" },
+      {
+        key: "keyword",
+        label: "keyword/BM25",
+        count: count("keyword"),
+        group: "trigger",
+      },
+      {
+        key: "probability",
+        label: "probability",
+        count: count("probability"),
+        group: "trigger",
+      },
+    ].filter((filter) => (filter.count ?? 0) > 0);
+  }
+
   render() {
-    const names = Object.keys(this.entries).sort();
     const selected = this._selected && this.entries[this._selected] ? this._selected : null;
     const spec = selected ? this.entries[selected] : null;
     return html`
-      <div class="lorebook-layout">
+      <div class="lorebook-layout" style=${`--list-w:${this._listWidth}px`}>
         <div class="lorebook-list">
           <div class="block-head" style="padding:6px">
             <h4>Entries</h4>
             <span class="spacer"></span>
             <button type="button" title="new entry" @click=${this.add}>+</button>
           </div>
-          ${names.length
-            ? names.map(
-                (name) => html`
-                  <button
-                    type="button"
-                    class="lorebook-row ${selected === name ? "selected" : ""}"
-                    @click=${() => (this._selected = name)}
-                  >
-                    <span>${name}</span>
-                    <small class="muted">${this.entries[name].turn_type ?? "user"}</small>
-                  </button>
-                `,
-              )
-            : html`<div class="muted" style="padding:8px">No entries.</div>`}
+          <pick-panel
+            .items=${this.items()}
+            .selectedKey=${selected}
+            .sorts=${PICK_PRIORITY_SORTS}
+            .filters=${this.filters()}
+            .resetKey=${this.universe || "universe"}
+            row-height="58"
+            search-placeholder="search entries…"
+            empty-text="No entries."
+            no-results-text="No entries match."
+            @select=${(e: CustomEvent<string>) => (this._selected = e.detail)}
+          ></pick-panel>
         </div>
+        <ui-splitter
+          axis="x"
+          .value=${this._listWidth}
+          min="200"
+          max="520"
+          default-value="300"
+          storage-key="chronicles.universeLorebookWidth"
+          label="Resize the entry list"
+          @resize=${(e: CustomEvent<number>) => (this._listWidth = e.detail)}
+        ></ui-splitter>
         <div class="lorebook-editor">
           ${spec && selected
             ? html`

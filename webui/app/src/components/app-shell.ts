@@ -2,7 +2,6 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api, ApiError } from "../api/client";
-import { displayName } from "../api/naming";
 import { sync } from "../state/sync";
 import { commitIfDirty } from "../state/drafts";
 import { openWindowFor, parseRoute, routeForLanding, type Route } from "../router";
@@ -19,17 +18,28 @@ import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
 import { loadQuickReplies, resolveQuickReply } from "../state/quick-replies";
 import { loadUi, reloadUi } from "../state/ui";
 import type { LibraryKind } from "./library-types";
-import type { SettingsTab } from "./settings-tabs";
 import type { Overlay } from "./overlay-types";
 import type { AuthStatus, InviteInfo } from "../api/types";
+import { AuthGate } from "../state/auth-gate";
+import { renderShellWindow } from "./app-shell-windows";
+import {
+  chatLabel,
+  chatSettingsTab,
+  connectionGuideChoice,
+  debugLinkTab,
+  lorebookWindow,
+  settingsTab,
+} from "../state/windowing";
 
 import "./landing-menu";
 import "./chat-menu";
 import "./chat-explorer";
 import "./chat-workspace";
 import "./chat-history";
+import "./history-browser";
 import "./party-manager";
 import "./media-rail";
+import "./activity-panel";
 import "./settings";
 import "./chat-settings";
 import "./debug-screen";
@@ -48,12 +58,6 @@ export class AppShell extends LitElement {
     _activityOpen: { state: true },
     _mediaRailCollapsed: { state: true },
     _overlay: { state: true },
-    _authStatus: { state: true },
-    _authReady: { state: true },
-    _authBusy: { state: true },
-    _authError: { state: true },
-    _inviteInfo: { state: true },
-    _inviteError: { state: true },
     _chatLabel: { state: true },
   };
 
@@ -89,6 +93,13 @@ export class AppShell extends LitElement {
         font-size: 12px;
         color: var(--muted);
         flex: 0 1 auto;
+      }
+      header .spacer {
+        flex: 1;
+        min-width: 0;
+      }
+      header .close-chat {
+        flex: 0 0 auto;
       }
       .single {
         padding: 8px;
@@ -137,14 +148,40 @@ export class AppShell extends LitElement {
   private _mediaRailCollapsed = false;
   private _mediaRailBeforeWindow = false;
   private _overlay: Overlay | null = null;
-  private _authStatus: AuthStatus | null = null;
-  private _authReady = false;
-  private _authBusy = false;
-  private _authError = "";
-  private _inviteInfo: InviteInfo | null = null;
-  private _inviteError = "";
   private _chatLabel = "";
-  private inviteToken: string | null = new URLSearchParams(location.search).get("invite");
+
+  // Login/setup/invite gate. Routing is the shell's job, so the gate calls
+  // back into it once a session exists.
+  private gate = new AuthGate(
+    () => this.requestUpdate(),
+    () => this.applyRoute(),
+    new URLSearchParams(location.search).get("invite"),
+  );
+
+  private get _authStatus(): AuthStatus | null {
+    return this.gate.status;
+  }
+
+  private get _authReady(): boolean {
+    return this.gate.ready;
+  }
+
+  private get _authBusy(): boolean {
+    return this.gate.busy;
+  }
+
+  private get _authError(): string {
+    return this.gate.error;
+  }
+
+  private get _inviteInfo(): InviteInfo | null {
+    return this.gate.invite;
+  }
+
+  private get _inviteError(): string {
+    return this.gate.inviteError;
+  }
+
   private imageTimer?: ReturnType<typeof setInterval>;
   private draftTimer?: ReturnType<typeof setInterval>;
 
@@ -292,107 +329,40 @@ export class AppShell extends LitElement {
   };
 
   private async initAuth(): Promise<void> {
-    try {
-      this._authStatus = await auth.load();
-      if (this.inviteToken && !this._authStatus.authenticated) {
-        try {
-          this._inviteInfo = await auth.validateInvite(this.inviteToken);
-        } catch (err) {
-          this._inviteError = err instanceof Error ? err.message : String(err);
-        }
-      }
-    } catch (err) {
-      this._authError = err instanceof Error ? err.message : String(err);
-    }
-    // Load the routed chat before revealing a child window, so components
-    // such as chat-settings do not mount against an empty store.
-    if (this._authStatus?.authenticated) {
-      await this.applyRoute();
-    }
-    this._authReady = true;
-    this.requestUpdate();
+    await this.gate.init();
   }
 
   private onAuthExpired = (): void => {
     void (async () => {
-      try {
-        this._authStatus = await auth.load();
-      } catch {
-        // keep the current login surface
-      }
-      this._authReady = true;
+      await this.gate.refresh();
       this._overlay = null;
       this.requestUpdate();
     })();
   };
 
-  private async onLogin(e: CustomEvent<{ username: string; password: string }>): Promise<void> {
-    this._authBusy = true;
-    this._authError = "";
-    try {
-      await auth.login(e.detail.username, e.detail.password);
-      this._authStatus = auth.status;
-      await this.applyRoute();
-    } catch (err) {
-      this._authError = err instanceof Error ? err.message : String(err);
-    } finally {
-      this._authBusy = false;
-      this.requestUpdate();
-    }
-  }
+  private onLogin = (e: CustomEvent<{ username: string; password: string }>): void => {
+    void this.gate.login(e.detail.username, e.detail.password);
+  };
 
-  private async onSetup(e: CustomEvent<{
+  private onSetup = (e: CustomEvent<{
     username: string;
     password: string;
     mode: "single" | "multi";
-  }>): Promise<void> {
-    this._authBusy = true;
-    this._authError = "";
-    try {
-      await auth.setup(e.detail.username, e.detail.password, e.detail.mode);
-      this._authStatus = auth.status;
-      await this.applyRoute();
-    } catch (err) {
-      this._authError = err instanceof Error ? err.message : String(err);
-    } finally {
-      this._authBusy = false;
-      this.requestUpdate();
-    }
-  }
+  }>): void => {
+    void this.gate.setup(e.detail.username, e.detail.password, e.detail.mode);
+  };
 
-  private async onAcceptInvite(e: CustomEvent<{ password: string }>): Promise<void> {
-    if (!this.inviteToken) return;
-    this._authBusy = true;
-    this._authError = "";
-    this._inviteError = "";
-    try {
-      await auth.acceptInvite(this.inviteToken, e.detail.password);
-      this._authStatus = auth.status;
-      this._inviteInfo = null;
-      this.inviteToken = null;
-      const url = new URL(location.href);
-      url.searchParams.delete("invite");
-      history.replaceState({}, "", url.pathname + url.search);
-      await this.applyRoute();
-    } catch (err) {
-      this._authError = err instanceof Error ? err.message : String(err);
-    } finally {
-      this._authBusy = false;
-      this.requestUpdate();
-    }
-  }
+  private onAcceptInvite = (e: CustomEvent<{ password: string }>): void => {
+    void this.gate.acceptInvite(e.detail.password);
+  };
 
-  private async logout(): Promise<void> {
-    try {
-      await auth.logout();
-    } finally {
-      this._authStatus = auth.status;
-      this._overlay = null;
-      store.clearChat();
-      this.renderedChatId = null;
-      this.requestUpdate();
-    }
-  }
+  private logout = async (): Promise<void> => {
+    await this.gate.logout();
+    this._overlay = null;
+    store.clearChat();
+    this.renderedChatId = null;
+    this.requestUpdate();
+  };
 
   /** Loads the chat the URL asks for, or returns to the landing page. */
   private async applyRoute(): Promise<void> {
@@ -480,6 +450,10 @@ export class AppShell extends LitElement {
     openWindowFor("media-rail", store.activeChatId);
   };
 
+  private openActivityWindow = (): void => {
+    openWindowFor("activity", store.activeChatId);
+  };
+
   private onChildWindowHide = (): void => {
     if (this.windowKind === "party-manager") {
       sync.post({ type: "PARTY_WINDOW_CLOSED", chatId: store.activeChatId ?? undefined });
@@ -490,8 +464,8 @@ export class AppShell extends LitElement {
   };
 
   private openSettings = (event?: Event): void => {
-    const detail = (event as CustomEvent<{ tab?: SettingsTab }> | undefined)?.detail;
-    this._overlay = { kind: "settings", tab: detail?.tab };
+    const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
+    this._overlay = { kind: "settings", tab: settingsTab(detail?.tab) };
   };
 
   private openUsers = (): void => {
@@ -525,8 +499,7 @@ export class AppShell extends LitElement {
   private openChatSettings = (event?: Event): void => {
     if (store.activeChatId === null) return;
     const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
-    const tab = detail?.tab;
-    this._overlay = { kind: "chat-settings", tab: tab === "images" || tab === "history" || tab === "state" ? tab : tab === "general" ? "general" : undefined };
+    this._overlay = { kind: "chat-settings", tab: chatSettingsTab(detail?.tab) };
   };
 
   /** Opens the "you need a connection" guide for one blocked action. */
@@ -536,10 +509,8 @@ export class AppShell extends LitElement {
 
   private openConnectionGuide = (event: Event): void => {
     const detail = (event as CustomEvent<{ need?: ConnectionNeed; reason?: "missing" | "unselected" }>).detail;
-    this.showConnectionGuide(
-      detail?.need === "image" ? "image" : "chat",
-      detail?.reason === "unselected" ? "unselected" : "missing",
-    );
+    const choice = connectionGuideChoice(detail?.need, detail?.reason);
+    this.showConnectionGuide(choice.need, choice.reason);
   };
 
   // Server-originated not_configured failures (party turns, auto image,
@@ -575,16 +546,15 @@ export class AppShell extends LitElement {
 
   private openDebugWindow = (event?: Event): void => {
     const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
-    const tab =
-      detail?.tab === "terminal" || detail?.tab === "capture" ? detail.tab : null;
     this._overlay = null;
-    openWindowFor("debug", store.activeChatId, tab);
+    openWindowFor("debug", store.activeChatId, debugLinkTab(detail?.tab));
   };
 
   private openLorebookWindow = (event: Event): void => {
     const global = !!(event as CustomEvent<{ global?: boolean }>).detail?.global;
     this._overlay = null;
-    openWindowFor(global ? "global-lorebook" : "chat-lorebook", global ? null : store.activeChatId);
+    const target = lorebookWindow(global, store.activeChatId);
+    openWindowFor(target.kind, target.chatId);
   };
 
   private openUiKitWindow = (): void => {
@@ -614,6 +584,10 @@ export class AppShell extends LitElement {
   private onSend(e: CustomEvent<string>): void {
     void this.handleSend(e.detail);
   }
+
+  private generateParty = (e: CustomEvent<{ member?: number }>): void => {
+    void this.runtime.startParty(e.detail?.member ?? 0);
+  };
 
   private async handleSend(raw: string): Promise<void> {
     const chatId = store.activeChatId;
@@ -710,64 +684,15 @@ export class AppShell extends LitElement {
   };
 
   private computeChatLabel(): string {
-    const info = store.chatInfo;
-    const fallback = info
-      ? `${displayName(info.universe)}${info.scenario ? " / " + info.scenario : ""}`
-      : store.activeChatId
-        ? `chat #${store.activeChatId}`
-        : "";
-    return info?.name && info.name !== info.scenario && info.name !== info.universe
-      ? info.name
-      : fallback;
+    return chatLabel(store.chatInfo, store.activeChatId);
   }
 
-  renderSingle(kind: string) {
-    switch (kind) {
-      case "chat-history":
-        return html`<div class="single"><chat-history></chat-history></div>`;
-      case "party-manager":
-        return html`<div class="single"><party-manager></party-manager></div>`;
-      case "media-rail":
-        return html`<div class="single"><media-rail expanded></media-rail></div>`;
-      case "settings":
-        return html`<div class="single"><settings-screen
-          .initialTab=${(this.route?.tab ?? "") as SettingsTab | ""}
-          @close=${this.closeSettings}
-          @compressor-config=${this.onCompressorConfig}
-          @logout=${this.logout}
-        ></settings-screen></div>`;
-      case "chat-settings":
-        return html`<div class="single"><chat-settings
-          .initialTab=${this.route?.tab ?? ""}
-          .standalone=${true}
-          @close=${this.closeSettings}
-        ></chat-settings></div>`;
-      case "debug":
-        return html`<debug-screen
-          .initialTab=${(this.route?.tab ?? "") as "overview" | "capture" | "terminal" | ""}
-          @close=${this.closeSettings}
-        ></debug-screen>`;
-      case "context":
-        return html`<div class="single">
-          <context-inspector class="plain" @close=${this.closeSettings}></context-inspector>
-        </div>`;
-      case "turn-detail":
-        return html`<div class="single">
-          <turn-detail .turnId=${this.route?.turnId ?? 0} .draftKey=${this.route?.draftKey ?? ""}></turn-detail>
-        </div>`;
-      case "chat-lorebook":
-        return html`<div class="single">
-          <chat-lorebook standalone .global=${false} @close=${this.closeSettings}></chat-lorebook>
-        </div>`;
-      case "global-lorebook":
-        return html`<div class="single">
-          <chat-lorebook standalone .global=${true} @close=${this.closeSettings}></chat-lorebook>
-        </div>`;
-      case "ui-kit":
-        return html`<div class="single"><ui-kit></ui-kit></div>`;
-      default:
-        return html`<div class="notice">Unknown window.</div>`;
-    }
+  private renderSingle(kind: string) {
+    return renderShellWindow(kind, this.route, {
+      close: this.closeSettings,
+      compressorConfig: this.onCompressorConfig,
+      logout: this.logout,
+    });
   }
 
   render() {
@@ -822,9 +747,16 @@ export class AppShell extends LitElement {
         @logout=${this.logout}
       >
         ${active
-          ? html`<chat-menu></chat-menu>${this._chatLabel
-              ? html`<span class="chat-label" title=${this._chatLabel}>${this._chatLabel}</span>`
-              : null}`
+          ? html`<chat-menu></chat-menu>
+              <span class="spacer"></span>
+              <button
+                class="danger close-chat"
+                title="Close this chat and return to the landing page"
+                @click=${this.closeChat}
+              >Close chat</button>
+              ${this._chatLabel
+                ? html`<span class="chat-label" title=${this._chatLabel}>${this._chatLabel}</span>`
+                : null}`
           : html`<landing-menu></landing-menu>`}
       </header>
       ${active
@@ -840,8 +772,10 @@ export class AppShell extends LitElement {
             @open-history-window=${this.openHistoryWindow}
             @open-history-browser=${this.openHistoryBrowser}
             @open-media-window=${this.openMediaWindow}
+            @open-activity-window=${this.openActivityWindow}
             @toggle-media-rail=${() => (this._mediaRailCollapsed = !this._mediaRailCollapsed)}
             @open-connection-guide=${this.openConnectionGuide}
+            @generate-party=${this.generateParty}
             @open-context=${this.openContext}
           ></chat-workspace>`
         : html`<chat-explorer

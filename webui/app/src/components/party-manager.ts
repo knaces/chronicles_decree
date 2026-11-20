@@ -4,25 +4,23 @@ import { store } from "../state/store";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import { selectDraft, commitGroup } from "../state/drafts";
-import { sync } from "../state/sync";
 import { toast } from "../state/toast";
-import { matchesSearch } from "../state/search";
 import { characterAvatarURL } from "../state/entity-images";
 import type {
   Character,
+  ChatTurn,
   Connection,
   PartyConfig,
   PartyJob,
   PartyMember,
   PartySettings,
-  PartyTurnBasis,
   DraftState,
-  UniverseSummary,
 } from "../api/types";
 import { parseRoute } from "../router";
 import { connections, connectionsFor } from "../state/connections";
 import {
   chatPartyPatch,
+  partyDraftFor,
   settingsDraft,
   triggerConfig,
   triggerDraft,
@@ -35,6 +33,7 @@ import "./ui-tabs";
 import "./ui-select";
 import "./party-settings-form";
 import "./character-picker";
+import "./party-trigger-modal";
 import "./entity-avatar";
 import type { TabItem } from "./ui-tabs";
 import type { SelectChangeDetail, SelectOption } from "./ui-select";
@@ -57,6 +56,8 @@ export class PartyManager extends LitElement {
     _triggerMember: { state: true },
     _triggerDraft: { state: true },
     _settingsDraft: { state: true },
+    _turns: { state: true },
+    _expanded: { state: true },
   };
 
   static styles = [
@@ -201,37 +202,12 @@ export class PartyManager extends LitElement {
       summary {
         cursor: pointer;
       }
-      .text {
-        white-space: pre-wrap;
-        background: var(--bg);
-        border-radius: 4px;
-        padding: 4px;
-        max-height: 10em;
-        overflow: auto;
-      }
-      .grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-        gap: 4px;
-        margin-top: 4px;
-      }
-      .grid label {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
-      }
       .job {
         font-size: 11px;
         color: var(--accent);
         white-space: pre-wrap;
         max-height: 7em;
         overflow-y: auto;
-      }
-      .swipe {
-        display: flex;
-        gap: 4px;
-        align-items: center;
-        margin-top: 4px;
       }
       .top-actions {
         display: flex;
@@ -243,114 +219,63 @@ export class PartyManager extends LitElement {
         font-size: 14px;
         line-height: 1.4;
       }
-      .modal-overlay {
-        position: fixed;
-        inset: 0;
-        z-index: 80;
-        display: grid;
-        place-items: center;
-        background: rgba(0, 0, 0, 0.5);
-        padding: 12px;
-      }
-      .modal-box {
-        width: min(620px, 96vw);
-        max-height: 90vh;
-        overflow: auto;
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 12px;
-        display: grid;
-        gap: 8px;
-      }
-      .modal-box .head {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        flex-wrap: wrap;
-      }
-      .modal-box .head h3 {
-        flex: 1;
-      }
       .settings-inline {
         display: flex;
         flex-direction: column;
         gap: 8px;
         min-width: 0;
       }
-      .settings-form {
+      .committed {
+        border-top: 1px solid var(--border);
+        padding-top: 6px;
         display: grid;
-        gap: 10px;
-        min-width: 0;
+        gap: 4px;
       }
-      .settings-form section {
+      .committed-head {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+      }
+      .committed-head h4 {
+        margin: 0;
+        font-size: 12px;
+        flex: 1;
+      }
+      .committed-row {
+        display: grid;
+        grid-template-columns: minmax(64px, 25%) 1fr;
+        gap: 6px;
         border: 1px solid var(--border);
         border-radius: 6px;
-        padding: 8px;
-        display: grid;
-        gap: 6px;
+        padding: 4px 6px;
+        cursor: pointer;
         min-width: 0;
       }
-      .settings-form h4 {
-        margin: 0;
-        font-size: 11px;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: var(--muted);
+      .committed-row:hover {
+        border-color: var(--accent);
       }
-      .settings-form .hint {
-        font-size: 10px;
+      .committed-name {
         color: var(--muted);
+        font-size: 11px;
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .settings-form .actions {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
+      .committed-text {
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+        white-space: pre-wrap;
+        overflow-wrap: anywhere;
       }
-      .settings-form details {
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 6px;
-        display: grid;
-        gap: 5px;
-        min-width: 0;
-      }
-      .settings-form details > label {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
-      }
-      .settings-form details[open] > summary {
-        margin-bottom: 4px;
-      }
-      .settings-form > label {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
-      }
-      .universe-field {
-        display: grid;
-        gap: 4px;
-        min-width: 0;
-      }
-      .universe-field > .muted {
-        font-size: 11px;
-      }
-      .universe-field label {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
+      .committed-row.open .committed-text {
+        -webkit-line-clamp: unset;
+        overflow: visible;
       }
       @media (max-width: 780px) {
         .top-actions {
           display: none;
-        }
-        .grid {
-          grid-template-columns: 1fr;
         }
       }
     `,
@@ -367,6 +292,8 @@ export class PartyManager extends LitElement {
   declare _triggerMember: number | null;
   declare _triggerDraft: TriggerDraft | null;
   declare _settingsDraft: PartySettingsDraft | null;
+  declare _turns: ChatTurn[];
+  declare _expanded: Record<number, boolean>;
   private unsubscribe?: () => void;
   private unsubscribeConnections?: () => void;
   private windowMode = parseRoute().windowKind !== null;
@@ -384,6 +311,8 @@ export class PartyManager extends LitElement {
     this._triggerMember = null;
     this._triggerDraft = null;
     this._settingsDraft = null;
+    this._turns = [];
+    this._expanded = {};
     this.unsubscribe = store.subscribe(() => this.sync());
     this.unsubscribeConnections = connections.subscribe((list) => {
       this._connections = connectionsFor(list, "chat");
@@ -412,6 +341,12 @@ export class PartyManager extends LitElement {
     this._jobs = store.partyJobs;
     this._drafts = store.drafts;
     this._active = store.activePartyMember;
+    this._turns = store.turns;
+  }
+
+  /** Where party text is read; the panel honors it for swipes/committed text. */
+  private displayMode(): "panel" | "last-reply" | "both" {
+    return this._settings?.display ?? "both";
   }
 
   private memberConfig(member: PartyMember): PartyConfig {
@@ -464,22 +399,11 @@ export class PartyManager extends LitElement {
     return this._roster?.find((member) => member.id === this._triggerMember) ?? null;
   }
 
-  private async saveTriggers(e: Event): Promise<void> {
-    e.preventDefault();
+  private async saveTriggers(e: CustomEvent<TriggerDraft>): Promise<void> {
     const member = this.triggerMember();
     const chatId = store.activeChatId;
-    if (!member || !chatId || !this._triggerDraft) return;
-    const form = (e.target as HTMLFormElement).elements as unknown as Record<string, HTMLInputElement>;
-    const draft: TriggerDraft = {
-      turnEvery: Number(form["turnEvery"].value) || 0,
-      turnBasis: form["turnBasis"].value as PartyTurnBasis,
-      probability: Number(form["probability"].value) || 0,
-      keywords: form["keywords"].value,
-      toggleKeywords: form["toggleKeywords"].value,
-      toggleActive: form["toggleActive"].checked,
-      connectionId: Number(form["connectionId"].value) || 0,
-    };
-    const cfg = triggerConfig(this.memberConfig(member), draft);
+    if (!member || !chatId) return;
+    const cfg = triggerConfig(this.memberConfig(member), e.detail);
     try {
       await api.chats.updateParty(chatId, member.id, member.persona, cfg);
       await store.refreshParty();
@@ -487,23 +411,6 @@ export class PartyManager extends LitElement {
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
-  }
-
-  private connectionOptions(current: number, inheritLabel = "chat connection (default)") {
-    const known = this._connections.some((connection) => connection.id === current);
-    return html`
-      <option value="0" ?selected=${current === 0}>${inheritLabel}</option>
-      ${this._connections.map(
-        (connection) => html`<option value=${String(connection.id)} ?selected=${connection.id === current}>${connection.name}</option>`,
-      )}
-      ${current > 0 && !known
-        ? html`<option value=${String(current)} ?selected=${true}>connection #${current} (not loaded — reload)</option>`
-        : null}
-    `;
-  }
-
-  private async reloadConnections(): Promise<void> {
-    await this.loadConnections();
   }
 
   private async setPresent(member: PartyMember, present: boolean): Promise<void> {
@@ -591,18 +498,14 @@ export class PartyManager extends LitElement {
   }
 
   private partyDraft(memberId: number): DraftState | null {
-    return Object.values(this._drafts).find(
-      (d) => d.kind === "party" && d.owner_member === memberId && d.total > 0,
-    ) ?? null;
+    return partyDraftFor(this._drafts, memberId);
   }
 
-  // TODO: party display modes. Committed party turns currently disappear from
-  // this panel (only live drafts are mirrored) and the full text lives in the
-  // main last-reply surface. Add a profile/chat display mode
-  // (panel | last-reply | both): panel mode gets swipe controls, generation
-  // status, a compact context window, and a hover/click side overlay for the
-  // full message; consecutive party replies should regenerate as one block.
+  // Party display mode (panel | last-reply | both) decides where party text is
+  // read. Grouped regeneration of consecutive party replies is deferred (D-084).
   private renderSwipe(memberId: number) {
+    // last-reply mode makes the tail the one place to read/swipe party text.
+    if (this.displayMode() === "last-reply") return null;
     const draft = this.partyDraft(memberId);
     if (!draft) return null;
     return html`
@@ -627,12 +530,6 @@ export class PartyManager extends LitElement {
   }
 
   private renderMember(member: PartyMember) {
-    // TODO(out-of-turn party generation): add a Generate action to
-    // `.member-actions` for any enabled, onstage NPC. It should run one
-    // member's individual party prompt without a main reply or universe
-    // phase, and append to an open draft group or create a standalone
-    // party-only group at the tail. Disable it while that member (or the main
-    // turn) is generating.
     const cfg = this.memberConfig(member);
     const enabled = cfg.enabled ?? true;
     const present = this.memberPresent(cfg);
@@ -683,6 +580,17 @@ export class PartyManager extends LitElement {
           ${isUserSlot
             ? null
             : html`<button
+                class="icon"
+                title="Generate this member's reaction now (bypasses triggers)"
+                ?disabled=${job?.state === "generating"}
+                @click=${(e: Event) => {
+                  e.stopPropagation();
+                  this.generateMember(member);
+                }}
+              >⚡</button>`}
+          ${isUserSlot
+            ? null
+            : html`<button
                 title="Adjust this member's concurrent triggers"
                 @click=${(e: Event) => {
                   e.stopPropagation();
@@ -712,6 +620,47 @@ export class PartyManager extends LitElement {
             }}
           >remove</button>
         </div>
+      </div>
+    `;
+  }
+
+  /** Asks the shell to generate one member's reaction out of turn. */
+  private generateMember(member: PartyMember): void {
+    if (member.id === 0) return;
+    this.dispatchEvent(
+      new CustomEvent("generate-party", {
+        detail: { member: member.id },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  /** Recent committed party turns, shown when the panel is a reading surface. */
+  private renderCommitted() {
+    if (this.displayMode() === "last-reply") return null;
+    const recent = this._turns
+      .filter((turn) => turn.role === "assistant" && (turn.member ?? 0) > 0)
+      .slice(-6)
+      .reverse();
+    if (recent.length === 0) return null;
+    return html`
+      <div class="committed">
+        <div class="committed-head">
+          <h4>Committed</h4>
+          <span class="muted">${recent.length} recent</span>
+        </div>
+        ${recent.map((turn) => {
+          const open = !!this._expanded[turn.id];
+          return html`<div
+            class="committed-row ${open ? "open" : ""}"
+            title="Click to ${open ? "collapse" : "expand"}"
+            @click=${() => (this._expanded = { ...this._expanded, [turn.id]: !open })}
+          >
+            <span class="committed-name">${store.memberName(turn.member ?? 0)}</span>
+            <span class="committed-text">${turn.text}</span>
+          </div>`;
+        })}
       </div>
     `;
   }
@@ -754,81 +703,16 @@ export class PartyManager extends LitElement {
 
   private renderTriggerModal() {
     const member = this.triggerMember();
-    const draft = this._triggerDraft;
-    if (!member || !draft) return null;
+    if (!member || !this._triggerDraft) return null;
     return html`
-      <div
-        class="modal-overlay"
-        @click=${(e: Event) => {
-          if (e.target === e.currentTarget) this.closeTriggers();
-        }}
-      >
-        <div class="modal-box" role="dialog" aria-label="Party member triggers">
-          <div class="head">
-            <h3>${store.memberName(member.id)} · triggers</h3>
-            <button @click=${this.closeTriggers}>close</button>
-          </div>
-          <form class="settings-form" @submit=${this.saveTriggers}>
-            <section>
-              <h4>Turn counter</h4>
-              <div class="grid">
-                <label>every N turns
-                  <input type="number" name="turnEvery" min="0" step="1" .value=${String(draft.turnEvery)} />
-                </label>
-                <label>what counts as a turn
-                  <select name="turnBasis">
-                    <option value="universe" ?selected=${draft.turnBasis === "universe"}>universe only</option>
-                    <option value="round" ?selected=${draft.turnBasis === "round"}>full round rotation</option>
-                    <option value="any" ?selected=${draft.turnBasis === "any"}>any turn</option>
-                  </select>
-                </label>
-              </div>
-              <div class="hint">0 = disabled · 1 = always · 2+ = every N turns.</div>
-            </section>
-
-            <section>
-              <h4>Probability</h4>
-              <label>chance per turn (%)
-                <input type="number" name="probability" min="0" max="100" step="5" .value=${String(draft.probability)} />
-              </label>
-            </section>
-
-            <section>
-              <h4>Single-turn keywords</h4>
-              <label>keywords (comma)
-                <input name="keywords" placeholder="Mira, Doc, the scout" .value=${draft.keywords} />
-              </label>
-              <div class="hint">Fires on the turn whose text mentions one of these names or nicknames.</div>
-            </section>
-
-            <section>
-              <h4>Toggled keywords</h4>
-              <label>keywords (comma)
-                <input name="toggleKeywords" placeholder="Mira, Doc" .value=${draft.toggleKeywords} />
-              </label>
-              <label class="row">
-                <input type="checkbox" name="toggleActive" .checked=${draft.toggleActive} /> toggled on
-              </label>
-              <div class="hint">A keyword turns it on; manual off or an OFFSTAGE reply turns it off.</div>
-            </section>
-
-            <section>
-              <h4>Connection</h4>
-              <label>response connection
-                <select name="connectionId">
-                  ${this.connectionOptions(draft.connectionId)}
-                </select>
-              </label>
-              <button type="button" @click=${this.reloadConnections}>↻ reload connections</button>
-            </section>
-
-            <div class="actions">
-              <button type="submit">save triggers</button>
-              <button type="button" @click=${this.closeTriggers}>cancel</button>
-            </div>
-          </form>
-        </div>
-      </div>
+      <party-trigger-modal
+        .name=${store.memberName(member.id)}
+        .draft=${this._triggerDraft}
+        .connections=${this._connections}
+        @save=${this.saveTriggers}
+        @close=${this.closeTriggers}
+        @reload-connections=${() => void this.loadConnections()}
+      ></party-trigger-modal>
     `;
   }
 
@@ -853,6 +737,12 @@ export class PartyManager extends LitElement {
       <div class="row">
         <h3 style="margin-right:auto">Party</h3>
         <div class="top-actions">
+          <button
+            class="icon"
+            title="Generate party reactions out of turn"
+            @click=${() =>
+              this.dispatchEvent(new CustomEvent("generate-party", { detail: { member: 0 }, bubbles: true, composed: true }))}
+          >⚡</button>
           ${this.windowMode
             ? null
             : html`<button
@@ -872,6 +762,7 @@ export class PartyManager extends LitElement {
       ></ui-tabs>
       <div class="panel-body">
         ${tab === "party" ? this.renderRoster() : null}
+        ${tab === "party" ? this.renderCommitted() : null}
         ${tab === "create" ? html`<character-picker></character-picker>` : null}
         ${tab === "settings" && s ? this.renderSettingsTab(s) : null}
       </div>

@@ -1,9 +1,15 @@
 # Priority Audit and Consolidation Plan (2026-11-17)
 
-> **Status:** active. Phases 22–25 landed; Phase 26+ (feature list) is in
+> **Status:** historical audit. This file remains the verified 2026-11-17 record
+> of findings and landed `P-*` items; **sequencing is superseded by
+> [foundation-hardening.md](foundation-hardening.md)** (2026-11-19), with
+> [roadmap.md](roadmap.md) retained as the track inventory. New work goes in the
+> hardening plan, not here.
+>
+> Original status: Phases 22–25 landed; Phase 26+ (feature list) was in
 > progress at rank 37 (TTS pipeline; ranks 32–36 landed). Priority revision
-> 2026-11-17: entity image galleries with tags, quick replies, and macros come
-> before generated images; retrieval/websearch and chat sharing bundles are
+> 2026-11-17: entity image galleries with tags, quick replies, and macros came
+> before generated images; retrieval/websearch and chat sharing bundles were
 > last. Supersedes the sequencing (not the intent) of
 > [foundation-consolidation.md](foundation-consolidation.md); that plan's
 > `C-01`–`C-13` are absorbed below as `P-*` items with corrections from this
@@ -169,13 +175,12 @@ Dev schemas are rebuilt rather than migrated when a shape changes (policy in
 
 ### Phase 26+ — Deferred features
 
-**Status:** in progress — ranks 28–31 landed (per-job cancel, LLM-written
-state notes, state table, reaction state-note toggle). The 2026-11-17 priority
-revision promotes entity images (multi-image galleries with tags) and
-foundational RP features (quick replies, macros) before generated images;
-retrieval/websearch is low priority and chat sharing bundles are last. Next:
-rank 32 (universe/character images & icons,
-[entity-images.md](entity-images.md)), then quick replies and macros.
+**Status:** historical. Ranks 28–36 and 38–41 landed (per-job cancel through
+streaming debug capture, plus rail splitters and appearance/theming). Rank 37
+(TTS) is **deferred as a low-priority feature**; the plan is saved in
+[tts.md](tts.md) until spoken replies are requested. Ranks 42+ continue in
+[roadmap.md](roadmap.md) (backup/restore UI, per-profile sharing folder, and the
+lower-priority feature set).
 
 The merged list below orders the remaining items by value per unit of work;
 everything not scheduled above stays a `D-###`.
@@ -223,7 +228,7 @@ compartmentalization, **T3** deletion, **T4** features, **T5** tooling/docs.
 | 34 | Macro expansion: `{{user}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{universe}}`, `{{self}}` — **done** | D-055 | T4 | S |
 | 35 | Generated entity images ("Imagine" portrait/cover; lower than manual uploads) — **done** | D-051 | T4 | M |
 | 36 | Native multimodal image provider — **done** (`NativeChat` chat-completions image modality) | D-004 | T4 | M |
-| 37 | TTS pipeline | D-005 | T4 | M–L |
+| 37 | TTS pipeline ([plan](tts.md)) — **deferred (low priority)** | D-005 | T4 | M–L |
 | 38 | Server-side compressor (CGO/sidecar/pure-Go decision) — **done** (heuristic + LLMLingua-2 HTTP sidecar) | D-003, D-032 | T4 | L |
 | 39 | UI config + CSS-variable theming — **done** | D-048 | T4 | M |
 | 40 | Draggable rail splitters — **done** | D-047 | T4 | S |

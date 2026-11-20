@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { toast } from "../state/toast";
+import { describeDiff, diffPrompts } from "../state/prompt-diff";
 import type { PayloadPreview } from "../api/types";
 
 type Tab = "body" | "messages" | "blocks" | "party";
@@ -60,6 +61,25 @@ export class PayloadViewer extends LitElement {
         color: var(--danger);
         font-size: 12px;
       }
+      .diffs {
+        display: grid;
+        gap: 2px;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .diff {
+        display: flex;
+        gap: 8px;
+        align-items: baseline;
+        flex-wrap: wrap;
+      }
+      .diff .label {
+        color: var(--fg);
+        min-width: 140px;
+      }
+      .diff .chars {
+        margin-left: auto;
+      }
     `,
   ];
 
@@ -100,6 +120,30 @@ export class PayloadViewer extends LitElement {
     }
   }
 
+  /** Downloads the whole preview (all tabs), not just the visible tab. */
+  private download(): void {
+    const p = this.payload;
+    if (!p) return;
+    const blob = new Blob([JSON.stringify(p, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    const stamp = new Date().toISOString().replace(/[:.]/g, "-");
+    a.href = url;
+    a.download = `chronicles-payload-${stamp}.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast("payload downloaded", "success");
+  }
+
+  private partyDiffs() {
+    const p = this.payload;
+    if (!p?.party?.length) return [];
+    return p.party.map((entry) => ({
+      label: entry.label,
+      diff: diffPrompts(p.messages ?? [], entry.messages ?? []),
+    }));
+  }
+
   render() {
     const p = this.payload;
     if (!p) return html`<span class="meta">No payload preview yet.</span>`;
@@ -113,6 +157,7 @@ export class PayloadViewer extends LitElement {
         <span>tail ${p.tail_tokens ?? 0} tok${p.budget_trimmed ? ` · trimmed ${p.budget_trimmed}` : ""}</span>
         <span class="spacer"></span>
         <button @click=${this.copy}>copy</button>
+        <button @click=${this.download}>download</button>
       </div>
       ${p.warning ? html`<div class="warning">${p.warning}</div>` : null}
       ${p.budget_over
@@ -124,6 +169,17 @@ export class PayloadViewer extends LitElement {
         <button class=${this._tab === "blocks" ? "active" : ""} @click=${() => (this._tab = "blocks")}>Blocks</button>
         <button class=${this._tab === "party" ? "active" : ""} @click=${() => (this._tab = "party")}>Party</button>
       </div>
+      ${this._tab === "party" && this.partyDiffs().length
+        ? html`<div class="diffs">
+            ${this.partyDiffs().map(
+              (entry) => html`<div class="diff">
+                <span class="label">${entry.label}</span>
+                <span>${describeDiff(entry.diff)}</span>
+                <span class="chars">${entry.diff.sharedChars} chars shared</span>
+              </div>`,
+            )}
+          </div>`
+        : null}
       <pre>${this.text()}</pre>
       <span class="meta">Auth headers and secrets are never included.</span>
     `;

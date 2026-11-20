@@ -51,7 +51,7 @@ func TestCharacterLorebookFields(t *testing.T) {
 	if notes.Transient == nil || !*notes.Transient || notes.Keyword == nil {
 		t.Fatalf("notes defaults = %+v", notes)
 	}
-	if got := notes.Keyword.List; len(got) != 1 || got[0] != "Mira" || notes.Keyword.Fuzzy == nil || !*notes.Keyword.Fuzzy {
+	if got := notes.Keyword.List; len(got) != 1 || got[0] != "{{self}}" || notes.Keyword.Fuzzy == nil || !*notes.Keyword.Fuzzy {
 		t.Fatalf("notes keywords = %+v", notes.Keyword)
 	}
 	if notes.Scope == nil || notes.Scope.Chat == nil || !*notes.Scope.Chat ||

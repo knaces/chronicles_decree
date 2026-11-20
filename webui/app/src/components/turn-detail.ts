@@ -3,6 +3,7 @@ import { api } from "../api/client";
 import type { ChatTurn, DraftState, PromptMeta } from "../api/types";
 import { sharedStyles, uiStyles } from "./styles";
 import { ownerLabel, formatTurnTime } from "../state/turn-format";
+import { cacheSummary, formatCacheRatio } from "../state/cache-summary";
 import { parseRoute } from "../router";
 import "./ui-tabs";
 import "./rich-text";
@@ -290,6 +291,7 @@ export class TurnDetail extends LitElement {
     }
     const cacheRead = prompt.cache_read_tokens ?? 0;
     const cacheCreated = prompt.cache_creation_tokens ?? 0;
+    const cache = cacheSummary(prompt);
     const cacheText = cacheRead || cacheCreated
       ? `read ${this.fmtTokens(cacheRead)} · created ${this.fmtTokens(cacheCreated)}`
       : "none reported";
@@ -298,6 +300,16 @@ export class TurnDetail extends LitElement {
         <span class="badge ${prompt.stale ? "danger" : "accent"}">
           ${prompt.stale ? "stale after edit" : "current context"}
         </span>
+        ${cache?.reported
+          ? html`<span class="badge" title="share of reported cache tokens that were reads">
+              cache ${formatCacheRatio(cache)}
+            </span>`
+          : null}
+        ${cache
+          ? html`<span class="badge">
+              ${cache.source === "usage" ? "provider usage" : "token estimate"}
+            </span>`
+          : null}
         <span class="hint">
           ${prompt.stale
             ? "The transcript changed after this prompt was sent; the stored request no longer matches the current scene."
@@ -322,7 +334,9 @@ export class TurnDetail extends LitElement {
         <div class="stat">
           <span class="stat-label">prompt cache</span>
           <span class="stat-value">${cacheText}</span>
-          <span class="stat-detail">read tokens are billed at the cached rate</span>
+          <span class="stat-detail">${cache?.ratio !== null && cache?.ratio !== undefined
+            ? `${formatCacheRatio(cache)} of reported cache tokens were reads`
+            : "read tokens are billed at the cached rate"}</span>
         </div>
         <div class="stat">
           <span class="stat-label">generated</span>
@@ -341,6 +355,11 @@ export class TurnDetail extends LitElement {
           <span class="stat-label">token source</span>
           <span class="stat-value">${prompt.source === "usage" ? "provider usage" : "tokenizer estimate"}</span>
           <span class="stat-detail">${prompt.source === "usage" ? "exact accounting from the provider" : "local estimate; the provider reported no usage"}</span>
+        </div>
+        <div class="stat">
+          <span class="stat-label">generation job</span>
+          <span class="stat-value">${turn.meta?.job_id || "—"}</span>
+          <span class="stat-detail">${turn.meta?.job_id ? "follow it in Debug → Capture" : "no job recorded"}</span>
         </div>
       </div>
     `;

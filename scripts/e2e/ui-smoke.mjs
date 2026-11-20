@@ -1,5 +1,6 @@
 // Browser smoke: landing, universe editor tabs, lorebook entry, save.
 import { connect } from "./cdp.mjs";
+import { clickMenuItem, installMenuHelpers, openMenu } from "./menu.mjs";
 
 const APP_PORT = Number(process.env.APP_PORT || 18090);
 const CDP_PORT = Number(process.env.CDP_PORT || 9226);
@@ -50,27 +51,11 @@ async function main() {
     }
 
     // Admin-only Users screen is reachable from Settings and shows the last-admin guard.
-    const settingsDropdownOpened = await cdp.evaluate(`(() => {
-      const shell = document.querySelector('app-shell').shadowRoot;
-      const menu = shell.querySelector('landing-menu').shadowRoot;
-      const app = menu.querySelector('app-menu')?.shadowRoot;
-      const btn = app?.querySelector('.menubar [data-menu-id="settings"]');
-      if (!btn) return 'no-settings-button';
-      btn.click();
-      return 'clicked';
-    })()`);
+    await installMenuHelpers(cdp);
+    const settingsDropdownOpened = await openMenu(cdp, "settings");
     if (settingsDropdownOpened !== "clicked") throw new Error("open settings dropdown: " + settingsDropdownOpened);
     await sleep(300);
-    const usersOpened = await cdp.evaluate(`(() => {
-      const shell = document.querySelector('app-shell').shadowRoot;
-      const menu = shell.querySelector('landing-menu').shadowRoot;
-      const app = menu.querySelector('app-menu')?.shadowRoot;
-      const panel = app?.querySelector('[data-panel-path="settings"]');
-      const btn = panel?.querySelector('[data-menu-id="users"]');
-      if (!btn) return 'no-users-button';
-      btn.click();
-      return 'clicked';
-    })()`);
+    const usersOpened = await clickMenuItem(cdp, "settings", "users");
     if (usersOpened !== "clicked") throw new Error("open users: " + usersOpened);
     await sleep(600);
     const usersState = await cdp.evaluate(`(() => {
@@ -92,27 +77,10 @@ async function main() {
     })()`);
 
     // Profile → Account should reflect passwordless autologin.
-    const settingsOpened = await cdp.evaluate(`(() => {
-      const shell = document.querySelector('app-shell').shadowRoot;
-      const menu = shell.querySelector('landing-menu').shadowRoot;
-      const app = menu.querySelector('app-menu')?.shadowRoot;
-      const btn = app?.querySelector('.menubar [data-menu-id="settings"]');
-      if (!btn) return 'no-settings-button';
-      btn.click();
-      return 'clicked';
-    })()`);
+    const settingsOpened = await openMenu(cdp, "settings");
     if (settingsOpened !== "clicked") throw new Error("open settings: " + settingsOpened);
     await sleep(300);
-    const profilePicked = await cdp.evaluate(`(() => {
-      const shell = document.querySelector('app-shell').shadowRoot;
-      const menu = shell.querySelector('landing-menu').shadowRoot;
-      const app = menu.querySelector('app-menu')?.shadowRoot;
-      const panel = app?.querySelector('[data-panel-path="settings"]');
-      const btn = panel?.querySelector('[data-menu-id="settings:profile"]');
-      if (!btn) return 'no-profile-item';
-      btn.click();
-      return 'clicked';
-    })()`);
+    const profilePicked = await clickMenuItem(cdp, "settings", "settings:profile");
     if (profilePicked !== "clicked") throw new Error("pick settings tab: " + profilePicked);
     await sleep(600);
     const accountState = await cdp.evaluate(`(() => {
@@ -144,22 +112,9 @@ async function main() {
     })()`);
 
     // Settings dropdown opens the requested tab directly.
-    await cdp.evaluate(`(() => {
-      const shell = document.querySelector('app-shell').shadowRoot;
-      const menu = shell.querySelector('landing-menu').shadowRoot;
-      const app = menu.querySelector('app-menu')?.shadowRoot;
-      const btn = app?.querySelector('.menubar [data-menu-id="settings"]');
-      btn?.click();
-    })()`);
+    await openMenu(cdp, "settings");
     await sleep(300);
-    await cdp.evaluate(`(() => {
-      const shell = document.querySelector('app-shell').shadowRoot;
-      const menu = shell.querySelector('landing-menu').shadowRoot;
-      const app = menu.querySelector('app-menu')?.shadowRoot;
-      const panel = app?.querySelector('[data-panel-path="settings"]');
-      const btn = panel?.querySelector('[data-menu-id="settings:images"]');
-      btn?.click();
-    })()`);
+    await clickMenuItem(cdp, "settings", "settings:images");
     await sleep(600);
     const imagesTab = await cdp.evaluate(`(() => {
       const shell = document.querySelector('app-shell').shadowRoot;
@@ -181,15 +136,7 @@ async function main() {
       settings?.shadowRoot?.querySelector('header button:last-child')?.click();
     })()`);
 
-    const opened = await cdp.evaluate(`(() => {
-      const shell = document.querySelector('app-shell').shadowRoot;
-      const menu = shell.querySelector('landing-menu').shadowRoot;
-      const app = menu.querySelector('app-menu')?.shadowRoot;
-      const btn = app?.querySelector('.menubar [data-menu-id="library:universes"]');
-      if (!btn) return 'no-universes-button';
-      btn.click();
-      return 'clicked';
-    })()`);
+    const opened = await openMenu(cdp, "library:universes");
     if (opened !== "clicked") throw new Error("open library: " + opened);
 
     await sleep(1200);
@@ -204,11 +151,12 @@ async function main() {
       const form = ed.shadowRoot.querySelector('form.editor-form');
       if (!form) return { error: 'no editor form' };
       const name = form.querySelector('input[name=name]');
+      const tabsRoot = ed.shadowRoot.querySelector('ui-tabs')?.shadowRoot;
       return {
         name: name?.value ?? null,
         nameDisabled: !!name?.disabled,
         hasActions: !!unis.shadowRoot.querySelector('.actions'),
-        tabs: [...ed.shadowRoot.querySelectorAll('.tabs button')].map((b) => b.textContent.trim()),
+        tabs: [...(tabsRoot?.querySelectorAll('button') ?? [])].map((b) => b.textContent.trim()),
       };
     })()`);
     console.log("editor-state", JSON.stringify(state));
@@ -218,10 +166,15 @@ async function main() {
       const shell = document.querySelector('app-shell').shadowRoot;
       const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('settings-universes');
       const ed = unis.shadowRoot.querySelector('universe-editor');
-      const tab = [...ed.shadowRoot.querySelectorAll('.tabs button')].find((b) => b.textContent.trim() === 'Lorebook');
-      if (!tab) return 'no-lorebook-tab';
-      tab.click();
-      return 'clicked';
+      for (const tabs of ed.shadowRoot.querySelectorAll('ui-tabs')) {
+        const tab = [...(tabs.shadowRoot?.querySelectorAll('button') ?? [])]
+          .find((b) => b.textContent.trim() === 'Lorebook');
+        if (tab) {
+          tab.click();
+          return 'clicked';
+        }
+      }
+      return 'no-lorebook-tab';
     })()`);
     if (openedTab !== "clicked") throw new Error(openedTab);
     await sleep(200);
@@ -232,7 +185,7 @@ async function main() {
       const ed = unis.shadowRoot.querySelector('universe-editor');
       const tab = ed.shadowRoot.querySelector('universe-lorebook-tab');
       if (!tab) return 'no universe-lorebook-tab';
-      const add = tab.shadowRoot.querySelector('.block-head button');
+      const add = tab.shadowRoot.querySelector('.lorebook-list .block-head button');
       if (!add) return 'no add button';
       add.click();
       return 'added';
@@ -245,10 +198,11 @@ async function main() {
       const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('settings-universes');
       const ed = unis.shadowRoot.querySelector('universe-editor');
       const tab = ed.shadowRoot.querySelector('universe-lorebook-tab');
-      const entry = tab.shadowRoot.querySelector('lorebook-entry-editor');
+      const entry = tab?.shadowRoot?.querySelector('lorebook-entry-editor');
       if (!entry) return { error: 'no lorebook-entry-editor' };
       return {
-        rows: tab.shadowRoot.querySelectorAll('.lorebook-row').length,
+        panel: !!tab.shadowRoot.querySelector('pick-panel'),
+        rows: tab.shadowRoot.querySelector('pick-panel')?.shadowRoot?.querySelectorAll('.row').length ?? 0,
         nameValue: entry.shadowRoot.querySelector('input')?.value ?? null,
       };
     })()`);
@@ -261,6 +215,7 @@ async function main() {
       const ed = unis.shadowRoot.querySelector('universe-editor');
       const form = ed.shadowRoot.querySelector('form.editor-form');
       const note = form.querySelector('input[name=note]');
+      if (!note) return { error: 'no note input' };
       note.value = 'phase3-smoke';
       note.dispatchEvent(new Event('input', { bubbles: true }));
       const entry = ed.shadowRoot.querySelector('universe-lorebook-tab')?.shadowRoot?.querySelector('lorebook-entry-editor');
@@ -274,14 +229,21 @@ async function main() {
       if (!btn) return { error: 'no submit button' };
       btn.click();
       await new Promise((r) => setTimeout(r, 1500));
-      const res = await fetch('/universes/CYOA');
-      const card = await res.json();
-      return { note: card.note, entries: Object.keys(card.lorebook ?? {}) };
+      return { ok: true };
     })()`);
-    console.log("saved", JSON.stringify(saved));
     if (saved.error) throw new Error(saved.error);
-    if (saved.note !== "phase3-smoke") throw new Error("universe note was not saved");
-    if (!saved.entries.includes("entry")) throw new Error("lorebook entry was not saved");
+
+    // Universe names carry the identity prefix (7L7_CYOA), so resolve the key
+    // from the list instead of assuming the display name.
+    const listRes = await fetch(APP + "/universes");
+    const list = await listRes.json();
+    const key = (list.universes ?? []).map((u) => u.name).find((name) => name.endsWith("CYOA"));
+    if (!key) throw new Error("CYOA universe missing from the library list");
+    const cardRes = await fetch(APP + "/universes/" + encodeURIComponent(key));
+    const card = await cardRes.json();
+    console.log("saved", JSON.stringify({ key, note: card.note, entries: Object.keys(card.lorebook ?? {}) }));
+    if (card.note !== "phase3-smoke") throw new Error("universe note was not saved");
+    if (!Object.keys(card.lorebook ?? {}).includes("entry")) throw new Error("lorebook entry was not saved");
 
     await cdp.navigate(`${APP}/default/?window=debug`);
     const debugReady = await cdp.evaluate(`new Promise((res) => {

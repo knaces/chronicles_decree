@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"sync"
 	"testing"
 
 	"chronicles-decree/server/src/character"
@@ -72,6 +73,42 @@ func TestImageGallery(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("deleted file still on disk: %v", err)
+	}
+}
+
+// TestImageGalleryConcurrentAdds is the FH-03 guardrail: two uploads racing
+// on one sheet must both survive. It is skipped until the gallery mutation is
+// one serialized read-modify-write; enable it with the FH-03 fix.
+func TestImageGalleryConcurrentAdds(t *testing.T) {
+	m := newManager(t)
+	ctx := context.Background()
+	mira, err := m.Create(ctx, character.Character{Name: "Mira"})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for i := 0; i < 2; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := m.AddImage(ctx, mira.ID, []byte("png"), ".png", "", nil)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		if err != nil {
+			t.Fatalf("concurrent AddImage: %v", err)
+		}
+	}
+	got, err := m.Get(ctx, mira.ID)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if len(got.Images) != 2 {
+		t.Fatalf("concurrent adds lost an asset: %+v", got.Images)
 	}
 }
 

@@ -43,9 +43,14 @@ describe("lorebook entry editor", () => {
     const keywordLabel = [...root.querySelectorAll("label")].find((l) =>
       l.textContent?.includes("keywords"),
     );
-    const keywords = keywordLabel?.querySelector("input") as HTMLInputElement;
-    keywords.value = "forest, fog";
-    keywords.dispatchEvent(new Event("input", { bubbles: true }));
+    const keywords = keywordLabel?.querySelector("ui-multiselect") as HTMLElement;
+    keywords.dispatchEvent(
+      new CustomEvent("change", {
+        detail: ["forest", "fog"],
+        bubbles: true,
+        composed: true,
+      }),
+    );
     expect(specs.at(-1)?.match?.keyword?.list).toEqual(["forest", "fog"]);
   });
 
@@ -66,10 +71,18 @@ describe("lorebook entry editor", () => {
     const keywordLabel = [...el.shadowRoot!.querySelectorAll("label")].find((l) =>
       l.textContent?.includes("keywords"),
     );
-    const keywords = keywordLabel?.querySelector("input") as HTMLInputElement;
-    expect(keywords.value).toBe("gate");
-    keywords.value = "gate, seal";
-    keywords.dispatchEvent(new Event("input", { bubbles: true }));
+    const keywords = keywordLabel?.querySelector("ui-multiselect") as HTMLElement & {
+      values: string[];
+      currentValues?: string[];
+    };
+    expect(keywords.currentValues ?? keywords.values).toEqual(["gate"]);
+    keywords.dispatchEvent(
+      new CustomEvent("change", {
+        detail: ["gate", "seal"],
+        bubbles: true,
+        composed: true,
+      }),
+    );
 
     const next = specs.at(-1)!;
     expect(next.match?.keyword?.list).toEqual(["gate", "seal"]);

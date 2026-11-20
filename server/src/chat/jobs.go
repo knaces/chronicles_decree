@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/storage"
 )
 
 // JobState is the lifecycle of one generation job.
@@ -200,6 +201,7 @@ const (
 	JobKindRegenerate      = "regenerate"
 	JobKindRegenerateDraft = "regenerate_draft"
 	JobKindContinue        = "continue"
+	JobKindParty           = "party"
 	JobKindImage           = "image"
 )
 
@@ -260,6 +262,9 @@ func (jm *JobManager) registerRunners() {
 		}},
 		JobKindContinue: {run: func(ctx context.Context, job *Job) error {
 			return jm.m.Continue(ctx, job.ChatID, job.TurnID, jm.emitFn(job))
+		}},
+		JobKindParty: {run: func(ctx context.Context, job *Job) error {
+			return jm.m.GenerateParty(ctx, job.ChatID, job.Member, jm.emitFn(job))
 		}},
 		JobKindImage: {
 			run:       func(ctx context.Context, job *Job) error { return jm.m.runImageJob(ctx, job) },
@@ -322,4 +327,16 @@ type jobContextKey struct{}
 func jobFromContext(ctx context.Context) *Job {
 	job, _ := ctx.Value(jobContextKey{}).(*Job)
 	return job
+}
+
+// stampJobCorrelation records the job that produced a draft/turn. The draft
+// commit copies the metadata onto the committed turn, so one field links a
+// turn to its job view and debug capture entry.
+func stampJobCorrelation(ctx context.Context, meta *storage.TurnMeta) {
+	if meta.JobID != "" {
+		return
+	}
+	if job := jobFromContext(ctx); job != nil {
+		meta.JobID = job.ID
+	}
 }

@@ -12,6 +12,7 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/auth"
+	"chronicles-decree/server/src/backup"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
 	"chronicles-decree/server/src/space"
@@ -36,7 +37,7 @@ func newAuthStack(t *testing.T) *authStack {
 	spaces := space.NewManager(data, "", "", defaults.Defaults{}, api.NewClient())
 	mux := http.NewServeMux()
 	httpapi.MountGlobal(mux, httpapi.GlobalDeps{
-		System: system, Auth: authMgr, Spaces: spaces,
+		System: system, Auth: authMgr, Spaces: spaces, Backups: backup.New(data),
 		Defaults: defaults.Defaults{}, StaticRoot: t.TempDir(),
 		Version: "test", Listen: "127.0.0.1", Port: 8080,
 	})

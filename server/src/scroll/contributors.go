@@ -208,10 +208,10 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 			transient = append(transient, match.Entry)
 		}
 	}
-	cap := m.loreBudget(ctx, e.minWindow)
+	ceiling := m.loreBudget(ctx, e.mcw())
 	text, used, dropped := lorebooks.RenderBakedLimit(baked, func(s string) int {
 		return count(env.counter, s)
-	}, cap)
+	}, m.loreRenderCap(ctx, e.mcw()))
 	if text != "" {
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceLorebookBaked, Name: "references",
@@ -219,7 +219,7 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 		})
 	}
 	e.loreBakedTokens = used
-	e.loreBudget = cap
+	e.loreBudget = ceiling
 	e.loreDropped = dropped
 	e.loreCapWarning = ""
 	if len(dropped) > 0 {
@@ -230,11 +230,13 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 			e.loreCapWarning += "ies"
 		}
 		e.loreCapWarning += ": " + strings.Join(dropped, ", ")
-	} else if cap > 0 && used > cap {
+	} else if ceiling > 0 && used > ceiling {
 		e.loreCapWarning = "baked references exceed the budget because of ignore_budget entries"
 	}
 	e.loreBaked = tagsOf(baked)
-	e.loreTransient = e.transientBlocks(transient)
+	e.loreBakedEntries = baked
+	e.loreTransientEntries = transient
+	e.loreTransient = e.transientBlocks(transient, m.loreTransientCap(ctx, e.mcw(), used))
 	return nil
 }
 
@@ -270,6 +272,7 @@ func contributeState(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv
 	static, volatile, transient, writer := renderState(entries, env.counter)
 	e.static = append(e.static, static...)
 	e.stateStaticText = stateText(static)
+	e.stateStaticTokens = tokensOf(static)
 	e.stateVolatile = volatile
 	e.stateTransient = transient
 	e.stateWriter = writer

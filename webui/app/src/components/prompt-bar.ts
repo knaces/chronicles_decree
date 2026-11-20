@@ -13,6 +13,9 @@ import {
 } from "../state/selection";
 import { confirmAction } from "./prompt-dialog";
 import { dispatchMenuCommand } from "./menu/commands";
+import { commandSuggestions } from "../state/commands";
+import type { PromptCommand } from "../state/commands";
+import "./command-help";
 import {
   findQuickReply,
   loadQuickReplies,
@@ -23,6 +26,10 @@ import {
 import type { QuickReply } from "../api/types";
 import "./menu/app-menu";
 import type { MenuItem } from "./menu/types";
+
+type Suggestion =
+  | { kind: "command"; command: PromptCommand }
+  | { kind: "quick"; reply: QuickReply };
 
 // Prompt input: emits "send-prompt" (the shell owns the queue). The drop-up
 // menu drives range selection/deletion and quick replies.
@@ -35,6 +42,7 @@ export class PromptBar extends LitElement {
     _quickReplies: { state: true },
     _suggestions: { state: true },
     _suggestIndex: { state: true },
+    _helpOpen: { state: true },
   };
 
   static styles = [
@@ -117,8 +125,9 @@ export class PromptBar extends LitElement {
   declare _selectionActive: boolean;
   declare _selectedCount: number;
   declare _quickReplies: QuickReply[];
-  declare _suggestions: QuickReply[];
+  declare _suggestions: Suggestion[];
   declare _suggestIndex: number;
+  declare _helpOpen: boolean;
   private unsubscribe?: () => void;
   private unsubscribeSelection?: () => void;
   private unsubscribeReplies?: () => void;
@@ -132,6 +141,7 @@ export class PromptBar extends LitElement {
     this._quickReplies = quickRepliesSnapshot();
     this._suggestions = [];
     this._suggestIndex = 0;
+    this._helpOpen = false;
     this.unsubscribeReplies = subscribeQuickReplies((items) => {
       this._quickReplies = items;
       this.refreshSuggestions();
@@ -209,6 +219,11 @@ export class PromptBar extends LitElement {
           },
           { kind: "separator", id: "posts-sep" },
           {
+            id: "commands-help",
+            label: "Commands & macros…",
+          },
+          { kind: "separator", id: "cmd-sep" },
+          {
             id: "quick-replies",
             label: "Quick replies",
             disabled: this._quickReplies.length === 0,
@@ -247,6 +262,9 @@ export class PromptBar extends LitElement {
       return;
     }
     switch (id) {
+      case "commands-help":
+        this._helpOpen = true;
+        break;
       case "qr-manage":
         dispatchMenuCommand(this, { type: "open-settings", tab: "quickreplies" });
         break;
@@ -332,13 +350,20 @@ export class PromptBar extends LitElement {
     );
   }
 
-  /** Recomputes the slash-shortcut popup from the composer text. */
+  /** Recomputes the slash popup: prompt commands plus quick replies. */
   private refreshSuggestions(): void {
     if (this._selectionActive) {
       this.closeSuggestions();
       return;
     }
-    const items = quickReplySuggestions(this._text);
+    const items: Suggestion[] = [
+      ...commandSuggestions(this._text).map(
+        (command): Suggestion => ({ kind: "command", command }),
+      ),
+      ...quickReplySuggestions(this._text).map(
+        (reply): Suggestion => ({ kind: "quick", reply }),
+      ),
+    ];
     this._suggestions = items;
     if (this._suggestIndex >= items.length) this._suggestIndex = 0;
   }
@@ -349,9 +374,10 @@ export class PromptBar extends LitElement {
     this._suggestIndex = 0;
   }
 
-  /** Replaces the command token with the full snippet and puts the caret last. */
-  private applySuggestion(reply: QuickReply): void {
-    this._text = reply.text;
+  /** Inserts the command/snippet and puts the caret last. */
+  private applySuggestion(suggestion: Suggestion): void {
+    this._text =
+      suggestion.kind === "command" ? suggestion.command.insert : suggestion.reply.text;
     this.closeSuggestions();
     void this.updateComplete.then(() => {
       const area = this.renderRoot.querySelector<HTMLTextAreaElement>("textarea");
@@ -392,8 +418,8 @@ export class PromptBar extends LitElement {
       }
       if (e.key === "Enter" || e.key === "Tab") {
         e.preventDefault();
-        const reply = this._suggestions[this._suggestIndex] ?? this._suggestions[0];
-        if (reply) this.applySuggestion(reply);
+        const suggestion = this._suggestions[this._suggestIndex] ?? this._suggestions[0];
+        if (suggestion) this.applySuggestion(suggestion);
         return;
       }
     }
@@ -405,11 +431,14 @@ export class PromptBar extends LitElement {
 
   render() {
     return html`
+      ${this._helpOpen
+        ? html`<command-help @close=${() => (this._helpOpen = false)}></command-help>`
+        : null}
       ${this._suggestions.length
         ? html`
-            <div class="suggest" role="listbox" aria-label="Quick replies">
+            <div class="suggest" role="listbox" aria-label="Prompt commands and quick replies">
               ${this._suggestions.map(
-                (reply, index) => html`
+                (suggestion, index) => html`
                   <button
                     type="button"
                     role="option"
@@ -417,11 +446,18 @@ export class PromptBar extends LitElement {
                     class="suggest-row ${index === this._suggestIndex ? "active" : ""}"
                     @mousedown=${(e: Event) => e.preventDefault()}
                     @mouseenter=${() => (this._suggestIndex = index)}
-                    @click=${() => this.applySuggestion(reply)}
+                    @click=${() => this.applySuggestion(suggestion)}
                   >
-                    <span class="suggest-shortcut">${reply.shortcut}</span>
-                    <span class="suggest-name">${reply.name}</span>
-                    <span class="suggest-text">${reply.text}</span>
+                    ${suggestion.kind === "command"
+                      ? html`
+                          <span class="suggest-shortcut">${suggestion.command.usage}</span>
+                          <span class="suggest-text">${suggestion.command.summary}</span>
+                        `
+                      : html`
+                          <span class="suggest-shortcut">${suggestion.reply.shortcut}</span>
+                          <span class="suggest-name">${suggestion.reply.name}</span>
+                          <span class="suggest-text">${suggestion.reply.text}</span>
+                        `}
                   </button>
                 `,
               )}
@@ -431,7 +467,7 @@ export class PromptBar extends LitElement {
       <textarea
         placeholder=${this._selectionActive
           ? "Selection mode: click a post in history to delete through the last reply"
-          : "Write a message... (/ for quick replies)"}
+          : "Write a message... (/ for commands and quick replies)"}
         .value=${this._text}
         @input=${this.onInput}
         @keydown=${this.onKey}

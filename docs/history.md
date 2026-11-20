@@ -3,6 +3,657 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Tooling: coverage gate, generated wire docs, E2E helpers (FH-23)
+
+**Scope**
+- Coverage gate: `server/cmd/covercheck` reads a `go test -coverprofile` profile
+  and enforces a 65% total plus curated package floors (documented in
+  `docs/testing.md`). `scripts/check` now runs the cover-profile test pass and
+  the checker (`-SkipCoverage`/`--skip-coverage` for speed); CI runs it after
+  the race suite.
+- Generated wire docs: `docs/generated/api-requests.md` joins each
+  `route(...)` handler in httpapi to the request type in its closure signature
+  and renders that struct's exported fields (JSON name, type, doc), covering
+  inline struct bodies by handler name. `docs/generated/routes.md` gains the
+  child-window element table (`app-shell-windows.ts`) and the Settings /
+  chat-settings tab catalogs.
+- E2E helpers: `scripts/e2e/menu.mjs` installs page-side helpers behind
+  `data-menu-id`/`data-panel-path` and exports `openMenu`/`clickMenuItem`/
+  `menuHas`/`menuLabels`; `ui-smoke.mjs` uses them instead of inline shadow-root
+  traversal.
+- E2E drift fixes: the landing smoke now drives the current universe editor
+  (`ui-tabs` for Form/JSON and General/Lorebook, `pick-panel` entries, and
+  identity-prefixed universe keys such as `7L7_CYOA` for its verification
+  fetch). The run scripts resolve the packaged binary under `builds/<target>/`
+  and pass `-character-root`; the reply smoke is opt-in (`--reply`) pending a
+  rewrite (D-085).
+- CI: advisory `e2e` job (manual dispatch / version tags, `continue-on-error`)
+  builds the Linux package and runs the landing smoke with `google-chrome`.
+- Local race: `check.ps1 -Race` runs `go test -race` when `CGO_ENABLED=1` and
+  prints a skip note otherwise.
+
+**Decisions**
+- Floors are curated, not global: whole-module coverage would let a weak package
+  hide behind strong ones, and per-package floors everywhere would fail on
+  fixture-heavy packages.
+- Request-body docs come from the handler signature rather than a registry, so
+  a new write route is documented the moment it is registered.
+- The reply smoke is not silently "fixed" by loosening assertions: it targets a
+  layout that no longer exists, so it is documented as opt-in and deferred
+  instead of run red in CI.
+
+**Verification**
+- `go test ./...`, `go run ./cmd/covercheck -profile coverage.out` (68.6% total,
+  all floors green), docsgen tests for the new extractors.
+- `scripts/e2e/run.ps1` locally: landing/menu/universe smoke passes against the
+  packaged Windows build.
+
+## 2026-11-20 - Reply action framework + dice (FH-22, first slice)
+
+**Scope**
+- New `server/src/action/` package: the reply-block contract
+  `Action{Tag, MainOnly, Parse, Apply}` and one pipeline
+  `Run(ctx, text, actions, req) → {Visible, Blocks, Errors}`. Blocks are
+  stripped only for registered tags, in slice order; bodies are collected per
+  tag; a parse or handler error is collected and never discards the reply.
+  `Pattern`/`Extract` define the block syntax once.
+- `chat/actions.go` is the ordered built-in list: `<preplan>` (strip-only; the
+  bodies join into the history summary) and `<state>` (`MainOnly`, parses
+  `## Name` sections and writes enabled writable notes). `extractReplyBlocks`
+  is now three lines over the pipeline.
+- `summarizer.ExtractPreplans`/`Extract` and `chatsettings.ParseStateBlock`
+  became thin wrappers (`chatsettings.ParseStateSections` is the new
+  block-body parser), so party paths and existing tests keep their behavior.
+- Dice: `/roll [NdM±K] [prompt]` joins `PROMPT_COMMANDS` with
+  `parseDiceNotation`/`rollDice`/`parseRollCommand`/`resolveRollCommand`.
+  Bare `/roll` is a d20; limits are 1-20 dice, d2-d100, ±99. The roll happens
+  once when the prompt is enqueued (queue text/de-dupe see the final form) and
+  is sent as `2d6+3 = 12 (4 + 5 + 3)` on its own line before the prompt text.
+
+**Decisions**
+- No global registry: the pipeline is an explicit ordered slice owned by
+  `chat`, so packages never register through `init()` and tests can run with a
+  subset. New blocks (expressions, trackers, guided generation) are entries in
+  `chat/actions.go`.
+- Unknown tags stay visible. Only a registered action strips its own block.
+- `<state>` stays `MainOnly`; party/universe reactions strip but never write.
+- Dice resolve client-side (no server route): a roll is a prompt decoration, so
+  it needs no chat-schema or API change, and the displayed result equals what
+  the model sees.
+
+**Verification**
+- Go: `action` package tests (strip/collect, unknown tags, dispatch order,
+  main-only gating, error collection) plus the existing
+  `TestExtractReplyBlocks`/`TestExtract`/`TestParseStateBlock`, with a new
+  `TestParseStateSections`.
+- WebUI: dice notation/roll/command tests with a fixed RNG and a
+  reply-runtime test asserting the queued prompt text.
+
+## 2026-11-20 - Compression ladder and keep-rate ownership (FH-21)
+
+**Scope**
+- Browser model load ladder (D-057): a failed `init` retries the next smaller
+  export (DistilRoBERTa q8 → DistilBERT q8 → TinyBERT fp32) instead of stopping
+  at `unavailable`. `compressorLoadingLadder` puts the configured checkpoint
+  first, `COMPRESSOR_FALLBACK_LADDER` lists the rest, and the controller reports
+  the active fallback through `onFallback`.
+- Fallback surface: `store.compressorFallback` feeds a `(fallback <model>)`
+  suffix on the status bar's compression line and a Settings → Compression
+  notice with the failed model, the reason, and the retry hint. The fallback is
+  session-only: `compressor.model` is never rewritten, so saving or **retry
+  model load** starts from the user's explicit choice again.
+- One keep-rate mapping: `compressor.KeepForLevel` (Go) owns the
+  High .5 / Middle .65 / Low .8 / Off 0 table; `scroll.CompressionKeep`
+  delegates to it and the browser keeps its mirrored helper. The rule that the
+  Scroll budget level owns the effective keep rate/switch moved out of the
+  `space.go` wiring into `compressor.ConfigFromProfile` (`ApplyScrollLevel`).
+- Settings → Compression re-renders from the store, so worker status, download
+  progress, and fallback notices update while the tab is open.
+
+**Decisions**
+- The ladder is ordered by download size/quality and excludes the configured
+  model+dtype, so a custom id still keeps its own checkpoint first.
+- A fallback is never persisted and never disables later retries; only a fully
+  failed ladder reports `unavailable`.
+- The C-bucket/keep-rate relationship needed no new knob: the allocator already
+  measures each group's compressed rendering before admitting it, which
+  `TestAllocateCompressionTargetUsesCompressedSize` now pins (an over-target
+  group falls back to the summary head instead of overflowing C). Chunk/overlap
+  and the LLMLingua force-token/drop-consecutive defaults were reviewed and kept.
+
+**Verification**
+- Go: `TestKeepForLevel`, `TestConfigFromProfileScrollLevel`,
+  `TestAllocateCompressionTargetUsesCompressedSize` (plus the scoped
+  `scroll`/`compressor`/`space`/`httpapi` suites).
+- WebUI: compressor ladder + fallback controller tests (fallback reported,
+  configured model retried and cleared, whole ladder failing reports
+  unavailable).
+
+## 2026-11-20 - Settings and connection UX, first slice (FH-20)
+
+**Scope**
+- One accessible switch: `ui-toggle` (`role="switch"`, `aria-checked`, focus
+  ring, reduced motion) replaces the ad-hoc checkboxes in Settings -> Debug and
+  the party settings form.
+- Appearance presets: `state/ui.ts` exports `UI_PRESETS` (dark, light, high
+  contrast); Settings -> Appearance applies a preset from one row and still
+  edits individual tokens.
+- Model picker: the API models routes accept `?all=1`, the response reports
+  `filtered`, and `state/model-catalog.ts` carries `modelsPath`/`filtered`/
+  `all`. The connection form shows a status line (count, type, resolved catalog
+  path, filtered state) with a show-all/filter-by-type toggle and keeps the raw
+  id input for manual overrides.
+- Commands: the prompt bar's command help lists the profile quick replies with
+  their shortcut and first line (reloading on change), so help and behavior
+  cannot drift.
+- Settings -> About: new `settings-about` tab with build identity and a
+  diagnostic-bundle download.
+- Connections nav titles are de-emphasized; the row id moves to the meta line.
+
+**Decisions**
+- The full Connections redesign (D-073) stays partial: the master-detail split,
+  test button, and editor views already landed earlier, while the remaining
+  generation/profile reorganization is deferred.
+- The About tab reuses `state/diagnostics.ts` instead of adding a second
+  artifact builder.
+
+## 2026-11-20 - Image surface (FH-19)
+
+**Scope**
+- Per-image regenerate/retry: `POST /chats/{id}/images/{imageID}/regenerate`
+  copies the source row with optional prompt/negative/size/steps/CFG/seed
+  overrides and queues a new image row. Chat schema v6 adds `variant_of`
+  (group root), `steps`, and `cfg`; `runImageJob` applies the row overrides and
+  seed before the provider call.
+- UI: `image-inspector` shows the metadata (origin, size, seed, steps/CFG,
+  model/provider, anchor, timestamps) plus the override form and actions
+  (regenerate/retry/delete). History groups variants into one card per original
+  with ‹ › arrows (newest ready selected) and a "variant of #N" note in the
+  inspector.
+- Collapsible image rows: the card renders a thumbnail strip when
+  `layout.images_collapsed` is set, with a per-row expand; the media-rail header
+  owns the one global expand/collapse-all toggle, persisted in
+  `user.config.layout`.
+- Image lab is a top-level menu entry on landing and in the chat Global menu
+  (opens the debug window's Images tab).
+- Tests: `TestImageRegenerateVariant` (overrides reach the provider, root
+  grouping, nested variant inherits prompt), `TestImageRegenerateMissingSource`,
+  and a history test for variant grouping; `layout` normalization covers the new
+  preference.
+
+**Decisions**
+- Variants are separate rows sharing `variant_of` rather than a JSON array: the
+  existing image window/order, pagination, and delete paths keep working, and a
+  deleted variant cannot orphan siblings.
+- The collapse preference is profile-level (`user.config.layout`), matching the
+  other layout values; there is no per-chat image density override.
+
+## 2026-11-20 - Party completeness (FH-18)
+
+**Scope**
+- Per-member out-of-turn Generate: `POST /chats/{id}/party/generate` accepts
+  `{"member":N}`; `StartParty` validates the roster row, the job carries the
+  member, and `GenerateParty`/`runPartyPhases` take a forced member that skips
+  triggers and turn-mode selection while keeping slot reservation, streaming,
+  and commit behavior. The party panel's member rows have a ⚡ action (disabled
+  while that member generates); the header ⚡ and `/party` still run everyone.
+- Party display mode: `party.display` (`panel | last-reply | both`, default
+  both) joins the layered party settings and the shared settings form. In
+  `last-reply` the panel hides its swipe carousels; in `panel` the tail omits
+  transient party drafts, placeholders, and live job boxes, and the panel lists
+  the six newest committed party turns with click-to-expand text.
+- Tests: Go `TestGeneratePartyForMember` (forced member commits only that
+  member) and `TestPartyDisplaySetting` (default, patch, empty-inherit,
+  validation); webui `last-reply` panel-mode test and party settings draft/
+  patch display coverage.
+
+**Decisions**
+- Grouped regeneration of consecutive party replies is deferred as D-084;
+  per-member regeneration already reopens the tail group and rebuilds the
+  selected variant.
+- The panel's committed list expands inline instead of a hover/click overlay;
+  it reuses the existing history text rather than copying it into a second
+  surface.
+
+## 2026-11-20 - Debug observability, first increment (FH-17)
+
+**Scope**
+- Cache observability: `state/cache-summary.ts` derives read/created totals, a
+  hit ratio, and a reported flag from `PromptMeta`; the Turn-details Prompt tab
+  shows hit-ratio and usage-vs-estimate badges and explains the read share.
+- Party diff: `state/prompt-diff.ts` compares message sequences; the payload
+  viewer lists each party prompt's shared message count/chars and first
+  divergence (plus copy and download of the whole preview).
+- Correlation: `TurnMeta.JobID` (`job_id` in JSON) is stamped when a draft is
+  created and when a regenerated variant is appended; the draft commit copies
+  it to the turn. `JobView` already exposed `turn_id`/`draft_key`, and the
+  client job type now carries both, so turns and jobs link both ways.
+- Diagnostic bundle: `state/diagnostics.ts` builds one JSON artifact (system
+  identity, chat, context payload, active jobs, capture entries, terminal
+  tail); Settings → Debug downloads it.
+- Tests: `cache-summary`, `prompt-diff`, `diagnostics`, plus a Go internal
+  test for job-correlation stamping and `TurnMeta` round trip.
+
+**Decisions**
+- Replay is deferred as D-083. It needs a raw-body passthrough in the `api`
+  protocol layer; rebuilding the body through `Client.Stream` would not be a
+  replay, and captured payloads are opt-in. The bundle and correlation land now
+  because they make the existing capture useful without that seam.
+
+## 2026-11-20 - Documentation and artifact cleanup (FH-16)
+
+**Scope**
+- Audited `docs/archive/architectural-spec.txt` section by section against
+  `readme.md` and `docs/systems.md`. Every live rule (topology and storage
+  ownership, window arithmetic, payload buckets, compression, lorebook
+  triggers, party, jobs, images) is covered there in current form; the export
+  also described code that no longer exists (`swipe.go`, `App_Core.db` owning
+  API keys, the old VB/CB allocator).
+- Deleted the retired export and the empty `docs/archive/` folder, and removed
+  its references from `readme.md`, `AGENTS.md`, and `docs/README.md`.
+- `docs/README.md` now records the plan status vocabulary and the retirement
+  rule: absorbed plans keep a status line, retired text is deleted (git
+  history retains it).
+- Pruned `docs/scratchpad.md` to verification notes; open work lives only in
+  `deferred.md` and the active plan.
+- Refreshed the `docs/plans/roadmap.md` baseline (43 Go packages, 40.8k Go /
+  25.3k Go-test lines, 38.2k UI / 8.0k UI-test lines, 85 test files / 431
+  tests, 18 `route` sites, 161 HTTP registrations, new largest-file lists).
+
+**Decisions**
+- The architectural spec is fully absorbed; D-007 is closed. There is no
+  `archive/` folder at rest, so a docs sweep cannot cite a stale authority.
+- `templates/config` and `templates/defines` were already removed in FH-00;
+  `plans/wave-1.md` already carried its landed status, so neither needed work.
+
+## 2026-11-20 - Release-gate dry run (FH-08)
+
+**Scope**
+- Exercised the 1.0 gate documented in `docs/versioning.md` on the current
+  tree; no code or schema changes.
+- Migration: `TestProfileAPITypeMigration` (v7 -> v8 profile),
+  `TestChatStateMigration` (v3 -> v4 chat), and both fresh-baseline tests
+  passed.
+- Bundle boundary: v2 archive accepted by the v3 reader; v3 round trip and
+  missing/extra/tampered-entry rejection passed; HTTP bundle export/import
+  tests passed.
+- Backup/restore: `storage.BackupData` produced a manifest and passed
+  `CheckData`; `backup.Manager` create/list/detail/zip/stage/apply/delete
+  passed, including the staged restore of a mutated shared note.
+- Operator CLI: seeded a real data layout (`App_Core.db`, profile, chat,
+  universes, shared folders), then ran
+  `go run ./cmd/dbtool -data <dir> -check` (system 1 / profile 8 / chat 5,
+  all `integrity=ok`), `dbtool -out <backup>` (6 files), and `dbtool -check` on
+  the backup (all databases `ok`).
+
+**Decisions**
+- The release gate passes in the development environment. The remaining 1.0
+  conditions are operational (tagging and a real deployment trial), not code.
+- FH-08 is recorded as landed; the next work returns to the hardening plan
+  (FH-09 reaction builder).
+
+## 2026-11-19 - Profile-private sharing folder
+
+**Scope**
+- Added the per-profile drop area at `users/<id>/shared/` with the same
+  `.json`/`.md`/`.txt`/`.zst` rules as the public `data/shared/` folder.
+- Routes: `/shared/private` list/upload plus `/shared/private/{name}`
+  download/delete; the public `/shared` routes are unchanged.
+- Settings → Shared now has public and profile cards (upload/import/delete),
+  and profile backups include the private folder.
+- `Deps.ProfileSharedDir` / `Space.ProfileSharedDir` carry the path; the
+  per-space mux keeps it account-scoped.
+
+## 2026-11-19 - Scroll budget redesign (Simple / Traditional / Advanced)
+
+**Scope**
+- Replaced `min_window` and the fixed min/max block allocation with one budget:
+  hard requirements first (INSTRUCT → CT → MRT → LB), then a context-scaled
+  split of AT into R/V/C/S. `user.scroll.budget` drives Simple (formula),
+  Traditional (verbatim only), or Advanced (explicit shares, compression/summary
+  off). RBT auto-sizes from MCW unless a chat/profile override wins.
+- Server: pure `scroll/budget.go` planner + `scroll/allocate_budget.go`, MCW
+  resolution (chat → connection → 48k), live over-window rebuild check, lore
+  ceiling vs actual LB, baked/transient sub-caps with `ignore_budget`, and a
+  `BudgetReport` on `GET /chats/{id}/context` / `POST /chats/{id}/payload`.
+- Compression is one topic: level (High 50% / Middle 65% / Low 80% / Off) sets
+  the keep rate and Off disables the server worker; the browser worker follows
+  the same level.
+- CT is the measured primary payload (newest user message). The configured
+  buffer is only the cache-build safety reserve when no user turn exists;
+  INSTRUCT + CT overflow is a hard validation error, while MRT/LB deficits warn.
+- LB starvation is a real pass: when CT/MRT leave less room than the configured
+  lore ceiling, baked and transient references are re-rendered down to the
+  available room (baked first, then transient) before AT is split.
+- The configured lore ceiling remains the total: baked is resolved first and
+  transient gets at most its sub-cap and the remaining ceiling, so the normal
+  path cannot exceed LORE_BUDGET except for `ignore_budget`/allowed overage.
+- Living appends have a separate per-append budget
+  (`lore_append_tokens`/`lore_append_percent`) bounded by the remaining ceiling;
+  over-cap new references defer to the next rebuild, while `(Updated)` directives
+  always append.
+- Removed `api.ChatOptions.min_window`, `chatsettings.ContextSettings.min_tokens`,
+  `scroll.min_history_turns`, and `scroll.blocks`; legacy `scroll.lore` caps
+  migrate into the budget on load.
+- UI: Settings → Scroll (formula preview + live chat report), the shared
+  `budget-bar` (D-080) in the context inspector and History header, a warning
+  marker in the status meter, and `min_window`/`min_tokens` fields removed from
+  the connection editor, inspector, and payload types.
+
+## 2026-11-19 - Image model macro, help reference, activity window, out-of-turn party
+
+**Scope**
+- `{{image_model}}` macro: expands to the image target connection's model id in
+  image style, textgen pre/post, prompt template, negative prompt, and focus
+  text (chat images and entity Imagine).
+- The prompt-bar help popup is now **Commands & macros**, listing commands and a
+  `PROMPT_MACROS` table (user/universe/party/allparty/allnotuser/self/image_model
+  with where they apply). `docs/systems.md` has the matching macro table.
+- Deferred D-079: About/version row in Settings under Users.
+- Fixed Lit select values (protocol etc.) with `?selected`; image/party panels
+  too.
+- **Out-of-turn party generation:** new `party` job kind,
+  `POST /chats/{id}/party/generate` → `Manager.GenerateParty` (commits the tail,
+  one transient group, party phase only), the party panel ⚡ button, and the
+  `/party` command.
+- **Activity panel** extracted to `activity-panel`: status/queue + quick chat,
+  image, and image-text connection selectors, a connections-settings link, and a
+  reload button; pops out as `?window=activity`. `ui-select` gained
+  `menu-min-width` and a styled search field.
+- Chat settings/lorebook/debug standalone windows now reflect `standalone`
+  (the attribute is reflected), so the pop-out fills the window.
+- Deferred D-078: collapsible image rows + expand/collapse-all.
+
+## 2026-11-19 - Shipped image defaults, command registry, provider parity
+
+**Scope**
+- Image prompt-generation defaults are configuration: `templates/defaults.json
+  user.image` (textgen pre/post, prompt, negative) with Go fallbacks; blank
+  profile/connection fields follow them, and the UI shows the shipped text as a
+  placeholder via a cached `GET /defaults` (`state/defaults.ts`). Updates can
+  change a default without touching user config.
+- **Prompt command registry** (`state/commands.ts`): `PROMPT_COMMANDS` drives
+  the composer autocomplete and the new **Commands…** popup
+  (`components/command-help.ts`), while `parseImageCommand` drives dispatch, so
+  help and behavior share one source. Autocomplete now lists commands before
+  quick replies.
+- OpenAI/OpenRouter parity tests: a minimal OpenAI `/models` payload and a rich
+  OpenRouter payload (string pricing, `top_provider.max_completion_tokens`)
+  normalize to the same metadata fields; both presets use
+  `/chat/completions`, `/models`, `/images/generations`.
+- `metadata_source` is only set when the provider actually published metadata.
+- Deferred: D-078 collapsible image rows + expand/collapse-all toggle.
+
+## 2026-11-19 - Select value bug, direct image prompt, image management note
+
+**Scope**
+- Fixed `<select>` values that rendered as the first option (Lit commits
+  `.value` before the options exist): provider **protocol** (so a NanoGPT row
+  displayed/saved as `openai`), endpoint mode/scheme, client source, auth
+  scheme, connection type, and the image connection/focus/source selectors now
+  mark the matching `<option>` with `?selected`.
+- `/image <prompt>` is now the **direct text→image** path. Scene mode is
+  explicit (`/image scene`, a focus keyword, or bare `/image`); `raw`/`text`
+  stay as aliases. `enqueue()` also routes any `/image` text through the image
+  path, so no send route (including the pre-send payload preview) can commit it
+  as a chat message.
+- Deferred: D-077 image management (regenerate with adjusted generator
+  variables, swipe variants, retry, metadata inspector).
+
+## 2026-11-19 - Image prompt templates, textgen docs, inherited refresh, 401 guard
+
+**Scope**
+- Image prompt defaults moved to `templates/defaults.json user.image`
+  (`textgen_pre`, `textgen_post`, `prompt`, `negative`) with Go fallbacks, so
+  the shipped text is the single source and the UI can describe it.
+- The `image_prompt` template now always preserves the generated description:
+  `{{prompt}}` is replaced, a template without the macro is used as a prefix,
+  and an empty template passes the description through. Negative prompts
+  resolve `{{prompt}}` but never absorb the positive description.
+- Settings → Images and the connection form explain that
+  `image_textgen_pre/post` wrap the text model that *writes the image
+  description*, with the built-in defaults spelled out and a `{{prompt}}`
+  placeholder on the template.
+- Chat Settings → Images now re-resolves `image_inherited` when the profile
+  changes (or the window regains focus) without clobbering an unsaved draft,
+  instead of showing "inherit — none" until a page reload.
+- Image targets fail fast with `not_configured` when a **public** endpoint has
+  no secret and auth is not `none`; provider 401/403 responses map to the same
+  actionable message. Local/private/`.local` endpoints stay unauthenticated.
+- The connection form shows the provider endpoint's auth state (scheme +
+  secret) and warns when it has no secret.
+
+## 2026-11-19 - Model catalogs, UI notes, connection form order
+
+**Scope**
+- NanoGPT paths corrected against the provider docs: image generation is
+  `/api/v1/images/generations` (not `/v1/images/generations`), and text model
+  discovery uses `/api/v1/models?detailed=true`.
+- Per-type model catalogs (`ProviderSpec.ModelsPaths`): NanoGPT image
+  connections list `/api/v1/image-models`, so an image connection no longer
+  shows chat models. Both model routes accept `?type=` for an unsaved
+  connection, and the connection form refetches when the type changes.
+- Provider model payloads now supply metadata (`context_length`,
+  `max_output_tokens`, `top_provider.max_completion_tokens`, unit-aware
+  `pricing`, `capabilities`, `output_modalities`, `category`). Lists are
+  filtered by connection type when the provider reports a mode; an id-only
+  catalog is returned unchanged. LiteLLM enrichment only fills gaps.
+- Connection form order is name → provider endpoint → type.
+- The model field is now a searchable `ui-select` (search box + virtual list)
+  with a per-model detail line (context/output/price/mode/vision/reasoning)
+  and a "models" action button; a raw id input remains for manual overrides.
+- `/image text <prompt>` is an alias of `/image raw` (direct text→image),
+  alongside the scene path (`/image`, `/image scene`) that lets the text model
+  write the prompt.
+- Deferred: D-073 (whole Connections tab redesign, including the `Name #id`
+  title convention) and D-074 (model picker catalog/filter affordances).
+
+## 2026-11-19 - API vs connection split
+
+**Scope**
+- Removed `type` from the API row. Type is a connection setting only, so one
+  provider account can back a `chat` and an `image` connection at the same
+  time. API rows no longer validate or store a connection type; connections no
+  longer have to match a parent type, only the protocol's supported types.
+- `CreateConnection` defaults an omitted type to `chat` when supported (else the
+  protocol's first type); `UpdateConnection` re-validates the type against the
+  target API's protocol when either changes.
+- Profile schema **v8** drops the legacy `api.type` column (`ALTER TABLE api
+  DROP COLUMN type`, guarded for fresh databases). No data is rewritten:
+  connection rows already carried their own type.
+- UI: the provider form no longer shows a type; the connection form's type
+  picker is filtered by the selected API's protocol capabilities and defaults
+  from that list, and both forms now state which layer owns what. API rows in
+  the nav show their connection count instead of a type.
+- Docs: the two-layer contract is spelled out in `AGENTS.md`,
+  `docs/systems.md`, `docs/database.md`, and `readme.md`.
+- Tests: API CRUD without type, one account backing chat + image connections,
+  implicit-type default, protocol/type rejection on update, v7→v8 column drop,
+  and connection-type capability helpers.
+
+## 2026-11-19 - Provider presets, LiteLLM metadata, image lab
+
+**Scope**
+- Added OpenRouter and NanoGPT provider presets. `ProviderSpec` now carries
+  `default_base_url` plus default chat/models/image paths, resolved onto
+  `ResolvedConnection`; NanoGPT's root `/v1/images/generations` no longer
+  collides with its `/api/v1` chat/models base.
+- Added `server/src/modelinfo`: LiteLLM's `model_prices_and_context_window.json`
+  is cached under `<data>/cache/litellm-models.json`, loaded offline at boot,
+  refreshed every 24h, and used to enrich provider model lists with context,
+  max-output, pricing, mode, and vision/reasoning flags.
+- Connection forms show model metadata, a model max-context/output cap, clamp
+  context/max-response inputs to it, and offer a "use model max" context chip.
+- A generic `openai` API row whose base URL host matches a preset inherits that
+  preset's chat/models/image paths (`EffectiveProvider`), so a NanoGPT URL saved
+  under OpenAI-compatible still pulls `/api/v1/models`. The provider form mirrors
+  the match and offers to switch the protocol explicitly.
+- Image testing: `/image raw <prompt>` skips history + textgen, `/image scene`
+  aliases the normal path, and Debug → Images runs scene/raw requests with
+  job/image results. A menu entry is deferred as D-071.
+- Tests: provider preset/path resolution, modelinfo cache/offline/lookup,
+  raw image mode, image-lab component, and command parsing.
+- `go vet ./...`, `go test ./...`, `npm test` (381), `npm run build`, and
+  `scripts/docs.ps1 -Check` pass.
+
+## 2026-11-18 - Wave 2 FEAT-01: backup/restore UI
+
+**Scope**
+- Extracted the dbtool logic into `storage/backup.go` (`BackupData`,
+  `CheckData`, `ReadBackupManifest`) so the CLI and the UI share one snapshot
+  implementation.
+- New `server/src/backup/` manager: server-side snapshots under
+  `<data>/backups`, summaries/manifests, zip download, delete, and
+  `StageRestore`/`ApplyPending`.
+- `main` applies a staged restore before `bootstrap` opens any database handle;
+  the swap moves the current data aside, validates the staged copy, and
+  restores the backup's system DB/users/shared folder.
+- Admin routes: `GET/POST /system/backups`,
+  `GET/DELETE /system/backups/{name}`, `.../download`, `.../restore`,
+  `GET /system/backups/pending`.
+- New Settings → Backup tab: create/list/download/detail/delete backups and
+  stage a restore with a restart warning.
+- Tests: storage backup layout/integrity, backup manager create/list/zip/stage/
+  apply/path guards, HTTP routes, and the UI component.
+- `go vet ./...`, `go test ./...`, `npm test`, `npm run build`, and
+  `scripts/docs.ps1 -Check` pass.
+
+## 2026-11-18 - Wave 2 CMP-01: split the chat facade
+
+**Scope**
+- Split `server/src/chat/chat.go` (925 lines) into responsibility files:
+  `session_create.go`, `turns.go`, `preview.go`, `session_info.go`,
+  `party_facade.go`, `lifecycle.go`, and `refs.go`.
+- `chat.go` keeps the package contract, Scroll boundary, setting keys,
+  Manager/constructor, chat locks, connection helpers, and dependency setters
+  (~210 lines).
+- No behavior change: moved code verbatim, public `*Manager` API unchanged,
+  existing tests pass without edits.
+- `go vet ./...`, `go test ./...`, and `scripts/docs.ps1 -Check` pass;
+  regenerated `docs/generated/packages.md` (chat package file count).
+
+## 2026-11-18 - Wave 1 W1-3: shared image pipeline stages
+
+**Scope**
+- Added `chat/image_pipeline.go`: `resolveImageBackend` (connection, native
+  mode, driver, image options) and `imageTextgen` (one text-generation call)
+  shared by chat scene image jobs and entity "Imagine".
+- Scene and entity entry points keep their own message builders, fallback
+  prompts, templates, and result handling; no provider body or prompt text
+  changed.
+- Added `media.ExtensionForMIMEOr`; removed `chat.extensionForMIME`,
+  `httpapi.generatedAssetExt`, and moved branch copies onto the shared helper.
+- Added entity textgen and entity native tests; existing scene/native and
+  entity fallback tests stay unchanged.
+- `go vet ./...`, `go test ./...`, and `scripts/docs.ps1 -Check` pass.
+- Wave 1 complete; roadmap `GEN-01`/`GEN-03` marked landed.
+
+## 2026-11-18 - Wave 1 W1-2: one request-body entry point
+
+**Scope**
+- Deleted the one-caller `api.BuildRequestBody` alias; the debug payload preview
+  and the protocol body tests now call `api.BuildBody` directly.
+- Renamed the protocol tests to `TestBuildBody*` and regenerated
+  `docs/generated/tests.md`.
+- No wire-body change; `go test ./src/api/... ./src/chat/...` green.
+- Roadmap `GEN-04` marked landed.
+
+## 2026-11-18 - Wave 1 W1-1: large filter sets switch to multiselect
+
+**Scope**
+- `ui-multiselect` accepts string options or `{value,label,meta}` options; the
+  emitted `change` values and the `currentValues` contract are unchanged.
+- `pick-panel` adds `filterDisplay` (`auto|chips|multiselect`) and
+  `filterThreshold` (default 20). Above the threshold it renders the searchable
+  multiselect against the same filter keys/groups and emits the same
+  `filter-change` payload.
+- Tests cover label/count rendering, value emission, the 20/21 threshold,
+  forced display modes, external `activeFilters`, and reset.
+- D-070 and roadmap `QUAL-02` marked landed.
+
+## 2026-11-18 - Plan rebuild, versioning policy, tag-filter note
+
+**Scope**
+- Replaced the active sequencing with `docs/plans/roadmap.md`: four tracks
+  (`FEAT` implement, `QUAL` improve, `GEN` generalize, `CMP` compartmentalize),
+  a re-measured baseline, wave sequencing, gates, and a deferred map.
+  `priority-audit.md` remains the historical 2026-11-17 audit.
+- Added `docs/versioning.md` and a readme summary: build/SemVer, independent
+  system/profile/chat schema versions, bundle format versions, entity
+  `created_by`/`version` as content revision, unversioned HTTP until an
+  external client exists, and the pre-1.0 → 1.0 compatibility gate.
+- Recorded D-070: `pick-panel` filter chips should switch to a multiselect
+  above ~20 distinct tag options.
+- Corrected `docs/database.md` (chat schema is v5) and aligned the versioning
+  checklist with the migration rules.
+
+## 2026-11-18 - Header close, resizable panels, tag combobox
+
+**Scope**
+- **Close chat** moved out of the Global dropdown to a red header button
+  immediately left of the chat label (a spacer pushes it right), so it sits
+  near the usual close corner without matching it.
+- New `ui-splitter`: draggable `x`/`y` divider with arrow-key/Home/End,
+  double-click reset, and a `storage-key` for persisted sizes. Wired into the
+  library sidebar, the lorebook books/entries panes, the universe Lorebook
+  tab, and resizable `pick-panel` heights (landing universes, party picker).
+- New `ui-multiselect`: chip input with a suggestion menu (Enter/comma add,
+  Backspace remove, case-insensitive dedupe, free text). Replaces the comma
+  inputs for universe/character tags, party quick-create tags, and lorebook
+  keyword lists; `formList` reads the chip values in form payloads.
+- Rebuilt the packaged UI and server so the shipped `example` card field is
+  accepted again.
+
+## 2026-11-18 - Shared pick panel across every selection list
+
+**Scope**
+- `pick-panel` grew custom sort comparators (`PickSortOption.compare`),
+  grouped filter chips (OR inside a group, AND across groups), hidden
+  `keywords`, `values` for numeric sorts, per-row `rowActions`, an `activate`
+  event (double-click), and a `visible-change` count event.
+- Adopted by: lorebook books (name/entry-count sorts; chat/universe/user
+  filters) and entries (name/priority sorts; trigger filters), the
+  universe-card Lorebook tab, the universes / characters / promptbook library
+  sidebars (search now lives in the panel; `library-shell` gained
+  `own-search` + `list-title` and takes its count from `visible-change`), the
+  landing chat list (most recent / name / turns, original/branch filters,
+  resume/delete actions, double-click to open) and universe picker, and the
+  party character picker (source/tag filters, add action).
+- Trigger classification moved to `state/lorebook-filter.ts` and is shared by
+  both lorebook entry lists.
+- Chat Settings connection picker switched to the searchable `ui-select`.
+
+## 2026-11-18 - Settings and editor UI pass
+
+**Scope**
+- Settings order: System (admin) → Connections → Global Queue → Images →
+  Compression → Profile → Appearance → History → Quick replies → Regex →
+  Shared → Debug; "Generation" is now "Global Queue".
+- Connections nav: filter box, connection-type filter, type badges, and counts.
+- Lorebook editor: vector/RRF fields moved under keyword/BM25 score matching;
+  "enabled (gate only)" wording with a trigger hint.
+- Universe editor: full-width form; instruction rules use a left column
+  (required + name), right column (note/summary + default toggle), reorder and
+  delete at the edge, instruction below.
+- Promptbook attach list shows each entry's note.
+- Character editor: General | Content | Extra Lore | Advanced; Advanced
+  documents the `config` escape hatch; triggers collapse by default; notes
+  default keyword is `{{self}}` (expanded to the character name at match time);
+  clearer enabled wording.
+- History pop-out opens the history browser directly.
+- Rail splitters get a brighter line and a dotted drag grip.
+- Deferred notes: toggle switch, Profile tab reorganization, built-in themes,
+  popup component, and a unified generation workspace.
+
+## 2026-11-18 - TTS plan saved, deferred
+
+**Scope**
+- Wrote `docs/plans/tts.md` (tts connections, schema v6 clips, provider
+  registry, job priority, speak/playback UI, settings) and marked D-005 as a
+  low-priority deferred feature; the provider/transport choice is pending.
+- Next feature work: backup/restore UI (D-020), then the per-profile sharing
+  folder (D-016).
+
 ## 2026-11-18 - Appearance settings + CSS-variable theming (D-048)
 
 **Scope**

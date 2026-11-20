@@ -17,6 +17,8 @@ package bundle
 import (
 	"archive/tar"
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -34,7 +36,15 @@ import (
 const Format = "chronicles-decree"
 
 // Version is the archive container version (JSON bundles are version 1).
-const Version = 2
+// v3 adds the per-file integrity list; v2 archives stay readable.
+const Version = 3
+
+// ManifestFile is one integrity record for an archive entry.
+type ManifestFile struct {
+	Path   string `json:"path"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
 
 // Manifest is the archive's self-description (entry "bundle.json").
 type Manifest struct {
@@ -44,6 +54,9 @@ type Manifest struct {
 	Name       string `json:"name,omitempty"`
 	ExportedAt string `json:"exported_at"`
 	AppVersion string `json:"app_version,omitempty"`
+	// Files is the v3 integrity list. v2 archives omit it; readers of v2
+	// ignore it if present.
+	Files []ManifestFile `json:"files,omitempty"`
 }
 
 // File is one archive entry.
@@ -79,10 +92,6 @@ var ErrInvalidArchive = errors.New("bundle: invalid archive")
 func Write(w io.Writer, manifest Manifest, files []File) error {
 	manifest.Format = Format
 	manifest.Version = Version
-	header, err := json.MarshalIndent(manifest, "", "  ")
-	if err != nil {
-		return fmt.Errorf("bundle: encode manifest: %w", err)
-	}
 	seen := map[string]bool{manifestPath: true}
 	sorted := append([]File(nil), files...)
 	sort.Slice(sorted, func(i, j int) bool { return sorted[i].Path < sorted[j].Path })
@@ -94,6 +103,17 @@ func Write(w io.Writer, manifest Manifest, files []File) error {
 			return fmt.Errorf("%w: duplicate entry %q", ErrInvalidArchive, file.Path)
 		}
 		seen[file.Path] = true
+	}
+	manifest.Files = make([]ManifestFile, 0, len(sorted))
+	for _, file := range sorted {
+		sum := sha256.Sum256(file.Data)
+		manifest.Files = append(manifest.Files, ManifestFile{
+			Path: file.Path, Size: int64(len(file.Data)), SHA256: hex.EncodeToString(sum[:]),
+		})
+	}
+	header, err := json.MarshalIndent(manifest, "", "  ")
+	if err != nil {
+		return fmt.Errorf("bundle: encode manifest: %w", err)
 	}
 
 	zw, err := zstd.NewWriter(w, zstd.WithEncoderLevel(zstd.SpeedDefault))
@@ -214,10 +234,64 @@ func Read(r io.Reader, limits Limits) (Manifest, []File, error) {
 	if manifest.Format != Format {
 		return Manifest{}, nil, fmt.Errorf("%w: unsupported format %q", ErrInvalidArchive, manifest.Format)
 	}
-	if manifest.Version != Version {
+	switch manifest.Version {
+	case 2:
+		// v2 has no integrity list; any present Files field is ignored.
+	case 3:
+		if err := validateManifestFiles(manifest, files, limits); err != nil {
+			return Manifest{}, nil, err
+		}
+	default:
 		return Manifest{}, nil, fmt.Errorf("%w: unsupported version %d", ErrInvalidArchive, manifest.Version)
 	}
 	return manifest, files, nil
+}
+
+// validateManifestFiles checks the v3 integrity list against the archive
+// entries: every manifest path must exist once with the recorded size and
+// SHA-256, and no archive entry may be missing from the list.
+func validateManifestFiles(manifest Manifest, files []File, limits Limits) error {
+	if len(manifest.Files) != len(files) {
+		return fmt.Errorf("%w: manifest lists %d files, archive contains %d",
+			ErrInvalidArchive, len(manifest.Files), len(files))
+	}
+	byPath := make(map[string]ManifestFile, len(files))
+	for _, entry := range manifest.Files {
+		if err := ValidatePath(entry.Path); err != nil {
+			return err
+		}
+		if limits.MaxPathLen > 0 && len(entry.Path) > limits.MaxPathLen {
+			return fmt.Errorf("%w: manifest path is too long", ErrInvalidArchive)
+		}
+		if entry.Size < 0 || entry.Size > limits.MaxFileBytes {
+			return fmt.Errorf("%w: manifest size for %q is invalid", ErrInvalidArchive, entry.Path)
+		}
+		if len(entry.SHA256) != sha256.Size*2 {
+			return fmt.Errorf("%w: manifest hash for %q is invalid", ErrInvalidArchive, entry.Path)
+		}
+		if _, err := hex.DecodeString(entry.SHA256); err != nil {
+			return fmt.Errorf("%w: manifest hash for %q is invalid", ErrInvalidArchive, entry.Path)
+		}
+		if _, duplicate := byPath[entry.Path]; duplicate {
+			return fmt.Errorf("%w: duplicate manifest entry %q", ErrInvalidArchive, entry.Path)
+		}
+		byPath[entry.Path] = entry
+	}
+	for _, file := range files {
+		entry, ok := byPath[file.Path]
+		if !ok {
+			return fmt.Errorf("%w: archive entry %q is missing from the manifest", ErrInvalidArchive, file.Path)
+		}
+		if int64(len(file.Data)) != entry.Size {
+			return fmt.Errorf("%w: size mismatch for %q", ErrInvalidArchive, file.Path)
+		}
+		sum := sha256.Sum256(file.Data)
+		got := hex.EncodeToString(sum[:])
+		if !strings.EqualFold(got, entry.SHA256) {
+			return fmt.Errorf("%w: hash mismatch for %q", ErrInvalidArchive, file.Path)
+		}
+	}
+	return nil
 }
 
 // ValidatePath rejects absolute, escaping, and platform-unsafe paths.

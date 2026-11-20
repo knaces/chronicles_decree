@@ -55,7 +55,7 @@ describe("chat menu", () => {
     const el = await mount();
     await openGlobal(el);
     const direct = directGlobalLabels(el);
-    expect(direct.some((label) => label.startsWith("Close chat"))).toBe(true);
+    expect(direct.some((label) => label.startsWith("Close chat"))).toBe(false);
     expect(direct.some((label) => label.startsWith("Universes"))).toBe(true);
     expect(direct.some((label) => label.startsWith("Settings"))).toBe(true);
     expect(direct.some((label) => label.startsWith("Users"))).toBe(false);

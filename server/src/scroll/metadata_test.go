@@ -22,8 +22,8 @@ func TestPayloadMetadata(t *testing.T) {
 	if first.MaxWindow != scroll.DefaultMaxWindow {
 		t.Fatalf("max_window = %d, want %d", first.MaxWindow, scroll.DefaultMaxWindow)
 	}
-	if first.RebuildTurns != scroll.DefaultRebuildTurns {
-		t.Fatalf("rebuild_turns = %d, want %d", first.RebuildTurns, scroll.DefaultRebuildTurns)
+	if first.RebuildTurns != scroll.AutoRebuildTurns(scroll.DefaultMaxWindow) {
+		t.Fatalf("rebuild_turns = %d, want auto %d", first.RebuildTurns, scroll.AutoRebuildTurns(scroll.DefaultMaxWindow))
 	}
 	if first.TurnsSinceRebuild != 0 {
 		t.Fatalf("turns_since_rebuild = %d after rebuild, want 0", first.TurnsSinceRebuild)
@@ -62,8 +62,9 @@ func TestPayloadMarksCompressedTurns(t *testing.T) {
 	m, store, chatID := newStack(t)
 	ctx := context.Background()
 
-	// Long turns so the verbatim token floor (4k) is met after 8 turns,
-	// leaving the older turns in the middle buffer.
+	// Long turns so older history overflows the verbatim bucket, leaving
+	// the oldest fitted turns in the compression bucket.
+	m.MaxWindow = 12000
 	member := int64(0)
 	text := strings.Repeat("word ", 120) // ~600 runes
 	var ids []int64
@@ -75,8 +76,8 @@ func TestPayloadMarksCompressedTurns(t *testing.T) {
 		ids = append(ids, turn.ID)
 	}
 
-	// The oldest turn lands in the middle buffer (volatile 4 + verbatim 8).
-	target := ids[0]
+	// The oldest compression-bucket turn.
+	target := ids[4]
 	if err := store.SetCompressedText(ctx, chatID, target, "tiny"); err != nil {
 		t.Fatalf("SetCompressedText: %v", err)
 	}

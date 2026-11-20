@@ -122,7 +122,7 @@ func newImageStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager, 
 	provider := newMockImageProvider(t)
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "image", Name: "mock", Connection: provider.srv.URL, Protocol: "openai",
+		Name: "mock", Connection: provider.srv.URL, Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -375,6 +375,49 @@ func TestImageJobTwoStep(t *testing.T) {
 	}
 }
 
+// TestImageRawPrompt pins the raw test mode: the prompt goes straight to the
+// image driver and no text-generation call is made.
+func TestImageRawPrompt(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID, provider := newImageStack(t)
+	ctx := context.Background()
+	tr := &lockedTransport{reply: "unused"}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	img, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{
+		Mode: "raw", Prompt: "a red fox in a snowy forest",
+	}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage: %v", err)
+	}
+	view := waitJob(t, m, chatID, job.ID)
+	if view.State != chat.JobDone {
+		t.Fatalf("job = %+v", view)
+	}
+	got, err := m.GetImageView(ctx, chatID, img.ID)
+	if err != nil || got.Status != "ready" {
+		t.Fatalf("image = %+v %v", got, err)
+	}
+	if got.Origin != "manual-raw" || got.Prompt != "a red fox in a snowy forest" {
+		t.Fatalf("image row = %+v", got)
+	}
+	req := provider.lastRequest()
+	if req["prompt"] != "a red fox in a snowy forest" {
+		t.Fatalf("provider prompt = %v", req["prompt"])
+	}
+	if tr.callCount() != 0 {
+		t.Fatalf("textgen calls = %d, want 0", tr.callCount())
+	}
+}
+
+func TestImageRawPromptRequired(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID, _ := newImageStack(t)
+	if _, _, err := m.StartImage(context.Background(), chatID, chat.ImagePromptRequest{Mode: "raw"}, "manual"); err == nil {
+		t.Fatal("empty raw prompt should fail")
+	}
+}
+
 // TestImageHistoryMinimums pins max(max_tokens, max_turns): history is
 // included until BOTH minimums are satisfied.
 func TestImageHistoryMinimums(t *testing.T) {
@@ -550,7 +593,7 @@ func TestImageConnectionValidation(t *testing.T) {
 
 	apis := api.New(store)
 	chatAPI, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://127.0.0.1:9", Protocol: "openai",
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)
@@ -573,7 +616,7 @@ func TestImageConnectionValidation(t *testing.T) {
 
 	// A multimodal connection without the image capability is rejected.
 	mmAPI, err := apis.CreateAPI(ctx, api.API{
-		Type: "multimodal", Connection: "http://127.0.0.1:9", Protocol: "openai",
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI mm: %v", err)
@@ -605,7 +648,7 @@ func TestImageConnectionValidation(t *testing.T) {
 
 	// Text generation accepts chat, multimodal, and image_textgen only.
 	imgAPI, err := apis.CreateAPI(ctx, api.API{
-		Type: "image", Connection: "http://127.0.0.1:9", Protocol: "openai",
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI image: %v", err)
@@ -625,7 +668,7 @@ func TestImageConnectionValidation(t *testing.T) {
 	}
 
 	tgAPI, err := apis.CreateAPI(ctx, api.API{
-		Type: "image_textgen", Connection: "http://127.0.0.1:9", Protocol: "openai",
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI textgen: %v", err)
@@ -671,7 +714,7 @@ func TestNativeImageGeneration(t *testing.T) {
 
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "multimodal", Connection: srv.URL, Protocol: "openai",
+		Connection: srv.URL, Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

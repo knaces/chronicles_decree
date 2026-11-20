@@ -5,6 +5,7 @@ import { store } from "../state/store";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
 import { SparseOverrides } from "../state/overrides";
+import { subscribeProfile } from "../state/profile";
 import type { FieldAccess } from "../state/overrides";
 import { connections, connectionsFor } from "../state/connections";
 import type {
@@ -189,6 +190,8 @@ export class ChatImagesPanel extends LitElement {
   declare _connections: Connection[];
   declare _error: string;
   declare _busy: boolean;
+  private _unsubscribeProfile: (() => void) | null = null;
+  private _refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     super();
@@ -208,6 +211,32 @@ export class ChatImagesPanel extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    // Profile-level image settings (the inherited layer) can change in
+    // Settings → Images or another window; re-resolve instead of showing a
+    // stale "inherit — none" until a page reload.
+    this._unsubscribeProfile = subscribeProfile(() => this.scheduleRefresh());
+    window.addEventListener("focus", this.onWindowFocus);
+  }
+
+  disconnectedCallback(): void {
+    this._unsubscribeProfile?.();
+    this._unsubscribeProfile = null;
+    window.removeEventListener("focus", this.onWindowFocus);
+    if (this._refreshTimer) clearTimeout(this._refreshTimer);
+    this._refreshTimer = null;
+    super.disconnectedCallback();
+  }
+
+  private onWindowFocus = (): void => this.scheduleRefresh();
+
+  private scheduleRefresh(): void {
+    // Never clobber an unsaved override draft.
+    if (this._o.dirty || this._busy) return;
+    if (this._refreshTimer) clearTimeout(this._refreshTimer);
+    this._refreshTimer = setTimeout(() => {
+      this._refreshTimer = null;
+      void this.load();
+    }, 150);
   }
 
   private async load(): Promise<void> {
@@ -217,6 +246,7 @@ export class ChatImagesPanel extends LitElement {
         api.chats.get(this.chatId),
         connections.load(),
       ]);
+      if (this._o.dirty) return; // a save started while we were loading
       this.applyInfo(info, conns);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
@@ -305,10 +335,11 @@ export class ChatImagesPanel extends LitElement {
           else this.setField(key, Number(raw));
         }}
       >
-        <option value="inherit">inherit — ${this.connectionName(Number(this.inheritedFieldValue(key)))}</option>
-        <option value="0">none (disabled)</option>
+        <option value="inherit" ?selected=${value === "inherit"}>inherit — ${this.connectionName(Number(this.inheritedFieldValue(key)))}</option>
+        <option value="0" ?selected=${value === "0"}>none (disabled)</option>
         ${options.map(
-          (c) => html`<option value=${String(c.id)}>${c.name} (${c.type})</option>`,
+          (c) =>
+            html`<option value=${String(c.id)} ?selected=${value === String(c.id)}>${c.name} (${c.type})</option>`,
         )}
       </select>`,
     );
@@ -400,8 +431,8 @@ export class ChatImagesPanel extends LitElement {
             "source",
             "source",
             html`<select .value=${String(this.fieldValue("source"))} @change=${(e: Event) => this.setField("source", (e.target as HTMLSelectElement).value)}>
-              <option value="universe">universe replies</option>
-              <option value="any">any reply (reserved)</option>
+              <option value="universe" ?selected=${String(this.fieldValue("source")) === "universe"}>universe replies</option>
+              <option value="any" ?selected=${String(this.fieldValue("source")) === "any"}>any reply (reserved)</option>
             </select>`,
           )}
           ${this.field(
@@ -432,11 +463,10 @@ export class ChatImagesPanel extends LitElement {
             "focus",
             "focus",
             html`<select .value=${String(this.fieldValue("focus"))} @change=${(e: Event) => this.setField("focus", (e.target as HTMLSelectElement).value)}>
-              <option value="freefocus">freefocus</option>
-              <option value="environment">environment</option>
-              <option value="user">user</option>
-              <option value="npc">npc</option>
-              <option value="target">target</option>
+              ${["freefocus", "environment", "user", "npc", "target"].map(
+                (focus) =>
+                  html`<option value=${focus} ?selected=${String(this.fieldValue("focus")) === focus}>${focus}</option>`,
+              )}
             </select>`,
           )}
           ${this.field(

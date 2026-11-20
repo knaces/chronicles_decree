@@ -126,7 +126,7 @@ func TestEndToEndViaStorage(t *testing.T) {
 	m := api.New(store)
 	ctx := context.Background()
 	a, err := m.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://api.openai.com/v1", Protocol: "openai",
+		Connection: "https://api.openai.com/v1", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

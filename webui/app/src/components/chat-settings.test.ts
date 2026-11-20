@@ -89,18 +89,18 @@ function selects(el: ChatSettings): HTMLSelectElement[] {
 describe("chat settings general", () => {
   it("selects the chat's saved scenario and connection after options load", async () => {
     const el = await mount();
-    const all = selects(el);
-    const scenario = all.find((select) =>
+    const scenario = selects(el).find((select) =>
       [...select.options].some((option) => option.value === "Alternate"),
     )!;
-    const connection = all.find((select) =>
-      [...select.options].some((option) => option.value === "3"),
-    )!;
+    const connection = el.shadowRoot!.querySelector("ui-select") as
+      | (HTMLElement & { items: { key: string | number }[]; value: string | number | null })
+      | null;
 
     expect([...scenario.options].find((option) => option.value === "Starter")?.selected).toBe(true);
     expect(scenario.value).toBe("Starter");
-    expect([...connection.options].find((option) => option.value === "2")?.selected).toBe(true);
-    expect(connection.value).toBe("2");
+    expect(connection).toBeTruthy();
+    expect(connection!.items.map((item) => String(item.key))).toEqual(["0", "2", "3"]);
+    expect(String(connection!.value)).toBe("2");
   });
 
   it("reloads when promptbook entries change", async () => {

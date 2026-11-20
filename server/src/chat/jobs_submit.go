@@ -47,6 +47,41 @@ func (m *Manager) StartContinue(ctx context.Context, chatID, turnID int64, reque
 	return m.jobs.submit(ctx, chatID, JobKindContinue, 0, tail.ID, "", "", requestID)
 }
 
+// StartParty enqueues an out-of-turn party reaction: party members respond to
+// the current tail without a new user prompt or main reply. member 0 runs the
+// normal trigger selection; a positive id generates that one member regardless
+// of triggers (an explicit panel action).
+func (m *Manager) StartParty(ctx context.Context, chatID, member int64, requestID string) (*Job, error) {
+	tail, err := m.tailTurn(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	settings, err := m.EffectivePartySettings(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	if !settings.Enabled {
+		return nil, fmt.Errorf("%w: party generation is disabled", apperr.ErrValidation)
+	}
+	if member > 0 {
+		roster, err := m.partyRoster(ctx, chatID)
+		if err != nil {
+			return nil, err
+		}
+		found := false
+		for _, pm := range roster {
+			if pm.Row.ID == member {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("%w: party member %d is not in this chat", apperr.ErrValidation, member)
+		}
+	}
+	return m.jobs.submit(ctx, chatID, JobKindParty, member, tail.ID, "", "", requestID)
+}
+
 // StartRegenerateDraft enqueues a regenerate job for an active draft.
 func (m *Manager) StartRegenerateDraft(ctx context.Context, chatID int64, key, requestID string) (*Job, error) {
 	draft, ok := m.DraftView(ctx, chatID, key)

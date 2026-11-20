@@ -22,6 +22,7 @@ func mountAdminRoutes(mux *http.ServeMux, h *globalHandlers) {
 	mux.HandleFunc("DELETE /users/{id}/invite", h.adminOnly(h.cancelInvite))
 	mux.HandleFunc("GET /system", h.adminOnly(h.getSystem))
 	mux.HandleFunc("PUT /system", h.adminOnly(h.putSystem))
+	mountBackupRoutes(mux, h)
 }
 
 func (h *globalHandlers) listUsers(w http.ResponseWriter, r *http.Request) {

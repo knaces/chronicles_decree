@@ -180,8 +180,8 @@ asserts none of them appears in any payload block. Do not scan for a generic
 ### Current state
 
 `server/src/bundle` + `httpapi/bundle_routes.go` already implement tar+zstd with
-a JSON manifest (`format: chronicles-decree`, `version: 2`, `kind`, `name`,
-`exported_at`) and one root folder per entity:
+a JSON manifest (`format: chronicles-decree`, `version: 3`, `kind`, `name`,
+`exported_at`, `files`) and one root folder per entity:
 
 ```
 bundle.json
@@ -215,8 +215,8 @@ never overwritten.
 
 | Gap | Note |
 |---|---|
-| Character images have no producer | `Character.AssetDir`/`images/` is reserved; nothing writes there until image work lands. |
+| Character images have no producer | Resolved: the entity gallery and Imagine routes write `character.images` files and bundles export/import them. |
 | Chat bundles | D-038; container is ready, branching data model is the prerequisite. |
-| No integrity data | Add `files: [{path,size,sha256}]` in manifest v3; v2 readers ignore it. It also lets the re-import fingerprint cover assets, so an asset-only change is detected. |
+| Integrity data | Resolved (2026-11-20): manifest v3 carries `files: [{path,size,sha256}]`, import validates it, and v2 archives stay readable. |
 | Universe lorebooks | Embedded in the card; `lorebooks/` is reserved only. |
 | Promptbook refs | Cards no longer cite promptbooks; only profile/chat refs exist, and bundles do not carry them. |

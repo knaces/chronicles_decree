@@ -1,0 +1,272 @@
+// Budget model: hard requirements first, then a context-scaled split of the
+// remainder. This file is pure arithmetic (no storage / no engine state) so
+// the planner can be unit-tested at any MCW without a chat.
+package scroll
+
+import (
+	"fmt"
+	"math"
+	"strings"
+
+	"chronicles-decree/server/src/compressor"
+	"chronicles-decree/server/src/defaults"
+)
+
+// BudgetHard is the measured hard-block usage. Instruct includes state (the
+// State field is the informational subset), exactly as documented in
+// docs/plans/scroll-budget.md.
+type BudgetHard struct {
+	Instruct      int `json:"instruct"`
+	State         int `json:"state,omitempty"`
+	CurrentTurn   int `json:"current_turn"`
+	Recent        int `json:"recent"`
+	Lore          int `json:"lore"`
+	LoreBaked     int `json:"lore_baked,omitempty"`
+	LoreTransient int `json:"lore_transient,omitempty"`
+}
+
+// BudgetTargets are the AT bucket caps. Summary is the residual.
+type BudgetTargets struct {
+	Reserved    int `json:"reserved"`
+	Verbatim    int `json:"verbatim"`
+	Compression int `json:"compression"`
+	Summary     int `json:"summary"`
+}
+
+// BudgetUsed is the actual fill after allocation.
+type BudgetUsed struct {
+	Verbatim      int `json:"verbatim"`
+	Compression   int `json:"compression"`
+	Summary       int `json:"summary"`
+	Appends       int `json:"appends"`
+	TransientLore int `json:"transient_lore"`
+}
+
+// BudgetReport is the payload-facing budget snapshot.
+type BudgetReport struct {
+	Mode        string        `json:"mode"`
+	Preset      string        `json:"preset,omitempty"`
+	Compression string        `json:"compression,omitempty"`
+	MCW         int           `json:"mcw"`
+	Scale       float64       `json:"scale"`
+	Hard        BudgetHard    `json:"hard"`
+	LoreBudget  int           `json:"lore_budget,omitempty"`
+	LoreOverage int           `json:"lore_overage,omitempty"`
+	AT          int           `json:"at"`
+	Targets     BudgetTargets `json:"targets"`
+	Used        BudgetUsed    `json:"used"`
+	// SummaryOn reports whether the summary bucket is enabled (Traditional
+	// and Advanced summary=0 disable it).
+	SummaryOn bool `json:"summary_on,omitempty"`
+	// HardError is set when INSTRUCT + CT alone exceed MCW: the protected
+	// minimum cannot be built. Callers must fail the pull instead of warning.
+	HardError string   `json:"hard_error,omitempty"`
+	Warnings  []string `json:"warnings,omitempty"`
+}
+
+// DefaultBudgetScaleBounds mirrors the shipped ramp.
+const (
+	DefaultRampMin = 8192
+	DefaultRampMax = 65536
+)
+
+// budgetScale maps MCW onto 0..1 between the configured ramp bounds.
+func budgetScale(mcw, rampMin, rampMax int) float64 {
+	if rampMin <= 0 {
+		rampMin = DefaultRampMin
+	}
+	if rampMax <= rampMin {
+		rampMax = DefaultRampMax
+	}
+	if mcw <= rampMin {
+		return 0
+	}
+	if mcw >= rampMax {
+		return 1
+	}
+	return float64(mcw-rampMin) / float64(rampMax-rampMin)
+}
+
+// resolvedShares is the AT split plus whether summaries are enabled.
+type resolvedShares struct {
+	reserved  float64
+	verbatim  float64
+	compress  float64
+	summaryOn bool
+	warnings  []string
+}
+
+// resolveShares applies Simple/Traditional formulas and Advanced overrides.
+func resolveShares(mcw int, cfg defaults.Budget) resolvedShares {
+	s := budgetScale(mcw, cfg.RampMin, cfg.RampMax)
+	out := resolvedShares{
+		reserved:  0.15 + 0.05*s,
+		verbatim:  0.55 - 0.10*s,
+		compress:  0.20 + 0.05*s,
+		summaryOn: true,
+	}
+	mode := strings.ToLower(strings.TrimSpace(cfg.Mode))
+	if mode == "" {
+		mode = "simple"
+	}
+	preset := strings.ToLower(strings.TrimSpace(cfg.Preset))
+	advanced := mode == "advanced"
+
+	if advanced {
+		if cfg.Shares.Reserved != nil {
+			out.reserved = *cfg.Shares.Reserved
+		}
+		if cfg.Shares.Verbatim != nil {
+			out.verbatim = *cfg.Shares.Verbatim
+		}
+		if cfg.Shares.Compression != nil {
+			out.compress = *cfg.Shares.Compression
+		}
+		if cfg.Shares.Summary != nil {
+			out.summaryOn = *cfg.Shares.Summary > 0
+		}
+	} else if preset == "traditional" {
+		out.compress = 0
+		out.summaryOn = false
+		out.verbatim = 1 - out.reserved
+	}
+	if strings.EqualFold(strings.TrimSpace(cfg.Compression), "off") {
+		out.compress = 0
+	}
+	if out.reserved < 0 {
+		out.reserved = 0
+	}
+	if out.verbatim < 0 {
+		out.verbatim = 0
+	}
+	if out.compress < 0 {
+		out.compress = 0
+	}
+	if out.reserved+out.verbatim+out.compress > 1 {
+		over := out.reserved + out.verbatim + out.compress - 1
+		if out.compress >= over {
+			out.compress -= over
+		} else {
+			over -= out.compress
+			out.compress = 0
+			if out.verbatim >= over {
+				out.verbatim -= over
+			} else {
+				out.verbatim = 0
+				out.reserved = 1
+			}
+		}
+		out.warnings = append(out.warnings, "budget shares exceeded 100%; clamped")
+	}
+	return out
+}
+
+// PlanBudget computes the budget report for one pull.
+func PlanBudget(mcw int, cfg defaults.Budget, hard BudgetHard, loreBudget, loreOverage int) BudgetReport {
+	if mcw <= 0 {
+		mcw = DefaultMaxWindow
+	}
+	shares := resolveShares(mcw, cfg)
+	at := mcw - hard.Instruct - hard.CurrentTurn - hard.Recent - hard.Lore
+	if at < 0 {
+		at = 0
+	}
+	report := BudgetReport{
+		Mode:        normalizedBudgetMode(cfg.Mode),
+		Preset:      normalizedBudgetPreset(cfg.Preset),
+		Compression: normalizedCompression(cfg.Compression),
+		MCW:         mcw,
+		Scale:       math.Round(budgetScale(mcw, cfg.RampMin, cfg.RampMax)*1000) / 1000,
+		Hard:        hard,
+		LoreBudget:  loreBudget,
+		LoreOverage: loreOverage,
+		AT:          at,
+		SummaryOn:   shares.summaryOn,
+		Warnings:    append([]string(nil), shares.warnings...),
+	}
+	report.Targets = BudgetTargets{
+		Reserved:    int(math.Round(shares.reserved * float64(at))),
+		Verbatim:    int(math.Round(shares.verbatim * float64(at))),
+		Compression: int(math.Round(shares.compress * float64(at))),
+	}
+	if shares.summaryOn {
+		report.Targets.Summary = at - report.Targets.Reserved - report.Targets.Verbatim - report.Targets.Compression
+		if report.Targets.Summary < 0 {
+			report.Targets.Summary = 0
+		}
+	}
+
+	hardSum := hard.Instruct + hard.CurrentTurn + hard.Recent + hard.Lore
+	// INSTRUCT + CT is the protected minimum. If even that cannot fit, this is
+	// a hard error, not a soft deficit warning.
+	if hard.Instruct+hard.CurrentTurn > mcw {
+		report.HardError = fmt.Sprintf(
+			"instructions and current turn use %d of %d tokens; cannot build a prompt",
+			hard.Instruct+hard.CurrentTurn, mcw)
+	}
+	if report.HardError == "" {
+		switch {
+		case hardSum > mcw:
+			report.Warnings = append(report.Warnings, fmt.Sprintf(
+				"hard requirements use %d of %d tokens; history has no room and every turn will rebuild", hardSum, mcw))
+		case at == 0:
+			report.Warnings = append(report.Warnings, fmt.Sprintf(
+				"hard requirements use all %d tokens; history has no room", mcw))
+		case at < mcw/10:
+			report.Warnings = append(report.Warnings, fmt.Sprintf(
+				"history budget is only %d of %d tokens (%d%%)", at, mcw, at*100/mcw))
+		}
+	}
+	if cfg.InstructCapPercent > 0 {
+		capTokens := mcw * clampInt(cfg.InstructCapPercent, 0, 100) / 100
+		if hard.Instruct > capTokens {
+			report.Warnings = append(report.Warnings, fmt.Sprintf(
+				"instructions use %d of a %d token cap; trim instructions or raise the cap", hard.Instruct, capTokens))
+		}
+	}
+	if loreOverage > 0 {
+		report.Warnings = append(report.Warnings, fmt.Sprintf(
+			"lore is %d tokens over its budget; AT accounts for the overage", loreOverage))
+	}
+	return report
+}
+
+func normalizedBudgetMode(mode string) string {
+	if strings.EqualFold(strings.TrimSpace(mode), "advanced") {
+		return "advanced"
+	}
+	return "simple"
+}
+
+func normalizedBudgetPreset(preset string) string {
+	if strings.EqualFold(strings.TrimSpace(preset), "traditional") {
+		return "traditional"
+	}
+	return "balanced"
+}
+
+func normalizedCompression(level string) string {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "high":
+		return "high"
+	case "low":
+		return "low"
+	case "off":
+		return "off"
+	default:
+		return "middle"
+	}
+}
+
+// CompressionKeep maps a level to the fraction of tokens kept by the
+// compressor. Off returns 0. The mapping itself lives in the compressor
+// package so the browser, server worker, and budget plan cannot drift.
+func CompressionKeep(level string) float64 {
+	return compressor.KeepForLevel(level)
+}
+
+// AutoRebuildTurns is the plan's default cadence.
+func AutoRebuildTurns(mcw int) int {
+	rb := (mcw + 2000) / 4000
+	return clampInt(rb, 4, 32)
+}

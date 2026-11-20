@@ -9,12 +9,15 @@ export interface LayoutConfig {
   partyWidth: number;
   activityWidth: number;
   promptHeight: number;
+  /** One global preference: image rows render as thumbnails. */
+  imagesCollapsed: boolean;
 }
 
 export const LAYOUT_DEFAULTS: LayoutConfig = {
   partyWidth: 260,
   activityWidth: 260,
   promptHeight: 150,
+  imagesCollapsed: false,
 };
 
 export const PARTY_MIN = 200;
@@ -83,6 +86,7 @@ export function normalizeLayout(raw: unknown): LayoutConfig {
       PROMPT_MAX,
       LAYOUT_DEFAULTS.promptHeight,
     ),
+    imagesCollapsed: Boolean(value.images_collapsed ?? value.imagesCollapsed ?? LAYOUT_DEFAULTS.imagesCollapsed),
   };
 }
 
@@ -145,6 +149,7 @@ export async function saveLayout(patch: Partial<LayoutConfig>): Promise<void> {
         party_width: current.partyWidth,
         activity_width: current.activityWidth,
         prompt_height: current.promptHeight,
+        images_collapsed: current.imagesCollapsed,
       },
     });
   } catch {

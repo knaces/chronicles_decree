@@ -41,7 +41,7 @@ func createConns(t *testing.T, apis *api.Manager) connFixture {
 	ctx := context.Background()
 	mkAPI := func(kind string) int64 {
 		a, err := apis.CreateAPI(ctx, api.API{
-			Type: kind, Name: "api-" + kind, Connection: "http://provider.test/v1", Protocol: "openai",
+			Name: "api-" + kind, Connection: "http://provider.test/v1", Protocol: "openai",
 		})
 		if err != nil {
 			t.Fatalf("CreateAPI %s: %v", kind, err)
@@ -120,7 +120,7 @@ func TestResolveConnectionFetchesSecret(t *testing.T) {
 	ctx := context.Background()
 
 	a, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "http://provider.test/v1", Protocol: "openai",
+		Connection: "http://provider.test/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "missing"},
 	})
 	if err != nil {

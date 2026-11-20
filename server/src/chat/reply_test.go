@@ -65,7 +65,7 @@ func newReplyStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager, 
 
 	apis := api.New(store)
 	a, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://provider.test/v1", Protocol: "openai",
+		Connection: "https://provider.test/v1", Protocol: "openai",
 		Config: &api.APIConfig{SecretName: "test"},
 	})
 	if err != nil {

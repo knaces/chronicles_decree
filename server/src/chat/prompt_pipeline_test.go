@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -220,6 +221,34 @@ func TestFinalMessageRoleSetting(t *testing.T) {
 	if last := party[len(party)-1]; last.Role != "system" ||
 		!strings.Contains(last.Content, "next reaction") {
 		t.Fatalf("party final role = %+v", last)
+	}
+}
+
+// TestPreviewSceneMatchesReply pins the debug preview to the real scene
+// builder: the same blocks must produce the same provider messages. This is
+// the guardrail for FH-04 (one prepared-prompt path).
+func TestPreviewSceneMatchesReply(t *testing.T) {
+	m, fs, _, chatID := newReplyStack(t)
+	ctx := context.Background()
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
+		{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "user", Text: "previous"},
+	}}
+	preview, err := m.PreviewPayload(ctx, chatID, "")
+	if err != nil {
+		t.Fatalf("PreviewPayload: %v", err)
+	}
+
+	tr := &queueTransport{replies: []string{"Main reply."}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "go", func(chat.ReplyEvent) error { return nil }); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if len(tr.calls) == 0 {
+		t.Fatal("no transport call")
+	}
+	if !reflect.DeepEqual(preview.Messages, tr.calls[0]) {
+		t.Fatalf("preview drifted from the wire:\npreview: %+v\nwire:    %+v", preview.Messages, tr.calls[0])
 	}
 }
 

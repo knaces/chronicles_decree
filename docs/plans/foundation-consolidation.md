@@ -1,10 +1,12 @@
 # Foundation Consolidation Plan (Phases 18–21)
 
-> **Status:** proposed, sequencing superseded by
-> [priority-audit.md](priority-audit.md) (which re-verifies this plan against the
-> code and adds data-integrity items first). Absorb into `docs/history.md` stage
-> by stage as each phase lands, then delete this file. IDs `C-*` are plan-local;
-> promote durable deferrals to `docs/deferred.md` with the next free `D-###`.
+> **Status:** historical. All phases landed; sequencing was superseded by
+> [priority-audit.md](priority-audit.md) and then
+> [roadmap.md](roadmap.md). The active sequencing plan is
+> [foundation-hardening.md](foundation-hardening.md). Absorb into `docs/history.md`
+> stage by stage and delete this file once its remaining references are gone.
+> IDs `C-*` are plan-local; promote durable deferrals to `docs/deferred.md` with
+> the next free `D-###`.
 
 ## Intent
 

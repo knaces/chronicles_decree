@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -43,22 +44,11 @@ func (h *handlers) putUniverse(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "universe name is required"})
 		return
 	}
-	var card universe.Universe
-	if !decodeBody(w, r, &card) {
-		return
-	}
-	card.Name = name
 	overwrite := r.URL.Query().Get("overwrite") == "true"
-	saved, err := h.deps.Universes.Save(card, overwrite)
-	if err != nil {
-		if errors.Is(err, universe.ErrExists) {
-			writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
-			return
-		}
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	route(w, r, http.StatusOK, func(ctx context.Context, card universe.Universe) (any, error) {
+		card.Name = name
+		return h.deps.Universes.Save(card, overwrite)
+	})
 }
 
 // deleteUniverse removes one universe folder.

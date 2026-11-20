@@ -25,11 +25,13 @@ describe("normalizeLayout", () => {
       partyWidth: 320,
       activityWidth: 300,
       promptHeight: 200,
+      imagesCollapsed: false,
     });
     expect(normalizeLayout({ partyWidth: 320, activityWidth: 300, promptHeight: 200 })).toEqual({
       partyWidth: 320,
       activityWidth: 300,
       promptHeight: 200,
+      imagesCollapsed: false,
     });
   });
 
@@ -40,6 +42,7 @@ describe("normalizeLayout", () => {
       partyWidth: PARTY_MIN,
       activityWidth: ACTIVITY_MAX,
       promptHeight: PROMPT_MAX,
+      imagesCollapsed: false,
     });
     expect(
       normalizeLayout({ party_width: 310.6, activity_width: "280", prompt_height: 99.4 }),
@@ -47,6 +50,7 @@ describe("normalizeLayout", () => {
       partyWidth: 311,
       activityWidth: 280,
       promptHeight: 99,
+      imagesCollapsed: false,
     });
     expect(normalizeLayout({ prompt_height: 10 }).promptHeight).toBe(PROMPT_MIN);
   });

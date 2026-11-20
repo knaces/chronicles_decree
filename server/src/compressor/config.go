@@ -142,10 +142,8 @@ func ConfigFromProfile(config map[string]any, base Config) Config {
 	// The top-level `model` is the browser worker's ONNX checkpoint. The server
 	// sidecar is a Python runtime with different valid model ids, so it only
 	// reads `server.model` (falling back to DefaultModel).
-	server, ok := raw["server"].(map[string]any)
-	if !ok {
-		return cfg
-	}
+	// Indexing a nil map is safe: a missing/ill-typed block just keeps the base.
+	server, _ := raw["server"].(map[string]any)
 	if enabled, ok := boolValue(server["enabled"]); ok {
 		cfg.Enabled = enabled
 	}
@@ -173,7 +171,55 @@ func ConfigFromProfile(config map[string]any, base Config) Config {
 	if drop, ok := boolValue(server["dropConsecutive"]); ok {
 		cfg.DropConsecutive = drop
 	}
+	return ApplyScrollLevel(cfg, config)
+}
+
+// KeepForLevel maps a Scroll compression level (high|middle|low|off) to the
+// fraction of tokens kept. Empty/unknown levels use the middle default and Off
+// reports 0. The browser worker mirrors this in state/scroll.ts.
+func KeepForLevel(level string) float64 {
+	switch strings.ToLower(strings.TrimSpace(level)) {
+	case "high":
+		return 0.5
+	case "low":
+		return 0.8
+	case "off":
+		return 0
+	default:
+		return 0.65
+	}
+}
+
+// ApplyScrollLevel overlays user.config.scroll.budget.compression on a resolved
+// config. The budget level is the single compression topic: Off disables the
+// worker, High/Middle/Low set the keep rate, and the stored compressor.rate is
+// only the fallback for profiles that never chose a level.
+func ApplyScrollLevel(cfg Config, config map[string]any) Config {
+	level, ok := scrollCompressionLevel(config)
+	if !ok {
+		return cfg
+	}
+	if keep := KeepForLevel(level); keep <= 0 {
+		cfg.Enabled = false
+	} else {
+		cfg.Rate = keep
+	}
 	return cfg
+}
+
+// scrollCompressionLevel reads user.config.scroll.budget.compression.
+func scrollCompressionLevel(config map[string]any) (string, bool) {
+	scroll, ok := config["scroll"].(map[string]any)
+	if !ok {
+		return "", false
+	}
+	budget, ok := scroll["budget"].(map[string]any)
+	if !ok {
+		return "", false
+	}
+	level, ok := budget["compression"].(string)
+	level = strings.TrimSpace(level)
+	return level, ok && level != ""
 }
 
 // SelectProvider resolves the provider: explicit heuristic, explicit

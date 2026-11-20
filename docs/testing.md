@@ -11,7 +11,8 @@
 | Webui state/logic | `webui/app/src/**/*.test.ts` (node) | yes |
 | Webui components | `webui/app/src/components/**/*.test.ts` (happy-dom) | yes |
 | Docs generator | `server/cmd/docsgen/*_test.go` | yes |
-| Browser smoke | `scripts/e2e/` (CDP + mock provider) | optional/local |
+| Coverage floors | `server/cmd/covercheck/` | yes |
+| Browser smoke | `scripts/e2e/` (CDP + mock provider) | advisory (manual/tag) |
 
 ## Commands
 
@@ -20,6 +21,8 @@ Go, from `server/`:
 ```bash
 go vet ./...
 go test ./...
+go test -coverprofile=coverage.out ./...
+go run ./cmd/covercheck -profile coverage.out
 go test ./src/api/ -run TestResolveConnection -v
 go test -race ./...        # CI Linux; needs CGO
 golangci-lint run ./...
@@ -29,21 +32,37 @@ Webui, from `webui/`:
 
 ```bash
 npm test
+npm run lint:unused   # tsc --noUnusedLocals --noUnusedParameters
 npm run build
 ```
 
 Everything:
 
 ```bash
-./scripts/check.sh
+./scripts/check.sh                    # tests + coverage floors + docs + webui
+./scripts/check.sh --skip-coverage    # faster test-only pass
 ```
 
-PowerShell: `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1`.
+PowerShell: `powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1`
+(`-SkipCoverage`, `-Race`). `-Race` needs CGO and a C compiler; without one it
+prints a skip note and CI keeps running the race suite on Linux (D-008).
+
+## Coverage floors
+
+`server/cmd/covercheck` fails the gate when the total statement coverage or a
+curated foundation package drops below its floor. Floors sit a few points under
+the committed baseline: raising one is routine, lowering one is a deliberate
+decision to note in this file. Current floors live in
+`server/cmd/covercheck/main.go` (total 65%; `action` 95, `chat` 72,
+`chat/prompt` 90, `chatsettings` 60, `character` 75, `compressor` 65,
+`httpapi` 58, `lorebooks` 84, `scroll` 80, `storage` 45, `universe` 68,
+`user` 32).
 
 ## Go tests
 
 - Each package uses temp directories for storage.
-- Fresh DBs run to `schema_version = 1`; there are no legacy upgrade tests yet.
+- Fresh DBs run the current baseline versions: system v1, profile v8, chat v6.
+  Migrations are append-only; add a migration test when a version changes.
 - HTTP tests use `httptest` and shared fixtures in `httpapi_test.go`.
 - Chat/job/image tests use mock providers and temp stores.
 - Auth tests cover conditional autologin, password changes, sessions, invites,
@@ -89,10 +108,18 @@ CI runs `go run ./cmd/docsgen -root .. -check`.
 - fresh temp data dir; first-run setup creates the admin automatically
 - single-user autologin is the default
 - `mock-provider.mjs` — OpenAI-compatible and native KoboldCpp mock endpoints.
-- `ui-smoke.mjs` — passwordless single-user setup, landing menu with Settings dropdown (tab routing + Users), universe editor tabs/save, lorebook entry.
-- `ui-reply-smoke.mjs` — live OpenAI reply, chat Global → Settings nested menu routing, history browser, and native KoboldCpp reply through a client-IP endpoint.
+- `menu.mjs` — the one shadow-root traversal: installs page-side helpers
+  (`window.__e2eMenu`) behind `data-menu-id`/`data-panel-path` and exports
+  `installMenuHelpers`/`openMenu`/`clickMenuItem`/`menuHas`/`menuLabels`.
+- `ui-smoke.mjs` — passwordless single-user setup, landing menu with Settings
+  dropdown (tab routing + Users), universe editor tabs/save, lorebook entry.
+- `ui-reply-smoke.mjs` — live OpenAI reply, chat Global → Settings nested menu
+  routing, history browser, and native KoboldCpp reply. It predates the
+  tail-in-scroller layout, so it is opt-in (`--reply` / `-Reply`) until it is
+  rewritten (D-085).
 - Menu E2E paths use stable `data-menu-id` hooks rather than label matching.
-- `run.ps1` / `run.sh` — temp data/templates, server, provider, browser, cleanup.
+- `run.ps1` / `run.sh` — temp data/templates, server, provider, browser,
+  cleanup; both resolve the packaged binary under `builds/<target>/`.
 
 Requirements: Node 22+ (global `WebSocket`), Go, and Edge/Chrome. Set
 `CHRONICLES_BROWSER` to an executable if auto-detection fails. The runner exits
@@ -101,8 +128,9 @@ successfully with a skip notice when no browser is available unless
 
 ## Coverage
 
-- CI can upload `coverage.out` from `go test -race -coverprofile`.
-- No threshold is enforced yet; see D-011.
+- `scripts/check` runs `go test -coverprofile` and `server/cmd/covercheck`
+  (total + curated package floors); CI does the same after the race suite.
+- `go run ./cmd/covercheck -profile coverage.out -list` prints every package.
 - When adding tests, prefer behavior-level assertions over implementation
   details.
 

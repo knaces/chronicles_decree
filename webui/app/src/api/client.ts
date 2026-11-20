@@ -4,6 +4,8 @@ import type {
   Account,
   ArchiveImportReport,
   AuthStatus,
+  BackupManifest,
+  BackupSummary,
   Character,
   CharacterTemplateReport,
   ChatInfo,
@@ -34,6 +36,7 @@ import type {
   PayloadPreview,
   PartyMember,
   PartySettings,
+  PendingRestore,
   PromptbookEntry,
   ProviderSpec,
   QuickReply,
@@ -218,6 +221,29 @@ export const api = {
     get: () => request<SystemInfo>("GET", "/system"),
     put: (patch: { auth_mode?: string; listen?: string; port?: number }) =>
       request<{ restart_required: boolean }>("PUT", "/system", patch),
+    backups: {
+      list: () => request<{ backups: BackupSummary[] }>("GET", "/system/backups"),
+      create: () => request<BackupSummary>("POST", "/system/backups"),
+      get: (name: string) =>
+        request<{ backup: BackupSummary; manifest: BackupManifest }>(
+          "GET",
+          `/system/backups/${encodeURIComponent(name)}`,
+        ),
+      remove: (name: string) =>
+        request<void>("DELETE", `/system/backups/${encodeURIComponent(name)}`),
+      restore: (name: string) =>
+        request<{ restart_required: boolean; pending: PendingRestore }>(
+          "POST",
+          `/system/backups/${encodeURIComponent(name)}/restore`,
+        ),
+      pending: () =>
+        request<{ pending: PendingRestore; staged: boolean }>(
+          "GET",
+          "/system/backups/pending",
+        ),
+      downloadUrl: (name: string) =>
+        `/system/backups/${encodeURIComponent(name)}/download`,
+    },
   },
   shared: {
     list: () => request<{ files: SharedFile[] }>("GET", "/shared"),
@@ -225,6 +251,22 @@ export const api = {
     url: (name: string) => `/shared/${encodeURIComponent(name)}`,
     upload: async (name: string, body: Blob | string): Promise<{ name: string }> => {
       const res = await fetch(`/shared?name=${encodeURIComponent(name)}`, {
+        method: "POST",
+        credentials: "same-origin",
+        body,
+      });
+      if (!res.ok) {
+        const { message } = await unwrapError(res, `upload: ${res.status}`);
+        throw new ApiError(res.status, message);
+      }
+      return (await res.json()) as { name: string };
+    },
+    profileList: () => request<{ files: SharedFile[] }>("GET", "/shared/private"),
+    profileRemove: (name: string) =>
+      request<void>("DELETE", `/shared/private/${encodeURIComponent(name)}`),
+    profileUrl: (name: string) => `/shared/private/${encodeURIComponent(name)}`,
+    profileUpload: async (name: string, body: Blob | string): Promise<{ name: string }> => {
+      const res = await fetch(`/shared/private?name=${encodeURIComponent(name)}`, {
         method: "POST",
         credentials: "same-origin",
         body,
@@ -341,8 +383,23 @@ export const api = {
         "GET",
         `/chats/${id}/images${queryString({ ...query })}`,
       ),
-    startImage: (id: number, body: { focus?: string; focus_text?: string; prompt?: string; turn_id?: number }) =>
+    startImage: (id: number, body: { focus?: string; focus_text?: string; prompt?: string; mode?: "raw"; turn_id?: number }) =>
       request<{ image: ImageView; job: JobView }>("POST", `/chats/${id}/images`, body),
+    regenerateImage: (
+      id: number,
+      imageId: number,
+      body: {
+        prompt?: string;
+        negative?: string;
+        focus?: string;
+        focus_text?: string;
+        width?: number;
+        height?: number;
+        steps?: number;
+        cfg?: number;
+        seed?: number;
+      },
+    ) => request<{ image: ImageView; job: JobView }>("POST", `/chats/${id}/images/${imageId}/regenerate`, body),
     deleteImage: (id: number, imageId: number) =>
       request<void>("DELETE", `/chats/${id}/images/${imageId}`),
     party: (id: number) => request<{ party: PartyMember[] }>("GET", `/chats/${id}/party`),
@@ -479,8 +536,11 @@ export const api = {
     create: (api: Omit<API, "id">) => request<API>("POST", "/apis", api),
     update: (id: number, api: Omit<API, "id">) => request<API>("PATCH", `/apis/${id}`, api),
     remove: (id: number) => request<void>("DELETE", `/apis/${id}`),
-    models: (id: number) =>
-      request<{ models: ModelInfo[] }>("GET", `/apis/${id}/models`),
+    models: (id: number, type?: string, all = false) =>
+      request<{ models: ModelInfo[]; models_path?: string; filtered?: boolean }>(
+        "GET",
+        `/apis/${id}/models${queryString({ type, all: all ? "1" : undefined })}`,
+      ),
   },
   connections: {
     list: (type?: string) =>
@@ -492,10 +552,10 @@ export const api = {
     update: (id: number, conn: Omit<Connection, "id">) =>
       request<Connection>("PATCH", `/connections/${id}`, conn),
     remove: (id: number) => request<void>("DELETE", `/connections/${id}`),
-    models: (id: number) =>
-      request<{ models: ModelInfo[]; base_url?: string; endpoint_source?: string }>(
+    models: (id: number, type?: string, all = false) =>
+      request<{ models: ModelInfo[]; base_url?: string; endpoint_source?: string; models_path?: string; filtered?: boolean }>(
         "GET",
-        `/connections/${id}/models`,
+        `/connections/${id}/models${queryString({ type, all: all ? "1" : undefined })}`,
       ),
     test: (id: number) => request<ConnectionTest>("POST", `/connections/${id}/test`),
     health: (id: number) => request<ConnectionHealth>("GET", `/connections/${id}/health`),

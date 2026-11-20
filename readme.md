@@ -15,10 +15,10 @@ This software is currently in the extemely early stages of development.
 - [docs/sharing.md](docs/sharing.md) — export/import bundles and the shared folder.
 - [docs/systems.md](docs/systems.md) — conceptual subsystems and flows.
 - [docs/database.md](docs/database.md) — SQLite tiers, migrations, and table ownership.
+- [docs/versioning.md](docs/versioning.md) — build/schema/bundle version rules and the 1.0 compatibility gate.
 - [docs/routing.md](docs/routing.md) — HTTP and frontend routing.
 - [docs/testing.md](docs/testing.md) — test layers and commands.
 - Generated facts live under [docs/generated/](docs/generated/); regenerate with `scripts/docs`.
-- Historical architectural spec: [docs/archive/architectural-spec.txt](docs/archive/architectural-spec.txt) (retired, not authoritative).
 
 #License
 This software is currently licensed under the PolyForm Noncommercial License 1.0.0 for our code. Incorporated third party components are licensed under their original license including (react-mosiac and BlueprintJS under the Apache License 2.0)
@@ -139,19 +139,14 @@ flowchart LR
 - Automated reactive throttle system with a pool per unique combination ( baseurl, accountname, model, provider, requesttype ) - automatically scales back to accepted concurrent limits with a slow incremental recovery test system
 
 ## ScrollCache
-- Active Target Window Envelope: 24,000 to 48,000 tokens (target minimum 24k, hard context max 48k; optimized to guarantee low Time-To-First-Token latency and limit attention decay).
-- The connection `min_window` is the **target window minimum**. Instructions, lore, state, and post blocks are subtracted first; the remainder is the working budget for history. The payload reports `target_window`, `working_tokens`, and a `budget_warning` when that working amount is over or nearly exhausted.
-- The Allocation Model: RB = Rebuild config with default optimized 16. Thresholds are configurable under `user.scroll.blocks` and clamped to sane ranges (min <= max).
-	- Verbatim Block (Highest Priority): `scroll.blocks.verbatim` (defaults: 4000 min tokens / 4 min turns, 12000 max tokens / 8 max turns).
-		- Max Threshold = stop at whichever cap is hit first: 12000 tokens or 8 turns.
-		- Min Threshold = keep pulling history until at least 4000 tokens and 4 turns.
-	- Middle Buffer Block - LLMLingua-2: `scroll.blocks.middle` (defaults: 2000 min tokens / 8 min turns, 12000 max tokens / RB max turns). Can be disabled.
-		- Max Threshold = stop at whichever cap is hit first: 12000 tokens or RB turns.
-		- Min Threshold = keep pulling history until at least 2000 tokens and 8 turns.
-	- Remainder to Turn Summaries.
-- Baked references are capped by `scroll.lore` (`max_tokens` and/or `max_percent` of the target window; effective cap = smaller non-zero). Entries are included in priority order, `ignore_budget` entries are always kept, and dropped names/warnings appear in the context payload. Lore entries can carry a `compressed` rendering previewed and accepted in the editor; matching still uses the original text.
-- The Trigger Optimization Rule: To keep prompt cache processing efficient, the frame avoids shifting on every single turn. Instead, it locks into a static state until a checkpoint boundary is breached:
-	- if ( newsession || currentContextTokens >= MaxWindow || scrollTurns >= RB ) { rebuild_payload() } 
+- Max Context Window (MCW): chat `context.settings.max_tokens` → connection `context_size` → 48000. There is no separate target window.
+- Hard requirements are reserved first in priority order: INSTRUCT (instructions, scenario, promptbook, party cast, state notes, post) → CT (current turn) → MRT (`recent_rounds` logical rounds, default 4, uncapped) → LB (actual lore usage). `AT = max(0, MCW − hard)`.
+- AT then splits into: R append headroom (`0.15 + 0.05s`), V verbatim (`0.55 − 0.10s`), C compression (`0.20 + 0.05s`), and S summary (the residual), where `s = clamp((MCW − 8192) / (65536 − 8192), 0, 1)`. `user.scroll.budget` selects Simple (formula), Traditional (verbatim only, compression/summary off), or Advanced (explicit shares; 0 disables a bucket).
+- RBT = chat `context.settings.rebuild_turns` → `scroll.budget.rebuild_turns` → auto `clamp(round(MCW/4000), 4, 32)`.
+- LORE_BUDGET (`lore_tokens` and/or `lore_percent` of MCW, smaller non-zero) is only a trimming ceiling shared by baked and transient sub-caps. LB is **actual** usage: underuse is not charged, and an allowed overage shrinks AT like any hard block. `ignore_budget` entries are always kept, and dropped names/warnings appear in the context payload. Living appends have their own `lore_append_tokens`/`lore_append_percent` budget bounded by the remaining ceiling; over-cap new references defer to the next rebuild (updates always append). Lore entries can carry a `compressed` rendering previewed and accepted in the editor; matching still uses the original text.
+- Compression is one topic: High keeps 50%, Middle 65%, Low 80%, Off disables the worker and the C bucket.
+- The Trigger Optimization Rule: to keep prompt-cache processing efficient the frame avoids shifting on every turn. It locks into a static state until a checkpoint boundary is breached:
+	- if ( newsession || dirty || turnsSinceRebuild >= RBT || total_tokens + pendingAppends > MCW ) { rebuild_payload() }
 - Context Window Payload & KV-Cache Strategy
 	- Utilizes a static building scroll window that moves and rebuilds on triggers
 	- Payload
@@ -166,7 +161,7 @@ flowchart LR
 			- Initial Baked History
 				- Bucket A Summary Head (Concatenated historical <preplan> blocks up to token remainder limit)
 				- Bucket B Middle Buffer (Batch-compiled LLMLingua-2 compressed text strings)
-				- Bucket C Base Window (Verbatim chat items excluding the absolute latest 4 turns)
+				- Bucket C Base Window (verbatim chat items excluding MRT + the current turn)
 			- Previous Stiched Payload in original order (unsorted to keep cache)
 			- New Appends
 				- New Triggered References
@@ -292,7 +287,7 @@ flowchart LR
 	- Chat/party overrides: additional appends
 	Universe and character cards never contribute party prompt text. Resolution order is base -> profile -> chat. Each layer appends its non-empty text; the base formatting rules are never removed.
 - Party generation and universe generation are separate pipelines. Authoritative block order, cache identity, and the universe `user`/`grouped`/`individual` modes live in `docs/plans/party-generation.md` and `docs/plans/scrollcache-identity.md`.
-- Party generation piggybacks the universe payload when the call runs on the universe connection identity (base URL + secret account + model) and `party_specialized.enabled` is false: `party_generation.single|group` -> `[party_personality]`+`[party_example]` -> triggered lore -> cached scroll minus the last four continuous turns -> `post_instruct`. A different connection uses the short format automatically (party instructions -> triggered lore -> history bounded by the connection's `min_window`/`context_size`, or its `party_specialized` window) with its own identity cache. Enabling `party_specialized` on the universe connection is the deliberate cache-breaking choice.
+- Party generation piggybacks the universe payload when the call runs on the universe connection identity (base URL + secret account + model) and `party_specialized.enabled` is false: `party_generation.single|group` -> `[party_personality]`+`[party_example]` -> triggered lore -> cached scroll minus the last four continuous turns -> `post_instruct`. A different connection uses the short format automatically (party instructions -> triggered lore -> history bounded by the connection's `context_size` (MCW), or its `party_specialized` window) with its own identity cache. Enabling `party_specialized` on the universe connection is the deliberate cache-breaking choice.
 - Universe response to party:
 	- The default reuses the universe connection's scroll cache; a different universe party-response connection (or `party_specialized.enabled`) selects the short universe-party payload bounded by that connection's window.
 	- `universe_generation.party.header/footer` wrap the party message(s); `party.pacing` + `party.post_instruct` follow.
@@ -351,7 +346,15 @@ flowchart LR
 	```
 - Todo: Expand capabilities for more flexibility in use. Building a chatroom style, freeform style that exist on same level as universe including disable universe generation, and possibly others that can reasonable fit within original design structure.
 
+## Providers and model metadata
+- Two layers, no duplicated settings: an **API** is the provider account (protocol, base URL/endpoint, auth, headers, absolute concurrency) and has no type or model; a **connection** is one usable configuration on it (type, model, tokenizer, generation/image settings, extra headers, concurrency) and has no protocol/base URL/auth. One API can back any number of connections, including a chat connection and an image connection at once; the type only has to be supported by the protocol.
+- Provider presets: OpenAI-compatible, KoboldCpp native, OpenRouter (`https://openrouter.ai/api/v1`), and NanoGPT (`https://api.nano-gpt.com`; `/api/v1/chat/completions`, `/api/v1/models?detailed=true`, `/api/v1/images/generations`, and image models at `/api/v1/image-models`). Provider specs supply default base URL and chat/model/image paths, plus per-connection-type model catalogs; per-connection `params` still override them. Model lists are filtered by the connection type when the provider reports capabilities.
+- Model lists are enriched from a cached LiteLLM `model_prices_and_context_window.json` snapshot under `<data>/cache/`, refreshed every 24 hours with the previous copy as the offline fallback. It adds context/output limits, pricing, mode, and vision/reasoning flags.
+- The connection editor shows the selected model's details and uses the model's max input/output as the context and max-response caps (with a "use model max" action). NanoGPT has no LiteLLM rows yet, so its own model list remains the fallback.
+
 ## Image generation
+- Prompt commands: `/image <prompt>` (direct text→image), `/image scene [text]` / `/image <focus> [text]` (the text model writes the description), `/image raw|text <prompt>` (explicit direct), and `/party` (out-of-turn party reactions). The prompt-bar **Commands & macros…** popup lists commands and macros (`{{user}}`, `{{universe}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{self}}`, `{{image_model}}`).
+- Debug → Images is a small image lab for running scene/raw requests and inspecting the queued job/image status.
 - Multimodal support (context to image) and two-stage support (context to image generation text -> image generation)
 - NonBlocking Concurrent generation (still limited by Configured and Adaptive Concurrent request System)
 - Style bias is scenario-scoped: a universe card's active scenario carries `image_style`; switching scenarios switches the bias.
@@ -376,10 +379,17 @@ flowchart LR
 - Import modes are `skip`, `overwrite`, and `copy`; copy allocates the next identity slot (`7L7_Mira` -> `7L70_Mira`), never a display suffix. Bundles never include secrets.
 - Chat sharing is bundle-dependent and deferred. Chats are duplicated internally by branching: `POST /chats/{id}/branch {turn_id, name}` copies the story through a turn (settings, turns, party, chat lorebook, state notes, images) into a new named chat.
 
+## Versioning
+- The build is pre-1.0 while the system is undeployed: `main.buildVersion` is stamped from `git describe --tags --always --dirty` (or `--version`), and the packaged `VERSION`/`-version` must match the tag.
+- Schema tiers (system/profile/chat) version independently and use append-only migrations. Bundle formats carry their own `format`/`version`; entity `created_by`/`version` is content revision, not the app version.
+- Compatibility starts at 1.0: pre-1.0 dev schemas may be rebuilt, but the version still bumps so stale data fails loudly. At 1.0, migrations, previous-format imports, and operator backup/restore are release gates. HTTP routes stay unversioned until an external API client exists.
+- Policy and the bump checklist: [docs/versioning.md](docs/versioning.md).
+
 ## Deployment (Linux)
 - Static Go binary (`CGO_ENABLED=0`); the target needs no compiler, Node, or SQLite libraries at runtime.
 - Build natively with `scripts/build.sh --target linux-amd64 --tar`, or cross-build from Windows with `scripts/build.ps1 -Target linux-amd64 -Tar`.
 - The package contains `chronicles-server`, `chronicles-dbtool`, `templates/`, `webui/`, and `packaging/` (systemd unit + install/uninstall).
+- Admins can create/list/download backups and stage a restore in Settings → Backup; snapshots live under `<data>/backups` and a staged restore is applied on the next server start.
 - `sudo bash packaging/install.sh` installs to `/opt/chronicles-decree` with data in `/var/lib/chronicles-decree` and enables `chronicles-decree.service`.
 - First-run setup is loopback-only: use `ssh -L 8080:127.0.0.1:8080` or a local browser. Configuration is via `/etc/chronicles-decree.env` (`CHRONICLES_DATA`, `CHRONICLES_LISTEN`, ...).
 - See [docs/deploy.md](docs/deploy.md) for upgrade, backup/restore, firewall, and troubleshooting.

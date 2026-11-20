@@ -7,17 +7,12 @@ import { connections, connectionsFor } from "../state/connections";
 import { effectiveParty, profileGenerationPatch, profilePartyPatch, settingsDraft } from "../state/party";
 import type { PartySettingsDraft } from "../state/party";
 import { effectiveInstructGrouping } from "../state/grouping";
-import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry, ScrollSettings } from "../api/types";
+import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry } from "../api/types";
 import "./settings-account";
 import "./party-settings-form";
 
 const DEFAULT_NAME = "User";
 const DEFAULT_NOTE = "# {{user}}: POV | User's presence and Agency";
-
-const SCROLL_BLOCK_DEFAULTS = {
-  verbatim: { min_tokens: 4000, max_tokens: 12000, min_turns: 4, max_turns: 8 },
-  middle: { min_tokens: 2000, max_tokens: 12000, min_turns: 8, max_turns: 16 },
-} as const;
 
 // Profile tab: identity, default characters/promptbook, party defaults.
 export class SettingsProfile extends LitElement {
@@ -31,7 +26,6 @@ export class SettingsProfile extends LitElement {
     _party: { state: true },
     _partyDraft: { state: true },
     _grouping: { state: true },
-    _scroll: { state: true },
     _base: { state: true },
     _connections: { state: true },
     _connDefaults: { state: true },
@@ -119,7 +113,6 @@ export class SettingsProfile extends LitElement {
   declare _party: Record<string, unknown>;
   declare _partyDraft: PartySettingsDraft | null;
   declare _grouping: InstructGrouping;
-  declare _scroll: ScrollSettings;
   declare _base: Defaults | null;
   declare _connections: Connection[];
   declare _connDefaults: Record<string, unknown>;
@@ -137,7 +130,6 @@ export class SettingsProfile extends LitElement {
     this._party = {};
     this._partyDraft = null;
     this._grouping = {};
-    this._scroll = { cache: {} };
     this._base = null;
     this._connections = [];
     this._connDefaults = {};
@@ -181,44 +173,6 @@ export class SettingsProfile extends LitElement {
         defaults.user.instruct_grouping,
         config.instruct_grouping,
       );
-      const storedScroll = (config.scroll as Partial<ScrollSettings>) ?? {};
-      this._scroll = {
-        min_history_turns:
-          storedScroll.min_history_turns ?? defaults.user.scroll?.min_history_turns ?? 4,
-        turn_grouping:
-          storedScroll.turn_grouping ?? defaults.user.scroll?.turn_grouping ?? "full_round",
-        party_turn_grouping:
-          storedScroll.party_turn_grouping ?? defaults.user.scroll?.party_turn_grouping ?? "party_rows",
-        cache: {
-          ...(defaults.user.scroll?.cache ?? {}),
-          ...(storedScroll.cache ?? {}),
-        },
-        blocks: {
-          verbatim: {
-            min_tokens: 4000,
-            max_tokens: 12000,
-            min_turns: 4,
-            max_turns: 8,
-            ...(defaults.user.scroll?.blocks?.verbatim ?? {}),
-            ...(storedScroll.blocks?.verbatim ?? {}),
-          },
-          middle: {
-            min_tokens: 2000,
-            max_tokens: 12000,
-            min_turns: 8,
-            max_turns: 16,
-            ...(defaults.user.scroll?.blocks?.middle ?? {}),
-            ...(storedScroll.blocks?.middle ?? {}),
-          },
-        },
-        lore: {
-          max_tokens: 12000,
-          max_percent: 25,
-          compress_rate: 0.65,
-          ...(defaults.user.scroll?.lore ?? {}),
-          ...(storedScroll.lore ?? {}),
-        },
-      };
       this._connDefaults = { ...((config.connections as Record<string, unknown>) ?? {}) };
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
@@ -243,7 +197,6 @@ export class SettingsProfile extends LitElement {
           ...(this._partyDraft ? profileGenerationPatch(this._partyDraft) : {}),
           connections: this._connDefaults,
           instruct_grouping: this._grouping,
-          scroll: this._scroll,
         },
       });
       this._saved = "saved";
@@ -259,32 +212,6 @@ export class SettingsProfile extends LitElement {
   private connDefault(key: string): string {
     const v = Number(this._connDefaults[key] ?? 0);
     return Number.isFinite(v) && v > 0 ? String(v) : "0";
-  }
-
-  private scrollBlockField(
-    block: "verbatim" | "middle",
-    key: "min_tokens" | "max_tokens" | "min_turns" | "max_turns",
-    label: string,
-  ) {
-    const current = this._scroll.blocks?.[block] ?? {};
-    const value = current[key] ?? SCROLL_BLOCK_DEFAULTS[block][key];
-    return html`
-      <label>${label}
-        <input
-          type="number"
-          min="0"
-          .value=${String(value)}
-          @change=${(e: Event) => {
-            const n = Number((e.target as HTMLInputElement).value) || 0;
-            const next = { ...current, [key]: n };
-            this._scroll = {
-              ...this._scroll,
-              blocks: { ...this._scroll.blocks, [block]: next },
-            };
-          }}
-        />
-      </label>
-    `;
   }
 
   private groupField(key: keyof InstructGrouping, label: string) {
@@ -383,96 +310,6 @@ export class SettingsProfile extends LitElement {
         ${this.groupingRow("Scenario block", "instruct_scenario_header", "instruct_scenario_footer")}
         ${this.groupingRow("Core references (baked)", "instruct_static_header", "instruct_static_footer")}
         ${this.groupingRow("Dynamic references (transient)", "instruct_volatile_header", "instruct_volatile_footer")}
-      </fieldset>
-
-      <fieldset>
-        <legend>Scroll cache</legend>
-        <div class="hint">
-          One cache per chat + connection identity (base URL, secret account, model).
-          Closed chats rebuild on re-entry; idle and hard TTLs bound the local cache.
-        </div>
-        <div class="grid">
-          <label>min history turns
-            <input type="number" min="1" .value=${String(this._scroll.min_history_turns ?? 4)}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, min_history_turns: Number((e.target as HTMLInputElement).value) || 4 })} />
-          </label>
-          <label>turn grouping
-            <select .value=${this._scroll.turn_grouping ?? "full_round"}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, turn_grouping: (e.target as HTMLSelectElement).value as ScrollSettings["turn_grouping"] })}>
-              <option value="full_round">full round</option>
-              <option value="party_rows">party rows</option>
-            </select>
-          </label>
-          <label>party turn grouping
-            <select .value=${this._scroll.party_turn_grouping ?? "party_rows"}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, party_turn_grouping: (e.target as HTMLSelectElement).value as ScrollSettings["party_turn_grouping"] })}>
-              <option value="full_round">full round</option>
-              <option value="party_rows">party rows</option>
-            </select>
-          </label>
-          <label>idle TTL (seconds)
-            <input type="number" min="0" .value=${String(this._scroll.cache?.ttl_secs ?? 86400)}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, ttl_secs: Number((e.target as HTMLInputElement).value) || 0 } })} />
-          </label>
-          <label>death TTL (seconds)
-            <input type="number" min="0" .value=${String(this._scroll.cache?.death_secs ?? 604800)}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, death_secs: Number((e.target as HTMLInputElement).value) || 0 } })} />
-          </label>
-          <label>prompt cache key
-            <select .value=${this._scroll.cache?.prompt_cache_key ?? "auto"}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, prompt_cache_key: (e.target as HTMLSelectElement).value as "auto" | "on" | "off" } })}>
-              <option value="auto">auto</option>
-              <option value="on">on</option>
-              <option value="off">off</option>
-            </select>
-          </label>
-          <label>previous response id
-            <select .value=${this._scroll.cache?.previous_response_id ?? "auto"}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, previous_response_id: (e.target as HTMLSelectElement).value as "auto" | "on" | "off" } })}>
-              <option value="auto">auto</option>
-              <option value="on">on</option>
-              <option value="off">off</option>
-            </select>
-          </label>
-          <div class="hint" style="grid-column: 1 / -1">
-            Verbatim / middle block thresholds. Min is the floor (keep pulling history until met);
-            max is the hard cap (stop at whichever token/turn cap is hit first).
-          </div>
-          ${this.scrollBlockField("verbatim", "min_tokens", "verbatim min tokens")}
-          ${this.scrollBlockField("verbatim", "max_tokens", "verbatim max tokens")}
-          ${this.scrollBlockField("verbatim", "min_turns", "verbatim min turns")}
-          ${this.scrollBlockField("verbatim", "max_turns", "verbatim max turns")}
-          ${this.scrollBlockField("middle", "min_tokens", "middle min tokens")}
-          ${this.scrollBlockField("middle", "max_tokens", "middle max tokens")}
-          ${this.scrollBlockField("middle", "min_turns", "middle min turns")}
-          ${this.scrollBlockField("middle", "max_turns", "middle max turns")}
-          <div class="hint" style="grid-column: 1 / -1">
-            Baked-reference budget. Effective cap is the smaller non-zero of the token limit
-            and the percentage of the target window. Zero disables that side.
-          </div>
-          <label>lore max tokens
-            <input type="number" min="0" .value=${String(this._scroll.lore?.max_tokens ?? 12000)}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, lore: { ...this._scroll.lore, max_tokens: Number((e.target as HTMLInputElement).value) || 0 } })} />
-          </label>
-          <label>lore max percent
-            <input type="number" min="0" max="80" .value=${String(this._scroll.lore?.max_percent ?? 25)}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, lore: { ...this._scroll.lore, max_percent: Number((e.target as HTMLInputElement).value) || 0 } })} />
-          </label>
-          <label>lore compress rate
-            <input type="number" min="0.1" max="0.9" step="0.05" .value=${String(this._scroll.lore?.compress_rate ?? 0.65)}
-              @change=${(e: Event) =>
-                (this._scroll = { ...this._scroll, lore: { ...this._scroll.lore, compress_rate: Number((e.target as HTMLInputElement).value) || 0.65 } })} />
-          </label>
-        </div>
       </fieldset>
 
       <fieldset>

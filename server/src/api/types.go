@@ -18,25 +18,37 @@ import (
 	"chronicles-decree/server/src/apperr"
 )
 
+// The provider stack has exactly two layers, and they do not overlap:
+//
+//	API         A provider account: protocol/transport, base URL (or
+//	            endpoint policy), auth, default headers, and the absolute
+//	            concurrency cap. No connection type, no model.
+//	Connection  One usable configuration on that account: type
+//	            (chat|image|multimodal|image_textgen), model, tokenizer,
+//	            generation/image params, extra headers, concurrency.
+//
+// One API can back any number of connections, including different types;
+// a connection type only has to be supported by the API's protocol.
+
 // API is one provider account connection: a human label, a strict
 // protocol, and the endpoint/auth used to reach it.
 type API struct {
 	ID         int64      `json:"id"`
 	Name       string     `json:"name,omitempty"`
-	Type       string     `json:"type"`       // 'chat' | 'image'
 	Connection string     `json:"connection"` // base URL (api endpoint mode)
-	Protocol   string     `json:"protocol"`   // provider transport: openai, koboldcpp
+	Protocol   string     `json:"protocol"`   // provider transport: openai, koboldcpp, openrouter, nanogpt
 	Config     *APIConfig `json:"config,omitempty"`
 }
 
 // Connection is one downstream configuration building on an API row.
 // The base URL always comes from the parent api row — connections never
-// override it.
+// override it. Type lives here (not on the API) because one provider
+// account can serve chat, image, and text-generation connections at once.
 type Connection struct {
 	ID       int64             `json:"id"`
-	Type     string            `json:"type"` // 'chat' | 'image'; equals API.Type
+	Type     string            `json:"type"` // 'chat' | 'image' | 'multimodal' | 'image_textgen'
 	Name     string            `json:"name"`
-	Provider string            `json:"provider,omitempty"` // upstream router/aggregator
+	Provider string            `json:"provider,omitempty"` // upstream router/aggregator label
 	APIID    int64             `json:"api_id"`
 	Config   *ConnectionConfig `json:"config,omitempty"`
 }
@@ -193,12 +205,9 @@ type ChatOptions struct {
 	RepetitionPenalty float64 `json:"repetition_penalty,omitempty"` // 0..2, typ. 1.0..1.3
 
 	// ContextSize is the model's usable context window in tokens;
-	// 0 = unlimited / provider-advertised default. Feeds the Scroll's
-	// MaxWindow math (spec §2) so it never overflows the real window.
+	// 0 = unlimited / provider-advertised default. This is the Scroll's
+	// max context window (MCW) when the chat has no context override.
 	ContextSize int `json:"context_size,omitempty"` // 0 = unlimited
-	// MinWindow is the ScrollCache target fill after instructions. 0 =
-	// fall back to the default (24k).
-	MinWindow int `json:"min_window,omitempty"`
 
 	// MaxTokens caps completion tokens (classic OpenAI name).
 	MaxTokens int `json:"max_tokens,omitempty"`
@@ -279,12 +288,6 @@ func (c *ChatOptions) Validate() error {
 	}
 	if c.ContextSize < 0 {
 		return fmt.Errorf("%w: chat.context_size %d negative", apperr.ErrValidation, c.ContextSize)
-	}
-	if c.MinWindow < 0 {
-		return fmt.Errorf("%w: chat.min_window %d negative", apperr.ErrValidation, c.MinWindow)
-	}
-	if c.ContextSize > 0 && c.MinWindow > c.ContextSize {
-		return fmt.Errorf("%w: chat.min_window %d exceeds context_size %d", apperr.ErrValidation, c.MinWindow, c.ContextSize)
 	}
 	if c.MaxTokens < 0 {
 		return fmt.Errorf("%w: chat.max_tokens %d negative", apperr.ErrValidation, c.MaxTokens)
@@ -409,15 +412,24 @@ func (i *ImageOptions) Validate() error {
 // package) dials this; the chat system consumes
 // Params[SectionChat] / Params[SectionImage] and owns their shape.
 type ResolvedConnection struct {
-	ID         int64          `json:"id"`
-	Type       string         `json:"type"`
-	Name       string         `json:"name"`
-	Provider   string         `json:"provider,omitempty"`
-	APIID      int64          `json:"api_id"`
-	API        string         `json:"api"`        // provider key
-	Connection string         `json:"connection"` // effective base URL
-	Model      string         `json:"model,omitempty"`
-	Tokenizer  string         `json:"tokenizer,omitempty"` // direct token-counter override
+	ID       int64  `json:"id"`
+	Type     string `json:"type"`
+	Name     string `json:"name"`
+	Provider string `json:"provider,omitempty"`
+	APIID    int64  `json:"api_id"`
+	API      string `json:"api"` // provider key
+	// EffectiveProvider names the preset whose paths were applied when a
+	// generic openai row points at a known provider URL. Empty when the
+	// stored protocol already is the preset.
+	EffectiveProvider string `json:"effective_provider,omitempty"`
+	Connection        string `json:"connection"` // effective base URL
+	Model             string `json:"model,omitempty"`
+	Tokenizer         string `json:"tokenizer,omitempty"` // direct token-counter override
+	// Provider-specific default paths. Explicit params.chat.path /
+	// params.image.path still win; empty falls back to these.
+	ChatPath   string         `json:"chat_path,omitempty"`
+	ModelsPath string         `json:"models_path,omitempty"`
+	ImagePath  string         `json:"image_path,omitempty"`
 	Params     map[string]any `json:"params,omitempty"`
 	// PartySpecialized mirrors the connection-level specialization setting.
 	PartySpecialized *PartySpecializedConfig `json:"party_specialized,omitempty"`

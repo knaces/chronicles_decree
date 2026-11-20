@@ -1,15 +1,18 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
+import { layoutConfig, saveLayout, subscribeLayout } from "../state/layout";
 import type { ImageView } from "../api/types";
 
 // Media rail: current-turn images. Docked (collapsible/popout) or
-// expanded in a child window.
+// expanded in a child window. Its header owns the one global
+// expand/collapse-all preference for image rows.
 export class MediaRail extends LitElement {
   static properties = {
     collapsed: { type: Boolean },
     expanded: { type: Boolean },
     _images: { state: true },
+    _rowsCollapsed: { state: true },
   };
 
   static styles = [
@@ -108,24 +111,33 @@ export class MediaRail extends LitElement {
   declare collapsed: boolean;
   declare expanded: boolean;
   declare _images: ImageView[];
+  declare _rowsCollapsed: boolean;
   private unsubscribe?: () => void;
+  private unsubscribeLayout?: () => void;
 
   constructor() {
     super();
     this.collapsed = false;
     this.expanded = false;
     this._images = [];
+    this._rowsCollapsed = layoutConfig().imagesCollapsed;
   }
 
   connectedCallback(): void {
     super.connectedCallback();
     this.unsubscribe = store.subscribe(() => this.sync());
+    this.unsubscribeLayout = subscribeLayout((cfg) => (this._rowsCollapsed = cfg.imagesCollapsed));
     this.sync();
   }
 
   disconnectedCallback(): void {
     this.unsubscribe?.();
+    this.unsubscribeLayout?.();
     super.disconnectedCallback();
+  }
+
+  private toggleRows(): void {
+    void saveLayout({ imagesCollapsed: !this._rowsCollapsed });
   }
 
   private latestTurnId(): number | null {
@@ -172,6 +184,10 @@ export class MediaRail extends LitElement {
           <strong>Media</strong>
           <span>${this._images.length}</span>
           <span class="spacer"></span>
+          <button
+            title=${this._rowsCollapsed ? "Expand all image rows in history" : "Collapse image rows to thumbnails"}
+            @click=${this.toggleRows}
+          >${this._rowsCollapsed ? "expand rows" : "collapse rows"}</button>
         </div>
         ${this._images.length ? this.renderImages() : html`<div class="empty">No images.</div>`}
       `;
@@ -189,6 +205,10 @@ export class MediaRail extends LitElement {
         <strong>Media</strong>
         <span>${this._images.length}</span>
         <span class="spacer"></span>
+        <button
+          title=${this._rowsCollapsed ? "Expand all image rows in history" : "Collapse image rows to thumbnails"}
+          @click=${this.toggleRows}
+        >${this._rowsCollapsed ? "▥+" : "▥-"}</button>
         <button title="collapse media rail" @click=${this.toggle}>▾</button>
         <button title="pop out media rail" @click=${this.popout}>⧉</button>
       </div>

@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store, swipeOriginalsForGroup } from "../state/store";
 import { api } from "../api/client";
+import "./budget-bar";
 import { parseRoute, openWindowFor } from "../router";
 import { confirmAction, promptText } from "./prompt-dialog";
 import { sync } from "../state/sync";
@@ -15,16 +16,26 @@ import {
   subscribeSelection,
 } from "../state/selection";
 import type { ChatTurn, ImageView } from "../api/types";
+import { layoutConfig, subscribeLayout } from "../state/layout";
 import "./virtual-scroller";
 import "./chat-turn-row";
 import "./chat-image-row";
+import "./image-inspector";
 import "./last-reply";
 import type { VirtualScroller, Key } from "./virtual-scroller";
 
+/** One generation and its regenerated variants share a history row. */
+interface ImageGroup {
+  root: number;
+  position: number;
+  variants: ImageView[];
+  index: number;
+}
+
 type ChatRow =
   | { kind: "turn"; turn: ChatTurn }
-  | { kind: "image"; image: ImageView }
-  | { kind: "tail"; turns: ChatTurn[]; images: ImageView[] };
+  | { kind: "image"; group: ImageGroup }
+  | { kind: "tail"; turns: ChatTurn[]; images: ImageGroup[] };
 
 // Main chat tail: a fixed newest pull rendered through the virtual scroller.
 // Older/filtered history lives in the history-browser overlay. The newest
@@ -41,6 +52,9 @@ export class ChatHistory extends LitElement {
     _selectionActive: { state: true },
     _selectedIds: { state: true },
     _atBottom: { state: true },
+    _imagesCollapsed: { state: true },
+    _variantPick: { state: true },
+    _inspector: { state: true },
   };
 
   static styles = [
@@ -73,6 +87,10 @@ export class ChatHistory extends LitElement {
       }
       .head .spacer {
         flex: 1;
+      }
+      .budget-row {
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--border);
       }
       .select-bar {
         display: flex;
@@ -140,9 +158,13 @@ export class ChatHistory extends LitElement {
   declare _selectionActive: boolean;
   declare _selectedIds: Set<number>;
   declare _atBottom: boolean;
+  declare _imagesCollapsed: boolean;
+  declare _variantPick: Record<number, number>;
+  declare _inspector: ImageView | null;
 
   private unsubscribe?: () => void;
   private unsubscribeSelection?: () => void;
+  private unsubscribeLayout?: () => void;
   private windowMode = parseRoute().windowKind !== null;
   private lastChatId: number | null = null;
   private lastTailId: number | null = null;
@@ -154,8 +176,14 @@ export class ChatHistory extends LitElement {
     this._selectionActive = false;
     this._selectedIds = new Set();
     this._atBottom = true;
+    this._imagesCollapsed = layoutConfig().imagesCollapsed;
+    this._variantPick = {};
+    this._inspector = null;
     this.unsubscribe = store.subscribe(() => this.sync());
     this.unsubscribeSelection = subscribeSelection(() => this.syncSelection());
+    this.unsubscribeLayout = subscribeLayout((cfg) => {
+      this._imagesCollapsed = cfg.imagesCollapsed;
+    });
     this.sync();
     this.syncSelection();
   }
@@ -163,6 +191,7 @@ export class ChatHistory extends LitElement {
   disconnectedCallback(): void {
     this.unsubscribe?.();
     this.unsubscribeSelection?.();
+    this.unsubscribeLayout?.();
     super.disconnectedCallback();
   }
 
@@ -240,6 +269,34 @@ export class ChatHistory extends LitElement {
     return Object.values(store.partyJobs).some((job) => job.state !== "done");
   }
 
+  /** Collapses regenerated variants into one group per original image. */
+  private imageGroups(turnIds: Set<number>, minPosition: number): ImageGroup[] {
+    const byRoot = new Map<number, ImageView[]>();
+    for (const img of store.images ?? []) {
+      if (img.status === "cancelled") continue;
+      const anchored = img.anchor_turn_id != null ? turnIds.has(img.anchor_turn_id) : img.position >= minPosition;
+      if (!anchored) continue;
+      const root = img.variant_of || img.id;
+      const list = byRoot.get(root) ?? [];
+      list.push(img);
+      byRoot.set(root, list);
+    }
+    const groups: ImageGroup[] = [];
+    for (const [root, list] of byRoot) {
+      list.sort((a, b) => a.id - b.id);
+      const picked = this._variantPick[root];
+      let index = picked ? list.findIndex((img) => img.id === picked) : -1;
+      if (index < 0) {
+        // Default to the newest ready variant, else the newest row.
+        index = list.map((img) => img.status === "ready").lastIndexOf(true);
+        if (index < 0) index = list.length - 1;
+      }
+      const origin = list.find((img) => img.id === root) ?? list[0];
+      groups.push({ root, position: origin.position, variants: list, index });
+    }
+    return groups.sort((a, b) => a.position - b.position || a.root - b.root);
+  }
+
   private buildRows(): ChatRow[] {
     const turns = this._turns ?? [];
     const tail = this.tailTurns(turns);
@@ -247,22 +304,16 @@ export class ChatHistory extends LitElement {
     const historyTurns = turns.filter((turn) => !tailIds.has(turn.id));
     const minPosition = turns.length ? turns[0].position : Number.NEGATIVE_INFINITY;
     const turnIds = new Set(turns.map((turn) => turn.id));
-    const images = (store.images ?? [])
-      .filter(
-        (img) =>
-          img.status !== "cancelled" &&
-          (img.anchor_turn_id != null
-            ? turnIds.has(img.anchor_turn_id)
-            : img.position >= minPosition),
-      )
-      .sort((a, b) => a.position - b.position || a.id - b.id);
+    const images = this.imageGroups(turnIds, minPosition);
     // Images anchored to the reserved tail group belong after that reply, not
     // above it, so they render inside the tail block instead of the history
     // merge.
-    const tailImages = images.filter(
-      (img) => img.anchor_turn_id != null && tailIds.has(img.anchor_turn_id),
-    );
-    const historyImages = images.filter((img) => !tailImages.includes(img));
+    const isTailImage = (group: ImageGroup) => {
+      const origin = group.variants.find((img) => img.id === group.root) ?? group.variants[0];
+      return origin.anchor_turn_id != null && tailIds.has(origin.anchor_turn_id);
+    };
+    const tailImages = images.filter(isTailImage);
+    const historyImages = images.filter((group) => !isTailImage(group));
     const rows: ChatRow[] = [];
     let ti = 0;
     let ii = 0;
@@ -273,7 +324,7 @@ export class ChatHistory extends LitElement {
         rows.push({ kind: "turn", turn });
         ti++;
       } else if (image) {
-        rows.push({ kind: "image", image });
+        rows.push({ kind: "image", group: image });
         ii++;
       }
     }
@@ -285,17 +336,29 @@ export class ChatHistory extends LitElement {
 
   private rowKey = (row: ChatRow): Key => {
     if (row.kind === "turn") return `t:${row.turn.id}`;
-    if (row.kind === "image") return `i:${row.image.id}`;
+    if (row.kind === "image") return `i:${row.group.root}`;
     return "tail";
   };
 
+  private renderImageRow(group: ImageGroup) {
+    const image = group.variants[group.index] ?? group.variants[0];
+    return html`<chat-image-row
+      .image=${image}
+      .variants=${group.variants}
+      .variantIndex=${group.index}
+      .collapsed=${this._imagesCollapsed}
+      @select-variant=${(e: CustomEvent<number>) => {
+        this._variantPick = { ...this._variantPick, [group.root]: group.variants[e.detail]?.id ?? image.id };
+        this._rows = this.buildRows();
+      }}
+      @inspect-image=${(e: CustomEvent<ImageView>) => (this._inspector = e.detail)}
+      @regenerate-image=${(e: CustomEvent<ImageView>) => void this.retryImage(e.detail)}
+      @delete-image=${(e: CustomEvent<ImageView>) => void this.deleteImage(e.detail)}
+    ></chat-image-row>`;
+  }
+
   private renderRow = (row: ChatRow) => {
-    if (row.kind === "image") {
-      return html`<chat-image-row
-        .image=${row.image}
-        @delete-image=${(e: CustomEvent<ImageView>) => void this.deleteImage(e.detail)}
-      ></chat-image-row>`;
-    }
+    if (row.kind === "image") return this.renderImageRow(row.group);
     if (row.kind === "tail") return this.renderTail(row.turns, row.images);
     const index = this._turns.findIndex((turn) => turn.id === row.turn.id);
     const prevId = index > 0 ? this._turns[index - 1].id : 0;
@@ -320,7 +383,7 @@ export class ChatHistory extends LitElement {
     ></chat-turn-row>`;
   };
 
-  private renderTail(turns: ChatTurn[], images: ImageView[]) {
+  private renderTail(turns: ChatTurn[], images: ImageGroup[]) {
     return html`
       <div class="tail">
         <last-reply
@@ -339,12 +402,7 @@ export class ChatHistory extends LitElement {
           @edit-turn=${(e: CustomEvent<{ turn: ChatTurn; text: string }>) =>
             this.edit(e.detail.turn, e.detail.text)}
         ></last-reply>
-        ${images.map(
-          (image) => html`<chat-image-row
-            .image=${image}
-            @delete-image=${(e: CustomEvent<ImageView>) => void this.deleteImage(e.detail)}
-          ></chat-image-row>`,
-        )}
+        ${images.map((group) => this.renderImageRow(group))}
       </div>
     `;
   }
@@ -527,6 +585,23 @@ export class ChatHistory extends LitElement {
     await store.refreshImages();
   }
 
+  /** Retry an errored image with the same prompt (a fresh roll). */
+  private async retryImage(image: ImageView): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId) return;
+    try {
+      await api.chats.regenerateImage(chatId, image.id, {});
+      toast("image queued", "success");
+      await store.refreshImages();
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  private async onImageQueued(): Promise<void> {
+    await store.refreshImages();
+  }
+
   render() {
     const turns = this._turns ?? [];
     const total = store.chatInfo?.turns;
@@ -548,6 +623,9 @@ export class ChatHistory extends LitElement {
               <button class="icon" title="Pop out history" @click=${this.popOut}>↗</button>
             </div>`}
       </div>
+      ${store.context?.budget
+        ? html`<div class="budget-row"><budget-bar compact .budget=${store.context.budget}></budget-bar></div>`
+        : null}
       ${this._selectionActive
         ? html`<div class="select-bar">
             <span>
@@ -569,6 +647,15 @@ export class ChatHistory extends LitElement {
         ? html`<button class="jump-latest" title="Jump to the newest turn" @click=${this.jumpToLatest}>
             ↓ latest
           </button>`
+        : null}
+      ${this._inspector
+        ? html`<image-inspector
+            .image=${this._inspector}
+            .chatId=${store.activeChatId}
+            @image-queued=${() => void this.onImageQueued()}
+            @image-deleted=${() => void store.refreshImages()}
+            @close=${() => (this._inspector = null)}
+          ></image-inspector>`
         : null}
     `;
   }

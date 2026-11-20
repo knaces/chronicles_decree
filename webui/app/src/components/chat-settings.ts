@@ -9,9 +9,11 @@ import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
 import type { ChatInfo, ConnectionSummary, UniverseCard } from "../api/types";
 import "./ui-tabs";
+import "./ui-select";
 import "./chat-images-panel";
 import "./chat-history-panel";
 import "./chat-state-panel";
+import { renderGeneralTab } from "./chat-settings-views";
 
 type Tab = "general" | "images" | "history" | "state";
 
@@ -23,11 +25,12 @@ const TABS = [
 ];
 
 // Chat settings: scenario/connection, instructions, promptbook, and
-// chat-level image/history overrides.
+// chat-level image/history overrides. The General tab is rendered by
+// `chat-settings-views.ts`; the other tabs are their own panels.
 export class ChatSettings extends LitElement {
   static properties = {
     initialTab: { attribute: false },
-    standalone: { type: Boolean },
+    standalone: { type: Boolean, reflect: true },
     _tab: { state: true },
     _info: { state: true },
     _card: { state: true },
@@ -37,6 +40,7 @@ export class ChatSettings extends LitElement {
     _promptbook: { state: true },
     _promptRefs: { state: true },
     _allPrompts: { state: true },
+    _promptNotes: { state: true },
     _chatRefs: { state: true },
     _profileRefs: { state: true },
     _scenario: { state: true },
@@ -89,6 +93,36 @@ export class ChatSettings extends LitElement {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 2px 10px;
+      }
+      .prompt-list {
+        display: grid;
+        gap: 2px;
+      }
+      .prompt-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: center;
+        padding: 4px 0;
+        border-bottom: 1px solid var(--border);
+      }
+      .prompt-main {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+      }
+      .prompt-name {
+        font-size: 12px;
+      }
+      .prompt-note {
+        font-size: 11px;
+        color: var(--muted);
+        overflow-wrap: anywhere;
+      }
+      .prompt-actions {
+        display: flex;
+        gap: 4px;
+        align-items: center;
       }
       .check {
         display: flex;
@@ -157,6 +191,7 @@ export class ChatSettings extends LitElement {
   declare _promptbook: Record<string, boolean>;
   declare _promptRefs: string[];
   declare _allPrompts: string[];
+  declare _promptNotes: Record<string, string>;
   declare _chatRefs: string[];
   declare _profileRefs: string[];
   declare _scenario: string;
@@ -179,6 +214,7 @@ export class ChatSettings extends LitElement {
     this._promptbook = {};
     this._promptRefs = [];
     this._allPrompts = [];
+    this._promptNotes = {};
     this._chatRefs = [];
     this._profileRefs = [];
     this._scenario = "";
@@ -245,6 +281,9 @@ export class ChatSettings extends LitElement {
       this._profileRefs = Array.from(new Set(userRefs));
       this._chatRefs = Array.from(new Set(info.promptbook_refs ?? []));
       this._allPrompts = prompts.entries.map((entry) => entry.name).sort((a, b) => a.localeCompare(b));
+      this._promptNotes = Object.fromEntries(
+        prompts.entries.map((entry) => [entry.name, entry.note ?? ""]),
+      );
       this._promptRefs = Array.from(
         new Set([...this._profileRefs, ...this._chatRefs]),
       );
@@ -255,7 +294,7 @@ export class ChatSettings extends LitElement {
     }
   }
 
-  private async toggleInstruction(
+  async toggleInstruction(
     kind: "instructions" | "post_instructions" | "promptbook",
     name: string,
     next: boolean,
@@ -280,7 +319,7 @@ export class ChatSettings extends LitElement {
     }
   }
 
-  private async save(): Promise<void> {
+  async save(): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId || !this._info) return;
     this._error = "";
@@ -314,7 +353,7 @@ export class ChatSettings extends LitElement {
   }
 
   /** Clears every per-chat toggle override, returning to card defaults. */
-  private async resetToggles(): Promise<void> {
+  async resetToggles(): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId || !this._info) return;
     const ok = await confirmAction(
@@ -345,12 +384,6 @@ export class ChatSettings extends LitElement {
     }
   }
 
-  private promptList(): string[] {
-    return Array.from(new Set([...this._allPrompts, ...this._promptRefs])).sort((a, b) =>
-      a.localeCompare(b),
-    );
-  }
-
   /** Replaces the chat-scoped promptbook refs and refreshes the session. */
   private async patchPromptRefs(next: string[]): Promise<void> {
     const chatId = store.activeChatId;
@@ -371,132 +404,27 @@ export class ChatSettings extends LitElement {
     }
   }
 
-  private attachPrompt(name: string): Promise<void> {
+  attachPrompt(name: string): Promise<void> {
     if (this._chatRefs.includes(name)) return Promise.resolve();
     return this.patchPromptRefs([...this._chatRefs, name]);
   }
 
-  private detachPrompt(name: string): Promise<void> {
+  detachPrompt(name: string): Promise<void> {
     if (!this._chatRefs.includes(name)) return Promise.resolve();
     return this.patchPromptRefs(this._chatRefs.filter((entry) => entry !== name));
   }
 
-  private scenarioNote(): string {
-    return this._card?.scenarios?.find((s) => s.name === this._scenario)?.note ?? "";
-  }
-
   /** Scenario changes are saved explicitly; the server resets the greeting. */
-  private changeScenario(name: string): void {
+  changeScenario(name: string): void {
     this._scenario = name;
   }
 
-  private renderGeneral() {
-    const card = this._card;
-    return html`
-      <label>Chat name
-        <input
-          .value=${this._name}
-          placeholder="default: scenario or universe"
-          @input=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)}
-        />
-      </label>
-      <div class="grid">
-        <label>Scenario
-          <select @change=${(e: Event) => this.changeScenario((e.target as HTMLSelectElement).value)}>
-            <option value="" ?selected=${this._scenario === ""}>none</option>
-            ${(card?.scenarios ?? []).map(
-              (s) => html`<option value=${s.name} ?selected=${s.name === this._scenario}>${s.name}</option>`,
-            )}
-          </select>
-        </label>
-        <label>Connection
-          <select @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}>
-            <option value="0" ?selected=${this._connection === "0"}>none</option>
-            ${this._connections.map(
-              (c) => html`<option value=${String(c.id)} ?selected=${String(c.id) === this._connection}>${c.name}</option>`,
-            )}
-          </select>
-        </label>
-      </div>
-      ${this.scenarioNote() ? html`<div class="muted">${this.scenarioNote()}</div>` : null}
+  setName(value: string): void {
+    this._name = value;
+  }
 
-      <h4>Instructions</h4>
-      <div class="checks">
-        ${(card?.instructions ?? []).map((ins) => {
-          const required = ins.required === true;
-          const checked = required || (this._instructions[ins.name] ?? ins.default_toggle ?? false);
-          return required
-            ? html`<span class="check">
-                <span class="toggle on">required</span>
-                ${ins.name}
-              </span>`
-            : html`<span class="check">
-                <button
-                  class="toggle ${checked ? "on" : ""}"
-                  @click=${() => this.toggleInstruction("instructions", ins.name, !checked)}
-                >${checked ? "on" : "off"}</button>
-                ${ins.name}
-              </span>`;
-        })}
-        ${(card?.post_instructions ?? []).map((ins) => {
-          const required = ins.required === true;
-          const checked = required || (this._post[ins.name] ?? ins.default_toggle ?? false);
-          return required
-            ? html`<span class="check">
-                <span class="toggle on">required</span>
-                ${ins.name} (post)
-              </span>`
-            : html`<span class="check">
-                <button
-                  class="toggle ${checked ? "on" : ""}"
-                  @click=${() => this.toggleInstruction("post_instructions", ins.name, !checked)}
-                >${checked ? "on" : "off"}</button>
-                ${ins.name} (post)
-              </span>`;
-        })}
-      </div>
-
-      ${this._allPrompts.length || this._promptRefs.length
-        ? html`<h4>Promptbook</h4>
-            <div class="checks">
-              ${this.promptList().map((name) => {
-                const referenced = this._promptRefs.includes(name);
-                const checked = this._promptbook[name] ?? true;
-                const profileRef = this._profileRefs.includes(name);
-                const chatRef = this._chatRefs.includes(name);
-                return html`<span class="check">
-                  ${referenced
-                    ? html`<button
-                        class="toggle ${checked ? "on" : ""}"
-                        title="Per-chat toggle"
-                        @click=${() => this.toggleInstruction("promptbook", name, !checked)}
-                      >${checked ? "on" : "off"}</button>`
-                    : html`<span class="muted" title="Not attached to this chat">—</span>`}
-                  ${name}
-                  ${profileRef ? html`<span class="muted">profile</span>` : null}
-                  ${chatRef
-                    ? html`<button
-                        class="link"
-                        title="Remove this entry from the chat"
-                        @click=${() => void this.detachPrompt(name)}
-                      >remove</button>`
-                    : html`<button
-                        class="link"
-                        title="Attach this entry to the chat"
-                        @click=${() => void this.attachPrompt(name)}
-                      >attach</button>`}
-                </span>`;
-              })}
-            </div>`
-        : null}
-
-      <div class="row">
-        <button @click=${this.save}>save general settings</button>
-        <button title="Reset every instruction/post-instruction/promptbook toggle to the universe defaults" @click=${this.resetToggles}>
-          reset toggles
-        </button>
-      </div>
-    `;
+  setConnection(value: string): void {
+    this._connection = value;
   }
 
   /** Opens this panel in a chat-pinned child window. */
@@ -532,7 +460,7 @@ export class ChatSettings extends LitElement {
         ${info
           ? html`
               <div class="tab-body">
-                ${this._tab === "general" ? this.renderGeneral() : null}
+                ${this._tab === "general" ? renderGeneralTab(this) : null}
                 ${this._tab === "images"
                   ? html`<chat-images-panel .chatId=${info.id}></chat-images-panel>`
                   : null}

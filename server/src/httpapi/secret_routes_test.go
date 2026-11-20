@@ -34,7 +34,7 @@ func TestSecretsRoutes(t *testing.T) {
 
 	// Referenced secret cannot be deleted (409).
 	if res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"https://x/v1","protocol":"openai","config":{"secret_name":"openai"}}`); res.StatusCode != http.StatusCreated {
+		`{"connection":"https://x/v1","protocol":"openai","config":{"secret_name":"openai"}}`); res.StatusCode != http.StatusCreated {
 		res.Body.Close()
 		t.Fatalf("create api status = %d", res.StatusCode)
 	} else {
@@ -49,7 +49,7 @@ func TestSecretsRoutes(t *testing.T) {
 
 	// Unknown secret reference in an api -> 400.
 	if res := doJSON(t, http.MethodPost, ts.URL+"/apis",
-		`{"type":"chat","connection":"https://y/v1","protocol":"openai","config":{"secret_name":"missing"}}`); res.StatusCode != http.StatusBadRequest {
+		`{"connection":"https://y/v1","protocol":"openai","config":{"secret_name":"missing"}}`); res.StatusCode != http.StatusBadRequest {
 		res.Body.Close()
 		t.Fatalf("unknown secret status = %d, want 400", res.StatusCode)
 	} else {

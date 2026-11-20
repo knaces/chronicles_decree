@@ -2,9 +2,11 @@ package scroll
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"time"
 
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
@@ -45,8 +47,6 @@ func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error)
 	if e.groupingMode != "" {
 		e.turnGrouping = e.groupingMode
 	}
-	e.minHistoryTurns = m.minHistoryTurns(ctx)
-	e.allocation = m.allocationSettings(ctx)
 	turns, err := m.store.ListChatTurns(ctx, e.chatID)
 	if err != nil {
 		return Payload{}, err
@@ -61,10 +61,19 @@ func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error)
 
 	rb := e.rebuildTurns
 	if rb <= 0 {
-		rb = m.RebuildTurns
+		rb = AutoRebuildTurns(e.mcw())
+	}
+	pending := 0
+	if e.built && e.counter != nil {
+		for _, t := range turns {
+			if t.ID > e.lastSeenID {
+				pending += count(e.counter, t.Text)
+			}
+		}
 	}
 	needRebuild := !e.built || e.dirtyFrom != 0 || newSession ||
-		e.turnsSinceRebuild >= rb
+		e.turnsSinceRebuild >= rb ||
+		(e.built && e.totalTokens > 0 && e.totalTokens+pending > e.mcw())
 	if needRebuild {
 		if err := e.rebuild(ctx, m, activity); err != nil {
 			return Payload{}, err
@@ -124,14 +133,11 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 		contextSize = contextSizeOf(rc)
 	}
 	maxWindow := m.MaxWindow
+	if maxWindow <= 0 {
+		maxWindow = DefaultMaxWindow
+	}
 	if contextSize > 0 {
 		maxWindow = contextSize
-	}
-	minWindow := m.MinWindow
-	if rc != nil {
-		if v := minWindowOf(rc); v > 0 {
-			minWindow = v
-		}
 	}
 
 	// The profile feeds two static inputs: the chat-define block and the
@@ -169,22 +175,21 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 	if chatContext.MaxTokens > 0 {
 		e.maxWindow = chatContext.MaxTokens
 	}
-	if chatContext.MinTokens > 0 {
-		minWindow = chatContext.MinTokens
+	e.budgetCfg = m.scrollSettings(ctx).Budget
+	rb := chatContext.RebuildTurns
+	if rb <= 0 {
+		rb = e.budgetCfg.RebuildTurns
 	}
-	if e.maxWindow > 0 && minWindow > e.maxWindow {
-		minWindow = e.maxWindow
-	}
-	e.minWindow = minWindow
-	rb := m.RebuildTurns
-	if chatContext.RebuildTurns > 0 {
-		rb = chatContext.RebuildTurns
+	if rb <= 0 {
+		rb = AutoRebuildTurns(e.maxWindow)
 	}
 	e.rebuildTurns = rb
 	e.grouping = groupingFor(m.userDefaults, profile.Config)
 	e.static = nil
 	e.post = nil
 	e.loreAppends = nil
+	e.loreAppendDeferred = nil
+	e.loreAppendWarning = ""
 	e.lorePending = nil
 	e.stateDirty = false
 	for _, c := range rebuildContributors {
@@ -192,8 +197,11 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 			return err
 		}
 	}
+	e.staticRaw = append([]Block(nil), e.static...)
 	e.applyGrouping(counter, e.grouping)
-	e.compose(turns, e.rebuildTurns)
+	if err := e.compose(turns, e.rebuildTurns); err != nil {
+		return err
+	}
 	e.refreshPromptCache(m.scrollSettings(ctx))
 	e.lastSeenID = maxTurnID(turns)
 	e.lastActivity = activity
@@ -276,9 +284,11 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 	}
 	rb := e.rebuildTurns
 	if rb <= 0 {
-		rb = m.RebuildTurns
+		rb = AutoRebuildTurns(e.maxWindow)
 	}
-	e.compose(turns, rb)
+	if err := e.compose(turns, rb); err != nil {
+		return err
+	}
 	e.refreshPromptCache(m.scrollSettings(ctx))
 	e.turnsSinceRebuild = len(groupTurns(turns, e.turnGrouping)) - e.groupsAtRebuild
 	if e.turnsSinceRebuild < 0 {
@@ -290,18 +300,67 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 // compose rebuilds the payload: static → scroll (summary head, middle,
 // verbatim base, lorebook appends) → transient references → state notes
 // → volatile (turns closest to the model) → post instructions.
-func (e *Engine) compose(turns []storage.ChatTurn, rb int) {
+func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 	maxWindow := e.maxWindow
 	if maxWindow <= 0 {
 		maxWindow = DefaultMaxWindow
 	}
-	overhead := tokensOf(e.static) + tokensOf(e.post) +
-		tokensOf(e.loreTransient) + tokensOf(e.loreAppends) +
-		tokensOf(e.stateWriter) + tokensOf(e.stateVolatile) + tokensOf(e.stateTransient)
+	// Hard blocks: fixed prompt text (instructions + state + post) and the
+	// actual lore usage. Static state is inside e.static; volatile/transient
+	// state and the writer instruction are separate blocks.
+	instruct := tokensOf(e.static) - e.loreBakedTokens + tokensOf(e.post) +
+		tokensOf(e.stateVolatile) + tokensOf(e.stateTransient) + tokensOf(e.stateWriter)
+	state := e.stateStaticTokens + tokensOf(e.stateVolatile) +
+		tokensOf(e.stateTransient) + tokensOf(e.stateWriter)
+	lore := e.loreBakedTokens + tokensOf(e.loreTransient)
+	loreOverage := 0
+	if e.loreBudget > 0 && lore > e.loreBudget {
+		loreOverage = lore - e.loreBudget
+	}
 
-	scrollBlocks, volatileTurnBlocks, summaryText := allocateTurnsWithSettings(
-		turns, e.counter, e.minWindow, maxWindow, rb, overhead, e.turnGrouping, e.minHistoryTurns, e.allocation)
-	e.overhead = overhead
+	scrollBlocks, volatileTurnBlocks, summaryText, report := allocateBudget(
+		turns, e.counter, maxWindow, e.turnGrouping, e.budgetCfg,
+		instruct, state, lore, e.loreBudget, loreOverage)
+	if report.HardError != "" {
+		e.budget = report
+		return fmt.Errorf("%w: %s", apperr.ErrValidation, report.HardError)
+	}
+
+	// LB is the lowest hard priority: if CT/MRT leave less room than the lore
+	// ceiling, re-render lore down to the available room and re-plan once.
+	if !e.budgetCfg.AllowLoreOverage {
+		// report.Hard.Instruct already excludes the baked lore block; LB is the
+		// actual lore usage added below the protected INSTRUCT + CT + MRT.
+		hardNoLore := report.Hard.Instruct
+		available := maxWindow - hardNoLore - report.Hard.CurrentTurn - report.Hard.Recent
+		if available < 0 {
+			available = 0
+		}
+		if lore > available {
+			e.rerenderLore(available)
+			instruct = tokensOf(e.static) - e.loreBakedTokens + tokensOf(e.post) +
+				tokensOf(e.stateVolatile) + tokensOf(e.stateTransient) + tokensOf(e.stateWriter)
+			lore = e.loreBakedTokens + tokensOf(e.loreTransient)
+			loreOverage = 0
+			if e.loreBudget > 0 && lore > e.loreBudget {
+				loreOverage = lore - e.loreBudget
+			}
+			scrollBlocks, volatileTurnBlocks, summaryText, report = allocateBudget(
+				turns, e.counter, maxWindow, e.turnGrouping, e.budgetCfg,
+				instruct, state, lore, e.loreBudget, loreOverage)
+			report.Warnings = append(report.Warnings, fmt.Sprintf(
+				"lore trimmed to fit the window: %d of %d tokens available", lore, available))
+			if report.HardError != "" {
+				e.budget = report
+				return fmt.Errorf("%w: %s", apperr.ErrValidation, report.HardError)
+			}
+		}
+	}
+	e.budget = report
+	e.budget.Hard.LoreBaked = e.loreBakedTokens
+	e.budget.Hard.LoreTransient = tokensOf(e.loreTransient)
+	e.budget.Used.TransientLore = tokensOf(e.loreTransient)
+	e.budget.Used.Appends = tokensOf(e.loreAppends)
 
 	e.blocks = make([]Block, 0,
 		len(e.static)+len(scrollBlocks)+len(e.loreAppends)+
@@ -318,4 +377,5 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) {
 	e.blocks = append(e.blocks, e.post...)
 	_ = summaryText // embedded in scrollBlocks
 	e.recount()
+	return nil
 }

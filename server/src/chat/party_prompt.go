@@ -7,8 +7,6 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
-	"chronicles-decree/server/src/character"
-	"chronicles-decree/server/src/chat/prompt"
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/macros"
@@ -52,16 +50,11 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 	pre = macros.ExpandParty(pre, partyCtx)
 	post = macros.ExpandParty(post, partyCtx)
 
-	participants := make([]character.Participant, 0, len(members))
-	for _, pm := range members {
-		participants = append(participants, character.Participant{Character: pm.Char})
-	}
-
 	gen, err := m.prepareGenerationFor(ctx, chatID, connID)
 	if err != nil {
 		// Preview paths may run without a secret store; fall back to the
 		// cache-preserving piggyback shape.
-		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, grouped, mainReply, pre, post, names, participants)
+		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, grouped, mainReply, pre, post, names)
 		return msgs, false, err
 	}
 	universeGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
@@ -69,99 +62,71 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 		!partySpecializedEnabled(&gen.rc)
 
 	if piggyback {
-		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, grouped, mainReply, pre, post, names, participants)
+		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, grouped, mainReply, pre, post, names)
 		return msgs, false, err
 	}
-	msgs, err := m.partyShortMessages(ctx, chatID, gen, members, grouped, mainReply, pre, post, names, participants)
+	msgs, err := m.partyShortMessages(ctx, chatID, gen, members, grouped, mainReply, pre, post, names)
 	return msgs, true, err
 }
 
 // partyPiggybackMessages reuses the universe payload prefix and appends the
 // party-specific tail.
-func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, members []partyMember, grouped bool, mainReply, pre, post string, names []string, participants []character.Participant) ([]api.Message, error) {
+func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, members []partyMember, grouped bool, mainReply, pre, post string, names []string) ([]api.Message, error) {
 	prefix, state, turns, maxWindow, err := m.buildPartyHistoryBlocks(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
 
-	blocks := make([]scroll.Block, 0, len(prefix)+len(state)+len(turns)+4)
-	blocks = append(blocks, prefix...)
-	blocks = append(blocks, state...)
-	// Mirror the scene reply's prelude exactly: the active-member sheet and
-	// the volatile turns are the last shared blocks before the party tail.
-	if info := characterInfoBlock(m.activeMembers(ctx, chatID)); info != nil {
-		blocks = append(blocks, *info)
+	activeInfo := characterInfoBlock(m.activeMembers(ctx, chatID))
+	profile := partyProfileBlocks(members)
+	memberInfo := characterInfoBlock(members)
+	prefixLen := len(prefix) + len(state) + len(profile)
+	if activeInfo != nil {
+		prefixLen++
 	}
-	blocks = append(blocks, partyProfileBlocks(members)...)
-	prefixLen := len(blocks)
-	blocks = append(blocks, turns...)
-	// The main reply is still a transient draft while party generation
-	// runs; inject it so the member reacts to the current scene reply.
-	if reply := strings.TrimSpace(mainReply); reply != "" {
-		blocks = append(blocks, scroll.Block{
-			Section: scroll.SectionVolatile, Source: scroll.SourceTransientTurn,
-			Name: "main", Role: "assistant", Text: reply,
-		})
+	plan := reactionPlan{
+		layout: layoutPartyPiggyback,
+		prefix: prefix, state: state, turns: turns,
+		activeInfo: activeInfo, profile: profile, memberInfo: memberInfo,
+		mainReply: mainReply, pre: pre,
+		example:   m.partyExampleBlock(ctx, chatID),
+		post:      partyTail(post, grouped, names, members),
+		prefixLen: prefixLen, maxWindow: maxWindow,
 	}
-	if pre != "" {
-		blocks = append(blocks, partyPromptBlock("party-pre", "system", pre))
-	}
-	if example := m.partyExampleBlock(ctx, chatID); example != nil {
-		blocks = append(blocks, *example)
-	}
-	if definition := strings.TrimSpace(character.RenderParty(participants)); definition != "" {
-		blocks = append(blocks, scroll.Block{
-			Section: scroll.SectionVolatile, Source: scroll.SourceCharacterInfo,
-			Name: "party", Role: "system", Text: definition,
-		})
-	}
-
-	blocks = append(blocks, partyPromptBlock("party-post", "user", partyTail(post, grouped, names, members)))
-
-	// The shared prelude is protected; only volatile history is droppable,
-	// and instructions/tail are never trimmed.
-	blocks, _ = prompt.Budget(blocks, prefixLen, maxWindow, m.tokenCounter(ctx, chatID))
-	return prompt.Messages(blocks, m.promptRules(ctx, chatID)), nil
+	return m.reactionMessages(ctx, chatID, plan), nil
 }
 
 // partyShortMessages builds the short party format: party instructions,
 // triggered lore, history bounded by the connection window, then the post
 // instruction.
-func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *generation, members []partyMember, grouped bool, mainReply, pre, post string, names []string, participants []character.Participant) ([]api.Message, error) {
+func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *generation, members []partyMember, grouped bool, mainReply, pre, post string, names []string) ([]api.Message, error) {
 	payload, err := m.contextWindowPartyFor(ctx, chatID, gen.rc.ID)
 	if err != nil {
 		return nil, err
 	}
 	lore, history := shortContext(payload.Blocks)
-
-	blocks := make([]scroll.Block, 0, len(lore)+len(history)+6)
+	profile := partyProfileBlocks(members)
+	memberInfo := characterInfoBlock(members)
+	example := m.partyExampleBlock(ctx, chatID)
+	prefixLen := len(lore) + len(profile)
 	if pre != "" {
-		blocks = append(blocks, partyPromptBlock("party-pre", "system", pre))
+		prefixLen++
 	}
-	if example := m.partyExampleBlock(ctx, chatID); example != nil {
-		blocks = append(blocks, *example)
+	if example != nil {
+		prefixLen++
 	}
-	blocks = append(blocks, lore...)
-	blocks = append(blocks, partyProfileBlocks(members)...)
-	if definition := strings.TrimSpace(character.RenderParty(participants)); definition != "" {
-		blocks = append(blocks, scroll.Block{
-			Section: scroll.SectionVolatile, Source: scroll.SourceCharacterInfo,
-			Name: "party", Role: "system", Text: definition,
-		})
+	if memberInfo != nil {
+		prefixLen++
 	}
-	prefixLen := len(blocks)
-	blocks = append(blocks, history...)
-	if reply := strings.TrimSpace(mainReply); reply != "" {
-		blocks = append(blocks, scroll.Block{
-			Section: scroll.SectionVolatile, Source: scroll.SourceTransientTurn,
-			Name: "main", Role: "assistant", Text: reply,
-		})
+	plan := reactionPlan{
+		layout: layoutPartyShort,
+		lore:   lore, turns: history, profile: profile, memberInfo: memberInfo,
+		pre: pre, example: example, mainReply: mainReply,
+		post:      partyTail(post, grouped, names, members),
+		prefixLen: prefixLen,
+		maxWindow: partySpecializedWindow(gen, payload.MaxWindow),
 	}
-	blocks = append(blocks, partyPromptBlock("party-post", "user", partyTail(post, grouped, names, members)))
-
-	maxWindow := partySpecializedWindow(gen, payload.MaxWindow)
-	blocks, _ = prompt.Budget(blocks, prefixLen, maxWindow, m.tokenCounter(ctx, chatID))
-	return prompt.Messages(blocks, m.promptRules(ctx, chatID)), nil
+	return m.reactionMessages(ctx, chatID, plan), nil
 }
 
 // partyTail joins the configured post instruction with the structural

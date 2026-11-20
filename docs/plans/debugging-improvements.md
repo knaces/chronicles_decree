@@ -1,7 +1,10 @@
 # Debugging Improvements Plan
 
-Status: proposed. This plan is for making the app comfortable to run while
-developing and testing it, before the next UI-polish pass.
+Status: partially landed (2026-11-19). Phase 1 and the persisted-payload half of
+Phase 2 landed; cache aggregation/warnings, replay, diagnostic bundles, and
+runtime correlation remain. See
+[foundation-hardening.md](foundation-hardening.md) FH-17 for the remaining
+sequence.
 
 ## Goal
 

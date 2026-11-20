@@ -11,12 +11,13 @@ import type {
   UniverseCard,
   UniverseScenario,
 } from "../api/types";
-import { formValue } from "../state/forms";
+import { formList, formValue } from "../state/forms";
 import { universeImageURL } from "../state/entity-images";
 import type { GalleryOps } from "./image-gallery";
 import "./universe-lorebook-tab";
 import "./image-gallery";
 import "./ui-tabs";
+import "./ui-multiselect";
 
 type EditorMode = "form" | "json";
 type EditorTab = "general" | "lorebook";
@@ -38,6 +39,7 @@ export class UniverseEditor extends LitElement {
     existing: { type: Boolean },
     imagesEditable: { type: Boolean },
     editorKey: { type: String },
+    tagOptions: { attribute: false },
     _mode: { state: true },
     _tab: { state: true },
     _draft: { state: true },
@@ -50,7 +52,8 @@ export class UniverseEditor extends LitElement {
       .editor-form {
         display: grid;
         gap: 10px;
-        max-width: 900px;
+        width: 100%;
+        min-width: 0;
       }
       .editor-form label {
         display: grid;
@@ -96,6 +99,34 @@ export class UniverseEditor extends LitElement {
         display: grid;
         gap: 5px;
         background: var(--bg);
+      }
+      .rule {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 8px;
+        background: var(--bg);
+        display: grid;
+        grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) auto;
+        gap: 8px;
+        align-items: start;
+      }
+      .rule-side,
+      .rule-main {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+      .rule-actions {
+        display: flex;
+        gap: 2px;
+        align-items: flex-start;
+      }
+      .rule-actions button {
+        padding: 0 6px;
+        line-height: 20px;
+      }
+      .rule-body {
+        grid-column: 1 / -1;
       }
       .item-head {
         display: flex;
@@ -166,6 +197,14 @@ export class UniverseEditor extends LitElement {
           grid-template-columns: 1fr;
         }
       }
+      @media (max-width: 900px) {
+        .rule {
+          grid-template-columns: 1fr;
+        }
+        .rule-body {
+          grid-column: auto;
+        }
+      }
     `,
   ];
 
@@ -173,6 +212,7 @@ export class UniverseEditor extends LitElement {
   declare existing: boolean;
   declare imagesEditable: boolean;
   declare editorKey: string;
+  declare tagOptions: string[];
   declare _mode: EditorMode;
   declare _tab: EditorTab;
   declare _draft: UniverseCard | null;
@@ -183,6 +223,7 @@ export class UniverseEditor extends LitElement {
     this.existing = false;
     this.imagesEditable = false;
     this.editorKey = "";
+    this.tagOptions = [];
     this._mode = "form";
     this._tab = "general";
     this._draft = null;
@@ -342,10 +383,7 @@ export class UniverseEditor extends LitElement {
         note: value("note", draft.note),
         created_by: value("created_by", draft.created_by),
         version: value("version", draft.version),
-        tags: value("tags")
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean),
+        tags: formList(form, "tags"),
         example: value("example", draft.example),
         party_example: value("party_example", draft.party_example),
         instructions,
@@ -387,58 +425,59 @@ export class UniverseEditor extends LitElement {
         ${items.length === 0 ? html`<span class="hint">none</span>` : null}
         ${items.map(
           (item, index) => html`
-            <div class="item">
-              <div class="item-head">
-                <strong>${item.name || `(unnamed ${label.toLowerCase()})`}</strong>
-                <span class="spacer"></span>
-                <button type="button" title="move up" ?disabled=${index === 0} @click=${() => this.moveAt(kind, index, -1)}>↑</button>
-                <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => this.moveAt(kind, index, 1)}>↓</button>
-                <button type="button" title="remove" @click=${() => this.removeAt(kind, index)}>×</button>
-              </div>
-              <div class="two">
-                <label>name
+            <div class="rule">
+              <div class="rule-side">
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    .checked=${item.required ?? false}
+                    @change=${(e: Event) =>
+                      this.patchInstruction(kind, index, {
+                        required: (e.target as HTMLInputElement).checked,
+                      })}
+                  />
+                  required (always on)
+                </label>
+                <label>rule name
                   <input
                     .value=${item.name}
                     @input=${(e: Event) =>
                       this.patchInstruction(kind, index, { name: (e.target as HTMLInputElement).value })}
                   />
                 </label>
-                <label>note (meta only)
+              </div>
+              <div class="rule-main">
+                <label>note / summary
                   <input
                     .value=${item.note ?? ""}
+                    placeholder="what this rule is for (meta only)"
                     @input=${(e: Event) =>
                       this.patchInstruction(kind, index, { note: (e.target as HTMLInputElement).value })}
                   />
                 </label>
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    .checked=${item.default_toggle ?? false}
+                    @change=${(e: Event) =>
+                      this.patchInstruction(kind, index, {
+                        default_toggle: (e.target as HTMLInputElement).checked,
+                      })}
+                  />
+                  enabled by default
+                </label>
               </div>
-              <label>instructions
+              <div class="rule-actions">
+                <button type="button" title="move up" ?disabled=${index === 0} @click=${() => this.moveAt(kind, index, -1)}>↑</button>
+                <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => this.moveAt(kind, index, 1)}>↓</button>
+                <button type="button" title="delete" @click=${() => this.removeAt(kind, index)}>×</button>
+              </div>
+              <label class="rule-body">instruction
                 <textarea
                   .value=${item.instructions}
                   @input=${(e: Event) =>
                     this.patchInstruction(kind, index, { instructions: (e.target as HTMLTextAreaElement).value })}
                 ></textarea>
-              </label>
-              <label class="check">
-                <input
-                  type="checkbox"
-                  .checked=${item.default_toggle ?? false}
-                  @change=${(e: Event) =>
-                    this.patchInstruction(kind, index, {
-                      default_toggle: (e.target as HTMLInputElement).checked,
-                    })}
-                />
-                enabled by default
-              </label>
-              <label class="check">
-                <input
-                  type="checkbox"
-                  .checked=${item.required ?? false}
-                  @change=${(e: Event) =>
-                    this.patchInstruction(kind, index, {
-                      required: (e.target as HTMLInputElement).checked,
-                    })}
-                />
-                required (always on)
               </label>
             </div>
           `,
@@ -628,7 +667,14 @@ export class UniverseEditor extends LitElement {
           <label>version <input name="version" .value=${c.version ?? ""} /></label>
         </div>
         <label>note <input name="note" .value=${c.note ?? ""} /></label>
-        <label>tags (comma) <input name="tags" .value=${(c.tags ?? []).join(", ")} /></label>
+        <label>tags
+          <ui-multiselect
+            name="tags"
+            .values=${c.tags ?? []}
+            .options=${this.tagOptions}
+            placeholder="add a tag…"
+          ></ui-multiselect>
+        </label>
         <label>example <textarea name="example" rows="2" .value=${c.example ?? ""}></textarea></label>
         <label>party example <textarea name="party_example" rows="2" .value=${c.party_example ?? ""}></textarea></label>
 

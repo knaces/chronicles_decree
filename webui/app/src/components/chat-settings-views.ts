@@ -1,0 +1,175 @@
+// Presentational General tab for the chat settings panel. The element owns
+// loading, saving, and the per-chat toggle maps.
+import { html } from "lit";
+import type { ConnectionSummary, UniverseCard } from "../api/types";
+import type { SelectChangeDetail, SelectOption } from "./ui-select";
+
+/** State and actions the General tab reads from `chat-settings`. */
+export interface GeneralHost {
+  _card: UniverseCard | null;
+  _name: string;
+  _scenario: string;
+  _connection: string;
+  _connections: ConnectionSummary[];
+  _instructions: Record<string, boolean>;
+  _post: Record<string, boolean>;
+  _promptbook: Record<string, boolean>;
+  _promptRefs: string[];
+  _allPrompts: string[];
+  _promptNotes: Record<string, string>;
+  _profileRefs: string[];
+  _chatRefs: string[];
+  setName(value: string): void;
+  setConnection(value: string): void;
+  changeScenario(name: string): void;
+  toggleInstruction(
+    kind: "instructions" | "post_instructions" | "promptbook",
+    name: string,
+    next: boolean,
+  ): Promise<void>;
+  attachPrompt(name: string): Promise<void>;
+  detachPrompt(name: string): Promise<void>;
+  save(): Promise<void>;
+  resetToggles(): Promise<void>;
+}
+
+export function chatConnectionOptions(connections: ConnectionSummary[]): SelectOption[] {
+  return [
+    { key: "0", label: "none" },
+    ...connections.map((c) => ({
+      key: String(c.id),
+      label: c.name,
+      meta: c.type ?? "",
+    })),
+  ];
+}
+
+export function scenarioNote(card: UniverseCard | null, scenario: string): string {
+  return card?.scenarios?.find((s) => s.name === scenario)?.note ?? "";
+}
+
+/** Every profile/chat promptbook name, referenced or not. */
+export function promptList(all: string[], refs: string[]): string[] {
+  return Array.from(new Set([...all, ...refs])).sort((a, b) => a.localeCompare(b));
+}
+
+export function renderGeneralTab(host: GeneralHost) {
+  const card = host._card;
+  const note = scenarioNote(card, host._scenario);
+  const names = promptList(host._allPrompts, host._promptRefs);
+  return html`
+    <label>Chat name
+      <input
+        .value=${host._name}
+        placeholder="default: scenario or universe"
+        @input=${(e: Event) => host.setName((e.target as HTMLInputElement).value)}
+      />
+    </label>
+    <div class="grid">
+      <label>Scenario
+        <select @change=${(e: Event) => host.changeScenario((e.target as HTMLSelectElement).value)}>
+          <option value="" ?selected=${host._scenario === ""}>none</option>
+          ${(card?.scenarios ?? []).map(
+            (s) => html`<option value=${s.name} ?selected=${s.name === host._scenario}>${s.name}</option>`,
+          )}
+        </select>
+      </label>
+      <label>Connection
+        <ui-select
+          .items=${chatConnectionOptions(host._connections)}
+          .value=${host._connection}
+          placeholder="none"
+          searchable
+          virtual
+          row-height="30"
+          menu-height="280"
+          @change=${(e: CustomEvent<SelectChangeDetail>) => host.setConnection(String(e.detail.key))}
+        ></ui-select>
+      </label>
+    </div>
+    ${note ? html`<div class="muted">${note}</div>` : null}
+
+    <h4>Instructions</h4>
+    <div class="checks">
+      ${(card?.instructions ?? []).map((ins) => {
+        const required = ins.required === true;
+        const checked = required || (host._instructions[ins.name] ?? ins.default_toggle ?? false);
+        return required
+          ? html`<span class="check">
+              <span class="toggle on">required</span>
+              ${ins.name}
+            </span>`
+          : html`<span class="check">
+              <button
+                class="toggle ${checked ? "on" : ""}"
+                @click=${() => host.toggleInstruction("instructions", ins.name, !checked)}
+              >${checked ? "on" : "off"}</button>
+              ${ins.name}
+            </span>`;
+      })}
+      ${(card?.post_instructions ?? []).map((ins) => {
+        const required = ins.required === true;
+        const checked = required || (host._post[ins.name] ?? ins.default_toggle ?? false);
+        return required
+          ? html`<span class="check">
+              <span class="toggle on">required</span>
+              ${ins.name} (post)
+            </span>`
+          : html`<span class="check">
+              <button
+                class="toggle ${checked ? "on" : ""}"
+                @click=${() => host.toggleInstruction("post_instructions", ins.name, !checked)}
+              >${checked ? "on" : "off"}</button>
+              ${ins.name} (post)
+            </span>`;
+      })}
+    </div>
+
+    ${host._allPrompts.length || host._promptRefs.length
+      ? html`<h4>Promptbook</h4>
+          <div class="prompt-list">
+            ${names.map((name) => {
+              const referenced = host._promptRefs.includes(name);
+              const checked = host._promptbook[name] ?? true;
+              const profileRef = host._profileRefs.includes(name);
+              const chatRef = host._chatRefs.includes(name);
+              const entryNote = (host._promptNotes[name] ?? "").trim();
+              return html`<div class="prompt-row">
+                <div class="prompt-main">
+                  <span class="prompt-name">${name}</span>
+                  ${entryNote ? html`<span class="prompt-note">${entryNote}</span>` : null}
+                </div>
+                <div class="prompt-actions">
+                  ${referenced
+                    ? html`<button
+                        class="toggle ${checked ? "on" : ""}"
+                        title="Per-chat toggle"
+                        @click=${() => host.toggleInstruction("promptbook", name, !checked)}
+                      >${checked ? "on" : "off"}</button>`
+                    : html`<span class="muted" title="Not attached to this chat">—</span>`}
+                  ${profileRef ? html`<span class="muted">profile</span>` : null}
+                  ${chatRef
+                    ? html`<button
+                        class="link"
+                        title="Remove this entry from the chat"
+                        @click=${() => void host.detachPrompt(name)}
+                      >remove</button>`
+                    : html`<button
+                        class="link"
+                        title="Attach this entry to the chat"
+                        @click=${() => void host.attachPrompt(name)}
+                      >attach</button>`}
+                </div>
+              </div>`;
+            })}
+          </div>`
+      : null}
+
+    <div class="row">
+      <button @click=${host.save}>save general settings</button>
+      <button title="Reset every instruction/post-instruction/promptbook toggle to the universe defaults" @click=${host.resetToggles}>
+        reset toggles
+      </button>
+    </div>
+  `;
+}

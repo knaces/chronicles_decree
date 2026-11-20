@@ -8,7 +8,7 @@ import (
 )
 
 // TestSelectDefaults pins the mode defaults that replace the old hard-coded
-// OpenAIImages/NativeStub branches.
+// image driver branch selection.
 func TestSelectDefaults(t *testing.T) {
 	twoStep, err := image.Select("", false)
 	if err != nil {

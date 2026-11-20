@@ -42,7 +42,7 @@ func TestGenerateEntityImageFallback(t *testing.T) {
 	ctx := context.Background()
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "image", Name: "mock", Connection: srv.URL, Protocol: "openai",
+		Name: "mock", Connection: srv.URL, Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

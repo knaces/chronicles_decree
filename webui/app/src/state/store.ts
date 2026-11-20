@@ -20,6 +20,7 @@ import type {
 } from "../api/types";
 import {
   type CompressorConfig,
+  type CompressorFallback,
   type CompressorStatus,
   defaultCompressorConfig,
 } from "./compressor";
@@ -101,6 +102,8 @@ export class Store {
   compressorProgress = 0;
   compressorProgressFile = "";
   compressorConfig: CompressorConfig = { ...defaultCompressorConfig };
+  /** Session-only model fallback (D-057); null when the configured model loaded. */
+  compressorFallback: CompressorFallback | null = null;
 
   // Connection/network health (master window monitor).
   serverHealth: "unknown" | "ok" | "down" = "unknown";
@@ -566,6 +569,11 @@ export class Store {
 
   setCompressorConfig(cfg: CompressorConfig): void {
     this.compressorConfig = cfg;
+    this.emit();
+  }
+
+  setCompressorFallback(fallback: CompressorFallback | null): void {
+    this.compressorFallback = fallback;
     this.emit();
   }
 

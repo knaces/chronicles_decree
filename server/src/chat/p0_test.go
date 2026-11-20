@@ -25,7 +25,7 @@ func newGreetingStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manage
 	ctx := context.Background()
 	apis := api.New(store)
 	apiRow, err := apis.CreateAPI(ctx, api.API{
-		Type: "chat", Connection: "https://provider.test/v1", Protocol: "openai",
+		Connection: "https://provider.test/v1", Protocol: "openai",
 	})
 	if err != nil {
 		t.Fatalf("CreateAPI: %v", err)

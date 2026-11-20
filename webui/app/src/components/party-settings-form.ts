@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, formStyles } from "./styles";
 import type { Connection, PartySettings } from "../api/types";
 import type { PartySettingsDraft } from "../state/party";
+import "./ui-toggle";
 
 // Shared party-settings editor for the profile defaults and the per-chat
 // override panel. The owner supplies the draft + effective settings and
@@ -93,10 +94,6 @@ export class PartySettingsForm extends LitElement {
     );
   }
 
-  private hint(_key: string): string | undefined {
-    return undefined;
-  }
-
   private appendPlaceholder(): string {
     return this.mode === "profile"
       ? "appended to the defaults.json base"
@@ -158,14 +155,11 @@ export class PartySettingsForm extends LitElement {
       }}>
         <section>
           <h4>General</h4>
-          <label class="row">
-            <input
-              type="checkbox"
-              .checked=${d.enabled}
-              @change=${(e: Event) => this.patchDraft({ enabled: (e.target as HTMLInputElement).checked })}
-            />
-            party enabled
-          </label>
+          <ui-toggle
+            label="party enabled"
+            .checked=${d.enabled}
+            @change=${(e: CustomEvent<boolean>) => this.patchDraft({ enabled: e.detail })}
+          ></ui-toggle>
           <div class="grid">
             <label>party response
               <select
@@ -194,6 +188,16 @@ export class PartySettingsForm extends LitElement {
               >
                 <option value="position">position</option>
                 <option value="random">random</option>
+              </select>
+            </label>
+            <label>party text shown in
+              <select
+                .value=${d.display}
+                @change=${(e: Event) => this.patchDraft({ display: (e.target as HTMLSelectElement).value as PartySettings["display"] })}
+              >
+                <option value="both">both (panel + last reply)</option>
+                <option value="panel">party panel</option>
+                <option value="last-reply">last reply only</option>
               </select>
             </label>
             <label>group connection
@@ -255,14 +259,11 @@ export class PartySettingsForm extends LitElement {
 
         <section>
           <h4>Universe generation</h4>
-          <label class="row">
-            <input
-              type="checkbox"
-              .checked=${d.universe_state_notes}
-              @change=${(e: Event) => this.patchDraft({ universe_state_notes: (e.target as HTMLInputElement).checked })}
-            />
-            include volatile state notes in party reactions
-          </label>
+          <ui-toggle
+            label="include volatile state notes in party reactions"
+            .checked=${d.universe_state_notes}
+            @change=${(e: CustomEvent<boolean>) => this.patchDraft({ universe_state_notes: e.detail })}
+          ></ui-toggle>
           <div class="grid">
             <label>party pacing
               <select

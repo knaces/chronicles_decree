@@ -9,6 +9,7 @@ import {
 import type { CompressionDefaults } from "../api/types";
 import { api } from "../api/client";
 import { loadProfile, saveUserConfig } from "./profile";
+import { compressionKeep } from "./scroll";
 
 const LS_KEY = "chronicles.compressor";
 
@@ -33,6 +34,17 @@ export async function loadCompressorConfig(): Promise<CompressorConfig> {
     const [profile, fileDefaults] = await Promise.all([loadProfile(), loadCompressionDefaults()]);
     const base = compressorConfigFromDefaults(fileDefaults);
     const cfg = normalizeCompressorConfig(profile.config["compressor"], base);
+    // The Scroll budget level is the single compression topic: Off disables
+    // the worker, and High/Middle/Low set the keep rate.
+    const scroll = profile.config["scroll"] as
+      | { budget?: { compression?: string } }
+      | undefined;
+    const level = scroll?.budget?.compression;
+    if (level) {
+      const keep = compressionKeep(level);
+      if (keep <= 0) cfg.enabled = false;
+      else cfg.rate = keep;
+    }
     localStorage.setItem(LS_KEY, JSON.stringify(cfg));
     return cfg;
   } catch {

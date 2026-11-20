@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createReplyHandlers } from "./reply-runtime";
+import { ReplyRuntime, createReplyHandlers } from "./reply-runtime";
+import { api } from "../api/client";
 import { store } from "./store";
 import type { JobView } from "../api/types";
 
@@ -91,5 +92,64 @@ describe("reply runtime handlers", () => {
     handlers.onJobDone?.(job({ state: "done" }));
     expect(attached).toEqual([null, null]);
     expect(poke).toHaveBeenCalled();
+  });
+
+  it("resolves /roll into the queued prompt text", () => {
+    vi.spyOn(Math, "random").mockReturnValue(0);
+    // The queue pump starts a reply after the roll; keep it offline/fast.
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
+    const runtime = new ReplyRuntime();
+    const queued: string[] = [];
+    runtime.subscribeQueue((items) => {
+      for (const item of items) if (!queued.includes(item.text)) queued.push(item.text);
+    });
+
+    runtime.enqueue("/roll 2d6+1 charge");
+    expect(queued[0]).toBe("2d6+1 = 3 (1 + 1 + 1)\ncharge");
+
+    // Bare /roll is a d20; the resolved text is what the queue carries.
+    runtime.enqueue("/roll");
+    expect(queued.at(-1)).toBe("d20 = 1");
+
+    // submit() applies the same rewrite (the pre-send confirm path).
+    void runtime.submit("/roll 2d20");
+    expect(queued.at(-1)).toBe("2d20 = 2 (1 + 1)");
+    vi.unstubAllGlobals();
+  });
+
+  it("parses raw and scene image commands", async () => {
+    const start = vi.spyOn(api.chats, "startImage").mockResolvedValue({
+      image: { id: 1, status: "queued" },
+      job: job({ kind: "image" }),
+    } as never);
+    const runtime = new ReplyRuntime();
+
+    await runtime.submit("/image raw a red fox");
+    expect(start).toHaveBeenLastCalledWith(1, { mode: "raw", prompt: "a red fox" });
+
+    await runtime.submit("/image text a blue heron");
+    expect(start).toHaveBeenLastCalledWith(1, { mode: "raw", prompt: "a blue heron" });
+
+    // A plain `/image <prompt>` is the direct text→image path (it must not be
+    // committed as a chat message or routed through the text model).
+    await runtime.submit("/image Star Trek Diana Troi");
+    expect(start).toHaveBeenLastCalledWith(1, {
+      mode: "raw",
+      prompt: "Star Trek Diana Troi",
+    });
+
+    // Bare `/image` stays scene mode (generate from the current context).
+    await runtime.submit("/image");
+    expect(start).toHaveBeenLastCalledWith(1, {
+      focus: undefined,
+      focus_text: undefined,
+    });
+
+    await runtime.submit("/image scene environment the harbour");
+    expect(start).toHaveBeenLastCalledWith(1, {
+      focus: "environment",
+      focus_text: "the harbour",
+    });
+    expect(store.refreshImages).toHaveBeenCalled();
   });
 });

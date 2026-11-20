@@ -132,7 +132,7 @@ func TestContextWindowLayout(t *testing.T) {
 	}
 
 	// Static: core_rules (on) + scenario instruction; "voice" is off.
-	// Scroll: 6-4 = 2 turns. Volatile: 4 turns + scenario post + card post.
+	// Scroll: 1 turn. Volatile: the current turn + 4 recent rounds.
 	var static, scrollTurns, volatileTurns, post int
 	for _, b := range payload.Blocks {
 		switch {
@@ -146,8 +146,8 @@ func TestContextWindowLayout(t *testing.T) {
 			post++
 		}
 	}
-	if static != 2 || scrollTurns != 2 || volatileTurns != 4 || post != 2 {
-		t.Fatalf("block counts static=%d scrollTurns=%d volatileTurns=%d post=%d, want 2/2/4/2",
+	if static != 2 || scrollTurns != 1 || volatileTurns != 5 || post != 2 {
+		t.Fatalf("block counts static=%d scrollTurns=%d volatileTurns=%d post=%d, want 2/1/5/2",
 			static, scrollTurns, volatileTurns, post)
 	}
 
@@ -242,7 +242,7 @@ func TestDirtyEditRebuild(t *testing.T) {
 func TestWindowCutoff(t *testing.T) {
 	t.Parallel()
 	m, store, chatID := newStack(t)
-	m.MaxWindow = 8 // tiny: forces cutting nearly everything
+	m.MaxWindow = 120 // tiny: forces cutting nearly everything
 	addTurns(t, store, chatID, 6)
 
 	payload, err := m.ContextWindow(context.Background(), chatID)
@@ -262,8 +262,8 @@ func TestWindowCutoff(t *testing.T) {
 			volatileTurns++
 		}
 	}
-	if volatileTurns != 4 {
-		t.Fatalf("volatile turns = %d, want 4 (tail never cut)", volatileTurns)
+	if volatileTurns != 5 {
+		t.Fatalf("volatile turns = %d, want 5 (tail never cut)", volatileTurns)
 	}
 	if scrollTurns >= 2 {
 		t.Fatalf("cutoff failed: scroll turns = %d", scrollTurns)
@@ -287,8 +287,8 @@ func TestCompressedTextInPayload(t *testing.T) {
 	m, store, chatID := newStack(t)
 	ctx := context.Background()
 
-	// Long turns (1000 runes) so the verbatim ceiling is reached and a
-	// middle buffer exists (ids 7..18 with 30 turns).
+	// Long turns (1000 runes) so the verbatim bucket fills and a
+	// compression bucket exists with 30 turns.
 	member := int64(0)
 	var turns []storage.ChatTurn
 	for i := 0; i < 30; i++ {
@@ -300,9 +300,9 @@ func TestCompressedTextInPayload(t *testing.T) {
 		turns = append(turns, turn)
 	}
 
-	// Compress a middle turn (id 16; the verbatim block is the newest
-	// 8 logical turns and the middle buffer sits directly older).
-	target := turns[15]
+	// Compress an old turn that lands in the compression bucket (the
+	// verbatim bucket is the newest slice of older history).
+	target := turns[2]
 	if err := store.SetCompressedText(ctx, chatID, target.ID, "COMPRESSED-2"); err != nil {
 		t.Fatalf("SetCompressedText: %v", err)
 	}
@@ -808,6 +808,45 @@ func TestCharacterSelfMacro(t *testing.T) {
 	}
 	if strings.Contains(baked[0].Text, "{{self}}") {
 		t.Fatalf("self token left literal:\n%s", baked[0].Text)
+	}
+}
+
+// TestLorebookAppendCapDefersLargeReference pins the per-append budget layered
+// on the global lore cap: an append larger than the remaining append budget is
+// deferred to the next rebuild instead of crowding the tail.
+func TestLorebookAppendCapDefersLargeReference(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+
+	addTurns(t, store, chatID, 2)
+	if _, err := m.ContextWindow(ctx, chatID); err != nil {
+		t.Fatalf("first ContextWindow: %v", err)
+	}
+	addLore(t, store, chatID, "Huge", lorebooks.Spec{
+		Description: strings.Repeat("lore ", 4000),
+		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+	})
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate opens", ""); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	payload, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow: %v", err)
+	}
+	if appends := blocksBySource(payload, scroll.SourceLorebookAppend); len(appends) != 0 {
+		t.Fatalf("over-cap append was inserted: %+v", appends)
+	}
+	found := false
+	for _, warning := range payload.Warnings {
+		if strings.Contains(warning, "append budget deferred") {
+			found = true
+			break
+		}
+	}
+	if !found {
+		t.Fatalf("missing append deferral warning: %v", payload.Warnings)
 	}
 }
 

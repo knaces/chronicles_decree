@@ -27,19 +27,19 @@ var profileStatements = []string{
 		secret TEXT NOT NULL,
 		salt TEXT
 	)`,
-	// Generic api configuration (provider key, base URL, provider JSON).
+	// Generic api configuration: one provider account (protocol key, base
+	// URL, provider JSON). Connection type/model live on `connections`.
 	`CREATE TABLE IF NOT EXISTS api (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		type TEXT NOT NULL,            -- 'chat' | 'image'
 		connection TEXT NOT NULL,      -- base URL
-		api TEXT NOT NULL,             -- provider key: openai, anthropic, ...
+		api TEXT NOT NULL,             -- provider protocol: openai, koboldcpp, openrouter, nanogpt
 		config TEXT                    -- JSON: auth secret reference, default headers, ...
 	)`,
-	// Downstream configuration building on an api row (model choice etc.).
+	// Downstream configuration building on an api row (type + model etc.).
 	// The base URL always comes from the parent api row.
 	`CREATE TABLE IF NOT EXISTS connections (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		type TEXT NOT NULL,            -- 'chat' | 'image'; must equal parent api.type
+		type TEXT NOT NULL,            -- 'chat' | 'image' | 'multimodal' | 'image_textgen'
 		name TEXT NOT NULL,
 		provider TEXT NOT NULL DEFAULT '', -- upstream router/aggregator (nanogpt, openrouter, ...)
 		api_id INTEGER NOT NULL REFERENCES api(id) ON DELETE CASCADE,
@@ -236,6 +236,9 @@ var chatStatements = []string{
 		width INTEGER,
 		height INTEGER,
 		seed INTEGER,
+		steps INTEGER NOT NULL DEFAULT 0,
+		cfg REAL NOT NULL DEFAULT 0,
+		variant_of INTEGER NOT NULL DEFAULT 0,
 		provider TEXT,
 		model TEXT,
 		error TEXT,

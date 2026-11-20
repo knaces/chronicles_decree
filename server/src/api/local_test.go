@@ -21,8 +21,130 @@ func TestProviderCatalogIsStrict(t *testing.T) {
 	if _, ok := api.Provider("koboldcpp"); !ok {
 		t.Fatal("koboldcpp provider missing")
 	}
+	if _, ok := api.Provider("openrouter"); !ok {
+		t.Fatal("openrouter provider missing")
+	}
+	if _, ok := api.Provider("nanogpt"); !ok {
+		t.Fatal("nanogpt provider missing")
+	}
 	if _, ok := api.Provider("definitely-not-real"); ok {
 		t.Fatal("unknown provider was accepted")
+	}
+}
+
+func TestGenericProviderInfersPresetPaths(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	a, err := m.CreateAPI(ctx, api.API{
+		Name:       "nano",
+		Protocol:   api.ProviderOpenAI,
+		Connection: "https://api.nano-gpt.com",
+		Config:     &api.APIConfig{AuthSchemeField: "none"},
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	rc, err := m.ResolveAPI(ctx, a.ID)
+	if err != nil {
+		t.Fatalf("ResolveAPI: %v", err)
+	}
+	if rc.ModelsPath != "/api/v1/models?detailed=true" || rc.ChatPath != "/api/v1/chat/completions" ||
+		rc.ImagePath != "/api/v1/images/generations" {
+		t.Fatalf("paths = %+v", rc)
+	}
+	if rc.EffectiveProvider != api.ProviderNanoGPT {
+		t.Fatalf("effective provider = %q", rc.EffectiveProvider)
+	}
+	conn, err := m.CreateConnection(ctx, api.Connection{
+		Type: "chat", Name: "nano chat", APIID: a.ID,
+		Config: &api.ConnectionConfig{Model: "test-model"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	connRC, err := m.ResolveConnection(ctx, conn.ID)
+	if err != nil {
+		t.Fatalf("ResolveConnection: %v", err)
+	}
+	if connRC.ModelsPath != "/api/v1/models?detailed=true" {
+		t.Fatalf("connection models path = %q", connRC.ModelsPath)
+	}
+	// An image connection uses NanoGPT's image catalog, not the text list.
+	imageConn, err := m.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "nano image", APIID: a.ID,
+		Config: &api.ConnectionConfig{Model: "image-model"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection image: %v", err)
+	}
+	imageRC, err := m.ResolveConnection(ctx, imageConn.ID)
+	if err != nil {
+		t.Fatalf("ResolveConnection image: %v", err)
+	}
+	if imageRC.ModelsPath != "/api/v1/image-models" {
+		t.Fatalf("image models path = %q", imageRC.ModelsPath)
+	}
+}
+
+func TestGenericProviderKeepsOpenAIPaths(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	a, err := m.CreateAPI(ctx, api.API{
+		Name:       "openai",
+		Protocol:   api.ProviderOpenAI,
+		Connection: "https://api.openai.com/v1",
+		Config:     &api.APIConfig{AuthSchemeField: "none"},
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	rc, err := m.ResolveAPI(ctx, a.ID)
+	if err != nil {
+		t.Fatalf("ResolveAPI: %v", err)
+	}
+	if rc.ModelsPath != "/models" || rc.EffectiveProvider != "" {
+		t.Fatalf("resolved = %+v", rc)
+	}
+}
+
+func TestProviderPresetDefaults(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	for _, tc := range []struct {
+		protocol, base, chat, models, image string
+	}{
+		{api.ProviderOpenRouter, "https://openrouter.ai/api/v1", "/chat/completions", "/models", "/images/generations"},
+		{api.ProviderNanoGPT, "https://api.nano-gpt.com", "/api/v1/chat/completions", "/api/v1/models?detailed=true", "/api/v1/images/generations"},
+	} {
+		a, err := m.CreateAPI(ctx, api.API{
+			Name:     tc.protocol,
+			Protocol: tc.protocol,
+			Config:   &api.APIConfig{AuthSchemeField: "none"},
+		})
+		if err != nil {
+			t.Fatalf("CreateAPI(%s): %v", tc.protocol, err)
+		}
+		if a.Connection != tc.base {
+			t.Fatalf("%s base = %q, want %q", tc.protocol, a.Connection, tc.base)
+		}
+		conn, err := m.CreateConnection(ctx, api.Connection{
+			Type: "chat", Name: tc.protocol, APIID: a.ID,
+			Config: &api.ConnectionConfig{Model: "test-model"},
+		})
+		if err != nil {
+			t.Fatalf("CreateConnection(%s): %v", tc.protocol, err)
+		}
+		rc, err := m.ResolveConnection(ctx, conn.ID)
+		if err != nil {
+			t.Fatalf("ResolveConnection(%s): %v", tc.protocol, err)
+		}
+		if rc.Connection != tc.base || rc.ChatPath != tc.chat ||
+			rc.ModelsPath != tc.models || rc.ImagePath != tc.image {
+			t.Fatalf("%s resolved = %+v", tc.protocol, rc)
+		}
 	}
 }
 
@@ -39,7 +161,7 @@ func TestEndpointResolutionModes(t *testing.T) {
 			patch(&ep)
 		}
 		a, err := m.CreateAPI(ctx, api.API{
-			Name: fmt.Sprintf("local-%d", next), Type: "chat",
+			Name:     fmt.Sprintf("local-%d", next),
 			Protocol: api.ProviderKoboldCpp,
 			Config:   &api.APIConfig{Endpoint: ep, AuthSchemeField: "none"},
 		})
@@ -117,12 +239,145 @@ func TestEndpointValidation(t *testing.T) {
 	m := newManager(t)
 	ctx := context.Background()
 	if _, err := m.CreateAPI(ctx, api.API{
-		Type: "chat", Protocol: api.ProviderKoboldCpp,
+		Protocol: api.ProviderKoboldCpp,
 		Config: &api.APIConfig{Endpoint: api.EndpointConfig{
 			Mode: "fixed", Host: "http://bad/path", Port: 5001,
 		}},
 	}); err == nil {
 		t.Fatal("fixed endpoint with a path was accepted")
+	}
+}
+
+func TestListModelsReadsProviderMetadata(t *testing.T) {
+	t.Parallel()
+	payload := `{"object":"list","data":[
+	  {"id":"openai/gpt-6.1-sol","object":"model","owned_by":"openai",
+	   "context_length":1050000,"max_output_tokens":128000,
+	   "capabilities":{"vision":true,"reasoning":true},
+	   "architecture":{"output_modalities":["text"]},
+	   "pricing":{"prompt":2,"completion":10,"unit":"per_million_tokens"}},
+	  {"id":"pruna-ai/p-image","owned_by":"prunaai","context_length":0,
+	   "architecture":{"output_modalities":["image"]},"category":"image"},
+	  {"id":"some-embedding","owned_by":"x","pricing":{"prompt":0.1,"completion":0}}
+	]}`
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/models" || r.URL.Query().Get("detailed") != "true" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, payload)
+	}))
+	t.Cleanup(srv.Close)
+
+	rc := api.ResolvedConnection{
+		API: api.ProviderNanoGPT, Type: "chat", Connection: srv.URL,
+		ModelsPath: "/api/v1/models?detailed=true", AuthScheme: "none",
+	}
+	models, err := api.NewClient().ListModels(context.Background(), rc, "")
+	if err != nil {
+		t.Fatalf("ListModels: %v", err)
+	}
+	if len(models) != 3 {
+		t.Fatalf("models = %+v", models)
+	}
+	byID := map[string]api.Model{}
+	for _, m := range models {
+		byID[m.ID] = m
+	}
+	gpt := byID["openai/gpt-6.1-sol"]
+	if gpt.ContextWindow != 1050000 || gpt.MaxOutputTokens != 128000 ||
+		gpt.InputCostPerMillion != 2 || gpt.OutputCostPerMillion != 10 ||
+		!gpt.SupportsVision || !gpt.SupportsReasoning || gpt.Mode != "chat" ||
+		gpt.MetadataSource != "provider" {
+		t.Fatalf("gpt metadata = %+v", gpt)
+	}
+	if byID["pruna-ai/p-image"].Mode != "image_generation" {
+		t.Fatalf("image mode = %q", byID["pruna-ai/p-image"].Mode)
+	}
+	// Per-token pricing (OpenRouter style) is scaled to per-million.
+	if got := byID["some-embedding"].InputCostPerMillion; got != 100000 {
+		t.Fatalf("per-token price scaled = %v", got)
+	}
+
+	// An image connection keeps image modes; a chat connection drops them.
+	if out := api.FilterModelsForType(models, "image"); len(out) != 1 || out[0].ID != "pruna-ai/p-image" {
+		t.Fatalf("image filter = %+v", out)
+	}
+	if out := api.FilterModelsForType(models, "chat"); len(out) != 2 {
+		t.Fatalf("chat filter = %+v", out)
+	}
+}
+
+func TestFilterModelsUnknownCatalog(t *testing.T) {
+	t.Parallel()
+	models := []api.Model{{ID: "a"}, {ID: "b"}}
+	// No mode information: the catalog is returned unchanged.
+	if out := api.FilterModelsForType(models, "image"); len(out) != 2 {
+		t.Fatalf("unknown catalog filter = %+v", out)
+	}
+}
+
+func TestOpenAIAndOpenRouterModelShapes(t *testing.T) {
+	t.Parallel()
+	minimal := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"object":"list","data":[
+		  {"id":"gpt-4o-mini","object":"model","created":1,"owned_by":"openai"}
+		]}`)
+	}))
+	t.Cleanup(minimal.Close)
+	rich := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.WriteString(w, `{"data":[
+		  {"id":"openai/gpt-4o","context_length":128000,
+		   "top_provider":{"max_completion_tokens":16384},
+		   "pricing":{"prompt":"0.0000025","completion":"0.00001"},
+		   "architecture":{"output_modalities":["text"]}}
+		]}`)
+	}))
+	t.Cleanup(rich.Close)
+
+	c := api.NewClient()
+	openai, err := c.ListModels(context.Background(), api.ResolvedConnection{
+		API: api.ProviderOpenAI, Connection: minimal.URL, ModelsPath: "/models", AuthScheme: "none",
+	}, "")
+	if err != nil || len(openai) != 1 || openai[0].ID != "gpt-4o-mini" {
+		t.Fatalf("openai models = %+v, %v", openai, err)
+	}
+	if openai[0].ContextWindow != 0 || openai[0].MetadataSource != "" {
+		t.Fatalf("openai metadata should be empty: %+v", openai[0])
+	}
+
+	openrouter, err := c.ListModels(context.Background(), api.ResolvedConnection{
+		API: api.ProviderOpenRouter, Connection: rich.URL, ModelsPath: "/models", AuthScheme: "none",
+	}, "")
+	if err != nil || len(openrouter) != 1 {
+		t.Fatalf("openrouter models = %+v, %v", openrouter, err)
+	}
+	got := openrouter[0]
+	// OpenRouter publishes top_provider.max_completion_tokens and per-token
+	// string prices; both normalize to the same fields OpenAI/NanoGPT fill.
+	if got.ContextWindow != 128000 || got.MaxOutputTokens != 16384 ||
+		got.InputCostPerMillion != 2.5 || got.OutputCostPerMillion != 10 ||
+		got.Mode != "chat" || got.MetadataSource != "provider" {
+		t.Fatalf("openrouter metadata = %+v", got)
+	}
+}
+
+func TestOpenAIAndOpenRouterPaths(t *testing.T) {
+	t.Parallel()
+	for _, protocol := range []string{api.ProviderOpenAI, api.ProviderOpenRouter} {
+		if got := api.ModelsPath(protocol, "chat"); got != "/models" {
+			t.Fatalf("%s chat models path = %q", protocol, got)
+		}
+		if got := api.ModelsPath(protocol, "image"); got != "/models" {
+			t.Fatalf("%s image models path = %q", protocol, got)
+		}
+		spec, ok := api.Provider(protocol)
+		if !ok {
+			t.Fatalf("%s missing", protocol)
+		}
+		if spec.DefaultChatPath != "/chat/completions" || spec.DefaultImagePath != "/images/generations" {
+			t.Fatalf("%s paths = %+v", protocol, spec)
+		}
 	}
 }
 

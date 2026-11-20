@@ -36,8 +36,12 @@ func (m *Manager) galleryDir(name string, writable bool) (string, error) {
 	return filepath.Join(root, folder, imagesDirName), nil
 }
 
-// AddImage stores one uploaded cover and appends it to the gallery.
+// AddImage stores one uploaded cover and appends it to the gallery. The write
+// lock makes read-modify-write one critical section, so concurrent uploads
+// cannot drop each other's asset.
 func (m *Manager) AddImage(name string, data []byte, ext, note string, tags []string) (Universe, error) {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
 	current, ok := m.Get(name)
 	if !ok {
 		return Universe{}, ErrNotFound
@@ -50,10 +54,14 @@ func (m *Manager) AddImage(name string, data []byte, ext, note string, tags []st
 	if err != nil {
 		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
 	}
+	images, err := imageasset.Add(current.Images, imageasset.Asset{File: file, Tags: tags, Note: note})
+	if err != nil {
+		_ = imageasset.Remove(dir, file)
+		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
 	updated := current
-	updated.Images = append(append([]imageasset.Asset{}, current.Images...),
-		imageasset.Asset{File: file, Tags: tags, Note: note})
-	saved, err := m.save(updated, true, false)
+	updated.Images = images
+	saved, err := m.saveLocked(updated, true, false)
 	if err != nil {
 		_ = imageasset.Remove(dir, file)
 		return Universe{}, err
@@ -63,28 +71,28 @@ func (m *Manager) AddImage(name string, data []byte, ext, note string, tags []st
 
 // UpdateImage replaces one asset's tags/note.
 func (m *Manager) UpdateImage(name, file, note string, tags []string) (Universe, error) {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
 	current, ok := m.Get(name)
 	if !ok {
 		return Universe{}, ErrNotFound
 	}
-	updated := current
-	found := false
-	for i := range updated.Images {
-		if updated.Images[i].File != file {
-			continue
-		}
-		updated.Images[i].Tags = tags
-		updated.Images[i].Note = note
-		found = true
+	images, found, err := imageasset.Update(current.Images, file, note, tags)
+	if err != nil {
+		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
 	}
 	if !found {
 		return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
 	}
-	return m.save(updated, true, false)
+	updated := current
+	updated.Images = images
+	return m.saveLocked(updated, true, false)
 }
 
 // DeleteImage removes one asset row and its file.
 func (m *Manager) DeleteImage(name, file string) (Universe, error) {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
 	current, ok := m.Get(name)
 	if !ok {
 		return Universe{}, ErrNotFound
@@ -93,21 +101,16 @@ func (m *Manager) DeleteImage(name, file string) (Universe, error) {
 	if err != nil {
 		return Universe{}, err
 	}
-	updated := current
-	kept := make([]imageasset.Asset, 0, len(current.Images))
-	found := false
-	for _, asset := range current.Images {
-		if asset.File == file {
-			found = true
-			continue
-		}
-		kept = append(kept, asset)
+	images, found, err := imageasset.Delete(current.Images, file)
+	if err != nil {
+		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
 	}
 	if !found {
 		return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
 	}
-	updated.Images = kept
-	saved, err := m.save(updated, true, false)
+	updated := current
+	updated.Images = images
+	saved, err := m.saveLocked(updated, true, false)
 	if err != nil {
 		return Universe{}, err
 	}
@@ -117,24 +120,22 @@ func (m *Manager) DeleteImage(name, file string) (Universe, error) {
 
 // SetPrimaryImage moves one asset to the front (default cover).
 func (m *Manager) SetPrimaryImage(name, file string) (Universe, error) {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
 	current, ok := m.Get(name)
 	if !ok {
 		return Universe{}, ErrNotFound
 	}
-	primary, ok := imageasset.Find(current.Images, file)
-	if !ok {
+	images, found, err := imageasset.Promote(current.Images, file)
+	if err != nil {
+		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
+	if !found {
 		return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
 	}
-	reordered := make([]imageasset.Asset, 0, len(current.Images))
-	reordered = append(reordered, primary)
-	for _, asset := range current.Images {
-		if asset.File != file {
-			reordered = append(reordered, asset)
-		}
-	}
 	updated := current
-	updated.Images = reordered
-	return m.save(updated, true, false)
+	updated.Images = images
+	return m.saveLocked(updated, true, false)
 }
 
 // ImageFile resolves one stored asset for serving.

@@ -1,6 +1,3 @@
-// Manager: scans a root folder (one subfolder per universe), parses
-// each universe.json, validates, and serves Get/List. Read/ingest
-// only — folders are the source of truth, this never writes.
 package universe
 
 import (
@@ -18,13 +15,9 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/jsonc"
-	"chronicles-decree/server/src/library"
-	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/notify"
 )
 
-// ErrExists reports a universe name that already exists when overwrite
-// was not requested.
 var ErrExists = errors.New("universe: already exists")
 
 // ErrNotFound reports a missing universe name.
@@ -37,6 +30,11 @@ type Manager struct {
 	templateRoot string // read-only global templates (optional)
 
 	clock func() time.Time // creation-time source for name prefixes
+
+	// writeMu serializes every filesystem write and the reload that follows
+	// it, so two gallery uploads or a card save and a gallery op cannot
+	// interleave. Reads only need mu.
+	writeMu sync.Mutex
 
 	mu      sync.RWMutex
 	byName  map[string]Universe // universe name -> card
@@ -118,6 +116,14 @@ func (m *Manager) Source(name string) string {
 // reported while valid ones load. Private universes override templates
 // with the same name.
 func (m *Manager) Load() error {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+	return m.loadLocked()
+}
+
+// loadLocked scans the roots and replaces the in-memory set. The caller
+// holds writeMu.
+func (m *Manager) loadLocked() error {
 	loaded := map[string]Universe{}
 	folders := map[string]string{}
 	private := map[string]bool{}
@@ -177,13 +183,16 @@ func (m *Manager) Reload() error { return m.Load() }
 // the folder when new), then reloads. Existing names require overwrite.
 // Character cards are folder-managed and are not written to universe.json.
 func (m *Manager) Save(u Universe, overwrite bool) (Universe, error) {
-	return m.save(u, overwrite, true)
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+	return m.saveLocked(u, overwrite, true)
 }
 
-// save writes a card. announce controls change-bus publication: lorebook
-// writes persist the card too but publish a precise `KindLorebook` change
-// from lorebookmgr instead of a whole-card invalidation.
-func (m *Manager) save(u Universe, overwrite, announce bool) (Universe, error) {
+// saveLocked writes a card. announce controls change-bus publication:
+// lorebook writes persist the card too but publish a precise `KindLorebook`
+// change from lorebookmgr instead of a whole-card invalidation. The caller
+// holds writeMu.
+func (m *Manager) saveLocked(u Universe, overwrite, announce bool) (Universe, error) {
 	name := strings.TrimSpace(u.Name)
 	if strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return Universe{}, vf("universe: invalid name %q", name)
@@ -238,7 +247,7 @@ func (m *Manager) save(u Universe, overwrite, announce bool) (Universe, error) {
 	if err := os.WriteFile(filepath.Join(dir, fileName), raw, 0o644); err != nil {
 		return Universe{}, fmt.Errorf("universe: write %q: %w", name, err)
 	}
-	_ = m.Load() // unrelated folder warnings must not fail the save
+	_ = m.loadLocked() // unrelated folder warnings must not fail the save
 	card, ok := m.Get(name)
 	if !ok {
 		return Universe{}, fmt.Errorf("universe: saved %q but reload failed", name)
@@ -252,6 +261,8 @@ func (m *Manager) save(u Universe, overwrite, announce bool) (Universe, error) {
 // Delete removes one universe folder (universe.json plus characters and
 // any other assets) and reloads. The name must be currently loaded.
 func (m *Manager) Delete(name string) error {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
 	name = strings.TrimSpace(name)
 	m.mu.RLock()
 	folder, ok := m.folders[name]
@@ -266,7 +277,7 @@ func (m *Manager) Delete(name string) error {
 	if err := os.RemoveAll(filepath.Join(m.root, folder)); err != nil {
 		return fmt.Errorf("universe: delete %q: %w", name, err)
 	}
-	_ = m.Load()
+	_ = m.loadLocked()
 	if _, ok := m.Get(name); ok {
 		return fmt.Errorf("universe: delete %q did not take effect", name)
 	}
@@ -276,350 +287,11 @@ func (m *Manager) Delete(name string) error {
 
 // Copy duplicates an existing universe folder under a new name. The
 // whole folder is copied (universe.json, characters/, assets) and the
-// card name is rewritten. The destination must not exist.
-func (m *Manager) Copy(src, dst string) (Universe, error) {
-	src = strings.TrimSpace(src)
-	dst = strings.TrimSpace(dst)
-	if dst == "" {
-		return Universe{}, fmt.Errorf("%w: copy destination name is required", apperr.ErrValidation)
-	}
-	if strings.ContainsAny(dst, `/\`) || dst == "." || dst == ".." {
-		return Universe{}, fmt.Errorf("%w: invalid copy name %q", apperr.ErrValidation, dst)
-	}
-	// A copy is a new entity: it takes today's code, not the source's.
-	if err := identity.ValidateDisplay(dst); err != nil {
-		return Universe{}, err
-	}
-	dst = identity.Canonical(identity.Prefix(m.now()), dst)
-	if src == dst {
-		return Universe{}, ErrExists
-	}
-	m.mu.RLock()
-	srcFolder, ok := m.folders[src]
-	srcPrivate := m.private[src]
-	_, nameTaken := m.byName[dst]
-	m.mu.RUnlock()
-	if !ok {
-		return Universe{}, ErrNotFound
-	}
-	if nameTaken {
-		return Universe{}, ErrExists
-	}
-	srcRoot := m.templateRoot
-	if srcPrivate || srcRoot == "" {
-		srcRoot = m.root
-	}
-	dstDir := filepath.Join(m.root, dst)
-	if _, err := os.Stat(dstDir); err == nil {
-		return Universe{}, ErrExists
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return Universe{}, fmt.Errorf("universe: inspect %q: %w", dstDir, err)
-	}
-	if err := copyTree(filepath.Join(srcRoot, srcFolder), dstDir); err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: copy %q -> %q: %w", src, dst, err)
-	}
-	// Rewrite the copied card's name to the destination.
-	cardPath := filepath.Join(dstDir, fileName)
-	raw, err := os.ReadFile(cardPath)
-	if err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: read copied card: %w", err)
-	}
-	var card Universe
-	expanded, err := jsonc.Expand(raw)
-	if err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: decode copied card: %w", err)
-	}
-	if err := json.Unmarshal(expanded, &card); err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: decode copied card: %w", err)
-	}
-	card.Name = dst
-	card.Characters = nil
-	encoded, err := json.MarshalIndent(card, "", "  ")
-	if err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: encode copied card: %w", err)
-	}
-	if err := os.WriteFile(cardPath, encoded, 0o644); err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: write copied card: %w", err)
-	}
-	_ = m.Load()
-	copied, ok := m.Get(dst)
-	if !ok {
-		return Universe{}, fmt.Errorf("universe: copied %q but reload failed", dst)
-	}
-	m.emitChanged()
-	return copied, nil
-}
-
-// copyTree recursively copies a directory, preserving file modes.
-// ExportFolder returns the on-disk folder backing a loaded universe
-// (private root preferred, read-only template as fallback). The whole
-// folder is the export unit: card, characters, assets, future folders.
-func (m *Manager) ExportFolder(name string) (string, bool) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	folder, ok := m.folders[name]
-	if !ok {
-		return "", false
-	}
-	root := m.root
-	if !m.private[name] && m.templateRoot != "" {
-		root = m.templateRoot
-	}
-	return filepath.Join(root, folder), true
-}
-
-// Import installs one extracted universe folder into the writable private
-// root. copy renames the card through the identity allocator. Returns the
-// stored card and the action taken.
-func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library.Action, error) {
-	raw, err := os.ReadFile(filepath.Join(folderDir, fileName))
-	if err != nil {
-		return Universe{}, "", fmt.Errorf("%w: missing %s", ErrNotFound, fileName)
-	}
-	card, err := ParseUniverse(raw)
-	if err != nil {
-		return Universe{}, "", err
-	}
-	name := strings.TrimSpace(card.Name)
-	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
-		return Universe{}, "", vf("universe: invalid name %q", name)
-	}
-	originalName := name
-	// Hand-made folders may lack the prefix: stamp the import day.
-	if identity.HasPrefix(name) {
-		if err := identity.ValidateDisplay(identity.DisplayName(name)); err != nil {
-			return Universe{}, "", err
-		}
-	} else {
-		if err := identity.ValidateDisplay(name); err != nil {
-			return Universe{}, "", err
-		}
-		name = identity.Canonical(identity.Prefix(m.now()), name)
-	}
-	card.Name = name
-
-	m.mu.RLock()
-	existing, exists := m.byName[name]
-	m.mu.RUnlock()
-
-	action := library.ActionAdded
-	target := name
-	if exists {
-		incomingFP, err := cardFingerprint(*card)
-		if err != nil {
-			return Universe{}, "", err
-		}
-		existingFP, err := cardFingerprint(existing)
-		if err != nil {
-			return Universe{}, "", err
-		}
-		decision, err := library.Resolve(true, incomingFP == existingFP,
-			identity.CanUpgrade(card.CreatedBy, card.Version, existing.CreatedBy, existing.Version),
-			mode, func() (string, error) {
-				code := identity.CodeOf(name)
-				if len(code) > 3 {
-					code = code[:3]
-				}
-				return identity.Allocate(code, identity.DisplayName(name), m.nameTaken)
-			})
-		if err != nil {
-			return Universe{}, "", err
-		}
-		if decision.Action == library.ActionDuplicate || decision.Action == library.ActionSkipped {
-			return existing, decision.Action, nil
-		}
-		action = decision.Action
-		if decision.Action == library.ActionRenamed {
-			target = decision.Name
-		}
-	}
-
-	dstDir := filepath.Join(m.root, target)
-	if err := os.MkdirAll(m.root, 0o755); err != nil {
-		return Universe{}, "", fmt.Errorf("universe: create root: %w", err)
-	}
-	if action == library.ActionOverwritten || action == library.ActionUpdated {
-		if err := os.RemoveAll(dstDir); err != nil {
-			return Universe{}, "", fmt.Errorf("universe: replace %q: %w", target, err)
-		}
-	}
-	if _, err := os.Stat(dstDir); err == nil {
-		return Universe{}, "", ErrExists
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return Universe{}, "", fmt.Errorf("universe: inspect %q: %w", dstDir, err)
-	}
-	if err := copyTree(folderDir, dstDir); err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, "", fmt.Errorf("universe: import %q: %w", target, err)
-	}
-	if target != originalName {
-		cardPath := filepath.Join(dstDir, fileName)
-		copied := *card
-		copied.Name = target
-		copied.Characters = nil
-		encoded, err := json.MarshalIndent(copied, "", "  ")
-		if err != nil {
-			_ = os.RemoveAll(dstDir)
-			return Universe{}, "", err
-		}
-		if err := os.WriteFile(cardPath, encoded, 0o644); err != nil {
-			_ = os.RemoveAll(dstDir)
-			return Universe{}, "", err
-		}
-	}
-	_ = m.Load()
-	stored, ok := m.Get(target)
-	if !ok {
-		return Universe{}, "", fmt.Errorf("universe: imported %q but reload failed", target)
-	}
-	m.emitChanged()
-	return stored, action, nil
-}
-
-// ImportCard installs a JSON-imported card (no folder/assets) through the
-// same normalization, dedupe, upgrade, and allocation rules as folder
-// imports.
-func (m *Manager) ImportCard(card Universe, mode library.Mode) (Universe, library.Action, error) {
-	dir, err := os.MkdirTemp("", "universe-import-*")
-	if err != nil {
-		return Universe{}, "", fmt.Errorf("universe: temp import dir: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	card.Characters = nil
-	raw, err := json.MarshalIndent(card, "", "  ")
-	if err != nil {
-		return Universe{}, "", fmt.Errorf("universe: encode import: %w", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, fileName), raw, 0o644); err != nil {
-		return Universe{}, "", fmt.Errorf("universe: write import: %w", err)
-	}
-	return m.Import(dir, mode)
-}
-
-// emitChanged reports a card write. Universe cards supply instructions,
-// scenario text, and the universe lorebook home, so every write rebuilds
-// open sessions.
 func (m *Manager) emitChanged() {
 	m.Emit(notify.Change{Kind: notify.KindUniverses})
 }
 
 // nameTaken reports whether a canonical name is already loaded.
-func (m *Manager) nameTaken(name string) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	_, ok := m.byName[name]
-	return ok
-}
-
-// cardFingerprint digests the card without its loaded character cards
-// (those are folder data, not part of the universe document).
-func cardFingerprint(card Universe) (string, error) {
-	card.Characters = nil
-	return identity.Fingerprint(card)
-}
-
-func copyTree(src, dst string) error {
-	return filepath.WalkDir(src, func(path string, d fs.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		rel, err := filepath.Rel(src, path)
-		if err != nil {
-			return err
-		}
-		target := filepath.Join(dst, rel)
-		if d.IsDir() {
-			return os.MkdirAll(target, 0o755)
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		mode := os.FileMode(0o644)
-		if info, err := d.Info(); err == nil {
-			mode = info.Mode().Perm()
-		}
-		return os.WriteFile(target, data, mode)
-	})
-}
-
-// LorebookEntries returns the normalized lorebook entries for a card.
-func (m *Manager) LorebookEntries(name string) ([]lorebooks.Entry, bool, error) {
-	card, ok := m.Get(name)
-	if !ok {
-		return nil, false, nil
-	}
-	entries, err := card.LorebookEntries()
-	if err != nil {
-		return nil, true, err
-	}
-	return entries, true, nil
-}
-
-// PutLorebook upserts one rule in a universe card and persists the card.
-func (m *Manager) PutLorebook(universeName, rule string, spec lorebooks.Spec) error {
-	universeName = strings.TrimSpace(universeName)
-	rule = strings.TrimSpace(rule)
-	if universeName == "" || rule == "" {
-		return fmt.Errorf("%w: universe and rule name are required", apperr.ErrValidation)
-	}
-	m.mu.RLock()
-	card, ok := m.byName[universeName]
-	m.mu.RUnlock()
-	if !ok {
-		return ErrNotFound
-	}
-	if card.Lorebook == nil {
-		card.Lorebook = map[string]lorebooks.Spec{}
-	}
-	card.Lorebook[rule] = spec
-	_, err := m.save(card, true, false)
-	return err
-}
-
-// DeleteLorebook removes one rule from a universe card and persists it.
-func (m *Manager) DeleteLorebook(universeName, rule string) error {
-	universeName = strings.TrimSpace(universeName)
-	rule = strings.TrimSpace(rule)
-	if universeName == "" || rule == "" {
-		return fmt.Errorf("%w: universe and rule name are required", apperr.ErrValidation)
-	}
-	m.mu.RLock()
-	card, ok := m.byName[universeName]
-	m.mu.RUnlock()
-	if !ok {
-		return ErrNotFound
-	}
-	if card.Lorebook != nil {
-		delete(card.Lorebook, rule)
-	}
-	_, err := m.save(card, true, false)
-	return err
-}
-
-// ReplaceLorebook replaces a universe card's entire lorebook map.
-func (m *Manager) ReplaceLorebook(universeName string, entries map[string]lorebooks.Spec) error {
-	universeName = strings.TrimSpace(universeName)
-	if universeName == "" {
-		return fmt.Errorf("%w: universe name is required", apperr.ErrValidation)
-	}
-	m.mu.RLock()
-	card, ok := m.byName[universeName]
-	m.mu.RUnlock()
-	if !ok {
-		return ErrNotFound
-	}
-	card.Lorebook = entries
-	_, err := m.save(card, true, false)
-	return err
-}
-
 // Get returns one universe by name.
 func (m *Manager) Get(name string) (Universe, bool) {
 	m.mu.RLock()

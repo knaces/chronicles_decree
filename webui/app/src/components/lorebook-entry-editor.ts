@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "./styles";
 import { api } from "../api/client";
+import "./ui-multiselect";
 import type {
   LorebookBM25,
   LorebookMatch,
@@ -76,7 +77,7 @@ function triggerSummary(spec: LorebookSpec, match: LorebookMatch): string[] {
     parts.push(`${keywords.length} keyword${keywords.length === 1 ? "" : "s"}`);
   }
   if ((spec.probability ?? 0) > 0) parts.push(`${spec.probability}% chance`);
-  return parts.length > 0 ? parts : ["always on"];
+  return parts.length > 0 ? parts : ["always on (no trigger)"];
 }
 
 // Shared editor for one lorebook entry. Used by the chat lorebook screen,
@@ -101,10 +102,10 @@ export class LorebookEntryEditor extends LitElement {
     hideName: { type: Boolean },
     textLabel: { type: String },
     showActions: { type: Boolean },
+    triggersCollapsed: { type: Boolean },
     busy: { type: Boolean },
     _draft: { state: true },
     _nameDraft: { state: true },
-    _keywordText: { state: true },
     _compressing: { state: true },
     _preview: { state: true },
     _compressError: { state: true },
@@ -184,10 +185,10 @@ export class LorebookEntryEditor extends LitElement {
   declare hideName: boolean;
   declare textLabel: string;
   declare showActions: boolean;
+  declare triggersCollapsed: boolean;
   declare busy: boolean;
   declare _draft: LorebookSpec;
   declare _nameDraft: string;
-  declare _keywordText: string;
   declare _compressing: boolean;
   declare _preview: string;
   declare _compressError: string;
@@ -202,10 +203,10 @@ export class LorebookEntryEditor extends LitElement {
     this.hideName = false;
     this.textLabel = "description";
     this.showActions = false;
+    this.triggersCollapsed = false;
     this.busy = false;
     this._draft = blankSpec();
     this._nameDraft = "";
-    this._keywordText = "";
     this._compressing = false;
     this._preview = "";
     this._compressError = "";
@@ -219,7 +220,6 @@ export class LorebookEntryEditor extends LitElement {
     if (changed.has("entryKey")) {
       this._draft = this.spec ? { ...this.spec } : blankSpec();
       this._nameDraft = this.name;
-      this._keywordText = (matchOf(this._draft).keyword?.list ?? []).join(", ");
     }
   }
 
@@ -272,15 +272,6 @@ export class LorebookEntryEditor extends LitElement {
     const current = this._draft.on_turn_count ?? 0;
     const next = mode === "off" ? 0 : mode === "every" ? 1 : current > 1 ? current : 2;
     this.setSpec({ on_turn_count: next });
-  }
-
-  private inputKeywords(e: Event): void {
-    // Keep the raw text so typing "a, b" is not mangled by a re-render
-    // that would drop the trailing comma.
-    this._keywordText = (e.target as HTMLInputElement).value;
-    this.setKeyword({
-      list: this._keywordText.split(",").map((s) => s.trim()).filter(Boolean),
-    });
   }
 
   private number(e: Event): number | undefined {
@@ -388,7 +379,7 @@ export class LorebookEntryEditor extends LitElement {
           <label class="check-row">
             <input type="checkbox" .checked=${enabled}
               @change=${(e: Event) => this.setSpec({ enabled: (e.target as HTMLInputElement).checked })} />
-            enabled
+            enabled (gate only)
           </label>
           <label class="check-row">
             <input type="checkbox" .checked=${spec.transient === true}
@@ -401,6 +392,7 @@ export class LorebookEntryEditor extends LitElement {
             ignore budget
           </label>
         </div>
+        <span class="hint">Enabled only allows the entry to fire; the trigger methods below decide when. No method configured means always on.</span>
 
         <label class="field entry-text">
           ${this.textLabel ? html`<span>${this.textLabel}</span>` : null}
@@ -444,6 +436,12 @@ export class LorebookEntryEditor extends LitElement {
           ${this._compressError ? html`<div class="error">${this._compressError}</div>` : null}
         </details>
 
+        <details class="section" ?open=${!this.triggersCollapsed}>
+          <summary class="section-head">
+            <span class="section-title">triggers</span>
+            <span class="hint">${enabled ? summary.join(" · ") : "disabled"}</span>
+          </summary>
+          <div class="section-body">
         <div class="trigger-head">
           <span class="trigger-title">trigger methods</span>
           <span class="hint">checked in priority order; the first one that matches fires</span>
@@ -479,9 +477,13 @@ export class LorebookEntryEditor extends LitElement {
             <span class="group-title">keyword / score match</span>
             <span class="hint">scans the scoped window for these terms</span>
           </div>
-          <label class="field">keywords (comma separated)
-            <input .value=${this._keywordText}
-              @input=${this.inputKeywords} />
+          <label class="field">keywords
+            <ui-multiselect
+              .values=${keyword.list ?? []}
+              placeholder="add a keyword…"
+              @change=${(e: CustomEvent<string[]>) =>
+                this.setKeyword({ list: e.detail })}
+            ></ui-multiselect>
           </label>
           <div class="check-grid">
             <label class="check-row">
@@ -524,6 +526,24 @@ export class LorebookEntryEditor extends LitElement {
                   @change=${(e: Event) => this.setBM25({ tk: this.number(e) })} />
               </label>
             </div>
+            <div class="subgroup">
+              <span class="trigger-title">vector retrieval (reserved)</span>
+              <span class="hint">combined with BM25 through RRF; stored per entry, not evaluated yet</span>
+              <div class="grid-3">
+                <label class="field">similarity threshold
+                  <input type="number" min="0" max="1" step="0.05" .value=${String(vector.st ?? 0.7)}
+                    @change=${(e: Event) => this.setVector({ st: this.number(e) })} />
+                </label>
+                <label class="field">max results
+                  <input type="number" min="1" .value=${String(vector.tk ?? 8)}
+                    @change=${(e: Event) => this.setVector({ tk: this.number(e) })} />
+                </label>
+                <label class="field">RRF k
+                  <input type="number" min="1" .value=${String(vector.k ?? 60)}
+                    @change=${(e: Event) => this.setVector({ k: this.number(e) })} />
+                </label>
+              </div>
+            </div>
           </div>
           <span class="hint">The window is only scanned when the keyword/score matcher runs.</span>
         </section>
@@ -549,6 +569,8 @@ export class LorebookEntryEditor extends LitElement {
           keyword/BM25 → probability. No method configured means always-on (the
           default); turn cadence "every turn" spells that explicitly.
         </span>
+          </div>
+        </details>
 
         <details class="section">
           <summary class="section-head">
@@ -592,30 +614,6 @@ export class LorebookEntryEditor extends LitElement {
               </label>
             </div>
             <span class="hint">Priority orders matched references; lower numbers render first.</span>
-          </div>
-        </details>
-
-        <details class="section">
-          <summary class="section-head">
-            <span class="section-title">vector retrieval (reserved)</span>
-            <span class="hint">stored per entry; not evaluated yet</span>
-          </summary>
-          <div class="section-body">
-            <div class="grid-3">
-              <label class="field">similarity threshold
-                <input type="number" min="0" max="1" step="0.05" .value=${String(vector.st ?? 0.7)}
-                  @change=${(e: Event) => this.setVector({ st: this.number(e) })} />
-              </label>
-              <label class="field">max results
-                <input type="number" min="1" .value=${String(vector.tk ?? 8)}
-                  @change=${(e: Event) => this.setVector({ tk: this.number(e) })} />
-              </label>
-              <label class="field">RRF k
-                <input type="number" min="1" .value=${String(vector.k ?? 60)}
-                  @change=${(e: Event) => this.setVector({ k: this.number(e) })} />
-              </label>
-            </div>
-            <span class="hint">Stored for the future BM25 + vector RRF retrieval; vectors are not evaluated yet.</span>
           </div>
         </details>
 

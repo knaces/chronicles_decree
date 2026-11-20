@@ -140,8 +140,9 @@ JSON, and disallow unknown fields.
 - Two layers: versioned JSON bundles (`/export`, `/import`) are the primary
   single-file path (no assets), and optional tar.zst folder archives
   (`/export/bundle`, `/import/bundle`) carry a universe's characters/assets or a
-  character's reserved images. `data/shared/` holds files/notes for
-  cross-profile exchange (`.json`/`.md`/`.txt`/`.zst`).
+  character's reserved images. `data/shared/` holds public files/notes for
+  cross-profile exchange; `users/<id>/shared/` is the profile-private drop area
+  with the same `.json`/`.md`/`.txt`/`.zst` rules.
 - Both layers use `skip|overwrite|copy` through one import contract
   (`server/src/library`): identical content is reported `duplicate` and never
   copied, a same-creator higher version is `updated` even in skip mode, and
@@ -238,6 +239,7 @@ surfaces agree.
 | `{{party}}` | party instruction text only | Individual call: the reacting member's name. Grouped call: the comma list. Never expanded in the main scene prompt. |
 | `{{allparty}}` | every prompt block with roster context | Every roster display name, **including the user row**, in roster-id order (0 first, then ascending). Disabled, offstage, and connectionless members are included. |
 | `{{allnotuser}}` | every prompt block with roster context | As above, but excludes the user row positionally (never by name). If the user row was deleted, all names expand. |
+| `{{image_model}}` | image generation text | The image target connection's model id (`rc.Model`), expanded in style, textgen pre/post, prompt template, negative, and focus text. Useful for model-specific phrasing. Falls back to "the configured image model" when unset. |
 
 - Names use `identity.DisplayName` (creation prefix stripped).
 - The user row (id 0) resolves to its persona character's display name when
@@ -251,6 +253,12 @@ surfaces agree.
 - Image textgen (chat scene prompts and entity **Imagine**) expands the same
   macros in its pre/style/post/focus and entity metadata. Entity Imagine passes
   the card name (or a character's source universe) for `{{universe}}`.
+- `{{image_model}}` is image-only: it resolves to the image target's model id
+  and can be used in the image style, textgen pre/post, prompt template,
+  negative prompt, and focus text.
+- The in-app reference lives in the prompt bar's **Commands & macros…** popup
+  (`state/commands.ts` exports `PROMPT_MACROS`), so help text and behavior share
+  one list.
 - `{{party}}` stays scoped to party builders; it is not a global token.
 
 ## Chat state notes
@@ -325,19 +333,47 @@ the instruction so only the scene reply writes state.
 
 ## Providers and local endpoints
 
-- Provider keys/protocols are strict: `openai` (OpenAI-compatible) and
-  `koboldcpp` (native KoboldCpp). Unknown protocols are rejected.
-- An **API row** is a provider account connection:
-  - human `name` (OpenAI, OpenRouter, Local Kobold)
+- Provider keys/protocols are strict: `openai` (OpenAI-compatible),
+  `koboldcpp` (native KoboldCpp), `openrouter`, and `nanogpt` (both
+  OpenAI-compatible with preset endpoints). Unknown protocols are rejected.
+- Provider presets carry `default_base_url` plus default chat/model/image
+  paths. OpenRouter is `https://openrouter.ai/api/v1`; NanoGPT is
+  `https://api.nano-gpt.com` with `/api/v1/chat/completions`,
+  `/api/v1/models?detailed=true` and `/api/v1/images/generations`. Explicit
+  `params.chat.path` / `params.image.path` still override the preset paths.
+- Model catalogs can be per connection type (`ProviderSpec.ModelsPaths`):
+  NanoGPT lists text models at `/api/v1/models?detailed=true` and image models
+  at `/api/v1/image-models`, so an `image` connection never shows chat models.
+  Model lists are filtered by the connection type when the provider reports
+  capability metadata (`mode`/`category`/`output_modalities`); a catalog with
+  no metadata (for example OpenAI `/models`) is returned unchanged rather than
+  guessed. `GET /apis/{id}/models?type=<type>` supports an unsaved connection.
+- A generic `openai` row whose base URL host matches a preset inherits that
+  preset's paths (`ResolvedConnection.EffectiveProvider`), so a NanoGPT URL
+  pasted under OpenAI-compatible still pulls `/api/v1/models`. The API form
+  detects the same match and offers to switch the protocol explicitly.
+- An **API row** is a provider account. It owns everything needed to reach
+  the provider and nothing a request chooses:
+  - human `name` (OpenAI, OpenRouter, NanoGPT, Local Kobold)
   - protocol
-  - endpoint policy
-  - auth, headers, concurrency
-- A **connection row** is a configuration profile:
+  - base URL or endpoint policy
+  - auth (`secret_name`, scheme), default headers, absolute concurrency
+  - **no type, no model, no tokenizer, no generation settings**
+- A **connection row** is one usable configuration on that account. It owns
+  everything a request chooses and nothing about the provider account:
+  - **`type`** — `chat`, `image`, `multimodal`, or `image_textgen`
   - model
   - tokenizer
-  - generation/chat options
-  - provider-specific generation config
+  - generation/chat options and provider-specific generation config
   - connection-level headers/concurrency
+  - **no protocol, no base URL, no auth**
+- One API backs any number of connections, and nothing forces them to share a
+  type: a single NanoGPT account can serve a `chat` connection and an `image`
+  connection side by side. The only constraint is that the API's protocol
+  supports the connection type (`ProviderSpec.connection_types`); the type
+  picker only lists those, and an omitted type defaults to `chat` when
+  supported. Changing an API's protocol re-validates its existing
+  connections.
 - Endpoint modes live on the API row:
   - `api` uses the API base URL
   - `client` uses the effective requesting client address + port
@@ -358,7 +394,13 @@ the instruction so only the scene reply writes state.
   (`openai.go`) and KoboldCpp (`kobold.go`) register themselves. Client
   dispatch is one lookup; an unknown/empty protocol falls back to OpenAI.
 - Model discovery uses the API endpoint and is exposed per API and per saved
-  connection. Model selection remains on the connection profile.
+  connection. Model selection remains on the connection profile. Lists are
+  filtered by the connection type when the provider publishes capability
+  metadata, and enriched from `modelinfo`'s cached LiteLLM snapshot
+  (`<data>/cache`, 24h refresh, offline fallback) with context/output limits,
+  price, mode, and vision/reasoning flags; provider-supplied metadata wins and
+  LiteLLM only fills gaps. The connection form uses the model max as the
+  context/max-response cap.
 - Image backends are a registry too (`image/driver.go`): `openai` (two-step,
   `/images/generations`) and `native` (`NativeChat`: one OpenAI-compatible
   chat-completions request with `modalities:["image","text"]`, reading
@@ -517,8 +559,8 @@ through it, and deletes chat assets through it.
   `[party_personality]`+`[party_example]` → triggered lore → cached scroll
   minus the last four continuous turns → `post_instruct`. A different
   connection uses the short format automatically (party instructions →
-  triggered lore → history bounded by the connection's
-  `min_window`/`context_size`, or its `party_specialized` window when enabled)
+  triggered lore → history bounded by the connection's `context_size` (MCW),
+  or its `party_specialized` window when enabled)
   with its own identity cache. Enabling `party_specialized` on the universe
   connection is the deliberate cache-breaking choice.
 - Party-authored history posts use the configurable
@@ -550,9 +592,8 @@ response modes are distinct and must not be described as one path:
   party final instruction apply per call.
 - **Short format** (a different universe party-response connection identity,
   or `party_specialized.enabled` on the shared connection) uses the resolved
-  connection's `party_specialized` window (or its normal
-  `min_window`/`context_size`); the wrapper, pacing, post, and final rules are
-  unchanged.
+  connection's `party_specialized` window (or its normal `context_size`);
+  the wrapper, pacing, post, and final rules are unchanged.
 - The optional universe party-response connection is resolved from the
   profile default (`user.config.universe_generation.party.connection_id`) with
   a per-universe row in `profile.db`; it is never stored in a universe card or
@@ -612,44 +653,62 @@ response modes are distinct and must not be described as one path:
 
 ## Context visibility
 
-- `GET /chats/{id}/context` returns the stitched payload plus the window
-  budget: `max_window`, `min_window`, `target_window`, `working_tokens`,
-  `budget_warning`, `rebuild_turns`, and `turns_since_rebuild`. Turn blocks
-  in the middle buffer carry `compressed: true` when their text came from
-  `chatlog.compressed_text`.
-- The budget resolves per pull: chat `context.settings` min/max tokens →
-  connection `ChatOptions.min_window`/`context_size` → defaults (24k target /
-  48k max). Instructions, lore, state, and post blocks are subtracted first;
-  the remainder is the working budget. `budget_warning` is set when that
-  remainder is over or nearly exhausted, and the context inspector shows it.
-- Allocation block thresholds live under `user.scroll.blocks.verbatim` and
-  `user.scroll.blocks.middle` (`min_tokens`/`max_tokens`/`min_turns`/
-  `max_turns`). Min values are floors, max values are hard caps; the server
-  clamps them to sane ranges and enforces `min <= max`.
-- Baked references are capped by `user.scroll.lore` (`max_tokens`/`max_percent`
-  of the target window; effective cap = smaller non-zero). Entries are included
-  in priority order, `ignore_budget` entries are always kept, and
+- `GET /chats/{id}/context` returns the stitched payload plus `budget`
+  (`BudgetReport`: mode/preset/compression, `mcw`, `scale`, `hard`
+  instruct/state/current-turn/recent/lore, `lore_budget`, `lore_overage`,
+  `at`, `targets` R/V/C/S, `used` V/C/S/appends/transient-lore, `summary_on`,
+  and `warnings`), `max_window`, `rebuild_turns`, and `turns_since_rebuild`.
+  Turn blocks in the middle bucket carry `compressed: true` when their text
+  came from `chatlog.compressed_text`. The UI renders the report and never
+  recomputes it.
+- The budget resolves per pull with one max context window (MCW): chat
+  `context.settings.max_tokens` → connection `ChatOptions.context_size` →
+  48000. Hard requirements are subtracted first in priority order
+  (INSTRUCT → CT → MRT → LB); the remainder (AT) is split by
+  `user.scroll.budget` (Simple formula, Traditional preset, or Advanced
+  shares). RBT is `chat override → scroll.budget.rebuild_turns → auto
+  clamp(round(MCW/4000),4,32)`.
+- INSTRUCT is all fixed prompt text (card/scenario/promptbook/party cast/
+  post); state notes are folded into it and also reported as `hard.state`.
+  CT is the **primary payload** for the call: the measured current turn/exchange
+  (always present once the chat is running). The configured
+  `current_turn_tokens`/percent is only a cache-build safety reserve used when
+  the payload is built before it exists (chat start / lost cache). MRT is
+  `recent_rounds` logical rounds (uncapped), and LB is **actual** lore usage.
+  INSTRUCT + CT overflow is a hard validation error; MRT/LB must starve
+  instead. LORE_BUDGET is
+  only the trimming ceiling: underuse is not charged, and an allowed overage
+  shrinks AT like any hard block. Baked references are resolved first in
+  priority order and transient/probability references use the
+  `lore_transient_percent` sub-cap while leaving the remainder of the total
+  ceiling; `ignore_budget` entries are always kept. Living appends use a
+  separate `lore_append_tokens`/`lore_append_percent` budget bounded by the
+  remaining total ceiling; over-cap new references defer to the next rebuild
+  (updates always append) and are named in the warning.
   `lore_baked_tokens`/`lore_budget`/`lore_dropped`/`lore_warning` ride on the
-  context payload. Lore entries may carry a `compressed` rendering previewed and
-  accepted in the editor; matching still uses the original description.
-- `PATCH /chats/{id}` stores the chat-level min/max/rebuild overrides as a
+  context payload. Lore entries may carry a `compressed` rendering previewed
+  and accepted in the editor; matching still uses the original description.
+- `PATCH /chats/{id}` stores the chat-level max-token/rebuild overrides as a
   sparse `context.settings` patch (`SessionInfo.context` exposes the raw
   values), and the same patch stores the chat-level compression override
-  (`compressor.settings`; blank/inherit falls back to `user.config.compressor`).
+  (`compressor.settings`; blank/inherit falls back to `user.config.compressor`
+  and ultimately the budget level).
 - Fetching the context is a normal Scroll pull: it can roll-append or trigger a
   rebuild exactly like the next reply would. The UI pulls on open, on generation
   completion, and after turn/settings mutations (debounced); it never polls, and
   it skips while a reply is streaming.
 - `context-inspector` (chat-bar **Context** button, overlay, or `?window=context`)
-  shows a used/max bar, the rebuild countdown, compressed-turn and summary-head
-  totals, and tabs: **Settings** (per-chat max tokens, rebuild turns, and the
-  chat-level compression override), **Static** (static + scroll), and
-  **Volatile** (transient + volatile), with source chips and expandable block
-  text. State notes, instruction-grouping delimiters, and lorebook references
-  are identifiable by their `source`.
-- The status bar shows a compact meter (`ctx 46% (18.4k/40k) · rb 3/16`) that
-  opens the inspector; the chat bar also has the Context button next to Chat
-  settings.
+  shows the segmented `budget-bar`, the rebuild countdown, compressed-turn and
+  summary-head totals, and tabs: **Settings** (per-chat max context window,
+  rebuild turns, and the chat-level compression override), **Static** (static
+  + scroll), and **Volatile** (transient + volatile), with source chips and
+  expandable block text. State notes, instruction-grouping delimiters, and
+  lorebook references are identifiable by their `source`.
+- The status bar shows a compact meter (`ctx 46% (18.4k/40k) · rb 3/16`,
+  with `· ⚠` when the budget reports a warning) that opens the inspector.
+  The history header renders the same D-080 segmented bar, and
+  Settings → Scroll edits the budget with a live preview plus the open chat's
+  authoritative report.
 
 ## Turn metadata
 
@@ -686,8 +745,32 @@ response modes are distinct and must not be described as one path:
 
 ## Images
 
+- Image prompt-generation defaults (`textgen_pre`, `textgen_post`, `prompt`,
+  `negative`) live in `templates/defaults.json → user.image`; blank profile
+  fields follow the shipped text, so an update can change the default without
+  rewriting stored config. `GET /defaults` exposes them and the settings/forms
+  show them as placeholders.
 - Image targets are `image` connections, or `multimodal` with image capability.
+- Prompt commands: `/image <prompt>` is the direct text→image path (no text
+  model); `/image scene [text]` and `/image <focus> [text]` use the scene/history
+  + textgen path (focus: `freefocus|environment|user|npc|target`); bare
+  `/image` uses scene mode. `/image raw <prompt>` / `/image text <prompt>` are
+  explicit direct aliases. Debug → Images runs the same paths with job/image
+  status.
 - `image_textgen` connections generate prompts for two-step providers.
+- **Prompt-generation wrappers:** `image_textgen_pre` is the system instruction
+  for the text model that *writes the image description*; `image_textgen_post`
+  is appended to that request before the focus line. Both default to the
+  shipped text in `templates/defaults.json user.image` (blank = inherit).
+- **Prompt template:** `image_prompt` wraps the generated description.
+  `{{prompt}}` is replaced with it; a template without the macro is used as a
+  prefix so the description is never dropped; an empty template passes it
+  through. `image_negativeprompt` resolves `{{prompt}}` only when present and
+  never absorbs the positive description.
+- **Auth pre-flight:** a public image endpoint with no secret and an auth
+  scheme other than `none` fails as `not_configured` before the provider call;
+  a 401/403 from the provider is mapped to the same actionable message. Local,
+  private, and `.local` endpoints may be unauthenticated.
 - Settings precedence: built-in defaults → user config → **active scenario
   `image_style`** → target connection → chat patch. Style is scenario-scoped:
   switching or clearing the scenario switches or drops the bias.
@@ -698,6 +781,16 @@ response modes are distinct and must not be described as one path:
   never chatlog rows.
 - Image metadata is pulled with the same cursor model (`before`/`limit`) and
   capped per request.
+- **Variants and retries:** `POST /chats/{id}/images/{imageID}/regenerate`
+  copies the source row (prompt/negative/focus/anchor) with optional
+  width/height/steps/CFG/seed overrides and queues a normal image job. The new
+  row carries `variant_of` = the group's original id, so history renders one
+  card per generation with arrows between variants; retry is the same call with
+  no overrides. `steps`/`cfg`/`seed` on the row are generation inputs until the
+  provider reports the result.
+- Image rows follow one profile-level density preference
+  (`user.config.layout.images_collapsed`): collapsed cards show a thumbnail
+  strip with a per-row expand, and the media rail toggles all rows at once.
 
 ## Compression and summaries
 
@@ -805,6 +898,13 @@ response modes are distinct and must not be described as one path:
   custom item that does not close the menu.
 - `components/overlay-types.ts` owns the app-shell overlay union;
   `components/library-types.ts` owns the UI-only `LibraryKind`.
+- **Prompt commands:** `state/commands.ts` is the single registry. It exports
+  `PROMPT_COMMANDS` (usage/insert/summary/examples for the popup and the `/`
+  autocomplete) and `parseImageCommand` (used by `reply-runtime.submit`), so the
+  help text cannot drift from behavior. `/image <prompt>` is direct;
+  `/image scene`/focus and bare `/image` are scene mode. `components/command-help.ts`
+  renders the popup from the registry (prompt bar menu → **Commands…**), and the
+  composer autocomplete lists commands beside quick replies.
 - Cross-window sync uses BroadcastChannel; child windows are the same bundle
   with `?window=`. `CHAT_SETTINGS_CHANGED` tells the master to refresh cached
   chat info and the effective pull windows after a child edits settings,

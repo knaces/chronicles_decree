@@ -3,6 +3,7 @@ package scroll
 import (
 	"context"
 	"math/rand/v2"
+	"strconv"
 	"strings"
 
 	"chronicles-decree/server/src/character"
@@ -31,6 +32,8 @@ func (e *Engine) appendTriggers(ctx context.Context, m *Manager, newTurns []stor
 	if err != nil {
 		return err
 	}
+	appendCap := m.loreAppendCap(ctx, e.mcw(), e.loreBakedTokens+tokensOf(e.loreTransient))
+	used := tokensOf(e.loreAppends)
 	for _, entry := range entries {
 		tag := entry.Tag()
 		if e.loreBaked[tag] || e.hasAppend(tag) {
@@ -42,7 +45,13 @@ func (e *Engine) appendTriggers(ctx context.Context, m *Manager, newTurns []stor
 		if !entry.Triggered(loreCtx, "") {
 			continue
 		}
-		e.loreAppends = append(e.loreAppends, e.loreAppendBlock(entry, lorebooks.RenderAppend(entry)))
+		block := e.loreAppendBlock(entry, lorebooks.RenderAppend(entry))
+		if appendCap >= 0 && !entry.IgnoreBudget && used+block.Tokens > appendCap {
+			e.deferAppend(entry)
+			continue
+		}
+		e.loreAppends = append(e.loreAppends, block)
+		used += block.Tokens
 	}
 	return nil
 }
@@ -66,6 +75,8 @@ func (e *Engine) applyLoreChanges(ctx context.Context, m *Manager, turns []stora
 	if err != nil {
 		return false, err
 	}
+	appendCap := m.loreAppendCap(ctx, e.mcw(), e.loreBakedTokens+tokensOf(e.loreTransient))
+	used := tokensOf(e.loreAppends)
 	for id := range e.lorePending {
 		entry, ok := byID[id]
 		tag := lorebooks.Tag(lorebooks.HomeChat, id)
@@ -82,12 +93,19 @@ func (e *Engine) applyLoreChanges(ctx context.Context, m *Manager, turns []stora
 		}
 		switch {
 		case e.loreBaked[tag] || e.hasAppend(tag):
-			e.loreAppends = append(e.loreAppends,
-				e.loreAppendBlock(entry, lorebooks.RenderUpdate(entry)))
+			// Updates are corrections: always append, even over the cap.
+			block := e.loreAppendBlock(entry, lorebooks.RenderUpdate(entry))
+			e.loreAppends = append(e.loreAppends, block)
+			used += block.Tokens
 		case entry.Triggered(loreCtx, ""):
 			// Newly added/enabled while inactive: treat as a fresh trigger.
-			e.loreAppends = append(e.loreAppends,
-				e.loreAppendBlock(entry, lorebooks.RenderAppend(entry)))
+			block := e.loreAppendBlock(entry, lorebooks.RenderAppend(entry))
+			if appendCap >= 0 && !entry.IgnoreBudget && used+block.Tokens > appendCap {
+				e.deferAppend(entry)
+				continue
+			}
+			e.loreAppends = append(e.loreAppends, block)
+			used += block.Tokens
 		}
 	}
 	e.lorePending = nil
@@ -126,31 +144,128 @@ func (e *Engine) refreshTransient(ctx context.Context, m *Manager) error {
 		}
 		transient = append(transient, match.Entry)
 	}
-	e.loreTransient = e.transientBlocks(transient)
+	e.loreTransientEntries = transient
+	e.loreTransient = e.transientBlocks(transient, m.loreTransientCap(ctx, e.mcw(), e.loreBakedTokens))
 	return nil
 }
 
-// transientBlocks renders the late transient section, ordered by
-// priority (lorebooks.RenderTransient owns the order).
-func (e *Engine) transientBlocks(entries []lorebooks.Entry) []Block {
+// mcw is the effective max context window for this engine.
+func (e *Engine) mcw() int {
+	if e.maxWindow > 0 {
+		return e.maxWindow
+	}
+	return DefaultMaxWindow
+}
+
+// transientBlocks renders the late transient section, ordered by priority
+// (lorebooks.RenderTransientLimit owns the order and the cap). The cap is the
+// transient share of LORE_BUDGET; ignore_budget entries are always kept and
+// count as actual usage.
+func (e *Engine) transientBlocks(entries []lorebooks.Entry, cap int) []Block {
+	e.loreTransientWarning = ""
 	if len(entries) == 0 {
+		e.loreTransientDropped = nil
 		return nil
 	}
-	text := lorebooks.RenderTransient(entries)
+	text, tokens, dropped := lorebooks.RenderTransientLimit(entries, func(s string) int {
+		return count(e.counter, s)
+	}, cap)
+	e.loreTransientDropped = dropped
+	if len(dropped) > 0 {
+		e.loreTransientWarning = "transient reference budget dropped " + strconv.Itoa(len(dropped)) + " entr"
+		if len(dropped) == 1 {
+			e.loreTransientWarning += "y"
+		} else {
+			e.loreTransientWarning += "ies"
+		}
+		e.loreTransientWarning += ": " + strings.Join(dropped, ", ")
+	}
 	if text == "" {
 		return nil
-	}
-	tokens := count(e.counter, text)
-	for _, entry := range entries {
-		if entry.IgnoreBudget {
-			tokens = 0
-			break
-		}
 	}
 	return e.wrapTransient([]Block{{
 		Section: SectionTransient, Source: SourceLorebookTransient, Name: "transient",
 		Role: "system", Text: text, Tokens: tokens,
 	}})
+}
+
+// rerenderLore trims baked and transient references to fit the room left after
+// INSTRUCT + CT + MRT. LB is the lowest hard priority, so this is the starvation
+// pass: baked entries are resolved first, then transient takes the remainder of
+// its configured sub-cap. ignore_budget entries are always kept.
+func (e *Engine) rerenderLore(available int) {
+	if available < 0 {
+		available = 0
+	}
+	bakedText, bakedUsed, bakedDropped := lorebooks.RenderBakedLimit(
+		e.loreBakedEntries,
+		func(s string) int { return count(e.counter, s) },
+		available,
+	)
+	replaced := false
+	for i := range e.staticRaw {
+		if e.staticRaw[i].Source != SourceLorebookBaked {
+			continue
+		}
+		if bakedText == "" {
+			e.staticRaw = append(e.staticRaw[:i], e.staticRaw[i+1:]...)
+		} else {
+			e.staticRaw[i].Text = bakedText
+			e.staticRaw[i].Tokens = bakedUsed
+		}
+		replaced = true
+		break
+	}
+	if !replaced && bakedText != "" {
+		e.staticRaw = append(e.staticRaw, Block{
+			Section: SectionStatic, Source: SourceLorebookBaked, Name: "references",
+			Role: "system", Text: bakedText, Tokens: bakedUsed,
+		})
+	}
+	e.loreBakedTokens = bakedUsed
+	e.loreDropped = bakedDropped
+	e.loreCapWarning = ""
+	if len(bakedDropped) > 0 {
+		e.loreCapWarning = "baked reference budget dropped " + strconv.Itoa(len(bakedDropped)) + " entr"
+		if len(bakedDropped) == 1 {
+			e.loreCapWarning += "y"
+		} else {
+			e.loreCapWarning += "ies"
+		}
+		e.loreCapWarning += ": " + strings.Join(bakedDropped, ", ")
+	}
+
+	transientCap := available - bakedUsed
+	if transientCap < 0 {
+		transientCap = 0
+	}
+	if pct := e.budgetCfg.LoreTransientPercent; pct > 0 && e.loreBudget > 0 {
+		sub := e.loreBudget * pct / 100
+		if transientCap > sub {
+			transientCap = sub
+		}
+	}
+	e.loreTransient = e.transientBlocks(e.loreTransientEntries, transientCap)
+	e.applyGrouping(e.counter, e.grouping)
+}
+
+// deferAppend records an over-cap living append (it will be reconsidered at
+// the next rebuild) and refreshes the payload warning.
+func (e *Engine) deferAppend(entry lorebooks.Entry) {
+	for _, name := range e.loreAppendDeferred {
+		if name == entry.Name {
+			return
+		}
+	}
+	e.loreAppendDeferred = append(e.loreAppendDeferred, entry.Name)
+	n := len(e.loreAppendDeferred)
+	e.loreAppendWarning = "living lore append budget deferred " + strconv.Itoa(n) + " entr"
+	if n == 1 {
+		e.loreAppendWarning += "y"
+	} else {
+		e.loreAppendWarning += "ies"
+	}
+	e.loreAppendWarning += ": " + strings.Join(e.loreAppendDeferred, ", ")
 }
 
 // loreAppendBlock renders a living reference append (scroll block).

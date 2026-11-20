@@ -1,38 +1,30 @@
-﻿import { LitElement, html, css } from "lit";
+import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { store } from "../state/store";
 import { sync } from "../state/sync";
 import { toast } from "../state/toast";
-import { matchesSearch } from "../state/search";
 import { confirmAction, promptText } from "./prompt-dialog";
 import "./lorebook-entry-editor";
-import "./virtual-list";
+import "./pick-panel";
+import "./ui-splitter";
 import "./ui-select";
-import type { SelectChangeDetail, SelectOption } from "./ui-select";
-import type {
-  LorebookBook,
-  LorebookBookDetail,
-  LorebookSpec,
-  LorebookType,
-} from "../api/types";
-
-const TYPE_LABEL: Record<LorebookType, string> = {
-  user: "user",
-  universe: "universe",
-  chat: "chat",
-};
-
-function bookKey(book: LorebookBook): string {
-  return `${book.type}:${book.id}`;
-}
+import {
+  bookKey,
+  renderBooksPane,
+  renderEntriesPane,
+  renderEntryEditor,
+  TYPE_LABEL,
+} from "./lorebook-views";
+import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../api/types";
 
 // Unified lorebook manager: books on the left, entries in the middle,
-// one entry editor on the right.
+// one entry editor on the right. State and mutations live here; the panes
+// are rendered by `lorebook-views.ts`.
 export class ChatLorebookScreen extends LitElement {
   static properties = {
     global: { type: Boolean },
-    standalone: { type: Boolean },
+    standalone: { type: Boolean, reflect: true },
     _books: { state: true },
     _details: { state: true },
     _attachOptions: { state: true },
@@ -40,9 +32,8 @@ export class ChatLorebookScreen extends LitElement {
     _selectedBook: { state: true },
     _book: { state: true },
     _selectedEntry: { state: true },
-    _bookQuery: { state: true },
-    _typeFilter: { state: true },
-    _entryQuery: { state: true },
+    _booksWidth: { state: true },
+    _entriesWidth: { state: true },
     _error: { state: true },
     _loadingBook: { state: true },
     _entryBusy: { state: true },
@@ -99,7 +90,7 @@ export class ChatLorebookScreen extends LitElement {
         flex: 1;
         min-height: 0;
         display: grid;
-        grid-template-columns: 250px 260px 1fr;
+        grid-template-columns: var(--books-w, 250px) 6px var(--entries-w, 260px) 6px 1fr;
       }
       .pane {
         min-height: 0;
@@ -210,9 +201,8 @@ export class ChatLorebookScreen extends LitElement {
   declare _selectedBook: string | null;
   declare _book: LorebookBookDetail | null;
   declare _selectedEntry: string | null;
-  declare _bookQuery: string;
-  declare _typeFilter: "all" | LorebookType;
-  declare _entryQuery: string;
+  declare _booksWidth: number;
+  declare _entriesWidth: number;
   declare _error: string;
   declare _loadingBook: boolean;
   declare _entryBusy: boolean;
@@ -230,9 +220,8 @@ export class ChatLorebookScreen extends LitElement {
     this._selectedBook = null;
     this._book = null;
     this._selectedEntry = null;
-    this._bookQuery = "";
-    this._typeFilter = "all";
-    this._entryQuery = "";
+    this._booksWidth = 250;
+    this._entriesWidth = 260;
     this._error = "";
     this._loadingBook = false;
     this._entryBusy = false;
@@ -260,8 +249,6 @@ export class ChatLorebookScreen extends LitElement {
       const [result, userBooks] = await Promise.all([
         api.lorebooks.list({
           return: "complete",
-          scope: this._typeFilter === "all" ? undefined : this._typeFilter,
-          q: this._bookQuery.trim() || undefined,
           chat,
         }),
         chat
@@ -308,13 +295,21 @@ export class ChatLorebookScreen extends LitElement {
   private async selectBook(book: LorebookBook): Promise<void> {
     this._selectedBook = bookKey(book);
     this._selectedEntry = null;
-    this._entryQuery = "";
     const detail = this._details[this._selectedBook];
     if (detail) {
       this._book = detail;
       return;
     }
     await this.reloadBook();
+  }
+
+  /** Selects an entry, or clears the selection for a new entry. */
+  selectEntry(name: string | null): void {
+    this._selectedEntry = name;
+  }
+
+  setAttachName(name: string): void {
+    this._attachName = name;
   }
 
   private async reloadBook(): Promise<void> {
@@ -339,23 +334,7 @@ export class ChatLorebookScreen extends LitElement {
     }
   }
 
-  private entries(): { name: string; spec: LorebookSpec }[] {
-    if (!this._book) return [];
-    return Object.entries(this._book.entries)
-      .filter(([name, spec]) =>
-        matchesSearch([name, spec.description, ...(spec.match?.keyword?.list ?? spec.keyword?.list ?? [])], this._entryQuery),
-      )
-      .map(([name, spec]) => ({ name, spec }))
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }
-
-  private editorKey(): string {
-    const book = this._book;
-    if (!book) return "none";
-    return `${book.type}:${book.id}:${this._selectedEntry ?? "__new__"}`;
-  }
-
-  private async saveEntry(e: CustomEvent<{ name: string; spec: LorebookSpec }>): Promise<void> {
+  async saveEntry(e: CustomEvent<{ name: string; spec: LorebookSpec }>): Promise<void> {
     const book = this._book;
     if (!book) return;
     const name = e.detail.name.trim();
@@ -391,7 +370,7 @@ export class ChatLorebookScreen extends LitElement {
     }
   }
 
-  private async deleteEntry(name: string): Promise<void> {
+  async deleteEntry(name: string): Promise<void> {
     const book = this._book;
     if (!book || !(await confirmAction(
       "Delete entry",
@@ -410,7 +389,7 @@ export class ChatLorebookScreen extends LitElement {
     }
   }
 
-  private async clearBook(): Promise<void> {
+  async clearBook(): Promise<void> {
     const book = this._book;
     if (!book) return;
     const verb = book.type === "user" ? "Delete the user lorebook" : "Clear every entry in";
@@ -459,26 +438,18 @@ export class ChatLorebookScreen extends LitElement {
     }
   }
 
-  private async attachSelected(): Promise<void> {
+  async attachSelected(): Promise<void> {
     const name = this._attachName.trim();
     if (!name) return;
     this._attachName = "";
     await this.setAttachments([...this.attachedRefs(), name]);
   }
 
-  private attachSelectOptions(options: LorebookBook[]): SelectOption[] {
-    return options.map((book) => ({
-      key: book.name,
-      label: book.name,
-      meta: `${book.count} ${book.count === 1 ? "entry" : "entries"}`,
-    }));
-  }
-
-  private async detach(name: string): Promise<void> {
+  async detach(name: string): Promise<void> {
     await this.setAttachments(this.attachedRefs().filter((ref) => ref !== name));
   }
 
-  private async createUserBook(): Promise<void> {
+  async createUserBook(): Promise<void> {
     const name = await promptText("New user lorebook", "Give the lorebook a name.", "", "Lorebook name");
     const bookName = name?.trim();
     if (!bookName) return;
@@ -494,183 +465,15 @@ export class ChatLorebookScreen extends LitElement {
     }
   }
 
-  private renderAttachments() {
-    if (this.global || !store.activeChatId) return null;
-    const attached = new Set(this.attachedRefs());
-    const options = this._attachOptions.filter((b) => !attached.has(b.name));
-    return html`
-      <div class="filters">
-        <div class="row">
-          <ui-select
-            .items=${this.attachSelectOptions(options)}
-            .value=${this._attachName}
-            placeholder="attach user book…"
-            searchable
-            virtual
-            row-height="30"
-            menu-height="260"
-            empty-text=${attached.size ? "All user books are attached" : "No user books yet"}
-            action-label="attach"
-            action-title="Attach the selected user book to this chat"
-            @change=${(e: CustomEvent<SelectChangeDetail>) => (this._attachName = String(e.detail.key))}
-            @select-action=${() => void this.attachSelected()}
-          ></ui-select>
-        </div>
-        ${attached.size
-          ? html`<div class="row">
-              ${[...attached].map(
-                (name) => html`<span class="badge">${name} <a title="detach" @click=${() => this.detach(name)}>×</a></span>`,
-              )}
-            </div>`
-          : html`<span class="hint">No user books attached.</span>`}
-      </div>
-    `;
-  }
-
-  private renderBookRow = (book: LorebookBook, selectedKey: string | number | null) => html`
-    <div
-      class="row ${selectedKey === bookKey(book) ? "selected" : ""}"
-      @click=${() => this.selectBook(book)}
-    >
-      <div class="row-main">
-        <span class="row-name">${book.name}</span>
-        <span class="row-meta">${TYPE_LABEL[book.type]} · ${book.id}</span>
-      </div>
-      <span class="badge">${book.count}</span>
-    </div>
-  `;
-
-  private renderEntryRow = (
-    entry: { name: string; spec: LorebookSpec },
-    selectedKey: string | number | null,
-  ) => html`
-    <div
-      class="row ${selectedKey === entry.name ? "selected" : ""}"
-      @click=${() => (this._selectedEntry = entry.name)}
-    >
-      <div class="row-main">
-        <span class="row-name">${entry.name}</span>
-        <span class="row-meta">${entry.spec.turn_type ?? "user"}${entry.spec.transient ? " · transient" : ""}</span>
-      </div>
-      <span
-        class="badge"
-        style=${entry.spec.enabled !== false ? "color:#6fbf73" : ""}
-      >${entry.spec.enabled !== false ? "on" : "off"}</span>
-    </div>
-  `;
-
-  private renderBooks() {
-    return html`
-      <div class="pane">
-        <div class="pane-head">
-          <h4>Books</h4>
-          <span class="muted">${this._books.length}</span>
-          ${this.global || !store.activeChatId
-            ? html`<button title="new user lorebook" @click=${this.createUserBook}>+ book</button>`
-            : null}
-        </div>
-        ${this.renderAttachments()}
-        <div class="filters">
-          <div class="row">
-            <input
-              placeholder="search books…"
-              .value=${this._bookQuery}
-              @input=${(e: Event) => (this._bookQuery = (e.target as HTMLInputElement).value)}
-              @change=${() => this.loadBooks()}
-            />
-          </div>
-          <div class="row">
-            <select
-              .value=${this._typeFilter}
-              @change=${(e: Event) => {
-                this._typeFilter = (e.target as HTMLSelectElement).value as typeof this._typeFilter;
-                void this.loadBooks();
-              }}
-            >
-              <option value="all">all types</option>
-              <option value="user">user</option>
-              <option value="universe">universe</option>
-              <option value="chat">chat</option>
-            </select>
-          </div>
-        </div>
-        <div class="list">
-          ${this._books.length
-            ? html`<virtual-list
-                .items=${this._books}
-                .rowHeight=${46}
-                .selectedKey=${this._selectedBook}
-                .resetKey=${`${this._bookQuery}|${this._typeFilter}`}
-                .renderItem=${this.renderBookRow}
-              ></virtual-list>`
-            : html`<div class="muted" style="padding:10px">No books.</div>`}
-        </div>
-      </div>
-    `;
-  }
-
-  private renderEntries() {
-    if (!this._book) {
-      return html`<div class="pane"><div class="muted" style="padding:10px">Select a book.</div></div>`;
+  selectBookKey(key: string): void {
+    const book = this._books.find((candidate) => bookKey(candidate) === key);
+    if (book) {
+      void this.selectBook(book);
+      return;
     }
-    const entries = this.entries();
-    return html`
-      <div class="pane">
-        <div class="pane-head">
-          <h4>${this._book.name}</h4>
-          <button title="new entry" @click=${() => (this._selectedEntry = null)}>+</button>
-        </div>
-        <div class="filters">
-          <div class="row">
-            <input
-              placeholder="search entries…"
-              .value=${this._entryQuery}
-              @input=${(e: Event) => (this._entryQuery = (e.target as HTMLInputElement).value)}
-            />
-          </div>
-        </div>
-        <div class="list">
-          ${entries.length
-            ? html`<virtual-list
-                .items=${entries}
-                .rowHeight=${46}
-                .selectedKey=${this._selectedEntry}
-                .resetKey=${`${this._selectedBook}|${this._entryQuery}`}
-                .renderItem=${this.renderEntryRow}
-              ></virtual-list>`
-            : html`<div class="muted" style="padding:10px">No entries.</div>`}
-        </div>
-      </div>
-    `;
-  }
-
-  private renderEditor() {
-    if (!this._book) {
-      return html`<main><div class="muted">Select a book to manage its entries.</div></main>`;
-    }
-    const entry = this._selectedEntry ? this._book.entries[this._selectedEntry] : undefined;
-    return html`
-      <main>
-        <h4>
-          ${entry ? `Edit: ${this._selectedEntry}` : `New entry in ${this._book.name}`}
-          <span class="badge">${TYPE_LABEL[this._book.type]}</span>
-        </h4>
-        <lorebook-entry-editor
-          .spec=${entry ?? null}
-          .name=${this._selectedEntry ?? ""}
-          .entryKey=${this.editorKey()}
-          .nameEditable=${!entry}
-          .showActions=${true}
-          .busy=${this._entryBusy}
-          @save=${this.saveEntry}
-          @remove=${() => this._selectedEntry && this.deleteEntry(this._selectedEntry)}
-        ></lorebook-entry-editor>
-        <div class="row" style="margin-top:10px">
-          <button type="button" @click=${this.clearBook}>${this._book.type === "user" ? "delete book" : "clear book"}</button>
-        </div>
-        <span class="hint">Transient/probability entries land in the late transient block.</span>
-      </main>
-    `;
+    this._selectedBook = key;
+    this._selectedEntry = null;
+    void this.reloadBook();
   }
 
   render() {
@@ -693,10 +496,33 @@ export class ChatLorebookScreen extends LitElement {
           <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
         </header>
         ${this._error ? html`<div class="error">${this._error}</div>` : null}
-        <div class="body">
-          ${this.renderBooks()}
-          ${this.renderEntries()}
-          ${this.renderEditor()}
+        <div
+          class="body"
+          style=${`--books-w:${this._booksWidth}px;--entries-w:${this._entriesWidth}px`}
+        >
+          ${renderBooksPane(this)}
+          <ui-splitter
+            axis="x"
+            .value=${this._booksWidth}
+            min="180"
+            max="420"
+            default-value="250"
+            storage-key="chronicles.lorebookBooksWidth"
+            label="Resize the books list"
+            @resize=${(e: CustomEvent<number>) => (this._booksWidth = e.detail)}
+          ></ui-splitter>
+          ${renderEntriesPane(this)}
+          <ui-splitter
+            axis="x"
+            .value=${this._entriesWidth}
+            min="200"
+            max="460"
+            default-value="260"
+            storage-key="chronicles.lorebookEntriesWidth"
+            label="Resize the entries list"
+            @resize=${(e: CustomEvent<number>) => (this._entriesWidth = e.detail)}
+          ></ui-splitter>
+          ${renderEntryEditor(this)}
         </div>
       </div>
     `;

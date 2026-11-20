@@ -330,6 +330,34 @@ func TestRenderBakedLimit(t *testing.T) {
 	}
 }
 
+// TestRenderTransientLimit pins the transient cap and ignore_budget rule.
+func TestRenderTransientLimit(t *testing.T) {
+	t.Parallel()
+	entries := []lorebooks.Entry{
+		{Home: lorebooks.HomeChat, ID: 1, Name: "kept", Priority: 1, Description: "Kept transient lore."},
+		{Home: lorebooks.HomeChat, ID: 2, Name: "dropped", Priority: 5, Description: "Dropped transient lore."},
+		{Home: lorebooks.HomeChat, ID: 3, Name: "pinned", Priority: 9,
+			Description: "Pinned transient lore.", IgnoreBudget: true},
+	}
+	text, used, dropped := lorebooks.RenderTransientLimit(
+		entries, func(s string) int { return len([]rune(s)) }, 60)
+	if !strings.Contains(text, "Kept transient lore.") || !strings.Contains(text, "Pinned transient lore.") {
+		t.Fatalf("kept/pinned entries missing:\n%s", text)
+	}
+	if strings.Contains(text, "Dropped transient lore.") {
+		t.Fatalf("dropped entry should be absent:\n%s", text)
+	}
+	if len(dropped) != 1 || dropped[0] != "dropped" {
+		t.Fatalf("dropped = %v, want [dropped]", dropped)
+	}
+	if used != len([]rune(text)) {
+		t.Fatalf("used = %d, text runes = %d", used, len([]rune(text)))
+	}
+	if _, used, _ := lorebooks.RenderTransientLimit(entries, func(s string) int { return len([]rune(s)) }, -1); used == 0 {
+		t.Fatal("uncapped render should report usage")
+	}
+}
+
 // TestSpecCompressedRoundTrip pins the optional compressed fields.
 func TestSpecCompressedRoundTrip(t *testing.T) {
 	t.Parallel()

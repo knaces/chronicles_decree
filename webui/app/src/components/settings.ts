@@ -6,13 +6,16 @@ import "./settings-profile";
 import "./settings-appearance";
 import "./settings-quick-replies";
 import "./settings-compression";
+import "./settings-scroll";
 import "./settings-connections";
 import "./settings-generation";
 import "./settings-images";
 import "./settings-history";
 import "./settings-regex";
 import "./settings-debug";
+import "./settings-about";
 import "./settings-system";
+import "./settings-backup";
 import "./settings-shared";
 
 // Full settings surface: tabbed overlay and ?window=settings route.
@@ -113,13 +116,16 @@ export class SettingsScreen extends LitElement {
         ${this._tab === "quickreplies" ? html`<settings-quick-replies></settings-quick-replies>` : null}
         ${this._tab === "connections" ? html`<settings-connections></settings-connections>` : null}
         ${this._tab === "compression" ? html`<settings-compression></settings-compression>` : null}
+        ${this._tab === "scroll" ? html`<settings-scroll></settings-scroll>` : null}
         ${this._tab === "generation" ? html`<settings-generation></settings-generation>` : null}
         ${this._tab === "images" ? html`<settings-images></settings-images>` : null}
         ${this._tab === "history" ? html`<settings-history></settings-history>` : null}
         ${this._tab === "regex" ? html`<settings-regex></settings-regex>` : null}
         ${this._tab === "system" ? html`<settings-system></settings-system>` : null}
+        ${this._tab === "backup" ? html`<settings-backup></settings-backup>` : null}
         ${this._tab === "shared" ? html`<settings-shared></settings-shared>` : null}
         ${this._tab === "debug" ? html`<settings-debug></settings-debug>` : null}
+      ${this._tab === "about" ? html`<settings-about></settings-about>` : null}
       </main>
     `;
   }

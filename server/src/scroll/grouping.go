@@ -76,6 +76,13 @@ func (e *Engine) applyGrouping(counter tokenizer.Counter, g defaults.InstructGro
 	system := map[Source]bool{SourceCardInstruction: true, SourceCardExample: true, SourceUserSupplement: true}
 	scenario := map[Source]bool{SourceScenarioInstruction: true}
 	core := map[Source]bool{SourceLorebookBaked: true}
+	// Rebuild from the raw run so a lore re-trim between rebuilds does not
+	// wrap an already-grouped block.
+	raw := e.staticRaw
+	if raw == nil {
+		raw = e.static
+	}
+	e.static = append([]Block(nil), raw...)
 	e.static = wrapRuns(e.static, system, SectionStatic, groupInstructions,
 		g.SystemHeader, g.SystemFooter, counter)
 	e.static = wrapRuns(e.static, scenario, SectionStatic, groupScenario,

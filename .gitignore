@@ -23,6 +23,10 @@ Thumbs.db
 # logs
 *.log
 
+# coverage profiles
+/server/coverage.out
+/coverage.out
+
 # python companion
 /companion/.venv/
 __pycache__/

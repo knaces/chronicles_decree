@@ -9,14 +9,30 @@ import { sync } from "../state/sync";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
 import { validateCardNames } from "../state/universe-form";
-import { matchesSearch } from "../state/search";
 import { universeImageURL } from "../state/entity-images";
-import "./virtual-list";
+import "./pick-panel";
 import "./universe-editor";
 import "./library-shell";
-import "./entity-avatar";
+import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
+import { PICK_SORTS } from "./pick-panel";
 
-type Sort = "name" | "instructions" | "scenarios";
+const UNIVERSE_SORTS: PickSortOption[] = [
+  ...PICK_SORTS,
+  {
+    key: "instructions",
+    label: "Most instructions",
+    compare: (a, b) =>
+      (b.values?.instructions ?? 0) - (a.values?.instructions ?? 0) ||
+      a.label.localeCompare(b.label),
+  },
+  {
+    key: "scenarios",
+    label: "Most scenarios",
+    compare: (a, b) =>
+      (b.values?.scenarios ?? 0) - (a.values?.scenarios ?? 0) ||
+      a.label.localeCompare(b.label),
+  },
+];
 
 function blankUniverse(): UniverseCard {
   return { name: "", note: "", instructions: [], post_instructions: [], scenarios: [] };
@@ -33,9 +49,7 @@ export class SettingsUniverses extends LitElement {
     _editorKey: { state: true },
     _warnings: { state: true },
     _error: { state: true },
-    _query: { state: true },
-    _tag: { state: true },
-    _sort: { state: true },
+    _visible: { state: true },
     _copyName: { state: true },
   };
 
@@ -96,9 +110,7 @@ export class SettingsUniverses extends LitElement {
   declare _editorKey: string;
   declare _warnings: string[];
   declare _error: string;
-  declare _query: string;
-  declare _tag: string;
-  declare _sort: Sort;
+  declare _visible: number;
   declare _copyName: string;
   private newCount = 0;
   private editorEpoch = 0;
@@ -112,9 +124,7 @@ export class SettingsUniverses extends LitElement {
     this._editorKey = "";
     this._warnings = [];
     this._error = "";
-    this._query = "";
-    this._tag = "all";
-    this._sort = "name";
+    this._visible = 0;
     this._copyName = "";
   }
 
@@ -195,26 +205,54 @@ export class SettingsUniverses extends LitElement {
     }
   }
 
-  private filtered(): UniverseSummary[] {
-    const list = this._universes.filter((u) => {
-      if (this._tag !== "all" && !(u.tags ?? []).includes(this._tag)) return false;
-      return matchesSearch([u.name, displayName(u.name), u.note, ...(u.tags ?? [])], this._query);
-    });
-    return list.sort((a, b) => {
-      if (this._sort === "instructions") return b.instruction_sets - a.instruction_sets;
-      if (this._sort === "scenarios") return b.scenarios - a.scenarios;
-      return displayName(a.name).localeCompare(displayName(b.name));
+  private universeItems(): PickItem[] {
+    return this._universes.map((u) => {
+      const source = u.source === "template" ? "template" : "user";
+      return {
+        key: u.name,
+        label: displayName(u.name),
+        meta: `${u.instruction_sets} instruction${u.instruction_sets === 1 ? "" : "s"} · ${u.scenarios} scenario${u.scenarios === 1 ? "" : "s"}`,
+        note: u.note,
+        icon: u.image ? universeImageURL(u.name, u.image) : "",
+        avatar: true,
+        tags: [`source:${source}`, ...(u.tags ?? []).map((tag) => `tag:${tag}`)],
+        values: { instructions: u.instruction_sets, scenarios: u.scenarios },
+        keywords: [u.name],
+      };
     });
   }
 
-  private tagOptions(): string[] {
+  /** Source and tag chips; every group must match, tags OR within the group. */
+  private universeFilters(): PickFilterOption[] {
+    const items = this.universeItems();
+    const count = (key: string) =>
+      items.filter((item) => item.tags?.includes(key)).length;
+    const filters: PickFilterOption[] = [
+      { key: "source:user", label: "user", count: count("source:user"), group: "source" },
+      {
+        key: "source:template",
+        label: "template",
+        count: count("source:template"),
+        group: "source",
+      },
+    ];
+    const tags = new Set<string>();
+    for (const u of this._universes) for (const tag of u.tags ?? []) tags.add(tag);
+    for (const tag of [...tags].sort()) {
+      filters.push({
+        key: `tag:${tag}`,
+        label: `#${tag}`,
+        count: count(`tag:${tag}`),
+        group: "tag",
+      });
+    }
+    return filters.filter((filter) => (filter.count ?? 0) > 0);
+  }
+
+  private universeTagPool(): string[] {
     const tags = new Set<string>();
     for (const u of this._universes) for (const tag of u.tags ?? []) tags.add(tag);
     return [...tags].sort();
-  }
-
-  private resetKey(): string {
-    return `${this._query}|${this._tag}|${this._sort}`;
   }
 
   private onEdit = (e: CustomEvent<UniverseCard>): void => {
@@ -345,16 +383,6 @@ export class SettingsUniverses extends LitElement {
     }
   }
 
-  private renderRow = (u: UniverseSummary, selectedKey: string | number | null) => html`
-    <div class="row ${selectedKey === u.name ? "selected" : ""}" @click=${() => this.select(u.name)}>
-      <entity-avatar .src=${u.image ? universeImageURL(u.name, u.image) : ""} .name=${displayName(u.name)} .size=${40}></entity-avatar>
-      <div class="row-main">
-        <span class="row-name">${displayName(u.name)}</span>
-        <span class="row-meta">${u.instruction_sets} instructions · ${u.scenarios} scenarios${u.source === "template" ? " · template" : ""}${(u.tags ?? []).length ? ` · ${(u.tags ?? []).join(", ")}` : ""}</span>
-      </div>
-    </div>
-  `;
-
   private renderActions() {
     return html`
       <div class="actions">
@@ -407,6 +435,7 @@ export class SettingsUniverses extends LitElement {
         .card=${card}
         .existing=${existing}
         .imagesEditable=${existing && this.summaryFor(card.name)?.source !== "template"}
+        .tagOptions=${this.universeTagPool()}
         .editorKey=${this._editorKey}
         @edit=${this.onEdit}
         @save=${this.saveUniverse}
@@ -417,48 +446,34 @@ export class SettingsUniverses extends LitElement {
   }
 
   render() {
-    const universes = this.filtered();
     return html`
       <library-shell
         title=${this._card ? `Universe: ${this._card.name}` : this._editing ? "New universe" : "Universes"}
-        .count=${universes.length}
+        list-title="Universes"
+        own-search
+        .count=${this._visible}
         .total=${this._universes.length}
         unit="universes"
-        .query=${this._query}
-        searchPlaceholder="search name / note / tags…"
         createTitle="new universe"
         emptyList="No matching universes."
-        @library-search=${(e: CustomEvent<string>) => (this._query = e.detail)}
         @library-create=${this.newUniverse}
       >
-        <select
-          slot="filters"
-          .value=${this._tag}
-          @change=${(e: Event) => (this._tag = (e.target as HTMLSelectElement).value)}
-        >
-          <option value="all">all tags</option>
-          ${this.tagOptions().map((t) => html`<option value=${t}>${t}</option>`)}
-        </select>
-        <select
-          slot="filters"
-          .value=${this._sort}
-          @change=${(e: Event) => (this._sort = (e.target as HTMLSelectElement).value as Sort)}
-        >
-          <option value="name">name A–Z</option>
-          <option value="instructions">most instructions</option>
-          <option value="scenarios">most scenarios</option>
-        </select>
         <button slot="filters" title="reload template folders" @click=${this.reload}>reload</button>
-        ${universes.length
-          ? html`<virtual-list
-              slot="list"
-              .items=${universes}
-              .rowHeight=${58}
-              .selectedKey=${this._selected}
-              .resetKey=${this.resetKey()}
-              .renderItem=${this.renderRow}
-            ></virtual-list>`
-          : null}
+        <pick-panel
+          slot="list"
+          .items=${this.universeItems()}
+          .selectedKey=${this._selected}
+          .sorts=${UNIVERSE_SORTS}
+          .filters=${this.universeFilters()}
+          .resetKey=${"universes"}
+          row-height="58"
+          search-placeholder="search name / note / tags…"
+          empty-text="No universes."
+          no-results-text="No matching universes."
+          @select=${(e: CustomEvent<string>) => void this.select(e.detail)}
+          @visible-change=${(e: CustomEvent<{ count: number }>) =>
+            (this._visible = e.detail.count)}
+        ></pick-panel>
         ${this._warnings.length
           ? html`<span slot="detail-actions" class="badge">${this._warnings.length} warning(s)</span>`
           : null}

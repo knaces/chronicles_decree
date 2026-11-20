@@ -5,10 +5,14 @@ import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
 import type { ArchiveImportReport, SharedFile } from "../api/types";
 
-// Cross-user shared folder: bundles and small notes.
+type SharedScope = "public" | "profile";
+
+// Shared folders: a public cross-user drop area and a profile-private one with
+// the same file rules. Both accept JSON bundles, .tar.zst archives, and notes.
 export class SettingsShared extends LitElement {
   static properties = {
     _files: { state: true },
+    _profileFiles: { state: true },
     _mode: { state: true },
     _error: { state: true },
   };
@@ -48,12 +52,14 @@ export class SettingsShared extends LitElement {
   ];
 
   declare _files: SharedFile[];
+  declare _profileFiles: SharedFile[];
   declare _mode: "skip" | "overwrite" | "copy";
   declare _error: string;
 
   constructor() {
     super();
     this._files = [];
+    this._profileFiles = [];
     this._mode = "skip";
     this._error = "";
   }
@@ -65,18 +71,24 @@ export class SettingsShared extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      this._files = (await api.shared.list()).files;
+      const [publicFiles, profileFiles] = await Promise.all([
+        api.shared.list(),
+        api.shared.profileList(),
+      ]);
+      this._files = publicFiles.files;
+      this._profileFiles = profileFiles.files;
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
   }
 
-  private async upload(e: Event): Promise<void> {
+  private async upload(e: Event, scope: SharedScope): Promise<void> {
     const input = e.target as HTMLInputElement;
     const file = input.files?.[0];
     if (!file) return;
     try {
-      await api.shared.upload(file.name, file);
+      if (scope === "profile") await api.shared.profileUpload(file.name, file);
+      else await api.shared.upload(file.name, file);
       toast(`uploaded ${file.name}`, "success");
       input.value = "";
       await this.load();
@@ -85,9 +97,10 @@ export class SettingsShared extends LitElement {
     }
   }
 
-  private async importFile(file: SharedFile): Promise<void> {
+  private async importFile(file: SharedFile, scope: SharedScope): Promise<void> {
     try {
-      const res = await fetch(api.shared.url(file.name), { credentials: "same-origin" });
+      const url = scope === "profile" ? api.shared.profileUrl(file.name) : api.shared.url(file.name);
+      const res = await fetch(url, { credentials: "same-origin" });
       if (!res.ok) throw new Error(`download: ${res.status}`);
       if (file.name.toLowerCase().endsWith(".zst")) {
         const report = await api.importArchive(await res.arrayBuffer(), this._mode);
@@ -136,24 +149,44 @@ export class SettingsShared extends LitElement {
     return `imported ${installed}${extras.length ? `, ${extras.join(", ")}` : ""}, skipped ${report.skipped}${suffix}`;
   }
 
-  private async removeFile(file: SharedFile): Promise<void> {
-    if (!(await confirmAction("Delete shared file", `Delete "${file.name}" from the shared folder?`, true, "Delete"))) return;
+  private async removeFile(file: SharedFile, scope: SharedScope): Promise<void> {
+    const where = scope === "profile" ? "the profile shared folder" : "the public shared folder";
+    if (!(await confirmAction("Delete shared file", `Delete "${file.name}" from ${where}?`, true, "Delete"))) return;
     try {
-      await api.shared.remove(file.name);
+      if (scope === "profile") await api.shared.profileRemove(file.name);
+      else await api.shared.remove(file.name);
       await this.load();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");
     }
   }
 
+  private renderFiles(files: SharedFile[], scope: SharedScope) {
+    if (files.length === 0) return html`<span class="meta">No files.</span>`;
+    return files.map(
+      (file) => html`
+        <div class="row">
+          <a
+            href=${scope === "profile" ? api.shared.profileUrl(file.name) : api.shared.url(file.name)}
+            download=${file.name}
+          >${file.name}</a>
+          <span class="meta">${Math.ceil(file.size / 1024)} KB</span>
+          <span class="spacer"></span>
+          <button @click=${() => this.importFile(file, scope)}>import</button>
+          <button @click=${() => this.removeFile(file, scope)}>delete</button>
+        </div>
+      `,
+    );
+  }
+
   render() {
     return html`
       <div class="card">
-        <strong>Shared folder</strong>
+        <strong>Public shared folder</strong>
         <span class="meta">JSON bundles, .tar.zst archives, and small .md/.txt notes visible to every profile.</span>
         <div class="row">
-          <span class="meta">upload to shared</span>
-          <input type="file" accept=".json,.md,.txt,.zst" @change=${this.upload} />
+          <span class="meta">upload</span>
+          <input type="file" accept=".json,.md,.txt,.zst" @change=${(e: Event) => this.upload(e, "public")} />
           <span class="meta">import local archive</span>
           <input type="file" accept=".zst,.tar.zst" @change=${this.importLocalBundle} />
           <span class="spacer"></span>
@@ -168,21 +201,25 @@ export class SettingsShared extends LitElement {
         </div>
         ${this._error ? html`<div class="error">${this._error}</div>` : null}
       </div>
+
       <div class="card">
-        <strong>Files</strong>
-        ${this._files.length
-          ? this._files.map(
-              (file) => html`
-                <div class="row">
-                  <a href=${api.shared.url(file.name)} download=${file.name}>${file.name}</a>
-                  <span class="meta">${Math.ceil(file.size / 1024)} KB</span>
-                  <span class="spacer"></span>
-                  <button @click=${() => this.importFile(file)}>import</button>
-                  <button @click=${() => this.removeFile(file)}>delete</button>
-                </div>
-              `,
-            )
-          : html`<span class="meta">No shared files.</span>`}
+        <strong>Profile shared folder</strong>
+        <span class="meta">Private to this profile: same file rules, never listed by another account.</span>
+        <div class="row">
+          <span class="meta">upload</span>
+          <input type="file" accept=".json,.md,.txt,.zst" @change=${(e: Event) => this.upload(e, "profile")} />
+          <span class="spacer"></span>
+        </div>
+      </div>
+
+      <div class="card">
+        <strong>Public files</strong>
+        ${this.renderFiles(this._files, "public")}
+      </div>
+
+      <div class="card">
+        <strong>Profile files</strong>
+        ${this.renderFiles(this._profileFiles, "profile")}
       </div>
     `;
   }

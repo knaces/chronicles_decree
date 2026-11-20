@@ -51,6 +51,12 @@ type regenerateRequest struct {
 	RequestID string `json:"request_id,omitempty"`
 }
 
+// partyGenerateRequest selects the whole party or one explicit member.
+type partyGenerateRequest struct {
+	Member    int64  `json:"member,omitempty"`
+	RequestID string `json:"request_id,omitempty"`
+}
+
 // regenerate starts a regenerate job for one committed turn.
 func (h *handlers) regenerate(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
@@ -89,6 +95,29 @@ func (h *handlers) continueTurn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	job, err := h.deps.Chats.StartContinue(r.Context(), chatID, req.TurnID, req.RequestID)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if wantsStream(r) {
+		h.streamJob(w, r, chatID, job.ID, 0)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
+}
+
+// startParty enqueues an out-of-turn party reaction (no new user turn or main
+// reply).
+func (h *handlers) startParty(w http.ResponseWriter, r *http.Request) {
+	chatID, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	var req partyGenerateRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	job, err := h.deps.Chats.StartParty(r.Context(), chatID, req.Member, req.RequestID)
 	if err != nil {
 		writeError(w, err)
 		return

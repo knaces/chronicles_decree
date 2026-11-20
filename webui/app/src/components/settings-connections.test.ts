@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const apiMock = vi.hoisted(() => ({
   providers: { list: vi.fn() },
   clientInfo: vi.fn(),
+  defaults: { get: vi.fn() },
   apis: { list: vi.fn(), models: vi.fn() },
   connections: { list: vi.fn(), models: vi.fn(), test: vi.fn(), create: vi.fn() },
   secrets: { list: vi.fn() },
@@ -15,7 +16,9 @@ vi.mock("../state/toast", () => ({ toast: vi.fn() }));
 vi.mock("./prompt-dialog", () => ({ confirmAction: vi.fn(async () => true) }));
 
 import "./settings-connections";
+import { connectionTypesFor, defaultConnectionType, detectProviderForURL } from "./connection-form-views";
 import type { SettingsConnections } from "./settings-connections";
+import type { ProviderSpec } from "../api/types";
 
 async function mount() {
   const el = document.createElement("settings-connections") as SettingsConnections;
@@ -40,6 +43,17 @@ beforeEach(() => {
         supports_stream: true,
         supports_models: true,
       },
+      {
+        key: "nanogpt",
+        label: "NanoGPT",
+        connection_types: ["chat", "image", "multimodal", "image_textgen"],
+        endpoint_modes: ["api", "client", "fixed"],
+        default_base_url: "https://api.nano-gpt.com",
+        default_models_path: "/api/v1/models?detailed=true",
+        models_paths: { image: "/api/v1/image-models" },
+        supports_stream: true,
+        supports_models: true,
+      },
     ],
   });
   apiMock.clientInfo.mockResolvedValue({ remote_ip: "192.168.1.42" });
@@ -60,6 +74,13 @@ beforeEach(() => {
           },
         },
       },
+      {
+        id: 2,
+        name: "NanoGPT",
+        connection: "https://api.nano-gpt.com",
+        protocol: "nanogpt",
+        config: { secret_name: "nano" },
+      },
     ],
   });
   apiMock.apis.models.mockResolvedValue({ models: [] });
@@ -76,6 +97,16 @@ beforeEach(() => {
   });
   apiMock.connections.models.mockResolvedValue({ models: [] });
   apiMock.secrets.list.mockResolvedValue({ secrets: [] });
+  apiMock.defaults.get.mockResolvedValue({
+    app: { port: 8080, listen: "127.0.0.1" },
+    user: {
+      image: {
+        textgen_pre: "default pre",
+        textgen_post: "default post",
+        prompt: "{{prompt}}",
+      },
+    },
+  });
 });
 
 afterEach(() => {
@@ -103,6 +134,20 @@ describe("settings connections local endpoint", () => {
     expect(text).not.toContain("client address source");
   });
 
+  it("shows the saved protocol on the provider form", async () => {
+    const el = await mount();
+    (el as unknown as { select: (kind: string, id: number) => void }).select("api", 2);
+    await el.updateComplete;
+    const protocol = el.shadowRoot!.querySelector('select[name="protocol"]') as HTMLSelectElement;
+    expect(protocol.value).toBe("nanogpt");
+  });
+
+  it("asks the provider for models for the connection's type", async () => {
+    const el = await mount();
+    (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 1);
+    await vi.waitFor(() => expect(apiMock.connections.models).toHaveBeenCalledWith(1, "chat", false));
+  });
+
   it("copies a connection with a COPY suffix", async () => {
     apiMock.connections.create.mockResolvedValue({
       id: 2,
@@ -119,5 +164,77 @@ describe("settings connections local endpoint", () => {
     const payload = apiMock.connections.create.mock.calls[0][0] as { name: string; id?: number };
     expect(payload.name).toBe("local COPY");
     expect(payload.id).toBeUndefined();
+  });
+});
+
+describe("provider URL detection", () => {
+  const providers: ProviderSpec[] = [
+    {
+      key: "openai",
+      label: "OpenAI-compatible",
+      connection_types: ["chat"],
+      endpoint_modes: ["api"],
+      supports_stream: true,
+      supports_models: true,
+    },
+    {
+      key: "nanogpt",
+      label: "NanoGPT",
+      connection_types: ["chat"],
+      endpoint_modes: ["api"],
+      default_base_url: "https://api.nano-gpt.com",
+      supports_stream: true,
+      supports_models: true,
+    },
+    {
+      key: "openrouter",
+      label: "OpenRouter",
+      connection_types: ["chat"],
+      endpoint_modes: ["api"],
+      default_base_url: "https://openrouter.ai/api/v1",
+      supports_stream: true,
+      supports_models: true,
+    },
+  ];
+
+  it("matches a preset by host even with a path suffix", () => {
+    expect(detectProviderForURL(providers, "https://api.nano-gpt.com/")?.key).toBe("nanogpt");
+    expect(detectProviderForURL(providers, "https://openrouter.ai/api/v1")?.key).toBe("openrouter");
+  });
+
+  it("returns undefined for unknown or empty URLs", () => {
+    expect(detectProviderForURL(providers, "")).toBeUndefined();
+    expect(detectProviderForURL(providers, "not a url")).toBeUndefined();
+    expect(detectProviderForURL(providers, "https://example.com/v1")).toBeUndefined();
+  });
+});
+
+describe("connection type capability", () => {
+  const kobold: ProviderSpec = {
+    key: "koboldcpp",
+    label: "KoboldCpp (native)",
+    connection_types: ["chat"],
+    endpoint_modes: ["api"],
+    supports_stream: true,
+    supports_models: true,
+  };
+  const openai: ProviderSpec = {
+    key: "openai",
+    label: "OpenAI-compatible",
+    connection_types: ["chat", "image", "multimodal", "image_textgen"],
+    endpoint_modes: ["api"],
+    supports_stream: true,
+    supports_models: true,
+  };
+
+  it("offers only the types the provider supports", () => {
+    expect(connectionTypesFor(kobold)).toEqual(["chat"]);
+    expect(connectionTypesFor(openai)).toEqual(["chat", "image", "multimodal", "image_textgen"]);
+    expect(connectionTypesFor(undefined)).toEqual(["chat", "image", "multimodal", "image_textgen"]);
+  });
+
+  it("defaults to chat and ignores types the provider cannot serve", () => {
+    expect(defaultConnectionType(kobold)).toBe("chat");
+    expect(defaultConnectionType({ ...kobold, connection_types: ["image"] })).toBe("image");
   });
 });

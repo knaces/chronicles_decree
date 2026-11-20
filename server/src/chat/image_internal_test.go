@@ -1,12 +1,21 @@
 package chat
 
-import "testing"
+import (
+	"testing"
+
+	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/defaults"
+)
+
+func imageDefaultsForTest() defaults.ImageDefaults {
+	return defaults.EnsureUser(defaults.User{}).Image
+}
 
 // TestImageSettingsDefaults pins the off-by-default auto trigger and
 // the model-variable defaults.
 func TestImageSettingsDefaults(t *testing.T) {
 	t.Parallel()
-	s := defaultImageSettings()
+	s := defaultImageSettings(imageDefaultsForTest())
 	if s.Auto.Enabled {
 		t.Fatal("auto image must default off")
 	}
@@ -25,7 +34,7 @@ func TestImageSettingsDefaults(t *testing.T) {
 // keep invalid values from clobbering defaults.
 func TestImageSettingsPatch(t *testing.T) {
 	t.Parallel()
-	s := defaultImageSettings()
+	s := defaultImageSettings(imageDefaultsForTest())
 	enabled := true
 	every := 3
 	prob := 0.25
@@ -98,28 +107,60 @@ func TestFocusDirective(t *testing.T) {
 	}
 }
 
+// TestImageAuthGuard pins the remote-only API-key pre-flight: local and
+// private endpoints may be unauthenticated, public hosts may not.
+func TestImageAuthGuard(t *testing.T) {
+	t.Parallel()
+	local := &generation{rc: api.ResolvedConnection{Name: "local", Connection: "http://127.0.0.1:8188"}}
+	if _, err := requireImageAuth(local); err != nil {
+		t.Fatalf("local endpoint rejected: %v", err)
+	}
+	none := &generation{rc: api.ResolvedConnection{Name: "none", Connection: "https://example.com", AuthScheme: "none"}}
+	if _, err := requireImageAuth(none); err != nil {
+		t.Fatalf("auth scheme none rejected: %v", err)
+	}
+	remote := &generation{rc: api.ResolvedConnection{Name: "remote", Connection: "https://api.example.com"}}
+	if _, err := requireImageAuth(remote); err == nil {
+		t.Fatal("remote endpoint without a secret should fail")
+	}
+}
+
+func TestLocalProviderBase(t *testing.T) {
+	t.Parallel()
+	for _, raw := range []string{
+		"http://127.0.0.1:8188", "http://localhost:5001", "https://192.168.1.5",
+		"http://10.0.0.2:8080", "http://printer.local",
+	} {
+		if !isLocalProviderBase(raw) {
+			t.Fatalf("%q should be local", raw)
+		}
+	}
+	for _, raw := range []string{"https://api.nano-gpt.com", "https://openrouter.ai/api/v1"} {
+		if isLocalProviderBase(raw) {
+			t.Fatalf("%q should be remote", raw)
+		}
+	}
+}
+
 func TestApplyPromptTemplate(t *testing.T) {
 	t.Parallel()
-	if got := applyPromptTemplate("", "a prompt"); got != "" {
-		t.Fatalf("empty template = %q, want empty", got)
+	// An empty template passes the generated description through; before
+	// this, an empty template produced an empty prompt.
+	if got := applyPromptTemplate("", "a prompt"); got != "a prompt" {
+		t.Fatalf("empty template = %q, want the prompt", got)
 	}
 	if got := applyPromptTemplate("style, {{prompt}}", "a prompt"); got != "style, a prompt" {
 		t.Fatalf("template = %q", got)
 	}
-}
-
-func TestExtensionForMIME(t *testing.T) {
-	t.Parallel()
-	cases := map[string]string{
-		"image/png":  ".png",
-		"image/jpeg": ".jpg",
-		"image/webp": ".webp",
-		"image/gif":  ".gif",
-		"":           ".png",
+	// A template without the macro is a prefix: never drop the description.
+	if got := applyPromptTemplate("cinematic", "a prompt"); got != "cinematic, a prompt" {
+		t.Fatalf("macro-less template = %q", got)
 	}
-	for mime, want := range cases {
-		if got := extensionForMIME(mime); got != want {
-			t.Fatalf("extensionForMIME(%q) = %q, want %q", mime, got, want)
-		}
+	// Negative templates never absorb the positive description.
+	if got := renderNegativePrompt("blurry", "a prompt"); got != "blurry" {
+		t.Fatalf("negative template = %q", got)
+	}
+	if got := renderNegativePrompt("no {{prompt}}", "foxes"); got != "no foxes" {
+		t.Fatalf("negative macro = %q", got)
 	}
 }

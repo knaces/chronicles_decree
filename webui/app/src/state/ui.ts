@@ -59,6 +59,41 @@ export const UI_DEFAULTS: UiConfig = {
 const CUSTOM_CSS_MAX = 20000;
 const COLOR_RE = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
 
+/** Shipped palettes; typography/density stay whatever the profile chose. */
+export type UiPreset = "dark" | "light" | "contrast";
+
+export const UI_PRESETS: Record<UiPreset, UiColors> = {
+  dark: { ...UI_DEFAULTS.colors },
+  light: {
+    bg: "#f6f7f9",
+    panel: "#ffffff",
+    panelRaised: "#eef0f4",
+    border: "#d5d9e0",
+    borderStrong: "#b9bfc9",
+    text: "#1b1f24",
+    muted: "#5c6673",
+    accent: "#3b5bdb",
+    danger: "#c92a2a",
+    success: "#2f9e44",
+    dialogue: "#8a6d1f",
+    action: "",
+  },
+  contrast: {
+    bg: "#000000",
+    panel: "#0b0b0b",
+    panelRaised: "#161616",
+    border: "#6b6b6b",
+    borderStrong: "#a8a8a8",
+    text: "#ffffff",
+    muted: "#d4d4d4",
+    accent: "#ffe066",
+    danger: "#ff8080",
+    success: "#7dff9b",
+    dialogue: "#ffe066",
+    action: "#ffffff",
+  },
+};
+
 const listeners = new Set<(cfg: UiConfig) => void>();
 let current: UiConfig = cloneDefaults();
 let themeStyle: HTMLStyleElement | null = null;

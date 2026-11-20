@@ -2,6 +2,13 @@
 
 Status: implemented (D-062). The phases below are kept as the design record.
 
+> **Superseded in part:** [scroll-budget.md](scroll-budget.md) replaces the
+> `min_window` / fixed min–max block allocation described here with the
+> hard-requirements + AT bucket model (Simple/Traditional/Advanced). Identity,
+> TTL/death, cache hints, and `party_rows` grouping are unchanged. Where this
+> document says "min/max window", read "MCW + budget buckets" after that plan
+> lands.
+
 ## Goals
 
 - One scroll cache per **chat + connection identity**, where identity is

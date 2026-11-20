@@ -6,11 +6,14 @@ import type { TemplateResult } from "lit";
 import { getClientIPHint } from "../state/client-address";
 import { advancedFromChat, splitParams } from "../state/chat-options";
 import type { ChatDraft } from "../state/chat-options";
+import type { SelectChangeDetail, SelectOption } from "./ui-select";
+import "./ui-select";
 import type {
   API,
   ClientAddressInfo,
   Connection,
   ConnectionTest,
+  ImageDefaults,
   ModelInfo,
   ProviderSpec,
 } from "../api/types";
@@ -24,22 +27,112 @@ export const TOKENIZERS: [string, string][] = [
   ["rune", "rune (approximate / unknown)"],
 ];
 
+function shortTokens(n?: number): string {
+  if (!n) return "";
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(n % 1_000_000 === 0 ? 0 : 1)}M`;
+  if (n >= 1000) return `${Math.round(n / 1000)}k`;
+  return String(n);
+}
+
+// modelSummary is the one-line detail used by the picker's meta line and the
+// selected-model hint. Empty means "nothing known", never "? ctx".
+// authSummary / apiHasAuth surface the provider endpoint's auth state next to
+// the connection, so a missing secret is visible before a 401.
+function authSummary(api: API): string {
+  const scheme = api.config?.auth_scheme ?? "bearer";
+  if (scheme === "none") return "auth: none";
+  return api.config?.secret_name
+    ? `auth: ${scheme} · secret ${api.config.secret_name}`
+    : `auth: ${scheme} · no secret`;
+}
+
+function apiHasAuth(api: API): boolean {
+  const scheme = api.config?.auth_scheme ?? "bearer";
+  return scheme === "none" || !!api.config?.secret_name;
+}
+
+function modelSummary(meta: ModelInfo): string {
+  const parts: string[] = [];
+  if (meta.context_window) parts.push(`${shortTokens(meta.context_window)} ctx`);
+  if (meta.max_output_tokens) parts.push(`${shortTokens(meta.max_output_tokens)} out`);
+  if (meta.input_cost_per_million || meta.output_cost_per_million) {
+    const input = meta.input_cost_per_million ? `$${meta.input_cost_per_million.toFixed(2)}` : "?";
+    const output = meta.output_cost_per_million ? `$${meta.output_cost_per_million.toFixed(2)}` : "?";
+    parts.push(`${input}/${output} per 1M`);
+  }
+  if (meta.mode) parts.push(meta.mode);
+  if (meta.supports_vision) parts.push("vision");
+  if (meta.supports_reasoning) parts.push("reasoning");
+  return parts.join(" · ");
+}
+
+// detectProviderForURL matches a preset by URL host. It mirrors the server
+// behavior for generic openai rows: picking OpenAI-compatible and pasting a
+// known provider URL still pulls models from that provider's path.
+export function detectProviderForURL(
+  providers: ProviderSpec[],
+  rawBaseURL: string,
+): ProviderSpec | undefined {
+  const raw = rawBaseURL.trim();
+  if (!raw) return undefined;
+  let host = "";
+  try {
+    host = new URL(raw).hostname.toLowerCase();
+  } catch {
+    return undefined;
+  }
+  if (!host) return undefined;
+  return providers.find((p) => {
+    if (!p.default_base_url) return false;
+    try {
+      return new URL(p.default_base_url).hostname.toLowerCase() === host;
+    } catch {
+      return false;
+    }
+  });
+}
+
+export type ConnectionType = "chat" | "image" | "multimodal" | "image_textgen";
+
+const ALL_CONNECTION_TYPES: ConnectionType[] = ["chat", "image", "multimodal", "image_textgen"];
+
+// connectionTypesFor is the protocol capability list the connection type
+// picker offers. The API row itself has no type; this is where it lives.
+export function connectionTypesFor(provider?: ProviderSpec): ConnectionType[] {
+  const types = (provider?.connection_types ?? []).filter((type): type is ConnectionType =>
+    (ALL_CONNECTION_TYPES as string[]).includes(type),
+  );
+  return types.length ? types : ALL_CONNECTION_TYPES;
+}
+
+// defaultConnectionType prefers chat when the protocol supports it.
+export function defaultConnectionType(provider?: ProviderSpec): ConnectionType {
+  const types = connectionTypesFor(provider);
+  return types.includes("chat") ? "chat" : types[0];
+}
+
 export interface ConnectionFormHost {
   _providers: ProviderSpec[];
   _apis: API[];
+  _connections: Connection[];
   _clientInfo: ClientAddressInfo | null;
   _detecting: boolean;
   _apiProtocol: string;
+  _apiBaseURL: string;
   _apiEndpointMode: "api" | "client" | "fixed" | "bridge";
   _apiClientSource: "auto" | "proxy" | "remote" | "hint";
-  _connectionType: "chat" | "image" | "multimodal" | "image_textgen";
+  _connectionType: ConnectionType;
   _connectionApiId: number;
+  _connectionModel: string;
+  _imageDefaults: ImageDefaults;
   _chatDraft: ChatDraft;
   _models: ModelInfo[];
   _modelsLoading: boolean;
   _modelsError: string;
   _modelsApiId: number;
   _modelsConnectionId: number;
+  _modelsPath: string;
+  _modelsFiltered: boolean;
   _test: ConnectionTest | null;
   _testing: boolean;
   providerSpec(key: string): ProviderSpec | undefined;
@@ -54,26 +147,31 @@ export interface ConnectionFormHost {
   saveConnection(e: Event, existing?: Connection): Promise<void>;
   deleteConnection(id: number): Promise<void>;
   testConnection(c: Connection): Promise<void>;
-  loadModels(apiId: number, force?: boolean): Promise<void>;
-  loadConnectionModels(connId: number, force?: boolean): Promise<void>;
+  loadModels(apiId: number, force?: boolean, type?: string, all?: boolean): Promise<void>;
+  loadConnectionModels(connId: number, force?: boolean, type?: string, all?: boolean): Promise<void>;
   onChatDraft: (e: CustomEvent<ChatDraft>) => void;
+  onConnectionModel: (value: string) => void;
 }
 
 export function renderAPIForm(host: ConnectionFormHost, a?: API) {
     const cfg = a?.config ?? {};
     const protocol = host._apiProtocol || a?.protocol || "openai";
     const provider = host.providerSpec(protocol);
+    const baseURL = host._apiBaseURL;
+    const detected =
+      protocol === "openai" ? detectProviderForURL(host._providers, baseURL) : undefined;
     const endpoint = cfg.endpoint ?? { mode: "api" };
     const endpointMode = host._apiEndpointMode || endpoint.mode || "api";
     const client = endpoint.client ?? {};
     const clientSource = host._apiClientSource || client.source || "auto";
     const defaultPort = provider?.default_local_port ?? 0;
     const info = host._clientInfo;
-    const types = provider?.connection_types?.length
-      ? provider.connection_types
-      : ["chat", "image", "multimodal", "image_textgen"];
     return html`
       <h3>${a ? `Provider endpoint: ${a.name || a.protocol} #${a.id}` : "New provider endpoint"}</h3>
+      <div class="full hint">
+        An API is the provider account: protocol + endpoint + auth. Connection type, model,
+        and generation settings belong to a connection under it.
+      </div>
       <form class="grid" @submit=${(e: Event) => host.saveAPI(e, a)}>
         <label>name
           <input name="name" .value=${a?.name ?? ""} placeholder="OpenAI, OpenRouter, Local Kobold" />
@@ -86,21 +184,28 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
               const next = (e.target as HTMLSelectElement).value;
               host._apiProtocol = next;
               const spec = host.providerSpec(next);
-              if (spec && !spec.endpoint_modes.includes(host._apiEndpointMode)) {
-                host._apiEndpointMode = "api";
+              if (spec) {
+                // A preset owns its base URL and paths; generic openai keeps
+                // whatever the user typed.
+                host._apiBaseURL = spec.default_base_url ?? "";
+                if (!spec.endpoint_modes.includes(host._apiEndpointMode)) {
+                  host._apiEndpointMode = "api";
+                }
               }
             }}
           >
             ${host._providers.map(
-              (p) => html`<option value=${p.key}>${p.label}</option>`,
+              (p) => html`<option value=${p.key} ?selected=${p.key === protocol}>${p.label}</option>`,
             )}
           </select>
         </label>
-        <label>type
-          <select name="type" .value=${a?.type ?? types[0] ?? "chat"}>
-            ${types.map((type) => html`<option value=${type}>${type}</option>`)}
-          </select>
-        </label>
+        ${provider?.note
+          ? html`<div class="full hint">
+              ${provider.note}${provider.docs_url
+                ? html` · <a href=${provider.docs_url} target="_blank" rel="noreferrer">docs</a>`
+                : null}
+            </div>`
+          : null}
         ${provider
           ? html`<label>endpoint
               <select
@@ -111,7 +216,8 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
                 }}
               >
                 ${provider.endpoint_modes.map(
-                  (mode) => html`<option value=${mode}>${mode === "api" ? "api base URL" : mode}</option>`,
+                  (mode) =>
+                    html`<option value=${mode} ?selected=${mode === endpointMode}>${mode === "api" ? "api base URL" : mode}</option>`,
                 )}
               </select>
             </label>`
@@ -119,8 +225,15 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
         <div class="full endpoint-box">
           ${endpointMode === "api"
             ? html`<label>base URL
-                <input name="connection" .value=${a?.connection ?? ""} placeholder="https://api.openai.com/v1 (or local)" />
-                <span class="hint">API mode uses this URL; client/fixed modes resolve the address at call time.</span>
+                <input
+                  name="connection"
+                  .value=${baseURL}
+                  placeholder=${provider?.default_base_url ?? "https://api.openai.com/v1 (or local)"}
+                  @change=${(e: Event) => {
+                    host._apiBaseURL = (e.target as HTMLInputElement).value;
+                  }}
+                />
+                <span class="hint">${provider?.default_base_url ? `Default: ${provider.default_base_url}. ` : ""}API mode uses this URL; client/fixed modes resolve the address at call time.</span>
               </label>`
             : html`
                 <div class="row-actions">
@@ -129,8 +242,8 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
                     ? html`
                         <label>scheme
                           <select name="endpoint_scheme" .value=${endpoint.scheme ?? "http"}>
-                            <option value="http">http</option>
-                            <option value="https">https</option>
+                            <option value="http" ?selected=${(endpoint.scheme ?? "http") === "http"}>http</option>
+                            <option value="https" ?selected=${endpoint.scheme === "https"}>https</option>
                           </select>
                         </label>
                         <label>port
@@ -162,10 +275,10 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
                               host._apiClientSource = (e.target as HTMLSelectElement).value as typeof host._apiClientSource;
                             }}
                           >
-                            <option value="auto">auto (proxy -> socket -> hint)</option>
-                            <option value="proxy">proxy header only</option>
-                            <option value="remote">direct socket only</option>
-                            <option value="hint">browser hint first</option>
+                            <option value="auto" ?selected=${clientSource === "auto"}>auto (proxy -> socket -> hint)</option>
+                            <option value="proxy" ?selected=${clientSource === "proxy"}>proxy header only</option>
+                            <option value="remote" ?selected=${clientSource === "remote"}>direct socket only</option>
+                            <option value="hint" ?selected=${clientSource === "hint"}>browser hint first</option>
                           </select>
                         </label>
                         <label class="check"><input type="checkbox" name="trust_proxy" .checked=${client.trust_proxy ?? false} /> trust proxy headers</label>
@@ -193,14 +306,37 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
                   : null}
               `}
         </div>
+        ${provider
+          ? html`<div class="full hint">
+              paths: chat ${provider.default_chat_path || "/chat/completions"} · models
+              ${provider.default_models_path || "/models"}${provider.default_image_path
+                ? ` · image ${provider.default_image_path}`
+                : ""}
+            </div>`
+          : null}
+        ${detected
+          ? html`<div class="full hint">
+              This URL looks like <strong>${detected.label}</strong>. Model pulls already use
+              ${detected.default_models_path || "/models"} automatically; switching the protocol
+              makes it explicit.
+              <button
+                type="button"
+                @click=${() => {
+                  host._apiProtocol = detected.key;
+                }}
+              >
+                use ${detected.label} protocol
+              </button>
+            </div>`
+          : null}
         <label>secret name
           <input name="secret_name" list="secretNames" .value=${cfg.secret_name ?? ""} placeholder="select or type" />
         </label>
         <label>auth scheme
           <select name="auth_scheme" .value=${cfg.auth_scheme ?? "bearer"}>
-            <option value="bearer">bearer</option>
-            <option value="x-api-key">x-api-key</option>
-            <option value="none">none</option>
+            <option value="bearer" ?selected=${(cfg.auth_scheme ?? "bearer") === "bearer"}>bearer</option>
+            <option value="x-api-key" ?selected=${cfg.auth_scheme === "x-api-key"}>x-api-key</option>
+            <option value="none" ?selected=${cfg.auth_scheme === "none"}>none</option>
           </select>
         </label>
         <label>max concurrent (absolute)
@@ -229,26 +365,27 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
     const providerKey = provider?.key ?? host._apiProtocol;
     const api = host.apiFor(Number(apiId));
     const providerConfig = (cfg.provider_config ?? {}) as Record<string, unknown>;
+    const modelValue = host._connectionModel || cfg.model || "";
+    const modelMeta = host._models.find((m) => m.id === modelValue);
+    const modelOptions: SelectOption[] = host._models.map((m) => ({
+      key: m.id,
+      label: m.id,
+      meta: modelSummary(m) || undefined,
+      keywords: [m.owned_by ?? "", m.mode ?? ""],
+      badge: m.mode && m.mode !== "chat" ? m.mode : undefined,
+    }));
     const test = host._test;
-    const isChat = host._connectionType !== "image";
-    const isImageTarget = host._connectionType === "image" || host._connectionType === "multimodal";
+    const typeOptions = connectionTypesFor(provider);
+    const type = typeOptions.includes(host._connectionType) ? host._connectionType : typeOptions[0];
+    const isChat = type !== "image";
+    const isImageTarget = type === "image" || type === "multimodal";
     return html`
       <h3>${c ? `Connection: ${c.name} #${c.id}` : "New connection"}</h3>
+      <div class="full hint">
+        A connection is one configuration on a provider account: its type, model, and
+        generation settings. The same API can back chat and image connections.
+      </div>
       <form class="grid" @submit=${(e: Event) => host.saveConnection(e, c)}>
-        <label>type
-          <select
-            name="type"
-            .value=${host._connectionType}
-            @change=${(e: Event) => {
-              host._connectionType = (e.target as HTMLSelectElement).value as "chat" | "image" | "multimodal" | "image_textgen";
-            }}
-          >
-            <option value="chat">chat</option>
-            <option value="image">image</option>
-            <option value="multimodal">multimodal</option>
-            <option value="image_textgen">image_textgen</option>
-          </select>
-        </label>
         <label>name <input name="name" .value=${c?.name ?? ""} /></label>
         <label>provider endpoint
           <select
@@ -257,29 +394,69 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               const id = Number((e.target as HTMLSelectElement).value);
               host._connectionApiId = id;
               host._apiProtocol = host.apiFor(id)?.protocol ?? "openai";
-              void host.loadModels(id, true);
+              const supported = connectionTypesFor(host.providerForApi(id));
+              if (!supported.includes(host._connectionType)) {
+                host._connectionType = defaultConnectionType(host.providerForApi(id));
+              }
+              void host.loadModels(id, true, host._connectionType);
             }}
           >
             ${host.apiOptions(Number(apiId))}
           </select>
         </label>
         <div class="full hint">
-          ${api ? `Via ${api.name || api.protocol}  |  ${api.protocol}` : "Choose a provider endpoint."}
+          ${api ? `Via ${api.name || api.protocol}  |  ${api.protocol}  |  ${authSummary(api)}` : "Choose a provider endpoint."}
+          ${api && !apiHasAuth(api) ? html`<strong> — image generation will be rejected (401) until this endpoint has a secret or auth scheme none</strong>` : null}
         </div>
+        <label>type
+          <select
+            name="type"
+            .value=${type}
+            @change=${(e: Event) => {
+              host._connectionType = (e.target as HTMLSelectElement).value as ConnectionType;
+              // The provider catalog depends on the type (NanoGPT keeps image
+              // models on their own endpoint), so refresh the picker.
+              if (c?.id) void host.loadConnectionModels(c.id, true, host._connectionType);
+              else if (apiId) void host.loadModels(Number(apiId), true, host._connectionType);
+            }}
+          >
+            ${typeOptions.map((option) => html`<option value=${option} ?selected=${option === type}>${option.replace("_", " ")}</option>`)}
+          </select>
+        </label>
         <label>model
           <div class="row-actions">
-            <input name="model" list="modelOptions" .value=${cfg.model ?? ""} placeholder="model id" />
-            <button
-              type="button"
-              title="fetch model list from the provider"
-              ?disabled=${host._modelsLoading || !apiId}
-              @click=${() => {
-                if (c?.id) void host.loadConnectionModels(c.id, true);
-                else void host.loadModels(Number(apiId), true);
+            <ui-select
+              .items=${modelOptions}
+              .value=${modelValue}
+              ?searchable=${true}
+              ?virtual=${true}
+              row-height="38"
+              placeholder="choose a model…"
+              search-placeholder="search models…"
+              action-label=${host._modelsLoading ? "loading…" : "models"}
+              action-title="fetch models for this connection type"
+              ?action-disabled=${host._modelsLoading || !apiId}
+              empty-text="No models loaded — press models or type an id."
+              no-results-text="No matching models."
+              @change=${(e: CustomEvent<SelectChangeDetail>) => host.onConnectionModel(String(e.detail.key))}
+              @select-action=${() => {
+                if (c?.id) void host.loadConnectionModels(c.id, true, host._connectionType);
+                else void host.loadModels(Number(apiId), true, host._connectionType);
               }}
-            >${host._modelsLoading ? "loading..." : "models"}</button>
+            ></ui-select>
           </div>
+          <input
+            name="model"
+            .value=${modelValue}
+            placeholder="model id (custom override)"
+            @input=${(e: Event) => host.onConnectionModel((e.target as HTMLInputElement).value)}
+          />
         </label>
+        ${modelMeta && (modelSummary(modelMeta) || modelMeta.metadata_source)
+          ? html`<div class="full hint">
+              ${[modelSummary(modelMeta), modelMeta.metadata_source].filter(Boolean).join(" · ")}
+            </div>`
+          : null}
         <label>tokenizer
           <select name="tokenizer" .value=${cfg.tokenizer ?? ""}>
             ${TOKENIZERS.map(
@@ -339,15 +516,26 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
         ${isImageTarget
           ? html`
               <div class="full hint">
-                Two-step targets use the textgen pre/post and prompt template. Native multimodal image
-                generation ignores them and generates from the scene directly; provider knobs ride in
+                Two-step targets run a text model first: it reads the scene and writes the image
+                description, then the image driver renders it. Native multimodal image generation
+                skips that stage and generates from the scene directly; provider knobs ride in
                 <code>params.image.request_json</code>.
               </div>
-              <label class="full">image text-generation pre
-                <textarea name="image_textgen_pre" .value=${cfg.image_textgen_pre ?? ""}></textarea>
+              <label class="full">image text-generation pre <span class="hint">— system instructions for the model that writes the image description</span>
+                <textarea
+                  name="image_textgen_pre"
+                  .value=${cfg.image_textgen_pre ?? ""}
+                  placeholder=${host._imageDefaults.textgen_pre ?? ""}
+                ></textarea>
+                <span class="hint">Blank inherits the profile / shipped default (placeholder), so updates to <code>defaults.json</code> still apply.</span>
               </label>
-              <label class="full">image text-generation post
-                <textarea name="image_textgen_post" .value=${cfg.image_textgen_post ?? ""}></textarea>
+              <label class="full">image text-generation post <span class="hint">— extra guidance appended to the description request, before the focus line</span>
+                <textarea
+                  name="image_textgen_post"
+                  .value=${cfg.image_textgen_post ?? ""}
+                  placeholder=${host._imageDefaults.textgen_post ?? ""}
+                ></textarea>
+                <span class="hint">Blank inherits the profile / shipped default (placeholder).</span>
               </label>
               <div class="grid full">
                 <label>width <input name="image_width" type="number" min="0" .value=${String(cfg.image_width ?? 0)} /></label>
@@ -356,10 +544,20 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 <label>CFG <input name="image_cfg" type="number" min="0" step="0.1" .value=${String(cfg.image_cfg ?? 0)} /></label>
               </div>
               <label class="full">image prompt template
-                <textarea name="image_prompt" .value=${cfg.image_prompt ?? ""}></textarea>
+                <textarea
+                  name="image_prompt"
+                  .value=${cfg.image_prompt ?? ""}
+                  placeholder=${host._imageDefaults.prompt || "{{prompt}}"}
+                ></textarea>
+                <span class="hint">
+                  <code>{{prompt}}</code> is the generated description. Blank uses the profile / shipped
+                  template (placeholder); a template without the macro is used as a prefix so the description
+                  is never dropped.
+                </span>
               </label>
               <label class="full">image negative prompt
                 <textarea name="image_negativeprompt" .value=${cfg.image_negativeprompt ?? ""}></textarea>
+                <span class="hint">Optional exclusions. <code>{{prompt}}</code> also resolves here when present.</span>
               </label>
             `
           : null}
@@ -370,6 +568,8 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 <h4>Chat options</h4>
                 <chat-options-editor
                   .draft=${host._chatDraft}
+                  .modelContextWindow=${modelMeta?.context_window ?? 0}
+                  .modelMaxOutputTokens=${modelMeta?.max_output_tokens ?? 0}
                   @chat-options-change=${host.onChatDraft}
                 ></chat-options-editor>
               </div>
@@ -411,12 +611,27 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
         <label class="full">extra headers JSON
           <textarea name="extra_header" .value=${JSON.stringify(cfg.extra_header ?? {}, null, 2)}></textarea>
         </label>
-        <datalist id="modelOptions">
-          ${host._models.map((m) => html`<option value=${m.id}></option>`)}
-        </datalist>
         ${host._modelsError ? html`<div class="error full">models: ${host._modelsError}</div>` : null}
         ${host._models.length
-          ? html`<div class="hint full">${host._models.length} model(s) from ${host._modelsConnectionId ? `connection #${host._modelsConnectionId}` : host.apiLabel(host._modelsApiId)}</div>`
+          ? html`<div class="hint full">
+              ${host._models.length} ${host._modelsFiltered ? type : ""} model(s)
+              ${host._modelsPath ? `from ${host._modelsPath}` : ""}
+              ${host._modelsConnectionId ? ` (connection #${host._modelsConnectionId})` : host._modelsApiId ? ` (${host.apiLabel(host._modelsApiId)})` : ""}
+              ${host._modelsFiltered ? null : " · unfiltered"}
+              <button
+                type="button"
+                class="link"
+                ?disabled=${host._modelsLoading}
+                @click=${() => {
+                  const conn = host._connections.find((row) => row.id === host._modelsConnectionId);
+                  if (conn?.id) {
+                    void host.loadConnectionModels(conn.id, true, host._connectionType, host._modelsFiltered);
+                  } else if (apiId) {
+                    void host.loadModels(Number(apiId), true, host._connectionType, host._modelsFiltered);
+                  }
+                }}
+              >${host._modelsFiltered ? "show all" : "filter by type"}</button>
+            </div>`
           : null}
         <div class="row-actions full">
           <button type="submit">${c ? "save" : "create connection"}</button>

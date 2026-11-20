@@ -14,8 +14,7 @@ import {
 } from "../state/layout";
 import "./chat-history";
 import "./media-rail";
-import "./chat-connection";
-import "./activity-box";
+import "./activity-panel";
 import "./prompt-bar";
 import "./party-manager";
 
@@ -72,18 +71,13 @@ export class ChatWorkspace extends LitElement {
         display: block;
       }
       main.activity-open aside.activity {
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        overflow-y: auto;
-        overscroll-behavior: contain;
+        display: block;
+        min-height: 0;
+        overflow: hidden;
       }
-      aside.activity chat-connection {
-        flex: 0 0 auto;
-        width: 100%;
-      }
-      aside.activity activity-box {
-        flex: 0 0 auto;
+      aside.activity activity-panel {
+        height: 100%;
+        min-height: 0;
       }
       .left {
         display: flex;
@@ -121,6 +115,12 @@ export class ChatWorkspace extends LitElement {
         touch-action: none;
         user-select: none;
         background: transparent;
+        align-self: stretch;
+        min-height: 0;
+        transition: background 0.15s;
+      }
+      .rail-splitter:hover {
+        background: rgba(124, 156, 255, 0.07);
       }
       .rail-splitter::before {
         content: "";
@@ -130,11 +130,29 @@ export class ChatWorkspace extends LitElement {
         left: 3px;
         width: 2px;
         border-radius: 1px;
-        background: #333;
+        background: var(--border-strong);
+      }
+      .rail-splitter::after {
+        content: "";
+        position: absolute;
+        top: 50%;
+        left: 2px;
+        width: 4px;
+        height: 24px;
+        transform: translateY(-50%);
+        border-radius: 2px;
+        opacity: 0.85;
+        background-image: radial-gradient(var(--muted) 1px, transparent 1px);
+        background-size: 4px 4px;
       }
       .rail-splitter:hover::before,
       .rail-splitter:focus-visible::before {
         background: var(--accent);
+      }
+      .rail-splitter:hover::after,
+      .rail-splitter:focus-visible::after {
+        opacity: 1;
+        background-image: radial-gradient(var(--accent) 1px, transparent 1px);
       }
       .rail-splitter:focus-visible {
         outline: none;
@@ -217,10 +235,10 @@ export class ChatWorkspace extends LitElement {
 
   protected updated(changed: PropertyValues): void {
     if (changed.has("activityOpen") && this.activityOpen) {
-      const conn = this.renderRoot.querySelector("chat-connection") as
+      const panel = this.renderRoot.querySelector("activity-panel") as
         | (HTMLElement & { refresh?: () => Promise<void> })
         | null;
-      void conn?.refresh?.();
+      void panel?.refresh?.();
     }
   }
 
@@ -354,8 +372,7 @@ export class ChatWorkspace extends LitElement {
                 @keydown=${(e: KeyboardEvent) => this.onRailKey(e, "activity")}
               ></div>
               <aside class="activity">
-                <activity-box></activity-box>
-                <chat-connection></chat-connection>
+                <activity-panel></activity-panel>
               </aside>
             `
           : null}

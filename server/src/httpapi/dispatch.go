@@ -11,7 +11,9 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/auth"
+	"chronicles-decree/server/src/backup"
 	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/modelinfo"
 	"chronicles-decree/server/src/space"
 	"chronicles-decree/server/src/storage"
 )
@@ -23,6 +25,8 @@ type GlobalDeps struct {
 	System     *storage.SystemStore
 	Auth       *auth.Manager
 	Spaces     *space.Manager
+	Backups    *backup.Manager
+	Catalog    *modelinfo.Service
 	Defaults   defaults.Defaults
 	StaticRoot string
 	Version    string
@@ -96,7 +100,9 @@ func (h *globalHandlers) muxFor(sp *space.Space) *http.ServeMux {
 		return mux
 	}
 	mux := http.NewServeMux()
-	MountApp(mux, DepsFromSpace(sp))
+	deps := DepsFromSpace(sp)
+	deps.ModelInfo = h.deps.Catalog
+	MountApp(mux, deps)
 	h.muxes[sp.ID] = mux
 	return mux
 }

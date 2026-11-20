@@ -36,6 +36,9 @@ const nativeDefaultPath = "/chat/completions"
 func (p *NativeChat) GenerateNative(ctx context.Context, rc api.ResolvedConnection, secret string, req Request, opts api.ImageOptions, messages []api.Message) (Result, error) {
 	path := strings.TrimSpace(opts.Path)
 	if path == "" {
+		path = strings.TrimSpace(rc.ChatPath)
+	}
+	if path == "" {
 		path = nativeDefaultPath
 	}
 	msgs := make([]api.Message, 0, len(messages)+2)

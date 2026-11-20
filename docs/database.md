@@ -40,19 +40,24 @@ The data directory also holds:
 
 ## Migrations
 
-Versioned migrations live in `server/src/storage/migrations.go`.
+Versioned migrations live in `server/src/storage/migrations.go`. Cross-cutting
+version policy (build tags, bundle formats, the pre-1.0 → 1.0 compatibility
+boundary) lives in [versioning.md](versioning.md).
 
 | Tier | Current version | Notes |
 |---|---|---|
 | System | 1 | `users`, `sessions`, `invitations`, `system_config` |
-| Profile | 7 | character lorebook fields → sharing metadata → tagged `images` gallery → `quick_reply` snippets → `universe_override` per-profile universe overrides → character `personality`/`example` text |
-| Chat | 4 | chatlog/swipe metadata → turn_group + turn_draft → `chat_state` notes |
+| Profile | 8 | character lorebook fields → sharing metadata → tagged `images` gallery → `quick_reply` snippets → `universe_override` per-profile universe overrides → character `personality`/`example` text → drop legacy `api.type` (type is a connection column) |
+| Chat | 6 | chatlog/swipe metadata → turn_group + turn_draft → `chat_state` notes → `turn_draft.pending` placeholders → image `variant_of`/`steps`/`cfg` |
 
 - Each DB has its own `schema_version`.
 - Migrations run one version per transaction.
 - **Never edit a released migration**; append a new one.
-- There is no legacy upgrade path yet. Pre-auth `App_Core.db` data is deleted
-  and recreated on startup; this is a clean-start project with no deployed data.
+- Pre-1.0 there is no upgrade path: dev data may be rebuilt when a shape
+  changes, but the version still bumps so incompatible data fails loudly.
+  Pre-auth `App_Core.db` data is still deleted/recreated at startup. The
+  1.0 compatibility gate (migrate, import previous formats, backup/restore) is
+  recorded in [versioning.md](versioning.md).
 
 ## Ownership
 
@@ -79,6 +84,24 @@ Versioned migrations live in `server/src/storage/migrations.go`.
 Universe templates live under `templates/universe`; private universes live under
 `users/<id>/universes`. They are files, not database rows.
 
+## Provider rows (`api` and `connections`)
+
+The two tables are one relationship, not two copies of the same settings:
+
+- **`api`** = provider account: `connection` (base URL), `api` (protocol key),
+  `config` (name, endpoint policy, auth, default headers, concurrency). There
+  is deliberately **no `type`** column.
+- **`connections`** = one configuration on that account: `type`, `name`,
+  `provider` label, `api_id`, `config` (model, tokenizer, generation/image
+  params, extra headers, concurrency). There is deliberately **no
+  protocol/base URL/auth** column.
+
+`ON DELETE CASCADE` is present in the schema, but `api.Manager.DeleteAPI`
+guards first and returns `ErrInUse` while connections still reference the
+account. A profile that predates profile v8 keeps its data; migration v8 drops
+the legacy `api.type` column (connection types had already been copied onto
+`connections`).
+
 ## Indexes and pull windows
 
 - `chatlog(position)` and `image(position)` are indexed for newest/older window
@@ -96,7 +119,7 @@ Universe templates live under `templates/universe`; private universes live under
 - Keep asset paths under the profile/data directory; validate resolved paths.
 - Update `schema.go`, the migration, the repository, and generated docs together.
 
-## Universe generation overrides (planned, profile v6)
+## Universe generation overrides (profile v6)
 
 Connections are profile-scoped and universe cards are shareable, so universe
 generation connection choices never live in a card or `defaults.json`.
@@ -133,5 +156,10 @@ go run ./cmd/dbtool -data ../data -out ../backups/latest
 `-check` runs `PRAGMA integrity_check` and reports schema versions for the
 system DB, every profile DB, and every chat DB. `-out` uses `VACUUM INTO`,
 copies per-profile keys/universes/images and `shared/`, and writes a manifest.
-Stop the server first if you want a guaranteed frozen snapshot; the online
-backup is transactionally consistent per DB.
+
+The admin UI (Settings → Backup) uses the same `storage.BackupData` path:
+snapshots live under `<data>/backups`, download as zip, and a restore is staged
+under `<data>/.restore-staging` + `restore.pending.json`. `main` applies the
+staged copy before opening any database handle on the next start. Stop the
+server first if you want a guaranteed frozen CLI snapshot; online backups are
+transactionally consistent per DB.

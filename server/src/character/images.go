@@ -16,8 +16,11 @@ func (m *Manager) ImageDir(c Character) string { return m.AssetDir(c.Name) }
 
 // AddImage stores one uploaded image and appends it to the gallery. The
 // first asset is the default avatar; a fresh sheet therefore defaults to
-// its first upload.
+// its first upload. The manager lock makes read-modify-write one critical
+// section, so concurrent uploads cannot drop each other's asset.
 func (m *Manager) AddImage(ctx context.Context, id int64, data []byte, ext, note string, tags []string) (Character, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	current, err := m.Get(ctx, id)
 	if err != nil {
 		return Character{}, err
@@ -27,9 +30,13 @@ func (m *Manager) AddImage(ctx context.Context, id int64, data []byte, ext, note
 	if err != nil {
 		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
 	}
+	images, err := imageasset.Add(current.Images, imageasset.Asset{File: file, Tags: tags, Note: note})
+	if err != nil {
+		_ = imageasset.Remove(dir, file)
+		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
 	updated := current
-	updated.Images = append(append([]imageasset.Asset{}, current.Images...),
-		imageasset.Asset{File: file, Tags: tags, Note: note})
+	updated.Images = images
 	out, err := m.update(ctx, updated, current)
 	if err != nil {
 		_ = imageasset.Remove(dir, file)
@@ -40,46 +47,41 @@ func (m *Manager) AddImage(ctx context.Context, id int64, data []byte, ext, note
 
 // UpdateImage replaces one asset's tags/note.
 func (m *Manager) UpdateImage(ctx context.Context, id int64, file string, note string, tags []string) (Character, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	current, err := m.Get(ctx, id)
 	if err != nil {
 		return Character{}, err
 	}
-	updated := current
-	found := false
-	for i := range updated.Images {
-		if updated.Images[i].File != file {
-			continue
-		}
-		updated.Images[i].Tags = tags
-		updated.Images[i].Note = note
-		found = true
+	images, found, err := imageasset.Update(current.Images, file, note, tags)
+	if err != nil {
+		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
 	}
 	if !found {
 		return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
 	}
+	updated := current
+	updated.Images = images
 	return m.update(ctx, updated, current)
 }
 
 // DeleteImage removes one asset row and its file.
 func (m *Manager) DeleteImage(ctx context.Context, id int64, file string) (Character, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	current, err := m.Get(ctx, id)
 	if err != nil {
 		return Character{}, err
 	}
-	updated := current
-	kept := make([]imageasset.Asset, 0, len(current.Images))
-	found := false
-	for _, asset := range current.Images {
-		if asset.File == file {
-			found = true
-			continue
-		}
-		kept = append(kept, asset)
+	images, found, err := imageasset.Delete(current.Images, file)
+	if err != nil {
+		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
 	}
 	if !found {
 		return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
 	}
-	updated.Images = kept
+	updated := current
+	updated.Images = images
 	out, err := m.update(ctx, updated, current)
 	if err != nil {
 		return Character{}, err
@@ -90,23 +92,21 @@ func (m *Manager) DeleteImage(ctx context.Context, id int64, file string) (Chara
 
 // SetPrimaryImage moves one asset to the front of the gallery (default).
 func (m *Manager) SetPrimaryImage(ctx context.Context, id int64, file string) (Character, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	current, err := m.Get(ctx, id)
 	if err != nil {
 		return Character{}, err
 	}
-	primary, ok := imageasset.Find(current.Images, file)
-	if !ok {
+	images, found, err := imageasset.Promote(current.Images, file)
+	if err != nil {
+		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
+	if !found {
 		return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
 	}
-	reordered := make([]imageasset.Asset, 0, len(current.Images))
-	reordered = append(reordered, primary)
-	for _, asset := range current.Images {
-		if asset.File != file {
-			reordered = append(reordered, asset)
-		}
-	}
 	updated := current
-	updated.Images = reordered
+	updated.Images = images
 	return m.update(ctx, updated, current)
 }
 

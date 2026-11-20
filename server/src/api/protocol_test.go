@@ -7,14 +7,14 @@ import (
 	"chronicles-decree/server/src/api"
 )
 
-// TestBuildRequestBodyOpenAI pins the OpenAI-compatible wire body: typed
+// TestBuildBodyOpenAI pins the OpenAI-compatible wire body: typed
 // options first, extension params, then request_json last.
-func TestBuildRequestBodyOpenAI(t *testing.T) {
+func TestBuildBodyOpenAI(t *testing.T) {
 	rc := api.ResolvedConnection{
 		API: api.ProviderOpenAI, Model: "gpt-test",
 		Params: map[string]any{"custom": "yes", api.SectionChat: map[string]any{"temperature": 9}},
 	}
-	body := api.BuildRequestBody(rc,
+	body := api.BuildBody(rc,
 		[]api.Message{{Role: "user", Content: "hi"}},
 		api.ChatOptions{
 			Stream: true, Temperature: 0.7, MaxTokens: 32,
@@ -36,13 +36,13 @@ func TestBuildRequestBodyOpenAI(t *testing.T) {
 	}
 }
 
-// TestBuildRequestBodyKobold pins the native prompt-template body.
-func TestBuildRequestBodyKobold(t *testing.T) {
+// TestBuildBodyKobold pins the native prompt-template body.
+func TestBuildBodyKobold(t *testing.T) {
 	rc := api.ResolvedConnection{
 		API: api.ProviderKoboldCpp, Model: "local",
 		ProviderConfig: json.RawMessage(`{"prompt_template":"{{system}}|{{messages}}","rep_pen":1.1}`),
 	}
-	body := api.BuildRequestBody(rc,
+	body := api.BuildBody(rc,
 		[]api.Message{{Role: "system", Content: "sys"}, {Role: "user", Content: "hi"}},
 		api.ChatOptions{Stream: false, MaxTokens: 16})
 	prompt, _ := body["prompt"].(string)
@@ -58,7 +58,7 @@ func TestBuildRequestBodyKobold(t *testing.T) {
 // rows whose protocol predates the registry.
 func TestUnknownProtocolFallsBackToOpenAI(t *testing.T) {
 	rc := api.ResolvedConnection{API: "some-future-protocol", Model: "m"}
-	body := api.BuildRequestBody(rc, []api.Message{{Role: "user", Content: "hi"}},
+	body := api.BuildBody(rc, []api.Message{{Role: "user", Content: "hi"}},
 		api.ChatOptions{Stream: true})
 	if body["model"] != "m" || body["stream"] != true {
 		t.Fatalf("fallback body = %v", body)

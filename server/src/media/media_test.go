@@ -89,3 +89,15 @@ func TestExtensionForMIME(t *testing.T) {
 		t.Fatalf("case-insensitive mime = %q", ext)
 	}
 }
+
+func TestExtensionForMIMEOr(t *testing.T) {
+	t.Parallel()
+	if got := media.ExtensionForMIMEOr("image/webp", ".png"); got != ".webp" {
+		t.Fatalf("known mime = %q, want .webp", got)
+	}
+	for _, mime := range []string{"", "application/octet-stream"} {
+		if got := media.ExtensionForMIMEOr(mime, ".png"); got != ".png" {
+			t.Fatalf("ExtensionForMIMEOr(%q) = %q, want .png", mime, got)
+		}
+	}
+}

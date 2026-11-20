@@ -46,8 +46,14 @@ func TestFreshProfileBaseline(t *testing.T) {
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	if got := schemaVersion(t, store.Core()); got != 7 {
-		t.Fatalf("schema version = %d, want 7", got)
+	if got := schemaVersion(t, store.Core()); got != 8 {
+		t.Fatalf("schema version = %d, want 8", got)
+	}
+	if column(t, store.Core(), "api", "type") {
+		t.Fatal("api.type should not exist")
+	}
+	if !column(t, store.Core(), "connections", "type") {
+		t.Fatal("connections.type missing")
 	}
 	if column(t, store.Core(), "character", "image_style") {
 		t.Fatal("character.image_style should not exist")
@@ -86,8 +92,8 @@ func TestFreshChatBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
-	if got := schemaVersion(t, db); got != 5 {
-		t.Fatalf("chat schema version = %d, want 5", got)
+	if got := schemaVersion(t, db); got != 6 {
+		t.Fatalf("chat schema version = %d, want 6", got)
 	}
 	if !column(t, db, "lorebook", "config") {
 		t.Fatal("chat lorebook.config missing")

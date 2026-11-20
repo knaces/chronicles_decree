@@ -7,6 +7,7 @@ import {
   COMPRESSOR_MODELS,
   COMPRESSOR_SERVER_MODELS,
   SERVER_COMPRESSOR_QUANTIZE_OPTIONS,
+  compressorModelLabel,
   formatForceTokens,
   parseForceTokens,
   quantizeOptionsFor,
@@ -105,6 +106,7 @@ export class SettingsCompression extends LitElement {
   declare _grouping: string;
   declare _loaded: boolean;
   declare _status: string;
+  private unsubscribe?: () => void;
 
   constructor() {
     super();
@@ -133,6 +135,14 @@ export class SettingsCompression extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    // The worker status/fallback lives on the store: re-render when it moves.
+    this.unsubscribe = store.subscribe(() => this.requestUpdate());
+  }
+
+  disconnectedCallback(): void {
+    this.unsubscribe?.();
+    this.unsubscribe = undefined;
+    super.disconnectedCallback();
   }
 
   private async load(): Promise<void> {
@@ -267,6 +277,10 @@ export class SettingsCompression extends LitElement {
       </label>
       <label>Rate (fraction of tokens kept)
         <input type="number" min="0.4" max="0.9" step="0.05" ?disabled=${!this._loaded} .value=${String(this._rate)} @change=${(e: Event) => (this._rate = Number((e.target as HTMLInputElement).value))} />
+        <span class="muted">
+          The Scroll compression level (Settings → Scroll: High 50%, Middle 65%, Low 80%, Off)
+          is the effective topic; this rate is the fallback when no level is set.
+        </span>
       </label>
       <label>Keep newest N turns raw
         <input type="number" min="0" ?disabled=${!this._loaded} .value=${String(this._keep)} @change=${(e: Event) => (this._keep = Number((e.target as HTMLInputElement).value))} />
@@ -298,6 +312,20 @@ export class SettingsCompression extends LitElement {
         model when saved. Long turns are processed in token windows; the overlap
         is used as context only and never duplicated in the output.
       </div>
+      <div class="muted">
+        If the chosen checkpoint fails to load (offline download, bad export, browser
+        memory), this session retries progressively smaller exports
+        (DistilRoBERTa q8 → DistilBERT q8 → TinyBERT fp32). The saved model is never
+        changed: save or <em>retry model load</em> starts from your choice again.
+      </div>
+      ${store.compressorFallback
+        ? html`<div class="error">
+            Using ${compressorModelLabel(store.compressorFallback.model)} because
+            ${compressorModelLabel(store.compressorFallback.requested)} failed
+            ${store.compressorFallback.reason ? `(${store.compressorFallback.reason})` : ""}.
+            Retry to load the configured model again.
+          </div>`
+        : null}
 
       <fieldset>
         <legend>Server-side compression</legend>

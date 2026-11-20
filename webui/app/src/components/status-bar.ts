@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { meterText } from "../state/context";
+import { shortCompressorModel } from "../state/compressor";
 
 // Shared status readout: one metric per line, sized for the activity rail.
 export class StatusBar extends LitElement {
@@ -97,21 +98,27 @@ export class StatusBar extends LitElement {
     this._text = lines.join(" · ");
   }
 
-  /** Compression readout: off, loading model, ready (+backlog), working, error. */
+  /**
+   * Compression readout: off, loading model, ready (+backlog), working, error,
+   * plus the session model fallback when one is active (D-057).
+   */
   private compressorText(): string {
+    const fallback = store.compressorFallback
+      ? ` (fallback ${shortCompressorModel(store.compressorFallback.model)})`
+      : "";
     switch (store.compressorStatus) {
       case "loading":
         return store.compressorProgress > 0
-          ? `compress: loading ${Math.round(store.compressorProgress * 100)}%`
-          : "compress: loading model";
+          ? `compress: loading ${Math.round(store.compressorProgress * 100)}%${fallback}`
+          : `compress: loading model${fallback}`;
       case "working":
         return store.compressorBacklog > 0
-          ? `compress: working (${store.compressorBacklog} left)`
-          : "compress: working";
+          ? `compress: working (${store.compressorBacklog} left)${fallback}`
+          : `compress: working${fallback}`;
       case "ready":
         return store.compressorBacklog > 0
-          ? `compress: ready (${store.compressorBacklog} queued)`
-          : "compress: ready";
+          ? `compress: ready (${store.compressorBacklog} queued)${fallback}`
+          : `compress: ready${fallback}`;
       case "unavailable":
         return "compress: unavailable";
       case "error":

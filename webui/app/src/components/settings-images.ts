@@ -2,7 +2,8 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { configObject, loadProfile, saveUserConfig } from "../state/profile";
 import { connections, connectionsFor } from "../state/connections";
-import type { Connection } from "../api/types";
+import { loadDefaults } from "../state/defaults";
+import type { Connection, ImageDefaults } from "../api/types";
 
 // Images tab: application defaults for automatic and manual images.
 export class SettingsImages extends LitElement {
@@ -10,6 +11,7 @@ export class SettingsImages extends LitElement {
     _connections: { state: true },
     _f: { state: true },
     _status: { state: true },
+    _defaults: { state: true },
   };
 
   static styles = [
@@ -70,12 +72,14 @@ export class SettingsImages extends LitElement {
   declare _connections: Connection[];
   declare _f: Record<string, unknown>;
   declare _status: string;
+  declare _defaults: ImageDefaults;
 
   constructor() {
     super();
     this._connections = [];
     this._f = {};
     this._status = "";
+    this._defaults = {};
   }
 
   connectedCallback(): void {
@@ -85,8 +89,13 @@ export class SettingsImages extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [profile, conns] = await Promise.all([loadProfile(), connections.load()]);
+      const [profile, conns, defaults] = await Promise.all([
+        loadProfile(),
+        connections.load(),
+        loadDefaults().catch(() => null),
+      ]);
       this._connections = conns;
+      this._defaults = defaults?.user.image ?? {};
       const raw = configObject(profile, "image");
       const auto = (raw["auto"] ?? {}) as Record<string, unknown>;
       this._f = {
@@ -187,14 +196,14 @@ export class SettingsImages extends LitElement {
         <div class="grid">
           <label>Image connection (empty disables)
             <select .value=${this.field("image_connection", "0")} @change=${(e: Event) => this.set("image_connection", Number((e.target as HTMLSelectElement).value) || 0)}>
-              <option value="0">none</option>
-              ${this.imageConnections().map((c) => html`<option value=${String(c.id)}>${c.name} (${c.type})</option>`)}
+              <option value="0" ?selected=${String(this.field("image_connection", "0")) === "0"}>none</option>
+              ${this.imageConnections().map((c) => html`<option value=${String(c.id)} ?selected=${String(this.field("image_connection", "0")) === String(c.id)}>${c.name} (${c.type})</option>`)}
             </select>
           </label>
           <label>Image text connection (0 = chat/universe)
             <select .value=${this.field("image_text_connection", "0")} @change=${(e: Event) => this.set("image_text_connection", Number((e.target as HTMLSelectElement).value) || 0)}>
-              <option value="0">chat/universe connection</option>
-              ${this.textConnections().map((c) => html`<option value=${String(c.id)}>${c.name} (${c.type})</option>`)}
+              <option value="0" ?selected=${String(this.field("image_text_connection", "0")) === "0"}>chat/universe connection</option>
+              ${this.textConnections().map((c) => html`<option value=${String(c.id)} ?selected=${String(this.field("image_text_connection", "0")) === String(c.id)}>${c.name} (${c.type})</option>`)}
             </select>
           </label>
         </div>
@@ -206,10 +215,26 @@ export class SettingsImages extends LitElement {
           <textarea .value=${this.field("image_style")} @change=${(e: Event) => this.set("image_style", (e.target as HTMLTextAreaElement).value)}></textarea>
         </label>
         <label>Text-generation pre
-          <textarea .value=${this.field("image_textgen_pre")} @change=${(e: Event) => this.set("image_textgen_pre", (e.target as HTMLTextAreaElement).value)}></textarea>
+          <textarea
+            .value=${this.field("image_textgen_pre")}
+            placeholder=${this._defaults.textgen_pre ?? ""}
+            @change=${(e: Event) => this.set("image_textgen_pre", (e.target as HTMLTextAreaElement).value)}
+          ></textarea>
+          <span class="hint">
+            System instructions for the text model that <strong>writes the image description</strong> from the
+            scene. Blank follows the shipped default in <code>defaults.json</code> (placeholder).
+          </span>
         </label>
         <label>Text-generation post
-          <textarea .value=${this.field("image_textgen_post")} @change=${(e: Event) => this.set("image_textgen_post", (e.target as HTMLTextAreaElement).value)}></textarea>
+          <textarea
+            .value=${this.field("image_textgen_post")}
+            placeholder=${this._defaults.textgen_post ?? ""}
+            @change=${(e: Event) => this.set("image_textgen_post", (e.target as HTMLTextAreaElement).value)}
+          ></textarea>
+          <span class="hint">
+            Extra guidance appended to that description request, before the focus line. Blank follows the
+            shipped default (placeholder).
+          </span>
         </label>
         <div class="grid">
           <label>History max tokens
@@ -220,11 +245,10 @@ export class SettingsImages extends LitElement {
           </label>
           <label>Focus
             <select .value=${this.field("focus", "freefocus")} @change=${(e: Event) => this.set("focus", (e.target as HTMLSelectElement).value)}>
-              <option value="freefocus">freefocus</option>
-              <option value="environment">environment</option>
-              <option value="user">user</option>
-              <option value="npc">npc</option>
-              <option value="target">target</option>
+              ${["freefocus", "environment", "user", "npc", "target"].map(
+                (focus) =>
+                  html`<option value=${focus} ?selected=${this.field("focus", "freefocus") === focus}>${focus}</option>`,
+              )}
             </select>
           </label>
         </div>
@@ -239,10 +263,24 @@ export class SettingsImages extends LitElement {
           <label>CFG <input type="number" min="0" step="0.1" .value=${this.field("image_cfg", 6.5)} @change=${(e: Event) => this.set("image_cfg", Number((e.target as HTMLInputElement).value) || 0)} /></label>
         </div>
         <label>Prompt template
-          <textarea .value=${this.field("image_prompt")} @change=${(e: Event) => this.set("image_prompt", (e.target as HTMLTextAreaElement).value)}></textarea>
+          <textarea
+            .value=${this.field("image_prompt")}
+            placeholder=${this._defaults.prompt || "{{prompt}}"}
+            @change=${(e: Event) => this.set("image_prompt", (e.target as HTMLTextAreaElement).value)}
+          ></textarea>
+          <span class="hint">
+            <code>{{prompt}}</code> is the generated description. Blank follows the shipped template
+            (placeholder); a template without the macro is used as a prefix so the description is never
+            dropped.
+          </span>
         </label>
         <label>Negative prompt
-          <textarea .value=${this.field("image_negativeprompt")} @change=${(e: Event) => this.set("image_negativeprompt", (e.target as HTMLTextAreaElement).value)}></textarea>
+          <textarea
+            .value=${this.field("image_negativeprompt")}
+            placeholder=${this._defaults.negative ?? ""}
+            @change=${(e: Event) => this.set("image_negativeprompt", (e.target as HTMLTextAreaElement).value)}
+          ></textarea>
+          <span class="hint">Optional exclusions. <code>{{prompt}}</code> also resolves here when present.</span>
         </label>
       </fieldset>
 

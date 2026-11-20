@@ -1,23 +1,27 @@
 import { LitElement, html, css } from "lit";
 import { libraryStyles } from "./styles";
+import "./ui-splitter";
 
 // Shared master-detail shell for the three libraries (promptbook,
 // characters, universes). The screen owns data, filtering, and the editor;
 // the shell owns the layout: search + create head, filter row, count line,
-// virtual-list slot, and the detail pane with a title and actions slot.
+// list slot, and the detail pane with a title and actions slot.
 //
 // Events: `library-search` (detail = the query string) and `library-create`.
 // Slots: `filters`, `list`, `detail-actions`, `detail`.
 export class LibraryShell extends LitElement {
   static properties = {
     title: { type: String },
+    listTitle: { type: String, attribute: "list-title" },
     count: { type: Number },
     total: { type: Number },
     unit: { type: String },
     query: { type: String },
+    ownSearch: { type: Boolean, attribute: "own-search" },
     searchPlaceholder: { type: String, attribute: "search-placeholder" },
     createTitle: { type: String, attribute: "create-title" },
     emptyList: { type: String, attribute: "empty-list" },
+    _sidebarWidth: { state: true },
   };
 
   static styles = [
@@ -41,28 +45,44 @@ export class LibraryShell extends LitElement {
         padding: 3px 8px;
         font-size: 12px;
       }
+      .list-title {
+        flex: 1;
+        min-width: 0;
+        align-self: center;
+        font-size: 12px;
+        color: var(--muted);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
     `,
   ];
 
   declare title: string;
+  declare listTitle: string;
   declare count: number;
   declare total: number;
   declare unit: string;
   declare query: string;
+  declare ownSearch: boolean;
   declare searchPlaceholder: string;
   declare createTitle: string;
   declare emptyList: string;
+  declare _sidebarWidth: number;
 
   constructor() {
     super();
     this.title = "";
+    this.listTitle = "";
     this.count = 0;
     this.total = 0;
     this.unit = "items";
     this.query = "";
+    this.ownSearch = false;
     this.searchPlaceholder = "search…";
     this.createTitle = "new";
     this.emptyList = "No matches.";
+    this._sidebarWidth = 300;
   }
 
   private onSearch(e: Event): void {
@@ -79,13 +99,15 @@ export class LibraryShell extends LitElement {
 
   render() {
     return html`
-      <div class="sidebar">
+      <div class="sidebar" style=${`flex-basis:${this._sidebarWidth}px`}>
         <div class="sidebar-head">
-          <input
-            placeholder=${this.searchPlaceholder}
-            .value=${this.query}
-            @input=${this.onSearch}
-          />
+          ${this.ownSearch
+            ? html`<span class="list-title">${this.listTitle}</span>`
+            : html`<input
+                placeholder=${this.searchPlaceholder}
+                .value=${this.query}
+                @input=${this.onSearch}
+              />`}
           <button title=${this.createTitle} @click=${this.onCreate}>+</button>
         </div>
         <div class="filters"><slot name="filters"></slot></div>
@@ -94,6 +116,16 @@ export class LibraryShell extends LitElement {
           <slot name="list"><div class="empty">${this.emptyList}</div></slot>
         </div>
       </div>
+      <ui-splitter
+        axis="x"
+        .value=${this._sidebarWidth}
+        min="220"
+        max="560"
+        default-value="300"
+        storage-key="chronicles.librarySidebarWidth"
+        label="Resize the library list"
+        @resize=${(e: CustomEvent<number>) => (this._sidebarWidth = e.detail)}
+      ></ui-splitter>
       <div class="detail">
         <div class="detail-head">
           <h3>${this.title}</h3>
