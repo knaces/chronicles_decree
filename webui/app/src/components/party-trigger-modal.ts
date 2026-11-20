@@ -2,6 +2,8 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import type { Connection, PartyTurnBasis } from "../api/types";
 import type { TriggerDraft } from "../state/party";
+import { HELP } from "../state/help";
+import "./help-tip";
 
 /** Per-member party trigger editor (concurrent trigger set).
  *
@@ -196,12 +198,17 @@ export class PartyTriggerModal extends LitElement {
           </div>
           <form @submit=${this.save}>
             <section>
-              <h4>Turn counter</h4>
+              <h4>Turn counter
+                <help-tip .text=${HELP.partyTurn} label="About the turn counter"></help-tip>
+              </h4>
               <div class="grid">
                 <label>every N turns
                   <input type="number" name="turnEvery" min="0" step="1" .value=${String(draft.turnEvery)} />
                 </label>
-                <label>what counts as a turn
+                <label>
+                  <span>what counts as a turn
+                    <help-tip .text=${HELP.partyBasis} label="About the turn basis"></help-tip>
+                  </span>
                   <select name="turnBasis">
                     <option value="universe" ?selected=${draft.turnBasis === "universe"}>universe only</option>
                     <option value="round" ?selected=${draft.turnBasis === "round"}>full round rotation</option>
@@ -213,14 +220,18 @@ export class PartyTriggerModal extends LitElement {
             </section>
 
             <section>
-              <h4>Probability</h4>
+              <h4>Probability
+                <help-tip .text=${HELP.partyProbability} label="About probability triggers"></help-tip>
+              </h4>
               <label>chance per turn (%)
                 <input type="number" name="probability" min="0" max="100" step="5" .value=${String(draft.probability)} />
               </label>
             </section>
 
             <section>
-              <h4>Single-turn keywords</h4>
+              <h4>Single-turn keywords
+                <help-tip .text=${HELP.partyKeywords} label="About single-turn keywords"></help-tip>
+              </h4>
               <label>keywords (comma)
                 <input name="keywords" placeholder="Mira, Doc, the scout" .value=${draft.keywords} />
               </label>
@@ -228,7 +239,9 @@ export class PartyTriggerModal extends LitElement {
             </section>
 
             <section>
-              <h4>Toggled keywords</h4>
+              <h4>Toggled keywords
+                <help-tip .text=${HELP.partyToggleKeywords} label="About toggled keywords"></help-tip>
+              </h4>
               <label>keywords (comma)
                 <input name="toggleKeywords" placeholder="Mira, Doc" .value=${draft.toggleKeywords} />
               </label>
@@ -239,7 +252,9 @@ export class PartyTriggerModal extends LitElement {
             </section>
 
             <section>
-              <h4>Connection</h4>
+              <h4>Connection
+                <help-tip .text=${HELP.partyConnection} label="About the party connection"></help-tip>
+              </h4>
               <label>response connection
                 <select name="connectionId">
                   ${this.connectionOptions(draft.connectionId)}

@@ -983,7 +983,13 @@ response modes are distinct and must not be described as one path:
   flips against the viewport, focuses itself for Escape, and emits
   `popover-close` on outside pointerdown/Escape/`requestClose` while the owner
   keeps `open` and `anchor`. The party panel uses it for committed-turn text so
-  the narrow rail never reflows; the UI kit demos it. The lorebook entry editor is
+  the narrow rail never reflows; the UI kit demos it. `help-tip`
+  (`components/help-tip.ts`) is the shared "?" affordance: it reads its copy
+  from `state/help.ts`, reveals it in a manual-popover bubble (top layer,
+  viewport-clamped, above the anchor unless short on room), and mirrors the text
+  into a visually hidden node for `aria-describedby`. State notes, lorebook
+  entries, party triggers, and universe rules use it instead of ad-hoc `title`
+  strings. The lorebook entry editor is
   the reference layout: status row (transient/ignore budget; the entry-row
   switch is the enable gate) → entry
   text → trigger groups in engine priority order (turn cadence →

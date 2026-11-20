@@ -3,6 +3,35 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Shared help tips (D-093, first pass)
+
+**Scope**
+- Added `components/help-tip.ts`: one `?` affordance with copy from
+  `state/help.ts`, shown in a manual-popover bubble (top layer, viewport
+  clamped, above the anchor unless short on room), mirrored into a visually
+  hidden node for `aria-describedby`. Hover, focus and click reveal it; leave,
+  blur and Escape hide it.
+- Covered the confusing terms called out in D-093: state notes (model-writable,
+  placement), lorebook entries (transient, ignore budget, enable gate,
+  probability, recursion, baked/transient references), party triggers (turn,
+  basis, probability, single-turn/toggled keywords, connection), and universe
+  rules/scenarios (required vs toggled, scenario purpose).
+- Replaced the ad-hoc long `title` strings on those controls with the shared
+  component so copy lives in one dictionary.
+
+**Decisions**
+- Keep the copy in `state/help.ts` (not in the components) so wording is
+  auditable and screens cannot drift.
+- The tooltip is a manual popover in the top layer rather than a native
+  `title`, matching the menu fix so scrolling editors cannot clip it.
+
+**Verification**
+- `help-tip` test asserts the aria wiring and the visual bubble copy; the
+  state-notes test now reads the shared model-writable copy from the tip.
+- Packaged-build screenshots: the model-writable bubble in the state overlay
+  and the Required/Toggled bubble in the universe editor, both fully on top.
+- Full Vitest suite and `scripts/check.ps1` green.
+
 ## 2026-11-20 - Prompt bar: Notes button
 
 **Scope**

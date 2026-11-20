@@ -11,6 +11,8 @@ import type {
   LorebookVector,
 } from "../api/types";
 import { lorebookMatch, lorebookTriggerSummary } from "../state/lorebook-summary";
+import { HELP } from "../state/help";
+import "./help-tip";
 
 /** Applies a matcher patch and rewrites the canonical nested shape. */
 function withMatch(spec: LorebookSpec, patch: Partial<LorebookMatch>): LorebookSpec {
@@ -361,14 +363,18 @@ export class LorebookEntryEditor extends LitElement {
             <input type="checkbox" .checked=${spec.transient === true}
               @change=${(e: Event) => this.setSpec({ transient: (e.target as HTMLInputElement).checked })} />
             transient
+            <help-tip .text=${HELP.transient} label="About transient entries"></help-tip>
           </label>
           <label class="check-row">
             <input type="checkbox" .checked=${spec.ignore_budget === true}
               @change=${(e: Event) => this.setSpec({ ignore_budget: (e.target as HTMLInputElement).checked })} />
             ignore budget
+            <help-tip .text=${HELP.ignoreBudget} label="About ignore budget"></help-tip>
           </label>
         </div>
-        <span class="hint">The switch on the entry row enables or disables it; the trigger methods below decide when it fires. No method configured means always on.</span>
+        <span class="hint">The switch on the entry row enables or disables it; the trigger methods below decide when it fires. No method configured means always on.
+          <help-tip .text=${HELP.enabledGate} label="About the entry switch"></help-tip>
+        </span>
 
         <label class="field entry-text">
           ${this.textLabel ? html`<span>${this.textLabel}</span>` : null}
@@ -548,7 +554,9 @@ export class LorebookEntryEditor extends LitElement {
         <section class="group">
           <div class="group-head">
             <span class="group-index">4</span>
-            <span class="group-title">probability</span>
+            <span class="group-title">probability
+              <help-tip .text=${HELP.probability} label="About probability triggers"></help-tip>
+            </span>
             <span class="hint">last path; fired references are always transient</span>
           </div>
           <div class="grid-2">
@@ -601,11 +609,13 @@ export class LorebookEntryEditor extends LitElement {
                 @change=${(e: Event) => this.setScope({ lorebooks: (e.target as HTMLInputElement).checked })} /> lorebooks</label>
             </div>
             <div class="grid-2">
-              <label class="field">recursion max
+              <label class="field">
+                <span>recursion max <help-tip .text=${HELP.recursion} label="About recursion"></help-tip></span>
                 <input type="number" min="1" .value=${String(scope.recursion_max ?? 1)}
                   @change=${(e: Event) => this.setScope({ recursion_max: this.number(e) })} />
               </label>
-              <label class="field">recursion only
+              <label class="field">
+                <span>recursion only <help-tip .text=${HELP.recursion} label="About recursion"></help-tip></span>
                 <input type="number" min="0" .value=${String(scope.recursion_only ?? 0)}
                   @change=${(e: Event) => this.setScope({ recursion_only: this.number(e) })} />
               </label>

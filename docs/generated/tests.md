@@ -673,6 +673,9 @@
 | `webui/app/src/components/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
 | `webui/app/src/components/debug-terminal.test.ts` | renders logged lines with source and level classes |
 | `webui/app/src/components/debug-terminal.test.ts` | shows an empty hint before any activity |
+| `webui/app/src/components/help-tip.test.ts` | help-tip |
+| `webui/app/src/components/help-tip.test.ts` | renders a question affordance with copy for the visual and screen-reader layers |
+| `webui/app/src/components/help-tip.test.ts` | renders nothing without copy |
 | `webui/app/src/components/history-browser.test.ts` | history browser |
 | `webui/app/src/components/history-browser.test.ts` | pulls an older window when the scroller asks for one |
 | `webui/app/src/components/history-browser.test.ts` | starts from the configured role filter and pulls its own window |

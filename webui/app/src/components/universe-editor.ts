@@ -18,6 +18,8 @@ import "./universe-lorebook-tab";
 import "./image-gallery";
 import "./ui-tabs";
 import "./ui-multiselect";
+import "./help-tip";
+import { HELP } from "../state/help";
 
 type EditorMode = "form" | "json";
 type EditorTab = "general" | "lorebook" | "images" | "characters";
@@ -671,16 +673,13 @@ export class UniverseEditor extends LitElement {
                     type="button"
                     class="rule-mode ${required ? "on" : ""}"
                     aria-pressed=${required ? "true" : "false"}
-                    title=${required
-                      ? "Required: always sent, cannot be toggled off per chat. Click to make it a toggled rule."
-                      : "Toggled: per-chat switch. Click to make it required (always on)."}
+                    title=${required ? "Required rule" : "Toggled rule"}
                     @click=${() => this.patchInstruction(kind, index, { required: !required })}
                   >${required ? "Required" : "Toggled"}</button>
+                  <help-tip .text=${HELP.ruleMode} label="About required and toggled rules"></help-tip>
                   <label
                     class="check rule-default"
-                    title=${required
-                      ? "Required rules are always on; the default toggle only applies to toggled rules."
-                      : "Default toggle: start this rule enabled in new chats."}
+                    title="Default toggle"
                   >
                     <input
                       type="checkbox"
@@ -751,7 +750,9 @@ export class UniverseEditor extends LitElement {
                   @click=${() => this.toggleRow("scenarios", index)}
                 >${collapsed ? "▸" : "▾"}</button>
                 <label class="rule-field rule-name">
-                  <span>scenario name</span>
+                  <span>scenario name
+                    <help-tip .text=${HELP.scenarioName} label="About scenarios"></help-tip>
+                  </span>
                   <input
                     placeholder="scenario name"
                     .value=${item.name}
