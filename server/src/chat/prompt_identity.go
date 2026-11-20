@@ -11,6 +11,11 @@ import (
 // contextWindowFor pulls the ScrollCache payload for a specific connection
 // identity. Fake scrolls in tests may not implement it; they fall back to
 // the chat payload.
+//
+// GEN-07: the main payload and the party short-format payload are the only two
+// Scroll identity modes. Their wrappers (here and applyCacheHints below) stay
+// separate on purpose; collapse them into a kind parameter only when a third
+// identity mode actually appears.
 func (m *Manager) contextWindowFor(ctx context.Context, chatID, connID int64) (scroll.Payload, error) {
 	type forWindow interface {
 		ContextWindowFor(ctx context.Context, chatID, connID int64) (scroll.Payload, error)

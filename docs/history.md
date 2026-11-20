@@ -3,6 +3,23 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - GEN-07 evaluated: cache-hint wrappers stay separate
+
+**Scope**
+- Inspected `chat/prompt_identity.go`: the main payload/reply path and the
+  party short-format path are the only two Scroll identity modes. There is no
+  third mode and no third cache-entry kind.
+- Per the GEN-07 gate, the wrappers were left separate
+  (`contextWindowFor`/`contextWindowPartyFor`,
+  `applyCacheHints`/`applyPartyCacheHints`) instead of taking a `kind`
+  parameter. Added a comment documenting the deliberate duplication and the
+  condition for revisiting it.
+- Roadmap GEN-07 marked **not planned** with that rationale.
+
+**Verification**
+- No behavior change; `go test ./src/chat ./src/scroll` (identity/cache tests)
+  and full `scripts/check.ps1` green.
+
 ## 2026-11-20 - Shared combobox menu placement (GEN-06)
 
 **Scope**
