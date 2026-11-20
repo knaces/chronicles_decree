@@ -6,6 +6,7 @@ import { entryMeta, entryTags } from "../state/lorebook-filter";
 import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../api/types";
 import type { SelectOption } from "./ui-select";
 import { PICK_PRIORITY_SORTS, PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "./pick-panel";
+import "./ui-help";
 
 export const TYPE_LABEL: Record<LorebookType, string> = {
   user: "user",
@@ -186,7 +187,7 @@ export function renderEntriesPane(host: LorebookHost) {
   return html`
     <div class="pane">
       <div class="pane-head">
-        <h4>${host._book.name}</h4>
+        <h4>${host._book.name} <ui-help label="entry switches" text="The switch on each entry row is the enable gate: a disabled entry never triggers, whatever its turn, keyword or probability methods say."></ui-help></h4>
         <span class="spacer"></span>
         <button title="new entry" @click=${() => host.selectEntry(null)}>+</button>
         <details class="pane-menu">
@@ -249,7 +250,7 @@ export function renderEntryEditor(host: LorebookHost) {
           if (selected) void host.deleteEntry(selected);
         }}
       ></lorebook-entry-editor>
-      <span class="hint">Transient/probability entries land in the late transient block.</span>
+      <span class="hint">Transient/probability entries land in the late transient block. <ui-help label="baked and transient references" text="Baked references resolve once into the cached prefix; transient and probability references re-roll every pull and render in the late transient block."></ui-help></span>
     </main>
   `;
 }

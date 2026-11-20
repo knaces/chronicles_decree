@@ -378,7 +378,10 @@ export class LorebookEntryEditor extends LitElement {
             ></ui-help>
           </label>
         </div>
-        <span class="hint">The switch on the entry row enables or disables it; the trigger methods below decide when it fires. No method configured means always on.</span>
+        <span class="hint">The switch on the entry row enables or disables it; the trigger methods below decide when it fires. No method configured means always on. <ui-help
+          label="entry switch"
+          text="The entry-row switch is the absolute gate: a disabled entry never triggers, whatever its turn, keyword or probability methods say."
+        ></ui-help></span>
 
         <label class="field entry-text">
           ${this.textLabel
