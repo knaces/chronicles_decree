@@ -112,7 +112,7 @@ func (p reactionPlan) blocks() []scroll.Block {
 		blocks = appendPartyPre(blocks, p.pre)
 		blocks = appendOptional(blocks, p.example)
 		blocks = appendOptional(blocks, p.memberInfo)
-		blocks = append(blocks, partyPromptBlock("party-post", "user", p.post))
+		blocks = appendPartyPost(blocks, p.post)
 	case layoutPartyShort:
 		blocks = appendPartyPre(blocks, p.pre)
 		blocks = appendOptional(blocks, p.example)
@@ -121,7 +121,7 @@ func (p reactionPlan) blocks() []scroll.Block {
 		blocks = appendOptional(blocks, p.memberInfo)
 		blocks = append(blocks, p.turns...)
 		blocks = appendMainReply(blocks, p.mainReply)
-		blocks = append(blocks, partyPromptBlock("party-post", "user", p.post))
+		blocks = appendPartyPost(blocks, p.post)
 	}
 	return blocks
 }
@@ -167,8 +167,15 @@ func appendFinal(blocks []scroll.Block, final, name string) []scroll.Block {
 }
 
 func appendPartyPre(blocks []scroll.Block, pre string) []scroll.Block {
-	if pre == "" {
+	if strings.TrimSpace(pre) == "" {
 		return blocks
 	}
 	return append(blocks, partyPromptBlock("party-pre", "system", pre))
+}
+
+func appendPartyPost(blocks []scroll.Block, post string) []scroll.Block {
+	if strings.TrimSpace(post) == "" {
+		return blocks
+	}
+	return append(blocks, partyPromptBlock("party-post", "user", post))
 }

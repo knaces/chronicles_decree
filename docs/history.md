@@ -3,6 +3,27 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Reaction prompt golden tests (GEN-08)
+
+**Scope**
+- Confirmed the shared reaction builder is already in place: `reactionPlan`
+  covers all five layouts (universe user/party/short and party
+  piggyback/short), with one ordered `blocks()` and shared appenders for the
+  main reply, reaction wrap, pacing, post, and final instruction.
+- Added `reaction_prompt_test.go` golden tests pinning every layout's exact
+  block order and the shared wrapping/trim rules. Empty `pre`/`post` pieces are
+  now no-ops so an empty plan cannot emit an empty party-post block.
+- No layout or prompt-order changes. The remaining switch only encodes each
+  layout's order, as the GEN-08 gate requires.
+
+**Decisions**
+- Keep the layout switch; revisit only if FEAT-03/04 changes the piece order or
+  a third reaction surface appears.
+
+**Verification**
+- `go test ./src/chat -run TestReactionPlan` (all five layouts + wrapping).
+- Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - GEN-07 evaluated: cache-hint wrappers stay separate
 
 **Scope**

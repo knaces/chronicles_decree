@@ -209,6 +209,8 @@
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewBudgetReportsTail` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewPartySharesScenePrefix` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewSceneMatchesReply` | test |
+| `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanGoldenBlockOrder` | test |
+| `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanSharedWrapping` | test |
 | `server/src/chat/regex_test.go` | `TestRegexTransforms` | test |
 | `server/src/chat/reply_test.go` | `TestReplyGenerationGuard` | test |
 | `server/src/chat/reply_test.go` | `TestReplyKeepsReasoning` | test |
