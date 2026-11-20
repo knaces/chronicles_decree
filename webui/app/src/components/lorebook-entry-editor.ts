@@ -10,21 +10,11 @@ import type {
   LorebookSpec,
   LorebookVector,
 } from "../api/types";
-
-/** Canonical matcher view: nested `match` first, flat fields as fallback. */
-function matchOf(spec: LorebookSpec): LorebookMatch {
-  const match = spec.match ?? {};
-  return {
-    match_turns: match.match_turns ?? spec.match_turns,
-    match_token_window: match.match_token_window ?? spec.match_token_window,
-    keyword: match.keyword ?? spec.keyword,
-    score_match: match.score_match ?? spec.score_match,
-  };
-}
+import { lorebookMatch, lorebookTriggerSummary } from "../state/lorebook-summary";
 
 /** Applies a matcher patch and rewrites the canonical nested shape. */
 function withMatch(spec: LorebookSpec, patch: Partial<LorebookMatch>): LorebookSpec {
-  const next: LorebookSpec = { ...spec, match: { ...matchOf(spec), ...patch } };
+  const next: LorebookSpec = { ...spec, match: { ...lorebookMatch(spec), ...patch } };
   delete next.match_turns;
   delete next.match_token_window;
   delete next.keyword;
@@ -66,20 +56,6 @@ function cadenceMode(spec: LorebookSpec): CadenceMode {
   return count === 1 ? "every" : "custom";
 }
 
-/** Human summary of the configured trigger methods, in engine priority order. */
-function triggerSummary(spec: LorebookSpec, match: LorebookMatch): string[] {
-  const parts: string[] = [];
-  const cadence = spec.on_turn_count ?? 0;
-  if (cadence === 1) parts.push("every turn");
-  else if (cadence > 1) parts.push(`every ${cadence} turns`);
-  const keywords = match.keyword?.list ?? [];
-  if (keywords.length > 0) {
-    parts.push(`${keywords.length} keyword${keywords.length === 1 ? "" : "s"}`);
-  }
-  if ((spec.probability ?? 0) > 0) parts.push(`${spec.probability}% chance`);
-  return parts.length > 0 ? parts : ["always on (no trigger)"];
-}
-
 // Shared editor for one lorebook entry. Used by the chat lorebook screen,
 // the universe Lorebook tab, and the character Content sheet.
 //
@@ -100,6 +76,7 @@ export class LorebookEntryEditor extends LitElement {
     entryKey: { type: String },
     nameEditable: { type: Boolean },
     hideName: { type: Boolean },
+    hideHead: { type: Boolean },
     textLabel: { type: String },
     showActions: { type: Boolean },
     triggersCollapsed: { type: Boolean },
@@ -183,6 +160,7 @@ export class LorebookEntryEditor extends LitElement {
   declare entryKey: string;
   declare nameEditable: boolean;
   declare hideName: boolean;
+  declare hideHead: boolean;
   declare textLabel: string;
   declare showActions: boolean;
   declare triggersCollapsed: boolean;
@@ -201,6 +179,7 @@ export class LorebookEntryEditor extends LitElement {
     this.entryKey = "";
     this.nameEditable = false;
     this.hideName = false;
+    this.hideHead = false;
     this.textLabel = "description";
     this.showActions = false;
     this.triggersCollapsed = false;
@@ -245,23 +224,23 @@ export class LorebookEntryEditor extends LitElement {
   }
 
   private setKeyword(patch: Partial<NonNullable<LorebookMatch["keyword"]>>): void {
-    const match = matchOf(this._draft);
+    const match = lorebookMatch(this._draft);
     this.setMatch({ keyword: { list: [], fuzzy: true, ...match.keyword, ...patch } });
   }
 
   private setScore(patch: Partial<LorebookScoreMatch>): void {
-    const match = matchOf(this._draft);
+    const match = lorebookMatch(this._draft);
     this.setMatch({ score_match: { enabled: true, ...match.score_match, ...patch } });
   }
 
   private setBM25(patch: Partial<LorebookBM25>): void {
-    const score = matchOf(this._draft).score_match ?? {};
+    const score = lorebookMatch(this._draft).score_match ?? {};
     const next = canonicalScore({ ...score, BM25: { ...score.BM25, ...patch } });
     this.setMatch({ score_match: next });
   }
 
   private setVector(patch: Partial<LorebookVector>): void {
-    const score = matchOf(this._draft).score_match ?? {};
+    const score = lorebookMatch(this._draft).score_match ?? {};
     const next = canonicalScore({ ...score, vector: { ...score.vector, ...patch } });
     this.setMatch({ score_match: next });
   }
@@ -346,17 +325,19 @@ export class LorebookEntryEditor extends LitElement {
   render() {
     const spec = this._draft;
     const scope = spec.scope ?? {};
-    const match = matchOf(spec);
+    const match = lorebookMatch(spec);
     const keyword = match.keyword ?? { list: [] as string[] };
     const score = match.score_match ?? {};
     const bm25 = score.BM25 ?? { k: score.k, b: score.b, tk: score.tk };
     const vector = score.vector ?? {};
     const cadence = cadenceMode(spec);
-    const summary = triggerSummary(spec, match);
+    const summary = lorebookTriggerSummary(spec);
     const enabled = spec.enabled !== false;
     return html`
       <div class="editor">
-        <div class="entry-head">
+        ${this.hideHead
+          ? null
+          : html`<div class="entry-head">
           ${this.hideName
             ? null
             : html`<label class="field entry-name">
@@ -373,7 +354,7 @@ export class LorebookEntryEditor extends LitElement {
             ${enabled ? summary.join(" · ") : "disabled"}
           </span>
           ${spec.transient ? html`<span class="badge">transient</span>` : null}
-        </div>
+        </div>`}
 
         <div class="check-grid primary-checks">
           <label class="check-row">

@@ -3,6 +3,31 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Character sheet: trigger badges on section headers
+
+**Scope**
+- Character Content sections no longer render a metadata-only row inside the
+  editor. The shared `lorebook-entry-editor` gained `hideHead`, and
+  `character-editor` now places the trigger summary (`every turn`, `N keywords`,
+  `N% chance`, `always on`) and the transient badge right-aligned in the
+  Description/Notes `.section-head`, next to the existing static/transient hint.
+- Extracted `state/lorebook-summary.ts` (`lorebookMatch`,
+  `lorebookTriggerSummary`) so the entry editor and the character sheet compute
+  the same summary; the entry editor's local copies were removed.
+
+**Decisions**
+- Badges belong to the sheet header here because the character sections are
+  content cards with a descriptive head; lorebook entries keep their own head
+  (name + badges) since they have no section wrapper.
+- The summary is still derived from the spec on every render, so edits in the
+  collapsed trigger block update the header immediately.
+
+**Verification**
+- `character-editor` test asserts the Description section head carries the
+  calculated badge and the nested entry editor has no `.entry-head`.
+- Screenshot checked: `Description … [every turn]`, `Notes … [1 keyword] [transient]`.
+- Full Vitest suite and `scripts/check.ps1` green.
+
 ## 2026-11-20 - Data-change bus for editors and pop-out windows (D-095)
 
 **Scope**

@@ -12,6 +12,7 @@ import "./lorebook-entry-editor";
 import "./universe-lorebook-tab";
 import "./image-gallery";
 import "./ui-multiselect";
+import { lorebookTriggerSummary } from "../state/lorebook-summary";
 
 type EditorTab = "content" | "general" | "entries" | "advanced";
 
@@ -212,6 +213,19 @@ export class CharacterEditor extends LitElement {
   }
 
   /** Per-sheet gallery writes; each call returns the updated images. */
+  // Trigger badges live in the section head (right aligned) so the editor
+  // body starts with the content instead of a metadata-only row.
+  private triggerBadges(spec: LorebookSpec) {
+    const enabled = spec.enabled !== false;
+    const summary = lorebookTriggerSummary(spec);
+    return html`
+      <span class="badge ${enabled ? "accent" : "danger"}" title="Configured trigger methods, in engine priority order">
+        ${enabled ? summary.join(" · ") : "disabled"}
+      </span>
+      ${spec.transient ? html`<span class="badge">transient</span>` : null}
+    `;
+  }
+
   private galleryOps(c: Character): GalleryOps {
     return {
       upload: async (file, tags, note) =>
@@ -312,6 +326,8 @@ export class CharacterEditor extends LitElement {
             <div class="section-head">
               <h4 class="section-title">Description</h4>
               <span class="hint">static · baked into the cached reference block</span>
+              <span class="spacer"></span>
+              ${this.triggerBadges(this._description)}
             </div>
             <div class="section-body">
               <lorebook-entry-editor
@@ -320,6 +336,7 @@ export class CharacterEditor extends LitElement {
                 .entryKey=${`character:${key}:description`}
                 .nameEditable=${false}
                 .hideName=${true}
+                .hideHead=${true}
                 .textLabel=${""}
                 .showActions=${false}
                 .triggersCollapsed=${true}
@@ -331,6 +348,8 @@ export class CharacterEditor extends LitElement {
             <div class="section-head">
               <h4 class="section-title">Notes</h4>
               <span class="hint">transient · fuzzy name match</span>
+              <span class="spacer"></span>
+              ${this.triggerBadges(this._notes)}
             </div>
             <div class="section-body">
               <span class="hint">Inserted in the transient reference block when the character name appears in the scanned window. The default keyword <code>{{self}}</code> expands to the character name at match time; match_turns keeps it sticky.</span>
@@ -340,6 +359,7 @@ export class CharacterEditor extends LitElement {
                 .entryKey=${`character:${key}:notes`}
                 .nameEditable=${false}
                 .hideName=${true}
+                .hideHead=${true}
                 .textLabel=${""}
                 .showActions=${false}
                 .triggersCollapsed=${true}

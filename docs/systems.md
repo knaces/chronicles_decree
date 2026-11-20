@@ -979,7 +979,10 @@ response modes are distinct and must not be described as one path:
   holds the BM25 block, the RRF constant, and the reserved vector retrieval
   fields. Character Content reuses it per section and is the
   default editor tab for an existing character (General remains the tab for a
-  new sheet, where the name lives). The character library mirrors the universe
+  new sheet, where the name lives); the sheet sets `hideHead` and lifts the
+  trigger summary/transient badges into its own `.section-head` (right aligned),
+  with the summary text shared through `state/lorebook-summary.ts`. The
+  character library mirrors the universe
   split: `settings-characters` owns list/filter/import/actions while
   `<character-editor>` owns the sheet tabs, draft state, gallery, and save
   payload; `<universe-editor>` does the same for cards. `?window=ui-kit`

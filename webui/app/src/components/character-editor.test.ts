@@ -74,6 +74,25 @@ describe("character editor", () => {
     expect(saves[0].tags).toEqual(["traveller"]);
   });
 
+  it("puts trigger badges on the Content section headers", async () => {
+    const el = await mount({
+      character: character({ description: { content: "A traveller.", enabled: true, on_turn_count: 2 } }),
+      existing: true,
+      imagesEditable: true,
+      editorKey: "3",
+    });
+    const root = el.shadowRoot!;
+    const section = [...root.querySelectorAll("section.section")].find((node) =>
+      node.querySelector(".section-title")?.textContent?.includes("Description"),
+    )!;
+    const head = section.querySelector(".section-head")!;
+    expect(head.querySelector(".badge")?.textContent).toContain("every 2 turns");
+
+    const editor = section.querySelector("lorebook-entry-editor")!;
+    await (editor as unknown as { updateComplete: Promise<unknown> }).updateComplete;
+    expect(editor.shadowRoot!.querySelector(".entry-head")).toBeNull();
+  });
+
   it("reloads its draft when the editor key changes", async () => {
     const el = await mount({
       character: character(),

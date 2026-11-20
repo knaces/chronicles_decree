@@ -597,6 +597,7 @@
 | `webui/app/src/components/character-editor.test.ts` | character editor |
 | `webui/app/src/components/character-editor.test.ts` | emits the current sheet as a save payload |
 | `webui/app/src/components/character-editor.test.ts` | opens an existing sheet on Content and a new sheet on General |
+| `webui/app/src/components/character-editor.test.ts` | puts trigger badges on the Content section headers |
 | `webui/app/src/components/character-editor.test.ts` | reloads its draft when the editor key changes |
 | `webui/app/src/components/chat-history-panel.test.ts` | chat history panel |
 | `webui/app/src/components/chat-history-panel.test.ts` | resets a field through the clear list |
