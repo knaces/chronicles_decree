@@ -53,9 +53,19 @@ describe("landing menu", () => {
     await appMenu(el).updateComplete;
     const panel = appMenu(el).shadowRoot!.querySelector('[data-panel-path="settings"]')!;
     const text = panel.textContent ?? "";
-    for (const label of ["Profile", "Connections", "Images", "History", "System", "Shared", "Debug", "Users"]) {
+    for (const label of ["Profile", "Generation", "History", "System", "Shared", "Debug", "Users"]) {
       expect(text).toContain(label);
     }
+    // The generation panes live in the shared workspace submenu.
+    expect(text).not.toContain("Connections");
+    itemButton(el, "Generation").click();
+    await appMenu(el).updateComplete;
+    const panes = appMenu(el).shadowRoot!.querySelector(
+      '[data-panel-path="settings|settings:generation"]',
+    )!;
+    expect(panes.textContent).toContain("Connections");
+    expect(panes.textContent).toContain("Global Queue");
+    expect(panes.textContent).toContain("Images");
   });
 
   it("opens Settings on the selected tab", async () => {
@@ -63,6 +73,8 @@ describe("landing menu", () => {
     const events: Array<{ tab?: string }> = [];
     el.addEventListener("open-settings", (e) => events.push((e as CustomEvent).detail));
     itemButton(el, "Settings").click();
+    await appMenu(el).updateComplete;
+    itemButton(el, "Generation").click();
     await appMenu(el).updateComplete;
     itemButton(el, "Images").click();
     expect(events).toEqual([{ tab: "images" }]);

@@ -3,6 +3,33 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Generation workspace (D-069 / QUAL-07)
+
+**Scope**
+- Settings now has one **Generation** tab with shared sub-navigation:
+  Connections (providers/APIs/secrets/connections), Global Queue, and Images
+  render as panes under a `providers → connections → queue → image defaults`
+  flow hint. The panes keep their own components and layouts; Connections keeps
+  the master-detail full-height layout.
+- `settings-tabs.ts` owns `GENERATION_PANES` and `generationPane(tab)`, which
+  maps the old separated tab ids onto the workspace. Deep links keep working:
+  `?window=settings&tab=connections|queue|images` opens the workspace at that
+  pane, and the old `tab=generation` (Global Queue) still lands on the queue.
+- The Settings menu now nests the three panes under **Generation ▸** instead of
+  listing them flat, so menu and screen navigation match.
+
+**Decisions**
+- Grouping is presentation-only: no pane was rewritten, no permission gate was
+  added (all three panes are per-profile), and the connections master-detail
+  layout is unchanged.
+- The workspace default pane is Connections, the entry point of the flow.
+
+**Verification**
+- `settings.test.ts` pins the workspace wiring (legacy deep links, pane
+  switching, fill layout only for connections, no pane ids in the top strip);
+  the catalog and menu-builder tests cover the aliases and nested items.
+- Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - Universe character-card authoring (D-089)
 
 **Scope**

@@ -26,8 +26,27 @@ describe("menu builders", () => {
     expect(ids).toContain("settings:system");
     expect(ids).toContain("users");
     expect(items.some((item) => item.kind === "separator")).toBe(true);
-    const images = actions(items).find((item) => item.id === "settings:images");
-    expect(images?.command).toEqual({ type: "open-settings", tab: "images" });
+    expect(ids).not.toContain("settings:connections");
+    expect(ids).not.toContain("settings:images");
+  });
+
+  it("nests the Generation panes under one Settings entry", () => {
+    const generation = actions(settingsMenuItems(false)).find(
+      (item) => item.id === "settings:generation",
+    );
+    expect(generation?.label).toBe("Generation");
+    expect(generation?.command).toBeUndefined();
+    const panes = (generation?.children ?? []).filter(
+      (item): item is MenuItemAction => item.kind !== "separator" && item.kind !== "custom",
+    );
+    expect(panes.map((pane) => pane.id)).toEqual([
+      "settings:connections",
+      "settings:queue",
+      "settings:images",
+    ]);
+    expect(panes.map((pane) => pane.label)).toEqual(["Connections", "Global Queue", "Images"]);
+    expect(panes[0].command).toEqual({ type: "open-settings", tab: "connections" });
+    expect(panes[1].command).toEqual({ type: "open-settings", tab: "queue" });
   });
 
   it("omits Users and admin tabs for regular users", () => {

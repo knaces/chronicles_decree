@@ -1,6 +1,11 @@
 // @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
-import { SETTINGS_TABS, availableSettingsTabs } from "./settings-tabs";
+import {
+  GENERATION_PANES,
+  SETTINGS_TABS,
+  availableSettingsTabs,
+  generationPane,
+} from "./settings-tabs";
 import "./settings";
 
 describe("settings tab catalog", () => {
@@ -23,19 +28,32 @@ describe("settings tab catalog", () => {
     expect(availableSettingsTabs(false).map((tab) => tab.id)).toContain("scroll");
   });
 
-  it("puts System first for admins and Connections first otherwise", () => {
+  it("puts System first for admins and Generation first otherwise", () => {
     expect(availableSettingsTabs(true)[0].id).toBe("system");
-    expect(availableSettingsTabs(false)[0].id).toBe("connections");
+    expect(availableSettingsTabs(false)[0].id).toBe("generation");
   });
 
-  it("groups the generation-related tabs and renames Generation", () => {
-    const ids = SETTINGS_TABS.map((tab) => tab.id);
-    expect(ids.slice(ids.indexOf("connections"), ids.indexOf("compression") + 1)).toEqual([
-      "connections",
-      "generation",
-      "images",
-      "compression",
-    ]);
-    expect(SETTINGS_TABS.find((tab) => tab.id === "generation")?.label).toBe("Global Queue");
+  it("replaces the connections/queue/images tabs with one Generation workspace", () => {
+    const ids = availableSettingsTabs(false).map((tab) => tab.id);
+    expect(ids).toContain("generation");
+    for (const legacy of ["connections", "queue", "images"]) {
+      expect(ids).not.toContain(legacy);
+    }
+    expect(SETTINGS_TABS.find((tab) => tab.id === "generation")?.label).toBe("Generation");
+    expect(GENERATION_PANES.map((pane) => pane.id)).toEqual(["connections", "queue", "images"]);
+    for (const pane of GENERATION_PANES) {
+      expect(pane.label.length).toBeGreaterThan(0);
+      expect(pane.hint.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("maps legacy tab ids onto the workspace panes", () => {
+    expect(generationPane("generation")).toBe("queue");
+    expect(generationPane("connections")).toBe("connections");
+    expect(generationPane("queue")).toBe("queue");
+    expect(generationPane("images")).toBe("images");
+    expect(generationPane("profile")).toBeNull();
+    expect(generationPane("")).toBeNull();
+    expect(generationPane(undefined)).toBeNull();
   });
 });

@@ -1,0 +1,116 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+// The workspace wiring is what this suite pins; the panes themselves have
+// their own suites, so they are lightweight custom-element stubs here.
+function stubElement(tag: string): void {
+  if (!customElements.get(tag)) customElements.define(tag, class extends HTMLElement {});
+}
+vi.mock("./settings-connections", () => {
+  stubElement("settings-connections");
+  return {};
+});
+vi.mock("./settings-generation", () => {
+  stubElement("settings-generation");
+  return {};
+});
+vi.mock("./settings-images", () => {
+  stubElement("settings-images");
+  return {};
+});
+vi.mock("./settings-profile", () => {
+  stubElement("settings-profile");
+  return {};
+});
+
+import "./settings";
+import type { SettingsScreen } from "./settings";
+import type { SettingsTab } from "./settings-tabs";
+
+async function mount(initialTab: SettingsTab | ""): Promise<SettingsScreen> {
+  const el = document.createElement("settings-screen") as SettingsScreen;
+  el.initialTab = initialTab;
+  document.body.appendChild(el);
+  await el.updateComplete;
+  return el;
+}
+
+function paneTags(el: SettingsScreen): string[] {
+  return ["settings-connections", "settings-generation", "settings-images"].filter(
+    (tag) => el.shadowRoot!.querySelector(tag) !== null,
+  );
+}
+
+function workspaceButton(el: SettingsScreen, label: string): HTMLButtonElement {
+  const buttons = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".workspace-nav button")];
+  const found = buttons.find((button) => button.textContent?.trim() === label);
+  if (!found) throw new Error(`workspace button ${label} not found`);
+  return found;
+}
+
+function activeStripTab(el: SettingsScreen): string {
+  return (
+    [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>("header button.tab.active")]
+      .map((button) => button.textContent?.trim() ?? "")[0] ?? ""
+  );
+}
+
+afterEach(() => {
+  document.body.innerHTML = "";
+});
+
+describe("settings generation workspace", () => {
+  it("opens a legacy connections/image tab inside the workspace", async () => {
+    const images = await mount("images");
+    expect(paneTags(images)).toEqual(["settings-images"]);
+    expect(activeStripTab(images)).toBe("Generation");
+    expect(workspaceButton(images, "Images").getAttribute("aria-selected")).toBe("true");
+    expect(
+      images.shadowRoot!.querySelector(".workspace-flow")?.textContent,
+    ).toContain("connections");
+    document.body.innerHTML = "";
+
+    const connections = await mount("connections");
+    expect(paneTags(connections)).toEqual(["settings-connections"]);
+    expect(workspaceButton(connections, "Connections").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("keeps the old Global Queue deep link on the queue pane", async () => {
+    const el = await mount("generation");
+    expect(paneTags(el)).toEqual(["settings-generation"]);
+    expect(workspaceButton(el, "Global Queue").getAttribute("aria-selected")).toBe("true");
+    // The queue is a form pane, so it does not take the connections fill layout.
+    expect(el.shadowRoot!.querySelector("main")!.classList.contains("fill")).toBe(false);
+  });
+
+  it("switches panes without leaving the screen", async () => {
+    const el = await mount("connections");
+    expect(el.shadowRoot!.querySelector("main")!.classList.contains("fill")).toBe(true);
+    workspaceButton(el, "Global Queue").click();
+    await el.updateComplete;
+    expect(paneTags(el)).toEqual(["settings-generation"]);
+    expect(el.shadowRoot!.querySelector("main")!.classList.contains("fill")).toBe(false);
+    workspaceButton(el, "Images").click();
+    await el.updateComplete;
+    expect(paneTags(el)).toEqual(["settings-images"]);
+    // The strip tab remains Generation and the last pane is remembered.
+    expect(activeStripTab(el)).toBe("Generation");
+    workspaceButton(el, "Connections").click();
+    await el.updateComplete;
+    expect(paneTags(el)).toEqual(["settings-connections"]);
+  });
+
+  it("does not put a pane id in the top-level strip", async () => {
+    const el = await mount("profile");
+    const labels = [...el.shadowRoot!.querySelectorAll("header button.tab")].map(
+      (button) => button.textContent?.trim() ?? "",
+    );
+    expect(labels).toContain("Generation");
+    expect(labels).not.toContain("Connections");
+    expect(labels).not.toContain("Global Queue");
+    expect(labels).not.toContain("Images");
+    // Non-generation tabs still render directly.
+    expect(el.shadowRoot!.querySelector("settings-profile")).not.toBeNull();
+    expect(el.shadowRoot!.querySelector(".workspace")).toBeNull();
+  });
+});

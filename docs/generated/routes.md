@@ -220,9 +220,7 @@ From `settings-tabs.ts` (`?window=settings&tab=`):
 
 - `system` — System (admin)
 - `backup` — Backup (admin)
-- `connections` — Connections
-- `generation` — Global Queue
-- `images` — Images
+- `generation` — Generation
 - `compression` — Compression
 - `scroll` — Scroll
 - `profile` — Profile

@@ -107,9 +107,9 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | QUAL-04 | **Toggle-switch component** — **done 2026-11-20** (`ui-toggle` in party settings and Debug) | One accessible on/off control to replace plain checkboxes in settings and trigger rows. | D-065 | S–M |
 | QUAL-05 | **Built-in theme presets** — **done 2026-11-20** (`UI_PRESETS` dark/light/high-contrast) | Bright and low-contrast palettes on the existing `--ui-*` system, with a picker in Appearance. | D-067 | M |
 | QUAL-06 | **Popover / anchored panel** — **done 2026-11-20** (`ui-popover`; party committed-turn reader + UI kit) | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S-M |
-| QUAL-07 | **Unified "Generation" workspace** | Optional merge of Connections, Global Queue, and Images once Settings is reworked. | D-069 | M |
+| QUAL-07 | **Unified "Generation" workspace** - **done 2026-11-20** | Connections, Global Queue, and Images are one Generation tab with shared sub-navigation (panes keep their components/layouts); `generationPane(tab)` keeps the old deep links working and the Settings menu nests the panes. | Extend `GENERATION_PANES` when image/queue setup grows another step. | M |
 | QUAL-08 | **Menu accessibility follow-up** — **done 2026-11-20** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
-| QUAL-09 | **UI test coverage + coverage gate** — **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (98 files, 521 tests) but has no coverage report; add one before enforcing. | D-011 | M |
+| QUAL-09 | **UI test coverage + coverage gate** — **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (100 files, 535 tests) but has no coverage report; add one before enforcing. | D-011 | M |
 | QUAL-10 | **E2E in CI + menu helper library** — **menu helper done**; advisory CI job landed, blocking status open | The CDP harness runs locally and in the manual/tag-only advisory job; promotion waits on a pinned browser image. | D-010, D-027 | M |
 | QUAL-11 | **Schema docs from Go types** — **request bodies done** (`docs/generated/api-requests.md`); response shapes open | Route tables and request structs are generated; response payloads remain curated prose. | D-015 | M |
 | QUAL-12 | **Tooling cleanup** — **D-007/D-009 done**; local Windows race run needs a C compiler | D-008 remains: install MinGW/LLVM and set `CGO_ENABLED=1`; `scripts/check -Race` already runs when available. | D-007/008/009 | S |
@@ -217,7 +217,7 @@ bundles stay lowest.
 | Universe authoring | D-088 (Images tab bulk/edit) |
 | Editor UX | Resolved 2026-11-20 (D-093 unified label tooltips, D-094 editor token counters) |
 | Packaging | D-087 (Windows companion bootstrapper/installer) |
-| QUAL-02…QUAL-12 | D-070, D-066, D-065, D-067—D-069, D-025, D-011, D-010, D-027, D-015, D-007—D-009 |
+| QUAL-02…QUAL-12 | D-070, D-066, D-065, D-067, D-068, D-025, D-011, D-010, D-027, D-015, D-007—D-009 |
 | GEN-01…GEN-08 | replaces the remaining duplication called out by priority-audit N-06…N-11; no new `D-*` unless an item slips a wave |
 | CMP-01…CMP-10 | continuation of P-16…P-22; no new `D-*` |
 

@@ -130,7 +130,8 @@ viewport edges. Custom items render arbitrary content without closing the menu
 stable UI/E2E targeting.
 
 - Landing: Universes, Promptbook, Characters, Lorebooks, **Settings ▾** (tab
-  list + Users for admins).
+  list + Users for admins; **Generation ▸** nests Connections, Global Queue,
+  and Images).
 - Chat: Chat settings, Context, Lorebooks, Party panel, Activity panel, **Global ▾** (Close chat,
   **Debug ▸** Overview/Terminal, libraries, **Settings ▸** tab list + Users,
   compressor controls).
@@ -143,7 +144,9 @@ Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 - `chat-history`
 - `party-manager`
 - `media-rail`
-- `settings` (optionally `&tab=<tab>` for a deep link)
+- `settings` (optionally `&tab=<tab>` for a deep link; `tab=connections|queue|images`
+  opens the Generation workspace at that pane, and the old `tab=generation`
+  still opens the queue)
 - `chat-settings` (optionally `&chat=<id>` and `&tab=general|images|history|state`; standalone layout, popped out from the Chat Settings overlay)
 - `debug` (optionally `&tab=overview|terminal`; Overview holds payload
   preview + connection checks, Terminal is the live client activity log)

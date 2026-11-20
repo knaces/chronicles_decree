@@ -759,6 +759,7 @@
 | `webui/app/src/components/menu/builders.test.ts` | builds shared library items with typed commands |
 | `webui/app/src/components/menu/builders.test.ts` | creates separators |
 | `webui/app/src/components/menu/builders.test.ts` | menu builders |
+| `webui/app/src/components/menu/builders.test.ts` | nests the Generation panes under one Settings entry |
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
@@ -833,14 +834,20 @@
 | `webui/app/src/components/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
 | `webui/app/src/components/settings-shared.test.ts` | shared folder |
 | `webui/app/src/components/settings-tabs.test.ts` | filters admin-only tabs |
-| `webui/app/src/components/settings-tabs.test.ts` | groups the generation-related tabs and renames Generation |
+| `webui/app/src/components/settings-tabs.test.ts` | maps legacy tab ids onto the workspace panes |
 | `webui/app/src/components/settings-tabs.test.ts` | offers the Scroll budget tab |
 | `webui/app/src/components/settings-tabs.test.ts` | offers the appearance tab to every user |
-| `webui/app/src/components/settings-tabs.test.ts` | puts System first for admins and Connections first otherwise |
+| `webui/app/src/components/settings-tabs.test.ts` | puts System first for admins and Generation first otherwise |
 | `webui/app/src/components/settings-tabs.test.ts` | registers the settings screen custom element |
+| `webui/app/src/components/settings-tabs.test.ts` | replaces the connections/queue/images tabs with one Generation workspace |
 | `webui/app/src/components/settings-tabs.test.ts` | settings tab catalog |
 | `webui/app/src/components/settings-users.test.ts` | shows the last-admin badge and protects last-admin actions |
 | `webui/app/src/components/settings-users.test.ts` | user management |
+| `webui/app/src/components/settings.test.ts` | does not put a pane id in the top-level strip |
+| `webui/app/src/components/settings.test.ts` | keeps the old Global Queue deep link on the queue pane |
+| `webui/app/src/components/settings.test.ts` | opens a legacy connections/image tab inside the workspace |
+| `webui/app/src/components/settings.test.ts` | settings generation workspace |
+| `webui/app/src/components/settings.test.ts` | switches panes without leaving the screen |
 | `webui/app/src/components/status-bar.test.ts` | reflects live state changes |
 | `webui/app/src/components/status-bar.test.ts` | renders one metric per line |
 | `webui/app/src/components/status-bar.test.ts` | status bar |

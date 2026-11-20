@@ -1,7 +1,13 @@
 import { LitElement, html, css, type PropertyValues } from "lit";
 import { sharedStyles } from "./styles";
 import { auth } from "../state/auth";
-import { availableSettingsTabs, type SettingsTab } from "./settings-tabs";
+import {
+  GENERATION_PANES,
+  availableSettingsTabs,
+  generationPane,
+  type GenerationPane,
+  type SettingsTab,
+} from "./settings-tabs";
 import "./settings-profile";
 import "./settings-appearance";
 import "./settings-quick-replies";
@@ -23,6 +29,7 @@ export class SettingsScreen extends LitElement {
   static properties = {
     initialTab: { attribute: false },
     _tab: { state: true },
+    _pane: { state: true },
   };
 
   static styles = [
@@ -65,16 +72,56 @@ export class SettingsScreen extends LitElement {
         flex: 1;
         min-height: 0;
       }
+      .workspace {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        min-height: 0;
+      }
+      .workspace-nav {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        flex-wrap: wrap;
+        flex: 0 0 auto;
+      }
+      .workspace-flow {
+        margin-left: auto;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .workspace-hint {
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .workspace-body {
+        min-height: 0;
+      }
+      main.fill .workspace {
+        flex: 1;
+      }
+      main.fill .workspace-body {
+        flex: 1;
+        display: flex;
+        min-height: 0;
+        overflow: hidden;
+      }
+      main.fill .workspace-body > * {
+        flex: 1;
+        min-height: 0;
+      }
     `,
   ];
 
   declare initialTab: SettingsTab | "";
   declare _tab: SettingsTab;
+  declare _pane: GenerationPane;
 
   constructor() {
     super();
     this.initialTab = "";
     this._tab = "profile";
+    this._pane = "connections";
   }
 
   connectedCallback(): void {
@@ -86,15 +133,51 @@ export class SettingsScreen extends LitElement {
     if (changed.has("initialTab")) this.applyInitialTab();
   }
 
+  /** Deep links (including the old separated tabs) land in the workspace. */
   private applyInitialTab(): void {
-    if (!this.initialTab) return;
-    if (this.tabs().some(([id]) => id === this.initialTab)) {
-      this._tab = this.initialTab;
+    const tab = this.initialTab;
+    if (!tab) return;
+    const pane = generationPane(tab);
+    if (pane) {
+      this._tab = "generation";
+      this._pane = pane;
+      return;
     }
+    if (this.tabs().some(([id]) => id === tab)) this._tab = tab;
   }
 
   private tabs(): [SettingsTab, string][] {
     return availableSettingsTabs(auth.isAdmin).map((tab) => [tab.id, tab.label]);
+  }
+
+  /** The connections pane is a master-detail layout and owns the height. */
+  private fillScreen(): boolean {
+    return this._tab === "generation" && this._pane === "connections";
+  }
+
+  private renderGeneration() {
+    const pane = GENERATION_PANES.find((candidate) => candidate.id === this._pane) ?? GENERATION_PANES[0];
+    return html`
+      <section class="workspace">
+        <div class="workspace-nav" role="tablist" aria-label="Generation setup">
+          ${GENERATION_PANES.map(
+            (candidate) => html`<button
+              class="tab ${this._pane === candidate.id ? "active" : ""}"
+              role="tab"
+              aria-selected=${this._pane === candidate.id ? "true" : "false"}
+              @click=${() => (this._pane = candidate.id)}
+            >${candidate.label}</button>`,
+          )}
+          <span class="workspace-flow">providers → connections → queue → image defaults</span>
+        </div>
+        <div class="workspace-hint">${pane.hint}</div>
+        <div class="workspace-body" role="tabpanel" aria-label=${pane.label}>
+          ${this._pane === "connections" ? html`<settings-connections></settings-connections>` : null}
+          ${this._pane === "queue" ? html`<settings-generation></settings-generation>` : null}
+          ${this._pane === "images" ? html`<settings-images></settings-images>` : null}
+        </div>
+      </section>
+    `;
   }
 
   render() {
@@ -110,15 +193,13 @@ export class SettingsScreen extends LitElement {
         <span class="spacer"></span>
         <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
       </header>
-      <main class=${this._tab === "connections" ? "fill" : ""}>
+      <main class=${this.fillScreen() ? "fill" : ""}>
+        ${this._tab === "generation" ? this.renderGeneration() : null}
         ${this._tab === "profile" ? html`<settings-profile></settings-profile>` : null}
         ${this._tab === "appearance" ? html`<settings-appearance></settings-appearance>` : null}
         ${this._tab === "quickreplies" ? html`<settings-quick-replies></settings-quick-replies>` : null}
-        ${this._tab === "connections" ? html`<settings-connections></settings-connections>` : null}
         ${this._tab === "compression" ? html`<settings-compression></settings-compression>` : null}
         ${this._tab === "scroll" ? html`<settings-scroll></settings-scroll>` : null}
-        ${this._tab === "generation" ? html`<settings-generation></settings-generation>` : null}
-        ${this._tab === "images" ? html`<settings-images></settings-images>` : null}
         ${this._tab === "history" ? html`<settings-history></settings-history>` : null}
         ${this._tab === "regex" ? html`<settings-regex></settings-regex>` : null}
         ${this._tab === "system" ? html`<settings-system></settings-system>` : null}
