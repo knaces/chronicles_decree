@@ -987,8 +987,8 @@ response modes are distinct and must not be described as one path:
   (`components/ui-help.ts`) is the one **label tooltip** (D-093): place it
   inside a native label (`<label>Context size <ui-help text="…"></ui-help>
   <input …></label>`); hovering the label caption or clicking it opens a
-  top-layer, viewport-clamped panel (Escape/outside click close, click pins it)
-  and no icon is rendered inline.
+  top-layer, viewport-clamped panel that hides immediately on pointer leave
+  (Escape/outside click close too) and renders no icon inline.
   Editors and settings use it instead of native `title` tooltips, so field help
   has one style and one home. The lorebook entry editor is
   the reference layout: status row (transient/ignore budget; the entry-row

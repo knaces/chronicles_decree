@@ -74,8 +74,6 @@ export class UiHelp extends LitElement {
   private readonly tipId = `ui-help-${++tipSeq}`;
   private anchorEl: HTMLElement | null = null;
   private showTimer?: ReturnType<typeof setTimeout>;
-  private hideTimer?: ReturnType<typeof setTimeout>;
-  private pinned = false;
 
   constructor() {
     super();
@@ -113,9 +111,7 @@ export class UiHelp extends LitElement {
 
   private clearTimers(): void {
     if (this.showTimer) clearTimeout(this.showTimer);
-    if (this.hideTimer) clearTimeout(this.hideTimer);
     this.showTimer = undefined;
-    this.hideTimer = undefined;
   }
 
   private onAnchorOver = (event: PointerEvent): void => {
@@ -125,24 +121,20 @@ export class UiHelp extends LitElement {
     if (target?.closest("input, textarea, select, ui-select, ui-multiselect, button")) return;
     this.clearTimers();
     if (this._open) return;
-    this.showTimer = setTimeout(() => this.show(), 180);
+    this.showTimer = setTimeout(() => this.show(), 100);
   };
 
   private onAnchorLeave = (): void => {
     this.clearTimers();
-    if (this.pinned || !this._open) return;
-    this.hideTimer = setTimeout(() => this.hide(), 120);
+    this.hide();
   };
 
   private onAnchorClick = (event: MouseEvent): void => {
     if (!this.text) return;
     const target = event.target as Element | null;
     if (target?.closest("input, textarea, select, ui-select, ui-multiselect, button")) return;
-    if (this._open && this.pinned) this.hide(true);
-    else {
-      this.pinned = true;
-      this.show();
-    }
+    if (this._open) this.hide();
+    else this.show();
   };
 
   /** Shows immediately (caption hover/click, tooltip hover). */
@@ -153,10 +145,8 @@ export class UiHelp extends LitElement {
     else this.position();
   };
 
-  private hide(force = false): void {
+  private hide(): void {
     this.clearTimers();
-    if (this.pinned && !force) return;
-    this.pinned = false;
     this._open = false;
   }
 
@@ -165,17 +155,16 @@ export class UiHelp extends LitElement {
   };
 
   private onTipLeave = (): void => {
-    if (this.pinned) return;
-    this.hideTimer = setTimeout(() => this.hide(), 120);
+    this.hide();
   };
 
   private onDocPointer = (event: PointerEvent): void => {
     if (!this._open) return;
-    if (!event.composedPath().includes(this)) this.hide(true);
+    if (!event.composedPath().includes(this)) this.hide();
   };
 
   private onDocKey = (event: KeyboardEvent): void => {
-    if (this._open && event.key === "Escape") this.hide(true);
+    if (this._open && event.key === "Escape") this.hide();
   };
 
   private onViewport = (): void => {

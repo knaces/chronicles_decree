@@ -49,17 +49,20 @@ describe("ui-help", () => {
     expect(tip(help)).toBeNull();
   });
 
-  it("pins on a caption click and closes on a second click", async () => {
+  it("toggles on a caption click and hides immediately on leave", async () => {
     const { help, label } = await mount();
     label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await help.updateComplete;
     expect(tip(help)).not.toBeNull();
 
-    // Leaving the label must not dismiss a pinned tooltip.
+    // A hover tooltip never lingers: leaving hides it at once.
     label.dispatchEvent(new MouseEvent("pointerleave"));
-    await new Promise((resolve) => setTimeout(resolve, 160));
-    expect(tip(help)).not.toBeNull();
+    await help.updateComplete;
+    expect(tip(help)).toBeNull();
 
+    label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await help.updateComplete;
+    expect(tip(help)).not.toBeNull();
     label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await help.updateComplete;
     expect(tip(help)).toBeNull();
