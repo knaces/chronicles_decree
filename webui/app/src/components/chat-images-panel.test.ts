@@ -6,7 +6,7 @@ const apiMock = vi.hoisted(() => ({
   chats: { get: vi.fn(), updateSettings: vi.fn() },
   connections: { list: vi.fn() },
 }));
-const syncMock = vi.hoisted(() => ({ post: vi.fn() }));
+const syncMock = vi.hoisted(() => ({ post: vi.fn(), on: vi.fn(() => () => {}) }));
 const toastMock = vi.hoisted(() => vi.fn());
 
 vi.mock("../api/client", () => ({ api: apiMock }));

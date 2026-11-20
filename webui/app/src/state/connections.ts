@@ -6,13 +6,12 @@
 //
 // One reactor owns the connection list. Screens subscribe instead of
 // polling: it starts a single 30 s poller (visible tabs only) plus focus,
-// visibilitychange, and `CONNECTIONS_CHANGED` refresh, and stops when the
+// visibilitychange, and a `connections` data change, and stops when the
 // last subscriber detaches. Writers call `invalidate()` and broadcast; the
 // next load refetches.
 import { api } from "../api/client";
 import type { Connection } from "../api/types";
-import { sync } from "./sync";
-import type { SyncMessage } from "./sync";
+import { subscribeChange } from "./changes";
 
 export type ConnectionNeed = "chat" | "image" | "image_text";
 
@@ -124,16 +123,12 @@ class ConnectionReactor {
     const onVisibility = (): void => {
       if (!document.hidden) void this.load(true);
     };
-    const onChanged = (): void => void this.load(true);
-    const onSync = (msg: SyncMessage): void => {
-      if (msg.type === "CONNECTIONS_CHANGED") void this.load(true);
-    };
     window.addEventListener("focus", refresh);
-    window.addEventListener("chronicles:connections-changed", onChanged);
     document.addEventListener("visibilitychange", onVisibility);
-    this.detach.push(sync.on(onSync));
+    this.detach.push(
+      subscribeChange("connections", () => void this.load(true), { remoteOnly: true }),
+    );
     this.detach.push(() => window.removeEventListener("focus", refresh));
-    this.detach.push(() => window.removeEventListener("chronicles:connections-changed", onChanged));
     this.detach.push(() => document.removeEventListener("visibilitychange", onVisibility));
     this.timer = setInterval(refresh, POLL_MS);
   }

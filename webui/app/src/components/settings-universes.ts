@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import type { UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
+import { publishChange, subscribeChange } from "../state/changes";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
 import { validateCardNames } from "../state/universe-form";
@@ -100,7 +101,20 @@ export class SettingsUniverses extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    this.detachChanges = subscribeChange(
+      "universes",
+      () => void this.load(),
+      { remoteOnly: true },
+    );
   }
+
+  disconnectedCallback(): void {
+    this.detachChanges?.();
+    this.detachChanges = undefined;
+    super.disconnectedCallback();
+  }
+
+  private detachChanges?: () => void;
 
   private async load(): Promise<void> {
     try {
@@ -167,6 +181,7 @@ export class SettingsUniverses extends LitElement {
       toast(`reloaded ${res.count} universe(s)`, "success");
       await this.load();
       if (this._selected) await this.select(this._selected);
+      publishChange("universes", { action: "reload" });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -265,6 +280,7 @@ export class SettingsUniverses extends LitElement {
       toast(`saved ${displayName(saved.name)}`, "success");
       await this.load();
       await this.select(saved.name);
+      publishChange("universes", { name: saved.name, action: "save" });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -283,6 +299,7 @@ export class SettingsUniverses extends LitElement {
       this._copyName = "";
       await this.load();
       await this.select(copied.name);
+      publishChange("universes", { name: copied.name, action: "copy" });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -331,6 +348,7 @@ export class SettingsUniverses extends LitElement {
       toast(`deleted ${displayName(name)}`, "success");
       this.resetEditor();
       await this.load();
+      publishChange("universes", { name, action: "delete" });
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;

@@ -3,7 +3,7 @@
 // on a broadcast instead of polling.
 import { api } from "../api/client";
 import type { QuickReply } from "../api/types";
-import { sync } from "./sync";
+import { publishChange, subscribeChange } from "./changes";
 
 type Listener = (items: QuickReply[]) => void;
 
@@ -50,7 +50,7 @@ export function publishQuickReplies(items: QuickReply[]): void {
   cache = items ?? [];
   loaded = true;
   emit();
-  sync.post({ type: "QUICK_REPLIES_CHANGED" });
+  publishChange("quick-replies");
 }
 
 /** Resolve a quick reply by exact (case-insensitive) name. */
@@ -96,6 +96,4 @@ function emit(): void {
   for (const listener of listeners) listener(cache);
 }
 
-sync.on((msg) => {
-  if (msg.type === "QUICK_REPLIES_CHANGED") void loadQuickReplies(true);
-});
+subscribeChange("quick-replies", () => void loadQuickReplies(true), { remoteOnly: true });

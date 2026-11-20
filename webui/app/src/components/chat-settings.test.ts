@@ -27,10 +27,11 @@ const storeMock = vi.hoisted(() => {
   };
 });
 vi.mock("../state/store", () => ({ store: storeMock }));
-vi.mock("../state/sync", () => ({ sync: { post: vi.fn() } }));
+vi.mock("../state/sync", () => ({ sync: { post: vi.fn(), on: vi.fn(() => () => {}) } }));
 vi.mock("../state/toast", () => ({ toast: vi.fn() }));
 vi.mock("./prompt-dialog", () => ({ confirmAction: vi.fn(async () => true) }));
 
+import { publishChange } from "../state/changes";
 import "./chat-settings";
 import type { ChatSettings } from "./chat-settings";
 
@@ -114,7 +115,7 @@ describe("chat settings general", () => {
   it("reloads when promptbook entries change", async () => {
     await mount();
     const before = apiMock.chats.get.mock.calls.length;
-    window.dispatchEvent(new CustomEvent("chronicles:promptbook-changed"));
+    publishChange("promptbook", {}, "other-window");
     await vi.waitFor(() =>
       expect(apiMock.chats.get.mock.calls.length).toBeGreaterThan(before),
     );

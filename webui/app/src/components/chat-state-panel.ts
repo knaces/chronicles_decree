@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, formStyles } from "./styles";
 import { api } from "../api/client";
 import { toast } from "../state/toast";
+import { publishChange, subscribeChange } from "../state/changes";
 import type { ChatState, StateEntry } from "../api/types";
 
 type Section = "static" | "volatile" | "transient";
@@ -93,7 +94,25 @@ export class ChatStatePanel extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    this.detachChanges = subscribeChange(
+      "state",
+      (change) => {
+        const chatId = Number(change.detail?.chatId ?? 0);
+        if (chatId && chatId !== this.chatId) return;
+        // Remote saves win only when this panel has no unsaved edits.
+        if (!this._dirty) void this.load();
+      },
+      { remoteOnly: true },
+    );
   }
+
+  disconnectedCallback(): void {
+    this.detachChanges?.();
+    this.detachChanges = undefined;
+    super.disconnectedCallback();
+  }
+
+  private detachChanges?: () => void;
 
   private async load(): Promise<void> {
     if (!this.chatId) return;
@@ -148,6 +167,8 @@ export class ChatStatePanel extends LitElement {
     try {
       const info = await api.chats.updateSettings(this.chatId, { state: next });
       this._enabled = info.state_enabled ?? next;
+      publishChange("state", { chatId: this.chatId });
+      publishChange("chat-settings", { chatId: this.chatId });
       toast(next ? "state notes on" : "state notes off", "success");
     } catch (err) {
       this.fail(err);
@@ -165,6 +186,7 @@ export class ChatStatePanel extends LitElement {
       this._state = state;
       this._entries = state.entries.map((entry) => ({ ...entry }));
       this._dirty = false;
+      publishChange("state", { chatId: this.chatId });
       toast("state notes saved", "success");
     } catch (err) {
       this.fail(err);

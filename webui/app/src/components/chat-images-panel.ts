@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { store } from "../state/store";
-import { sync } from "../state/sync";
+import { publishChange, subscribeChange } from "../state/changes";
 import { toast } from "../state/toast";
 import { SparseOverrides } from "../state/overrides";
 import { subscribeProfile } from "../state/profile";
@@ -191,6 +191,7 @@ export class ChatImagesPanel extends LitElement {
   declare _error: string;
   declare _busy: boolean;
   private _unsubscribeProfile: (() => void) | null = null;
+  private _detachChanges?: () => void;
   private _refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
@@ -215,12 +216,23 @@ export class ChatImagesPanel extends LitElement {
     // Settings → Images or another window; re-resolve instead of showing a
     // stale "inherit — none" until a page reload.
     this._unsubscribeProfile = subscribeProfile(() => this.scheduleRefresh());
+    this._detachChanges = subscribeChange(
+      "chat-settings",
+      (change) => {
+        const chatId = Number(change.detail?.chatId ?? 0);
+        if (chatId && chatId !== this.chatId) return;
+        this.scheduleRefresh();
+      },
+      { remoteOnly: true },
+    );
     window.addEventListener("focus", this.onWindowFocus);
   }
 
   disconnectedCallback(): void {
     this._unsubscribeProfile?.();
     this._unsubscribeProfile = null;
+    this._detachChanges?.();
+    this._detachChanges = undefined;
     window.removeEventListener("focus", this.onWindowFocus);
     if (this._refreshTimer) clearTimeout(this._refreshTimer);
     this._refreshTimer = null;
@@ -357,7 +369,7 @@ export class ChatImagesPanel extends LitElement {
       }
       const info = await api.chats.updateSettings(this.chatId, { image });
       store.setChatInfo(info);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId: this.chatId });
+      publishChange("chat-settings", { chatId: this.chatId });
       this.applyInfo(info, this._connections);
       toast("image settings saved", "success");
     } catch (err) {
@@ -378,7 +390,7 @@ export class ChatImagesPanel extends LitElement {
         image: this._o.resetAllPayload(),
       });
       store.setChatInfo(info);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId: this.chatId });
+      publishChange("chat-settings", { chatId: this.chatId });
       this.applyInfo(info, this._connections);
       toast("image overrides cleared", "success");
     } catch (err) {

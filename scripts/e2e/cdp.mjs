@@ -3,12 +3,17 @@ export function sleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function connect({ debugPort, appPort }) {
+export async function connect({ debugPort, appPort, match }) {
   let target;
   for (let i = 0; i < 60; i++) {
     try {
       const targets = await (await fetch(`http://127.0.0.1:${debugPort}/json/list`)).json();
-      target = targets.find((t) => t.type === "page" && t.url.includes(`:${appPort}`));
+      target = targets.find(
+        (t) =>
+          t.type === "page" &&
+          t.url.includes(`:${appPort}`) &&
+          (!match || t.url.includes(match)),
+      );
       if (target) break;
     } catch {
       // browser still starting

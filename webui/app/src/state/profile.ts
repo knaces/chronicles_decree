@@ -6,6 +6,7 @@
 // PATCH /user, which merges config keys server-side, and this module keeps
 // one cache + one in-tab write queue so reads and writes stay ordered.
 import { api } from "../api/client";
+import { publishChange, subscribeChange } from "./changes";
 
 export interface UserProfile {
   name: string;
@@ -104,6 +105,10 @@ export function patchProfile(patch: ProfilePatch): Promise<UserProfile> {
     const saved = await api.user.patch(patch);
     current = normalizeProfile(saved);
     emit();
+    publishChange("profile", {
+      name: current.name,
+      keys: Object.keys(patch.config ?? {}),
+    });
     return current;
   });
 }
@@ -129,6 +134,7 @@ export function saveUserConfig(
       const saved = await api.user.patch(body);
       current = normalizeProfile(saved);
       emit();
+      publishChange("profile", { keys: Object.keys(patch), clear: clear ?? [] });
       return current.config;
     } catch (err) {
       if (previous) {
@@ -139,6 +145,10 @@ export function saveUserConfig(
     }
   });
 }
+
+// A profile write in another window (settings appends, UI theme, party
+// defaults) refreshes this cache so every screen reads one truth.
+subscribeChange("profile", () => void loadProfile(true), { remoteOnly: true });
 
 // enqueue serializes profile writes within this tab: the server merges, so
 // ordering is the only thing the client must guarantee.

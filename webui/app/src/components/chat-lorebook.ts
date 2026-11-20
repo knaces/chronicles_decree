@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { store } from "../state/store";
-import { sync } from "../state/sync";
+import { publishChange, subscribeChange } from "../state/changes";
 import { toast } from "../state/toast";
 import { confirmAction, promptText } from "./prompt-dialog";
 import "./lorebook-entry-editor";
@@ -255,6 +255,7 @@ export class ChatLorebookScreen extends LitElement {
   declare _loadingBook: boolean;
   declare _entryBusy: boolean;
   private unsubscribeStore?: () => void;
+  private detachChanges?: () => void;
   private lastChatId: number | null = null;
 
   constructor() {
@@ -284,11 +285,32 @@ export class ChatLorebookScreen extends LitElement {
       void this.loadBooks(true);
     });
     void this.loadBooks(true);
+    this.detachChanges = subscribeChange(
+      "lorebook",
+      () => {
+        void this.loadBooks(true).then(() => {
+          if (this._selectedBook) void this.reloadBook();
+        });
+      },
+      { remoteOnly: true },
+    );
   }
 
   disconnectedCallback(): void {
     this.unsubscribeStore?.();
+    this.detachChanges?.();
+    this.detachChanges = undefined;
     super.disconnectedCallback();
+  }
+
+  /** Publishes a lorebook write so other windows refresh the same book. */
+  private notifyLorebook(book: Pick<LorebookBook, "type" | "id">, entry?: string): void {
+    publishChange("lorebook", {
+      scope: book.type,
+      target: book.id,
+      ...(entry ? { entry } : {}),
+      chatId: book.type === "chat" ? Number(book.id) : undefined,
+    });
   }
 
   private async loadBooks(initial = false): Promise<void> {
@@ -410,6 +432,7 @@ export class ChatLorebookScreen extends LitElement {
         this._selectedEntry = name;
       }
       await this.reloadBook();
+      this.notifyLorebook(book, this._selectedEntry ?? name);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
       toast(this._error, "error");
@@ -429,6 +452,7 @@ export class ChatLorebookScreen extends LitElement {
         enabled: spec.enabled === false,
       });
       await this.reloadBook();
+      this.notifyLorebook(book, name);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
       toast(this._error, "error");
@@ -448,6 +472,7 @@ export class ChatLorebookScreen extends LitElement {
       toast(`deleted ${name}`, "success");
       if (this._selectedEntry === name) this._selectedEntry = null;
       await this.reloadBook();
+      this.notifyLorebook(book, name);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
       toast(this._error, "error");
@@ -471,6 +496,7 @@ export class ChatLorebookScreen extends LitElement {
       } else {
         await this.reloadBook();
       }
+      this.notifyLorebook(book);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
       toast(this._error, "error");
@@ -495,7 +521,8 @@ export class ChatLorebookScreen extends LitElement {
     try {
       const info = await api.chats.updateSettings(chatId, { lorebook_refs: names });
       store.setChatInfo(info);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      publishChange("chat-settings", { chatId });
+      publishChange("lorebook", { chatId, action: "attachments" });
       await this.loadBooks();
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
@@ -523,7 +550,10 @@ export class ChatLorebookScreen extends LitElement {
       toast(`created ${bookName}`, "success");
       await this.loadBooks();
       const book = this._books.find((b) => b.type === "user" && b.id === bookName);
-      if (book) await this.selectBook(book);
+      if (book) {
+        await this.selectBook(book);
+        this.notifyLorebook(book);
+      }
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
       toast(this._error, "error");

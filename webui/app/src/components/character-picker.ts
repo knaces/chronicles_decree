@@ -5,7 +5,7 @@ import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import { characterAvatarURL } from "../state/entity-images";
 import { formList } from "../state/forms";
-import { sync } from "../state/sync";
+import { publishChange } from "../state/changes";
 import { toast } from "../state/toast";
 import type { Character, UniverseSummary } from "../api/types";
 import "./pick-panel";
@@ -279,7 +279,7 @@ export class CharacterPicker extends LitElement {
         | (HTMLElement & { clear?: () => void })
         | null)?.clear?.();
       await store.refreshCharacters();
-      sync.post({ type: "CHARACTERS_CHANGED" });
+      publishChange("characters");
       await this.add(character.id);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
@@ -293,7 +293,7 @@ export class CharacterPicker extends LitElement {
     try {
       const character = await api.characters.import(this._universe, this._cardKey);
       await store.refreshCharacters();
-      sync.post({ type: "CHARACTERS_CHANGED" });
+      publishChange("characters");
       await this.add(character.id);
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);

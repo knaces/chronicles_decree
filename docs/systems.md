@@ -130,7 +130,7 @@ JSON, and disallow unknown fields.
   prefix) with no trailing text opens a suggestion list; ArrowUp/Down moves,
   Enter/Tab inserts the snippet, Escape closes, and `/image` stays reserved.
 - The WebUI keeps one cached list (`state/quick-replies.ts`, local subscribers
-  plus a `QUICK_REPLIES_CHANGED` broadcast) and edits it in the dedicated
+  plus a `quick-replies` data-change broadcast) and edits it in the dedicated
   **Settings → Quick replies** tab (`settings-quick-replies`: filter, new,
   create/save/reorder/delete, shortcut validation).
 
@@ -922,10 +922,18 @@ response modes are distinct and must not be described as one path:
   `/image scene`/focus and bare `/image` are scene mode. `components/command-help.ts`
   renders the popup from the registry (prompt bar menu → **Commands…**), and the
   composer autocomplete lists commands beside quick replies.
-- Cross-window sync uses BroadcastChannel; child windows are the same bundle
-  with `?window=`. `CHAT_SETTINGS_CHANGED` tells the master to refresh cached
-  chat info and the effective pull windows after a child edits settings,
-  image/history overrides, or lorebook attachments.
+- **Data-change bus (D-095):** `state/changes.ts` is the one editor/refresh
+  channel. Writers call `publishChange(domain, detail?)` after a commit;
+  `subscribeChange(domain | domains, handler, { remoteOnly })` refreshes any
+  open surface. Domains: `promptbook`, `characters`, `universes`, `lorebook`,
+  `state`, `chat-settings`, `connections`, `quick-replies`, `profile`. It emits
+  locally, posts `DATA_CHANGED {domain, detail, source}` over the shared
+  BroadcastChannel, and re-emits remote messages, so pop-out windows join
+  automatically. `source` filters local echoes (`remoteOnly`) so a writer with
+  unsaved edits never reloads itself. `app-shell` uses the bus for chat
+  settings/turns/images, characters, and the no-connection hint; the
+  promptbook, character, universe, lorebook, state, history/images panels,
+  connection reactor, quick-reply cache, and profile cache subscribe.
 - Accessibility: `prompt-dialog` is a real modal (`role="dialog"`,
   `aria-modal`, `aria-labelledby`, focus trap, Escape/Enter, opener focus
   restored); `app-overlays` closes the active overlay on Escape unless a child

@@ -10,11 +10,8 @@ export interface SyncMessage {
     | "GENERATION_ERROR"
     | "DRAFT_UPDATE"
     | "DRAFT_COMMIT"
-    | "CONNECTIONS_CHANGED"
-    | "CHARACTERS_CHANGED"
-    | "QUICK_REPLIES_CHANGED"
     | "UI_CHANGED"
-    | "CHAT_SETTINGS_CHANGED"
+    | "DATA_CHANGED"
     | "PARTY_WINDOW_CLOSED"
     | "MEDIA_WINDOW_CLOSED";
   chatId?: number;

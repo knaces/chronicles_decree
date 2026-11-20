@@ -3,6 +3,7 @@ import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api, ApiError } from "../api/client";
 import { sync } from "../state/sync";
+import { subscribeChange } from "../state/changes";
 import { commitIfDirty } from "../state/drafts";
 import { openWindowFor, parseRoute, routeForLanding, type Route } from "../router";
 import type { CompressorConfig } from "../state/compressor";
@@ -137,6 +138,7 @@ export class AppShell extends LitElement {
   });
 
   private unsubscribe?: () => void;
+  private detachChanges?: () => void;
   private unsubscribeStore?: () => void;
   private unsubscribeQueue?: () => void;
   private route: Route = parseRoute();
@@ -195,8 +197,26 @@ export class AppShell extends LitElement {
     this.addEventListener("open-lorebook-window", this.openLorebookWindow);
     this.addEventListener("open-chat-settings-window", this.openChatSettingsWindow);
     this.addEventListener("open-ui-kit", this.openUiKitWindow);
-    window.addEventListener("chronicles:connections-changed", this.onConnectionsChanged);
     window.addEventListener("chronicles:connection-needed", this.onConnectionNeeded);
+    this.detachChanges = subscribeChange(
+      ["connections", "characters", "chat-settings"],
+      (change) => {
+        if (change.domain === "connections") {
+          void this.openActivityWhenNoConnections();
+          return;
+        }
+        if (change.domain === "characters") {
+          void store.refreshCharacters();
+          return;
+        }
+        const chatId = Number(change.detail?.chatId ?? 0);
+        if (!store.activeChatId || (chatId && chatId !== store.activeChatId)) return;
+        void (async () => {
+          await store.refreshChatSettings();
+          await Promise.all([store.refreshTurns(), store.refreshImages()]);
+        })();
+      },
+    );
     void loadQuickReplies();
     void loadUi();
     if (this.windowKind !== null) {
@@ -228,26 +248,11 @@ export class AppShell extends LitElement {
         this._mediaRailCollapsed = this._mediaRailBeforeWindow;
         return;
       }
-      if (msg.type === "CONNECTIONS_CHANGED") {
-        void this.openActivityWhenNoConnections();
-        return;
-      }
-      if (msg.type === "CHARACTERS_CHANGED") {
-        void store.refreshCharacters();
-        return;
-      }
       if (msg.type === "UI_CHANGED") {
         void reloadUi();
         return;
       }
       if (!store.activeChatId || msg.chatId !== store.activeChatId) return;
-      if (msg.type === "CHAT_SETTINGS_CHANGED") {
-        void (async () => {
-          await store.refreshChatSettings();
-          await Promise.all([store.refreshTurns(), store.refreshImages()]);
-        })();
-        return;
-      }
       if (msg.type === "TURN_UPDATE" || msg.type === "DRAFT_COMMIT") {
         void (async () => {
           await store.refreshTurns();
@@ -295,8 +300,9 @@ export class AppShell extends LitElement {
     this.removeEventListener("open-lorebook-window", this.openLorebookWindow);
     this.removeEventListener("open-chat-settings-window", this.openChatSettingsWindow);
     this.removeEventListener("open-ui-kit", this.openUiKitWindow);
-    window.removeEventListener("chronicles:connections-changed", this.onConnectionsChanged);
     window.removeEventListener("chronicles:connection-needed", this.onConnectionNeeded);
+    this.detachChanges?.();
+    this.detachChanges = undefined;
     this.unsubscribe?.();
     this.unsubscribeStore?.();
     this.unsubscribeQueue?.();
@@ -433,10 +439,6 @@ export class AppShell extends LitElement {
       // keep the current state on a transient failure
     }
   }
-
-  private onConnectionsChanged = (): void => {
-    void this.openActivityWhenNoConnections();
-  };
 
   private openPartyWindow = (): void => {
     this._partyBeforeWindow = this._partyOpen;

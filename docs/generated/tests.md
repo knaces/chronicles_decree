@@ -901,6 +901,11 @@
 | `webui/app/src/state/capture.test.ts` | keeps the request body and coalesces deltas into streams |
 | `webui/app/src/state/capture.test.ts` | never downgrades an error to done |
 | `webui/app/src/state/capture.test.ts` | records attach failures and cancellation |
+| `webui/app/src/state/changes.test.ts` | data change bus |
+| `webui/app/src/state/changes.test.ts` | delivers a channel message for any subscribed domain and ignores unknown domains |
+| `webui/app/src/state/changes.test.ts` | isolates a failing subscriber from the rest |
+| `webui/app/src/state/changes.test.ts` | notifies local subscribers and broadcasts the domain |
+| `webui/app/src/state/changes.test.ts` | skips local echoes for remote-only subscribers but accepts other windows |
 | `webui/app/src/state/chat-options.test.ts` | chat option helpers |
 | `webui/app/src/state/chat-options.test.ts` | defaults streaming on and only stores the off switch |
 | `webui/app/src/state/chat-options.test.ts` | keeps unmanaged chat keys advanced |

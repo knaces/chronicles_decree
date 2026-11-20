@@ -7,6 +7,7 @@ import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
 import { downloadJson } from "../state/download";
 import { formValue } from "../state/forms";
+import { publishChange, subscribeChange } from "../state/changes";
 import "./pick-panel";
 import "./library-shell";
 import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
@@ -75,7 +76,27 @@ export class SettingsPromptbook extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    this.detach = subscribeChange(
+      "promptbook",
+      (change) => {
+        void this.load().then(() => {
+          const name = change.detail?.name;
+          if (typeof name === "string" && name === this._selected) {
+            this.requestUpdate();
+          }
+        });
+      },
+      { remoteOnly: true },
+    );
   }
+
+  disconnectedCallback(): void {
+    this.detach?.();
+    this.detach = undefined;
+    super.disconnectedCallback();
+  }
+
+  private detach?: () => void;
 
   private async load(): Promise<void> {
     try {
@@ -138,7 +159,7 @@ export class SettingsPromptbook extends LitElement {
   }
 
   private notifyChanged(): void {
-    window.dispatchEvent(new CustomEvent("chronicles:promptbook-changed"));
+    publishChange("promptbook", { name: this._selected ?? "" });
   }
 
   private async save(e: Event, existing?: PromptbookEntry): Promise<void> {

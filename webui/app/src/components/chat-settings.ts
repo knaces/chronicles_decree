@@ -4,7 +4,7 @@ import { api } from "../api/client";
 import { store } from "../state/store";
 import { loadProfile } from "../state/profile";
 import { connections, connectionsFor } from "../state/connections";
-import { sync } from "../state/sync";
+import { publishChange, subscribeChange } from "../state/changes";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
 import type { ChatInfo, ConnectionSummary, UniverseCard } from "../api/types";
@@ -198,6 +198,7 @@ export class ChatSettings extends LitElement {
   declare _error: string;
   private loadedChatId: number | null = null;
   private unsubscribe?: () => void;
+  private detachChanges?: () => void;
 
   constructor() {
     super();
@@ -223,7 +224,11 @@ export class ChatSettings extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    window.addEventListener("chronicles:promptbook-changed", this.onPromptbookChanged);
+    this.detachChanges = subscribeChange(
+      ["promptbook", "chat-settings"],
+      () => void this.load(),
+      { remoteOnly: true },
+    );
     this.unsubscribe = store.subscribe(() => {
       if (store.activeChatId !== this.loadedChatId) void this.load();
     });
@@ -231,16 +236,12 @@ export class ChatSettings extends LitElement {
   }
 
   disconnectedCallback(): void {
-    window.removeEventListener("chronicles:promptbook-changed", this.onPromptbookChanged);
+    this.detachChanges?.();
+    this.detachChanges = undefined;
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     super.disconnectedCallback();
   }
-
-  /** Promptbook writes elsewhere refresh the referenced toggles while open. */
-  private onPromptbookChanged = (): void => {
-    void this.load();
-  };
 
   protected firstUpdated(): void {
     if (this.initialTab && TABS.some((tab) => tab.id === this.initialTab)) {
@@ -306,7 +307,7 @@ export class ChatSettings extends LitElement {
       const updated = await api.chats.updateSettings(chatId, { [kind]: map });
       this._info = updated;
       store.setChatInfo(updated);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      publishChange("chat-settings", { chatId });
       if (kind === "instructions") this._instructions = map;
       else if (kind === "post_instructions") this._post = map;
       else this._promptbook = map;
@@ -340,7 +341,7 @@ export class ChatSettings extends LitElement {
       const updated = await api.chats.updateSettings(chatId, patch);
       this._info = updated;
       store.setChatInfo(updated);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      publishChange("chat-settings", { chatId });
       await store.refreshTurns();
       toast("chat settings saved", "success");
     } catch (err) {
@@ -373,7 +374,7 @@ export class ChatSettings extends LitElement {
       this._post = { ...(updated.post_instructions ?? {}) };
       this._promptbook = { ...(updated.promptbook ?? {}) };
       store.setChatInfo(updated);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      publishChange("chat-settings", { chatId });
       toast("toggles reset to defaults", "success");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -391,7 +392,8 @@ export class ChatSettings extends LitElement {
       const updated = await api.chats.updateSettings(chatId, { promptbook_refs: next });
       this._info = updated;
       store.setChatInfo(updated);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      publishChange("chat-settings", { chatId });
+      publishChange("promptbook", { attached: next.length });
       this._chatRefs = Array.from(new Set(updated.promptbook_refs ?? []));
       this._promptRefs = Array.from(new Set([...this._profileRefs, ...this._chatRefs]));
       toast("promptbook attachments updated", "success");

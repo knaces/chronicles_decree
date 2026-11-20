@@ -5,7 +5,7 @@ import { displayName } from "../api/naming";
 import type { Character, ImageAsset, UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
 import { store } from "../state/store";
-import { sync } from "../state/sync";
+import { publishChange, subscribeChange } from "../state/changes";
 import { characterAvatarURL } from "../state/entity-images";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
@@ -98,7 +98,20 @@ export class SettingsCharacters extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    this.detachChanges = subscribeChange(
+      "characters",
+      () => void this.load(),
+      { remoteOnly: true },
+    );
   }
+
+  disconnectedCallback(): void {
+    this.detachChanges?.();
+    this.detachChanges = undefined;
+    super.disconnectedCallback();
+  }
+
+  private detachChanges?: () => void;
 
   private async reloadTemplates(): Promise<void> {
     this._error = "";
@@ -107,7 +120,7 @@ export class SettingsCharacters extends LitElement {
       await this.load();
       if (this._selected !== null) this.selectCharacter(this._selected);
       await store.refreshCharacters();
-      sync.post({ type: "CHARACTERS_CHANGED" });
+      publishChange("characters");
       const summary = `+${report.added} added, ${report.updated} updated, ${report.duplicates} unchanged, ${report.skipped} kept`;
       toast(`character templates: ${summary}`, "success");
       if (report.warnings?.length) {
@@ -250,7 +263,7 @@ export class SettingsCharacters extends LitElement {
       toast(existing ? `saved ${displayName(saved.name)}` : `created ${displayName(saved.name)}`, "success");
       await this.load();
       await store.refreshCharacters();
-      sync.post({ type: "CHARACTERS_CHANGED" });
+      publishChange("characters");
       this.selectCharacter(saved.id);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
@@ -267,7 +280,7 @@ export class SettingsCharacters extends LitElement {
       c.id === id ? { ...c, images: e.detail } : c,
     );
     void store.refreshCharacters();
-    sync.post({ type: "CHARACTERS_CHANGED" });
+    publishChange("characters");
   }
 
   private async exportCharacter(c: Character): Promise<void> {
@@ -303,7 +316,7 @@ export class SettingsCharacters extends LitElement {
       if (this._selected === c.id) this.selectCharacter(null);
       await this.load();
       await store.refreshCharacters();
-      sync.post({ type: "CHARACTERS_CHANGED" });
+      publishChange("characters");
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       this._error = message;
@@ -330,7 +343,7 @@ export class SettingsCharacters extends LitElement {
       toast(`imported ${displayName(imported.name)}`, "success");
       await this.load();
       await store.refreshCharacters();
-      sync.post({ type: "CHARACTERS_CHANGED" });
+      publishChange("characters");
       this.selectCharacter(imported.id);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);

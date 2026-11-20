@@ -12,7 +12,7 @@ import type {
   ProviderSpec,
   SecretInfo,
 } from "../api/types";
-import { sync } from "../state/sync";
+import { publishChange } from "../state/changes";
 import { formValue } from "../state/forms";
 import { connections } from "../state/connections";
 import { loadDefaults } from "../state/defaults";
@@ -489,8 +489,7 @@ export class SettingsConnections extends LitElement {
 
   private connectionsChanged(): void {
     connections.invalidate();
-    sync.post({ type: "CONNECTIONS_CHANGED" });
-    window.dispatchEvent(new CustomEvent("chronicles:connections-changed"));
+    publishChange("connections");
   }
 
   isSelected(kind: Selection["kind"], key: string | number | null): boolean {

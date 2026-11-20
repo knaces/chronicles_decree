@@ -11,7 +11,7 @@ const apiMock = vi.hoisted(() => ({
 }));
 
 vi.mock("../api/client", () => ({ api: apiMock }));
-vi.mock("../state/sync", () => ({ sync: { post: vi.fn() } }));
+vi.mock("../state/sync", () => ({ sync: { post: vi.fn(), on: vi.fn(() => () => {}) } }));
 vi.mock("../state/toast", () => ({ toast: vi.fn() }));
 vi.mock("./prompt-dialog", () => ({ confirmAction: vi.fn(async () => true) }));
 

@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { parseRoute, openWindowFor } from "../router";
 import { confirmAction, promptText } from "./prompt-dialog";
 import { sync } from "../state/sync";
+import { publishChange } from "../state/changes";
 import { toast } from "../state/toast";
 import { regenerateTurn, continueTurn } from "../state/regenerate";
 import {
@@ -443,7 +444,7 @@ export class ChatHistory extends LitElement {
     try {
       const info = await api.chats.updateSettings(chatId, { greeting_index: index });
       store.setChatInfo(info);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId });
+      publishChange("chat-settings", { chatId });
       await store.refreshTurns();
     } catch (err) {
       toast(err instanceof Error ? err.message : String(err), "error");

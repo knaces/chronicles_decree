@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { store } from "../state/store";
-import { sync } from "../state/sync";
+import { publishChange, subscribeChange } from "../state/changes";
 import { toast } from "../state/toast";
 import { defaultHistoryConfig, normalizeHistoryConfig } from "../state/history";
 import { SparseOverrides } from "../state/overrides";
@@ -135,7 +135,25 @@ export class ChatHistoryPanel extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    this._detachChanges = subscribeChange(
+      "chat-settings",
+      (change) => {
+        const chatId = Number(change.detail?.chatId ?? 0);
+        if (chatId && chatId !== this.chatId) return;
+        if (this._o.dirty || this._busy) return;
+        void this.load();
+      },
+      { remoteOnly: true },
+    );
   }
+
+  disconnectedCallback(): void {
+    this._detachChanges?.();
+    this._detachChanges = undefined;
+    super.disconnectedCallback();
+  }
+
+  private _detachChanges?: () => void;
 
   private async load(): Promise<void> {
     if (!this.chatId) return;
@@ -201,7 +219,7 @@ export class ChatHistoryPanel extends LitElement {
       if (!history) return;
       const info = await api.chats.updateSettings(this.chatId, { history });
       store.setChatInfo(info);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId: this.chatId });
+      publishChange("chat-settings", { chatId: this.chatId });
       this.applyInfo(info);
       await Promise.all([store.refreshTurns(), store.refreshImages()]);
       toast("history settings saved", "success");
@@ -223,7 +241,7 @@ export class ChatHistoryPanel extends LitElement {
         history: this._o.resetAllPayload(),
       });
       store.setChatInfo(info);
-      sync.post({ type: "CHAT_SETTINGS_CHANGED", chatId: this.chatId });
+      publishChange("chat-settings", { chatId: this.chatId });
       this.applyInfo(info);
       await Promise.all([store.refreshTurns(), store.refreshImages()]);
       toast("history overrides cleared", "success");

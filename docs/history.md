@@ -3,6 +3,55 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Data-change bus for editors and pop-out windows (D-095)
+
+**Scope**
+- New `webui/app/src/state/changes.ts`: `publishChange(domain, detail?)` emits
+  locally and posts `DATA_CHANGED {domain, detail, source}` on the shared
+  BroadcastChannel; `subscribeChange(domain | domains, handler, {remoteOnly})`
+  refreshes subscribers; `isLocalChange`/`changeVersion` support diagnostics.
+  Remote messages re-emit locally and are never re-broadcast, and a failing
+  subscriber cannot break the rest.
+- Domains: `promptbook`, `characters`, `universes`, `lorebook`, `state`,
+  `chat-settings`, `connections`, `quick-replies`, `profile`.
+- Writers publish after commit: promptbook save/delete; character
+  create/update/delete/import/reload; universe save/copy/delete/reload;
+  lorebook entry save/toggle/delete, book clear/create, and attachments; state
+  save/toggle; chat settings toggles/refs/scenario/name; history/images
+  overrides; connections; quick replies; profile PATCH.
+- Subscribers reload the matching surface: chat settings (promptbook and
+  chat-settings domains), chat history/images panels (chat-settings, respecting
+  unsaved overrides), promptbook library, character library list, universe
+  library list, chat/global lorebook (reload book/list), state panel (skips
+  when locally dirty), connection reactor, quick-reply cache, profile cache,
+  and app-shell (refreshes chat info/turns/images, characters, and the
+  no-connection hint).
+- Removed the ad-hoc `CONNECTIONS_CHANGED`/`CHARACTERS_CHANGED`/
+  `QUICK_REPLIES_CHANGED`/`CHAT_SETTINGS_CHANGED` sync types plus the
+  `chronicles:promptbook-changed`/`chronicles:connections-changed` window
+  events they duplicated.
+
+**Decisions**
+- One bus, not per-feature messages: the domain is the invalidation key, so a
+  new editor only picks a domain instead of inventing another event.
+- Pop-outs are first class because the transport is the existing
+  BroadcastChannel; every window loads the same module and subscribes in the
+  element lifecycle.
+- `remoteOnly` is the default posture for writers: they already updated their
+  own state, and a reload could clobber unsaved edits (history/images panels
+  and the state panel also guard on their dirty flags). app-shell accepts local
+  changes because it is a reader.
+- `source` is generated per window, so pop-outs never process their own echo;
+  the optional source parameter exists for relays/tests.
+
+**Verification**
+- New `state/changes.test.ts` covers local notify + broadcast payload,
+  remote-only filtering, per-domain subscription, channel delivery, unknown
+  domains, version increments, and subscriber isolation.
+- Full Vitest suite (500 tests) and `scripts/check.ps1` green; cross-window
+  behavior checked with two CDP tabs (chat-settings rename and a lorebook
+  toggle refresh in the other window).
+
 ## 2026-11-20 - Editor cleanup: universe preview, lorebook gate, state overlay
 
 **Scope**
