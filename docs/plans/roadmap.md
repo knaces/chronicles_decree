@@ -42,22 +42,21 @@ Rules:
 
 | Metric | Value |
 |---|---|
-| Go packages | 43 (41 under `src/`, including the root and `chat/prompt`; 2 `cmd/`) |
-| Go source / tests | 40,804 / 25,278 lines (202 / 154 files) |
-| WebUI source / tests | 38,211 / 8,034 lines (167 / 85 files) |
+| Go packages | 45 (including `src/` subpackages and the two `cmd/` tools) |
+| Go source / tests | 38,484 / 24,140 lines (206 / 161 files) |
+| WebUI source / tests | 39,731 / 8,877 lines (180 / 98 files) |
 | `go test ./...` | green (all packages) |
-| `npm test` | green (89 files, 461 tests) |
+| `npm test` | green (98 files, 521 tests) |
 | `golangci-lint run` | 0 issues |
 | HTTP route registrations | 161 |
 | Typed `route[T]` write helper | 18 call sites |
 | Hand-written `errorBody{...}` sites | 124 |
-| Largest Go files | `storage/chatlog.go` 952, `cmd/docsgen/main.go` 824, `auth/auth.go` 664, `api/types.go` 521, `api/manager.go` 517, `scroll/engine.go` 502, `httpapi/api_routes.go` 468, `lorebooks/spec.go` 465 |
-| Largest TS files | `settings-connections.ts` 886, `app-shell.ts` 803, `universe-editor.ts` 710, `party-manager.ts` 671, `connection-form-views.ts` 637, `state/compressor.ts` 637, `lorebook-entry-editor.ts` 631, `last-reply.ts` 617 |
+| Largest Go files (`src/`) | `storage/chatlog.go` 907, `auth/auth.go` 612, `api/manager.go` 491, `api/types.go` 475, `httpapi/api_routes.go` 458, `scroll/engine.go` 456 |
+| Largest TS files | `universe-editor.ts` 1029, `settings-connections.ts` 841, `party-manager.ts` 782, `app-shell.ts` 741, `state/compressor.ts` 692, `lorebook-entry-editor.ts` 675 |
 
-Refreshed by FH-16 after the hardening waves (FH-00 to FH-15): the largest
-owners shrank through the server/UI compartmentalization packets, and the
-baseline counts the post-split tree. Re-measure before using these numbers to
-size new work.
+Refreshed 2026-11-20 after the editor/UI cleanup pass (the lorebook, universe,
+and state editors plus the D-093/D-094 editor work). Counts are measured from
+the current tree. Re-measure before using these numbers to size new work.
 
 
 **Healthy — do not churn:** dependency direction still holds (`storage` is the
@@ -104,16 +103,16 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | QUAL-01 | **Versioning policy + first tag** | Landed as [versioning.md](../versioning.md) with the build/schema/bundle/API rules. Next action is a release decision, not more code: tag `v0.1.0` when a wave is presentable, `v1.0.0` only after migration + import + backup gates. | this change | S |
 | QUAL-02 | **Tag filters switch to multiselect above ~20 options** — **done** (W1-1) | `pick-panel` renders every filter as a chip row (`pick-panel.ts:189-211`, `:417`). Above ~20 options it now switches to the searchable `ui-multiselect` (or a filter mode of it), keeping chips for small sets. | D-070 | S |
 | QUAL-03 | **Profile tab reorganization** — **done 2026-11-20** | Settings → Profile accumulated identity, party defaults, scroll/cache, prompt defaults, and connection defaults with little inline help. Group them and document each section. | D-066 | M |
-| QUAL-04 | **Toggle-switch component** | One accessible on/off control to replace plain checkboxes in settings and trigger rows. | D-065 | S–M |
-| QUAL-05 | **Built-in theme presets** | Bright and low-contrast palettes on the existing `--ui-*` system, with a picker in Appearance. | D-067 | M |
+| QUAL-04 | **Toggle-switch component** — **done 2026-11-20** (`ui-toggle` in party settings and Debug) | One accessible on/off control to replace plain checkboxes in settings and trigger rows. | D-065 | S–M |
+| QUAL-05 | **Built-in theme presets** — **done 2026-11-20** (`UI_PRESETS` dark/light/high-contrast) | Bright and low-contrast palettes on the existing `--ui-*` system, with a picker in Appearance. | D-067 | M |
 | QUAL-06 | **Popover / anchored panel** — **done 2026-11-20** (`ui-popover`; party committed-turn reader + UI kit) | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S-M |
 | QUAL-07 | **Unified "Generation" workspace** | Optional merge of Connections, Global Queue, and Images once Settings is reworked. | D-069 | M |
 | QUAL-08 | **Menu accessibility follow-up** — **done 2026-11-20** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
-| QUAL-09 | **UI test coverage + coverage gate** | Component/state gaps remain (D-011). Add a coverage report first; enforce only after a stable baseline. | D-011 | M |
-| QUAL-10 | **E2E in CI + menu helper library** | The CDP harness is local-only and menu paths traverse shadow roots inline. | D-010, D-027 | M |
-| QUAL-11 | **Schema docs from Go types** | Route tables are generated; request/response payloads are curated prose. | D-015 | M |
-| QUAL-12 | **Tooling cleanup** | Local `go test -race` on Windows (D-008), deeper frontend route extraction in `docsgen` (D-009), absorb the archived spec (D-007). | D-007/008/009 | S |
-| QUAL-13 | **Version-doc lockstep** | Corrected `database.md` (chat schema is v5). Keep schema versions, generated facts, and the versioning checklist in the same change as any migration. | this change | S |
+| QUAL-09 | **UI test coverage + coverage gate** — **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (98 files, 521 tests) but has no coverage report; add one before enforcing. | D-011 | M |
+| QUAL-10 | **E2E in CI + menu helper library** — **menu helper done**; advisory CI job landed, blocking status open | The CDP harness runs locally and in the manual/tag-only advisory job; promotion waits on a pinned browser image. | D-010, D-027 | M |
+| QUAL-11 | **Schema docs from Go types** — **request bodies done** (`docs/generated/api-requests.md`); response shapes open | Route tables and request structs are generated; response payloads remain curated prose. | D-015 | M |
+| QUAL-12 | **Tooling cleanup** — **D-007/D-009 done**; local Windows race run needs a C compiler | D-008 remains: install MinGW/LLVM and set `CGO_ENABLED=1`; `scripts/check -Race` already runs when available. | D-007/008/009 | S |
+| QUAL-13 | **Version-doc lockstep** — **current** (profile v8, chat v6 documented) | Keep schema versions, generated facts, and the versioning checklist in the same change as any migration. | this change | S |
 
 ## C. Refactor — Generalize (`GEN`)
 
@@ -123,8 +122,8 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | GEN-02 | **One gallery mutation + route shape** | `character/images.go` (134) and `universe/images.go` (144) repeat add/update/delete/set-primary; `httpapi/entity_image_routes.go:138-221` and `:330-397` repeat five handlers each. | Add slice-level gallery helpers in `imageasset` (add/update/delete/primary) and thin per-entity wrappers. A typed generic HTTP adapter is optional — do not force it if signatures fight. | M |
 | GEN-03 | **One MIME→extension helper** — **done** (W1-3) | `chat/image_prompt.go` (`extensionForMIME`) and `httpapi/entity_image_routes.go` (`generatedAssetExt`) duplicated `media.ExtensionForMIME` plus a PNG fallback. | `media.ExtensionForMIMEOr(mime, fallback)` is the one helper; scene finish, branch copies, and entity Imagine use it. | S |
 | GEN-04 | **One request-body entry point** — **done** (W1-2) | `api.BuildRequestBody` (`api/transport.go`) was a duplicate of `api.BuildBody` (`api/protocol.go:47-51`); only `chat/chat.go` called the alias. | Deleted the alias; the debug payload preview and protocol tests use `BuildBody`. | S |
-| GEN-05 | **Finish typed route-helper adoption** | 12 `route[T]` call sites vs 149 route registrations. Hand-written decode/status/error blocks still vary. | Convert one resource file per packet; do not do a 149-handler sweep. Behavior-preserving. | M |
-| GEN-06 | **Shared combobox core for select/multiselect** | `ui-select.ts` (583) and `ui-multiselect.ts` (328) both implement query filtering, suggestion state, Arrow/Enter/Escape handling, and an anchored list. | Extract the query/navigation core; keep single-select vs chips as the differing view. This is the cheapest route to QUAL-02. Gate: only if the filter mode actually uses it. | M |
+| GEN-05 | **Finish typed route-helper adoption** | 18 `route[T]` call sites vs 161 route registrations. Hand-written decode/status/error blocks still vary. | Convert one resource file per packet; do not do a 161-handler sweep. Behavior-preserving. | M |
+| GEN-06 | **Shared combobox core for select/multiselect** | `ui-select.ts` (510) and `ui-multiselect.ts` (414) both implement query filtering, suggestion state, Arrow/Enter/Escape handling, and an anchored list. | Extract the query/navigation core; keep single-select vs chips as the differing view. This is the cheapest route to QUAL-02. Gate: only if the filter mode actually uses it. | M |
 | GEN-07 | **Cache-hint wrappers (optional)** | `contextWindowFor`/`contextWindowPartyFor` and `applyCacheHints`/`applyPartyCacheHints` (`chat/prompt_identity.go:14-36`, `:97-120`) differ only by payload kind. | Collapse with a kind parameter **only when** a third identity mode appears; otherwise the duplication is clearer than the parameter. | S |
 | GEN-08 | **Reaction prompt builder (conditional)** | `partyMessages`/`partyPiggybackMessages`/`partyShortMessages` (`chat/party_prompt.go`) and `universeResponseMessages`/`universeShortBlocks` (`chat/universe_prompt.go`) repeat prefix/tail/wrap/budget assembly. | Only if FEAT-03/04 touches the builders. Golden-test every mode first; the current split is readable. | M–L |
 
@@ -133,15 +132,15 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | ID | Owner | Split | Target |
 |---|---|---|---|
 | CMP-01 | `chat/chat.go` (925 → 176) — **done** (2026-11-18) | `session_create.go` (CreateSessionOpts/CreateSession), `turns.go` (append/edit/delete/move/list/get + greeting sync + ContextWindow), `preview.go` (PayloadPreview + party previews), `session_info.go` (SessionInfo type/view), `party_facade.go` (roster facade), `lifecycle.go` (keepalive/close/delete/notify/compress hook), `refs.go` (parseRefs). `chat.go` keeps the package doc, Scroll boundary, settings keys, Manager, constructor, locks, connection helpers, dependency setters. | No file > ~400; public `*Manager` API unchanged; tests pass without edits. |
-| CMP-02 | `lorebooks/lorebooks.go` (809) | `spec.go` (types, Normalize, Spec, Validate), `evaluate.go` (Triggered/trigger/turn/window/Evaluate), `render.go` (baked/append/update/transient). | Engine policy unchanged; only moves. |
-| CMP-03 | `lorebookmgr/manager.go` (720) | `target.go` (type/target/return parsing + validation), `books.go` (listing/filtering/book detail), `entries.go` (entry CRUD + emit), `resolve.go` (ResolveChat). `home.go` already owns storage adapters. | Manager surface unchanged. |
-| CMP-04 | `character/character.go` (737), `universe/manager.go` (679) | Character: `sheet.go` (types/normalize/validate/records), `manager.go` (CRUD), `import.go` (ImportSheet/Import/templates). Universe: extract lorebook CRUD to `lorebook.go` and folder copy/import to `import.go`. | Keep asset/gallery ops in their existing `images.go`. |
-| CMP-05 | `chat/party.go` (550) | `party_settings.go` (settings/patch/apply/effective), `party_roster.go` (add/seed/persona/normalize), `party_triggers.go` (trigger types); `partyconfig.go` keeps the atomic mutation. | Avoid a third party file that only forwards. |
+| CMP-02 | `lorebooks/lorebooks.go` — **done 2026-11-20** | Split into `spec.go` (types, Normalize, Spec, Validate), `evaluate.go` (trigger/turn/window/Evaluate), and `render.go` (baked/append/update/transient). | Engine policy unchanged. |
+| CMP-03 | `lorebookmgr/manager.go` — **done 2026-11-20** | Split into `target.go` (type/target/return + validation), `books.go`, `entries.go`, and `resolve.go`; `home.go` owns the storage adapters. | Manager surface unchanged. |
+| CMP-04 | `character/character.go`, `universe/manager.go` — **done 2026-11-20** | Character split into `sheet.go`, `import.go`, `templates.go`, and `render.go`; universe into `types.go`, `lorebook.go`, `import.go`, and `manager.go`. | No behavior change. |
+| CMP-05 | `chat/party.go` — **done 2026-11-20** | Split into `party_settings.go`, `party_roster.go`, `party_triggers.go`, `party_turns.go`/`party_universe.go`/`party_prompt.go`; `partyconfig.go` keeps the atomic mutation. | No behavior change. |
 | CMP-06 | `storage/chatlog.go` (907) | `chatlog_write.go` (append/insert/meta/staleness), `chatlog_read.go` (list/window/count/by-id), `chatlog_position.go` (edit/delete/move/rebalance), `chatlog_compressed.go` + `chatlog_delete.go` (range/image cleanup). | Storage stays the only SQL importer. **Optional:** high cohesion means line count alone is not a reason. |
 | CMP-07 | `auth/auth.go` (612) | `accounts.go`, `sessions.go`, `invitations.go` (only if auth is touched again). | No behavior change. |
-| CMP-08 | WebUI orchestration | `app-shell.ts` (826): extract window/open-overlay navigation and the auth gate into state controllers. `settings-connections.ts` (848): move model/address caching to a state module, leaving selection + forms. `party-manager.ts` (840): extract the trigger modal and party-draft actions. | Screens keep their public element tags and events. |
-| CMP-09 | WebUI screens | `chat-lorebook.ts` (701) → books pane / entries pane / editor host; `chat-explorer.ts` (660) → last-chat + chat list + new-chat form; `context-inspector.ts` (630) → settings tab / block views; `last-reply.ts` (591) → pending/stream boxes if FEAT-03 grows it. | One concern per file; shared primitives stay. |
-| CMP-10 | `api/types.ts` (950) | Split by domain (`connections`, `chats`, `party`, `images`, `entities`, `settings`) behind a barrel re-export. | Type-only move; imports keep working through the barrel. |
+| CMP-08 | WebUI orchestration — **partially done** | Auth gate, window/open-overlay routing, connection polling, model catalog, and profile writes live in state controllers. Remaining owners: `app-shell.ts` (741), `settings-connections.ts` (841), `party-manager.ts` (782). | Extract selection/render orchestration only; leave the elements' public props/events intact. |
+| CMP-09 | WebUI screens — **mostly done** | `chat-lorebook.ts` (602), `chat-explorer.ts` (424), and `context-inspector.ts` (401) render through view modules. Remaining: `last-reply.ts` (598) still composes pending/drafts/streaming in one element. | Move the pending/draft sections into view modules when the tail surface is next touched. |
+| CMP-10 | `api/types.ts` — **done 2026-11-20** | Split by domain into `types-*.ts` behind the `types.ts` barrel. | Type-only move; imports keep working through the barrel. |
 
 **Do not split:** `scroll/*` (largest 487, cohesive), `chat/prompt`, `imageasset`,
 `media`, `macros`, `textmatch`, `notify`, and storage repos that already map one
