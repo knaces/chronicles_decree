@@ -5,17 +5,21 @@ import { api } from "../api/client";
 import { parseJsonArray } from "../state/universe-form";
 import { displayName } from "../api/naming";
 import type {
+  Character,
   ImageAsset,
   InstructionSet,
   LorebookSpec,
   UniverseCard,
+  UniverseCharacterCard,
   UniverseScenario,
 } from "../api/types";
 import { formList, formValue } from "../state/forms";
 import { universeImageURL } from "../state/entity-images";
 import type { GalleryOps } from "./image-gallery";
+import { confirmAction } from "./prompt-dialog";
 import "./universe-lorebook-tab";
 import "./image-gallery";
+import "./character-editor";
 import "./ui-tabs";
 import "./ui-multiselect";
 import "./ui-help";
@@ -59,6 +63,53 @@ function growRuleTextarea(area: HTMLTextAreaElement): void {
   area.style.overflowY = size.scroll ? "auto" : "hidden";
 }
 
+/**
+ * Folder card -> sheet-shaped draft for <character-editor>. The editor works
+ * on the global sheet shape; a card has no database id or gallery, so those
+ * stay empty and the Images section is hidden.
+ */
+export function cardToEditorSheet(card: UniverseCharacterCard): Character {
+  return {
+    id: 0,
+    name: card.name,
+    note: card.note ?? "",
+    created_by: card.created_by ?? "",
+    version: card.version ?? "",
+    tags: [...(card.tags ?? [])],
+    persona: card.persona === true,
+    personality: card.personality ?? "",
+    example: card.example ?? "",
+    description: card.description ?? { content: "" },
+    notes: card.notes ?? { content: "" },
+    entries: { ...(card.entries ?? {}) },
+    config: { ...(card.config ?? {}) },
+  };
+}
+
+/**
+ * Sheet payload -> card body. Server-owned fields (key, identity code,
+ * images, source) are dropped; the universe folder owns them.
+ */
+export function editorSheetToCard(
+  sheet: Partial<Character> & { name: string },
+): UniverseCharacterCard {
+  return {
+    key: "",
+    name: sheet.name.trim(),
+    note: sheet.note ?? "",
+    created_by: sheet.created_by ?? "",
+    version: sheet.version ?? "",
+    tags: [...(sheet.tags ?? [])],
+    persona: sheet.persona === true,
+    personality: sheet.personality ?? "",
+    example: sheet.example ?? "",
+    description: sheet.description ?? { content: "" },
+    notes: sheet.notes ?? { content: "" },
+    entries: { ...(sheet.entries ?? {}) },
+    config: { ...(sheet.config ?? {}) },
+  };
+}
+
 // Universe card editor: owned draft state and card submission live here;
 // the library shell only handles selection and save/copy/delete calls.
 export class UniverseEditor extends LitElement {
@@ -66,12 +117,16 @@ export class UniverseEditor extends LitElement {
     card: { attribute: false },
     existing: { type: Boolean },
     imagesEditable: { type: Boolean },
+    /** Private universes author character cards; templates are read-only. */
+    charactersEditable: { type: Boolean },
     editorKey: { type: String },
     tagOptions: { attribute: false },
     _mode: { state: true },
     _tab: { state: true },
     _draft: { state: true },
     _collapsedRows: { state: true },
+    _charKey: { state: true },
+    _charEpoch: { state: true },
   };
 
   static styles = [
@@ -285,6 +340,30 @@ export class UniverseEditor extends LitElement {
         display: grid;
         gap: 1px;
       }
+      .card-row.selected {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .card-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .card-actions button {
+        padding: 0 7px;
+        line-height: 20px;
+        font-size: 11px;
+      }
+      .card-editor {
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        padding: 8px;
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+        background: var(--bg);
+      }
       @media (max-width: 700px) {
         .meta-row,
         .two {
@@ -301,6 +380,7 @@ export class UniverseEditor extends LitElement {
   declare card: UniverseCard | null;
   declare existing: boolean;
   declare imagesEditable: boolean;
+  declare charactersEditable: boolean;
   declare editorKey: string;
   declare tagOptions: string[];
   declare _mode: EditorMode;
@@ -308,6 +388,10 @@ export class UniverseEditor extends LitElement {
   declare _draft: UniverseCard | null;
   /** View-only rule collapse state, keyed `<kind>:<index>`. */
   declare _collapsedRows: Record<string, boolean>;
+  /** Selected character card: "" (none), "new", or the card key. */
+  declare _charKey: string;
+  /** Bumped to reset the embedded sheet editor. */
+  declare _charEpoch: number;
   private ruleResize?: ResizeObserver;
   private ruleWidth = 0;
 
@@ -316,12 +400,15 @@ export class UniverseEditor extends LitElement {
     this.card = null;
     this.existing = false;
     this.imagesEditable = false;
+    this.charactersEditable = false;
     this.editorKey = "";
     this.tagOptions = [];
     this._mode = "form";
     this._tab = "general";
     this._draft = null;
     this._collapsedRows = {};
+    this._charKey = "";
+    this._charEpoch = 0;
   }
 
   connectedCallback(): void {
@@ -360,6 +447,8 @@ export class UniverseEditor extends LitElement {
       this._draft = cloneCard(this.card);
       this._mode = "form";
       this._tab = "general";
+      this._charKey = "";
+      this._charEpoch += 1;
       // A freshly loaded card opens rules collapsed to their name/note headers.
       this._collapsedRows = this.collapsedDefaults(this.card);
     } else if (this._draft === null && this.card) {
@@ -922,35 +1011,194 @@ export class UniverseEditor extends LitElement {
 
   private renderCharactersTab(c: UniverseCard) {
     const characters = c.characters ?? [];
+    const editable = this.charactersEditable;
+    const selected =
+      this._charKey && this._charKey !== "new"
+        ? characters.find((character) => character.key === this._charKey) ?? null
+        : null;
+    const editing = this._charKey !== "";
     return html`
       <section class="content-block">
-        <strong>Character cards <span class="hint">${characters.length} in this card</span></strong>
+        <div class="block-head">
+          <strong>Character cards <span class="hint">${characters.length} in this folder</span></strong>
+          <span class="spacer"></span>
+          ${editable
+            ? html`<button type="button" @click=${this.newCharacterCard}>new card</button>`
+            : null}
+        </div>
         <div class="hint">
-          Read-only cards from <code>characters/&lt;key&gt;.json</code> inside the universe folder. Importing
-          copies a card into your profile library, where you can edit it. Creating or editing cards directly
-          on the universe is deferred (D-089).
+          Cast cards from <code>characters/&lt;key&gt;.json</code> inside the universe folder.
+          ${editable
+            ? "Editing writes the folder file, so copy, export, and bundles carry the cast. Importing copies a card into your profile library."
+            : "Save the universe first to author cards; template universes are read-only (copy one to edit its cast)."}
         </div>
         ${characters.length === 0
           ? html`<div class="muted">No character cards in this universe folder.</div>`
           : html`<div class="card-list">
               ${characters.map(
-                (character) => html`<div class="card-row">
+                (character) => html`<div
+                  class="card-row ${this._charKey === character.key ? "selected" : ""}"
+                >
                   <div class="card-main">
-                    <strong>${character.name}</strong>
-                    <span class="hint">${character.key}${character.note ? ` · ${character.note}` : ""}</span>
+                    <strong>${displayName(character.name)}</strong>
+                    <span class="hint">
+                      ${character.key}${character.note ? ` · ${character.note}` : ""}
+                    </span>
                   </div>
-                  ${(character.tags ?? []).map((tag) => html`<span class="badge">${tag}</span>`)}
-                  ${this.existing
-                    ? html`<button
-                        type="button"
-                        @click=${() => void this.importCharacter(c, character.key)}
-                      >import into library</button>`
+                  ${character.version
+                    ? html`<span class="badge">v${character.version}</span>`
                     : null}
+                  ${(character.tags ?? []).map((tag) => html`<span class="badge">${tag}</span>`)}
+                  <div class="card-actions">
+                    ${editable
+                      ? html`<button
+                          type="button"
+                          title="edit this card file"
+                          @click=${() => this.selectCharacterCard(character.key)}
+                        >edit</button>`
+                      : null}
+                    ${this.existing
+                      ? html`<button
+                          type="button"
+                          @click=${() => void this.importCharacter(c, character.key)}
+                        >import into library</button>`
+                      : null}
+                    ${editable
+                      ? html`<button
+                          type="button"
+                          title="duplicate with a fresh identity slot"
+                          @click=${() => void this.copyCharacter(character)}
+                        >duplicate</button>
+                        <button
+                          type="button"
+                          class="danger"
+                          title="remove the card file"
+                          @click=${() => void this.deleteCharacter(character)}
+                        >delete</button>`
+                      : null}
+                  </div>
                 </div>`,
               )}
             </div>`}
+        ${editing
+          ? html`<div class="card-editor">
+              <div class="block-head">
+                <strong>${selected ? "Edit card" : "New card"}</strong>
+                <span class="hint">
+                  ${selected
+                    ? `key ${selected.key} · the key stays stable when the name changes`
+                    : "saving allocates the file key and today's identity code"}
+                </span>
+                <span class="spacer"></span>
+                <button type="button" @click=${this.closeCharacterCard}>close</button>
+              </div>
+              <character-editor
+                .character=${selected ? cardToEditorSheet(selected) : null}
+                .existing=${selected !== null}
+                .hideImages=${true}
+                .imagesEditable=${false}
+                .title=${selected
+                  ? `Card: ${displayName(selected.name)}`
+                  : "New character card"}
+                .footerHint=${"Duplicating and deleting cards happens in the list above."}
+                .tagOptions=${this.tagOptions}
+                .editorKey=${`card:${this._charKey}#${this._charEpoch}`}
+                @save=${this.saveCharacterCard}
+              ></character-editor>
+            </div>`
+          : null}
       </section>
     `;
+  }
+
+  private newCharacterCard(): void {
+    if (!this.charactersEditable) return;
+    this._charKey = "new";
+    this._charEpoch += 1;
+  }
+
+  private selectCharacterCard(key: string): void {
+    if (!this.charactersEditable) return;
+    this._charKey = key;
+    this._charEpoch += 1;
+  }
+
+  private closeCharacterCard = (): void => {
+    this._charKey = "";
+    this._charEpoch += 1;
+  };
+
+  /** Writes one card file (create or update) through the universe manager. */
+  private async saveCharacterCard(
+    e: CustomEvent<Partial<Character> & { name: string }>,
+  ): Promise<void> {
+    const current = this.card;
+    if (!current || !this.charactersEditable) return;
+    const body = editorSheetToCard(e.detail);
+    if (!body.name) {
+      toast("character name is required", "error");
+      return;
+    }
+    try {
+      const key = this._charKey;
+      const res =
+        key && key !== "new"
+          ? await api.universes.updateCharacter(current.name, key, body)
+          : await api.universes.createCharacter(current.name, body);
+      this.applyCharacterWrite(res.universe, res.character.key, true);
+      toast(`saved card ${displayName(res.character.name)}`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  /** Duplicates a card under a fresh identity slot and key. */
+  private async copyCharacter(character: UniverseCharacterCard): Promise<void> {
+    const current = this.card;
+    if (!current || !this.charactersEditable) return;
+    try {
+      const res = await api.universes.copyCharacter(current.name, character.key);
+      // Do not steal the selection: an open sheet may hold unsaved edits.
+      this.applyCharacterWrite(res.universe, res.character.key, false);
+      toast(`duplicated as ${displayName(res.character.name)}`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  private async deleteCharacter(character: UniverseCharacterCard): Promise<void> {
+    const current = this.card;
+    if (!current || !this.charactersEditable) return;
+    if (
+      !(await confirmAction(
+        "Delete character card",
+        `Delete "${displayName(character.name)}" from this universe folder? The card file is removed; library imports made from it stay.`,
+        true,
+        "Delete",
+      ))
+    ) {
+      return;
+    }
+    try {
+      await api.universes.removeCharacter(current.name, character.key);
+      const remaining = (this.draft().characters ?? []).filter(
+        (card) => card.key !== character.key,
+      );
+      this.edit({ characters: remaining });
+      // Only the open card's reset is required; other sheets keep their drafts.
+      if (this._charKey === character.key) this.closeCharacterCard();
+      toast(`deleted ${displayName(character.name)}`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
+  /** Keeps the draft, the folder list, and the shell's card in step. */
+  private applyCharacterWrite(universe: UniverseCard, key: string, select: boolean): void {
+    this.edit({ characters: universe.characters ?? [] });
+    if (!select) return;
+    this._charKey = key;
+    this._charEpoch += 1;
   }
 
   private async importCharacter(c: UniverseCard, key: string): Promise<void> {
@@ -1080,5 +1328,12 @@ function cloneCard(card: UniverseCard | null): UniverseCard | null {
       first_messages: [...(s.first_messages ?? [])],
     })),
     lorebook: { ...(card.lorebook ?? {}) },
+    characters: (card.characters ?? []).map((character) => ({
+      ...character,
+      tags: [...(character.tags ?? [])],
+      entries: { ...(character.entries ?? {}) },
+      description: { ...character.description },
+      notes: { ...character.notes },
+    })),
   };
 }

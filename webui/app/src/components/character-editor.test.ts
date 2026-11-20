@@ -93,6 +93,22 @@ describe("character editor", () => {
     expect(editor.shadowRoot!.querySelector(".entry-head")).toBeNull();
   });
 
+  it("hides the gallery and overrides the heading for folder cards", async () => {
+    const el = await mount({
+      character: character(),
+      existing: true,
+      editorKey: "card:3",
+      hideImages: true,
+      title: "Card: Mira",
+      footerHint: "Duplicating happens in the list above.",
+    });
+    const root = el.shadowRoot!;
+    expect(root.querySelector("h3")?.textContent).toContain("Card: Mira");
+    expect(root.querySelector("h3")?.textContent).not.toContain("#3");
+    expect(root.querySelector("image-gallery")).toBeNull();
+    expect(root.textContent).toContain("Duplicating happens in the list above.");
+  });
+
   it("reloads its draft when the editor key changes", async () => {
     const el = await mount({
       character: character(),

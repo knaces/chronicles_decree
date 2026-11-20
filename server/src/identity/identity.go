@@ -216,6 +216,28 @@ func CanUpgrade(incomingCreator, incomingVersion, existingCreator, existingVersi
 	return ok && cmp > 0
 }
 
+// NextVersion bumps the last numeric component of a dotted version
+// ("1.2" -> "1.3", "1.2.0" -> "1.2.1", "v2" -> "v3"). Free-form versions
+// are returned unchanged with ok=false: the app never invents a revision
+// for a label it cannot compare.
+func NextVersion(version string) (string, bool) {
+	raw := strings.TrimSpace(version)
+	parts, ok := parseVersion(raw)
+	if !ok || len(parts) == 0 {
+		return version, false
+	}
+	parts[len(parts)-1]++
+	text := make([]string, len(parts))
+	for i, n := range parts {
+		text[i] = strconv.Itoa(n)
+	}
+	next := strings.Join(text, ".")
+	if raw != "" && (raw[0] == 'v' || raw[0] == 'V') {
+		next = raw[:1] + next
+	}
+	return next, true
+}
+
 func base36(v, width int) string {
 	if v <= 0 {
 		return strings.Repeat("0", width)

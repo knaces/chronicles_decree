@@ -14,6 +14,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `bookBody` | POST /lorebook, PUT /lorebook |
 | `character.Character` | PATCH /characters/{id}, POST /characters |
 | `chat.SettingsPatch` | PATCH /chats/{id} |
+| `copyUniverseCharacterRequest` | POST /universes/{name}/characters/{key}/copy |
 | `createChatRequest` | POST /chats |
 | `deleteTurnsRequest` | POST /chats/{id}/turns/delete |
 | `draftEditRequest` | PATCH /chats/{id}/drafts/{draftKey} |
@@ -24,6 +25,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `previewCompressionRequest` | POST /lorebook/entry/compress/preview |
 | `putPartyRequest` | PUT /chats/{id}/party/{memberID} |
 | `putPromptbookRequest` | PUT /promptbook/{name} |
+| `universe.CharacterCard` | POST /universes/{name}/characters, PUT /universes/{name}/characters/{key} |
 | `universe.Universe` | PUT /universes/{name} |
 | `user.Profile` | PUT /user |
 | `user.ProfilePatch` | PATCH /user |
@@ -129,6 +131,14 @@ Defined in `server/src/chat/settings.go`.
 | `Compressor` | `compressor` | `*CompressorSettingsPatch` | Compressor replaces the chat-level compression override. |
 | `State` | `state` | `*bool` | State is the chat-level state-note toggle (nil = untouched). |
 | `Name` | `name` | `*string` | Name renames the chat (trimmed; empty is rejected). |
+
+## `copyUniverseCharacterRequest`
+
+Defined in `server/src/httpapi/universe_character_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Name` | `name` | `string` |  |
 
 ## `createChatRequest`
 
@@ -236,6 +246,26 @@ Defined in `server/src/httpapi/promptbook_routes.go`.
 |---|---|---|---|
 | `Text` | `text` | `string` |  |
 | `Note` | `note` | `string` |  |
+
+## `universe.CharacterCard`
+
+Defined in `server/src/universe/types.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Key` | `key` | `string` |  |
+| `Name` | `name` | `string` |  |
+| `Note` | `note` | `string` |  |
+| `CreatedBy` | `created_by` | `string` |  |
+| `Version` | `version` | `string` |  |
+| `Tags` | `tags` | `[]string` |  |
+| `Persona` | `persona` | `bool` |  |
+| `Personality` | `personality` | `string` |  |
+| `Example` | `example` | `string` |  |
+| `Description` | `description` | `character.Entry` |  |
+| `Notes` | `notes` | `character.Entry` |  |
+| `Entries` | `entries` | `map[string]lorebooks.Spec` |  |
+| `Config` | `config` | `map[string]any` |  |
 
 ## `universe.Universe`
 

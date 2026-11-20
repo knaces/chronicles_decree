@@ -64,6 +64,18 @@ JSON, and disallow unknown fields.
   lorebook map, and the folder's static character cards. Instruction sets carry
   `default_toggle` (starting state) and `required` (always on; per-chat toggles
   cannot disable it).
+- **Character-card authoring:** `characters/<key>.json` is written through the
+  manager for private universes (`CreateCharacter`/`UpdateCharacter`/
+  `CopyCharacter`/`DeleteCharacter`), so hand-authored and app-authored cards are
+  the same on-disk format. A created card takes today's identity code
+  (`<code>_<display>`); the key is the stable card id (allocated from the display
+  name, never renamed, so `(source, source_key)` imports stay linked) and the
+  display name may change on save. A duplicate is a new entity (today's code plus
+  the next identity slot); a manual duplicate name in the same folder is a
+  conflict. Saving bumps a dotted `version` when the author left it at the stored
+  revision, so a host's re-import upgrades instead of duplicating. Prose blocks
+  and extra-lore entries pass the same `character.NormalizeEntry`/lorebook
+  contract as library sheets; templates stay read-only (copy first).
 - Character sheets are per-profile (`profile.db.character`); party membership is
   per-chat. Each sheet is a **specialized lorebook**: flat metadata (`name`,
   `note`, `created_by`, `version`, `persona`, `tags`), a `description` object, a
@@ -77,7 +89,9 @@ JSON, and disallow unknown fields.
   block is a names-only cast list, while party reaction prompts still use the
   full descriptions. Universe `characters/` cards are predefined party members
   (static assets, imported or reset into the profile library and tracked by
-  `(source, source_key)`); they are never references, and per-chat edits live in
+  `(source, source_key)`; a card that already carries an identity code keeps it
+on first import, while a hand-authored plain name gets today's code); they are
+never references, and per-chat edits live in
   the user/chat database. `created_by` + `version` drive shared-sheet imports
   with the same duplicate/upgrade rules as universe cards.
 - **Template characters:** `<character-root>/**/*.json` (default
@@ -1015,7 +1029,12 @@ response modes are distinct and must not be described as one path:
   character library mirrors the universe
   split: `settings-characters` owns list/filter/import/actions while
   `<character-editor>` owns the sheet tabs, draft state, gallery, and save
-  payload; `<universe-editor>` does the same for cards. `?window=ui-kit`
+  payload; `<universe-editor>` does the same for cards. The universe
+  **Characters** tab reuses `<character-editor>` for `characters/<key>.json`
+  authoring (new/edit/duplicate/delete on private universes, import always):
+  the editor gets the card mapped into the sheet shape, `hideImages` (folder
+  cards have no gallery), a `title` override (cards have no database id), and a
+  `footerHint` pointing at the list actions. `?window=ui-kit`
   renders the living reference (tokens, buttons, fields, checks, badges,
   trigger groups, tabs, and a sample message row); Settings → Debug exposes an
   **open UI kit** action.

@@ -50,6 +50,8 @@ import type {
   TurnWindow,
   TurnWindowQuery,
   UniverseCard,
+  UniverseCharacterCard,
+  UniverseCharacterResponse,
   UniverseSummary,
 } from "./types";
 import { getClientIPHint } from "../state/client-address";
@@ -487,6 +489,29 @@ export const api = {
       request<UniverseCard>("POST", `/universes/${encodeURIComponent(name)}/copy`, {
         name: newName,
       }),
+    createCharacter: (name: string, card: UniverseCharacterCard) =>
+      request<UniverseCharacterResponse>(
+        "POST",
+        `/universes/${encodeURIComponent(name)}/characters`,
+        card,
+      ),
+    updateCharacter: (name: string, key: string, card: UniverseCharacterCard) =>
+      request<UniverseCharacterResponse>(
+        "PUT",
+        `/universes/${encodeURIComponent(name)}/characters/${encodeURIComponent(key)}`,
+        card,
+      ),
+    copyCharacter: (name: string, key: string, newName = "") =>
+      request<UniverseCharacterResponse>(
+        "POST",
+        `/universes/${encodeURIComponent(name)}/characters/${encodeURIComponent(key)}/copy`,
+        { name: newName },
+      ),
+    removeCharacter: (name: string, key: string) =>
+      request<void>(
+        "DELETE",
+        `/universes/${encodeURIComponent(name)}/characters/${encodeURIComponent(key)}`,
+      ),
     remove: (name: string) =>
       request<void>("DELETE", `/universes/${encodeURIComponent(name)}`),
     reload: () =>

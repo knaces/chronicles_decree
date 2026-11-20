@@ -386,6 +386,7 @@ export class SettingsUniverses extends LitElement {
         .card=${card}
         .existing=${existing}
         .imagesEditable=${existing && this.summaryFor(card.name)?.source !== "template"}
+        .charactersEditable=${existing && this.summaryFor(card.name)?.source !== "template"}
         .tagOptions=${this.universeTagPool()}
         .editorKey=${this._editorKey}
         @edit=${this.onEdit}

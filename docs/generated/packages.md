@@ -25,7 +25,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/compressor` | 5 | 2 | src/companion, src/defaults, src/storage |
 | `src/defaults` | 5 | 2 | src/jsonc |
 | `src/fsutil` | 1 | 1 |  |
-| `src/httpapi` | 29 | 30 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
+| `src/httpapi` | 30 | 31 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 3 | 2 | src/api |
 | `src/imageasset` | 1 | 1 |  |
@@ -49,7 +49,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 | src/api |
-| `src/universe` | 6 | 5 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify |
+| `src/universe` | 7 | 6 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify |
 | `src/user` | 1 | 1 | src/apperr, src/notify, src/storage |
 
 ## Dependency graph

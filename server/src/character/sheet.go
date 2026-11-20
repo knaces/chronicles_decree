@@ -144,10 +144,22 @@ func validate(c Character) error {
 func boolPtr(v bool) *bool { return &v }
 func intPtr(v int) *int    { return &v }
 
+// EntryKind selects the documented defaults for one prose block. The
+// library sheet and universe character cards share the same shape, so the
+// card authoring path normalizes through the same kinds.
+type EntryKind int
+
+const (
+	// EntryDescription is always-on, scope chat + active party.
+	EntryDescription EntryKind = iota
+	// EntryNotes is transient with a fuzzy character-name keyword.
+	EntryNotes
+)
+
 // Sheet entry kinds select the default trigger shape.
 const (
-	entryDescription = iota
-	entryNotes
+	entryDescription = int(EntryDescription)
+	entryNotes       = int(EntryNotes)
 )
 
 // normalizeSheetEntry fills every missing field with the documented
@@ -216,6 +228,23 @@ func validateSheetEntry(entry Entry, name string) error {
 	return err
 }
 
+// NormalizeEntry fills the documented defaults for one prose block and
+// validates its trigger fields against the shared lorebook contract. It is
+// the one contract for library sheets and universe character cards, so an
+// authored card renders exactly like an imported one.
+func NormalizeEntry(entry *Entry, kind EntryKind, display string) error {
+	normalizeSheetEntry(entry, int(kind), display)
+	label := "description"
+	if kind == EntryNotes {
+		label = "notes"
+	}
+	subject := strings.TrimSpace(display + " " + label)
+	if err := validateSheetEntry(*entry, subject); err != nil {
+		return fmt.Errorf("%w: %s: %v", apperr.ErrValidation, label, err)
+	}
+	return nil
+}
+
 // normalizeCharacter applies the description/notes defaults and validates
 // the trigger/entry specs. Contents remain the single source of truth;
 // stored trigger JSON never carries the description.
@@ -225,14 +254,11 @@ func normalizeCharacter(c *Character) error {
 	}
 	display := identity.DisplayName(c.Name)
 
-	normalizeSheetEntry(&c.Description, entryDescription, display)
-	if err := validateSheetEntry(c.Description, display+" description"); err != nil {
-		return fmt.Errorf("%w: description: %v", apperr.ErrValidation, err)
+	if err := NormalizeEntry(&c.Description, EntryDescription, display); err != nil {
+		return err
 	}
-
-	normalizeSheetEntry(&c.Notes, entryNotes, display)
-	if err := validateSheetEntry(c.Notes, display+" notes"); err != nil {
-		return fmt.Errorf("%w: notes: %v", apperr.ErrValidation, err)
+	if err := NormalizeEntry(&c.Notes, EntryNotes, display); err != nil {
+		return err
 	}
 
 	for name, spec := range c.Entries {

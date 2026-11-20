@@ -138,7 +138,15 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 		}
 		c.Name = identity.Canonical(code, display)
 	case errors.Is(err, storage.ErrNotFound):
-		c.Name = identity.Canonical(identity.Prefix(m.now()), display)
+		// A card that already carries an identity code keeps it, so an
+		// app-authored universe card imports under the same identity it was
+		// created with (and two cards sharing a display keep distinct slots).
+		// A hand-authored plain name is stamped with today's code.
+		code := identity.CodeOf(c.Name)
+		if code == "" {
+			code = identity.Prefix(m.now())
+		}
+		c.Name = identity.Canonical(code, display)
 		if other, nameErr := m.store.GetCharacterByName(ctx, c.Name); nameErr == nil {
 			return Character{}, fmt.Errorf("character %q already exists (id %d): %w",
 				c.Name, other.ID, storage.ErrInUse)

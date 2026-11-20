@@ -66,6 +66,12 @@ export class CharacterEditor extends LitElement {
     editorKey: { type: String },
     sourceLabel: { type: String },
     tagOptions: { attribute: false },
+    /** Overrides the <h3> heading (universe cards have no database id). */
+    title: { type: String },
+    /** Hides the Images section: folder cards have no gallery. */
+    hideImages: { type: Boolean },
+    /** Overrides the footer hint below the submit button. */
+    footerHint: { type: String },
     _tab: { state: true },
     _description: { state: true },
     _notes: { state: true },
@@ -120,6 +126,9 @@ export class CharacterEditor extends LitElement {
   declare editorKey: string;
   declare sourceLabel: string;
   declare tagOptions: string[];
+  declare title: string;
+  declare hideImages: boolean;
+  declare footerHint: string;
   declare _tab: EditorTab;
   declare _description: LorebookSpec;
   declare _notes: LorebookSpec;
@@ -136,6 +145,9 @@ export class CharacterEditor extends LitElement {
     this.editorKey = "";
     this.sourceLabel = "";
     this.tagOptions = [];
+    this.title = "";
+    this.hideImages = false;
+    this.footerHint = "";
     this._tab = "general";
     this._description = blankDescription();
     this._notes = blankNotes();
@@ -262,7 +274,7 @@ export class CharacterEditor extends LitElement {
   render() {
     const c = this.character;
     const key = c?.id ?? "new";
-    const title = c ? `${displayName(c.name)} #${c.id}` : "New character";
+    const title = this.title || (c ? `${displayName(c.name)} #${c.id}` : "New character");
     const tabs = [
       { id: "general", label: "General" },
       { id: "content", label: "Content" },
@@ -335,7 +347,9 @@ export class CharacterEditor extends LitElement {
           </div>
           <div class="hint">Personas are hidden from the party NPC picker and shown in the user-persona selector.</div>
           <div class="hint">created_by + version drive sharing: a same-creator higher version updates on import; identical content is a duplicate.</div>
-          <section class="section">
+          ${this.hideImages
+            ? null
+            : html`<section class="section">
             <div class="section-head">
               <h4 class="section-title">Images</h4>
               <span class="hint">first = default avatar</span>
@@ -350,7 +364,7 @@ export class CharacterEditor extends LitElement {
                 @gallery-change=${(e: CustomEvent<ImageAsset[]>) => this.onGalleryChange(e.detail)}
               ></image-gallery>
             </div>
-          </section>
+          </section>`}
         </div>
 
         <div class="tab-panel" role="tabpanel" id="character-panel-content" ?hidden=${this._tab !== "content"}>
@@ -436,7 +450,7 @@ export class CharacterEditor extends LitElement {
         <div class="actions-bar">
           <button type="submit" class="primary">${c ? "save" : "create character"}</button>
           <span class="spacer"></span>
-          <span class="hint">The library handles export, bundle, and delete for saved characters.</span>
+          <span class="hint">${this.footerHint || "The library handles export, bundle, and delete for saved characters."}</span>
         </div>
       </form>
     `;

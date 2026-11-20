@@ -349,6 +349,7 @@
 | `server/src/httpapi/static_test.go` | `TestHealthz` | test |
 | `server/src/httpapi/static_test.go` | `TestStaticMount` | test |
 | `server/src/httpapi/token_routes_test.go` | `TestTokenCounts` | test |
+| `server/src/httpapi/universe_character_routes_test.go` | `TestUniverseCharacterCardRoutes` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestPutUniverse` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniverseCopyDelete` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniversesRoutes` | test |
@@ -360,6 +361,7 @@
 | `server/src/identity/identity_test.go` | `TestDateCode` | test |
 | `server/src/identity/identity_test.go` | `TestDisplayAndPrefix` | test |
 | `server/src/identity/identity_test.go` | `TestFingerprint` | test |
+| `server/src/identity/identity_test.go` | `TestNextVersion` | test |
 | `server/src/identity/identity_test.go` | `TestValidateDisplay` | test |
 | `server/src/image/driver_test.go` | `TestRegisterGuards` | test |
 | `server/src/image/driver_test.go` | `TestSelectCapability` | test |
@@ -558,6 +560,11 @@
 | `server/src/tokenizer/tokenizer_test.go` | `TestEndToEndViaStorage` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestModelInference` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestTokenizerOverridePrecedence` | test |
+| `server/src/universe/characters_test.go` | `TestCharacterCardCopyDelete` | test |
+| `server/src/universe/characters_test.go` | `TestCharacterCardCreate` | test |
+| `server/src/universe/characters_test.go` | `TestCharacterCardEntryValidation` | test |
+| `server/src/universe/characters_test.go` | `TestCharacterCardTemplateReadOnly` | test |
+| `server/src/universe/characters_test.go` | `TestCharacterCardUpdate` | test |
 | `server/src/universe/images_test.go` | `TestUniverseImageConcurrentAdds` | test |
 | `server/src/universe/images_test.go` | `TestUniverseImageCopyAndTemplate` | test |
 | `server/src/universe/images_test.go` | `TestUniverseImageGallery` | test |
@@ -599,6 +606,7 @@
 | `webui/app/src/api/sse.test.ts` | records the request body and stream lifecycle |
 | `webui/app/src/components/character-editor.test.ts` | character editor |
 | `webui/app/src/components/character-editor.test.ts` | emits the current sheet as a save payload |
+| `webui/app/src/components/character-editor.test.ts` | hides the gallery and overrides the heading for folder cards |
 | `webui/app/src/components/character-editor.test.ts` | opens an existing sheet on Content and a new sheet on General |
 | `webui/app/src/components/character-editor.test.ts` | puts trigger badges on the Content section headers |
 | `webui/app/src/components/character-editor.test.ts` | reloads its draft when the editor key changes |
@@ -884,10 +892,13 @@
 | `webui/app/src/components/ui-toggle.test.ts` | toggles and emits the next value |
 | `webui/app/src/components/ui-toggle.test.ts` | ui toggle |
 | `webui/app/src/components/universe-editor.test.ts` | adds a new rule expanded while the loaded rules stay collapsed |
+| `webui/app/src/components/universe-editor.test.ts` | authors a card through the shared sheet editor |
 | `webui/app/src/components/universe-editor.test.ts` | caps the auto-grown instruction height |
 | `webui/app/src/components/universe-editor.test.ts` | collapses scenarios like rules and keeps new ones expanded |
 | `webui/app/src/components/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
+| `webui/app/src/components/universe-editor.test.ts` | keeps template universes read-only for cards |
 | `webui/app/src/components/universe-editor.test.ts` | lists universe character cards and offers an import |
+| `webui/app/src/components/universe-editor.test.ts` | maps folder cards to the sheet shape and back |
 | `webui/app/src/components/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |
 | `webui/app/src/components/universe-editor.test.ts` | puts images and character cards on their own tabs |
 | `webui/app/src/components/universe-editor.test.ts` | renders compact rule headers and opens rules collapsed |

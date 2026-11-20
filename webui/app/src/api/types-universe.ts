@@ -45,21 +45,34 @@ export interface UniverseCard {
   instructions?: InstructionSet[];
   post_instructions?: InstructionSet[];
   scenarios?: UniverseScenario[];
-  characters?: {
-    key: string;
-    name: string;
-    note?: string;
-    created_by?: string;
-    version?: string;
-    tags?: string[];
-    persona?: boolean;
-    personality?: string;
-    example?: string;
-    description: CharacterEntry;
-    notes: CharacterEntry;
-    entries?: Record<string, LorebookSpec>;
-    config?: Record<string, unknown>;
-  }[];
+  characters?: UniverseCharacterCard[];
   lorebook?: Record<string, LorebookSpec>;
   images?: ImageAsset[];
+}
+
+/**
+ * One character sheet shipped inside a universe folder
+ * (`characters/<key>.json`). It is the global sheet shape without a database
+ * id or gallery; `key` is the stable file stem.
+ */
+export interface UniverseCharacterCard {
+  key: string;
+  name: string;
+  note?: string;
+  created_by?: string;
+  version?: string;
+  tags?: string[];
+  persona?: boolean;
+  personality?: string;
+  example?: string;
+  description: CharacterEntry;
+  notes: CharacterEntry;
+  entries?: Record<string, LorebookSpec>;
+  config?: Record<string, unknown>;
+}
+
+/** Paired result of a character-card write. */
+export interface UniverseCharacterResponse {
+  universe: UniverseCard;
+  character: UniverseCharacterCard;
 }

@@ -2,10 +2,15 @@ import { afterEach, describe, expect, it } from "vitest";
 import "./universe-editor";
 import {
   RULE_TEXT_MAX_PX,
+  cardToEditorSheet,
+  editorSheetToCard,
   ruleTextHeight,
   type UniverseEditor,
 } from "./universe-editor";
-import type { UniverseCard } from "../api/types";
+import type { Character, UniverseCard, UniverseCharacterCard } from "../api/types";
+
+/** Canonical card name (the editor strips the date-code prefix for display). */
+const testCardName = "7L7_Mira";
 
 function card(): UniverseCard {
   return {
@@ -131,14 +136,16 @@ describe("universe editor", () => {
       characters: [
         {
           key: "mira",
-          name: "Mira",
+          name: testCardName,
           tags: ["npc"],
+          version: "1.2",
           description: { content: "Scout." },
           notes: { content: "" },
         } as never,
       ],
     };
     el.existing = true;
+    el.charactersEditable = true;
     el.editorKey = "test#chars";
     document.body.appendChild(el);
     await el.updateComplete;
@@ -146,9 +153,118 @@ describe("universe editor", () => {
     characters.click();
     await el.updateComplete;
     const root = el.shadowRoot!;
+    // The identity prefix is hidden in the list.
     expect(root.textContent).toContain("Mira");
+    expect(root.textContent).not.toContain(testCardName);
+    expect(root.textContent).toContain("v1.2");
     expect(root.textContent).toContain("import into library");
-    expect(root.textContent).toContain("D-089");
+    expect(root.textContent).toContain("new card");
+    expect(root.textContent).toContain("duplicate");
+    expect(root.textContent).toContain("delete");
+  });
+
+  it("authors a card through the shared sheet editor", async () => {
+    const el = document.createElement("universe-editor") as UniverseEditor;
+    el.card = {
+      ...card(),
+      characters: [
+        {
+          key: "mira",
+          name: testCardName,
+          description: { content: "Scout." },
+          notes: { content: "" },
+        } as never,
+      ],
+    };
+    el.existing = true;
+    el.charactersEditable = true;
+    el.editorKey = "test#authoring";
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const characters = await tabButton(el, "Characters");
+    characters.click();
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+
+    // New card: the sheet editor opens with images hidden (folder cards have
+    // no gallery) and no database-id title.
+    root.querySelector<HTMLButtonElement>(".block-head button")!.click();
+    await el.updateComplete;
+    let editor = root.querySelector("character-editor") as
+      | (HTMLElement & { title: string; hideImages: boolean; character: unknown; existing: boolean })
+      | null;
+    expect(editor).not.toBeNull();
+    expect(editor!.title).toBe("New character card");
+    expect(editor!.hideImages).toBe(true);
+    expect(editor!.character).toBeNull();
+    expect(editor!.existing).toBe(false);
+
+    // Editing an existing card loads the sheet shape under the same editor.
+    const edit = [...root.querySelectorAll<HTMLButtonElement>(".card-row button")].find(
+      (button) => button.textContent?.trim() === "edit",
+    )!;
+    edit.click();
+    await el.updateComplete;
+    editor = root.querySelector("character-editor") as typeof editor;
+    expect(editor!.title).toBe("Card: Mira");
+    expect(editor!.existing).toBe(true);
+    expect((editor!.character as { description: { content: string } }).description.content).toBe(
+      "Scout.",
+    );
+  });
+
+  it("keeps template universes read-only for cards", async () => {
+    const el = document.createElement("universe-editor") as UniverseEditor;
+    el.card = {
+      ...card(),
+      characters: [
+        { key: "mira", name: testCardName, description: { content: "" }, notes: { content: "" } },
+      ],
+    };
+    el.existing = true;
+    el.charactersEditable = false;
+    el.editorKey = "test#template";
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const characters = await tabButton(el, "Characters");
+    characters.click();
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    expect(root.textContent).toContain("import into library");
+    expect(root.textContent).not.toContain("new card");
+    expect(root.textContent).not.toContain("duplicate");
+    expect(root.textContent).not.toContain("delete</button>");
+    expect(root.querySelector("character-editor")).toBeNull();
+  });
+
+  it("maps folder cards to the sheet shape and back", () => {
+    const sheet = cardToEditorSheet({
+      key: "mira",
+      name: testCardName,
+      note: "scout",
+      version: "1.2",
+      tags: ["npc"],
+      description: { content: "Scout." },
+      notes: { content: "Notes." },
+    });
+    expect(sheet.id).toBe(0);
+    expect(sheet.name).toBe(testCardName);
+    expect(sheet.description.content).toBe("Scout.");
+    expect(sheet.tags).toEqual(["npc"]);
+
+    const body = editorSheetToCard({
+      ...sheet,
+      name: " Mira Vance ",
+      images: [{ file: "ignored.png" }],
+      source: "universe:X",
+      source_key: "mira",
+    } as Partial<Character> & { name: string }) as UniverseCharacterCard & Partial<Character>;
+    expect(body.key).toBe("");
+    expect(body.name).toBe("Mira Vance");
+    expect(body.description.content).toBe("Scout.");
+    expect(body.images).toBeUndefined();
+    expect(body.source).toBeUndefined();
+    expect(body.source_key).toBeUndefined();
   });
 
   it("renders compact rule headers and opens rules collapsed", async () => {

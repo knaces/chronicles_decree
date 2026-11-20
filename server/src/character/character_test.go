@@ -104,6 +104,29 @@ func TestImport(t *testing.T) {
 	if _, err := m.Import(ctx, "", "x", card); err == nil {
 		t.Fatal("empty source should fail")
 	}
+
+	// An app-authored card arrives with its own identity code; importing it
+	// keeps that code instead of stamping today's.
+	authored, err := m.Import(ctx, "universe:CYOA", "mira", character.Character{
+		Name: testCode + "_Mira", Description: character.Entry{Content: "Scout."},
+	})
+	if err != nil {
+		t.Fatalf("authored import: %v", err)
+	}
+	if want := testCode + "_Mira"; authored.Name != want {
+		t.Fatalf("authored name = %q, want %q", authored.Name, want)
+	}
+	// A second card with the same display but a different slot imports as its
+	// own identity instead of colliding.
+	sibling, err := m.Import(ctx, "universe:CYOA", "mira2", character.Character{
+		Name: testCode + "0_Mira", Description: character.Entry{Content: "Scout two."},
+	})
+	if err != nil {
+		t.Fatalf("sibling import: %v", err)
+	}
+	if want := testCode + "0_Mira"; sibling.Name != want {
+		t.Fatalf("sibling name = %q, want %q", sibling.Name, want)
+	}
 }
 
 // TestResolveAndRender pins defaults resolution and the party block.

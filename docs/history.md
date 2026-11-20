@@ -3,6 +3,49 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Universe character-card authoring (D-089)
+
+**Scope**
+- `universe` owns the card file contract: `CreateCharacter`, `UpdateCharacter`,
+  `CopyCharacter`, and `DeleteCharacter` write `<folder>/characters/<key>.json`
+  for private universes only (templates stay read-only) and reload the folder.
+- Identity rules: a created card takes today's date code; the file key is the
+  stable card id (allocated from the display name, `-2` on collision) and is
+  never renamed, so `(source, source_key)` library imports stay linked while the
+  display name changes. A duplicate is a new entity (today's code + next identity
+  slot). A manual duplicate name in the folder is a conflict, and saving bumps a
+  dotted `version` when the author left it at the stored revision.
+- Prose blocks and extra lore reuse the sheet contract: `character.NormalizeEntry`
+  is now exported and shared by library sheets and card writes; extra entries
+  validate through `lorebooks.Spec.Normalize`. `identity.NextVersion` owns the
+  dotted bump.
+- Import keeps a card's own identity code on first import (previously a new
+  library row always took today's code), so an app-authored card imports under
+  the identity it was created with and two cards sharing a display name keep
+  distinct slots; hand-authored plain names still get today's code.
+- Routes: `POST /universes/{name}/characters`, `PUT/DELETE
+  /universes/{name}/characters/{key}`, `POST /universes/{name}/characters/{key}/copy`;
+  writes return `{universe, character}` so the client learns the allocated key
+  and canonical name.
+- UI: the universe **Characters** tab lists cards by display name with version
+  and tag badges, per-row edit/duplicate/delete, and import (import-only on
+  templates). New/edit opens the shared `<character-editor>` bound to the card
+  through `cardToEditorSheet`/`editorSheetToCard`, with `hideImages`, a `title`
+  override, and a footer hint; saving/deleting keeps the draft card in step.
+
+**Decisions**
+- The key is an opaque stable id, not a name-derived path: renaming a card must
+  not break existing imports or party references.
+- Duplicate copy stays automatic (next identity slot); choosing a name is a
+  later rename in the editor.
+
+**Verification**
+- `universe` tests cover create/update/copy/delete, identity + key allocation,
+  version bump, entry validation, traversal keys, and template read-only.
+- HTTP tests cover the four routes and their 400/404/409 mapping.
+- WebUI tests cover the card<->sheet mapping, the authoring surface, and the
+  template read-only list. Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - Reaction prompt golden tests (GEN-08)
 
 **Scope**

@@ -149,6 +149,28 @@ func TestCompareVersions(t *testing.T) {
 	}
 }
 
+func TestNextVersion(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		in, want string
+		ok       bool
+	}{
+		{"1.2", "1.3", true},
+		{"1.2.0", "1.2.1", true},
+		{"v2", "v3", true},
+		{" 1.0 ", "1.1", true},
+		{"draft", "draft", false},
+		{"1.0-beta", "1.0-beta", false},
+		{"", "", false},
+	}
+	for _, tc := range cases {
+		got, ok := identity.NextVersion(tc.in)
+		if got != tc.want || ok != tc.ok {
+			t.Errorf("NextVersion(%q) = %q,%v; want %q,%v", tc.in, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
 func TestFingerprint(t *testing.T) {
 	t.Parallel()
 	a := map[string]any{"name": "Mira", "tags": []string{"scout"}, "n": 1}

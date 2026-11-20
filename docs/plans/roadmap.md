@@ -43,20 +43,21 @@ Rules:
 | Metric | Value |
 |---|---|
 | Go packages | 45 (including `src/` subpackages and the two `cmd/` tools) |
-| Go source / tests | 38,484 / 24,140 lines (206 / 161 files) |
-| WebUI source / tests | 39,731 / 8,877 lines (180 / 98 files) |
+| Go source / tests | 41,753 / 26,722 lines (208 / 164 files) |
+| WebUI source / tests | 42,753 / 10,079 lines (181 / 99 files) |
 | `go test ./...` | green (all packages) |
-| `npm test` | green (98 files, 521 tests) |
+| `npm test` | green (99 files, 529 tests) |
 | `golangci-lint run` | 0 issues |
-| HTTP route registrations | 161 |
-| Typed `route[T]` write helper | 26 call sites |
+| HTTP route registrations | 167 |
+| Typed `route[T]` write helper | 29 call sites |
 | Hand-written `errorBody{...}` sites | 124 |
-| Largest Go files (`src/`) | `storage/chatlog.go` 907, `auth/auth.go` 612, `api/manager.go` 491, `api/types.go` 475, `httpapi/api_routes.go` 458, `scroll/engine.go` 456 |
-| Largest TS files | `universe-editor.ts` 1029, `settings-connections.ts` 841, `party-manager.ts` 782, `app-shell.ts` 741, `state/compressor.ts` 692, `lorebook-entry-editor.ts` 675 |
+| Largest Go files (`src/`) | `storage/chatlog.go` 952, `auth/auth.go` 664, `api/types.go` 521, `api/manager.go` 517, `scroll/engine.go` 502, `httpapi/api_routes.go` 487 |
+| Largest TS files | `universe-editor.ts` 1339, `settings-connections.ts` 891, `party-manager.ts` 824, `app-shell.ts` 819, `state/compressor.ts` 748, `lorebook-entry-editor.ts` 716 |
 
-Refreshed 2026-11-20 after the editor/UI cleanup pass (the lorebook, universe,
-and state editors plus the D-093/D-094 editor work). Counts are measured from
-the current tree. Re-measure before using these numbers to size new work.
+Refreshed 2026-11-20 after the editor/UI cleanup pass and D-089
+(universe character-card authoring). Counts are `wc`-style lines under
+`server/src` and `webui/app/src`, measured from the current tree; re-measure
+before using these numbers to size new work.
 
 
 **Healthy — do not churn:** dependency direction still holds (`storage` is the
@@ -122,7 +123,7 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | GEN-02 | **One gallery mutation + route shape** — **done 2026-11-20** | `imageasset` owns `Add/Update/Delete/Promote` over the shared `[]Asset`; `httpapi/entity_image_routes.go` has one upload/patch/delete/primary/serve shape plus the shared Imagine tail (`generateGalleryImage`), leaving only thin per-entity wrappers for the manager calls. | Shared helpers landed; a typed generic HTTP adapter was not needed. | M |
 | GEN-03 | **One MIME→extension helper** — **done** (W1-3) | `chat/image_prompt.go` (`extensionForMIME`) and `httpapi/entity_image_routes.go` (`generatedAssetExt`) duplicated `media.ExtensionForMIME` plus a PNG fallback. | `media.ExtensionForMIMEOr(mime, fallback)` is the one helper; scene finish, branch copies, and entity Imagine use it. | S |
 | GEN-04 | **One request-body entry point** — **done** (W1-2) | `api.BuildRequestBody` (`api/transport.go`) was a duplicate of `api.BuildBody` (`api/protocol.go:47-51`); only `chat/chat.go` called the alias. | Deleted the alias; the debug payload preview and protocol tests use `BuildBody`. | S |
-| GEN-05 | **Finish typed route-helper adoption** — **in progress 2026-11-20** | 26 `route[T]` call sites vs 161 route registrations. This packet converted user PUT/PATCH, promptbook PUT, the lorebook book/entry writes, and the compression preview. Remaining hand-written blocks are in auth/admin/image/draft paths where cookies or response status/shape differ. | Convert one resource file per packet; do not do a 161-handler sweep. Behavior-preserving. | M |
+| GEN-05 | **Finish typed route-helper adoption** — **in progress 2026-11-20** | 29 `route[T]` call sites vs 167 route registrations. This packet converted user PUT/PATCH, promptbook PUT, the lorebook book/entry writes, and the compression preview. Remaining hand-written blocks are in auth/admin/image/draft paths where cookies or response status/shape differ. | Convert one resource file per packet; do not do a 161-handler sweep. Behavior-preserving. | M |
 | GEN-06 | **Shared combobox core for select/multiselect** — **done 2026-11-20** | `combobox.ts` owns search filtering (`filterCombobox`), enabled-item navigation (`first/last/move`), open keys, and fixed anchored menu geometry (`measureComboboxMenu`/`sameMenuPosition`). `ui-select` and `ui-multiselect` keep their own trigger/chip views; the multiselect now uses the same fixed menu placement, so filter suggestions cannot be clipped by a panel. | Shared core landed; the single-select vs chip views stay separate by design. | M |
 | GEN-07 | **Cache-hint wrappers (optional)** — **evaluated 2026-11-20: not planned** | `contextWindowFor`/`contextWindowPartyFor` and `applyCacheHints`/`applyPartyCacheHints` differ only by the Scroll identity mode. Those are the only two modes: main scene/reply and the party short-format payload. | Keep the two wrappers and document the deliberate duplication; collapse to a kind parameter only when a third identity mode (or a third cache entry kind) actually appears. | S |
 | GEN-08 | **Reaction prompt builder** — **done 2026-11-20** | `reactionPlan`/`reactionMessages` already own the shared assembly for all five layouts (universe user/party/short, party piggyback/short): one ordered `blocks()` plus shared main-reply, reaction-wrap, pacing, post, and final appenders. Added golden tests for every layout and the shared wrapping, and made empty pre/post blocks no-ops. The remaining switch only encodes each layout's order. | Keep the layout switch; collapse further only if FEAT-03/04 changes the piece order or a third reaction surface appears. | M–L |
@@ -213,7 +214,7 @@ bundles stay lowest.
 |---|---|
 | FEAT-01…FEAT-08 | D-020, D-016, D-005, D-031, D-038, D-052—D-056 |
 | Post-1.0 UX | D-086 (mobile/responsive webui) |
-| Universe authoring | D-088 (Images tab bulk/edit), D-089 (character-card authoring) |
+| Universe authoring | D-088 (Images tab bulk/edit) |
 | Editor UX | Resolved 2026-11-20 (D-093 unified label tooltips, D-094 editor token counters) |
 | Packaging | D-087 (Windows companion bootstrapper/installer) |
 | QUAL-02…QUAL-12 | D-070, D-066, D-065, D-067—D-069, D-025, D-011, D-010, D-027, D-015, D-007—D-009 |
