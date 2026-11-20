@@ -17,6 +17,7 @@ export type ShellWindow =
   | "activity"
   | "settings"
   | "chat-settings"
+  | "chat-state"
   | "debug"
   | "context"
   | "turn-detail"

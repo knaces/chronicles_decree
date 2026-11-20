@@ -644,6 +644,10 @@
 | `webui/app/src/components/chat-state-panel.test.ts` | keeps newer edits when an earlier save is still in flight |
 | `webui/app/src/components/chat-state-panel.test.ts` | puts the enable switch and name on one row and drops the order field |
 | `webui/app/src/components/chat-state-panel.test.ts` | reorders with the arrow buttons and persists the new order |
+| `webui/app/src/components/chat-state-window.test.ts` | asks for a chat when none is open |
+| `webui/app/src/components/chat-state-window.test.ts` | chat-state-window |
+| `webui/app/src/components/chat-state-window.test.ts` | emits close outside a child window |
+| `webui/app/src/components/chat-state-window.test.ts` | renders the shared state panel for the active chat |
 | `webui/app/src/components/chat-turn-row.test.ts` | chat turn row |
 | `webui/app/src/components/chat-turn-row.test.ts` | emits branch, move, delete, and save events |
 | `webui/app/src/components/chat-turn-row.test.ts` | exposes edit in the header and hides the inline action |

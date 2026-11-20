@@ -35,6 +35,8 @@ export function renderShellWindow(
         @compressor-config=${handlers.compressorConfig}
         @logout=${handlers.logout}
       ></settings-screen></div>`;
+    case "chat-state":
+      return html`<div class="single"><chat-state-window @close=${handlers.close}></chat-state-window></div>`;
     case "chat-settings":
       return html`<div class="single"><chat-settings
         .initialTab=${route?.tab ?? ""}

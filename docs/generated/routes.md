@@ -180,6 +180,7 @@ Extracted from `server/src/httpapi` route registrations.
 - `chat-history`
 - `chat-lorebook`
 - `chat-settings`
+- `chat-state`
 - `context`
 - `debug`
 - `global-lorebook`
@@ -200,6 +201,7 @@ Extracted from `server/src/httpapi` route registrations.
 | `media-rail` | `media-rail` |
 | `activity` | `activity-panel` |
 | `settings` | `settings-screen` |
+| `chat-state` | `chat-state-window` |
 | `chat-settings` | `chat-settings` |
 | `debug` | `debug-screen` |
 | `context` | `context-inspector` |

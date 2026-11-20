@@ -154,6 +154,9 @@ export class AppOverlays extends LitElement {
             <header>
               <h3>State notes</h3>
               <span class="spacer"></span>
+              <button type="button" @click=${() => this.emit("open-chat-state-window")}>
+                open in window
+              </button>
               <button type="button" @click=${this.close}>close</button>
             </header>
             <chat-state-panel .chatId=${store.activeChatId ?? 0}></chat-state-panel>

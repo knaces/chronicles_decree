@@ -1074,7 +1074,8 @@ response modes are distinct and must not be described as one path:
   overlay (`chat-state-panel`) opened from the **Notes** button beneath the
   prompt bar menu button (the menu itself carries no State entry, and both sit
   left of the composer); the overlay has its own header/close and a backdrop
-  click dismisses it.
+  click dismisses it, and **open in window** renders the same `chat-state-panel`
+  standalone at `?window=chat-state&chat=<id>`.
 - Missing-connection guidance: `connection-guide` is an app-shell overlay with
   `need` (`chat`|`image`) and `reason` (`missing`|`unselected`). It opens from
   the reply/image send pre-check, the new-chat form, and the chat-connection
@@ -1082,9 +1083,9 @@ response modes are distinct and must not be described as one path:
   (`.initialTab`). Capability filtering lives in `state/connections.ts`
   (multimodal counts as chat and, when flagged, image).
 - Child windows include Debug (`?window=debug`), chat lorebooks
-  (`?window=chat-lorebook&chat=<id>`), and global lorebooks
-  (`?window=global-lorebook`). Settings deep links: `?window=settings&tab=<tab>`.
-  Popouts close their in-app overlay.
+  (`?window=chat-lorebook&chat=<id>`), global lorebooks (`?window=global-lorebook`),
+  and state notes (`?window=chat-state&chat=<id>`). Settings deep links:
+  `?window=settings&tab=<tab>`. Popouts close their in-app overlay.
 
 ## Config and defaults
 

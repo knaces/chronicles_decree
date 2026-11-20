@@ -3,6 +3,33 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - State notes child window
+
+**Scope**
+- New child window `?window=chat-state&chat=<id>` (`chat-state-window`) renders
+  the shared `chat-state-panel` standalone with a title/chat label and a close
+  button. It reuses the overlay panel, so autosave, token totals, reordering,
+  and the data-change refresh behave identically.
+- The in-shell State notes overlay header now offers **open in window**; the
+  shell closes the overlay and calls `openWindowFor("chat-state", chatId)`.
+- Router: added `chat-state` to `WindowKind`/`kindOf` with a 720×820 window
+  size; `ShellWindow` and the child-window render table include it. No tab
+  parameter.
+
+**Decisions**
+- Reuse the panel instead of forking a second editor; the child window only
+  adds the chrome and chat pinning.
+- Close uses `window.close()` in a real child window and falls back to a
+  `close` event when the element is embedded (tests/preview).
+
+**Verification**
+- Router test parses `?window=chat-state&chat=4`; `chat-state-window` tests
+  cover the pinned chat, the no-chat hint, and close.
+- Packaged-build check: the standalone route shows the panel for chat #1, and
+  the overlay's **open in window** opens
+  `/default/?window=chat-state&chat=<id>`.
+- Full Vitest suite and `scripts/check.ps1` green.
+
 ## 2026-11-20 - Editor token counters (D-094)
 
 **Scope**

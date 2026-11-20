@@ -10,6 +10,7 @@ export type WindowKind =
   | "activity"
   | "settings"
   | "chat-settings"
+  | "chat-state"
   | "debug"
   | "context"
   | "turn-detail"
@@ -37,6 +38,7 @@ function kindOf(raw: string | null): WindowKind | null {
     case "activity":
     case "settings":
     case "chat-settings":
+    case "chat-state":
     case "debug":
     case "context":
     case "turn-detail":
@@ -118,6 +120,7 @@ export function routeForWindow(
 const WINDOW_SIZES: Partial<Record<WindowKind, [number, number]>> = {
   debug: [980, 820],
   "chat-settings": [900, 860],
+  "chat-state": [720, 820],
   "party-manager": [680, 820],
   activity: [520, 760],
   context: [900, 800],

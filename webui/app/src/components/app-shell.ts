@@ -43,6 +43,7 @@ import "./media-rail";
 import "./activity-panel";
 import "./settings";
 import "./chat-settings";
+import "./chat-state-window";
 import "./debug-screen";
 import "./context-inspector";
 import "./toast-host";
@@ -536,6 +537,11 @@ export class AppShell extends LitElement {
     this._overlay = { kind: "chat-state" };
   };
 
+  private openChatStateWindow = (): void => {
+    this._overlay = null;
+    openWindowFor("chat-state", store.activeChatId);
+  };
+
   private openContextWindow = (): void => {
     this._overlay = null;
     openWindowFor("context", store.activeChatId);
@@ -724,6 +730,7 @@ export class AppShell extends LitElement {
           ? html`<app-overlays
               .overlay=${this._overlay}
               @close-overlay=${this.closeOverlay}
+              @open-chat-state-window=${this.openChatStateWindow}
               @compressor-config=${this.onCompressorConfig}
               @confirm-preview=${this.confirmPreview}
               @cancel-preview=${this.cancelPreview}
@@ -794,6 +801,7 @@ export class AppShell extends LitElement {
       <app-overlays
         .overlay=${this._overlay}
         @close-overlay=${this.closeOverlay}
+              @open-chat-state-window=${this.openChatStateWindow}
         @open-settings=${this.openSettings}
         @open-chat-settings=${this.openChatSettings}
         @open-context-window=${this.openContextWindow}
