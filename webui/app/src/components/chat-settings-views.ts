@@ -3,6 +3,8 @@
 import { html } from "lit";
 import type { ConnectionSummary, UniverseCard } from "../api/types";
 import type { SelectChangeDetail, SelectOption } from "./ui-select";
+import type { PickItem } from "./pick-panel";
+import { PICK_SORTS } from "./pick-panel";
 
 /** State and actions the General tab reads from `chat-settings`. */
 export interface GeneralHost {
@@ -17,6 +19,7 @@ export interface GeneralHost {
   _promptRefs: string[];
   _allPrompts: string[];
   _promptNotes: Record<string, string>;
+  _promptText: Record<string, string>;
   _profileRefs: string[];
   _chatRefs: string[];
   setName(value: string): void;
@@ -57,6 +60,18 @@ export function renderGeneralTab(host: GeneralHost) {
   const card = host._card;
   const note = scenarioNote(card, host._scenario);
   const names = promptList(host._allPrompts, host._promptRefs);
+  const attached = names.filter((name) => host._promptRefs.includes(name));
+  const unattached = names.filter((name) => !host._promptRefs.includes(name));
+  const promptItems: PickItem[] = unattached.map((name) => {
+    const note = (host._promptNotes[name] ?? "").trim();
+    const text = (host._promptText[name] ?? "").trim();
+    return {
+      key: name,
+      label: name,
+      meta: note || text.slice(0, 90),
+      keywords: [note, text],
+    };
+  });
   return html`
     <label>Chat name
       <input
@@ -127,42 +142,70 @@ export function renderGeneralTab(host: GeneralHost) {
 
     ${host._allPrompts.length || host._promptRefs.length
       ? html`<h4>Promptbook</h4>
-          <div class="prompt-list">
-            ${names.map((name) => {
-              const referenced = host._promptRefs.includes(name);
-              const checked = host._promptbook[name] ?? true;
-              const profileRef = host._profileRefs.includes(name);
-              const chatRef = host._chatRefs.includes(name);
-              const entryNote = (host._promptNotes[name] ?? "").trim();
-              return html`<div class="prompt-row">
-                <div class="prompt-main">
-                  <span class="prompt-name">${name}</span>
-                  ${entryNote ? html`<span class="prompt-note">${entryNote}</span>` : null}
-                </div>
-                <div class="prompt-actions">
-                  ${referenced
-                    ? html`<button
+          <div class="hint">
+            Attached entries join this chat's prompt. Profile entries are always attached; chat
+            entries can be removed. The on/off toggle mutes an attached entry for this chat
+            without detaching it.
+          </div>
+          ${attached.length
+            ? html`<div class="prompt-list">
+                ${attached.map((name) => {
+                  const checked = host._promptbook[name] ?? true;
+                  const profileRef = host._profileRefs.includes(name);
+                  const chatRef = host._chatRefs.includes(name);
+                  const entryNote = (host._promptNotes[name] ?? "").trim();
+                  return html`<div class="prompt-row">
+                    <div class="prompt-main">
+                      <span class="prompt-name">${name}</span>
+                      ${entryNote ? html`<span class="prompt-note">${entryNote}</span>` : null}
+                    </div>
+                    <div class="prompt-actions">
+                      <button
                         class="toggle ${checked ? "on" : ""}"
                         title="Per-chat toggle"
                         @click=${() => host.toggleInstruction("promptbook", name, !checked)}
-                      >${checked ? "on" : "off"}</button>`
-                    : html`<span class="muted" title="Not attached to this chat">—</span>`}
-                  ${profileRef ? html`<span class="muted">profile</span>` : null}
-                  ${chatRef
-                    ? html`<button
-                        class="link"
-                        title="Remove this entry from the chat"
-                        @click=${() => void host.detachPrompt(name)}
-                      >remove</button>`
-                    : html`<button
-                        class="link"
-                        title="Attach this entry to the chat"
-                        @click=${() => void host.attachPrompt(name)}
-                      >attach</button>`}
-                </div>
-              </div>`;
-            })}
-          </div>`
+                      >${checked ? "on" : "off"}</button>
+                      <span class="badge">${profileRef ? "profile" : "chat"}</span>
+                      ${chatRef
+                        ? html`<button
+                            class="link"
+                            title="Remove this entry from the chat"
+                            @click=${() => void host.detachPrompt(name)}
+                          >remove</button>`
+                        : null}
+                    </div>
+                  </div>`;
+                })}
+              </div>`
+            : html`<div class="muted">No promptbook entries attached yet.</div>`}
+          <h5 class="picker-title">Attach entries</h5>
+          ${promptItems.length
+            ? html`<pick-panel
+                class="prompt-picker"
+                .items=${promptItems}
+                .sorts=${PICK_SORTS}
+                .selectedKey=${null}
+                row-height="38"
+                resizable
+                default-height="220"
+                min-height="140"
+                max-height="360"
+                storage-key="promptbook-attach"
+                search-placeholder="search promptbook entries (name, note, text)"
+                empty-text="Every promptbook entry is attached."
+                no-results-text="No matching entries."
+                @activate=${(e: CustomEvent<string>) => void host.attachPrompt(e.detail)}
+                .rowActions=${(item: PickItem) => html`<button
+                  type="button"
+                  class="link"
+                  title="Attach this entry to the chat"
+                  @click=${(e: Event) => {
+                    e.stopPropagation();
+                    void host.attachPrompt(item.key);
+                  }}
+                >attach</button>`}
+              ></pick-panel>`
+            : html`<div class="muted">Every promptbook entry is attached.</div>`}`
       : null}
 
     <div class="row">

@@ -270,8 +270,14 @@ only), `text`, `section` (`volatile` default, or `static`/`transient`), `order`,
 upserted/deleted and lists can exceed the old 64-entry cap; the shared chat DB
 transaction keeps wording/validation sane. They render in `(order, name)` order
 as one `# State` block per placement, and share the chat setting keys/merge
-rules with every other per-chat override. The manual editor is Chat Settings →
-State. Future trackers (dice, inventory, goals, scene) reuse these entries
+rules with every other per-chat override. The manual editor is the **State
+notes** overlay opened from the prompt bar menu: compact rows with the enabled
+switch first, name + row index, collapse, up/down reorder (rewrites `order`),
+and remove; note/placement/model-writable/text live under the header, and edits
+autosave (debounced) instead of using a save button. The placement select spells
+out static/volatile/transient and the header hints that volatile/transient notes
+are best kept brief; `model-writable` has an inline explanation. Future trackers
+(dice, inventory, goals, scene) reuse these entries
 instead of adding another prompt path. API: `GET/PUT` replace the list,
 `POST`/`PUT {name}`/`DELETE {name}` handle one note.
 

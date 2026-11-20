@@ -12,6 +12,7 @@ import "./ui-tabs";
 import "./ui-select";
 import "./chat-images-panel";
 import "./chat-history-panel";
+import "./pick-panel";
 import { renderGeneralTab } from "./chat-settings-views";
 
 type Tab = "general" | "images" | "history";
@@ -39,6 +40,7 @@ export class ChatSettings extends LitElement {
     _promptRefs: { state: true },
     _allPrompts: { state: true },
     _promptNotes: { state: true },
+    _promptText: { state: true },
     _chatRefs: { state: true },
     _profileRefs: { state: true },
     _scenario: { state: true },
@@ -95,6 +97,16 @@ export class ChatSettings extends LitElement {
       .prompt-list {
         display: grid;
         gap: 2px;
+      }
+      .picker-title {
+        margin: 8px 0 0;
+        font-size: 11px;
+        color: var(--muted);
+      }
+      .prompt-picker {
+        margin-top: 4px;
+        border: 1px solid var(--border);
+        border-radius: 6px;
       }
       .prompt-row {
         display: grid;
@@ -190,6 +202,7 @@ export class ChatSettings extends LitElement {
   declare _promptRefs: string[];
   declare _allPrompts: string[];
   declare _promptNotes: Record<string, string>;
+  declare _promptText: Record<string, string>;
   declare _chatRefs: string[];
   declare _profileRefs: string[];
   declare _scenario: string;
@@ -214,6 +227,7 @@ export class ChatSettings extends LitElement {
     this._promptRefs = [];
     this._allPrompts = [];
     this._promptNotes = {};
+    this._promptText = {};
     this._chatRefs = [];
     this._profileRefs = [];
     this._scenario = "";
@@ -282,6 +296,9 @@ export class ChatSettings extends LitElement {
       this._allPrompts = prompts.entries.map((entry) => entry.name).sort((a, b) => a.localeCompare(b));
       this._promptNotes = Object.fromEntries(
         prompts.entries.map((entry) => [entry.name, entry.note ?? ""]),
+      );
+      this._promptText = Object.fromEntries(
+        prompts.entries.map((entry) => [entry.name, entry.text ?? ""]),
       );
       this._promptRefs = Array.from(
         new Set([...this._profileRefs, ...this._chatRefs]),

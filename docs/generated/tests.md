@@ -630,11 +630,19 @@
 | `webui/app/src/components/chat-menu.test.ts` | runs the same commands from the More menu |
 | `webui/app/src/components/chat-settings.test.ts` | attaches a promptbook entry to the chat |
 | `webui/app/src/components/chat-settings.test.ts` | chat settings general |
+| `webui/app/src/components/chat-settings.test.ts` | keeps attached promptbook entries out of the attach picker |
 | `webui/app/src/components/chat-settings.test.ts` | keeps state notes out of the tab strip |
 | `webui/app/src/components/chat-settings.test.ts` | loads when the pinned chat appears after mount |
 | `webui/app/src/components/chat-settings.test.ts` | reloads when promptbook entries change |
 | `webui/app/src/components/chat-settings.test.ts` | resets the toggle overrides after confirmation |
 | `webui/app/src/components/chat-settings.test.ts` | selects the chat |
+| `webui/app/src/components/chat-state-panel.test.ts` | autosaves edits in display order |
+| `webui/app/src/components/chat-state-panel.test.ts` | chat state panel |
+| `webui/app/src/components/chat-state-panel.test.ts` | collapses a note to its header row |
+| `webui/app/src/components/chat-state-panel.test.ts` | flushes a pending edit when the overlay closes |
+| `webui/app/src/components/chat-state-panel.test.ts` | keeps newer edits when an earlier save is still in flight |
+| `webui/app/src/components/chat-state-panel.test.ts` | puts the enable switch and name on one row and drops the order field |
+| `webui/app/src/components/chat-state-panel.test.ts` | reorders with the arrow buttons and persists the new order |
 | `webui/app/src/components/chat-turn-row.test.ts` | chat turn row |
 | `webui/app/src/components/chat-turn-row.test.ts` | emits branch, move, delete, and save events |
 | `webui/app/src/components/chat-turn-row.test.ts` | exposes edit in the header and hides the inline action |

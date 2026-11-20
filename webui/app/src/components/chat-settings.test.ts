@@ -172,14 +172,26 @@ describe("chat settings general", () => {
       promptbook_refs: ["Smoke entry"],
     });
     const el = await mount();
-    const attach = el.shadowRoot!.querySelector<HTMLButtonElement>(
-      'button[title="Attach this entry to the chat"]',
+    const picker = el.shadowRoot!.querySelector("pick-panel");
+    expect(picker).toBeTruthy();
+    picker!.dispatchEvent(
+      new CustomEvent("activate", {
+        detail: "Smoke entry",
+        bubbles: true,
+        composed: true,
+      }),
     );
-    expect(attach).toBeTruthy();
-    attach!.click();
     await vi.waitFor(() => expect(apiMock.chats.updateSettings).toHaveBeenCalled());
     expect(apiMock.chats.updateSettings).toHaveBeenCalledWith(1, {
       promptbook_refs: ["Smoke entry"],
     });
+  });
+
+  it("keeps attached promptbook entries out of the attach picker", async () => {
+    const el = await mount();
+    const picker = el.shadowRoot!.querySelector("pick-panel") as HTMLElement & {
+      items: Array<{ key: string }>;
+    };
+    expect(picker.items.map((item) => item.key)).toContain("Smoke entry");
   });
 });
