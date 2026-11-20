@@ -247,6 +247,52 @@ describe("universe editor", () => {
     expect(rows[1].querySelector("textarea")).toBeNull();
   });
 
+  it("collapses scenarios like rules and keeps new ones expanded", async () => {
+    const el = document.createElement("universe-editor") as UniverseEditor;
+    el.card = {
+      ...card(),
+      scenarios: [
+        { name: "Fantasy", note: "high magic", instruction: "Adventure." },
+        { name: "Noir", note: "", instruction: "Rain." },
+      ],
+    };
+    el.existing = true;
+    el.editorKey = "test#scenarios";
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    const block = [...root.querySelectorAll(".block")].find(
+      (candidate) => candidate.querySelector("h4")?.textContent?.trim() === "Scenarios",
+    )!;
+
+    // Scenarios open collapsed to their name/note header.
+    expect(root.querySelectorAll(".scenario-body")).toHaveLength(0);
+    const all = block.querySelector<HTMLButtonElement>(".rule-collapse-all")!;
+    expect(all.textContent?.trim()).toBe("expand all");
+    expect(block.querySelector<HTMLInputElement>(".rule-name input")!.value).toBe("Fantasy");
+
+    all.click();
+    await el.updateComplete;
+    expect(root.querySelectorAll(".scenario-body")).toHaveLength(2);
+    expect(block.querySelector(".rule-collapse-all")!.textContent?.trim()).toBe("collapse all");
+
+    // One scenario collapses on its own.
+    block.querySelector<HTMLButtonElement>(".rule-collapse")!.click();
+    await el.updateComplete;
+    expect(root.querySelectorAll(".scenario-body")).toHaveLength(1);
+
+    // A new scenario starts expanded; the existing collapse is kept.
+    const add = [...block.querySelectorAll<HTMLButtonElement>(".block-head button")].find(
+      (button) => button.textContent?.trim() === "+ add",
+    )!;
+    add.click();
+    await el.updateComplete;
+    expect(root.querySelectorAll(".rule-head")).toHaveLength(3);
+    expect(root.querySelectorAll(".scenario-body")).toHaveLength(2);
+    expect(root.querySelectorAll(".rule")[0].querySelector(".scenario-body")).toBeNull();
+    expect(root.querySelectorAll(".rule")[2].querySelector(".scenario-body")).not.toBeNull();
+  });
+
   it("caps the auto-grown instruction height", () => {
     expect(ruleTextHeight(0)).toEqual({ height: 0, scroll: false });
     expect(ruleTextHeight(58)).toEqual({ height: 60, scroll: false });

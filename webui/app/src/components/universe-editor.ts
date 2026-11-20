@@ -22,6 +22,8 @@ import "./ui-multiselect";
 type EditorMode = "form" | "json";
 type EditorTab = "general" | "lorebook" | "images" | "characters";
 type InstructionKind = "instructions" | "post_instructions";
+/** Sections whose cards collapse to a header row (one index-keyed map). */
+type CollapseKind = InstructionKind | "scenarios";
 
 function blankInstruction(): InstructionSet {
   return { name: "", note: "", instructions: "", default_toggle: false, required: false };
@@ -68,7 +70,7 @@ export class UniverseEditor extends LitElement {
     _mode: { state: true },
     _tab: { state: true },
     _draft: { state: true },
-    _collapsedRules: { state: true },
+    _collapsedRows: { state: true },
   };
 
   static styles = [
@@ -117,14 +119,6 @@ export class UniverseEditor extends LitElement {
       }
       .block-head .spacer {
         flex: 1;
-      }
-      .item {
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 6px;
-        display: grid;
-        gap: 5px;
-        background: var(--bg);
       }
       .rule {
         border: 1px solid var(--border);
@@ -216,23 +210,10 @@ export class UniverseEditor extends LitElement {
         resize: none;
         overflow-y: hidden;
       }
-      .item-head {
-        display: flex;
-        align-items: center;
-        gap: 4px;
-        font-size: 12px;
-        color: var(--muted);
-      }
-      .item-head strong {
-        color: var(--text);
-      }
-      .item-head .spacer {
-        flex: 1;
-      }
-      .item-head button {
-        padding: 0 5px;
-        font-size: 11px;
-        line-height: 18px;
+      .scenario-body {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
       }
       .two {
         display: grid;
@@ -325,7 +306,7 @@ export class UniverseEditor extends LitElement {
   declare _tab: EditorTab;
   declare _draft: UniverseCard | null;
   /** View-only rule collapse state, keyed `<kind>:<index>`. */
-  declare _collapsedRules: Record<string, boolean>;
+  declare _collapsedRows: Record<string, boolean>;
   private ruleResize?: ResizeObserver;
   private ruleWidth = 0;
 
@@ -339,7 +320,7 @@ export class UniverseEditor extends LitElement {
     this._mode = "form";
     this._tab = "general";
     this._draft = null;
-    this._collapsedRules = {};
+    this._collapsedRows = {};
   }
 
   connectedCallback(): void {
@@ -379,18 +360,20 @@ export class UniverseEditor extends LitElement {
       this._mode = "form";
       this._tab = "general";
       // A freshly loaded card opens rules collapsed to their name/note headers.
-      this._collapsedRules = this.collapsedRuleDefaults(this.card);
+      this._collapsedRows = this.collapsedDefaults(this.card);
     } else if (this._draft === null && this.card) {
       this._draft = cloneCard(this.card);
     }
   }
 
-  private collapsedRuleDefaults(card: UniverseCard | null): Record<string, boolean> {
+  private collapsedDefaults(card: UniverseCard | null): Record<string, boolean> {
     const next: Record<string, boolean> = {};
     for (const kind of ["instructions", "post_instructions"] as InstructionKind[]) {
       const count = card?.[kind]?.length ?? 0;
       for (let index = 0; index < count; index += 1) next[`${kind}:${index}`] = true;
     }
+    const scenarios = card?.scenarios?.length ?? 0;
+    for (let index = 0; index < scenarios; index += 1) next[`scenarios:${index}`] = true;
     return next;
   }
 
@@ -430,85 +413,85 @@ export class UniverseEditor extends LitElement {
 
   private addInstruction(kind: InstructionKind): void {
     const items = this.list<InstructionSet>(kind);
-    const flags = this.ruleCollapseFlags(kind, items.length);
+    const flags = this.rowCollapseFlags(kind, items.length);
     // A new rule starts expanded even when the card loaded collapsed.
     flags.push(false);
     this.setList(kind, [...items, blankInstruction()]);
-    this.setRuleCollapseList(kind, flags);
+    this.setCollapseList(kind, flags);
   }
 
-  private ruleCollapseFlags(kind: InstructionKind, count: number): boolean[] {
+  private rowCollapseFlags(kind: CollapseKind, count: number): boolean[] {
     const flags: boolean[] = [];
     for (let index = 0; index < count; index += 1) {
-      flags.push(this.ruleCollapsed(kind, index));
+      flags.push(this.rowCollapsed(kind, index));
     }
     return flags;
   }
 
-  private setRuleCollapseList(kind: InstructionKind, flags: boolean[]): void {
+  private setCollapseList(kind: CollapseKind, flags: boolean[]): void {
     const next: Record<string, boolean> = {};
-    const other: InstructionKind =
-      kind === "instructions" ? "post_instructions" : "instructions";
-    for (const [key, value] of Object.entries(this._collapsedRules)) {
-      if (key.startsWith(`${other}:`)) next[key] = value;
+    for (const [key, value] of Object.entries(this._collapsedRows)) {
+      if (!key.startsWith(`${kind}:`)) next[key] = value;
     }
     flags.forEach((collapsed, index) => {
       if (collapsed) next[`${kind}:${index}`] = true;
     });
-    this._collapsedRules = next;
+    this._collapsedRows = next;
   }
 
-  private ruleCollapsed(kind: InstructionKind, index: number): boolean {
-    return this._collapsedRules[`${kind}:${index}`] === true;
+  private rowCollapsed(kind: CollapseKind, index: number): boolean {
+    return this._collapsedRows[`${kind}:${index}`] === true;
   }
 
-  private toggleRule(kind: InstructionKind, index: number): void {
+  private toggleRow(kind: CollapseKind, index: number): void {
     const key = `${kind}:${index}`;
-    this._collapsedRules = { ...this._collapsedRules, [key]: !this._collapsedRules[key] };
+    this._collapsedRows = { ...this._collapsedRows, [key]: !this._collapsedRows[key] };
   }
 
-  private allRulesCollapsed(kind: InstructionKind, count: number): boolean {
+  private allRowsCollapsed(kind: CollapseKind, count: number): boolean {
     if (count === 0) return false;
     for (let index = 0; index < count; index += 1) {
-      if (!this.ruleCollapsed(kind, index)) return false;
+      if (!this.rowCollapsed(kind, index)) return false;
     }
     return true;
   }
 
-  private setAllRules(kind: InstructionKind, count: number, collapsed: boolean): void {
-    const next = { ...this._collapsedRules };
+  private setAllRows(kind: CollapseKind, count: number, collapsed: boolean): void {
+    const next = { ...this._collapsedRows };
     for (let index = 0; index < count; index += 1) {
       const key = `${kind}:${index}`;
       if (collapsed) next[key] = true;
       else delete next[key];
     }
-    this._collapsedRules = next;
+    this._collapsedRows = next;
   }
 
-  private removeAt(key: InstructionKind | "scenarios", index: number): void {
+  private removeAt(key: CollapseKind, index: number): void {
     const list = [...this.list<unknown>(key)];
-    const kind = key === "scenarios" ? null : key;
-    const flags = kind ? this.ruleCollapseFlags(kind, list.length) : null;
+    const flags = this.rowCollapseFlags(key, list.length);
     list.splice(index, 1);
     this.setList(key, list);
-    if (kind && flags) {
-      flags.splice(index, 1);
-      this.setRuleCollapseList(kind, flags);
-    }
+    flags.splice(index, 1);
+    this.setCollapseList(key, flags);
   }
 
-  private moveAt(key: InstructionKind | "scenarios", index: number, delta: number): void {
+  private moveAt(key: CollapseKind, index: number, delta: number): void {
     const list = [...this.list<unknown>(key)];
     const target = index + delta;
     if (target < 0 || target >= list.length) return;
-    const kind = key === "scenarios" ? null : key;
-    const flags = kind ? this.ruleCollapseFlags(kind, list.length) : null;
+    const flags = this.rowCollapseFlags(key, list.length);
     [list[index], list[target]] = [list[target], list[index]];
     this.setList(key, list);
-    if (kind && flags) {
-      [flags[index], flags[target]] = [flags[target], flags[index]];
-      this.setRuleCollapseList(kind, flags);
-    }
+    [flags[index], flags[target]] = [flags[target], flags[index]];
+    this.setCollapseList(key, flags);
+  }
+
+  private addScenario(): void {
+    const items = this.list<UniverseScenario>("scenarios");
+    const flags = this.rowCollapseFlags("scenarios", items.length);
+    flags.push(false);
+    this.setList("scenarios", [...items, blankScenario()]);
+    this.setCollapseList("scenarios", flags);
   }
 
   private patchScenario(index: number, patch: Partial<UniverseScenario>): void {
@@ -634,7 +617,7 @@ export class UniverseEditor extends LitElement {
 
   private renderInstructionSection(kind: InstructionKind, label: string) {
     const items = this.list<InstructionSet>(kind);
-    const allCollapsed = this.allRulesCollapsed(kind, items.length);
+    const allCollapsed = this.allRowsCollapsed(kind, items.length);
     return html`
       <div class="block">
         <div class="block-head">
@@ -645,14 +628,14 @@ export class UniverseEditor extends LitElement {
                 type="button"
                 class="rule-collapse-all"
                 title=${allCollapsed ? "expand every rule" : "collapse every rule to name + note"}
-                @click=${() => this.setAllRules(kind, items.length, !allCollapsed)}
+                @click=${() => this.setAllRows(kind, items.length, !allCollapsed)}
               >${allCollapsed ? "expand all" : "collapse all"}</button>`
             : null}
           <button type="button" @click=${() => this.addInstruction(kind)}>+ add</button>
         </div>
         ${items.length === 0 ? html`<span class="hint">none</span>` : null}
         ${items.map((item, index) => {
-          const collapsed = this.ruleCollapsed(kind, index);
+          const collapsed = this.rowCollapsed(kind, index);
           const required = item.required === true;
           return html`
             <div class="rule ${collapsed ? "collapsed" : ""}">
@@ -663,7 +646,7 @@ export class UniverseEditor extends LitElement {
                   title=${collapsed ? "show the instruction" : "show name and note only"}
                   aria-label=${collapsed ? "expand rule" : "collapse rule"}
                   aria-expanded=${collapsed ? "false" : "true"}
-                  @click=${() => this.toggleRule(kind, index)}
+                  @click=${() => this.toggleRow(kind, index)}
                 >${collapsed ? "▸" : "▾"}</button>
                 <label class="rule-field rule-name">
                   <span>rule name</span>
@@ -737,81 +720,105 @@ export class UniverseEditor extends LitElement {
 
   private renderScenarioSection() {
     const items = this.list<UniverseScenario>("scenarios");
+    const allCollapsed = this.allRowsCollapsed("scenarios", items.length);
     return html`
       <div class="block">
         <div class="block-head">
           <h4>Scenarios</h4>
           <span class="spacer"></span>
-          <button type="button" @click=${() => this.setList("scenarios", [...items, blankScenario()])}>+ add</button>
+          ${items.length
+            ? html`<button
+                type="button"
+                class="rule-collapse-all"
+                title=${allCollapsed ? "expand every scenario" : "collapse every scenario to name + note"}
+                @click=${() => this.setAllRows("scenarios", items.length, !allCollapsed)}
+              >${allCollapsed ? "expand all" : "collapse all"}</button>`
+            : null}
+          <button type="button" @click=${() => this.addScenario()}>+ add</button>
         </div>
         ${items.length === 0 ? html`<span class="hint">none</span>` : null}
-        ${items.map(
-          (item, index) => html`
-            <div class="item">
-              <div class="item-head">
-                <strong>${item.name || "(unnamed scenario)"}</strong>
-                <span class="spacer"></span>
-                <button type="button" title="move up" ?disabled=${index === 0} @click=${() => this.moveAt("scenarios", index, -1)}>↑</button>
-                <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => this.moveAt("scenarios", index, 1)}>↓</button>
-                <button type="button" title="remove" @click=${() => this.removeAt("scenarios", index)}>×</button>
-              </div>
-              <div class="two">
-                <label>name
+        ${items.map((item, index) => {
+          const collapsed = this.rowCollapsed("scenarios", index);
+          return html`
+            <div class="rule ${collapsed ? "collapsed" : ""}">
+              <div class="rule-head">
+                <button
+                  type="button"
+                  class="rule-collapse"
+                  title=${collapsed ? "show the scenario" : "show name and note only"}
+                  aria-label=${collapsed ? "expand scenario" : "collapse scenario"}
+                  aria-expanded=${collapsed ? "false" : "true"}
+                  @click=${() => this.toggleRow("scenarios", index)}
+                >${collapsed ? "▸" : "▾"}</button>
+                <label class="rule-field rule-name">
+                  <span>scenario name</span>
                   <input
+                    placeholder="scenario name"
                     .value=${item.name}
                     @input=${(e: Event) =>
                       this.patchScenario(index, { name: (e.target as HTMLInputElement).value })}
                   />
                 </label>
-                <label>note (meta only)
+                <label class="rule-field rule-note">
+                  <span>note (meta only)</span>
                   <input
+                    placeholder="what this scenario is for"
                     .value=${item.note ?? ""}
                     @input=${(e: Event) =>
                       this.patchScenario(index, { note: (e.target as HTMLInputElement).value })}
                   />
                 </label>
+                <div class="rule-actions">
+                  <button type="button" title="move up" ?disabled=${index === 0} @click=${() => this.moveAt("scenarios", index, -1)}>↑</button>
+                  <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => this.moveAt("scenarios", index, 1)}>↓</button>
+                  <button type="button" title="remove" @click=${() => this.removeAt("scenarios", index)}>×</button>
+                </div>
               </div>
-              <label>instruction
-                <textarea
-                  .value=${item.instruction ?? ""}
-                  @input=${(e: Event) =>
-                    this.patchScenario(index, { instruction: (e.target as HTMLTextAreaElement).value })}
-                ></textarea>
-              </label>
-              <label>post instruction (scenario tail)
-                <textarea
-                  .value=${item.post_instruction ?? ""}
-                  @input=${(e: Event) =>
-                    this.patchScenario(index, { post_instruction: (e.target as HTMLTextAreaElement).value })}
-                ></textarea>
-              </label>
-              <label>image style (bias for image prompt generation)
-                <textarea
-                  .value=${item.image_style ?? ""}
-                  @input=${(e: Event) =>
-                    this.patchScenario(index, { image_style: (e.target as HTMLTextAreaElement).value })}
-                ></textarea>
-              </label>
-              <div class="messages">
-                <span class="hint">first messages (greetings)</span>
-                ${(item.first_messages ?? []).map(
-                  (message, messageIndex) => html`
-                    <div class="message">
+              ${collapsed
+                ? null
+                : html`<div class="scenario-body">
+                    <label>instruction
                       <textarea
-                        .value=${message}
-                        placeholder="greeting ${messageIndex + 1}"
+                        .value=${item.instruction ?? ""}
                         @input=${(e: Event) =>
-                          this.greeting(index, messageIndex, (e.target as HTMLTextAreaElement).value)}
+                          this.patchScenario(index, { instruction: (e.target as HTMLTextAreaElement).value })}
                       ></textarea>
-                      <button type="button" title="remove greeting" @click=${() => this.removeGreeting(index, messageIndex)}>×</button>
+                    </label>
+                    <label>post instruction (scenario tail)
+                      <textarea
+                        .value=${item.post_instruction ?? ""}
+                        @input=${(e: Event) =>
+                          this.patchScenario(index, { post_instruction: (e.target as HTMLTextAreaElement).value })}
+                      ></textarea>
+                    </label>
+                    <label>image style (bias for image prompt generation)
+                      <textarea
+                        .value=${item.image_style ?? ""}
+                        @input=${(e: Event) =>
+                          this.patchScenario(index, { image_style: (e.target as HTMLTextAreaElement).value })}
+                      ></textarea>
+                    </label>
+                    <div class="messages">
+                      <span class="hint">first messages (greetings)</span>
+                      ${(item.first_messages ?? []).map(
+                        (message, messageIndex) => html`
+                          <div class="message">
+                            <textarea
+                              .value=${message}
+                              placeholder="greeting ${messageIndex + 1}"
+                              @input=${(e: Event) =>
+                                this.greeting(index, messageIndex, (e.target as HTMLTextAreaElement).value)}
+                            ></textarea>
+                            <button type="button" title="remove greeting" @click=${() => this.removeGreeting(index, messageIndex)}>×</button>
+                          </div>
+                        `,
+                      )}
+                      <button type="button" @click=${() => this.addGreeting(index)}>+ add greeting</button>
                     </div>
-                  `,
-                )}
-                <button type="button" @click=${() => this.addGreeting(index)}>+ add greeting</button>
-              </div>
+                  </div>`}
             </div>
-          `,
-        )}
+          `;
+        })}
       </div>
     `;
   }

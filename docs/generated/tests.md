@@ -867,6 +867,7 @@
 | `webui/app/src/components/ui-toggle.test.ts` | ui toggle |
 | `webui/app/src/components/universe-editor.test.ts` | adds a new rule expanded while the loaded rules stay collapsed |
 | `webui/app/src/components/universe-editor.test.ts` | caps the auto-grown instruction height |
+| `webui/app/src/components/universe-editor.test.ts` | collapses scenarios like rules and keeps new ones expanded |
 | `webui/app/src/components/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
 | `webui/app/src/components/universe-editor.test.ts` | lists universe character cards and offers an import |
 | `webui/app/src/components/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |

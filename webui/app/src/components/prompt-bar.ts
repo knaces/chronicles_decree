@@ -125,7 +125,7 @@ export class PromptBar extends LitElement {
         gap: 2px;
         flex: 0 0 auto;
       }
-      .tools .state-button {
+      .tools .notes-button {
         padding: 1px 6px;
         font-size: 11px;
         line-height: 18px;
@@ -216,12 +216,6 @@ export class PromptBar extends LitElement {
         label: "\u22ef",
         children: [
           {
-            id: "state-notes",
-            label: "State notes",
-            disabled: !store.activeChatId,
-          },
-          { kind: "separator", id: "state-sep" },
-          {
             id: "select-posts",
             label: active ? "Restart selection" : "Select posts to delete",
           },
@@ -293,9 +287,6 @@ export class PromptBar extends LitElement {
         break;
       case "select-posts":
         beginSelection(selectionState().fromTurnId);
-        break;
-      case "state-notes":
-        this.openStateNotes();
         break;
       case "delete-selected":
         void this.deleteSelected();
@@ -499,12 +490,12 @@ export class PromptBar extends LitElement {
         ></app-menu>
         <button
           type="button"
-          class="state-button"
-          title="State notes"
-          aria-label="State notes"
+          class="notes-button"
+          title="Notes"
+          aria-label="Notes"
           ?disabled=${!store.activeChatId}
           @click=${this.openStateNotes}
-        >state</button>
+        >Notes</button>
       </div>
       <textarea
         placeholder=${this._selectionActive

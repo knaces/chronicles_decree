@@ -3,18 +3,21 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
-## 2026-11-20 - Prompt bar: State notes button
+## 2026-11-20 - Prompt bar: Notes button
 
 **Scope**
-- The prompt bar's left column now stacks the post menu (`… ▾`) and a `state`
+- The prompt bar's left column now stacks the post menu (`… ▾`) and a **Notes**
   button directly beneath it; the button dispatches the same `open-chat-state`
-  event as the menu's **State notes** item.
-- The tools column bottom-aligns both buttons and the state button shares the
-  menu's width; it is disabled without an active chat.
+  event that the menu item used to.
+- The **State notes** item and its separator were removed from the post menu, so
+  the overlay has exactly one entry point. The tools column bottom-aligns both
+  buttons and the Notes button shares the menu's width; it is disabled without
+  an active chat.
 
 **Verification**
-- Packaged-build screenshot: `state` sits directly below `… ▾`, and clicking it
-  opens the State notes overlay.
+- Packaged-build screenshot: `Notes` sits directly below `… ▾`, the open menu
+  starts at **Select posts to delete**, and clicking the button opens the State
+  notes overlay.
 - Full Vitest suite and `scripts/check.ps1` green.
 
 ## 2026-11-20 - App menus render in the top layer
@@ -41,12 +44,12 @@ phase; do not log every commit here.
 
 **Verification**
 - Packaged-build screenshots: the prompt menu opens complete over the chat and
-  party rail (`State notes` visible), the Global menu and its Settings submenu
-  layer correctly, and the State notes overlay opens from the menu.
+  party rail, the Global menu and its Settings submenu layer correctly, and the
+  State notes overlay opens from the Notes button.
 - `app-menu` test asserts panels carry `popover="manual"`; menu/chat-menu/
   landing-menu suites and `scripts/check.ps1` green.
 
-## 2026-11-20 - Universe instruction rules: compact header + collapse
+## 2026-11-20 - Universe rules and scenarios: compact header + collapse
 
 **Scope**
 - The universe editor's instruction and post-instruction cards are now one
@@ -64,9 +67,14 @@ phase; do not log every commit here.
 - Instruction bodies auto-grow to their content height (capped at 320 px, after
   which they scroll) instead of a fixed three-line box, and re-measure on
   width changes (the library splitter) rather than clipping.
-- Collapse state is view-only (`_collapsedRules`, keyed `<kind>:<index>`),
-  reset when the selected card changes; it follows a rule through move/remove,
-  and save semantics are unchanged.
+- Scenario cards follow the same pattern: name/note moved into the header row
+  with a collapse chevron, the instruction/post-instruction/image-style/
+  greeting body sits below, the section head has **collapse all / expand all**
+  next to **+ add**, and cards open collapsed (new scenarios start expanded).
+- Collapse state is view-only (`_collapsedRows`, keyed `<kind>:<index>` over
+  instructions, post-instructions and scenarios), reset when the selected card
+  changes; it follows a card through move/remove, and save semantics are
+  unchanged.
 
 **Decisions**
 - Keep the JSON contract untouched: `required`/`default_toggle` still ride the
@@ -78,10 +86,13 @@ phase; do not log every commit here.
 - `universe-editor` test mounts rules, asserts the header fields, the
   Required/Toggled labels, the disabled default toggle, collapsed-on-load,
   expand-all/collapse-all, a single-rule collapse that follows a move, an added
-  rule starting expanded, and the textarea height cap helper.
-- Screenshot checked against a fresh packaged build (CYOA card): rules load
-  collapsed with `expand all`, expanding fits one-line bodies, and a 24-line
-  instruction grew to the 320 px cap with its own scrollbar.
+  rule starting expanded, and the textarea height cap helper; a scenario test
+  covers collapsed-on-load, expand/collapse all, single collapse, and a newly
+  added scenario starting expanded.
+- Screenshot checked against a fresh packaged build (CYOA card): rules and
+  scenarios load collapsed with `expand all`, expanding fits one-line bodies, a
+  24-line instruction grew to the 320 px cap with its own scrollbar, and
+  scenarios reveal instruction/post/image-style/greetings on expand.
 - Full Vitest suite and `scripts/check.ps1` green.
 
 ## 2026-11-20 - Character sheet: trigger badges on section headers
