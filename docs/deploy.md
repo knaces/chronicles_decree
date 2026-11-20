@@ -17,7 +17,7 @@ sudo pacman -S --needed go nodejs npm
 `--clean` (or `-Clean` on PowerShell) removes the target package and the built
 `webui/default` before building, so deleted UI assets or templates cannot
 linger. Combine it with a normal build (not `--skip-webui`) after deleting
-files from `webui/app` or `templates/`.
+files from `webui/app` or `defaults/`.
 
 If the distro Go is older than `go.mod` requires, Go's toolchain download
 (`GOTOOLCHAIN=auto`) fetches the matching version on first build.
@@ -42,7 +42,7 @@ promised. See [versioning.md](versioning.md).
 builds/linux-amd64/
   chronicles-server          static binary (version-stamped)
   chronicles-dbtool          backup/check helper (no Go needed on the host)
-  templates/                 defaults.json + universe templates
+  defaults/                  defines/ + configs/ + universe/character templates
   webui/                     index.html + built default UI
   packaging/                 systemd unit, install/uninstall, README
   companion/                 Python LLMLingua-2 companion (optional autolaunch)
@@ -56,7 +56,7 @@ the outputs below use `linux-amd64` as the example.
 ### Compression companion
 
 `companion/` ships with the package but is not a Go component. The app
-autolaunches it when `templates/defaults.json` has
+autolaunches it when `defaults/configs/app.json` has
 `app.companion.autolaunch: true` (default port `8099`). Install its Python
 requirements once and make the interpreter reachable by the service:
 
@@ -138,9 +138,9 @@ system settings. The systemd unit passes no flags, so
 | `CHRONICLES_LISTEN` | HTTP listen address (`host:port`) |
 | `CHRONICLES_PORT` | port when `CHRONICLES_LISTEN` is unset |
 | `CHRONICLES_WEBUI_ROOT` | built web UI root (default `<exe dir>/webui`) |
-| `CHRONICLES_UNIVERSE_ROOT` | universe template root (default `<exe dir>/templates/universe`) |
-| `CHRONICLES_CHARACTER_ROOT` | character template root seeded into each profile (default `<exe dir>/templates/character`) |
-| `CHRONICLES_DEFAULTS` | `defaults.json` path (default `<exe dir>/templates/defaults.json`) |
+| `CHRONICLES_UNIVERSE_ROOT` | universe template root (default `<exe dir>/defaults/universe`) |
+| `CHRONICLES_CHARACTER_ROOT` | character template root seeded into each profile (default `<exe dir>/defaults/character`) |
+| `CHRONICLES_DEFAULTS` | shipped defaults directory with `defines/` + `configs/` (default `<exe dir>/defaults`) |
 | `CHRONICLES_TLS_CERT` / `CHRONICLES_TLS_KEY` | PEM certificate + key; both set serves HTTPS (`-tls-cert`/`-tls-key`) |
 
 `/opt/chronicles-decree/chronicles-server -version` prints the packaged version.
@@ -156,8 +156,8 @@ curl -fsS http://127.0.0.1:8080/healthz
 
 ### Upgrade
 
-Stop the service, replace `/opt/chronicles-decree` (binary, `templates/`,
-`webui/`) from the new package, keep `/var/lib/chronicles-decree`, start the
+Stop the service, replace `/opt/chronicles-decree` (binary, `defaults/`,
+`webui/`, `companion/`) from the new package, keep `/var/lib/chronicles-decree`, start the
 service. Schema migrations run on boot; there is no down-migration path, so back
 up first.
 

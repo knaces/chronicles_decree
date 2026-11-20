@@ -3,6 +3,7 @@ import { sharedStyles, uiStyles } from "./styles";
 import { turnStyles } from "./turn-styles";
 import type { ChatTurn } from "../api/types";
 import "./ui-tabs";
+import "./ui-popover";
 import "./turn-view";
 
 const sampleTurn: ChatTurn = {
@@ -29,6 +30,8 @@ const sampleTurn: ChatTurn = {
 export class UiKit extends LitElement {
   static properties = {
     _tab: { state: true },
+    _popoverOpen: { state: true },
+    _popoverAnchor: { attribute: false },
   };
 
   static styles = [
@@ -88,10 +91,14 @@ export class UiKit extends LitElement {
   ];
 
   declare _tab: string;
+  declare _popoverOpen: boolean;
+  declare _popoverAnchor: HTMLElement | null;
 
   constructor() {
     super();
     this._tab = "fields";
+    this._popoverOpen = false;
+    this._popoverAnchor = null;
   }
 
   render() {
@@ -260,6 +267,43 @@ export class UiKit extends LitElement {
               @tab-change=${(e: CustomEvent<string>) => (this._tab = e.detail)}
             ></ui-tabs>
             <div class="hint">Selected tab: <code>${this._tab}</code></div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Popover</h2>
+            <span class="hint">anchored, dismissible panel</span>
+          </div>
+          <div class="section-body">
+            <div class="row">
+              <button
+                @click=${(e: Event) => {
+                  this._popoverAnchor = e.currentTarget as HTMLElement;
+                  this._popoverOpen = true;
+                }}
+              >open popover</button>
+              <span class="hint">
+                Outside click or Escape closes it; the owner keeps <code>open</code> and listens
+                for <code>popover-close</code>.
+              </span>
+            </div>
+            <ui-popover
+              .open=${this._popoverOpen}
+              .anchor=${this._popoverAnchor}
+              placement="bottom-start"
+              label="Popover demo"
+              @popover-close=${() => (this._popoverOpen = false)}
+            >
+              <strong>Anchored panel</strong>
+              <p class="hint">
+                Use it for full text behind a truncated row, quick actions, or other transient
+                content that should not join the page layout.
+              </p>
+              <div class="row">
+                <button class="ghost" @click=${() => (this._popoverOpen = false)}>close</button>
+              </div>
+            </ui-popover>
           </div>
         </section>
 

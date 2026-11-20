@@ -15,7 +15,6 @@ import {
   type CompressorQuantize,
   type ServerCompressorQuantize,
 } from "../state/compressor";
-import { configObject, loadProfile, saveUserConfig } from "../state/profile";
 
 // Compression tab: full clientside worker config.
 export class SettingsCompression extends LitElement {
@@ -37,7 +36,6 @@ export class SettingsCompression extends LitElement {
     _serverForceTokens: { state: true },
     _serverDropConsecutive: { state: true },
     _serverTimeout: { state: true },
-    _grouping: { state: true },
     _loaded: { state: true },
     _status: { state: true },
   };
@@ -103,7 +101,6 @@ export class SettingsCompression extends LitElement {
   declare _serverForceTokens: string;
   declare _serverDropConsecutive: boolean;
   declare _serverTimeout: number;
-  declare _grouping: string;
   declare _loaded: boolean;
   declare _status: string;
   private unsubscribe?: () => void;
@@ -127,7 +124,6 @@ export class SettingsCompression extends LitElement {
     this._serverForceTokens = "";
     this._serverDropConsecutive = true;
     this._serverTimeout = 60;
-    this._grouping = "full_round";
     this._loaded = false;
     this._status = "";
   }
@@ -167,12 +163,6 @@ export class SettingsCompression extends LitElement {
     if (!quantizeOptionsFor(this._model).some((option) => option.value === this._quantize)) {
       this._quantize = "auto";
     }
-    try {
-      const scroll = configObject(await loadProfile(), "scroll");
-      this._grouping = scroll["turn_grouping"] === "party_rows" ? "party_rows" : "full_round";
-    } catch {
-      this._grouping = "full_round";
-    }
     this._loaded = true;
   }
 
@@ -204,14 +194,6 @@ export class SettingsCompression extends LitElement {
     const cfg = this.currentConfig();
     await saveCompressorConfig(cfg);
     store.setCompressorConfig(cfg);
-    try {
-      const scroll = configObject(await loadProfile(), "scroll");
-      await saveUserConfig({
-        scroll: { ...scroll, turn_grouping: this._grouping },
-      });
-    } catch {
-      // The profile may be incomplete; the compressor config still saved.
-    }
     this.dispatchEvent(new CustomEvent("compressor-config", { detail: cfg, bubbles: true, composed: true }));
     this._status = "saved";
   }
@@ -389,7 +371,7 @@ export class SettingsCompression extends LitElement {
             @change=${(e: Event) => (this._serverMaxPerScan = Math.max(1, Number((e.target as HTMLInputElement).value) || 1))}
           />
         </label>
-        <label>Force tokens (one per line; \\n for newline)
+        <label>Force tokens for LLMLingua-2 (one per line; \\n for newline)
           <textarea
             ?disabled=${!this._loaded}
             .value=${this._serverForceTokens}
@@ -403,7 +385,7 @@ export class SettingsCompression extends LitElement {
             .checked=${this._serverDropConsecutive}
             @change=${(e: Event) => (this._serverDropConsecutive = (e.target as HTMLInputElement).checked)}
           />
-          drop consecutive tokens
+          drop consecutive tokens (LLMLingua-2)
         </label>
         <div class="muted">
           The built-in heuristic drop-in works without extra software. The named
@@ -415,15 +397,8 @@ export class SettingsCompression extends LitElement {
         </div>
       </fieldset>
 
-      <label>Scroll logical turn grouping
-        <select ?disabled=${!this._loaded} .value=${this._grouping} @change=${(e: Event) => (this._grouping = (e.target as HTMLSelectElement).value)}>
-          <option value="full_round">full round (user prompt + all replies)</option>
-          <option value="party_rows">party rows (user/party rows together)</option>
-        </select>
-      </label>
       <div class="muted">
-        Grouping controls how rows count toward the scroll window and rebuild cadence. Saving
-        reallocates open chats on their next pull.
+        Scroll grouping, cache TTLs, and the context budget live in Settings → Scroll.
       </div>
       <div class="muted">status: ${store.compressorStatus}${store.compressorBacklog ? ` (${store.compressorBacklog} queued)` : ""}${store.compressorStatus === "loading" && store.compressorProgress > 0 ? ` — ${Math.round(store.compressorProgress * 100)}%${store.compressorProgressFile ? ` (${store.compressorProgressFile})` : ""}` : ""}</div>
       ${store.compressorError ? html`<div class="error">${store.compressorError}</div>` : null}

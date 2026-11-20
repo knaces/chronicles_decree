@@ -84,10 +84,10 @@ fi
 
 root="$(mktemp -d)"
 data="$root/data"
-templates="$root/templates"
+defaults="$root/defaults"
 profile="$root/browser"
 mkdir -p "$data"
-cp -R "$repo/templates" "$templates"
+cp -R "$repo/defaults" "$defaults"
 
 mock_pid=""
 srv_pid=""
@@ -110,9 +110,9 @@ mock_pid=$!
 "$exe" \
   -listen "127.0.0.1:$server_port" \
   -data "$data" \
-  -universe-root "$templates/universe" \
-  -character-root "$templates/character" \
-  -defaults "$templates/defaults.json" &
+  -universe-root "$defaults/universe" \
+  -character-root "$defaults/character" \
+  -defaults "$defaults" &
 srv_pid=$!
 
 healthy=0

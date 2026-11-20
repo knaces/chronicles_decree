@@ -280,6 +280,8 @@
 | `server/src/defaults/defaults_test.go` | `TestCompanionDefaults` | test |
 | `server/src/defaults/defaults_test.go` | `TestCompressionFallbackHasLLMLinguaKnobs` | test |
 | `server/src/defaults/defaults_test.go` | `TestInstructGroupingParseAndMerge` | test |
+| `server/src/defaults/defaults_test.go` | `TestLoadDirMergesDefinesThenConfigs` | test |
+| `server/src/defaults/defaults_test.go` | `TestLoadDirMissingSectionsFallBack` | test |
 | `server/src/defaults/defaults_test.go` | `TestMergeScrollExplicitBudgetZeros` | test |
 | `server/src/defaults/defaults_test.go` | `TestPacingDirective` | test |
 | `server/src/defaults/defaults_test.go` | `TestParseAppliesFallbacks` | test |
@@ -616,12 +618,15 @@
 | `webui/app/src/components/chat-images-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat-images-panel.test.ts` | shows an inherited field and saves a sparse override |
 | `webui/app/src/components/chat-menu.test.ts` | chat menu |
+| `webui/app/src/components/chat-menu.test.ts` | disables chat-only actions in More when no chat is open |
 | `webui/app/src/components/chat-menu.test.ts` | keeps Global open while changing the compressor rate |
 | `webui/app/src/components/chat-menu.test.ts` | keeps Global open while toggling the compressor |
+| `webui/app/src/components/chat-menu.test.ts` | mirrors the action buttons in a More menu for narrow headers |
 | `webui/app/src/components/chat-menu.test.ts` | nests Settings and Users inside the Global dropdown |
 | `webui/app/src/components/chat-menu.test.ts` | opens Settings on a nested tab |
 | `webui/app/src/components/chat-menu.test.ts` | opens the context inspector from the main menu bar |
 | `webui/app/src/components/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
+| `webui/app/src/components/chat-menu.test.ts` | runs the same commands from the More menu |
 | `webui/app/src/components/chat-settings.test.ts` | attaches a promptbook entry to the chat |
 | `webui/app/src/components/chat-settings.test.ts` | chat settings general |
 | `webui/app/src/components/chat-settings.test.ts` | loads when the pinned chat appears after mount |
@@ -695,6 +700,12 @@
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings, migrating flat knobs |
 | `webui/app/src/components/lorebook-views.test.ts` | lorebook entry rows |
 | `webui/app/src/components/lorebook-views.test.ts` | uses a leading toggle for the enabled gate and keeps transient on the right |
+| `webui/app/src/components/media-rail.test.ts` | disables the row action that is already applied |
+| `webui/app/src/components/media-rail.test.ts` | keeps expand-all, collapse-all, and pop-out in collapsed mode |
+| `webui/app/src/components/media-rail.test.ts` | media rail controls |
+| `webui/app/src/components/media-rail.test.ts` | offers both row actions plus the rail controls while docked |
+| `webui/app/src/components/media-rail.test.ts` | pops out from the collapsed bar |
+| `webui/app/src/components/media-rail.test.ts` | shows both row actions in the popped-out window |
 | `webui/app/src/components/menu/app-menu.test.ts` | app-menu |
 | `webui/app/src/components/menu/app-menu.test.ts` | applies right alignment and danger styling |
 | `webui/app/src/components/menu/app-menu.test.ts` | closes on outside click |
@@ -702,15 +713,21 @@
 | `webui/app/src/components/menu/app-menu.test.ts` | closes when the viewport resizes |
 | `webui/app/src/components/menu/app-menu.test.ts` | exposes stable menu ids for host and panel items |
 | `webui/app/src/components/menu/app-menu.test.ts` | ignores disabled items |
+| `webui/app/src/components/menu/app-menu.test.ts` | jumps between roots and panel items with typeahead |
+| `webui/app/src/components/menu/app-menu.test.ts` | keeps one roving tab stop across the menubar |
 | `webui/app/src/components/menu/app-menu.test.ts` | keeps the menu open when custom content is clicked |
+| `webui/app/src/components/menu/app-menu.test.ts` | makes panel items a single tab stop and closes on Tab |
 | `webui/app/src/components/menu/app-menu.test.ts` | marks submenu-bearing panels so nesting is not clipped |
+| `webui/app/src/components/menu/app-menu.test.ts` | opens a dropdown with ArrowDown and focuses its first item |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a root dropdown on hover while another is open |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a submenu on click and emits the selected leaf path |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a submenu on hover and closes it after a leave delay |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a submenu with ArrowRight |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens and closes a root dropdown on click |
+| `webui/app/src/components/menu/app-menu.test.ts` | opens with ArrowUp on the last item and supports Home/End inside the panel |
 | `webui/app/src/components/menu/app-menu.test.ts` | restores focus to the root trigger when Escape closes the menu |
 | `webui/app/src/components/menu/app-menu.test.ts` | skips disabled items when arrowing |
+| `webui/app/src/components/menu/app-menu.test.ts` | wraps with arrows and jumps to the boundaries |
 | `webui/app/src/components/menu/builders.test.ts` | builds Settings tabs plus Users for admins |
 | `webui/app/src/components/menu/builders.test.ts` | builds shared library items with typed commands |
 | `webui/app/src/components/menu/builders.test.ts` | creates separators |
@@ -782,6 +799,10 @@
 | `webui/app/src/components/settings-debug.test.ts` | hides the popout row when the screen is already standalone |
 | `webui/app/src/components/settings-debug.test.ts` | offers both popout targets and tags the terminal one |
 | `webui/app/src/components/settings-debug.test.ts` | settings debug |
+| `webui/app/src/components/settings-profile.test.ts` | documents shipped scroll values and lets a profile override win |
+| `webui/app/src/components/settings-profile.test.ts` | groups identity, chat defaults, prompts, party/connections, scroll, and account |
+| `webui/app/src/components/settings-profile.test.ts` | settings profile groups |
+| `webui/app/src/components/settings-profile.test.ts` | treats blank and zero as inherit instead of overriding with empty |
 | `webui/app/src/components/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
 | `webui/app/src/components/settings-shared.test.ts` | shared folder |
 | `webui/app/src/components/settings-tabs.test.ts` | filters admin-only tabs |
@@ -808,6 +829,12 @@
 | `webui/app/src/components/ui-multiselect.test.ts` | renders option labels and meta while emitting values |
 | `webui/app/src/components/ui-multiselect.test.ts` | shows the selected value |
 | `webui/app/src/components/ui-multiselect.test.ts` | ui multiselect |
+| `webui/app/src/components/ui-popover.test.ts` | asks the owner to close on Escape and leaves open to the owner |
+| `webui/app/src/components/ui-popover.test.ts` | closes on an outside pointerdown but not one inside the anchor |
+| `webui/app/src/components/ui-popover.test.ts` | focuses the panel so keyboard dismissal works without a tab stop |
+| `webui/app/src/components/ui-popover.test.ts` | renders an anchored dialog with slotted content when open |
+| `webui/app/src/components/ui-popover.test.ts` | renders nothing while closed |
+| `webui/app/src/components/ui-popover.test.ts` | ui popover |
 | `webui/app/src/components/ui-select.test.ts` | emits select-action from the right button without opening |
 | `webui/app/src/components/ui-select.test.ts` | filters options through the search box |
 | `webui/app/src/components/ui-select.test.ts` | navigates with the keyboard and skips disabled options |

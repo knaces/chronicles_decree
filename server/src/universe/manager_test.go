@@ -52,7 +52,7 @@ const cyoaJSON = `{
 func TestLoadAndValidate(t *testing.T) {
 	t.Parallel()
 
-	root := filepath.Join(t.TempDir(), "templates", "universe")
+	root := filepath.Join(t.TempDir(), "defaults", "universe")
 	writeFixture(t, root, "CYOA", cyoaJSON)
 
 	m := universe.New(root)
@@ -121,7 +121,7 @@ func TestLoadAndValidate(t *testing.T) {
 // shape regressions.
 func TestShippedCYOAParses(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join("..", "..", "..", "templates", "universe", "CYOA", "universe.json")
+	path := filepath.Join("..", "..", "..", "defaults", "universe", "CYOA", "universe.json")
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Skipf("shipped template not present: %v", err)
@@ -144,7 +144,7 @@ func TestShippedCYOAParses(t *testing.T) {
 func TestDuplicateNamesAcrossFolders(t *testing.T) {
 	t.Parallel()
 
-	root := filepath.Join(t.TempDir(), "templates", "universe")
+	root := filepath.Join(t.TempDir(), "defaults", "universe")
 	writeFixture(t, root, "b_folder", cyoaJSON)
 	writeFixture(t, root, "a_folder", cyoaJSON)
 
@@ -163,7 +163,7 @@ func TestDuplicateNamesAcrossFolders(t *testing.T) {
 func TestCharacterCardsLoad(t *testing.T) {
 	t.Parallel()
 
-	root := filepath.Join(t.TempDir(), "templates", "universe")
+	root := filepath.Join(t.TempDir(), "defaults", "universe")
 	writeFixture(t, root, "CYOA", cyoaJSON)
 	dir := filepath.Join(root, "CYOA", "characters")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -206,7 +206,7 @@ func TestCharacterCardsLoad(t *testing.T) {
 func TestSaveUniverse(t *testing.T) {
 	t.Parallel()
 
-	root := filepath.Join(t.TempDir(), "templates", "universe")
+	root := filepath.Join(t.TempDir(), "defaults", "universe")
 	m := universe.New(root)
 	m.SetClock(fixedClock())
 	if err := m.Load(); err != nil {
@@ -314,7 +314,7 @@ func TestMissingRootBoots(t *testing.T) {
 func TestBadFolderSkippedButOthersLoad(t *testing.T) {
 	t.Parallel()
 
-	root := filepath.Join(t.TempDir(), "templates", "universe")
+	root := filepath.Join(t.TempDir(), "defaults", "universe")
 	writeFixture(t, root, "CYOA", cyoaJSON)
 	writeFixture(t, root, "Broken", `{not json`)
 
@@ -333,7 +333,7 @@ func TestBadFolderSkippedButOthersLoad(t *testing.T) {
 func TestCopyAndDelete(t *testing.T) {
 	t.Parallel()
 
-	root := filepath.Join(t.TempDir(), "templates", "universe")
+	root := filepath.Join(t.TempDir(), "defaults", "universe")
 	writeFixture(t, root, "CYOA", cyoaJSON)
 	charsDir := filepath.Join(root, "CYOA", "characters")
 	if err := os.MkdirAll(charsDir, 0o755); err != nil {

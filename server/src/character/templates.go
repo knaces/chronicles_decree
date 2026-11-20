@@ -16,7 +16,7 @@ import (
 	"chronicles-decree/server/src/storage"
 )
 
-// TemplateSource marks rows seeded from the templates/character folders.
+// TemplateSource marks rows seeded from the defaults/character folders.
 const TemplateSource = "template"
 
 // TemplateReport summarizes one template scan.
@@ -29,13 +29,13 @@ type TemplateReport struct {
 }
 
 // DefaultRoot is the shipped character-template root, resolved relative to
-// the executable (the build copies templates/ next to the binary).
+// the executable (the build copies defaults/ next to the binary).
 func DefaultRoot() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return filepath.Join(".", "templates", "character")
+		return filepath.Join(".", "defaults", "character")
 	}
-	return filepath.Join(filepath.Dir(exe), "templates", "character")
+	return filepath.Join(filepath.Dir(exe), "defaults", "character")
 }
 
 // SetTemplateRoot points the manager at the template folder scan root.

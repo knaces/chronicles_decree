@@ -53,7 +53,7 @@ type Deps struct {
 	// ModelInfo enriches provider model lists with cached LiteLLM metadata.
 	ModelInfo *modelinfo.Service
 	// Defaults are the consolidated app/user defaults from
-	// templates/defaults.json (exposed to the UI for prefill).
+	// defaults/ (defines + configs) (exposed to the UI for prefill).
 	Defaults defaults.Defaults
 	// SharedDir is the cross-user bundle/note drop area.
 	SharedDir string
@@ -289,7 +289,7 @@ func (h *handlers) healthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
 }
 
-// getDefaults exposes templates/defaults.json to the UI.
+// getDefaults exposes defaults/ (defines + configs) to the UI.
 func (h *handlers) getDefaults(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.deps.Defaults)
 }

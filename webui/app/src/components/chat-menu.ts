@@ -31,6 +31,24 @@ export class ChatMenu extends LitElement {
       .spacer {
         flex: 1;
       }
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+      /* Narrow headers collapse the action buttons into one More menu. */
+      .more {
+        display: none;
+      }
+      @media (max-width: 1120px) {
+        .actions {
+          display: none;
+        }
+        .more {
+          display: flex;
+        }
+      }
     `,
   ];
 
@@ -134,14 +152,50 @@ export class ChatMenu extends LitElement {
     dispatchMenuCommand(this, { type: "open-chat-lorebook", global: false });
   }
 
+  private chatActionItems(): MenuItem[] {
+    return [
+      {
+        id: "chat-settings",
+        label: "Chat settings",
+        disabled: !store.activeChatId,
+        command: { type: "open-chat-settings" },
+      },
+      {
+        id: "context",
+        label: "Context",
+        disabled: !store.activeChatId,
+        command: { type: "open-context" },
+      },
+      {
+        id: "lorebooks",
+        label: "Lorebooks",
+        command: { type: "open-chat-lorebook", global: false },
+      },
+      { id: "party-panel", label: "Party panel", command: { type: "toggle-party-panel" } },
+      {
+        id: "activity-panel",
+        label: "Activity panel",
+        command: { type: "toggle-activity-panel" },
+      },
+    ];
+  }
+
   render() {
     return html`
       <span class="brand">Chronicles Decree</span>
-      <button ?disabled=${!store.activeChatId} @click=${this.openChatSettings}>Chat settings</button>
-      <button ?disabled=${!store.activeChatId} @click=${this.openContext}>Context</button>
-      <button @click=${this.openChatLorebook}>Lorebooks</button>
-      <button @click=${this.toggleParty}>Party panel</button>
-      <button @click=${this.toggleActivity}>Activity panel</button>
+      <div class="actions">
+        <button ?disabled=${!store.activeChatId} @click=${this.openChatSettings}>Chat settings</button>
+        <button ?disabled=${!store.activeChatId} @click=${this.openContext}>Context</button>
+        <button @click=${this.openChatLorebook}>Lorebooks</button>
+        <button @click=${this.toggleParty}>Party panel</button>
+        <button @click=${this.toggleActivity}>Activity panel</button>
+      </div>
+      <app-menu
+        class="more"
+        label="More chat actions"
+        .items=${[{ id: "more", label: "More", align: "right", children: this.chatActionItems() }]}
+        @menu-select=${this.onMenuSelect}
+      ></app-menu>
       <span class="spacer"></span>
       <app-menu .items=${this.menuItems()} @menu-select=${this.onMenuSelect}></app-menu>
     `;

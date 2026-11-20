@@ -1,5 +1,5 @@
 // Package defaults loads the consolidated application defaults from
-// templates/defaults.json.
+// defaults/ (defines + configs).
 //
 // This file is the one place base prompt text lives: the chat package
 // appends universe/character/chat text to it, and new user profiles are

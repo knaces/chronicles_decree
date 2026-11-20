@@ -18,7 +18,7 @@ data/
   shared/                      # cross-profile bundles + notes
 ```
 
-Global `templates/universe` folders are read-only universes; a private universe
+Global `defaults/universe` folders are read-only universes; a private universe
 with the same name overrides a template.
 
 ## Modes

@@ -44,9 +44,12 @@ func TestStripHandlesEscapedQuotes(t *testing.T) {
 func TestAnnotatedTemplatesParse(t *testing.T) {
 	t.Parallel()
 	paths := []string{
-		"../../../templates/defaults.json",
-		"../../../templates/universe/template.json",
-		"../../../templates/character/template.json",
+		"../../../defaults/defines/instructions.json",
+		"../../../defaults/defines/formatting.json",
+		"../../../defaults/configs/app.json",
+		"../../../defaults/configs/scroll.json",
+		"../../../defaults/universe/template.json",
+		"../../../defaults/character/template.json",
 	}
 	for _, path := range paths {
 		raw, err := os.ReadFile(path)

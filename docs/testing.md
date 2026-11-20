@@ -118,7 +118,7 @@ CI runs `go run ./cmd/docsgen -root .. -check`.
   tail-in-scroller layout, so it is opt-in (`--reply` / `-Reply`) until it is
   rewritten (D-085).
 - Menu E2E paths use stable `data-menu-id` hooks rather than label matching.
-- `run.ps1` / `run.sh` — temp data/templates, server, provider, browser,
+- `run.ps1` / `run.sh` — temp data/defaults copy, server, provider, browser,
   cleanup; both resolve the packaged binary under `builds/<target>/`.
 
 Requirements: Node 22+ (global `WebSocket`), Go, and Edge/Chrome. Set

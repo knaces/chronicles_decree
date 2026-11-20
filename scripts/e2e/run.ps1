@@ -57,12 +57,12 @@ if (-not $browserPath) {
 
 $root = Join-Path $env:TEMP ("chronicles-e2e-" + [guid]::NewGuid().ToString("N"))
 $data = Join-Path $root "data"
-$templates = Join-Path $root "templates"
+$defaults = Join-Path $root "defaults"
 $profile = Join-Path $root "browser"
 $serverErr = Join-Path $root "server.err.log"
 $mockErr = Join-Path $root "mock.err.log"
 New-Item -ItemType Directory -Force -Path $data | Out-Null
-Copy-Item -Recurse -Force (Join-Path $repo "templates") $templates
+Copy-Item -Recurse -Force (Join-Path $repo "defaults") $defaults
 
 $mock = $null
 $srv = $null
@@ -78,9 +78,9 @@ try {
         -ArgumentList @(
             "-listen", "127.0.0.1:$ServerPort",
             "-data", $data,
-            "-universe-root", (Join-Path $templates "universe"),
-            "-character-root", (Join-Path $templates "character"),
-            "-defaults", (Join-Path $templates "defaults.json")
+            "-universe-root", (Join-Path $defaults "universe"),
+            "-character-root", (Join-Path $defaults "character"),
+            "-defaults", $defaults
         ) `
         -PassThru -WindowStyle Hidden -RedirectStandardError $serverErr
 

@@ -85,7 +85,7 @@ type Manager struct {
 	compress func(chatID int64)
 
 	// defaults holds the base party prompts loaded from
-	// templates/defaults.json (universe/character/chat text appends to
+	// defaults/ (defines + configs) (universe/character/chat text appends to
 	// these).
 	defaults defaults.User
 
@@ -201,5 +201,5 @@ func (m *Manager) SetCharacterDeps(chars *character.Manager, users *user.Manager
 func (m *Manager) SetLorebookDeps(l *lorebookmgr.Manager) { m.lorebooks = l }
 
 // SetDefaults wires the base party prompts loaded from
-// templates/defaults.json. Safe to call after New and before serving.
+// defaults/ (defines + configs). Safe to call after New and before serving.
 func (m *Manager) SetDefaults(d defaults.User) { m.defaults = d }

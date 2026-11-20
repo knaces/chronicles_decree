@@ -155,12 +155,12 @@ if [ ! -f "$repo/companion/compressor_server.py" ]; then
   echo "companion/compressor_server.py is missing; cannot package autolaunch" >&2
   exit 1
 fi
-rm -rf "$out/templates" "$out/webui" "$out/packaging" "$out/companion"
+rm -rf "$out/defaults" "$out/templates" "$out/webui" "$out/packaging" "$out/companion"
 # The retired flat layout must not shadow the target package.
 if [ "$out" != "$builds" ]; then
-  rm -rf "$builds/templates" "$builds/webui"
+  rm -rf "$builds/defaults" "$builds/templates" "$builds/webui"
 fi
-cp -R "$repo/templates" "$out/templates"
+cp -R "$repo/defaults" "$out/defaults"
 mkdir -p "$out/webui"
 cp "$repo/webui/index.html" "$out/webui/index.html"
 cp -R "$repo/webui/default" "$out/webui/default"

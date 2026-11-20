@@ -76,7 +76,7 @@ func DefaultConfig() Config {
 	return ConfigFromDefaults(defaults.DefaultCompression())
 }
 
-// ConfigFromDefaults maps the shipped templates/defaults.json compression
+// ConfigFromDefaults maps the shipped defaults/ (defines + configs) compression
 // block onto the worker config. Profiles override this base through
 // ConfigFromProfile.
 func ConfigFromDefaults(d defaults.Compression) Config {

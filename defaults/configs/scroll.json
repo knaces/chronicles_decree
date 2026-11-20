@@ -1,0 +1,50 @@
+// Scroll configuration defaults (configs): grouping, cache lifecycle, and the
+// context budget. Profiles override under user.config.scroll; chats carry a
+// sparse context/settings patch.
+{
+	"user": {
+		// ScrollCache lifecycle. turn_grouping is the default allocator
+		// grouping and party_turn_grouping overrides it for
+		// party/universe->party payloads. TTLs are local cache bounds;
+		// provider cache keys are derived per chat+identity entry.
+		// Modes: auto | on | off.
+		"scroll": {
+			"turn_grouping": "full_round",
+			"party_turn_grouping": "party_rows",
+			"cache": {
+				"ttl_secs": 86400,
+				"death_secs": 604800,
+				"previous_response_id": "auto",
+				"prompt_cache_key": "auto"
+			},
+			// Legacy consolidated lore cap. Pre-budget profiles are migrated
+			// into scroll.budget on load; compress_rate is the default preview
+			// rate.
+			"lore": { "max_tokens": 12000, "max_percent": 25, "compress_rate": 0.65 },
+
+			// Budget model (see docs/plans/scroll-budget.md). Simple mode uses
+			// the formula; Advanced can override every value. A chat override
+			// supplies the effective max context window (MCW).
+			"budget": {
+				"mode": "simple",              // simple | advanced
+				"preset": "balanced",          // balanced | traditional
+				"compression": "middle",       // high (.5) | middle (.65) | low (.8) | off
+				"rebuild_turns": 0,            // 0 = auto (MCW/4000, clamp 4..32)
+				"instruct_cap_percent": 0,     // 0 = uncapped
+				"current_turn_tokens": 0,      // 0 = formula
+				"current_turn_percent": 5,
+				"recent_rounds": 4,
+				"recent_max_percent": 0,
+				"lore_tokens": 0,              // 0 = that side ignored
+				"lore_percent": 25,
+				"lore_transient_percent": 40,
+				"lore_append_tokens": 0,      // per-append cap; 0 = that side ignored
+				"lore_append_percent": 20,    // share of LORE_BUDGET for living appends
+				"allow_lore_overage": false,
+				"shares": {},                  // omit = formula; 0 = disabled
+				"ramp_min": 8192,
+				"ramp_max": 65536
+			}
+		}
+	}
+}

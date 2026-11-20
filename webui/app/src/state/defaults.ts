@@ -1,6 +1,6 @@
 // One cached /defaults payload for UI prefill and placeholders.
 //
-// The shipped text in templates/defaults.json is the source of truth; screens
+// The shipped text in defaults/defines is the source of truth; screens
 // show it as a placeholder and leave the stored field blank so an update can
 // change the default without rewriting user config.
 import { api } from "../api/client";

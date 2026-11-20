@@ -3,6 +3,132 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Menu accessibility, chat-header overflow, compression field check
+
+**Scope**
+- **Menus (D-025):** `app-menu` is now a proper WAI-ARIA menubar. Root items
+  share one roving tab stop; ArrowLeft/Right move between roots (wrapping),
+  Home/End jump to the boundaries, and ArrowDown/ArrowUp open a dropdown with
+  focus on its first/last enabled item. Inside panels, Home/End move to the
+  first/last item and a buffered prefix (600 ms) jumps by typeahead; the buffer
+  resets when focus moves from the menubar into a panel. `Tab` dismisses the
+  menu; panel items are `tabindex="-1"`; wrappers are `role="none"`; menubar
+  items show a focus-visible ring; the menubar carries `aria-label`/orientation.
+- **Chat-header overflow:** the five action buttons (Chat settings, Context,
+  Lorebooks, Party panel, Activity panel) collapse into a **More ▾** app-menu
+  below 1120px. Both renderings exist in the DOM (CSS chooses one), so the
+  commands and the `activeChatId` disabled gate cannot drift; the More menu
+  reuses the same `menu-select` dispatch.
+- **Compression config:** verified end-to-end that `force_tokens` and
+  `drop_consecutive` are already part of the shipped compression block
+  (`defaults/configs/app.json app.compression.server`), the profile override
+  (`user.config.compressor.server`), the resolved worker config, the sidecar
+  request body, and the Python companion's `compress_prompt` call — with wire
+  tests. Labels now name LLMLingua-2 explicitly and the docs state that the
+  service rebuilds the provider per scan, so saves apply without a restart.
+
+**Decisions**
+- Typeahead is scoped per open menu instead of one global buffer: typing "s" in
+  the menubar then "n" in a panel must not search for "sn".
+- The overflow uses a CSS breakpoint rather than measured overflow: the chat
+  toolbar's item set is fixed, and keeping both renderings means keyboard,
+  tests, and command dispatch all exercise the same items. Landing's five root
+  menus keep wrapping (they already stack below 760px).
+- `Tab` closes instead of trapping focus: a menubar is a single tab stop, not a
+  modal.
+
+**Verification**
+- New `app-menu` tests: roving tabindex, wrapped arrows + Home/End, ArrowDown
+  first item, ArrowUp last item, panel Home/End, per-menu typeahead, panel
+  `tabindex="-1"`, Tab dismissal. New `chat-menu` tests: five actions mirrored
+  in More, commands dispatch from More, chat-only items disabled without a
+  chat. Full Vitest suite green; `scripts/check.ps1` passes.
+
+## 2026-11-20 - Media rail row controls, Settings → Profile groups, anchored popover
+
+**Scope**
+- **Media rail:** the header now carries explicit **expand all** and **collapse
+  all** image-row buttons (each disabled when its state is already applied)
+  beside the rail collapse and pop-out controls. Collapsing the rail no longer
+  removes them: the collapsed bar still shows the count (as the rail expander),
+  both row buttons, and pop-out, so the global image-row preference is
+  reachable in every state.
+- **Settings → Profile (D-066):** the tab is grouped into Identity, New chats
+  (default characters + promptbook attachments), Prompt grouping, Party and
+  connection defaults (the shared profile-mode form plus the shipped-base
+  preview), a read-only Scroll and cache summary, and Account and sessions,
+  each with inline help. The Scroll tab remains the single editor for
+  grouping/cache/budget; Compression no longer duplicates the turn-grouping
+  field. One sticky save writes name, note, defaults, grouping, party, and
+  connection keys through the serialized profile queue.
+- **`ui-popover` (D-068):** a new shared primitive renders an anchored,
+  dismissible panel for text or actions that should not join page layout. It is
+  fixed-position (rails and scrollers cannot clip it), clamps and flips
+  vertically against the viewport, clamps horizontally, focuses itself for
+  Escape, and emits `popover-close` on outside pointerdown/Escape/`requestClose`
+  while the owner keeps `open` and `anchor`. The party panel's committed-turn
+  list uses it instead of expanding rows in place (the rail no longer reflows
+  or loses the reader's scroll position), and the UI kit gained a demo section.
+
+**Decisions**
+- Two explicit row buttons beat one state-dependent toggle: the user asked for
+  a collapse-all control specifically, and a disabled button states the current
+  preference better than a swapped glyph.
+- The Profile tab documents scroll/cache instead of editing it: two owners for
+  the same keys is the drift the Scroll tab was introduced to prevent. The
+  summary resolves stored overrides over shipped defaults and shows the
+  inheritance rule (empty/0 = inherit).
+- Popover state stays with the consumer (`open`/`anchor`), so the primitive is
+  reusable for quick actions without a second close model; the panel is
+  measured after render and repositioned on resize/scroll instead of closing.
+
+**Verification**
+- New tests: `media-rail` (collapsed header keeps both row buttons + pop-out,
+  docked/expanded variants, pop-out event), `settings-profile` (section legends,
+  scroll summary inheritance/override), `ui-popover` (dialog/slots, closed
+  render, Escape and outside-click `popover-close`, focus). Full Vitest suite
+  green (94 files / 485 tests) and `scripts/check.ps1` passes.
+
+## 2026-11-20 - Data structure: `templates/` → `defaults/` (defines vs configs)
+
+**Scope**
+- Renamed the shipped tree to `defaults/` and split the single `defaults.json`
+  by intent: `defaults/defines/instructions.json` (party/universe generation
+  prompts, pacing, image textgen) and `defines/formatting.json`
+  (instruction-grouping delimiters, party post wrap) hold text the server
+  pastes into prompts; `defaults/configs/app.json` (listen/port, companion,
+  compression) and `configs/scroll.json` (grouping, cache lifecycle, budget)
+  hold values the server reads as settings. `defaults/universe/` and
+  `defaults/character/` stay where they were, now under the same tree.
+- `defaults.Load` accepts a directory: `LoadDir` deep-merges `defines/*.json`
+  then `configs/*.json` (alphabetical inside each section) and decodes once.
+  A single JSONC file is still accepted for fixtures/one-off tests; a missing
+  path still boots on the built-in fallbacks.
+- `defaults.Path()` resolves `<exe>/defaults`, then `./defaults`,
+  `../defaults`; the `-defaults` flag / `CHRONICLES_DEFAULTS` now name the
+  directory. Universe/character default roots, the packaging scripts, the E2E
+  harnesses, and the shipped-tree tests moved with it.
+- Runtime databases stay in the existing `data/` directory: `data/` is live
+  state and `defaults/` is shipped read-only content, so the rename
+  deliberately does not touch `-data`.
+
+**Decisions**
+- Split by lifetime, not by JSON section: a value is a *define* when changing
+  it changes model behavior and a *config* when it changes server behavior.
+  Both decode into the same `defaults.Defaults`, so no caller learns which file
+  supplied a value.
+- Keep merge order defines → configs so a config file can always win if a key
+  ever straddles the line; slices replace (as before) so pacing lists and
+  delimiter sets are atomic.
+- Deferred validation/provenance and a deployment override directory to D-090
+  and `docs/plans/data-structure.md`; Phase 0 is the structural move only.
+
+**Verification**
+- `defaults` tests: merge order (configs override defines, unset keys survive),
+  missing-section fallback, and the shipped tree parses through `LoadDir`;
+  `jsonc` parses every shipped file; universe/character template tests load the
+  moved roots. `scripts/check.ps1` green.
+
 ## 2026-11-20 - Lorebook and universe editor cleanup
 
 **Scope**

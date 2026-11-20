@@ -27,8 +27,8 @@ explicit instead of discovering it during a deployment.
 | Bundle format | 3 | `server/src/bundle/bundle.go` | Incompatible archive layout changes bump `Version`; the importer accepts v2 archives (no integrity list) and rejects unknown newer formats with a clear error. |
 | Entity revision | free-form dotted numeric | `created_by` + `version` on universe/character cards | Content revision, not the app version; only a same-creator, strictly higher version upgrades in place. |
 | HTTP API | unversioned | `server/src/httpapi` routes | Server and UI ship together. No `/v1` prefix until an external API client exists. |
-| Defaults / config | additive keys | `templates/defaults.json`, `user.config` | Never reuse or repurpose a key; normalize old spellings in one reader; remove a spelling only on a major. |
-| Prompt text | not versioned | `templates/defaults.json` + profile overrides | Text changes are behavior changes: record them in `history.md`, do not encode them in a schema version. |
+| Defaults / config | additive keys | `defaults/configs/app.json`, `user.config` | Never reuse or repurpose a key; normalize old spellings in one reader; remove a spelling only on a major. |
+| Prompt text | not versioned | `defaults/configs/app.json` + profile overrides | Text changes are behavior changes: record them in `history.md`, do not encode them in a schema version. |
 
 ## Rules
 

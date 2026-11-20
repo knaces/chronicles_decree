@@ -1,0 +1,25 @@
+// Prompt formatting contract (defines): grouped delimiters and the history
+// post wrapper used to attribute multi-party messages. These are inserts, not
+// settings: the server only pastes them into prompt text.
+{
+	"user": {
+		// History message wrap, used in multi-party chats where {{self}} refers
+		// to the message party owner.
+		"party_prefix": "### {{self}}",
+		"party_suffix": "",
+
+		// Grouping paired delimiters for system instructions, scenario, and
+		// references. XML is a good default; brackets, headers without
+		// footers, or full removal are all valid configurations.
+		"instruct_grouping": {
+			"instruct_system_header": "<instructions>",   //consider "rules" for slightly stronger imperative weight
+			"instruct_system_footer": "</instructions>",
+			"instruct_scenario_header": "<scenario>",
+			"instruct_scenario_footer": "</scenario>",
+			"instruct_static_header": "<core_references>",
+			"instruct_static_footer": "</core_references>",
+			"instruct_volatile_header": "<dynamic_references>",
+			"instruct_volatile_footer": "</dynamic_references>"
+		}
+	}
+}

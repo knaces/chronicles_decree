@@ -1,7 +1,7 @@
-Character template folders live here: templates/character/<name>/.
+Character template folders live here: defaults/character/<name>/.
 
 **Loaded at profile open.** The server scans `<character-root>/**/*.json`
-(default `templates/character`, override with `-character-root` /
+(default `defaults/character`, override with `-character-root` /
 `CHRONICLES_CHARACTER_ROOT`) when a profile space opens. Each file becomes a
 library row with `source=template` and its relative path as `source_key`:
 
@@ -30,7 +30,7 @@ file does not delete the library row; broken files are reported as warnings.
   content is a duplicate; unknown/unparsable versions never auto-upgrade.
 - Party prompt text lives on the profile/chat, never on character cards.
 - Universe cards ship their own character files in
-  `templates/universe/<Universe>/characters/<key>.json`; importing a card
+  `defaults/universe/<Universe>/characters/<key>.json`; importing a card
   copies it into the global character library.
 - The character table stores the metadata, description/notes content + trigger
   JSON, optional entries JSON, tags, config, source, and timestamps.

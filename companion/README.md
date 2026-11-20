@@ -168,12 +168,12 @@ caches one loaded instance per model+quantize pair.
 `force_tokens` and `drop_consecutive` are passed straight to
 `PromptCompressor.compress_prompt`. The shipped defaults
 (`["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"]` and `true`)
-live in `templates/defaults.json` and are sent by the Go server on every
+live in `defaults/configs/app.json` and are sent by the Go server on every
 request; omitting them here falls back to the same values.
 
 ## Go side
 
-`templates/defaults.json` controls autolaunch:
+`defaults/configs/app.json` controls autolaunch:
 
 ```json
 "app": {

@@ -27,6 +27,7 @@ export class SettingsProfile extends LitElement {
     _partyDraft: { state: true },
     _grouping: { state: true },
     _base: { state: true },
+    _scroll: { state: true },
     _connections: { state: true },
     _connDefaults: { state: true },
     _error: { state: true },
@@ -101,6 +102,39 @@ export class SettingsProfile extends LitElement {
         font-size: 12px;
         color: var(--muted);
       }
+      fieldset > .hint:first-of-type {
+        margin-bottom: 6px;
+      }
+      .summary {
+        display: grid;
+        grid-template-columns: max-content 1fr;
+        gap: 2px 12px;
+        margin: 0;
+        font-size: 12px;
+      }
+      .summary dt {
+        color: var(--muted);
+      }
+      .summary dd {
+        margin: 0;
+      }
+      .save-bar {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+        position: sticky;
+        bottom: 0;
+        z-index: 2;
+        padding: 8px 0;
+        background: var(--bg);
+        border-top: 1px solid var(--border);
+        box-shadow: 0 -8px 12px -10px rgba(0, 0, 0, 0.8);
+      }
+      .subhead {
+        margin: 4px 0 0;
+        font-size: 12px;
+        color: var(--muted);
+      }
     `,
   ];
 
@@ -114,6 +148,7 @@ export class SettingsProfile extends LitElement {
   declare _partyDraft: PartySettingsDraft | null;
   declare _grouping: InstructGrouping;
   declare _base: Defaults | null;
+  declare _scroll: Record<string, unknown>;
   declare _connections: Connection[];
   declare _connDefaults: Record<string, unknown>;
   declare _error: string;
@@ -131,6 +166,7 @@ export class SettingsProfile extends LitElement {
     this._partyDraft = null;
     this._grouping = {};
     this._base = null;
+    this._scroll = {};
     this._connections = [];
     this._connDefaults = {};
     this._error = "";
@@ -170,6 +206,7 @@ export class SettingsProfile extends LitElement {
       this._party = party;
       this._partyDraft = settingsDraft(party, effectiveParty(party, generation), generation);
       this._connDefaults = { ...((config.connections as Record<string, unknown>) ?? {}) };
+      this._scroll = { ...((config.scroll as Record<string, unknown>) ?? {}) };
       // Profile party connection defaults live in config.connections; the
       // single editor field mirrors that value for both call kinds.
       const partyConnection =
@@ -223,6 +260,31 @@ export class SettingsProfile extends LitElement {
     return this._base?.user.universe_generation?.party?.pacing?.select ?? [];
   }
 
+  // Profile values override the shipped scroll defaults; empty/0 means inherit.
+  // The editor itself lives on Settings → Scroll, so this tab only documents
+  // the effective values (D-066) instead of duplicating its controls.
+  private scrollSummary(): [string, string][] {
+    const stored = this._scroll as {
+      turn_grouping?: string;
+      party_turn_grouping?: string;
+      cache?: Record<string, unknown>;
+    };
+    const cache = stored.cache ?? {};
+    const base = this._base?.user.scroll;
+    const value = (raw: unknown, fallback: unknown) =>
+      raw === undefined || raw === "" || raw === 0 || raw === null
+        ? String(fallback ?? "—")
+        : String(raw);
+    return [
+      ["Turn grouping", value(stored.turn_grouping, base?.turn_grouping)],
+      ["Party turn grouping", value(stored.party_turn_grouping, base?.party_turn_grouping)],
+      ["Idle TTL (s)", value(cache["ttl_secs"], base?.cache?.ttl_secs)],
+      ["Death TTL (s)", value(cache["death_secs"], base?.cache?.death_secs)],
+      ["Prompt cache key", value(cache["prompt_cache_key"], base?.cache?.prompt_cache_key)],
+      ["Previous response id", value(cache["previous_response_id"], base?.cache?.previous_response_id)],
+    ];
+  }
+
   private groupField(key: keyof InstructGrouping, label: string) {
     return html`
       <label>${label}
@@ -257,54 +319,71 @@ export class SettingsProfile extends LitElement {
 
   render() {
     return html`
-      <settings-account></settings-account>
-
-      <label>Name <input .value=${this._name} @change=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)} />
-        <span class="hint">Your display identity; becomes the chat-defines "The user is …" block and {{user}}.</span>
-      </label>
-      <label>Note <textarea .value=${this._note} @change=${(e: Event) => (this._note = (e.target as HTMLTextAreaElement).value)}></textarea>
-        <span class="hint">Meta only — shown in the UI, never sent to the model.</span>
-      </label>
-
       <fieldset>
-        <legend>Default characters (seeded into new chats)</legend>
-        <div class="hint">Party members automatically added when a new chat is created.</div>
-        <div class="checks">
-          ${this._chars.map(
-            (c) => html`<label class="check">
-              <input
-                type="checkbox"
-                .checked=${this._selectedChars[c.name] ?? false}
-                @change=${(e: Event) =>
-                  (this._selectedChars = {
-                    ...this._selectedChars,
-                    [c.name]: (e.target as HTMLInputElement).checked,
-                  })}
-              />
-              ${displayName(c.name)}
-            </label>`,
-          )}
+        <legend>Identity</legend>
+        <div class="hint">
+          How the model knows you. The name becomes the chat-defines "The user is …" block
+          and expands <code>{{user}}</code>; the note is UI-only metadata.
         </div>
+        <label>Name <input .value=${this._name} @change=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)} />
+          <span class="hint">Your display identity across chats and party rows.</span>
+        </label>
+        <label>Note <textarea .value=${this._note} @change=${(e: Event) => (this._note = (e.target as HTMLTextAreaElement).value)}></textarea>
+          <span class="hint">Meta only — shown in the UI, never sent to the model.</span>
+        </label>
       </fieldset>
 
       <fieldset>
-        <legend>Default promptbook attachments</legend>
-        <div class="hint">Instruction supplements attached to every chat unless overridden per chat.</div>
-        <div class="checks">
-          ${this._books.map(
-            (b) => html`<label class="check">
-              <input
-                type="checkbox"
-                .checked=${this._selectedBooks[b.name] ?? false}
-                @change=${(e: Event) =>
-                  (this._selectedBooks = {
-                    ...this._selectedBooks,
-                    [b.name]: (e.target as HTMLInputElement).checked,
-                  })}
-              />
-              ${b.name}
-            </label>`,
-          )}
+        <legend>New chats: cast and promptbook</legend>
+        <div class="hint">
+          Profile defaults applied when a chat is created. Per-chat additions and removals live in
+          the party panel and Chat settings.
+        </div>
+        <div class="grid">
+          <div>
+            <div class="hint">Default characters (seeded into the party)</div>
+            <div class="checks">
+              ${this._chars.length === 0
+                ? html`<div class="hint">No characters in the library yet.</div>`
+                : null}
+              ${this._chars.map(
+                (c) => html`<label class="check">
+                  <input
+                    type="checkbox"
+                    .checked=${this._selectedChars[c.name] ?? false}
+                    @change=${(e: Event) =>
+                      (this._selectedChars = {
+                        ...this._selectedChars,
+                        [c.name]: (e.target as HTMLInputElement).checked,
+                      })}
+                  />
+                  ${displayName(c.name)}
+                </label>`,
+              )}
+            </div>
+          </div>
+          <div>
+            <div class="hint">Default promptbook attachments</div>
+            <div class="checks">
+              ${this._books.length === 0
+                ? html`<div class="hint">No promptbook entries yet.</div>`
+                : null}
+              ${this._books.map(
+                (b) => html`<label class="check">
+                  <input
+                    type="checkbox"
+                    .checked=${this._selectedBooks[b.name] ?? false}
+                    @change=${(e: Event) =>
+                      (this._selectedBooks = {
+                        ...this._selectedBooks,
+                        [b.name]: (e.target as HTMLInputElement).checked,
+                      })}
+                  />
+                  ${b.name}
+                </label>`,
+              )}
+            </div>
+          </div>
         </div>
       </fieldset>
 
@@ -313,7 +392,8 @@ export class SettingsProfile extends LitElement {
         <div class="hint">
           Wraps the four core prompt groups. Each side is independent: empty removes that
           delimiter, so headers-only or fully ungrouped prompts are valid. Appended references and
-          chat history are never wrapped.
+          chat history are never wrapped. Shipped text lives in
+          <code>defaults/defines/formatting.json</code>; this tab stores only your overrides.
         </div>
         ${this.groupingRow("System instructions", "instruct_system_header", "instruct_system_footer")}
         ${this.groupingRow("Scenario block", "instruct_scenario_header", "instruct_scenario_footer")}
@@ -322,8 +402,13 @@ export class SettingsProfile extends LitElement {
       </fieldset>
 
       <fieldset>
-        <legend>Default party settings</legend>
-        <div class="hint">Fallback generation settings; per-chat overrides live in the Party panel. Prompt fields below are appends to the base in <code>templates/defaults.json</code>.</div>
+        <legend>Party and connection defaults</legend>
+        <div class="hint">
+          Fallback settings for new chats; the party panel edits the same fields per chat, and
+          "unset" there inherits these values. The connection pickers here are profile defaults —
+          named connections are created in Settings → Connections. Prompt fields append to the
+          shipped base in <code>defaults/defines/instructions.json</code>.
+        </div>
         ${this._base
           ? html`<details class="hint">
               <summary>Show base prompts</summary>
@@ -345,9 +430,30 @@ export class SettingsProfile extends LitElement {
           : null}
       </fieldset>
 
+      <fieldset>
+        <legend>Scroll and cache</legend>
+        <div class="hint">
+          Read-only summary of the values this profile resolves to. Edit them in
+          <strong>Settings → Scroll</strong> (grouping, cache TTLs, budget) and
+          <strong>Settings → Compression</strong> (compression knobs); unset profile values
+          inherit <code>defaults/configs/scroll.json</code>.
+        </div>
+        <dl class="summary">
+          ${this.scrollSummary().map(
+            ([label, value]) => html`<dt>${label}</dt><dd>${value}</dd>`,
+          )}
+        </dl>
+      </fieldset>
+
+      <h3 class="subhead">Account and sessions</h3>
+      <div class="hint">Password and sign-in sessions for this profile; admins manage other accounts in Settings → System.</div>
+      <settings-account></settings-account>
+
       ${this._error ? html`<div class="error">${this._error}</div>` : null}
-      ${this._saved ? html`<div class="ok">${this._saved}</div>` : null}
-      <div><button @click=${this.save}>save profile</button></div>
+      <div class="save-bar">
+        <button @click=${this.save}>save profile</button>
+        ${this._saved ? html`<span class="ok">${this._saved}</span>` : null}
+      </div>
     `;
   }
 }

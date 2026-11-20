@@ -81,7 +81,7 @@ boundary) lives in [versioning.md](versioning.md).
 | `image` | Chat | `chat` / `image` |
 | `lorebook` | Chat | `lorebookmgr` / `storage` |
 
-Universe templates live under `templates/universe`; private universes live under
+Universe templates live under `defaults/universe`; private universes live under
 `users/<id>/universes`. They are files, not database rows.
 
 ## Provider rows (`api` and `connections`)

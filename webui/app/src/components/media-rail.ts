@@ -46,6 +46,17 @@ export class MediaRail extends LitElement {
         line-height: 18px;
         font-size: 11px;
       }
+      .head button:disabled {
+        opacity: 0.4;
+      }
+      .head .toggle-rail {
+        flex: 0 1 auto;
+        min-width: 0;
+        text-align: left;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
       .rail {
         display: flex;
         gap: 6px;
@@ -95,12 +106,6 @@ export class MediaRail extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
       }
-      .collapsed-bar {
-        width: 100%;
-        text-align: left;
-        font-size: 11px;
-        color: var(--muted);
-      }
       .empty {
         color: var(--muted);
         font-size: 12px;
@@ -136,8 +141,9 @@ export class MediaRail extends LitElement {
     super.disconnectedCallback();
   }
 
-  private toggleRows(): void {
-    void saveLayout({ imagesCollapsed: !this._rowsCollapsed });
+  private setRowsCollapsed(value: boolean): void {
+    if (this._rowsCollapsed === value) return;
+    void saveLayout({ imagesCollapsed: value });
   }
 
   private latestTurnId(): number | null {
@@ -177,6 +183,36 @@ export class MediaRail extends LitElement {
     `;
   }
 
+  // Header controls. The image-row preference is global, so its expand/collapse
+  // pair stays reachable in both the docked and collapsed rail; only the "hide
+  // this rail" control is omitted when it is already collapsed.
+  private renderHead() {
+    return html`
+      <div class="head">
+        ${this.collapsed
+          ? html`<button class="toggle-rail" title="expand media rail" @click=${this.toggle}>
+              Media (${this._images.length}) ▸
+            </button>`
+          : html`<strong>Media</strong><span>${this._images.length}</span>`}
+        <span class="spacer"></span>
+        <button
+          title="Expand all image rows in history"
+          ?disabled=${!this._rowsCollapsed}
+          @click=${() => this.setRowsCollapsed(false)}
+        >▥+</button>
+        <button
+          title="Collapse all image rows in history"
+          ?disabled=${this._rowsCollapsed}
+          @click=${() => this.setRowsCollapsed(true)}
+        >▥-</button>
+        ${this.collapsed
+          ? null
+          : html`<button title="collapse media rail" @click=${this.toggle}>▾</button>`}
+        <button title="pop out media rail" @click=${this.popout}>⧉</button>
+      </div>
+    `;
+  }
+
   render() {
     if (this.expanded) {
       return html`
@@ -185,35 +221,21 @@ export class MediaRail extends LitElement {
           <span>${this._images.length}</span>
           <span class="spacer"></span>
           <button
-            title=${this._rowsCollapsed ? "Expand all image rows in history" : "Collapse image rows to thumbnails"}
-            @click=${this.toggleRows}
-          >${this._rowsCollapsed ? "expand rows" : "collapse rows"}</button>
+            title="Expand all image rows in history"
+            ?disabled=${!this._rowsCollapsed}
+            @click=${() => this.setRowsCollapsed(false)}
+          >▥+</button>
+          <button
+            title="Collapse all image rows in history"
+            ?disabled=${this._rowsCollapsed}
+            @click=${() => this.setRowsCollapsed(true)}
+          >▥-</button>
         </div>
         ${this._images.length ? this.renderImages() : html`<div class="empty">No images.</div>`}
       `;
     }
     if (this._images.length === 0) return html``;
-    if (this.collapsed) {
-      return html`
-        <button class="collapsed-bar" @click=${this.toggle}>
-          Media (${this._images.length}) ▸
-        </button>
-      `;
-    }
-    return html`
-      <div class="head">
-        <strong>Media</strong>
-        <span>${this._images.length}</span>
-        <span class="spacer"></span>
-        <button
-          title=${this._rowsCollapsed ? "Expand all image rows in history" : "Collapse image rows to thumbnails"}
-          @click=${this.toggleRows}
-        >${this._rowsCollapsed ? "▥+" : "▥-"}</button>
-        <button title="collapse media rail" @click=${this.toggle}>▾</button>
-        <button title="pop out media rail" @click=${this.popout}>⧉</button>
-      </div>
-      ${this.renderImages()}
-    `;
+    return html` ${this.renderHead()} ${this.collapsed ? null : this.renderImages()} `;
   }
 }
 

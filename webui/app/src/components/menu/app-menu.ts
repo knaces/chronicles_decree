@@ -11,7 +11,9 @@ export class AppMenu extends LitElement {
     items: { attribute: false },
     align: { type: String },
     placement: { type: String },
+    label: { type: String },
     _openPath: { state: true },
+    _activeRoot: { state: true },
   };
 
   static styles = [
@@ -47,6 +49,11 @@ export class AppMenu extends LitElement {
       .item.open {
         border-color: var(--accent);
         color: var(--accent);
+      }
+      .menu-button:focus-visible,
+      .item:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 1px;
       }
       .chevron {
         margin-left: auto;
@@ -149,16 +156,23 @@ export class AppMenu extends LitElement {
   declare items: MenuItem[];
   declare align: "left" | "right";
   declare placement: "down" | "up";
+  declare label: string;
   declare _openPath: MenuPath;
+  declare _activeRoot: number;
   private openTimer?: ReturnType<typeof setTimeout>;
   private closeTimer?: ReturnType<typeof setTimeout>;
+  private typeaheadBuffer = "";
+  private typeaheadContainer: Element | null = null;
+  private typeaheadTimer?: ReturnType<typeof setTimeout>;
 
   constructor() {
     super();
     this.items = [];
     this.align = "left";
     this.placement = "down";
+    this.label = "Main menu";
     this._openPath = [];
+    this._activeRoot = 0;
   }
 
   connectedCallback(): void {
@@ -293,6 +307,14 @@ export class AppMenu extends LitElement {
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
       this.focusSibling(path, e.key === "ArrowDown" ? 1 : -1);
+    } else if (e.key === "Home" || e.key === "End") {
+      e.preventDefault();
+      this.focusBoundary(path, e.key === "End");
+    } else if (e.key === "Tab") {
+      // Menus are a single tab stop: Tab leaves and dismisses.
+      this.closeAll();
+    } else if (this.typeAhead(e.currentTarget as HTMLElement, e)) {
+      e.preventDefault();
     }
   }
 
@@ -302,6 +324,14 @@ export class AppMenu extends LitElement {
       'button[data-path]:not([disabled]), [tabindex]:not([tabindex="-1"])',
     ) as HTMLElement | null;
     first?.focus();
+  }
+
+  private focusLast(path: MenuPath): void {
+    const panel = this.renderRoot.querySelector(`[data-panel-path="${path.join("|")}"]`);
+    const items = [
+      ...(panel?.querySelectorAll<HTMLElement>("button[data-path]:not([disabled])") ?? []),
+    ];
+    items[items.length - 1]?.focus();
   }
 
   private focusButton(path: MenuPath): void {
@@ -322,6 +352,114 @@ export class AppMenu extends LitElement {
     const start = index < 0 ? 0 : index;
     const next = buttons[(start + delta + buttons.length) % buttons.length];
     next?.focus();
+  }
+
+  private focusBoundary(path: MenuPath, last: boolean): void {
+    const own = this.renderRoot.querySelector(`[data-path="${path.join("|")}"]`);
+    if (!own) return;
+    const container = own.closest('[role="menu"], [role="menubar"]');
+    const buttons = [
+      ...(container?.querySelectorAll<HTMLElement>("button[data-path]:not([disabled])") ?? []),
+    ];
+    (last ? buttons[buttons.length - 1] : buttons[0])?.focus();
+  }
+
+  // Root items share one tab stop (roving tabindex). The index is clamped at
+  // render time so a disabled/removed item never becomes the tab stop.
+  private activeRootIndex(): number {
+    const roots = this.rootButtons();
+    if (roots.length === 0) return 0;
+    if (this._activeRoot >= 0 && this._activeRoot < roots.length) return this._activeRoot;
+    return 0;
+  }
+
+  private rootButtons(): HTMLButtonElement[] {
+    return [...this.renderRoot.querySelectorAll<HTMLButtonElement>(".menubar button[data-path]")]
+      .filter((button) => !button.disabled);
+  }
+
+  private moveRoot(delta: number): void {
+    const roots = this.rootButtons();
+    if (roots.length === 0) return;
+    const current = roots.findIndex(
+      (button) => button === (this.renderRoot as ShadowRoot).activeElement,
+    );
+    const start = current < 0 ? this.activeRootIndex() : current;
+    const next = (start + delta + roots.length) % roots.length;
+    this._activeRoot = next;
+    roots[next]?.focus();
+  }
+
+  private focusRoot(key: string): void {
+    const roots = this.rootButtons();
+    const index = roots.findIndex((button) => button.getAttribute("data-path") === key);
+    if (index >= 0) this._activeRoot = index;
+  }
+
+  private focusRootBoundary(index: number): void {
+    const roots = this.rootButtons();
+    if (roots.length === 0) return;
+    const target = index < 0 ? roots.length - 1 : 0;
+    this._activeRoot = target;
+    roots[target]?.focus();
+  }
+
+  // Menubar typeahead: a short buffered prefix jumps to the next matching
+  // item inside the focused menu (or across roots at the menubar).
+  private typeAhead(from: HTMLElement, event: KeyboardEvent): boolean {
+    if (event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) {
+      return false;
+    }
+    const container = from.closest('[role="menu"]') ?? from.closest('[role="menubar"]');
+    // Each menu keeps its own prefix: moving from a root into a panel starts a
+    // fresh match instead of extending the menubar search.
+    if (container !== this.typeaheadContainer) {
+      this.typeaheadBuffer = "";
+      this.typeaheadContainer = container;
+    }
+    this.typeaheadBuffer += event.key.toLowerCase();
+    if (this.typeaheadTimer) clearTimeout(this.typeaheadTimer);
+    this.typeaheadTimer = setTimeout(() => (this.typeaheadBuffer = ""), 600);
+    const buttons = [
+      ...(container?.querySelectorAll<HTMLElement>("button[data-path]:not([disabled])") ?? []),
+    ];
+    if (buttons.length === 0) return false;
+    const start = Math.max(0, buttons.indexOf(from));
+    const ordered = [...buttons.slice(start + 1), ...buttons.slice(0, start + 1)];
+    const hit = ordered.find((button) =>
+      (button.textContent ?? "").trim().toLowerCase().startsWith(this.typeaheadBuffer),
+    );
+    hit?.focus();
+    return true;
+  }
+
+  private onRootKeydown(
+    event: KeyboardEvent,
+    item: MenuItemAction,
+    path: MenuPath,
+  ): void {
+    if (item.disabled) return;
+    if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+      event.preventDefault();
+      this.moveRoot(event.key === "ArrowRight" ? 1 : -1);
+      return;
+    }
+    if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      this.focusRootBoundary(event.key === "End" ? -1 : 0);
+      return;
+    }
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      if (!item.children?.length) return;
+      event.preventDefault();
+      this.open(path);
+      requestAnimationFrame(() => {
+        if (event.key === "ArrowUp") this.focusLast(path);
+        else this.focusFirst(path);
+      });
+      return;
+    }
+    if (this.typeAhead(event.currentTarget as HTMLElement, event)) event.preventDefault();
   }
 
   private renderPanel(items: MenuItem[], path: MenuPath, rootAlign?: "left" | "right"): TemplateResult {
@@ -346,6 +484,7 @@ export class AppMenu extends LitElement {
     if (item.kind === "custom") {
       return html`<div
         class="custom"
+        role="none"
         data-menu-id=${item.id}
         @click=${(e: Event) => e.stopPropagation()}
       >${item.render()}</div>`;
@@ -355,12 +494,14 @@ export class AppMenu extends LitElement {
     return html`
       <div
         class="sub-wrap"
+        role="none"
         @mouseenter=${() => !item.disabled && hasChildren && this.hoverSubmenu(path, parentPath)}
         @mouseleave=${() => hasChildren && this.leavePath(path)}
       >
         <button
           class="item ${this.isOpen(path) && this._openPath.length === path.length ? "open" : ""} ${item.danger ? "danger" : ""}"
           role="menuitem"
+          tabindex="-1"
           data-path=${path.join("|")}
           data-menu-id=${item.id}
           ?disabled=${item.disabled}
@@ -382,50 +523,58 @@ export class AppMenu extends LitElement {
     `;
   }
 
-  private renderRootItem(item: MenuItem, index: number): TemplateResult {
+  private renderRootItem(item: MenuItem, index: number, tabStop: string | null): TemplateResult {
     if (item.kind === "separator") {
       return html`<div class="sep" role="separator"></div>`;
     }
     if (item.kind === "custom") {
       return html`<div
         class="custom"
+        role="none"
         data-menu-id=${item.id}
         @click=${(e: Event) => e.stopPropagation()}
       >${item.render()}</div>`;
     }
     const path = [item.id || `root-${index}`];
+    const key = path.join("|");
+    const tabindex = key === tabStop ? "0" : "-1";
     const hasChildren = !!item.children?.length;
     if (!hasChildren) {
       return html`<button
         class="menu-button"
         role="menuitem"
-        data-path=${path.join("|")}
+        data-path=${key}
         data-menu-id=${item.id}
+        tabindex=${tabindex}
         ?disabled=${item.disabled}
+        @focus=${() => this.focusRoot(key)}
         @click=${() => this.select(item, path)}
-        @keydown=${(e: KeyboardEvent) => this.onItemKeydown(e, item, path, [])}
+        @keydown=${(e: KeyboardEvent) => this.onRootKeydown(e, item, path)}
       >${item.label}</button>`;
     }
     return html`
       <div
         class="root"
+        role="none"
         @mouseenter=${() => !item.disabled && this.hoverRoot(item.id)}
         @mouseleave=${() => this.leavePath(path)}
       >
         <button
           class="menu-button ${this.isOpen(path) ? "open" : ""}"
           role="menuitem"
-          data-path=${path.join("|")}
+          data-path=${key}
           data-menu-id=${item.id}
+          tabindex=${tabindex}
           aria-haspopup="menu"
           aria-expanded=${this.isOpen(path)}
           ?disabled=${item.disabled}
+          @focus=${() => this.focusRoot(key)}
           @click=${(e: Event) => {
             e.stopPropagation();
             if (item.disabled) return;
             this.toggle(path);
           }}
-          @keydown=${(e: KeyboardEvent) => this.onItemKeydown(e, item, path, [])}
+          @keydown=${(e: KeyboardEvent) => this.onRootKeydown(e, item, path)}
         >${item.label} <span class="chevron">▾</span></button>
         ${this.isOpen(path) ? this.renderPanel(item.children ?? [], path, item.align) : null}
       </div>
@@ -460,10 +609,33 @@ export class AppMenu extends LitElement {
     }
   }
 
+  private onNavKeydown = (event: KeyboardEvent): void => {
+    if (event.key === "Tab" && this._openPath.length > 0) this.closeAll();
+  };
+
   render() {
+    const rootButtons = this.rootButtons();
+    const activePath =
+      rootButtons.length > 0
+        ? rootButtons[this.activeRootIndex()]?.getAttribute("data-path") ?? null
+        : null;
+    let tabStop = activePath;
+    if (!tabStop) {
+      for (const item of this.items) {
+        if (item.kind === "separator" || item.kind === "custom" || item.disabled) continue;
+        tabStop = item.id || `root-${this.items.indexOf(item)}`;
+        break;
+      }
+    }
     return html`
-      <nav class="menubar" role="menubar">
-        ${this.items.map((item, index) => this.renderRootItem(item, index))}
+      <nav
+        class="menubar"
+        role="menubar"
+        aria-label=${this.label || "Main menu"}
+        aria-orientation="horizontal"
+        @keydown=${this.onNavKeydown}
+      >
+        ${this.items.map((item, index) => this.renderRootItem(item, index, tabStop))}
       </nav>
     `;
   }

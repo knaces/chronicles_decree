@@ -86,8 +86,8 @@ service.
 | `CHRONICLES_LISTEN` | HTTP listen address (`host:port`) |
 | `CHRONICLES_PORT` | port when `CHRONICLES_LISTEN` is unset |
 | `CHRONICLES_WEBUI_ROOT` | built web UI root (default `<exe dir>/webui`) |
-| `CHRONICLES_UNIVERSE_ROOT` | universe template root (default `<exe dir>/templates/universe`) |
-| `CHRONICLES_DEFAULTS` | `defaults.json` path (default `<exe dir>/templates/defaults.json`) |
+| `CHRONICLES_UNIVERSE_ROOT` | universe template root (default `<exe dir>/defaults/universe`) |
+| `CHRONICLES_DEFAULTS` | defaults directory with `defines/` + `configs/` (default `<exe dir>/defaults`) |
 
 Flags win over environment variables; environment variables win over the stored
 system settings.

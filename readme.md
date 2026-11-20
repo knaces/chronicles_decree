@@ -117,7 +117,7 @@ flowchart LR
 ## System Topology & Storage Engine
 - Backend Philosophy: Lightweight Go binary using native net/http and http.ServeMux with standard library plugin mechanisms for LLM providers (e.g., OpenAI). Communication over REST for control states and Server-Sent Events (SSE) for non-blocking stream delivery.
 - Definitions (JSON): Folder with main JSON Templates for universe, characters, etc
-- Consolidated defaults: `templates/defaults.json` holds app bootstrap values and the base party prompts. Universe/character/chat text appends to those bases.
+- Shipped defaults (`defaults/`): `defines/` holds the base prompt inserts (party/universe generation, image textgen, grouping delimiters, message wrap); `configs/` holds active settings (`app.json`, `scroll.json`). Loader merges both into one document; universe/character/chat text appends to those bases.
 - Isolated Database Isolation (SQLite with WAL mode): Lazy Closing SQLITE
 	- App_Core.db (system): accounts, sessions, system config.
 	- `users/<id>/profile.db` (profile): profile, API connections/secrets, promptbook, characters, user lorebooks.
@@ -213,7 +213,7 @@ flowchart LR
 
 ## Unified Lorebook Architecture 
 - Matches traditional World Info systems but uses a named rule map with per-entry condition scopes and a late transient block.
-- Entry shape (templates/universe/template.json is canonical):
+- Entry shape (defaults/universe/template.json is canonical):
 	- Keyed by rule name. `description` is required; every other field defaults (a missing `keyword` block is an empty list, so an entry with no other condition is always-on).
 	- `enabled` (default true), `transient`, `priority` (default 1000), `ignore_budget`
 	- `scope { chat, instructions, active_party, lorebooks, recursion_max, recursion_only }`
@@ -388,7 +388,7 @@ flowchart LR
 ## Deployment (Linux)
 - Static Go binary (`CGO_ENABLED=0`); the target needs no compiler, Node, or SQLite libraries at runtime.
 - Build natively with `scripts/build.sh --target linux-amd64 --tar`, or cross-build from Windows with `scripts/build.ps1 -Target linux-amd64 -Tar`.
-- The package contains `chronicles-server`, `chronicles-dbtool`, `templates/`, `webui/`, and `packaging/` (systemd unit + install/uninstall).
+- The package contains `chronicles-server`, `chronicles-dbtool`, `defaults/`, `webui/`, `companion/`, and `packaging/` (systemd unit + install/uninstall).
 - Admins can create/list/download backups and stage a restore in Settings → Backup; snapshots live under `<data>/backups` and a staged restore is applied on the next server start.
 - `sudo bash packaging/install.sh` installs to `/opt/chronicles-decree` with data in `/var/lib/chronicles-decree` and enables `chronicles-decree.service`.
 - First-run setup is loopback-only: use `ssh -L 8080:127.0.0.1:8080` or a local browser. Configuration is via `/etc/chronicles-decree.env` (`CHRONICLES_DATA`, `CHRONICLES_LISTEN`, ...).

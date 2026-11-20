@@ -249,4 +249,93 @@ describe("app-menu", () => {
     await settle(el);
     expect(el.shadowRoot!.querySelector(".panel")).toBeNull();
   });
+
+  it("keeps one roving tab stop across the menubar", async () => {
+    const el = await mount(rootItems());
+    const roots = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".menubar button[data-path]")];
+    expect(roots.filter((b) => b.getAttribute("tabindex") === "0")).toHaveLength(1);
+    expect(roots[0].getAttribute("tabindex")).toBe("0");
+
+    roots[0].focus();
+    roots[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.activeElement).toBe(roots[1]);
+    expect(roots[1].getAttribute("tabindex")).toBe("0");
+    expect(roots[0].getAttribute("tabindex")).toBe("-1");
+  });
+
+  it("wraps with arrows and jumps to the boundaries", async () => {
+    const el = await mount(rootItems());
+    const roots = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".menubar button[data-path]")];
+    roots[0].focus();
+    roots[0].dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.activeElement).toBe(roots[roots.length - 1]);
+    roots[roots.length - 1].dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.activeElement).toBe(roots[0]);
+    roots[0].dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.activeElement).toBe(roots[roots.length - 1]);
+  });
+
+  it("opens a dropdown with ArrowDown and focuses its first item", async () => {
+    const el = await mount(rootItems());
+    const settings = button(el, "Settings");
+    settings.focus();
+    settings.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.querySelector('[data-panel-path="settings"]')).toBeTruthy();
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect((el.shadowRoot!.activeElement as HTMLElement | null)?.textContent?.trim()).toBe("Profile");
+  });
+
+  it("opens with ArrowUp on the last item and supports Home/End inside the panel", async () => {
+    const el = await mount(rootItems());
+    const settings = button(el, "Settings");
+    settings.focus();
+    settings.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    await settle(el);
+    await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+    expect((el.shadowRoot!.activeElement as HTMLElement | null)?.textContent?.trim()).toContain("Nested");
+
+    const nested = button(el, "Nested");
+    nested.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    await settle(el);
+    expect((el.shadowRoot!.activeElement as HTMLElement | null)?.textContent?.trim()).toBe("Profile");
+    nested.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    await settle(el);
+    expect((el.shadowRoot!.activeElement as HTMLElement | null)?.textContent?.trim()).toContain("Nested");
+  });
+
+  it("jumps between roots and panel items with typeahead", async () => {
+    const el = await mount(rootItems());
+    const plain = button(el, "Plain");
+    plain.focus();
+    plain.dispatchEvent(new KeyboardEvent("keydown", { key: "s", bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.activeElement).toBe(button(el, "Settings"));
+
+    button(el, "Settings").click();
+    await settle(el);
+    const profile = button(el, "Profile");
+    profile.focus();
+    profile.dispatchEvent(new KeyboardEvent("keydown", { key: "n", bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.activeElement).toBe(button(el, "Nested"));
+  });
+
+  it("makes panel items a single tab stop and closes on Tab", async () => {
+    const el = await mount(rootItems());
+    button(el, "Settings").click();
+    await settle(el);
+    const items = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".item[data-path]")];
+    expect(items.every((item) => item.getAttribute("tabindex") === "-1")).toBe(true);
+
+    const profile = button(el, "Profile");
+    profile.focus();
+    profile.dispatchEvent(new KeyboardEvent("keydown", { key: "Tab", bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.querySelector(".panel")).toBeNull();
+  });
 });

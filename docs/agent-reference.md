@@ -14,11 +14,12 @@ Start here when working in this repository. `readme.md` is canonical for design;
   `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.
 - `go test -race` needs CGO. It runs in CI on Linux; local Windows runs may not
   support it. Use `go test ./...` locally and let CI cover `-race`.
-- `go run ./src` cannot find `templates/` because the executable lives in the
-  build cache. Pass `-universe-root <repo>/templates/universe`, or run the built
-  binary from `builds/`.
+- `go run ./src` cannot find `defaults/` because the executable lives in the
+  build cache. Pass `-universe-root <repo>/defaults/universe
+  -character-root <repo>/defaults/character -defaults <repo>/defaults`, or run
+  the built binary from `builds/`.
 - `scripts/build.ps1` / `build.sh` resolve Go and Node paths and package
-  `builds/{chronicles-server.exe,templates,webui}`.
+  `builds/{chronicles-server.exe,defaults,webui}`.
 
 ## Commands
 
@@ -97,7 +98,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 | `webui/app/src/api/` | Typed REST client and SSE helpers |
 | `scripts/` | Build, check, docs, and E2E harnesses |
 | `docs/` | This documentation set |
-| `templates/` | Default prompts, universe templates, character templates |
+| `defaults/` | Shipped `defines/` (prompt text) + `configs/` (settings), plus the universe and character template folders |
 | `builds/` | Packaged runtime output (gitignored) |
 
 ## Where to change things

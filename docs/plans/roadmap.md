@@ -103,12 +103,12 @@ No feature blocks the current stack. Pick by user value, not architecture.
 |---|---|---|---|---|
 | QUAL-01 | **Versioning policy + first tag** | Landed as [versioning.md](../versioning.md) with the build/schema/bundle/API rules. Next action is a release decision, not more code: tag `v0.1.0` when a wave is presentable, `v1.0.0` only after migration + import + backup gates. | this change | S |
 | QUAL-02 | **Tag filters switch to multiselect above ~20 options** — **done** (W1-1) | `pick-panel` renders every filter as a chip row (`pick-panel.ts:189-211`, `:417`). Above ~20 options it now switches to the searchable `ui-multiselect` (or a filter mode of it), keeping chips for small sets. | D-070 | S |
-| QUAL-03 | **Profile tab reorganization** | Settings → Profile accumulated identity, party defaults, scroll/cache, prompt defaults, and connection defaults with little inline help. Group them and document each section. | D-066 | M |
+| QUAL-03 | **Profile tab reorganization** — **done 2026-11-20** | Settings → Profile accumulated identity, party defaults, scroll/cache, prompt defaults, and connection defaults with little inline help. Group them and document each section. | D-066 | M |
 | QUAL-04 | **Toggle-switch component** | One accessible on/off control to replace plain checkboxes in settings and trigger rows. | D-065 | S–M |
 | QUAL-05 | **Built-in theme presets** | Bright and low-contrast palettes on the existing `--ui-*` system, with a picker in Appearance. | D-067 | M |
-| QUAL-06 | **Popover / anchored panel** | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S–M |
+| QUAL-06 | **Popover / anchored panel** — **done 2026-11-20** (`ui-popover`; party committed-turn reader + UI kit) | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S-M |
 | QUAL-07 | **Unified "Generation" workspace** | Optional merge of Connections, Global Queue, and Images once Settings is reworked. | D-069 | M |
-| QUAL-08 | **Menu accessibility follow-up** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
+| QUAL-08 | **Menu accessibility follow-up** — **done 2026-11-20** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
 | QUAL-09 | **UI test coverage + coverage gate** | Component/state gaps remain (D-011). Add a coverage report first; enforce only after a stable baseline. | D-011 | M |
 | QUAL-10 | **E2E in CI + menu helper library** | The CDP harness is local-only and menu paths traverse shadow roots inline. | D-010, D-027 | M |
 | QUAL-11 | **Schema docs from Go types** | Route tables are generated; request/response payloads are curated prose. | D-015 | M |

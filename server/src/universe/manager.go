@@ -46,13 +46,13 @@ type Manager struct {
 
 // DefaultRoot is the default scan root, resolved relative to the
 // executable (spec: templates live next to the binary; the build
-// step copies templates/ into builds/).
+// step copies defaults/ into builds/).
 func DefaultRoot() string {
 	exe, err := os.Executable()
 	if err != nil {
-		return filepath.Join(".", "templates", "universe")
+		return filepath.Join(".", "defaults", "universe")
 	}
-	return filepath.Join(filepath.Dir(exe), "templates", "universe")
+	return filepath.Join(filepath.Dir(exe), "defaults", "universe")
 }
 
 // New creates a manager over an explicit writable root (empty = DefaultRoot).

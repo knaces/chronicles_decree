@@ -28,6 +28,8 @@ import {
 } from "../state/party";
 import type { TriggerDraft, PartySettingsDraft } from "../state/party";
 import "./draft-carousel";
+import "./rich-text";
+import "./ui-popover";
 import "./virtual-list";
 import "./ui-tabs";
 import "./ui-select";
@@ -57,7 +59,8 @@ export class PartyManager extends LitElement {
     _triggerDraft: { state: true },
     _settingsDraft: { state: true },
     _turns: { state: true },
-    _expanded: { state: true },
+    _readTurn: { state: true },
+    _readAnchor: { attribute: false },
   };
 
   static styles = [
@@ -269,9 +272,21 @@ export class PartyManager extends LitElement {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
       }
-      .committed-row.open .committed-text {
-        -webkit-line-clamp: unset;
-        overflow: visible;
+      .read-head {
+        display: flex;
+        align-items: baseline;
+        gap: 6px;
+        margin-bottom: 6px;
+      }
+      .read-head strong {
+        font-size: 12px;
+      }
+      .read-head .spacer {
+        flex: 1;
+      }
+      .read-body {
+        max-height: 50vh;
+        overflow: auto;
       }
       @media (max-width: 780px) {
         .top-actions {
@@ -293,7 +308,8 @@ export class PartyManager extends LitElement {
   declare _triggerDraft: TriggerDraft | null;
   declare _settingsDraft: PartySettingsDraft | null;
   declare _turns: ChatTurn[];
-  declare _expanded: Record<number, boolean>;
+  declare _readTurn: ChatTurn | null;
+  declare _readAnchor: HTMLElement | null;
   private unsubscribe?: () => void;
   private unsubscribeConnections?: () => void;
   private windowMode = parseRoute().windowKind !== null;
@@ -312,7 +328,8 @@ export class PartyManager extends LitElement {
     this._triggerDraft = null;
     this._settingsDraft = null;
     this._turns = [];
-    this._expanded = {};
+    this._readTurn = null;
+    this._readAnchor = null;
     this.unsubscribe = store.subscribe(() => this.sync());
     this.unsubscribeConnections = connections.subscribe((list) => {
       this._connections = connectionsFor(list, "chat");
@@ -650,18 +667,48 @@ export class PartyManager extends LitElement {
           <h4>Committed</h4>
           <span class="muted">${recent.length} recent</span>
         </div>
-        ${recent.map((turn) => {
-          const open = !!this._expanded[turn.id];
-          return html`<div
-            class="committed-row ${open ? "open" : ""}"
-            title="Click to ${open ? "collapse" : "expand"}"
-            @click=${() => (this._expanded = { ...this._expanded, [turn.id]: !open })}
+        ${recent.map(
+          (turn) => html`<div
+            class="committed-row"
+            title="Open the full turn text"
+            @click=${(e: MouseEvent) => {
+              this._readAnchor = e.currentTarget as HTMLElement;
+              this._readTurn = turn;
+            }}
           >
             <span class="committed-name">${store.memberName(turn.member ?? 0)}</span>
             <span class="committed-text">${turn.text}</span>
-          </div>`;
-        })}
+          </div>`,
+        )}
       </div>
+      <ui-popover
+        .open=${this._readTurn !== null}
+        .anchor=${this._readAnchor}
+        placement="bottom-end"
+        label=${this._readTurn ? `Turn ${this._readTurn.id}` : "Party turn"}
+        @popover-close=${() => {
+          this._readTurn = null;
+          this._readAnchor = null;
+        }}
+      >
+        ${this._readTurn
+          ? html`
+              <div class="read-head">
+                <strong>${store.memberName(this._readTurn.member ?? 0)}</strong>
+                <span class="muted">#${this._readTurn.id}</span>
+                <span class="spacer"></span>
+                <button
+                  class="ghost"
+                  @click=${() => {
+                    this._readTurn = null;
+                    this._readAnchor = null;
+                  }}
+                >close</button>
+              </div>
+              <div class="read-body"><rich-text .text=${this._readTurn.text}></rich-text></div>
+            `
+          : null}
+      </ui-popover>
     `;
   }
 

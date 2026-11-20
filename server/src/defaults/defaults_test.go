@@ -90,13 +90,54 @@ func TestCompanionDefaults(t *testing.T) {
 	}
 }
 
+func TestLoadDirMergesDefinesThenConfigs(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write := func(rel, body string) {
+		t.Helper()
+		path := filepath.Join(dir, rel)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// defines load first (alphabetical), configs last and win.
+	write("defines/a.json", `{"app":{"port":1,"listen":"a"},"user":{"party_prefix":"A"}}`)
+	write("defines/b.json", `{"user":{"party_prefix":"B"}}`)
+	write("configs/c.json", `{"app":{"port":2},"user":{"scroll":{"turn_grouping":"party_rows"}}}`)
+
+	d, err := Load(dir)
+	if err != nil {
+		t.Fatalf("Load dir: %v", err)
+	}
+	if d.App.Port != 2 || d.App.Listen != "a" {
+		t.Fatalf("app = %+v, want configs to override defines and keep unset keys", d.App)
+	}
+	if d.User.PartyPrefix != "B" || d.User.Scroll.TurnGrouping != "party_rows" {
+		t.Fatalf("user = %+v", d.User)
+	}
+}
+
+func TestLoadDirMissingSectionsFallBack(t *testing.T) {
+	t.Parallel()
+	d, err := Load(filepath.Join(t.TempDir(), "absent"))
+	if err != nil {
+		t.Fatalf("missing defaults dir: %v", err)
+	}
+	if d.App.Port == 0 && d.User.PartyPrefix == "" {
+		t.Fatalf("fallbacks missing: %+v", d)
+	}
+}
+
 func TestShippedDefaultsParse(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join("..", "..", "..", "templates", "defaults.json")
-	if _, err := os.Stat(path); err != nil {
-		t.Skipf("shipped template not present: %v", err)
+	dir := filepath.Join("..", "..", "..", "defaults")
+	if _, err := os.Stat(dir); err != nil {
+		t.Skipf("shipped defaults not present: %v", err)
 	}
-	d, err := Load(path)
+	d, err := Load(dir)
 	if err != nil {
 		t.Fatalf("Load shipped defaults: %v", err)
 	}

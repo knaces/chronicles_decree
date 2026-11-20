@@ -1,0 +1,39 @@
+// App configuration defaults (configs): active variables the server reads as
+// settings. Profiles override their own copy; this file ships the baseline.
+{
+	"app": {
+		"listen": "127.0.0.1",
+		"port": 8080,
+		"companion": {
+			"autolaunch": true,   //disable only if using seperate server
+			"listen": "127.0.0.1",
+			"port": 8099
+		},
+
+		// Compression defaults. Profiles may override any of these under
+		// user.config.compressor; chats can override the browser knobs with
+		// a sparse compressor patch. Keep rarely-tuned limits here.
+		"compression": {
+			"enabled": true,
+			"rate": 0.65,                       //fraction of tokens kept (0..1)
+			"keep_turns": 8,                    //newest N turns stay raw
+			"min_chars": 80,                    //skip shorter turns
+			"chunk_size": 256,                  //model tokens per window: 128/256/512
+			"chunk_overlap": 20,                //percent of the window reused as context (0..30)
+			"model": "Xenova/distilroberta-base", //browser ONNX checkpoint
+			"quantize": "auto",                 //browser ONNX dtype
+			"server": {
+				"enabled": true,
+				"provider": "auto",             //auto | heuristic | llmlingua2
+				"endpoint": "",                 //empty = companion app.companion host/port
+				"model": "microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank",
+				"quantize": "auto",             //auto | int8 | fp16
+				"timeout_secs": 60,
+				"max_per_scan": 4,              //turns compressed per background pass
+				// Passed to LLMLingua-2 PromptCompressor.compress_prompt.
+				"force_tokens": ["\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"],
+				"drop_consecutive": true
+			}
+		}
+	}
+}

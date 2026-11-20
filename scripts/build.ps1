@@ -146,11 +146,14 @@ if (-not (Test-Path (Join-Path $companionSrc "compressor_server.py"))) {
     throw "companion/compressor_server.py is missing; the build cannot package autolaunch"
 }
 foreach ($path in @(
+        (Join-Path $out "defaults"),
+        # Renamed from templates/ (2026-11-20); stale copies must not linger.
         (Join-Path $out "templates"),
         (Join-Path $out "webui"),
         (Join-Path $out "packaging"),
         (Join-Path $out "companion"),
         # The retired flat layout must not shadow the target package.
+        (Join-Path $builds "defaults"),
         (Join-Path $builds "templates"),
         (Join-Path $builds "webui")
     )) {
@@ -158,7 +161,7 @@ foreach ($path in @(
         Remove-Item -Recurse -Force -Path $path -ErrorAction Stop
     }
 }
-Copy-Item -Recurse -Force (Join-Path $repo "templates") (Join-Path $out "templates")
+Copy-Item -Recurse -Force (Join-Path $repo "defaults") (Join-Path $out "defaults")
 New-Item -ItemType Directory -Force -Path (Join-Path $out "webui") | Out-Null
 Copy-Item -Force (Join-Path $webui "index.html") (Join-Path $out "webui")
 Copy-Item -Recurse -Force (Join-Path $webui "default") (Join-Path $out "webui\default")

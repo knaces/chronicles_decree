@@ -33,7 +33,7 @@ never on `httpapi` or `main`.
   profiles' libraries. The last remaining admin cannot be demoted or deleted.
 - Account deletion closes the space and removes `users/<id>/` completely.
 - Invites create passwordless pending accounts with single-use hashed tokens.
-- Global `templates/universe` is read-only; each profile can add private
+- Global `defaults/universe` is read-only; each profile can add private
   universes that override templates by name.
 
 
@@ -55,7 +55,7 @@ JSON, and disallow unknown fields.
 
 ## Universes and characters
 
-- Global `templates/universe/<Name>/universe.json` cards are read-only.
+- Global `defaults/universe/<Name>/universe.json` cards are read-only.
 - Each profile has `users/<id>/universes/`; private cards override templates with
   the same name.
 - `universe.Manager` loads both roots, writes/deletes only the private root, and
@@ -81,7 +81,7 @@ JSON, and disallow unknown fields.
   the user/chat database. `created_by` + `version` drive shared-sheet imports
   with the same duplicate/upgrade rules as universe cards.
 - **Template characters:** `<character-root>/**/*.json` (default
-  `<exe>/templates/character`) is scanned when a profile space opens. Each file
+  `<exe>/defaults/character`) is scanned when a profile space opens. Each file
   installs a library row with `source=template` and its relative path as
   `source_key`; missing files are added, identical content is a duplicate,
   same-creator higher `version` updates in place, and otherwise the library row
@@ -192,7 +192,7 @@ window; skipped/older entries are dropped rather than pushing the payload over
 
 **Instruction grouping.** Four optional paired delimiters wrap the core groups
 (user-level `user.config.instruct_grouping`, defaults in
-`templates/defaults.json`): system instructions (card instructions +
+`defaults/defines/formatting.json`): system instructions (card instructions +
 promptbook), the scenario instruction, baked references, and transient
 references. They are ordinary payload blocks (`Source = "grouping"`) in the
 group's own section, rendered only when the group has content; each side is
@@ -748,7 +748,7 @@ response modes are distinct and must not be described as one path:
 ## Images
 
 - Image prompt-generation defaults (`textgen_pre`, `textgen_post`, `prompt`,
-  `negative`) live in `templates/defaults.json → user.image`; blank profile
+  `negative`) live in `defaults/defines/instructions.json → user.image`; blank profile
   fields follow the shipped text, so an update can change the default without
   rewriting stored config. `GET /defaults` exposes them and the settings/forms
   show them as placeholders.
@@ -763,7 +763,7 @@ response modes are distinct and must not be described as one path:
 - **Prompt-generation wrappers:** `image_textgen_pre` is the system instruction
   for the text model that *writes the image description*; `image_textgen_post`
   is appended to that request before the focus line. Both default to the
-  shipped text in `templates/defaults.json user.image` (blank = inherit).
+  shipped text in `defaults/defines/instructions.json user.image` (blank = inherit).
 - **Prompt template:** `image_prompt` wraps the generated description.
   `{{prompt}}` is replaced with it; a template without the macro is used as a
   prefix so the description is never dropped; an empty template passes it
@@ -792,13 +792,16 @@ response modes are distinct and must not be described as one path:
   provider reports the result.
 - Image rows follow one profile-level density preference
   (`user.config.layout.images_collapsed`): collapsed cards show a thumbnail
-  strip with a per-row expand, and the media rail toggles all rows at once.
+  strip with a per-row expand. The media rail header carries explicit **expand
+  all** and **collapse all** row buttons (each disabled when already applied),
+  and keeps them plus the pop-out button when the rail itself is collapsed, so
+  the global preference never needs the rail expanded first.
 
 ## Compression and summaries
 
 - Browser worker is enabled by default and leader-elected via Web Locks; it
   writes `chatlog.compressed_text`. Shipped defaults live in
-  `templates/defaults.json` under `app.compression` and are served by
+  `defaults/configs/app.json` under `app.compression` and are served by
   `GET /defaults`; `user.config.compressor` overlays them per profile. The
   default is the DistilRoBERTa base ONNX export (`Xenova/distilroberta-base`,
   q8 ~83 MB); DistilBERT (`Xenova/distilbert-base-uncased`) is the faster
@@ -837,8 +840,12 @@ response modes are distinct and must not be described as one path:
   Changing the model or quantization loads another cached sidecar instance.
   LLMLingua `compress_prompt` arguments are configurable too:
   `force_tokens` (default `["\n", "\"", "*", "!", "?", "I", "you", "he", "she",
-  "they"]`) and `drop_consecutive` (default `true`), both shipped in
-  `defaults.json` and sent with every request. The default sidecar model is
+  "they"]`) and `drop_consecutive` (default `true`), shipped in
+  `defaults/configs/app.json` under `app.compression.server`. Settings →
+  Compression edits them per profile (`user.config.compressor.server.forceTokens`/
+  `dropConsecutive`); the service rebuilds the sidecar provider on the next
+  scan, so saves apply without a restart, and every request carries both fields.
+  The default sidecar model is
   `microsoft/llmlingua-2-bert-base-multilingual-cased-meetingbank`; XLM-R Large
   is the larger option.
 - The companion is a separate pure-Python process (`llmlingua` +
@@ -854,7 +861,7 @@ response modes are distinct and must not be described as one path:
   object, so even a force-killed server cannot leave the companion running.
   An externally managed companion (no token) rejects `/shutdown` and is never
   stopped by the server.
-- **Autolaunch:** `templates/defaults.json` `app.companion {autolaunch, listen,
+- **Autolaunch:** `defaults/configs/app.json` `app.companion {autolaunch, listen,
   port}` controls a Go supervisor (`server/src/companion`) that launches the
   script next to the exe (or the repo `companion/`) with `--host`/`--port`,
   probes `/health` every few seconds, restarts after an exit or a >15s
@@ -884,8 +891,13 @@ response modes are distinct and must not be described as one path:
 - `components/settings-account.ts` owns password/session controls.
 - **Menus:** `components/menu/` is the shared menu subsystem:
   - `app-menu.ts` renders the data-driven menubar with nested dropdowns (hover
-    intent + click, outside click, Escape/focus restore, arrow keys, viewport
-    flipping, separators, disabled/danger items, custom content).
+    intent + click, outside click, Escape/focus restore, viewport flipping,
+    separators, disabled/danger items, custom content). It is a WAI-ARIA
+    menubar with a **roving tabindex** (one tab stop; ArrowLeft/Right and
+    Home/End move between roots, ArrowDown/Up open a dropdown on its first/last
+    item), Home/End inside panels, buffered **typeahead** per menu, `Tab`
+    dismisses, panel items are `tabindex="-1"`, wrappers are `role="none"`, and
+    focus-visible rings mark the active item. `label` names the menubar.
   - `types.ts` defines `MenuItem`/`MenuPath` and the typed `MenuCommand` union.
   - `commands.ts` maps commands to app events (`open-settings`, `open-library`,
     etc.) in one place.
@@ -894,10 +906,13 @@ response modes are distinct and must not be described as one path:
   Both `landing-menu` and `chat-menu` render `app-menu`. Landing exposes
   Universes, Promptbook, Characters, Lorebooks, and a Settings dropdown; chat
   exposes Chat settings/Lorebooks/Party as buttons plus a Global dropdown.
-  Settings items include the shared `settings-tabs` catalog plus Users for
-  admins. Selecting a tab emits `open-settings { tab }`; the shell opens
-  `settings-screen` at that tab. Compressor controls stay in chat Global as a
-  custom item that does not close the menu.
+  The chat header collapses those five buttons into a **More ▾** menu below
+  1120px (CSS, so the same items/commands stay in the DOM and tests can drive
+  them), keeping the toolbar on one line. Settings items include the shared
+  `settings-tabs` catalog plus Users for admins. Selecting a tab emits
+  `open-settings { tab }`; the shell opens `settings-screen` at that tab.
+  Compressor controls stay in chat Global as a custom item that does not close
+  the menu.
 - `components/overlay-types.ts` owns the app-shell overlay union;
   `components/library-types.ts` owns the UI-only `LibraryKind`.
 - **Prompt commands:** `state/commands.ts` is the single registry. It exports
@@ -942,7 +957,13 @@ response modes are distinct and must not be described as one path:
   remain the legacy shapes for screens not yet migrated. New UI composes the
   tokens/primitives instead of copying control CSS; features that share a
   composition (library shell, image gallery, lorebook entry editor, tabs,
-  select, party settings form) stay components. The lorebook entry editor is
+  select, popover, party settings form) stay components. `ui-popover`
+  (`components/ui-popover.ts`) is the anchored dismissible panel: it renders a
+  fixed-position panel (so columns and scrollers cannot clip it), clamps and
+  flips against the viewport, focuses itself for Escape, and emits
+  `popover-close` on outside pointerdown/Escape/`requestClose` while the owner
+  keeps `open` and `anchor`. The party panel uses it for committed-turn text so
+  the narrow rail never reflows; the UI kit demos it. The lorebook entry editor is
   the reference layout: status row (enabled/transient/ignore budget) → entry
   text → trigger groups in engine priority order (turn cadence →
   keyword search → score match → probability) → placement/scope; score match
@@ -980,6 +1001,17 @@ response modes are distinct and must not be described as one path:
 - `components/character-picker.ts` owns the party Create/Import picker
   (profile NPCs + quick create + universe-card import); `party-manager.ts`
   renders it as the `Create / Import` tab.
+- `settings-profile.ts` (Settings → Profile) is grouped by ownership with inline
+  help (D-066): **Identity** (name/note), **New chats: cast and promptbook**
+  (default characters and attachments seeded at creation), **Prompt grouping**
+  (the four delimiter pairs, stored as profile overrides of
+  `defaults/defines/formatting.json`), **Party and connection defaults** (the
+  shared `party-settings-form` in `mode="profile"` plus the shipped-base
+  preview), a read-only **Scroll and cache** summary of the effective values
+  (the editor stays on Settings → Scroll; unset/0 means inherit), and
+  **Account and sessions** (`settings-account`). One sticky save writes name,
+  note, defaults, grouping, party, and connection keys through the serialized
+  `PATCH /user` queue, so other screens/tabs cannot drop a domain.
 - `settings-connections.ts` keeps selection/loading/persistence; nav + secret
   form come from `components/connection-editor-views.ts`, and the
   provider-endpoint/connection-profile forms from
@@ -1014,8 +1046,20 @@ response modes are distinct and must not be described as one path:
 ## Config and defaults
 
 - Bootstrap flags/env: listen/port, data dir, universe root, webui root, defaults
-  path.
-- `templates/defaults.json` supplies base prompts and app bootstrap values.
+  directory (`-defaults`, default `<exe dir>/defaults`).
+- Shipped tree (`defaults/`), split by intent:
+  - `defines/` — default inserts. `instructions.json` holds the party/universe
+    generation prompts, pacing, and image textgen templates;
+    `formatting.json` holds the instruction-grouping delimiters and the party
+    message wrap. The server pastes these into prompts; changing one changes
+    model behavior, not server behavior.
+  - `configs/` — active settings. `app.json` (listen/port, companion,
+    compression) and `scroll.json` (grouping, cache lifecycle, budget).
+  - `universe/` and `character/` — scanned template assets, unchanged rules.
+  - `defaults.Load` accepts the directory: it deep-merges `defines/*.json`
+    then `configs/*.json` (alphabetical inside each) into one `Defaults`
+    document, so the lifetime of a value is a folder, not a loader branch.
+    A single JSONC file is still accepted for fixtures/tests.
 - Global auth/system config lives in `App_Core.system_config`; per-profile
   settings live in `users/<id>/profile.db` (`user.config`).
 - Per-chat overrides live in `universe_settings`; the key names and the sparse

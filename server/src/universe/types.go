@@ -8,7 +8,7 @@
 // Shape (one folder per universe, folders are the source of truth —
 // this manager only reads/ingests, never writes):
 //
-//	templates/universe/<name>/universe.json
+//	defaults/universe/<name>/universe.json
 //
 // Chats reference universes by Name (globally unique). Scenarios are
 // single-select adjustments expanding the card (one active per chat);

@@ -22,7 +22,11 @@ async function mount(): Promise<HTMLElement & { updateComplete: Promise<unknown>
 }
 
 function appMenu(el: HTMLElement): AppMenu {
-  return el.shadowRoot!.querySelector("app-menu") as AppMenu;
+  return el.shadowRoot!.querySelector("app-menu:not(.more)") as AppMenu;
+}
+
+function moreMenu(el: HTMLElement): AppMenu {
+  return el.shadowRoot!.querySelector("app-menu.more") as AppMenu;
 }
 
 function itemButton(el: HTMLElement, label: string): HTMLButtonElement {
@@ -127,5 +131,58 @@ describe("chat menu", () => {
     await appMenu(el).updateComplete;
     expect(rates).toEqual([0.75]);
     expect(appMenu(el).shadowRoot!.querySelector('[data-panel-path="global"]')).toBeTruthy();
+  });
+
+  it("mirrors the action buttons in a More menu for narrow headers", async () => {
+    const el = await mount();
+    const actions = el.shadowRoot!.querySelector(".actions")!;
+    expect(actions.querySelectorAll("button")).toHaveLength(5);
+
+    const more = moreMenu(el);
+    const trigger = [...more.shadowRoot!.querySelectorAll("button")].find((b) =>
+      b.textContent?.trim().startsWith("More"),
+    )!;
+    trigger.click();
+    await more.updateComplete;
+    const panel = more.shadowRoot!.querySelector('[data-panel-path="more"]')!;
+    for (const label of [
+      "Chat settings",
+      "Context",
+      "Lorebooks",
+      "Party panel",
+      "Activity panel",
+    ]) {
+      expect(panel.textContent).toContain(label);
+    }
+  });
+
+  it("runs the same commands from the More menu", async () => {
+    const el = await mount();
+    let opened = 0;
+    el.addEventListener("open-context", () => opened++);
+    const more = moreMenu(el);
+    [...more.shadowRoot!.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim().startsWith("More"))!
+      .click();
+    await more.updateComplete;
+    [...more.shadowRoot!.querySelectorAll<HTMLButtonElement>('[data-panel-path="more"] button')]
+      .find((b) => b.textContent?.trim().startsWith("Context"))!
+      .click();
+    expect(opened).toBe(1);
+  });
+
+  it("disables chat-only actions in More when no chat is open", async () => {
+    storeMock.activeChatId = null;
+    const el = await mount();
+    const more = moreMenu(el);
+    [...more.shadowRoot!.querySelectorAll("button")]
+      .find((b) => b.textContent?.trim().startsWith("More"))!
+      .click();
+    await more.updateComplete;
+    const item = (id: string) =>
+      more.shadowRoot!.querySelector<HTMLButtonElement>(`[data-panel-path="more"] [data-menu-id="${id}"]`)!;
+    expect(item("chat-settings").disabled).toBe(true);
+    expect(item("context").disabled).toBe(true);
+    expect(item("lorebooks").disabled).toBe(false);
   });
 });

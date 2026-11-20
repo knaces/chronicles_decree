@@ -406,7 +406,7 @@ export class SettingsCharacters extends LitElement {
       >
         <button
           slot="filters"
-          title="reload templates/character/*/*.json and apply them to template-sourced sheets"
+          title="reload defaults/character/*/*.json and apply them to template-sourced sheets"
           @click=${this.reloadTemplates}
         >reload templates</button>
         <pick-panel

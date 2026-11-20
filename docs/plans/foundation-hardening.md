@@ -157,7 +157,7 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 | 5.12 | Profile tab reorganization | D-066 / FH-20 | Accumulated fields | M |
 | 5.13 | Theme presets — **landed 2026-11-20** | D-067 / FH-20 | Appearance offers dark/light/high-contrast palettes (`UI_PRESETS`) alongside the per-token editor | M |
 | 5.14 | Popover/anchored panel | D-068 / FH-20 | No consumer yet | S–M |
-| 5.15 | Menu accessibility follow-up + `pick-panel` keyboard filters — **pick-panel landed 2026-11-20** | D-025 / FH-10, FH-20 | Pick-panel chip navigation exists; full WAI-ARIA menubar semantics/overflow remain | M |
+| 5.15 | Menu accessibility follow-up + `pick-panel` keyboard filters - **landed 2026-11-20** | D-025 / FH-10, FH-20 | Pick-panel chip navigation, roving menubar tab stop, typeahead, Home/End, Tab dismiss, and chat-header More overflow | M |
 | 5.16 | Command bus / shortcut registry | D-026 / FH-20 | Individual CustomEvents | M |
 | 5.17 | `MenuController` extraction | D-028 / FH-20 | One menu surface only | S |
 | 5.18 | About/version row — **landed 2026-11-20** | D-079 / FH-20 | Settings → About (build, auth mode, listen, session, profile) + diagnostic bundle download | S |

@@ -8,12 +8,12 @@ import (
 	"chronicles-decree/server/src/universe"
 )
 
-// TestShippedUniversesLoad loads the repository's templates/universe tree:
+// TestShippedUniversesLoad loads the repository's defaults/universe tree:
 // every shipped card must validate, including probability-only lorebook
 // entries that have no keyword block. Regression for the LIES card.
 func TestShippedUniversesLoad(t *testing.T) {
 	t.Parallel()
-	root := filepath.Join("..", "..", "..", "templates", "universe")
+	root := filepath.Join("..", "..", "..", "defaults", "universe")
 	if _, err := os.Stat(root); err != nil {
 		t.Skipf("shipped templates not available: %v", err)
 	}

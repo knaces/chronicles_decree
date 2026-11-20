@@ -374,14 +374,14 @@ This feeds the context inspector and the deferred segmented bar (D-080).
 
 ## 10. Files and packaging
 
-- Add `templates/defines/scroll-profiles.json` (the new empty folder is already
-  present) and copy it into `builds/<target>/templates/`.
-- Loader: a small `profiles`/`defaults` loader with the same JSONC rules as
-  `defaults.json`; missing folder = built-in 32K fallback, never a boot error.
-- `templates/config/` stays for future base config; **follow-up note:** split
-  `defaults.json` into `defines/` (profiles/presets) and `config/` (base
-  prompts/config) and consider renaming `templates/` → `data/`. Not part of
-  this change.
+- `defaults/defines/scroll-profiles.json` would ship profile defaults and be
+  copied into `builds/<target>/defaults/`.
+- Loader: a small `profiles`/`defaults` loader with the same JSONC rules as the
+  shipped defaults; missing folder = built-in 32K fallback, never a boot error.
+- **Follow-up (landed 2026-11-20):** `templates/` became `defaults/` with
+  `defines/` (prompt text) and `configs/` (active settings), merged by
+  `defaults.LoadDir`; see `docs/plans/data-structure.md`. The runtime `data/`
+  directory was deliberately left alone.
 
 ---
 

@@ -1,0 +1,53 @@
+// Default prompt inserts (defines).
+//
+// These strings are injected into prompts or format message posts. Changing
+// them changes model behaviour, not server behaviour. The server never reads
+// them as settings; profiles and chats append to them.
+{
+	"user": {
+		"party_generation": {
+			"single": "It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presense tense character beats without advancing the scene. Keep your response concise and consistent with existing personalities.",
+			"group": "It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presense tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>. Keep your response concise and consistent with existing personalities.",
+			"post_instruct": "Generate a reply for {{user}} without blurring characters into one voice."
+		},
+
+		// Universe generation produces the universe's response. `user` is the
+		// normal scene reply; `party` is a separate response to party turns.
+		// Wrappers wrap the message being answered; final_instruct is always
+		// inserted for its surface (an explicit empty user final disables it).
+		"universe_generation": {
+			"user": {
+				"header": "",
+				"footer": "",
+				"final_instruct": "Before generating any response, you MUST open a <preplan> block and update the scene state using strict, high-density telegraphic shorthand. Do not use full sentences, filler words, or conversational prose.\n\nUse this exact format:\n<preplan>\nLOC: Location | ACTORS: Name, Name | CHANGES: +Item, -Item | CLOCK: Timer\n</preplan>\nCRITICAL: The <preplan> block must be under 30 words total. Proceed to the main response only after closing the tag. Use telegraphic shorthand (fragments, dropped articles, abbreviated recurring names, Unicode/ASCII symbols) unless ambiguity risk exists.\n"
+			},
+			"party": {
+				"pacing": {
+					"select": [
+						"Never advance the scene while responding.",
+						"Allowed to advance the scene in a microbeat.",
+						"Allowed to advance the scene in a beat.",
+						"Allowed to advance the scene as a full turn."
+					],
+					"index": 0
+				},
+				"header": "<party_turn>",
+				"footer": "</party_turn>",
+				"post_instruct": "Respond to all actions/dialog of {{party}} as {{universe}}.",
+				"final_instruct": "Before generating the universe response, open a <preplan> block summarizing {{party}}'s present-tense actions and dialogue in telegraphic shorthand. Use this exact format:\n<preplan>\nACTORS: Name, Name | ACTION: what they are doing | DIALOGUE: key line or intent | CHANGES: +Item, -Item\n</preplan>\nIf the party did not advance the scene, write NO CHANGE inside the block. Keep it under 30 words, close the tag, then write the response."
+			}
+		},
+
+		// Image prompt generation. textgen_pre/post wrap the text model call
+		// that WRITES the image description from the scene. prompt is the
+		// template applied to that description before the image driver runs;
+		// {{prompt}} is the generated description (a template without it is
+		// used as a prefix). negative is optional.
+		"image": {
+			"textgen_pre": "Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composition, and mood.",
+			"textgen_post": "Return only the image prompt, without explanations or markdown.",
+			"prompt": "{{prompt}}",
+			"negative": ""
+		}
+	}
+}
