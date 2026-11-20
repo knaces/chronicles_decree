@@ -289,6 +289,32 @@ func generatedAssetNote(prompt string) string {
 	return string(runes)
 }
 
+// generateGalleryImage runs the shared Imagine tail: generate once with the
+// entity spec, then append the resulting image through the owning manager's
+// add function. Both entities use the same timeout, note, tag merge, and 201
+// response; only the spec and the add closure differ.
+func (h *handlers) generateGalleryImage(w http.ResponseWriter, r *http.Request,
+	spec chat.EntityImageRequest,
+	tags []string,
+	add func(context.Context, []byte, string, string, []string) (any, error),
+) {
+	ctx, cancel := context.WithTimeout(r.Context(), entityGenerationTimeout)
+	defer cancel()
+	result, err := h.deps.Chats.GenerateEntityImage(ctx, spec)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	assetTags := append([]string{"generated"}, tags...)
+	saved, err := add(ctx, result.Bytes, media.ExtensionForMIMEOr(result.MIME, ".png"),
+		generatedAssetNote(result.Prompt), assetTags)
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, saved)
+}
+
 func (h *handlers) generateCharacterImage(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")
 	if !ok {
@@ -303,29 +329,21 @@ func (h *handlers) generateCharacterImage(w http.ResponseWriter, r *http.Request
 		writeError(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), entityGenerationTimeout)
-	defer cancel()
 	universeName := ""
 	if strings.HasPrefix(sheet.Source, "universe:") {
 		universeName = identity.DisplayName(strings.TrimPrefix(sheet.Source, "universe:"))
 	}
-	result, err := h.deps.Chats.GenerateEntityImage(ctx, chat.EntityImageRequest{
-		Kind: "character", Name: identity.DisplayName(sheet.Name), Universe: universeName,
-		Note: sheet.Note, Description: sheet.Description.Content, Tags: sheet.Tags,
-		Prompt: req.Prompt, Negative: req.Negative, Style: req.Style, Seed: req.Seed,
-	})
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	tags := append([]string{"generated"}, req.Tags...)
-	saved, err := h.deps.Characters.AddImage(ctx, id, result.Bytes,
-		media.ExtensionForMIMEOr(result.MIME, ".png"), generatedAssetNote(result.Prompt), tags)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, saved)
+	h.generateGalleryImage(w, r,
+		chat.EntityImageRequest{
+			Kind: "character", Name: identity.DisplayName(sheet.Name), Universe: universeName,
+			Note: sheet.Note, Description: sheet.Description.Content, Tags: sheet.Tags,
+			Prompt: req.Prompt, Negative: req.Negative, Style: req.Style, Seed: req.Seed,
+		},
+		req.Tags,
+		func(ctx context.Context, data []byte, ext, note string, tags []string) (any, error) {
+			return h.deps.Characters.AddImage(ctx, id, data, ext, note, tags)
+		},
+	)
 }
 
 func (h *handlers) generateUniverseImage(w http.ResponseWriter, r *http.Request) {
@@ -344,25 +362,17 @@ func (h *handlers) generateUniverseImage(w http.ResponseWriter, r *http.Request)
 		writeError(w, err)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), entityGenerationTimeout)
-	defer cancel()
-	result, err := h.deps.Chats.GenerateEntityImage(ctx, chat.EntityImageRequest{
-		Kind: "universe", Name: identity.DisplayName(card.Name), Universe: identity.DisplayName(card.Name),
-		Note: card.Note, Tags: card.Tags,
-		Prompt: req.Prompt, Negative: req.Negative, Style: req.Style, Seed: req.Seed,
-	})
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	tags := append([]string{"generated"}, req.Tags...)
-	saved, err := h.deps.Universes.AddImage(name, result.Bytes,
-		media.ExtensionForMIMEOr(result.MIME, ".png"), generatedAssetNote(result.Prompt), tags)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, saved)
+	h.generateGalleryImage(w, r,
+		chat.EntityImageRequest{
+			Kind: "universe", Name: identity.DisplayName(card.Name), Universe: identity.DisplayName(card.Name),
+			Note: card.Note, Tags: card.Tags,
+			Prompt: req.Prompt, Negative: req.Negative, Style: req.Style, Seed: req.Seed,
+		},
+		req.Tags,
+		func(ctx context.Context, data []byte, ext, note string, tags []string) (any, error) {
+			return h.deps.Universes.AddImage(name, data, ext, note, tags)
+		},
+	)
 }
 
 // --- Universes ---

@@ -3,6 +3,25 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Shared gallery generation tail (GEN-02)
+
+**Scope**
+- Extracted `generateGalleryImage` in `httpapi/entity_image_routes.go`: one
+  Imagine tail (180s timeout, `GenerateEntityImage`, `generated` tag merge,
+  prompt-as-note clamp, owning-manager `AddImage` closure, 201 response) shared
+  by the character and universe handlers. The entity handlers now only resolve
+  the entity, build its `EntityImageRequest`, and pass an add closure.
+- Confirms the rest of GEN-02: `imageasset` owns the slice operations
+  (`Add`/`Update`/`Delete`/`Promote`) over the shared `[]Asset`, and the route
+  file already shared upload/patch/delete/primary/serve shapes. Per-entity
+  wrappers remain only where manager signatures differ (id vs name), so the
+  optional generic HTTP adapter is not needed.
+
+**Verification**
+- `go test ./src/httpapi ./src/character ./src/universe ./src/imageasset`
+  (including the Imagine route tests).
+- Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - State notes child window
 
 **Scope**
