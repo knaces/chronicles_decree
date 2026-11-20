@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
+import "./ui-help";
 import { auth } from "../state/auth";
 import { toast } from "../state/toast";
 import type { SystemInfo } from "../api/types";
@@ -102,18 +103,18 @@ export class SettingsSystem extends LitElement {
   render() {
     if (!auth.isAdmin) return html`<div class="hint">admin required</div>`;
     return html`
-      <label>auth mode
+      <label>auth mode <ui-help label="auth mode" text="single autologins the only account while it has no password; multi requires sessions and a password."></ui-help>
         <select .value=${this._mode} @change=${(e: Event) => (this._mode = (e.target as HTMLSelectElement).value as "single" | "multi")}>
           <option value="single">single-user autologin</option>
           <option value="multi">multiuser login</option>
         </select>
         <span class="hint">Switch to multiuser only after every account has a password.</span>
       </label>
-      <label>listen host
+      <label>listen host <ui-help label="listen host" text="Interface the server binds to. Use 0.0.0.0 or a LAN IP when other devices connect."></ui-help>
         <input .value=${this._listen} @input=${(e: Event) => (this._listen = (e.target as HTMLInputElement).value)} />
         <span class="hint">Use 127.0.0.1 for local-only or 0.0.0.0 for LAN. Secure remote access with a tunnel/VPN.</span>
       </label>
-      <label>port
+      <label>port <ui-help label="port" text="TCP port for the web UI and API. Changing it requires a server restart."></ui-help>
         <input type="number" min="1" max="65535" .value=${this._port} @input=${(e: Event) => (this._port = (e.target as HTMLInputElement).value)} />
       </label>
       <div class="row">

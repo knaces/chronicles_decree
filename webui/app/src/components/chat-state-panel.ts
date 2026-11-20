@@ -3,9 +3,8 @@ import { sharedStyles, formStyles } from "./styles";
 import { api } from "../api/client";
 import { toast } from "../state/toast";
 import { publishChange, subscribeChange } from "../state/changes";
-import { HELP } from "../state/help";
 import "./ui-toggle";
-import "./help-tip";
+import "./ui-help";
 import type { ChatState, StateEntry } from "../api/types";
 
 type Section = "static" | "volatile" | "transient";
@@ -94,18 +93,6 @@ export class ChatStatePanel extends LitElement {
       }
       .entry .check {
         align-self: end;
-      }
-      .entry .check-row {
-        display: flex;
-        align-items: center;
-        gap: 2px;
-        align-self: end;
-      }
-      .entry .check-row .check {
-        display: flex;
-        align-items: center;
-        gap: 5px;
-        white-space: nowrap;
       }
       .empty {
         color: var(--muted);
@@ -306,9 +293,9 @@ export class ChatStatePanel extends LitElement {
       <div class="hint legend">
         Notes are prompt input. <strong>static</strong> joins the cached prefix;
         <strong>volatile</strong> renders near the reply every turn;
-        <strong>transient</strong> re-rolls each turn.
-        <help-tip .text=${HELP.notePlacement} label="About note placement"></help-tip>
-        Keep volatile/transient notes brief. Changes save automatically.
+        <strong>transient</strong> re-rolls each turn. Keep volatile/transient notes brief.
+        Changes save automatically. <strong>model-writable</strong> notes can be rewritten by
+        the model's <code>&lt;state&gt;</code> reply block; other notes are read-only.
       </div>
       ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
       ${this._entries.length === 0
@@ -358,14 +345,20 @@ export class ChatStatePanel extends LitElement {
         ${collapsed
           ? null
           : html`
-              <label class="entry-note">note (meta only)
+              <label class="entry-note">note (meta only) <ui-help
+                label="note"
+                text="Editor-only description. It is never sent to the model; use text for prompt content."
+              ></ui-help>
                 <input
                   .value=${entry.note ?? ""}
                   @input=${(e: Event) => this.updateEntry(index, { note: (e.target as HTMLInputElement).value })}
                 />
               </label>
               <div class="grid">
-                <label>placement
+                <label>placement <ui-help
+                  label="placement"
+                  text="static joins the cached prefix (cheap, rebuilt on edits); volatile renders near the reply every turn; transient re-rolls each turn (probability-style). Keep volatile and transient notes brief."
+                ></ui-help>
                   <select
                     .value=${entry.section ?? "volatile"}
                     @change=${(e: Event) =>
@@ -376,23 +369,23 @@ export class ChatStatePanel extends LitElement {
                     <option value="transient">transient — re-rolled each turn</option>
                   </select>
                 </label>
-                <div class="check-row">
-                  <label class="check">
-                    <input
-                      type="checkbox"
-                      .checked=${entry.writable === true}
-                      @change=${(e: Event) =>
-                        this.updateEntry(index, { writable: (e.target as HTMLInputElement).checked })}
-                    />
-                    model-writable
-                  </label>
-                  <help-tip
-                    .text=${HELP.modelWritable}
-                    label="About model-writable notes"
-                  ></help-tip>
-                </div>
+                <label class="check">
+                  <input
+                    type="checkbox"
+                    .checked=${entry.writable === true}
+                    @change=${(e: Event) =>
+                      this.updateEntry(index, { writable: (e.target as HTMLInputElement).checked })}
+                  />
+                  model-writable <ui-help
+                    label="model-writable"
+                    text="When on, the model may rewrite this note from its <state> reply block. Only enabled writable notes are updated; unknown or over-long updates are ignored."
+                  ></ui-help>
+                </label>
               </div>
-              <label>text
+              <label>text <ui-help
+                label="text"
+                text="The note content injected into the prompt in the chosen placement."
+              ></ui-help>
                 <textarea
                   .value=${entry.text}
                   @input=${(e: Event) => this.updateEntry(index, { text: (e.target as HTMLTextAreaElement).value })}

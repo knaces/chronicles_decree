@@ -6,6 +6,7 @@ import type { QuickReply } from "../api/types";
 import { formStyles, sharedStyles } from "./styles";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
+import "./ui-help";
 import {
   loadQuickReplies,
   publishQuickReplies,
@@ -327,7 +328,7 @@ export class SettingsQuickReplies extends LitElement {
           : html`<div class="hint">${this._replies.length ? "No matches." : "No quick replies yet — create one below."}</div>`}
       </div>
       <form class="form" @submit=${this.save}>
-        <label>name
+        <label>name <ui-help label="quick reply name" text="Unique name for this snippet in the composer menu."></ui-help>
           <input
             .value=${this._name}
             ?disabled=${editing}
@@ -335,21 +336,21 @@ export class SettingsQuickReplies extends LitElement {
             @input=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)}
           />
         </label>
-        <label>shortcut
+        <label>shortcut <ui-help label="shortcut" text="Optional /shortcut for autocomplete. It is lowercased, cannot contain spaces, and must be unique."></ui-help>
           <input
             .value=${this._shortcut}
             placeholder="/hi"
             @input=${(e: Event) => (this._shortcut = (e.target as HTMLInputElement).value)}
           />
         </label>
-        <label>category
+        <label>category <ui-help label="category" text="Optional filter label in the quick-reply list."></ui-help>
           <input
             .value=${this._category}
             placeholder="social (optional)"
             @input=${(e: Event) => (this._category = (e.target as HTMLInputElement).value)}
           />
         </label>
-        <label class="wide">text
+        <label class="wide">text <ui-help label="quick reply text" text="Inserted into the composer; macros and /image still resolve at send time."></ui-help>
           <textarea
             .value=${this._text}
             placeholder="Text inserted into the composer. {{user}}, {{allparty}}, {{allnotuser}} and /image work."

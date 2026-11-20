@@ -5,13 +5,13 @@ import "./ui-splitter";
 // Shared master-detail shell for the three libraries (promptbook,
 // characters, universes). The screen owns data, filtering, and the editor;
 // the shell owns the layout: search + create head, filter row, count line,
-// list slot, and the detail pane with a title and actions slot.
+// list slot, and the detail pane with a heading and actions slot.
 //
 // Events: `library-search` (detail = the query string) and `library-create`.
 // Slots: `filters`, `list`, `detail-actions`, `detail`.
 export class LibraryShell extends LitElement {
   static properties = {
-    title: { type: String },
+    heading: { type: String },
     listTitle: { type: String, attribute: "list-title" },
     count: { type: Number },
     total: { type: Number },
@@ -58,7 +58,7 @@ export class LibraryShell extends LitElement {
     `,
   ];
 
-  declare title: string;
+  declare heading: string;
   declare listTitle: string;
   declare count: number;
   declare total: number;
@@ -72,7 +72,7 @@ export class LibraryShell extends LitElement {
 
   constructor() {
     super();
-    this.title = "";
+    this.heading = "";
     this.listTitle = "";
     this.count = 0;
     this.total = 0;
@@ -128,7 +128,7 @@ export class LibraryShell extends LitElement {
       ></ui-splitter>
       <div class="detail">
         <div class="detail-head">
-          <h3>${this.title}</h3>
+          <h3>${this.heading}</h3>
           <span class="spacer"></span>
           <slot name="detail-actions"></slot>
         </div>

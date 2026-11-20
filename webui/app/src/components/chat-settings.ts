@@ -13,6 +13,7 @@ import "./ui-select";
 import "./chat-images-panel";
 import "./chat-history-panel";
 import "./pick-panel";
+import "./ui-help";
 import { renderGeneralTab } from "./chat-settings-views";
 
 type Tab = "general" | "images" | "history";

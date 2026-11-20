@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { loadCompressorConfig, saveCompressorConfig } from "../state/config";
+import "./ui-help";
 import {
   COMPRESSOR_CHUNK_SIZES,
   COMPRESSOR_MODELS,
@@ -257,33 +258,33 @@ export class SettingsCompression extends LitElement {
         <input type="checkbox" ?disabled=${!this._loaded} .checked=${this._enabled} @change=${(e: Event) => (this._enabled = (e.target as HTMLInputElement).checked)} />
         enabled (browser compression worker; load happens when enabled)
       </label>
-      <label>Rate (fraction of tokens kept)
+      <label>Rate (fraction of tokens kept) <ui-help label="rate" text="Fallback fraction of tokens kept. The effective value comes from the Scroll compression level (High/Middle/Low/Off) when one is set."></ui-help>
         <input type="number" min="0.4" max="0.9" step="0.05" ?disabled=${!this._loaded} .value=${String(this._rate)} @change=${(e: Event) => (this._rate = Number((e.target as HTMLInputElement).value))} />
         <span class="muted">
           The Scroll compression level (Settings → Scroll: High 50%, Middle 65%, Low 80%, Off)
           is the effective topic; this rate is the fallback when no level is set.
         </span>
       </label>
-      <label>Keep newest N turns raw
+      <label>Keep newest N turns raw <ui-help label="keep newest turns" text="The newest turns are never compressed; the Scroll always renders them verbatim."></ui-help>
         <input type="number" min="0" ?disabled=${!this._loaded} .value=${String(this._keep)} @change=${(e: Event) => (this._keep = Number((e.target as HTMLInputElement).value))} />
       </label>
-      <label>Minimum characters per turn
+      <label>Minimum characters per turn <ui-help label="minimum characters" text="Shorter turns are skipped; compressing them costs more than it saves."></ui-help>
         <input type="number" min="0" ?disabled=${!this._loaded} .value=${String(this._minChars)} @change=${(e: Event) => (this._minChars = Number((e.target as HTMLInputElement).value))} />
       </label>
-      <label>Chunk size (model tokens)
+      <label>Chunk size (model tokens) <ui-help label="chunk size" text="Token window per model pass. Larger windows are slower but see more context."></ui-help>
         <select ?disabled=${!this._loaded} .value=${String(this._chunkSize)} @change=${(e: Event) => (this._chunkSize = Number((e.target as HTMLSelectElement).value) as CompressorChunkSize)}>
           ${COMPRESSOR_CHUNK_SIZES.map(
             (size) => html`<option value=${size} ?selected=${size === this._chunkSize}>${size} tokens</option>`,
           )}
         </select>
       </label>
-      <label>Chunk overlap (%)
+      <label>Chunk overlap (%) <ui-help label="chunk overlap" text="Context overlap between adjacent windows. It is never duplicated in the output."></ui-help>
         <input type="number" min="0" max="30" step="1" ?disabled=${!this._loaded} .value=${String(this._chunkOverlap)} @change=${(e: Event) => (this._chunkOverlap = Math.max(0, Math.min(30, Number((e.target as HTMLInputElement).value) || 0)))} />
       </label>
-      <label>Browser model
+      <label>Browser model <ui-help label="browser model" text="ONNX checkpoint used by the browser worker. DistilRoBERTa is the default; TinyBERT/XLM-R are LLMLingua-2 classifiers."></ui-help>
         ${this.modelSelect(this._model, (value) => this.setModel(value))}
       </label>
-      <label>Browser quantization
+      <label>Browser quantization <ui-help label="browser quantization" text="Export precision: smaller downloads and faster runs trade accuracy. The list only offers exports the checkpoint ships."></ui-help>
         ${this.quantizeSelect()}
       </label>
       <div class="muted">
@@ -320,7 +321,7 @@ export class SettingsCompression extends LitElement {
           />
           enabled (background worker; skips already-compressed turns)
         </label>
-        <label>Provider
+        <label>Provider <ui-help label="server provider" text="auto probes the bundled Python sidecar and falls back to the pure-Go heuristic."></ui-help>
           <select
             ?disabled=${!this._loaded}
             .value=${this._serverProvider}
@@ -331,7 +332,7 @@ export class SettingsCompression extends LitElement {
             <option value="llmlingua2">LLMLingua-2 HTTP sidecar</option>
           </select>
         </label>
-        <label>Sidecar endpoint
+        <label>Sidecar endpoint <ui-help label="sidecar endpoint" text="Loopback URL of the Python LLMLingua-2 companion. Leave blank to use the bundled default."></ui-help>
           <input
             ?disabled=${!this._loaded}
             placeholder="http://127.0.0.1:8099/compress"
@@ -339,10 +340,10 @@ export class SettingsCompression extends LitElement {
             @change=${(e: Event) => (this._serverEndpoint = (e.target as HTMLInputElement).value)}
           />
         </label>
-        <label>Server model
+        <label>Server model <ui-help label="server model" text="LLMLingua-2 checkpoint the sidecar loads for compaction."></ui-help>
           ${this.modelSelect(this._serverModel, (value) => (this._serverModel = value), COMPRESSOR_SERVER_MODELS)}
         </label>
-        <label>Server quantization
+        <label>Server quantization <ui-help label="server quantization" text="Precision requested from the sidecar per call (auto/int8/fp16)."></ui-help>
           <select
             ?disabled=${!this._loaded}
             .value=${this._serverQuantize}
@@ -353,7 +354,7 @@ export class SettingsCompression extends LitElement {
             )}
           </select>
         </label>
-        <label>Sidecar timeout (seconds)
+        <label>Sidecar timeout (seconds) <ui-help label="sidecar timeout" text="How long a single compaction request may take before the heuristic takes over."></ui-help>
           <input
             type="number"
             min="5"
@@ -362,7 +363,7 @@ export class SettingsCompression extends LitElement {
             @change=${(e: Event) => (this._serverTimeout = Number((e.target as HTMLInputElement).value) || 60)}
           />
         </label>
-        <label>Max turns per scan
+        <label>Max turns per scan <ui-help label="max turns per scan" text="Cap on turns compacted in one background scan."></ui-help>
           <input
             type="number"
             min="1"
@@ -371,7 +372,7 @@ export class SettingsCompression extends LitElement {
             @change=${(e: Event) => (this._serverMaxPerScan = Math.max(1, Number((e.target as HTMLInputElement).value) || 1))}
           />
         </label>
-        <label>Force tokens for LLMLingua-2 (one per line; \\n for newline)
+        <label>Force tokens for LLMLingua-2 <ui-help label="force tokens" text="Tokens the compressor must keep, one per line."></ui-help> (one per line; \\n for newline)
           <textarea
             ?disabled=${!this._loaded}
             .value=${this._serverForceTokens}

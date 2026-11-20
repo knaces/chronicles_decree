@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "./styles";
 import { api } from "../api/client";
 import "./ui-multiselect";
+import "./ui-help";
 import type {
   LorebookBM25,
   LorebookMatch,
@@ -11,8 +12,6 @@ import type {
   LorebookVector,
 } from "../api/types";
 import { lorebookMatch, lorebookTriggerSummary } from "../state/lorebook-summary";
-import { HELP } from "../state/help";
-import "./help-tip";
 
 /** Applies a matcher patch and rewrites the canonical nested shape. */
 function withMatch(spec: LorebookSpec, patch: Partial<LorebookMatch>): LorebookSpec {
@@ -343,7 +342,10 @@ export class LorebookEntryEditor extends LitElement {
           ${this.hideName
             ? null
             : html`<label class="field entry-name">
-                <span>name</span>
+                <span>name <ui-help
+                  label="entry name"
+                  text="Entry name used in the lorebook list and references. Renaming keeps the entry's anchor id."
+                ></ui-help></span>
                 <input
                   .value=${this._nameDraft}
                   ?disabled=${!this.nameEditable || this.busy}
@@ -362,22 +364,29 @@ export class LorebookEntryEditor extends LitElement {
           <label class="check-row">
             <input type="checkbox" .checked=${spec.transient === true}
               @change=${(e: Event) => this.setSpec({ transient: (e.target as HTMLInputElement).checked })} />
-            transient
-            <help-tip .text=${HELP.transient} label="About transient entries"></help-tip>
+            transient <ui-help
+              label="transient"
+              text="Re-rolled and rendered every pull in the late transient block instead of being baked into the cached prefix. Use it for state that should track the moment."
+            ></ui-help>
           </label>
           <label class="check-row">
             <input type="checkbox" .checked=${spec.ignore_budget === true}
               @change=${(e: Event) => this.setSpec({ ignore_budget: (e.target as HTMLInputElement).checked })} />
-            ignore budget
-            <help-tip .text=${HELP.ignoreBudget} label="About ignore budget"></help-tip>
+            ignore budget <ui-help
+              label="ignore budget"
+              text="Let this reference exceed the lore token ceiling when it matches. Reserve it for references that must never be dropped."
+            ></ui-help>
           </label>
         </div>
-        <span class="hint">The switch on the entry row enables or disables it; the trigger methods below decide when it fires. No method configured means always on.
-          <help-tip .text=${HELP.enabledGate} label="About the entry switch"></help-tip>
-        </span>
+        <span class="hint">The switch on the entry row enables or disables it; the trigger methods below decide when it fires. No method configured means always on.</span>
 
         <label class="field entry-text">
-          ${this.textLabel ? html`<span>${this.textLabel}</span>` : null}
+          ${this.textLabel
+            ? html`<span>${this.textLabel} <ui-help
+                label=${this.textLabel}
+                text="Content inserted into the prompt when this entry triggers. Keep it focused; long text competes with history for budget."
+              ></ui-help></span>`
+            : null}
           <textarea aria-label=${this.textLabel || "content"} .value=${spec.description}
             @input=${(e: Event) => this.setSpec({ description: (e.target as HTMLTextAreaElement).value })}></textarea>
         </label>
@@ -392,12 +401,18 @@ export class LorebookEntryEditor extends LitElement {
             Preview, then accept or discard; nothing is saved until you accept.
           </div>
           <label class="field">
-            <span>compressed text</span>
+            <span>compressed text <ui-help
+              label="compressed text"
+              text="Shorter variant used in the prompt; trigger matching always uses the original description."
+            ></ui-help></span>
             <textarea .value=${spec.compressed ?? ""}
               @input=${(e: Event) => this.setSpec({ compressed: (e.target as HTMLTextAreaElement).value })}></textarea>
           </label>
           <div class="row-actions">
-            <label class="field inline">rate
+            <label class="field inline">rate <ui-help
+              label="compression rate"
+              text="Fraction of the original tokens kept by the compressor. Higher values keep more text."
+            ></ui-help>
               <input type="number" min="0.1" max="0.9" step="0.05"
                 .value=${String(this._compressRate)}
                 @change=${(e: Event) => (this._compressRate = Number((e.target as HTMLInputElement).value) || 0.65)} />
@@ -436,7 +451,10 @@ export class LorebookEntryEditor extends LitElement {
             <span class="hint">fires from the turn count alone</span>
           </div>
           <div class="grid-2">
-            <label class="field">cadence
+            <label class="field">cadence <ui-help
+              label="turn cadence"
+              text="Turn-count trigger: off, every turn, or every N turns. Every turn is the explicit always-on form."
+            ></ui-help>
               <select .value=${cadence} @change=${this.setCadence}>
                 <option value="off">off</option>
                 <option value="every">every turn</option>
@@ -444,7 +462,10 @@ export class LorebookEntryEditor extends LitElement {
               </select>
             </label>
             ${cadence === "custom"
-              ? html`<label class="field">N (every N turns)
+              ? html`<label class="field">N (every N turns) <ui-help
+                  label="turn interval"
+                  text="Number of turns between firings (minimum 2)."
+                ></ui-help>
                   <input type="number" min="2" .value=${String(spec.on_turn_count ?? 2)}
                     @change=${(e: Event) => this.setSpec({ on_turn_count: this.number(e) })} />
                 </label>`
@@ -459,7 +480,10 @@ export class LorebookEntryEditor extends LitElement {
             <span class="group-title">keyword search</span>
             <span class="hint">scans the scoped window for these terms</span>
           </div>
-          <label class="field">keywords
+          <label class="field">keywords <ui-help
+            label="keywords"
+            text="Terms scanned in the scoped window. Matching is case-insensitive; fuzzy matching also accepts close forms."
+          ></ui-help>
             <ui-multiselect
               .values=${keyword.list ?? []}
               placeholder="add a keyword…"
@@ -471,19 +495,31 @@ export class LorebookEntryEditor extends LitElement {
             <label class="check-row">
               <input type="checkbox" .checked=${keyword.fuzzy !== false}
                 @change=${(e: Event) => this.setKeyword({ fuzzy: (e.target as HTMLInputElement).checked })} />
-              fuzzy keywords
+              fuzzy keywords <ui-help
+                label="fuzzy keywords"
+                text="Accept near matches (plurals, partial words) in addition to exact tokens."
+              ></ui-help>
             </label>
           </div>
           <div class="grid-3">
-            <label class="field">match turns
+            <label class="field">match turns <ui-help
+              label="match turns"
+              text="Recent turns the keyword scan reads (0 = the whole scoped history)."
+            ></ui-help>
               <input type="number" min="0" .value=${String(match.match_turns ?? 4)}
                 @change=${(e: Event) => this.setMatch({ match_turns: this.number(e) })} />
             </label>
-            <label class="field">token window
+            <label class="field">token window <ui-help
+              label="token window"
+              text="Token cap for the scanned history (0 = no cap)."
+            ></ui-help>
               <input type="number" min="0" .value=${String(match.match_token_window ?? 2000)}
                 @change=${(e: Event) => this.setMatch({ match_token_window: this.number(e) })} />
             </label>
-            <label class="field">cooldown (turns)
+            <label class="field">cooldown (turns) <ui-help
+              label="cooldown"
+              text="Turns that must pass after a firing before this entry may fire again (0 = no cooldown)."
+            ></ui-help>
               <input type="number" min="0" .value=${String(spec.match_cooldown ?? 0)}
                 @change=${(e: Event) => this.setSpec({ match_cooldown: this.number(e) })} />
             </label>
@@ -507,15 +543,24 @@ export class LorebookEntryEditor extends LitElement {
               </label>
             </div>
             <div class="grid-3">
-              <label class="field">k
+              <label class="field">k <ui-help
+                label="BM25 k"
+                text="BM25 term-frequency saturation (k1). 1.2 is the usual default."
+              ></ui-help>
                 <input type="number" step="0.1" .value=${String(bm25.k ?? 1.2)}
                   @change=${(e: Event) => this.setBM25({ k: this.number(e) })} />
               </label>
-              <label class="field">b
+              <label class="field">b <ui-help
+                label="BM25 b"
+                text="BM25 length normalization. 0.4 keeps long entries from being penalized too hard."
+              ></ui-help>
                 <input type="number" step="0.1" .value=${String(bm25.b ?? 0.4)}
                   @change=${(e: Event) => this.setBM25({ b: this.number(e) })} />
               </label>
-              <label class="field">top K
+              <label class="field">top K <ui-help
+                label="BM25 top K"
+                text="How many BM25 matches contribute to the fused ranking."
+              ></ui-help>
                 <input type="number" min="1" .value=${String(bm25.tk ?? 4)}
                   @change=${(e: Event) => this.setBM25({ tk: this.number(e) })} />
               </label>
@@ -527,7 +572,10 @@ export class LorebookEntryEditor extends LitElement {
               <span class="hint">fusion constant across BM25 and vector ranks</span>
             </div>
             <div class="grid-3">
-              <label class="field">k
+              <label class="field">k <ui-help
+                label="RRF k"
+                text="Reciprocal-rank fusion constant. Higher values flatten the difference between adjacent ranks."
+              ></ui-help>
                 <input type="number" min="1" .value=${String(vector.k ?? 60)}
                   @change=${(e: Event) => this.setVector({ k: this.number(e) })} />
               </label>
@@ -539,11 +587,17 @@ export class LorebookEntryEditor extends LitElement {
               <span class="hint">stored per entry; not evaluated yet</span>
             </div>
             <div class="grid-2">
-              <label class="field">similarity threshold
+              <label class="field">similarity threshold <ui-help
+                label="similarity threshold"
+                text="Reserved for vector retrieval: minimum cosine similarity to accept a match (not evaluated yet)."
+              ></ui-help>
                 <input type="number" min="0" max="1" step="0.05" .value=${String(vector.st ?? 0.7)}
                   @change=${(e: Event) => this.setVector({ st: this.number(e) })} />
               </label>
-              <label class="field">max results
+              <label class="field">max results <ui-help
+                label="max results"
+                text="Reserved for vector retrieval: how many matches it may contribute (not evaluated yet)."
+              ></ui-help>
                 <input type="number" min="1" .value=${String(vector.tk ?? 8)}
                   @change=${(e: Event) => this.setVector({ tk: this.number(e) })} />
               </label>
@@ -554,13 +608,14 @@ export class LorebookEntryEditor extends LitElement {
         <section class="group">
           <div class="group-head">
             <span class="group-index">4</span>
-            <span class="group-title">probability
-              <help-tip .text=${HELP.probability} label="About probability triggers"></help-tip>
-            </span>
+            <span class="group-title">probability</span>
             <span class="hint">last path; fired references are always transient</span>
           </div>
           <div class="grid-2">
-            <label class="field">chance (0–100)
+            <label class="field">chance (0–100) <ui-help
+              label="probability"
+              text="Chance of firing when the turn cadence and keyword triggers miss. Blank disables it; a probability firing is always transient."
+            ></ui-help>
               <input type="number" min="0" max="100"
                 .value=${spec.probability === undefined ? "" : String(spec.probability)}
                 @change=${(e: Event) => this.setSpec({ probability: this.number(e) })} />
@@ -584,7 +639,10 @@ export class LorebookEntryEditor extends LitElement {
           </summary>
           <div class="section-body">
             <div class="grid-3">
-              <label class="field">turn type
+              <label class="field">turn type <ui-help
+                label="turn type"
+                text="Only fire on user turns, universe turns, or any turn."
+              ></ui-help>
                 <select .value=${spec.turn_type ?? "user"}
                   @change=${(e: Event) =>
                     this.setSpec({ turn_type: (e.target as HTMLSelectElement).value as LorebookSpec["turn_type"] })}>
@@ -593,7 +651,10 @@ export class LorebookEntryEditor extends LitElement {
                   <option value="any">any</option>
                 </select>
               </label>
-              <label class="field">priority
+              <label class="field">priority <ui-help
+                label="priority"
+                text="Orders matched references; lower numbers render first."
+              ></ui-help>
                 <input type="number" .value=${String(spec.priority ?? 1000)}
                   @change=${(e: Event) => this.setSpec({ priority: this.number(e) })} />
               </label>
@@ -609,18 +670,22 @@ export class LorebookEntryEditor extends LitElement {
                 @change=${(e: Event) => this.setScope({ lorebooks: (e.target as HTMLInputElement).checked })} /> lorebooks</label>
             </div>
             <div class="grid-2">
-              <label class="field">
-                <span>recursion max <help-tip .text=${HELP.recursion} label="About recursion"></help-tip></span>
+              <label class="field">recursion max <ui-help
+                label="recursion max"
+                text="How many rounds of references-triggering-references may run (1 = no recursion)."
+              ></ui-help>
                 <input type="number" min="1" .value=${String(scope.recursion_max ?? 1)}
                   @change=${(e: Event) => this.setScope({ recursion_max: this.number(e) })} />
               </label>
-              <label class="field">
-                <span>recursion only <help-tip .text=${HELP.recursion} label="About recursion"></help-tip></span>
+              <label class="field">recursion only <ui-help
+                label="recursion only"
+                text="Only fire when reached through another reference, never as a first match (0 = off)."
+              ></ui-help>
                 <input type="number" min="0" .value=${String(scope.recursion_only ?? 0)}
                   @change=${(e: Event) => this.setScope({ recursion_only: this.number(e) })} />
               </label>
             </div>
-            <span class="hint">Priority orders matched references; lower numbers render first.</span>
+            <span class="hint">Scanned sections are OR'ed: chat history, instruction text, the active party cast, and other lorebook text.</span>
           </div>
         </details>
 

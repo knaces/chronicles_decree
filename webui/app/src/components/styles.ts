@@ -10,8 +10,7 @@ import { css } from "lit";
 export const sharedStyles = css`
   :host {
     /* theme (document-level --ui-* overrides, see state/ui.ts) */
-    --bg: var(--ui-bg, #14161a);
-    --panel: var(--ui-panel, #1d2026);
+    --bg: var(--ui-bg, #14161a);    --panel: var(--ui-panel, #1d2026);
     --panel-raised: var(--ui-panel-raised, #232830);
     --border: var(--ui-border, #2c313a);
     --border-strong: var(--ui-border-strong, #3a414d);
@@ -321,6 +320,14 @@ export const uiStyles = css`
     border-left: 2px solid var(--border);
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
     min-width: 0;
+  }
+  /* A help icon placed directly in a grid label shares the caption row and
+     trails its text instead of becoming a row of its own. */
+  label > ui-help {
+    grid-row: 1;
+    grid-column: 1;
+    justify-self: end;
+    align-self: start;
   }
 
   /* status */

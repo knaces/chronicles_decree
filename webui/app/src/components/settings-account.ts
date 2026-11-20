@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { auth } from "../state/auth";
 import { confirmAction } from "./prompt-dialog";
 import type { SessionInfo } from "../api/types";
+import "./ui-help";
 
 // Profile → Account: password state and active login sessions.
 export class SettingsAccount extends LitElement {
@@ -217,7 +218,7 @@ export class SettingsAccount extends LitElement {
           ? html`<div class="hint">Removing the password restores autologin.</div>`
           : null}
         ${this._passwordSet
-          ? html`<label>current password
+          ? html`<label>current password <ui-help label="current password" text="Required to set a new password on an account that already has one."></ui-help>
               <input
                 type="password"
                 autocomplete="current-password"
@@ -226,7 +227,7 @@ export class SettingsAccount extends LitElement {
               />
             </label>`
           : null}
-        <label>${this._passwordSet ? "new password" : "password"}
+        <label>${this._passwordSet ? "new password" : "password"} <ui-help label="new password" text="New password. In single mode, leaving it blank removes the password and restores autologin."></ui-help>
           <input
             type="password"
             autocomplete="new-password"
@@ -240,7 +241,7 @@ export class SettingsAccount extends LitElement {
             .checked=${this._revokeOthers}
             @change=${(e: Event) => (this._revokeOthers = (e.target as HTMLInputElement).checked)}
           />
-          revoke other sessions after changing the password
+          revoke other sessions after changing the password <ui-help label="revoke sessions" text="Signs out every other active session for this account after the change."></ui-help>
         </label>
         <div class="row">
           <button ?disabled=${this._busy} @click=${this.savePassword}>

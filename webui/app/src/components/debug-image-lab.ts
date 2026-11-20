@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
+import "./ui-help";
 import { store } from "../state/store";
 import { toast } from "../state/toast";
 import type { ImageView, JobView } from "../api/types";
@@ -140,14 +141,14 @@ export class DebugImageLab extends LitElement {
             ? `chat #${store.activeChatId} · image connection ${info?.image?.image_connection || "unset"}`
             : "Open a chat to run image tests."}
         </div>
-        <label>mode
+        <label>mode <ui-help label="image mode" text="scene lets the text model write the description from history; raw sends the prompt text directly."></ui-help>
           <select .value=${this._mode} @change=${(e: Event) => (this._mode = (e.target as HTMLSelectElement).value as "scene" | "raw")}>
             <option value="scene">scene (history + textgen)</option>
             <option value="raw">raw prompt (skip textgen)</option>
           </select>
         </label>
         ${this._mode === "raw"
-          ? html`<label>raw prompt
+          ? html`<label>raw prompt <ui-help label="raw prompt" text="Exact prompt sent to the image provider; no text model is used."></ui-help>
               <textarea
                 .value=${this._prompt}
                 placeholder="Exact prompt sent to the image driver…"
@@ -155,12 +156,12 @@ export class DebugImageLab extends LitElement {
               ></textarea>
             </label>`
           : html`
-              <label>focus
+              <label>focus <ui-help label="focus" text="What the written description should focus on."></ui-help>
                 <select .value=${this._focus} @change=${(e: Event) => (this._focus = (e.target as HTMLSelectElement).value)}>
                   ${FOCUS.map((focus) => html`<option value=${focus}>${focus}</option>`)}
                 </select>
               </label>
-              <label>focus text (optional)
+              <label>focus <ui-help label="focus" text="What the written description should focus on."></ui-help> text (optional)
                 <textarea
                   .value=${this._focusText}
                   placeholder="Extra subject/action direction…"

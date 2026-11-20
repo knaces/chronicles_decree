@@ -17,6 +17,7 @@ import {
 } from "../state/scroll";
 import type { BudgetShares, Defaults, ScrollSettings } from "../api/types";
 import "./budget-bar";
+import "./ui-help";
 
 type Mode = "simple" | "advanced";
 
@@ -184,7 +185,7 @@ export class SettingsScroll extends LitElement {
     opts: { min?: number; max?: number; step?: number } = {},
   ) {
     return html`
-      <label>${label}
+      <label>${label}${hint ? html` <ui-help label=${label} text=${hint}></ui-help>` : null}
         <input
           type="number"
           min=${opts.min ?? 0}
@@ -196,7 +197,6 @@ export class SettingsScroll extends LitElement {
             onChange(Number.isFinite(n) ? n : 0);
           }}
         />
-        ${hint ? html`<span class="hint">${hint}</span>` : null}
       </label>
     `;
   }
@@ -204,7 +204,7 @@ export class SettingsScroll extends LitElement {
   private percentShareField(key: keyof BudgetShares, label: string) {
     const value = this._scroll.budget.shares[key];
     return html`
-      <label>${label}
+      <label>${label} <ui-help label=${label} text="Share of the allocation; blank uses the formula, 0 turns the section off."></ui-help>
         <input
           type="number"
           min="0"
@@ -217,7 +217,6 @@ export class SettingsScroll extends LitElement {
             this.setShare(key, raw === "" ? null : Number(raw));
           }}
         />
-        <span class="hint">blank = formula, 0 = off</span>
       </label>
     `;
   }
@@ -245,7 +244,7 @@ export class SettingsScroll extends LitElement {
           Lore is starved last and never silently dropped.
         </div>
         <div class="grid">
-          <label>Mode
+          <label>Mode <ui-help label="budget mode" text="Simple uses the preset formula; Advanced exposes per-section shares and hard-block reserves."></ui-help>
             <select .value=${mode} @change=${(e: Event) => this.setBudget({ mode: (e.target as HTMLSelectElement).value as Mode })}>
               <option value="simple">Simple</option>
               <option value="advanced">Advanced</option>
@@ -253,7 +252,7 @@ export class SettingsScroll extends LitElement {
           </label>
           ${mode === "simple"
             ? html`
-                <label>Preset
+                <label>Preset <ui-help label="budget preset" text="Balanced compresses older turns; Traditional keeps verbatim history only."></ui-help>
                   <select
                     .value=${budget.preset}
                     @change=${(e: Event) =>
@@ -265,7 +264,7 @@ export class SettingsScroll extends LitElement {
                 </label>
               `
             : null}
-          <label>Compression
+          <label>Compression <ui-help label="compression level" text="Keep rate for older turns, and the switch shared by the browser and server compressors. Traditional disables it."></ui-help>
             <select
               .value=${budget.compression}
               ?disabled=${traditional}
@@ -367,7 +366,7 @@ export class SettingsScroll extends LitElement {
             "living appends between rebuilds",
             { min: 0, max: 100 },
           )}
-          <label>Allow overage
+          <label>Allow overage <ui-help label="allow lore overage" text="Keep matched lore past the ceiling and charge it to the available-token pool; otherwise trim to the ceiling."></ui-help>
             <select
               .value=${budget.allow_lore_overage ? "true" : "false"}
               @change=${(e: Event) => this.setBudget({ allow_lore_overage: (e.target as HTMLSelectElement).value === "true" })}
@@ -467,7 +466,7 @@ export class SettingsScroll extends LitElement {
       <fieldset>
         <legend>Grouping and cache</legend>
         <div class="grid">
-          <label>Turn grouping
+          <label>Turn grouping <ui-help label="turn grouping" text="full round groups one user prompt with all replies; party rows group consecutive user/party rows and keep main replies separate."></ui-help>
             <select
               .value=${this._scroll.turn_grouping ?? "full_round"}
               @change=${(e: Event) =>
@@ -480,7 +479,7 @@ export class SettingsScroll extends LitElement {
               <option value="party_rows">party rows</option>
             </select>
           </label>
-          <label>Party turn grouping
+          <label>Party turn grouping <ui-help label="party turn grouping" text="Logical grouping used for party payloads; party rows is the default."></ui-help>
             <select
               .value=${this._scroll.party_turn_grouping ?? "party_rows"}
               @change=${(e: Event) =>
@@ -497,13 +496,15 @@ export class SettingsScroll extends LitElement {
             "Idle TTL (seconds)",
             this._scroll.cache.ttl_secs ?? 86400,
             (value) => (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, ttl_secs: value } }),
+            "Cache entries idle longer than this are treated as stale and rebuilt.",
           )}
           ${this.numberField(
             "Death TTL (seconds)",
             this._scroll.cache.death_secs ?? 604800,
             (value) => (this._scroll = { ...this._scroll, cache: { ...this._scroll.cache, death_secs: value } }),
+            "Cache entries unused longer than this are discarded entirely.",
           )}
-          <label>Prompt cache key
+          <label>Prompt cache key <ui-help label="prompt cache key" text="Send a stable per-chat cache key when the provider supports it (auto follows connection capability)."></ui-help>
             <select
               .value=${this._scroll.cache.prompt_cache_key ?? "auto"}
               @change=${(e: Event) =>
@@ -520,7 +521,7 @@ export class SettingsScroll extends LitElement {
               <option value="off">off</option>
             </select>
           </label>
-          <label>Previous response id
+          <label>Previous response id <ui-help label="previous response id" text="Continue from the provider previous response id when supported (auto follows connection capability)."></ui-help>
             <select
               .value=${this._scroll.cache.previous_response_id ?? "auto"}
               @change=${(e: Event) =>

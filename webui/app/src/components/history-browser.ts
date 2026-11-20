@@ -245,7 +245,7 @@ export class HistoryBrowser extends LitElement {
         <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
       </header>
       <div class="filters">
-        <label>Role
+        <label>Role <ui-help label="role filter" text="Filter by API role (user/assistant/system)."></ui-help>
           <select .value=${this._role} @change=${(e: Event) => {
             this._role = (e.target as HTMLSelectElement).value;
             this.onFilterChange();
@@ -256,7 +256,7 @@ export class HistoryBrowser extends LitElement {
             <option value="system">system</option>
           </select>
         </label>
-        <label>Member
+        <label>Member <ui-help label="member filter" text="Filter by party member id; 0 is the user row."></ui-help>
           <select .value=${this._member} @change=${(e: Event) => {
             this._member = (e.target as HTMLSelectElement).value;
             this.onFilterChange();
@@ -266,7 +266,7 @@ export class HistoryBrowser extends LitElement {
             ${members.map((m) => html`<option value=${m.value}>${m.label}</option>`)}
           </select>
         </label>
-        <label>Origin
+        <label>Origin <ui-help label="origin filter" text="Filter by turn origin: normal, party, universe, greeting."></ui-help>
           <select .value=${this._origin} @change=${(e: Event) => {
             this._origin = (e.target as HTMLSelectElement).value;
             this.onFilterChange();

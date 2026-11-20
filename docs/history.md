@@ -3,33 +3,37 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
-## 2026-11-20 - Shared help tips (D-093, first pass)
+## 2026-11-20 - Unified label help tooltips (D-093)
 
 **Scope**
-- Added `components/help-tip.ts`: one `?` affordance with copy from
-  `state/help.ts`, shown in a manual-popover bubble (top layer, viewport
-  clamped, above the anchor unless short on room), mirrored into a visually
-  hidden node for `aria-describedby`. Hover, focus and click reveal it; leave,
-  blur and Escape hide it.
-- Covered the confusing terms called out in D-093: state notes (model-writable,
-  placement), lorebook entries (transient, ignore budget, enable gate,
-  probability, recursion, baked/transient references), party triggers (turn,
-  basis, probability, single-turn/toggled keywords, connection), and universe
-  rules/scenarios (required vs toggled, scenario purpose).
-- Replaced the ad-hoc long `title` strings on those controls with the shared
-  component so copy lives in one dictionary.
+- New `components/ui-help.ts` (`<ui-help text="…" label="…">`): one tooltip for
+  field labels and inline hints. It sits inside the native `<label>` so clicking
+  the caption still focuses the control; hovering the label or the `?` shows the
+  panel, clicking pins it, and Escape/outside pointerdown closes it. The panel
+  is a `popover="manual"` top-layer element positioned with fixed viewport
+  coordinates (with a plain fixed fallback), clamped/flipped into view, and it
+  never steals focus. Hover ignores form controls, and a `sharedStyles` rule
+  keeps a direct `label > ui-help` on the caption row.
+- Adopted across the universe and character editors, the lorebook entry editor,
+  state notes, chat settings/options, party settings and trigger modal, image
+  gallery/inspector, the Settings tabs (Images, Compression, Scroll, Generation,
+  History, Appearance, Profile, Regex, Quick replies, System, Users, Account),
+  connection and secret forms, promptbook, history browser, chat explorer,
+  login, debug image lab, and debug terminal.
+- The library shell's detail-heading prop was renamed `title` → `heading`, so
+  the host element no longer gets the useless native `Universe: …` tooltip.
 
 **Decisions**
-- Keep the copy in `state/help.ts` (not in the components) so wording is
-  auditable and screens cannot drift.
-- The tooltip is a manual popover in the top layer rather than a native
-  `title`, matching the menu fix so scrolling editors cannot clip it.
+- One component and one panel style instead of per-screen tooltips; existing
+  hint spans either became the tooltip text or stayed as short inline hints.
+- Tooltips are opt-in per field (real copy), not auto-generated from labels.
 
 **Verification**
-- `help-tip` test asserts the aria wiring and the visual bubble copy; the
-  state-notes test now reads the shared model-writable copy from the tip.
-- Packaged-build screenshots: the model-writable bubble in the state overlay
-  and the Required/Toggled bubble in the universe editor, both fully on top.
+- `ui-help` tests cover closed-by-default, label hover open/leave close, click
+  pin/unpin, Escape, and outside click.
+- Packaged-build screenshot: universe fields show `?` icons, the native
+  whole-panel tooltip is gone (`title` null), and clicking `created_by` opens a
+  readable top-layer tooltip with upgrade semantics.
 - Full Vitest suite and `scripts/check.ps1` green.
 
 ## 2026-11-20 - Prompt bar: Notes button

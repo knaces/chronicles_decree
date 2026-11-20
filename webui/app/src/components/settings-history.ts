@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, formStyles } from "./styles";
 import { store } from "../state/store";
+import "./ui-help";
 import { loadHistoryConfig, saveHistoryConfig, normalizeHistoryConfig } from "../state/history";
 import type { HistoryConfig } from "../api/types";
 
@@ -84,7 +85,7 @@ export class SettingsHistory extends LitElement {
       <fieldset>
         <legend>Main chat</legend>
         <div class="grid">
-          <label>Newest turns
+          <label>Newest turns <ui-help label="newest turns" text="Turns pulled into the live chat scroller (50-500). The newest window is always unfiltered."></ui-help>
             <input
               type="number"
               min="50"
@@ -94,7 +95,7 @@ export class SettingsHistory extends LitElement {
               @change=${(e: Event) => this.patch({ main_turns: Number((e.target as HTMLInputElement).value) })}
             />
           </label>
-          <label>Newest images
+          <label>Newest images <ui-help label="newest images" text="Image rows pulled into the live chat."></ui-help>
             <input
               type="number"
               min="10"
@@ -109,7 +110,7 @@ export class SettingsHistory extends LitElement {
       <fieldset>
         <legend>History browser</legend>
         <div class="grid">
-          <label>Pull amount (turns)
+          <label>Pull amount (turns) <ui-help label="history pull turns" text="Turns per page in the history browser. Older history never auto-loads into the live chat."></ui-help>
             <input
               type="number"
               min="25"
@@ -119,7 +120,7 @@ export class SettingsHistory extends LitElement {
               @change=${(e: Event) => this.patch({ older_turns: Number((e.target as HTMLInputElement).value) })}
             />
           </label>
-          <label>Pull amount (images)
+          <label>Pull amount (images) <ui-help label="history pull images" text="Image rows per page in the history browser."></ui-help>
             <input
               type="number"
               min="10"
@@ -129,7 +130,7 @@ export class SettingsHistory extends LitElement {
               @change=${(e: Event) => this.patch({ older_images: Number((e.target as HTMLInputElement).value) })}
             />
           </label>
-          <label>Default filter
+          <label>Default filter <ui-help label="default history filter" text="Initial filter applied when the history browser opens."></ui-help>
             <select
               .value=${this._cfg.default_filter}
               @change=${(e: Event) =>

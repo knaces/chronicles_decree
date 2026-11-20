@@ -3,6 +3,7 @@ import { sharedStyles, formStyles } from "./styles";
 import type { Connection, PartySettings } from "../api/types";
 import type { PartySettingsDraft } from "../state/party";
 import "./ui-toggle";
+import "./ui-help";
 
 // Shared party-settings editor for the profile defaults and the per-chat
 // override panel. The owner supplies the draft + effective settings and
@@ -181,8 +182,15 @@ export class PartySettingsForm extends LitElement {
             .checked=${d.enabled}
             @change=${(e: CustomEvent<boolean>) => this.patchDraft({ enabled: e.detail })}
           ></ui-toggle>
+          <ui-help
+            label="party enabled"
+            text="Turns the party turn engine on for this chat. Members still speak only when their triggers fire."
+          ></ui-help>
           <div class="grid">
-            <label>party text shown in
+            <label>party text shown in <ui-help
+              label="party text shown in"
+              text="Where party turns render: the tail carousels, the party panel, or both."
+            ></ui-help>
               <select
                 .value=${d.display}
                 @change=${(e: Event) => this.patchDraft({ display: (e.target as HTMLSelectElement).value as PartySettings["display"] })}
@@ -192,7 +200,10 @@ export class PartySettingsForm extends LitElement {
                 <option value="last-reply">last reply only</option>
               </select>
             </label>
-            <label>sort
+            <label>sort <ui-help
+              label="party sort"
+              text="Order selected members speak in: roster position or a random order each round."
+            ></ui-help>
               <select
                 .value=${d.sort}
                 @change=${(e: Event) => this.patchDraft({ sort: (e.target as HTMLSelectElement).value as PartySettings["sort"] })}
@@ -214,14 +225,20 @@ export class PartySettingsForm extends LitElement {
         <section>
           <h4>Party generation</h4>
           <div class="grid primary">
-            <label>connection
+            <label>connection <ui-help
+              label="party connection"
+              text="Connection used for party replies. One connection covers both single and grouped calls; the chat method only changes how the model is asked."
+            ></ui-help>
               ${this.connectionSelect(
                 d.generation_connection,
                 (id) => this.patchDraft({ response_connection: id, generation_connection: id, group_connection: "party" }),
                 inheritLabel,
               )}
             </label>
-            <label>method
+            <label>method <ui-help
+              label="party method"
+              text="grouped asks once and parses <turn> blocks; individual calls each triggered member concurrently; individual-turn picks one triggered member per round."
+            ></ui-help>
               <select
                 .value=${d.party_response}
                 @change=${(e: Event) => this.patchDraft({ party_response: (e.target as HTMLSelectElement).value as PartySettings["party_response"] })}
@@ -237,7 +254,10 @@ export class PartySettingsForm extends LitElement {
             model is asked for them.
           </span>
           <div class="grid">
-            <label>chain limit
+            <label>chain limit <ui-help
+              label="chain limit"
+              text="Maximum party members that may speak in one round (1–32)."
+            ></ui-help>
               <input
                 type="number"
                 min="1"
@@ -258,14 +278,20 @@ export class PartySettingsForm extends LitElement {
         <section>
           <h4>Universe generation</h4>
           <div class="grid primary">
-            <label>connection
+            <label>connection <ui-help
+              label="universe reaction connection"
+              text="Optional connection override for universe reaction calls. Inherit uses the chat connection, which keeps the prompt cache warm."
+            ></ui-help>
               ${this.connectionSelect(
                 d.universe_party_connection,
                 (id) => this.patchDraft({ universe_party_connection: id }),
                 "inherit chat connection",
               )}
             </label>
-            <label>method
+            <label>method <ui-help
+              label="universe response method"
+              text="user writes the scene reply itself with party turns inline (no extra call); grouped makes one reaction call; individual makes one call per party message."
+            ></ui-help>
               <select
                 .value=${d.universe_response}
                 @change=${(e: Event) => this.patchDraft({ universe_response: (e.target as HTMLSelectElement).value as PartySettings["universe_response"] })}
@@ -281,7 +307,10 @@ export class PartySettingsForm extends LitElement {
             itself, so the connection and pacing only apply to grouped/individual reactions.
           </span>
           <div class="grid">
-            <label>pacing
+            <label>pacing <ui-help
+              label="reaction pacing"
+              text="Pacing instruction inserted before grouped or individual reaction prompts; it is skipped for the inline user method."
+            ></ui-help>
               <select
                 .value=${String(d.pacing_index)}
                 @change=${(e: Event) => this.patchDraft({ pacing_index: Number((e.target as HTMLSelectElement).value) || 0 })}

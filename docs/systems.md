@@ -983,13 +983,13 @@ response modes are distinct and must not be described as one path:
   flips against the viewport, focuses itself for Escape, and emits
   `popover-close` on outside pointerdown/Escape/`requestClose` while the owner
   keeps `open` and `anchor`. The party panel uses it for committed-turn text so
-  the narrow rail never reflows; the UI kit demos it. `help-tip`
-  (`components/help-tip.ts`) is the shared "?" affordance: it reads its copy
-  from `state/help.ts`, reveals it in a manual-popover bubble (top layer,
-  viewport-clamped, above the anchor unless short on room), and mirrors the text
-  into a visually hidden node for `aria-describedby`. State notes, lorebook
-  entries, party triggers, and universe rules use it instead of ad-hoc `title`
-  strings. The lorebook entry editor is
+  the narrow rail never reflows; the UI kit demos it. `ui-help`
+  (`components/ui-help.ts`) is the one **label tooltip** (D-093): place it
+  inside a native label (`<label>Context size <ui-help text="…"></ui-help>
+  <input …></label>`); hovering the label text or clicking the `?` opens a
+  top-layer, viewport-clamped panel (Escape/outside click close, click pins it).
+  Editors and settings use it instead of native `title` tooltips, so field help
+  has one style and one home. The lorebook entry editor is
   the reference layout: status row (transient/ignore budget; the entry-row
   switch is the enable gate) → entry
   text → trigger groups in engine priority order (turn cadence →
@@ -1051,7 +1051,9 @@ response modes are distinct and must not be described as one path:
   for the three libraries: search + create head, `filters`/`list`/
   `detail-actions`/`detail` slots, and the count line. It emits
   `library-search`/`library-create`; promptbook, characters, and universes keep
-  their own data, filtering, and editor and pass only props/slots. The dead
+  their own data, filtering, and editor and pass only props/slots. Its detail
+  heading prop is **`heading`** (not `title`), so the host element never gets a
+  native whole-panel tooltip. The dead
   `_ok` status state was removed with it.
 - `state/overrides.ts` is the one sparse chat-override controller: immutable
   (`withValue`/`withReset`), it tracks draft/inherited/stored-overrides/

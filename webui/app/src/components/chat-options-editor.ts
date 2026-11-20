@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import type { ChatDraft, ReasoningEffort } from "../state/chat-options";
+import "./ui-help";
 
 type NumericKey = Exclude<
   keyof ChatDraft,
@@ -245,8 +246,10 @@ export class ChatOptionsEditor extends LitElement {
     const shown = value ?? def.def;
     return html`
       <div class="opt">
-        <span class="label" title=${def.hint ?? ""}>
-          ${def.label}
+        <span class="label">
+          ${def.label}${def.hint
+            ? html` <ui-help label=${def.label} text=${def.hint}></ui-help>`
+            : null}
           <span class="state">${value === null ? "default" : ""}</span>
         </span>
         <input
@@ -287,7 +290,7 @@ export class ChatOptionsEditor extends LitElement {
       <fieldset>
         <legend>Limits</legend>
         <div class="opt limit">
-          <span class="label">Context size <span class="state">${this.draft.context_size === null ? "default" : ""}${this.modelContextWindow > 0 ? ` · model max ${shortNumber(this.modelContextWindow)}` : ""}</span></span>
+          <span class="label">Context size <ui-help label="context size" text="Prompt budget (max context window). The Scroll rebuilds near this ceiling; unset falls back to the connection context size, then 48k."></ui-help> <span class="state">${this.draft.context_size === null ? "default" : ""}${this.modelContextWindow > 0 ? ` · model max ${shortNumber(this.modelContextWindow)}` : ""}</span></span>
           <div class="limits">
             <input
               type="number"
@@ -329,7 +332,7 @@ export class ChatOptionsEditor extends LitElement {
         </div>
 
         <div class="opt limit">
-          <span class="label">Max response <span class="state">${this.draft.max_response === null ? "default" : ""}${this.modelMaxOutputTokens > 0 ? ` · model max ${shortNumber(this.modelMaxOutputTokens)}` : ""}</span></span>
+          <span class="label">Max response <ui-help label="max response" text="Generation cap. The provider receives max_tokens or max_completion_tokens as chosen below; unset falls back to the connection value."></ui-help> <span class="state">${this.draft.max_response === null ? "default" : ""}${this.modelMaxOutputTokens > 0 ? ` · model max ${shortNumber(this.modelMaxOutputTokens)}` : ""}</span></span>
           <div class="limits">
             <input
               type="number"
@@ -408,7 +411,7 @@ export class ChatOptionsEditor extends LitElement {
       <fieldset>
         <legend>Reasoning</legend>
         <div class="reasoning">
-          <span class="label">Reasoning effort</span>
+          <span class="label">Reasoning effort <ui-help label="reasoning effort" text="Provider hint for how much internal reasoning to spend, from none to max."></ui-help></span>
           <select
             .value=${this.draft.reasoning_effort}
             @change=${(e: Event) => this.setReasoningEffort((e.target as HTMLSelectElement).value)}
@@ -424,7 +427,7 @@ export class ChatOptionsEditor extends LitElement {
           </select>
         </div>
         <div class="reasoning">
-          <span class="label">Min reasoning tokens</span>
+          <span class="label">Min reasoning tokens <ui-help label="min reasoning tokens" text="Lower bound on the provider reasoning token budget, when supported."></ui-help></span>
           <div class="limits">
             <input
               type="number"
@@ -448,7 +451,7 @@ export class ChatOptionsEditor extends LitElement {
           </div>
         </div>
         <div class="reasoning">
-          <span class="label">Max reasoning tokens</span>
+          <span class="label">Max reasoning tokens <ui-help label="max reasoning tokens" text="Upper bound on the provider reasoning token budget, when supported."></ui-help></span>
           <div class="limits">
             <input
               type="number"

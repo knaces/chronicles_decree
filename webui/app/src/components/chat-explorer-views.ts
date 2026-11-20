@@ -225,21 +225,21 @@ export function renderNewChat(host: ExplorerHost) {
       ? html`
           <div class="newchat">
             <h3>${displayName(card.name)}</h3>
-            <label class="meta">Chat name
+            <label class="meta">Chat name <ui-help label="chat name" text="Optional chat label; blank falls back to the scenario then universe name."></ui-help>
               <input
                 placeholder="default: scenario or universe"
                 .value=${host._name}
                 @input=${(e: Event) => host.setName((e.target as HTMLInputElement).value)}
               />
             </label>
-            <label class="meta">Scenario
+            <label class="meta">Scenario <ui-help label="scenario" text="Scenario for the new chat. Its first greeting seeds the tail; instruction and image style follow it."></ui-help>
               <select .value=${host._scenario} @change=${(e: Event) => host.chooseScenario((e.target as HTMLSelectElement).value)}>
                 <option value="">none</option>
                 ${(card.scenarios ?? []).map((s) => html`<option value=${s.name}>${s.name}</option>`)}
               </select>
             </label>
             ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
-            <label class="meta">Connection
+            <label class="meta">Connection <ui-help label="connection" text="Chat connection for replies. You can change it later in Chat Settings."></ui-help>
               <ui-select
                 .items=${connectionOptions(host._connections)}
                 .value=${host._connection}

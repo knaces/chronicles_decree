@@ -6,8 +6,6 @@ import { entryMeta, entryTags } from "../state/lorebook-filter";
 import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../api/types";
 import type { SelectOption } from "./ui-select";
 import { PICK_PRIORITY_SORTS, PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "./pick-panel";
-import { HELP } from "../state/help";
-import "./help-tip";
 
 export const TYPE_LABEL: Record<LorebookType, string> = {
   user: "user",
@@ -188,9 +186,7 @@ export function renderEntriesPane(host: LorebookHost) {
   return html`
     <div class="pane">
       <div class="pane-head">
-        <h4>${host._book.name}
-          <help-tip .text=${HELP.enabledGate} label="About the entry switches"></help-tip>
-        </h4>
+        <h4>${host._book.name}</h4>
         <span class="spacer"></span>
         <button title="new entry" @click=${() => host.selectEntry(null)}>+</button>
         <details class="pane-menu">
@@ -253,9 +249,7 @@ export function renderEntryEditor(host: LorebookHost) {
           if (selected) void host.deleteEntry(selected);
         }}
       ></lorebook-entry-editor>
-      <span class="hint">Transient/probability entries land in the late transient block.
-        <help-tip .text=${HELP.references} label="About baked and transient references"></help-tip>
-      </span>
+      <span class="hint">Transient/probability entries land in the late transient block.</span>
     </main>
   `;
 }

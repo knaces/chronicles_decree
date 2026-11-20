@@ -12,6 +12,7 @@ import {
   type UiConfig,
 } from "../state/ui";
 import { toast } from "../state/toast";
+import "./ui-help";
 
 const COLOR_FIELDS: { key: keyof UiColors; label: string }[] = [
   { key: "bg", label: "Background" },
@@ -182,7 +183,7 @@ export class SettingsAppearance extends LitElement {
       <section>
         <h3>Typography</h3>
         <label>
-          <span>Font size <span class="value">${cfg.fontBody}px</span></span>
+          <span>Font size <ui-help label="font size" text="Base body text size applied through the theme variables."></ui-help> <span class="value">${cfg.fontBody}px</span></span>
           <input
             type="range"
             min="11"
@@ -195,7 +196,7 @@ export class SettingsAppearance extends LitElement {
         </label>
         <label>
           <span>
-            Line height
+            Line height <ui-help label="line height" text="Body line height; default uses the built-in theme value."></ui-help>
             <span class="value">${cfg.lineHeight > 0 ? cfg.lineHeight.toFixed(2) : "default"}</span>
           </span>
           <select
@@ -217,7 +218,7 @@ export class SettingsAppearance extends LitElement {
       <section>
         <h3>Layout</h3>
         <label>
-          <span>Density <span class="value">${cfg.spacing.toFixed(2)}×</span></span>
+          <span>Density <ui-help label="density" text="Spacing scale multiplier for controls and section gaps."></ui-help> <span class="value">${cfg.spacing.toFixed(2)}×</span></span>
           <input
             type="range"
             min="0.75"
@@ -229,7 +230,7 @@ export class SettingsAppearance extends LitElement {
           />
         </label>
         <label>
-          <span>Corner radius <span class="value">${cfg.radius}px</span></span>
+          <span>Corner radius <ui-help label="corner radius" text="Corner radius applied to panels, inputs, and cards."></ui-help> <span class="value">${cfg.radius}px</span></span>
           <input
             type="range"
             min="0"
@@ -272,7 +273,7 @@ export class SettingsAppearance extends LitElement {
       <section>
         <h3>Advanced</h3>
         <label>
-          <span>Custom CSS</span>
+          <span>Custom CSS <ui-help label="custom CSS" text="Document-level CSS. Theme shadow-DOM internals through the --ui-* variables rather than reaching inside components."></ui-help></span>
           <textarea
             spellcheck="false"
             .value=${cfg.customCss}

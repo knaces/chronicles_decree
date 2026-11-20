@@ -8,6 +8,7 @@ import { advancedFromChat, splitParams } from "../state/chat-options";
 import type { ChatDraft } from "../state/chat-options";
 import type { SelectChangeDetail, SelectOption } from "./ui-select";
 import "./ui-select";
+import "./ui-help";
 import type {
   API,
   ClientAddressInfo,
@@ -173,10 +174,16 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
         and generation settings belong to a connection under it.
       </div>
       <form class="grid" @submit=${(e: Event) => host.saveAPI(e, a)}>
-        <label>name
+        <label>name <ui-help
+          label="api name"
+          text="Label for this provider account; it appears in connection pickers as the account a connection belongs to."
+        ></ui-help>
           <input name="name" .value=${a?.name ?? ""} placeholder="OpenAI, OpenRouter, Local Kobold" />
         </label>
-        <label>protocol
+        <label>protocol <ui-help
+          label="protocol"
+          text="Transport family. It selects endpoint paths, supported connection types, and auth behavior; one API can back any number of connections."
+        ></ui-help>
           <select
             name="protocol"
             .value=${protocol}
@@ -207,7 +214,10 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
             </div>`
           : null}
         ${provider
-          ? html`<label>endpoint
+          ? html`<label>endpoint <ui-help
+              label="endpoint mode"
+              text="api uses the base URL as-is; fixed targets a host/IP you enter; client resolves the caller's address per request."
+            ></ui-help>
               <select
                 name="endpoint_mode"
                 .value=${endpointMode}
@@ -224,7 +234,10 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
           : null}
         <div class="full endpoint-box">
           ${endpointMode === "api"
-            ? html`<label>base URL
+            ? html`<label>base URL <ui-help
+                label="base URL"
+                text="Provider root used in api mode. Model, chat, and image paths are appended from the provider spec unless the connection overrides them."
+              ></ui-help>
                 <input
                   name="connection"
                   .value=${baseURL}
@@ -240,13 +253,13 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
                   <strong>Endpoint details</strong>
                   ${endpointMode === "fixed" || endpointMode === "client"
                     ? html`
-                        <label>scheme
+                        <label>scheme <ui-help label="scheme" text="http or https for the resolved endpoint address."></ui-help>
                           <select name="endpoint_scheme" .value=${endpoint.scheme ?? "http"}>
                             <option value="http" ?selected=${(endpoint.scheme ?? "http") === "http"}>http</option>
                             <option value="https" ?selected=${endpoint.scheme === "https"}>https</option>
                           </select>
                         </label>
-                        <label>port
+                        <label>port <ui-help label="port" text="Provider port for fixed/client endpoint modes."></ui-help>
                           <input
                             name="endpoint_port"
                             type="number"
@@ -259,7 +272,7 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
                       `
                     : null}
                   ${endpointMode === "fixed"
-                    ? html`<label>host / IP
+                    ? html`<label>host / IP <ui-help label="host" text="Fixed target host or LAN IP the provider runs on."></ui-help>
                         <input name="endpoint_host" .value=${endpoint.host ?? ""} placeholder="192.168.1.50" />
                       </label>`
                     : null}
@@ -267,7 +280,7 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
                 ${endpointMode === "client"
                   ? html`
                       <div class="row-actions">
-                        <label>client address source
+                        <label>client address source <ui-help label="client address source" text="How the caller address is resolved: auto tries proxy headers, then the socket, then the browser hint; the other options force one source."></ui-help>
                           <select
                             name="client_source"
                             .value=${clientSource}
@@ -281,13 +294,13 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
                             <option value="hint" ?selected=${clientSource === "hint"}>browser hint first</option>
                           </select>
                         </label>
-                        <label class="check"><input type="checkbox" name="trust_proxy" .checked=${client.trust_proxy ?? false} /> trust proxy headers</label>
-                        <label class="check"><input type="checkbox" name="use_webrtc" .checked=${client.use_webrtc ?? true} /> try WebRTC detection</label>
+                        <label class="check"><input type="checkbox" name="trust_proxy" .checked=${client.trust_proxy ?? false} /> trust proxy headers <ui-help label="trust proxy" text="Accept X-Forwarded-For/X-Real-IP when behind a reverse proxy. Only enable when a proxy you control sets them."></ui-help></label>
+                        <label class="check"><input type="checkbox" name="use_webrtc" .checked=${client.use_webrtc ?? true} /> try WebRTC detection <ui-help label="WebRTC detection" text="Ask the browser for its local address as a fallback hint when the server cannot see it."></ui-help></label>
                         <button type="button" ?disabled=${host._detecting} @click=${host.detectAddress}>
                           ${host._detecting ? "detecting..." : "detect local address"}
                         </button>
                       </div>
-                      <label class="full">client address hint
+                      <label class="full">client address hint <ui-help label="client address hint" text="Manual LAN address used when detection fails; IP literals only (private ranges by default)."></ui-help>
                         <input
                           .value=${getClientIPHint()}
                           placeholder="manual LAN address, e.g. 192.168.1.42"
@@ -329,20 +342,20 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
               </button>
             </div>`
           : null}
-        <label>secret name
+        <label>secret name <ui-help label="secret name" text="Stored secret this API authenticates with. Secrets are write-only in Settings → Connections."></ui-help>
           <input name="secret_name" list="secretNames" .value=${cfg.secret_name ?? ""} placeholder="select or type" />
         </label>
-        <label>auth scheme
+        <label>auth scheme <ui-help label="auth scheme" text="bearer sends Authorization: Bearer; x-api-key sends X-Api-Key; none sends no auth header."></ui-help>
           <select name="auth_scheme" .value=${cfg.auth_scheme ?? "bearer"}>
             <option value="bearer" ?selected=${(cfg.auth_scheme ?? "bearer") === "bearer"}>bearer</option>
             <option value="x-api-key" ?selected=${cfg.auth_scheme === "x-api-key"}>x-api-key</option>
             <option value="none" ?selected=${cfg.auth_scheme === "none"}>none</option>
           </select>
         </label>
-        <label>max concurrent (absolute)
+        <label>max concurrent <ui-help label="connection concurrency" text="Cap for this connection, inside the API absolute cap and the adaptive pool."></ui-help> (absolute) <ui-help label="max concurrent" text="Hard concurrency cap for this account, before per-connection caps and adaptive pools."></ui-help>
           <input name="max_concurrency" type="number" min="0" .value=${String(cfg.max_concurrency ?? 0)} />
         </label>
-        <label class="full">headers JSON
+        <label class="full">headers JSON <ui-help label="headers JSON" text="Extra request headers merged into every call from this API. Values are sent as-is."></ui-help>
           <textarea name="headers" .value=${JSON.stringify(cfg.headers ?? {}, null, 2)}></textarea>
         </label>
 
@@ -386,8 +399,8 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
         generation settings. The same API can back chat and image connections.
       </div>
       <form class="grid" @submit=${(e: Event) => host.saveConnection(e, c)}>
-        <label>name <input name="name" .value=${c?.name ?? ""} /></label>
-        <label>provider endpoint
+        <label>name <ui-help label="connection name" text="Label for this connection in chat, party, and image pickers."></ui-help> <input name="name" .value=${c?.name ?? ""} /></label>
+        <label>provider endpoint <ui-help label="provider endpoint" text="API account that supplies the protocol, endpoint, and secret. Connections only carry type/model/generation settings."></ui-help>
           <select
             name="api_id"
             @change=${(e: Event) => {
@@ -408,7 +421,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
           ${api ? `Via ${api.name || api.protocol}  |  ${api.protocol}  |  ${authSummary(api)}` : "Choose a provider endpoint."}
           ${api && !apiHasAuth(api) ? html`<strong> — image generation will be rejected (401) until this endpoint has a secret or auth scheme none</strong>` : null}
         </div>
-        <label>type
+        <label>type <ui-help label="connection type" text="chat or multimodal for text (multimodal can also target images when flagged); image for image targets; image_textgen only writes image descriptions."></ui-help>
           <select
             name="type"
             .value=${type}
@@ -423,7 +436,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
             ${typeOptions.map((option) => html`<option value=${option} ?selected=${option === type}>${option.replace("_", " ")}</option>`)}
           </select>
         </label>
-        <label>model
+        <label>model <ui-help label="model" text="Provider model id. Limits, pricing, and capabilities come from the provider catalog or the cached LiteLLM metadata."></ui-help>
           <div class="row-actions">
             <ui-select
               .items=${modelOptions}
@@ -457,14 +470,14 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               ${[modelSummary(modelMeta), modelMeta.metadata_source].filter(Boolean).join(" · ")}
             </div>`
           : null}
-        <label>tokenizer
+        <label>tokenizer <ui-help label="tokenizer" text="Exact BPE name (cl100k_base, o200k_base, …) or blank to infer from the model; unknown values fall back to rune counting."></ui-help>
           <select name="tokenizer" .value=${cfg.tokenizer ?? ""}>
             ${TOKENIZERS.map(
               ([value, label]) => html`<option value=${value} ?selected=${(cfg.tokenizer ?? "") === value}>${label}</option>`,
             )}
           </select>
         </label>
-        <label>max concurrent
+        <label>max concurrent <ui-help label="connection concurrency" text="Cap for this connection, inside the API absolute cap and the adaptive pool."></ui-help>
           <input name="max_concurrency" type="number" min="0" .value=${String(cfg.max_concurrency ?? 0)} />
         </label>
 
@@ -474,7 +487,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               <div class="full endpoint-box">
                 <div class="row-actions">
                   <strong>KoboldCpp</strong>
-                  <label>max context length
+                  <label>max context length <ui-help label="max context length" text="Default max context window (MCW) for chats on this connection; per-chat Settings → Context can override it."></ui-help>
                     <input
                       name="kobold_max_context_length"
                       type="number"
@@ -482,7 +495,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                       .value=${String(providerConfig.max_context_length ?? 0)}
                     />
                   </label>
-                  <label>rep pen
+                  <label>rep pen <ui-help label="repetition penalty" text="KoboldCpp repetition penalty; uncommon for OpenAI-compatible providers."></ui-help>
                     <input
                       name="kobold_rep_pen"
                       type="number"
@@ -493,7 +506,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                     />
                   </label>
                 </div>
-                <label class="full">prompt template
+                <label class="full">prompt template <ui-help label="prompt template" text="KoboldCpp wrapper using {{system}} and {{messages}}; leave blank for the provider default."></ui-help>
                   <textarea name="kobold_prompt_template" .value=${String(providerConfig.prompt_template ?? "")}></textarea>
                   <span class="hint">Supports {{system}} and {{messages}}. Empty uses the built-in roleplay template.</span>
                 </label>
@@ -505,7 +518,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
           ? html`
               <div class="full row-actions">
                 <span class="hint">multimodal capabilities</span>
-                <label class="check"><input type="checkbox" name="mm_image" .checked=${cfg.multimodal?.image ?? false} /> image</label>
+                <label class="check"><input type="checkbox" name="mm_image" .checked=${cfg.multimodal?.image ?? false} /> image <ui-help label="image capability" text="Lets this multimodal connection act as an image target."></ui-help></label>
                 <label class="check"><input type="checkbox" name="mm_audio_generate" .checked=${cfg.multimodal?.audio_generate ?? false} /> audio generate</label>
                 <label class="check"><input type="checkbox" name="mm_audio_stream" .checked=${cfg.multimodal?.audio_stream ?? false} /> audio stream</label>
                 <label class="check"><input type="checkbox" name="mm_documents" .checked=${cfg.multimodal?.documents ?? false} /> documents</label>
@@ -521,7 +534,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 skips that stage and generates from the scene directly; provider knobs ride in
                 <code>params.image.request_json</code>.
               </div>
-              <label class="full">image text-generation pre <span class="hint">— system instructions for the model that writes the image description</span>
+              <label class="full">image text-generation pre <ui-help label="image textgen pre" text="System instructions for the text model that writes the image description in two-step targets."></ui-help> <span class="hint">— system instructions for the model that writes the image description</span>
                 <textarea
                   name="image_textgen_pre"
                   .value=${cfg.image_textgen_pre ?? ""}
@@ -529,7 +542,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 ></textarea>
                 <span class="hint">Blank inherits the profile / shipped default (placeholder), so updates to <code>defaults.json</code> still apply.</span>
               </label>
-              <label class="full">image text-generation post <span class="hint">— extra guidance appended to the description request, before the focus line</span>
+              <label class="full">image text-generation post <ui-help label="image textgen post" text="Extra guidance appended to the description request before the focus line."></ui-help> <span class="hint">— extra guidance appended to the description request, before the focus line</span>
                 <textarea
                   name="image_textgen_post"
                   .value=${cfg.image_textgen_post ?? ""}
@@ -538,12 +551,12 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 <span class="hint">Blank inherits the profile / shipped default (placeholder).</span>
               </label>
               <div class="grid full">
-                <label>width <input name="image_width" type="number" min="0" .value=${String(cfg.image_width ?? 0)} /></label>
-                <label>height <input name="image_height" type="number" min="0" .value=${String(cfg.image_height ?? 0)} /></label>
-                <label>steps <input name="image_steps" type="number" min="0" .value=${String(cfg.image_steps ?? 0)} /></label>
-                <label>CFG <input name="image_cfg" type="number" min="0" step="0.1" .value=${String(cfg.image_cfg ?? 0)} /></label>
+                <label>width <ui-help label="width" text="Default generated width in pixels."></ui-help> <input name="image_width" type="number" min="0" .value=${String(cfg.image_width ?? 0)} /></label>
+                <label>height <ui-help label="height" text="Default generated height in pixels."></ui-help> <input name="image_height" type="number" min="0" .value=${String(cfg.image_height ?? 0)} /></label>
+                <label>steps <ui-help label="steps" text="Default diffusion steps for this target."></ui-help> <input name="image_steps" type="number" min="0" .value=${String(cfg.image_steps ?? 0)} /></label>
+                <label>CFG <ui-help label="CFG" text="Default classifier-free guidance scale for this target."></ui-help> <input name="image_cfg" type="number" min="0" step="0.1" .value=${String(cfg.image_cfg ?? 0)} /></label>
               </div>
-              <label class="full">image prompt template
+              <label class="full">image prompt template <ui-help label="image prompt template" text="Applied to the generated description; {{prompt}} is replaced and a template without it is used as a prefix."></ui-help>
                 <textarea
                   name="image_prompt"
                   .value=${cfg.image_prompt ?? ""}
@@ -555,7 +568,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                   is never dropped.
                 </span>
               </label>
-              <label class="full">image negative prompt
+              <label class="full">image negative prompt <ui-help label="image negative prompt" text="Optional exclusions sent to the image provider; {{prompt}} also resolves here."></ui-help>
                 <textarea name="image_negativeprompt" .value=${cfg.image_negativeprompt ?? ""}></textarea>
                 <span class="hint">Optional exclusions. <code>{{prompt}}</code> also resolves here when present.</span>
               </label>
@@ -573,7 +586,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                   @chat-options-change=${host.onChatDraft}
                 ></chat-options-editor>
               </div>
-              <label class="full">advanced chat JSON (unmanaged keys: path, stop, seed, stream, ...)
+              <label class="full">advanced chat JSON (unmanaged keys: path, stop, seed, stream, ...) <ui-help label="advanced chat JSON" text="Sent as params.chat after the structured chat options. Unmanaged keys are preserved; use it for provider-only knobs."></ui-help>
                 <textarea name="advanced_chat" .value=${JSON.stringify(advanced, null, 2)}></textarea>
               </label>
               <div class="full options">
@@ -583,11 +596,11 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                   short party payload on this connection
                 </label>
                 <div class="grid">
-                  <label>min window
+                  <label>min window <ui-help label="party min window" text="Lower bound of the specialized party payload window in tokens."></ui-help>
                     <input name="party_specialized_min" type="number" min="0" placeholder="24000"
                       .value=${cfg.party_specialized?.min_window ? String(cfg.party_specialized.min_window) : ""} />
                   </label>
-                  <label>max window
+                  <label>max window <ui-help label="party max window" text="Upper bound of the specialized party payload window in tokens."></ui-help>
                     <input name="party_specialized_max" type="number" min="0" placeholder="48000"
                       .value=${cfg.party_specialized?.max_window ? String(cfg.party_specialized.max_window) : ""} />
                   </label>
@@ -597,10 +610,10 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                   A different party connection always uses the short format.
                 </div>
               </div>
-              <label class="full">other params JSON (sections outside chat)
+              <label class="full">other params JSON (sections outside chat) <ui-help label="other params JSON" text="Params for sections other than chat (for example image or TTS). Merged before request_json."></ui-help>
                 <textarea name="other_params" .value=${JSON.stringify(other, null, 2)}></textarea>
               </label>
-              <label class="full">body JSON (merged last; params.chat.request_json)
+              <label class="full">body JSON (merged last; params.chat.request_json) <ui-help label="body JSON" text="Merged into the provider request body last, so it wins over every other option."></ui-help>
                 <textarea name="request_json" .value=${bodyText}></textarea>
               </label>
             `
@@ -608,7 +621,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               <textarea name="params" .value=${JSON.stringify(cfg.params ?? {}, null, 2)}></textarea>
             </label>`}
 
-        <label class="full">extra headers JSON
+        <label class="full">extra headers JSON <ui-help label="extra headers JSON" text="Connection-level header overrides; they win over API headers with the same name."></ui-help>
           <textarea name="extra_header" .value=${JSON.stringify(cfg.extra_header ?? {}, null, 2)}></textarea>
         </label>
         ${host._modelsError ? html`<div class="error full">models: ${host._modelsError}</div>` : null}

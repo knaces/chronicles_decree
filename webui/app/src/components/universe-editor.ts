@@ -18,8 +18,7 @@ import "./universe-lorebook-tab";
 import "./image-gallery";
 import "./ui-tabs";
 import "./ui-multiselect";
-import "./help-tip";
-import { HELP } from "../state/help";
+import "./ui-help";
 
 type EditorMode = "form" | "json";
 type EditorTab = "general" | "lorebook" | "images" | "characters";
@@ -651,7 +650,10 @@ export class UniverseEditor extends LitElement {
                   @click=${() => this.toggleRow(kind, index)}
                 >${collapsed ? "▸" : "▾"}</button>
                 <label class="rule-field rule-name">
-                  <span>rule name</span>
+                  <span>rule name <ui-help
+                    label="rule name"
+                    text="Stable rule name used by the per-chat toggle list. Names should be unique within the card."
+                  ></ui-help></span>
                   <input
                     placeholder="rule name"
                     .value=${item.name}
@@ -660,7 +662,10 @@ export class UniverseEditor extends LitElement {
                   />
                 </label>
                 <label class="rule-field rule-note">
-                  <span>note / summary</span>
+                  <span>note / summary <ui-help
+                    label="note / summary"
+                    text="Short description for editors and the chat toggle list. Meta only: never sent to the model."
+                  ></ui-help></span>
                   <input
                     placeholder="what this rule is for (meta only)"
                     .value=${item.note ?? ""}
@@ -673,13 +678,16 @@ export class UniverseEditor extends LitElement {
                     type="button"
                     class="rule-mode ${required ? "on" : ""}"
                     aria-pressed=${required ? "true" : "false"}
-                    title=${required ? "Required rule" : "Toggled rule"}
+                    title=${required
+                      ? "Required: always sent, cannot be toggled off per chat. Click to make it a toggled rule."
+                      : "Toggled: per-chat switch. Click to make it required (always on)."}
                     @click=${() => this.patchInstruction(kind, index, { required: !required })}
                   >${required ? "Required" : "Toggled"}</button>
-                  <help-tip .text=${HELP.ruleMode} label="About required and toggled rules"></help-tip>
                   <label
                     class="check rule-default"
-                    title="Default toggle"
+                    title=${required
+                      ? "Required rules are always on; the default toggle only applies to toggled rules."
+                      : "Default toggle: start this rule enabled in new chats."}
                   >
                     <input
                       type="checkbox"
@@ -701,7 +709,10 @@ export class UniverseEditor extends LitElement {
               </div>
               ${collapsed
                 ? null
-                : html`<label class="rule-body">instruction
+                : html`<label class="rule-body">instruction <ui-help
+                    label="instruction"
+                    text="Prompt text injected while this rule is enabled. Macros such as {{user}}, {{self}}, and {{allparty}} expand when the prompt is built."
+                  ></ui-help>
                     <textarea
                       .value=${item.instructions}
                       @input=${(e: Event) =>
@@ -750,9 +761,10 @@ export class UniverseEditor extends LitElement {
                   @click=${() => this.toggleRow("scenarios", index)}
                 >${collapsed ? "▸" : "▾"}</button>
                 <label class="rule-field rule-name">
-                  <span>scenario name
-                    <help-tip .text=${HELP.scenarioName} label="About scenarios"></help-tip>
-                  </span>
+                  <span>scenario name <ui-help
+                    label="scenario name"
+                    text="Shown in the new-chat picker and Chat Settings. Names identify the scenario on the card."
+                  ></ui-help></span>
                   <input
                     placeholder="scenario name"
                     .value=${item.name}
@@ -761,7 +773,10 @@ export class UniverseEditor extends LitElement {
                   />
                 </label>
                 <label class="rule-field rule-note">
-                  <span>note (meta only)</span>
+                  <span>note (meta only) <ui-help
+                    label="note (meta only)"
+                    text="Short description for the pickers. Never sent to the model."
+                  ></ui-help></span>
                   <input
                     placeholder="what this scenario is for"
                     .value=${item.note ?? ""}
@@ -778,21 +793,30 @@ export class UniverseEditor extends LitElement {
               ${collapsed
                 ? null
                 : html`<div class="scenario-body">
-                    <label>instruction
+                    <label>instruction <ui-help
+                      label="scenario instruction"
+                      text="Placed after the card instructions and promptbook supplements while this scenario is active."
+                    ></ui-help>
                       <textarea
                         .value=${item.instruction ?? ""}
                         @input=${(e: Event) =>
                           this.patchScenario(index, { instruction: (e.target as HTMLTextAreaElement).value })}
                       ></textarea>
                     </label>
-                    <label>post instruction (scenario tail)
+                    <label>post instruction (scenario tail) <ui-help
+                      label="post instruction (scenario tail)"
+                      text="Appended near the end of the prompt (volatile block) while this scenario is active — good for tone or ending reminders."
+                    ></ui-help>
                       <textarea
                         .value=${item.post_instruction ?? ""}
                         @input=${(e: Event) =>
                           this.patchScenario(index, { post_instruction: (e.target as HTMLTextAreaElement).value })}
                       ></textarea>
                     </label>
-                    <label>image style (bias for image prompt generation)
+                    <label>image style (bias for image prompt generation) <ui-help
+                      label="image style"
+                      text="Appended to generated image prompts while this scenario is active. Leaves the text prompt untouched."
+                    ></ui-help>
                       <textarea
                         .value=${item.image_style ?? ""}
                         @input=${(e: Event) =>
@@ -800,7 +824,10 @@ export class UniverseEditor extends LitElement {
                       ></textarea>
                     </label>
                     <div class="messages">
-                      <span class="hint">first messages (greetings)</span>
+                      <span class="hint">first messages (greetings) <ui-help
+                        label="first messages"
+                        text="Entry greetings offered as swipeable variants when the chat opens. The selected one commits into history."
+                      ></ui-help></span>
                       ${(item.first_messages ?? []).map(
                         (message, messageIndex) => html`
                           <div class="message">
@@ -851,8 +878,14 @@ export class UniverseEditor extends LitElement {
     return html`
       <details class="content-block">
         <summary><strong>Examples</strong> <span class="hint">optional card examples; collapsed by default</span></summary>
-        <label>example <textarea name="example" rows="3" .value=${c.example ?? ""}></textarea></label>
-        <label>party example <textarea name="party_example" rows="3" .value=${c.party_example ?? ""}></textarea></label>
+        <label>example <ui-help
+          label="example"
+          text="Optional example exchange baked into the static prompt after the card instructions. Leave empty to skip it."
+        ></ui-help> <textarea name="example" rows="3" .value=${c.example ?? ""}></textarea></label>
+        <label>party example <ui-help
+          label="party example"
+          text="Shown only to party reaction generations, not to the main scene reply."
+        ></ui-help> <textarea name="party_example" rows="3" .value=${c.party_example ?? ""}></textarea></label>
       </details>
       <div class="hint">
         Prompt macros: <code>{{user}}</code>, <code>{{universe}}</code>, <code>{{self}}</code> (this card),
@@ -954,13 +987,22 @@ export class UniverseEditor extends LitElement {
 
   private renderJsonMode(c: UniverseCard) {
     return html`
-      <label>instructions JSON
+      <label>instructions JSON <ui-help
+        label="instructions JSON"
+        text="Raw card array: name, note, instructions, default_toggle, required. The Form tab edits the same data."
+      ></ui-help>
         <textarea class="json" name="instructions" .value=${JSON.stringify(c.instructions ?? [], null, 2)}></textarea>
       </label>
-      <label>post instructions JSON
+      <label>post instructions JSON <ui-help
+        label="post instructions JSON"
+        text="Raw post-instruction array; it renders in the volatile block near the reply."
+      ></ui-help>
         <textarea class="json" name="post_instructions" .value=${JSON.stringify(c.post_instructions ?? [], null, 2)}></textarea>
       </label>
-      <label>scenarios JSON
+      <label>scenarios JSON <ui-help
+        label="scenarios JSON"
+        text="Raw scenario array, including first_messages and image_style."
+      ></ui-help>
         <textarea class="json" name="scenarios" .value=${JSON.stringify(c.scenarios ?? [], null, 2)}></textarea>
       </label>
     `;
@@ -981,12 +1023,27 @@ export class UniverseEditor extends LitElement {
         ></ui-tabs>
 
         <div class="meta-row">
-          <label>name <input name="name" .value=${displayName(c.name)} ?disabled=${this.existing} required /></label>
-          <label>created_by <input name="created_by" .value=${c.created_by ?? ""} /></label>
-          <label>version <input name="version" .value=${c.version ?? ""} /></label>
+          <label>name <ui-help
+            label="name"
+            text="Display name shown in the library and pickers. Existing universes keep it (copy to new name to rename); the app's date-code prefix is hidden here."
+          ></ui-help><input name="name" .value=${displayName(c.name)} ?disabled=${this.existing} required /></label>
+          <label>created_by <ui-help
+            label="created_by"
+            text="Creator label used when sharing. A same-creator card with a higher version upgrades on import instead of being duplicated."
+          ></ui-help><input name="created_by" .value=${c.created_by ?? ""} /></label>
+          <label>version <ui-help
+            label="version"
+            text="Free-form version string compared on import (dotted numbers work best, e.g. 1.2.0)."
+          ></ui-help><input name="version" .value=${c.version ?? ""} /></label>
         </div>
-        <label>note <input name="note" .value=${c.note ?? ""} /></label>
-        <label>tags
+        <label>note <ui-help
+          label="note"
+          text="Short summary for the library and pickers. Meta only: it is never sent to the model."
+        ></ui-help><input name="note" .value=${c.note ?? ""} /></label>
+        <label>tags <ui-help
+          label="tags"
+          text="Library filter labels. Tags do not reach the prompt."
+        ></ui-help>
           <ui-multiselect
             name="tags"
             .values=${c.tags ?? []}

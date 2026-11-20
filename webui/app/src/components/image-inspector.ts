@@ -3,6 +3,7 @@ import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
+import "./ui-help";
 import type { ImageView } from "../api/types";
 
 // Image metadata inspector + generator overrides. Regenerating creates a
@@ -224,7 +225,7 @@ export class ImageInspector extends LitElement {
             <span>created <b>${this.fmtTime(image.created_at)}</b></span>
             <span>updated <b>${this.fmtTime(image.updated_at)}</b></span>
           </div>
-          <label class="wide">Prompt
+          <label class="wide">Prompt <ui-help label="prompt" text="The image prompt actually sent to the provider. Editing it here affects regenerate/retry only."></ui-help>
             <textarea
               rows="3"
               placeholder=${image.prompt || "describe the image"}
@@ -232,7 +233,7 @@ export class ImageInspector extends LitElement {
               @input=${(e: Event) => (this._prompt = (e.target as HTMLTextAreaElement).value)}
             ></textarea>
           </label>
-          <label class="wide">Negative
+          <label class="wide">Negative <ui-help label="negative prompt" text="Exclusions sent to the image provider."></ui-help>
             <input
               placeholder=${image.negative || "none"}
               .value=${this._negative}
@@ -240,27 +241,27 @@ export class ImageInspector extends LitElement {
             />
           </label>
           <div class="grid">
-            <label>width
+            <label>width <ui-help label="width" text="Override the generated width in pixels."></ui-help>
               <input type="number" min="64" step="64" placeholder=${String(image.width || "inherit")}
                 .value=${this._width}
                 @input=${(e: Event) => (this._width = (e.target as HTMLInputElement).value)} />
             </label>
-            <label>height
+            <label>height <ui-help label="height" text="Override the generated height in pixels."></ui-help>
               <input type="number" min="64" step="64" placeholder=${String(image.height || "inherit")}
                 .value=${this._height}
                 @input=${(e: Event) => (this._height = (e.target as HTMLInputElement).value)} />
             </label>
-            <label>steps
+            <label>steps <ui-help label="steps" text="Override diffusion steps."></ui-help>
               <input type="number" min="1" placeholder=${String(image.steps || "inherit")}
                 .value=${this._steps}
                 @input=${(e: Event) => (this._steps = (e.target as HTMLInputElement).value)} />
             </label>
-            <label>cfg
+            <label>cfg <ui-help label="cfg" text="Override classifier-free guidance."></ui-help>
               <input type="number" min="0" step="0.5" placeholder=${String(image.cfg || "inherit")}
                 .value=${this._cfg}
                 @input=${(e: Event) => (this._cfg = (e.target as HTMLInputElement).value)} />
             </label>
-            <label>seed
+            <label>seed <ui-help label="seed" text="Override the seed; the same seed plus prompt reproduces the image."></ui-help>
               <input type="number" placeholder="random"
                 .value=${this._seed}
                 @input=${(e: Event) => (this._seed = (e.target as HTMLInputElement).value)} />

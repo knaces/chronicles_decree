@@ -151,7 +151,7 @@ export function renderContextSettings(
       <fieldset>
         <legend>Chat compression (browser LLMLingua-2)</legend>
         <div class="settings-grid">
-          <label>Enabled
+          <label>Enabled <ui-help label="chat compression" text="Per-chat override for the browser compressor; inherit follows the profile setting."></ui-help>
             <select
               .value=${host._compEnabled}
               @change=${(e: Event) => (host._compEnabled = (e.target as HTMLSelectElement).value)}
@@ -180,7 +180,7 @@ export function renderContextSettings(
             host._profileCompressor ? `inherit (${host._profileCompressor.minChars})` : "inherit",
             (value) => (host._minChars = value),
           )}
-          <label>Chunk size (tokens)
+          <label>Chunk size (tokens) <ui-help label="chunk size" text="Token window per compression pass; inherit follows the profile."></ui-help>
             <select
               .value=${host._chunkSize}
               @change=${(e: Event) => (host._chunkSize = (e.target as HTMLSelectElement).value)}
@@ -199,14 +199,14 @@ export function renderContextSettings(
             "0",
             "30",
           )}
-          <label>Model id
+          <label>Model id <ui-help label="model id" text="Browser ONNX checkpoint id for this chat; blank inherits the profile checkpoint."></ui-help>
             <input
               .value=${host._model}
               placeholder=${host._profileCompressor?.model ?? "inherit"}
               @change=${(e: Event) => (host._model = (e.target as HTMLInputElement).value)}
             />
           </label>
-          <label>Quantization
+          <label>Quantization <ui-help label="quantization" text="Export precision for this chat; inherit follows the profile."></ui-help>
             <select
               .value=${host._quantize}
               @change=${(e: Event) => (host._quantize = (e.target as HTMLSelectElement).value)}

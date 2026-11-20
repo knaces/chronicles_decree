@@ -5,6 +5,7 @@ import { LitElement, html, css } from "lit";
 import type { ImageAsset, ImagineRequest } from "../api/types";
 import { formStyles } from "./styles";
 import { toast } from "../state/toast";
+import "./ui-help";
 
 /** Per-entity gallery operations; each returns the updated asset list. */
 export interface GalleryOps {
@@ -238,7 +239,7 @@ export class ImageGallery extends LitElement {
           <span class="file" title=${asset.file}>${asset.file}</span>
           ${index === 0 ? html`<span class="badge-default">default</span>` : null}
         </div>
-        <label>tags (comma)
+        <label>tags (comma) <ui-help label="image tags" text="Tags drive the filter and the future expression system: expression:*, state:*, scene, alt."></ui-help>
           <input
             .value=${(asset.tags ?? []).join(", ")}
             ?disabled=${!editable || this._busy}
@@ -252,7 +253,7 @@ export class ImageGallery extends LitElement {
               )}
           />
         </label>
-        <label>note
+        <label>note <ui-help label="image note" text="Metadata for this image; generated images store their final prompt here."></ui-help>
           <input
             .value=${asset.note ?? ""}
             ?disabled=${!editable || this._busy}
@@ -290,16 +291,16 @@ export class ImageGallery extends LitElement {
       ${editable
         ? html`
             <div class="upload">
-              <label>image file
+              <label>image file <ui-help label="image file" text="PNG, JPEG, WebP, or GIF up to 8 MiB."></ui-help>
                 <input type="file" accept="image/png,image/jpeg,image/webp,image/gif" ?disabled=${this._busy} />
               </label>
-              <label>tags (comma)
+              <label>tags (comma) <ui-help label="image tags" text="Tags drive the filter and the future expression system: expression:*, state:*, scene, alt."></ui-help>
                 <input .value=${this._tags} ?disabled=${this._busy}
                   placeholder="default, expression:happy"
                   @input=${(e: Event) => (this._tags = (e.target as HTMLInputElement).value)} />
               </label>
               <div class="actions">
-                <label>note
+                <label>note <ui-help label="image note" text="Metadata for this image; generated images store their final prompt here."></ui-help>
                   <input .value=${this._note} ?disabled=${this._busy}
                     @input=${(e: Event) => (this._note = (e.target as HTMLInputElement).value)} />
                 </label>
@@ -314,20 +315,20 @@ export class ImageGallery extends LitElement {
                   <details class="imagine">
                     <summary>Imagine (generate with the profile image connection)</summary>
                     <div class="imagine-form">
-                      <label>prompt / direction
+                      <label>prompt / direction <ui-help label="imagine prompt" text="Subject and direction for the generated image; the profile image layer and active scenario style refine it."></ui-help>
                         <textarea .value=${this._imaginePrompt} ?disabled=${this._busy}
                           placeholder="optional extra direction (subject, pose, mood…)"
                           @input=${(e: Event) =>
                             (this._imaginePrompt = (e.target as HTMLTextAreaElement).value)}></textarea>
                       </label>
                       <div class="row">
-                        <label>style
+                        <label>style <ui-help label="imagine style" text="Style bias for this generation; empty uses the profile/scenario style."></ui-help>
                           <input .value=${this._imagineStyle} ?disabled=${this._busy}
                             placeholder="inherits the profile/image-target style"
                             @input=${(e: Event) =>
                               (this._imagineStyle = (e.target as HTMLInputElement).value)} />
                         </label>
-                        <label>negative
+                        <label>negative <ui-help label="imagine negative" text="Optional exclusions for this generation."></ui-help>
                           <input .value=${this._imagineNegative} ?disabled=${this._busy}
                             placeholder="inherits the image negative prompt"
                             @input=${(e: Event) =>
@@ -335,7 +336,7 @@ export class ImageGallery extends LitElement {
                         </label>
                       </div>
                       <div class="row">
-                        <label>tags (comma)
+                        <label>tags (comma) <ui-help label="image tags" text="Tags drive the filter and the future expression system: expression:*, state:*, scene, alt."></ui-help>
                           <input .value=${this._imagineTags} ?disabled=${this._busy}
                             placeholder="generated + these tags"
                             @input=${(e: Event) =>

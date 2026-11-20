@@ -398,7 +398,7 @@ export class SettingsUniverses extends LitElement {
   render() {
     return html`
       <library-shell
-        title=${this._card ? `Universe: ${this._card.name}` : this._editing ? "New universe" : "Universes"}
+        heading=${this._card ? `Universe: ${this._card.name}` : this._editing ? "New universe" : "Universes"}
         list-title="Universes"
         own-search
         .count=${this._visible}

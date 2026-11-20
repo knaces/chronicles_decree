@@ -10,6 +10,7 @@ import { effectiveInstructGrouping } from "../state/grouping";
 import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry } from "../api/types";
 import "./settings-account";
 import "./party-settings-form";
+import "./ui-help";
 
 const DEFAULT_NAME = "User";
 const DEFAULT_NOTE = "# {{user}}: POV | User's presence and Agency";
@@ -287,7 +288,10 @@ export class SettingsProfile extends LitElement {
 
   private groupField(key: keyof InstructGrouping, label: string) {
     return html`
-      <label>${label}
+      <label>${label} <ui-help
+        label=${`${label} delimiter`}
+        text="Wrapper for this instruction group; leave a side empty to omit it."
+      ></ui-help>
         <input
           .value=${this._grouping[key] ?? ""}
           placeholder="(no delimiter)"
@@ -325,11 +329,15 @@ export class SettingsProfile extends LitElement {
           How the model knows you. The name becomes the chat-defines "The user is …" block
           and expands <code>{{user}}</code>; the note is UI-only metadata.
         </div>
-        <label>Name <input .value=${this._name} @change=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)} />
-          <span class="hint">Your display identity across chats and party rows.</span>
+        <label>Name <ui-help
+          label="profile name"
+          text="Display identity across chats and party rows; it becomes the chat-defines block and expands {{user}} when no persona is selected."
+        ></ui-help> <input .value=${this._name} @change=${(e: Event) => (this._name = (e.target as HTMLInputElement).value)} />
         </label>
-        <label>Note <textarea .value=${this._note} @change=${(e: Event) => (this._note = (e.target as HTMLTextAreaElement).value)}></textarea>
-          <span class="hint">Meta only — shown in the UI, never sent to the model.</span>
+        <label>Note <ui-help
+          label="profile note"
+          text="Meta only: shown in the UI, never sent to the model."
+        ></ui-help> <textarea .value=${this._note} @change=${(e: Event) => (this._note = (e.target as HTMLTextAreaElement).value)}></textarea>
         </label>
       </fieldset>
 

@@ -3,6 +3,7 @@
 // focused on selection/loading.
 import { html } from "lit";
 import type { API, Connection, SecretInfo } from "../api/types";
+import "./ui-help";
 
 export type ConnectionSelection =
   | { kind: "secret"; name: string | null }
@@ -162,13 +163,22 @@ export function renderSecretForm(host: ConnectionEditorHost, name: string | null
     return html`
       <h3>${name ? `Secret: ${name}` : "New secret"}</h3>
       <form class="grid" @submit=${(e: Event) => host.saveSecret(e, name)}>
-        <label>name
+        <label>name <ui-help
+          label="secret name"
+          text="Label used by API rows (for example openai or work). It is not the account or the value."
+        ></ui-help>
           <input name="name" .value=${name ?? ""} ?readonly=${name !== null} placeholder="e.g. openai" />
         </label>
-        <label>account (lowercase alphanumeric, optional)
+        <label>account (lowercase alphanumeric, optional) <ui-help
+          label="secret account"
+          text="Groups secrets that belong to the same provider account (normalized to lowercase letters/digits). Used by the shared concurrency pools."
+        ></ui-help>
           <input name="account" .value=${account} placeholder="e.g. work" />
         </label>
-        <label>value (write-only)
+        <label>value (write-only) <ui-help
+          label="secret value"
+          text="The API key/token. It is encrypted at rest and never returned by the server."
+        ></ui-help>
           <input name="value" type="password" placeholder=${name ? "new value" : "secret value"} />
         </label>
         <div class="row-actions full">

@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
+import "./ui-help";
 import { auth } from "../state/auth";
 import { toast } from "../state/toast";
 import { confirmAction, promptText } from "./prompt-dialog";
@@ -253,9 +254,9 @@ export class SettingsUsers extends LitElement {
       <div class="card">
         <strong>Create account</strong>
         <div class="row">
-          <label>username <input .value=${this._username} @input=${(e: Event) => (this._username = (e.target as HTMLInputElement).value)} /></label>
-          <label>password <input type="password" .value=${this._password} @input=${(e: Event) => (this._password = (e.target as HTMLInputElement).value)} /></label>
-          <label>role
+          <label>username <ui-help label="username" text="Login name for the account; it cannot be an existing user."></ui-help> <input .value=${this._username} @input=${(e: Event) => (this._username = (e.target as HTMLInputElement).value)} /></label>
+          <label>password <ui-help label="password" text="Required for multi-user accounts; single mode allows a blank password."></ui-help> <input type="password" .value=${this._password} @input=${(e: Event) => (this._password = (e.target as HTMLInputElement).value)} /></label>
+          <label>role <ui-help label="role" text="Admins manage users, invites, system settings, and backups; users only see their own profile."></ui-help>
             <select .value=${this._role} @change=${(e: Event) => (this._role = (e.target as HTMLSelectElement).value as "admin" | "user")}>
               <option value="user">user</option>
               <option value="admin">admin</option>

@@ -2,8 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import type { Connection, PartyTurnBasis } from "../api/types";
 import type { TriggerDraft } from "../state/party";
-import { HELP } from "../state/help";
-import "./help-tip";
+import "./ui-help";
 
 /** Per-member party trigger editor (concurrent trigger set).
  *
@@ -198,17 +197,18 @@ export class PartyTriggerModal extends LitElement {
           </div>
           <form @submit=${this.save}>
             <section>
-              <h4>Turn counter
-                <help-tip .text=${HELP.partyTurn} label="About the turn counter"></help-tip>
-              </h4>
+              <h4>Turn counter</h4>
               <div class="grid">
-                <label>every N turns
+                <label>every N turns <ui-help
+                  label="every N turns"
+                  text="Turn-counter trigger: 0 disables it, 1 fires every turn, 2+ fires every N turns."
+                ></ui-help>
                   <input type="number" name="turnEvery" min="0" step="1" .value=${String(draft.turnEvery)} />
                 </label>
-                <label>
-                  <span>what counts as a turn
-                    <help-tip .text=${HELP.partyBasis} label="About the turn basis"></help-tip>
-                  </span>
+                <label>what counts as a turn <ui-help
+                  label="turn basis"
+                  text="Which turns advance the counter: universe replies only, full user+party rounds, or any turn."
+                ></ui-help>
                   <select name="turnBasis">
                     <option value="universe" ?selected=${draft.turnBasis === "universe"}>universe only</option>
                     <option value="round" ?selected=${draft.turnBasis === "round"}>full round rotation</option>
@@ -220,29 +220,32 @@ export class PartyTriggerModal extends LitElement {
             </section>
 
             <section>
-              <h4>Probability
-                <help-tip .text=${HELP.partyProbability} label="About probability triggers"></help-tip>
-              </h4>
-              <label>chance per turn (%)
+              <h4>Probability</h4>
+              <label>chance per turn (%) <ui-help
+                label="chance per turn"
+                text="Independent chance this member reacts on a turn after the turn counter and keywords miss."
+              ></ui-help>
                 <input type="number" name="probability" min="0" max="100" step="5" .value=${String(draft.probability)} />
               </label>
             </section>
 
             <section>
-              <h4>Single-turn keywords
-                <help-tip .text=${HELP.partyKeywords} label="About single-turn keywords"></help-tip>
-              </h4>
-              <label>keywords (comma)
+              <h4>Single-turn keywords</h4>
+              <label>keywords (comma) <ui-help
+                label="single-turn keywords"
+                text="Names or nicknames that trigger a reaction on the turn they appear. The keyword list is reset for the next turn."
+              ></ui-help>
                 <input name="keywords" placeholder="Mira, Doc, the scout" .value=${draft.keywords} />
               </label>
               <div class="hint">Fires on the turn whose text mentions one of these names or nicknames.</div>
             </section>
 
             <section>
-              <h4>Toggled keywords
-                <help-tip .text=${HELP.partyToggleKeywords} label="About toggled keywords"></help-tip>
-              </h4>
-              <label>keywords (comma)
+              <h4>Toggled keywords</h4>
+              <label>keywords (comma) <ui-help
+                label="toggled keywords"
+                text="A keyword turns the member on and keeps them on until manually toggled off or an OFFSTAGE reply removes them."
+              ></ui-help>
                 <input name="toggleKeywords" placeholder="Mira, Doc" .value=${draft.toggleKeywords} />
               </label>
               <label class="row">
@@ -252,10 +255,11 @@ export class PartyTriggerModal extends LitElement {
             </section>
 
             <section>
-              <h4>Connection
-                <help-tip .text=${HELP.partyConnection} label="About the party connection"></help-tip>
-              </h4>
-              <label>response connection
+              <h4>Connection</h4>
+              <label>response connection <ui-help
+                label="response connection"
+                text="Connection used for this member's reactions. Blank inherits the chat party connection."
+              ></ui-help>
                 <select name="connectionId">
                   ${this.connectionOptions(draft.connectionId)}
                 </select>

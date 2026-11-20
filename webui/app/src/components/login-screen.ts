@@ -197,9 +197,9 @@ export class LoginScreen extends LitElement {
         ${this.setup && !accepting
           ? html`<div class="modes">
               <label><input type="radio" name="mode" value="single" .checked=${this.mode === "single"}
-                @change=${() => (this.mode = "single")} /> single-user</label>
+                @change=${() => (this.mode = "single")} /> single-user <ui-help label="single-user mode" text="Autologin the only account while it has no password; setup allows a blank password."></ui-help></label>
               <label><input type="radio" name="mode" value="multi" .checked=${this.mode === "multi"}
-                @change=${() => (this.mode = "multi")} /> multiuser login</label>
+                @change=${() => (this.mode = "multi")} /> multiuser login <ui-help label="multiuser mode" text="Session logins, invitations, and admin user management; a password is required."></ui-help></label>
             </div>`
           : null}
         ${this.error || this.inviteError

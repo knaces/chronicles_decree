@@ -3,6 +3,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { sharedStyles } from "./styles";
 import { toast } from "../state/toast";
 import { matchesSearch } from "../state/search";
+import "./ui-help";
 import {
   clearLog,
   formatLogEntry,
@@ -248,21 +249,21 @@ export class DebugTerminal extends LitElement {
           .value=${this._query}
           @input=${(e: Event) => (this._query = (e.target as HTMLInputElement).value)}
         />
-        <label title="Record delta/SSE/sync detail lines">
+        <label>
           <input
             type="checkbox"
             .checked=${this._verbose}
             @change=${(e: Event) => this.setVerbose((e.target as HTMLInputElement).checked)}
           />
-          verbose
+          verbose <ui-help label="verbose logging" text="Record delta, SSE, and sync detail lines that are otherwise skipped."></ui-help>
         </label>
-        <label title="Scroll to the newest line">
+        <label>
           <input
             type="checkbox"
             .checked=${this._follow}
             @change=${(e: Event) => (this._follow = (e.target as HTMLInputElement).checked)}
           />
-          follow
+          follow <ui-help label="follow log" text="Keep the terminal scrolled to the newest line."></ui-help>
         </label>
         <button @click=${this.togglePause}>
           ${this._paused ? `resume${this._pending ? ` (+${this._pending})` : ""}` : "pause"}

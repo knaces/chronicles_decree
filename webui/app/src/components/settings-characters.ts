@@ -407,7 +407,7 @@ export class SettingsCharacters extends LitElement {
   render() {
     return html`
       <library-shell
-        title="Characters"
+        heading="Characters"
         list-title="Characters"
         own-search
         .count=${this._visible}

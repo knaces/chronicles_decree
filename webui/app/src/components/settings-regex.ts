@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { loadProfile, saveUserConfig } from "../state/profile";
+import "./ui-help";
 import type { RegexRule } from "../api/types";
 
 // Regex tab: user-scoped inbound/outbound find/replace rules.
@@ -151,18 +152,18 @@ export class SettingsRegex extends LitElement {
     return html`
       <div class="rule">
         <div class="grid">
-          <label>name <input .value=${rule.name} @change=${(e: Event) => this.patchRule(index, { name: (e.target as HTMLInputElement).value })} /></label>
-          <label>find <input .value=${rule.find} @change=${(e: Event) => this.patchRule(index, { find: (e.target as HTMLInputElement).value })} /></label>
-          <label>replace <input .value=${rule.replace} @change=${(e: Event) => this.patchRule(index, { replace: (e.target as HTMLInputElement).value })} /></label>
-          <label>flags <input .value=${rule.flags ?? ""} placeholder="im" @change=${(e: Event) => this.patchRule(index, { flags: (e.target as HTMLInputElement).value })} /></label>
-          <label>direction
+          <label>name <ui-help label="rule name" text="Label for this rule in the list; not sent to the model."></ui-help><input .value=${rule.name} @change=${(e: Event) => this.patchRule(index, { name: (e.target as HTMLInputElement).value })} /></label>
+          <label>find <ui-help label="find" text="Regular expression. {{user}} is expanded before matching."></ui-help><input .value=${rule.find} @change=${(e: Event) => this.patchRule(index, { find: (e.target as HTMLInputElement).value })} /></label>
+          <label>replace <ui-help label="replace" text="Replacement text; capture groups use $1, $2, and so on."></ui-help><input .value=${rule.replace} @change=${(e: Event) => this.patchRule(index, { replace: (e.target as HTMLInputElement).value })} /></label>
+          <label>flags <ui-help label="flags" text="Regex flags: i (ignore case), m (multiline), s (dotall), U (ungreedy)."></ui-help><input .value=${rule.flags ?? ""} placeholder="im" @change=${(e: Event) => this.patchRule(index, { flags: (e.target as HTMLInputElement).value })} /></label>
+          <label>direction <ui-help label="direction" text="inbound transforms the prompt before it is sent; outbound transforms the visible reply."></ui-help>
             <select .value=${rule.direction ?? "both"} @change=${(e: Event) => this.patchRule(index, { direction: (e.target as HTMLSelectElement).value as RegexRule["direction"] })}>
               <option value="both">both</option>
               <option value="inbound">inbound</option>
               <option value="outbound">outbound</option>
             </select>
           </label>
-          <label>enabled
+          <label>enabled <ui-help label="enabled" text="Disabled rules stay listed but are skipped."></ui-help>
             <input type="checkbox" .checked=${rule.enabled !== false} @change=${(e: Event) => this.patchRule(index, { enabled: (e.target as HTMLInputElement).checked })} />
           </label>
         </div>

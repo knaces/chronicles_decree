@@ -56,8 +56,8 @@ describe("chat state panel", () => {
     expect(head.querySelector(".entry-index")?.textContent).toContain("#1");
     expect(root.querySelector('input[type="number"]')).toBeNull();
     expect(root.textContent).toContain("model-writable");
-    const tip = root.querySelector(".entry help-tip") as (HTMLElement & { text?: string }) | null;
-    expect(tip?.text).toContain("<state>");
+    const helps = [...root.querySelectorAll("ui-help")] as unknown as Array<{ text: string }>;
+    expect(helps.some((help) => help.text.includes("<state>"))).toBe(true);
   });
 
   it("collapses a note to its header row", async () => {

@@ -5,6 +5,7 @@ import type { PromptbookEntry } from "../api/types";
 import { loadProfile } from "../state/profile";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
+import "./ui-help";
 import { downloadJson } from "../state/download";
 import { formValue } from "../state/forms";
 import { publishChange, subscribeChange } from "../state/changes";
@@ -217,9 +218,9 @@ export class SettingsPromptbook extends LitElement {
       return html`
         <h3>New entry</h3>
         <form class="editor-form" @submit=${(e: Event) => this.save(e)}>
-          <label>name <input name="name" placeholder="unique entry name" required /></label>
-          <label>note (meta only) <input name="note" /></label>
-          <label>text <textarea name="text" required></textarea></label>
+          <label>name <ui-help label="promptbook name" text="Unique name other screens use to reference this entry when attaching it (changing it later leaves dangling refs skipped)."></ui-help> <input name="name" placeholder="unique entry name" required /></label>
+          <label>note (meta only) <ui-help label="promptbook note" text="Shown in attach lists; never sent to the model."></ui-help> <input name="note" /></label>
+          <label>text <ui-help label="promptbook text" text="Instruction text inserted after card instructions and before the scenario while attached and enabled."></ui-help> <textarea name="text" required></textarea></label>
           <div class="actions">
             <button type="submit">create entry</button>
             <span class="hint">References use this name from universes and the profile.</span>
@@ -232,9 +233,9 @@ export class SettingsPromptbook extends LitElement {
     return html`
       <h3>${entry.name}</h3>
       <form class="editor-form" @submit=${(e: Event) => this.save(e, entry)}>
-        <label>name <input name="name" .value=${entry.name} disabled /></label>
-        <label>note (meta only) <input name="note" .value=${entry.note ?? ""} /></label>
-        <label>text <textarea name="text" .value=${entry.text} required></textarea></label>
+        <label>name <ui-help label="promptbook name" text="Stable reference used by profiles and chats."></ui-help> <input name="name" .value=${entry.name} disabled /></label>
+        <label>note (meta only) <ui-help label="promptbook note" text="Shown in attach lists; never sent to the model."></ui-help> <input name="note" .value=${entry.note ?? ""} /></label>
+        <label>text <ui-help label="promptbook text" text="Instruction text inserted after card instructions and before the scenario while attached and enabled."></ui-help> <textarea name="text" .value=${entry.text} required></textarea></label>
         <div class="actions">
           <button type="submit">save</button>
           <button type="button" @click=${() => this.exportEntry(entry.name)}>export</button>
@@ -250,7 +251,7 @@ export class SettingsPromptbook extends LitElement {
   render() {
     return html`
       <library-shell
-        title="Promptbook"
+        heading="Promptbook"
         list-title="Promptbook"
         own-search
         .count=${this._visible}

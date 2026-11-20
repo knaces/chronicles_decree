@@ -73,7 +73,10 @@ export function renderGeneralTab(host: GeneralHost) {
     };
   });
   return html`
-    <label>Chat name
+    <label>Chat name <ui-help
+      label="chat name"
+      text="Label for the chat list and header. Blank falls back to the scenario name, then the universe name."
+    ></ui-help>
       <input
         .value=${host._name}
         placeholder="default: scenario or universe"
@@ -81,7 +84,10 @@ export function renderGeneralTab(host: GeneralHost) {
       />
     </label>
     <div class="grid">
-      <label>Scenario
+      <label>Scenario <ui-help
+        label="scenario"
+        text="Switches the active scenario: instruction, greeting set, and image style. Changing it finalizes pending drafts and resets the greeting."
+      ></ui-help>
         <select @change=${(e: Event) => host.changeScenario((e.target as HTMLSelectElement).value)}>
           <option value="" ?selected=${host._scenario === ""}>none</option>
           ${(card?.scenarios ?? []).map(
@@ -89,7 +95,10 @@ export function renderGeneralTab(host: GeneralHost) {
           )}
         </select>
       </label>
-      <label>Connection
+      <label>Connection <ui-help
+        label="connection"
+        text="Chat connection used for scene and party replies. Put the model, context window, and generation settings on the connection; the API row owns the endpoint and secret."
+      ></ui-help>
         <ui-select
           .items=${chatConnectionOptions(host._connections)}
           .value=${host._connection}

@@ -12,6 +12,7 @@ import "./lorebook-entry-editor";
 import "./universe-lorebook-tab";
 import "./image-gallery";
 import "./ui-multiselect";
+import "./ui-help";
 import { lorebookTriggerSummary } from "../state/lorebook-summary";
 
 type EditorTab = "content" | "general" | "entries" | "advanced";
@@ -268,11 +269,26 @@ export class CharacterEditor extends LitElement {
       <form class="editor-form" @submit=${this.submit}>
         <div class="tab-panel" role="tabpanel" id="character-panel-general" ?hidden=${this._tab !== "general"}>
           <div class="grid-2">
-            <label class="field"><span>name</span><input name="name" .value=${displayName(c?.name)} required /></label>
-            <label class="field"><span>note</span><input name="note" .value=${c?.note ?? ""} /></label>
-            <label class="field"><span>created_by</span><input name="created_by" .value=${c?.created_by ?? ""} placeholder="creator label" /></label>
-            <label class="field"><span>version</span><input name="version" .value=${c?.version ?? ""} placeholder="1.0" /></label>
-            <label class="field full"><span>tags</span>
+            <label class="field"><span>name <ui-help
+              label="name"
+              text="Display name used in the party, lore references, and prompts. The app's date-code prefix is hidden here."
+            ></ui-help></span><input name="name" .value=${displayName(c?.name)} required /></label>
+            <label class="field"><span>note <ui-help
+              label="note"
+              text="Library summary. Meta only: never sent to the model."
+            ></ui-help></span><input name="note" .value=${c?.note ?? ""} /></label>
+            <label class="field"><span>created_by <ui-help
+              label="created_by"
+              text="Creator label for sharing: a same-creator, higher-version import updates this sheet instead of duplicating it."
+            ></ui-help></span><input name="created_by" .value=${c?.created_by ?? ""} placeholder="creator label" /></label>
+            <label class="field"><span>version <ui-help
+              label="version"
+              text="Free-form version compared on import (dotted numbers work best)."
+            ></ui-help></span><input name="version" .value=${c?.version ?? ""} placeholder="1.0" /></label>
+            <label class="field full"><span>tags <ui-help
+              label="tags"
+              text="Library filter labels; they never reach the prompt."
+            ></ui-help></span>
             <ui-multiselect
               name="tags"
               .values=${c?.tags ?? []}
@@ -282,11 +298,17 @@ export class CharacterEditor extends LitElement {
           </label>
           </div>
           <div class="grid-2">
-            <label class="field full"><span>party personality</span>
+            <label class="field full"><span>party personality <ui-help
+              label="party personality"
+              text="Party-generation text only. Description and notes stay in the lore pipeline (G5 references)."
+            ></ui-help></span>
               <textarea name="personality" rows="3" .value=${c?.personality ?? ""}
                 placeholder="Plain party-generation text; description/notes stay in the lore pipeline."></textarea>
             </label>
-            <label class="field full"><span>party example</span>
+            <label class="field full"><span>party example <ui-help
+              label="party example"
+              text="Example lines for this character's party voice; used by reaction prompts only."
+            ></ui-help></span>
               <textarea name="example" rows="3" .value=${c?.example ?? ""}
                 placeholder="Example lines for this character's party voice."></textarea>
             </label>
@@ -294,7 +316,10 @@ export class CharacterEditor extends LitElement {
           <div class="check-grid">
             <label class="check-row">
               <input type="checkbox" name="persona" .checked=${c?.persona === true} />
-              self persona (player character)
+              self persona (player character) <ui-help
+                label="self persona"
+                text="Marks this sheet as a playable player persona. It is hidden from the NPC party picker and offered in the user-persona selector."
+              ></ui-help>
             </label>
           </div>
           <div class="hint">Personas are hidden from the party NPC picker and shown in the user-persona selector.</div>
@@ -385,7 +410,10 @@ export class CharacterEditor extends LitElement {
             Content, triggers, extra lore, metadata, and images are edited in the other tabs.
             Leave it as <code>{}</code> unless a field is explicitly documented elsewhere.
           </div>
-          <label class="field"><span>config JSON</span><input name="config" .value=${JSON.stringify(c?.config ?? {})} /></label>
+          <label class="field"><span>config JSON <ui-help
+          label="config JSON"
+          text="Escape hatch: arbitrary JSON stored with the sheet. The app does not interpret it."
+        ></ui-help></span><input name="config" .value=${JSON.stringify(c?.config ?? {})} /></label>
         </div>
 
         ${this._error ? html`<div class="status-error">${this._error}</div>` : null}

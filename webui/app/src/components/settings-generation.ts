@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { configObject, loadProfile, saveUserConfig } from "../state/profile";
+import "./ui-help";
 
 // Generation tab: queue caps and adaptive throttling policy.
 export class SettingsGeneration extends LitElement {
@@ -152,10 +153,10 @@ export class SettingsGeneration extends LitElement {
       <fieldset>
         <legend>Queue</legend>
         <div class="grid">
-          <label>Global pending max
+          <label>Global pending max <ui-help label="global pending max" text="Queued generation jobs allowed across the whole app."></ui-help>
             <input type="number" min="1" .value=${String(this._globalQueue)} @change=${(e: Event) => (this._globalQueue = Number((e.target as HTMLInputElement).value) || 1)} />
           </label>
-          <label>Per-chat pending max
+          <label>Per-chat pending max <ui-help label="per-chat pending max" text="Queued generation jobs allowed for one chat."></ui-help>
             <input type="number" min="1" .value=${String(this._chatQueue)} @change=${(e: Event) => (this._chatQueue = Number((e.target as HTMLInputElement).value) || 1)} />
           </label>
         </div>
@@ -168,25 +169,25 @@ export class SettingsGeneration extends LitElement {
           enabled
         </label>
         <div class="grid">
-          <label>Minimum concurrency
+          <label>Minimum concurrency <ui-help label="minimum concurrency" text="Floor for the adaptive concurrency cap."></ui-help>
             <input type="number" min="1" .value=${String(this._min)} @change=${(e: Event) => (this._min = Number((e.target as HTMLInputElement).value) || 1)} />
           </label>
-          <label>Pool max
+          <label>Pool max <ui-help label="pool max" text="Ceiling for the adaptive pool, further clamped by the matching connection caps."></ui-help>
             <input type="number" min="1" .value=${String(this._poolMax)} @change=${(e: Event) => (this._poolMax = Number((e.target as HTMLInputElement).value) || 1)} />
           </label>
-          <label>Increment timer (s)
+          <label>Increment timer (s) <ui-help label="increment timer" text="Seconds between successful-request cap increments."></ui-help>
             <input type="number" min="1" .value=${String(this._increment)} @change=${(e: Event) => (this._increment = Number((e.target as HTMLInputElement).value) || 60)} />
           </label>
-          <label>Initial cooldown (s)
+          <label>Initial cooldown (s) <ui-help label="initial cooldown" text="Backoff before the first retry after a retryable failure."></ui-help>
             <input type="number" min="1" .value=${String(this._initialCooldown)} @change=${(e: Event) => (this._initialCooldown = Number((e.target as HTMLInputElement).value) || 5)} />
           </label>
-          <label>Max cooldown (s)
+          <label>Max cooldown (s) <ui-help label="max cooldown" text="Upper bound of the exponential retry backoff."></ui-help>
             <input type="number" min="1" .value=${String(this._maxCooldown)} @change=${(e: Event) => (this._maxCooldown = Number((e.target as HTMLInputElement).value) || 60)} />
           </label>
-          <label>Max retry wait (s)
+          <label>Max retry wait (s) <ui-help label="max retry wait" text="Cap on any single retry wait."></ui-help>
             <input type="number" min="1" .value=${String(this._maxRetryWait)} @change=${(e: Event) => (this._maxRetryWait = Number((e.target as HTMLInputElement).value) || 60)} />
           </label>
-          <label>Max attempts
+          <label>Max attempts <ui-help label="max attempts" text="How many attempts a generation makes before failing."></ui-help>
             <input type="number" min="1" .value=${String(this._maxAttempts)} @change=${(e: Event) => (this._maxAttempts = Number((e.target as HTMLInputElement).value) || 5)} />
           </label>
         </div>

@@ -673,9 +673,6 @@
 | `webui/app/src/components/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
 | `webui/app/src/components/debug-terminal.test.ts` | renders logged lines with source and level classes |
 | `webui/app/src/components/debug-terminal.test.ts` | shows an empty hint before any activity |
-| `webui/app/src/components/help-tip.test.ts` | help-tip |
-| `webui/app/src/components/help-tip.test.ts` | renders a question affordance with copy for the visual and screen-reader layers |
-| `webui/app/src/components/help-tip.test.ts` | renders nothing without copy |
 | `webui/app/src/components/history-browser.test.ts` | history browser |
 | `webui/app/src/components/history-browser.test.ts` | pulls an older window when the scroller asks for one |
 | `webui/app/src/components/history-browser.test.ts` | starts from the configured role filter and pulls its own window |
@@ -834,6 +831,11 @@
 | `webui/app/src/components/status-bar.test.ts` | status bar |
 | `webui/app/src/components/turn-detail.test.ts` | renders stored prompt metadata and the stale state |
 | `webui/app/src/components/turn-detail.test.ts` | turn detail prompt tab |
+| `webui/app/src/components/ui-help.test.ts` | closes on Escape and outside click |
+| `webui/app/src/components/ui-help.test.ts` | only renders the tooltip while open |
+| `webui/app/src/components/ui-help.test.ts` | opens on label hover and closes on leave |
+| `webui/app/src/components/ui-help.test.ts` | pins on click and closes on a second click |
+| `webui/app/src/components/ui-help.test.ts` | ui-help |
 | `webui/app/src/components/ui-multiselect.test.ts` | adds the active suggestion with the arrow keys |
 | `webui/app/src/components/ui-multiselect.test.ts` | adds typed values on Enter and emits change |
 | `webui/app/src/components/ui-multiselect.test.ts` | backspace removes the last value when the query is empty |
