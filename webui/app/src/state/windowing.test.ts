@@ -25,7 +25,7 @@ describe("shell windowing helpers", () => {
   it("normalizes chat-settings tabs", () => {
     expect(chatSettingsTab("images")).toBe("images");
     expect(chatSettingsTab("history")).toBe("history");
-    expect(chatSettingsTab("state")).toBe("state");
+    expect(chatSettingsTab("state")).toBeUndefined();
     expect(chatSettingsTab("general")).toBe("general");
     expect(chatSettingsTab("bogus")).toBeUndefined();
     expect(chatSettingsTab(undefined)).toBeUndefined();

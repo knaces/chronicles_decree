@@ -3,6 +3,46 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Editor cleanup: universe preview, lorebook gate, state overlay
+
+**Scope**
+- **Universe library:** removed the `Card contents (character cards)` preview that
+  `settings-universes` rendered under the editor on every tab. Character cards
+  now exist only on the editor's **Characters** tab (no duplicate import list,
+  no dead CSS or `importCard` path).
+- **Lorebook entry editor:** removed the duplicate `enabled (gate only)`
+  checkbox. The entry row's leading switch is the one gate; the editor still
+  shows the disabled/transient badges and explains the row switch in its hint.
+- **Prompt bar:** the drop-up menu now sits left of the composer (before the
+  textarea) instead of between the composer and Send.
+- **State notes:** moved out of the Chat Settings tab strip into its own overlay
+  (`app-overlays` kind `chat-state`, wrapper header + backdrop dismiss), opened
+  from the new **State notes** item at the top of the prompt bar menu. Chat
+  Settings tabs are now General / Images / History; `ChatSettingsTab` and
+  `chatSettingsTab()` no longer accept `state`.
+
+**Decisions**
+- The universe preview was a pre-tab leftover; deleting it beats keeping two
+  import paths. Character import stays on the Characters tab.
+- The lorebook gate stays on the row because it is a scan/selection affordance;
+  the editor is about the entry's content and triggers.
+- State is an overlay rather than a tab because it is a quick, repeated edit
+  surface; the prompt-bar menu is the nearest persistent control. The existing
+  panel is reused as-is (the editor redesign is D-092).
+
+**Deferred**
+- Added D-091 (Chat Settings General promptbook attach picker + live refresh),
+  D-092 (state notes row layout, reorder instead of order field,
+  volatile/transient presentation, autosave, token counts), D-093 (tooltips and
+  terminology such as "model-writable"), D-094 (editor token counters for
+  lorebook/character/state), and D-095 (one client change-propagation bus for
+  editor writes). Mapped them in the roadmap deferred map.
+
+**Verification**
+- New tests: lorebook editor no longer renders the enabled control and keeps
+  the row-switch hint; Chat Settings tabs exclude State. Full Vitest suite and
+  `scripts/check.ps1` green; universe/state screenshots checked.
+
 ## 2026-11-20 - Reply E2E smoke rewritten for the tail-in-scroller layout
 
 **Scope**

@@ -29,6 +29,17 @@ afterEach(() => {
 });
 
 describe("lorebook entry editor", () => {
+  it("leaves the enabled gate to the entry-row switch", async () => {
+    const el = await mount();
+    const labels = [...el.shadowRoot!.querySelectorAll(".primary-checks label")].map(
+      (label) => label.textContent?.trim() ?? "",
+    );
+    expect(labels).not.toContain("enabled (gate only)");
+    expect(labels).toContain("transient");
+    expect(labels).toContain("ignore budget");
+    expect(el.shadowRoot!.textContent).toContain("switch on the entry row");
+  });
+
   it("emits spec changes for description and keywords", async () => {
     const el = await mount();
     const specs: LorebookSpec[] = [];

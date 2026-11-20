@@ -36,7 +36,7 @@ export function debugLinkTab(tab?: string): "capture" | "images" | "terminal" | 
 
 /** Chat-settings tab from an event/deep link; unknown values open the default. */
 export function chatSettingsTab(tab?: string): ChatSettingsTab | undefined {
-  return tab === "general" || tab === "images" || tab === "history" || tab === "state" ? tab : undefined;
+  return tab === "general" || tab === "images" || tab === "history" ? tab : undefined;
 }
 
 /** Settings tab from an event/deep link. */

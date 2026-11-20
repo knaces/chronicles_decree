@@ -87,6 +87,14 @@ function selects(el: ChatSettings): HTMLSelectElement[] {
 }
 
 describe("chat settings general", () => {
+  it("keeps state notes out of the tab strip", async () => {
+    const el = await mount();
+    const tabs = el.shadowRoot!.querySelector("ui-tabs") as HTMLElement & {
+      tabs: Array<{ id: string }>;
+    };
+    expect(tabs.tabs.map((tab) => tab.id)).toEqual(["general", "images", "history"]);
+  });
+
   it("selects the chat's saved scenario and connection after options load", async () => {
     const el = await mount();
     const scenario = selects(el).find((select) =>

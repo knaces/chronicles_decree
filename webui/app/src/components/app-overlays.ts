@@ -9,6 +9,8 @@ import "./user-management";
 import "./history-browser";
 import "./connection-guide";
 import "./context-inspector";
+import "./chat-state-panel";
+import { store } from "../state/store";
 
 // One active modal/overlay at a time. Child-window routing is handled by
 // the shell; this component only composes the master-window overlays.
@@ -24,7 +26,8 @@ export class AppOverlays extends LitElement {
       :host {
         display: contents;
       }
-      .context-overlay {
+      .context-overlay,
+      .state-overlay {
         position: fixed;
         inset: 0;
         z-index: 65;
@@ -35,6 +38,29 @@ export class AppOverlays extends LitElement {
       }
       .context-overlay context-inspector {
         width: min(880px, 96vw);
+      }
+      .state-overlay .state-shell {
+        width: min(720px, 96vw);
+        max-height: 86vh;
+        overflow: auto;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 12px;
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+      }
+      .state-shell header {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .state-shell header h3 {
+        margin: 0;
+        font-size: 14px;
+      }
+      .state-shell header .spacer {
+        flex: 1;
       }
     `,
   ];
@@ -117,6 +143,22 @@ export class AppOverlays extends LitElement {
           @open-chat-settings=${(e: CustomEvent) =>
             this.dispatchEvent(new CustomEvent("open-chat-settings", { detail: e.detail, bubbles: true, composed: true }))}
         ></connection-guide>`;
+      case "chat-state":
+        return html`<div
+          class="state-overlay"
+          @click=${(e: Event) => {
+            if (e.target === e.currentTarget) this.close();
+          }}
+        >
+          <div class="state-shell">
+            <header>
+              <h3>State notes</h3>
+              <span class="spacer"></span>
+              <button type="button" @click=${this.close}>close</button>
+            </header>
+            <chat-state-panel .chatId=${store.activeChatId ?? 0}></chat-state-panel>
+          </div>
+        </div>`;
       case "context":
         return html`<div
           class="context-overlay"

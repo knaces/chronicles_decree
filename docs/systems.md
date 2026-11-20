@@ -964,7 +964,8 @@ response modes are distinct and must not be described as one path:
   `popover-close` on outside pointerdown/Escape/`requestClose` while the owner
   keeps `open` and `anchor`. The party panel uses it for committed-turn text so
   the narrow rail never reflows; the UI kit demos it. The lorebook entry editor is
-  the reference layout: status row (enabled/transient/ignore budget) → entry
+  the reference layout: status row (transient/ignore budget; the entry-row
+  switch is the enable gate) → entry
   text → trigger groups in engine priority order (turn cadence →
   keyword search → score match → probability) → placement/scope; score match
   holds the BM25 block, the RRF constant, and the reserved vector retrieval
@@ -1031,7 +1032,10 @@ response modes are distinct and must not be described as one path:
   image keys flattened out of `auto`). `state/search.ts` (`matchesSearch`) and
   `state/forms.ts` (`formValue`) are the shared list matcher and form reader
   used by every library/list/editor screen.
-- Chat Settings tabs: General, Images, History, **State** (`chat-state-panel`).
+- Chat Settings tabs: General, Images, History. State notes live in their own
+  overlay (`chat-state-panel`) opened from the prompt bar menu, which sits left
+  of the composer; the overlay has its own header/close and a backdrop click
+  dismisses it.
 - Missing-connection guidance: `connection-guide` is an app-shell overlay with
   `need` (`chat`|`image`) and `reason` (`missing`|`unselected`). It opens from
   the reply/image send pre-check, the new-chat form, and the chat-connection

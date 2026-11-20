@@ -6,7 +6,7 @@ import type { ConnectionNeed } from "../state/connections";
 import type { ConnectionGuideReason } from "./connection-guide";
 
 /** Chat-settings tabs (kept in sync with chat-settings.ts). */
-export type ChatSettingsTab = "general" | "images" | "history" | "state";
+export type ChatSettingsTab = "general" | "images" | "history";
 
 export type Overlay =
   | { kind: "settings"; tab?: SettingsTab }
@@ -17,4 +17,5 @@ export type Overlay =
   | { kind: "history" }
   | { kind: "connection-guide"; need: ConnectionNeed; reason: ConnectionGuideReason }
   | { kind: "context" }
+  | { kind: "chat-state" }
   | { kind: "preview"; payload: PayloadPreview; text: string; sending: boolean };

@@ -203,6 +203,12 @@ export class PromptBar extends LitElement {
         label: "\u22ef",
         children: [
           {
+            id: "state-notes",
+            label: "State notes",
+            disabled: !store.activeChatId,
+          },
+          { kind: "separator", id: "state-sep" },
+          {
             id: "select-posts",
             label: active ? "Restart selection" : "Select posts to delete",
           },
@@ -270,6 +276,11 @@ export class PromptBar extends LitElement {
         break;
       case "select-posts":
         beginSelection(selectionState().fromTurnId);
+        break;
+      case "state-notes":
+        this.dispatchEvent(
+          new CustomEvent("open-chat-state", { bubbles: true, composed: true }),
+        );
         break;
       case "delete-selected":
         void this.deleteSelected();
@@ -464,6 +475,12 @@ export class PromptBar extends LitElement {
             </div>
           `
         : null}
+      <app-menu
+        .items=${this.menuItems()}
+        placement="up"
+        align="right"
+        @menu-select=${this.onMenuSelect}
+      ></app-menu>
       <textarea
         placeholder=${this._selectionActive
           ? "Selection mode: click a post in history to delete through the last reply"
@@ -474,12 +491,6 @@ export class PromptBar extends LitElement {
         @blur=${this.onBlur}
         ?disabled=${!store.activeChatId}
       ></textarea>
-      <app-menu
-        .items=${this.menuItems()}
-        placement="up"
-        align="right"
-        @menu-select=${this.onMenuSelect}
-      ></app-menu>
       <button ?disabled=${this._busy || !store.activeChatId} @click=${this.send}>Send</button>
     `;
   }

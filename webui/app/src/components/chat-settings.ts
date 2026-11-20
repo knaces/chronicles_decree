@@ -12,16 +12,14 @@ import "./ui-tabs";
 import "./ui-select";
 import "./chat-images-panel";
 import "./chat-history-panel";
-import "./chat-state-panel";
 import { renderGeneralTab } from "./chat-settings-views";
 
-type Tab = "general" | "images" | "history" | "state";
+type Tab = "general" | "images" | "history";
 
 const TABS = [
   { id: "general", label: "General" },
   { id: "images", label: "Images" },
   { id: "history", label: "History" },
-  { id: "state", label: "State" },
 ];
 
 // Chat settings: scenario/connection, instructions, promptbook, and
@@ -466,9 +464,6 @@ export class ChatSettings extends LitElement {
                   : null}
                 ${this._tab === "history"
                   ? html`<chat-history-panel .chatId=${info.id}></chat-history-panel>`
-                  : null}
-                ${this._tab === "state"
-                  ? html`<chat-state-panel .chatId=${info.id}></chat-state-panel>`
                   : null}
               </div>
             `

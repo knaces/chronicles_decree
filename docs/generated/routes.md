@@ -234,7 +234,6 @@ From `chat-settings.ts` (`?window=chat-settings&tab=`):
 - `general` — General
 - `images` — Images
 - `history` — History
-- `state` — State
 
 ## Frontend overlays
 
@@ -242,6 +241,7 @@ Master-window overlays from `overlay-types.ts`:
 
 - `chat-lorebook`
 - `chat-settings`
+- `chat-state`
 - `connection-guide`
 - `context`
 - `history`

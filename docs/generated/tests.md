@@ -629,6 +629,7 @@
 | `webui/app/src/components/chat-menu.test.ts` | runs the same commands from the More menu |
 | `webui/app/src/components/chat-settings.test.ts` | attaches a promptbook entry to the chat |
 | `webui/app/src/components/chat-settings.test.ts` | chat settings general |
+| `webui/app/src/components/chat-settings.test.ts` | keeps state notes out of the tab strip |
 | `webui/app/src/components/chat-settings.test.ts` | loads when the pinned chat appears after mount |
 | `webui/app/src/components/chat-settings.test.ts` | reloads when promptbook entries change |
 | `webui/app/src/components/chat-settings.test.ts` | resets the toggle overrides after confirmation |
@@ -693,6 +694,7 @@
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |
+| `webui/app/src/components/lorebook-entry-editor.test.ts` | leaves the enabled gate to the entry-row switch |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | lorebook entry editor |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | maps the cadence control onto on_turn_count |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | migrates the flat matcher fields into the nested match block |

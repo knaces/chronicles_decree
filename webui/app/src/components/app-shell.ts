@@ -529,6 +529,11 @@ export class AppShell extends LitElement {
     this._overlay = { kind: "context" };
   };
 
+  private openChatState = (): void => {
+    if (store.activeChatId === null) return;
+    this._overlay = { kind: "chat-state" };
+  };
+
   private openContextWindow = (): void => {
     this._overlay = null;
     openWindowFor("context", store.activeChatId);
@@ -777,6 +782,7 @@ export class AppShell extends LitElement {
             @open-connection-guide=${this.openConnectionGuide}
             @generate-party=${this.generateParty}
             @open-context=${this.openContext}
+            @open-chat-state=${this.openChatState}
           ></chat-workspace>`
         : html`<chat-explorer
             @select-chat=${this.onSelectChat}

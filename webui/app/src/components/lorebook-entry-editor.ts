@@ -377,11 +377,6 @@ export class LorebookEntryEditor extends LitElement {
 
         <div class="check-grid primary-checks">
           <label class="check-row">
-            <input type="checkbox" .checked=${enabled}
-              @change=${(e: Event) => this.setSpec({ enabled: (e.target as HTMLInputElement).checked })} />
-            enabled (gate only)
-          </label>
-          <label class="check-row">
             <input type="checkbox" .checked=${spec.transient === true}
               @change=${(e: Event) => this.setSpec({ transient: (e.target as HTMLInputElement).checked })} />
             transient
@@ -392,7 +387,7 @@ export class LorebookEntryEditor extends LitElement {
             ignore budget
           </label>
         </div>
-        <span class="hint">Enabled only allows the entry to fire; the trigger methods below decide when. No method configured means always on.</span>
+        <span class="hint">The switch on the entry row enables or disables it; the trigger methods below decide when it fires. No method configured means always on.</span>
 
         <label class="field entry-text">
           ${this.textLabel ? html`<span>${this.textLabel}</span>` : null}
@@ -586,7 +581,7 @@ export class LorebookEntryEditor extends LitElement {
         </section>
 
         <span class="hint trigger-note">
-          Enabled is the absolute gate. Methods OR in priority order: turn cadence →
+          The entry-row switch is the absolute gate. Methods OR in priority order: turn cadence →
           keyword search → score match → probability. No method configured means
           always-on (the default); turn cadence "every turn" spells that explicitly.
         </span>

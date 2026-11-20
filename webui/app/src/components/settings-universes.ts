@@ -4,8 +4,6 @@ import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import type { UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
-import { store } from "../state/store";
-import { sync } from "../state/sync";
 import { confirmAction } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
 import { validateCardNames } from "../state/universe-form";
@@ -38,8 +36,8 @@ function blankUniverse(): UniverseCard {
   return { name: "", note: "", instructions: [], post_instructions: [], scenarios: [] };
 }
 
-// Universe library: searchable list, selection, copy/delete, and card
-// preview. The editable card itself lives in <universe-editor>.
+// Universe library: searchable list, selection, copy/delete, and the
+// <universe-editor> card. Character cards live on the editor's Characters tab.
 export class SettingsUniverses extends LitElement {
   static properties = {
     _universes: { state: true },
@@ -66,35 +64,6 @@ export class SettingsUniverses extends LitElement {
       }
       .actions input {
         width: 220px;
-      }
-      .preview {
-        margin-top: 12px;
-        border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 6px 8px;
-        max-width: 900px;
-      }
-      .preview summary {
-        cursor: pointer;
-        font-size: 12px;
-        color: var(--muted);
-      }
-      .preview section {
-        margin-top: 8px;
-        display: grid;
-        gap: 4px;
-        font-size: 12px;
-      }
-      .preview h4 {
-        margin: 0;
-        font-size: 12px;
-        color: var(--muted);
-      }
-      .preview .row {
-        height: auto;
-        border: 0;
-        padding: 2px 0;
-        cursor: default;
       }
       .hint {
         font-size: 11px;
@@ -369,20 +338,6 @@ export class SettingsUniverses extends LitElement {
     }
   }
 
-  private async importCard(key: string): Promise<void> {
-    if (!this._selected) return;
-    try {
-      const c = await api.characters.import(this._selected, key);
-      toast(`imported ${displayName(c.name)}`, "success");
-      await store.refreshCharacters();
-      sync.post({ type: "CHARACTERS_CHANGED" });
-    } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
-      this._error = message;
-      toast(message, "error");
-    }
-  }
-
   private renderActions() {
     return html`
       <div class="actions">
@@ -404,28 +359,6 @@ export class SettingsUniverses extends LitElement {
     `;
   }
 
-  private renderPreview() {
-    const card = this._card;
-    if (!card) return null;
-    return html`
-      <details class="preview">
-        <summary>Card contents (character cards)</summary>
-        <section>
-          <h4>Character cards</h4>
-          ${(card.characters ?? []).length
-            ? (card.characters ?? []).map(
-                (c) => html`<div class="row">
-                  <span>${c.name}</span>
-                  <span class="muted">${c.key}</span>
-                  <button @click=${() => this.importCard(c.key)}>import</button>
-                </div>`,
-              )
-            : html`<div class="muted">none</div>`}
-        </section>
-      </details>
-    `;
-  }
-
   private renderEditor() {
     const card = this._editing;
     if (!card) return html`<div class="empty">Select a universe or create one.</div>`;
@@ -441,7 +374,6 @@ export class SettingsUniverses extends LitElement {
         @save=${this.saveUniverse}
       ></universe-editor>
       ${existing ? this.renderActions() : null}
-      ${this.renderPreview()}
     `;
   }
 
