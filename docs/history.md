@@ -9,7 +9,7 @@ phase; do not log every commit here.
 - New `components/ui-help.ts` (`<ui-help text="…" label="…">`): one tooltip for
   field labels and inline hints. It sits inside the native `<label>` so clicking
   the caption still focuses the control; hovering the label or the `?` shows the
-  panel, clicking pins it, and Escape/outside pointerdown closes it. The panel
+  panel, clicking the caption pins it, and Escape/outside pointerdown closes it. The panel
   is a `popover="manual"` top-layer element positioned with fixed viewport
   coordinates (with a plain fixed fallback), clamped/flipped into view, and it
   never steals focus. Hover ignores form controls, and a `sharedStyles` rule

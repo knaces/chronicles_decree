@@ -321,14 +321,6 @@ export const uiStyles = css`
     border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
     min-width: 0;
   }
-  /* A help icon placed directly in a grid label shares the caption row and
-     trails its text instead of becoming a row of its own. */
-  label > ui-help {
-    grid-row: 1;
-    grid-column: 1;
-    justify-self: end;
-    align-self: start;
-  }
 
   /* status */
   .badge {

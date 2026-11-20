@@ -26,11 +26,12 @@ afterEach(() => {
 });
 
 describe("ui-help", () => {
-  it("only renders the tooltip while open", async () => {
+  it("renders no visible affordance and no tooltip while closed", async () => {
     const { help } = await mount();
     expect(tip(help)).toBeNull();
-    expect(help.shadowRoot!.querySelector("button")!.getAttribute("aria-label")).toBe(
-      "Help: Context size",
+    expect(help.shadowRoot!.querySelector("button")).toBeNull();
+    expect(help.shadowRoot!.querySelector(".sr-only")?.textContent).toContain(
+      "Useful explanation.",
     );
   });
 
@@ -42,38 +43,45 @@ describe("ui-help", () => {
     expect(tip(help)?.textContent).toContain("Useful explanation.");
     expect(tip(help)?.getAttribute("role")).toBe("tooltip");
 
-    label.dispatchEvent(new MouseEvent("mouseleave"));
+    label.dispatchEvent(new MouseEvent("pointerleave"));
     await new Promise((resolve) => setTimeout(resolve, 200));
     await help.updateComplete;
     expect(tip(help)).toBeNull();
   });
 
-  it("pins on click and closes on a second click", async () => {
-    const { help } = await mount();
-    const button = help.shadowRoot!.querySelector("button")!;
-    button.click();
+  it("pins on a caption click and closes on a second click", async () => {
+    const { help, label } = await mount();
+    label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await help.updateComplete;
     expect(tip(help)).not.toBeNull();
 
     // Leaving the label must not dismiss a pinned tooltip.
-    help.closest("label")!.dispatchEvent(new MouseEvent("mouseleave"));
+    label.dispatchEvent(new MouseEvent("pointerleave"));
     await new Promise((resolve) => setTimeout(resolve, 160));
     expect(tip(help)).not.toBeNull();
 
-    button.click();
+    label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await help.updateComplete;
+    expect(tip(help)).toBeNull();
+  });
+
+  it("ignores clicks into the control itself", async () => {
+    const { help, label } = await mount();
+    const input = label.querySelector("input")!;
+    input.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await help.updateComplete;
     expect(tip(help)).toBeNull();
   });
 
   it("closes on Escape and outside click", async () => {
-    const { help } = await mount();
-    help.shadowRoot!.querySelector("button")!.click();
+    const { help, label } = await mount();
+    label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await help.updateComplete;
     document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
     await help.updateComplete;
     expect(tip(help)).toBeNull();
 
-    help.shadowRoot!.querySelector("button")!.click();
+    label.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     await help.updateComplete;
     document.body.dispatchEvent(
       new PointerEvent("pointerdown", { bubbles: true, composed: true }),

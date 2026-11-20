@@ -12,14 +12,15 @@ let tipSeq = 0;
 /**
  * One unified label tooltip (D-093).
  *
- * Usage inside a native label so clicking the text still focuses its control:
+ * Place it inside the label/hint it explains:
  *   `<label>Context size <ui-help text="Maximum prompt tokens ..."></ui-help>
  *     <input ... />
  *   </label>`
  *
- * Hovering the surrounding label (or the `?` button) shows the panel after a
- * short delay; clicking the button pins it; Escape or an outside click closes
- * it. Without a surrounding label the icon itself is the anchor.
+ * Nothing extra is rendered inline: hovering (or clicking the caption of) the
+ * surrounding label/heading opens the existing bubble style; clicking pins it,
+ * Escape or an outside click closes it. Without a surrounding label the parent
+ * element is the anchor.
  */
 export class UiHelp extends LitElement {
   static properties = {
@@ -32,28 +33,18 @@ export class UiHelp extends LitElement {
     sharedStyles,
     css`
       :host {
-        display: inline-flex;
-        align-items: center;
-        vertical-align: middle;
-        flex: 0 0 auto;
+        display: contents;
       }
-      button {
-        width: 14px;
-        height: 14px;
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
         padding: 0;
-        border-radius: 50%;
-        border: 1px solid var(--border);
-        background: transparent;
-        color: var(--muted);
-        font-size: 9px;
-        line-height: 12px;
-        cursor: help;
-      }
-      button:hover,
-      button[aria-expanded="true"] {
-        color: var(--accent);
-        border-color: var(--accent);
-        background: var(--accent-soft);
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
       }
       .tip {
         position: fixed;
@@ -76,7 +67,7 @@ export class UiHelp extends LitElement {
   ];
 
   declare text: string;
-  /** Optional field name used in the button's accessible label. */
+  /** Optional accessible name; the visible bubble uses `text`. */
   declare label: string;
   declare _open: boolean;
 
@@ -95,14 +86,25 @@ export class UiHelp extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.anchorEl = this.closest("label") ?? this;
+    this.anchorEl = this.closest("label") ?? this.defaultAnchor();
     this.anchorEl.addEventListener("pointerover", this.onAnchorOver);
-    this.anchorEl.addEventListener("mouseleave", this.onAnchorLeave);
+    this.anchorEl.addEventListener("pointerleave", this.onAnchorLeave);
+    this.anchorEl.addEventListener("click", this.onAnchorClick);
+  }
+
+  /** Hover target when the component sits next to a control instead of a label. */
+  private defaultAnchor(): HTMLElement {
+    const parent = this.parentElement;
+    if (parent && /^(SPAN|H[1-6]|SUMMARY|DT|DD)$/.test(parent.tagName)) return parent;
+    const previous = this.previousElementSibling;
+    if (previous instanceof HTMLElement) return previous;
+    return parent ?? this;
   }
 
   disconnectedCallback(): void {
     this.anchorEl?.removeEventListener("pointerover", this.onAnchorOver);
-    this.anchorEl?.removeEventListener("mouseleave", this.onAnchorLeave);
+    this.anchorEl?.removeEventListener("pointerleave", this.onAnchorLeave);
+    this.anchorEl?.removeEventListener("click", this.onAnchorClick);
     this.anchorEl = null;
     this.clearTimers();
     this.detachDocument();
@@ -118,10 +120,9 @@ export class UiHelp extends LitElement {
 
   private onAnchorOver = (event: PointerEvent): void => {
     if (!this.text) return;
-    // Hovering the control itself should not pop help; the label text and the
-    // ? icon do. (Boundary events target the label, so use pointerover.)
+    // Hovering a control should not pop help; the caption text should.
     const target = event.target as Element | null;
-    if (target?.closest("input, textarea, select, ui-select, ui-multiselect")) return;
+    if (target?.closest("input, textarea, select, ui-select, ui-multiselect, button")) return;
     this.clearTimers();
     if (this._open) return;
     this.showTimer = setTimeout(() => this.show(), 180);
@@ -133,7 +134,18 @@ export class UiHelp extends LitElement {
     this.hideTimer = setTimeout(() => this.hide(), 120);
   };
 
-  /** Shows immediately (icon click, keyboard focus, tooltip hover). */
+  private onAnchorClick = (event: MouseEvent): void => {
+    if (!this.text) return;
+    const target = event.target as Element | null;
+    if (target?.closest("input, textarea, select, ui-select, ui-multiselect, button")) return;
+    if (this._open && this.pinned) this.hide(true);
+    else {
+      this.pinned = true;
+      this.show();
+    }
+  };
+
+  /** Shows immediately (caption hover/click, tooltip hover). */
   private show = (): void => {
     this.clearTimers();
     if (!this.text) return;
@@ -147,29 +159,6 @@ export class UiHelp extends LitElement {
     this.pinned = false;
     this._open = false;
   }
-
-  private onIconClick = (event: Event): void => {
-    event.preventDefault();
-    event.stopPropagation();
-    if (this._open && this.pinned) this.hide(true);
-    else {
-      this.pinned = true;
-      this.show();
-    }
-  };
-
-  private onIconPointerDown = (event: Event): void => {
-    // Never activate the surrounding label's control just to open help.
-    event.preventDefault();
-    event.stopPropagation();
-  };
-
-  private onIconKeydown = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      this.hide(true);
-    }
-  };
 
   private onTipEnter = (): void => {
     this.clearTimers();
@@ -244,21 +233,10 @@ export class UiHelp extends LitElement {
 
   render() {
     return html`
-      <button
-        type="button"
-        aria-label=${this.label ? `Help: ${this.label}` : "Help"}
-        aria-expanded=${this._open ? "true" : "false"}
-        aria-describedby=${this.tipId}
-        @pointerdown=${this.onIconPointerDown}
-        @click=${this.onIconClick}
-        @keydown=${this.onIconKeydown}
-        @focus=${() => this.show()}
-        @blur=${() => !this.pinned && this.hide()}
-      >?</button>
+      <span class="sr-only" id=${this.tipId}>${this.text}</span>
       ${this._open
         ? html`<div
             class="tip"
-            id=${this.tipId}
             role="tooltip"
             popover=${TOP_LAYER ? "manual" : nothing}
             @mouseenter=${this.onTipEnter}
