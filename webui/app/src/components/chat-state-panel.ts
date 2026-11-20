@@ -5,6 +5,7 @@ import { toast } from "../state/toast";
 import { publishChange, subscribeChange } from "../state/changes";
 import "./ui-toggle";
 import "./ui-help";
+import "./token-count";
 import type { ChatState, StateEntry } from "../api/types";
 
 type Section = "static" | "volatile" | "transient";
@@ -287,6 +288,10 @@ export class ChatStatePanel extends LitElement {
           @change=${(e: CustomEvent<boolean>) => void this.toggleEnabled(e.detail)}
         ></ui-toggle>
         <span class="spacer"></span>
+        <span class="hint total">total <token-count
+          .texts=${this._entries.map((entry) => entry.text)}
+          label="all notes"
+        ></token-count></span>
         <span class="hint">${this._busy ? "saving…" : this._dirty ? "unsaved changes" : ""}</span>
         <button @click=${this.addEntry}>+ note</button>
       </div>
@@ -385,7 +390,7 @@ export class ChatStatePanel extends LitElement {
               <label>text <ui-help
                 label="text"
                 text="The note content injected into the prompt in the chosen placement."
-              ></ui-help>
+              ></ui-help> <token-count .text=${entry.text} label="note"></token-count>
                 <textarea
                   .value=${entry.text}
                   @input=${(e: Event) => this.updateEntry(index, { text: (e.target as HTMLTextAreaElement).value })}

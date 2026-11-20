@@ -13,6 +13,7 @@ import "./universe-lorebook-tab";
 import "./image-gallery";
 import "./ui-multiselect";
 import "./ui-help";
+import "./token-count";
 import { lorebookTriggerSummary } from "../state/lorebook-summary";
 
 type EditorTab = "content" | "general" | "entries" | "advanced";
@@ -216,6 +217,16 @@ export class CharacterEditor extends LitElement {
   /** Per-sheet gallery writes; each call returns the updated images. */
   // Trigger badges live in the section head (right aligned) so the editor
   // body starts with the content instead of a metadata-only row.
+  private promptEstimateTexts(): string[] {
+    return [
+      this._description.description ?? "",
+      this._notes.description ?? "",
+      ...Object.values(this._entries).map((entry) => entry.description ?? ""),
+      this.character?.personality ?? "",
+      this.character?.example ?? "",
+    ];
+  }
+
   private triggerBadges(spec: LorebookSpec) {
     const enabled = spec.enabled !== false;
     const summary = lorebookTriggerSummary(spec);
@@ -392,6 +403,11 @@ export class CharacterEditor extends LitElement {
               ></lorebook-entry-editor>
             </div>
           </section>
+          <div class="content-help estimate">
+            Prompt estimate
+            <token-count .texts=${this.promptEstimateTexts()} label="prompt estimate"></token-count>
+            <span class="hint">description + notes + extra lore + party text</span>
+          </div>
         </div>
 
         <div class="tab-panel" role="tabpanel" id="character-panel-entries" ?hidden=${this._tab !== "entries"}>

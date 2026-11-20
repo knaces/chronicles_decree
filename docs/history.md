@@ -3,6 +3,35 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Editor token counters (D-094)
+
+**Scope**
+- `POST /tokens` (space route) counts editor text with an optional connection
+  tokenizer: `{text}` or `{texts, connection_id}` → `{tokens, counts, encoding}`.
+  It reads only the connection's `model`/`tokenizer` (no provider call) and
+  falls back to `cl100k_base`; unknown connections are a 404.
+- `state/tokens.ts` resolves the active chat connection (else the remembered
+  last chat connection, else default) and caches counts per connection + text;
+  `components/token-count.ts` is one debounced counter for a single text or a
+  `texts` sum, showing `N tok` with the encoding in its tooltip.
+- Counters wired: lorebook entry text + compressed rendering, the entries-pane
+  book total, character description/notes/extra lore through the shared entry
+  editor plus a Content-tab prompt estimate, and state notes per note + total.
+
+**Decisions**
+- Counts come from the server's real tokenizer (the same code the Scroll uses),
+  not a character heuristic; totals sum per-text counts so a book estimate
+  matches the individual entries.
+- The editor connection is best-effort: a landing editor with no chat uses the
+  last used chat connection, then the default encoding.
+
+**Verification**
+- Go route test covers default counts, a batch, and an unknown connection.
+- `token-count` tests cover debounce, summed texts, and empty input (no call).
+- Packaged-build screenshots: state notes show a note count and total; the
+  character Content tab shows per-section counts and the prompt estimate.
+- Full Vitest suite and `scripts/check.ps1` green.
+
 ## 2026-11-20 - Unified label help tooltips (D-093)
 
 **Scope**

@@ -7,6 +7,7 @@ import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } fro
 import type { SelectOption } from "./ui-select";
 import { PICK_PRIORITY_SORTS, PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "./pick-panel";
 import "./ui-help";
+import "./token-count";
 
 export const TYPE_LABEL: Record<LorebookType, string> = {
   user: "user",
@@ -188,6 +189,10 @@ export function renderEntriesPane(host: LorebookHost) {
     <div class="pane">
       <div class="pane-head">
         <h4>${host._book.name} <ui-help label="entry switches" text="The switch on each entry row is the enable gate: a disabled entry never triggers, whatever its turn, keyword or probability methods say."></ui-help></h4>
+        <token-count
+          .texts=${Object.values(host._book.entries ?? {}).map((entry) => entry.description ?? "")}
+          label="book total"
+        ></token-count>
         <span class="spacer"></span>
         <button title="new entry" @click=${() => host.selectEntry(null)}>+</button>
         <details class="pane-menu">

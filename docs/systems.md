@@ -990,7 +990,13 @@ response modes are distinct and must not be described as one path:
   top-layer, viewport-clamped panel that hides immediately on pointer leave
   (Escape/outside click close too) and renders no icon inline.
   Editors and settings use it instead of native `title` tooltips, so field help
-  has one style and one home. The lorebook entry editor is
+  has one style and one home. `token-count` (`components/token-count.ts`) is the
+  one **editor token counter** (D-094): a debounced `<token-count .text>` or
+  `.texts` sum backed by `POST /tokens`, which counts with an optional
+  connection's tokenizer (default `cl100k_base`); `state/tokens.ts` resolves the
+  active chat connection (else the last chat connection) and caches counts per
+  connection + text. The lorebook entry editor, character Content tab, and state
+  panel use it; the lorebook entries pane sums the book total. The lorebook entry editor is
   the reference layout: status row (transient/ignore budget; the entry-row
   switch is the enable gate) → entry
   text → trigger groups in engine priority order (turn cadence →

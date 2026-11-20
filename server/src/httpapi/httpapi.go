@@ -114,6 +114,9 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("PUT /user", h.putUser)
 	mux.HandleFunc("PATCH /user", h.patchUser)
 
+	// Editor token counts (read-only; optional connection tokenizer).
+	mux.HandleFunc("POST /tokens", h.countTokens)
+
 	// Promptbook: private instruction supplements (name-keyed).
 	mux.HandleFunc("GET /promptbook", h.listPromptbook)
 	mux.HandleFunc("GET /promptbook/{name}", h.getPromptbook)

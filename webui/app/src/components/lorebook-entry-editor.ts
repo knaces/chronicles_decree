@@ -3,6 +3,7 @@ import { sharedStyles, uiStyles } from "./styles";
 import { api } from "../api/client";
 import "./ui-multiselect";
 import "./ui-help";
+import "./token-count";
 import type {
   LorebookBM25,
   LorebookMatch,
@@ -128,6 +129,11 @@ export class LorebookEntryEditor extends LitElement {
       }
       .entry-text textarea {
         min-height: 7em;
+      }
+      .entry-text .token-row {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: 1px;
       }
       .trigger-head {
         display: flex;
@@ -392,6 +398,10 @@ export class LorebookEntryEditor extends LitElement {
             : null}
           <textarea aria-label=${this.textLabel || "content"} .value=${spec.description}
             @input=${(e: Event) => this.setSpec({ description: (e.target as HTMLTextAreaElement).value })}></textarea>
+          <span class="token-row"><token-count
+            .text=${spec.description}
+            label=${this.textLabel || "entry text"}
+          ></token-count></span>
         </label>
 
         <details class="section">
@@ -407,7 +417,7 @@ export class LorebookEntryEditor extends LitElement {
             <span>compressed text <ui-help
               label="compressed text"
               text="Shorter variant used in the prompt; trigger matching always uses the original description."
-            ></ui-help></span>
+            ></ui-help> <token-count .text=${spec.compressed ?? ""} label="compressed text"></token-count></span>
             <textarea .value=${spec.compressed ?? ""}
               @input=${(e: Event) => this.setSpec({ compressed: (e.target as HTMLTextAreaElement).value })}></textarea>
           </label>

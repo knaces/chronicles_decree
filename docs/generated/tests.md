@@ -346,6 +346,7 @@
 | `server/src/httpapi/state_routes_test.go` | `TestStateRoutes` | test |
 | `server/src/httpapi/static_test.go` | `TestHealthz` | test |
 | `server/src/httpapi/static_test.go` | `TestStaticMount` | test |
+| `server/src/httpapi/token_routes_test.go` | `TestTokenCounts` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestPutUniverse` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniverseCopyDelete` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniversesRoutes` | test |
@@ -829,6 +830,10 @@
 | `webui/app/src/components/status-bar.test.ts` | reflects live state changes |
 | `webui/app/src/components/status-bar.test.ts` | renders one metric per line |
 | `webui/app/src/components/status-bar.test.ts` | status bar |
+| `webui/app/src/components/token-count.test.ts` | debounces one count and renders the total |
+| `webui/app/src/components/token-count.test.ts` | skips the request for empty text |
+| `webui/app/src/components/token-count.test.ts` | sums several texts for a book or prompt estimate |
+| `webui/app/src/components/token-count.test.ts` | token-count |
 | `webui/app/src/components/turn-detail.test.ts` | renders stored prompt metadata and the stale state |
 | `webui/app/src/components/turn-detail.test.ts` | turn detail prompt tab |
 | `webui/app/src/components/ui-help.test.ts` | closes on Escape and outside click |

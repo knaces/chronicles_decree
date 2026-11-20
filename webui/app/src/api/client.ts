@@ -567,6 +567,15 @@ export const api = {
     patch: (patch: { name?: string; note?: string; config?: unknown; clear?: string[] }) =>
       request<{ name: string; note?: string; config?: unknown }>("PATCH", "/user", patch),
   },
+  tokens: {
+    /** Editor token counts with an optional connection tokenizer. */
+    count: (opts: { text?: string; texts?: string[]; connectionId?: number }) =>
+      request<{ tokens: number; counts?: number[]; encoding: string }>("POST", "/tokens", {
+        text: opts.text ?? "",
+        texts: opts.texts,
+        connection_id: opts.connectionId ?? 0,
+      }),
+  },
   defaults: {
     get: () => request<Defaults>("GET", "/defaults"),
   },

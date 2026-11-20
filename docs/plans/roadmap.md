@@ -215,7 +215,7 @@ bundles stay lowest.
 | FEAT-01…FEAT-08 | D-020, D-016, D-005, D-031, D-038, D-052—D-056 |
 | Post-1.0 UX | D-086 (mobile/responsive webui) |
 | Universe authoring | D-088 (Images tab bulk/edit), D-089 (character-card authoring) |
-| Editor UX | D-094 (editor token counters) |
+| Editor UX | Resolved 2026-11-20 (D-093 unified label tooltips, D-094 editor token counters) |
 | Packaging | D-087 (Windows companion bootstrapper/installer) |
 | QUAL-02…QUAL-12 | D-070, D-066, D-065, D-067—D-069, D-025, D-011, D-010, D-027, D-015, D-007—D-009 |
 | GEN-01…GEN-08 | replaces the remaining duplication called out by priority-audit N-06…N-11; no new `D-*` unless an item slips a wave |
