@@ -965,6 +965,11 @@ response modes are distinct and must not be described as one path:
   (`{ key }`). Used by the party persona picker, universe/card import, the
   activity connection selector, the lorebook attach-book picker, and the landing
   new-chat connection selector.
+- `components/combobox.ts` is the shared query/navigation core for `ui-select`
+  and `ui-multiselect`: search filtering, first/last/move enabled index, open
+  keys, and fixed anchored menu geometry (`measureComboboxMenu`,
+  `sameMenuPosition`). Both keep their own trigger/chip views and now share the
+  menu placement, so long lists and filter chips cannot be clipped by a panel.
 - `components/styles.ts` is the design-system layer. `sharedStyles` owns the
   dark-theme tokens (surface/border/text/accent/danger/success, spacing scale
   `--space-1..5`, radii, font sizes, control heights, focus ring) plus the base

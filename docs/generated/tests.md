@@ -848,6 +848,7 @@
 | `webui/app/src/components/ui-help.test.ts` | ui-help |
 | `webui/app/src/components/ui-multiselect.test.ts` | adds the active suggestion with the arrow keys |
 | `webui/app/src/components/ui-multiselect.test.ts` | adds typed values on Enter and emits change |
+| `webui/app/src/components/ui-multiselect.test.ts` | anchors the suggestion menu with fixed coordinates |
 | `webui/app/src/components/ui-multiselect.test.ts` | backspace removes the last value when the query is empty |
 | `webui/app/src/components/ui-multiselect.test.ts` | dedupes case-insensitively and splits comma input |
 | `webui/app/src/components/ui-multiselect.test.ts` | jumps to the first/last suggestion with Home/End |

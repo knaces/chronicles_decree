@@ -3,6 +3,28 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Shared combobox menu placement (GEN-06)
+
+**Scope**
+- `combobox.ts` now fully backs both dropdowns: search filtering, enabled-item
+  navigation (first/last/move), open keys, and fixed anchored menu geometry
+  (`measureComboboxMenu`/`sameMenuPosition`).
+- `ui-multiselect` adopted the shared geometry: its suggestion menu is now
+  fixed-positioned/clamped like `ui-select`, with the same outside-pointerdown
+  and viewport-change lifecycle. Focus, typing, arrows, Home/End, and Escape go
+  through one `openMenu`/`closeMenu` pair; the chip input stays the view.
+- `ui-select` keeps its virtual/searchable single-select view on the same core.
+
+**Decisions**
+- Suggestion menus must escape narrow panels (including the pick-panel filter
+  multiselect), so the multiselect uses measured fixed coordinates instead of
+  an `absolute` menu inside the component.
+
+**Verification**
+- `ui-multiselect` test asserts the menu receives fixed anchored coordinates;
+  existing select/multiselect/pick-panel suites stay green.
+- Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - Typed route helper: profile, promptbook, lorebook writes (GEN-05)
 
 **Scope**

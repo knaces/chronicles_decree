@@ -4,7 +4,10 @@ import {
   filterCombobox,
   firstEnabledIndex,
   lastEnabledIndex,
+  measureComboboxMenu,
   moveComboboxActive,
+  sameMenuPosition,
+  type MenuPosition,
 } from "./combobox";
 
 export interface MultiSelectOption {
@@ -83,6 +86,7 @@ export class UIMultiSelect extends LitElement {
     _query: { state: true },
     _open: { state: true },
     _active: { state: true },
+    _pos: { state: true },
   };
 
   static styles = [
@@ -159,12 +163,8 @@ export class UIMultiSelect extends LitElement {
         outline: none;
       }
       .menu {
-        position: absolute;
-        z-index: 40;
-        top: calc(100% + 2px);
-        left: 0;
-        right: 0;
-        max-height: 180px;
+        position: fixed;
+        z-index: 200;
         overflow: auto;
         padding: 3px;
         background: var(--panel);
@@ -203,6 +203,7 @@ export class UIMultiSelect extends LitElement {
   declare _query: string;
   declare _open: boolean;
   declare _active: number;
+  declare _pos: MenuPosition;
 
   private lastProp: string[] = [];
 
@@ -214,7 +215,7 @@ export class UIMultiSelect extends LitElement {
   clear(): void {
     this._values = [];
     this._query = "";
-    this._open = false;
+    this.closeMenu();
   }
 
   constructor() {
@@ -229,6 +230,58 @@ export class UIMultiSelect extends LitElement {
     this._query = "";
     this._open = false;
     this._active = 0;
+    this._pos = { left: 0, width: 0, top: null, bottom: null, maxHeight: 180 };
+  }
+
+  disconnectedCallback(): void {
+    this.detachMenuListeners();
+    super.disconnectedCallback();
+  }
+
+  private measure(): void {
+    const control = this.renderRoot.querySelector(".box") as HTMLElement | null;
+    if (!control) return;
+    const next = measureComboboxMenu(control, {
+      desired: 180,
+      searchable: false,
+      minWidth: 0,
+    });
+    if (sameMenuPosition(this._pos, next)) return;
+    this._pos = next;
+  }
+
+  private openMenu(): void {
+    if (this.disabled) return;
+    this.measure();
+    this._open = true;
+    document.addEventListener("pointerdown", this.onDocPointerDown, true);
+    window.addEventListener("resize", this.onViewportChange);
+    window.addEventListener("scroll", this.onViewportChange, true);
+  }
+
+  private closeMenu(): void {
+    this._open = false;
+    this.detachMenuListeners();
+  }
+
+  private detachMenuListeners(): void {
+    document.removeEventListener("pointerdown", this.onDocPointerDown, true);
+    window.removeEventListener("resize", this.onViewportChange);
+    window.removeEventListener("scroll", this.onViewportChange, true);
+  }
+
+  private onDocPointerDown = (event: PointerEvent): void => {
+    if (event.composedPath().includes(this)) return;
+    this.closeMenu();
+  };
+
+  private onViewportChange = (): void => {
+    if (this._open) this.measure();
+  };
+
+  protected updated(changed: Map<string, unknown>): void {
+    if (!this._open) return;
+    if (changed.has("options") || changed.has("values")) this.measure();
   }
 
   protected willUpdate(changed: Map<string, unknown>): void {
@@ -290,7 +343,7 @@ export class UIMultiSelect extends LitElement {
     }
     this._query = "";
     this._active = 0;
-    this._open = true;
+    this.openMenu();
   }
 
   private removeValue(value: string): void {
@@ -319,7 +372,7 @@ export class UIMultiSelect extends LitElement {
       const list = this.suggestions();
       if (list.length === 0) return;
       event.preventDefault();
-      this._open = true;
+      this.openMenu();
       const delta = event.key === "ArrowDown" ? 1 : -1;
       this._active = moveComboboxActive(list, this._active, delta);
       return;
@@ -328,7 +381,7 @@ export class UIMultiSelect extends LitElement {
       const list = this.suggestions();
       if (list.length === 0) return;
       event.preventDefault();
-      this._open = true;
+      this.openMenu();
       this._active =
         event.key === "Home" ? firstEnabledIndex(list) : lastEnabledIndex(list);
       return;
@@ -352,7 +405,7 @@ export class UIMultiSelect extends LitElement {
       return;
     }
     if (event.key === "Escape") {
-      this._open = false;
+      this.closeMenu();
       this._query = "";
     }
   }
@@ -360,13 +413,13 @@ export class UIMultiSelect extends LitElement {
   private onInput(event: Event): void {
     this._query = (event.target as HTMLInputElement).value;
     this._active = firstEnabledIndex(this.suggestions());
-    this._open = true;
+    this.openMenu();
   }
 
   private onFocusOut(event: FocusEvent): void {
     const next = event.relatedTarget as Node | null;
     if (next && this.contains(next)) return;
-    this._open = false;
+    this.closeMenu();
   }
 
   private focusInput(): void {
@@ -410,11 +463,17 @@ export class UIMultiSelect extends LitElement {
           aria-expanded=${this._open}
           @input=${this.onInput}
           @keydown=${this.onKey}
-          @focus=${() => (this._open = true)}
+          @focus=${() => this.openMenu()}
         />
       </div>
       ${this._open
-        ? html`<div class="menu" role="listbox">
+        ? html`<div
+            class="menu"
+            role="listbox"
+            style="left:${this._pos.left}px;width:${this._pos.width}px;${
+              this._pos.top !== null ? `top:${this._pos.top}px;` : `bottom:${this._pos.bottom}px;`
+            }max-height:${this._pos.maxHeight}px"
+          >
             ${suggestions.length === 0
               ? html`<div class="empty">
                   ${this._query.trim() && this.allowCreate

@@ -81,6 +81,16 @@ describe("ui multiselect", () => {
     expect(changes.at(-1)).toEqual(["alpha"]);
   });
 
+  it("anchors the suggestion menu with fixed coordinates", async () => {
+    const el = await mount();
+    input(el).dispatchEvent(new FocusEvent("focus"));
+    await el.updateComplete;
+    const menu = el.shadowRoot!.querySelector<HTMLElement>(".menu");
+    expect(menu).toBeTruthy();
+    expect(menu!.style.left).toBe("8px");
+    expect(menu!.style.width).toBe("160px");
+  });
+
   it("renders option labels and meta while emitting values", async () => {
     const el = document.createElement("ui-multiselect") as UIMultiSelect;
     el.options = [
