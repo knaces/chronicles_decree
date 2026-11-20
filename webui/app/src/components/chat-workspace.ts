@@ -1,5 +1,6 @@
 import { LitElement, html, css, type PropertyValues } from "lit";
 import { sharedStyles } from "./styles";
+import { store } from "../state/store";
 import {
   ACTIVITY_MAX,
   ACTIVITY_MIN,
@@ -13,6 +14,7 @@ import {
   saveLayout,
 } from "../state/layout";
 import "./chat-history";
+import "./budget-bar";
 import "./media-rail";
 import "./activity-panel";
 import "./prompt-bar";
@@ -88,6 +90,11 @@ export class ChatWorkspace extends LitElement {
       chat-history {
         flex: 1;
         min-height: 0;
+      }
+      .budget-row {
+        flex: 0 0 auto;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--border);
       }
       activity-box,
       prompt-bar {
@@ -206,6 +213,8 @@ export class ChatWorkspace extends LitElement {
   declare _activityWidth: number;
   private layoutTouched = false;
   private saveTimer?: number;
+  private unsubscribeStore?: () => void;
+  private lastBudget: unknown = null;
 
   constructor() {
     super();
@@ -226,10 +235,20 @@ export class ChatWorkspace extends LitElement {
       this._partyWidth = layout.partyWidth;
       this._activityWidth = layout.activityWidth;
     });
+    // The budget bar lives above the history panel; re-render only when the
+    // context payload (and therefore the bar) actually changes.
+    this.unsubscribeStore = store.subscribe(() => {
+      const budget = store.context?.budget ?? null;
+      if (budget === this.lastBudget) return;
+      this.lastBudget = budget;
+      this.requestUpdate();
+    });
   }
 
   disconnectedCallback(): void {
     if (this.saveTimer) window.clearTimeout(this.saveTimer);
+    this.unsubscribeStore?.();
+    this.unsubscribeStore = undefined;
     super.disconnectedCallback();
   }
 
@@ -351,6 +370,11 @@ export class ChatWorkspace extends LitElement {
             `
           : null}
         <div class="left">
+          ${store.context?.budget
+            ? html`<div class="budget-row">
+                <budget-bar compact .budget=${store.context.budget}></budget-bar>
+              </div>`
+            : null}
           <chat-history></chat-history>
           <media-rail ?collapsed=${this.mediaCollapsed}></media-rail>
           <div class="splitter" title="drag to resize prompt" @pointerdown=${this.startPromptResize}></div>

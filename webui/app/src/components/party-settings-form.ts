@@ -40,8 +40,33 @@ export class PartySettingsForm extends LitElement {
       }
       .grid {
         display: grid;
-        grid-template-columns: repeat(2, minmax(0, 1fr));
+        /* Container-agnostic: the party rail is narrow even on a wide window,
+           so two fixed columns clipped the selects. Auto-fit collapses to one
+           column before the controls can overflow. */
+        grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
         gap: 8px;
+      }
+      select,
+      input,
+      textarea {
+        width: 100%;
+        min-width: 0;
+        max-width: 100%;
+        box-sizing: border-box;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 11px;
+        line-height: 1.4;
+      }
+      details.sets {
+        border-top: 1px solid var(--border);
+        padding-top: 6px;
+      }
+      details.sets > summary {
+        cursor: pointer;
+        font-size: 12px;
+        color: var(--muted);
       }
       label {
         display: grid;
@@ -63,11 +88,6 @@ export class PartySettingsForm extends LitElement {
         gap: 6px;
         flex-wrap: wrap;
         align-items: center;
-      }
-      @media (max-width: 780px) {
-        .grid {
-          grid-template-columns: 1fr;
-        }
       }
     `,
   ];
@@ -148,6 +168,7 @@ export class PartySettingsForm extends LitElement {
   render() {
     const d = this.draft;
     const chat = this.mode === "chat";
+    const inheritLabel = chat ? "inherit profile" : "chat connection";
     return html`
       <form @submit=${(e: Event) => {
         e.preventDefault();
@@ -161,35 +182,6 @@ export class PartySettingsForm extends LitElement {
             @change=${(e: CustomEvent<boolean>) => this.patchDraft({ enabled: e.detail })}
           ></ui-toggle>
           <div class="grid">
-            <label>party response
-              <select
-                .value=${d.party_response}
-                @change=${(e: Event) => this.patchDraft({ party_response: (e.target as HTMLSelectElement).value as PartySettings["party_response"] })}
-              >
-                <option value="grouped">grouped</option>
-                <option value="individual">individual (concurrent)</option>
-                <option value="individual-turn">individual (turn based)</option>
-              </select>
-            </label>
-            <label>universe response
-              <select
-                .value=${d.universe_response}
-                @change=${(e: Event) => this.patchDraft({ universe_response: (e.target as HTMLSelectElement).value as PartySettings["universe_response"] })}
-              >
-                <option value="user">user</option>
-                <option value="grouped">grouped</option>
-                <option value="individual">individual</option>
-              </select>
-            </label>
-            <label>sort
-              <select
-                .value=${d.sort}
-                @change=${(e: Event) => this.patchDraft({ sort: (e.target as HTMLSelectElement).value as PartySettings["sort"] })}
-              >
-                <option value="position">position</option>
-                <option value="random">random</option>
-              </select>
-            </label>
             <label>party text shown in
               <select
                 .value=${d.display}
@@ -200,39 +192,14 @@ export class PartySettingsForm extends LitElement {
                 <option value="last-reply">last reply only</option>
               </select>
             </label>
-            <label>group connection
+            <label>sort
               <select
-                .value=${d.group_connection}
-                @change=${(e: Event) => this.patchDraft({ group_connection: (e.target as HTMLSelectElement).value as PartySettings["group_connection"] })}
+                .value=${d.sort}
+                @change=${(e: Event) => this.patchDraft({ sort: (e.target as HTMLSelectElement).value as PartySettings["sort"] })}
               >
-                <option value="party">party</option>
-                <option value="chat">chat</option>
+                <option value="position">position</option>
+                <option value="random">random</option>
               </select>
-            </label>
-            ${chat
-              ? html`<label>single response connection
-                  ${this.connectionSelect(
-                    d.response_connection,
-                    (id) => this.patchDraft({ response_connection: id }),
-                    "inherit profile",
-                  )}
-                </label>
-                <label>group generation connection
-                  ${this.connectionSelect(
-                    d.generation_connection,
-                    (id) => this.patchDraft({ generation_connection: id }),
-                    "inherit profile",
-                  )}
-                </label>`
-              : null}
-            <label>chain limit
-              <input
-                type="number"
-                min="1"
-                max="32"
-                .value=${String(d.chain_limit)}
-                @change=${(e: Event) => this.patchDraft({ chain_limit: Number((e.target as HTMLInputElement).value) || 4 })}
-              />
             </label>
           </div>
           ${chat
@@ -246,26 +213,75 @@ export class PartySettingsForm extends LitElement {
 
         <section>
           <h4>Party generation</h4>
-          <details>
-            <summary>single member <span class="muted">(append to the default prompt)</span></summary>
+          <div class="grid primary">
+            <label>connection
+              ${this.connectionSelect(
+                d.generation_connection,
+                (id) => this.patchDraft({ response_connection: id, generation_connection: id, group_connection: "party" }),
+                inheritLabel,
+              )}
+            </label>
+            <label>method
+              <select
+                .value=${d.party_response}
+                @change=${(e: Event) => this.patchDraft({ party_response: (e.target as HTMLSelectElement).value as PartySettings["party_response"] })}
+              >
+                <option value="grouped">grouped (one call)</option>
+                <option value="individual">individual (concurrent)</option>
+                <option value="individual-turn">individual (turn based)</option>
+              </select>
+            </label>
+          </div>
+          <span class="hint">
+            One connection covers both single and grouped party calls; the method only changes how the
+            model is asked for them.
+          </span>
+          <div class="grid">
+            <label>chain limit
+              <input
+                type="number"
+                min="1"
+                max="32"
+                .value=${String(d.chain_limit)}
+                @change=${(e: Event) => this.patchDraft({ chain_limit: Number((e.target as HTMLInputElement).value) || 4 })}
+              />
+            </label>
+          </div>
+          <details class="sets">
+            <summary>Instruction sets</summary>
             ${this.promptField("single instruction", d.single, (text) => this.patchDraft({ single: text }))}
             ${this.promptField("post instruction", d.party_post, (text) => this.patchDraft({ party_post: text }))}
-          </details>
-          <details>
-            <summary>grouped members <span class="muted">(append to the default prompt)</span></summary>
             ${this.promptField("group instruction", d.group, (text) => this.patchDraft({ group: text }))}
           </details>
         </section>
 
         <section>
           <h4>Universe generation</h4>
-          <ui-toggle
-            label="include volatile state notes in party reactions"
-            .checked=${d.universe_state_notes}
-            @change=${(e: CustomEvent<boolean>) => this.patchDraft({ universe_state_notes: e.detail })}
-          ></ui-toggle>
+          <div class="grid primary">
+            <label>connection
+              ${this.connectionSelect(
+                d.universe_party_connection,
+                (id) => this.patchDraft({ universe_party_connection: id }),
+                "inherit chat connection",
+              )}
+            </label>
+            <label>method
+              <select
+                .value=${d.universe_response}
+                @change=${(e: Event) => this.patchDraft({ universe_response: (e.target as HTMLSelectElement).value as PartySettings["universe_response"] })}
+              >
+                <option value="user">user (inline, no extra call)</option>
+                <option value="grouped">grouped (one call)</option>
+                <option value="individual">individual (per member)</option>
+              </select>
+            </label>
+          </div>
+          <span class="hint">
+            Extra universe reaction calls after party replies. The user method writes the scene reply
+            itself, so the connection and pacing only apply to grouped/individual reactions.
+          </span>
           <div class="grid">
-            <label>party pacing
+            <label>pacing
               <select
                 .value=${String(d.pacing_index)}
                 @change=${(e: Event) => this.patchDraft({ pacing_index: Number((e.target as HTMLSelectElement).value) || 0 })}
@@ -275,29 +291,32 @@ export class PartySettingsForm extends LitElement {
                 )}
               </select>
             </label>
-            <label>universe party-response connection
-              ${this.connectionSelect(
-                d.universe_party_connection,
-                (id) => this.patchDraft({ universe_party_connection: id }),
-                "inherit chat connection",
-              )}
-            </label>
           </div>
-          <details>
-            <summary>user reply <span class="muted">(main scene)</span></summary>
-            ${this.wrapFields("user_header", "user_footer", "user_final", "final instruction (empty disables)")}
-          </details>
-          <details>
-            <summary>party reaction <span class="muted">(separate universe → party calls)</span></summary>
-            ${this.wrapFields("party_header", "party_footer", "party_final", "final instruction")}
-            ${this.promptField("post instruction", d.party_post_instruct, (text) => this.patchDraft({ party_post_instruct: text }))}
+          <ui-toggle
+            label="include volatile state notes in party reactions"
+            .checked=${d.universe_state_notes}
+            @change=${(e: CustomEvent<boolean>) => this.patchDraft({ universe_state_notes: e.detail })}
+          ></ui-toggle>
+          <details class="sets">
+            <summary>Instruction sets</summary>
+            <details>
+              <summary>user reply <span class="muted">(main scene)</span></summary>
+              ${this.wrapFields("user_header", "user_footer", "user_final", "final instruction (empty disables)")}
+            </details>
+            <details>
+              <summary>party reaction <span class="muted">(separate universe → party calls)</span></summary>
+              ${this.wrapFields("party_header", "party_footer", "party_final", "final instruction")}
+              ${this.promptField("post instruction", d.party_post_instruct, (text) => this.patchDraft({ party_post_instruct: text }))}
+            </details>
           </details>
         </section>
 
-        <div class="actions">
-          <button type="submit">save</button>
-          <button type="button" @click=${() => this.dispatchEvent(new CustomEvent("cancel"))}>cancel</button>
-        </div>
+        ${chat
+          ? html`<div class="actions">
+              <button type="submit">save</button>
+              <button type="button" @click=${() => this.dispatchEvent(new CustomEvent("cancel"))}>cancel</button>
+            </div>`
+          : html`<span class="hint">These are profile defaults; the Settings save action stores them.</span>`}
       </form>
     `;
   }

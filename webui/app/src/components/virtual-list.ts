@@ -56,6 +56,42 @@ export class VirtualList<T = unknown> extends LitElement {
     .row:hover {
       background: rgba(124, 156, 255, 0.05);
     }
+    /* Leading row switch (entry enable/disable): a compact pill so it reads as
+       a control, not as a badge, and never takes the row's click. */
+    .row .row-toggle {
+      flex: 0 0 auto;
+      width: 26px;
+      height: 15px;
+      padding: 0;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      position: relative;
+      cursor: pointer;
+    }
+    .row .row-toggle::after {
+      content: "";
+      position: absolute;
+      top: 1px;
+      left: 1px;
+      width: 11px;
+      height: 11px;
+      border-radius: 50%;
+      background: var(--muted);
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .row .row-toggle.on {
+      border-color: var(--accent);
+      background: rgba(124, 156, 255, 0.22);
+    }
+    .row .row-toggle.on::after {
+      transform: translateX(11px);
+      background: var(--accent);
+    }
+    .row .row-toggle:focus-visible {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
     .row.selected {
       background: rgba(124, 156, 255, 0.12);
       box-shadow: inset 2px 0 0 var(--accent);

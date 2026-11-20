@@ -91,8 +91,11 @@ multiuser; otherwise there would be no account that single mode can authenticate
 
 - Default bind is `127.0.0.1`.
 - Use `-listen 0.0.0.0:8080` or `-port` plus the configured host for LAN.
-- There is no built-in TLS. Put the server behind a trusted tunnel/VPN for
-  remote access; login is the application boundary, not a replacement for
+- TLS is optional and built in: pass `-tls-cert`/`-tls-key` (or
+  `CHRONICLES_TLS_CERT`/`CHRONICLES_TLS_KEY`) to serve HTTPS. Without them the
+  server is plain HTTP; an `https://` URL then fails with
+  `SSL_ERROR_RX_RECORD_TOO_LONG`. Put a trusted tunnel/VPN in front for remote
+  access either way; login is the application boundary, not a replacement for
   transport security.
 - System settings can store listen/port/auth-mode changes; they apply on restart.
 - `-listen` and `-port` cannot be combined.
@@ -116,5 +119,5 @@ shared folder. Profiles are never merged.
 - invitation emails
 - primary/owner transfer beyond last-admin protection
 - per-profile public folders
-- TLS/reverse-proxy automation
+- automatic certificate provisioning/ACME (manual `-tls-cert`/`-tls-key` is built in)
 - full backup/restore UI

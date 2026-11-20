@@ -2,7 +2,6 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store, swipeOriginalsForGroup } from "../state/store";
 import { api } from "../api/client";
-import "./budget-bar";
 import { parseRoute, openWindowFor } from "../router";
 import { confirmAction, promptText } from "./prompt-dialog";
 import { sync } from "../state/sync";
@@ -87,10 +86,6 @@ export class ChatHistory extends LitElement {
       }
       .head .spacer {
         flex: 1;
-      }
-      .budget-row {
-        padding: 4px 8px;
-        border-bottom: 1px solid var(--border);
       }
       .select-bar {
         display: flex;
@@ -623,9 +618,6 @@ export class ChatHistory extends LitElement {
               <button class="icon" title="Pop out history" @click=${this.popOut}>↗</button>
             </div>`}
       </div>
-      ${store.context?.budget
-        ? html`<div class="budget-row"><budget-bar compact .budget=${store.context.budget}></budget-bar></div>`
-        : null}
       ${this._selectionActive
         ? html`<div class="select-bar">
             <span>

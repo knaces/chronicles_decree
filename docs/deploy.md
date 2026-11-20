@@ -106,8 +106,25 @@ ssh -L 8080:127.0.0.1:8080 <you>@<mini-pc>
 ```
 
 After setup, the default service binds `0.0.0.0:8080` for LAN access. Open the
-port in the firewall if needed. For internet exposure, put a TLS reverse proxy in
-front of `127.0.0.1:8080` and set `CHRONICLES_LISTEN=127.0.0.1:8080`.
+port in the firewall if needed. For internet exposure, either pass
+`CHRONICLES_TLS_CERT`/`CHRONICLES_TLS_KEY` (built-in HTTPS) or put a TLS reverse
+proxy in front of `127.0.0.1:8080` and set `CHRONICLES_LISTEN=127.0.0.1:8080`.
+
+### TLS
+
+The server speaks plain HTTP unless a certificate and key are supplied:
+
+```bash
+CHRONICLES_TLS_CERT=/etc/chronicles-decree/cert.pem \
+CHRONICLES_TLS_KEY=/etc/chronicles-decree/key.pem \
+CHRONICLES_LISTEN=0.0.0.0:8443 \
+/opt/chronicles-decree/chronicles-server
+```
+
+Both files are required together; one alone fails at startup rather than
+silently serving HTTP. Session cookies switch to `Secure` automatically (also
+behind a proxy that sends `X-Forwarded-Proto: https`). With a reverse proxy that
+already terminates TLS, keep the server on plain HTTP bound to loopback.
 
 ## Configuration
 
@@ -124,6 +141,7 @@ system settings. The systemd unit passes no flags, so
 | `CHRONICLES_UNIVERSE_ROOT` | universe template root (default `<exe dir>/templates/universe`) |
 | `CHRONICLES_CHARACTER_ROOT` | character template root seeded into each profile (default `<exe dir>/templates/character`) |
 | `CHRONICLES_DEFAULTS` | `defaults.json` path (default `<exe dir>/templates/defaults.json`) |
+| `CHRONICLES_TLS_CERT` / `CHRONICLES_TLS_KEY` | PEM certificate + key; both set serves HTTPS (`-tls-cert`/`-tls-key`) |
 
 `/opt/chronicles-decree/chronicles-server -version` prints the packaged version.
 
@@ -172,6 +190,32 @@ sudo bash /opt/chronicles-decree/packaging/uninstall.sh --purge  # delete data +
 - `journalctl -u chronicles-decree -n 100` for startup errors.
 - `curl /healthz` returns 200 when the HTTP layer is up; provider connectivity is
   separate.
+- Browser error `SSL_ERROR_RX_RECORD_TOO_LONG` (or
+  `ERR_SSL_PROTOCOL_ERROR`) means the page was opened as `https://` on the plain
+  HTTP port: the TLS handshake reaches HTTP bytes. Open `http://<host>:<port>`
+  instead, or serve HTTPS with `CHRONICLES_TLS_CERT`/`CHRONICLES_TLS_KEY`. The
+  startup log prints the exact scheme and URL it serves. A browser that cached
+  HSTS for the host keeps forcing https — clear it or use the HTTPS port.
+- The compression companion logs `running but not ready: llmlingua is not
+  installed` once and keeps running: the server uses its pure-Go heuristic.
+  Run the installer built into the binary — no PowerShell policy involved:
+  `setup-companion.cmd` (packaged Windows build) or
+  `chronicles-server -companion-setup` (`-companion-setup-check` to diagnose,
+  `-companion-uv` to let uv download a managed Python). It picks a Python
+  3.10-3.12, builds an isolated venv, and verifies the import. The server log
+  names the interpreter it chose and any version mismatch (Python 3.13 without
+  wheels, for example). `companion/setup.sh` covers Linux/macOS checkouts.
+- `ERR_SSL_PROTOCOL_ERROR`, `ERR_EMPTY_RESPONSE`, or `code 400, message Bad
+  request version` in the log: those come from opening the **companion port**
+  (8099) in a browser. It is the loopback compression sidecar, plain HTTP, with
+  no web UI. The companion now answers a TLS handshake with a JSON 400 that
+  says so (one warning line, no binary noise). Use the server port — 8080 by
+  default, or your `CHRONICLES_TLS_CERT` port.
+- No Python at all? `companion\setup-windows.ps1 -Uv` uses uv to download a
+  managed Python (no admin), or disable the sidecar
+  (`app.companion.autolaunch: false`) and rely on the browser worker/heuristic.
+  A remote sidecar can also run under WSL/Docker/another host via
+  `user.config.compressor.server.endpoint`. See `companion/README.md`.
 - If the service cannot write data, check ownership of
   `/var/lib/chronicles-decree` and the `ReadWritePaths=` entry in the unit.
 - The unit hardens the service (`ProtectSystem=strict`, `ProtectHome`,

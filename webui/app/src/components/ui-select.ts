@@ -12,6 +12,7 @@ import {
   type MenuPosition,
 } from "./combobox";
 import "./virtual-scroller";
+import "./ui-select-option";
 
 export interface SelectOption {
   key: string | number;
@@ -169,61 +170,6 @@ export class UISelect extends LitElement {
       .options.virtual {
         overflow: hidden;
         padding: 0;
-      }
-      .option {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        width: 100%;
-        min-width: 0;
-        border: 0;
-        border-radius: 4px;
-        background: transparent;
-        padding: 4px 6px;
-        text-align: left;
-        color: var(--text);
-        cursor: pointer;
-        font: inherit;
-        font-size: 13px;
-      }
-      .option:hover,
-      .option.active {
-        background: rgba(124, 156, 255, 0.12);
-        border-color: transparent;
-      }
-      .option.selected {
-        color: var(--accent);
-      }
-      .option:disabled {
-        opacity: 0.45;
-      }
-      .option-main {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        gap: 1px;
-      }
-      .option-label {
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .option-meta {
-        font-size: 11px;
-        color: var(--muted);
-        overflow: hidden;
-        text-overflow: ellipsis;
-        white-space: nowrap;
-      }
-      .badge {
-        flex: 0 0 auto;
-        font-size: 10px;
-        color: var(--muted);
-        border: 1px solid var(--border);
-        border-radius: 999px;
-        padding: 0 5px;
-        white-space: nowrap;
       }
       .empty {
         padding: 8px;
@@ -481,24 +427,25 @@ export class UISelect extends LitElement {
   private renderOption(option: SelectOption, index: number): TemplateResult {
     const selected = sameKey(option.key, this.value);
     const active = index === this._active;
+    // `role`/`aria-selected` stay on the host so the listbox relationship is
+    // readable by assistive tech even inside virtual-scroller's shadow root.
     return html`
-      <button
-        type="button"
-        class="option ${selected ? "selected" : ""} ${active ? "active" : ""}"
+      <ui-select-option
+        class="option"
         role="option"
         aria-selected=${selected ? "true" : "false"}
         data-index=${index}
         style=${this.virtual ? `height:${this.rowHeight}px` : ""}
+        .label=${option.label}
+        .meta=${option.meta ?? ""}
+        .icon=${option.icon ?? ""}
+        .iconAlt=${option.iconAlt ?? ""}
+        .badge=${option.badge ?? ""}
+        ?selected=${selected}
+        ?active=${active}
         ?disabled=${option.disabled}
         @click=${() => this.choose(option)}
-      >
-        ${this.renderIcon(option)}
-        <span class="option-main">
-          <span class="option-label">${option.label}</span>
-          ${option.meta ? html`<span class="option-meta">${option.meta}</span>` : null}
-        </span>
-        ${option.badge ? html`<span class="badge">${option.badge}</span>` : null}
-      </button>
+      ></ui-select-option>
     `;
   }
 

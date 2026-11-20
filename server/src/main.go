@@ -64,12 +64,42 @@ func main() {
 		charRoot     = flag.String("character-root", envString("CHRONICLES_CHARACTER_ROOT", ""), "root of character templates seeded into each profile (default: <exe dir>/templates/character)")
 		webuiDir     = flag.String("webui-root", envString("CHRONICLES_WEBUI_ROOT", ""), "root of the built webui (default: <exe dir>/webui)")
 		defaultsPath = flag.String("defaults", envString("CHRONICLES_DEFAULTS", ""), "path to defaults.json (default: <exe dir>/templates/defaults.json)")
+		tlsCert      = flag.String("tls-cert", envString("CHRONICLES_TLS_CERT", ""), "TLS certificate (PEM); with -tls-key serves HTTPS")
+		tlsKey       = flag.String("tls-key", envString("CHRONICLES_TLS_KEY", ""), "TLS private key (PEM); required with -tls-cert")
 		showVersion  = flag.Bool("version", false, "print the build version and exit")
+
+		setupCompanion  = flag.Bool("companion-setup", false, "create or repair the compression companion venv, then exit")
+		setupCheckOnly  = flag.Bool("companion-setup-check", false, "report companion interpreter/venv status, then exit")
+		setupVenv       = flag.String("companion-venv", "", "companion venv path (default: <companion dir>/.venv)")
+		setupCUDA       = flag.Bool("companion-cuda", false, "install CUDA torch wheels instead of the CPU index")
+		setupUV         = flag.Bool("companion-uv", false, "let uv download a managed Python 3.12")
+		setupForce      = flag.Bool("companion-force", false, "recreate an existing companion venv")
+		setupSkipVerify = flag.Bool("companion-skip-verify", false, "skip the final import check during setup")
 	)
 	flag.Parse()
 	if *showVersion {
 		fmt.Println(buildVersion)
 		return
+	}
+	if *setupCompanion || *setupCheckOnly {
+		script := companion.Path()
+		err := companion.RunSetup(context.Background(), script, companion.SetupOptions{
+			VEnv:       *setupVenv,
+			CUDA:       *setupCUDA,
+			UseUV:      *setupUV,
+			Force:      *setupForce,
+			Check:      *setupCheckOnly,
+			SkipVerify: *setupSkipVerify,
+		}, os.Stdout)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "companion setup: %v\n", err)
+			os.Exit(1)
+		}
+		return
+	}
+	useTLS, err := tlsEnabled(*tlsCert, *tlsKey)
+	if err != nil {
+		log.Fatalf("tls: %v", err)
 	}
 
 	dPath := *defaultsPath
@@ -97,12 +127,20 @@ func main() {
 	var companionSupervisor *companion.Supervisor
 	if appDefaults.App.Companion.AutoLaunch {
 		script := companion.Path()
+		// Pick an interpreter that can actually import llmlingua: on Windows the
+		// py launcher can point a version flag at another install, and newer
+		// Python releases often have no torch/llmlingua wheels yet.
+		interp := companion.ResolvePython(script, appDefaults.App.Companion.Python)
+		if interp.Note != "" {
+			log.Printf("companion: %s", interp.Note)
+		}
 		companionSupervisor = companion.New(companion.Config{
-			Enabled: true,
-			Host:    appDefaults.App.Companion.Listen,
-			Port:    appDefaults.App.Companion.Port,
-			Script:  script,
-			Python:  companion.Python(script, appDefaults.App.Companion.Python),
+			Enabled:    true,
+			Host:       appDefaults.App.Companion.Listen,
+			Port:       appDefaults.App.Companion.Port,
+			Script:     script,
+			Python:     interp.Path,
+			PythonArgs: interp.Args,
 		}, log.Printf)
 		companionSupervisor.Start()
 	}
@@ -159,8 +197,18 @@ func main() {
 		}
 	}()
 
-	log.Printf("listening on http://%s (data dir: %s, auth: %s)", addr, *dataDir, authMode(authManager))
-	serveErr := srv.ListenAndServe()
+	log.Printf("listening on %s://%s (data dir: %s, auth: %s)", serveScheme(useTLS), addr, *dataDir, authMode(authManager))
+	if !useTLS {
+		// The most common load failure is opening https:// on the plain HTTP
+		// port: the TLS handshake hits HTTP bytes (SSL_ERROR_RX_RECORD_TOO_LONG).
+		log.Printf("plain HTTP only: open http://%s, or pass -tls-cert/-tls-key to serve HTTPS", addr)
+	}
+	var serveErr error
+	if useTLS {
+		serveErr = srv.ListenAndServeTLS(*tlsCert, *tlsKey)
+	} else {
+		serveErr = srv.ListenAndServe()
+	}
 	if serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 		log.Printf("serve: %v", serveErr)
 	}
@@ -228,6 +276,34 @@ func portOf(addr string) int {
 	}
 	n, _ := strconv.Atoi(port)
 	return n
+}
+
+// tlsEnabled reports whether the server should serve HTTPS. Both files are
+// required together: silently falling back to plain HTTP when only one is set
+// would look exactly like the SSL_ERROR_RX_RECORD_TOO_LONG load failure.
+func tlsEnabled(cert, key string) (bool, error) {
+	cert = strings.TrimSpace(cert)
+	key = strings.TrimSpace(key)
+	switch {
+	case cert == "" && key == "":
+		return false, nil
+	case cert == "" || key == "":
+		return false, errors.New("-tls-cert and -tls-key must be set together")
+	}
+	for _, file := range []string{cert, key} {
+		if _, err := os.Stat(file); err != nil {
+			return false, fmt.Errorf("tls file: %w", err)
+		}
+	}
+	return true, nil
+}
+
+// serveScheme is the URL scheme for the startup log line.
+func serveScheme(useTLS bool) string {
+	if useTLS {
+		return "https"
+	}
+	return "http"
 }
 
 // webuiRoot resolves the built UI root: explicit flag wins, otherwise

@@ -46,7 +46,7 @@ describe("landing menu", () => {
   it("keeps library actions at the top level and nests Users under Settings", async () => {
     const el = await mount();
     const labels = rootLabels(el);
-    expect(labels).toEqual(["Universes", "Promptbook", "Characters", "Lorebooks", "Image lab", "Settings ▾"]);
+    expect(labels).toEqual(["Universes", "Promptbook", "Characters", "Lorebooks", "Settings ▾"]);
     expect(labels).not.toContain("Users");
 
     itemButton(el, "Settings").click();

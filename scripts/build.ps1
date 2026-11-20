@@ -163,8 +163,28 @@ New-Item -ItemType Directory -Force -Path (Join-Path $out "webui") | Out-Null
 Copy-Item -Force (Join-Path $webui "index.html") (Join-Path $out "webui")
 Copy-Item -Recurse -Force (Join-Path $webui "default") (Join-Path $out "webui\default")
 New-Item -ItemType Directory -Force -Path (Join-Path $out "companion") | Out-Null
-foreach ($name in @("compressor_server.py", "requirements.txt", "README.md")) {
+foreach ($name in @("compressor_server.py", "requirements.txt", "README.md", "setup-windows.ps1", "setup.sh")) {
     Copy-Item -Force (Join-Path $repo "companion\$name") (Join-Path $out "companion")
+}
+if ($goos -eq "windows") {
+    # Double-clickable wrapper: the setup logic lives in the binary, so this
+    # works under the default PowerShell execution policy (no bypass flag).
+    $setupCmd = @'
+@echo off
+setlocal
+rem Chronicles Decree compression companion setup.
+rem Installs/repairs the companion venv via the server binary.
+rem Pass flags through, e.g.: setup-companion.cmd -companion-uv
+"%~dp0chronicles-server.exe" -companion-setup %*
+set code=%errorlevel%
+if not "%code%"=="0" (
+  echo.
+  echo Companion setup reported a problem; the output above explains why.
+)
+if "%~1"=="" pause
+exit /b %code%
+'@
+    Set-Content -Path (Join-Path $out "setup-companion.cmd") -Value $setupCmd -Encoding Ascii
 }
 Set-Content -Path (Join-Path $out "VERSION") -Value $Version
 if ($goos -eq "linux") {

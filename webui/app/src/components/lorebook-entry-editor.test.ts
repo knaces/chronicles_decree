@@ -187,4 +187,23 @@ describe("lorebook entry editor", () => {
     remove?.click();
     expect(removed).toBe(true);
   });
+
+  it("keeps keyword search and score match as peer methods", async () => {
+    const el = await mount();
+    const root = el.shadowRoot!;
+    const titles = [...root.querySelectorAll(".group-title")].map((node) => node.textContent?.trim());
+    expect(titles).toEqual(["turn cadence", "keyword search", "score match", "probability"]);
+
+    const score = [...root.querySelectorAll(".group")].find(
+      (group) => group.querySelector(".group-title")?.textContent?.trim() === "score match",
+    ) as HTMLElement;
+    expect(score.textContent).toContain("BM25");
+    expect(score.textContent).toContain("RRF");
+    expect(score.textContent).toContain("vector retrieval");
+    // The old nested "BM25 score match" label is gone: BM25 is a sub-block of Score match.
+    expect(root.textContent).not.toContain("BM25 score match");
+
+    // BM25 knobs still live under the score match block.
+    expect(score.textContent).toContain("top K");
+  });
 });

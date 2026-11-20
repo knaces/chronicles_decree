@@ -3,6 +3,279 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Lorebook and universe editor cleanup
+
+**Scope**
+- Lorebook entry editor now presents **peer trigger methods** — turn cadence,
+  keyword search, score match, probability — instead of nesting BM25 under
+  keyword. **Score match** contains the BM25 block (enabled + k/b/top K), the
+  **RRF** constant, and the reserved **vector retrieval** fields (threshold,
+  max results). The scan window/cooldown stay with keyword search and are
+  labelled as shared by both matchers.
+- Entry rows in the lorebook pane carry a **leading enable switch**
+  (`pick-panel` `PickItem.toggle`, styled inside `virtual-list`) that emits
+  `toggle` without selecting the row; the transient flag remains a right-side
+  badge. `chat-lorebook.toggleEntry` flips `enabled` via the entry PUT and
+  reloads the book.
+- **Clear/delete book** moved out of the entry editor into a ⋯ menu in the
+  entries-pane header; the entry editor is now only about the entry.
+- Universe editor form tabs are **General | Lorebook | Images | Characters**:
+  the tagged gallery moved to Images, examples are a collapsed block on
+  General, and Characters lists the read-only `characters/<key>.json` cards
+  with **import into library**. Bundles/bulk amenities recorded as D-088
+  (image import/editing) and D-089 (character-card authoring).
+
+**Decisions**
+- Keep the persisted matcher schema (`match.keyword`, `match.score_match.BM25`,
+  `match.score_match.vector`); only the editor groups it by intent, so existing
+  cards and the engine are untouched.
+- A disable switch is a row affordance, not a selection: clicking it must not
+  open the entry editor, which is why `pick-panel` stops propagation.
+- Importing a universe character card is safe for template universes (it copies
+  into the profile library), so the action is shown whenever the card exists.
+
+**Verification**
+- New/extended tests: `pick-panel` leading toggle (switch role, no select),
+  `lorebook-views` entry row toggle/badges, entry-editor peer-method structure,
+  universe-editor Images/Characters tabs + collapsed examples + card import
+  row. Full Vitest suite green.
+
+## 2026-11-20 - Chat surface cleanup: menus, budget row, party settings groups
+
+**Scope**
+- Removed the **Image lab** menu entries from the landing menu and the chat
+  **Global** dropdown; the lab remains the Debug window's **Images** tab, so
+  there is one entry instead of three. `imageLabItem` is gone from the menu
+  builders.
+- The compact **budget bar** moved out of `chat-history` into its own row in
+  `chat-workspace`, directly above the history panel. The workspace subscribes
+  to the store and re-renders only when the budget identity changes; the history
+  component no longer imports `budget-bar`.
+- Party settings reorganized into three sections: **General** (enabled, party
+  text shown in, sort), **Party generation** (connection + method first, chain
+  limit, collapsed instruction sets), **Universe generation** (connection +
+  method first, pacing, volatile state notes, collapsed instruction sets).
+  Instruction sets collapse under one summary per group.
+- **One connection per generation group**: a party response exists either
+  single or grouped, so the single/group/`group_connection` trio is replaced by
+  one selector that writes the same id to `party_response_connection` and
+  `party_generation_connection` and pins `group_connection: "party"`. The
+  universe group keeps its own connection (separate reaction calls).
+- Settings → Profile drops the duplicate "Default party connections" fieldset;
+  the shared form's connection select now edits `user.config.connections`
+  defaults, and profile mode no longer renders dead save/cancel buttons.
+- The form grid is container-agnostic (`repeat(auto-fit, minmax(min(100%,
+  170px), 1fr))`) so the narrow party rail collapses to one column instead of
+  clipping selects; controls are `width: 100%; min-width: 0`.
+
+**Decisions**
+- Keep the persisted keys (`party_response_connection`,
+  `party_generation_connection`) so existing chats/profile data still resolve;
+  only the editor collapses them into one value. `chatPartyPatch` normalizes
+  `group_connection` to `party` when a connection is chosen.
+- Method wording now states the call shape: grouped (one call), individual
+  (concurrent), individual (turn based); universe: user (inline, no extra
+  call), grouped, individual (per member).
+
+**Verification**
+- New `party-settings-form` tests (three sections, connection+method first, one
+  connection select per group, collapsed instruction sets, volatile switch
+  placement, no dead buttons in profile mode); `landing-menu` labels test
+  updated; `settingsDraft`/`profilePartyPatch` behavior covered by existing
+  party tests.
+- Visual check against the packaged build (party settings screenshot) plus DOM
+  assertions that the budget row sits above `chat-history` and the menus no
+  longer list Image lab.
+
+## 2026-11-20 - Dropdown rows own their styles (`ui-select-option`)
+
+**Scope**
+- `ui-select`'s virtualized option lists render through `virtual-scroller`, so
+  the component's `.option` CSS never reached the rows: they appeared as
+  native content-width buttons (white boxes that could overflow the menu). Rows
+  now render through **`ui-select-option`**, a component that owns its own
+  shadow styles and is used by both the virtual and plain paths.
+- Row invariants: `width:100%`, `min-width:0`, `box-sizing:border-box`, a
+  flex main column (`flex:1 1 auto`) with ellipsized label/meta, fixed-size
+  icon, and a badge capped at `max-width:40%` that also ellipsizes — so extra
+  elements in the row cannot overflow the menu.
+- `role="option"`/`aria-selected` stay on the row **host** (inside the
+  scroller's shadow root but still in the listbox's flat tree); the inner
+  button is presentation-only with `tabindex="-1"`.
+- `ui-select` keeps only container CSS (`.options`, `.empty`) and passes
+  label/meta/icon/badge/selected/active/disabled as properties; hover and
+  active states live in the row component.
+
+**Decisions**
+- A component rather than inline styles: the repo's rule for virtualized rows
+  is that the row owns its presentation, and inline `style` strings would not
+  carry hover/selected states.
+- Do not disable virtualization for short lists: that would only hide the bug
+  for the activity rail while leaving the model picker broken.
+
+**Verification**
+- `ui-select` tests updated to query `ui-select-option` hosts and their shadow
+  labels, plus host `role`/`aria-selected`; 6 tests pass.
+- Visual check against the packaged build (activity rail image picker): rows
+  fill the menu, the selected row uses the accent tint, and a long connection
+  name truncates with an ellipsis while its meta line stays inside the row.
+
+## 2026-11-20 - Companion port clarity (browser TLS on 8099)
+
+**Scope**
+- The companion now recognizes a TLS ClientHello (`0x16 0x03`) before the HTTP
+  parser sees it: it answers JSON `400 {"error": "... plain-HTTP compression
+  sidecar ...", "hint": "open the chronicles-server web UI port ..."}`, logs one
+  rate-limited warning, and closes. Browsers still report
+  `ERR_SSL_PROTOCOL_ERROR` (they reject the non-TLS reply), but the console is
+  no longer filled with `code 400, message Bad request version` and binary
+  request dumps.
+- `log_message` sanitizes non-printables and caps the line length, so any other
+  malformed traffic cannot dump raw bytes into the server log.
+- `GET /` returns a small info document (service, protocol, endpoints, hint)
+  instead of a bare 404, for anyone who opens the sidecar in a browser.
+- Binding the companion to a non-loopback host now logs a warning: it has no
+  auth or TLS.
+- Docs: `companion/README.md` gains a **Ports** section (8099 = sidecar, the UI
+  is the server port) and `docs/deploy.md` maps the browser errors to the
+  mistake.
+
+**Decisions**
+- Do not try to speak TLS on the companion port: it is a loopback sidecar, and
+  the correct guidance is "use the server port". Adding TLS would widen the
+  surface for no benefit.
+- Rate-limit the notice to one per minute instead of one per connection: a
+  browser retries handshakes and would otherwise flood the log.
+
+**Verification**
+- Python tests: `GET /` info, and a raw `0x16 0x03` handshake gets a 400 JSON
+  body containing "compression sidecar"/"web UI" (11 tests pass).
+- Manual probe against a scratch server: clean 400 response and a single
+  warning line.
+
+## 2026-11-20 - Companion setup in the binary (no PowerShell policy)
+
+**Scope**
+- `companion.RunSetup` + `-companion-setup` / `-companion-setup-check` on
+  `chronicles-server`: probes interpreters (version + `import llmlingua`),
+  prints the table for `-check`, creates the venv with a discovered Python or
+  with uv (`-companion-uv`), installs the CPU/CUDA requirements, and verifies
+  `import torch, llmlingua`. Flags: `-companion-venv`, `-companion-force`,
+  `-companion-skip-verify`.
+- The Windows package now writes `setup-companion.cmd` at the package root: a
+  double-click wrapper around the binary flag. Windows disables PowerShell
+  scripts by default, so the previous `.ps1`-only path was a poor deployment
+  story; `companion/setup-windows.ps1` and `setup.sh` remain for development
+  checkouts.
+- Cleanup: interpreter probes no longer set `PYLAUNCHER_ALLOW_INSTALL=0` (its
+  presence, not its value, enables the py launcher's Store/winget install);
+  the variable is stripped from the child environment instead.
+
+**Decisions**
+- Setup logic lives in Go, not a script: it is signed with the binary, works
+  under the default execution policy, needs no elevated shell, and shares the
+  interpreter rules with startup.
+- The Go installer stays explicit (no silent auto-install during normal boot);
+  a user must run the flag, so a server start never downloads 300 MB of wheels.
+
+**Verification**
+- `TestPlanSetup` (ready venv, force, supported/unsupported interpreters, uv
+  fallback and explicit `-companion-uv`, CUDA index, dead launcher flags),
+  `TestEnvWithout`, `TestVenvPythonPath`.
+- Manual: `-companion-setup-check` reported the repo venv ready (exit 0) and a
+  missing venv as not ready (exit 1); `-companion-setup -companion-uv` built a
+  Python 3.12 venv from uv's cache, installed CPU torch/llmlingua, and passed
+  the import check; a second run reported "nothing to do". The same flow was
+  run through the packaged `setup-companion.cmd` in `builds/windows-amd64`
+  (no execution-policy change), and its check then exited 0.
+
+## 2026-11-20 - Windows companion Python setup and interpreter resolution
+
+**Scope**
+- `companion/setup-windows.ps1`: diagnoses and builds the companion venv —
+  probes `py -3.12/-3.11/-3.10` plus PATH interpreters, **verifies the reported
+  version** (a misregistered launcher can answer `-3.10` with 3.13), requires
+  64-bit, prefers one that already imports `llmlingua`, creates an isolated
+  `companion\.venv`, upgrades pip, installs requirements from the CPU torch
+  index (`-Cuda` for CUDA), and verifies `import torch, llmlingua`. `-Check`
+  prints the interpreter table; `-Force` recreates; `-VenvDir` relocates.
+  `companion/setup.sh` is the Linux/macOS equivalent.
+- `companion.ResolvePython` (Go): the server picks the interpreter the same way
+  at startup (explicit config → venv → import-checked Python → newest
+  supported → first interpreter that answers) and logs a one-line remediation
+  when nothing imports. `Config.PythonArgs` carries launcher flags such as
+  `-3.12`; the packaged `companion/` now ships both setup scripts.
+- Python-side guard: `readiness()` checks `sys.version_info` before the import
+  and appends a wheels hint for 3.13+, so a not-ready companion explains an
+  unsupported interpreter instead of only a missing module.
+- `companion/requirements.txt` now bounds `llmlingua`, `onnxruntime`,
+  `transformers`, `accelerate`, and `numpy` to the ranges the companion is
+  tested against (torch stays unpinned; the setup scripts choose the index).
+- Installer note: **D-087** records a bundled Windows bootstrapper (embeddable
+  Python + prebuilt CPU venv, Inno Setup/MSIX with repair) and its size/signing
+  trade-offs. Backup paths documented: `-Uv` (uv downloads a managed Python,
+  no admin), portable Python + `app.companion.python`, a remote sidecar under
+  WSL/Docker/another host via `compressor.server.endpoint`, and the always-on
+  heuristic + browser worker.
+
+**Decisions**
+- Resolution is by **importability**, not by version number alone: a 3.13 that
+  can import llmlingua is usable, and a 3.10 launcher that actually starts 3.13
+  is not.
+- `PYLAUNCHER_ALLOW_INSTALL` must be *absent* (its presence enables a
+  Store/winget install prompt even when set to `0`), so probes run without it.
+- Interpreters that answer no version are never chosen over one that did; a
+  dead `py -3.12` flag must not become the launch command.
+
+**Verification**
+- Go: `TestResolvePython*` (import preference, dead launcher flags, venv-first,
+  override, unsupported-only, missing), `TestParsePythonVersion` incl.
+  out-of-order traceback.
+- Python: readiness tests (ready, missing llmlingua, too-old, 3.13 hint) and a
+  `/health` not-ready test; the stale `FakeManager.compress` signature in the
+  protocol tests was fixed.
+- Manual: on a 3.13-only machine the server logs the remediation, the companion
+  reports `not_ready` once with the wheels hint, and the supervisor keeps it
+  alive; `setup-windows.ps1` exits 1 with install instructions and creates
+  nothing. `-Uv` was then run for real: uv built a Python 3.12 venv, installed
+  the CPU requirements, the import check passed, and a server pointed at that
+  venv logs `companion: ready` (`/health` → `{"ready":true}`).
+
+## 2026-11-20 - Deployment fixes: optional TLS, companion readiness, mobile note
+
+**Scope**
+- Optional built-in TLS: `-tls-cert`/`-tls-key` (`CHRONICLES_TLS_CERT`/`_KEY`)
+  serve HTTPS through `ListenAndServeTLS`; both files are required together and
+  validated at startup (`tlsEnabled`), the startup log prints the real scheme,
+  and a plain-HTTP start logs the actionable hint for
+  `SSL_ERROR_RX_RECORD_TOO_LONG` (an `https://` URL hitting the HTTP port).
+  Docs cover the flag pair, the reverse-proxy alternative, and the browser
+  error.
+- Companion health split into liveness and readiness: `/health` now always
+  answers 200 with `{"status":"ok"|"not_ready","ready":bool,"error":...}`
+  instead of 503 when `llmlingua` is missing. `companion.Probe` parses it,
+  `compressor.checkCompanionHTTP` requires `ready`, the supervisor only restarts
+  a process that stops answering, logs the not-ready reason once, and backs off
+  to a five-minute retry after five failed starts. A missing Python dependency
+  can no longer produce a restart storm.
+- Notes: `D-086` records a future mobile/responsive webui pass (shell stacking
+  and drawer rails exist; composer/tail/history/settings remain desktop-first),
+  linked from the roadmap deferred map.
+
+**Decisions**
+- TLS stays optional and manual (no ACME): the packaged server usually sits
+  behind a proxy or on a LAN, and silently generating certificates would create
+  trust-store surprises.
+- Liveness is "answers 2xx"; readiness is the body. Restarting cannot fix a
+  missing dependency, so the supervisor must not treat it as a crash.
+
+**Verification**
+- `TestTLSEnabled` (pairing/validation), `TestProbeReadiness`,
+  `TestMarkAliveTracksReadiness`, `TestBackoffSlowsAfterRepeatedFailures`.
+- Manual: built server serves `https://` (200 on `/healthz`, plain HTTP to that
+  port rejected) and logs the plain-HTTP hint on a TLS-less start; the companion
+  logs `not ready` once and stays up across probes.
+
 ## 2026-11-20 - Tooling: coverage gate, generated wire docs, E2E helpers (FH-23)
 
 **Scope**

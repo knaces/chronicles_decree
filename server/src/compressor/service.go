@@ -15,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"chronicles-decree/server/src/companion"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -237,6 +238,9 @@ func (s *Service) companionHealthy(endpoint string) bool {
 }
 
 // checkCompanionHTTP probes GET <endpoint-host>/health with a short timeout.
+// A companion that answers but reports `ready: false` (for example a missing
+// llmlingua install) is alive but unusable, so the heuristic is used without
+// treating the sidecar as down.
 func checkCompanionHTTP(ctx context.Context, endpoint string) bool {
 	u, err := url.Parse(endpoint)
 	if err != nil || u.Host == "" {
@@ -244,15 +248,6 @@ func checkCompanionHTTP(ctx context.Context, endpoint string) bool {
 	}
 	u.Path = "/health"
 	u.RawQuery = ""
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
-	if err != nil {
-		return false
-	}
-	client := &http.Client{Timeout: 2 * time.Second}
-	res, err := client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = res.Body.Close() }()
-	return res.StatusCode >= 200 && res.StatusCode < 300
+	health := companion.Probe(ctx, &http.Client{Timeout: 2 * time.Second}, u.String())
+	return health.Alive && health.Ready
 }

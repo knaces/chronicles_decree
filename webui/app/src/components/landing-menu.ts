@@ -5,7 +5,7 @@ import { loadProfile } from "../state/profile";
 import { auth } from "../state/auth";
 import "./menu/app-menu";
 import type { MenuItem, MenuItemAction } from "./menu/types";
-import { imageLabItem, libraryMenuItems, settingsMenuItems } from "./menu/builders";
+import { libraryMenuItems, settingsMenuItems } from "./menu/builders";
 import { dispatchMenuCommand } from "./menu/commands";
 
 // Landing-page menu: global actions only (no chat/party/pop-out items).
@@ -81,7 +81,6 @@ export class LandingMenu extends LitElement {
   private menuItems(): MenuItem[] {
     return [
       ...libraryMenuItems(),
-      imageLabItem(),
       { id: "settings", label: "Settings", children: settingsMenuItems(auth.isAdmin) },
     ];
   }

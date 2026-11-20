@@ -247,7 +247,22 @@
 | `server/src/chatsettings/state_test.go` | `TestParseStateBlock` | test |
 | `server/src/chatsettings/state_test.go` | `TestParseStateSections` | test |
 | `server/src/chatsettings/state_test.go` | `TestWritableNamesAndInstruction` | test |
+| `server/src/companion/python_test.go` | `TestParsePythonVersion` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonExplicitOverride` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonFallsBackWithNote` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonMissing` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonPrefersImportable` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonRejectsUnsupportedOnly` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonSkipsDeadLauncherFlags` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonVenvFirst` | test |
+| `server/src/companion/python_test.go` | `TestSupportedPython` | test |
+| `server/src/companion/setup_test.go` | `TestEnvWithout` | test |
+| `server/src/companion/setup_test.go` | `TestPlanSetup` | test |
+| `server/src/companion/setup_test.go` | `TestVenvPythonPath` | test |
+| `server/src/companion/supervisor_test.go` | `TestBackoffSlowsAfterRepeatedFailures` | test |
 | `server/src/companion/supervisor_test.go` | `TestEndpoint` | test |
+| `server/src/companion/supervisor_test.go` | `TestMarkAliveTracksReadiness` | test |
+| `server/src/companion/supervisor_test.go` | `TestProbeReadiness` | test |
 | `server/src/companion/supervisor_test.go` | `TestPythonOverride` | test |
 | `server/src/companion/supervisor_test.go` | `TestRequestShutdown` | test |
 | `server/src/companion/supervisor_test.go` | `TestShutdownTokensAreUnique` | test |
@@ -398,6 +413,7 @@
 | `server/src/macros/macros_test.go` | `TestExpandSelf` | test |
 | `server/src/macros/macros_test.go` | `TestExpandUniverse` | test |
 | `server/src/macros/macros_test.go` | `TestExpandUser` | test |
+| `server/src/main_test.go` | `TestTLSEnabled` | test |
 | `server/src/media/media_test.go` | `TestAbsRejectsEscapes` | test |
 | `server/src/media/media_test.go` | `TestDeleteChatRemovesTree` | test |
 | `server/src/media/media_test.go` | `TestExtensionForMIME` | test |
@@ -671,11 +687,14 @@
 | `webui/app/src/components/login-screen.test.ts` | login screen |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
+| `webui/app/src/components/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | lorebook entry editor |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | maps the cadence control onto on_turn_count |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | migrates the flat matcher fields into the nested match block |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | summarizes the configured trigger methods in priority order |
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings, migrating flat knobs |
+| `webui/app/src/components/lorebook-views.test.ts` | lorebook entry rows |
+| `webui/app/src/components/lorebook-views.test.ts` | uses a leading toggle for the enabled gate and keeps transient on the right |
 | `webui/app/src/components/menu/app-menu.test.ts` | app-menu |
 | `webui/app/src/components/menu/app-menu.test.ts` | applies right alignment and danger styling |
 | `webui/app/src/components/menu/app-menu.test.ts` | closes on outside click |
@@ -699,6 +718,13 @@
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
+| `webui/app/src/components/party-settings-form.test.ts` | does not render dead save/cancel buttons in profile mode |
+| `webui/app/src/components/party-settings-form.test.ts` | groups the form into General, Party generation, and Universe generation |
+| `webui/app/src/components/party-settings-form.test.ts` | keeps instruction sets collapsed under one summary per group |
+| `webui/app/src/components/party-settings-form.test.ts` | keeps the volatile state-notes switch in the universe group |
+| `webui/app/src/components/party-settings-form.test.ts` | party settings form |
+| `webui/app/src/components/party-settings-form.test.ts` | puts one connection and the method first in each generation group |
+| `webui/app/src/components/party-settings-form.test.ts` | writes one connection for both party call kinds |
 | `webui/app/src/components/pick-panel.test.ts` | ORs filters inside a group and ANDs across groups |
 | `webui/app/src/components/pick-panel.test.ts` | applies external active filters and clears them on reset |
 | `webui/app/src/components/pick-panel.test.ts` | changes the sort through the select |
@@ -710,6 +736,7 @@
 | `webui/app/src/components/pick-panel.test.ts` | moves focus across filter chips with the arrow keys |
 | `webui/app/src/components/pick-panel.test.ts` | pick panel |
 | `webui/app/src/components/pick-panel.test.ts` | pickVisible |
+| `webui/app/src/components/pick-panel.test.ts` | renders a leading row toggle without selecting the row |
 | `webui/app/src/components/pick-panel.test.ts` | renders row actions and emits activate on double-click |
 | `webui/app/src/components/pick-panel.test.ts` | searches hidden keywords without rendering them |
 | `webui/app/src/components/pick-panel.test.ts` | searches label/meta/note/tags and filters by any active tag |
@@ -800,7 +827,9 @@
 | `webui/app/src/components/ui-toggle.test.ts` | toggles and emits the next value |
 | `webui/app/src/components/ui-toggle.test.ts` | ui toggle |
 | `webui/app/src/components/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
+| `webui/app/src/components/universe-editor.test.ts` | lists universe character cards and offers an import |
 | `webui/app/src/components/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |
+| `webui/app/src/components/universe-editor.test.ts` | puts images and character cards on their own tabs |
 | `webui/app/src/components/universe-editor.test.ts` | switches to JSON mode and back |
 | `webui/app/src/components/universe-editor.test.ts` | universe editor |
 | `webui/app/src/components/virtual-list.test.ts` | handles empty lists and zero row heights |

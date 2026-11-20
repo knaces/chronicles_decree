@@ -44,6 +44,7 @@ export interface LorebookHost {
   selectBookKey(key: string): void;
   selectEntry(name: string | null): void;
   deleteEntry(name: string): Promise<void>;
+  toggleEntry(name: string): Promise<void>;
   saveEntry(e: CustomEvent<{ name: string; spec: LorebookSpec }>): Promise<void>;
   clearBook(): Promise<void>;
   attachSelected(): Promise<void>;
@@ -84,10 +85,10 @@ export function entryItems(book: LorebookBookDetail | null): PickItem[] {
     note: spec.description,
     tags: entryTags(spec),
     priority: spec.priority ?? 0,
-    badges: [
-      spec.enabled !== false ? "on" : "off",
-      ...(spec.transient ? ["transient"] : []),
-    ],
+    // The leading switch is the on/off gate; only flags that are not a switch
+    // stay as right-side badges.
+    toggle: { checked: spec.enabled !== false, title: "Enable or disable this entry" },
+    badges: spec.transient ? ["transient"] : [],
   }));
 }
 
@@ -186,7 +187,23 @@ export function renderEntriesPane(host: LorebookHost) {
     <div class="pane">
       <div class="pane-head">
         <h4>${host._book.name}</h4>
+        <span class="spacer"></span>
         <button title="new entry" @click=${() => host.selectEntry(null)}>+</button>
+        <details class="pane-menu">
+          <summary title="book actions" aria-label="book actions">⋯</summary>
+          <div class="menu">
+            <button
+              type="button"
+              class="danger"
+              @click=${(e: Event) => {
+                (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open");
+                void host.clearBook();
+              }}
+            >
+              ${host._book.type === "user" ? "delete book" : "clear book"}
+            </button>
+          </div>
+        </details>
       </div>
       <div class="list">
         <pick-panel
@@ -200,6 +217,7 @@ export function renderEntriesPane(host: LorebookHost) {
           empty-text="No entries."
           no-results-text="No entries match."
           @select=${(e: CustomEvent<string>) => host.selectEntry(e.detail)}
+          @toggle=${(e: CustomEvent<string>) => void host.toggleEntry(e.detail)}
         ></pick-panel>
       </div>
     </div>
@@ -231,9 +249,6 @@ export function renderEntryEditor(host: LorebookHost) {
           if (selected) void host.deleteEntry(selected);
         }}
       ></lorebook-entry-editor>
-      <div class="row" style="margin-top:10px">
-        <button type="button" @click=${host.clearBook}>${book.type === "user" ? "delete book" : "clear book"}</button>
-      </div>
       <span class="hint">Transient/probability entries land in the late transient block.</span>
     </main>
   `;

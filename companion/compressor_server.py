@@ -5,7 +5,8 @@ A deliberately small, pure-Python HTTP service that hosts LLMLingua-2 for the
 Go server. It binds a loopback port only and speaks JSON over plain HTTP:
 
     GET  /health
-        -> {"status": "ok", "models": ["..."]}
+        -> 200 {"status": "ok"|"not_ready", "ready": bool,
+                "models": ["..."], "error": "..."?}
 
     POST /compress
         <- {"text": "...", "rate": 0.65, "model": "llmlingua-2-...",
@@ -38,7 +39,9 @@ import argparse
 import hmac
 import json
 import logging
+import sys
 import threading
+import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
@@ -67,6 +70,44 @@ def canonical_model(name: str | None) -> str:
 def canonical_quantize(name: str | None) -> str:
     value = (name or "").strip().lower()
     return value if value in SERVER_QUANTIZE else "auto"
+
+
+# llmlingua/torch wheels lag new Python releases; 3.10-3.12 is the tested
+# range. A newer interpreter is allowed when the import actually works.
+MIN_PYTHON = (3, 10)
+PREFERRED_MAX = (3, 12)
+
+
+def readiness() -> tuple[bool, str]:
+    """Reports whether this process can compress.
+
+    The HTTP service stays up (and liveness stays green) when it cannot: the
+    Go server falls back to its heuristic, and a restart cannot fix a missing
+    dependency or an unsupported Python. The error text is what the server
+    logs once.
+    """
+    version = (sys.version_info.major, sys.version_info.minor)
+    if version < MIN_PYTHON:
+        return False, (
+            f"Python {version[0]}.{version[1]} is too old; "
+            "install Python 3.10-3.12 and run companion\\setup-windows.ps1 "
+            "(Windows) or companion/setup.sh"
+        )
+    try:
+        import llmlingua  # noqa: F401
+    except ImportError as exc:
+        hint = ""
+        if version > PREFERRED_MAX:
+            hint = (
+                f" (Python {version[0]}.{version[1]} often has no torch/llmlingua "
+                "wheels; use Python 3.10-3.12)"
+            )
+        return False, (
+            f"llmlingua is not installed ({exc}); run pip install -r "
+            "companion/requirements.txt, or companion\\setup-windows.ps1 (Windows) / "
+            "companion/setup.sh to create the venv" + hint
+        )
+    return True, ""
 
 
 class ModelManager:
@@ -160,27 +201,84 @@ def _quantize_model(compressor: Any, quantize: str, device: str) -> None:
 class Handler(BaseHTTPRequestHandler):
     server_version = "ChroniclesCompressor/1.0"
     manager: ModelManager
+    # Rate limit for the "TLS on the plain-HTTP port" notice.
+    tls_notice_at = 0.0
 
     def log_message(self, fmt: str, *args: Any) -> None:  # noqa: A003
-        log.info("%s - %s", self.address_string(), fmt % args)
+        # A client that speaks TLS at this port sends binary; never dump raw
+        # bytes into the server log.
+        text = fmt % args
+        clean = "".join(ch if 32 <= ord(ch) < 127 else "?" for ch in text)
+        log.info("%s - %s", self.address_string(), clean[:200])
+
+    def handle_one_request(self) -> None:
+        # Detect a TLS ClientHello before the HTTP parser sees it: the companion
+        # is a plain-HTTP loopback sidecar, so the useful answer is a clear
+        # message (and one log line), not a stream of "Bad request version".
+        try:
+            peek = self.rfile.peek(2) if hasattr(self.rfile, "peek") else b""
+        except Exception:  # noqa: BLE001 - never fail the connection on a peek
+            peek = b""
+        if peek[:2] == b"\x16\x03":
+            self._reject_tls()
+            return
+        super().handle_one_request()
+
+    def _reject_tls(self) -> None:
+        now = time.monotonic()
+        if now - Handler.tls_notice_at > 60:
+            Handler.tls_notice_at = now
+            log.warning(
+                "TLS handshake on the plain-HTTP companion port %d; open the server's "
+                "web UI port instead. This sidecar is loopback-only and has no TLS.",
+                self.server.server_port,
+            )
+        # The HTTP parser never ran, so seed the fields send_response logs.
+        self.requestline = "TLS handshake"
+        self.command = "TLS"
+        self.request_version = "HTTP/1.1"
+        try:
+            self._json(
+                HTTPStatus.BAD_REQUEST,
+                {
+                    "error": "this port is the plain-HTTP compression sidecar, not the web UI",
+                    "hint": "open the chronicles-server web UI port (http/https) instead",
+                },
+            )
+        except Exception as exc:  # noqa: BLE001 - client already gone
+            log.debug("tls reject response failed: %s", exc)
+        self.close_connection = True
 
     def do_GET(self) -> None:  # noqa: N802
-        if self.path.rstrip("/") == "/health":
-            try:
-                import llmlingua  # noqa: F401
-            except ImportError as exc:
-                # The Go supervisor treats a non-200 health response as
-                # unhealthy and falls back to the pure-Go heuristic instead of
-                # sending every turn into a failing sidecar call.
-                self._json(
-                    HTTPStatus.SERVICE_UNAVAILABLE,
-                    {"status": "error", "error": str(exc)},
-                )
-                return
+        path = self.path.split("?", 1)[0].rstrip("/")
+        if path == "":
+            # Someone opened the sidecar in a browser: say what this is instead
+            # of a bare 404.
             self._json(
                 HTTPStatus.OK,
-                {"status": "ok", "models": self.manager.loaded(), "default": DEFAULT_MODEL},
+                {
+                    "service": "chronicles-compressor",
+                    "protocol": "http",
+                    "endpoints": ["/health", "/compress"],
+                    "hint": "loopback compression sidecar; the web UI is served by chronicles-server",
+                },
             )
+            return
+        if path == "/health":
+            # Liveness and readiness are separate: the process answering means
+            # the supervisor must not restart it, while `ready: false` tells the
+            # Go compressor to keep using the pure-Go heuristic. A non-200 here
+            # would look like a crash loop when only llmlingua is missing.
+            ready, error = readiness()
+            payload: dict[str, Any] = {
+                "status": "ok" if ready else "not_ready",
+                "ready": ready,
+                "models": self.manager.loaded(),
+                "default": DEFAULT_MODEL,
+            }
+            if error:
+                payload["error"] = error
+            self._json(HTTPStatus.OK, payload)
             return
         self._json(HTTPStatus.NOT_FOUND, {"error": "not found"})
 
@@ -279,10 +377,25 @@ def main() -> None:
     manager = ModelManager(device=args.device)
     for model in args.preload:
         manager.preload(model)
+    ready, error = readiness()
+    if not ready:
+        log.warning("not ready: %s", error)
     Handler.manager = manager
     server = ThreadingHTTPServer((args.host, args.port), Handler)
     server.shutdown_token = args.shutdown_token
-    log.info("listening on http://%s:%d (device=%s)", args.host, args.port, args.device)
+    if args.host not in ("127.0.0.1", "localhost", "::1"):
+        log.warning(
+            "bound to %s: this sidecar has no authentication or TLS; keep it "
+            "loopback-only or front it with a trusted proxy",
+            args.host,
+        )
+    log.info(
+        "listening on http://%s:%d (device=%s, ready=%s)",
+        args.host,
+        args.port,
+        args.device,
+        "yes" if ready else "no",
+    )
     try:
         server.serve_forever()
     except KeyboardInterrupt:

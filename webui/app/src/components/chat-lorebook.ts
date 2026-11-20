@@ -113,6 +113,54 @@ export class ChatLorebookScreen extends LitElement {
         font-size: 12px;
         flex: 1;
       }
+      .pane-head .spacer {
+        flex: 0 0 auto;
+      }
+      .pane-menu {
+        position: relative;
+      }
+      .pane-menu > summary {
+        list-style: none;
+        cursor: pointer;
+        padding: 0 6px;
+        line-height: 18px;
+        border: 1px solid var(--border);
+        border-radius: 4px;
+        color: var(--muted);
+      }
+      .pane-menu > summary::-webkit-details-marker {
+        display: none;
+      }
+      .pane-menu[open] > summary {
+        border-color: var(--accent);
+        color: var(--accent);
+      }
+      .pane-menu .menu {
+        position: absolute;
+        right: 0;
+        top: calc(100% + 4px);
+        z-index: 40;
+        display: grid;
+        min-width: 140px;
+        padding: 3px;
+        background: var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 6px;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      }
+      .pane-menu .menu button {
+        text-align: left;
+        border: 0;
+        background: transparent;
+        padding: 4px 8px;
+        border-radius: 4px;
+      }
+      .pane-menu .menu button:hover {
+        background: rgba(124, 156, 255, 0.12);
+      }
+      .pane-menu .menu button.danger {
+        color: var(--danger);
+      }
       .filters {
         display: flex;
         flex-direction: column;
@@ -367,6 +415,23 @@ export class ChatLorebookScreen extends LitElement {
       toast(this._error, "error");
     } finally {
       this._entryBusy = false;
+    }
+  }
+
+  /** Quick on/off from the entry list: flips the enabled gate and reloads. */
+  async toggleEntry(name: string): Promise<void> {
+    const book = this._book;
+    const spec = book?.entries[name];
+    if (!book || !spec) return;
+    try {
+      await api.lorebooks.updateEntry(book.type, book.id, name, {
+        ...spec,
+        enabled: spec.enabled === false,
+      });
+      await this.reloadBook();
+    } catch (err) {
+      this._error = err instanceof Error ? err.message : String(err);
+      toast(this._error, "error");
     }
   }
 

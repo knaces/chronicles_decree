@@ -17,7 +17,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"sync"
@@ -27,13 +26,25 @@ import (
 // shutdownGrace bounds the graceful /shutdown wait before the child is killed.
 const shutdownGrace = 5 * time.Second
 
+// Restart pacing: exponential backoff from 2s up to 30s, then a slow retry
+// once a companion has failed several starts in a row (a missing dependency or
+// a broken venv cannot be fixed by restarting faster).
+const (
+	maxBackoff            = 30 * time.Second
+	slowBackoff           = 5 * time.Minute
+	slowBackoffAfterFails = 5
+)
+
 // Config is the companion process configuration (from defaults.json app.companion).
 type Config struct {
-	Enabled       bool
-	Host          string
-	Port          int
-	Script        string
-	Python        string
+	Enabled bool
+	Host    string
+	Port    int
+	Script  string
+	Python  string
+	// PythonArgs are leading arguments for the interpreter (for example the
+	// Windows launcher's `-3.12`). Resolved by ResolvePython.
+	PythonArgs    []string
 	Interval      time.Duration
 	HealthTimeout time.Duration
 	StartupGrace  time.Duration
@@ -63,35 +74,11 @@ func Path() string {
 
 // Python resolves the interpreter: explicit config, a companion venv, then
 // python3/python on PATH.
+//
+// Deprecated: use ResolvePython, which also verifies that the interpreter can
+// import llmlingua and carries launcher arguments.
 func Python(script, override string) string {
-	if strings.TrimSpace(override) != "" {
-		return override
-	}
-	if script != "" {
-		dir := filepath.Dir(script)
-		candidates := []string{
-			filepath.Join(dir, ".venv", "Scripts", "python.exe"),
-			filepath.Join(dir, ".venv", "bin", "python"),
-		}
-		for _, candidate := range candidates {
-			if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-				return candidate
-			}
-		}
-	}
-	names := []string{"python3", "python"}
-	if runtime.GOOS == "windows" {
-		names = []string{"python", "py"}
-	}
-	for _, name := range names {
-		if path, err := exec.LookPath(name); err == nil {
-			return path
-		}
-	}
-	if runtime.GOOS == "windows" {
-		return "python"
-	}
-	return "python3"
+	return ResolvePython(script, override).Path
 }
 
 // Endpoint returns the loopback URL the Go workers should probe.
@@ -111,7 +98,7 @@ type Supervisor struct {
 	cfg           Config
 	logf          func(string, ...any)
 	client        *http.Client
-	health        func(context.Context, string) bool
+	probe         func(context.Context, string) Health
 	shutdownToken string
 	mu            sync.Mutex
 	cmd           *exec.Cmd
@@ -119,6 +106,8 @@ type Supervisor struct {
 	job           *processJob
 	lastRun       time.Time
 	backoff       time.Duration
+	failures      int
+	unready       bool
 	missing       bool
 	stopping      bool
 	done          chan struct{}
@@ -146,7 +135,7 @@ func New(cfg Config, logf func(string, ...any)) *Supervisor {
 		shutdownToken: newShutdownToken(),
 		done:          make(chan struct{}),
 	}
-	s.health = s.checkHTTP
+	s.probe = s.probeHTTP
 	return s
 }
 
@@ -229,11 +218,20 @@ func (s *Supervisor) loop() {
 			return
 		default:
 		}
-		if s.healthy() {
-			s.mu.Lock()
-			s.backoff = 0
-			s.missing = false
-			s.mu.Unlock()
+		status := s.healthNow()
+		if status.Alive {
+			wasUnready := s.markAlive(status)
+			if status.Ready {
+				if wasUnready {
+					s.logf("companion: ready")
+				}
+			} else if !wasUnready {
+				detail := status.Detail
+				if detail == "" {
+					detail = "llmlingua is unavailable"
+				}
+				s.logf("companion: running but not ready: %s (using the heuristic)", detail)
+			}
 			s.sleep()
 			continue
 		}
@@ -259,6 +257,20 @@ func (s *Supervisor) loop() {
 	}
 }
 
+// markAlive clears failure state and reports whether the companion was
+// previously known to be running-but-not-ready (so the caller can log the
+// transition exactly once).
+func (s *Supervisor) markAlive(status Health) (wasUnready bool) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	wasUnready = s.unready
+	s.backoff = 0
+	s.failures = 0
+	s.missing = false
+	s.unready = !status.Ready
+	return wasUnready
+}
+
 func (s *Supervisor) sleep() {
 	select {
 	case <-s.done:
@@ -272,37 +284,40 @@ func (s *Supervisor) canLaunch(backoff time.Duration) bool {
 	return s.lastRun.IsZero() || time.Since(s.lastRun) >= backoff
 }
 
+// backoffStep grows the restart delay and, after repeated failures, slows to a
+// five-minute retry with a single log line so a broken companion cannot flood
+// the log with restart noise.
 func (s *Supervisor) backoffStep() {
 	s.mu.Lock()
-	defer s.mu.Unlock()
+	s.failures++
+	failures := s.failures
 	switch {
+	case failures >= slowBackoffAfterFails:
+		s.backoff = slowBackoff
 	case s.backoff == 0:
 		s.backoff = 2 * time.Second
-	case s.backoff < 30*time.Second:
+	case s.backoff < maxBackoff:
 		s.backoff *= 2
-		if s.backoff > 30*time.Second {
-			s.backoff = 30 * time.Second
+		if s.backoff > maxBackoff {
+			s.backoff = maxBackoff
 		}
 	}
+	s.mu.Unlock()
+	if failures == slowBackoffAfterFails {
+		s.logf("companion: %d failed starts in a row; retrying every %s (check the companion log above)",
+			failures, slowBackoff)
+	}
 }
 
-func (s *Supervisor) healthy() bool {
+// healthNow probes liveness + readiness.
+func (s *Supervisor) healthNow() Health {
 	ctx, cancel := context.WithTimeout(context.Background(), s.cfg.HealthTimeout)
 	defer cancel()
-	return s.health(ctx, Endpoint(s.cfg.Host, s.cfg.Port)+"/health")
+	return s.probe(ctx, Endpoint(s.cfg.Host, s.cfg.Port)+"/health")
 }
 
-func (s *Supervisor) checkHTTP(ctx context.Context, url string) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return false
-	}
-	res, err := s.client.Do(req)
-	if err != nil {
-		return false
-	}
-	defer func() { _ = res.Body.Close() }()
-	return res.StatusCode >= 200 && res.StatusCode < 300
+func (s *Supervisor) probeHTTP(ctx context.Context, url string) Health {
+	return Probe(ctx, s.client, url)
 }
 
 func (s *Supervisor) launch() {
@@ -318,11 +333,12 @@ func (s *Supervisor) launch() {
 		s.mu.Unlock()
 		return
 	}
-	args := []string{s.cfg.Script,
+	args := append([]string{}, s.cfg.PythonArgs...)
+	args = append(args, s.cfg.Script,
 		"--host", s.cfg.Host,
 		"--port", strconv.Itoa(s.cfg.Port),
 		"--shutdown-token", s.shutdownToken,
-	}
+	)
 	cmd := exec.Command(s.cfg.Python, args...)
 	cmd.Env = append(os.Environ(), "PYTHONUNBUFFERED=1")
 	cmd.Stdout = logWriter{logf: s.logf, prefix: "companion: "}

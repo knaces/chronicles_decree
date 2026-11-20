@@ -26,6 +26,11 @@ export interface PickItem {
   values?: Record<string, number>;
   /** Extra searchable text that is not rendered. */
   keywords?: string[];
+  /**
+   * Leading quick switch (independent of selection). Pick-panel renders it
+   * before the label and emits `toggle` with the item key.
+   */
+  toggle?: { checked: boolean; title?: string; disabled?: boolean };
 }
 
 export interface PickSortOption {
@@ -423,6 +428,26 @@ export class PickPanel extends LitElement {
       @click=${() => this.choose(item.key)}
       @dblclick=${() => this.activate(item.key)}
     >
+      ${item.toggle
+        ? html`<button
+            type="button"
+            class="row-toggle ${item.toggle.checked ? "on" : ""}"
+            role="switch"
+            aria-checked=${item.toggle.checked ? "true" : "false"}
+            title=${item.toggle.title ?? (item.toggle.checked ? "Enabled" : "Disabled")}
+            ?disabled=${item.toggle.disabled}
+            @click=${(e: Event) => {
+              e.stopPropagation();
+              this.dispatchEvent(
+                new CustomEvent<string>("toggle", {
+                  detail: item.key,
+                  bubbles: true,
+                  composed: true,
+                }),
+              );
+            }}
+          ></button>`
+        : null}
       ${item.avatar
         ? html`<entity-avatar
             .src=${item.icon ?? ""}

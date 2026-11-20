@@ -165,7 +165,9 @@ mkdir -p "$out/webui"
 cp "$repo/webui/index.html" "$out/webui/index.html"
 cp -R "$repo/webui/default" "$out/webui/default"
 mkdir -p "$out/companion"
-cp "$repo/companion/compressor_server.py" "$repo/companion/requirements.txt" "$repo/companion/README.md" "$out/companion/"
+cp "$repo/companion/compressor_server.py" "$repo/companion/requirements.txt" \
+  "$repo/companion/README.md" "$repo/companion/setup-windows.ps1" "$repo/companion/setup.sh" "$out/companion/"
+chmod +x "$out/companion/setup.sh"
 printf '%s\n' "$version" > "$out/VERSION"
 if [ "$goos" = "linux" ]; then
   cp -R "$repo/packaging" "$out/packaging"

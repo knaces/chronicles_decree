@@ -4,7 +4,7 @@ import { store } from "../state/store";
 import { auth } from "../state/auth";
 import "./menu/app-menu";
 import type { MenuItem, MenuItemAction } from "./menu/types";
-import { divider, imageLabItem, libraryMenuItems, settingsMenuItems } from "./menu/builders";
+import { divider, libraryMenuItems, settingsMenuItems } from "./menu/builders";
 import { dispatchMenuCommand } from "./menu/commands";
 
 // Chat-page menu: chat actions plus a Global dropdown for app-wide items.
@@ -70,7 +70,6 @@ export class ChatMenu extends LitElement {
       },
       divider(),
       ...libraryMenuItems(),
-      imageLabItem(),
       { id: "settings", label: "Settings", children: settingsMenuItems(auth.isAdmin) },
       divider(),
       {

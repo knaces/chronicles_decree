@@ -25,8 +25,12 @@ async function mount(props: Partial<UISelect> = {}): Promise<UISelect> {
   return el;
 }
 
-function optionButtons(el: UISelect): HTMLButtonElement[] {
-  return [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".option")];
+function optionRows(el: UISelect): HTMLElement[] {
+  return [...el.shadowRoot!.querySelectorAll<HTMLElement>("ui-select-option")];
+}
+
+function rowLabel(row: HTMLElement): string {
+  return row.shadowRoot!.querySelector(".label")!.textContent ?? "";
 }
 
 afterEach(() => {
@@ -48,8 +52,11 @@ describe("ui-select", () => {
     el.addEventListener("change", (event) => changes.push((event as CustomEvent<SelectChangeDetail>).detail));
     await el.open();
     await settle(el);
-    expect(optionButtons(el)).toHaveLength(4);
-    optionButtons(el)[1].click();
+    expect(optionRows(el)).toHaveLength(4);
+    // Rows expose listbox semantics on the host so they survive shadow roots.
+    expect(optionRows(el)[0].getAttribute("role")).toBe("option");
+    expect(optionRows(el)[0].getAttribute("aria-selected")).toBe("false");
+    optionRows(el)[1].click();
     await settle(el);
     expect(el.value).toBe(1);
     expect(changes).toEqual([{ key: 1, option: items[1] }]);
@@ -65,9 +72,7 @@ describe("ui-select", () => {
     search.value = "ranger";
     search.dispatchEvent(new Event("input", { bubbles: true }));
     await settle(el);
-    expect(optionButtons(el).map((button) => button.querySelector(".option-label")!.textContent)).toEqual([
-      "Mira",
-    ]);
+    expect(optionRows(el).map(rowLabel)).toEqual(["Mira"]);
   });
 
   it("emits select-action from the right button without opening", async () => {
@@ -104,7 +109,8 @@ describe("ui-select", () => {
     await settle(el);
     const scroller = el.shadowRoot!.querySelector("virtual-scroller") as HTMLElement | null;
     expect(scroller).toBeTruthy();
-    expect(scroller!.shadowRoot!.querySelectorAll(".option").length).toBeGreaterThan(0);
-    expect(scroller!.shadowRoot!.querySelectorAll(".option").length).toBeLessThan(200);
+    const rows = scroller!.shadowRoot!.querySelectorAll("ui-select-option");
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.length).toBeLessThan(200);
   });
 });

@@ -474,7 +474,7 @@ export class LorebookEntryEditor extends LitElement {
         <section class="group">
           <div class="group-head">
             <span class="group-index">2</span>
-            <span class="group-title">keyword / score match</span>
+            <span class="group-title">keyword search</span>
             <span class="hint">scans the scoped window for these terms</span>
           </div>
           <label class="field">keywords
@@ -506,12 +506,24 @@ export class LorebookEntryEditor extends LitElement {
                 @change=${(e: Event) => this.setSpec({ match_cooldown: this.number(e) })} />
             </label>
           </div>
+          <span class="hint">The window and cooldown are shared by keyword and score matching.</span>
+        </section>
+
+        <section class="group">
+          <div class="group-head">
+            <span class="group-index">3</span>
+            <span class="group-title">score match</span>
+            <span class="hint">BM25 plus (reserved) vector retrieval, fused through RRF</span>
+          </div>
           <div class="subgroup">
-            <label class="check-row">
-              <input type="checkbox" .checked=${score.enabled !== false}
-                @change=${(e: Event) => this.setScore({ enabled: (e.target as HTMLInputElement).checked })} />
-              BM25 score match
-            </label>
+            <div class="group-head">
+              <span class="trigger-title">BM25</span>
+              <label class="check-row" style="margin-left:auto">
+                <input type="checkbox" .checked=${score.enabled !== false}
+                  @change=${(e: Event) => this.setScore({ enabled: (e.target as HTMLInputElement).checked })} />
+                enabled
+              </label>
+            </div>
             <div class="grid-3">
               <label class="field">k
                 <input type="number" step="0.1" .value=${String(bm25.k ?? 1.2)}
@@ -526,31 +538,40 @@ export class LorebookEntryEditor extends LitElement {
                   @change=${(e: Event) => this.setBM25({ tk: this.number(e) })} />
               </label>
             </div>
-            <div class="subgroup">
-              <span class="trigger-title">vector retrieval (reserved)</span>
-              <span class="hint">combined with BM25 through RRF; stored per entry, not evaluated yet</span>
-              <div class="grid-3">
-                <label class="field">similarity threshold
-                  <input type="number" min="0" max="1" step="0.05" .value=${String(vector.st ?? 0.7)}
-                    @change=${(e: Event) => this.setVector({ st: this.number(e) })} />
-                </label>
-                <label class="field">max results
-                  <input type="number" min="1" .value=${String(vector.tk ?? 8)}
-                    @change=${(e: Event) => this.setVector({ tk: this.number(e) })} />
-                </label>
-                <label class="field">RRF k
-                  <input type="number" min="1" .value=${String(vector.k ?? 60)}
-                    @change=${(e: Event) => this.setVector({ k: this.number(e) })} />
-                </label>
-              </div>
+          </div>
+          <div class="subgroup">
+            <div class="group-head">
+              <span class="trigger-title">RRF</span>
+              <span class="hint">fusion constant across BM25 and vector ranks</span>
+            </div>
+            <div class="grid-3">
+              <label class="field">k
+                <input type="number" min="1" .value=${String(vector.k ?? 60)}
+                  @change=${(e: Event) => this.setVector({ k: this.number(e) })} />
+              </label>
             </div>
           </div>
-          <span class="hint">The window is only scanned when the keyword/score matcher runs.</span>
+          <div class="subgroup">
+            <div class="group-head">
+              <span class="trigger-title">vector retrieval (reserved)</span>
+              <span class="hint">stored per entry; not evaluated yet</span>
+            </div>
+            <div class="grid-2">
+              <label class="field">similarity threshold
+                <input type="number" min="0" max="1" step="0.05" .value=${String(vector.st ?? 0.7)}
+                  @change=${(e: Event) => this.setVector({ st: this.number(e) })} />
+              </label>
+              <label class="field">max results
+                <input type="number" min="1" .value=${String(vector.tk ?? 8)}
+                  @change=${(e: Event) => this.setVector({ tk: this.number(e) })} />
+              </label>
+            </div>
+          </div>
         </section>
 
         <section class="group">
           <div class="group-head">
-            <span class="group-index">3</span>
+            <span class="group-index">4</span>
             <span class="group-title">probability</span>
             <span class="hint">last path; fired references are always transient</span>
           </div>
@@ -566,8 +587,8 @@ export class LorebookEntryEditor extends LitElement {
 
         <span class="hint trigger-note">
           Enabled is the absolute gate. Methods OR in priority order: turn cadence →
-          keyword/BM25 → probability. No method configured means always-on (the
-          default); turn cadence "every turn" spells that explicitly.
+          keyword search → score match → probability. No method configured means
+          always-on (the default); turn cadence "every turn" spells that explicitly.
         </span>
           </div>
         </details>

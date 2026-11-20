@@ -218,6 +218,10 @@ export function settingsDraft(
   const user = (ug["user"] ?? {}) as Record<string, unknown>;
   const party = (ug["party"] ?? {}) as Record<string, unknown>;
   const pacing = (party["pacing"] ?? {}) as Record<string, unknown>;
+  // One party connection drives both the single-member and grouped calls; the
+  // method only changes how the model is asked, so the editor shows one value.
+  const partyConnection =
+    rawNumber(raw, "party_generation_connection") || rawNumber(raw, "party_response_connection");
   return {
     enabled: effective.enabled,
     party_response: effective.party_response,
@@ -226,8 +230,8 @@ export function settingsDraft(
     group_connection: effective.group_connection,
     display: effective.display,
     chain_limit: effective.chain_limit,
-    response_connection: rawNumber(raw, "party_response_connection"),
-    generation_connection: rawNumber(raw, "party_generation_connection"),
+    response_connection: partyConnection,
+    generation_connection: partyConnection,
     single: rawString(pg, "single"),
     group: rawString(pg, "group"),
     party_post: rawString(pg, "post_instruct"),
@@ -252,7 +256,9 @@ export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride
     party_response: draft.party_response,
     universe_response: draft.universe_response,
     sort: draft.sort,
-    group_connection: draft.group_connection,
+    // A chosen party connection always means "use that connection" rather than
+    // the legacy chat/party grouping switch.
+    group_connection: draft.generation_connection > 0 ? "party" : draft.group_connection,
     display: draft.display,
     chain_limit: draft.chain_limit,
     party_response_connection: draft.response_connection,
@@ -295,7 +301,14 @@ export function profilePartyPatch(
   draft: PartySettingsDraft,
   existing: Record<string, unknown> = {},
 ): Record<string, unknown> {
-  const { party_generation: _pg, universe_generation: _ug, ...rest } = chatPartyPatch(draft);
+  const {
+    party_generation: _pg,
+    universe_generation: _ug,
+    party_response_connection: _response,
+    party_generation_connection: _generation,
+    ...rest
+  } = chatPartyPatch(draft);
+  // Profile connection defaults live in user.config.connections, not config.party.
   return { ...existing, ...rest };
 }
 

@@ -169,11 +169,19 @@ export class SettingsProfile extends LitElement {
       };
       this._party = party;
       this._partyDraft = settingsDraft(party, effectiveParty(party, generation), generation);
+      this._connDefaults = { ...((config.connections as Record<string, unknown>) ?? {}) };
+      // Profile party connection defaults live in config.connections; the
+      // single editor field mirrors that value for both call kinds.
+      const partyConnection =
+        Number(this._connDefaults.party_generation_connection) ||
+        Number(this._connDefaults.party_response_connection) ||
+        0;
+      this._partyDraft.response_connection = partyConnection;
+      this._partyDraft.generation_connection = partyConnection;
       this._grouping = effectiveInstructGrouping(
         defaults.user.instruct_grouping,
         config.instruct_grouping,
       );
-      this._connDefaults = { ...((config.connections as Record<string, unknown>) ?? {}) };
     } catch (err) {
       this._error = err instanceof Error ? err.message : String(err);
     }
@@ -195,7 +203,13 @@ export class SettingsProfile extends LitElement {
             ? profilePartyPatch(this._partyDraft, this._party)
             : this._party,
           ...(this._partyDraft ? profileGenerationPatch(this._partyDraft) : {}),
-          connections: this._connDefaults,
+          connections: this._partyDraft
+            ? {
+                ...this._connDefaults,
+                party_response_connection: this._partyDraft.generation_connection,
+                party_generation_connection: this._partyDraft.generation_connection,
+              }
+            : this._connDefaults,
           instruct_grouping: this._grouping,
         },
       });
@@ -207,11 +221,6 @@ export class SettingsProfile extends LitElement {
 
   private pacingOptions(): string[] {
     return this._base?.user.universe_generation?.party?.pacing?.select ?? [];
-  }
-
-  private connDefault(key: string): string {
-    const v = Number(this._connDefaults[key] ?? 0);
-    return Number.isFinite(v) && v > 0 ? String(v) : "0";
   }
 
   private groupField(key: keyof InstructGrouping, label: string) {
@@ -334,47 +343,6 @@ export class SettingsProfile extends LitElement {
               @draft-change=${(e: CustomEvent<PartySettingsDraft>) => (this._partyDraft = e.detail)}
             ></party-settings-form>`
           : null}
-      </fieldset>
-
-      <fieldset>
-        <legend>Default party connections</legend>
-        <div class="hint">Used at generation time when a chat has no override. Member cards may still define their own connection.</div>
-        <div class="grid">
-          <label>Single response connection
-            <select
-              @change=${(e: Event) =>
-                (this._connDefaults = {
-                  ...this._connDefaults,
-                  party_response_connection: Number((e.target as HTMLSelectElement).value) || 0,
-                })}
-            >
-              <option value="0" ?selected=${this.connDefault("party_response_connection") === "0"}>chat connection</option>
-              ${this._connections.map(
-                (c) => html`<option
-                  value=${String(c.id)}
-                  ?selected=${this.connDefault("party_response_connection") === String(c.id)}
-                >${c.name}</option>`,
-              )}
-            </select>
-          </label>
-          <label>Group generation connection
-            <select
-              @change=${(e: Event) =>
-                (this._connDefaults = {
-                  ...this._connDefaults,
-                  party_generation_connection: Number((e.target as HTMLSelectElement).value) || 0,
-                })}
-            >
-              <option value="0" ?selected=${this.connDefault("party_generation_connection") === "0"}>chat connection</option>
-              ${this._connections.map(
-                (c) => html`<option
-                  value=${String(c.id)}
-                  ?selected=${this.connDefault("party_generation_connection") === String(c.id)}
-                >${c.name}</option>`,
-              )}
-            </select>
-          </label>
-        </div>
       </fieldset>
 
       ${this._error ? html`<div class="error">${this._error}</div>` : null}

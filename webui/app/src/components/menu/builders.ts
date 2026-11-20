@@ -15,11 +15,6 @@ export function libraryMenuItems(): MenuItem[] {
   ];
 }
 
-/** The image lab is a normal menu entry, not only a Debug sub-item. */
-export function imageLabItem(): MenuItem {
-  return { id: "image-lab", label: "Image lab", command: { type: "open-debug", tab: "images" } };
-}
-
 export function settingsMenuItems(admin: boolean): MenuItem[] {
   const items: MenuItem[] = availableSettingsTabs(admin).map((tab) => ({
     id: `settings:${tab.id}`,

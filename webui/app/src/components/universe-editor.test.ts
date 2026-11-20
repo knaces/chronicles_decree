@@ -92,4 +92,58 @@ describe("universe editor", () => {
     await el.updateComplete;
     expect(root.querySelectorAll("ui-tabs")).toHaveLength(2);
   });
+
+  it("puts images and character cards on their own tabs", async () => {
+    const el = await mount();
+    const root = el.shadowRoot!;
+    // Gallery moved out of General.
+    expect(root.querySelector("image-gallery")).toBeNull();
+
+    const images = await tabButton(el, "Images");
+    images.click();
+    await el.updateComplete;
+    expect(root.querySelector("image-gallery")).not.toBeNull();
+
+    const characters = await tabButton(el, "Characters");
+    characters.click();
+    await el.updateComplete;
+    expect(root.querySelector("image-gallery")).toBeNull();
+    expect(root.textContent).toContain("No character cards");
+
+    const general = await tabButton(el, "General");
+    general.click();
+    await el.updateComplete;
+    // Examples start collapsed.
+    const examples = root.querySelector("details.content-block") as HTMLDetailsElement | null;
+    expect(examples).not.toBeNull();
+    expect(examples!.open).toBe(false);
+    expect(examples!.textContent).toContain("Examples");
+  });
+
+  it("lists universe character cards and offers an import", async () => {
+    const el = document.createElement("universe-editor") as UniverseEditor;
+    el.card = {
+      ...card(),
+      characters: [
+        {
+          key: "mira",
+          name: "Mira",
+          tags: ["npc"],
+          description: { content: "Scout." },
+          notes: { content: "" },
+        } as never,
+      ],
+    };
+    el.existing = true;
+    el.editorKey = "test#chars";
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const characters = await tabButton(el, "Characters");
+    characters.click();
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    expect(root.textContent).toContain("Mira");
+    expect(root.textContent).toContain("import into library");
+    expect(root.textContent).toContain("D-089");
+  });
 });

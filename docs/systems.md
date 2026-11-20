@@ -703,7 +703,9 @@ response modes are distinct and must not be described as one path:
   rebuild turns, and the chat-level compression override), **Static** (static
   + scroll), and **Volatile** (transient + volatile), with source chips and
   expandable block text. State notes, instruction-grouping delimiters, and
-  lorebook references are identifiable by their `source`.
+  lorebook references are identifiable by their `source`. The compact bar above
+  the history panel is rendered by `chat-workspace` as its own row, not inside
+  `chat-history`.
 - The status bar shows a compact meter (`ctx 46% (18.4k/40k) · rb 3/16`,
   with `· ⚠` when the budget reports a warning) that opens the inspector.
   The history header renders the same D-080 segmented bar, and
@@ -918,8 +920,9 @@ response modes are distinct and must not be described as one path:
   below 900px the chat rails become drawers and settings forms collapse to one
   column at 780px.
 - `components/ui-tabs.ts` is the shared tab strip (chat settings, Settings,
-  universe editor Form/JSON + General/Lorebook, character editor tabs); its
-  buttons are `type="button"`, so a strip embedded in a form never submits it.
+  universe editor Form/JSON + General/Lorebook/Images/Characters, character
+  editor tabs); its buttons are `type="button"`, so a strip embedded in a form
+  never submits it.
 - `components/ui-select.ts` is the shared dropdown select: optional search
   filter on the first dropdown line, optional lazy `virtual-scroller` rendering
   for long lists, optional per-option image icon, and an optional trigger-level
@@ -942,8 +945,9 @@ response modes are distinct and must not be described as one path:
   select, party settings form) stay components. The lorebook entry editor is
   the reference layout: status row (enabled/transient/ignore budget) → entry
   text → trigger groups in engine priority order (turn cadence →
-  keyword/BM25 → probability) → placement/scope and reserved vector retrieval
-  as secondary disclosures. Character Content reuses it per section and is the
+  keyword search → score match → probability) → placement/scope; score match
+  holds the BM25 block, the RRF constant, and the reserved vector retrieval
+  fields. Character Content reuses it per section and is the
   default editor tab for an existing character (General remains the tab for a
   new sheet, where the name lives). The character library mirrors the universe
   split: `settings-characters` owns list/filter/import/actions while
@@ -960,12 +964,19 @@ response modes are distinct and must not be described as one path:
 - `components/party-settings-form.ts` (`<party-settings-form>`) is the one
   party-settings editor: it takes a `PartySettingsDraft` + effective settings +
   connections and emits `draft-change`/`save`/`cancel`/`reload-connections`.
-  Both the chat party panel (`mode="chat"`, raw append fields + effective
-  hints) and Settings → Profile (`mode="profile"`, appends over
-  `defaults.json`) render it, so options cannot drift. `state/party.ts` owns
-  the pure half: `triggerDraft`/`triggerConfig` (concurrent trigger set +
+  Sections are **General** (enabled, display, sort), **Party generation**
+  (connection, method, chain limit, collapsed instruction sets), and
+  **Universe generation** (connection, method, pacing, volatile state notes,
+  collapsed instruction sets). Each generation group has ONE connection: a
+  party response exists either single or grouped, so the editor writes the same
+  id to `party_response_connection` and `party_generation_connection` and keeps
+  `group_connection: "party"`. Both the chat party panel (`mode="chat"`, save/
+  cancel + reload) and Settings → Profile (`mode="profile"`, profile defaults,
+  no dead save buttons) render it, so options cannot drift. `state/party.ts`
+  owns the pure half: `triggerDraft`/`triggerConfig` (concurrent trigger set +
   unknown-key preservation), `triggerSummary`, and
-  `settingsDraft`/`chatPartyPatch`/`profilePartyPatch`.
+  `settingsDraft`/`chatPartyPatch`/`profilePartyPatch` (profile connection
+  defaults ride `user.config.connections`).
 - `components/character-picker.ts` owns the party Create/Import picker
   (profile NPCs + quick create + universe-card import); `party-manager.ts`
   renders it as the `Create / Import` tab.

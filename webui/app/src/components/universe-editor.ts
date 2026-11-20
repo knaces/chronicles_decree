@@ -20,7 +20,7 @@ import "./ui-tabs";
 import "./ui-multiselect";
 
 type EditorMode = "form" | "json";
-type EditorTab = "general" | "lorebook";
+type EditorTab = "general" | "lorebook" | "images" | "characters";
 type InstructionKind = "instructions" | "post_instructions";
 
 function blankInstruction(): InstructionSet {
@@ -190,6 +190,30 @@ export class UniverseEditor extends LitElement {
         display: grid;
         gap: 6px;
         min-width: 0;
+      }
+      .content-block > summary {
+        cursor: pointer;
+        font-size: 12px;
+      }
+      .card-list {
+        display: grid;
+        gap: 4px;
+      }
+      .card-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding: 5px 7px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        min-width: 0;
+      }
+      .card-main {
+        flex: 1 1 200px;
+        min-width: 0;
+        display: grid;
+        gap: 1px;
       }
       @media (max-width: 700px) {
         .meta-row,
@@ -569,10 +593,7 @@ export class UniverseEditor extends LitElement {
 
   private renderLorebookTab(c: UniverseCard) {
     return html`
-      <div class="actions-bar">
-        <button type="submit">save universe</button>
-        <span class="hint">Lorebook edits are stored on the card; save applies them.</span>
-      </div>
+      <div class="hint">Lorebook edits are stored on the card; save universe applies them.</div>
       <universe-lorebook-tab
         .entries=${c.lorebook ?? {}}
         .universe=${displayName(c.name) || "new"}
@@ -595,19 +616,11 @@ export class UniverseEditor extends LitElement {
 
   private renderGeneralMode(c: UniverseCard) {
     return html`
-      <section class="content-block">
-        <strong>Images <span class="hint">first = default cover</span></strong>
-        <div class="hint">Tagged gallery (<code>scene</code>, <code>state:night</code>) stored inside the universe folder, so copy and bundles carry it.</div>
-        <image-gallery
-          .images=${c.images ?? []}
-          .ops=${this.existing && this.imagesEditable ? this.galleryOps(c.name) : null}
-          .imageUrl=${(file: string) => universeImageURL(c.name, file)}
-          disabledHint=${this.existing
-            ? "Template universes are read-only; copy the universe to add images."
-            : "Save the universe first to add images."}
-          @gallery-change=${(e: CustomEvent<ImageAsset[]>) => this.edit({ images: e.detail })}
-        ></image-gallery>
-      </section>
+      <details class="content-block">
+        <summary><strong>Examples</strong> <span class="hint">optional card examples; collapsed by default</span></summary>
+        <label>example <textarea name="example" rows="3" .value=${c.example ?? ""}></textarea></label>
+        <label>party example <textarea name="party_example" rows="3" .value=${c.party_example ?? ""}></textarea></label>
+      </details>
       <div class="hint">
         Prompt macros: <code>{{user}}</code>, <code>{{universe}}</code>, <code>{{self}}</code> (this card),
         <code>{{allparty}}</code>, <code>{{allnotuser}}</code>. <code>{{party}}</code> is party-prompt only.
@@ -618,18 +631,91 @@ export class UniverseEditor extends LitElement {
     `;
   }
 
+  private renderImagesTab(c: UniverseCard) {
+    return html`
+      <section class="content-block">
+        <strong>Images <span class="hint">first = default cover</span></strong>
+        <div class="hint">
+          Tagged gallery (<code>scene</code>, <code>state:night</code>, <code>expression:angry</code>) stored
+          inside the universe folder, so copy and bundles carry it. Bulk import and in-place editing are
+          deferred (D-088).
+        </div>
+        <image-gallery
+          .images=${c.images ?? []}
+          .ops=${this.existing && this.imagesEditable ? this.galleryOps(c.name) : null}
+          .imageUrl=${(file: string) => universeImageURL(c.name, file)}
+          disabledHint=${this.existing
+            ? "Template universes are read-only; copy the universe to add images."
+            : "Save the universe first to add images."}
+          @gallery-change=${(e: CustomEvent<ImageAsset[]>) => this.edit({ images: e.detail })}
+        ></image-gallery>
+      </section>
+      <div class="hint">Gallery edits are stored on the card; save universe applies them.</div>
+    `;
+  }
+
+  private renderCharactersTab(c: UniverseCard) {
+    const characters = c.characters ?? [];
+    return html`
+      <section class="content-block">
+        <strong>Character cards <span class="hint">${characters.length} in this card</span></strong>
+        <div class="hint">
+          Read-only cards from <code>characters/&lt;key&gt;.json</code> inside the universe folder. Importing
+          copies a card into your profile library, where you can edit it. Creating or editing cards directly
+          on the universe is deferred (D-089).
+        </div>
+        ${characters.length === 0
+          ? html`<div class="muted">No character cards in this universe folder.</div>`
+          : html`<div class="card-list">
+              ${characters.map(
+                (character) => html`<div class="card-row">
+                  <div class="card-main">
+                    <strong>${character.name}</strong>
+                    <span class="hint">${character.key}${character.note ? ` · ${character.note}` : ""}</span>
+                  </div>
+                  ${(character.tags ?? []).map((tag) => html`<span class="badge">${tag}</span>`)}
+                  ${this.existing
+                    ? html`<button
+                        type="button"
+                        @click=${() => void this.importCharacter(c, character.key)}
+                      >import into library</button>`
+                    : null}
+                </div>`,
+              )}
+            </div>`}
+      </section>
+    `;
+  }
+
+  private async importCharacter(c: UniverseCard, key: string): Promise<void> {
+    try {
+      await api.characters.import(c.name, key);
+      toast(`imported ${key} into the character library`, "success");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : String(err), "error");
+    }
+  }
+
   private renderFormMode(c: UniverseCard) {
     return html`
       <ui-tabs
         .tabs=${[
           { id: "general", label: "General" },
           { id: "lorebook", label: "Lorebook" },
+          { id: "images", label: "Images" },
+          { id: "characters", label: "Characters" },
         ]}
         .active=${this._tab}
         .panelPrefix=${"universe-panel-"}
         @tab-change=${(e: CustomEvent<string>) => this.switchTab(e.detail as EditorTab)}
       ></ui-tabs>
-      ${this._tab === "lorebook" ? this.renderLorebookTab(c) : this.renderGeneralMode(c)}
+      ${this._tab === "lorebook"
+        ? this.renderLorebookTab(c)
+        : this._tab === "images"
+          ? this.renderImagesTab(c)
+          : this._tab === "characters"
+            ? this.renderCharactersTab(c)
+            : this.renderGeneralMode(c)}
     `;
   }
 
@@ -675,8 +761,6 @@ export class UniverseEditor extends LitElement {
             placeholder="add a tag…"
           ></ui-multiselect>
         </label>
-        <label>example <textarea name="example" rows="2" .value=${c.example ?? ""}></textarea></label>
-        <label>party example <textarea name="party_example" rows="2" .value=${c.party_example ?? ""}></textarea></label>
 
         ${this._mode === "form" ? this.renderFormMode(c) : this.renderJsonMode(c)}
 

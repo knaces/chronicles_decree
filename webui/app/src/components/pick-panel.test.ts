@@ -286,4 +286,34 @@ describe("pick panel", () => {
     expect(select.currentValues).toEqual([]);
     expect((el as unknown as { _active: Set<string> })._active.size).toBe(0);
   });
+
+  it("renders a leading row toggle without selecting the row", async () => {
+    const el = document.createElement("pick-panel") as PickPanel;
+    el.items = [
+      { key: "a", label: "Alpha", toggle: { checked: true, title: "Enable Alpha" } },
+      { key: "b", label: "Beta", toggle: { checked: false } },
+    ];
+    el.selectedKey = "a";
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const list = el.shadowRoot!.querySelector("virtual-list") as HTMLElement & {
+      updateComplete: Promise<unknown>;
+      shadowRoot: ShadowRoot;
+    };
+    await list.updateComplete;
+    const rows = [...list.shadowRoot.querySelectorAll<HTMLElement>(".row")];
+    const toggle = rows[0].querySelector(".row-toggle") as HTMLButtonElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute("role")).toBe("switch");
+    expect(toggle.getAttribute("aria-checked")).toBe("true");
+    expect(rows[1].querySelector(".row-toggle")!.getAttribute("aria-checked")).toBe("false");
+
+    let toggled = "";
+    let selected = 0;
+    el.addEventListener("toggle", (e) => (toggled = (e as unknown as CustomEvent<string>).detail));
+    el.addEventListener("select", () => selected++);
+    toggle.click();
+    expect(toggled).toBe("a");
+    expect(selected).toBe(0);
+  });
 });
