@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 
 	"chronicles-decree/server/src/promptbook"
@@ -43,18 +44,11 @@ func (h *handlers) putPromptbook(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "promptbook name is required"})
 		return
 	}
-	var req putPromptbookRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	entry, err := h.deps.Promptbook.Upsert(r.Context(), promptbook.Entry{
-		Name: name, Text: req.Text, Note: req.Note,
+	route(w, r, http.StatusOK, func(ctx context.Context, req putPromptbookRequest) (any, error) {
+		return h.deps.Promptbook.Upsert(ctx, promptbook.Entry{
+			Name: name, Text: req.Text, Note: req.Note,
+		})
 	})
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, entry)
 }
 
 // deletePromptbook removes one entry. References left in cards/config

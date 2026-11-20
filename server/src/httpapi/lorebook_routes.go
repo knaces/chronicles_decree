@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -170,16 +171,9 @@ func (h *handlers) createLorebook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req bookBody
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	book, err := h.deps.Lorebooks.CreateBook(r.Context(), target, req.Entries)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, book)
+	route(w, r, http.StatusCreated, func(ctx context.Context, req bookBody) (any, error) {
+		return h.deps.Lorebooks.CreateBook(ctx, target, req.Entries)
+	})
 }
 
 // putLorebook replaces one whole book.
@@ -191,16 +185,9 @@ func (h *handlers) putLorebook(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req bookBody
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	book, err := h.deps.Lorebooks.PutBook(r.Context(), target, req.Entries)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, book)
+	route(w, r, http.StatusOK, func(ctx context.Context, req bookBody) (any, error) {
+		return h.deps.Lorebooks.PutBook(ctx, target, req.Entries)
+	})
 }
 
 // deleteLorebook deletes one whole book.
@@ -253,16 +240,13 @@ func (h *handlers) createLorebookEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	var spec lorebooks.Spec
-	if !decodeBody(w, r, &spec) {
-		return
-	}
-	entry, err := h.deps.Lorebooks.CreateEntry(r.Context(), target, name, spec)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, entryFrom(entry, target))
+	route(w, r, http.StatusCreated, func(ctx context.Context, spec lorebooks.Spec) (any, error) {
+		entry, err := h.deps.Lorebooks.CreateEntry(ctx, target, name, spec)
+		if err != nil {
+			return nil, err
+		}
+		return entryFrom(entry, target), nil
+	})
 }
 
 // putLorebookEntry upserts one entry.
@@ -276,44 +260,40 @@ func (h *handlers) putLorebookEntry(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	var spec lorebooks.Spec
-	if !decodeBody(w, r, &spec) {
-		return
-	}
-	entry, err := h.deps.Lorebooks.UpdateEntry(r.Context(), target, name, spec)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, entryFrom(entry, target))
+	route(w, r, http.StatusOK, func(ctx context.Context, spec lorebooks.Spec) (any, error) {
+		entry, err := h.deps.Lorebooks.UpdateEntry(ctx, target, name, spec)
+		if err != nil {
+			return nil, err
+		}
+		return entryFrom(entry, target), nil
+	})
+}
+
+// previewCompressionRequest is the compressed-text preview body.
+type previewCompressionRequest struct {
+	Text string  `json:"text"`
+	Rate float64 `json:"rate"`
 }
 
 // deleteLorebookEntry deletes one entry.
 // previewLorebookCompression returns a compressed candidate without writing it.
 func (h *handlers) previewLorebookCompression(w http.ResponseWriter, r *http.Request) {
-	var req struct {
-		Text string  `json:"text"`
-		Rate float64 `json:"rate"`
-	}
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	if strings.TrimSpace(req.Text) == "" {
-		writeError(w, fmt.Errorf("%w: text is required", apperr.ErrValidation))
-		return
-	}
-	if req.Rate == 0 {
-		req.Rate = 0.65
-	}
-	if req.Rate < 0.1 || req.Rate > 0.9 {
-		writeError(w, fmt.Errorf("%w: rate must be 0.1..0.9", apperr.ErrValidation))
-		return
-	}
-	out, err := h.deps.Lorebooks.PreviewCompress(r.Context(), req.Text, req.Rate)
-	if handleErr(w, err) {
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"compressed": out, "rate": req.Rate})
+	route(w, r, http.StatusOK, func(ctx context.Context, req previewCompressionRequest) (any, error) {
+		if strings.TrimSpace(req.Text) == "" {
+			return nil, fmt.Errorf("%w: text is required", apperr.ErrValidation)
+		}
+		if req.Rate == 0 {
+			req.Rate = 0.65
+		}
+		if req.Rate < 0.1 || req.Rate > 0.9 {
+			return nil, fmt.Errorf("%w: rate must be 0.1..0.9", apperr.ErrValidation)
+		}
+		out, err := h.deps.Lorebooks.PreviewCompress(ctx, req.Text, req.Rate)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"compressed": out, "rate": req.Rate}, nil
+	})
 }
 
 func (h *handlers) deleteLorebookEntry(w http.ResponseWriter, r *http.Request) {

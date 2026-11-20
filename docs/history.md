@@ -3,6 +3,27 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Typed route helper: profile, promptbook, lorebook writes (GEN-05)
+
+**Scope**
+- Converted the write handlers in `user_routes.go` (PUT/PATCH profile),
+  `promptbook_routes.go` (PUT by name), and the lorebook book/entry write
+  paths plus the compression preview to the shared `route[T]` helper. Path and
+  query parsing still happens before the call, exactly as before; statuses and
+  JSON bodies are unchanged.
+- The helper now covers 26 of 161 route registrations. Remaining hand-written
+  decode blocks are the auth/admin/image/draft paths where cookies, multipart
+  bodies, or custom status shapes do not fit the generic decode→call→JSON
+  shape.
+
+**Decisions**
+- Continue one resource per packet instead of a sweep; each conversion is
+  behavior-preserving and independently testable.
+
+**Verification**
+- `go test ./src/httpapi` (user, promptbook, lorebook route suites).
+- Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - Shared gallery generation tail (GEN-02)
 
 **Scope**

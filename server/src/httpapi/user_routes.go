@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 
 	"chronicles-decree/server/src/user"
@@ -18,29 +19,15 @@ func (h *handlers) getUser(w http.ResponseWriter, r *http.Request) {
 
 // putUser upserts the profile (name required).
 func (h *handlers) putUser(w http.ResponseWriter, r *http.Request) {
-	var req user.Profile
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	p, err := h.deps.Users.Update(r.Context(), req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, p)
+	route(w, r, http.StatusOK, func(ctx context.Context, req user.Profile) (any, error) {
+		return h.deps.Users.Update(ctx, req)
+	})
 }
 
 // patchUser applies a sparse profile update. Config keys merge server-side so
 // concurrent windows/settings screens do not clobber each other.
 func (h *handlers) patchUser(w http.ResponseWriter, r *http.Request) {
-	var req user.ProfilePatch
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	p, err := h.deps.Users.Patch(r.Context(), req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, p)
+	route(w, r, http.StatusOK, func(ctx context.Context, req user.ProfilePatch) (any, error) {
+		return h.deps.Users.Patch(ctx, req)
+	})
 }

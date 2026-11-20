@@ -11,6 +11,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `addPartyRequest` | POST /chats/{id}/party |
 | `api.API` | PATCH /apis/{id}, POST /apis |
 | `api.Connection` | PATCH /connections/{id}, POST /connections |
+| `bookBody` | POST /lorebook, PUT /lorebook |
 | `character.Character` | PATCH /characters/{id}, POST /characters |
 | `chat.SettingsPatch` | PATCH /chats/{id} |
 | `createChatRequest` | POST /chats |
@@ -18,9 +19,14 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `draftEditRequest` | PATCH /chats/{id}/drafts/{draftKey} |
 | `draftSelectRequest` | POST /chats/{id}/drafts/{draftKey}/select |
 | `editTurnRequest` | PATCH /chats/{id}/turns/{turnID} |
+| `lorebooks.Spec` | POST /lorebook/entry, PUT /lorebook/entry |
 | `moveTurnRequest` | POST /chats/{id}/turns/{turnID}/move |
+| `previewCompressionRequest` | POST /lorebook/entry/compress/preview |
 | `putPartyRequest` | PUT /chats/{id}/party/{memberID} |
+| `putPromptbookRequest` | PUT /promptbook/{name} |
 | `universe.Universe` | PUT /universes/{name} |
+| `user.Profile` | PUT /user |
+| `user.ProfilePatch` | PATCH /user |
 
 ## `(inline struct) branchChat`
 
@@ -68,6 +74,14 @@ Defined in `server/src/api/types.go`.
 | `Provider` | `provider` | `string` | upstream router/aggregator label |
 | `APIID` | `api_id` | `int64` |  |
 | `Config` | `config` | `*ConnectionConfig` |  |
+
+## `bookBody`
+
+Defined in `server/src/httpapi/lorebook_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Entries` | `entries` | `map[string]lorebooks.Spec` |  |
 
 ## `character.Character`
 
@@ -163,6 +177,31 @@ Defined in `server/src/httpapi/turn_routes.go`.
 |---|---|---|---|
 | `Text` | `text` | `string` |  |
 
+## `lorebooks.Spec`
+
+Defined in `server/src/lorebooks/spec.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Enabled` | `enabled` | `*bool` |  |
+| `Description` | `description` | `string` | Description is the reference text injected into the prompt. |
+| `Compressed` | `compressed` | `string` | Compressed is an optional shorter rendering of Description. It is used for prompt text only; trigger matching still uses Description. |
+| `CompressedAt` | `compressed_at` | `int64` |  |
+| `CompressedModel` | `compressed_model` | `string` |  |
+| `Transient` | `transient` | `bool` |  |
+| `Priority` | `priority` | `*int` |  |
+| `IgnoreBudget` | `ignore_budget` | `bool` |  |
+| `Scope` | `scope` | `ScopeSpec` |  |
+| `TurnType` | `turn_type` | `string` |  |
+| `MatchCooldown` | `match_cooldown` | `*int` |  |
+| `OnTurnCount` | `on_turn_count` | `*int` |  |
+| `Probability` | `probability` | `*float64` | 0..100 |
+| `Match` | `match` | `*MatchSpec` |  |
+| `MatchTurns` | `match_turns` | `*int` | Deprecated flat matcher fields (nested `match` wins when present). |
+| `MatchTokenWindow` | `match_token_window` | `*int` |  |
+| `Keyword` | `keyword` | `*Keyword` |  |
+| `ScoreMatch` | `score_match` | `*ScoreMatch` |  |
+
 ## `moveTurnRequest`
 
 Defined in `server/src/httpapi/turn_routes.go`.
@@ -170,6 +209,15 @@ Defined in `server/src/httpapi/turn_routes.go`.
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `Before` | `before` | `int64` | 0 = move to end |
+
+## `previewCompressionRequest`
+
+Defined in `server/src/httpapi/lorebook_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Text` | `text` | `string` |  |
+| `Rate` | `rate` | `float64` |  |
 
 ## `putPartyRequest`
 
@@ -179,6 +227,15 @@ Defined in `server/src/httpapi/party_routes.go`.
 |---|---|---|---|
 | `Persona` | `persona` | `int64` |  |
 | `Config` | `config` | `json.RawMessage` |  |
+
+## `putPromptbookRequest`
+
+Defined in `server/src/httpapi/promptbook_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Text` | `text` | `string` |  |
+| `Note` | `note` | `string` |  |
 
 ## `universe.Universe`
 
@@ -199,4 +256,25 @@ Defined in `server/src/universe/types.go`.
 | `Lorebook` | `lorebook` | `map[string]lorebooks.Spec` | Lorebook holds universe-scoped references keyed by rule name. Read-only template data; the engine normalizes defaults. |
 | `Characters` | `characters` | `[]CharacterCard` | Characters are cards shipped in <folder>/characters/*.json. They are predefined party members (static assets, like lorebook entries): imported or reset into the profile library, never referenced by the card. Populated by the loader, never written. |
 | `Images` | `images` | `[]imageasset.Asset` | Images is the tagged cover gallery stored in <folder>/images/. The first asset is the default cover. |
+
+## `user.Profile`
+
+Defined in `server/src/user/user.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Name` | `name` | `string` | Name is the user identity injected into the prompt as the "chat defines" static block. |
+| `Note` | `note` | `string` | Note is meta text; never prompt text. |
+| `Config` | `config` | `map[string]any` | Config is an opaque JSON slot for user-stored attachments (promptbook references) and preferences. Shape is owned by the consuming systems. |
+
+## `user.ProfilePatch`
+
+Defined in `server/src/user/user.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Name` | `name` | `*string` |  |
+| `Note` | `note` | `*string` |  |
+| `Config` | `config` | `map[string]any` |  |
+| `Clear` | `clear` | `[]string` |  |
 
