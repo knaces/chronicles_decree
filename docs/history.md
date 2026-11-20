@@ -16,9 +16,14 @@ phase; do not log every commit here.
   to toggled restores the default toggle.
 - Each rule collapses to its header (name/note remain editable), and the
   section head gained **collapse all / expand all** immediately left of
-  **+ add**.
+  **+ add**. A card opens with every rule collapsed; rules added during the
+  session start expanded.
+- Instruction bodies auto-grow to their content height (capped at 320 px, after
+  which they scroll) instead of a fixed three-line box, and re-measure on
+  width changes (the library splitter) rather than clipping.
 - Collapse state is view-only (`_collapsedRules`, keyed `<kind>:<index>`),
-  reset when the selected card changes; `order`/save semantics are unchanged.
+  reset when the selected card changes; it follows a rule through move/remove,
+  and save semantics are unchanged.
 
 **Decisions**
 - Keep the JSON contract untouched: `required`/`default_toggle` still ride the
@@ -27,13 +32,13 @@ phase; do not log every commit here.
   checkbox whose meaning ("always on") was easy to miss.
 
 **Verification**
-- `universe-editor` test mounts two rules, asserts the header fields, the
-  Required/Toggled labels, the disabled default toggle, collapse-all/expand-all
-  and a single-rule collapse, then flips Required → Toggled.
-- Screenshot checked against a fresh packaged build (CYOA card): name/note on one
-  row, mode pill + default toggle aligned, Required row's default toggle
-  disabled, collapsed rows keep name/note, and the section button flips to
-  `expand all`.
+- `universe-editor` test mounts rules, asserts the header fields, the
+  Required/Toggled labels, the disabled default toggle, collapsed-on-load,
+  expand-all/collapse-all, a single-rule collapse that follows a move, an added
+  rule starting expanded, and the textarea height cap helper.
+- Screenshot checked against a fresh packaged build (CYOA card): rules load
+  collapsed with `expand all`, expanding fits one-line bodies, and a 24-line
+  instruction grew to the 320 px cap with its own scrollbar.
 - Full Vitest suite and `scripts/check.ps1` green.
 
 ## 2026-11-20 - Character sheet: trigger badges on section headers

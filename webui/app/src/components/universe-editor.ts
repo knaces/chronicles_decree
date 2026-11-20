@@ -31,6 +31,31 @@ function blankScenario(): UniverseScenario {
   return { name: "", note: "", instruction: "", post_instruction: "", first_messages: [] };
 }
 
+/** Auto-grow cap for an instruction textarea (px); beyond it the body scrolls. */
+export const RULE_TEXT_MAX_PX = 320;
+
+/**
+ * Height for one auto-grown rule textarea. `scrollHeight` omits the 1px borders
+ * of a border-box textarea, so add them back; a non-measurable value keeps the
+ * CSS default height.
+ */
+export function ruleTextHeight(
+  scrollHeight: number,
+  max = RULE_TEXT_MAX_PX,
+): { height: number; scroll: boolean } {
+  if (!Number.isFinite(scrollHeight) || scrollHeight <= 0) return { height: 0, scroll: false };
+  const wanted = scrollHeight + 2;
+  return { height: Math.min(wanted, max), scroll: wanted > max };
+}
+
+function growRuleTextarea(area: HTMLTextAreaElement): void {
+  area.style.height = "auto";
+  const size = ruleTextHeight(area.scrollHeight);
+  if (!size.height) return;
+  area.style.height = `${size.height}px`;
+  area.style.overflowY = size.scroll ? "auto" : "hidden";
+}
+
 // Universe card editor: owned draft state and card submission live here;
 // the library shell only handles selection and save/copy/delete calls.
 export class UniverseEditor extends LitElement {
@@ -186,8 +211,10 @@ export class UniverseEditor extends LitElement {
       .rule-body {
         min-width: 0;
       }
-      .rule-body textarea {
-        min-height: 3.6em;
+      .editor-form .rule-body textarea {
+        min-height: 2.8em;
+        resize: none;
+        overflow-y: hidden;
       }
       .item-head {
         display: flex;
@@ -299,6 +326,8 @@ export class UniverseEditor extends LitElement {
   declare _draft: UniverseCard | null;
   /** View-only rule collapse state, keyed `<kind>:<index>`. */
   declare _collapsedRules: Record<string, boolean>;
+  private ruleResize?: ResizeObserver;
+  private ruleWidth = 0;
 
   constructor() {
     super();
@@ -313,16 +342,56 @@ export class UniverseEditor extends LitElement {
     this._collapsedRules = {};
   }
 
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (typeof ResizeObserver !== "undefined") {
+      this.ruleResize = new ResizeObserver((entries) => {
+        const width = entries[0]?.contentRect.width ?? 0;
+        // Width changes re-wrap the instruction text; height-only churn is ours.
+        if (Math.abs(width - this.ruleWidth) < 1) return;
+        this.ruleWidth = width;
+        this.growRuleTextareas();
+      });
+      this.ruleResize.observe(this);
+    }
+  }
+
+  disconnectedCallback(): void {
+    this.ruleResize?.disconnect();
+    this.ruleResize = undefined;
+    super.disconnectedCallback();
+  }
+
+  protected updated(): void {
+    this.growRuleTextareas();
+  }
+
+  /** Fits every rendered instruction body to its content (capped). */
+  private growRuleTextareas(): void {
+    const areas = this.renderRoot.querySelectorAll<HTMLTextAreaElement>(".rule-body textarea");
+    for (const area of areas) growRuleTextarea(area);
+  }
+
   protected willUpdate(changed: Map<string, unknown>): void {
     // Selection (not every draft edit) resets the editor surface.
     if (changed.has("editorKey")) {
       this._draft = cloneCard(this.card);
       this._mode = "form";
       this._tab = "general";
-      this._collapsedRules = {};
+      // A freshly loaded card opens rules collapsed to their name/note headers.
+      this._collapsedRules = this.collapsedRuleDefaults(this.card);
     } else if (this._draft === null && this.card) {
       this._draft = cloneCard(this.card);
     }
+  }
+
+  private collapsedRuleDefaults(card: UniverseCard | null): Record<string, boolean> {
+    const next: Record<string, boolean> = {};
+    for (const kind of ["instructions", "post_instructions"] as InstructionKind[]) {
+      const count = card?.[kind]?.length ?? 0;
+      for (let index = 0; index < count; index += 1) next[`${kind}:${index}`] = true;
+    }
+    return next;
   }
 
   private draft(): UniverseCard {
@@ -360,7 +429,33 @@ export class UniverseEditor extends LitElement {
   }
 
   private addInstruction(kind: InstructionKind): void {
-    this.setList(kind, [...this.list<InstructionSet>(kind), blankInstruction()]);
+    const items = this.list<InstructionSet>(kind);
+    const flags = this.ruleCollapseFlags(kind, items.length);
+    // A new rule starts expanded even when the card loaded collapsed.
+    flags.push(false);
+    this.setList(kind, [...items, blankInstruction()]);
+    this.setRuleCollapseList(kind, flags);
+  }
+
+  private ruleCollapseFlags(kind: InstructionKind, count: number): boolean[] {
+    const flags: boolean[] = [];
+    for (let index = 0; index < count; index += 1) {
+      flags.push(this.ruleCollapsed(kind, index));
+    }
+    return flags;
+  }
+
+  private setRuleCollapseList(kind: InstructionKind, flags: boolean[]): void {
+    const next: Record<string, boolean> = {};
+    const other: InstructionKind =
+      kind === "instructions" ? "post_instructions" : "instructions";
+    for (const [key, value] of Object.entries(this._collapsedRules)) {
+      if (key.startsWith(`${other}:`)) next[key] = value;
+    }
+    flags.forEach((collapsed, index) => {
+      if (collapsed) next[`${kind}:${index}`] = true;
+    });
+    this._collapsedRules = next;
   }
 
   private ruleCollapsed(kind: InstructionKind, index: number): boolean {
@@ -392,16 +487,28 @@ export class UniverseEditor extends LitElement {
 
   private removeAt(key: InstructionKind | "scenarios", index: number): void {
     const list = [...this.list<unknown>(key)];
+    const kind = key === "scenarios" ? null : key;
+    const flags = kind ? this.ruleCollapseFlags(kind, list.length) : null;
     list.splice(index, 1);
     this.setList(key, list);
+    if (kind && flags) {
+      flags.splice(index, 1);
+      this.setRuleCollapseList(kind, flags);
+    }
   }
 
   private moveAt(key: InstructionKind | "scenarios", index: number, delta: number): void {
     const list = [...this.list<unknown>(key)];
     const target = index + delta;
     if (target < 0 || target >= list.length) return;
+    const kind = key === "scenarios" ? null : key;
+    const flags = kind ? this.ruleCollapseFlags(kind, list.length) : null;
     [list[index], list[target]] = [list[target], list[index]];
     this.setList(key, list);
+    if (kind && flags) {
+      [flags[index], flags[target]] = [flags[target], flags[index]];
+      this.setRuleCollapseList(kind, flags);
+    }
   }
 
   private patchScenario(index: number, patch: Partial<UniverseScenario>): void {

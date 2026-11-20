@@ -1,6 +1,10 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "./universe-editor";
-import type { UniverseEditor } from "./universe-editor";
+import {
+  RULE_TEXT_MAX_PX,
+  ruleTextHeight,
+  type UniverseEditor,
+} from "./universe-editor";
 import type { UniverseCard } from "../api/types";
 
 function card(): UniverseCard {
@@ -147,7 +151,7 @@ describe("universe editor", () => {
     expect(root.textContent).toContain("D-089");
   });
 
-  it("renders compact rule headers with a required/toggled switch and collapse controls", async () => {
+  it("renders compact rule headers and opens rules collapsed", async () => {
     const el = document.createElement("universe-editor") as UniverseEditor;
     el.card = {
       ...card(),
@@ -180,16 +184,14 @@ describe("universe editor", () => {
     expect(defaults[0].disabled).toBe(true);
     expect(defaults[1].checked).toBe(true);
 
-    // Collapse all, then expand all.
+    // A card opens with every rule collapsed to its header.
+    expect(root.querySelectorAll(".rule textarea")).toHaveLength(0);
     const collapseAll = root.querySelector<HTMLButtonElement>(".rule-collapse-all")!;
-    expect(collapseAll.textContent?.trim()).toBe("collapse all");
+    expect(collapseAll.textContent?.trim()).toBe("expand all");
     collapseAll.click();
     await el.updateComplete;
-    expect(root.querySelectorAll(".rule textarea")).toHaveLength(0);
-    expect(root.querySelector(".rule-collapse-all")!.textContent?.trim()).toBe("expand all");
-    root.querySelector<HTMLButtonElement>(".rule-collapse-all")!.click();
-    await el.updateComplete;
     expect(root.querySelectorAll(".rule textarea")).toHaveLength(2);
+    expect(root.querySelector(".rule-collapse-all")!.textContent?.trim()).toBe("collapse all");
 
     // One rule collapses on its own without hiding its header.
     root.querySelector<HTMLButtonElement>(".rule-collapse")!.click();
@@ -205,5 +207,52 @@ describe("universe editor", () => {
     );
     const nextDefaults = [...root.querySelectorAll<HTMLInputElement>(".rule-default input")];
     expect(nextDefaults[0].disabled).toBe(false);
+
+    // Collapse state follows the rule when it is moved.
+    root.querySelector<HTMLButtonElement>('button[title="move down"]')!.click();
+    await el.updateComplete;
+    expect(root.querySelectorAll(".rule textarea")).toHaveLength(1);
+    const rows = [...root.querySelectorAll(".rule")];
+    expect(rows[1].querySelector("textarea")).toBeNull();
+  });
+
+  it("adds a new rule expanded while the loaded rules stay collapsed", async () => {
+    const el = document.createElement("universe-editor") as UniverseEditor;
+    el.card = {
+      ...card(),
+      instructions: [
+        { name: "core_rules", note: "", instructions: "You are the narrator." },
+        { name: "style", note: "", instructions: "Be vivid." },
+      ],
+    };
+    el.existing = true;
+    el.editorKey = "test#add";
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    expect(root.querySelectorAll(".rule textarea")).toHaveLength(0);
+
+    const instructionsBlock = [...root.querySelectorAll(".block")].find(
+      (block) => block.querySelector("h4")?.textContent?.trim() === "Instructions",
+    )!;
+    const add = [...instructionsBlock.querySelectorAll<HTMLButtonElement>(".block-head button")].find(
+      (button) => button.textContent?.trim() === "+ add",
+    )!;
+    add.click();
+    await el.updateComplete;
+
+    const rows = [...root.querySelectorAll(".rule")];
+    expect(rows).toHaveLength(3);
+    expect(rows[2].querySelector("textarea")).not.toBeNull();
+    expect(rows[1].querySelector("textarea")).toBeNull();
+  });
+
+  it("caps the auto-grown instruction height", () => {
+    expect(ruleTextHeight(0)).toEqual({ height: 0, scroll: false });
+    expect(ruleTextHeight(58)).toEqual({ height: 60, scroll: false });
+    expect(ruleTextHeight(RULE_TEXT_MAX_PX + 100)).toEqual({
+      height: RULE_TEXT_MAX_PX,
+      scroll: true,
+    });
   });
 });
