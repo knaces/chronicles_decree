@@ -117,6 +117,19 @@ export class PromptBar extends LitElement {
       app-menu {
         align-self: stretch;
       }
+      .tools {
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: stretch;
+        gap: 2px;
+        flex: 0 0 auto;
+      }
+      .tools .state-button {
+        padding: 1px 6px;
+        font-size: 11px;
+        line-height: 18px;
+      }
     `,
   ];
 
@@ -257,6 +270,10 @@ export class PromptBar extends LitElement {
     }));
   }
 
+  private openStateNotes = (): void => {
+    this.dispatchEvent(new CustomEvent("open-chat-state", { bubbles: true, composed: true }));
+  };
+
   private onMenuSelect = (event: CustomEvent<{ id?: string }>): void => {
     const id = event.detail?.id ?? "";
     if (id.startsWith("qr-insert:")) {
@@ -278,9 +295,7 @@ export class PromptBar extends LitElement {
         beginSelection(selectionState().fromTurnId);
         break;
       case "state-notes":
-        this.dispatchEvent(
-          new CustomEvent("open-chat-state", { bubbles: true, composed: true }),
-        );
+        this.openStateNotes();
         break;
       case "delete-selected":
         void this.deleteSelected();
@@ -475,12 +490,22 @@ export class PromptBar extends LitElement {
             </div>
           `
         : null}
-      <app-menu
-        .items=${this.menuItems()}
-        placement="up"
-        align="right"
-        @menu-select=${this.onMenuSelect}
-      ></app-menu>
+      <div class="tools">
+        <app-menu
+          .items=${this.menuItems()}
+          placement="up"
+          align="right"
+          @menu-select=${this.onMenuSelect}
+        ></app-menu>
+        <button
+          type="button"
+          class="state-button"
+          title="State notes"
+          aria-label="State notes"
+          ?disabled=${!store.activeChatId}
+          @click=${this.openStateNotes}
+        >state</button>
+      </div>
       <textarea
         placeholder=${this._selectionActive
           ? "Selection mode: click a post in history to delete through the last reply"

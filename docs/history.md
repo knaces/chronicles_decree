@@ -3,6 +3,20 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Prompt bar: State notes button
+
+**Scope**
+- The prompt bar's left column now stacks the post menu (`… ▾`) and a `state`
+  button directly beneath it; the button dispatches the same `open-chat-state`
+  event as the menu's **State notes** item.
+- The tools column bottom-aligns both buttons and the state button shares the
+  menu's width; it is disabled without an active chat.
+
+**Verification**
+- Packaged-build screenshot: `state` sits directly below `… ▾`, and clicking it
+  opens the State notes overlay.
+- Full Vitest suite and `scripts/check.ps1` green.
+
 ## 2026-11-20 - App menus render in the top layer
 
 **Scope**

@@ -271,7 +271,7 @@ upserted/deleted and lists can exceed the old 64-entry cap; the shared chat DB
 transaction keeps wording/validation sane. They render in `(order, name)` order
 as one `# State` block per placement, and share the chat setting keys/merge
 rules with every other per-chat override. The manual editor is the **State
-notes** overlay opened from the prompt bar menu: compact rows with the enabled
+notes** overlay opened from the prompt bar menu or the `state` button beneath it: compact rows with the enabled
 switch first, name + row index, collapse, up/down reorder (rewrites `order`),
 and remove; note/placement/model-writable/text live under the header, and edits
 autosave (debounced) instead of using a save button. The placement select spells
@@ -1057,8 +1057,8 @@ response modes are distinct and must not be described as one path:
   used by every library/list/editor screen.
 - Chat Settings tabs: General, Images, History. State notes live in their own
   overlay (`chat-state-panel`) opened from the prompt bar menu, which sits left
-  of the composer; the overlay has its own header/close and a backdrop click
-  dismisses it.
+  of the composer, or from the `state` button directly beneath that menu button;
+  the overlay has its own header/close and a backdrop click dismisses it.
 - Missing-connection guidance: `connection-guide` is an app-shell overlay with
   `need` (`chat`|`image`) and `reason` (`missing`|`unselected`). It opens from
   the reply/image send pre-check, the new-chat form, and the chat-connection
