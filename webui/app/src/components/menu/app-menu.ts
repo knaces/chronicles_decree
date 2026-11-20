@@ -61,12 +61,13 @@ export class AppMenu extends LitElement {
         opacity: 0.7;
       }
       .panel {
-        position: absolute;
-        left: 0;
-        top: calc(100% + 4px);
+        position: fixed;
+        inset: auto;
         z-index: 200;
         min-width: 190px;
         max-height: calc(100vh - 16px);
+        overflow: visible;
+        color: var(--text);
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 8px;
@@ -83,30 +84,6 @@ export class AppMenu extends LitElement {
       .panel.has-children {
         overflow: visible;
         max-height: none;
-      }
-      .panel.align-right {
-        left: auto;
-        right: 0;
-      }
-      .panel.flip-y {
-        top: auto;
-        bottom: calc(100% + 4px);
-      }
-      .panel.flip-x {
-        left: auto;
-        right: 0;
-      }
-      .panel.up {
-        top: auto;
-        bottom: calc(100% + 4px);
-      }
-      .panel.submenu {
-        left: calc(100% + 4px);
-        top: -6px;
-      }
-      .panel.submenu.flip-x {
-        left: auto;
-        right: calc(100% + 4px);
       }
       .panel .item {
         width: 100%;
@@ -470,6 +447,7 @@ export class AppMenu extends LitElement {
       <div
         class="panel ${alignRight ? "align-right" : ""} ${root ? "" : "submenu"} ${hasChildren ? "has-children" : "leaf"} ${root && this.placement === "up" ? "up" : ""}"
         role="menu"
+        popover="manual"
         data-panel-path=${path.join("|")}
       >
         ${items.map((item, index) => this.renderPanelItem(item, path, index))}
@@ -582,30 +560,67 @@ export class AppMenu extends LitElement {
   }
 
   protected updated(): void {
+    // Panels live in the top layer so an ancestor's `overflow: hidden` (the
+    // prompt bar inside the chat column) cannot clip them and no sibling
+    // stacking context can paint over them.
+    this.openPanels();
     requestAnimationFrame(() => this.adjustPanels());
   }
 
-  private adjustPanels(): void {
+  private openPanels(): void {
     const panels = this.renderRoot.querySelectorAll<HTMLElement>(".panel");
+    for (const panel of panels) {
+      if (typeof panel.showPopover !== "function") continue;
+      if (panel.matches(":popover-open")) continue;
+      try {
+        panel.showPopover();
+      } catch {
+        // Fall back to a normal fixed-position panel rather than leaving the
+        // element hidden by the popover UA rule.
+        panel.removeAttribute("popover");
+      }
+    }
+  }
+
+  private adjustPanels(): void {
     const margin = 8;
+    const panels = this.renderRoot.querySelectorAll<HTMLElement>(".panel");
     for (const panel of panels) {
       panel.classList.remove("flip-x", "flip-y");
-      const measured = panel.getBoundingClientRect();
-      if (measured.width === 0 && measured.height === 0) continue;
+      const anchorEl = panel.parentElement;
+      if (!anchorEl) continue;
+      const anchor = anchorEl.getBoundingClientRect();
       const submenu = panel.classList.contains("submenu");
       const alignRight = panel.classList.contains("align-right");
-      let rect = measured;
-      if (submenu) {
-        if (rect.right > window.innerWidth - margin) panel.classList.add("flip-x");
-      } else if (alignRight) {
-        if (rect.left < margin) panel.classList.remove("align-right");
-      } else if (rect.right > window.innerWidth - margin) {
-        panel.classList.add("flip-x");
-      }
-      rect = panel.getBoundingClientRect();
-      if (rect.bottom > window.innerHeight - margin) {
+      const up = panel.classList.contains("up");
+      panel.style.maxHeight = `${Math.max(160, window.innerHeight - margin * 2)}px`;
+      const measured = panel.getBoundingClientRect();
+      if (measured.width === 0 && measured.height === 0) continue;
+      const width = measured.width;
+      const height = Math.min(measured.height, window.innerHeight - margin * 2);
+
+      // Vertical: below the anchor, above it for drop-up menus, clamped.
+      let top = submenu ? anchor.top - 6 : anchor.bottom + 4;
+      if (up) top = anchor.top - height - 4;
+      if (top + height > window.innerHeight - margin) {
         panel.classList.add("flip-y");
+        top = anchor.top - height - 4;
       }
+      if (top + height > window.innerHeight - margin) top = window.innerHeight - height - margin;
+      if (top < margin) top = margin;
+
+      // Horizontal: left of the anchor, right-aligned for right roots;
+      // submenus open to the right and flip to the left when short on room.
+      let left = submenu ? anchor.right + 4 : anchor.left;
+      if (alignRight) left = anchor.right - width;
+      if (left + width > window.innerWidth - margin) {
+        panel.classList.add("flip-x");
+        left = submenu ? anchor.left - width - 4 : anchor.right - width;
+      }
+      if (left < margin) left = margin;
+
+      panel.style.left = `${Math.round(left)}px`;
+      panel.style.top = `${Math.round(top)}px`;
     }
   }
 

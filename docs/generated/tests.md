@@ -736,6 +736,7 @@
 | `webui/app/src/components/menu/app-menu.test.ts` | opens a submenu with ArrowRight |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens and closes a root dropdown on click |
 | `webui/app/src/components/menu/app-menu.test.ts` | opens with ArrowUp on the last item and supports Home/End inside the panel |
+| `webui/app/src/components/menu/app-menu.test.ts` | puts panels in the top layer so ancestors cannot clip them |
 | `webui/app/src/components/menu/app-menu.test.ts` | restores focus to the root trigger when Escape closes the menu |
 | `webui/app/src/components/menu/app-menu.test.ts` | skips disabled items when arrowing |
 | `webui/app/src/components/menu/app-menu.test.ts` | wraps with arrows and jumps to the boundaries |

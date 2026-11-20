@@ -898,7 +898,13 @@ response modes are distinct and must not be described as one path:
 - **Menus:** `components/menu/` is the shared menu subsystem:
   - `app-menu.ts` renders the data-driven menubar with nested dropdowns (hover
     intent + click, outside click, Escape/focus restore, viewport flipping,
-    separators, disabled/danger items, custom content). It is a WAI-ARIA
+    separators, disabled/danger items, custom content). Dropdown panels are
+    `popover="manual"` elements shown in the browser **top layer** and placed
+    with fixed viewport coordinates measured from their anchor, so an ancestor's
+    `overflow: hidden` (the prompt bar inside the chat column) can never clip
+    them and no sibling stacking context can paint over them; the panels keep
+    the `align-right`/`up`/`submenu`/`flip-*` classes for semantics while
+    `adjustPanels()` clamps them into the viewport. It is a WAI-ARIA
     menubar with a **roving tabindex** (one tab stop; ArrowLeft/Right and
     Home/End move between roots, ArrowDown/Up open a dropdown on its first/last
     item), Home/End inside panels, buffered **typeahead** per menu, `Tab`

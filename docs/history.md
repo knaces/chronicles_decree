@@ -3,6 +3,35 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - App menus render in the top layer
+
+**Scope**
+- `app-menu` dropdown panels are now `popover="manual"` elements promoted to
+  the browser top layer, so an ancestor's `overflow: hidden` cannot clip them
+  and no sibling stacking context can paint over them. The prompt-bar drop-up
+  menu was previously clipped by the chat column's `overflow: hidden` and
+  showed only its rightmost sliver (the State notes entry was invisible).
+- Panels are positioned with fixed viewport coordinates measured from their
+  anchor (`adjustPanels`), keeping left/right alignment, drop-up placement,
+  submenu opening, and viewport clamping; the `align-right`/`up`/`submenu`/
+  `flip-*` classes are retained for semantics.
+- `showPopover()` runs in `updated()` before the positioning pass, with a
+  fallback for browsers/tests without the API; outside-click/Escape/scroll
+  dismissal is unchanged because the panel stays in the component's DOM tree.
+
+**Decisions**
+- Top layer rather than another `z-index`: menus should survive any clipped or
+  transformed ancestor, not just this composer.
+- `manual` popovers (not `auto`) so the menu subsystem keeps owning hover/click
+  dismissal and the compressor's custom row never auto-closes.
+
+**Verification**
+- Packaged-build screenshots: the prompt menu opens complete over the chat and
+  party rail (`State notes` visible), the Global menu and its Settings submenu
+  layer correctly, and the State notes overlay opens from the menu.
+- `app-menu` test asserts panels carry `popover="manual"`; menu/chat-menu/
+  landing-menu suites and `scripts/check.ps1` green.
+
 ## 2026-11-20 - Universe instruction rules: compact header + collapse
 
 **Scope**
