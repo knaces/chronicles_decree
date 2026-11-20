@@ -868,6 +868,7 @@
 | `webui/app/src/components/universe-editor.test.ts` | lists universe character cards and offers an import |
 | `webui/app/src/components/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |
 | `webui/app/src/components/universe-editor.test.ts` | puts images and character cards on their own tabs |
+| `webui/app/src/components/universe-editor.test.ts` | renders compact rule headers with a required/toggled switch and collapse controls |
 | `webui/app/src/components/universe-editor.test.ts` | switches to JSON mode and back |
 | `webui/app/src/components/universe-editor.test.ts` | universe editor |
 | `webui/app/src/components/virtual-list.test.ts` | handles empty lists and zero row heights |

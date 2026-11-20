@@ -3,6 +3,39 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Universe instruction rules: compact header + collapse
+
+**Scope**
+- The universe editor's instruction and post-instruction cards are now one
+  compact header row per rule: collapse chevron, `rule name` and
+  `note / summary` fields side by side, the **Required/Toggled** mode button
+  (replacing the `required` checkbox), the **default toggle** checkbox, then
+  move/delete actions. The instruction textarea sits below the header.
+- Required rules disable the default toggle (required always wins); the mode
+  button carries `aria-pressed` and an explanatory tooltip, and switching back
+  to toggled restores the default toggle.
+- Each rule collapses to its header (name/note remain editable), and the
+  section head gained **collapse all / expand all** immediately left of
+  **+ add**.
+- Collapse state is view-only (`_collapsedRules`, keyed `<kind>:<index>`),
+  reset when the selected card changes; `order`/save semantics are unchanged.
+
+**Decisions**
+- Keep the JSON contract untouched: `required`/`default_toggle` still ride the
+  card, the editor only changes their controls.
+- The mode button reads as the rule's kind (Required vs Toggled) instead of a
+  checkbox whose meaning ("always on") was easy to miss.
+
+**Verification**
+- `universe-editor` test mounts two rules, asserts the header fields, the
+  Required/Toggled labels, the disabled default toggle, collapse-all/expand-all
+  and a single-rule collapse, then flips Required → Toggled.
+- Screenshot checked against a fresh packaged build (CYOA card): name/note on one
+  row, mode pill + default toggle aligned, Required row's default toggle
+  disabled, collapsed rows keep name/note, and the section button flips to
+  `expand all`.
+- Full Vitest suite and `scripts/check.ps1` green.
+
 ## 2026-11-20 - Character sheet: trigger badges on section headers
 
 **Scope**

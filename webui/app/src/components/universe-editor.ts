@@ -43,6 +43,7 @@ export class UniverseEditor extends LitElement {
     _mode: { state: true },
     _tab: { state: true },
     _draft: { state: true },
+    _collapsedRules: { state: true },
   };
 
   static styles = [
@@ -106,27 +107,87 @@ export class UniverseEditor extends LitElement {
         padding: 8px;
         background: var(--bg);
         display: grid;
-        grid-template-columns: minmax(180px, 240px) minmax(0, 1fr) auto;
         gap: 8px;
-        align-items: start;
+        min-width: 0;
       }
-      .rule-side,
-      .rule-main {
-        display: grid;
+      .rule-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
         gap: 6px;
         min-width: 0;
+      }
+      .rule-collapse {
+        flex: 0 0 auto;
+        padding: 0 6px;
+        line-height: 22px;
+        align-self: flex-end;
+      }
+      .rule-head .rule-field {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+        font-size: 10px;
+        color: var(--muted);
+      }
+      .rule-head .rule-field input {
+        min-width: 0;
+        font-size: 12px;
+      }
+      .rule-name {
+        flex: 0 1 200px;
+        min-width: 130px;
+      }
+      .rule-note {
+        flex: 1 1 260px;
+        min-width: 160px;
+      }
+      .rule-switches {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        align-self: flex-end;
+      }
+      .rule-mode {
+        flex: 0 0 auto;
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 1px 10px;
+        font-size: 11px;
+        line-height: 20px;
+        background: var(--panel);
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .rule-mode.on {
+        color: var(--accent);
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .rule-head .rule-default {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+        font-size: 11px;
+        color: var(--muted);
       }
       .rule-actions {
         display: flex;
         gap: 2px;
-        align-items: flex-start;
+        align-items: center;
+        align-self: flex-end;
       }
       .rule-actions button {
         padding: 0 6px;
         line-height: 20px;
       }
       .rule-body {
-        grid-column: 1 / -1;
+        min-width: 0;
+      }
+      .rule-body textarea {
+        min-height: 3.6em;
       }
       .item-head {
         display: flex;
@@ -220,13 +281,9 @@ export class UniverseEditor extends LitElement {
         .two {
           grid-template-columns: 1fr;
         }
-      }
-      @media (max-width: 900px) {
-        .rule {
-          grid-template-columns: 1fr;
-        }
-        .rule-body {
-          grid-column: auto;
+        .rule-name,
+        .rule-note {
+          flex-basis: 100%;
         }
       }
     `,
@@ -240,6 +297,8 @@ export class UniverseEditor extends LitElement {
   declare _mode: EditorMode;
   declare _tab: EditorTab;
   declare _draft: UniverseCard | null;
+  /** View-only rule collapse state, keyed `<kind>:<index>`. */
+  declare _collapsedRules: Record<string, boolean>;
 
   constructor() {
     super();
@@ -251,6 +310,7 @@ export class UniverseEditor extends LitElement {
     this._mode = "form";
     this._tab = "general";
     this._draft = null;
+    this._collapsedRules = {};
   }
 
   protected willUpdate(changed: Map<string, unknown>): void {
@@ -259,6 +319,7 @@ export class UniverseEditor extends LitElement {
       this._draft = cloneCard(this.card);
       this._mode = "form";
       this._tab = "general";
+      this._collapsedRules = {};
     } else if (this._draft === null && this.card) {
       this._draft = cloneCard(this.card);
     }
@@ -300,6 +361,33 @@ export class UniverseEditor extends LitElement {
 
   private addInstruction(kind: InstructionKind): void {
     this.setList(kind, [...this.list<InstructionSet>(kind), blankInstruction()]);
+  }
+
+  private ruleCollapsed(kind: InstructionKind, index: number): boolean {
+    return this._collapsedRules[`${kind}:${index}`] === true;
+  }
+
+  private toggleRule(kind: InstructionKind, index: number): void {
+    const key = `${kind}:${index}`;
+    this._collapsedRules = { ...this._collapsedRules, [key]: !this._collapsedRules[key] };
+  }
+
+  private allRulesCollapsed(kind: InstructionKind, count: number): boolean {
+    if (count === 0) return false;
+    for (let index = 0; index < count; index += 1) {
+      if (!this.ruleCollapsed(kind, index)) return false;
+    }
+    return true;
+  }
+
+  private setAllRules(kind: InstructionKind, count: number, collapsed: boolean): void {
+    const next = { ...this._collapsedRules };
+    for (let index = 0; index < count; index += 1) {
+      const key = `${kind}:${index}`;
+      if (collapsed) next[key] = true;
+      else delete next[key];
+    }
+    this._collapsedRules = next;
   }
 
   private removeAt(key: InstructionKind | "scenarios", index: number): void {
@@ -439,73 +527,103 @@ export class UniverseEditor extends LitElement {
 
   private renderInstructionSection(kind: InstructionKind, label: string) {
     const items = this.list<InstructionSet>(kind);
+    const allCollapsed = this.allRulesCollapsed(kind, items.length);
     return html`
       <div class="block">
         <div class="block-head">
           <h4>${label}</h4>
           <span class="spacer"></span>
+          ${items.length
+            ? html`<button
+                type="button"
+                class="rule-collapse-all"
+                title=${allCollapsed ? "expand every rule" : "collapse every rule to name + note"}
+                @click=${() => this.setAllRules(kind, items.length, !allCollapsed)}
+              >${allCollapsed ? "expand all" : "collapse all"}</button>`
+            : null}
           <button type="button" @click=${() => this.addInstruction(kind)}>+ add</button>
         </div>
         ${items.length === 0 ? html`<span class="hint">none</span>` : null}
-        ${items.map(
-          (item, index) => html`
-            <div class="rule">
-              <div class="rule-side">
-                <label class="check">
+        ${items.map((item, index) => {
+          const collapsed = this.ruleCollapsed(kind, index);
+          const required = item.required === true;
+          return html`
+            <div class="rule ${collapsed ? "collapsed" : ""}">
+              <div class="rule-head">
+                <button
+                  type="button"
+                  class="rule-collapse"
+                  title=${collapsed ? "show the instruction" : "show name and note only"}
+                  aria-label=${collapsed ? "expand rule" : "collapse rule"}
+                  aria-expanded=${collapsed ? "false" : "true"}
+                  @click=${() => this.toggleRule(kind, index)}
+                >${collapsed ? "▸" : "▾"}</button>
+                <label class="rule-field rule-name">
+                  <span>rule name</span>
                   <input
-                    type="checkbox"
-                    .checked=${item.required ?? false}
-                    @change=${(e: Event) =>
-                      this.patchInstruction(kind, index, {
-                        required: (e.target as HTMLInputElement).checked,
-                      })}
-                  />
-                  required (always on)
-                </label>
-                <label>rule name
-                  <input
+                    placeholder="rule name"
                     .value=${item.name}
                     @input=${(e: Event) =>
                       this.patchInstruction(kind, index, { name: (e.target as HTMLInputElement).value })}
                   />
                 </label>
-              </div>
-              <div class="rule-main">
-                <label>note / summary
+                <label class="rule-field rule-note">
+                  <span>note / summary</span>
                   <input
-                    .value=${item.note ?? ""}
                     placeholder="what this rule is for (meta only)"
+                    .value=${item.note ?? ""}
                     @input=${(e: Event) =>
                       this.patchInstruction(kind, index, { note: (e.target as HTMLInputElement).value })}
                   />
                 </label>
-                <label class="check">
-                  <input
-                    type="checkbox"
-                    .checked=${item.default_toggle ?? false}
-                    @change=${(e: Event) =>
-                      this.patchInstruction(kind, index, {
-                        default_toggle: (e.target as HTMLInputElement).checked,
-                      })}
-                  />
-                  enabled by default
-                </label>
+                <div class="rule-switches">
+                  <button
+                    type="button"
+                    class="rule-mode ${required ? "on" : ""}"
+                    aria-pressed=${required ? "true" : "false"}
+                    title=${required
+                      ? "Required: always sent, cannot be toggled off per chat. Click to make it a toggled rule."
+                      : "Toggled: per-chat switch. Click to make it required (always on)."}
+                    @click=${() => this.patchInstruction(kind, index, { required: !required })}
+                  >${required ? "Required" : "Toggled"}</button>
+                  <label
+                    class="check rule-default"
+                    title=${required
+                      ? "Required rules are always on; the default toggle only applies to toggled rules."
+                      : "Default toggle: start this rule enabled in new chats."}
+                  >
+                    <input
+                      type="checkbox"
+                      .checked=${item.default_toggle ?? false}
+                      ?disabled=${required}
+                      @change=${(e: Event) =>
+                        this.patchInstruction(kind, index, {
+                          default_toggle: (e.target as HTMLInputElement).checked,
+                        })}
+                    />
+                    default toggle
+                  </label>
+                </div>
+                <div class="rule-actions">
+                  <button type="button" title="move up" ?disabled=${index === 0} @click=${() => this.moveAt(kind, index, -1)}>↑</button>
+                  <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => this.moveAt(kind, index, 1)}>↓</button>
+                  <button type="button" title="delete" @click=${() => this.removeAt(kind, index)}>×</button>
+                </div>
               </div>
-              <div class="rule-actions">
-                <button type="button" title="move up" ?disabled=${index === 0} @click=${() => this.moveAt(kind, index, -1)}>↑</button>
-                <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => this.moveAt(kind, index, 1)}>↓</button>
-                <button type="button" title="delete" @click=${() => this.removeAt(kind, index)}>×</button>
-              </div>
-              <label class="rule-body">instruction
-                <textarea
-                  .value=${item.instructions}
-                  @input=${(e: Event) =>
-                    this.patchInstruction(kind, index, { instructions: (e.target as HTMLTextAreaElement).value })}
-                ></textarea>
-              </label>
+              ${collapsed
+                ? null
+                : html`<label class="rule-body">instruction
+                    <textarea
+                      .value=${item.instructions}
+                      @input=${(e: Event) =>
+                        this.patchInstruction(kind, index, {
+                          instructions: (e.target as HTMLTextAreaElement).value,
+                        })}
+                    ></textarea>
+                  </label>`}
             </div>
-          `,
-        )}
+          `;
+        })}
       </div>
     `;
   }

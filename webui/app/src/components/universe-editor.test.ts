@@ -146,4 +146,64 @@ describe("universe editor", () => {
     expect(root.textContent).toContain("import into library");
     expect(root.textContent).toContain("D-089");
   });
+
+  it("renders compact rule headers with a required/toggled switch and collapse controls", async () => {
+    const el = document.createElement("universe-editor") as UniverseEditor;
+    el.card = {
+      ...card(),
+      instructions: [
+        {
+          name: "core_rules",
+          note: "always on",
+          instructions: "You are the narrator.",
+          required: true,
+          default_toggle: true,
+        },
+        { name: "style", note: "", instructions: "Be vivid.", default_toggle: true },
+      ],
+    };
+    el.existing = true;
+    el.editorKey = "test#rules";
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+
+    // Name and note sit on the same header row, above the instruction body.
+    const heads = [...root.querySelectorAll(".rule-head")];
+    expect(heads).toHaveLength(2);
+    expect(heads[0].querySelector(".rule-name input")).not.toBeNull();
+    expect(heads[0].querySelector(".rule-note input")).not.toBeNull();
+
+    const modes = [...root.querySelectorAll<HTMLButtonElement>(".rule-mode")];
+    expect(modes.map((button) => button.textContent?.trim())).toEqual(["Required", "Toggled"]);
+    const defaults = [...root.querySelectorAll<HTMLInputElement>(".rule-default input")];
+    expect(defaults[0].disabled).toBe(true);
+    expect(defaults[1].checked).toBe(true);
+
+    // Collapse all, then expand all.
+    const collapseAll = root.querySelector<HTMLButtonElement>(".rule-collapse-all")!;
+    expect(collapseAll.textContent?.trim()).toBe("collapse all");
+    collapseAll.click();
+    await el.updateComplete;
+    expect(root.querySelectorAll(".rule textarea")).toHaveLength(0);
+    expect(root.querySelector(".rule-collapse-all")!.textContent?.trim()).toBe("expand all");
+    root.querySelector<HTMLButtonElement>(".rule-collapse-all")!.click();
+    await el.updateComplete;
+    expect(root.querySelectorAll(".rule textarea")).toHaveLength(2);
+
+    // One rule collapses on its own without hiding its header.
+    root.querySelector<HTMLButtonElement>(".rule-collapse")!.click();
+    await el.updateComplete;
+    expect(root.querySelectorAll(".rule textarea")).toHaveLength(1);
+    expect(root.querySelectorAll(".rule-head")).toHaveLength(2);
+
+    // The mode button flips required, which enables the default toggle again.
+    root.querySelectorAll<HTMLButtonElement>(".rule-mode")[0].click();
+    await el.updateComplete;
+    expect(root.querySelectorAll<HTMLButtonElement>(".rule-mode")[0].textContent?.trim()).toBe(
+      "Toggled",
+    );
+    const nextDefaults = [...root.querySelectorAll<HTMLInputElement>(".rule-default input")];
+    expect(nextDefaults[0].disabled).toBe(false);
+  });
 });
