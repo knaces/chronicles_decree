@@ -165,6 +165,62 @@ system settings. The systemd unit passes no flags, so
 
 `/opt/chronicles-decree/chronicles-server -version` prints the packaged version.
 
+### Shipped config file
+
+Bootstrap values and prompt text live in `defaults/` next to the binary (the
+build scripts copy the repo tree there):
+
+| Path | Contents |
+|---|---|
+| `defaults/configs/app.json` | `app.listen`/`app.port`, the compression companion (`app.companion.*`), and `app.compression.*` |
+| `defaults/configs/scroll.json` | `user.scroll.*` budget, grouping, and cache lifecycle |
+| `defaults/defines/instructions.json` | prompt inserts (party/universe generation, image textgen) |
+| `defaults/defines/formatting.json` | instruction-grouping delimiters and the party post wrap |
+| `defaults/universe/`, `defaults/character/` | template cards, scanned as read-only assets |
+
+The files are strict JSONC: an unknown key or wrong type stops startup with the
+file and dotted key (for example `configs/app.json: unknown key "app.listn"`).
+`defines/` then `configs/` merge into one document (alphabetical within each
+directory), and `<data>/defaults/configs/*.json` may override `app.*` and
+`user.scroll.*` (see Runtime overrides). The generated key reference with type,
+source file, and effective value is
+[docs/generated/defaults.md](generated/defaults.md).
+
+#### Listen address
+
+`app.listen` — and `-listen` / `CHRONICLES_LISTEN`, which win — is **one bind
+address**, not a network range:
+
+| Value | Effect |
+|---|---|
+| `127.0.0.1` (default) | loopback only; `app.port` (default `8080`) supplies the port |
+| `0.0.0.0` | every IPv4 interface |
+| `::` or `[::]` | IPv6, usually dual-stack depending on the OS |
+| `:8080` (empty host) | every interface, port in the value |
+| `192.168.1.50` | that one LAN address |
+| `host:port` | used as-is; the port key/flag is ignored |
+| `localhost`, `myhost.lan` | resolved by the OS at bind time |
+
+CIDR blocks (`192.168.0.0/16`, `192.168.1.0/24`) are **not** accepted. A bind
+address names one local interface, so a range fails at startup:
+`listen tcp: lookup 192.168.0.0/16: no such host`. To limit who can connect,
+bind `0.0.0.0` (or a specific LAN IP) and restrict access with the host
+firewall, or keep the server on loopback behind a reverse proxy/VPN. Per-API
+client-address hints likewise accept a single IP literal, never a range.
+
+Effective address resolution:
+
+1. `-listen` / `CHRONICLES_LISTEN`, used verbatim. It cannot be combined with
+   `-port` (startup fails; put the port in the address).
+2. Otherwise the host is stored `system.listen` (Settings → System) else
+   `app.listen`; the port is `-port` / `CHRONICLES_PORT` else stored
+   `system.port` else `app.port`.
+3. If that host string already includes a port, it wins over the separate port.
+
+Settings → System writes `App_Core.system_config` (`system.listen`,
+`system.port`) and answers `restart_required: true`; `GET /system` reports the
+effective address, and the running listener is not reconfigured until restart.
+
 ## Operations
 
 ```bash

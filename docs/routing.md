@@ -5,7 +5,9 @@ Full generated tables: [generated/routes.md](generated/routes.md).
 ## HTTP
 
 Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
-`defaults/configs/app.json`).
+`defaults/configs/app.json`). One bind address: wildcard hosts (`0.0.0.0`,
+`::`, or an empty host) are accepted, CIDR ranges are not. See
+[deploy.md#shipped-config-file](deploy.md#shipped-config-file).
 
 - JSON REST for control.
 - SSE for reply/job streaming and replay.

@@ -2,8 +2,8 @@
 // settings. Profiles override their own copy; this file ships the baseline.
 {
 	"app": {
-		"listen": "127.0.0.1",
-		"port": 8080,
+		"listen": "127.0.0.1",   // bind host or host:port; 0.0.0.0 / :: binds all
+		"port": 8080,             // used when listen names no port (no CIDR ranges)
 		"companion": {
 			"autolaunch": true,   //disable only if using seperate server
 			"listen": "127.0.0.1",
