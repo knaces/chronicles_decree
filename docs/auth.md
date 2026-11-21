@@ -13,6 +13,7 @@ data/
                                # characters, user lorebooks, config
     secret.key
     universes/<Name>/          # private universes
+    characters/<slug>/         # character image galleries
     Chat_<ID>.db
     images/<chatID>/
   shared/                      # cross-profile bundles + notes
@@ -111,8 +112,13 @@ go run ./cmd/dbtool -data ../data -out ../backups/latest
 ```
 
 `dbtool` runs `PRAGMA integrity_check` and records schema versions; backups use
-`VACUUM INTO` for each DB and copy per-profile keys, universes, images, and the
-shared folder. Profiles are never merged.
+`VACUUM INTO` for each DB and copy per-profile keys, universes, character
+galleries, images, and the shared folders. Profiles are never merged.
+
+Admins can also run the same backup from **Settings → Backup**
+(`GET/POST/DELETE /system/backups`, download, and stage-restore). A staged
+restore stays live until the next server start, which then swaps `App_Core.db`,
+`users/`, and `shared/` and rolls back on failure.
 
 ## Deferred
 
@@ -120,4 +126,4 @@ shared folder. Profiles are never merged.
 - primary/owner transfer beyond last-admin protection
 - per-profile public folders
 - automatic certificate provisioning/ACME (manual `-tls-cert`/`-tls-key` is built in)
-- full backup/restore UI
+- scheduled/automatic backups (snapshots are created on demand)

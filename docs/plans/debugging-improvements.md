@@ -1,10 +1,10 @@
 # Debugging Improvements Plan
 
-Status: partially landed (2026-11-19). Phase 1 and the persisted-payload half of
-Phase 2 landed; cache aggregation/warnings, replay, diagnostic bundles, and
-runtime correlation remain. See
-[foundation-hardening.md](foundation-hardening.md) FH-17 for the remaining
-sequence.
+Status: mostly landed (2026-11-20). Phases 1-3 landed; Phase 4's diagnostic
+bundle and correlation IDs landed while stored-request replay stays deferred
+(D-083); Phase 5 covers job/health visibility, with the frontend error boundary
+still open. See [foundation-hardening.md](foundation-hardening.md) FH-17 for the
+remaining sequence.
 
 ## Goal
 
@@ -23,13 +23,16 @@ debug surface.
 
 ## Current surface
 
-- **Debug window** (`?window=debug`): Overview and Terminal tabs, pre-send
-  payload modal, connection health probes.
+- **Debug window** (`?window=debug`): Overview / Capture / Images / Terminal
+  tabs, pre-send payload modal, per-job capture history, image lab, connection
+  health probes.
 - **`POST /chats/{id}/payload`**: blocks, transformed messages, request body,
   budget metrics, and (new) per-member/grouped party previews.
 - **Turn details** (`?window=turn-detail`): Original / Compressed / Summary /
-  Prompt / Payload tabs; Prompt shows tokens, cache read/created, timing,
-  model, and stale state. Draft details use the same window with `&draft=`.
+  Thinking / Prompt / Payload tabs; Prompt shows tokens, cache read/created,
+  timing, model, job id, and stale state, and Payload renders the stored exact
+  provider body when capture is on. Draft details use the same window with
+  `&draft=`.
 - **Context inspector**: static/scroll vs transient/volatile blocks, token
   budget, rebuild counter, per-chat context/compressor overrides.
 - **Status bar + generation queue**: network/server/provider/compression
@@ -67,7 +70,7 @@ short version:
   `scrollcache-identity.md`.
 - The optional universe party-response connection is a profile-database
   override (profile default + per-universe row), never a card or
-  `defaults.json` value.
+  shipped-defaults value.
 
 Known gaps to record (not fixed by this plan):
 
@@ -79,7 +82,7 @@ Known gaps to record (not fixed by this plan):
 - Turn details does not show provider thinking/reasoning; a Thinking tab is
   planned. Tracked as D-059.
 
-## Phase 1 - Diagnostics quick wins
+## Phase 1 - Diagnostics quick wins - **landed 2026-11-19**
 
 - Add a **Thinking** tab to `turn-detail`: committed `meta.extra.reasoning`,
   draft `reasons`/reasoning, with copy and character count.
@@ -96,7 +99,7 @@ Known gaps to record (not fixed by this plan):
 - Client terminal: filter by chat/job/request ID, pause/resume, export the
   filtered log.
 
-## Phase 2 - Persist the payloads that matter
+## Phase 2 - Persist the payloads that matter - **landed 2026-11-20**
 
 - Add an opt-in debug setting (`user.config.debug.store_payloads`) to persist
   the exact redacted provider payload per generated turn and per party
@@ -107,7 +110,7 @@ Known gaps to record (not fixed by this plan):
   flag, and the connection/model used.
 - Add retention (newest N groups or N days) and a clear-payloads action.
 
-## Phase 3 - Cache observability
+## Phase 3 - Cache observability - **landed 2026-11-20**
 
 - Aggregate cache metrics per chat, turn, and party member: cache read,
   cache creation, prompt tokens, cache hit ratio, and model.
@@ -121,7 +124,7 @@ Known gaps to record (not fixed by this plan):
 - Add a debug toggle to force default (cache-friendly) party payloads for one
   turn without changing saved settings.
 
-## Phase 4 - Reproducibility
+## Phase 4 - Reproducibility - **bundle + correlation landed 2026-11-20; replay deferred (D-083)**
 
 - **Replay** a stored payload against the current connection as a dry run
   (no chat writes), with the response shown beside the original.
@@ -132,7 +135,7 @@ Known gaps to record (not fixed by this plan):
   log excerpt. One file, safe to attach to an issue.
 - Keep the existing prompt golden tests as the deterministic regression net.
 
-## Phase 5 - Runtime visibility
+## Phase 5 - Runtime visibility - **partial**
 
 - Structured server log lines carrying request ID, job ID, chat ID, turn/draft
   key, and event name; the client terminal shows the same correlation IDs.

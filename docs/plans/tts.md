@@ -42,13 +42,13 @@ only `tts/<provider>.go` and the connection-form fields.
 
 ## Storage
 
-- Chat schema **v6**: table `tts` with
+- Chat schema **v7** (v6 is image variants): table `tts` with
   `id, turn_id, member, text, voice, model, format, mime, path, bytes,
   duration_ms, status (queued|generating|ready|error|cancelled), error,
   created_at, updated_at`.
 - Assets live in `<data>/audio/<chatID>/<ttsID>.<ext>` through the existing
-  `media` store (`kind = "audio"`), so path containment and chat-folder deletion
-  are reused.
+  `media` store (add an `audio/` root beside `images/`), so path containment and
+  chat-folder deletion are reused.
 - Startup marks `queued|generating` rows as `error: interrupted` (jobs are
   in-memory, like images).
 - Deleting a chat or a turn range deletes its audio rows and files.
@@ -114,7 +114,7 @@ only `tts/<provider>.go` and the connection-form fields.
 
 ## Rollout
 
-1. Schema v6 + storage + media helpers.
+1. Schema v7 + storage + media helpers.
 2. Provider registry + OpenAI adapter + job runner + routes.
 3. Settings + connection form + capability predicates.
 4. Speak/playback UI + media rail.

@@ -6,7 +6,8 @@ proposed.
 
 ## Problem
 
-`templates/` mixes three different things in one folder and one 8 KB JSON file:
+Before Phase 0, `templates/` mixed three different things in one folder and one
+8 KB JSON file:
 
 1. **Assets** that are scanned as entities: `templates/universe/`,
    `templates/character/`.

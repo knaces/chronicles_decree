@@ -485,8 +485,8 @@ Job views and SSE `error`/`party_error` events carry the same code.
 Image, history, and party settings share one engine
 (`server/src/chat/sparse_settings.go`):
 
-1. built-in defaults (party seeds the `defaults.json` base prompts via
-   `defaults.EnsureUser`),
+1. built-in defaults (the shipped `defaults/defines/instructions.json` prompts,
+   seeded via `defaults.EnsureUser`),
 2. the profile patch (`user.config.image` / `.history` / `.party`),
 3. domain layers (`customize`: scenario `image_style`, image target
    connection defaults, `user.config.connections` party defaults),
@@ -558,10 +558,10 @@ first wins).
 ## Media assets
 
 `server/src/media` owns generated files under the data root:
-`<kind>/<chatID>/<name><ext>` (images today, audio later), MIME→extension
-mapping, chat-folder deletion, and the containment guard that refuses paths
-escaping the data directory. `chat` writes image bytes through it, serves
-through it, and deletes chat assets through it.
+`images/<chatID>/<name><ext>` (a future audio kind would add its own folder),
+MIME→extension mapping, chat-folder deletion, and the containment guard that
+refuses paths escaping the data directory. `chat` writes image bytes through
+it, serves through it, and deletes chat assets through it.
 
 ## Turn groups, drafts, and party
 
@@ -579,11 +579,14 @@ through it, and deletes chat assets through it.
   back at its original positions.
 - The UI exposes regeneration on the latest/tail group; the backend supports any
   supported assistant turn.
-- History rows and the tail expose a **turn inspector** child window
-  (`?window=turn-detail&chat=<id>&turn=<id>`). It reads the turn fresh from
-  `GET /chats/{id}/turns/{turnID}` and tabs Original, Compressed (when the
-  compressor has filled `compressed_text`), Summary, and Payload. Payload is a
-  placeholder until the Debug option persists per-message request bodies.
+- History rows and the tail open a **turn inspector** child window
+  (`?window=turn-detail&chat=<id>&turn=<id>`, or `&draft=<key>` for an open
+  draft). It reads the turn fresh from `GET /chats/{id}/turns/{turnID}` and
+  tabs Original, Compressed (when the compressor filled `compressed_text`),
+  Summary, Thinking (stored provider reasoning), Prompt (generation metadata:
+  prompt/completion tokens, time to generate + first-token latency, cache
+  read/creation, model/connection, timestamps, job id, current/stale), and
+  Payload (the exact provider body when opt-in debug capture stored it).
 - Party members are chat rows `id=0` (user) / `>0` (NPC) with typed config.
 - Replies may be individual or grouped; grouped output is parsed from
   `<turn character="Name">` blocks (also accepts `speaker`/`name`/`who`,
@@ -613,8 +616,11 @@ through it, and deletes chat assets through it.
   `party_prefix`/`party_suffix` (default `### {{self}}` / empty, with
   `{{self}}` expanding to that post's owner); when both are empty the
   historical `Name: text` speaker tag is used.
-- The party-settings UI currently exposes the specialized toggle and max
-  history only; dedicated specialized controls are deferred (D-060).
+- The shared party-settings form exposes the generation instruction sets
+  (single/group/post, universe user/party wrappers, pacing, and final
+  instructions) plus connection defaults; the short-format `party_specialized`
+  window lives on the connection form, where enabling it is the deliberate
+  cache-breaking choice.
 
 ## Universe response payloads
 
@@ -643,7 +649,7 @@ response modes are distinct and must not be described as one path:
 - The optional universe party-response connection is resolved from the
   profile default (`user.config.universe_generation.party.connection_id`) with
   a per-universe row in `profile.db`; it is never stored in a universe card or
-  `defaults.json`. A different connection identity automatically selects the
+  the shipped defaults. A different connection identity automatically selects the
   specialized payload.
 - Drafts stay transient: the main reply and party replies are injected
   explicitly until the next user prompt commits the group. Committed party
@@ -866,9 +872,10 @@ response modes are distinct and must not be described as one path:
   Model-load progress is reported in the status bar/settings; failures surface
   the underlying error and the settings provide **retry model load**. A worker
   module/runtime failure and a stalled init are handled instead of leaving the
-  loop stuck. Deferred (D-057): an automatic retry ladder that drops to a
-  smaller/quantized checkpoint when the selected model fails to load; today the
-  worker stops at `unavailable` and waits for an explicit retry.
+  loop stuck. A failed load walks a session-only fallback ladder (configured
+  checkpoint → DistilRoBERTa q8 → DistilBERT q8 → TinyBERT fp32), shown in the
+  status bar and Settings → Compression; the saved `compressor.model` is never
+  rewritten, and retry/save restarts from the configured checkpoint.
 - Server worker (`server/src/compressor`) runs per profile: chat mutations and
   keepalives enqueue a chat, the worker scans oldest turns (skipping the newest
   `keepTurns`, short text, and already-compressed rows) and writes

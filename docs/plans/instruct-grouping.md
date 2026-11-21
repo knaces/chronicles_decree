@@ -39,7 +39,7 @@ cards.
 
 ## Data
 
-`templates/defaults.json` already ships `user.instruct_grouping`:
+`defaults/defines/formatting.json` already ships `user.instruct_grouping`:
 
 ```json
 "instruct_grouping": {

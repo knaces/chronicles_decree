@@ -82,18 +82,22 @@ decision to note in this file. Current floors live in
   assert visible-row virtualization.
 - `history` config normalization and pull-window merges have node tests.
 
-Current component coverage targets:
+Component tests (happy-dom) cover the editors and shared
+primitives end to end:
 
-- `lorebook-entry-editor` — input/keyword/name/save/remove events.
-- `universe-editor` — form/JSON switching, save payload, hidden-field
-  preservation from the Lorebook tab.
-- `chat-history` — visible slice virtualization and the history-browser entry
-  point.
-- `history-browser` — configured filter, independent pull windows, lazy older
-  window.
-- `settings-account` — password state and session list.
-- `login-screen` — optional single-mode password and invite acceptance.
-- `settings-users` — last-admin guard and protected actions.
+- lorebook entry editor: input/keyword/name/save/remove events and trigger
+  groups; the universe and character editors: form/JSON switching, save
+  payloads, hidden-field preservation, rule/scenario collapse.
+- shared primitives: `ui-toggle`, `ui-select`/`ui-multiselect`/ `combobox`
+  menu geometry, `token-count`, `ui-help`, `ui-tabs`, the image gallery,
+  `prompt-dialog`, and the `pick-panel` filter/list behavior.
+- screens: settings tabs/catalog (including the Generation workspace routing),
+  connections and secret forms, party settings/triggers, chat settings, state
+  notes, the history browser, the chat explorer, debug capture/terminal, and
+  the PWA manifest/install metadata.
+- composer and chat surface: prompt-bar send/Enter semantics (fine vs coarse
+  pointer), quick replies/autocomplete, the reply queue, draft resync, and the
+  turn/draft controllers.
 
 ## Docs generator tests
 

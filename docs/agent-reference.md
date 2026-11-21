@@ -1,8 +1,9 @@
 # Agent Reference
 
-Start here when working in this repository. `readme.md` is canonical for design;
-[auth.md](auth.md), [systems.md](systems.md), [database.md](database.md), and
-[routing.md](routing.md) are the working maps.
+Start here when working in this repository. `readme.md` is canonical for design
+and [README.md](README.md) indexes the documentation set; [auth.md](auth.md),
+[systems.md](systems.md), [database.md](database.md), and [routing.md](routing.md)
+are the working maps.
 
 ## Environment
 
@@ -30,6 +31,7 @@ go build ./...
 go vet ./...
 go test ./...
 go test ./src/api/ -run TestResolveConnection -v
+go run ./cmd/covercheck -profile coverage.out   # coverage floors (-list for all)
 golangci-lint run ./...
 ```
 
@@ -91,7 +93,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 | `server/src/api/` | Provider/connection model, transport, tokenizer selection |
 | `server/src/secrets/` | AES-GCM secret storage |
 | `server/src/image/`, `tts/`, `compressor/`, `summarizer/` | Image providers, TTS placeholder, server compression (heuristic + sidecar), `<preplan>` extraction |
-| `server/cmd/docsgen/` | Documentation extractor |
+| `server/src/action/`, `regex/`, `macros/`, `textmatch/` | Reply-block strip/parse/dispatch, inbound/outbound regex, macro expansion, keyword + BM25 matching |
+| `server/src/chatsettings/`, `defaults/`, `jsonc/`, `apperr/` | Per-chat keys + sparse merge, shipped-defaults loader, JSONC parsing, error sentinels |
+| `server/src/identity/`, `library/`, `bundle/` | Date-code names, shared import rules, tar.zst bundles |
+| `server/src/imageasset/`, `media/`, `modelinfo/`, `notify/` | Tagged galleries, generated asset store, LiteLLM metadata cache, change bus |
+| `server/src/tokenizer/`, `refs/`, `fsutil/` | Token counting, shared reference readers, bounded file copies |
+| `server/cmd/docsgen/`, `dbtool/`, `covercheck/` | Documentation extractor, DB integrity/backups, coverage floors |
 | `webui/app/src/` | Lit frontend source |
 | `webui/app/src/components/` | Screens, panels, shared UI primitives |
 | `webui/app/src/state/` | Store, controllers, reply runtime, health monitor, navigation, queue |
@@ -107,7 +114,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
   for the handler, then regenerate routes docs and update [routing.md](routing.md)
   if the route group or behavior changed.
 - **New account/auth behavior:** `server/src/auth/`, `storage/system.go`, and
-  global routes in `httpapi/global.go`; see [auth.md](auth.md).
+  the global routes (`httpapi/auth_routes.go`, `account_routes.go`,
+  `admin_routes.go`, dispatcher in `dispatch.go`); see [auth.md](auth.md).
 - **New per-profile behavior:** add it to `space.Space`; all app routes already
   run inside the authenticated profile space.
 - **New table/column:** append a migration in `server/src/storage/migrations.go`,

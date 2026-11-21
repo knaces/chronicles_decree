@@ -43,10 +43,10 @@ Rules:
 | Metric | Value |
 |---|---|
 | Go packages | 45 (including `src/` subpackages and the two `cmd/` tools) |
-| Go source / tests | 41,753 / 26,722 lines (208 / 164 files) |
-| WebUI source / tests | 43,243 / 10,439 lines (182 / 103 files) |
+| Go source / tests | 42,183 / 27,437 lines (209 / 167 files) |
+| WebUI source / tests | 43,272 / 10,466 lines (182 / 104 files) |
 | `go test ./...` | green (all packages) |
-| `npm test` | green (99 files, 529 tests) |
+| `npm test` | green (104 files, 547 tests) |
 | `golangci-lint run` | 0 issues |
 | HTTP route registrations | 167 |
 | Typed `route[T]` write helper | 29 call sites |
@@ -54,9 +54,9 @@ Rules:
 | Largest Go files (`src/`) | `storage/chatlog.go` 952, `auth/auth.go` 664, `api/types.go` 521, `api/manager.go` 517, `scroll/engine.go` 502, `httpapi/api_routes.go` 487 |
 | Largest TS files | `universe-editor.ts` 1339, `settings-connections.ts` 891, `app-shell.ts` 834, `party-manager.ts` 824, `state/compressor.ts` 748, `lorebook-entry-editor.ts` 716 |
 
-Refreshed 2026-11-20 after the editor/UI cleanup pass, D-089
-(universe character-card authoring), D-069 (Generation workspace), and D-086
-(mobile pass). Counts are `wc`-style lines under
+Refreshed 2026-11-20 after the editor/UI cleanup pass, D-089 (universe
+character-card authoring), D-069 (Generation workspace), D-086 (mobile pass),
+and the defaults/universe/character folder-naming work. Counts are `wc`-style lines under
 `server/src` and `webui/app/src`, measured from the current tree; re-measure
 before using these numbers to size new work.
 
@@ -87,15 +87,15 @@ No feature blocks the current stack. Pick by user value, not architecture.
 |---|---|---|---|---|
 | FEAT-01 | **Backup / restore UI** (D-020) — **done** (2026-11-18) | `storage.BackupData/CheckData` now back both `dbtool` and the UI. Settings → Backup creates server-side snapshots under `<data>/backups`, lists/downloads them as zip, shows the manifest, and stages a restore that swaps in before the next start (`backup.ApplyPending`). | — | M |
 | FEAT-02 | **Per-profile public sharing folder** (D-016) — **done** (2026-11-19) | `users/<id>/shared/` mirrors the public `data/shared/` rules and routes under `/shared/private`; Settings → Shared shows both cards with upload/import/delete. Backups include the profile folder. | — | S |
-| FEAT-03 | **Party display modes** | Temporary code calls this out: committed party turns only appear in the main tail, the panel mirrors live drafts, and the popout has no full-message surface. Add `panel \| last-reply \| both`, swipe controls, generation status, compact context, and block-level regeneration for consecutive party replies. | FEAT-04 design, GEN-08 only if it touches builders | M |
-| FEAT-04 | **Out-of-turn party generation** — **partially landed** (2026-11-19) | Party-wide generation landed: `party` job kind, `POST /chats/{id}/party/generate`, `Manager.GenerateParty`, `/party`, and the panel ⚡ button. Remaining: a per-member **Generate** action that runs one member's individual prompt and appends to an open or standalone party-only group, disabled while that member or the main turn runs. | FEAT-03 | M |
+| FEAT-03 | **Party display modes** — **done 2026-11-20** (FH-18) | `party.display` = `panel \| last-reply \| both` picks the reading surface; the panel lists recent committed turns in an anchored popover and hides its swipes in `last-reply`, the tail omits transient party drafts in `panel`, and generation status/compact context are live. Block-level regeneration of consecutive party replies stays open (D-084). | FEAT-04 design, GEN-08 only if it touches builders | M |
+| FEAT-04 | **Out-of-turn party generation** — **done 2026-11-20** (FH-18) | `party` job kind, `POST /chats/{id}/party/generate`, `Manager.GenerateParty`, and `/party` run the whole party; an optional `member` runs one member's individual prompt and blocks only while that member generates. The panel's ⚡ button drives both. | FEAT-03 | M |
 | FEAT-05 | **TTS pipeline** (D-005) | Deferred low priority; the plan is ready in [tts.md](tts.md). Wait for a provider/transport choice. | — | M–L |
 | FEAT-06 | **Retrieval / volatile history + websearch** (D-031) | `textmatch` and the vector/RRF fields are ready; embedding generation, vector search, and fusion are not. Low priority until long-chat recall hurts. | — | L |
 | FEAT-07 | **Chat sharing bundles** (D-038) | Lowest priority; branching already covers internal copies. | — | M |
-| FEAT-08 | **Generic instruction → parse → dispatch framework** (D-052) | Only when a third parser is scheduled. Then guided card generation (D-053), dice (D-054), and expressions (D-056) become handlers instead of new bespoke paths. | — | M |
+| FEAT-08 | **Generic instruction → parse → dispatch framework** (D-052) — **first slice landed 2026-11-20** | `server/src/action/` owns strip → parse → dispatch; `<preplan>` and `<state>` are the built-in actions, and dice (D-054) plus state notes are consumers. Guided card generation (D-053) and expressions (D-056) remain handlers to add. | — | M |
 | FEAT-09 | **OpenRouter + NanoGPT provider presets** — **done** (2026-11-19) | Provider specs now carry `default_base_url` + default chat/models/image paths. OpenRouter uses `https://openrouter.ai/api/v1`; NanoGPT uses `https://api.nano-gpt.com` with `/api/v1` chat/models and root `/v1/images/generations`. | — | S |
 | FEAT-10 | **LiteLLM model metadata cache** — **done** (2026-11-19) | `modelinfo` loads `<data>/cache/litellm-models.json` as an offline fallback, refreshes every 24h, and enriches provider model lists with context/output limits, pricing, mode, and vision/reasoning flags. | — | M |
-| FEAT-11 | **Image test commands + lab** — **done** (2026-11-19) | `/image scene` and `/image raw`; raw skips history/textgen and sends the exact prompt to the driver. Debug → Images runs scene/raw and shows job/image results. Menu entry deferred as D-071. | D-071 | S–M |
+| FEAT-11 | **Image test commands + lab** — **done** (2026-11-19) | `/image scene` and `/image raw`; raw skips history/textgen and sends the exact prompt to the driver. Debug → Images (Image lab tab) runs scene/raw and shows job/image results; the separate menu entries were removed in the D-071 revision. | D-071 | S–M |
 | FEAT-12 | **Scroll budget modes (Simple / Traditional / Advanced)** — **done** (2026-11-19) | Hard requirements (INSTRUCT/CT/MRT/LB) then a context-scaled AT split (V/C/R/S); removes `min_window`; adds the budget payload, Settings → Scroll, and the segmented context bar. Supersedes [scroll-context-profiles.md](scroll-context-profiles.md). Design + plan: [scroll-budget.md](scroll-budget.md). | D-080 (budget bar) | L |
 
 ## B. Improve (`QUAL`)
@@ -110,7 +110,7 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | QUAL-06 | **Popover / anchored panel** — **done 2026-11-20** (`ui-popover`; party committed-turn reader + UI kit) | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S-M |
 | QUAL-07 | **Unified "Generation" workspace** - **done 2026-11-20** | Connections, Global Queue, and Images are one Generation tab with shared sub-navigation (panes keep their components/layouts); `generationPane(tab)` keeps the old deep links working and the Settings menu nests the panes. | Extend `GENERATION_PANES` when image/queue setup grows another step. | M |
 | QUAL-08 | **Menu accessibility follow-up** — **done 2026-11-20** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
-| QUAL-09 | **UI test coverage + coverage gate** — **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (103 files, 544 tests) but has no coverage report; add one before enforcing. | D-011 | M |
+| QUAL-09 | **UI test coverage + coverage gate** — **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (104 files, 547 tests) but has no coverage report; add one before enforcing. | D-011 | M |
 | QUAL-10 | **E2E in CI + menu helper library** — **menu helper done**; advisory CI job landed, blocking status open | The CDP harness runs locally and in the manual/tag-only advisory job; promotion waits on a pinned browser image. | D-010, D-027 | M |
 | QUAL-11 | **Schema docs from Go types** — **request bodies done** (`docs/generated/api-requests.md`); response shapes open | Route tables and request structs are generated; response payloads remain curated prose. | D-015 | M |
 | QUAL-12 | **Tooling cleanup** — **D-007/D-009 done**; local Windows race run needs a C compiler | D-008 remains: install MinGW/LLVM and set `CGO_ENABLED=1`; `scripts/check -Race` already runs when available. | D-007/008/009 | S |
@@ -138,10 +138,10 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | CMP-03 | `lorebookmgr/manager.go` — **done 2026-11-20** | Split into `target.go` (type/target/return + validation), `books.go`, `entries.go`, and `resolve.go`; `home.go` owns the storage adapters. | Manager surface unchanged. |
 | CMP-04 | `character/character.go`, `universe/manager.go` — **done 2026-11-20** | Character split into `sheet.go`, `import.go`, `templates.go`, and `render.go`; universe into `types.go`, `lorebook.go`, `import.go`, and `manager.go`. | No behavior change. |
 | CMP-05 | `chat/party.go` — **done 2026-11-20** | Split into `party_settings.go`, `party_roster.go`, `party_triggers.go`, `party_turns.go`/`party_universe.go`/`party_prompt.go`; `partyconfig.go` keeps the atomic mutation. | No behavior change. |
-| CMP-06 | `storage/chatlog.go` (907) | `chatlog_write.go` (append/insert/meta/staleness), `chatlog_read.go` (list/window/count/by-id), `chatlog_position.go` (edit/delete/move/rebalance), `chatlog_compressed.go` + `chatlog_delete.go` (range/image cleanup). | Storage stays the only SQL importer. **Optional:** high cohesion means line count alone is not a reason. |
-| CMP-07 | `auth/auth.go` (612) | `accounts.go`, `sessions.go`, `invitations.go` (only if auth is touched again). | No behavior change. |
-| CMP-08 | WebUI orchestration — **partially done** | Auth gate, window/open-overlay routing, connection polling, model catalog, and profile writes live in state controllers. Remaining owners: `app-shell.ts` (741), `settings-connections.ts` (841), `party-manager.ts` (782). | Extract selection/render orchestration only; leave the elements' public props/events intact. |
-| CMP-09 | WebUI screens — **mostly done** | `chat-lorebook.ts` (602), `chat-explorer.ts` (424), and `context-inspector.ts` (401) render through view modules. Remaining: `last-reply.ts` (598) still composes pending/drafts/streaming in one element. | Move the pending/draft sections into view modules when the tail surface is next touched. |
+| CMP-06 | `storage/chatlog.go` (952) | `chatlog_write.go` (append/insert/meta/staleness), `chatlog_read.go` (list/window/count/by-id), `chatlog_position.go` (edit/delete/move/rebalance), `chatlog_compressed.go` + `chatlog_delete.go` (range/image cleanup). | Storage stays the only SQL importer. **Optional:** high cohesion means line count alone is not a reason. |
+| CMP-07 | `auth/auth.go` (664) | `accounts.go`, `sessions.go`, `invitations.go` (only if auth is touched again). | No behavior change. |
+| CMP-08 | WebUI orchestration — **partially done** | Auth gate, window/open-overlay routing, connection polling, model catalog, and profile writes live in state controllers. Remaining owners: `app-shell.ts` (834), `settings-connections.ts` (891), `party-manager.ts` (824). | Extract selection/render orchestration only; leave the elements' public props/events intact. |
+| CMP-09 | WebUI screens — **mostly done** | `chat-lorebook.ts` (627), `chat-explorer.ts` (447), and `context-inspector.ts` (422) render through view modules. Remaining: `last-reply.ts` (625) still composes pending/drafts/streaming in one element. | Move the pending/draft sections into view modules when the tail surface is next touched. |
 | CMP-10 | `api/types.ts` — **done 2026-11-20** | Split by domain into `types-*.ts` behind the `types.ts` barrel. | Type-only move; imports keep working through the barrel. |
 
 **Do not split:** `scroll/*` (largest 487, cohesive), `chat/prompt`, `imageasset`,
@@ -173,8 +173,9 @@ Wave 3 (feature + consolidation):
 8. **FEAT-02** — per-profile sharing folder.
 9. **CMP-02 / CMP-03 / CMP-04** — lorebook engine, lorebook manager, and
    character/universe owners.
-10. **FEAT-03 / FEAT-04** — party display modes and out-of-turn generation
-    (decide GEN-08 first; do not add a fourth prompt builder).
+10. **FEAT-03 / FEAT-04** — **done 2026-11-20**: party display modes and
+    out-of-turn generation (party-wide + per-member) reuse `reactionPlan`; no
+    fourth prompt builder was added.
 11. **CMP-08 / CMP-09** — split the three largest screens touched by the party
     and history work.
 12. **QUAL-03…QUAL-10** — settings/UX/testing follow-ups as capacity allows.

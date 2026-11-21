@@ -51,7 +51,9 @@ tar. JSON import/export is unchanged and independent of this layer.
 
 ```
 bundle.json                    {"format","version":3,"kind","name","exported_at","files":[...]}
-universe_CYOA/CYOA.json         primary card (images[] names its gallery)
+universe_CYOA/CYOA.json         primary card, folder-named (legacy
+                                universe.json still imports; the archive may
+                                wrap the folder as universe_<name>)
 universe_CYOA/characters/*      prebuilt characters
 universe_CYOA/assets/*          associated images/files
 universe_CYOA/images/*          tagged cover gallery (default = first asset)

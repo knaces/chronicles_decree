@@ -154,7 +154,7 @@ Plain optional text; render only when non-empty. No triggers attached.
 
 ## Universe party-response connection
 
-Connection data never goes into a universe card or `defaults.json`.
+Connection data never goes into a universe card or the shipped defaults.
 Connections are profile-scoped, and universe cards are shareable across
 profiles.
 

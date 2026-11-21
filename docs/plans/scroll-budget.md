@@ -372,7 +372,7 @@ fields are absent. Older profiles that still carry them keep working.
 
 Per-chat override stays `chatsettings.Context` (`max_tokens`, `rebuild_turns`);
 `min_tokens` is removed. Shipped defaults live in
-`templates/defaults.json user.scroll.budget` with Go fallbacks in
+`defaults/configs/scroll.json user.scroll.budget` with Go fallbacks in
 `defaults.EnsureUser`.
 
 ## 9. Payload and API
@@ -425,7 +425,7 @@ excess included in LB. `lore_baked`/`lore_transient` are the actual split.
    - Unit tests at 8k/16k/32k/64k/128k, deficit, zero AT, traditional,
      advanced disables.
 2. **Config + defaults**:
-   - `defaults.User.Scroll.Budget`, `templates/defaults.json`, per-chat
+   - `defaults.User.Scroll.Budget`, `defaults/configs/scroll.json`, per-chat
      `chatsettings.Context` (drop `MinTokens`).
    - Remove `api.ChatOptions.MinWindow` + validation + `minWindowOf`.
 3. **Wire the engine**:
@@ -453,9 +453,9 @@ excess included in LB. `lore_baked`/`lore_transient` are the actual split.
 
 ### File touchpoints
 
-Server: `api/types.go` (MinWindow removal), `scroll/{types,engine,rebuild,allocate,refs,contributors,payload}.go`, `scroll/budget.go` (new), `chatsettings/context.go`, `defaults/defaults.go`, `templates/defaults.json`, `chat/prompt` budget callers, `httpapi` payload routes (no shape change beyond the payload), `docs` references.
+Server: `api/types.go` (MinWindow removal), `scroll/{types,engine,rebuild,allocate,refs,contributors,payload}.go`, `scroll/budget.go` (new), `chatsettings/context.go`, `defaults` types/loader, `defaults/configs/scroll.json`, `chat/prompt` budget callers, `httpapi` payload routes (no shape change beyond the payload), `docs` references.
 
-UI: `settings-scroll` (new), `settings-compression` (link), `chat-settings` context tab, `context-inspector`, `chat-connection`/connection form (remove min window), `state/context.ts` types, D-080 component.
+UI: `settings-scroll` (new), `settings-compression` (link), the chat-bar **Context** button + `context-inspector` child window, `chat-connection`/connection form (remove min window), `state/context.ts` types, D-080 component.
 
 Tests: `scroll/budget_test.go`, `scroll/allocate_test.go`, `scroll/engine` integration, `chatsettings`, `defaults`, `chat/prompt`, UI settings/bar tests.
 

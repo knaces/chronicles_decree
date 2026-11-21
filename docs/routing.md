@@ -4,7 +4,8 @@ Full generated tables: [generated/routes.md](generated/routes.md).
 
 ## HTTP
 
-Default listen: `127.0.0.1:8080` (`-listen` or `defaults.json`).
+Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
+`defaults/configs/app.json`).
 
 - JSON REST for control.
 - SSE for reply/job streaming and replay.
@@ -22,10 +23,12 @@ Default listen: `127.0.0.1:8080` (`-listen` or `defaults.json`).
 | Group | Paths |
 |---|---|
 | Health/defaults | `GET /healthz`, `GET /defaults` (public) |
+| Tokens | `POST /tokens` (editor token counts with an optional connection tokenizer) |
 | Auth | `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, invite validation/acceptance |
 | Account | `/account/password`, `/account/sessions`, `/account/sessions/{id}`, `/account/sessions/revoke-others` |
 | Accounts | admin-only `GET/POST /users`, `POST /users/invite`, `PATCH/DELETE /users/{id}`, password/invite routes |
 | System | admin-only `GET/PUT /system` (auth mode, listen/port; restart required) |
+| Backups | admin-only `GET/POST /system/backups`, `GET /system/backups/{name}`, download, `DELETE`, `GET /system/backups/pending`, `POST /system/backups/{name}/restore` (staged; applies on restart) |
 | User | `GET/PUT /user` (current profile only) |
 | Promptbook | `GET /promptbook`, `GET/PUT/DELETE /promptbook/{name}` (private to profile) |
 | Characters | CRUD under `/characters`, plus `POST /characters/import`, `POST /characters/reload` (template sync), and the tagged gallery (`POST /characters/{id}/images`, `POST /characters/{id}/images/generate` (Imagine), `GET/PATCH/DELETE /characters/{id}/images/{file}`, `PUT /characters/{id}/images/primary`) |
@@ -35,9 +38,9 @@ Default listen: `127.0.0.1:8080` (`-listen` or `defaults.json`).
 | Local client address | `GET /client-info` (optional `connection_id`) |
 | Chats | CRUD `/chats`, `PATCH` settings (incl. `name`), context/payload/keepalive/close, `POST /chats/{id}/branch` |
 | Turns | `GET/POST /chats/{id}/turns`, patch/delete/move/compressed |
-| Party | `GET/POST /chats/{id}/party`, put/delete member |
+| Party | `GET/POST /chats/{id}/party`, put/delete member, `POST /chats/{id}/party/generate` (out-of-turn reactions) |
 | State | `GET/PUT /chats/{id}/state` (named chat-state notes) |
-| Jobs/replies | reply, regenerate-by-turn, jobs list/get/events/cancel/clear |
+| Jobs/replies | `POST /chats/{id}/reply`, regenerate, continue (new message), jobs list/get/events/cancel/clear |
 | Turn drafts | `GET /chats/{id}/groups`, `GET /chats/{id}/drafts`, select/edit/regenerate draft, commit group |
 | Images | list/start/get asset/delete under `/chats/{id}/images` |
 | Lorebooks | `/lorebooks` listing only (`return`/filters); `/lorebook` whole-book GET/POST/PUT/DELETE; `/lorebook/entry` single-entry CRUD (`entry` required) |
@@ -75,7 +78,7 @@ GET  /connections/{id}/models
 POST /connections/{id}/test
 ```
 
-Provider protocols are `openai` and `koboldcpp`. API rows own the protocol,
+Provider protocols are `openai`, `koboldcpp`, `openrouter`, and `nanogpt`. API rows own the protocol,
 human name, and endpoint policy; connection rows own model/generation profiles.
 Endpoint modes are `api`, `client`, and `fixed`; `bridge` is reserved.
 Browsers may send `X-Chronicles-Client-IP` as a validated hint.
@@ -129,12 +132,15 @@ viewport edges. Custom items render arbitrary content without closing the menu
 (used for the compressor controls). Menu buttons carry `data-menu-id` for
 stable UI/E2E targeting.
 
-- Landing: Universes, Promptbook, Characters, Lorebooks, **Settings ▾** (tab
-  list + Users for admins; **Generation ▸** nests Connections, Global Queue,
-  and Images).
-- Chat: Chat settings, Context, Lorebooks, Party panel, Activity panel, **Global ▾** (Close chat,
-  **Debug ▸** Overview/Terminal, libraries, **Settings ▸** tab list + Users,
-  compressor controls).
+- Landing: brand · **Universes → Promptbook → Lorebooks → Characters** ·
+  **Settings ▾** (tab list + Users for admins; **Generation ▸** nests
+  Connections, Global Queue, and Images) · Compress last.
+- Chat: universe/scenario label · Chat settings · Context · Lorebooks (attached
+  view) · Party panel · Activity panel · **Global ▾** (the same libraries in the
+  same order, **Settings ▾**, **Debug ▾**, Compress). Global → Lorebooks opens
+  the all-books view. **Close chat** is a red header button left of the chat
+  label (not a menu item), and the action cluster collapses into **More ▾**
+  below 1120px.
 - Settings selections open the full Settings surface at the chosen tab via
   `open-settings { tab }`; Users emits `open-users`; Debug emits
   `open-debug-window { tab }`, which opens the `debug` child window.
@@ -144,32 +150,39 @@ Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 - `chat-history`
 - `party-manager`
 - `media-rail`
+- `activity`
 - `settings` (optionally `&tab=<tab>` for a deep link; `tab=connections|queue|images`
   opens the Generation workspace at that pane, and the old `tab=generation`
   still opens the queue)
-- `chat-settings` (optionally `&chat=<id>` and `&tab=general|images|history|state`; standalone layout, popped out from the Chat Settings overlay)
-- `debug` (optionally `&tab=overview|terminal`; Overview holds payload
-  preview + connection checks, Terminal is the live client activity log)
+- `chat-settings` (optionally `&chat=<id>` and `&tab=general|images|history`; standalone layout, popped out from the Chat Settings overlay)
+- `chat-state` (named state notes; edits autosave)
+- `debug` (optionally `&tab=overview|capture|images|terminal`; Overview holds
+  the payload preview + connection checks, Capture the bounded job request log,
+  Images the image lab, Terminal the live client activity log)
 - `context`
+- `turn-detail` (`&turn=<id>` for a committed turn, or `&draft=<key>` for an open
+  draft; Original/Compressed/Summary/Thinking/Prompt/Payload tabs)
 - `chat-lorebook`
 - `global-lorebook`
+- `ui-kit` (living design-system reference)
 
 Child windows share the bundle and synchronize via BroadcastChannel. Pinned
 windows keep their chat; unpinned windows fall back to the remembered chat.
-`debug` and `global-lorebook` are useful without a chat and skip the remembered
-chat bootstrap when no `chat` parameter is present.
+`debug`, `global-lorebook`, and `ui-kit` are useful without a chat and skip the
+remembered chat bootstrap when no `chat` parameter is present.
 
 Master-window overlays (not URL-routed except the settings window):
 
 - settings
 - users
 - library (`universes`, `promptbook`, `characters`)
-- chat settings (tabbed: General, Images, History, State)
+- chat settings (tabbed: General, Images, History)
+- chat state (named volatile/static/transient notes)
 - chat lorebook (global or current chat)
 - history browser (older/filtered pull windows)
 - connection guide (missing/unselected chat or image connection; hands off to Settings → Connections or Chat Settings)
 - context inspector (payload sections, budget, rebuild countdown)
-- payload preview
+- preview (pre-send payload preview)
 
 Overlay state is a discriminated union in `components/app-overlays.ts`;
 `app-shell` owns only the active overlay slot.
@@ -179,4 +192,5 @@ Overlay state is a discriminated union in `components/app-overlays.ts`;
 - `httpapi.MountStatic(mux, root)` serves `GET /` from the built webui.
 - API patterns win by ServeMux specificity.
 - `-webui-root` defaults to `<exe dir>/webui`.
-- Packaging copies `webui/index.html` + `webui/default/` to `builds/webui/`.
+- Packaging copies `webui/index.html` + `webui/default/` to
+  `builds/<target>/webui/`.

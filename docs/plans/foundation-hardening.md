@@ -60,7 +60,9 @@ containment, backup staging, and the shared override/connection/reactor state.
 
 ## Reconciliation: what the docs still get wrong
 
-This is the first packet's work list. Verified in the tree on 2026-11-19.
+This is the first packet's work list (audit record). Verified in the tree on
+2026-11-19; every row below landed in FH-00/FH-02/FH-20, and the docs were
+re-checked in the 2026-11-20 cleanup pass.
 
 | Doc claim | Reality | Action |
 |---|---|---|
@@ -89,7 +91,7 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 | 0.1 | Reconcile docs, statuses, and temporary notes — **landed 2026-11-19** | FH-00 | Table above | S |
 | 0.2 | Audit golden tests before refactors; add missing gallery/prompt/budget cases — **landed 2026-11-20** | FH-01 | Existing suite already covered gallery sequential ops, budget trim, imports, and the four prompt kinds; added scene preview↔wire parity plus skipped concurrent-gallery guardrails for FH-03 | S–M |
 | 0.3 | Delete verified dead code and stale comments — **landed 2026-11-19** | FH-02 | 10 TS unused locals/imports; dead `scroll` seams; stale TODOs | S |
-| 0.4 | Keep version/schema facts in lockstep (QUAL-13) | QUAL-13 | `testing.md` already drifted | S |
+| 0.4 | Keep version/schema facts in lockstep (QUAL-13) - **landed 2026-11-20** | QUAL-13 | `testing.md`/`versioning.md`/`database.md` agree on system v1, profile v8, chat v6, bundle v3 | S |
 
 ### Tier 1 — Integrity and one-implementation mechanisms
 
@@ -125,7 +127,7 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 | 3.7 | `api/types.ts` split by domain behind a barrel — **landed 2026-11-20** | CMP-10 / FH-14 | 11 `types-*.ts` domain files + type-only barrel; imports unchanged | S–M |
 | 3.8 | UI orchestration split: `app-shell`, `settings-connections`, `party-manager` — **landed 2026-11-20** | CMP-08 / FH-14 | auth gate + window table + windowing helpers; model catalog; party trigger modal + draft selector | M |
 | 3.9 | UI screen split: `chat-lorebook`, `chat-explorer`, `context-inspector` — **landed 2026-11-20** | CMP-09 / FH-15 | Host-view modules: `lorebook-views` / `chat-explorer-views` / `context-views`; elements keep state + actions | M |
-| 3.10 | `chat-settings` split by tab — **landed 2026-11-20** | D-002 / FH-15 | General tab in `chat-settings-views`; Images/History/State were already separate panels | M |
+| 3.10 | `chat-settings` split by tab — **landed 2026-11-20** | D-002 / FH-15 | General tab in `chat-settings-views`; Images/History were already separate panels and state notes became their own overlay | M |
 | 3.11 | `chat/image*.go` split by stage — **landed 2026-11-20** | FH-13 (new) | `image.go` (rows) / `image_job.go` (run+status+recovery) / `image_auto.go` (trigger); settings/prompt/pipeline unchanged | S–M |
 | 3.12 | Physical component directories (`chat/`, `settings/`, `library/`, `ui/`) | D-012 | Deferred; do after 3.7–3.10 | M |
 
@@ -152,11 +154,11 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 | 5.7 | Image lab menu entry — **landed 2026-11-20** | D-071 / FH-19 | "Image lab" item on landing and in the chat Global menu (debug window Images tab) | S–M |
 | 5.8 | Connections tab redesign — **partially landed 2026-11-20** | D-073 / FH-20 | API titles are names again (ids moved to the meta line); the full IA/row redesign remains | M |
 | 5.9 | Model picker catalog/filter affordances + provider capability fallback — **landed 2026-11-20** | D-074, D-076, D-072 remainder / FH-20 | Picker shows count/path/type and offers show-all (`?all=1`); OpenAI id-only catalogs stay unfiltered by decision | S–M |
-| 5.10 | Unified Generation workspace | D-069 / FH-20 | Connections/Queue/Images separate | M |
+| 5.10 | Unified Generation workspace - **landed 2026-11-20** | D-069 / FH-20 | One Generation tab with shared sub-navigation: Connections, Global Queue, Images panes; `?tab=connections|queue|images` deep links | M |
 | 5.11 | Toggle switch component — **landed 2026-11-20** | D-065 / FH-20 | `ui-toggle` (role=switch, keyboard, reduced motion) used by Debug and party settings | S–M |
-| 5.12 | Profile tab reorganization | D-066 / FH-20 | Accumulated fields | M |
+| 5.12 | Profile tab reorganization - **landed 2026-11-20** | D-066 / FH-20 | Identity, New-chat cast/promptbook, prompt grouping, party + connection defaults, read-only scroll/cache summary, Account | M |
 | 5.13 | Theme presets — **landed 2026-11-20** | D-067 / FH-20 | Appearance offers dark/light/high-contrast palettes (`UI_PRESETS`) alongside the per-token editor | M |
-| 5.14 | Popover/anchored panel | D-068 / FH-20 | No consumer yet | S–M |
+| 5.14 | Popover/anchored panel - **landed 2026-11-20** | D-068 / FH-20 | `ui-popover` (fixed-position, clamp/flip, Escape/outside close) used by the party panel's committed-turn reader and the UI kit | S–M |
 | 5.15 | Menu accessibility follow-up + `pick-panel` keyboard filters - **landed 2026-11-20** | D-025 / FH-10, FH-20 | Pick-panel chip navigation, roving menubar tab stop, typeahead, Home/End, Tab dismiss, and chat-header More overflow | M |
 | 5.16 | Command bus / shortcut registry | D-026 / FH-20 | Individual CustomEvents | M |
 | 5.17 | `MenuController` extraction | D-028 / FH-20 | One menu surface only | S |
@@ -419,9 +421,10 @@ metadata and the override form; history groups variants into one row with ‹ �
 arrows. Collapsible rows: `chat-image-row` renders a thumbnail strip when
 `layout.images_collapsed` is set, with a per-row expand; the media-rail header
 owns the global expand/collapse-all toggle (persisted in `user.config.layout`).
-Image lab is now a top-level menu entry on landing and in the chat Global menu.
+Image lab lives only as the Debug window's Images tab (D-071 revision): the
+landing/Global entries were removed once that tab existed.
 
-**FH-20 — Settings/connections UX (M) — first slice landed 2026-11-20.**
+**FH-20 — Settings/connections UX (M) — landed 2026-11-20 (except D-073/D-026/D-028).**
 Landed: the shared **`ui-toggle`** switch (role=switch, keyboard, reduced motion)
 now renders Debug's capture toggles and the party enabled/state-note switches;
 **theme presets** (dark/light/high contrast) in Appearance via `UI_PRESETS`;
@@ -431,10 +434,11 @@ models parameter (API and connection catalogs); the **Commands & macros** popup
 lists profile quick replies and refreshes on change; API rows lead with the name
 and keep the row id in the meta line (partial D-073); and **Settings → About**
 reports build/auth/listen/session/profile and downloads the diagnostic bundle.
-Still open: the full Connections tab redesign (D-073), unified Generation
-workspace (D-069), Profile reorg (D-066), complete WAI-ARIA menubar semantics
-(D-025), app-wide command bus (D-026), and the `MenuController`/popover
-extractions (D-028/D-068, both trigger-based).
+The unified Generation workspace (D-069), Profile reorg (D-066), menubar
+semantics (D-025), and the popover extraction (D-068) landed later the same
+day. Still open: the full Connections information-architecture/row redesign
+(D-073), the app-wide command bus (D-026), and the `MenuController` extraction
+(D-028, trigger-based).
 
 **FH-21 — Compression (M) — landed 2026-11-20.**
 The browser worker now walks a **model load ladder** (D-057): the configured
@@ -502,10 +506,10 @@ Order by user value, not architecture:
    (FEAT-03, FEAT-04 remainder).
 2. **FH-19 — Image surface**: regenerate with overrides/variants, metadata
    inspector, collapsible rows, menu entry (D-077, D-078, D-071).
-3. **FH-20 — Connections/settings** (first slice landed): remaining Connections
-   redesign, Generation workspace, Profile reorg, menu accessibility, command
-   bus, popover/MenuController (D-073 remainder, D-069, D-066, D-025, D-026,
-   D-028, D-068).
+3. **FH-20 — Connections/settings** (landed 2026-11-20): Generation workspace,
+   Profile reorg, menu accessibility, and the popover landed; remaining are the
+   Connections IA redesign, the command bus, and the MenuController extraction
+   (D-073 remainder, D-026, D-028).
 4. **FH-21 — Compression** (landed 2026-11-20): fallback model ladder,
    level→keep ownership, C-target pinning (D-057, D-081).
 5. **FH-22 — Deferred features** (first slice landed 2026-11-20): action

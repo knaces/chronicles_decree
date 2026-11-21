@@ -261,8 +261,8 @@ second copy of the G5 `description`/`notes`/`entries` data.
 
 Unchanged from the earlier design: profile default
 `user.config.universe_generation.party.connection_id`, with a per-universe
-row in `profile.db` (`universe_override`). Never in a card or
-`defaults.json`.
+row in `profile.db` (`universe_override`). Never in a card or the shipped
+defaults.
 
 ## Removed / moved keys
 

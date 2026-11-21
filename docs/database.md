@@ -122,7 +122,7 @@ the legacy `api.type` column (connection types had already been copied onto
 ## Universe generation overrides (profile v6)
 
 Connections are profile-scoped and universe cards are shareable, so universe
-generation connection choices never live in a card or `defaults.json`.
+generation connection choices never live in a card or the shipped defaults.
 
 Profile table (v6):
 
@@ -155,7 +155,8 @@ go run ./cmd/dbtool -data ../data -out ../backups/latest
 
 `-check` runs `PRAGMA integrity_check` and reports schema versions for the
 system DB, every profile DB, and every chat DB. `-out` uses `VACUUM INTO`,
-copies per-profile keys/universes/images and `shared/`, and writes a manifest.
+copies per-profile keys, universes, character galleries, images, and both
+shared folders, and writes a manifest.
 
 The admin UI (Settings → Backup) uses the same `storage.BackupData` path:
 snapshots live under `<data>/backups`, download as zip, and a restore is staged
