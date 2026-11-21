@@ -82,7 +82,9 @@ phase; do not log every commit here.
   `universe-characters-tab.ts`, the instruction/scenario rules view to
   `universe-rules-views.ts`, and pure draft/card helpers to
   `state/universe-form.ts` (moves only; tests unchanged; the element keeps
-  draft/validation/save + JSON mode). Full `scripts/check` passed.
+  draft/validation/save + JSON mode). FR-19 extracted the party panel's roster,
+  swipe carousels, and committed-turn reader to `party-manager-views.ts`.
+  Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

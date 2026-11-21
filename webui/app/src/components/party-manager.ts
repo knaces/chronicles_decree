@@ -5,7 +5,6 @@ import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import { selectDraft, commitGroup } from "../state/drafts";
 import { toast } from "../state/toast";
-import { characterAvatarURL } from "../state/entity-images";
 import type {
   Character,
   ChatTurn,
@@ -38,8 +37,9 @@ import "./character-picker";
 import "./party-trigger-modal";
 import "./entity-avatar";
 import type { TabItem } from "./ui-tabs";
-import type { SelectChangeDetail, SelectOption } from "./ui-select";
+import type { SelectOption } from "./ui-select";
 import { confirmAction } from "./prompt-dialog";
+import { renderCommitted, renderRoster } from "./party-manager-views";
 import { errorMessage } from "../api/errors";
 
 type PartyTab = "party" | "create" | "settings";
@@ -363,34 +363,34 @@ export class PartyManager extends LitElement {
   }
 
   /** Where party text is read; the panel honors it for swipes/committed text. */
-  private displayMode(): "panel" | "last-reply" | "both" {
+  displayMode(): "panel" | "last-reply" | "both" {
     return this._settings?.display ?? "both";
   }
 
-  private memberConfig(member: PartyMember): PartyConfig {
+  memberConfig(member: PartyMember): PartyConfig {
     return member.config ?? {};
   }
 
-  private triggerSummaryLabel(member: PartyMember): string {
+  triggerSummaryLabel(member: PartyMember): string {
     return triggerSummary(this.memberConfig(member));
   }
 
-  private memberPresent(cfg: PartyConfig): boolean {
+  memberPresent(cfg: PartyConfig): boolean {
     return cfg.state?.present !== false;
   }
 
-  private jobState(memberId: number): string {
+  jobState(memberId: number): string {
     return this._jobs[memberId]?.state ?? "idle";
   }
 
-  private async toggle(member: PartyMember): Promise<void> {
+  async toggle(member: PartyMember): Promise<void> {
     if (!store.activeChatId) return;
     const cfg = { ...this.memberConfig(member), enabled: !(this.memberConfig(member).enabled ?? true) };
     await api.chats.updateParty(store.activeChatId, member.id, member.persona, cfg);
     await store.refreshParty();
   }
 
-  private async removeMember(member: PartyMember): Promise<void> {
+  async removeMember(member: PartyMember): Promise<void> {
     if (!store.activeChatId || !(await confirmAction(
       "Remove party member",
       `Remove ${store.memberName(member.id)} from the party?`,
@@ -401,7 +401,7 @@ export class PartyManager extends LitElement {
     await store.refreshParty();
   }
 
-  private openTriggers(member: PartyMember): void {
+  openTriggers(member: PartyMember): void {
     this._triggerDraft = triggerDraft(this.memberConfig(member));
     this._triggerMember = member.id;
     void this.loadConnections();
@@ -431,7 +431,7 @@ export class PartyManager extends LitElement {
     }
   }
 
-  private async setPresent(member: PartyMember, present: boolean): Promise<void> {
+  async setPresent(member: PartyMember, present: boolean): Promise<void> {
     if (!store.activeChatId) return;
     const cfg = this.memberConfig(member);
     const config = { ...cfg, state: { ...(cfg.state ?? {}), present } };
@@ -439,7 +439,7 @@ export class PartyManager extends LitElement {
     await store.refreshParty();
   }
 
-  private personaOptions(personas: Character[]): SelectOption[] {
+  personaOptions(personas: Character[]): SelectOption[] {
     return [
       { key: 0, label: "original user (no persona)", keywords: ["user", "none"] },
       ...personas.map((character) => ({
@@ -452,7 +452,7 @@ export class PartyManager extends LitElement {
   }
 
   /** Row 0 may be edited to a character or reset to the user placeholder. */
-  private async setPersona(member: PartyMember, persona: number): Promise<void> {
+  async setPersona(member: PartyMember, persona: number): Promise<void> {
     if (!store.activeChatId) return;
     try {
       await api.chats.updateParty(store.activeChatId, member.id, persona, this.memberConfig(member));
@@ -462,7 +462,7 @@ export class PartyManager extends LitElement {
     }
   }
 
-  private async restoreUserSlot(): Promise<void> {
+  async restoreUserSlot(): Promise<void> {
     if (!store.activeChatId) return;
     try {
       await api.chats.updateParty(store.activeChatId, 0, 0, {});
@@ -496,7 +496,7 @@ export class PartyManager extends LitElement {
     this._tab = "party";
   }
 
-  private onKey(e: KeyboardEvent): void {
+  onKey(e: KeyboardEvent): void {
     if (!this._roster?.length) return;
     const ids = this._roster.map((m) => m.id);
     const current = ids.indexOf(store.activePartyMember);
@@ -515,135 +515,23 @@ export class PartyManager extends LitElement {
     }
   }
 
-  private partyDraft(memberId: number): DraftState | null {
+  partyDraft(memberId: number): DraftState | null {
     return partyDraftFor(this._drafts, memberId);
   }
 
-  // Party display mode (panel | last-reply | both) decides where party text is
-  // read. Grouped regeneration of consecutive party replies is deferred (D-084).
-  private renderSwipe(memberId: number) {
-    // last-reply mode makes the tail the one place to read/swipe party text.
-    if (this.displayMode() === "last-reply") return null;
-    const draft = this.partyDraft(memberId);
-    if (!draft) return null;
-    return html`
-      <draft-carousel
-        .draft=${draft}
-        .text=${draft.variants[draft.index] ?? ""}
-        @select=${(e: CustomEvent<number>) => this.selectSwipe(draft, e.detail)}
-        @commit=${() => this.commit(draft)}
-      ></draft-carousel>
-    `;
-  }
-
-  private async selectSwipe(draft: DraftState, index: number): Promise<void> {
+  async selectSwipe(draft: DraftState, index: number): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
     await selectDraft(chatId, draft.draft_key, index);
   }
 
-  private async commit(draft: DraftState): Promise<void> {
+  async commit(draft: DraftState): Promise<void> {
     if (!store.activeChatId) return;
     await commitGroup(store.activeChatId, draft.group_id, true);
   }
 
-  private renderMember(member: PartyMember) {
-    const cfg = this.memberConfig(member);
-    const enabled = cfg.enabled ?? true;
-    const present = this.memberPresent(cfg);
-    const name = store.memberName(member.id);
-    const isUserSlot = member.id === 0;
-    const job = this._jobs[member.id];
-    const active = this._active === member.id;
-    const personas = store.characters.filter((c) => c.persona || c.id === member.persona);
-    const avatar = store.characters.find((c) => c.id === member.persona);
-    return html`
-      <div
-        class="member ${active ? "active" : ""} ${job?.state === "generating" ? "generating" : ""}"
-        tabindex="0"
-        @click=${() => store.setActivePartyMember(member.id)}
-      >
-        <div class="top">
-          <span class="dot ${enabled ? "on" : "off"}"></span>
-          <entity-avatar .src=${avatar ? characterAvatarURL(avatar.id, avatar.images) : ""} .name=${name} .size=${26}></entity-avatar>
-          <span class="name">${name}${isUserSlot ? html`<span class="muted"> (user)</span>` : null}</span>
-          <span class="meta">${isUserSlot ? "user slot" : this.triggerSummaryLabel(member)} · ${this.jobState(member.id)}</span>
-        </div>
-        ${isUserSlot
-          ? html`<div class="persona">
-              <label>user persona
-                <ui-select
-                  .items=${this.personaOptions(personas)}
-                  .value=${member.persona}
-                  placeholder="original user (no persona)"
-                  searchable
-                  virtual
-                  row-height="30"
-                  menu-height="260"
-                  empty-text="Original user only"
-                  @change=${(e: CustomEvent<SelectChangeDetail>) =>
-                    this.setPersona(member, Number(e.detail.key) || 0)}
-                ></ui-select>
-                ${personas.some((c) => c.persona)
-                  ? null
-                  : html`<span class="muted">No self personas. Mark a character as self persona in the library.</span>`}
-              </label>
-            </div>`
-          : null}
-        ${job && !(this.partyDraft(member.id)?.total)
-          ? html`<div class="job" title=${job.text ?? ""}>${job.state}${job.text ? html` · ${job.text}` : ""}</div>`
-          : null}
-        ${this.renderSwipe(member.id)}
-        <div class="member-actions">
-          ${isUserSlot
-            ? null
-            : html`<button
-                class="icon"
-                title="Generate this member's reaction now (bypasses triggers)"
-                ?disabled=${job?.state === "generating"}
-                @click=${(e: Event) => {
-                  e.stopPropagation();
-                  this.generateMember(member);
-                }}
-              >⚡</button>`}
-          ${isUserSlot
-            ? null
-            : html`<button
-                title="Adjust this member's concurrent triggers"
-                @click=${(e: Event) => {
-                  e.stopPropagation();
-                  this.openTriggers(member);
-                }}
-              >⚙ triggers</button>`}
-          ${isUserSlot
-            ? null
-            : html`<button
-                @click=${(e: Event) => {
-                  e.stopPropagation();
-                  void this.toggle(member);
-                }}
-              >${enabled ? "disable" : "enable"}</button>`}
-          ${isUserSlot
-            ? null
-            : html`<button
-                @click=${(e: Event) => {
-                  e.stopPropagation();
-                  void this.setPresent(member, !present);
-                }}
-              >${present ? "offstage" : "onstage"}</button>`}
-          <button
-            @click=${(e: Event) => {
-              e.stopPropagation();
-              void this.removeMember(member);
-            }}
-          >remove</button>
-        </div>
-      </div>
-    `;
-  }
-
   /** Asks the shell to generate one member's reaction out of turn. */
-  private generateMember(member: PartyMember): void {
+  generateMember(member: PartyMember): void {
     if (member.id === 0) return;
     this.dispatchEvent(
       new CustomEvent("generate-party", {
@@ -652,65 +540,6 @@ export class PartyManager extends LitElement {
         composed: true,
       }),
     );
-  }
-
-  /** Recent committed party turns, shown when the panel is a reading surface. */
-  private renderCommitted() {
-    if (this.displayMode() === "last-reply") return null;
-    const recent = this._turns
-      .filter((turn) => turn.role === "assistant" && (turn.member ?? 0) > 0)
-      .slice(-6)
-      .reverse();
-    if (recent.length === 0) return null;
-    return html`
-      <div class="committed">
-        <div class="committed-head">
-          <h4>Committed</h4>
-          <span class="muted">${recent.length} recent</span>
-        </div>
-        ${recent.map(
-          (turn) => html`<div
-            class="committed-row"
-            title="Open the full turn text"
-            @click=${(e: MouseEvent) => {
-              this._readAnchor = e.currentTarget as HTMLElement;
-              this._readTurn = turn;
-            }}
-          >
-            <span class="committed-name">${store.memberName(turn.member ?? 0)}</span>
-            <span class="committed-text">${turn.text}</span>
-          </div>`,
-        )}
-      </div>
-      <ui-popover
-        .open=${this._readTurn !== null}
-        .anchor=${this._readAnchor}
-        placement="bottom-end"
-        label=${this._readTurn ? `Turn ${this._readTurn.id}` : "Party turn"}
-        @popover-close=${() => {
-          this._readTurn = null;
-          this._readAnchor = null;
-        }}
-      >
-        ${this._readTurn
-          ? html`
-              <div class="read-head">
-                <strong>${store.memberName(this._readTurn.member ?? 0)}</strong>
-                <span class="muted">#${this._readTurn.id}</span>
-                <span class="spacer"></span>
-                <button
-                  class="ghost"
-                  @click=${() => {
-                    this._readTurn = null;
-                    this._readAnchor = null;
-                  }}
-                >close</button>
-              </div>
-              <div class="read-body"><rich-text .text=${this._readTurn.text}></rich-text></div>
-            `
-          : null}
-      </ui-popover>
-    `;
   }
 
   private tabs(): TabItem[] {
@@ -765,17 +594,7 @@ export class PartyManager extends LitElement {
   }
 
   private renderRoster() {
-    return html`
-      ${this._error ? html`<div class="error">${this._error}</div>` : null}
-      <div @keydown=${this.onKey}>
-        ${this._roster?.length
-          ? this._roster.map((m) => this.renderMember(m))
-          : html`<div class="muted">No party members. Add one from Create / Import.</div>`}
-        ${this._roster && !this._roster.some((m) => m.id === 0)
-          ? html`<button @click=${this.restoreUserSlot}>restore user slot</button>`
-          : null}
-      </div>
-    `;
+    return renderRoster(this);
   }
 
   render() {
@@ -810,7 +629,7 @@ export class PartyManager extends LitElement {
       ></ui-tabs>
       <div class="panel-body">
         ${tab === "party" ? this.renderRoster() : null}
-        ${tab === "party" ? this.renderCommitted() : null}
+        ${tab === "party" ? renderCommitted(this) : null}
         ${tab === "create" ? html`<character-picker></character-picker>` : null}
         ${tab === "settings" && s ? this.renderSettingsTab(s) : null}
       </div>
