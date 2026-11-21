@@ -540,7 +540,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                   .value=${cfg.image_textgen_pre ?? ""}
                   placeholder=${host._imageDefaults.textgen_pre ?? ""}
                 ></textarea>
-                <span class="hint">Blank inherits the profile / shipped default (placeholder), so updates to <code>defaults.json</code> still apply.</span>
+                <span class="hint">Blank inherits the profile / shipped default (placeholder), so updates to <code>defaults/defines/instructions.json</code> still apply.</span>
               </label>
               <label class="full">image text-generation post <ui-help label="image textgen post" text="Extra guidance appended to the description request before the focus line."></ui-help> <span class="hint">— extra guidance appended to the description request, before the focus line</span>
                 <textarea

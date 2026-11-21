@@ -73,6 +73,26 @@ set `app.companion.python` to pin an interpreter. With
 another instance. If the companion is absent the server worker falls back to
 its heuristic.
 
+### Runtime overrides
+
+Shipped defaults are read-only package files and strict: an unknown key or a
+wrong type stops startup with the file and dotted key (for example
+`configs/app.json: unknown key "app.listn"`). To tune runtime settings without
+editing the package, drop JSONC files in `<data>/defaults/configs/`:
+
+```jsonc
+// $CHRONICLES_DATA/defaults/configs/local.json
+{
+  "app": {"port": 8090, "compression": {"rate": 0.6}},
+  "user": {"scroll": {"cache": {"ttl_secs": 43200}}}
+}
+```
+
+Only `app.*` and `user.scroll.*` are accepted there; the override merges after
+the shipped configs (winning per field), and `scripts/backup.*` snapshots carry
+it. Prompt text (`defines/`) is never overridden from there: copy it into a
+profile promptbook entry instead.
+
 ## Install
 
 ```bash

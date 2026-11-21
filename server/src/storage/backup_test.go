@@ -37,6 +37,7 @@ func TestBackupData(t *testing.T) {
 		filepath.Join(userDir, "universes", "demo", "universe.json"): "{}",
 		filepath.Join(userDir, "images", "1", "a.png"):               "png",
 		filepath.Join(dataDir, "shared", "note.txt"):                 "note",
+		filepath.Join(dataDir, "defaults", "configs", "local.json"):  `{"app":{"port":9000}}`,
 	} {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			t.Fatalf("mkdir %s: %v", path, err)
@@ -62,6 +63,7 @@ func TestBackupData(t *testing.T) {
 		filepath.ToSlash(filepath.Join("users", "1", "universes", "demo", "universe.json")),
 		filepath.ToSlash(filepath.Join("users", "1", "images", "1", "a.png")),
 		filepath.ToSlash(filepath.Join("shared", "note.txt")),
+		filepath.ToSlash(filepath.Join("defaults", "configs", "local.json")),
 	} {
 		if _, err := os.Stat(filepath.Join(outDir, rel)); err != nil {
 			t.Fatalf("backup missing %s: %v", rel, err)

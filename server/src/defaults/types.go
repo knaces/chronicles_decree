@@ -254,4 +254,8 @@ type ImageDefaults struct {
 type Defaults struct {
 	App  App  `json:"app"`
 	User User `json:"user"`
+	// Sources is loader metadata, not a config value: it records the file
+	// that last set each config group (dotted path -> defines|configs|override
+	// file). GET /defaults exposes it so the UI can label fields.
+	Sources map[string]string `json:"sources,omitempty"`
 }

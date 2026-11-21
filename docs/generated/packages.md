@@ -8,7 +8,7 @@ Generated from `go list -json ./...` in `server/`.
 |---|---|---|---|
 | `cmd/covercheck` | 1 | 1 |  |
 | `cmd/dbtool` | 1 | 0 | src/storage |
-| `cmd/docsgen` | 3 | 1 | src/storage |
+| `cmd/docsgen` | 4 | 1 | src/defaults, src/storage |
 | `src` | 1 | 1 | src/api, src/auth, src/backup, src/bootstrap, src/character, src/companion, src/compressor, src/defaults, src/httpapi, src/modelinfo, src/space, src/storage, src/universe |
 | `src/action` | 1 | 1 |  |
 | `src/api` | 11 | 8 | src/apperr, src/storage |
@@ -23,7 +23,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/chatsettings` | 2 | 2 | src/action, src/apperr, src/storage |
 | `src/companion` | 5 | 3 |  |
 | `src/compressor` | 5 | 2 | src/companion, src/defaults, src/storage |
-| `src/defaults` | 5 | 2 | src/jsonc |
+| `src/defaults` | 6 | 3 | src/jsonc |
 | `src/fsutil` | 1 | 1 |  |
 | `src/httpapi` | 30 | 31 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
@@ -168,6 +168,7 @@ flowchart LR
   p19 --> p6
   p19 --> p7
   p19 --> p8
+  p2 --> p17
   p2 --> p38
   p20 --> p6
   p21 --> p5

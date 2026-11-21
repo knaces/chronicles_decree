@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { configObject, loadProfile, saveUserConfig } from "../state/profile";
 import { connections, connectionsFor } from "../state/connections";
-import { loadDefaults } from "../state/defaults";
+import { defaultsSource, loadDefaults } from "../state/defaults";
 import type { Connection, ImageDefaults } from "../api/types";
 import "./ui-help";
 
@@ -74,6 +74,7 @@ export class SettingsImages extends LitElement {
   declare _f: Record<string, unknown>;
   declare _status: string;
   declare _defaults: ImageDefaults;
+  declare _imageSource: string;
 
   constructor() {
     super();
@@ -81,6 +82,7 @@ export class SettingsImages extends LitElement {
     this._f = {};
     this._status = "";
     this._defaults = {};
+    this._imageSource = "";
   }
 
   connectedCallback(): void {
@@ -97,6 +99,7 @@ export class SettingsImages extends LitElement {
       ]);
       this._connections = conns;
       this._defaults = defaults?.user.image ?? {};
+      this._imageSource = defaultsSource(defaults, "user.image");
       const raw = configObject(profile, "image");
       const auto = (raw["auto"] ?? {}) as Record<string, unknown>;
       this._f = {
@@ -223,7 +226,8 @@ export class SettingsImages extends LitElement {
           ></textarea>
           <span class="hint">
             System instructions for the text model that <strong>writes the image description</strong> from the
-            scene. Blank follows the shipped default in <code>defaults.json</code> (placeholder).
+            scene. Blank follows the shipped default in
+            <code>${this._imageSource || "defaults/defines/instructions.json"}</code> (placeholder).
           </span>
         </label>
         <label>Text-generation post

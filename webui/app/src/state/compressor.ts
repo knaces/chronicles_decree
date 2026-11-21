@@ -317,7 +317,7 @@ export function normalizeCompressorConfig(
 }
 
 /**
- * Maps the shipped defaults.json `app.compression` block (snake_case) into a
+ * Maps the shipped `app.compression` block (snake_case) into a
  * browser config. Profiles then override it through normalizeCompressorConfig.
  */
 export function compressorConfigFromDefaults(raw: unknown): CompressorConfig {

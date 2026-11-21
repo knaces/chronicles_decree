@@ -16,6 +16,7 @@ import {
   type EffectiveScroll,
 } from "../state/scroll";
 import type { BudgetShares, Defaults, ScrollSettings } from "../api/types";
+import { defaultsSource } from "../state/defaults";
 import "./budget-bar";
 import "./ui-help";
 
@@ -242,6 +243,10 @@ export class SettingsScroll extends LitElement {
           Hard requirements are reserved first (INSTRUCT → CT → MRT → LB); the remainder is
           split into append headroom (R), verbatim (V), compression (C), and summary (S).
           Lore is starved last and never silently dropped.
+        </div>
+        <div class="hint">
+          Shipped defaults: <code>${defaultsSource(this._base, "user.scroll") || "defaults/configs/scroll.json"}</code>
+          (profile overrides below win per field).
         </div>
         <div class="grid">
           <label>Mode <ui-help label="budget mode" text="Simple uses the preset formula; Advanced exposes per-section shares and hard-block reserves."></ui-help>

@@ -291,6 +291,15 @@
 | `server/src/defaults/defaults_test.go` | `TestParseDefaultsOnEmpty` | test |
 | `server/src/defaults/defaults_test.go` | `TestParsePartyWrap` | test |
 | `server/src/defaults/defaults_test.go` | `TestShippedDefaultsParse` | test |
+| `server/src/defaults/strict_test.go` | `TestLoadOverrideConfigs` | test |
+| `server/src/defaults/strict_test.go` | `TestLoadOverrideWithoutShippedTree` | test |
+| `server/src/defaults/strict_test.go` | `TestMergeOrderAndProvenance` | test |
+| `server/src/defaults/strict_test.go` | `TestMissingSectionsFallBack` | test |
+| `server/src/defaults/strict_test.go` | `TestShippedConfigGolden` | test |
+| `server/src/defaults/strict_test.go` | `TestShippedDefaultsProvenance` | test |
+| `server/src/defaults/strict_test.go` | `TestStrictTypeMismatchNamesFile` | test |
+| `server/src/defaults/strict_test.go` | `TestStrictUnknownNestedKey` | test |
+| `server/src/defaults/strict_test.go` | `TestStrictUnknownShippedKey` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyFile` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTree` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeLimits` | test |
@@ -1060,6 +1069,10 @@
 | `webui/app/src/state/debug.test.ts` | accepts the camelCase round-trip written by the UI |
 | `webui/app/src/state/debug.test.ts` | defaults payload preview/storage off and connection checks on |
 | `webui/app/src/state/debug.test.ts` | normalizeDebugConfig |
+| `webui/app/src/state/defaults.test.ts` | defaultsSource |
+| `webui/app/src/state/defaults.test.ts` | finds the exact key first |
+| `webui/app/src/state/defaults.test.ts` | returns an empty label without provenance |
+| `webui/app/src/state/defaults.test.ts` | walks up to the nearest labeled group |
 | `webui/app/src/state/diagnostics.test.ts` | diagnostic bundle |
 | `webui/app/src/state/diagnostics.test.ts` | maps the chat and trims the terminal tail |
 | `webui/app/src/state/diagnostics.test.ts` | names the download from the timestamp |

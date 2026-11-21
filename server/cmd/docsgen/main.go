@@ -85,6 +85,11 @@ func buildDocs(root string) (map[string]string, error) {
 		return nil, err
 	}
 	docs["api-requests.md"] = banner + types
+	shipped, err := buildDefaultsDoc(root)
+	if err != nil {
+		return nil, err
+	}
+	docs["defaults.md"] = banner + shipped
 	packages, err := buildPackagesDoc(root)
 	if err != nil {
 		return nil, err

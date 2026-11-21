@@ -1,6 +1,8 @@
 # Data structure: shipped defaults, defines vs configs
 
-**Status:** Phase 0 landed 2026-11-20. Phases 1-4 proposed.
+**Status:** Phase 0 landed 2026-11-20; Phase 1 (validation + provenance)
+and the Phase 2 deployment override landed 2026-11-20. Phases 3-4 remain
+proposed.
 
 ## Problem
 
@@ -73,28 +75,36 @@ never cares which file a value came from.
 - Universe/character roots and build/e2e scripts move to `defaults/`.
 - No schema or profile-config change: `user.config.*` keys are untouched.
 
-### Phase 1 — validation and provenance
+### Phase 1 — validation and provenance (landed)
 
-- Strict decode for shipped `defaults/` files: unknown keys fail startup with
-  the file and key; profile/chat overrides stay lenient.
-- `GET /defaults` reports which file provided each top-level group (defines vs
-  configs) so the UI can label fields.
-- Generated reference of every shipped key (docsgen), so this document cannot
-  drift from the files.
-- Tests: merge order, unknown-key failure, missing-section fallbacks, and a
-  golden snapshot of the effective defaults.
+- Strict decode for shipped `defaults/` files: unknown keys (and type
+  mismatches) fail startup with the file and dotted key, e.g.
+  `configs/app.json: unknown key "app.listn"`; profile/chat overrides stay
+  lenient. The legacy single-file loader stays lenient for fixtures.
+- `GET /defaults` carries a `sources` map (dotted group/key → the file that
+  last set it: `defines/...`, `configs/...`, `override/...`) so screens can
+  label field defaults; `state/defaults.ts` exposes `defaultsSource()` for the
+  nearest labeled ancestor.
+- `docs/generated/defaults.md` is the generated key reference (key, type,
+  source, effective value) produced through the real loader.
+- Tests: merge order, unknown-key/type failure, missing-section fallbacks,
+  override layering and rejection, provenance, and a golden snapshot of the
+  effective config (app + scroll).
 
-### Phase 2 — make defines immutable, configs layered
+### Phase 2 - make defines immutable, configs layered (override landed)
 
 - Defines are read-only at runtime by contract: no write route touches them;
   the UI shows them as reference text (copy to profile config if a user wants
   to change behavior).
-- Configs gain the full override chain in one place: shipped config →
-  optional deployment override directory → profile `user.config` → chat
-  sparse patch, each step visible in Settings and the debug overview.
-- Deployment override directory (proposal): `<data>/defaults/configs/` is
-  merged after the shipped configs, so a packaged install can tune limits
-  without editing the package (defines are never overridden from there).
+- Configs gain the full override chain in one place: shipped config, then the
+  optional deployment override directory, then profile `user.config`, then the
+  chat sparse patch; profile/chat visibility is tracked separately.
+- Deployment override directory: `<data>/defaults/configs/*.json` is merged
+  after the shipped configs by `defaults.LoadWithOverride`, so a packaged
+  install can tune limits without editing the package. Override files are
+  strict and may only set `app.*` and `user.scroll.*`; a defines group is
+  rejected. The override directory lives in the data directory, so backups and
+  restores carry it.
 
 ### Phase 3 — assets stay data, not defaults
 

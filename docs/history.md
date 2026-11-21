@@ -3,6 +3,39 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Strict defaults, provenance, and deployment overrides (D-090)
+
+**Scope**
+- Shipped `defaults/defines|configs/*.json` now decode strictly: unknown keys
+  and type mismatches fail startup with the file and dotted key
+  (`configs/app.json: unknown key "app.listn"`). Profile/chat overrides and the
+  legacy single-file loader stay lenient. `main` treats a load error as fatal
+  instead of silently booting on fallbacks.
+- The loader records provenance: every config path maps to the file that last
+  set it (`defines/...`, `configs/...`, `override/...`), exposed as
+  `Defaults.Sources` and therefore in `GET /defaults`; `state/defaults.ts`
+  adds `defaultsSource()` and the Images/Scroll settings label their shipped
+  source (replacing the stale `defaults.json` copy).
+- `defaults.LoadWithOverride(shipped, <data>/defaults/configs)` layers runtime
+  config after the shipped configs. Overrides are strict and limited to
+  `app.*` and `user.scroll.*`; a defines group is rejected. Backups and
+  restores carry the override directory.
+- `docsgen` emits `docs/generated/defaults.md` from the real loader: every
+  effective key with its schema type, source file, and one-line value.
+
+**Decisions**
+- Fail startup, not degrade: a shipped typo is a packaging bug, and silently
+  ignoring it is how a bad value reaches runtime.
+- Overrides are configs-only so prompt text stays a shipped artifact; users
+  change prompt behavior via promptbook/profile config.
+
+**Verification**
+- New tests: strict unknown/nested keys, type mismatch, merge order +
+  provenance, override layering/rejection, missing-tree fallbacks, shipped
+  provenance, and a golden snapshot of the effective app/scroll config; the
+  storage backup test now covers `<data>/defaults`.
+- Full `scripts/check.ps1` green; `docs/generated/defaults.md` regenerated.
+
 ## 2026-11-20 - Mobile / responsive pass + PWA (D-086)
 
 **Scope**

@@ -174,6 +174,14 @@ func BackupData(ctx context.Context, dataDir, outDir string) (BackupManifest, er
 			return BackupManifest{}, err
 		}
 	}
+	// The deployment defaults override (configs only) belongs to the data
+	// directory: restoring a snapshot restores the tuning too.
+	deployDefaults := filepath.Join(dataDir, "defaults")
+	if _, err := os.Stat(deployDefaults); err == nil {
+		if err := copyTree(deployDefaults, filepath.Join(outDir, "defaults"), &copied, outDir); err != nil {
+			return BackupManifest{}, err
+		}
+	}
 
 	sort.Strings(copied)
 	manifest := BackupManifest{

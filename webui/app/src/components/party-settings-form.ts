@@ -117,7 +117,7 @@ export class PartySettingsForm extends LitElement {
 
   private appendPlaceholder(): string {
     return this.mode === "profile"
-      ? "appended to the defaults.json base"
+      ? "appended to the shipped base text"
       : "append on top of base/profile";
   }
 

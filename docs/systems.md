@@ -53,6 +53,26 @@ never on `httpapi` or `main`.
 Write routes require `application/json`, cap bodies at 64 MB, reject trailing
 JSON, and disallow unknown fields.
 
+## Configuration defaults
+
+- `defaults/` is split by ownership: `defines/` is prompt/formatted text the
+  server inserts (changing it changes model behavior) and `configs/` is runtime
+  settings (listen/port, companion, compression, scroll). Both decode into one
+  `defaults.Defaults`; `sources` records which file last set each group so the
+  UI can label fields (`GET /defaults`).
+- Loading is layered: shipped `defines` (alphabetical), shipped `configs`
+  (alphabetical), then an optional deployment override
+  `<data>/defaults/configs/` (alphabetical). Scalars and arrays replace,
+  objects merge; missing groups fall back to built-in values so a bare binary
+  still boots.
+- Shipped and override files are strict: unknown keys and type mismatches fail
+  startup with the file and dotted key. Profile/chat overrides stay lenient.
+  Override files may only set `app.*` and `user.scroll.*`; defines are
+  shipped-only.
+- The full key reference (type, source, effective value) is generated at
+  [generated/defaults.md](generated/defaults.md); backups carry the override
+  directory with the rest of the data directory.
+
 ## Universes and characters
 
 - Global `defaults/universe/<Name>/universe.json` cards are read-only.

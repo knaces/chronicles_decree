@@ -106,9 +106,13 @@ func main() {
 	if dPath == "" {
 		dPath = defaults.Path()
 	}
-	appDefaults, err := defaults.Load(dPath)
+	// Shipped defaults are strict, so a bad shipped value fails startup
+	// instead of reaching runtime. A deployment may layer config overrides
+	// under <data>/defaults/configs without touching the package.
+	overrideDir := filepath.Join(*dataDir, "defaults", "configs")
+	appDefaults, err := defaults.LoadWithOverride(dPath, overrideDir)
 	if err != nil {
-		log.Printf("defaults: %v (using built-in fallbacks)", err)
+		log.Fatalf("defaults: %v", err)
 	}
 	compressor.SetCompanionEndpoint(
 		appDefaults.App.Companion.Listen, appDefaults.App.Companion.Port)

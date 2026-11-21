@@ -68,6 +68,7 @@ that no longer matches the code is deleted (git history retains it).
 | Doc | Contents |
 |---|---|
 | [generated/database.md](generated/database.md) | Final tables, columns, indexes, foreign keys, schema versions |
+| [generated/defaults.md](generated/defaults.md) | Shipped defaults key reference (type, source file, effective value) |
 | [generated/routes.md](generated/routes.md) | HTTP routes with handlers/source lines; frontend window/overlay kinds, child-window elements, and Settings/chat-settings tab catalogs |
 | [generated/api-requests.md](generated/api-requests.md) | Per write route: the decoded request type and its exported fields (JSON name, type, doc) |
 | [generated/packages.md](generated/packages.md) | Package inventory, internal imports, Mermaid graph |

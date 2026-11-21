@@ -13,9 +13,16 @@ import (
 	"chronicles-decree/server/src/jsonc"
 )
 
-// Sections are merged in this order; later files win for scalars and replace
-// slices, while nested objects merge key by key.
-var sections = []string{"defines", "configs"}
+// loadSection is one directory in the merge chain: shipped defines, shipped
+// configs, then an optional deployment override.
+type loadSection struct {
+	dir   string
+	label string // provenance prefix: defines | configs | override
+	// strict fails startup on an unknown key, with the file and key.
+	strict bool
+	// configsOnly rejects defines groups (deployment overrides only).
+	configsOnly bool
+}
 
 // Path returns the shipped defaults directory next to the executable, falling
 // back to the source checkout layout (repo root or server/ as cwd).
@@ -54,12 +61,50 @@ func Load(path string) (Defaults, error) {
 }
 
 // LoadDir merges defaults/defines/*.json then defaults/configs/*.json into one
-// document. Files are read in name order inside each section.
+// document. Files are read in name order inside each section. Shipped files are
+// strict: unknown keys fail with the file and key.
 func LoadDir(dir string) (Defaults, error) {
+	return LoadWithOverride(dir, "")
+}
+
+// LoadWithOverride loads the shipped defaults directory and then merges an
+// optional deployment override directory (<data>/defaults/configs) after the
+// shipped configs. Overrides may only set app.* and user.scroll.*: defines are
+// shipped-only, so a deployment cannot rewrite prompt text.
+func LoadWithOverride(shippedDir, overrideDir string) (Defaults, error) {
+	info, err := os.Stat(shippedDir)
+	switch {
+	case err == nil && !info.IsDir():
+		// Legacy single-file defaults: no defines/configs split to layer on.
+		return loadFile(shippedDir)
+	case err == nil:
+		// Directory: use the section chain below.
+	case errors.Is(err, fs.ErrNotExist):
+		// Missing tree: fall through; the section scan finds nothing and
+		// returns the built-in fallbacks (plus any deployment override).
+	default:
+		return Defaults{}, fmt.Errorf("defaults: stat %q: %w", shippedDir, err)
+	}
+	sections := []loadSection{
+		{dir: filepath.Join(shippedDir, "defines"), label: "defines", strict: true},
+		{dir: filepath.Join(shippedDir, "configs"), label: "configs", strict: true},
+	}
+	if strings.TrimSpace(overrideDir) != "" {
+		sections = append(sections, loadSection{
+			dir: overrideDir, label: "override", strict: true, configsOnly: true,
+		})
+	}
+	return loadSections(sections)
+}
+
+// loadSections merges each directory in order. Later files win for scalars and
+// replace slices, while nested objects merge key by key.
+func loadSections(sections []loadSection) (Defaults, error) {
 	merged := map[string]any{}
+	sources := map[string]string{}
 	found := false
 	for _, section := range sections {
-		files, err := sectionFiles(filepath.Join(dir, section))
+		files, err := sectionFiles(section.dir)
 		if err != nil {
 			return Defaults{}, err
 		}
@@ -68,7 +113,19 @@ func LoadDir(dir string) (Defaults, error) {
 			if err != nil {
 				return Defaults{}, err
 			}
+			label := section.label + "/" + filepath.Base(file)
+			if section.strict {
+				if err := checkDocument(label, part); err != nil {
+					return Defaults{}, err
+				}
+			}
+			if section.configsOnly {
+				if err := checkConfigOnly(label, part); err != nil {
+					return Defaults{}, err
+				}
+			}
 			mergeMap(merged, part)
+			noteSources(sources, part, label, "")
 			found = true
 		}
 	}
@@ -77,12 +134,18 @@ func LoadDir(dir string) (Defaults, error) {
 	}
 	raw, err := json.Marshal(merged)
 	if err != nil {
-		return Defaults{}, fmt.Errorf("defaults: merge %q: %w", dir, err)
+		return Defaults{}, fmt.Errorf("defaults: merge sections: %w", err)
 	}
-	return Parse(raw)
+	parsed, err := Parse(raw)
+	if err != nil {
+		return Defaults{}, fmt.Errorf("defaults: merge sections: %w", err)
+	}
+	parsed.Sources = sources
+	return parsed, nil
 }
 
-// loadFile reads and parses one defaults file.
+// loadFile reads and parses one defaults file (lenient: tests and the legacy
+// single-file path only).
 func loadFile(path string) (Defaults, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {

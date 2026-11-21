@@ -44,6 +44,11 @@ export interface ImageDefaults {
 
 export interface Defaults {
   app: { port: number; listen: string; compression?: CompressionDefaults };
+  /**
+   * Loader provenance: dotted group/key -> the file that last set it
+   * (`defines/...`, `configs/...`, or `override/...`). UI-only labels.
+   */
+  sources?: Record<string, string>;
   user: {
     instruct_grouping?: InstructGrouping;
     party_generation?: PartyGeneration;
