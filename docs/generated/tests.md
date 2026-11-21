@@ -742,9 +742,9 @@
 | `webui/app/src/components/landing-menu.test.ts` | dispatches library selections |
 | `webui/app/src/components/landing-menu.test.ts` | keeps library actions at the top level and nests Users under Settings |
 | `webui/app/src/components/landing-menu.test.ts` | landing menu |
-| `webui/app/src/components/landing-menu.test.ts` | offers a compact accordion menu for narrow headers |
 | `webui/app/src/components/landing-menu.test.ts` | opens Settings on the selected tab |
 | `webui/app/src/components/landing-menu.test.ts` | opens user management from the Settings dropdown |
+| `webui/app/src/components/landing-menu.test.ts` | renders one compact accordion menu on narrow headers |
 | `webui/app/src/components/last-reply-boxes.test.ts` | classifies swipes, greetings, and draft identity |
 | `webui/app/src/components/last-reply-boxes.test.ts` | hides party drafts when the panel is the reading surface |
 | `webui/app/src/components/last-reply-boxes.test.ts` | keeps captured swipe originals that are no longer in the tail |

@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { loadProfile } from "../state/profile";
+import { isNarrowLayout, NARROW_LAYOUT_QUERY } from "../state/viewport";
 import { auth } from "../state/auth";
 import "./menu/app-menu";
 import type { MenuItem, MenuItemAction } from "./menu/types";
@@ -14,6 +15,7 @@ export class LandingMenu extends LitElement {
     _enabled: { state: true },
     _rate: { state: true },
     _user: { state: true },
+    _narrow: { state: true },
   };
 
   static styles = [
@@ -51,10 +53,8 @@ export class LandingMenu extends LitElement {
         white-space: nowrap;
       }
       /* Narrow screens: one compact trigger, and the compress state + user name
-         fold onto the same single header line. */
-      app-menu.compact-menu {
-        display: none;
-      }
+         fold onto the same single header line. The element renders one menu in
+         either mode, so item ids are never duplicated. */
       @media (max-width: 900px) {
         :host {
           flex-wrap: nowrap;
@@ -67,12 +67,6 @@ export class LandingMenu extends LitElement {
           text-overflow: ellipsis;
           white-space: nowrap;
           flex: 0 1 auto;
-        }
-        app-menu.wide-menu {
-          display: none;
-        }
-        app-menu.compact-menu {
-          display: flex;
         }
         .rate {
           display: none;
@@ -92,21 +86,35 @@ export class LandingMenu extends LitElement {
   declare _enabled: boolean;
   declare _rate: number;
   declare _user: string;
+  declare _narrow: boolean;
   private unsubscribe?: () => void;
+  private media: MediaQueryList | null = null;
 
   connectedCallback(): void {
     super.connectedCallback();
     this._enabled = store.compressorConfig.enabled;
     this._rate = store.compressorConfig.rate;
     this._user = "";
+    this._narrow = isNarrowLayout();
+    if (typeof window !== "undefined" && typeof window.matchMedia === "function") {
+      this.media = window.matchMedia(NARROW_LAYOUT_QUERY);
+      this._narrow = this.media.matches;
+      this.media.addEventListener("change", this.onNarrowChange);
+    }
     this.unsubscribe = store.subscribe(() => this.sync());
     void this.loadUser();
   }
 
   disconnectedCallback(): void {
+    this.media?.removeEventListener("change", this.onNarrowChange);
+    this.media = null;
     this.unsubscribe?.();
     super.disconnectedCallback();
   }
+
+  private onNarrowChange = (): void => {
+    this._narrow = this.media?.matches ?? isNarrowLayout();
+  };
 
   private sync(): void {
     this._enabled = store.compressorConfig.enabled;
@@ -145,11 +153,10 @@ export class LandingMenu extends LitElement {
   render() {
     return html`
       <span class="brand">Chronicles Decree</span>
-      <app-menu class="wide-menu" .items=${this.menuItems()} @menu-select=${this.onMenuSelect}></app-menu>
       <app-menu
-        class="compact-menu"
-        compact
-        compact-label="Menu"
+        class="main-menu"
+        .compact=${this._narrow}
+        .compactLabel=${"Menu"}
         label="Main menu"
         .items=${this.menuItems()}
         @menu-select=${this.onMenuSelect}

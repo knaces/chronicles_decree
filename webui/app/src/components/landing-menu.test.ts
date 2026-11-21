@@ -98,11 +98,26 @@ describe("landing menu", () => {
     expect(events).toEqual(["promptbook"]);
   });
 
-  it("offers a compact accordion menu for narrow headers", async () => {
-    const el = await mount();
-    const compact = el.shadowRoot!.querySelector("app-menu.compact-menu") as HTMLElement;
-    expect(compact).toBeTruthy();
-    expect(compact.hasAttribute("compact")).toBe(true);
-    expect(compact.getAttribute("compact-label")).toBe("Menu");
+  it("renders one compact accordion menu on narrow headers", async () => {
+    const original = window.matchMedia;
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("max-width: 900px"),
+      media: query,
+      onchange: null,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      addListener: () => {},
+      removeListener: () => {},
+      dispatchEvent: () => false,
+    })) as typeof window.matchMedia;
+    try {
+      const el = await mount();
+      const menus = [...el.shadowRoot!.querySelectorAll("app-menu")] as AppMenu[];
+      expect(menus).toHaveLength(1);
+      expect(menus[0].compact).toBe(true);
+      expect(menus[0].compactLabel).toBe("Menu");
+    } finally {
+      window.matchMedia = original;
+    }
   });
 });

@@ -1,6 +1,8 @@
 import { LitElement, html, css, type TemplateResult } from "lit";
 import { sharedStyles } from "../styles";
 import type { MenuItem, MenuItemAction, MenuPath } from "./types";
+import { adjustPanels, openPanels } from "./position";
+import { MenuTypeahead } from "./typeahead";
 
 const HOVER_OPEN_MS = 80;
 const HOVER_CLOSE_MS = 150;
@@ -164,9 +166,7 @@ export class AppMenu extends LitElement {
   declare _activeRoot: number;
   private openTimer?: ReturnType<typeof setTimeout>;
   private closeTimer?: ReturnType<typeof setTimeout>;
-  private typeaheadBuffer = "";
-  private typeaheadContainer: Element | null = null;
-  private typeaheadTimer?: ReturnType<typeof setTimeout>;
+  private typeahead = new MenuTypeahead();
 
   constructor() {
     super();
@@ -194,6 +194,7 @@ export class AppMenu extends LitElement {
     window.removeEventListener("resize", this.onViewportChange);
     window.removeEventListener("scroll", this.onViewportChange, true);
     this.clearTimers();
+    this.typeahead.reset();
     super.disconnectedCallback();
   }
 
@@ -318,7 +319,7 @@ export class AppMenu extends LitElement {
     } else if (e.key === "Tab") {
       // Menus are a single tab stop: Tab leaves and dismisses.
       this.closeAll();
-    } else if (this.typeAhead(e.currentTarget as HTMLElement, e)) {
+    } else if (this.typeahead.feed(e.currentTarget as HTMLElement, e)) {
       e.preventDefault();
     }
   }
@@ -409,35 +410,6 @@ export class AppMenu extends LitElement {
     roots[target]?.focus();
   }
 
-  // Menubar typeahead: a short buffered prefix jumps to the next matching
-  // item inside the focused menu (or across roots at the menubar).
-  private typeAhead(from: HTMLElement, event: KeyboardEvent): boolean {
-    if (event.key.length !== 1 || event.key === " " || event.ctrlKey || event.metaKey || event.altKey) {
-      return false;
-    }
-    const container = from.closest('[role="menu"]') ?? from.closest('[role="menubar"]');
-    // Each menu keeps its own prefix: moving from a root into a panel starts a
-    // fresh match instead of extending the menubar search.
-    if (container !== this.typeaheadContainer) {
-      this.typeaheadBuffer = "";
-      this.typeaheadContainer = container;
-    }
-    this.typeaheadBuffer += event.key.toLowerCase();
-    if (this.typeaheadTimer) clearTimeout(this.typeaheadTimer);
-    this.typeaheadTimer = setTimeout(() => (this.typeaheadBuffer = ""), 600);
-    const buttons = [
-      ...(container?.querySelectorAll<HTMLElement>("button[data-path]:not([disabled])") ?? []),
-    ];
-    if (buttons.length === 0) return false;
-    const start = Math.max(0, buttons.indexOf(from));
-    const ordered = [...buttons.slice(start + 1), ...buttons.slice(0, start + 1)];
-    const hit = ordered.find((button) =>
-      (button.textContent ?? "").trim().toLowerCase().startsWith(this.typeaheadBuffer),
-    );
-    hit?.focus();
-    return true;
-  }
-
   private onRootKeydown(
     event: KeyboardEvent,
     item: MenuItemAction,
@@ -464,7 +436,7 @@ export class AppMenu extends LitElement {
       });
       return;
     }
-    if (this.typeAhead(event.currentTarget as HTMLElement, event)) event.preventDefault();
+    if (this.typeahead.feed(event.currentTarget as HTMLElement, event)) event.preventDefault();
   }
 
   private renderPanel(items: MenuItem[], path: MenuPath, rootAlign?: "left" | "right"): TemplateResult {
@@ -703,65 +675,8 @@ export class AppMenu extends LitElement {
     // Panels live in the top layer so an ancestor's `overflow: hidden` (the
     // prompt bar inside the chat column) cannot clip them and no sibling
     // stacking context can paint over them.
-    this.openPanels();
-    requestAnimationFrame(() => this.adjustPanels());
-  }
-
-  private openPanels(): void {
-    const panels = this.renderRoot.querySelectorAll<HTMLElement>(".panel");
-    for (const panel of panels) {
-      if (typeof panel.showPopover !== "function") continue;
-      if (panel.matches(":popover-open")) continue;
-      try {
-        panel.showPopover();
-      } catch {
-        // Fall back to a normal fixed-position panel rather than leaving the
-        // element hidden by the popover UA rule.
-        panel.removeAttribute("popover");
-      }
-    }
-  }
-
-  private adjustPanels(): void {
-    const margin = 8;
-    const panels = this.renderRoot.querySelectorAll<HTMLElement>(".panel");
-    for (const panel of panels) {
-      panel.classList.remove("flip-x", "flip-y");
-      const anchorEl = panel.parentElement;
-      if (!anchorEl) continue;
-      const anchor = anchorEl.getBoundingClientRect();
-      const submenu = panel.classList.contains("submenu");
-      const alignRight = panel.classList.contains("align-right");
-      const up = panel.classList.contains("up");
-      panel.style.maxHeight = `${Math.max(160, window.innerHeight - margin * 2)}px`;
-      const measured = panel.getBoundingClientRect();
-      if (measured.width === 0 && measured.height === 0) continue;
-      const width = measured.width;
-      const height = Math.min(measured.height, window.innerHeight - margin * 2);
-
-      // Vertical: below the anchor, above it for drop-up menus, clamped.
-      let top = submenu ? anchor.top - 6 : anchor.bottom + 4;
-      if (up) top = anchor.top - height - 4;
-      if (top + height > window.innerHeight - margin) {
-        panel.classList.add("flip-y");
-        top = anchor.top - height - 4;
-      }
-      if (top + height > window.innerHeight - margin) top = window.innerHeight - height - margin;
-      if (top < margin) top = margin;
-
-      // Horizontal: left of the anchor, right-aligned for right roots;
-      // submenus open to the right and flip to the left when short on room.
-      let left = submenu ? anchor.right + 4 : anchor.left;
-      if (alignRight) left = anchor.right - width;
-      if (left + width > window.innerWidth - margin) {
-        panel.classList.add("flip-x");
-        left = submenu ? anchor.left - width - 4 : anchor.right - width;
-      }
-      if (left < margin) left = margin;
-
-      panel.style.left = `${Math.round(left)}px`;
-      panel.style.top = `${Math.round(top)}px`;
-    }
+    openPanels(this.renderRoot);
+    requestAnimationFrame(() => adjustPanels(this.renderRoot));
   }
 
   private onNavKeydown = (event: KeyboardEvent): void => {

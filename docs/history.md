@@ -87,6 +87,9 @@ phase; do not log every commit here.
   `settings-connections` is now the persistence/selection layer with its nav
   and forms already in view modules. FR-20 moved the pure tail/history
   builders to `last-reply-boxes.ts`/`chat-history-rows.ts` (with unit tests).
+  FR-21 moved menu positioning to `menu/position.ts` and buffered typeahead to
+  `menu/typeahead.ts`, and the landing header now renders one `<app-menu>`
+  (media-query driven) instead of duplicate wide/compact instances.
   Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note

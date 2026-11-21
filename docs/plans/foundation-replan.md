@@ -400,8 +400,8 @@ direction to settle in the packet, not a decision already made.
 | N-08 | B7 job-start handlers | FR-14 | landed: `startJob`/`finishJob` + five simple CRUD conversions |
 | N-09 | B3 error text | FR-10 | landed |
 | N-10 | B4/B5/B6/B10/B12 UI consolidation | FR-12, 13, 16, 17 | landed: option builder, `/defaults` cache, window kinds/clamps/immediate-fire, design tokens |
-| N-11 | B9 split by mixed context | FR-18..22 | FR-18/19/20 landed; FR-21/22 pending |
-| N-12 | B9 compact menu review | FR-21 | not started |
+| N-11 | B9 split by mixed context | FR-18..22 | FR-18/19/20/21 landed; FR-22 pending (optional) |
+| N-12 | B9 compact menu review | FR-21 | closed: one menu instance + shared item fields |
 | N-13 | general reuse instruction | AGENTS rule + plan rule 0 | recorded |
 
 ### Decisions recorded (2026-11-21)
@@ -1013,10 +1013,15 @@ selection, image variant grouping/pick, turn/image merge, row keys). The
 elements keep subscriptions, actions, and markup; new unit tests pin the pure
 builders.
 
-**FR-21 — `app-menu` keyboard/position modules + compact review (S–M).** B9/
-N-11/N-12: one menu instance and one item renderer with a compact flag; split
-the keyboard/focus and positioning state machines only, when the compact mode
-is committed.
+**FR-21 — `app-menu` keyboard/position modules + compact review (S–M) —
+landed 2026-11-21.** B9/N-11/N-12: top-layer panel opening/placement moved to
+`menu/position.ts` (`openPanels`/`adjustPanels`) and the buffered typeahead
+state to `menu/typeahead.ts`; the element keeps the stateless roving-focus DOM
+movement and item markup. Compact review: the landing header now renders one
+`<app-menu>` and flips its `compact` property from a `matchMedia` listener, so
+item ids are never duplicated; `renderPanelItem`/`renderAccordionItem` stay
+separate because one renders a nested popover submenu and the other an inline
+accordion body, while both share the same keyboard handler and item fields.
 
 **FR-22 — `storage/chatlog` split (M, optional).** Only alongside the next
 chatlog change (CMP-06 rule); query vs mutation vs position vs delete.
