@@ -400,7 +400,7 @@ direction to settle in the packet, not a decision already made.
 | N-08 | B7 job-start handlers | FR-14 | landed: `startJob`/`finishJob` + five simple CRUD conversions |
 | N-09 | B3 error text | FR-10 | landed |
 | N-10 | B4/B5/B6/B10/B12 UI consolidation | FR-12, 13, 16, 17 | landed: option builder, `/defaults` cache, window kinds/clamps/immediate-fire, design tokens |
-| N-11 | B9 split by mixed context | FR-18..22 | FR-18 landed; FR-19 party views landed, connections split pending |
+| N-11 | B9 split by mixed context | FR-18..22 | FR-18/19/20 landed; FR-21/22 pending |
 | N-12 | B9 compact menu review | FR-21 | not started |
 | N-13 | general reuse instruction | AGENTS rule + plan rule 0 | recorded |
 
@@ -995,13 +995,23 @@ keeps draft/validation/save, tab composition, and JSON mode (the save seam),
 so each file now owns one context; no behavior or test changed.
 
 **FR-19 — `settings-connections` persistence + `party-manager` views (M) —
-party views landed 2026-11-21.** B9/N-11: `components/party-manager-views.ts`
-owns the roster rows, inline swipe carousels, and the committed-turn reader
+landed 2026-11-21.** B9/N-11: `components/party-manager-views.ts` owns the
+roster rows, inline swipe carousels, and the committed-turn reader
 (`ui-popover`), leaving the element with state, persistence, tabs, and the
-settings form. `settings-connections` still mixes persistence/selection with
-nav rendering; that half splits next.
+settings form. `settings-connections` was already split that way: the nav and
+secret form live in `connection-editor-views.ts`, the provider/connection
+forms in `connection-form-views.ts`, and the element is now the persistence +
+selection layer (load/prune/select, save/delete/copy/test, model catalog) with
+a 30-line composition `render()`.
 
-**FR-20 — `chat-history`/`last-reply` pure view modules (M).** Closes CMP-09.
+**FR-20 — `chat-history`/`last-reply` pure view modules (M) — landed
+2026-11-21.** `components/last-reply-boxes.ts` owns the tail box builders
+(draft ordering/names, reserved pending slots borrowing live job text, swipe
+originals, swipe/greeting predicates, draft identity/role) and
+`components/chat-history-rows.ts` owns the history row builders (tail group
+selection, image variant grouping/pick, turn/image merge, row keys). The
+elements keep subscriptions, actions, and markup; new unit tests pin the pure
+builders.
 
 **FR-21 — `app-menu` keyboard/position modules + compact review (S–M).** B9/
 N-11/N-12: one menu instance and one item renderer with a compact flag; split

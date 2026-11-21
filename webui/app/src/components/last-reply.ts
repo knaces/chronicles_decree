@@ -4,31 +4,21 @@ import { turnStyles } from "./turn-styles";
 import { store } from "../state/store";
 import { commitGroup, editDraft, selectDraft } from "../state/drafts";
 import { regenerateDraft } from "../state/regenerate";
-import { turnMetaLabel, reasoningOf } from "../state/turn-meta";
 import { openWindowFor } from "../router";
 import type { ChatTurn, DraftState, PartyJob } from "../api/types";
+import {
+  canSwipe,
+  draftBoxes,
+  draftIdentifier,
+  draftRole,
+  greetingTurn,
+  originalBoxes,
+  pendingBoxes,
+} from "./last-reply-boxes";
 import "./turn-view";
 import "./draft-carousel";
 import "./rich-text";
 import "./inline-edit";
-
-interface DraftBox {
-  draft: DraftState;
-  name: string;
-  editable: boolean;
-  canRegenerate: boolean;
-  reasoning: string;
-}
-
-interface PendingBox {
-  key: string;
-  name: string;
-  role: "assistant" | "party";
-  text: string;
-  state: string;
-  reasoning?: string;
-  error?: string;
-}
 
 // Tail surface: the newest committed assistant group, then any open draft
 // groups, then live streaming/party boxes. Committed turns are rendered before
@@ -204,148 +194,6 @@ export class LastReply extends LitElement {
     return (store.partySettings?.display ?? "both") !== "panel";
   }
 
-  private draftBoxes(): DraftBox[] {
-    const groupOrder = new Map(this._groups.map((g, i) => [g.group_id, i]));
-    return Object.values(this._drafts)
-      .filter((d) => d.total > 0 && !d.pending)
-      .filter((d) => this.partyTextVisible() || d.owner_kind !== "party")
-      .sort((a, b) => {
-        const ga = groupOrder.get(a.group_id) ?? 0;
-        const gb = groupOrder.get(b.group_id) ?? 0;
-        if (ga !== gb) return ga - gb;
-        if (a.position !== b.position) return a.position - b.position;
-        return a.slot.localeCompare(b.slot);
-      })
-      .map((draft) => ({
-        draft,
-        name: draft.kind === "greeting"
-          ? "Greeting"
-          : draft.owner_kind === "party"
-            ? store.memberName(draft.owner_member ?? 0)
-            : "Universe",
-        editable: true,
-        canRegenerate: draft.can_regenerate,
-        reasoning: (draft.reasons?.[draft.index] ?? reasoningOf(draft.meta)).trim(),
-      }));
-  }
-
-  private pendingBoxes(): PendingBox[] {
-    const out: PendingBox[] = [];
-    const drafts = Object.values(this._drafts);
-    const hasMain = drafts.some((d) => d.kind === "reply");
-    if (this._streaming && !hasMain) {
-      out.push({
-        key: "main",
-        name: "Universe",
-        role: "assistant",
-        text: this._buffer,
-        state: "generating",
-        reasoning: (store.generation.reasoning ?? "").trim(),
-      });
-    } else if (
-      !hasMain &&
-      this._buffer.trim() !== "" &&
-      Object.values(this._jobs).some((job) => job.state !== "done")
-    ) {
-      // The main draft exists on the server but the draft refresh has not
-      // landed yet. Keep its text in place so party boxes render after the
-      // universe reply instead of jumping above it.
-      out.push({
-        key: "main-ready",
-        name: "Universe",
-        role: "assistant",
-        text: this._buffer,
-        state: "ready",
-      });
-    }
-    // Pending drafts reserve their ordered slot before a party/universe call
-    // starts. Render them as placeholders and borrow the live party job text
-    // so streaming never hides behind an empty reserved row.
-    const reserved = new Set<number>();
-    const placeholders = drafts
-      .filter((d) => d.pending)
-      .sort((a, b) => {
-        if (a.position !== b.position) return a.position - b.position;
-        return a.slot.localeCompare(b.slot);
-      });
-    for (const draft of placeholders) {
-      if (draft.kind === "party") {
-        if (!this.partyTextVisible()) continue;
-        const member = draft.owner_member ?? 0;
-        if (member <= 0) continue;
-        reserved.add(member);
-        const job = this._jobs[member];
-        out.push({
-          key: draft.draft_key,
-          name: store.memberName(member),
-          role: "party",
-          text: job?.text ?? "",
-          state: job?.state ?? "queued",
-          reasoning: (job?.reasoning ?? "").trim(),
-          error: job?.error,
-        });
-        continue;
-      }
-      // Universe reactions stream without a member id, so the placeholder
-      // shows progress until the finished draft replaces it.
-      out.push({
-        key: draft.draft_key,
-        name: "Universe",
-        role: "assistant",
-        text: "",
-        state: "generating",
-      });
-    }
-    for (const [key, job] of Object.entries(this._jobs)) {
-      if (!this.partyTextVisible()) break;
-      if (job.state === "done") continue;
-      const member = Number(key);
-      if (!Number.isFinite(member) || member <= 0) continue;
-      if (reserved.has(member)) continue;
-      const hasDraft = drafts.some(
-        (d) => d.kind === "party" && d.owner_member === member,
-      );
-      if (hasDraft) continue;
-      out.push({
-        key: `job:${member}`,
-        name: store.memberName(member),
-        role: "party",
-        text: job.text,
-        state: job.state,
-        reasoning: (job.reasoning ?? "").trim(),
-        error: job.error,
-      });
-    }
-    return out;
-  }
-
-  /**
-   * Committed turns captured before a swipe. They render above the draft
-   * carousel until the new variant lands (terminal handlers clear the
-   * capture), and stay hidden while the same rows are still in the tail.
-   */
-  private originalBoxes(): ChatTurn[] {
-    const visible = new Set((this.turns ?? []).map((turn) => turn.id));
-    const order = new Map(this._groups.map((group, index) => [group.group_id, index]));
-    return Object.entries(this._swipeOriginals ?? {})
-      .sort(([a], [b]) => (order.get(a) ?? 0) - (order.get(b) ?? 0))
-      .flatMap(([, turns]) => turns)
-      .filter((turn) => !visible.has(turn.id));
-  }
-
-  private canSwipe(turn: ChatTurn): boolean {
-    if (turn.role !== "assistant") return false;
-    const meta = turn.meta;
-    if (!meta) return true;
-    if (meta.system || meta.source === "injected" || meta.owner_kind === "greeting") return false;
-    return true;
-  }
-
-  private isGreeting(turn: ChatTurn): boolean {
-    const meta = turn.meta;
-    return meta?.owner_kind === "greeting" || meta?.source === "injected";
-  }
-
   /** Cycles the committed greeting through the scenario's first messages. */
   private swipeGreeting(delta: number): void {
     const total = this._greetings.length;
@@ -359,20 +207,6 @@ export class LastReply extends LitElement {
         composed: true,
       }),
     );
-  }
-
-  private identifier(draft: DraftState): string {
-    const parts = [draft.slot];
-    const label = turnMetaLabel(draft.meta);
-    if (label) parts.push(label);
-    if (draft.anchor_turn_id) parts.push(`after #${draft.anchor_turn_id}`);
-    if (draft.stale) parts.push("stale");
-    return parts.join(" · ");
-  }
-
-  private draftRole(draft: DraftState): string {
-    if (draft.kind === "greeting") return "greeting";
-    return draft.owner_kind === "party" ? "party" : "assistant";
   }
 
   private async select(draft: DraftState, index: number): Promise<void> {
@@ -431,9 +265,9 @@ export class LastReply extends LitElement {
   }
 
   render() {
-    const drafts = this.draftBoxes();
-    const pending = this.pendingBoxes();
-    const originals = this.originalBoxes();
+    const drafts = draftBoxes(this._drafts, this._groups, this.partyTextVisible(), (id) => store.memberName(id));
+    const pending = pendingBoxes({ drafts: this._drafts, jobs: this._jobs, streaming: this._streaming, buffer: this._buffer, reasoning: store.generation.reasoning ?? "", partyVisible: this.partyTextVisible(), memberName: (id) => store.memberName(id) });
+    const originals = originalBoxes(this.turns ?? [], this._groups, this._swipeOriginals ?? {});
     // Drafts replace committed turns only for the same group (regeneration);
     // everything else stays visible, including while the next reply streams.
     const draftGroups = new Set(drafts.map((box) => box.draft.group_id).filter(Boolean));
@@ -450,7 +284,7 @@ export class LastReply extends LitElement {
         ${tail.map((turn) => {
           const selected = this.selectionMode && (this.selectedIds ?? []).includes(turn.id);
           const isPrompt = turn.role === "user";
-          const isGreeting = this.isGreeting(turn);
+          const isGreeting = greetingTurn(turn);
           return html`
             <turn-view
               .turn=${turn}
@@ -504,7 +338,7 @@ export class LastReply extends LitElement {
                               @click=${() => this.emit("continue-turn", turn)}
                             >generate reply</button>`
                           : html`
-                              ${this.canSwipe(turn)
+                              ${canSwipe(turn)
                                 ? html`<button
                                     class="regen"
                                     title="Swipe: regenerate alternatives for this message (the reply is left out of the prompt)"
@@ -548,10 +382,10 @@ export class LastReply extends LitElement {
         )}
         ${drafts.map(
           (box) => html`
-            <div class="turn draft ${this.draftRole(box.draft)} ${box.draft.stale ? "stale" : ""}">
+            <div class="turn draft ${draftRole(box.draft)} ${box.draft.stale ? "stale" : ""}">
               <div class="turn-head">
                 <span class="turn-line">
-                  <span class="owner">${box.name}</span><span> · </span><span class="time">${this.identifier(box.draft)}</span>
+                  <span class="owner">${box.name}</span><span> · </span><span class="time">${draftIdentifier(box.draft)}</span>
                   <span class="badge">${box.draft.dirty ? "transient" : "ready"}</span>
                 </span>
                 <div class="regen-row">

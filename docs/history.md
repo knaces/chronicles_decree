@@ -83,7 +83,10 @@ phase; do not log every commit here.
   `universe-rules-views.ts`, and pure draft/card helpers to
   `state/universe-form.ts` (moves only; tests unchanged; the element keeps
   draft/validation/save + JSON mode). FR-19 extracted the party panel's roster,
-  swipe carousels, and committed-turn reader to `party-manager-views.ts`.
+  swipe carousels, and committed-turn reader to `party-manager-views.ts`;
+  `settings-connections` is now the persistence/selection layer with its nav
+  and forms already in view modules. FR-20 moved the pure tail/history
+  builders to `last-reply-boxes.ts`/`chat-history-rows.ts` (with unit tests).
   Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note

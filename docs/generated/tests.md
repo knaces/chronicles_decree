@@ -650,6 +650,12 @@
 | `webui/app/src/components/chat-history-panel.test.ts` | chat history panel |
 | `webui/app/src/components/chat-history-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat-history-panel.test.ts` | saves only changed history fields |
+| `webui/app/src/components/chat-history-rows.test.ts` | chat history row builders |
+| `webui/app/src/components/chat-history-rows.test.ts` | interleaves history turns and image groups by position |
+| `webui/app/src/components/chat-history-rows.test.ts` | keeps a trailing prompt as the tail only while idle |
+| `webui/app/src/components/chat-history-rows.test.ts` | picks the newest ready variant by default |
+| `webui/app/src/components/chat-history-rows.test.ts` | renders images anchored to the tail inside the tail row |
+| `webui/app/src/components/chat-history-rows.test.ts` | reserves the newest assistant group for the tail |
 | `webui/app/src/components/chat-history.test.ts` | chat history virtualization |
 | `webui/app/src/components/chat-history.test.ts` | collapses regenerated variants into one image row |
 | `webui/app/src/components/chat-history.test.ts` | keeps streaming output out of history |
@@ -739,6 +745,12 @@
 | `webui/app/src/components/landing-menu.test.ts` | offers a compact accordion menu for narrow headers |
 | `webui/app/src/components/landing-menu.test.ts` | opens Settings on the selected tab |
 | `webui/app/src/components/landing-menu.test.ts` | opens user management from the Settings dropdown |
+| `webui/app/src/components/last-reply-boxes.test.ts` | classifies swipes, greetings, and draft identity |
+| `webui/app/src/components/last-reply-boxes.test.ts` | hides party drafts when the panel is the reading surface |
+| `webui/app/src/components/last-reply-boxes.test.ts` | keeps captured swipe originals that are no longer in the tail |
+| `webui/app/src/components/last-reply-boxes.test.ts` | last-reply box builders |
+| `webui/app/src/components/last-reply-boxes.test.ts` | orders drafts by group then position and names their owner |
+| `webui/app/src/components/last-reply-boxes.test.ts` | reserves pending party slots and borrows the live job text |
 | `webui/app/src/components/last-reply.test.ts` | hides party text in the tail when the panel is the reading surface |
 | `webui/app/src/components/last-reply.test.ts` | keeps the committed tail visible while the next reply streams |
 | `webui/app/src/components/last-reply.test.ts` | keeps the swiped original visible above its draft |

@@ -16,27 +16,16 @@ import {
   subscribeSelection,
 } from "../state/selection";
 import type { ChatTurn, ImageView } from "../api/types";
+import { buildRows, rowKey } from "./chat-history-rows";
+import type { ChatRow, ImageGroup } from "./chat-history-rows";
 import { layoutConfig, subscribeLayout } from "../state/layout";
 import "./virtual-scroller";
 import "./chat-turn-row";
 import "./chat-image-row";
 import "./image-inspector";
 import "./last-reply";
-import type { VirtualScroller, Key } from "./virtual-scroller";
+import type { VirtualScroller } from "./virtual-scroller";
 import { errorMessage } from "../api/errors";
-
-/** One generation and its regenerated variants share a history row. */
-interface ImageGroup {
-  root: number;
-  position: number;
-  variants: ImageView[];
-  index: number;
-}
-
-type ChatRow =
-  | { kind: "turn"; turn: ChatTurn }
-  | { kind: "image"; group: ImageGroup }
-  | { kind: "tail"; turns: ChatTurn[]; images: ImageGroup[] };
 
 // Main chat tail: a fixed newest pull rendered through the virtual scroller.
 // Older/filtered history lives in the history-browser overlay. The newest
@@ -241,117 +230,16 @@ export class ChatHistory extends LitElement {
     }
   }
 
-  /** Newest assistant group, reserved for the tail row when nothing is open. */
-  private tailTurns(turns: ChatTurn[]): ChatTurn[] {
-    // Committed turns are never hidden while drafts/pending refresh: when any
-    // draft exists the tail returns empty, so those rows stay in history, and
-    // last-reply always renders a reserved tail group before drafts/pending.
-    if (turns.length === 0) return [];
-    if (Object.values(store.drafts).some((d) => d.total > 0)) return [];
-    const last = turns[turns.length - 1];
-    // A trailing user prompt is the tail only while idle. Once a reply is
-    // being generated for it, the prompt belongs to history immediately and
-    // the pending generation takes the tail row.
-    if (last.role === "user") {
-      const busy =
-        store.generation.streaming ||
-        Object.values(store.partyJobs).some((job) => job.state !== "done");
-      return busy ? [] : [last];
-    }
-    if (last.role !== "assistant") return [];
-    const meta = last.meta;
-    // A committed greeting is the tail too (it is the only assistant left
-    // after rewinding to the start); last-reply swipes its scenario greetings.
-    if (meta?.owner_kind === "greeting" || meta?.source === "injected") return [last];
-    if (meta?.system) return [];
-    const groupId = meta?.group_id ?? "";
-    if (!groupId) return [last];
-    const out: ChatTurn[] = [];
-    for (let i = turns.length - 1; i >= 0; i--) {
-      const turn = turns[i];
-      if (turn.role !== "assistant" || (turn.meta?.group_id ?? "") !== groupId) break;
-      out.unshift(turn);
-    }
-    return out;
-  }
-
-  private hasLiveTail(): boolean {
-    if (this._streaming) return true;
-    if (Object.values(store.drafts).some((d) => d.total > 0)) return true;
-    return Object.values(store.partyJobs).some((job) => job.state !== "done");
-  }
-
-  /** Collapses regenerated variants into one group per original image. */
-  private imageGroups(turnIds: Set<number>, minPosition: number): ImageGroup[] {
-    const byRoot = new Map<number, ImageView[]>();
-    for (const img of store.images ?? []) {
-      if (img.status === "cancelled") continue;
-      const anchored = img.anchor_turn_id != null ? turnIds.has(img.anchor_turn_id) : img.position >= minPosition;
-      if (!anchored) continue;
-      const root = img.variant_of || img.id;
-      const list = byRoot.get(root) ?? [];
-      list.push(img);
-      byRoot.set(root, list);
-    }
-    const groups: ImageGroup[] = [];
-    for (const [root, list] of byRoot) {
-      list.sort((a, b) => a.id - b.id);
-      const picked = this._variantPick[root];
-      let index = picked ? list.findIndex((img) => img.id === picked) : -1;
-      if (index < 0) {
-        // Default to the newest ready variant, else the newest row.
-        index = list.map((img) => img.status === "ready").lastIndexOf(true);
-        if (index < 0) index = list.length - 1;
-      }
-      const origin = list.find((img) => img.id === root) ?? list[0];
-      groups.push({ root, position: origin.position, variants: list, index });
-    }
-    return groups.sort((a, b) => a.position - b.position || a.root - b.root);
-  }
-
   private buildRows(): ChatRow[] {
-    const turns = this._turns ?? [];
-    const tail = this.tailTurns(turns);
-    const tailIds = new Set(tail.map((turn) => turn.id));
-    const historyTurns = turns.filter((turn) => !tailIds.has(turn.id));
-    const minPosition = turns.length ? turns[0].position : Number.NEGATIVE_INFINITY;
-    const turnIds = new Set(turns.map((turn) => turn.id));
-    const images = this.imageGroups(turnIds, minPosition);
-    // Images anchored to the reserved tail group belong after that reply, not
-    // above it, so they render inside the tail block instead of the history
-    // merge.
-    const isTailImage = (group: ImageGroup) => {
-      const origin = group.variants.find((img) => img.id === group.root) ?? group.variants[0];
-      return origin.anchor_turn_id != null && tailIds.has(origin.anchor_turn_id);
-    };
-    const tailImages = images.filter(isTailImage);
-    const historyImages = images.filter((group) => !isTailImage(group));
-    const rows: ChatRow[] = [];
-    let ti = 0;
-    let ii = 0;
-    while (ti < historyTurns.length || ii < historyImages.length) {
-      const turn = historyTurns[ti];
-      const image = historyImages[ii];
-      if (turn && (!image || turn.position <= image.position)) {
-        rows.push({ kind: "turn", turn });
-        ti++;
-      } else if (image) {
-        rows.push({ kind: "image", group: image });
-        ii++;
-      }
-    }
-    if (tail.length > 0 || this.hasLiveTail()) {
-      rows.push({ kind: "tail", turns: tail, images: tailImages });
-    }
-    return rows;
+    return buildRows({
+      turns: this._turns ?? [],
+      images: store.images ?? [],
+      variantPick: this._variantPick,
+      hasDrafts: Object.values(store.drafts).some((draft) => draft.total > 0),
+      streaming: store.generation.streaming,
+      partyBusy: Object.values(store.partyJobs).some((job) => job.state !== "done"),
+    });
   }
-
-  private rowKey = (row: ChatRow): Key => {
-    if (row.kind === "turn") return `t:${row.turn.id}`;
-    if (row.kind === "image") return `i:${row.group.root}`;
-    return "tail";
-  };
-
   private renderImageRow(group: ImageGroup) {
     const image = group.variants[group.index] ?? group.variants[0];
     return html`<chat-image-row
@@ -648,7 +536,7 @@ export class ChatHistory extends LitElement {
         .itemSize=${110}
         .numToleratedItems=${6}
         .renderItem=${this.renderRow}
-        .itemKey=${this.rowKey}
+        .itemKey=${rowKey}
         @scroll-index-change=${this.onScrollIndex}
         @scroll-end=${this.onScrollEnd}
       ></virtual-scroller>
