@@ -74,6 +74,21 @@ export class BudgetBar extends LitElement {
       .warn {
         color: var(--danger);
       }
+      /* Phone summary: the bar plus the total line; the per-segment legend
+         returns in the activity panel/context inspector on a wider screen. */
+      @media (max-width: 640px) {
+        :host {
+          gap: 2px;
+        }
+        .legend {
+          flex-wrap: nowrap;
+          overflow: hidden;
+          white-space: nowrap;
+        }
+        .legend > span:not(.total) {
+          display: none;
+        }
+      }
     `,
   ];
 
@@ -178,7 +193,7 @@ export class BudgetBar extends LitElement {
           .map(
             (seg) => html`<span title=${seg.title}><b>${seg.label}</b> ${formatTokens(seg.tokens)}</span>`,
           )}
-        <span>${formatTokens(charged)} / ${formatTokens(mcw)} · ${
+        <span class="total">${formatTokens(charged)} / ${formatTokens(mcw)} · ${
           budget.mode === "advanced" ? `advanced${budget.preset ? `/${budget.preset}` : ""}` : "simple"
         }${budget.compression ? ` · ${budget.compression}` : ""}</span>
       </div>

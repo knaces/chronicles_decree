@@ -366,6 +366,39 @@ export const uiStyles = css`
     .grid-3 {
       grid-template-columns: 1fr;
     }
+    .actions-bar {
+      gap: 4px;
+    }
+    .actions-bar button,
+    .actions-bar .primary {
+      flex: 1 1 auto;
+    }
+  }
+
+  /* Touch devices: finger-sized controls, and 16px fields so mobile Safari
+     does not auto-zoom on focus (it does below 16px). Desktop is untouched. */
+  @media (pointer: coarse) {
+    button,
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      min-height: 34px;
+    }
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+    input[type="checkbox"],
+    input[type="radio"] {
+      width: 18px;
+      height: 18px;
+    }
+    .icon,
+    .icon-button {
+      min-width: 34px;
+      min-height: 34px;
+    }
   }
 `;
 

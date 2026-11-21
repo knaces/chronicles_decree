@@ -26,6 +26,7 @@ import {
 import type { QuickReply } from "../api/types";
 import "./menu/app-menu";
 import type { MenuItem } from "./menu/types";
+import { enterSendsPrompt } from "../state/viewport";
 
 type Suggestion =
   | { kind: "command"; command: PromptCommand }
@@ -129,6 +130,49 @@ export class PromptBar extends LitElement {
         padding: 1px 6px;
         font-size: 11px;
         line-height: 18px;
+      }
+      .send {
+        align-self: stretch;
+      }
+      /* Phone composer: tools on their own row, a full-width field, and the
+         send button beside it. The workspace drives the desktop height. */
+      @media (max-width: 560px) {
+        :host {
+          display: grid;
+          grid-template-columns: minmax(0, 1fr) auto;
+          grid-template-rows: auto auto;
+          gap: 6px;
+          height: auto;
+          padding: 6px 0 calc(6px + env(safe-area-inset-bottom, 0px));
+        }
+        .tools {
+          grid-column: 1 / -1;
+          grid-row: 1;
+          flex-direction: row;
+          align-items: center;
+          justify-content: space-between;
+        }
+        .tools app-menu {
+          align-self: center;
+        }
+        textarea {
+          grid-column: 1;
+          grid-row: 2;
+          min-height: 44px;
+          font-size: 16px;
+        }
+        .send {
+          grid-column: 2;
+          grid-row: 2;
+          min-width: 72px;
+          min-height: 44px;
+        }
+        .suggest {
+          max-height: 44vh;
+        }
+        .suggest-row {
+          padding: 8px 6px;
+        }
       }
     `,
   ];
@@ -440,7 +484,7 @@ export class PromptBar extends LitElement {
         return;
       }
     }
-    if (e.key === "Enter" && !e.shiftKey) {
+    if (e.key === "Enter" && !e.shiftKey && enterSendsPrompt()) {
       e.preventDefault();
       this.send();
     }
@@ -505,9 +549,15 @@ export class PromptBar extends LitElement {
         @input=${this.onInput}
         @keydown=${this.onKey}
         @blur=${this.onBlur}
+        enterkeyhint="enter"
+        autocomplete="off"
         ?disabled=${!store.activeChatId}
       ></textarea>
-      <button ?disabled=${this._busy || !store.activeChatId} @click=${this.send}>Send</button>
+      <button
+        class="send"
+        ?disabled=${this._busy || !store.activeChatId}
+        @click=${this.send}
+      >Send</button>
     `;
   }
 }

@@ -44,7 +44,7 @@ Default listen: `127.0.0.1:8080` (`-listen` or `defaults.json`).
 | Universes | list/get/put/delete/copy/reload under `/universes` (private + templates), plus the tagged gallery (`POST /universes/{name}/images`, `POST /universes/{name}/images/generate` (Imagine), `GET/PATCH/DELETE /universes/{name}/images/{file}`, `PUT /universes/{name}/images/primary`) and folder character-card authoring (`POST /universes/{name}/characters`, `PUT/DELETE /universes/{name}/characters/{key}`, `POST /universes/{name}/characters/{key}/copy`) |
 | Share | `GET /export`, `POST /import` (JSON); `GET /export/bundle`, `POST /import/bundle` (tar.zst); `/shared` public and `/shared/private` profile list/upload/download/delete |
 | Generation | `GET /generation/limits` |
-| Static | `GET /` and `/default/` |
+| Static | `GET /` and `/default/` (including the PWA `manifest.json`, icons, and `apple-touch-icon` copied from `app/public`) |
 
 Turn pulls:
 

@@ -100,6 +100,13 @@ export class ChatWorkspace extends LitElement {
       prompt-bar {
         flex: 0 0 auto;
       }
+      prompt-bar {
+        height: var(--prompt-h, 150px);
+      }
+      .drawer-scrim,
+      .drawer-close {
+        display: none;
+      }
       activity-box,
       prompt-bar {
         padding-left: 0;
@@ -200,6 +207,49 @@ export class ChatWorkspace extends LitElement {
         }
         main.activity-open aside.activity {
           right: 0;
+        }
+        .drawer-scrim {
+          display: block;
+          position: fixed;
+          inset: 0;
+          z-index: 44;
+          background: rgba(0, 0, 0, 0.52);
+        }
+        .drawer-close {
+          display: block;
+          position: sticky;
+          top: 0;
+          margin-left: auto;
+          z-index: 1;
+          width: 34px;
+          height: 34px;
+          border-radius: 999px;
+          background: var(--panel);
+          border: 1px solid var(--border);
+          color: var(--fg);
+          font-size: 18px;
+          line-height: 30px;
+        }
+        aside.party {
+          padding-top: 6px;
+        }
+        aside.activity {
+          padding-top: 6px;
+        }
+      }
+      @media (max-width: 720px) {
+        :host {
+          padding: 0 4px;
+        }
+        .splitter {
+          display: none;
+        }
+        prompt-bar {
+          height: auto;
+          min-height: 0;
+        }
+        .budget-row {
+          padding: 3px 6px;
         }
       }
     `,
@@ -353,7 +403,20 @@ export class ChatWorkspace extends LitElement {
       >
         ${this.partyOpen
           ? html`
-              <aside class="party"><party-manager></party-manager></aside>
+              <aside
+                class="party"
+                @pointerdown=${(e: PointerEvent) => this.startDrawerSwipe(e, "left")}
+                @pointerup=${(e: PointerEvent) => this.endDrawerSwipe(e, "left")}
+                @pointercancel=${() => (this.drawerSwipe = null)}
+              >
+                <button
+                  type="button"
+                  class="drawer-close"
+                  aria-label="Close the party panel"
+                  @click=${this.closeDrawers}
+                >×</button>
+                <party-manager></party-manager>
+              </aside>
               <div
                 class="rail-splitter"
                 role="separator"
@@ -378,7 +441,7 @@ export class ChatWorkspace extends LitElement {
           <chat-history></chat-history>
           <media-rail ?collapsed=${this.mediaCollapsed}></media-rail>
           <div class="splitter" title="drag to resize prompt" @pointerdown=${this.startPromptResize}></div>
-          <prompt-bar style=${`height:${this._promptHeight}px`}></prompt-bar>
+          <prompt-bar style=${`--prompt-h:${this._promptHeight}px`}></prompt-bar>
         </div>
         ${this.activityOpen
           ? html`
@@ -395,13 +458,58 @@ export class ChatWorkspace extends LitElement {
                 @pointerdown=${(e: PointerEvent) => this.startRailResize(e, "activity")}
                 @keydown=${(e: KeyboardEvent) => this.onRailKey(e, "activity")}
               ></div>
-              <aside class="activity">
+              <aside
+                class="activity"
+                @pointerdown=${(e: PointerEvent) => this.startDrawerSwipe(e, "right")}
+                @pointerup=${(e: PointerEvent) => this.endDrawerSwipe(e, "right")}
+                @pointercancel=${() => (this.drawerSwipe = null)}
+              >
+                <button
+                  type="button"
+                  class="drawer-close"
+                  aria-label="Close the activity panel"
+                  @click=${this.closeDrawers}
+                >×</button>
                 <activity-panel></activity-panel>
               </aside>
             `
           : null}
       </main>
+      ${this.partyOpen || this.activityOpen
+        ? html`<div
+            class="drawer-scrim"
+            aria-hidden="true"
+            @click=${this.closeDrawers}
+          ></div>`
+        : null}
     `;
+  }
+
+  /** Closes open rails; the shell owns their state. */
+  private closeDrawers = (): void => {
+    this.dispatchEvent(new CustomEvent("close-rails", { bubbles: true, composed: true }));
+  };
+
+  /** Horizontal drag origin for swipe-to-dismiss on a drawer. */
+  private drawerSwipe: { x: number; y: number } | null = null;
+
+  private startDrawerSwipe(e: PointerEvent, _side: "left" | "right"): void {
+    if (e.pointerType === "mouse") return;
+    this.drawerSwipe = { x: e.clientX, y: e.clientY };
+  }
+
+  /**
+   * Swipe the left drawer right (or the right drawer left) to dismiss it.
+   * Vertical movement is ignored so scrolling inside the drawer still works.
+   */
+  private endDrawerSwipe(e: PointerEvent, side: "left" | "right"): void {
+    const start = this.drawerSwipe;
+    this.drawerSwipe = null;
+    if (!start) return;
+    const dx = e.clientX - start.x;
+    const dy = e.clientY - start.y;
+    if (Math.abs(dx) < 56 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    if (side === "left" ? dx > 0 : dx < 0) this.closeDrawers();
   }
 }
 

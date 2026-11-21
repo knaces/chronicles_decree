@@ -726,6 +726,10 @@
 | `webui/app/src/components/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings, migrating flat knobs |
 | `webui/app/src/components/lorebook-views.test.ts` | lorebook entry rows |
 | `webui/app/src/components/lorebook-views.test.ts` | uses a leading toggle for the enabled gate and keeps transient on the right |
+| `webui/app/src/components/manifest.test.ts` | PWA manifest |
+| `webui/app/src/components/manifest.test.ts` | is an installable standalone app at the served bundle path |
+| `webui/app/src/components/manifest.test.ts` | links the manifest and install metadata from the app shell document |
+| `webui/app/src/components/manifest.test.ts` | ships the icons it advertises, including a maskable 512 |
 | `webui/app/src/components/media-rail.test.ts` | disables the row action that is already applied |
 | `webui/app/src/components/media-rail.test.ts` | keeps expand-all, collapse-all, and pop-out in collapsed mode |
 | `webui/app/src/components/media-rail.test.ts` | media rail controls |
@@ -788,6 +792,10 @@
 | `webui/app/src/components/pick-panel.test.ts` | sorts by name and priority |
 | `webui/app/src/components/pick-panel.test.ts` | toggles filter chips and emits filter-change |
 | `webui/app/src/components/pick-panel.test.ts` | uses custom comparators from the sort list |
+| `webui/app/src/components/prompt-bar.test.ts` | keeps Enter as a newline on a touch-first device |
+| `webui/app/src/components/prompt-bar.test.ts` | prompt bar mobile composer |
+| `webui/app/src/components/prompt-bar.test.ts` | renders a dedicated send button and a newline Enter-key hint |
+| `webui/app/src/components/prompt-bar.test.ts` | sends on Enter for a fine pointer |
 | `webui/app/src/components/prompt-dialog.test.ts` | closes on Escape even when nothing was clicked |
 | `webui/app/src/components/prompt-dialog.test.ts` | creates an upgraded host and resolves a confirmation |
 | `webui/app/src/components/prompt-dialog.test.ts` | focuses the input for prompts |
@@ -1228,6 +1236,10 @@
 | `webui/app/src/state/universe-form.test.ts` | parses JSON arrays and rejects non-arrays |
 | `webui/app/src/state/universe-form.test.ts` | requires names and rejects duplicates across sections |
 | `webui/app/src/state/universe-form.test.ts` | universe form helpers |
+| `webui/app/src/state/viewport.test.ts` | detects a touch-first pointer |
+| `webui/app/src/state/viewport.test.ts` | sends on Enter only for a fine pointer |
+| `webui/app/src/state/viewport.test.ts` | treats 900px as the drawer breakpoint |
+| `webui/app/src/state/viewport.test.ts` | viewport helpers |
 | `webui/app/src/state/virtual.test.ts` | builds prefix offsets from measured sizes |
 | `webui/app/src/state/virtual.test.ts` | fixed-row visibleRange |
 | `webui/app/src/state/virtual.test.ts` | handles empty and zero-height viewports |

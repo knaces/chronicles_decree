@@ -64,7 +64,7 @@ export class SettingsProfile extends LitElement {
       }
       .grid {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
         gap: 6px;
       }
       .grouping-row {
@@ -74,7 +74,7 @@ export class SettingsProfile extends LitElement {
       }
       .checks {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
         gap: 2px 10px;
       }
       .check {

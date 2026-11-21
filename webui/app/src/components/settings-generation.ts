@@ -55,7 +55,7 @@ export class SettingsGeneration extends LitElement {
       }
       .grid {
         display: grid;
-        grid-template-columns: 1fr 1fr;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
         gap: 6px;
       }
       .check {

@@ -3,6 +3,40 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Mobile / responsive pass + PWA (D-086)
+
+**Scope**
+- Same-bundle responsive rework (no separate mobile routes):
+  - `state/viewport.ts` owns the shared breakpoint/pointer decisions
+    (`isNarrowLayout`, `isCoarsePointer`, `enterSendsPrompt`).
+  - Narrow layouts start one-pane; the party/activity rails become overlay
+    drawers with a scrim, a close button, swipe-to-dismiss, and one-drawer
+    exclusivity. The prompt splitter and fixed prompt height drop at 720px.
+  - The composer becomes a tools row + full-width field + 44px Send at 560px;
+    Enter inserts a newline on a touch keyboard and still sends on desktop.
+  - `sharedStyles` gains a `pointer: coarse` block (34px controls, 16px
+    fields against iOS zoom, 18px checks); form grids fold via
+    `auto-fit`/the existing 640px rule.
+  - History rows compact below 640px and keep their actions visible; the
+    budget bar collapses to bar + totals; settings tabs scroll horizontally.
+- Install path: manifest + 192/512/maskable/apple-touch icons, theme and
+  install metadata, safe-area padding, `viewport-fit=cover`.
+- Landing copy no longer says "from the right" when the columns stack.
+
+**Decisions**
+- One bundle: the shell already stacks landing columns and routes by URL; a
+  second mobile route set would duplicate every screen.
+- Touch-only changes are behind media queries, so the desktop layout is
+  untouched.
+
+**Verification**
+- New tests: `state/viewport.test.ts` (breakpoint/pointer/Enter decisions),
+  `prompt-bar.test.ts` (send button, Enter semantics on fine vs coarse
+  pointers), `manifest.test.ts` (installability fields, icons, shell tags).
+- A headless 390px run (CDP mobile emulation) checked landing, chat, history
+  rows, party drawer, and the Generation workspace visually.
+- Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - Generation workspace (D-069 / QUAL-07)
 
 **Scope**

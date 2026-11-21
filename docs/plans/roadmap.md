@@ -44,7 +44,7 @@ Rules:
 |---|---|
 | Go packages | 45 (including `src/` subpackages and the two `cmd/` tools) |
 | Go source / tests | 41,753 / 26,722 lines (208 / 164 files) |
-| WebUI source / tests | 42,753 / 10,079 lines (181 / 99 files) |
+| WebUI source / tests | 43,243 / 10,439 lines (182 / 103 files) |
 | `go test ./...` | green (all packages) |
 | `npm test` | green (99 files, 529 tests) |
 | `golangci-lint run` | 0 issues |
@@ -52,10 +52,11 @@ Rules:
 | Typed `route[T]` write helper | 29 call sites |
 | Hand-written `errorBody{...}` sites | 124 |
 | Largest Go files (`src/`) | `storage/chatlog.go` 952, `auth/auth.go` 664, `api/types.go` 521, `api/manager.go` 517, `scroll/engine.go` 502, `httpapi/api_routes.go` 487 |
-| Largest TS files | `universe-editor.ts` 1339, `settings-connections.ts` 891, `party-manager.ts` 824, `app-shell.ts` 819, `state/compressor.ts` 748, `lorebook-entry-editor.ts` 716 |
+| Largest TS files | `universe-editor.ts` 1339, `settings-connections.ts` 891, `app-shell.ts` 834, `party-manager.ts` 824, `state/compressor.ts` 748, `lorebook-entry-editor.ts` 716 |
 
-Refreshed 2026-11-20 after the editor/UI cleanup pass and D-089
-(universe character-card authoring). Counts are `wc`-style lines under
+Refreshed 2026-11-20 after the editor/UI cleanup pass, D-089
+(universe character-card authoring), D-069 (Generation workspace), and D-086
+(mobile pass). Counts are `wc`-style lines under
 `server/src` and `webui/app/src`, measured from the current tree; re-measure
 before using these numbers to size new work.
 
@@ -109,7 +110,7 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | QUAL-06 | **Popover / anchored panel** — **done 2026-11-20** (`ui-popover`; party committed-turn reader + UI kit) | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S-M |
 | QUAL-07 | **Unified "Generation" workspace** - **done 2026-11-20** | Connections, Global Queue, and Images are one Generation tab with shared sub-navigation (panes keep their components/layouts); `generationPane(tab)` keeps the old deep links working and the Settings menu nests the panes. | Extend `GENERATION_PANES` when image/queue setup grows another step. | M |
 | QUAL-08 | **Menu accessibility follow-up** — **done 2026-11-20** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
-| QUAL-09 | **UI test coverage + coverage gate** — **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (100 files, 535 tests) but has no coverage report; add one before enforcing. | D-011 | M |
+| QUAL-09 | **UI test coverage + coverage gate** — **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (103 files, 544 tests) but has no coverage report; add one before enforcing. | D-011 | M |
 | QUAL-10 | **E2E in CI + menu helper library** — **menu helper done**; advisory CI job landed, blocking status open | The CDP harness runs locally and in the manual/tag-only advisory job; promotion waits on a pinned browser image. | D-010, D-027 | M |
 | QUAL-11 | **Schema docs from Go types** — **request bodies done** (`docs/generated/api-requests.md`); response shapes open | Route tables and request structs are generated; response payloads remain curated prose. | D-015 | M |
 | QUAL-12 | **Tooling cleanup** — **D-007/D-009 done**; local Windows race run needs a C compiler | D-008 remains: install MinGW/LLVM and set `CGO_ENABLED=1`; `scripts/check -Race` already runs when available. | D-007/008/009 | S |
@@ -213,7 +214,7 @@ bundles stay lowest.
 | Roadmap | Deferred IDs |
 |---|---|
 | FEAT-01…FEAT-08 | D-020, D-016, D-005, D-031, D-038, D-052—D-056 |
-| Post-1.0 UX | D-086 (mobile/responsive webui) |
+| Mobile / responsive UI | Resolved 2026-11-20 (D-086 same-bundle pass + installable PWA) |
 | Universe authoring | D-088 (Images tab bulk/edit) |
 | Editor UX | Resolved 2026-11-20 (D-093 unified label tooltips, D-094 editor token counters) |
 | Packaging | D-087 (Windows companion bootstrapper/installer) |

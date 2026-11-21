@@ -171,7 +171,7 @@ export function renderLastChat(host: ExplorerHost) {
           </div>
           <div class="meta">${fmtTime(last.last_activity)} · ${last.turns} turns</div>
         </div>`
-      : html`<div class="muted">No chats yet. Create one from the right.</div>`}
+      : html`<div class="muted">No chats yet. Create one in the New chat panel.</div>`}
     <div class="row">
       <button @click=${host.restart}>Restart chat</button>
     </div>
@@ -189,7 +189,7 @@ export function renderChatList(host: ExplorerHost) {
       .resetKey=${"chats"}
       row-height="52"
       search-placeholder="filter chats (id / universe / scenario)…"
-      empty-text="No chats yet. Create one from the right."
+      empty-text="No chats yet. Create one in the New chat panel."
       no-results-text="No chats match."
       @select=${(e: CustomEvent<string>) => host.open(Number(e.detail))}
       @activate=${(e: CustomEvent<string>) => host.open(Number(e.detail))}

@@ -138,8 +138,23 @@ export class ChatHistory extends LitElement {
         background: var(--accent-soft);
       }
       @media (max-width: 720px) {
-        .top-actions {
+        :host {
+          border-radius: 0;
+          border-left: 0;
+          border-right: 0;
+        }
+        .head {
+          padding: 4px 6px;
+        }
+        .head .count {
           display: none;
+        }
+        .top-actions {
+          gap: 0;
+        }
+        .top-actions .icon {
+          padding: 0 8px;
+          font-size: 15px;
         }
       }
     `,

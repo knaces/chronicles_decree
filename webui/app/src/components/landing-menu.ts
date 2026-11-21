@@ -43,6 +43,11 @@ export class LandingMenu extends LitElement {
       input[type="range"] {
         width: 80px;
       }
+      @media (max-width: 560px) {
+        .rate {
+          display: none;
+        }
+      }
     `,
   ];
 

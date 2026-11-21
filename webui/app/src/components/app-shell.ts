@@ -18,6 +18,7 @@ import { infoDialog } from "./prompt-dialog";
 import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
 import { loadQuickReplies, resolveQuickReply } from "../state/quick-replies";
 import { loadUi, reloadUi } from "../state/ui";
+import { isNarrowLayout } from "../state/viewport";
 import type { LibraryKind } from "./library-types";
 import type { Overlay } from "./overlay-types";
 import type { AuthStatus, InviteInfo } from "../api/types";
@@ -193,6 +194,10 @@ export class AppShell extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    if (isNarrowLayout()) {
+      this._partyOpen = false;
+      this._activityOpen = false;
+    }
     this.addEventListener("open-history-browser", this.openHistoryBrowser);
     this.addEventListener("open-debug-window", this.openDebugWindow);
     this.addEventListener("open-lorebook-window", this.openLorebookWindow);
@@ -425,10 +430,19 @@ export class AppShell extends LitElement {
 
   private togglePartyPanel = (): void => {
     this._partyOpen = !this._partyOpen;
+    // Only one drawer fits a narrow pane; opening one closes the other.
+    if (this._partyOpen && isNarrowLayout()) this._activityOpen = false;
   };
 
   private toggleActivityPanel = (): void => {
     this._activityOpen = !this._activityOpen;
+    if (this._activityOpen && isNarrowLayout()) this._partyOpen = false;
+  };
+
+  /** Drawer scrim / close button: both rails are closed together. */
+  private closeRails = (): void => {
+    this._partyOpen = false;
+    this._activityOpen = false;
   };
 
   /** Opens the activity rail when no chat connection exists at all. */
@@ -792,6 +806,7 @@ export class AppShell extends LitElement {
             @generate-party=${this.generateParty}
             @open-context=${this.openContext}
             @open-chat-state=${this.openChatState}
+            @close-rails=${this.closeRails}
           ></chat-workspace>`
         : html`<chat-explorer
             @select-chat=${this.onSelectChat}

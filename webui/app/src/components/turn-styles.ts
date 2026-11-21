@@ -142,4 +142,31 @@ export const turnStyles = css`
     color: var(--muted);
     margin-bottom: 2px;
   }
+  /* Phone history: compact rows, and the action cluster is always visible
+     because touch has no hover. The details window keeps the full header. */
+  @media (max-width: 640px) {
+    .turn {
+      margin: 3px 4px;
+      padding: 4px 6px 6px;
+    }
+    .turn-head {
+      gap: 6px;
+      margin-bottom: 2px;
+      flex-wrap: wrap;
+    }
+    .turn-actions {
+      margin-left: auto;
+    }
+    .turn-line .time {
+      display: none;
+    }
+    .turn-actions {
+      opacity: 1;
+      gap: 0;
+    }
+    .turn-text {
+      font-size: 14px;
+      line-height: 1.45;
+    }
+  }
 `;

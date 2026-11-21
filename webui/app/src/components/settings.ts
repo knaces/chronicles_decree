@@ -55,6 +55,42 @@ export class SettingsScreen extends LitElement {
       header .spacer {
         flex: 1;
       }
+      header .tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        min-width: 0;
+      }
+      @media (max-width: 700px) {
+        header {
+          flex-wrap: nowrap;
+          gap: 4px;
+          padding: 6px;
+        }
+        header strong {
+          display: none;
+        }
+        header .tabs {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+        header .tabs button {
+          white-space: nowrap;
+          flex: 0 0 auto;
+        }
+        header > button {
+          margin-left: 4px;
+          border-left-color: var(--border-strong);
+          flex: 0 0 auto;
+        }
+        header .spacer {
+          flex: 0 0 0;
+        }
+        .workspace-flow {
+          display: none;
+        }
+      }
       button.tab.active {
         border-color: var(--accent);
         color: var(--accent);
@@ -184,12 +220,14 @@ export class SettingsScreen extends LitElement {
     return html`
       <header>
         <strong>Settings</strong>
-        ${this.tabs().map(
-          ([id, label]) => html`<button
-            class="tab ${this._tab === id ? "active" : ""}"
-            @click=${() => (this._tab = id)}
-          >${label}</button>`,
-        )}
+        <nav class="tabs" aria-label="Settings sections">
+          ${this.tabs().map(
+            ([id, label]) => html`<button
+              class="tab ${this._tab === id ? "active" : ""}"
+              @click=${() => (this._tab = id)}
+            >${label}</button>`,
+          )}
+        </nav>
         <span class="spacer"></span>
         <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
       </header>

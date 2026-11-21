@@ -949,6 +949,30 @@ response modes are distinct and must not be described as one path:
   deep links (`connections`, `images`, and the old `generation` = Global Queue)
   onto the workspace, so saved links and the connection guide keep working.
   All three panes are per-profile, so grouping adds no admin gate.
+- **Responsive and installable UI (D-086):** one bundle with no separate
+  mobile route set. `state/viewport.ts` is the single home for decisions JS
+  shares with CSS: `isNarrowLayout()` (900px, the drawer breakpoint),
+  `isCoarsePointer()`, and `enterSendsPrompt()` (Enter sends with a fine
+  pointer; a touch keyboard gets a newline and the Send button submits).
+  - `chat-workspace` turns the party/activity rails into overlay drawers below
+    900px: a scrim, a per-drawer close button, swipe-toward-the-edge dismiss,
+    and opening one closes the other; a narrow viewport starts with both closed
+    (one-pane chat) and the prompt splitter/fixed height are dropped at 720px.
+  - `prompt-bar` switches to a tools row over a full-width field with a 44px
+    Send below 560px (safe-area padded); the desktop layout is unchanged.
+  - `sharedStyles` adds a `pointer: coarse` block (34px controls, 16px fields
+    so iOS does not zoom on focus, 18px checks, larger icon buttons). Form
+    grids fold through `repeat(auto-fit, minmax(220px, 1fr))` (settings and chat
+    panels) or the existing 640px rule (universe/character editors).
+  - History rows compact below 640px, hide the timestamp, wrap the header, and
+    keep the action cluster visible (touch has no hover); the budget bar keeps
+    the bar plus one totals line; Settings tabs scroll horizontally with the
+    close button pinned, and the Generation flow hint hides.
+  - Install path: `app/public/manifest.json` (`display: standalone`,
+    `start_url`/`scope` `/default/`) with `icon-192`, `icon-512`,
+    `icon-maskable-512`, and `apple-touch-icon`; `app/index.html` links the
+    manifest, theme color, apple install metadata, and `viewport-fit=cover`.
+    The built files land in `webui/default/` next to the bundle.
 - `components/overlay-types.ts` owns the app-shell overlay union;
   `components/library-types.ts` owns the UI-only `LibraryKind`.
 - **Prompt commands:** `state/commands.ts` is the single registry. It exports
