@@ -47,7 +47,7 @@ boundary) lives in [versioning.md](versioning.md).
 | Tier | Current version | Notes |
 |---|---|---|
 | System | 1 | `users`, `sessions`, `invitations`, `system_config` |
-| Profile | 8 | character lorebook fields → sharing metadata → tagged `images` gallery → `quick_reply` snippets → `universe_override` per-profile universe overrides → character `personality`/`example` text → drop legacy `api.type` (type is a connection column) |
+| Profile | 10 | character lorebook fields → sharing metadata → tagged `images` gallery → `quick_reply` snippets → `universe_override` per-profile universe overrides → character `personality`/`example` text → drop legacy `api.type` (type is a connection column) → promptbook `created_by`/`version` metadata → `api.name` column (label moved out of the config blob) |
 | Chat | 6 | chatlog/swipe metadata → turn_group + turn_draft → `chat_state` notes → `turn_draft.pending` placeholders → image `variant_of`/`steps`/`cfg` |
 
 - Each DB has its own `schema_version`.
@@ -88,9 +88,9 @@ Universe templates live under `defaults/universe`; private universes live under
 
 The two tables are one relationship, not two copies of the same settings:
 
-- **`api`** = provider account: `connection` (base URL), `api` (protocol key),
-  `config` (name, endpoint policy, auth, default headers, concurrency). There
-  is deliberately **no `type`** column.
+- **`api`** = provider account: `name` (human label), `connection` (base URL),
+  `api` (protocol key), `config` (endpoint policy, auth, default headers,
+  concurrency). There is deliberately **no `type`** column.
 - **`connections`** = one configuration on that account: `type`, `name`,
   `provider` label, `api_id`, `config` (model, tokenizer, generation/image
   params, extra headers, concurrency). There is deliberately **no
@@ -100,7 +100,10 @@ The two tables are one relationship, not two copies of the same settings:
 guards first and returns `ErrInUse` while connections still reference the
 account. A profile that predates profile v8 keeps its data; migration v8 drops
 the legacy `api.type` column (connection types had already been copied onto
-`connections`).
+`connections`). Migration v9 adds promptbook `created_by`/`version` metadata;
+the promptbook manager canonicalizes legacy names and rewrites profile/chat
+references at space open (D5). Migration v10 moves the API/provider label from
+`api.config` into a dedicated `api.name` column.
 
 ## Indexes and pull windows
 

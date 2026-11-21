@@ -4,8 +4,8 @@ import { html } from "lit";
 import { displayName } from "../api/naming";
 import { matchesSearch } from "../state/search";
 import { universeImageURL } from "../state/entity-images";
+import { connectionOptions } from "../state/connections";
 import { PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "./pick-panel";
-import type { SelectOption } from "./ui-select";
 import type {
   ChatSummary,
   Connection,
@@ -60,7 +60,7 @@ export function universeItems(universes: UniverseSummary[]): PickItem[] {
   return universes.map((u) => ({
     key: u.name,
     label: displayName(u.name),
-    meta: `${u.source === "template" ? "template" : "user"} · ${u.scenarios} scenario${u.scenarios === 1 ? "" : "s"}`,
+    meta: `${u.source === "template" ? "template" : "user"} · ${u.scenarios} scenario${u.scenarios === 1 ? "" : "s"}${u.created ? ` · created ${u.created}` : ""}`,
     note: u.note,
     icon: u.image ? universeImageURL(u.name, u.image) : "",
     avatar: true,
@@ -78,16 +78,6 @@ export function universeFilters(universes: UniverseSummary[]): PickFilterOption[
   ].filter((filter) => (filter.count ?? 0) > 0);
 }
 
-export function connectionOptions(connections: Connection[]): SelectOption[] {
-  return connections.map((connection) => ({
-    key: String(connection.id),
-    label: connection.name,
-    meta: [connection.type, connection.provider, connection.config?.model]
-      .filter(Boolean)
-      .join(" · "),
-  }));
-}
-
 /** Entries already included by the user profile. */
 export function defaultPromptRefs(profileRefs: string[]): string[] {
   return Array.from(new Set(profileRefs));
@@ -103,7 +93,7 @@ export function extraPromptEntries(
   return promptbook.filter(
     (entry) =>
       !defaults.has(entry.name) &&
-      matchesSearch([entry.name, entry.note, entry.text], filter),
+      matchesSearch([entry.name, displayName(entry.name), entry.note, entry.text], filter),
   );
 }
 
@@ -215,7 +205,7 @@ export function renderNewChat(host: ExplorerHost) {
       min-height="120"
       max-height="420"
       storage-key="chronicles.landingUniversesHeight"
-      row-height="48"
+      row-height="56"
       search-placeholder="filter universes…"
       empty-text="No universes."
       no-results-text="No universes match."
@@ -233,9 +223,11 @@ export function renderNewChat(host: ExplorerHost) {
               />
             </label>
             <label class="meta">Scenario <ui-help label="scenario" text="Scenario for the new chat. Its first greeting seeds the tail; instruction and image style follow it."></ui-help>
-              <select .value=${host._scenario} @change=${(e: Event) => host.chooseScenario((e.target as HTMLSelectElement).value)}>
-                <option value="">none</option>
-                ${(card.scenarios ?? []).map((s) => html`<option value=${s.name}>${s.name}</option>`)}
+              <select @change=${(e: Event) => host.chooseScenario((e.target as HTMLSelectElement).value)}>
+                <option value="" ?selected=${!host._scenario}>none</option>
+                ${(card.scenarios ?? []).map(
+                  (s) => html`<option value=${s.name} ?selected=${s.name === host._scenario}>${s.name}</option>`,
+                )}
               </select>
             </label>
             ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
@@ -269,7 +261,7 @@ export function renderNewChat(host: ExplorerHost) {
               <h4>Promptbook</h4>
               ${defaults.length
                 ? html`<div class="chips">
-                    ${defaults.map((name) => html`<span class="chip" title="included by the universe/profile">${name} · default</span>`)}
+                    ${defaults.map((name) => html`<span class="chip" title="included by the universe/profile">${displayName(name)} · default</span>`)}
                   </div>`
                 : null}
               ${host._promptbook.length === 0
@@ -290,7 +282,7 @@ export function renderNewChat(host: ExplorerHost) {
                                 @change=${() => host.togglePrompt(entry.name)}
                               />
                               <span class="prompt-copy" title=${entry.text.slice(0, 300)}>
-                                <span>${entry.name}</span>
+                                <span>${displayName(entry.name)}</span>
                                 ${entry.note ? html`<span class="prompt-note">${entry.note}</span>` : null}
                               </span>
                             </label>`,

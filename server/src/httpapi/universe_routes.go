@@ -3,8 +3,12 @@ package httpapi
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 
+	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/imageasset"
 	"chronicles-decree/server/src/universe"
 )
@@ -15,12 +19,17 @@ func (h *handlers) listUniverses(w http.ResponseWriter, r *http.Request) {
 	cards := h.deps.Universes.List()
 	out := make([]universeSummary, 0, len(cards))
 	for _, u := range cards {
+		created := ""
+		if t, ok := identity.CreatedAt(u.Name); ok {
+			created = t.Format("2006-01-02")
+		}
 		out = append(out, universeSummary{
 			Name: u.Name, Note: u.Note, CreatedBy: u.CreatedBy,
 			Version: u.Version, Tags: u.Tags,
 			InstructionSets: len(u.Instructions), Scenarios: len(u.Scenarios),
-			Source: h.deps.Universes.Source(u.Name),
-			Image:  defaultImage(u.Images),
+			Source:  h.deps.Universes.Source(u.Name),
+			Image:   defaultImage(u.Images),
+			Created: created,
 		})
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"universes": out})
@@ -89,6 +98,35 @@ func (h *handlers) copyUniverse(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusCreated, copied)
 }
 
+// renameUniverse moves a private universe to a new display name and migrates
+// every reference (chat settings, profile override, imported character source)
+// so the entity keeps its chats and assets.
+func (h *handlers) renameUniverse(w http.ResponseWriter, r *http.Request) {
+	oldName := r.PathValue("name")
+	route(w, r, http.StatusOK, func(ctx context.Context, req struct {
+		Name string `json:"name"`
+	}) (any, error) {
+		display := strings.TrimSpace(req.Name)
+		if display == "" {
+			return nil, fmt.Errorf("%w: name is required", apperr.ErrValidation)
+		}
+		card, err := h.deps.Universes.Rename(oldName, display)
+		if err != nil {
+			return nil, err
+		}
+		report, refErr := h.deps.Store.RenameUniverseReferences(ctx, oldName, card.Name)
+		if refErr != nil {
+			// Cross-database references are validated first, so a failure here
+			// is exceptional. Try to put the folder back under the old name.
+			if _, revertErr := h.deps.Universes.Rename(card.Name, identity.DisplayName(oldName)); revertErr != nil {
+				return nil, fmt.Errorf("rename references failed (%v); reverting the folder also failed: %w", refErr, revertErr)
+			}
+			return nil, refErr
+		}
+		return map[string]any{"universe": card, "renamed": report}, nil
+	})
+}
+
 // reloadUniverses re-scans the template root. Broken folders are
 // reported as warnings while valid universes still load.
 func (h *handlers) reloadUniverses(w http.ResponseWriter, r *http.Request) {
@@ -115,6 +153,8 @@ type universeSummary struct {
 	Source          string   `json:"source,omitempty"` // user | template
 	// Image is the default cover's file name (first gallery asset).
 	Image string `json:"image,omitempty"`
+	// Created is the decoded creation date (YYYY-MM-DD) from the name code.
+	Created string `json:"created,omitempty"`
 }
 
 // defaultImage reports the default gallery file (first asset).

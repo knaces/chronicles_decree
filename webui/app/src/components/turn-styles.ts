@@ -61,8 +61,8 @@ export const turnStyles = css`
   .turn-head {
     display: flex;
     align-items: center;
-    gap: 8px;
-    font-size: 11px;
+    gap: var(--space-2);
+    font-size: var(--font-hint);
     color: var(--muted);
     margin: 0 0 3px;
     min-height: 20px;
@@ -90,9 +90,9 @@ export const turnStyles = css`
     display: inline-block;
     margin-left: 6px;
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     padding: 0 6px;
-    font-size: 10px;
+    font-size: calc(var(--font-hint) - 1px);
     color: var(--muted);
     line-height: 15px;
   }
@@ -121,9 +121,9 @@ export const turnStyles = css`
   .thinking {
     margin: 2px 0 4px;
     border: 1px dashed var(--border);
-    border-radius: 6px;
+    border-radius: var(--radius);
     padding: 2px 6px;
-    font-size: 11px;
+    font-size: var(--font-hint);
     color: var(--muted);
   }
   .thinking summary {
@@ -138,7 +138,7 @@ export const turnStyles = css`
     font-style: italic;
   }
   .turn-summary {
-    font-size: 11px;
+    font-size: var(--font-hint);
     color: var(--muted);
     margin-bottom: 2px;
   }
@@ -165,7 +165,7 @@ export const turnStyles = css`
       gap: 0;
     }
     .turn-text {
-      font-size: 14px;
+      font-size: var(--font-body);
       line-height: 1.45;
     }
   }

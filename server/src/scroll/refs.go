@@ -201,12 +201,7 @@ func contextSizeOf(rc *api.ResolvedConnection) int {
 
 // parseToggles decodes a stored toggle map.
 func parseToggles(raw string) map[string]bool {
-	out := map[string]bool{}
-	if strings.TrimSpace(raw) == "" {
-		return out
-	}
-	_ = json.Unmarshal([]byte(raw), &out)
-	return out
+	return chatsettings.ParseToggles(raw)
 }
 
 // enabled resolves a toggle override against the default.

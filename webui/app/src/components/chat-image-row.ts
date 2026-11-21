@@ -23,7 +23,7 @@ export class ChatImageRow extends LitElement {
       .image-card {
         margin: 6px 20px;
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         overflow: hidden;
         background: var(--bg);
       }
@@ -57,10 +57,10 @@ export class ChatImageRow extends LitElement {
       }
       .meta {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
         padding: 4px 6px;
       }

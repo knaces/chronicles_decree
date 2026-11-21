@@ -1,5 +1,5 @@
 import { html, type TemplateResult } from "lit";
-import type { Route } from "../router";
+import type { Route, WindowKind } from "../router";
 import type { SettingsTab } from "./settings-tabs";
 import type { CompressorConfig } from "../state/compressor";
 import { debugWindowTab } from "../state/windowing";
@@ -13,7 +13,7 @@ export interface ShellWindowHandlers {
 
 /** One child window (`?window=...`) rendered standalone with its route args. */
 export function renderShellWindow(
-  kind: string,
+  kind: WindowKind,
   route: Route,
   handlers: ShellWindowHandlers,
 ): TemplateResult {

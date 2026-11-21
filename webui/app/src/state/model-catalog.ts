@@ -1,5 +1,6 @@
 import { api } from "../api/client";
 import type { ModelInfo } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 /** One cached model catalog shared by the API and connection forms.
  *
@@ -54,7 +55,7 @@ export class ModelCatalog {
       const res = await api.apis.models(apiId, modelsType || undefined, all);
       this.apply(res.models, apiId, 0, modelsType, "", res.models_path ?? "", res.filtered ?? true, all);
     } catch (err) {
-      this.apply([], apiId, 0, modelsType, errorText(err), "", true, all);
+      this.apply([], apiId, 0, modelsType, errorMessage(err), "", true, all);
     } finally {
       this.loading = false;
       this.changed();
@@ -72,7 +73,7 @@ export class ModelCatalog {
       const res = await api.connections.models(connId, modelsType || undefined, all);
       this.apply(res.models, 0, connId, modelsType, "", res.models_path ?? "", res.filtered ?? true, all);
     } catch (err) {
-      this.apply([], 0, connId, modelsType, errorText(err), "", true, all);
+      this.apply([], 0, connId, modelsType, errorMessage(err), "", true, all);
     } finally {
       this.loading = false;
       this.changed();
@@ -98,8 +99,4 @@ export class ModelCatalog {
     this.filtered = filtered;
     this.all = all;
   }
-}
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
 }

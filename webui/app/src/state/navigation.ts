@@ -3,6 +3,7 @@ import { store } from "./store";
 import { commitIfDirty } from "./drafts";
 import { logLine } from "./log";
 import { routeForChat, routeForLanding } from "../router";
+import { errorMessage } from "../api/errors";
 
 export interface NavigationHooks {
   /** Only the master window writes URL history. */
@@ -29,7 +30,7 @@ export class ChatNavigator {
         return last;
       }
     } catch (err) {
-      logLine("error", "chat", `resume failed: ${err instanceof Error ? err.message : String(err)}`);
+      logLine("error", "chat", `resume failed: ${errorMessage(err)}`);
       localStorage.removeItem("chronicles.lastChat");
       store.clearChat();
     }
@@ -58,7 +59,7 @@ export class ChatNavigator {
     } catch (err) {
       // Keep the explorer visible; the card stays selectable.
       console.error("open chat failed", err);
-      logLine("error", "chat", `open chat ${id} failed: ${err instanceof Error ? err.message : String(err)}`, id);
+      logLine("error", "chat", `open chat ${id} failed: ${errorMessage(err)}`, id);
       store.clearChat();
       this.hooks.onCleared();
       if (this.hooks.isMaster()) history.replaceState({}, "", routeForLanding());

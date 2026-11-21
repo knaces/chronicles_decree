@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { store } from "./store";
 import { logLine } from "./log";
 import { debugConfig, loadDebugConfig, subscribeDebugConfig } from "./debug";
+import { errorMessage } from "../api/errors";
 
 export interface HealthMonitorOptions {
   /** Child windows never run the master health monitor. */
@@ -128,7 +129,7 @@ export class HealthMonitor {
       logLine(
         "warn",
         "health",
-        `provider check failed: ${err instanceof Error ? err.message : String(err)}`,
+        `provider check failed: ${errorMessage(err)}`,
         store.activeChatId ?? undefined,
       );
     }

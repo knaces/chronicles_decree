@@ -56,16 +56,6 @@ type SettingsPatch struct {
 	Name *string `json:"name,omitempty"`
 }
 
-// ParseToggles decodes a stored toggle map (tolerates empty/garbage).
-func ParseToggles(raw string) map[string]bool {
-	out := map[string]bool{}
-	if strings.TrimSpace(raw) == "" {
-		return out
-	}
-	_ = json.Unmarshal([]byte(raw), &out)
-	return out
-}
-
 // UpdateSettings applies a settings patch atomically: the scenario,
 // greeting, connection, toggles, party, image, and history keys are
 // validated first and written in one transaction.

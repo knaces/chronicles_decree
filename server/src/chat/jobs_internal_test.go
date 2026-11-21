@@ -7,6 +7,127 @@ import (
 	"time"
 )
 
+// bareJobManager is the registry-only manager used by forgetChat tests; it
+// does not start the scheduler ticker.
+func bareJobManager() *JobManager {
+	return &JobManager{
+		jobs: map[string]*Job{}, byChat: map[int64][]*Job{},
+		targets: map[targetKey]string{}, pools: map[PoolKey]*adaptivePool{},
+		requests: map[string]string{}, requestedAt: map[string]time.Time{},
+		logs: map[int64]*jobLog{}, subs: map[int64]map[chan JobEvent]struct{}{},
+		now: time.Now,
+	}
+}
+
+// TestForgetChatDropsRegistryState pins the one-owner chat release: jobs,
+// queue entries, target locks, request dedupe, logs, subscribers, and pools
+// are dropped for the chat; another chat's state and its pool survive.
+func TestForgetChatDropsRegistryState(t *testing.T) {
+	t.Parallel()
+	jm := bareJobManager()
+
+	pool1 := PoolKey{APIURL: "one", Type: OpChat}
+	pool2 := PoolKey{APIURL: "two", Type: OpChat}
+	done := &Job{ID: "a", ChatID: 1, State: JobDone, pool: pool1}
+	failed := &Job{ID: "b", ChatID: 1, State: JobError, heldPool: pool1}
+	other := &Job{ID: "c", ChatID: 2, State: JobDone, pool: pool2}
+	sub := make(chan JobEvent, 1)
+
+	jm.mu.Lock()
+	jm.jobs = map[string]*Job{"a": done, "b": failed, "c": other}
+	jm.byChat = map[int64][]*Job{1: {done, failed}, 2: {other}}
+	jm.pending = []*Job{done, other, failed}
+	jm.targets = map[targetKey]string{
+		{ChatID: 1, Type: OpChat}: "a",
+		{ChatID: 2, Type: OpChat}: "c",
+	}
+	jm.requests = map[string]string{"1-req": "a", "2-req": "c"}
+	jm.requestedAt = map[string]time.Time{"1-req": time.Now(), "2-req": time.Now()}
+	jm.pools = map[PoolKey]*adaptivePool{pool1: {Key: pool1}, pool2: {Key: pool2}}
+	jm.evMu.Lock()
+	jm.logs = map[int64]*jobLog{1: {nextID: 2, firstID: 1}, 2: {nextID: 2, firstID: 1}}
+	jm.subs = map[int64]map[chan JobEvent]struct{}{1: {sub: {}}}
+	jm.evMu.Unlock()
+	jm.mu.Unlock()
+
+	if !jm.forgetChat(1) {
+		t.Fatal("forgetChat refused a terminal chat")
+	}
+
+	jm.mu.Lock()
+	if jm.jobs["a"] != nil || jm.jobs["b"] != nil || jm.jobs["c"] == nil {
+		t.Fatalf("jobs = %+v", jm.jobs)
+	}
+	if len(jm.byChat[1]) != 0 || len(jm.byChat[2]) != 1 {
+		t.Fatalf("byChat = %+v", jm.byChat)
+	}
+	if len(jm.pending) != 1 || jm.pending[0] != other {
+		t.Fatalf("pending = %+v", jm.pending)
+	}
+	if _, ok := jm.targets[targetKey{ChatID: 1, Type: OpChat}]; ok {
+		t.Fatal("chat target lock survived")
+	}
+	if _, ok := jm.targets[targetKey{ChatID: 2, Type: OpChat}]; !ok {
+		t.Fatal("other chat target lock was removed")
+	}
+	if _, ok := jm.requests["1-req"]; ok {
+		t.Fatal("request dedupe for the chat survived")
+	}
+	if _, ok := jm.requests["2-req"]; !ok {
+		t.Fatal("other chat request dedupe was removed")
+	}
+	if _, ok := jm.pools[pool1]; ok {
+		t.Fatal("unused pool survived")
+	}
+	if _, ok := jm.pools[pool2]; !ok {
+		t.Fatal("pool used by another chat was removed")
+	}
+	jm.mu.Unlock()
+
+	jm.evMu.Lock()
+	_, logA := jm.logs[1]
+	_, logB := jm.logs[2]
+	_, subs := jm.subs[1]
+	jm.evMu.Unlock()
+	if logA || subs {
+		t.Fatal("event log or subscribers survived")
+	}
+	if !logB {
+		t.Fatal("other chat log was removed")
+	}
+	select {
+	case _, ok := <-sub:
+		if ok {
+			t.Fatal("subscriber channel yielded a value")
+		}
+	default:
+		t.Fatal("subscriber channel was not closed")
+	}
+}
+
+// TestForgetChatKeepsActiveWork pins that closing a chat cannot discard a
+// queued/running job.
+func TestForgetChatKeepsActiveWork(t *testing.T) {
+	t.Parallel()
+	jm := bareJobManager()
+
+	live := &Job{ID: "live", ChatID: 3, State: JobRunning}
+	jm.mu.Lock()
+	jm.jobs["live"] = live
+	jm.byChat[3] = []*Job{live}
+	jm.mu.Unlock()
+
+	if jm.forgetChat(3) {
+		t.Fatal("forgetChat dropped a running job")
+	}
+	jm.mu.Lock()
+	if jm.jobs["live"] == nil || len(jm.byChat[3]) != 1 {
+		jm.mu.Unlock()
+		t.Fatal("active job was removed")
+	}
+	jm.mu.Unlock()
+}
+
 // TestJobRetentionPrune pins bounded job memory: active jobs survive,
 // only the newest finished views are retained.
 func TestJobRetentionPrune(t *testing.T) {

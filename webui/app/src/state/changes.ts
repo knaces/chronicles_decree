@@ -48,11 +48,6 @@ function makeSourceId(): string {
   return `win-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 }
 
-/** This window's change source id (useful for diagnostics). */
-export function localChangeSource(): string {
-  return localSource;
-}
-
 /** True when a change was published by this window. */
 export function isLocalChange(change: DataChange): boolean {
   return change.source === localSource;

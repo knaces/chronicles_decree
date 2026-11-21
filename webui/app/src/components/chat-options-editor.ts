@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import type { ChatDraft, ReasoningEffort } from "../state/chat-options";
+import { clampTo } from "../state/numbers";
 import "./ui-help";
 
 type NumericKey = Exclude<
@@ -59,7 +60,7 @@ export class ChatOptionsEditor extends LitElement {
       }
       fieldset {
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         padding: 8px 10px 10px;
         margin: 0;
         display: grid;
@@ -67,7 +68,7 @@ export class ChatOptionsEditor extends LitElement {
       }
       legend {
         padding: 0 4px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--muted);
@@ -82,10 +83,10 @@ export class ChatOptionsEditor extends LitElement {
         display: flex;
         gap: 6px;
         align-items: baseline;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .state {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
       }
       input[type="range"] {
@@ -98,7 +99,7 @@ export class ChatOptionsEditor extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 2px 4px;
       }
       input[type="number"] {
@@ -137,7 +138,7 @@ export class ChatOptionsEditor extends LitElement {
       }
       .chips button {
         padding: 1px 6px;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
       }
       .chips button:hover {
@@ -153,10 +154,10 @@ export class ChatOptionsEditor extends LitElement {
         display: flex;
         gap: 6px;
         align-items: center;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       @media (max-width: 700px) {
@@ -237,7 +238,7 @@ export class ChatOptionsEditor extends LitElement {
     }
     const parsed = Number(raw);
     if (!Number.isFinite(parsed)) return;
-    const clamped = Math.min(def.max, Math.max(def.min, parsed));
+    const clamped = clampTo(parsed, def.min, def.max);
     this.set(def.key, def.integer ? Math.round(clamped) : clamped);
   }
 

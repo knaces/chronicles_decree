@@ -8,6 +8,8 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 |---|---|
 | `(inline struct) branchChat` | POST /chats/{id}/branch |
 | `(inline struct) previewPayload` | POST /chats/{id}/payload |
+| `(inline struct) renameUniverse` | POST /universes/{name}/rename |
+| `(inline struct) reorderQuickReplies` | POST /quickreplies/reorder |
 | `addPartyRequest` | POST /chats/{id}/party |
 | `api.API` | PATCH /apis/{id}, POST /apis |
 | `api.Connection` | PATCH /connections/{id}, POST /connections |
@@ -25,6 +27,9 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `previewCompressionRequest` | POST /lorebook/entry/compress/preview |
 | `putPartyRequest` | PUT /chats/{id}/party/{memberID} |
 | `putPromptbookRequest` | PUT /promptbook/{name} |
+| `putQuickReplyRequest` | PUT /quickreplies/{name} |
+| `putSecretRequest` | PUT /secrets/{name} |
+| `putStateRequest` | PUT /chats/{id}/state |
 | `universe.CharacterCard` | POST /universes/{name}/characters, PUT /universes/{name}/characters/{key} |
 | `universe.Universe` | PUT /universes/{name} |
 | `user.Profile` | PUT /user |
@@ -42,6 +47,18 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `Text` | `text` | `string` |  |
+
+## `(inline struct) renameUniverse`
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Name` | `name` | `string` |  |
+
+## `(inline struct) reorderQuickReplies`
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Names` | `names` | `[]string` |  |
 
 ## `addPartyRequest`
 
@@ -109,6 +126,7 @@ Defined in `server/src/character/sheet.go`.
 | `SourceKey` | `source_key` | `string` |  |
 | `CreatedAt` | `created_at` | `int64` |  |
 | `UpdatedAt` | `updated_at` | `int64` |  |
+| `Created` | `created` | `string` | Created is the decoded creation date (YYYY-MM-DD) from the name's date code. It is derived on read and never stored. |
 
 ## `chat.SettingsPatch`
 
@@ -246,6 +264,35 @@ Defined in `server/src/httpapi/promptbook_routes.go`.
 |---|---|---|---|
 | `Text` | `text` | `string` |  |
 | `Note` | `note` | `string` |  |
+| `CreatedBy` | `created_by` | `string` |  |
+| `Version` | `version` | `string` |  |
+
+## `putQuickReplyRequest`
+
+Defined in `server/src/httpapi/quickreply_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Text` | `text` | `string` |  |
+| `Shortcut` | `shortcut` | `string` |  |
+| `Category` | `category` | `string` |  |
+
+## `putSecretRequest`
+
+Defined in `server/src/httpapi/secret_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Value` | `value` | `string` |  |
+| `Account` | `account` | `string` |  |
+
+## `putStateRequest`
+
+Defined in `server/src/httpapi/state_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Entries` | `entries` | `[]chat.StateEntry` |  |
 
 ## `universe.CharacterCard`
 

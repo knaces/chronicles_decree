@@ -212,7 +212,7 @@ func (m *Manager) saveLocked(u Universe, overwrite, announce bool) (Universe, er
 		m.mu.RUnlock()
 	}
 	if exists && !overwrite {
-		return Universe{}, ErrExists
+		return Universe{}, duplicateUniverseError(name)
 	}
 	u.Name = name
 	// An omitted images field keeps the stored gallery; an explicit []
@@ -260,6 +260,16 @@ func (m *Manager) saveLocked(u Universe, overwrite, announce bool) (Universe, er
 	return card, nil
 }
 
+// duplicateUniverseError wraps ErrExists with the conflicting name and its
+// decoded creation date so the UI can say which entity blocked the create.
+func duplicateUniverseError(name string) error {
+	detail := ""
+	if created, ok := identity.CreatedAt(name); ok {
+		detail = fmt.Sprintf(" (created %s)", created.Format("2006-01-02"))
+	}
+	return fmt.Errorf("%w: %s%s", ErrExists, name, detail)
+}
+
 // Delete removes one universe folder (universe.json plus characters and
 // any other assets) and reloads. The name must be currently loaded.
 func (m *Manager) Delete(name string) error {
@@ -287,8 +297,97 @@ func (m *Manager) Delete(name string) error {
 	return nil
 }
 
-// Copy duplicates an existing universe folder under a new name. The
-// whole folder is copied (universe.json, characters/, assets) and the
+// Rename moves a private universe folder to a new display name. The creation
+// code is preserved (renaming is not a new entity), the folder is moved to the
+// new canonical name (folder == name invariant), and the card file is rewritten
+// as <new-name>.json. Reference migration is the caller's next step (see
+// storage.RenameUniverseReferences); it runs after this returns the new card.
+func (m *Manager) Rename(oldName, newDisplay string) (Universe, error) {
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+	oldName = strings.TrimSpace(oldName)
+	newDisplay = strings.TrimSpace(newDisplay)
+	if err := identity.ValidateDisplay(newDisplay); err != nil {
+		return Universe{}, err
+	}
+	if strings.ContainsAny(newDisplay, `/\`) || newDisplay == "." || newDisplay == ".." {
+		return Universe{}, vf("universe: invalid name %q", newDisplay)
+	}
+
+	m.mu.RLock()
+	oldFolder, ok := m.folders[oldName]
+	isPrivate := m.private[oldName]
+	m.mu.RUnlock()
+	if !ok {
+		return Universe{}, ErrNotFound
+	}
+	if !isPrivate {
+		return Universe{}, fmt.Errorf("%w: template universe %q is read-only; copy it first", apperr.ErrValidation, oldName)
+	}
+	code := identity.KeepCode(identity.CodeOf(oldName), m.now())
+	newName := identity.Canonical(code, newDisplay)
+	if newName == oldName {
+		card, _ := m.Get(oldName)
+		return card, nil
+	}
+	m.mu.RLock()
+	_, taken := m.byName[newName]
+	m.mu.RUnlock()
+	if taken {
+		return Universe{}, ErrExists
+	}
+	oldDir := filepath.Join(m.root, oldFolder)
+	newDir := filepath.Join(m.root, newName)
+	if _, err := os.Stat(newDir); err == nil {
+		return Universe{}, ErrExists
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return Universe{}, fmt.Errorf("universe: inspect %q: %w", newDir, err)
+	}
+
+	card, _, err := loadFolder(m.root, oldFolder)
+	if err != nil {
+		return Universe{}, err
+	}
+	if err := os.Rename(oldDir, newDir); err != nil {
+		return Universe{}, fmt.Errorf("universe: rename %q: %w", oldName, err)
+	}
+	newCard := filepath.Join(newDir, cardFileName(newName))
+	rollback := func() {
+		// Restore the old card file name before moving the folder back so the
+		// reload still resolves it.
+		card.Name = oldName
+		card.Characters = nil
+		if oldRaw, err := json.MarshalIndent(card, "", "  "); err == nil {
+			_ = os.WriteFile(filepath.Join(newDir, cardFileName(oldFolder)), oldRaw, 0o644)
+		}
+		_ = os.Remove(newCard)
+		_ = os.Rename(newDir, oldDir)
+	}
+	card.Name = newName
+	card.Characters = nil
+	raw, err := json.MarshalIndent(card, "", "  ")
+	if err != nil {
+		rollback()
+		return Universe{}, fmt.Errorf("universe: encode %q: %w", newName, err)
+	}
+	if err := os.WriteFile(newCard, raw, 0o644); err != nil {
+		rollback()
+		return Universe{}, fmt.Errorf("universe: write %q: %w", newName, err)
+	}
+	for _, oldCard := range []string{cardFileName(oldFolder), fileName} {
+		path := filepath.Join(newDir, oldCard)
+		if path != newCard {
+			_ = os.Remove(path)
+		}
+	}
+	_ = m.loadLocked() // unrelated folder warnings must not fail the rename
+	if renamed, ok := m.Get(newName); ok {
+		m.emitChanged()
+		return renamed, nil
+	}
+	rollback()
+	return Universe{}, fmt.Errorf("universe: renamed %q but reload failed", newName)
+}
 func (m *Manager) emitChanged() {
 	m.Emit(notify.Change{Kind: notify.KindUniverses})
 }

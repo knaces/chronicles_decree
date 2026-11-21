@@ -27,28 +27,28 @@ const (
 // internal system row (greeting materialization, system inserts).
 // LLM-ness lives on the party row (persona/config), not here.
 type ChatTurn struct {
-	ID     int64
-	TS     int64
-	Role   string // API role: user | assistant | system
-	Member *int64
-	Text   string
+	ID     int64  `json:"id"`
+	TS     int64  `json:"ts"`
+	Role   string `json:"role"` // API role: user | assistant | system
+	Member *int64 `json:"member"`
+	Text   string `json:"text"`
 	// Summary is the <preplan>/old-history summary text (summarizer).
-	Summary *string
+	Summary *string `json:"summary,omitempty"`
 	// Compressed reports compressed_text present; set back to false
 	// when text is modified so the background compressor recompresses.
 	// compressed=0 + compressed_text=NULL is the compressor's work
 	// queue: no active compression at prompt time (spec §4A).
-	Compressed     bool
-	CompressedText *string
+	Compressed     bool    `json:"compressed"`
+	CompressedText *string `json:"compressed_text,omitempty"`
 	// Origin marks derived turns: '' normal, 'greeting' the scenario
 	// opening message, 'party' party reaction, 'universe' universe
 	// reaction. Attribution lives on Member.
-	Origin string
+	Origin string `json:"origin,omitempty"`
 	// Meta records ownership and reply targeting. Legacy rows decode to
 	// an empty value.
-	Meta TurnMeta
+	Meta TurnMeta `json:"meta,omitempty"`
 	// Position is the display order (REAL; midpoint insert + rebalance).
-	Position float64
+	Position float64 `json:"position"`
 }
 
 // AppendChatTurn inserts one chatlog row. summary may be empty (NULL);

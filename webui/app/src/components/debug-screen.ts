@@ -39,7 +39,7 @@ export class DebugScreen extends LitElement {
       header {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         padding: 8px 10px;
         border-bottom: 1px solid var(--border);
         background: var(--panel);
@@ -49,7 +49,7 @@ export class DebugScreen extends LitElement {
         flex: 1;
       }
       header .chat {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
         max-width: 320px;
         overflow: hidden;
@@ -60,7 +60,7 @@ export class DebugScreen extends LitElement {
         flex: 1;
         min-height: 0;
         overflow: auto;
-        padding: 12px;
+        padding: var(--space-3);
         display: flex;
         justify-content: center;
       }
@@ -69,7 +69,7 @@ export class DebugScreen extends LitElement {
         min-width: 0;
       }
       main.terminal {
-        padding: 8px;
+        padding: var(--space-2);
         justify-content: stretch;
       }
       main.terminal > debug-terminal {
@@ -81,7 +81,7 @@ export class DebugScreen extends LitElement {
         min-width: 0;
       }
       main.capture {
-        padding: 8px;
+        padding: var(--space-2);
         overflow: hidden;
         justify-content: stretch;
       }

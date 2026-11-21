@@ -5,8 +5,8 @@ A narrative scenario chat system designed for more effective and efficient long 
 - Flexible: Universe (Defined environment scenario) focussed over character. This provides greater foundaiton flexibility while maintaining the ability to chat with individual characters or groups.
 - Effectiveness: Reduce need for larger context windows whiling maintaining the largest percentage of cache hits through a carefully structured payload design combined with the subsystems "ScrollCache", Compression, and COT Summary engine.
 
-## Important Note: 2026-11-12
-This software is currently in the extemely early stages of development. 
+## Important Note: 2026-11-20
+This software is in a usable but early development stage.
 
 ## Documentation
 - [docs/README.md](docs/README.md) — index of curated and generated docs.
@@ -34,9 +34,19 @@ This software is currently licensed under the PolyForm Noncommercial License 1.0
 
 ## Design
 ```
-Language: GO
-Frameworks: Vite, Lit, llmlingua-2 (server and browser version), SQLite3 (WAL Mode)
 Design: Server backend with WebUI frontend
+
+Server: Primary server and static host.
+- Language: Go
+- Primary Frameworks: SQLite3 (WAL Mode)
+
+Companion Server: Used for llmlingua-2 backend server compression
+- Language: Python
+- Primary Frameworks: LLMLingua-2
+
+Interface: Browser Based
+- Language: Html / Javascript
+- Primary Frameworks: Vite, Lit, LLMLingua-2 (Ported Javascript Version)
 ```
 
 General Flow Design
@@ -104,7 +114,6 @@ flowchart LR
 ```
 
 ## Future Considerations:
-- Dice Roll System
 - Inventory System
 - Goals tracking system
 - Scene Tracker System: For efficient timeline and memory retrieval using a llm for full summarization system. Adding context force toggled and priority system for greater historical data groupped by context.
@@ -126,13 +135,13 @@ flowchart LR
 - Abstract API Connection using Reference ID
 
 ## Scopes
-- Application level - defaults.json (bootstrap + base prompts), where global settings exist
+- Application level - `defaults/configs` (bootstrap + settings) and `defaults/defines` (base prompts), where global settings exist
 - User Level - Where most defaults exist. User Lorebooks
 - Static Level - Mostly template or static data. Universe and character templates. Promptbook shared instructions. Universe Lorebooks
 - Chat Level - Overrids on inherited data. Chat specific Lorebook and party appends
 
 ## Token System
-- Abstract token counter (cl100k_base, o200k_base, SentencePiece, Llama3 tokenizer, etc) based on API connection
+- Abstract token counter chosen per API connection: real BPE for `cl100k_base` / `o200k_base` model families; unknown encodings fall back to rune counting (SentencePiece/Llama3 BPE are planned, not implemented)
 
 ## Configured and Adaptive Concurrent pool request system with queue
 - Per API master limit and Per defined connection limit, and a hard limit of one per user/universe/party member
@@ -279,10 +288,10 @@ flowchart LR
 	```
 
 ## LLM Party
-- Natively supported. Party attached to universe. Member 0 = User
+- Natively supported. Party membership is **per chat** (member 0 = User); universe cards supply predefined character cards for import.
 - Source: Can exist in universe templates for import, self created, and imported from other users
 - Instruction scopes (append-only, never replacement):
-	- defaults.json `user.party_generation` / `user.universe_generation`: the base single/group prompts, wrappers, pacing, and post instructions
+	- Shipped prompts (`defaults/defines/instructions.json`) `user.party_generation` / `user.universe_generation`: the base single/group prompts, wrappers, pacing, and post instructions
 	- Profile (`user.config.party` / `user.config.party_generation` / `user.config.universe_generation`): additional appends and connection defaults
 	- Chat/party overrides: additional appends
 	Universe and character cards never contribute party prompt text. Resolution order is base -> profile -> chat. Each layer appends its non-empty text; the base formatting rules are never removed.
@@ -294,7 +303,7 @@ flowchart LR
 	- `universe_generation.party.final_instruct` is always appended for party reactions; `universe_generation.user.final_instruct` is used for user replies.
 	- `universe_response=user` has no separate reaction call: party turns sit before the user turn, `party.post_instruct` is prepended to the user post instructions, and pacing is not inserted.
 - Character `personality`/`example` and universe `example`/`party_example` are the party-specific blocks; `description`/`notes`/`entries` remain G5 lore.
-- The optional universe party-response connection is a profile-database override (profile default + per-universe `universe_override` row), never a universe card or `defaults.json` value.
+- The optional universe party-response connection is a profile-database override (profile default + per-universe `universe_override` row), never a universe card or a shipped-defaults value.
 - Response formats:
 	- Grouped: `<turn character="Name">...</turn>` blocks, one per character. `OFFSTAGE` inside a block marks that member absent.
 	- Individual: the member's raw response text; a bare `OFFSTAGE` marks the member absent.
@@ -364,7 +373,7 @@ flowchart LR
 - Named per-chat notes injected into the prompt: `{name, note, text, section, order, enabled}`.
 - Section placement: `volatile` (default, near the reply), `static` (cached prefix), `transient` (re-rolled every turn).
 - One `# State` block per placement, ordered by `order` then `name`; a chat-level toggle disables all notes.
-- Manual editor: Chat Settings → State; API `GET/PUT /chats/{id}/state`.
+- Manual editor: the prompt-bar **Notes** button (overlay, or `?window=chat-state`); API `GET/PUT /chats/{id}/state`.
 - This is the shared substrate for future trackers (dice, inventory, goals, scene) instead of a new prompt path each time.
 
 ## Identity & Naming

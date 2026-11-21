@@ -5,6 +5,7 @@ import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
 import "./ui-help";
 import type { ImageView } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // Image metadata inspector + generator overrides. Regenerating creates a
 // variant row (or retries a failed image); the source row is never mutated.
@@ -35,7 +36,7 @@ export class ImageInspector extends LitElement {
         display: grid;
         place-items: center;
         background: rgba(0, 0, 0, 0.55);
-        padding: 12px;
+        padding: var(--space-3);
       }
       .box {
         width: min(680px, 96vw);
@@ -43,19 +44,19 @@ export class ImageInspector extends LitElement {
         overflow: auto;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 12px;
+        border-radius: var(--radius-lg);
+        padding: var(--space-3);
         display: grid;
         gap: 10px;
       }
       header {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
       }
       header h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--font-body);
         flex: 1;
       }
       img {
@@ -63,14 +64,14 @@ export class ImageInspector extends LitElement {
         max-height: 260px;
         object-fit: contain;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         background: #111;
       }
       .meta {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
         gap: 4px 10px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .meta b {
@@ -85,13 +86,13 @@ export class ImageInspector extends LitElement {
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       label.wide {
         grid-column: 1 / -1;
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .actions {
@@ -175,7 +176,7 @@ export class ImageInspector extends LitElement {
       this.dispatchEvent(new CustomEvent("image-queued", { detail: res, bubbles: true, composed: true }));
       this.close();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     } finally {
       this._busy = false;
     }
@@ -192,7 +193,7 @@ export class ImageInspector extends LitElement {
       this.dispatchEvent(new CustomEvent("image-deleted", { detail: image, bubbles: true, composed: true }));
       this.close();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 

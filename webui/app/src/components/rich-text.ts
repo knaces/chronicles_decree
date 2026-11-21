@@ -73,7 +73,7 @@ export class RichText extends LitElement {
       pre {
         background: var(--bg);
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 6px 8px;
         overflow-x: auto;
         white-space: pre;
@@ -138,7 +138,7 @@ export class RichText extends LitElement {
         top: 4px;
         right: 4px;
         padding: 0 6px;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         line-height: 16px;
         color: var(--muted);
         background: var(--panel);

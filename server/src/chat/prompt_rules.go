@@ -111,21 +111,14 @@ func (m *Manager) finalMessageRole(ctx context.Context) string {
 }
 
 // tokenCounter returns a text→tokens estimator for budget math, or nil
-// (rune counting) when no connection can be resolved.
+// (rune counting) when the chat connection cannot be resolved through the same
+// gate a reply uses.
 func (m *Manager) tokenCounter(ctx context.Context, chatID int64) func(string) int {
-	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	gen, err := m.prepareGeneration(ctx, chatID)
 	if err != nil {
 		return nil
 	}
-	connID, _ := parseInt64(settings[SettingConnection])
-	if connID < 1 || m.apis == nil {
-		return nil
-	}
-	rc, err := m.apis.ResolveConnection(ctx, connID)
-	if err != nil {
-		return nil
-	}
-	counter, err := tokenizer.ForConnection(rc)
+	counter, err := tokenizer.ForConnection(gen.rc)
 	if err != nil || counter == nil {
 		return nil
 	}

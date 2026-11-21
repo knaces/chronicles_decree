@@ -106,30 +106,31 @@ func TestSyncTemplates(t *testing.T) {
 		t.Fatalf("upgraded hero = %+v", hero)
 	}
 
-	// Edits without a version bump keep the library row on launch...
+	// Template files are authoritative: an edit applies on the next scan even
+	// without a version bump (versioning governs shared imports).
 	writeCharacterFile(t, root, "Hero/hero.json",
 		`{"name":"7L7_Hero","created_by":"knace","version":"1.1","description":{"content":"Edited file."}}`)
 	report, err = m.SyncTemplates(ctx, false)
 	if err != nil {
-		t.Fatalf("skip sync: %v", err)
+		t.Fatalf("edit sync: %v", err)
 	}
-	if report.Skipped != 1 || report.Updated != 0 {
-		t.Fatalf("skip = %+v", report)
+	if report.Updated != 1 || report.Skipped != 0 {
+		t.Fatalf("edit = %+v", report)
 	}
-	// ...and the explicit reload applies them.
+	hero, err = m.Get(ctx, heroID)
+	if err != nil {
+		t.Fatalf("Get hero after edit: %v", err)
+	}
+	if hero.Description.Content != "Edited file." {
+		t.Fatalf("edited hero = %+v", hero)
+	}
+	// An explicit reload is still available and idempotent.
 	report, err = m.SyncTemplates(ctx, true)
 	if err != nil {
 		t.Fatalf("force sync: %v", err)
 	}
-	if report.Updated != 1 {
+	if report.Updated != 0 || report.Duplicates != 2 {
 		t.Fatalf("force = %+v", report)
-	}
-	hero, err = m.Get(ctx, heroID)
-	if err != nil {
-		t.Fatalf("Get hero after force: %v", err)
-	}
-	if hero.Description.Content != "Edited file." {
-		t.Fatalf("forced hero = %+v", hero)
 	}
 
 	// A broken file is reported, not fatal.

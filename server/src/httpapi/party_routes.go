@@ -4,20 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
-	"strconv"
 
 	"chronicles-decree/server/src/storage"
 )
 
 // pathMemberID parses a party member id; 0 is the user placeholder.
 func pathMemberID(w http.ResponseWriter, r *http.Request) (int64, bool) {
-	raw := r.PathValue("memberID")
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id < 0 {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid memberID"})
-		return 0, false
-	}
-	return id, true
+	return pathInt(w, r, "memberID", 0)
 }
 
 type partyResource struct {

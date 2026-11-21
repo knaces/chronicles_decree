@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 
 	"chronicles-decree/server/src/chat"
@@ -112,17 +113,14 @@ func (h *handlers) putState(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req putStateRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	entries, err := h.deps.Chats.PutState(r.Context(), chatID, req.Entries)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if entries == nil {
-		entries = []chat.StateEntry{}
-	}
-	writeJSON(w, http.StatusOK, stateResource{Entries: entries})
+	route(w, r, http.StatusOK, func(ctx context.Context, req putStateRequest) (any, error) {
+		entries, err := h.deps.Chats.PutState(ctx, chatID, req.Entries)
+		if err != nil {
+			return nil, err
+		}
+		if entries == nil {
+			entries = []chat.StateEntry{}
+		}
+		return stateResource{Entries: entries}, nil
+	})
 }

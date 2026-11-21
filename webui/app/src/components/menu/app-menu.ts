@@ -12,6 +12,8 @@ export class AppMenu extends LitElement {
     align: { type: String },
     placement: { type: String },
     label: { type: String },
+    compact: { type: Boolean, reflect: true },
+    compactLabel: { type: String, attribute: "compact-label" },
     _openPath: { state: true },
     _activeRoot: { state: true },
   };
@@ -27,7 +29,7 @@ export class AppMenu extends LitElement {
       .menubar {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         flex-wrap: wrap;
       }
       .root,
@@ -57,7 +59,7 @@ export class AppMenu extends LitElement {
       }
       .chevron {
         margin-left: auto;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         opacity: 0.7;
       }
       .panel {
@@ -70,7 +72,7 @@ export class AppMenu extends LitElement {
         color: var(--text);
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         padding: 6px;
         display: grid;
         gap: 2px;
@@ -113,19 +115,41 @@ export class AppMenu extends LitElement {
       .custom-stack {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         padding: 2px;
       }
       .custom-row {
         display: flex;
         align-items: center;
         gap: 6px;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
         white-space: nowrap;
       }
       .custom-row input[type="range"] {
         width: 90px;
+      }
+      /* Compact mode: one trigger, one scrollable panel whose sections expand
+         inline (accordion) instead of flying out to the side. */
+      .panel.compact {
+        min-width: 220px;
+        max-width: min(340px, calc(100vw - 16px));
+        overflow-y: auto;
+        overscroll-behavior: contain;
+      }
+      .acc {
+        display: flex;
+        flex-direction: column;
+      }
+      .acc-body {
+        display: grid;
+        gap: 2px;
+        padding-left: 6px;
+        margin-left: 6px;
+        border-left: 1px solid var(--border);
+      }
+      .acc-head .chevron {
+        transition: transform 0.12s ease;
       }
     `,
   ];
@@ -134,6 +158,8 @@ export class AppMenu extends LitElement {
   declare align: "left" | "right";
   declare placement: "down" | "up";
   declare label: string;
+  declare compact: boolean;
+  declare compactLabel: string;
   declare _openPath: MenuPath;
   declare _activeRoot: number;
   private openTimer?: ReturnType<typeof setTimeout>;
@@ -148,6 +174,8 @@ export class AppMenu extends LitElement {
     this.align = "left";
     this.placement = "down";
     this.label = "Main menu";
+    this.compact = false;
+    this.compactLabel = "Menu";
     this._openPath = [];
     this._activeRoot = 0;
   }
@@ -501,6 +529,118 @@ export class AppMenu extends LitElement {
     `;
   }
 
+  private renderAccordion(items: MenuItem[], parentPath: MenuPath): TemplateResult {
+    return html`
+      <div
+        class="panel compact"
+        role="menu"
+        popover="manual"
+        data-panel-path=${parentPath.join("|")}
+      >
+        ${items.map((item, index) => this.renderAccordionItem(item, parentPath, index))}
+      </div>
+    `;
+  }
+
+  private renderAccordionItem(item: MenuItem, parentPath: MenuPath, index: number): TemplateResult {
+    if (item.kind === "separator") {
+      return html`<div class="sep" role="separator"></div>`;
+    }
+    if (item.kind === "custom") {
+      return html`<div
+        class="custom"
+        role="none"
+        data-menu-id=${item.id}
+        @click=${(e: Event) => e.stopPropagation()}
+      >${item.render()}</div>`;
+    }
+    const path = [...parentPath, item.id || `item-${index}`];
+    const hasChildren = !!item.children?.length;
+    if (!hasChildren) {
+      return html`<button
+        class="item ${item.danger ? "danger" : ""}"
+        role="menuitem"
+        tabindex="-1"
+        data-path=${path.join("|")}
+        data-menu-id=${item.id}
+        ?disabled=${item.disabled}
+        @click=${(e: Event) => {
+          e.stopPropagation();
+          this.select(item, path);
+        }}
+        @keydown=${(e: KeyboardEvent) => this.onItemKeydown(e, item, path, parentPath)}
+      >${item.label}</button>`;
+    }
+    const open = this.isOpen(path);
+    return html`
+      <div class="acc" role="none">
+        <button
+          class="item acc-head ${open ? "open" : ""}"
+          role="menuitem"
+          tabindex="-1"
+          data-path=${path.join("|")}
+          data-menu-id=${item.id}
+          aria-haspopup="menu"
+          aria-expanded=${String(open)}
+          ?disabled=${item.disabled}
+          @click=${(e: Event) => {
+            e.stopPropagation();
+            if (item.disabled) return;
+            this.toggle(path);
+          }}
+          @keydown=${(e: KeyboardEvent) => this.onItemKeydown(e, item, path, parentPath)}
+        >
+          <span>${item.label}</span>
+          <span class="chevron">${open ? "▾" : "▸"}</span>
+        </button>
+        ${open
+          ? html`<div class="acc-body" role="group" data-panel-path=${path.join("|")}>
+              ${(item.children ?? []).map((child, childIndex) =>
+                this.renderAccordionItem(child, path, childIndex),
+              )}
+            </div>`
+          : null}
+      </div>
+    `;
+  }
+
+  private renderCompact(): TemplateResult {
+    const rootId = "__compact";
+    const path = [rootId];
+    const rootItem: MenuItemAction = {
+      id: rootId,
+      label: this.compactLabel || this.label || "Menu",
+      children: this.items,
+    };
+    const open = this.isOpen(path);
+    return html`
+      <nav
+        class="menubar compact"
+        role="menubar"
+        aria-label=${this.label || "Main menu"}
+        aria-orientation="horizontal"
+        @keydown=${this.onNavKeydown}
+      >
+        <div class="root" role="none">
+          <button
+            class="menu-button ${open ? "open" : ""}"
+            role="menuitem"
+            data-path=${rootId}
+            tabindex="0"
+            aria-haspopup="menu"
+            aria-expanded=${open}
+            @click=${(e: Event) => {
+              e.stopPropagation();
+              this.toggle(path);
+            }}
+            @keydown=${(e: KeyboardEvent) => this.onRootKeydown(e, rootItem, path)}
+          >${rootItem.label} <span class="chevron">▾</span></button>
+          ${open ? this.renderAccordion(this.items, path) : null}
+        </div>
+      </nav>
+    `;
+  }
+
   private renderRootItem(item: MenuItem, index: number, tabStop: string | null): TemplateResult {
     if (item.kind === "separator") {
       return html`<div class="sep" role="separator"></div>`;
@@ -629,6 +769,7 @@ export class AppMenu extends LitElement {
   };
 
   render() {
+    if (this.compact) return this.renderCompact();
     const rootButtons = this.rootButtons();
     const activePath =
       rootButtons.length > 0

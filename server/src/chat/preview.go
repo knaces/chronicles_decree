@@ -71,30 +71,18 @@ func (m *Manager) PreviewPayload(ctx context.Context, chatID int64, text string)
 		Blocks: blocks, Messages: msgs, Stream: true,
 		TailTokens: budget.TailTokens, BudgetTrimmed: budget.Trimmed, BudgetOver: budget.Over,
 	}
-	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	gen, err := m.prepareGeneration(ctx, chatID)
 	if err != nil {
-		return PayloadPreview{}, err
-	}
-	connID, _ := parseInt64(settings[SettingConnection])
-	var rc *api.ResolvedConnection
-	if connID > 0 && m.apis != nil {
-		resolved, err := m.apis.ResolveConnection(ctx, connID)
-		if err != nil {
-			preview.Warning = err.Error()
-		} else {
-			rc = &resolved
-			preview.ConnectionID = resolved.ID
-			preview.Provider = resolved.Provider
-			preview.Model = resolved.Model
-			preview.BaseURL = resolved.Connection
-		}
+		// Diagnostics stay useful without a usable connection; the warning is
+		// the same error a reply would raise.
+		preview.Warning = err.Error()
 	} else {
-		preview.Warning = "no connection configured"
-	}
-	if rc != nil {
-		opts := chatOptionsFrom(rc.Params)
-		preview.Stream = opts.Stream
-		preview.Body = api.BuildBody(*rc, msgs, opts)
+		preview.ConnectionID = gen.rc.ID
+		preview.Provider = gen.rc.Provider
+		preview.Model = gen.rc.Model
+		preview.BaseURL = gen.rc.Connection
+		preview.Stream = gen.opts.Stream
+		preview.Body = api.BuildBody(gen.rc, msgs, gen.opts)
 	}
 	if party, err := m.previewPartyPayloads(ctx, chatID); err == nil {
 		preview.Party = party

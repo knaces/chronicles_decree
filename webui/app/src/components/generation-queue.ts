@@ -5,6 +5,7 @@ import { api } from "../api/client";
 import { toast } from "../state/toast";
 import { isCancellableJob, jobKindLabel, jobStateLabel } from "../state/jobs";
 import type { JobView, PartyJob, QueueItem } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // Active generation readout: queued user prompts plus the live round
 // (universe reply, then party/universe reactions).
@@ -25,7 +26,7 @@ export class GenerationQueue extends LitElement {
     sharedStyles,
     css`
       :host {
-        font-size: 12px;
+        font-size: var(--font-label);
         padding: 4px 8px;
         display: flex;
         flex-direction: column;
@@ -33,7 +34,7 @@ export class GenerationQueue extends LitElement {
       }
       .item {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         color: var(--muted);
       }
       .running,
@@ -54,7 +55,7 @@ export class GenerationQueue extends LitElement {
         border: none;
         color: var(--danger);
         cursor: pointer;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .cancel:hover {
         text-decoration: underline;
@@ -127,7 +128,7 @@ export class GenerationQueue extends LitElement {
     try {
       await api.chats.cancelJob(chatId, jobId);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
     await store.refreshJobs();
   };

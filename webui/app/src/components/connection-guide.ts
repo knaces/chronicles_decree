@@ -36,18 +36,18 @@ export class ConnectionGuide extends LitElement {
       }
       h3 {
         margin: 0;
-        font-size: 15px;
+        font-size: var(--font-title);
       }
       p {
         margin: 0;
         color: var(--muted);
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       ol {
         margin: 0;
         padding-left: 18px;
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
         display: grid;
         gap: 3px;
       }

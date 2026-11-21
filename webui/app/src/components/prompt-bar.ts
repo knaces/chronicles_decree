@@ -27,6 +27,7 @@ import type { QuickReply } from "../api/types";
 import "./menu/app-menu";
 import type { MenuItem } from "./menu/types";
 import { enterSendsPrompt } from "../state/viewport";
+import { errorMessage } from "../api/errors";
 
 type Suggestion =
   | { kind: "command"; command: PromptCommand }
@@ -52,7 +53,7 @@ export class PromptBar extends LitElement {
       :host {
         position: relative;
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         padding: 8px 0;
         align-items: stretch;
         height: 100%;
@@ -69,20 +70,20 @@ export class PromptBar extends LitElement {
         flex-direction: column;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
-        padding: 4px;
+        padding: var(--space-1);
       }
       .suggest-row {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: baseline;
         text-align: left;
         border: 0;
         border-radius: 5px;
         background: transparent;
         padding: 4px 6px;
-        font-size: 12px;
+        font-size: var(--font-label);
         cursor: pointer;
       }
       .suggest-row.active {
@@ -91,7 +92,7 @@ export class PromptBar extends LitElement {
       .suggest-shortcut {
         font-family: var(--mono, monospace);
         color: var(--accent);
-        font-size: 11px;
+        font-size: var(--font-hint);
         flex: 0 0 auto;
       }
       .suggest-name {
@@ -128,7 +129,7 @@ export class PromptBar extends LitElement {
       }
       .tools .notes-button {
         padding: 1px 6px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         line-height: 18px;
       }
       .send {
@@ -159,7 +160,7 @@ export class PromptBar extends LitElement {
           grid-column: 1;
           grid-row: 2;
           min-height: 44px;
-          font-size: 16px;
+          font-size: calc(var(--font-title) + 1px);
         }
         .send {
           grid-column: 2;
@@ -391,7 +392,7 @@ export class PromptBar extends LitElement {
       const images = res.images ? ` and ${res.images} image${res.images === 1 ? "" : "s"}` : "";
       toast(`deleted ${res.deleted} post${res.deleted === 1 ? "" : "s"}${images}`, "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 

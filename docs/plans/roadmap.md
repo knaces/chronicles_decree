@@ -1,10 +1,10 @@
 # Roadmap and Planning Structure (2026-11-18)
 
 > **Status:** inventory reference. The **sequencing** is superseded by
-> [foundation-hardening.md](foundation-hardening.md) (2026-11-19), which
-> re-checks the tree, prioritizes foundation hardening, and reconciles stale
-> statuses. This file remains the track inventory and the verified baseline
-> (refreshed 2026-11-20 by FH-16); put new sequencing in the hardening plan.
+> [foundation-replan.md](foundation-replan.md) (2026-11-21), after
+> [foundation-hardening.md](foundation-hardening.md) landed. This file remains
+> the track inventory and the verified baseline (refreshed 2026-11-20 by FH-16);
+> put new sequencing in the active plan.
 >
 > **Premise:** the system is undeployed. Breaking changes are allowed. Prefer
 > one implementation with several consumers over two paths kept in sync. Every
@@ -42,7 +42,7 @@ Rules:
 
 | Metric | Value |
 |---|---|
-| Go packages | 45 (including `src/` subpackages and the two `cmd/` tools) |
+| Go packages | 45 (including `src/` subpackages and the three `cmd/` tools) |
 | Go source / tests | 42,183 / 27,437 lines (209 / 167 files) |
 | WebUI source / tests | 43,272 / 10,466 lines (182 / 104 files) |
 | `go test ./...` | green (all packages) |
@@ -114,7 +114,7 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | QUAL-10 | **E2E in CI + menu helper library** — **menu helper done**; advisory CI job landed, blocking status open | The CDP harness runs locally and in the manual/tag-only advisory job; promotion waits on a pinned browser image. | D-010, D-027 | M |
 | QUAL-11 | **Schema docs from Go types** — **request bodies done** (`docs/generated/api-requests.md`); response shapes open | Route tables and request structs are generated; response payloads remain curated prose. | D-015 | M |
 | QUAL-12 | **Tooling cleanup** — **D-007/D-009 done**; local Windows race run needs a C compiler | D-008 remains: install MinGW/LLVM and set `CGO_ENABLED=1`; `scripts/check -Race` already runs when available. | D-007/008/009 | S |
-| QUAL-13 | **Version-doc lockstep** — **current** (profile v8, chat v6 documented) | Keep schema versions, generated facts, and the versioning checklist in the same change as any migration. | this change | S |
+| QUAL-13 | **Version-doc lockstep** - **current** (profile v10, chat v6 documented) | Keep schema versions, generated facts, and the versioning checklist in the same change as any migration. | this change | S |
 
 ## C. Refactor — Generalize (`GEN`)
 

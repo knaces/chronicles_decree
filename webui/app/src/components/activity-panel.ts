@@ -37,7 +37,7 @@ export class ActivityPanel extends LitElement {
         min-width: 0;
       }
       header .title {
-        font-size: 11px;
+        font-size: var(--font-hint);
         text-transform: uppercase;
         letter-spacing: 0.05em;
         color: var(--muted);
@@ -51,7 +51,7 @@ export class ActivityPanel extends LitElement {
         flex: 0 0 auto;
         padding: 1px 6px;
         line-height: 18px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .body {
         min-height: 0;

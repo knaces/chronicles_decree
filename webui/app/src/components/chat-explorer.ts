@@ -16,6 +16,7 @@ import "./ui-select";
 import "./entity-avatar";
 import "./pick-panel";
 import { renderChatList, renderLastChat, renderNewChat } from "./chat-explorer-views";
+import { errorMessage } from "../api/errors";
 
 // Chat explorer / landing page: resume the last chat, filter history, or
 // create a new chat from the universe list. State and actions live here;
@@ -57,16 +58,16 @@ export class ChatExplorer extends LitElement {
       }
       h2 {
         margin: 0 0 8px;
-        font-size: 16px;
+        font-size: calc(var(--font-title) + 1px);
       }
       h3 {
         margin: 0 0 6px;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       .cols {
         display: grid;
         grid-template-columns: minmax(280px, 1fr) minmax(320px, 1.2fr);
-        gap: 12px;
+        gap: var(--space-3);
         height: 100%;
         min-height: 0;
       }
@@ -91,25 +92,25 @@ export class ChatExplorer extends LitElement {
       }
       .promptbook {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 6px;
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
       }
       .promptbook h4 {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
       }
       .chips {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--space-1);
       }
       .chip {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 1px 6px;
         color: var(--muted);
       }
@@ -125,7 +126,7 @@ export class ChatExplorer extends LitElement {
         display: flex;
         gap: 5px;
         align-items: center;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .prompt-copy {
         display: grid;
@@ -134,7 +135,7 @@ export class ChatExplorer extends LitElement {
       }
       .prompt-note {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
         overflow-wrap: anywhere;
       }
       .prompt-row .meta {
@@ -142,13 +143,13 @@ export class ChatExplorer extends LitElement {
       }
       .card {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         background: var(--panel);
         padding: 6px 8px;
       }
       .universe-card {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         min-width: 0;
       }
@@ -171,7 +172,7 @@ export class ChatExplorer extends LitElement {
         flex-wrap: wrap;
       }
       .meta {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .link {
@@ -179,7 +180,7 @@ export class ChatExplorer extends LitElement {
         border: none;
         padding: 0;
         font: inherit;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--accent);
         cursor: pointer;
         text-decoration: underline;
@@ -194,7 +195,7 @@ export class ChatExplorer extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       .error {
@@ -209,9 +210,28 @@ export class ChatExplorer extends LitElement {
         right: 8px;
       }
       @media (max-width: 760px) {
+        :host {
+          /* One scroll surface on small screens: the chat list keeps a bounded
+             height and the new-chat form below it flows into the page instead
+             of being clipped by the explorer viewport. */
+          overflow-y: auto;
+          overflow-x: hidden;
+          overscroll-behavior: contain;
+          -webkit-overflow-scrolling: touch;
+          padding-bottom: max(10px, env(safe-area-inset-bottom));
+        }
         .cols {
           grid-template-columns: 1fr;
           height: auto;
+          align-content: start;
+        }
+        .chats {
+          flex: 0 0 auto;
+          height: min(360px, 42vh);
+          min-height: 200px;
+        }
+        .newchat {
+          overflow: visible;
         }
         .universes {
           height: 220px;
@@ -313,7 +333,7 @@ export class ChatExplorer extends LitElement {
         await this.selectUniverse(this._universes[0].name);
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -351,7 +371,7 @@ export class ChatExplorer extends LitElement {
       }
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -367,9 +387,13 @@ export class ChatExplorer extends LitElement {
     this._card = null;
     if (!name) return;
     try {
-      this._card = await api.universes.get(name);
+      const card = await api.universes.get(name);
+      if (this._selected !== name) return;
+      this._card = card;
+      // New chats start on the universe's first scenario; "none" stays a choice.
+      this._scenario = card.scenarios?.[0]?.name ?? "";
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -424,7 +448,7 @@ export class ChatExplorer extends LitElement {
       await this.load();
       this.open(info.id);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }

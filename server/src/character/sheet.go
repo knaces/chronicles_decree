@@ -48,6 +48,9 @@ type Character struct {
 	SourceKey string `json:"source_key,omitempty"`
 	CreatedAt int64  `json:"created_at"`
 	UpdatedAt int64  `json:"updated_at"`
+	// Created is the decoded creation date (YYYY-MM-DD) from the name's
+	// date code. It is derived on read and never stored.
+	Created string `json:"created,omitempty"`
 }
 
 // Entry is one prose block (description or notes): its content plus the
@@ -245,6 +248,33 @@ func NormalizeEntry(entry *Entry, kind EntryKind, display string) error {
 	return nil
 }
 
+// NormalizeEntries validates and canonicalizes an optional extra-lore map:
+// trimmed keys, a keyword block, a required description, and the shared
+// trigger contract. Trimmed names re-key the map in place. It is the one
+// contract for library sheets and universe character cards.
+func NormalizeEntries(entries map[string]lorebooks.Spec) error {
+	for name, spec := range entries {
+		key := strings.TrimSpace(name)
+		if key == "" {
+			return fmt.Errorf("%w: character entry name is required", apperr.ErrValidation)
+		}
+		if spec.Keyword == nil {
+			spec.Keyword = &lorebooks.Keyword{}
+		}
+		if strings.TrimSpace(spec.Description) == "" {
+			return fmt.Errorf("%w: entry %q: description is required", apperr.ErrValidation, key)
+		}
+		if _, err := spec.Normalize(key); err != nil {
+			return fmt.Errorf("%w: entry %q: %v", apperr.ErrValidation, key, err)
+		}
+		if key != name {
+			delete(entries, name)
+		}
+		entries[key] = spec
+	}
+	return nil
+}
+
 // normalizeCharacter applies the description/notes defaults and validates
 // the trigger/entry specs. Contents remain the single source of truth;
 // stored trigger JSON never carries the description.
@@ -260,27 +290,8 @@ func normalizeCharacter(c *Character) error {
 	if err := NormalizeEntry(&c.Notes, EntryNotes, display); err != nil {
 		return err
 	}
-
-	for name, spec := range c.Entries {
-		key := strings.TrimSpace(name)
-		if key == "" {
-			return fmt.Errorf("%w: character entry name is required", apperr.ErrValidation)
-		}
-		if spec.Keyword == nil {
-			spec.Keyword = &lorebooks.Keyword{}
-		}
-		if strings.TrimSpace(spec.Description) == "" {
-			return fmt.Errorf("%w: entry %q: description is required", apperr.ErrValidation, key)
-		}
-		if err := validateTrigger(spec, key); err != nil {
-			return fmt.Errorf("%w: entry %q: %v", apperr.ErrValidation, key, err)
-		}
-		if key != name {
-			delete(c.Entries, name)
-			c.Entries[key] = spec
-		} else {
-			c.Entries[name] = spec
-		}
+	if err := NormalizeEntries(c.Entries); err != nil {
+		return err
 	}
 	images, err := imageasset.Normalize(c.Images)
 	if err != nil {
@@ -288,14 +299,6 @@ func normalizeCharacter(c *Character) error {
 	}
 	c.Images = images
 	return nil
-}
-
-func validateTrigger(spec lorebooks.Spec, name string) error {
-	if strings.TrimSpace(spec.Description) == "" {
-		spec.Description = name
-	}
-	_, err := spec.Normalize(name)
-	return err
 }
 
 // storedEntry is the trigger JSON shape. The explicit transient pointer
@@ -411,6 +414,9 @@ func fromRecord(rec storage.CharacterRecord) (Character, error) {
 		if err := json.Unmarshal([]byte(rec.Images), &c.Images); err != nil {
 			return Character{}, fmt.Errorf("character %d images: %w", rec.ID, err)
 		}
+	}
+	if created, ok := identity.CreatedAt(c.Name); ok {
+		c.Created = created.Format("2006-01-02")
 	}
 	return c, nil
 }

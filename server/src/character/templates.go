@@ -13,6 +13,7 @@ import (
 
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/jsonc"
+	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -56,11 +57,10 @@ func (m *Manager) TemplateRoot() string { return m.templateRoot }
 // keyed by file name. The card file inside a folder is <folder>.json
 // (preferred), then character.json, then a single other JSON (legacy).
 //
-// Missing cards are added. Existing rows are left alone unless force is set,
-// or the file carries the same creator and a strictly higher version (the
-// shared-sheet upgrade rule). Renaming a file inside a folder keeps the row
-// (the folder key is adopted); the explicit reload forces the template copy
-// over the library row.
+// Missing cards are added. A renamed folder is adopted by display name or
+// identical content (same row, new source key). Template files are
+// authoritative: a content change updates the row in place; force is retained
+// for the reload API but is no longer required for content changes.
 func (m *Manager) SyncTemplates(ctx context.Context, force bool) (TemplateReport, error) {
 	report := TemplateReport{}
 	root := m.TemplateRoot()
@@ -138,14 +138,21 @@ func (m *Manager) SyncTemplates(ctx context.Context, force bool) (TemplateReport
 	return report, nil
 }
 
-// templateCardFile resolves the card file inside one template folder. It
-// returns "" when the folder has no card file; an ambiguous folder (multiple
-// JSON files, none of the known names) returns the names for the warning.
+// templateCardFile resolves the card file inside one template folder. The
+// default is the file named after the card's canonical identity (D9); the
+// stable folder key (<folder>.json) and the generic character.json remain
+// supported fallbacks, then a lone JSON file. A folder where more than one
+// candidate remains is ambiguous and reported instead of guessed.
 func templateCardFile(dir, folder string) (string, []string, error) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return "", nil, err
 	}
+	type candidate struct {
+		file     string
+		cardName string
+	}
+	var candidates []candidate
 	var jsons []string
 	for _, entry := range entries {
 		if entry.IsDir() || !strings.EqualFold(filepath.Ext(entry.Name()), ".json") {
@@ -154,23 +161,74 @@ func templateCardFile(dir, folder string) (string, []string, error) {
 		if entry.Name() == "template.json" {
 			continue
 		}
+		path := filepath.Join(dir, entry.Name())
 		jsons = append(jsons, entry.Name())
+		candidates = append(candidates, candidate{
+			file: entry.Name(), cardName: templateCardNameInFile(path),
+		})
 	}
-	preferred := folder + ".json"
-	for _, name := range jsons {
-		if strings.EqualFold(name, preferred) {
-			return filepath.Join(dir, name), jsons, nil
+	// 1. canonical entity name: <canonical>.json (case-insensitive on Windows).
+	var named []candidate
+	for _, c := range candidates {
+		stem := strings.TrimSuffix(c.file, filepath.Ext(c.file))
+		if c.cardName != "" && strings.EqualFold(stem, c.cardName) {
+			named = append(named, c)
 		}
 	}
-	for _, name := range jsons {
-		if strings.EqualFold(name, templateCardName) {
-			return filepath.Join(dir, name), jsons, nil
+	if len(named) > 0 {
+		// Prefer a file named after the full canonical identity when a legacy
+		// display-named file (e.g. Mira.json) sits next to it (7L7_Mira.json).
+		var coded []candidate
+		for _, c := range named {
+			if identity.HasPrefix(c.cardName) {
+				coded = append(coded, c)
+			}
+		}
+		switch {
+		case len(coded) == 1:
+			return filepath.Join(dir, coded[0].file), jsons, nil
+		case len(coded) > 1:
+			return "", jsons, nil
+		case len(named) == 1:
+			return filepath.Join(dir, named[0].file), jsons, nil
+		default:
+			return "", jsons, nil
 		}
 	}
-	if len(jsons) == 1 {
-		return filepath.Join(dir, jsons[0]), jsons, nil
+	// 2. stable folder-key file, 3. the generic fallback.
+	for _, name := range []string{folder + ".json", templateCardName} {
+		for _, c := range candidates {
+			if strings.EqualFold(c.file, name) {
+				return filepath.Join(dir, c.file), jsons, nil
+			}
+		}
+	}
+	// 4. a lone JSON file is unambiguous.
+	if len(candidates) == 1 {
+		return filepath.Join(dir, candidates[0].file), jsons, nil
 	}
 	return "", jsons, nil
+}
+
+// templateCardNameInFile reads the canonical `name` from one candidate card so
+// discovery can recognize a file named after the entity. Malformed files stay
+// candidates for the folder-key/generic/lone fallbacks.
+func templateCardNameInFile(path string) string {
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return ""
+	}
+	expanded, err := jsonc.Expand(raw)
+	if err != nil {
+		return ""
+	}
+	var probe struct {
+		Name string `json:"name"`
+	}
+	if err := json.Unmarshal(expanded, &probe); err != nil {
+		return ""
+	}
+	return strings.TrimSpace(probe.Name)
 }
 
 func (m *Manager) syncTemplate(ctx context.Context, key, folder string, sheet Character, force bool, report *TemplateReport) error {
@@ -183,6 +241,22 @@ func (m *Manager) syncTemplate(ctx context.Context, key, folder string, sheet Ch
 			return adoptErr
 		}
 		if ok {
+			existing, err = adopted, nil
+		}
+	}
+	if errors.Is(err, storage.ErrNotFound) {
+		// A renamed folder carries a new source key. Find the existing row by
+		// display name (or identical content) and re-key it instead of
+		// importing a duplicate. Chats/party rows keep the same character ID.
+		adopted, matches, adoptErr := m.adoptTemplateRow(ctx, key, sheet)
+		if adoptErr != nil {
+			return adoptErr
+		}
+		switch {
+		case matches > 1:
+			report.Warnings = append(report.Warnings, fmt.Sprintf(
+				"character: %s: %d template rows share this identity; not re-keyed", key, matches))
+		case matches == 1:
 			existing, err = adopted, nil
 		}
 	}
@@ -215,14 +289,14 @@ func (m *Manager) syncTemplate(ctx context.Context, key, folder string, sheet Ch
 		report.Duplicates++
 		return nil
 	}
-	if force || identity.CanUpgrade(sheet.CreatedBy, sheet.Version, current.CreatedBy, current.Version) {
-		if _, err := m.Import(ctx, TemplateSource, key, sheet); err != nil {
-			return err
-		}
-		report.Updated++
-		return nil
+	// Template files are authoritative for source=template rows: a content
+	// change applies in place. The force flag is kept for the reload API; the
+	// version rule governs shared-sheet imports, not the shipped files.
+	_ = force
+	if _, err := m.Import(ctx, TemplateSource, key, sheet); err != nil {
+		return err
 	}
-	report.Skipped++
+	report.Updated++
 	return nil
 }
 
@@ -250,6 +324,76 @@ func (m *Manager) adoptTemplateKey(ctx context.Context, folder, key string) (sto
 		return updated, true, nil
 	}
 	return storage.CharacterRecord{}, false, nil
+}
+
+// adoptTemplateRow finds an existing template row that is the same entity
+// under a renamed source key. A unique display name wins; otherwise a unique
+// name-free content fingerprint does. The row is re-keyed in place (the
+// character ID stays stable for party references). matches is the number of
+// ambiguous display-name candidates (0 or 1 means no ambiguity).
+func (m *Manager) adoptTemplateRow(ctx context.Context, key string, sheet Character) (storage.CharacterRecord, int, error) {
+	candidate := sheet
+	if sheet.Entries != nil {
+		candidate.Entries = make(map[string]lorebooks.Spec, len(sheet.Entries))
+		for name, spec := range sheet.Entries {
+			candidate.Entries[name] = spec
+		}
+	}
+	if err := normalizeCharacter(&candidate); err != nil {
+		return storage.CharacterRecord{}, 0, err
+	}
+	display := identity.DisplayName(strings.TrimSpace(sheet.Name))
+	want, err := identity.Fingerprint(templateContentForFingerprint(candidate))
+	if err != nil {
+		return storage.CharacterRecord{}, 0, err
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	recs, err := m.store.ListCharacters(ctx)
+	if err != nil {
+		return storage.CharacterRecord{}, 0, err
+	}
+	var byName, byContent []storage.CharacterRecord
+	for _, rec := range recs {
+		if rec.Source != TemplateSource || rec.SourceKey == key {
+			continue
+		}
+		current, cerr := fromRecord(rec)
+		if cerr != nil {
+			continue
+		}
+		if display != "" && identity.DisplayName(strings.TrimSpace(current.Name)) == display {
+			byName = append(byName, rec)
+		}
+		fingerprint, ferr := identity.Fingerprint(templateContentForFingerprint(current))
+		if ferr == nil && fingerprint == want {
+			byContent = append(byContent, rec)
+		}
+	}
+	var match *storage.CharacterRecord
+	switch {
+	case len(byName) == 1:
+		match = &byName[0]
+	case len(byName) > 1:
+		return storage.CharacterRecord{}, len(byName), nil
+	case len(byContent) == 1:
+		match = &byContent[0]
+	default:
+		return storage.CharacterRecord{}, 0, nil
+	}
+	rec := *match
+	rec.SourceKey = key
+	updated, err := m.store.UpdateCharacter(ctx, rec)
+	return updated, 1, err
+}
+
+// templateContentForFingerprint ignores the display name so a rename with
+// unchanged content is still recognized as the same template entity.
+func templateContentForFingerprint(c Character) Character {
+	c = sheetForFingerprint(c)
+	c.Name = ""
+	return c
 }
 
 // templateKeyFolder reports the folder segment of a legacy relative key

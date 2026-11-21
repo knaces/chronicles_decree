@@ -5,6 +5,7 @@ import "./ui-help";
 import { auth } from "../state/auth";
 import { toast } from "../state/toast";
 import type { SystemInfo } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // Admin-only core system settings. Changes are stored in the system DB
 // and applied on the next server start.
@@ -29,11 +30,11 @@ export class SettingsSystem extends LitElement {
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .hint {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .error {
         color: var(--danger);
@@ -79,7 +80,7 @@ export class SettingsSystem extends LitElement {
       this._listen = this._info.listen;
       this._port = this._info.port;
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -96,7 +97,7 @@ export class SettingsSystem extends LitElement {
       toast("system settings saved", "success");
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 

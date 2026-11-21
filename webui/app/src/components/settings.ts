@@ -47,7 +47,7 @@ export class SettingsScreen extends LitElement {
         display: flex;
         gap: 6px;
         align-items: center;
-        padding: 8px;
+        padding: var(--space-2);
         border-bottom: 1px solid var(--border);
         background: var(--panel);
         flex-wrap: wrap;
@@ -64,7 +64,7 @@ export class SettingsScreen extends LitElement {
       @media (max-width: 700px) {
         header {
           flex-wrap: nowrap;
-          gap: 4px;
+          gap: var(--space-1);
           padding: 6px;
         }
         header strong {
@@ -98,7 +98,7 @@ export class SettingsScreen extends LitElement {
       main {
         flex: 1;
         overflow: auto;
-        padding: 12px;
+        padding: var(--space-3);
       }
       main.fill {
         display: flex;
@@ -111,7 +111,7 @@ export class SettingsScreen extends LitElement {
       .workspace {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         min-height: 0;
       }
       .workspace-nav {
@@ -123,11 +123,11 @@ export class SettingsScreen extends LitElement {
       }
       .workspace-flow {
         margin-left: auto;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .workspace-hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .workspace-body {

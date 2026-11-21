@@ -55,10 +55,12 @@ short version:
   (base URL + secret account + model) matches the universe connection and the
   pipeline's forced-specialized flag is off. A different identity always
   uses the specialized payload.
-- **Party generation** uses a dedicated per-connection scroll cache and the
-  party-specific payload (instructions → personality/example → triggered lore
-  → ScrollCache history within min/max → last 4 `party_rows` turns → post).
-  It no longer piggybacks the universe payload.
+- **Party generation** piggybacks the universe payload when the call runs on
+  the universe connection identity and `party_specialized` is off
+  (instructions → personality/example → triggered lore → cached ScrollCache
+  minus the last four continuous turns → post). A different connection, or an
+  enabled `party_specialized`, uses the short format and its own identity
+  cache.
 - **Universe `user` mode** has no separate reaction call: party turns are
   before the user turn; `party.post_instruct` is prepended to the user post
   instructions; pacing is not inserted.
@@ -74,13 +76,13 @@ short version:
 
 Known gaps to record (not fixed by this plan):
 
-- The party-settings UI only exposes the specialized checkbox and max history;
-  when specialized is enabled it does not expose the full set of
-  specialized-payload controls. Tracked as D-060.
-- Swiping currently hides the committed reply while the alternative
-  generates; the original should stay visible. Tracked as D-058.
-- Turn details does not show provider thinking/reasoning; a Thinking tab is
-  planned. Tracked as D-059.
+- The party-settings UI now exposes the generation blocks and the connection
+  `party_specialized` window; D-060 is resolved.
+- Swiping keeps the committed reply visible above the carousel; D-058 is
+  resolved.
+- Turn details has a Thinking tab; D-059 is resolved.
+- The only remaining gap is stored-request replay (D-083), which needs a
+  raw-body passthrough in the provider layer.
 
 ## Phase 1 - Diagnostics quick wins - **landed 2026-11-19**
 

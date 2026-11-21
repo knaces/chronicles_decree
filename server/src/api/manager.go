@@ -93,7 +93,6 @@ func (m *Manager) CreateAPI(ctx context.Context, a API) (API, error) {
 	if a.Config == nil {
 		a.Config = &APIConfig{}
 	}
-	a.Config.Name = a.Name
 	if err := validateEndpointConfig(spec, a.Config.Endpoint); err != nil {
 		return API{}, err
 	}
@@ -109,7 +108,7 @@ func (m *Manager) CreateAPI(ctx context.Context, a API) (API, error) {
 		return API{}, err
 	}
 	row, err := m.store.CreateAPI(ctx, storage.APIRecord{
-		Connection: a.Connection, API: a.Protocol, Config: marshalConfig(a.Config),
+		Name: a.Name, Connection: a.Connection, API: a.Protocol, Config: marshalConfig(a.Config),
 	})
 	if err != nil {
 		return API{}, err
@@ -174,7 +173,6 @@ func (m *Manager) UpdateAPI(ctx context.Context, id int64, a API) (API, error) {
 	if existing.Name == "" {
 		existing.Name = existing.Protocol
 	}
-	existing.Config.Name = existing.Name
 	spec, err := validateProvider(existing.Protocol)
 	if err != nil {
 		return API{}, err
@@ -197,7 +195,7 @@ func (m *Manager) UpdateAPI(ctx context.Context, id int64, a API) (API, error) {
 		}
 	}
 	row, err := m.store.UpdateAPI(ctx, id, storage.APIRecord{
-		Connection: existing.Connection, API: existing.Protocol,
+		Name: existing.Name, Connection: existing.Connection, API: existing.Protocol,
 		Config: marshalConfig(existing.Config),
 	})
 	if err != nil {
@@ -494,14 +492,12 @@ func marshalConfig(v any) json.RawMessage {
 }
 
 func apiFromRecord(r storage.APIRecord) API {
-	a := API{ID: r.ID, Connection: r.Connection, Protocol: r.API}
+	a := API{ID: r.ID, Name: strings.TrimSpace(r.Name), Connection: r.Connection, Protocol: r.API}
 	if len(r.Config) > 0 {
 		a.Config = new(APIConfig)
 		_ = json.Unmarshal(r.Config, a.Config)
 	}
-	if a.Config != nil && strings.TrimSpace(a.Config.Name) != "" {
-		a.Name = strings.TrimSpace(a.Config.Name)
-	} else {
+	if a.Name == "" {
 		a.Name = a.Protocol
 	}
 	return a

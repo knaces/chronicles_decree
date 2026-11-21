@@ -9,6 +9,7 @@ import {
   finishCapture,
   recordCapture,
 } from "../state/capture";
+import { errorMessage } from "./errors";
 
 export interface SSEEvent {
   id: number;
@@ -145,7 +146,7 @@ async function startJob(req: JobStartRequest): Promise<void> {
       signal: req.signal,
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     const aborted = err instanceof Error && err.name === "AbortError";
     finishCapture(captureKey, aborted ? "cancelled" : "error", message);
     throw err;
@@ -334,7 +335,7 @@ export async function attachJob(
       );
     } catch (err) {
       const aborted = err instanceof Error && err.name === "AbortError";
-      finishCapture(key, aborted ? "cancelled" : "error", err instanceof Error ? err.message : String(err));
+      finishCapture(key, aborted ? "cancelled" : "error", errorMessage(err));
       throw err;
     }
     if (!res.ok || !res.body) {
@@ -430,7 +431,7 @@ export async function attachJob(
       finishCapture(
         key,
         aborted ? "cancelled" : "error",
-        err instanceof Error ? err.message : String(err),
+        errorMessage(err),
       );
       throw err;
     }
@@ -440,5 +441,4 @@ export async function attachJob(
     backoff = Math.min(10_000, backoff * 2);
   }
 }
-
 

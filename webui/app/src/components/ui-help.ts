@@ -54,10 +54,10 @@ export class UiHelp extends LitElement {
         max-width: min(320px, calc(100vw - 16px));
         padding: 7px 9px;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         background: var(--panel-raised);
         color: var(--text);
-        font-size: 11px;
+        font-size: var(--font-hint);
         line-height: 1.45;
         white-space: normal;
         text-align: left;

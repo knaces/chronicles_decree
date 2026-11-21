@@ -7,6 +7,7 @@ import type { ChatTurn } from "../api/types";
 import "./virtual-scroller";
 import "./chat-turn-row";
 import type { VirtualScroller } from "./virtual-scroller";
+import { errorMessage } from "../api/errors";
 
 // Read-only older/filtered history. Pulls independent windows from the
 // server; the main chat keeps its own fixed newest window.
@@ -37,7 +38,7 @@ export class HistoryBrowser extends LitElement {
         display: flex;
         gap: 6px;
         align-items: center;
-        padding: 8px;
+        padding: var(--space-2);
         border-bottom: 1px solid var(--border);
         background: var(--panel);
       }
@@ -51,12 +52,12 @@ export class HistoryBrowser extends LitElement {
         padding: 6px 8px;
         border-bottom: 1px solid var(--border);
         background: var(--panel);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .filters label {
         display: grid;
         gap: 1px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .filters input,
@@ -65,7 +66,7 @@ export class HistoryBrowser extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 2px 5px;
       }
       .filters .q {
@@ -79,9 +80,9 @@ export class HistoryBrowser extends LitElement {
       .meta {
         display: flex;
         flex-wrap: wrap;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .meta .spacer {
@@ -173,7 +174,7 @@ export class HistoryBrowser extends LitElement {
     } catch (err) {
       if (seq !== this.seq) return;
       this._loading = false;
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -195,7 +196,7 @@ export class HistoryBrowser extends LitElement {
     } catch (err) {
       if (seq !== this.seq) return;
       this._loading = false;
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 

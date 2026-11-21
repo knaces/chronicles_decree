@@ -13,8 +13,8 @@ import type {
   ScrollBudgetSettings,
   ScrollSettings,
 } from "../api/types";
-import { cachedProfile, loadProfile, patchProfile } from "./profile";
-import { api } from "../api/client";
+import { loadProfile, patchProfile } from "./profile";
+import { clampNumber } from "./numbers";
 
 export const DEFAULT_RAMP_MIN = 8192;
 export const DEFAULT_RAMP_MAX = 65536;
@@ -288,22 +288,6 @@ export function previewReport(preview: BudgetPreview): BudgetReport {
   };
 }
 
-let scrollDefaults: Defaults | null = null;
-
-/** Loads GET /defaults once (settings preview needs the shipped base). */
-export async function loadScrollDefaults(force = false): Promise<Defaults> {
-  if (scrollDefaults && !force) return scrollDefaults;
-  scrollDefaults = await api.defaults.get();
-  return scrollDefaults;
-}
-
-/** Reads the current effective scroll settings from the cached profile. */
-export function currentScroll(): Promise<EffectiveScroll> {
-  return loadProfile().then((profile) =>
-    effectiveScroll(scrollDefaults, profile.config.scroll as ScrollSettings | undefined),
-  );
-}
-
 /**
  * Saves the whole scroll domain. Config merges are shallow, so the writer
  * must own every scroll sub-key to avoid dropping a sibling domain.
@@ -322,16 +306,9 @@ function budgetScale(mcw: number, rampMin: number, rampMax: number): number {
 }
 
 function clampInt(value: number, lo: number, hi: number): number {
-  if (!Number.isFinite(value)) return lo;
-  return Math.min(hi, Math.max(lo, Math.round(value)));
+  return Math.round(clampNumber(value, lo, hi, lo));
 }
 
 function positive(value: number | undefined, fallback: number): number {
   return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : fallback;
-}
-
-/** Whether the profile has a saved scroll override (drives "reset" UI). */
-export function hasStoredScroll(): boolean {
-  const config = cachedProfile()?.config;
-  return !!config && typeof config.scroll === "object" && config.scroll !== null;
 }

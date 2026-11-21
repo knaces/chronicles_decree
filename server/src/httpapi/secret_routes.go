@@ -1,8 +1,8 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
-	"strconv"
 )
 
 // listSecrets returns secret names/accounts only — values never leave the server.
@@ -27,15 +27,9 @@ func (h *handlers) putSecret(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "secret name is required"})
 		return
 	}
-	var req putSecretRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	if err := h.deps.Secrets.Set(r.Context(), name, req.Value, req.Account); err != nil {
-		writeError(w, err)
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
+	route(w, r, http.StatusNoContent, func(ctx context.Context, req putSecretRequest) (any, error) {
+		return nil, h.deps.Secrets.Set(ctx, name, req.Value, req.Account)
+	})
 }
 
 // deleteSecret removes one secret (409 while an api references it).
@@ -54,10 +48,5 @@ func (h *handlers) deleteSecret(w http.ResponseWriter, r *http.Request) {
 
 // parseQueryID parses one numeric query parameter, replying 400.
 func parseQueryID(w http.ResponseWriter, raw, name string) (int64, bool) {
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id < 1 {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid " + name})
-		return 0, false
-	}
-	return id, true
+	return queryInt(w, raw, name, 1)
 }

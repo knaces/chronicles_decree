@@ -17,6 +17,7 @@ import (
 // connection type; type/model live on ConnectionRecord.
 type APIRecord struct {
 	ID         int64
+	Name       string
 	Connection string // base URL
 	API        string // provider key
 	Config     json.RawMessage
@@ -35,8 +36,8 @@ type ConnectionRecord struct {
 // CreateAPI inserts an api row.
 func (m *Manager) CreateAPI(ctx context.Context, r APIRecord) (APIRecord, error) {
 	res, err := m.core.ExecContext(ctx,
-		`INSERT INTO api (connection, api, config) VALUES (?, ?, ?)`,
-		r.Connection, r.API, rawOrNull(r.Config),
+		`INSERT INTO api (name, connection, api, config) VALUES (?, ?, ?, ?)`,
+		r.Name, r.Connection, r.API, rawOrNull(r.Config),
 	)
 	if err != nil {
 		return APIRecord{}, fmt.Errorf("storage: create api: %w", err)
@@ -53,8 +54,8 @@ func (m *Manager) GetAPI(ctx context.Context, id int64) (APIRecord, error) {
 	var r APIRecord
 	var config sql.NullString
 	err := m.core.QueryRowContext(ctx,
-		`SELECT id, connection, api, config FROM api WHERE id = ?`, id,
-	).Scan(&r.ID, &r.Connection, &r.API, &config)
+		`SELECT id, name, connection, api, config FROM api WHERE id = ?`, id,
+	).Scan(&r.ID, &r.Name, &r.Connection, &r.API, &config)
 	if errors.Is(err, sql.ErrNoRows) {
 		return APIRecord{}, fmt.Errorf("storage: api %d: %w", id, ErrNotFound)
 	}
@@ -68,7 +69,7 @@ func (m *Manager) GetAPI(ctx context.Context, id int64) (APIRecord, error) {
 // ListAPIs returns every api row in id order.
 func (m *Manager) ListAPIs(ctx context.Context) ([]APIRecord, error) {
 	rows, err := m.core.QueryContext(ctx,
-		`SELECT id, connection, api, config FROM api ORDER BY id`)
+		`SELECT id, name, connection, api, config FROM api ORDER BY id`)
 	if err != nil {
 		return nil, fmt.Errorf("storage: list apis: %w", err)
 	}
@@ -77,7 +78,7 @@ func (m *Manager) ListAPIs(ctx context.Context) ([]APIRecord, error) {
 	for rows.Next() {
 		var r APIRecord
 		var config sql.NullString
-		if err := rows.Scan(&r.ID, &r.Connection, &r.API, &config); err != nil {
+		if err := rows.Scan(&r.ID, &r.Name, &r.Connection, &r.API, &config); err != nil {
 			return nil, fmt.Errorf("storage: scan api: %w", err)
 		}
 		r.Config = json.RawMessage(config.String)
@@ -89,8 +90,8 @@ func (m *Manager) ListAPIs(ctx context.Context) ([]APIRecord, error) {
 // UpdateAPI overwrites an api row's mutable columns.
 func (m *Manager) UpdateAPI(ctx context.Context, id int64, r APIRecord) (APIRecord, error) {
 	_, err := m.core.ExecContext(ctx,
-		`UPDATE api SET connection=?, api=?, config=? WHERE id=?`,
-		r.Connection, r.API, rawOrNull(r.Config), id,
+		`UPDATE api SET name=?, connection=?, api=?, config=? WHERE id=?`,
+		r.Name, r.Connection, r.API, rawOrNull(r.Config), id,
 	)
 	if err != nil {
 		return APIRecord{}, fmt.Errorf("storage: update api %d: %w", id, err)

@@ -141,11 +141,5 @@ func (h *handlers) deleteImage(w http.ResponseWriter, r *http.Request) {
 }
 
 func pathMemberIDValue(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
-	raw := r.PathValue(name)
-	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id < 1 {
-		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid " + name})
-		return 0, false
-	}
-	return id, true
+	return pathInt(w, r, name, 1)
 }

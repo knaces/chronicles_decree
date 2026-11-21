@@ -33,26 +33,26 @@ export class CommandHelp extends LitElement {
       header {
         display: flex;
         align-items: baseline;
-        gap: 8px;
+        gap: var(--space-2);
       }
       h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--font-body);
       }
       .section-title {
         margin-top: 6px;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
         color: var(--muted);
         text-transform: uppercase;
         letter-spacing: 0.05em;
       }
       .hint {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .command {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 8px 10px;
         display: grid;
         gap: 3px;
@@ -60,10 +60,10 @@ export class CommandHelp extends LitElement {
       .usage {
         font-family: var(--mono, monospace);
         color: var(--accent);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .summary {
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .examples {
         display: flex;
@@ -73,9 +73,9 @@ export class CommandHelp extends LitElement {
       .examples code {
         background: var(--bg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 1px 5px;
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       footer {
         display: flex;

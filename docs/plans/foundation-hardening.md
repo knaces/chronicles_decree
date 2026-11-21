@@ -1,9 +1,10 @@
 # Foundation Hardening Plan (2026-11-19)
 
-> **Status:** active. This plan supersedes the **sequencing** of
-> [roadmap.md](roadmap.md), not its verified findings or the durable `D-###`
-> records. New work goes here; `roadmap.md` remains the inventory reference and
-> `priority-audit.md` remains the historical audit.
+> **Status:** landed (2026-11-21). The primary sequence is closed; the rows
+> marked partial/first-slice (D-026, D-028, D-073 remainder, D-083, and the
+> deferred features) are tracked in [deferred.md](../deferred.md). The next
+> sequencing is [foundation-replan.md](foundation-replan.md). This file is kept
+> as the execution record and stops being edited.
 >
 > **Premise:** the program is not deployed. Breaking changes, dev-schema
 > rebuilds, and destructive simplification are allowed. Prefer one mechanism
@@ -151,7 +152,7 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 | 5.4 | Per-member out-of-turn Generate — **landed 2026-11-20** | FEAT-04 remainder / FH-18 | `member` on `POST /chats/{id}/party/generate`; forced-member party phase; per-row ⚡ in the panel | M |
 | 5.5 | Image management: regenerate with overrides, variants, retry, metadata inspector — **landed 2026-11-20** | D-077 / FH-19 | `POST /chats/{id}/images/{imageID}/regenerate` + `variant_of`/`steps`/`cfg` (chat v6); `image-inspector` dialog; variant arrows per group | M |
 | 5.6 | Collapsible image rows + expand/collapse-all — **landed 2026-11-20** | D-078 / FH-19 | Thumbnail rows with per-row expand; media-rail toggle persists `layout.images_collapsed` | S |
-| 5.7 | Image lab menu entry — **landed 2026-11-20** | D-071 / FH-19 | "Image lab" item on landing and in the chat Global menu (debug window Images tab) | S–M |
+| 5.7 | Image lab menu entry — **landed then revised 2026-11-20** | D-071 / FH-19 | The Image lab lives in the Debug window's Images tab; the standalone landing/Global entries were removed in the FH-19 revision (entry now under Global → Debug) | S–M |
 | 5.8 | Connections tab redesign — **partially landed 2026-11-20** | D-073 / FH-20 | API titles are names again (ids moved to the meta line); the full IA/row redesign remains | M |
 | 5.9 | Model picker catalog/filter affordances + provider capability fallback — **landed 2026-11-20** | D-074, D-076, D-072 remainder / FH-20 | Picker shows count/path/type and offers show-all (`?all=1`); OpenAI id-only catalogs stay unfiltered by decision | S–M |
 | 5.10 | Unified Generation workspace - **landed 2026-11-20** | D-069 / FH-20 | One Generation tab with shared sub-navigation: Connections, Global Queue, Images panes; `?tab=connections|queue|images` deep links | M |

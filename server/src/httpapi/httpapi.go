@@ -257,6 +257,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("PUT /universes/{name}", h.putUniverse)
 	mux.HandleFunc("DELETE /universes/{name}", h.deleteUniverse)
 	mux.HandleFunc("POST /universes/{name}/copy", h.copyUniverse)
+	mux.HandleFunc("POST /universes/{name}/rename", h.renameUniverse)
 	mux.HandleFunc("POST /universes/{name}/characters", h.createUniverseCharacter)
 	mux.HandleFunc("PUT /universes/{name}/characters/{key}", h.putUniverseCharacter)
 	mux.HandleFunc("POST /universes/{name}/characters/{key}/copy", h.copyUniverseCharacter)
@@ -336,9 +337,24 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 
 // pathID parses one numeric path segment, replying 400 on garbage.
 func pathID(w http.ResponseWriter, r *http.Request, name string) (int64, bool) {
+	return pathInt(w, r, name, 1)
+}
+
+// pathInt parses one numeric path segment with a minimum value, replying 400.
+func pathInt(w http.ResponseWriter, r *http.Request, name string, min int64) (int64, bool) {
 	raw := r.PathValue(name)
 	id, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil || id < 1 || strings.ContainsRune(raw, '-') {
+	if err != nil || id < min || strings.ContainsRune(raw, '-') {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid " + name})
+		return 0, false
+	}
+	return id, true
+}
+
+// queryInt parses one numeric query parameter with a minimum, replying 400.
+func queryInt(w http.ResponseWriter, raw, name string, min int64) (int64, bool) {
+	id, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || id < min || strings.ContainsRune(raw, '-') {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid " + name})
 		return 0, false
 	}

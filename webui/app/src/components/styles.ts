@@ -326,8 +326,8 @@ export const uiStyles = css`
   .badge {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    font-size: 10px;
+    gap: var(--space-1);
+    font-size: calc(var(--font-hint) - 1px);
     color: var(--muted);
     border: 1px solid var(--border);
     border-radius: var(--radius-pill);
@@ -367,7 +367,7 @@ export const uiStyles = css`
       grid-template-columns: 1fr;
     }
     .actions-bar {
-      gap: 4px;
+      gap: var(--space-1);
     }
     .actions-bar button,
     .actions-bar .primary {
@@ -387,7 +387,7 @@ export const uiStyles = css`
     input:not([type="checkbox"]):not([type="radio"]),
     select,
     textarea {
-      font-size: 16px;
+      font-size: calc(var(--font-title) + 1px);
     }
     input[type="checkbox"],
     input[type="radio"] {
@@ -409,33 +409,33 @@ export const formStyles = css`
   label {
     display: grid;
     gap: 2px;
-    font-size: 12px;
+    font-size: var(--font-label);
   }
   fieldset {
     border: 1px solid var(--border);
-    border-radius: 6px;
-    padding: 8px;
+    border-radius: var(--radius);
+    padding: var(--space-2);
   }
   legend {
-    font-size: 12px;
+    font-size: var(--font-label);
     color: var(--muted);
   }
   .grid {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: var(--space-2);
   }
   .hint {
-    font-size: 11px;
+    font-size: var(--font-hint);
     color: var(--muted);
   }
   .status-error {
     color: var(--danger);
-    font-size: 12px;
+    font-size: var(--font-label);
   }
   .status-ok {
     color: #6fbf73;
-    font-size: 12px;
+    font-size: var(--font-label);
   }
   @media (max-width: 780px) {
     .grid {
@@ -460,14 +460,14 @@ export const libraryStyles = css`
     display: flex;
     flex-direction: column;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: var(--panel);
     overflow: hidden;
   }
   .sidebar-head {
     display: flex;
-    gap: 4px;
-    padding: 8px;
+    gap: var(--space-1);
+    padding: var(--space-2);
     border-bottom: 1px solid var(--border);
   }
   .sidebar-head input {
@@ -481,7 +481,7 @@ export const libraryStyles = css`
   .filters {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 4px;
+    gap: var(--space-1);
     padding: 6px 8px;
     border-bottom: 1px solid var(--border);
   }
@@ -489,11 +489,11 @@ export const libraryStyles = css`
     width: 100%;
     min-width: 0;
     padding: 3px 5px;
-    font-size: 12px;
+    font-size: var(--font-label);
   }
   .count {
     padding: 3px 8px;
-    font-size: 11px;
+    font-size: var(--font-hint);
     color: var(--muted);
   }
   .list {
@@ -508,7 +508,7 @@ export const libraryStyles = css`
     display: flex;
     flex-direction: column;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: var(--radius-lg);
     background: var(--panel);
     overflow: hidden;
   }
@@ -522,7 +522,7 @@ export const libraryStyles = css`
   }
   .detail-head h3 {
     margin: 0;
-    font-size: 15px;
+    font-size: var(--font-title);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -561,13 +561,13 @@ export const libraryStyles = css`
     gap: 1px;
   }
   .row-name {
-    font-size: 13px;
+    font-size: calc(var(--font-label) + 1px);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .row-meta {
-    font-size: 11px;
+    font-size: var(--font-hint);
     color: var(--muted);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -575,29 +575,29 @@ export const libraryStyles = css`
   }
   .badge {
     flex: 0 0 auto;
-    font-size: 10px;
+    font-size: calc(var(--font-hint) - 1px);
     color: var(--muted);
     border: 1px solid var(--border);
-    border-radius: 999px;
+    border-radius: var(--radius-pill);
     padding: 0 5px;
     white-space: nowrap;
   }
   .empty {
-    padding: 12px;
+    padding: var(--space-3);
     color: var(--muted);
-    font-size: 12px;
+    font-size: var(--font-label);
   }
   .form-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
+    gap: var(--space-2);
     max-width: 900px;
     align-items: start;
   }
   .form-grid label {
     display: grid;
     gap: 2px;
-    font-size: 12px;
+    font-size: var(--font-label);
   }
   .form-grid .full {
     grid-column: 1 / -1;
@@ -613,12 +613,12 @@ export const libraryStyles = css`
   }
   .status-error {
     color: var(--danger);
-    font-size: 12px;
+    font-size: var(--font-label);
     padding: 0 0 6px;
   }
   .status-ok {
     color: #6fbf73;
-    font-size: 12px;
+    font-size: var(--font-label);
     padding: 0 0 6px;
   }
   @media (max-width: 780px) {

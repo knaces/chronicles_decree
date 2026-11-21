@@ -14,10 +14,10 @@ dice prompts.
 - Named entries with `name`, `text`, optional `shortcut` (`/hi`), optional
   `category`/order. Text may contain the prompt macros (`{{user}}`,
   `{{allparty}}`, …) and `/image`-style commands.
-- Storage: the existing `user.quickreplies` stub becomes a profile DB table
-  (`quick_reply`) with CRUD, or `user.config.quickreplies` if the list stays
-  small. Prefer the table for ordering and future per-chat overrides.
-- API: `GET/POST /quickreplies`, `PUT/DELETE /quickreplies/{name}`.
+- Storage: the former `user.quickreplies` stub is a profile DB table
+  (`quick_reply`, profile schema v5) with CRUD and ordering.
+- API: `GET /quickreplies`, `POST /quickreplies/reorder`,
+  `GET/PUT/DELETE /quickreplies/{name}` (PUT-by-name upserts).
 - UI: a prompt-bar menu/button opens the list; click inserts into the composer
   (or sends when `send` is chosen). The editor is its own **Settings → Quick
   replies** tab (filter, new, create/save/reorder/delete, shortcut

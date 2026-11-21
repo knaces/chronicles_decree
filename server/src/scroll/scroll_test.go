@@ -337,13 +337,16 @@ func TestPromptbookStaticOrder(t *testing.T) {
 	ctx := context.Background()
 
 	pb := promptbook.New(store)
+	savedNames := map[string]string{}
 	for _, e := range []promptbook.Entry{
 		{Name: "style_guide", Text: "Write in terse prose."},
 		{Name: "user_note", Text: "I prefer noir tone."},
 	} {
-		if _, err := pb.Upsert(ctx, e); err != nil {
+		saved, err := pb.Upsert(ctx, e)
+		if err != nil {
 			t.Fatalf("Upsert %s: %v", e.Name, err)
 		}
+		savedNames[e.Name] = saved.Name
 	}
 	// user_note is a user ref; style_guide is ALSO referenced by the
 	// card (cardJSON) and repeated here to pin dedupe.
@@ -370,7 +373,7 @@ func TestPromptbookStaticOrder(t *testing.T) {
 		index[b.Name] = i
 		count[b.Name]++
 	}
-	order := []string{"core_rules", "style_guide", "user_note", "pokemon", "user"}
+	order := []string{"core_rules", savedNames["style_guide"], savedNames["user_note"], "pokemon", "user"}
 	for i := 1; i < len(order); i++ {
 		prev, ok := index[order[i-1]]
 		if !ok {
@@ -384,8 +387,8 @@ func TestPromptbookStaticOrder(t *testing.T) {
 			t.Fatalf("static order broken: %q (%d) before %q (%d)", order[i-1], prev, order[i], cur)
 		}
 	}
-	if count["style_guide"] != 1 {
-		t.Fatalf("style_guide appears %d times, want 1 (dedupe)", count["style_guide"])
+	if count[savedNames["style_guide"]] != 1 {
+		t.Fatalf("style_guide appears %d times, want 1 (dedupe)", count[savedNames["style_guide"]])
 	}
 }
 
@@ -430,13 +433,16 @@ func TestChatScopedPromptbookRefs(t *testing.T) {
 	ctx := context.Background()
 
 	pb := promptbook.New(store)
+	savedNames := map[string]string{}
 	for _, entry := range []promptbook.Entry{
 		{Name: "profile_ref", Text: "Profile supplement."},
 		{Name: "chat_extra", Text: "Chat-scoped supplement."},
 	} {
-		if _, err := pb.Upsert(ctx, entry); err != nil {
+		saved, err := pb.Upsert(ctx, entry)
+		if err != nil {
 			t.Fatalf("Upsert %s: %v", entry.Name, err)
 		}
+		savedNames[entry.Name] = saved.Name
 	}
 	if _, err := user.New(store).Update(ctx, user.Profile{
 		Name:   "Knace",
@@ -459,8 +465,8 @@ func TestChatScopedPromptbookRefs(t *testing.T) {
 			names = append(names, b.Name)
 		}
 	}
-	if len(names) != 2 || names[0] != "profile_ref" || names[1] != "chat_extra" {
-		t.Fatalf("supplements = %v, want [profile_ref chat_extra]", names)
+	if len(names) != 2 || names[0] != savedNames["profile_ref"] || names[1] != savedNames["chat_extra"] {
+		t.Fatalf("supplements = %v, want [%s %s]", names, savedNames["profile_ref"], savedNames["chat_extra"])
 	}
 }
 
@@ -473,7 +479,8 @@ func TestNotifyAllRebuilds(t *testing.T) {
 		t.Fatalf("ContextWindow: %v", err)
 	}
 	pb := promptbook.New(store)
-	if _, err := pb.Upsert(ctx, promptbook.Entry{Name: "late", Text: "Late supplement."}); err != nil {
+	late, err := pb.Upsert(ctx, promptbook.Entry{Name: "late", Text: "Late supplement."})
+	if err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
 	if _, err := user.New(store).Update(ctx, user.Profile{
@@ -491,7 +498,7 @@ func TestNotifyAllRebuilds(t *testing.T) {
 	}
 	found := false
 	for _, b := range payload.Blocks {
-		if b.Source == scroll.SourceUserSupplement && b.Name == "late" {
+		if b.Source == scroll.SourceUserSupplement && b.Name == late.Name {
 			found = true
 		}
 	}

@@ -16,6 +16,8 @@ import {
   renderContextSettings,
   renderContextTabs,
 } from "./context-views";
+import { overrideStyles } from "./override-views";
+import { errorMessage } from "../api/errors";
 
 // Context surface: what is baked, what is compressed, what is volatile,
 // how close the next rebuild is, and the per-chat budget/compression
@@ -43,19 +45,20 @@ export class ContextInspector extends LitElement {
 
   static styles = [
     sharedStyles,
+    overrideStyles,
     css`
       :host {
         display: flex;
         flex-direction: column;
         min-height: 0;
-        gap: 8px;
+        gap: var(--space-2);
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         padding: 10px 12px;
         max-height: 92vh;
         overflow: auto;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       :host(.plain) {
         max-height: none;
@@ -64,24 +67,24 @@ export class ContextInspector extends LitElement {
       }
       header {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
       }
       header h3 {
         margin: 0;
-        font-size: 15px;
+        font-size: var(--font-title);
       }
       .spacer {
         flex: 1;
       }
       .meter {
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
       }
       .bar {
         height: 8px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background: var(--bg);
         border: 1px solid var(--border);
         overflow: hidden;
@@ -96,26 +99,26 @@ export class ContextInspector extends LitElement {
         gap: 10px;
         flex-wrap: wrap;
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .panel {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         min-height: 0;
       }
       .section {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         overflow: hidden;
       }
       .section-head {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         padding: 4px 8px;
         background: var(--bg);
-        font-size: 11px;
+        font-size: var(--font-hint);
         text-transform: uppercase;
         letter-spacing: 0.04em;
         color: var(--muted);
@@ -123,7 +126,7 @@ export class ContextInspector extends LitElement {
       .row {
         display: grid;
         grid-template-columns: auto 1fr auto;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: start;
         padding: 5px 8px;
         border-top: 1px solid var(--border);
@@ -133,9 +136,9 @@ export class ContextInspector extends LitElement {
         background: rgba(124, 156, 255, 0.05);
       }
       .chip {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 0 6px;
         color: var(--muted);
         white-space: nowrap;
@@ -168,7 +171,7 @@ export class ContextInspector extends LitElement {
       }
       .tokens {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
         white-space: nowrap;
       }
       .empty {
@@ -177,13 +180,13 @@ export class ContextInspector extends LitElement {
       }
       fieldset {
         border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
+        border-radius: var(--radius);
+        padding: var(--space-2);
         display: grid;
         gap: 6px;
       }
       legend {
-        font-size: 11px;
+        font-size: var(--font-hint);
         text-transform: uppercase;
         letter-spacing: 0.04em;
         color: var(--muted);
@@ -196,7 +199,7 @@ export class ContextInspector extends LitElement {
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       input,
       select {
@@ -204,11 +207,11 @@ export class ContextInspector extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .actions {
@@ -374,7 +377,7 @@ export class ContextInspector extends LitElement {
       await this.refresh();
       toast("context settings saved", "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     } finally {
       this._saving = false;
     }
@@ -394,7 +397,7 @@ export class ContextInspector extends LitElement {
       await this.refresh();
       toast("context settings reset to inherited", "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     } finally {
       this._saving = false;
     }

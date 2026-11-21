@@ -9,11 +9,6 @@ import type { Defaults } from "../api/types";
 let cached: Defaults | null = null;
 let task: Promise<Defaults> | null = null;
 
-/** The cached payload, or null before the first load. */
-export function cachedDefaults(): Defaults | null {
-  return cached;
-}
-
 /**
  * The file that provided a defaults group or key, walking up to the nearest
  * labeled ancestor. Returns "" when no provenance is loaded.

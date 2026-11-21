@@ -31,6 +31,7 @@ var profileStatements = []string{
 	// URL, provider JSON). Connection type/model live on `connections`.
 	`CREATE TABLE IF NOT EXISTS api (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL DEFAULT '', -- human provider/account label
 		connection TEXT NOT NULL,      -- base URL
 		api TEXT NOT NULL,             -- provider protocol: openai, koboldcpp, openrouter, nanogpt
 		config TEXT                    -- JSON: auth secret reference, default headers, ...

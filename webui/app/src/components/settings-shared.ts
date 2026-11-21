@@ -4,6 +4,7 @@ import { api } from "../api/client";
 import { toast } from "../state/toast";
 import { confirmAction } from "./prompt-dialog";
 import type { ArchiveImportReport, SharedFile } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 type SharedScope = "public" | "profile";
 
@@ -27,8 +28,8 @@ export class SettingsShared extends LitElement {
       }
       .card {
         border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 8px;
+        border-radius: var(--radius-lg);
+        padding: var(--space-2);
         display: grid;
         gap: 6px;
       }
@@ -43,7 +44,7 @@ export class SettingsShared extends LitElement {
       }
       .meta {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .error {
         color: var(--danger);
@@ -78,7 +79,7 @@ export class SettingsShared extends LitElement {
       this._files = publicFiles.files;
       this._profileFiles = profileFiles.files;
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -93,7 +94,7 @@ export class SettingsShared extends LitElement {
       input.value = "";
       await this.load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -118,7 +119,7 @@ export class SettingsShared extends LitElement {
         "success",
       );
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -132,7 +133,7 @@ export class SettingsShared extends LitElement {
       toast(this.archiveSummary(report), "success");
       input.value = "";
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -157,7 +158,7 @@ export class SettingsShared extends LitElement {
       else await api.shared.remove(file.name);
       await this.load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 

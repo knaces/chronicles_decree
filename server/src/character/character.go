@@ -116,7 +116,11 @@ func (m *Manager) create(ctx context.Context, c Character) (Character, error) {
 		return Character{}, err
 	}
 	if _, err := m.store.GetCharacterByName(ctx, c.Name); err == nil {
-		return Character{}, fmt.Errorf("character %q: %w", c.Name, storage.ErrInUse)
+		detail := ""
+		if created, ok := identity.CreatedAt(c.Name); ok {
+			detail = fmt.Sprintf(" (created %s)", created.Format("2006-01-02"))
+		}
+		return Character{}, fmt.Errorf("character %q already exists%s: %w", c.Name, detail, storage.ErrInUse)
 	} else if !errors.Is(err, storage.ErrNotFound) {
 		return Character{}, err
 	}
@@ -153,10 +157,7 @@ func (m *Manager) Update(ctx context.Context, c Character) (Character, error) {
 	if err := identity.ValidateDisplay(display); err != nil {
 		return Character{}, err
 	}
-	code := identity.CodeOf(currentSheet.Name)
-	if code == "" {
-		code = identity.Prefix(m.now())
-	}
+	code := identity.KeepCode(identity.CodeOf(currentSheet.Name), m.now())
 	c.Name = identity.Canonical(code, display)
 	return m.update(ctx, c, currentSheet)
 }

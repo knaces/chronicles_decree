@@ -35,7 +35,6 @@ import type {
   PartyConfig,
   PayloadPreview,
   PartyMember,
-  PartySettings,
   PendingRestore,
   PromptbookEntry,
   ProviderSpec,
@@ -56,6 +55,7 @@ import type {
 } from "./types";
 import { getClientIPHint } from "../state/client-address";
 import { logLine } from "../state/log";
+import { errorMessage } from "./errors";
 
 export class ApiError extends Error {
   constructor(
@@ -109,7 +109,7 @@ async function request<T>(
       body: body === undefined ? undefined : JSON.stringify(body),
     });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     logLine("error", "http", `${method} ${path} failed: ${message}`);
     throw err;
   }
@@ -156,7 +156,7 @@ async function uploadImageAsset<T>(
   try {
     res = await fetch(path, { method: "POST", credentials: "same-origin", body: form });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     logLine("error", "http", `POST ${path} failed: ${message}`);
     throw err;
   }
@@ -485,10 +485,15 @@ export const api = {
         `/universes/${encodeURIComponent(name)}${overwrite ? "?overwrite=true" : ""}`,
         card,
       ),
-    copy: (name: string, newName: string) =>
+    copy: (name: string, newName = "") =>
       request<UniverseCard>("POST", `/universes/${encodeURIComponent(name)}/copy`, {
         name: newName,
       }),
+    rename: (name: string, display: string) =>
+      request<{
+        universe: UniverseCard;
+        renamed: { chats: number; overrides: number; characters: number };
+      }>("POST", `/universes/${encodeURIComponent(name)}/rename`, { name: display }),
     createCharacter: (name: string, card: UniverseCharacterCard) =>
       request<UniverseCharacterResponse>(
         "POST",
@@ -606,7 +611,7 @@ export const api = {
   },
   promptbook: {
     list: () => request<{ entries: PromptbookEntry[] }>("GET", "/promptbook"),
-    put: (name: string, entry: { text: string; note?: string }) =>
+    put: (name: string, entry: { text: string; note?: string; created_by?: string; version?: string }) =>
       request<PromptbookEntry>("PUT", `/promptbook/${encodeURIComponent(name)}`, entry),
     remove: (name: string) =>
       request<void>("DELETE", `/promptbook/${encodeURIComponent(name)}`),
@@ -630,6 +635,3 @@ export const api = {
     remove: (name: string) => request<void>("DELETE", `/secrets/${encodeURIComponent(name)}`),
   },
 };
-
-/** Party settings override payload (PATCH shape). */
-export type PartySettingsPatch = Partial<PartySettings>;

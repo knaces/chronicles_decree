@@ -65,12 +65,3 @@ export async function countTexts(
     encoding,
   };
 }
-
-/** Counts a single text (or returns 0 for empty input without a round trip). */
-export async function countText(
-  text: string,
-  connectionId = tokenConnectionId(),
-): Promise<number> {
-  if (!text) return 0;
-  return (await countTexts([text], connectionId)).counts[0] ?? 0;
-}

@@ -16,7 +16,7 @@ export class UiToggle extends LitElement {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       button {
         position: relative;
@@ -24,7 +24,7 @@ export class UiToggle extends LitElement {
         height: 18px;
         flex: 0 0 auto;
         padding: 0;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         border: 1px solid var(--border);
         background: var(--bg);
         cursor: pointer;

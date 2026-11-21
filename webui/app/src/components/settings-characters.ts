@@ -14,6 +14,7 @@ import "./library-shell";
 import "./character-editor";
 import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
 import { PICK_SORTS } from "./pick-panel";
+import { errorMessage } from "../api/errors";
 
 const CHARACTER_SORTS: PickSortOption[] = [
   ...PICK_SORTS,
@@ -128,7 +129,7 @@ export class SettingsCharacters extends LitElement {
         toast(`${report.warnings.length} template warning(s) — see the detail pane`, "error");
       }
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -143,7 +144,7 @@ export class SettingsCharacters extends LitElement {
         this.selectCharacter(null);
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -162,7 +163,7 @@ export class SettingsCharacters extends LitElement {
     return this._characters.map((c) => ({
       key: String(c.id),
       label: displayName(c.name),
-      meta: `${this.sourceLabel(c.source)}${c.persona ? " · persona" : ""}${c.version ? ` · v${c.version}` : ""}`,
+      meta: `${this.sourceLabel(c.source)}${c.persona ? " · persona" : ""}${c.version ? ` · v${c.version}` : ""}${c.created ? ` · created ${c.created}` : ""}`,
       note: c.note,
       icon: characterAvatarURL(c.id, c.images),
       avatar: true,
@@ -266,7 +267,7 @@ export class SettingsCharacters extends LitElement {
       publishChange("characters");
       this.selectCharacter(saved.id);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -288,7 +289,7 @@ export class SettingsCharacters extends LitElement {
       const bundle = await api.exportBundle("character", c.name);
       downloadJson(`chronicles-character-${displayName(c.name)}.json`, bundle);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -299,7 +300,7 @@ export class SettingsCharacters extends LitElement {
       downloadBlob(`character_${displayName(c.name)}.tar.zst`, blob);
       toast("character bundle downloaded", "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -318,7 +319,7 @@ export class SettingsCharacters extends LitElement {
       await store.refreshCharacters();
       publishChange("characters");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -331,7 +332,7 @@ export class SettingsCharacters extends LitElement {
     try {
       this._card = await api.universes.get(name);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -346,7 +347,7 @@ export class SettingsCharacters extends LitElement {
       publishChange("characters");
       this.selectCharacter(imported.id);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }

@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, formStyles } from "./styles";
 import type { Connection, PartySettings } from "../api/types";
 import type { PartySettingsDraft } from "../state/party";
+import { connectionSelectOptions } from "../state/connections";
 import "./ui-toggle";
 import "./ui-help";
 
@@ -30,14 +31,14 @@ export class PartySettingsForm extends LitElement {
       }
       section {
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         padding: 8px 10px;
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       h4 {
         margin: 0;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       .grid {
         display: grid;
@@ -45,7 +46,7 @@ export class PartySettingsForm extends LitElement {
            so two fixed columns clipped the selects. Auto-fit collapses to one
            column before the controls can overflow. */
         grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
-        gap: 8px;
+        gap: var(--space-2);
       }
       select,
       input,
@@ -57,7 +58,7 @@ export class PartySettingsForm extends LitElement {
       }
       .hint {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
         line-height: 1.4;
       }
       details.sets {
@@ -66,13 +67,13 @@ export class PartySettingsForm extends LitElement {
       }
       details.sets > summary {
         cursor: pointer;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
       }
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       label.row,
       label.check {
@@ -126,16 +127,12 @@ export class PartySettingsForm extends LitElement {
     onChange: (id: number) => void,
     inheritLabel: string,
   ) {
-    const known = this.connections.some((c) => c.id === value);
     return html`
       <select @change=${(e: Event) => onChange(Number((e.target as HTMLSelectElement).value) || 0)}>
-        <option value="0" ?selected=${value === 0}>${inheritLabel}</option>
-        ${this.connections.map(
-          (c) => html`<option value=${String(c.id)} ?selected=${c.id === value}>${c.name}</option>`,
+        ${connectionSelectOptions(this.connections, value, inheritLabel).map(
+          (option) =>
+            html`<option value=${option.value} ?selected=${option.selected}>${option.label}</option>`,
         )}
-        ${value > 0 && !known
-          ? html`<option value=${String(value)} ?selected=${true}>connection #${value} (not loaded — reload)</option>`
-          : null}
       </select>
     `;
   }

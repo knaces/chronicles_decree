@@ -93,16 +93,17 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **8**
+`schema_version`: **10**
 
 ### `api`
 
 | # | Column | Type | Nullable | Default | PK |
 |---|---|---|---|---|---|
 | 0 | `id` | INTEGER | yes | — | yes |
-| 1 | `connection` | TEXT | no | — | no |
-| 2 | `api` | TEXT | no | — | no |
-| 3 | `config` | TEXT | yes | — | no |
+| 1 | `name` | TEXT | no | `''` | no |
+| 2 | `connection` | TEXT | no | — | no |
+| 3 | `api` | TEXT | no | — | no |
+| 4 | `config` | TEXT | yes | — | no |
 
 ### `character`
 
@@ -221,6 +222,8 @@ Indexes:
 | 4 | `position` | REAL | no | `0` | no |
 | 5 | `created_at` | INTEGER | no | — | no |
 | 6 | `updated_at` | INTEGER | no | — | no |
+| 7 | `created_by` | TEXT | no | `''` | no |
+| 8 | `version` | TEXT | no | `''` | no |
 
 Indexes:
 

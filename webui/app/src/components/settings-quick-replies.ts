@@ -12,6 +12,7 @@ import {
   publishQuickReplies,
   subscribeQuickReplies,
 } from "../state/quick-replies";
+import { errorMessage } from "../api/errors";
 
 export class SettingsQuickReplies extends LitElement {
   static properties = {
@@ -59,7 +60,7 @@ export class SettingsQuickReplies extends LitElement {
       }
       .head {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
         margin-bottom: 8px;
@@ -72,7 +73,7 @@ export class SettingsQuickReplies extends LitElement {
       }
       .list {
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
         margin: 6px 0;
       }
       .row {
@@ -80,7 +81,7 @@ export class SettingsQuickReplies extends LitElement {
         gap: 6px;
         align-items: center;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 4px 6px;
         cursor: pointer;
       }
@@ -89,7 +90,7 @@ export class SettingsQuickReplies extends LitElement {
         background: rgba(124, 156, 255, 0.08);
       }
       .row-name {
-        font-size: 12px;
+        font-size: var(--font-label);
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -98,7 +99,7 @@ export class SettingsQuickReplies extends LitElement {
       .row-meta {
         flex: 1;
         min-width: 0;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -106,11 +107,11 @@ export class SettingsQuickReplies extends LitElement {
       }
       .row button {
         padding: 1px 6px;
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .shortcut {
         font-family: var(--mono, monospace);
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--accent);
       }
       .form {
@@ -120,7 +121,7 @@ export class SettingsQuickReplies extends LitElement {
         align-items: end;
       }
       .form label {
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .form .wide {
         grid-column: 1 / -1;
@@ -232,7 +233,7 @@ export class SettingsQuickReplies extends LitElement {
       this._name = name;
       toast(`saved quick reply ${name}`, "success");
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     } finally {
       this._busy = false;
@@ -253,7 +254,7 @@ export class SettingsQuickReplies extends LitElement {
       await this.refresh();
       toast(`deleted ${reply.name}`, "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -268,7 +269,7 @@ export class SettingsQuickReplies extends LitElement {
       publishQuickReplies(res.quick_replies ?? []);
       this._replies = res.quick_replies ?? [];
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 

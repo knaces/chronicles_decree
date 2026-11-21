@@ -1,3 +1,5 @@
+import { errorMessage } from "../api/errors";
+
 // Client activity log: a bounded ring buffer plus cross-window relay.
 //
 // Every window keeps its own copy. The debug terminal subscribes locally and
@@ -180,7 +182,7 @@ export function captureWindowErrors(): void {
   });
   window.addEventListener("unhandledrejection", (event) => {
     const reason = event.reason;
-    const message = reason instanceof Error ? reason.message : String(reason);
+    const message = errorMessage(reason);
     logLine("error", "window", `unhandled rejection: ${message}`);
   });
 }

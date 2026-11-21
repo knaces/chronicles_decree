@@ -1,8 +1,10 @@
 # Data structure: shipped defaults, defines vs configs
 
-**Status:** Phase 0 landed 2026-11-20; Phase 1 (validation + provenance)
-and the Phase 2 deployment override landed 2026-11-20. Phases 3-4 remain
-proposed.
+**Status:** Phase 0 (rename + split), Phase 1 (validation + provenance), and
+Phase 2 (deployment override) landed 2026-11-20. Phase 3 is the implemented
+asset policy (read-only template roots, private data under `users/<id>/`).
+Phase 4 is partial: the legacy single-file loader still serves tests/fixtures
+and `CHRONICLES_DEFAULTS_DIR` was not adopted.
 
 ## Problem
 

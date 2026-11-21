@@ -3,6 +3,7 @@
 // `sharedStyles` reads (`--ui-*`), so every shadow root picks them up.
 import { configObject, loadProfile, saveUserConfig } from "./profile";
 import { sync } from "./sync";
+import { clampNumber } from "./numbers";
 
 export interface UiColors {
   bg: string;
@@ -101,12 +102,6 @@ let customStyle: HTMLStyleElement | null = null;
 
 function cloneDefaults(): UiConfig {
   return { ...UI_DEFAULTS, colors: { ...UI_DEFAULTS.colors } };
-}
-
-function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(max, Math.max(min, parsed));
 }
 
 function colorValue(raw: unknown, fallback: string): string {

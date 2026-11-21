@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"sort"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +20,15 @@ import (
 )
 
 const sessionCookie = "chronicles_session"
+
+// Login abuse gate: five failures per username+IP inside the window. The map
+// is capped so random usernames cannot grow it without bound; eviction is
+// best-effort (auth remains the security boundary).
+const (
+	loginAttemptLimit  = 5
+	loginAttemptWindow = 10 * time.Minute
+	loginAttemptsMax   = 4096
+)
 
 // GlobalDeps is the system-level HTTP dependency set.
 type GlobalDeps struct {
@@ -136,21 +146,57 @@ func (h *globalHandlers) allowLogin(key string) bool {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	a := h.attempts[key]
-	if a == nil || time.Now().After(a.reset) {
+	if a == nil {
 		return true
 	}
-	return a.count < 5
+	if time.Now().After(a.reset) {
+		delete(h.attempts, key)
+		return true
+	}
+	return a.count < loginAttemptLimit
 }
 
 func (h *globalHandlers) failLogin(key string) {
+	now := time.Now()
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	a := h.attempts[key]
-	if a == nil || time.Now().After(a.reset) {
-		a = &loginAttempt{reset: time.Now().Add(10 * time.Minute)}
+	if a == nil || now.After(a.reset) {
+		a = &loginAttempt{reset: now.Add(loginAttemptWindow)}
 		h.attempts[key] = a
 	}
 	a.count++
+	if len(h.attempts) > loginAttemptsMax {
+		h.pruneLoginAttemptsLocked(now)
+	}
+}
+
+// pruneLoginAttemptsLocked drops expired entries and, if the map is still
+// over the cap, evicts the entries closest to expiry down to three quarters of
+// the cap so a flood does not trigger a full sort on every attempt. Caller
+// holds h.mu.
+func (h *globalHandlers) pruneLoginAttemptsLocked(now time.Time) {
+	for key, a := range h.attempts {
+		if now.After(a.reset) {
+			delete(h.attempts, key)
+		}
+	}
+	if len(h.attempts) <= loginAttemptsMax {
+		return
+	}
+	target := loginAttemptsMax * 3 / 4
+	type entry struct {
+		key   string
+		reset time.Time
+	}
+	entries := make([]entry, 0, len(h.attempts))
+	for key, a := range h.attempts {
+		entries = append(entries, entry{key: key, reset: a.reset})
+	}
+	sort.Slice(entries, func(i, j int) bool { return entries[i].reset.Before(entries[j].reset) })
+	for _, evict := range entries[:len(entries)-target] {
+		delete(h.attempts, evict.key)
+	}
 }
 
 func (h *globalHandlers) clearLogin(key string) {

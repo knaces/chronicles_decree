@@ -154,32 +154,8 @@ func (h *handlers) importItem(r *http.Request, kind string, mode library.Mode, r
 		if err := json.Unmarshal(raw, &entry); err != nil {
 			return "", err
 		}
-		entry.Name = strings.TrimSpace(entry.Name)
-		exists := false
-		if _, err := h.deps.Promptbook.Get(ctx, entry.Name); err == nil {
-			exists = true
-		} else if !errors.Is(err, storage.ErrNotFound) {
-			return "", err
-		}
-		decision, err := library.Resolve(exists, false, false, mode, func() (string, error) {
-			return library.Unique(entry.Name, func(candidate string) bool {
-				_, err := h.deps.Promptbook.Get(ctx, candidate)
-				return err == nil
-			}), nil
-		})
-		if err != nil {
-			return "", err
-		}
-		if decision.Action == library.ActionSkipped {
-			return decision.Action, nil
-		}
-		if decision.Action == library.ActionRenamed {
-			entry.Name = decision.Name
-		}
-		if _, err := h.deps.Promptbook.Upsert(ctx, entry); err != nil {
-			return "", err
-		}
-		return decision.Action, nil
+		_, action, err := h.deps.Promptbook.Import(ctx, entry, mode)
+		return action, err
 	case "character":
 		var entry character.Character
 		if err := json.Unmarshal(raw, &entry); err != nil {

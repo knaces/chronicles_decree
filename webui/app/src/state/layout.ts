@@ -4,6 +4,7 @@
 // mirror keeps the last width when the server is unreachable and avoids a
 // flash of default widths before the profile loads.
 import { configObject, loadProfile, saveUserConfig } from "./profile";
+import { clampNumber } from "./numbers";
 
 export interface LayoutConfig {
   partyWidth: number;
@@ -32,10 +33,8 @@ const LS_KEY = "chronicles.layout";
 const listeners = new Set<(cfg: LayoutConfig) => void>();
 let current: LayoutConfig = readMirror();
 
-function clampNumber(value: unknown, min: number, max: number, fallback: number): number {
-  const parsed = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(parsed)) return fallback;
-  return Math.min(max, Math.max(min, Math.round(parsed)));
+function clampNumberRounded(value: unknown, min: number, max: number, fallback: number): number {
+  return Math.round(clampNumber(value, min, max, fallback));
 }
 
 /**
@@ -52,9 +51,9 @@ export function railKeyWidth(
   const max = side === "party" ? PARTY_MAX : ACTIVITY_MAX;
   switch (key) {
     case "ArrowLeft":
-      return clampNumber(side === "party" ? width - 10 : width + 10, min, max, width);
+      return clampNumberRounded(side === "party" ? width - 10 : width + 10, min, max, width);
     case "ArrowRight":
-      return clampNumber(side === "party" ? width + 10 : width - 10, min, max, width);
+      return clampNumberRounded(side === "party" ? width + 10 : width - 10, min, max, width);
     case "Home":
       return min;
     case "End":
@@ -68,19 +67,19 @@ export function railKeyWidth(
 export function normalizeLayout(raw: unknown): LayoutConfig {
   const value = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : {};
   return {
-    partyWidth: clampNumber(
+    partyWidth: clampNumberRounded(
       value.party_width ?? value.partyWidth,
       PARTY_MIN,
       PARTY_MAX,
       LAYOUT_DEFAULTS.partyWidth,
     ),
-    activityWidth: clampNumber(
+    activityWidth: clampNumberRounded(
       value.activity_width ?? value.activityWidth,
       ACTIVITY_MIN,
       ACTIVITY_MAX,
       LAYOUT_DEFAULTS.activityWidth,
     ),
-    promptHeight: clampNumber(
+    promptHeight: clampNumberRounded(
       value.prompt_height ?? value.promptHeight,
       PROMPT_MIN,
       PROMPT_MAX,

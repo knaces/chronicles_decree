@@ -97,4 +97,12 @@ describe("landing menu", () => {
     itemButton(el, "Promptbook").click();
     expect(events).toEqual(["promptbook"]);
   });
+
+  it("offers a compact accordion menu for narrow headers", async () => {
+    const el = await mount();
+    const compact = el.shadowRoot!.querySelector("app-menu.compact-menu") as HTMLElement;
+    expect(compact).toBeTruthy();
+    expect(compact.hasAttribute("compact")).toBe(true);
+    expect(compact.getAttribute("compact-label")).toBe("Menu");
+  });
 });

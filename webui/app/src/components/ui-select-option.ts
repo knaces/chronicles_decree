@@ -46,13 +46,13 @@ export class UISelectOption extends LitElement {
       min-width: 0;
       box-sizing: border-box;
       border: 0;
-      border-radius: 4px;
+      border-radius: var(--radius-sm);
       background: transparent;
       padding: 4px 6px;
       text-align: left;
       color: var(--text);
       font: inherit;
-      font-size: 13px;
+      font-size: calc(var(--font-label) + 1px);
       cursor: pointer;
     }
     .row:hover,
@@ -69,7 +69,7 @@ export class UISelectOption extends LitElement {
       flex: 0 0 20px;
       width: 20px;
       height: 20px;
-      border-radius: 4px;
+      border-radius: var(--radius-sm);
       object-fit: cover;
       background: var(--bg);
     }
@@ -87,7 +87,7 @@ export class UISelectOption extends LitElement {
       white-space: nowrap;
     }
     .meta {
-      font-size: 11px;
+      font-size: var(--font-hint);
       color: var(--muted);
     }
     .badge {
@@ -96,10 +96,10 @@ export class UISelectOption extends LitElement {
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      font-size: 10px;
+      font-size: calc(var(--font-hint) - 1px);
       color: var(--muted);
       border: 1px solid var(--border);
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       padding: 0 5px;
     }
   `;

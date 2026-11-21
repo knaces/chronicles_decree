@@ -2,7 +2,7 @@ package defaults
 
 // fallbackApp and fallbackUser keep a bare binary usable when the
 // template file is missing. They are intentionally shorter than the
-// shipped defaults.json: the file, not this code, is the canonical text.
+// shipped defaults files: the file, not this code, is the canonical text.
 var (
 	defaultForceTokens = []string{"\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"}
 	fallbackApp        = App{

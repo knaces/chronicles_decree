@@ -8,6 +8,7 @@
 // (see state/compressor-score.ts). The worker is enabled by default.
 
 import { keepFlags } from "../state/compressor-score";
+import { errorMessage } from "../api/errors";
 
 type InitMessage = { type: "init"; model: string; dtype?: string };
 type CompressMessage = {
@@ -73,7 +74,7 @@ async function init(modelId: string, dtype?: string): Promise<void> {
     model = await tf.AutoModelForTokenClassification.from_pretrained(modelId, modelOptions);
     post({ type: "ready" });
   } catch (err) {
-    post({ type: "unavailable", message: err instanceof Error ? err.message : String(err) });
+    post({ type: "unavailable", message: errorMessage(err) });
   }
 }
 
@@ -194,7 +195,7 @@ ctx.onmessage = (ev: MessageEvent<InMessage>) => {
       try {
         post({ type: "result", id: msg.id, text: await compress(msg.text, msg.rate, msg.chunkSize, msg.overlap) });
       } catch (err) {
-        post({ type: "error", id: msg.id, message: err instanceof Error ? err.message : String(err) });
+        post({ type: "error", id: msg.id, message: errorMessage(err) });
       }
     }
   })();

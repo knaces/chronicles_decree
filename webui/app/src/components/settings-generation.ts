@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { configObject, loadProfile, saveUserConfig } from "../state/profile";
 import "./ui-help";
+import { errorMessage } from "../api/errors";
 
 // Generation tab: queue caps and adaptive throttling policy.
 export class SettingsGeneration extends LitElement {
@@ -29,20 +30,20 @@ export class SettingsGeneration extends LitElement {
       }
       fieldset {
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         padding: 8px 10px;
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       legend {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
         text-transform: uppercase;
       }
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       input,
       select {
@@ -50,7 +51,7 @@ export class SettingsGeneration extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       .grid {
@@ -65,7 +66,7 @@ export class SettingsGeneration extends LitElement {
       }
       .hint {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
     `,
   ];
@@ -144,7 +145,7 @@ export class SettingsGeneration extends LitElement {
       });
       this._status = "saved";
     } catch (err) {
-      this._status = err instanceof Error ? err.message : String(err);
+      this._status = errorMessage(err);
     }
   }
 

@@ -3,6 +3,7 @@ import { sharedStyles } from "./styles";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
 import { loadProfile, patchProfile } from "../state/profile";
+import { loadDefaults } from "../state/defaults";
 import { connections, connectionsFor } from "../state/connections";
 import { effectiveParty, profileGenerationPatch, profilePartyPatch, settingsDraft } from "../state/party";
 import type { PartySettingsDraft } from "../state/party";
@@ -11,6 +12,7 @@ import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry
 import "./settings-account";
 import "./party-settings-form";
 import "./ui-help";
+import { errorMessage } from "../api/errors";
 
 const DEFAULT_NAME = "User";
 const DEFAULT_NOTE = "# {{user}}: POV | User's presence and Agency";
@@ -46,10 +48,10 @@ export class SettingsProfile extends LitElement {
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       input,
@@ -59,7 +61,7 @@ export class SettingsProfile extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       .grid {
@@ -79,9 +81,9 @@ export class SettingsProfile extends LitElement {
       }
       .check {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .error {
         color: var(--danger);
@@ -96,11 +98,11 @@ export class SettingsProfile extends LitElement {
       }
       fieldset {
         border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
+        border-radius: var(--radius);
+        padding: var(--space-2);
       }
       legend {
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
       }
       fieldset > .hint:first-of-type {
@@ -111,7 +113,7 @@ export class SettingsProfile extends LitElement {
         grid-template-columns: max-content 1fr;
         gap: 2px 12px;
         margin: 0;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .summary dt {
         color: var(--muted);
@@ -121,7 +123,7 @@ export class SettingsProfile extends LitElement {
       }
       .save-bar {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         position: sticky;
         bottom: 0;
@@ -133,7 +135,7 @@ export class SettingsProfile extends LitElement {
       }
       .subhead {
         margin: 4px 0 0;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
       }
     `,
@@ -186,7 +188,7 @@ export class SettingsProfile extends LitElement {
         api.characters.list(),
         api.promptbook.list(),
         connections.load().then((list) => connectionsFor(list, "chat")),
-        api.defaults.get(),
+        loadDefaults(),
       ]);
       this._base = defaults;
       this._name = profile.name || DEFAULT_NAME;
@@ -221,7 +223,7 @@ export class SettingsProfile extends LitElement {
         config.instruct_grouping,
       );
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -253,7 +255,7 @@ export class SettingsProfile extends LitElement {
       });
       this._saved = "saved";
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -387,7 +389,7 @@ export class SettingsProfile extends LitElement {
                         [b.name]: (e.target as HTMLInputElement).checked,
                       })}
                   />
-                  ${b.name}
+                  ${displayName(b.name)}
                 </label>`,
               )}
             </div>

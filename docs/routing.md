@@ -14,7 +14,8 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 - Static hosting for the built webui.
 - Every response carries `X-Request-ID`; `httpapi.Wrap` recovers panics and logs
   method/path/status/duration.
-- Write routes require `application/json`, cap bodies at 64 MB, reject trailing
+- Write routes reject a non-JSON content type (a missing `Content-Type` is
+  treated as JSON for non-browser clients), cap bodies at 64 MB, reject trailing
   JSON, and disallow unknown fields.
 - Error mapping: validation 400, not found 404, in-use/busy 409, queue-full 429,
   canceled 408, deadline 504, unknown 500. Queue/busy mapping uses `apperr`
@@ -31,7 +32,7 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 | Accounts | admin-only `GET/POST /users`, `POST /users/invite`, `PATCH/DELETE /users/{id}`, password/invite routes |
 | System | admin-only `GET/PUT /system` (auth mode, listen/port; restart required) |
 | Backups | admin-only `GET/POST /system/backups`, `GET /system/backups/{name}`, download, `DELETE`, `GET /system/backups/pending`, `POST /system/backups/{name}/restore` (staged; applies on restart) |
-| User | `GET/PUT /user` (current profile only) |
+| User | `GET/PUT/PATCH /user` (current profile only; PATCH is the sparse merge) |
 | Promptbook | `GET /promptbook`, `GET/PUT/DELETE /promptbook/{name}` (private to profile) |
 | Characters | CRUD under `/characters`, plus `POST /characters/import`, `POST /characters/reload` (template sync), and the tagged gallery (`POST /characters/{id}/images`, `POST /characters/{id}/images/generate` (Imagine), `GET/PATCH/DELETE /characters/{id}/images/{file}`, `PUT /characters/{id}/images/primary`) |
 | Quick replies | `GET /quickreplies`, `POST /quickreplies/reorder`, `GET/PUT/DELETE /quickreplies/{name}` (profile-scoped snippets + slash shortcuts) |
@@ -46,7 +47,7 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 | Turn drafts | `GET /chats/{id}/groups`, `GET /chats/{id}/drafts`, select/edit/regenerate draft, commit group |
 | Images | list/start/get asset/delete under `/chats/{id}/images` |
 | Lorebooks | `/lorebooks` listing only (`return`/filters); `/lorebook` whole-book GET/POST/PUT/DELETE; `/lorebook/entry` single-entry CRUD (`entry` required) |
-| Universes | list/get/put/delete/copy/reload under `/universes` (private + templates), plus the tagged gallery (`POST /universes/{name}/images`, `POST /universes/{name}/images/generate` (Imagine), `GET/PATCH/DELETE /universes/{name}/images/{file}`, `PUT /universes/{name}/images/primary`) and folder character-card authoring (`POST /universes/{name}/characters`, `PUT/DELETE /universes/{name}/characters/{key}`, `POST /universes/{name}/characters/{key}/copy`) |
+| Universes | list/get/put/delete/copy/rename/reload under `/universes` (private + templates; list summaries carry the derived `created` date; an empty copy name auto-`COPY`/`COPY 2`; rename migrates chat/override/character references), plus the tagged gallery (`POST /universes/{name}/images`, `POST /universes/{name}/images/generate` (Imagine), `GET/PATCH/DELETE /universes/{name}/images/{file}`, `PUT /universes/{name}/images/primary`) and folder character-card authoring (`POST /universes/{name}/characters`, `PUT/DELETE /universes/{name}/characters/{key}`, `POST /universes/{name}/characters/{key}/copy`) |
 | Share | `GET /export`, `POST /import` (JSON); `GET /export/bundle`, `POST /import/bundle` (tar.zst); `/shared` public and `/shared/private` profile list/upload/download/delete |
 | Generation | `GET /generation/limits` |
 | Static | `GET /` and `/default/` (including the PWA `manifest.json`, icons, and `apple-touch-icon` copied from `app/public`) |
@@ -146,6 +147,10 @@ stable UI/E2E targeting.
 - Settings selections open the full Settings surface at the chosen tab via
   `open-settings { tab }`; Users emits `open-users`; Debug emits
   `open-debug-window { tab }`, which opens the `debug` child window.
+
+Below 900px the landing menu collapses into one compact `app-menu` accordion
+trigger (**Menu ▾**) whose sections expand inline; the desktop menu and the chat
+header's **More ▾** overflow are unchanged.
 
 Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 

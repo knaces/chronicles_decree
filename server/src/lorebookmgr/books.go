@@ -10,6 +10,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/refs"
@@ -277,9 +278,9 @@ func (m *Manager) chatAttachments(ctx context.Context, chatID int64) (string, []
 	if err != nil {
 		return "", nil, err
 	}
-	universeName := strings.TrimSpace(settings["universe.name"])
+	universeName := strings.TrimSpace(settings[chatsettings.Universe])
 	var list []string
-	if raw := strings.TrimSpace(settings[settingLorebookRefs]); raw != "" {
+	if raw := strings.TrimSpace(settings[chatsettings.LorebookRefs]); raw != "" {
 		_ = json.Unmarshal([]byte(raw), &list)
 	}
 	return universeName, refs.NormalizeFold(list), nil

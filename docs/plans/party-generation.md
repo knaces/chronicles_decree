@@ -1,11 +1,11 @@
 # Party and Universe Generation Design
 
-Status: authoritative target design for prompt semantics. Scroll/cache identity,
-TTL, and min/max windows are defined in `scrollcache-identity.md`; where the
-two documents differ on cache behavior, `scrollcache-identity.md` wins. The
-D-061 settings migration has landed: the old `party_single_response_*` /
-`universe_*` keys are removed, and generation text lives under
-`party_generation` / `universe_generation`.
+**Status:** implemented (authoritative for prompt semantics). Scroll/cache
+identity, TTL, and min/max windows are defined in `scrollcache-identity.md`;
+where the two documents differ on cache behavior, `scrollcache-identity.md`
+wins. The D-061 settings migration has landed: the old
+`party_single_response_*` / `universe_*` keys are removed, and generation text
+lives under `party_generation` / `universe_generation`.
 
 > **Window update:** [scroll-budget.md](scroll-budget.md) removes the chat
 > `min_window`; a call's budget is MCW (chat override → connection
@@ -61,7 +61,7 @@ instructions; it still uses its own scroll/cache structure.
   connection; otherwise the short format uses the connection's `context_size`
   (MCW).
 - The short window is the resolved connection's `party_specialized` window,
-  or its normal `min_window`/`context_size` when specialization is off.
+  or its `context_size` (MCW) when specialization is off.
 
 ## Party generation payload
 
@@ -158,7 +158,8 @@ Connection data never goes into a universe card or the shipped defaults.
 Connections are profile-scoped, and universe cards are shareable across
 profiles.
 
-Planned profile-database table (`profile.db`, profile schema v6):
+Profile-database table (landed in profile schema v6; the current profile schema
+is v8):
 
 ```
 universe_override
@@ -202,6 +203,8 @@ No compatibility mapping; this is pre-release.
 
 ## Known UI gaps
 
-- Swipe should keep the original reply visible while alternatives generate
-  (D-058).
-- Turn details needs a Thinking tab (D-059).
+None of the original gaps remain: swiping keeps the committed group visible
+above the carousel (D-058), the turn-details Thinking tab shows reasoning
+(D-059), and the party-settings form exposes the generation blocks and
+connection window (D-060). Block-level regeneration of consecutive party replies
+stays deferred (D-084).

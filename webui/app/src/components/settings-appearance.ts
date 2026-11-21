@@ -40,7 +40,7 @@ export class SettingsAppearance extends LitElement {
     css`
       :host {
         display: grid;
-        gap: 12px;
+        gap: var(--space-3);
         max-width: 980px;
       }
       section {
@@ -48,7 +48,7 @@ export class SettingsAppearance extends LitElement {
         border-radius: var(--radius);
         padding: 10px;
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       h3 {
         margin: 0;
@@ -59,7 +59,7 @@ export class SettingsAppearance extends LitElement {
       }
       label {
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
         font-size: var(--font-label);
       }
       label .value {
@@ -73,7 +73,7 @@ export class SettingsAppearance extends LitElement {
       .colors {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
       }
       .color {
         display: flex;
@@ -91,7 +91,7 @@ export class SettingsAppearance extends LitElement {
       }
       .row {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
       }

@@ -130,9 +130,13 @@ export interface PromptbookEntry {
   name: string;
   note?: string;
   text: string;
+  created_by?: string;
+  version?: string;
   position?: number;
   created_at?: number;
   updated_at?: number;
+  /** Decoded creation date (YYYY-MM-DD) from the name code. */
+  created?: string;
 }
 export interface RegexRule {
   name: string;

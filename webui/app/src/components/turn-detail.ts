@@ -7,6 +7,7 @@ import { cacheSummary, formatCacheRatio } from "../state/cache-summary";
 import { parseRoute } from "../router";
 import "./ui-tabs";
 import "./rich-text";
+import { errorMessage } from "../api/errors";
 
 // Fresh, read-only view of one committed turn: original text, the stored
 // compression, the <preplan>/summary, thinking, prompt metadata, and the
@@ -30,25 +31,25 @@ export class TurnDetail extends LitElement {
       :host {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         min-height: 0;
         height: 100%;
-        padding: 8px;
+        padding: var(--space-2);
         overflow: hidden;
       }
       header {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: baseline;
         flex-wrap: wrap;
       }
       header h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--font-body);
       }
       .meta {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .spacer {
         flex: 1;
@@ -61,7 +62,7 @@ export class TurnDetail extends LitElement {
         min-height: 0;
         overflow: auto;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         background: var(--panel);
         padding: 10px;
       }
@@ -76,34 +77,34 @@ export class TurnDetail extends LitElement {
         white-space: pre-wrap;
         overflow-wrap: anywhere;
         margin: 0;
-        padding: 8px;
+        padding: var(--space-2);
         border: 1px solid var(--border);
         border-radius: var(--radius);
         background: var(--bg);
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 11px;
+        font-size: var(--font-hint);
         max-height: 60vh;
         overflow: auto;
       }
       .hint {
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .status-error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .note {
         margin-top: 8px;
         padding: 6px 8px;
         border-left: 2px solid var(--accent);
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .prompt-grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
       }
       .stat {
         border: 1px solid var(--border);
@@ -121,7 +122,7 @@ export class TurnDetail extends LitElement {
       .stat-value {
         display: block;
         margin-top: 2px;
-        font-size: 14px;
+        font-size: var(--font-body);
         font-variant-numeric: tabular-nums;
       }
       .stat-detail {
@@ -132,7 +133,7 @@ export class TurnDetail extends LitElement {
       }
       .prompt-head {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
         margin-bottom: 8px;
@@ -239,7 +240,7 @@ export class TurnDetail extends LitElement {
         this._draft = null;
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._loading = false;
     }

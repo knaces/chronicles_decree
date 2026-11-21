@@ -89,7 +89,7 @@ export class UISelect extends LitElement {
       .control {
         display: flex;
         align-items: stretch;
-        gap: 4px;
+        gap: var(--space-1);
         width: 100%;
         min-width: 0;
       }
@@ -110,7 +110,7 @@ export class UISelect extends LitElement {
         flex: 0 0 auto;
         width: 20px;
         height: 20px;
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         object-fit: cover;
         background: var(--bg);
       }
@@ -126,7 +126,7 @@ export class UISelect extends LitElement {
       }
       .chevron {
         flex: 0 0 auto;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
       }
       .action {
@@ -142,7 +142,7 @@ export class UISelect extends LitElement {
         min-width: 0;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
         overflow: hidden;
       }
@@ -151,7 +151,7 @@ export class UISelect extends LitElement {
         margin: 6px;
         padding: 4px 7px;
         min-width: 0;
-        font-size: 12px;
+        font-size: var(--font-label);
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
@@ -172,9 +172,9 @@ export class UISelect extends LitElement {
         padding: 0;
       }
       .empty {
-        padding: 8px;
+        padding: var(--space-2);
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
     `,
   ];

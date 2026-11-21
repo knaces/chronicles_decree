@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -24,26 +25,50 @@ func wantsStream(r *http.Request) bool {
 	return strings.Contains(r.Header.Get("Accept"), "text/event-stream")
 }
 
+// startJob is the shared pathID→decode→start step of every job route. A
+// required body always decodes; optional routes accept an empty body.
+func startJob[TReq any](
+	w http.ResponseWriter,
+	r *http.Request,
+	required bool,
+	start func(context.Context, TReq) (*chat.Job, error),
+) (*chat.Job, bool) {
+	var req TReq
+	if required || (r.Body != nil && r.ContentLength != 0) {
+		if !decodeBody(w, r, &req) {
+			return nil, false
+		}
+	}
+	job, err := start(r.Context(), req)
+	if err != nil {
+		writeError(w, err)
+		return nil, false
+	}
+	return job, true
+}
+
+// finishJob writes the legacy SSE stream (?stream=1) or the 202 descriptor.
+func (h *handlers) finishJob(w http.ResponseWriter, r *http.Request, chatID int64, job *chat.Job) {
+	if wantsStream(r) {
+		h.streamJob(w, r, chatID, job.ID, 0)
+		return
+	}
+	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
+}
+
 // reply starts a user reply job.
 func (h *handlers) reply(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {
 		return
 	}
-	var req replyRequest
-	if !decodeBody(w, r, &req) {
+	job, ok := startJob(w, r, true, func(ctx context.Context, req replyRequest) (*chat.Job, error) {
+		return h.deps.Chats.StartReply(ctx, chatID, req.Text, req.RequestID)
+	})
+	if !ok {
 		return
 	}
-	job, err := h.deps.Chats.StartReply(r.Context(), chatID, req.Text, req.RequestID)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if wantsStream(r) {
-		h.streamJob(w, r, chatID, job.ID, 0)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
+	h.finishJob(w, r, chatID, job)
 }
 
 type regenerateRequest struct {
@@ -76,11 +101,7 @@ func (h *handlers) regenerate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if wantsStream(r) {
-		h.streamJob(w, r, chatID, job.ID, 0)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
+	h.finishJob(w, r, chatID, job)
 }
 
 // continueTurn starts a continue job: a new assistant message after the
@@ -90,20 +111,13 @@ func (h *handlers) continueTurn(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req regenerateRequest
-	if !decodeBody(w, r, &req) {
+	job, ok := startJob(w, r, true, func(ctx context.Context, req regenerateRequest) (*chat.Job, error) {
+		return h.deps.Chats.StartContinue(ctx, chatID, req.TurnID, req.RequestID)
+	})
+	if !ok {
 		return
 	}
-	job, err := h.deps.Chats.StartContinue(r.Context(), chatID, req.TurnID, req.RequestID)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if wantsStream(r) {
-		h.streamJob(w, r, chatID, job.ID, 0)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
+	h.finishJob(w, r, chatID, job)
 }
 
 // startParty enqueues an out-of-turn party reaction (no new user turn or main
@@ -113,20 +127,13 @@ func (h *handlers) startParty(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req partyGenerateRequest
-	if !decodeBody(w, r, &req) {
+	job, ok := startJob(w, r, true, func(ctx context.Context, req partyGenerateRequest) (*chat.Job, error) {
+		return h.deps.Chats.StartParty(ctx, chatID, req.Member, req.RequestID)
+	})
+	if !ok {
 		return
 	}
-	job, err := h.deps.Chats.StartParty(r.Context(), chatID, req.Member, req.RequestID)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if wantsStream(r) {
-		h.streamJob(w, r, chatID, job.ID, 0)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
+	h.finishJob(w, r, chatID, job)
 }
 
 // streamJob attaches to one job and writes its SSE stream.
@@ -207,7 +214,7 @@ func writeJobEvent(w http.ResponseWriter, ev chat.JobEvent) error {
 		payload["text"] = ev.Text
 	}
 	if ev.Turn != nil {
-		payload["turn"] = turnFrom(*ev.Turn)
+		payload["turn"] = ev.Turn
 	}
 	if ev.Swipe != nil {
 		payload["swipe"] = ev.Swipe

@@ -33,8 +33,10 @@ func (h *handlers) getPromptbook(w http.ResponseWriter, r *http.Request) {
 }
 
 type putPromptbookRequest struct {
-	Text string `json:"text"`
-	Note string `json:"note"`
+	Text      string `json:"text"`
+	Note      string `json:"note"`
+	CreatedBy string `json:"created_by"`
+	Version   string `json:"version"`
 }
 
 // putPromptbook upserts one entry by name (name-keyed resource).
@@ -47,6 +49,7 @@ func (h *handlers) putPromptbook(w http.ResponseWriter, r *http.Request) {
 	route(w, r, http.StatusOK, func(ctx context.Context, req putPromptbookRequest) (any, error) {
 		return h.deps.Promptbook.Upsert(ctx, promptbook.Entry{
 			Name: name, Text: req.Text, Note: req.Note,
+			CreatedBy: req.CreatedBy, Version: req.Version,
 		})
 	})
 }

@@ -25,15 +25,15 @@ export class ToastHost extends LitElement {
       .toast {
         pointer-events: auto;
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: flex-start;
         padding: 8px 10px;
         border: 1px solid var(--border);
         border-left: 3px solid var(--accent);
-        border-radius: 6px;
+        border-radius: var(--radius);
         background: var(--panel);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
-        font-size: 12px;
+        font-size: var(--font-label);
         animation: slide-in 0.16s ease-out;
       }
       .toast.success {

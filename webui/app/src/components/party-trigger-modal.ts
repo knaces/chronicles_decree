@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import type { Connection, PartyTurnBasis } from "../api/types";
 import type { TriggerDraft } from "../state/party";
+import { connectionSelectOptions } from "../state/connections";
 import "./ui-help";
 
 /** Per-member party trigger editor (concurrent trigger set).
@@ -29,7 +30,7 @@ export class PartyTriggerModal extends LitElement {
         display: grid;
         place-items: center;
         background: rgba(0, 0, 0, 0.5);
-        padding: 12px;
+        padding: var(--space-3);
       }
       .modal-box {
         width: min(620px, 96vw);
@@ -37,21 +38,21 @@ export class PartyTriggerModal extends LitElement {
         overflow: auto;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 12px;
+        border-radius: var(--radius-lg);
+        padding: var(--space-3);
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       .head {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
       }
       .head h3 {
         flex: 1;
         margin: 0;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       form {
         display: grid;
@@ -60,15 +61,15 @@ export class PartyTriggerModal extends LitElement {
       }
       section {
         border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
+        border-radius: var(--radius);
+        padding: var(--space-2);
         display: grid;
         gap: 6px;
         min-width: 0;
       }
       h4 {
         margin: 0;
-        font-size: 11px;
+        font-size: var(--font-hint);
         text-transform: uppercase;
         letter-spacing: 0.05em;
         color: var(--muted);
@@ -86,7 +87,7 @@ export class PartyTriggerModal extends LitElement {
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-        gap: 4px;
+        gap: var(--space-1);
         margin-top: 4px;
       }
       .grid label {
@@ -95,7 +96,7 @@ export class PartyTriggerModal extends LitElement {
         min-width: 0;
       }
       .hint {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -113,7 +114,7 @@ export class PartyTriggerModal extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 2px 4px;
         width: 100%;
         min-width: 0;
@@ -168,16 +169,14 @@ export class PartyTriggerModal extends LitElement {
   };
 
   private connectionOptions(current: number) {
-    const known = this.connections.some((connection) => connection.id === current);
-    return html`
-      <option value="0" ?selected=${current === 0}>chat connection (default)</option>
-      ${this.connections.map(
-        (connection) => html`<option value=${String(connection.id)} ?selected=${connection.id === current}>${connection.name}</option>`,
-      )}
-      ${current > 0 && !known
-        ? html`<option value=${String(current)} ?selected=${true}>connection #${current} (not loaded — reload)</option>`
-        : null}
-    `;
+    return connectionSelectOptions(
+      this.connections,
+      current,
+      "chat connection (default)",
+    ).map(
+      (option) =>
+        html`<option value=${option.value} ?selected=${option.selected}>${option.label}</option>`,
+    );
   }
 
   render() {

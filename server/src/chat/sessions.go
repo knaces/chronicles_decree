@@ -10,10 +10,10 @@ import (
 type ChatSummary struct {
 	ID           int64  `json:"id"`
 	Name         string `json:"name,omitempty"`
-	Universe     string `json:"universe"`
+	Universe     string `json:"universe,omitempty"`
 	Scenario     string `json:"scenario,omitempty"`
-	CreatedAt    int64  `json:"created_at"`
-	LastActivity int64  `json:"last_activity"`
+	CreatedAt    int64  `json:"created_at,omitempty"`
+	LastActivity int64  `json:"last_activity,omitempty"`
 	Turns        int    `json:"turns"`
 	BranchOf     int64  `json:"branch_of,omitempty"`
 }

@@ -69,8 +69,6 @@ func ParseReturn(raw string) (Return, error) {
 	}
 }
 
-const settingLorebookRefs = "lorebook.refs"
-
 // validateTarget normalizes type+id and verifies the referenced object.
 func (m *Manager) validateTarget(ctx context.Context, t Target) (Target, error) {
 	typ, err := ParseType(string(t.Type))

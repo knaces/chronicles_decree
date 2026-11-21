@@ -133,6 +133,11 @@ export class Store {
   /** Guards `refreshJobs` against overlapping polls. */
   private jobsLoading = false;
 
+  /**
+   * Revision signal: the callback carries no value; read the fields on emit.
+   * Unlike value stores (profile/layout/ui/queue/quick replies) it does not
+   * fire on subscribe — callers run their first sync explicitly.
+   */
   subscribe(cb: Listener): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);

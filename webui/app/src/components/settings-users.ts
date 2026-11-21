@@ -6,6 +6,7 @@ import { auth } from "../state/auth";
 import { toast } from "../state/toast";
 import { confirmAction, promptText } from "./prompt-dialog";
 import type { Account } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // Admin-only account management. Admins see account metadata, never
 // another user's profile or libraries.
@@ -31,42 +32,42 @@ export class SettingsUsers extends LitElement {
       }
       .card {
         border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 8px;
+        border-radius: var(--radius-lg);
+        padding: var(--space-2);
         display: grid;
         gap: 6px;
       }
       .row {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
       }
       .row .meta {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .spacer {
         flex: 1;
       }
       .badge {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 0 5px;
         color: var(--accent);
       }
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       input {
         font: inherit;
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       .invite-link {
@@ -115,7 +116,7 @@ export class SettingsUsers extends LitElement {
     try {
       this._users = (await api.users.list()).users;
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -135,7 +136,7 @@ export class SettingsUsers extends LitElement {
       this._role = "user";
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }
@@ -156,7 +157,7 @@ export class SettingsUsers extends LitElement {
       this._role = "user";
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }
@@ -168,7 +169,7 @@ export class SettingsUsers extends LitElement {
       this.showInvite(res.invite.url, res.invite.expires_at);
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -182,7 +183,7 @@ export class SettingsUsers extends LitElement {
       this._inviteExpires = 0;
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -210,7 +211,7 @@ export class SettingsUsers extends LitElement {
       toast(`password reset for ${user.username}`, "success");
       await this.load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -230,7 +231,7 @@ export class SettingsUsers extends LitElement {
       toast(`deleted ${user.username}`, "success");
       await this.load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -239,7 +240,7 @@ export class SettingsUsers extends LitElement {
       await api.users.setRole(user.id, role);
       await this.load();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 

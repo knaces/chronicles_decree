@@ -8,8 +8,8 @@ Extracted from `server/src/httpapi` route registrations.
 
 | Method | Path | Handler | Source |
 |---|---|---|---|
-|  | `/` | `h` | `server/src/httpapi/dispatch.go:68` |
-| GET | `/` | `http.FileServer(http.Dir(root))` | `server/src/httpapi/httpapi.go:292` |
+|  | `/` | `h` | `server/src/httpapi/dispatch.go:78` |
+| GET | `/` | `http.FileServer(http.Dir(root))` | `server/src/httpapi/httpapi.go:293` |
 | POST | `/account/password` | `h.accountOnly(h.accountPassword)` | `server/src/httpapi/account_routes.go:14` |
 | GET | `/account/sessions` | `h.accountOnly(h.listAccountSessions)` | `server/src/httpapi/account_routes.go:15` |
 | POST | `/account/sessions/revoke-others` | `h.accountOnly(h.revokeOtherSessions)` | `server/src/httpapi/account_routes.go:17` |
@@ -98,12 +98,12 @@ Extracted from `server/src/httpapi` route registrations.
 | GET | `/connections/{id}/health` | `h.connectionHealth` | `server/src/httpapi/httpapi.go:171` |
 | GET | `/connections/{id}/models` | `h.listConnectionModels` | `server/src/httpapi/httpapi.go:169` |
 | POST | `/connections/{id}/test` | `h.testConnection` | `server/src/httpapi/httpapi.go:170` |
-| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:64` |
+| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:74` |
 | GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/httpapi.go:101` |
 | GET | `/export` | `h.exportBundle` | `server/src/httpapi/httpapi.go:238` |
 | GET | `/export/bundle` | `h.exportBundleArchive` | `server/src/httpapi/httpapi.go:241` |
 | GET | `/generation/limits` | `h.generationLimits` | `server/src/httpapi/httpapi.go:194` |
-| GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:63` |
+| GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:73` |
 | GET | `/healthz` | `h.healthz` | `server/src/httpapi/httpapi.go:99` |
 | POST | `/import` | `h.importBundle` | `server/src/httpapi/httpapi.go:239` |
 | POST | `/import/bundle` | `h.importBundleArchive` | `server/src/httpapi/httpapi.go:242` |
@@ -149,21 +149,22 @@ Extracted from `server/src/httpapi` route registrations.
 | POST | `/system/backups/{name}/restore` | `h.adminOnly(h.restoreBackup)` | `server/src/httpapi/backup_routes.go:16` |
 | POST | `/tokens` | `h.countTokens` | `server/src/httpapi/httpapi.go:118` |
 | GET | `/universes` | `h.listUniverses` | `server/src/httpapi/httpapi.go:255` |
-| POST | `/universes/reload` | `h.reloadUniverses` | `server/src/httpapi/httpapi.go:270` |
+| POST | `/universes/reload` | `h.reloadUniverses` | `server/src/httpapi/httpapi.go:271` |
 | DELETE | `/universes/{name}` | `h.deleteUniverse` | `server/src/httpapi/httpapi.go:258` |
 | GET | `/universes/{name}` | `h.getUniverse` | `server/src/httpapi/httpapi.go:256` |
 | PUT | `/universes/{name}` | `h.putUniverse` | `server/src/httpapi/httpapi.go:257` |
-| POST | `/universes/{name}/characters` | `h.createUniverseCharacter` | `server/src/httpapi/httpapi.go:260` |
-| DELETE | `/universes/{name}/characters/{key}` | `h.deleteUniverseCharacter` | `server/src/httpapi/httpapi.go:263` |
-| PUT | `/universes/{name}/characters/{key}` | `h.putUniverseCharacter` | `server/src/httpapi/httpapi.go:261` |
-| POST | `/universes/{name}/characters/{key}/copy` | `h.copyUniverseCharacter` | `server/src/httpapi/httpapi.go:262` |
+| POST | `/universes/{name}/characters` | `h.createUniverseCharacter` | `server/src/httpapi/httpapi.go:261` |
+| DELETE | `/universes/{name}/characters/{key}` | `h.deleteUniverseCharacter` | `server/src/httpapi/httpapi.go:264` |
+| PUT | `/universes/{name}/characters/{key}` | `h.putUniverseCharacter` | `server/src/httpapi/httpapi.go:262` |
+| POST | `/universes/{name}/characters/{key}/copy` | `h.copyUniverseCharacter` | `server/src/httpapi/httpapi.go:263` |
 | POST | `/universes/{name}/copy` | `h.copyUniverse` | `server/src/httpapi/httpapi.go:259` |
-| POST | `/universes/{name}/images` | `h.uploadUniverseImage` | `server/src/httpapi/httpapi.go:265` |
-| POST | `/universes/{name}/images/generate` | `h.generateUniverseImage` | `server/src/httpapi/httpapi.go:266` |
-| PUT | `/universes/{name}/images/primary` | `h.primaryUniverseImage` | `server/src/httpapi/httpapi.go:269` |
-| DELETE | `/universes/{name}/images/{file}` | `h.deleteUniverseImage` | `server/src/httpapi/httpapi.go:268` |
-| GET | `/universes/{name}/images/{file}` | `h.getUniverseImage` | `server/src/httpapi/httpapi.go:264` |
-| PATCH | `/universes/{name}/images/{file}` | `h.patchUniverseImage` | `server/src/httpapi/httpapi.go:267` |
+| POST | `/universes/{name}/images` | `h.uploadUniverseImage` | `server/src/httpapi/httpapi.go:266` |
+| POST | `/universes/{name}/images/generate` | `h.generateUniverseImage` | `server/src/httpapi/httpapi.go:267` |
+| PUT | `/universes/{name}/images/primary` | `h.primaryUniverseImage` | `server/src/httpapi/httpapi.go:270` |
+| DELETE | `/universes/{name}/images/{file}` | `h.deleteUniverseImage` | `server/src/httpapi/httpapi.go:269` |
+| GET | `/universes/{name}/images/{file}` | `h.getUniverseImage` | `server/src/httpapi/httpapi.go:265` |
+| PATCH | `/universes/{name}/images/{file}` | `h.patchUniverseImage` | `server/src/httpapi/httpapi.go:268` |
+| POST | `/universes/{name}/rename` | `h.renameUniverse` | `server/src/httpapi/httpapi.go:260` |
 | GET | `/user` | `h.getUser` | `server/src/httpapi/httpapi.go:113` |
 | PATCH | `/user` | `h.patchUser` | `server/src/httpapi/httpapi.go:115` |
 | PUT | `/user` | `h.putUser` | `server/src/httpapi/httpapi.go:114` |
@@ -178,21 +179,7 @@ Extracted from `server/src/httpapi` route registrations.
 
 ## Frontend windows
 
-`?window=` kinds from `router.ts`:
-
-- `activity`
-- `chat-history`
-- `chat-lorebook`
-- `chat-settings`
-- `chat-state`
-- `context`
-- `debug`
-- `global-lorebook`
-- `media-rail`
-- `party-manager`
-- `settings`
-- `turn-detail`
-- `ui-kit`
+_No window kinds found._
 
 ## Frontend child windows
 

@@ -68,8 +68,9 @@ let the user tune the window from it.
   manager MaxWindow`; `effective_rb = chat rebuild_turns → manager
   RebuildTurns`. The engine stores the resolved RB so `snapshot`,
   rebuild checks, and roll-append all agree.
-- Compression is client-side; the server only persists the chat
-  override and the profile default (`user.config.compressor`).
+- Compression is client-side (the browser worker) plus an optional per-profile
+  server worker; the chat override and the profile default
+  (`user.config.compressor`) persist the settings.
 
 ## WebUI
 

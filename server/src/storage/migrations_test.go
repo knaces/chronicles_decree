@@ -46,8 +46,11 @@ func TestFreshProfileBaseline(t *testing.T) {
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	if got := schemaVersion(t, store.Core()); got != 8 {
-		t.Fatalf("schema version = %d, want 8", got)
+	if got := schemaVersion(t, store.Core()); got != 10 {
+		t.Fatalf("schema version = %d, want 10", got)
+	}
+	if !column(t, store.Core(), "api", "name") {
+		t.Fatal("api.name missing")
 	}
 	if column(t, store.Core(), "api", "type") {
 		t.Fatal("api.type should not exist")
@@ -71,6 +74,9 @@ func TestFreshProfileBaseline(t *testing.T) {
 	}
 	if column(t, store.Core(), "promptbook", "owner") {
 		t.Fatal("promptbook.owner should not exist")
+	}
+	if !column(t, store.Core(), "promptbook", "created_by") || !column(t, store.Core(), "promptbook", "version") {
+		t.Fatal("promptbook identity metadata missing")
 	}
 	if !column(t, store.Core(), "quick_reply", "shortcut") {
 		t.Fatal("quick_reply table missing")

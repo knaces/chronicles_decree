@@ -26,6 +26,11 @@ export class AppOverlays extends LitElement {
       :host {
         display: contents;
       }
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
       .context-overlay,
       .state-overlay {
         position: fixed;
@@ -34,30 +39,53 @@ export class AppOverlays extends LitElement {
         display: grid;
         place-items: center;
         background: rgba(0, 0, 0, 0.5);
-        padding: 12px;
+        padding: var(--space-3);
+        overflow: auto;
       }
       .context-overlay context-inspector {
-        width: min(880px, 96vw);
+        width: min(880px, 100%);
       }
       .state-overlay .state-shell {
-        width: min(720px, 96vw);
-        max-height: 86vh;
+        width: min(720px, 100%);
+        max-height: min(86vh, calc(100dvh - 24px));
         overflow: auto;
         background: var(--panel);
         border: 1px solid var(--border);
         border-radius: 10px;
-        padding: 12px;
+        padding: var(--space-3);
         box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
+      }
+      @media (max-width: 640px) {
+        .context-overlay,
+        .state-overlay {
+          padding: 0;
+        }
+        .state-overlay .state-shell {
+          width: 100%;
+          height: 100%;
+          max-height: none;
+          border: 0;
+          border-radius: 0;
+          padding:
+            max(12px, env(safe-area-inset-top))
+            12px
+            max(12px, env(safe-area-inset-bottom));
+        }
+        .context-overlay context-inspector {
+          width: 100%;
+          height: 100%;
+        }
       }
       .state-shell header {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         margin-bottom: 8px;
+        flex-wrap: wrap;
       }
       .state-shell header h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--font-body);
       }
       .state-shell header .spacer {
         flex: 1;

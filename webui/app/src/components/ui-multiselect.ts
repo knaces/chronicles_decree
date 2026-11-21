@@ -101,14 +101,14 @@ export class UIMultiSelect extends LitElement {
       .box {
         display: flex;
         flex-wrap: wrap;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         min-height: 28px;
         padding: 3px 5px;
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         cursor: text;
       }
       :host([disabled]) .box {
@@ -125,9 +125,9 @@ export class UIMultiSelect extends LitElement {
         max-width: 100%;
         padding: 0 3px 0 6px;
         line-height: 18px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         background: var(--panel);
       }
       .chip span {
@@ -139,12 +139,12 @@ export class UIMultiSelect extends LitElement {
       .option .meta {
         margin-left: 3px;
         opacity: 0.65;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
       }
       .chip button {
         padding: 0 3px;
         line-height: 14px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         border: 0;
         background: transparent;
         color: var(--muted);
@@ -169,12 +169,12 @@ export class UIMultiSelect extends LitElement {
         padding: 3px;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
       }
       .option {
         padding: 3px 6px;
-        font-size: 12px;
+        font-size: var(--font-label);
         border-radius: 3px;
         cursor: pointer;
         overflow: hidden;
@@ -187,7 +187,7 @@ export class UIMultiSelect extends LitElement {
       }
       .empty {
         padding: 4px 6px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
     `,

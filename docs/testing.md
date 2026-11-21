@@ -61,7 +61,7 @@ decision to note in this file. Current floors live in
 ## Go tests
 
 - Each package uses temp directories for storage.
-- Fresh DBs run the current baseline versions: system v1, profile v8, chat v6.
+- Fresh DBs run the current baseline versions: system v1, profile v10, chat v6.
   Migrations are append-only; add a migration test when a version changes.
 - HTTP tests use `httptest` and shared fixtures in `httpapi_test.go`.
 - Chat/job/image tests use mock providers and temp stores.

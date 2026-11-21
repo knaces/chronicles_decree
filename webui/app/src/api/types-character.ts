@@ -79,4 +79,6 @@ export interface Character {
   source_key?: string;
   created_at?: number;
   updated_at?: number;
+  /** Decoded creation date (YYYY-MM-DD) from the name code. */
+  created?: string;
 }

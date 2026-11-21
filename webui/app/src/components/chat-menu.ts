@@ -20,7 +20,7 @@ export class ChatMenu extends LitElement {
       :host {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
         min-width: 0;
       }
@@ -34,7 +34,7 @@ export class ChatMenu extends LitElement {
       .actions {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         min-width: 0;
       }
       /* Narrow headers collapse the action buttons into one More menu. */

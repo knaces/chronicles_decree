@@ -28,9 +28,9 @@ export class StatusBar extends LitElement {
         align-self: flex-start;
         background: none;
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 1px 8px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
         white-space: nowrap;
         margin-bottom: 2px;

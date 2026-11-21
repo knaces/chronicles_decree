@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { connectionsFor, isChatCapable, isImageCapable, isImageTextCapable } from "./connections";
+import {
+  connectionOptions,
+  connectionSelectOptions,
+  connectionsFor,
+  isChatCapable,
+  isImageCapable,
+  isImageTextCapable,
+} from "./connections";
 import type { Connection } from "../api/types";
 
 function conn(patch: Partial<Connection>): Connection {
@@ -39,5 +46,41 @@ describe("connection capability helpers", () => {
     expect(connectionsFor(list, "chat").map((c) => c.id)).toEqual([1, 2]);
     expect(connectionsFor(list, "image").map((c) => c.id)).toEqual([2, 3]);
     expect(connectionsFor(list, "image_text").map((c) => c.id)).toEqual([1, 2, 4]);
+  });
+});
+
+describe("connection option builder", () => {
+  it("builds select options with a configurable meta line", () => {
+    const list = [
+      conn({ id: 1, name: "chat-a", type: "chat", provider: "openai", config: { model: "gpt-4o" } }),
+      conn({ id: 2, name: "image-a", type: "image", config: { model: "flux" } }),
+    ];
+    const full = connectionOptions(list);
+    expect(full.map((option) => option.key)).toEqual(["1", "2"]);
+    expect(full[0].meta).toBe("chat · openai · gpt-4o");
+    expect(full[0].keywords).toEqual(["gpt-4o"]);
+
+    const typed = connectionOptions(list, {
+      head: [{ key: "0", label: "none" }],
+      meta: ["type"],
+      modelKeywords: false,
+    });
+    expect(typed[0]).toEqual({ key: "0", label: "none" });
+    expect(typed[1]).toEqual({ key: "1", label: "chat-a", meta: "chat" });
+    expect(typed[1].keywords).toBeUndefined();
+  });
+
+  it("builds native options with a zero sentinel and an unknown fallback", () => {
+    const list = [conn({ id: 2, name: "chat-a" })];
+    const zero = connectionSelectOptions(list, 0, "default");
+    expect(zero[0]).toEqual({ value: "0", label: "default", selected: true });
+    expect(zero[1]).toEqual({ value: "2", label: "chat-a", selected: false });
+
+    const missing = connectionSelectOptions(list, 9, "default");
+    expect(missing[missing.length - 1]).toEqual({
+      value: "9",
+      label: "connection #9 (not loaded — reload)",
+      selected: true,
+    });
   });
 });

@@ -4,10 +4,7 @@
 // and the one post-login hook (load the routed view).
 import { auth } from "./auth";
 import type { AuthStatus, InviteInfo } from "../api/types";
-
-function errorText(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
+import { errorMessage } from "../api/errors";
 
 /** Removes `?invite=` from the address bar after acceptance. */
 function stripInviteParam(): void {
@@ -42,11 +39,11 @@ export class AuthGate {
         try {
           this.invite = await auth.validateInvite(this.token);
         } catch (err) {
-          this.inviteError = errorText(err);
+          this.inviteError = errorMessage(err);
         }
       }
     } catch (err) {
-      this.error = errorText(err);
+      this.error = errorMessage(err);
     }
     // Load the routed chat before revealing a child window, so components
     // such as chat-settings do not mount against an empty store.
@@ -79,7 +76,7 @@ export class AuthGate {
       stripInviteParam();
       await this.onAuthenticated();
     } catch (err) {
-      this.error = errorText(err);
+      this.error = errorMessage(err);
     } finally {
       this.busy = false;
       this.changed();
@@ -92,7 +89,7 @@ export class AuthGate {
     } catch (err) {
       // A failed logout still clears the local surface; the next request
       // reports the stale session.
-      this.error = errorText(err);
+      this.error = errorMessage(err);
     } finally {
       this.status = auth.status;
       this.changed();
@@ -118,7 +115,7 @@ export class AuthGate {
       this.status = auth.status;
       await this.onAuthenticated();
     } catch (err) {
-      this.error = errorText(err);
+      this.error = errorMessage(err);
     } finally {
       this.busy = false;
       this.changed();

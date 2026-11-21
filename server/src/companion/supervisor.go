@@ -35,7 +35,7 @@ const (
 	slowBackoffAfterFails = 5
 )
 
-// Config is the companion process configuration (from defaults.json app.companion).
+// Config is the companion process configuration (from defaults/configs/app.json app.companion).
 type Config struct {
 	Enabled bool
 	Host    string

@@ -11,6 +11,8 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+
+	"chronicles-decree/server/src/fsutil"
 )
 
 // Store writes assets under one data root.
@@ -82,8 +84,7 @@ func (s *Store) Abs(rel string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("media: resolve %s: %w", rel, err)
 	}
-	inside, err := filepath.Rel(root, abs)
-	if err != nil || inside == ".." || strings.HasPrefix(inside, ".."+string(os.PathSeparator)) {
+	if err := fsutil.Within(root, abs); err != nil {
 		return "", fmt.Errorf("media: asset path escapes the data root")
 	}
 	return abs, nil

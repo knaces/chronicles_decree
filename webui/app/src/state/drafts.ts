@@ -32,11 +32,6 @@ export function disarmAutoCommit(chatId: number, groupID: string): void {
   timers.delete(key);
 }
 
-export function disarmAll(): void {
-  for (const t of timers.values()) clearTimeout(t);
-  timers.clear();
-}
-
 export async function selectDraft(chatId: number, key: string, index: number): Promise<DraftState> {
   const state = await api.chats.selectDraft(chatId, key, index);
   store.setDraft(state);

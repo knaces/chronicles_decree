@@ -137,6 +137,9 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	secretsMgr.References = apis
 	promptbooks := promptbook.New(store)
 	promptbooks.SetNotifier(bus.Publish)
+	if err := promptbooks.MigrateLegacyNames(ctx); err != nil {
+		log.Printf("space %d: promptbook name migration: %v", userID, err)
+	}
 	characters := character.New(store)
 	characters.SetNotifier(bus.Publish)
 	characters.SetTemplateRoot(m.characterRoot)

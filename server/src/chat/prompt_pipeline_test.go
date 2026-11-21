@@ -71,7 +71,7 @@ func TestPartyPromptHonorsInboundRegex(t *testing.T) {
 	}
 }
 
-// TestPartyPromptUsesConfiguredMessageWrap pins that defaults.json
+// TestPartyPromptUsesConfiguredMessageWrap pins that the shipped defaults
 // party_prefix/party_suffix reach the shared prompt pipeline and expand
 // {{self}} to the post owner.
 func TestPartyPromptUsesConfiguredMessageWrap(t *testing.T) {

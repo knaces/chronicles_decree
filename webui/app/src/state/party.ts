@@ -11,9 +11,6 @@ import type {
   UniverseGeneration,
 } from "../api/types";
 
-export type UniverseKind = "user" | "singleparty" | "groupparty";
-export const UNIVERSE_KINDS: UniverseKind[] = ["user", "singleparty", "groupparty"];
-
 /** Form view of one member's concurrent triggers. */
 export interface TriggerDraft {
   turnEvery: number;

@@ -22,7 +22,7 @@ func init() {
 }
 
 // SetCompanionEndpoint points the default server config at the companion
-// host/port from defaults.json. Loopback wildcard binds are probed through
+// host/port from the shipped defaults. Loopback wildcard binds are probed through
 // 127.0.0.1.
 func SetCompanionEndpoint(host string, port int) {
 	host = strings.TrimSpace(host)

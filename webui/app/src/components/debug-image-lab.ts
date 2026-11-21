@@ -5,6 +5,7 @@ import "./ui-help";
 import { store } from "../state/store";
 import { toast } from "../state/toast";
 import type { ImageView, JobView } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 const FOCUS = ["freefocus", "environment", "user", "npc", "target"];
 
@@ -32,14 +33,14 @@ export class DebugImageLab extends LitElement {
       }
       fieldset {
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         padding: 9px 10px;
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       legend {
         padding: 0 4px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--muted);
@@ -47,7 +48,7 @@ export class DebugImageLab extends LitElement {
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       textarea {
         min-height: 4em;
@@ -59,20 +60,20 @@ export class DebugImageLab extends LitElement {
         flex-wrap: wrap;
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .result {
         display: grid;
-        gap: 4px;
-        padding: 8px;
+        gap: var(--space-1);
+        padding: var(--space-2);
         border: 1px solid var(--border);
-        border-radius: 4px;
-        font-size: 12px;
+        border-radius: var(--radius-sm);
+        font-size: var(--font-label);
       }
       code {
         color: var(--accent);
@@ -123,7 +124,7 @@ export class DebugImageLab extends LitElement {
       await store.refreshImages();
       toast(`image job ${res.job.id} queued`, "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     } finally {

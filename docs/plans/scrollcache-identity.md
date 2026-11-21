@@ -1,13 +1,12 @@
 # ScrollCache Identity and Lifecycle Plan
 
-Status: implemented (D-062). The phases below are kept as the design record.
-
-> **Superseded in part:** [scroll-budget.md](scroll-budget.md) replaces the
-> `min_window` / fixed min–max block allocation described here with the
-> hard-requirements + AT bucket model (Simple/Traditional/Advanced). Identity,
-> TTL/death, cache hints, and `party_rows` grouping are unchanged. Where this
-> document says "min/max window", read "MCW + budget buckets" after that plan
-> lands.
+Status: implemented (D-062). The identity, TTL/death, cache-hint, and grouping
+rules are live; the **window arithmetic in this document is historical**.
+[scroll-budget.md](scroll-budget.md) replaced `min_window`, `scroll.blocks`, and
+`min_history_turns` with MCW plus hard requirements and the V/C/R/S bucket
+split. Where this document says "min/max window" or "target window", read
+"MCW + budget buckets"; `defaults/configs/scroll.json` and
+`docs/generated/defaults.md` are the effective shape.
 
 ## Goals
 
@@ -100,7 +99,6 @@ Move scroll-related values under `scroll`; keep generation text under
 
 ```jsonc
 "scroll": {
-  "min_history_turns": 4,                // hard safety floor
   "turn_grouping": "full_round",
   "party_turn_grouping": "party_rows",   // party generation and universe->party
   "cache": {
@@ -109,29 +107,19 @@ Move scroll-related values under `scroll`; keep generation text under
     "previous_response_id": "auto",      // auto | on | off
     "prompt_cache_key": "auto"           // auto | on | off
   },
-  "blocks": {
-    "verbatim": { "min_tokens": 4000, "max_tokens": 12000, "min_turns": 4, "max_turns": 8 },
-    "middle":   { "min_tokens": 2000, "max_tokens": 12000, "min_turns": 8, "max_turns": 16 }
-  },
-  "lore": {
-    "max_tokens": 12000,   // baked-reference ceiling; 0 = only percentage
-    "max_percent": 25,     // % of target_window; 0 = only tokens
-    "compress_rate": 0.65  // default preview rate
-  }
+  "budget": { /* see scroll-budget.md + defaults/configs/scroll.json */ }
 }
 ```
 
-- `min_history_turns` is a global ScrollCache floor: keep at least this many
-  recent turns even when the instruction block exceeds the target window.
+- The live shape is `defaults/configs/scroll.json`; `docs/generated/defaults.md`
+  is the authoritative key reference.
+- Removed by the budget plan: `min_history_turns`, `scroll.blocks` (verbatim /
+  middle min-max), and `min_window`. `recent_rounds` is the MRT replacement;
+  V/C/R/S come from the AT split.
 - `party_turn_grouping` defaults to `party_rows` and overrides the global
   `turn_grouping` for party generation and universe responses to party.
-- The connection window supplies the token range; generation-specific prompt
-  text, wrappers, pacing, and final instructions remain under
-  `party_generation` / `universe_generation`.
-- `blocks.verbatim` / `blocks.middle` are the allocation targets. Min values
-  are floors (keep pulling history until met); max values are hard caps (stop
-  at whichever token/turn cap is hit first). The allocator clamps them to
-  sane ranges and enforces `min <= max`.
+- Generation-specific prompt text, wrappers, pacing, and final instructions
+  remain under `party_generation` / `universe_generation`.
 
 ## Target window and working budget
 

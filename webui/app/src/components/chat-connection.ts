@@ -3,10 +3,12 @@ import { sharedStyles } from "./styles";
 import { store } from "../state/store";
 import { api } from "../api/client";
 import { toast } from "../state/toast";
-import { connections, connectionsFor } from "../state/connections";
+import { connections, connectionOptions, connectionsFor } from "../state/connections";
+import type { ConnectionOption } from "../state/connections";
 import type { Connection } from "../api/types";
 import "./ui-select";
-import type { SelectChangeDetail, SelectOption } from "./ui-select";
+import type { SelectChangeDetail } from "./ui-select";
+import { errorMessage } from "../api/errors";
 
 type ImageKey = "image_connection" | "image_text_connection";
 
@@ -37,7 +39,7 @@ export class ChatConnection extends LitElement {
         min-width: 0;
       }
       .row-label {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         text-transform: uppercase;
         letter-spacing: 0.05em;
         color: var(--muted);
@@ -53,11 +55,11 @@ export class ChatConnection extends LitElement {
       ui-select {
         display: block;
         width: 100%;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       button.setup {
         width: 100%;
-        font-size: 12px;
+        font-size: var(--font-label);
         border-color: var(--accent);
         color: var(--accent);
       }
@@ -163,7 +165,7 @@ export class ChatConnection extends LitElement {
       this.remember(value);
       toast("chat connection updated", "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       toast(message, "error");
       await this.loadConnection();
     }
@@ -181,7 +183,7 @@ export class ChatConnection extends LitElement {
       store.setChatInfo(updated);
       toast(`${key === "image_connection" ? "image" : "image text"} connection updated`, "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       toast(message, "error");
       this.syncFromStore();
     }
@@ -197,35 +199,28 @@ export class ChatConnection extends LitElement {
     );
   }
 
-  private chatOptions(): SelectOption[] {
-    return [
-      { key: "0", label: "no connection" },
-      ...connectionsFor(this._connections, "chat").map((connection) => ({
-        key: String(connection.id),
-        label: connection.name,
-        meta: [connection.type, connection.provider, connection.config?.model]
-          .filter(Boolean)
-          .join(" · "),
-        keywords: [connection.config?.model ?? ""],
-      })),
-    ];
+  private chatOptions(): ConnectionOption[] {
+    return connectionOptions(connectionsFor(this._connections, "chat"), {
+      head: [{ key: "0", label: "no connection" }],
+      meta: ["type", "provider", "model"],
+    });
   }
 
-  private imageOptions(connType: "image" | "image_text"): SelectOption[] {
-    return [
-      {
-        key: "inherit",
-        label: "inherit",
-        meta: `default: ${this.connectionName(this.inheritedValue(connType === "image" ? "image_connection" : "image_text_connection"))}`,
-      },
-      { key: "0", label: "none" },
-      ...connectionsFor(this._connections, connType).map((connection) => ({
-        key: String(connection.id),
-        label: connection.name,
-        meta: [connection.type, connection.config?.model].filter(Boolean).join(" · "),
-        keywords: [connection.config?.model ?? ""],
-      })),
-    ];
+  private imageOptions(connType: "image" | "image_text"): ConnectionOption[] {
+    const inherited = this.inheritedValue(
+      connType === "image" ? "image_connection" : "image_text_connection",
+    );
+    return connectionOptions(connectionsFor(this._connections, connType), {
+      head: [
+        {
+          key: "inherit",
+          label: "inherit",
+          meta: `default: ${this.connectionName(inherited)}`,
+        },
+        { key: "0", label: "none" },
+      ],
+      meta: ["type", "model"],
+    });
   }
 
   private connectionName(id: number): string {
@@ -237,7 +232,7 @@ export class ChatConnection extends LitElement {
     label: string,
     kind: string,
     value: string,
-    options: SelectOption[],
+    options: ConnectionOption[],
     change: (value: string | number) => void,
   ) {
     return html`

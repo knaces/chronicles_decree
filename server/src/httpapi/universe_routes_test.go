@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -52,7 +53,93 @@ func TestPutUniverse(t *testing.T) {
 	}
 }
 
-// TestUniverseCopyDelete pins folder copy/delete over HTTP.
+// TestUniverseRenameAndDefaultCopy pins the rename route and the default copy
+// naming (empty request name -> COPY, COPY 2).
+func TestUniverseRenameAndDefaultCopy(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+
+	res := doJSON(t, http.MethodPut, ts.URL+"/universes/Old", `{"name":"Old","note":"meta"}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("create = %d", res.StatusCode)
+	}
+	created := decodeBody(t, res)
+	res.Body.Close()
+	oldName := created["name"].(string)
+
+	res = doJSON(t, http.MethodPost, ts.URL+"/universes/"+oldName+"/rename", `{"name":"New"}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("rename = %d", res.StatusCode)
+	}
+	renamed := decodeBody(t, res)
+	res.Body.Close()
+	card := renamed["universe"].(map[string]any)
+	newName := card["name"].(string)
+	if newName != testCode+"_New" {
+		t.Fatalf("renamed card = %v", card)
+	}
+	if r := doJSON(t, http.MethodGet, ts.URL+"/universes/"+oldName, ""); r.StatusCode != http.StatusNotFound {
+		r.Body.Close()
+		t.Fatalf("old universe = %d, want 404", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := doJSON(t, http.MethodGet, ts.URL+"/universes/"+newName, ""); r.StatusCode != http.StatusOK {
+		r.Body.Close()
+		t.Fatalf("new universe = %d", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+
+	// Default copy names advance with COPY / COPY 2.
+	res = doJSON(t, http.MethodPost, ts.URL+"/universes/"+newName+"/copy", `{}`)
+	if res.StatusCode != http.StatusCreated {
+		res.Body.Close()
+		t.Fatalf("default copy = %d", res.StatusCode)
+	}
+	first := decodeBody(t, res)
+	res.Body.Close()
+	if displaySuffix(t, first["name"].(string)) != "New COPY" {
+		t.Fatalf("first copy = %v", first["name"])
+	}
+	res = doJSON(t, http.MethodPost, ts.URL+"/universes/"+newName+"/copy", `{}`)
+	if res.StatusCode != http.StatusCreated {
+		res.Body.Close()
+		t.Fatalf("second copy = %d", res.StatusCode)
+	}
+	second := decodeBody(t, res)
+	res.Body.Close()
+	if displaySuffix(t, second["name"].(string)) != "New COPY 2" {
+		t.Fatalf("second copy = %v", second["name"])
+	}
+
+	// Renaming onto an existing display conflicts.
+	if res := doJSON(t, http.MethodPut, ts.URL+"/universes/Other", `{"name":"Other"}`); res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("create other = %d", res.StatusCode)
+	} else {
+		res.Body.Close()
+	}
+	if r := doJSON(t, http.MethodPost, ts.URL+"/universes/"+newName+"/rename", `{"name":"Other"}`); r.StatusCode != http.StatusConflict {
+		r.Body.Close()
+		t.Fatalf("conflict rename = %d, want 409", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+}
+
+// displaySuffix strips the date-code prefix for assertions.
+func displaySuffix(t *testing.T, name string) string {
+	t.Helper()
+	if i := strings.Index(name, "_"); i >= 0 && i < len(name)-1 {
+		return name[i+1:]
+	}
+	return name
+}
+
 func TestUniverseCopyDelete(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)

@@ -32,12 +32,12 @@ export class UniverseLorebookTab extends LitElement {
       .lorebook-layout {
         display: grid;
         grid-template-columns: var(--list-w, 300px) 6px 1fr;
-        gap: 8px;
+        gap: var(--space-2);
         min-height: 460px;
       }
       .lorebook-list {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         overflow: hidden;
         max-height: 560px;
         min-height: 240px;
@@ -67,14 +67,14 @@ export class UniverseLorebookTab extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .lorebook-editor {
         border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
+        border-radius: var(--radius);
+        padding: var(--space-2);
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
         align-content: start;
       }
       .block-head {
@@ -84,7 +84,7 @@ export class UniverseLorebookTab extends LitElement {
       }
       .block-head h4 {
         margin: 0;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       .block-head .spacer {
         flex: 1;

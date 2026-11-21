@@ -25,13 +25,13 @@ export class BudgetBar extends LitElement {
     css`
       :host {
         display: grid;
-        gap: 4px;
-        font-size: 11px;
+        gap: var(--space-1);
+        font-size: var(--font-hint);
       }
       .track {
         display: flex;
         height: 10px;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         overflow: hidden;
         background: var(--bg);
         border: 1px solid var(--border);

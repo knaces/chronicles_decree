@@ -23,6 +23,7 @@ import "./chat-image-row";
 import "./image-inspector";
 import "./last-reply";
 import type { VirtualScroller, Key } from "./virtual-scroller";
+import { errorMessage } from "../api/errors";
 
 /** One generation and its regenerated variants share a history row. */
 interface ImageGroup {
@@ -67,7 +68,7 @@ export class ChatHistory extends LitElement {
         overflow: hidden;
         position: relative;
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         background: var(--panel);
       }
       .head {
@@ -79,10 +80,10 @@ export class ChatHistory extends LitElement {
       }
       .head h3 {
         margin: 0;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       .head .count {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .head .spacer {
@@ -90,10 +91,10 @@ export class ChatHistory extends LitElement {
       }
       .select-bar {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         padding: 4px 8px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: #d6a84b;
         background: rgba(214, 168, 75, 0.08);
         border-bottom: 1px solid var(--border);
@@ -109,7 +110,7 @@ export class ChatHistory extends LitElement {
       }
       .top-actions .icon {
         padding: 0 6px;
-        font-size: 14px;
+        font-size: var(--font-body);
         line-height: 1.4;
       }
       virtual-scroller {
@@ -127,7 +128,7 @@ export class ChatHistory extends LitElement {
         right: 14px;
         bottom: 10px;
         z-index: 2;
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 4px 12px;
         background: var(--panel-raised);
         border: 1px solid var(--accent);
@@ -154,7 +155,7 @@ export class ChatHistory extends LitElement {
         }
         .top-actions .icon {
           padding: 0 8px;
-          font-size: 15px;
+          font-size: var(--font-title);
         }
       }
     `,
@@ -432,7 +433,7 @@ export class ChatHistory extends LitElement {
       await regenerateTurn(chatId, turn.id);
     } catch (err) {
       store.clearSwipeOriginals();
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -448,7 +449,7 @@ export class ChatHistory extends LitElement {
     try {
       await continueTurn(chatId, turn.id);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -462,7 +463,7 @@ export class ChatHistory extends LitElement {
       publishChange("chat-settings", { chatId });
       await store.refreshTurns();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -544,7 +545,7 @@ export class ChatHistory extends LitElement {
       await store.refreshDrafts();
       sync.post({ type: "TURN_UPDATE", chatId, payload: { turn: turn.id } });
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -563,7 +564,7 @@ export class ChatHistory extends LitElement {
       toast(`branched to ${info.name ?? `chat ${info.id}`}`, "success");
       this.dispatchEvent(new CustomEvent<number>("select-chat", { detail: info.id, bubbles: true, composed: true }));
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -605,7 +606,7 @@ export class ChatHistory extends LitElement {
       toast("image queued", "success");
       await store.refreshImages();
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 

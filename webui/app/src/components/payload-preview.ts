@@ -26,20 +26,20 @@ export class PayloadPreviewModal extends LitElement {
         max-height: 92vh;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         padding: 10px 12px;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
       }
       header {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
       }
       header h3 {
         margin: 0;
-        font-size: 15px;
+        font-size: var(--font-title);
       }
       header .spacer {
         flex: 1;

@@ -155,3 +155,69 @@ func (jm *JobManager) pruneRequestsLocked(now time.Time) {
 		}
 	}
 }
+
+// forgetChat removes every in-memory job, queue entry, target lock, request
+// dedupe entry, event log, subscriber, and now-unused provider pool for one
+// chat. It refuses while a job is queued/running so a close cannot discard
+// live work; delete paths cancel and await first. Callers use this from both
+// CloseSession and DeleteSession so the lifecycle has one owner.
+func (jm *JobManager) forgetChat(chatID int64) bool {
+	jm.mu.Lock()
+	for _, job := range jm.byChat[chatID] {
+		if job.State == JobQueued || job.State == JobRunning {
+			jm.mu.Unlock()
+			return false
+		}
+	}
+	removed := make(map[string]bool, len(jm.byChat[chatID]))
+	for _, job := range jm.byChat[chatID] {
+		if job.held || job.callHeld {
+			jm.releaseLocked(job)
+		}
+		delete(jm.jobs, job.ID)
+		removed[job.ID] = true
+	}
+	delete(jm.byChat, chatID)
+	if len(jm.pending) > 0 {
+		kept := jm.pending[:0]
+		for _, job := range jm.pending {
+			if !removed[job.ID] {
+				kept = append(kept, job)
+			}
+		}
+		jm.pending = kept
+	}
+	for key, id := range jm.targets {
+		if removed[id] || key.ChatID == chatID {
+			delete(jm.targets, key)
+		}
+	}
+	for key, id := range jm.requests {
+		if removed[id] {
+			delete(jm.requests, key)
+			delete(jm.requestedAt, key)
+		}
+	}
+	used := map[PoolKey]bool{}
+	for _, job := range jm.jobs {
+		used[job.pool] = true
+		if job.heldPool != (PoolKey{}) {
+			used[job.heldPool] = true
+		}
+	}
+	for key := range jm.pools {
+		if !used[key] {
+			delete(jm.pools, key)
+		}
+	}
+	jm.mu.Unlock()
+
+	jm.evMu.Lock()
+	delete(jm.logs, chatID)
+	for ch := range jm.subs[chatID] {
+		close(ch)
+	}
+	delete(jm.subs, chatID)
+	jm.evMu.Unlock()
+	return true
+}

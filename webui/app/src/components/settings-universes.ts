@@ -5,7 +5,7 @@ import { displayName } from "../api/naming";
 import type { UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
 import { publishChange, subscribeChange } from "../state/changes";
-import { confirmAction } from "./prompt-dialog";
+import { confirmAction, promptText } from "./prompt-dialog";
 import { downloadBlob, downloadJson } from "../state/download";
 import { validateCardNames } from "../state/universe-form";
 import { universeImageURL } from "../state/entity-images";
@@ -14,6 +14,7 @@ import "./universe-editor";
 import "./library-shell";
 import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
 import { PICK_SORTS } from "./pick-panel";
+import { errorMessage } from "../api/errors";
 
 const UNIVERSE_SORTS: PickSortOption[] = [
   ...PICK_SORTS,
@@ -49,7 +50,6 @@ export class SettingsUniverses extends LitElement {
     _warnings: { state: true },
     _error: { state: true },
     _visible: { state: true },
-    _copyName: { state: true },
   };
 
   static styles = [
@@ -63,11 +63,8 @@ export class SettingsUniverses extends LitElement {
         flex-wrap: wrap;
         max-width: 900px;
       }
-      .actions input {
-        width: 220px;
-      }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
     `,
@@ -81,7 +78,6 @@ export class SettingsUniverses extends LitElement {
   declare _warnings: string[];
   declare _error: string;
   declare _visible: number;
-  declare _copyName: string;
   private newCount = 0;
   private editorEpoch = 0;
 
@@ -95,7 +91,6 @@ export class SettingsUniverses extends LitElement {
     this._warnings = [];
     this._error = "";
     this._visible = 0;
-    this._copyName = "";
   }
 
   connectedCallback(): void {
@@ -127,7 +122,7 @@ export class SettingsUniverses extends LitElement {
         await this.select(this._universes[0].name);
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -136,7 +131,6 @@ export class SettingsUniverses extends LitElement {
     this._card = null;
     this._editing = null;
     this._editorKey = "";
-    this._copyName = "";
   }
 
   private async select(name: string): Promise<void> {
@@ -144,14 +138,13 @@ export class SettingsUniverses extends LitElement {
     this._card = null;
     this._editing = null;
     this._editorKey = `${name}#${++this.editorEpoch}`;
-    this._copyName = "";
     if (!name) return;
     try {
       const card = await api.universes.get(name);
       this._card = card;
       this._editing = { ...card };
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -160,7 +153,6 @@ export class SettingsUniverses extends LitElement {
   private newUniverse(): void {
     this._selected = "";
     this._card = null;
-    this._copyName = "";
     this._error = "";
     this._editing = blankUniverse();
     this._editorKey = `new:${++this.newCount}#${++this.editorEpoch}`;
@@ -183,7 +175,7 @@ export class SettingsUniverses extends LitElement {
       if (this._selected) await this.select(this._selected);
       publishChange("universes", { action: "reload" });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -195,7 +187,7 @@ export class SettingsUniverses extends LitElement {
       return {
         key: u.name,
         label: displayName(u.name),
-        meta: `${u.instruction_sets} instruction${u.instruction_sets === 1 ? "" : "s"} · ${u.scenarios} scenario${u.scenarios === 1 ? "" : "s"}`,
+        meta: `${u.instruction_sets} instruction${u.instruction_sets === 1 ? "" : "s"} · ${u.scenarios} scenario${u.scenarios === 1 ? "" : "s"}${u.created ? ` · created ${u.created}` : ""}`,
         note: u.note,
         icon: u.image ? universeImageURL(u.name, u.image) : "",
         avatar: true,
@@ -282,7 +274,7 @@ export class SettingsUniverses extends LitElement {
       await this.select(saved.name);
       publishChange("universes", { name: saved.name, action: "save" });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -290,18 +282,41 @@ export class SettingsUniverses extends LitElement {
 
   private async copyUniverse(): Promise<void> {
     if (!this._card) return;
-    const name = this._copyName.trim();
-    if (!name) return;
     this._error = "";
     try {
-      const copied = await api.universes.copy(this._card.name, name);
+      // Empty name: the server advances the date code and appends COPY / COPY 2.
+      const copied = await api.universes.copy(this._card.name, "");
       toast(`copied to ${displayName(copied.name)}`, "success");
-      this._copyName = "";
       await this.load();
       await this.select(copied.name);
       publishChange("universes", { name: copied.name, action: "copy" });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private async renameUniverse(): Promise<void> {
+    if (!this._card) return;
+    const next = await promptText(
+      "Rename universe",
+      "Chats, the profile override, and imported characters move with the rename.",
+      displayName(this._card.name),
+      "new display name",
+    );
+    const display = (next ?? "").trim();
+    if (!display || display === displayName(this._card.name)) return;
+    this._error = "";
+    try {
+      const res = await api.universes.rename(this._card.name, display);
+      toast(`renamed to ${displayName(res.universe.name)}`, "success");
+      await this.load();
+      await this.select(res.universe.name);
+      publishChange("universes", { name: res.universe.name, action: "rename" });
+      publishChange("characters", { action: "rename" });
+    } catch (err) {
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -313,7 +328,7 @@ export class SettingsUniverses extends LitElement {
       const bundle = await api.exportBundle("universe", this._card.name);
       downloadJson(`chronicles-universe-${displayName(this._card.name)}.json`, bundle);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -325,7 +340,7 @@ export class SettingsUniverses extends LitElement {
       downloadBlob(`universe_${displayName(this._card.name)}.tar.zst`, blob);
       toast("universe bundle downloaded", "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -350,7 +365,7 @@ export class SettingsUniverses extends LitElement {
       await this.load();
       publishChange("universes", { name, action: "delete" });
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -359,19 +374,10 @@ export class SettingsUniverses extends LitElement {
   private renderActions() {
     return html`
       <div class="actions">
-        ${this._copyName
-          ? html`
-              <input
-                .value=${this._copyName}
-                placeholder="new universe name"
-                @input=${(e: Event) => (this._copyName = (e.target as HTMLInputElement).value)}
-              />
-              <button type="button" @click=${this.copyUniverse}>copy</button>
-              <button type="button" @click=${() => (this._copyName = "")}>cancel</button>
-            `
-          : html`<button type="button" @click=${() => (this._copyName = `${this._card?.name ?? ""} Copy`)}>copy to new name</button>`}
+        <button type="button" @click=${this.renameUniverse}>rename</button>
+        <button type="button" @click=${this.copyUniverse}>copy</button>
         <button type="button" @click=${this.exportUniverse}>export JSON</button>
-          <button type="button" title="Card + characters + assets (.tar.zst)" @click=${this.exportUniverseBundle}>export bundle</button>
+        <button type="button" title="Card + characters + assets (.tar.zst)" @click=${this.exportUniverseBundle}>export bundle</button>
         <button type="button" @click=${this.deleteUniverse}>delete</button>
       </div>
     `;
@@ -389,6 +395,7 @@ export class SettingsUniverses extends LitElement {
         .charactersEditable=${existing && this.summaryFor(card.name)?.source !== "template"}
         .tagOptions=${this.universeTagPool()}
         .editorKey=${this._editorKey}
+        .created=${existing ? this.summaryFor(card.name)?.created ?? "" : ""}
         @edit=${this.onEdit}
         @save=${this.saveUniverse}
       ></universe-editor>

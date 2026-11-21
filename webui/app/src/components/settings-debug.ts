@@ -13,9 +13,11 @@ import {
 import type { PayloadPreview, SystemInfo } from "../api/types";
 import { captureJobs } from "../state/capture";
 import { logEntries } from "../state/log";
-import { buildDiagnosticBundle, diagnosticFilename, downloadJSON } from "../state/diagnostics";
+import { buildDiagnosticBundle, diagnosticFilename } from "../state/diagnostics";
+import { downloadJson } from "../state/download";
 import "./payload-viewer";
 import "./ui-toggle";
+import { errorMessage } from "../api/errors";
 
 // Debug tab: payload preview + connection/network health.
 export class SettingsDebug extends LitElement {
@@ -34,19 +36,19 @@ export class SettingsDebug extends LitElement {
     css`
       :host {
         display: grid;
-        gap: 12px;
+        gap: var(--space-3);
         max-width: 960px;
       }
       fieldset {
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         padding: 8px 10px;
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       legend {
         padding: 0 4px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--muted);
@@ -54,13 +56,13 @@ export class SettingsDebug extends LitElement {
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .check {
         display: flex;
         gap: 6px;
         align-items: center;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .row {
         display: flex;
@@ -72,24 +74,24 @@ export class SettingsDebug extends LitElement {
         min-height: 3em;
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .health {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .pill {
         display: inline-block;
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 0 7px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .pill.ok {
@@ -157,7 +159,7 @@ export class SettingsDebug extends LitElement {
       this._payload = await api.chats.previewPayload(chatId, this._text);
       toast("payload built", "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     } finally {
@@ -175,7 +177,7 @@ export class SettingsDebug extends LitElement {
       const res = await api.chats.clearPayloads(chatId);
       toast(`cleared ${res.cleared} stored payload(s)`, "success");
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
   }
 
@@ -188,7 +190,7 @@ export class SettingsDebug extends LitElement {
       system = null;
     }
     const now = new Date();
-    downloadJSON(
+    downloadJson(
       diagnosticFilename(now),
       buildDiagnosticBundle({
         system,
@@ -219,7 +221,7 @@ export class SettingsDebug extends LitElement {
         health.ok ? "success" : "error",
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       store.setApiHealthState(false, null);
       toast(message, "error");
     } finally {

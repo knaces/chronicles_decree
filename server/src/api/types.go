@@ -55,10 +55,6 @@ type Connection struct {
 
 // APIConfig is the JSON blob on api.config.
 type APIConfig struct {
-	// Name is the human provider/account label (OpenAI, OpenRouter,
-	// Local Kobold, ...). It is stored here because the baseline API
-	// table has no dedicated name column.
-	Name string `json:"name,omitempty"`
 	// Endpoint controls how the provider account is reached: static
 	// base URL, requesting client IP + port, or fixed host/IP + port.
 	Endpoint EndpointConfig `json:"endpoint,omitempty"`

@@ -49,7 +49,7 @@ export class ChatWorkspace extends LitElement {
         min-height: 0;
         display: grid;
         grid-template-columns: 1fr;
-        gap: 8px;
+        gap: var(--space-2);
         overflow: hidden;
       }
       main.party-open {
@@ -198,7 +198,7 @@ export class ChatWorkspace extends LitElement {
           width: min(300px, 86vw);
           background: var(--bg);
           border: 1px solid var(--border);
-          padding: 8px;
+          padding: var(--space-2);
           overflow-y: auto;
           box-shadow: 0 0 40px rgba(0, 0, 0, 0.45);
         }
@@ -223,7 +223,7 @@ export class ChatWorkspace extends LitElement {
           z-index: 1;
           width: 34px;
           height: 34px;
-          border-radius: 999px;
+          border-radius: var(--radius-pill);
           background: var(--panel);
           border: 1px solid var(--border);
           color: var(--fg);

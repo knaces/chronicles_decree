@@ -3,20 +3,39 @@
 // Precedence: ?window=<component> > ?chat=<id> > ?landing=1 > landing.
 // Child windows may pin a chat with &chat=<id>.
 
-export type WindowKind =
-  | "chat-history"
-  | "party-manager"
-  | "media-rail"
-  | "activity"
-  | "settings"
-  | "chat-settings"
-  | "chat-state"
-  | "debug"
-  | "context"
-  | "turn-detail"
-  | "chat-lorebook"
-  | "global-lorebook"
-  | "ui-kit";
+/** Every child window the shell can render, in `?window=` spelling. */
+export const WINDOW_KINDS = [
+  "chat-history",
+  "party-manager",
+  "media-rail",
+  "activity",
+  "settings",
+  "chat-settings",
+  "chat-state",
+  "debug",
+  "context",
+  "turn-detail",
+  "chat-lorebook",
+  "global-lorebook",
+  "ui-kit",
+] as const;
+
+export type WindowKind = (typeof WINDOW_KINDS)[number];
+
+const WINDOW_KIND_SET: ReadonlySet<string> = new Set(WINDOW_KINDS);
+
+/** True when a `?window=` value names a window the shell knows. */
+export function isWindowKind(value: string | null): value is WindowKind {
+  return value !== null && WINDOW_KIND_SET.has(value);
+}
+
+/** Windows whose URL accepts a `tab=` deep link. */
+const TAB_WINDOW_KINDS: ReadonlySet<WindowKind> = new Set(["settings", "debug", "chat-settings"]);
+
+/** True when this window reads/stores a tab deep link. */
+export function windowTakesTab(kind: WindowKind | null): kind is WindowKind {
+  return kind !== null && TAB_WINDOW_KINDS.has(kind);
+}
 
 export interface Route {
   windowKind: WindowKind | null;
@@ -30,38 +49,15 @@ export interface Route {
   draftKey: string | null;
 }
 
-function kindOf(raw: string | null): WindowKind | null {
-  switch (raw) {
-    case "chat-history":
-    case "party-manager":
-    case "media-rail":
-    case "activity":
-    case "settings":
-    case "chat-settings":
-    case "chat-state":
-    case "debug":
-    case "context":
-    case "turn-detail":
-    case "chat-lorebook":
-    case "global-lorebook":
-    case "ui-kit":
-      return raw;
-    default:
-      return null;
-  }
-}
-
 /** Parses a URL query into a route. */
 export function parseRoute(search: string = location.search): Route {
   const params = new URLSearchParams(search);
-  const windowKind = kindOf(params.get("window"));
+  const rawKind = params.get("window");
+  const windowKind = isWindowKind(rawKind) ? rawKind : null;
   const chatRaw = params.get("chat");
   const chatId = chatRaw ? Number(chatRaw) : NaN;
   const validChat = Number.isInteger(chatId) && chatId > 0 ? chatId : null;
-  const tab =
-    windowKind === "settings" || windowKind === "debug" || windowKind === "chat-settings"
-      ? (params.get("tab") ?? "").trim() || null
-      : null;
+  const tab = windowTakesTab(windowKind) ? (params.get("tab") ?? "").trim() || null : null;
   const turnRaw = params.get("turn");
   const turnNumber = turnRaw ? Number(turnRaw) : NaN;
   const turnId =
@@ -108,7 +104,7 @@ export function routeForWindow(
   url.search = "";
   url.searchParams.set("window", kind);
   if (chatId && chatId > 0) url.searchParams.set("chat", String(chatId));
-  if ((kind === "settings" || kind === "debug" || kind === "chat-settings") && tab) {
+  if (windowTakesTab(kind) && tab) {
     url.searchParams.set("tab", tab);
   }
   for (const [key, value] of Object.entries(extra ?? {})) {

@@ -28,14 +28,14 @@ export class DraftCarousel extends LitElement {
       }
       .controls {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         flex-wrap: wrap;
       }
       .arrow {
         padding: 0 6px;
         line-height: 20px;
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .numbers {
         display: flex;
@@ -47,7 +47,7 @@ export class DraftCarousel extends LitElement {
         min-width: 20px;
         padding: 0 4px;
         line-height: 20px;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
       }
       .num.current {
@@ -57,17 +57,17 @@ export class DraftCarousel extends LitElement {
       }
       .muted {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .dot {
         color: var(--accent);
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
       }
       .commit {
         margin-left: auto;
         padding: 0 8px;
         line-height: 20px;
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
     `,
   ];

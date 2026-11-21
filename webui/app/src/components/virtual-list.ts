@@ -51,7 +51,7 @@ export class VirtualList<T = unknown> extends LitElement {
       border-bottom: 1px solid var(--border);
       cursor: pointer;
       color: var(--text);
-      font-size: 13px;
+      font-size: calc(var(--font-label) + 1px);
     }
     .row:hover {
       background: rgba(124, 156, 255, 0.05);
@@ -63,7 +63,7 @@ export class VirtualList<T = unknown> extends LitElement {
       width: 26px;
       height: 15px;
       padding: 0;
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       border: 1px solid var(--border);
       background: var(--bg);
       position: relative;
@@ -104,20 +104,20 @@ export class VirtualList<T = unknown> extends LitElement {
       gap: 1px;
     }
     .row-name {
-      font-size: 13px;
+      font-size: calc(var(--font-label) + 1px);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .row-meta {
-      font-size: 11px;
+      font-size: var(--font-hint);
       color: var(--muted);
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
     }
     .row-note {
-      font-size: 11px;
+      font-size: var(--font-hint);
       color: var(--muted);
       overflow: hidden;
       text-overflow: ellipsis;
@@ -125,10 +125,10 @@ export class VirtualList<T = unknown> extends LitElement {
     }
     .badge {
       flex: 0 0 auto;
-      font-size: 10px;
+      font-size: calc(var(--font-hint) - 1px);
       color: var(--muted);
       border: 1px solid var(--border);
-      border-radius: 999px;
+      border-radius: var(--radius-pill);
       padding: 0 5px;
       white-space: nowrap;
     }
@@ -137,11 +137,11 @@ export class VirtualList<T = unknown> extends LitElement {
       padding: 0 6px;
       line-height: 18px;
       font: inherit;
-      font-size: 11px;
+      font-size: var(--font-hint);
       background: var(--panel);
       color: var(--text);
       border: 1px solid var(--border);
-      border-radius: 4px;
+      border-radius: var(--radius-sm);
       cursor: pointer;
     }
     .row button:hover:not(:disabled) {

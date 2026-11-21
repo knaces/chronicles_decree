@@ -85,7 +85,7 @@ func MergeScroll(base Scroll, raw any) Scroll {
 }
 
 // DefaultCompression returns the built-in compression defaults. The shipped
-// defaults.json is canonical; this keeps a bare binary (or a manager built in
+// The shipped defaults are canonical; this keeps a bare binary (or a manager built in
 // tests) usable without the template file.
 func DefaultCompression() Compression {
 	c := fallbackApp.Compression

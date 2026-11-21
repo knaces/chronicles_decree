@@ -1,8 +1,10 @@
 // Presentational General tab for the chat settings panel. The element owns
 // loading, saving, and the per-chat toggle maps.
 import { html } from "lit";
+import { displayName } from "../api/naming";
+import { connectionOptions } from "../state/connections";
 import type { ConnectionSummary, UniverseCard } from "../api/types";
-import type { SelectChangeDetail, SelectOption } from "./ui-select";
+import type { SelectChangeDetail } from "./ui-select";
 import type { PickItem } from "./pick-panel";
 import { PICK_SORTS } from "./pick-panel";
 
@@ -36,17 +38,6 @@ export interface GeneralHost {
   resetToggles(): Promise<void>;
 }
 
-export function chatConnectionOptions(connections: ConnectionSummary[]): SelectOption[] {
-  return [
-    { key: "0", label: "none" },
-    ...connections.map((c) => ({
-      key: String(c.id),
-      label: c.name,
-      meta: c.type ?? "",
-    })),
-  ];
-}
-
 export function scenarioNote(card: UniverseCard | null, scenario: string): string {
   return card?.scenarios?.find((s) => s.name === scenario)?.note ?? "";
 }
@@ -67,7 +58,7 @@ export function renderGeneralTab(host: GeneralHost) {
     const text = (host._promptText[name] ?? "").trim();
     return {
       key: name,
-      label: name,
+      label: displayName(name),
       meta: note || text.slice(0, 90),
       keywords: [note, text],
     };
@@ -100,7 +91,10 @@ export function renderGeneralTab(host: GeneralHost) {
         text="Chat connection used for scene and party replies. Put the model, context window, and generation settings on the connection; the API row owns the endpoint and secret."
       ></ui-help>
         <ui-select
-          .items=${chatConnectionOptions(host._connections)}
+          .items=${connectionOptions(host._connections, {
+            head: [{ key: "0", label: "none" }],
+            meta: ["type"],
+          })}
           .value=${host._connection}
           placeholder="none"
           searchable
@@ -165,7 +159,7 @@ export function renderGeneralTab(host: GeneralHost) {
                   const entryNote = (host._promptNotes[name] ?? "").trim();
                   return html`<div class="prompt-row">
                     <div class="prompt-main">
-                      <span class="prompt-name">${name}</span>
+                      <span class="prompt-name">${displayName(name)}</span>
                       ${entryNote ? html`<span class="prompt-note">${entryNote}</span>` : null}
                     </div>
                     <div class="prompt-actions">

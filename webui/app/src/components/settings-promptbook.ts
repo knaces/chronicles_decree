@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, libraryStyles } from "./styles";
 import { api } from "../api/client";
+import { displayName } from "../api/naming";
 import type { PromptbookEntry } from "../api/types";
 import { loadProfile } from "../state/profile";
 import { toast } from "../state/toast";
@@ -13,6 +14,7 @@ import "./pick-panel";
 import "./library-shell";
 import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
 import { PICK_SORTS } from "./pick-panel";
+import { errorMessage } from "../api/errors";
 
 const PROMPT_SORTS: PickSortOption[] = [
   ...PICK_SORTS,
@@ -41,19 +43,19 @@ export class SettingsPromptbook extends LitElement {
     css`
       .editor-form {
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
         max-width: 760px;
       }
       .editor-form label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .editor-form textarea {
         min-height: 12em;
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
     `,
@@ -115,19 +117,21 @@ export class SettingsPromptbook extends LitElement {
         this._selected = null;
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
   private promptItems(): PickItem[] {
     return this._entries.map((entry) => ({
       key: entry.name,
-      label: entry.name,
-      meta: entry.note || entry.text.slice(0, 90),
+      label: displayName(entry.name),
+      meta: [entry.note || entry.text.slice(0, 90), entry.created ? `created ${entry.created}` : ""]
+        .filter(Boolean)
+        .join(" · "),
       tags: [this.referenced(entry.name) ? "referenced" : "unreferenced"],
       badges: this.referenced(entry.name) ? ["referenced"] : [],
       values: { updated: entry.updated_at ?? 0 },
-      keywords: [entry.note ?? "", entry.text],
+      keywords: [entry.note ?? "", entry.text, entry.name],
     }));
   }
 
@@ -169,16 +173,18 @@ export class SettingsPromptbook extends LitElement {
     const form = e.target as HTMLFormElement;
     const name = (existing?.name ?? formValue(form, "name")).trim();
     try {
-      await api.promptbook.put(name, {
+      const saved = await api.promptbook.put(name, {
         text: formValue(form, "text"),
         note: formValue(form, "note"),
+        created_by: formValue(form, "created_by"),
+        version: formValue(form, "version"),
       });
-      toast(existing ? `saved ${name}` : `created ${name}`, "success");
+      toast(existing ? `saved ${displayName(saved.name)}` : `created ${displayName(saved.name)}`, "success");
       await this.load();
-      this._selected = name;
+      this._selected = saved.name;
       this.notifyChanged();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -198,7 +204,7 @@ export class SettingsPromptbook extends LitElement {
       await this.load();
       this.notifyChanged();
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -207,10 +213,37 @@ export class SettingsPromptbook extends LitElement {
   private async exportEntry(name: string): Promise<void> {
     try {
       const bundle = await api.exportBundle("promptbook", name);
-      downloadJson(`chronicles-promptbook-${name}.json`, bundle);
+      downloadJson(`chronicles-promptbook-${displayName(name)}.json`, bundle);
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
     }
+  }
+
+  private async importFile(e: Event): Promise<void> {
+    const input = e.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = "";
+    if (!file) return;
+    this._error = "";
+    try {
+      const bundle = JSON.parse(await file.text()) as unknown;
+      const report = await api.importBundle(bundle, "skip");
+      toast(
+        `promptbook import: ${report.imported} imported, ${report.duplicates ?? 0} duplicate, ${report.skipped} skipped`,
+        "success",
+      );
+      await this.load();
+      publishChange("promptbook", { action: "import" });
+    } catch (err) {
+      const message = errorMessage(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
+  private openImport(): void {
+    const input = this.renderRoot.querySelector('input[type="file"]') as HTMLInputElement | null;
+    input?.click();
   }
 
   private renderEditor() {
@@ -218,12 +251,16 @@ export class SettingsPromptbook extends LitElement {
       return html`
         <h3>New entry</h3>
         <form class="editor-form" @submit=${(e: Event) => this.save(e)}>
-          <label>name <ui-help label="promptbook name" text="Unique name other screens use to reference this entry when attaching it (changing it later leaves dangling refs skipped)."></ui-help> <input name="name" placeholder="unique entry name" required /></label>
+          <label>name <ui-help label="promptbook name" text="Display label; the entry also gets a permanent date-code identity for references and sharing."></ui-help> <input name="name" placeholder="unique entry name" required /></label>
           <label>note (meta only) <ui-help label="promptbook note" text="Shown in attach lists; never sent to the model."></ui-help> <input name="note" /></label>
+          <div class="grid-2">
+            <label>created_by <ui-help label="created_by" text="Creator label for sharing: a same-creator, higher-version import updates this entry instead of duplicating it."></ui-help> <input name="created_by" placeholder="creator label" /></label>
+            <label>version <ui-help label="version" text="Free-form version compared on import (dotted numbers work best)."></ui-help> <input name="version" placeholder="1.0" /></label>
+          </div>
           <label>text <ui-help label="promptbook text" text="Instruction text inserted after card instructions and before the scenario while attached and enabled."></ui-help> <textarea name="text" required></textarea></label>
           <div class="actions">
             <button type="submit">create entry</button>
-            <span class="hint">References use this name from universes and the profile.</span>
+            <span class="hint">References use this entry's identity from profiles and chats.</span>
           </div>
         </form>
       `;
@@ -231,17 +268,22 @@ export class SettingsPromptbook extends LitElement {
     const entry = this._entries.find((e) => e.name === this._selected);
     if (!entry) return html`<div class="empty">Entry not found.</div>`;
     return html`
-      <h3>${entry.name}</h3>
+      <h3>${displayName(entry.name)}</h3>
+      ${entry.created ? html`<div class="hint">created ${entry.created}</div>` : null}
       <form class="editor-form" @submit=${(e: Event) => this.save(e, entry)}>
-        <label>name <ui-help label="promptbook name" text="Stable reference used by profiles and chats."></ui-help> <input name="name" .value=${entry.name} disabled /></label>
+        <label>name <ui-help label="promptbook name" text="Stable reference used by profiles and chats; the date-code identity is hidden here."></ui-help> <input name="name" .value=${displayName(entry.name)} disabled /></label>
         <label>note (meta only) <ui-help label="promptbook note" text="Shown in attach lists; never sent to the model."></ui-help> <input name="note" .value=${entry.note ?? ""} /></label>
+        <div class="grid-2">
+          <label>created_by <ui-help label="created_by" text="Creator label for sharing: a same-creator, higher-version import updates this entry instead of duplicating it."></ui-help> <input name="created_by" .value=${entry.created_by ?? ""} placeholder="creator label" /></label>
+          <label>version <ui-help label="version" text="Free-form version compared on import (dotted numbers work best)."></ui-help> <input name="version" .value=${entry.version ?? ""} placeholder="1.0" /></label>
+        </div>
         <label>text <ui-help label="promptbook text" text="Instruction text inserted after card instructions and before the scenario while attached and enabled."></ui-help> <textarea name="text" .value=${entry.text} required></textarea></label>
         <div class="actions">
           <button type="submit">save</button>
           <button type="button" @click=${() => this.exportEntry(entry.name)}>export</button>
           <button type="button" @click=${() => this.deleteEntry(entry)}>delete</button>
           <span class="hint">
-            ${this.referenced(entry.name) ? "Referenced by the profile or a universe." : "Not referenced yet."}
+            ${this.referenced(entry.name) ? "Referenced by the profile or a chat." : "Not referenced yet."}
           </span>
         </div>
       </form>
@@ -261,6 +303,10 @@ export class SettingsPromptbook extends LitElement {
         emptyList="No matching entries."
         @library-create=${this.createNew}
       >
+        <label slot="filters" class="import-file">
+          <input type="file" accept=".json,application/json" @change=${this.importFile} hidden />
+          <button type="button" @click=${this.openImport}>import</button>
+        </label>
         <pick-panel
           slot="list"
           .items=${this.promptItems()}

@@ -75,9 +75,3 @@ export async function updateDebugConfig(patch: Partial<DebugConfig>): Promise<De
   }
   return current;
 }
-
-/** Applies a change made in another tab (localStorage event). */
-export function refreshDebugMirror(): void {
-  current = readMirror();
-  emit();
-}

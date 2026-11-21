@@ -65,9 +65,9 @@ type ImageAsset struct {
 - Character editor General tab: thumbnail grid + upload, tag editing, remove,
   set-default. List rows, `character-picker`, party roster, and the chat cast
   use the default avatar (fallback: initials).
-- Universe editor General tab + universe library rows show the default cover
-  (fallback: initials/icon). New-chat universe/scenario pickers use it where
-  space allows.
+- Universe editor **Images** tab + universe library rows show the default
+  cover (fallback: initials/icon). New-chat universe/scenario pickers use it
+  where space allows.
 - `ui-select` already supports a per-option icon; it receives the default
   image URL. An image with no `default`/first entry falls back to initials.
 
@@ -101,8 +101,8 @@ replies and macros.
 - With an `image_textgen` connection the textgen model writes the prompt from
   the entity name/note/description/tags plus the request direction. Without
   one, a deterministic metadata prompt is used, so "Imagine" works with an
-  image-only connection. Native multimodal targets use the same messages
-  (the stub still reports not-implemented until rank 36).
+  image-only connection. Native multimodal targets use the same messages and
+  route through the native image driver.
 - The result is written only after a successful provider response, as a
   gallery asset tagged `generated` (plus request tags) with the final prompt
   as its note; the first asset becomes the default. Nothing is saved on

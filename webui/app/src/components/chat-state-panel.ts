@@ -7,6 +7,7 @@ import "./ui-toggle";
 import "./ui-help";
 import "./token-count";
 import type { ChatState, StateEntry } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 type Section = "static" | "volatile" | "transient";
 
@@ -32,26 +33,31 @@ export class ChatStatePanel extends LitElement {
       :host {
         display: grid;
         gap: 10px;
+        min-width: 0;
       }
       .head {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
+        min-width: 0;
       }
       .spacer {
         flex: 1;
+        min-width: 0;
       }
       .legend {
         line-height: 1.4;
+        overflow-wrap: anywhere;
       }
       .entry {
         display: grid;
         gap: 6px;
         border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
+        border-radius: var(--radius);
+        padding: var(--space-2);
         background: var(--bg);
+        min-width: 0;
       }
       .entry.collapsed {
         gap: 0;
@@ -59,45 +65,72 @@ export class ChatStatePanel extends LitElement {
       }
       .entry-head {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
+        min-width: 0;
       }
       .entry-name {
         flex: 1 1 160px;
-        min-width: 120px;
+        min-width: 0;
       }
       .entry-index {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
         font-variant-numeric: tabular-nums;
       }
       .entry-actions {
         display: flex;
         gap: 3px;
         align-items: center;
+        flex: 0 0 auto;
       }
       .entry-actions button {
         padding: 0 5px;
         line-height: 18px;
       }
       .entry-note {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
+        min-width: 0;
+      }
+      .entry label {
+        min-width: 0;
       }
       .entry textarea {
         min-height: 4.2em;
         resize: vertical;
+        width: 100%;
+      }
+      .entry-note input {
+        width: 100%;
       }
       .entry select {
         width: 100%;
+      }
+      .entry .grid {
+        grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        min-width: 0;
       }
       .entry .check {
         align-self: end;
       }
       .empty {
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
+      }
+      @media (max-width: 640px) {
+        .entry-head .entry-name {
+          flex: 1 1 100%;
+          order: 3;
+        }
+        .entry-head .entry-actions {
+          order: 1;
+          margin-left: auto;
+        }
+        .entry-head .entry-index {
+          order: 2;
+        }
       }
     `,
   ];
@@ -170,7 +203,7 @@ export class ChatStatePanel extends LitElement {
   }
 
   private fail(err: unknown): void {
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     this._error = message;
     toast(message, "error");
   }

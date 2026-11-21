@@ -14,6 +14,8 @@ export interface UniverseSummary {
   source?: "user" | "template";
   /** Default cover file name (first gallery asset). */
   image?: string;
+  /** Decoded creation date (YYYY-MM-DD) from the name code. */
+  created?: string;
 }
 
 export interface InstructionSet {

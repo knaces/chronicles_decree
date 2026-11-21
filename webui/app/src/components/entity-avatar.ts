@@ -31,7 +31,7 @@ export class EntityAvatar extends LitElement {
       align-items: center;
       justify-content: center;
       overflow: hidden;
-      border-radius: 6px;
+      border-radius: var(--radius);
       background: var(--surface-2, #24262d);
       color: var(--muted, #9aa0aa);
       font-weight: 600;

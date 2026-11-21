@@ -15,6 +15,7 @@ import "./chat-history-panel";
 import "./pick-panel";
 import "./ui-help";
 import { renderGeneralTab } from "./chat-settings-views";
+import { errorMessage } from "../api/errors";
 
 type Tab = "general" | "images" | "history";
 
@@ -80,11 +81,11 @@ export class ChatSettings extends LitElement {
         overflow: auto;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 8px;
-        padding: 12px;
+        border-radius: var(--radius-lg);
+        padding: var(--space-3);
         display: grid;
         gap: 10px;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       h3,
       h4 {
@@ -101,18 +102,18 @@ export class ChatSettings extends LitElement {
       }
       .picker-title {
         margin: 8px 0 0;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .prompt-picker {
         margin-top: 4px;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
       }
       .prompt-row {
         display: grid;
         grid-template-columns: minmax(0, 1fr) auto;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         padding: 4px 0;
         border-bottom: 1px solid var(--border);
@@ -123,27 +124,27 @@ export class ChatSettings extends LitElement {
         min-width: 0;
       }
       .prompt-name {
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .prompt-note {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
         overflow-wrap: anywhere;
       }
       .prompt-actions {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
       }
       .check {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
       }
       .toggle {
         min-width: 34px;
         padding: 1px 6px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .toggle.on {
@@ -152,7 +153,7 @@ export class ChatSettings extends LitElement {
       }
       .link {
         padding: 0 4px;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         line-height: 16px;
         color: var(--muted);
         border-color: transparent;
@@ -305,7 +306,7 @@ export class ChatSettings extends LitElement {
         new Set([...this._profileRefs, ...this._chatRefs]),
       );
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -330,7 +331,7 @@ export class ChatSettings extends LitElement {
       else if (kind === "post_instructions") this._post = map;
       else this._promptbook = map;
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -363,7 +364,7 @@ export class ChatSettings extends LitElement {
       await store.refreshTurns();
       toast("chat settings saved", "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -395,7 +396,7 @@ export class ChatSettings extends LitElement {
       publishChange("chat-settings", { chatId });
       toast("toggles reset to defaults", "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -416,7 +417,7 @@ export class ChatSettings extends LitElement {
       this._promptRefs = Array.from(new Set([...this._profileRefs, ...this._chatRefs]));
       toast("promptbook attachments updated", "success");
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }

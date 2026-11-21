@@ -17,6 +17,7 @@ import {
   TYPE_LABEL,
 } from "./lorebook-views";
 import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // Unified lorebook manager: books on the left, entries in the middle,
 // one entry editor on the right. State and mutations live here; the panes
@@ -69,19 +70,19 @@ export class ChatLorebookScreen extends LitElement {
         flex-direction: column;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         overflow: hidden;
       }
       header {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         padding: 8px 10px;
         border-bottom: 1px solid var(--border);
       }
       header h3 {
         margin: 0;
-        font-size: 15px;
+        font-size: var(--font-title);
       }
       header .spacer {
         flex: 1;
@@ -103,14 +104,14 @@ export class ChatLorebookScreen extends LitElement {
       }
       .pane-head {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         padding: 6px;
         border-bottom: 1px solid var(--border);
       }
       .pane-head h4 {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--font-label);
         flex: 1;
       }
       .pane-head .spacer {
@@ -125,7 +126,7 @@ export class ChatLorebookScreen extends LitElement {
         padding: 0 6px;
         line-height: 18px;
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         color: var(--muted);
       }
       .pane-menu > summary::-webkit-details-marker {
@@ -145,7 +146,7 @@ export class ChatLorebookScreen extends LitElement {
         padding: 3px;
         background: var(--panel);
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
       }
       .pane-menu .menu button {
@@ -153,7 +154,7 @@ export class ChatLorebookScreen extends LitElement {
         border: 0;
         background: transparent;
         padding: 4px 8px;
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
       }
       .pane-menu .menu button:hover {
         background: rgba(124, 156, 255, 0.12);
@@ -164,13 +165,13 @@ export class ChatLorebookScreen extends LitElement {
       .filters {
         display: flex;
         flex-direction: column;
-        gap: 4px;
+        gap: var(--space-1);
         padding: 6px;
         border-bottom: 1px solid var(--border);
       }
       .filters .row {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
       }
       .filters input,
       .filters select,
@@ -184,10 +185,10 @@ export class ChatLorebookScreen extends LitElement {
         display: flex;
       }
       .badge {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 0 5px;
       }
       main {
@@ -197,7 +198,7 @@ export class ChatLorebookScreen extends LitElement {
       }
       h4 {
         margin: 0 0 8px;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       input,
       select {
@@ -205,7 +206,7 @@ export class ChatLorebookScreen extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       .row {
@@ -216,15 +217,15 @@ export class ChatLorebookScreen extends LitElement {
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
         padding: 4px 8px;
       }
       .muted {
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       @media (max-width: 900px) {
@@ -357,7 +358,7 @@ export class ChatLorebookScreen extends LitElement {
         await this.selectBook(preferred);
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     }
   }
@@ -397,7 +398,7 @@ export class ChatLorebookScreen extends LitElement {
         this._selectedEntry = null;
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     } finally {
       this._loadingBook = false;
@@ -434,7 +435,7 @@ export class ChatLorebookScreen extends LitElement {
       await this.reloadBook();
       this.notifyLorebook(book, this._selectedEntry ?? name);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     } finally {
       this._entryBusy = false;
@@ -454,7 +455,7 @@ export class ChatLorebookScreen extends LitElement {
       await this.reloadBook();
       this.notifyLorebook(book, name);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     }
   }
@@ -474,7 +475,7 @@ export class ChatLorebookScreen extends LitElement {
       await this.reloadBook();
       this.notifyLorebook(book, name);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     }
   }
@@ -498,7 +499,7 @@ export class ChatLorebookScreen extends LitElement {
       }
       this.notifyLorebook(book);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     }
   }
@@ -525,7 +526,7 @@ export class ChatLorebookScreen extends LitElement {
       publishChange("lorebook", { chatId, action: "attachments" });
       await this.loadBooks();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     }
   }
@@ -555,7 +556,7 @@ export class ChatLorebookScreen extends LitElement {
         this.notifyLorebook(book);
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     }
   }

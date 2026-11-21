@@ -186,9 +186,9 @@ JSON, and disallow unknown fields.
 - Both layers use `skip|overwrite|copy` through one import contract
   (`server/src/library`): identical content is reported `duplicate` and never
   copied, a same-creator higher version is `updated` even in skip mode, and
-  copy allocates the next identity slot for universes/characters or a
-  `(n)` suffix for promptbook/lorebook names. Bundle responses count actions
-  through one tally.
+  copy allocates the next identity slot for universes/characters/promptbooks or
+  a `(n)` suffix for lorebook names. Bundle responses count actions through one
+  tally.
 - Bundles never include secrets or connection credentials. Chat sharing is
   bundle-dependent and deferred.
 - See [sharing.md](sharing.md).

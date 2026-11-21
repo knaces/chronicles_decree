@@ -5,7 +5,13 @@ import { api, ApiError } from "../api/client";
 import { sync } from "../state/sync";
 import { subscribeChange } from "../state/changes";
 import { commitIfDirty } from "../state/drafts";
-import { openWindowFor, parseRoute, routeForLanding, type Route } from "../router";
+import {
+  openWindowFor,
+  parseRoute,
+  routeForLanding,
+  type Route,
+  type WindowKind,
+} from "../router";
 import type { CompressorConfig } from "../state/compressor";
 import { debugConfig } from "../state/debug";
 import { auth } from "../state/auth";
@@ -52,6 +58,7 @@ import "./turn-detail";
 import "./ui-kit";
 import "./app-overlays";
 import "./login-screen";
+import { errorMessage } from "../api/errors";
 
 // Master entry: route/window lifecycle, child-window dispatch, and the
 // compressor that serializes background work for this window.
@@ -78,7 +85,7 @@ export class AppShell extends LitElement {
       header {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: var(--space-2);
         padding: 6px 8px;
         border-bottom: 1px solid var(--border);
         background: var(--panel);
@@ -93,7 +100,7 @@ export class AppShell extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
         text-align: right;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
         flex: 0 1 auto;
       }
@@ -105,7 +112,7 @@ export class AppShell extends LitElement {
         flex: 0 0 auto;
       }
       .single {
-        padding: 8px;
+        padding: var(--space-2);
         height: 100%;
         overflow: auto;
         display: flex;
@@ -116,7 +123,7 @@ export class AppShell extends LitElement {
         min-height: 0;
       }
       .notice {
-        padding: 8px;
+        padding: var(--space-2);
         color: var(--muted);
       }
     `,
@@ -643,7 +650,7 @@ export class AppShell extends LitElement {
           if (!wantsImage) store.restorePrompt(raw);
           return;
         }
-        toast(err instanceof Error ? err.message : String(err), "error");
+        toast(errorMessage(err), "error");
       }
       return;
     }
@@ -651,7 +658,7 @@ export class AppShell extends LitElement {
       const payload = await api.chats.previewPayload(chatId, text);
       this._overlay = { kind: "preview", payload, text, sending: false };
     } catch (err) {
-      toast(err instanceof Error ? err.message : String(err), "error");
+      toast(errorMessage(err), "error");
       store.restorePrompt(raw);
     }
   }
@@ -714,7 +721,7 @@ export class AppShell extends LitElement {
     return chatLabel(store.chatInfo, store.activeChatId);
   }
 
-  private renderSingle(kind: string) {
+  private renderSingle(kind: WindowKind) {
     return renderShellWindow(kind, this.route, {
       close: this.closeSettings,
       compressorConfig: this.onCompressorConfig,

@@ -6,9 +6,11 @@ import { loadProfile } from "../state/profile";
 import { store } from "../state/store";
 import { captureJobs } from "../state/capture";
 import { logEntries } from "../state/log";
-import { buildDiagnosticBundle, diagnosticFilename, downloadJSON } from "../state/diagnostics";
+import { buildDiagnosticBundle, diagnosticFilename } from "../state/diagnostics";
+import { downloadJson } from "../state/download";
 import { toast } from "../state/toast";
 import type { SystemInfo } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // About: build/session identity plus the support-bundle download. Read-only.
 export class SettingsAbout extends LitElement {
@@ -24,31 +26,31 @@ export class SettingsAbout extends LitElement {
     css`
       :host {
         display: grid;
-        gap: 12px;
+        gap: var(--space-3);
         max-width: 720px;
       }
       fieldset {
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         padding: 8px 10px;
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       legend {
         padding: 0 4px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--muted);
       }
       .rows {
         display: grid;
-        gap: 4px;
-        font-size: 12px;
+        gap: var(--space-1);
+        font-size: var(--font-label);
       }
       .rows div {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: baseline;
       }
       .rows .key {
@@ -66,12 +68,12 @@ export class SettingsAbout extends LitElement {
         flex-wrap: wrap;
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
     `,
   ];
@@ -105,7 +107,7 @@ export class SettingsAbout extends LitElement {
         this._version = "";
       }
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._loading = false;
     }
@@ -119,7 +121,7 @@ export class SettingsAbout extends LitElement {
       system = null;
     }
     const now = new Date();
-    downloadJSON(
+    downloadJson(
       diagnosticFilename(now),
       buildDiagnosticBundle({
         system,

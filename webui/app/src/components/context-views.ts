@@ -10,11 +10,11 @@ import {
   type ContextSectionGroup,
   type ContextTab,
 } from "../state/context";
-import {
-  COMPRESSOR_CHUNK_SIZES,
-  COMPRESSOR_QUANTIZE_OPTIONS,
-  type CompressorConfig,
-} from "../state/compressor";
+import { type CompressorConfig } from "../state/compressor";
+import { compressionGroups } from "./override-domains";
+import type { CompressionKey } from "./override-domains";
+import { renderOverrideGroups } from "./override-views";
+import type { OverrideSource } from "./override-views";
 import type { ContextBlock, ContextPayload, ContextSettings, CompressorSettings } from "../api/types";
 
 /** State and actions the views read from `context-inspector`. */
@@ -115,12 +115,61 @@ export function numberField(
   `;
 }
 
+const COMPRESSION_HOST_FIELDS: Record<
+  CompressionKey,
+  "_compEnabled" | "_rate" | "_keepTurns" | "_minChars" | "_chunkSize" | "_chunkOverlap" | "_model" | "_quantize"
+> = {
+  enabled: "_compEnabled",
+  rate: "_rate",
+  keep_turns: "_keepTurns",
+  min_chars: "_minChars",
+  chunk_size: "_chunkSize",
+  chunk_overlap: "_chunkOverlap",
+  model: "_model",
+  quantize: "_quantize",
+};
+
+function compressionInherited(
+  profile: CompressorConfig | null,
+  key: CompressionKey,
+): unknown {
+  switch (key) {
+    case "enabled":
+      return profile ? profile.enabled : false;
+    case "rate":
+      return profile?.rate;
+    case "keep_turns":
+      return profile?.keepTurns;
+    case "min_chars":
+      return profile?.minChars;
+    case "chunk_size":
+      return profile?.chunkSize ?? 256;
+    case "chunk_overlap":
+      return profile?.chunkOverlap;
+    case "model":
+      return profile?.model ?? "";
+    case "quantize":
+      return profile?.quantize ?? "auto";
+  }
+}
+
 export function renderContextSettings(
   host: ContextHost,
   payload: ContextPayload | null,
   context: ContextSettings,
   compressor: CompressorSettings,
 ) {
+  const compressionSource: OverrideSource<CompressionKey> = {
+    get: (key) => String(host[COMPRESSION_HOST_FIELDS[key]] ?? ""),
+    inheritedValue: (key) => compressionInherited(host._profileCompressor, key),
+    isOverridden: (key) => String(host[COMPRESSION_HOST_FIELDS[key]] ?? "").trim() !== "",
+  };
+  const setCompression = (key: CompressionKey, value: unknown): void => {
+    host[COMPRESSION_HOST_FIELDS[key]] = value === "" || value === undefined ? "" : String(value);
+  };
+  const resetCompression = (key: CompressionKey): void => {
+    host[COMPRESSION_HOST_FIELDS[key]] = "";
+  };
   return html`
     <div class="panel" role="tabpanel" id="ctx-panel-settings">
       <fieldset>
@@ -148,83 +197,18 @@ export function renderContextSettings(
         </div>
       </fieldset>
 
-      <fieldset>
-        <legend>Chat compression (browser LLMLingua-2)</legend>
-        <div class="settings-grid">
-          <label>Enabled <ui-help label="chat compression" text="Per-chat override for the browser compressor; inherit follows the profile setting."></ui-help>
-            <select
-              .value=${host._compEnabled}
-              @change=${(e: Event) => (host._compEnabled = (e.target as HTMLSelectElement).value)}
-            >
-              <option value="">inherit (${host._profileCompressor?.enabled ? "on" : "off"})</option>
-              <option value="true">on</option>
-              <option value="false">off</option>
-            </select>
-          </label>
-          ${numberField(
-            "Rate (fraction kept)",
-            host._rate,
-            host._profileCompressor ? `inherit (${host._profileCompressor.rate})` : "inherit",
-            (value) => (host._rate = value),
-            "0",
-          )}
-          ${numberField(
-            "Keep newest N turns raw",
-            host._keepTurns,
-            host._profileCompressor ? `inherit (${host._profileCompressor.keepTurns})` : "inherit",
-            (value) => (host._keepTurns = value),
-          )}
-          ${numberField(
-            "Minimum characters per turn",
-            host._minChars,
-            host._profileCompressor ? `inherit (${host._profileCompressor.minChars})` : "inherit",
-            (value) => (host._minChars = value),
-          )}
-          <label>Chunk size (tokens) <ui-help label="chunk size" text="Token window per compression pass; inherit follows the profile."></ui-help>
-            <select
-              .value=${host._chunkSize}
-              @change=${(e: Event) => (host._chunkSize = (e.target as HTMLSelectElement).value)}
-            >
-              <option value="">inherit (${host._profileCompressor?.chunkSize ?? 256})</option>
-              ${COMPRESSOR_CHUNK_SIZES.map(
-                (size) => html`<option value=${size}>${size}</option>`,
-              )}
-            </select>
-          </label>
-          ${numberField(
-            "Chunk overlap (%)",
-            host._chunkOverlap,
-            host._profileCompressor ? `inherit (${host._profileCompressor.chunkOverlap}%)` : "inherit",
-            (value) => (host._chunkOverlap = value),
-            "0",
-            "30",
-          )}
-          <label>Model id <ui-help label="model id" text="Browser ONNX checkpoint id for this chat; blank inherits the profile checkpoint."></ui-help>
-            <input
-              .value=${host._model}
-              placeholder=${host._profileCompressor?.model ?? "inherit"}
-              @change=${(e: Event) => (host._model = (e.target as HTMLInputElement).value)}
-            />
-          </label>
-          <label>Quantization <ui-help label="quantization" text="Export precision for this chat; inherit follows the profile."></ui-help>
-            <select
-              .value=${host._quantize}
-              @change=${(e: Event) => (host._quantize = (e.target as HTMLSelectElement).value)}
-            >
-              <option value="">inherit (${host._profileCompressor?.quantize ?? "auto"})</option>
-              ${COMPRESSOR_QUANTIZE_OPTIONS.map(
-                (option) => html`<option value=${option.value}>${option.label}</option>`,
-              )}
-            </select>
-          </label>
-        </div>
-        <div class="hint">
-          Blank fields inherit the profile compression settings (Settings → Compression);
-          changes apply to this chat only.
-          ${compressor.model ? ` chat model: ${compressor.model}.` : ""}
-          ${compressor.quantize ? ` quantize: ${compressor.quantize}.` : ""}
-        </div>
-      </fieldset>
+      ${renderOverrideGroups(
+        compressionGroups(host._profileCompressor),
+        compressionSource,
+        (key, value) => setCompression(key, value),
+        (key) => resetCompression(key),
+      )}
+      <div class="hint">
+        Blank fields inherit the profile compression settings (Settings → Compression);
+        changes apply to this chat only.
+        ${compressor.model ? ` chat model: ${compressor.model}.` : ""}
+        ${compressor.quantize ? ` quantize: ${compressor.quantize}.` : ""}
+      </div>
 
       <div class="actions">
         <button ?disabled=${host._saving || !store.activeChatId} @click=${host.save}>save</button>

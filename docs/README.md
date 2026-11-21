@@ -31,11 +31,12 @@ folder holds the working documentation set:
 
 ## Plans
 
-**Active plan:** [plans/foundation-hardening.md](plans/foundation-hardening.md) —
-truth → integrity → generalization → compartmentalization → deletion → shipped
-gaps → deferred features. [plans/roadmap.md](plans/roadmap.md) remains the
-inventory reference; its wave sequencing is superseded. The audits below are
-design references and historical records.
+**Active plan:** [plans/foundation-replan.md](plans/foundation-replan.md) —
+lifecycle integrity → identity/override rules → one screen/handler mechanism →
+compartmentalization → shipped gaps → optional features.
+[plans/foundation-hardening.md](plans/foundation-hardening.md) is the landed
+execution record; [plans/roadmap.md](plans/roadmap.md) remains the inventory
+reference. The audits below are design references and historical records.
 
 Every plan opens with a status line: `active`, `landed`, `implemented`,
 `partially landed`, `deferred`, or `historical`/`superseded`. A plan whose work
@@ -44,9 +45,10 @@ that no longer matches the code is deleted (git history retains it).
 
 | Plan | Scope |
 |---|---|
-| [plans/foundation-hardening.md](plans/foundation-hardening.md) | Active (2026-11-19). Foundation-first replan: doc/status reconciliation, verified crud removal, gallery atomicity, one prepared-prompt path, bundle integrity, copy/route helpers, reaction builder, combobox core, server/UI compartmentalization, then shipped-gap UX and deferred features. Supersedes the sequencing of `roadmap.md`. |
-| [plans/roadmap.md](plans/roadmap.md) | Inventory reference. Four tracks (`FEAT` implement, `QUAL` improve, `GEN` generalize, `CMP` compartmentalize), baseline, and the deferred map. Its wave sequencing is superseded by `foundation-hardening.md`. |
-| [plans/data-structure.md](plans/data-structure.md) | Shipped defaults split into `defines/` (prompt text) and `configs/` (runtime settings), plus strict validation, provenance, and the `<data>/defaults/configs` deployment override. Phases 0-2 landed; Phases 3-4 (asset policy, legacy-load cleanup) remain proposed. |
+| [plans/foundation-replan.md](plans/foundation-replan.md) | Active (2026-11-21). Lifecycle integrity (login limiter, job registries), identity/override rules, one screen/handler mechanism (override forms, route helpers, error text, defaults cache), compartmentalization, shipped gaps, then optional features. Supersedes the sequencing of `foundation-hardening.md`. |
+| [plans/foundation-hardening.md](plans/foundation-hardening.md) | Landed (2026-11-19 → 2026-11-21). Execution record: doc/status reconciliation, verified crud removal, gallery atomicity, one prepared-prompt path, bundle integrity, copy/route helpers, reaction builder, combobox core, server/UI compartmentalization, shipped-gap UX, deferred-feature first slices. |
+| [plans/roadmap.md](plans/roadmap.md) | Inventory reference. Four tracks (`FEAT` implement, `QUAL` improve, `GEN` generalize, `CMP` compartmentalize), baseline, and the deferred map. Its wave sequencing is superseded by `foundation-replan.md`. |
+| [plans/data-structure.md](plans/data-structure.md) | Shipped defaults split into `defines/` (prompt text) and `configs/` (runtime settings), plus strict validation, provenance, and the `<data>/defaults/configs` deployment override. Phases 0-3 landed; Phase 4 (legacy single-file loader removal) is partial. |
 | [plans/wave-1.md](plans/wave-1.md) | Historical: Wave 1 execution record (`QUAL-02` filter multiselect, `GEN-04` request-body alias removal, `GEN-01`/`GEN-03` image pipeline stages); landed 2026-11-18. |
 | [plans/priority-audit.md](plans/priority-audit.md) | Historical audit (2026-11-17): verified data-integrity gaps, duplication, dead surface, and the merged priority list through rank 53. Phases 22–25 and ranks 28–41 landed. |
 | [plans/foundation-consolidation.md](plans/foundation-consolidation.md) | Historical (Phases 18–21): shared primitives, provider registries, prompt-pipeline unification, manager compartmentalization. Absorbed into `priority-audit.md` as `P-*` items. |

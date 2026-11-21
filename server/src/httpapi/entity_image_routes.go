@@ -158,16 +158,9 @@ func patchGalleryImage(w http.ResponseWriter, r *http.Request,
 	if !ok {
 		return
 	}
-	var req imageTagsRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	saved, err := update(r.Context(), file, req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	route(w, r, http.StatusOK, func(ctx context.Context, req imageTagsRequest) (any, error) {
+		return update(ctx, file, req)
+	})
 }
 
 // deleteGalleryImage is the shared delete shape.
@@ -190,16 +183,9 @@ func deleteGalleryImage(w http.ResponseWriter, r *http.Request,
 func primaryGalleryImage(w http.ResponseWriter, r *http.Request,
 	promote func(context.Context, string) (any, error),
 ) {
-	var req imageFileRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	saved, err := promote(r.Context(), strings.TrimSpace(req.File))
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, saved)
+	route(w, r, http.StatusOK, func(ctx context.Context, req imageFileRequest) (any, error) {
+		return promote(ctx, strings.TrimSpace(req.File))
+	})
 }
 
 // galleryImageFile is the shared serving shape.

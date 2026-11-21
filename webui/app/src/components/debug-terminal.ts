@@ -15,6 +15,7 @@ import {
   type LogEntry,
   type LogLevel,
 } from "../state/log";
+import { errorMessage } from "../api/errors";
 
 type LevelFilter = "all" | "info" | "warn" | "error";
 
@@ -48,7 +49,7 @@ export class DebugTerminal extends LitElement {
         flex-direction: column;
         min-height: 0;
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         overflow: hidden;
         background: #0d0f12;
       }
@@ -60,7 +61,7 @@ export class DebugTerminal extends LitElement {
         padding: 6px 8px;
         border-bottom: 1px solid var(--border);
         background: var(--panel);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .bar .grow {
         flex: 1;
@@ -68,17 +69,17 @@ export class DebugTerminal extends LitElement {
       .bar label {
         display: flex;
         align-items: center;
-        gap: 4px;
+        gap: var(--space-1);
         color: var(--muted);
       }
       .bar select,
       .bar input[type="text"] {
-        font-size: 11px;
+        font-size: var(--font-hint);
         padding: 2px 4px;
         max-width: 140px;
       }
       .bar button {
-        font-size: 11px;
+        font-size: var(--font-hint);
         padding: 2px 8px;
       }
       .bar .count {
@@ -97,7 +98,7 @@ export class DebugTerminal extends LitElement {
       }
       .line {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         white-space: pre-wrap;
         word-break: break-word;
       }
@@ -225,7 +226,7 @@ export class DebugTerminal extends LitElement {
       await navigator.clipboard.writeText(text);
       toast(`copied ${this.visible().length} lines`, "success");
     } catch (err) {
-      toast(`copy failed: ${err instanceof Error ? err.message : String(err)}`, "error");
+      toast(`copy failed: ${errorMessage(err)}`, "error");
     }
   }
 

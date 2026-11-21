@@ -25,16 +25,11 @@ func (m *Manager) ImportSheet(ctx context.Context, c Character, mode library.Mod
 	if name == "" {
 		return Character{}, "", fmt.Errorf("%w: character name is required", apperr.ErrValidation)
 	}
-	// Hand-made sheets may lack the prefix: stamp the import day.
-	if identity.HasPrefix(name) {
-		if err := identity.ValidateDisplay(identity.DisplayName(name)); err != nil {
-			return Character{}, "", err
-		}
-	} else {
-		if err := identity.ValidateDisplay(name); err != nil {
-			return Character{}, "", err
-		}
-		name = identity.Canonical(identity.Prefix(m.now()), name)
+	// Hand-made sheets may lack the prefix: stamp the import day, keep an
+	// existing identity code.
+	name, display := identity.EnsureCanonical(m.now(), name)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Character{}, "", err
 	}
 	c.Name = name
 	if err := normalizeCharacter(&c); err != nil {
@@ -100,6 +95,7 @@ func sheetForFingerprint(c Character) Character {
 	c.SourceKey = ""
 	c.CreatedAt = 0
 	c.UpdatedAt = 0
+	c.Created = ""
 	return c
 }
 
@@ -132,24 +128,20 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 		c.ID = existing.ID
 		c.CreatedAt = existing.CreatedAt
 		// Keep the original creation code; the card may rename the display.
-		code := identity.CodeOf(existing.Name)
-		if code == "" {
-			code = identity.Prefix(m.now())
-		}
-		c.Name = identity.Canonical(code, display)
+		c.Name = identity.Canonical(identity.KeepCode(identity.CodeOf(existing.Name), m.now()), display)
 	case errors.Is(err, storage.ErrNotFound):
 		// A card that already carries an identity code keeps it, so an
 		// app-authored universe card imports under the same identity it was
 		// created with (and two cards sharing a display keep distinct slots).
 		// A hand-authored plain name is stamped with today's code.
-		code := identity.CodeOf(c.Name)
-		if code == "" {
-			code = identity.Prefix(m.now())
-		}
-		c.Name = identity.Canonical(code, display)
+		c.Name = identity.Canonical(identity.KeepCode(identity.CodeOf(c.Name), m.now()), display)
 		if other, nameErr := m.store.GetCharacterByName(ctx, c.Name); nameErr == nil {
-			return Character{}, fmt.Errorf("character %q already exists (id %d): %w",
-				c.Name, other.ID, storage.ErrInUse)
+			detail := ""
+			if created, ok := identity.CreatedAt(c.Name); ok {
+				detail = fmt.Sprintf(" (created %s)", created.Format("2006-01-02"))
+			}
+			return Character{}, fmt.Errorf("character %q already exists (id %d)%s: %w",
+				c.Name, other.ID, detail, storage.ErrInUse)
 		} else if !errors.Is(nameErr, storage.ErrNotFound) {
 			return Character{}, nameErr
 		}

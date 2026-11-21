@@ -52,12 +52,14 @@ describe("quick replies", () => {
     expect(quickReplySuggestions("/image")).toEqual([]);
   });
 
-  it("notifies local subscribers on publish", () => {    const seen: QuickReply[][] = [];
+  it("notifies local subscribers on publish and fires with the cache", () => {
+    const seen: QuickReply[][] = [];
     const off = subscribeQuickReplies((items) => seen.push(items));
     publishQuickReplies([{ name: "New", text: "text", position: 1000 }]);
     off();
     publishQuickReplies([]);
-    expect(seen).toHaveLength(1);
-    expect(seen[0][0].name).toBe("New");
+    expect(seen).toHaveLength(2);
+    expect(seen[0].map((item) => item.name)).toEqual(["Greet", "OOC", "Plain"]);
+    expect(seen[1][0].name).toBe("New");
   });
 });

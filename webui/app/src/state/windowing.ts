@@ -9,22 +9,6 @@ import type { ConnectionGuideReason } from "../components/connection-guide";
 import type { ChatSettingsTab } from "../components/overlay-types";
 import type { SettingsTab } from "../components/settings-tabs";
 
-// Child windows the shell can render from `?window=`.
-export type ShellWindow =
-  | "chat-history"
-  | "party-manager"
-  | "media-rail"
-  | "activity"
-  | "settings"
-  | "chat-settings"
-  | "chat-state"
-  | "debug"
-  | "context"
-  | "turn-detail"
-  | "chat-lorebook"
-  | "global-lorebook"
-  | "ui-kit";
-
 /** Debug tabs accepted from a deep link. */
 export function debugWindowTab(tab?: string): "overview" | "capture" | "images" | "terminal" | "" {
   return tab === "terminal" || tab === "capture" || tab === "images" || tab === "overview" ? tab : "";

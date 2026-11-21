@@ -27,7 +27,7 @@ export class DebugCapture extends LitElement {
       :host {
         display: grid;
         grid-template-columns: 280px minmax(0, 1fr);
-        gap: 8px;
+        gap: var(--space-2);
         height: 100%;
         min-height: 0;
       }
@@ -35,7 +35,7 @@ export class DebugCapture extends LitElement {
         min-height: 0;
         overflow: auto;
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         background: var(--panel);
       }
       .list {
@@ -68,18 +68,18 @@ export class DebugCapture extends LitElement {
       }
       .job .kind {
         font-weight: 600;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .job .meta {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .pill {
         display: inline-block;
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 0 6px;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
         text-transform: uppercase;
         letter-spacing: 0.04em;
@@ -106,23 +106,23 @@ export class DebugCapture extends LitElement {
       }
       .detail h4 {
         margin: 0;
-        font-size: 11px;
+        font-size: var(--font-hint);
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--muted);
       }
       .row {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .head {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
-        padding: 8px;
+        padding: var(--space-2);
         border-bottom: 1px solid var(--border);
       }
       .row .spacer,
@@ -131,16 +131,16 @@ export class DebugCapture extends LitElement {
       }
       .meta {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       pre {
         margin: 0;
-        padding: 8px;
+        padding: var(--space-2);
         border: 1px solid var(--border);
         border-radius: var(--radius);
         background: var(--bg);
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 11px;
+        font-size: var(--font-hint);
         white-space: pre-wrap;
         overflow-wrap: anywhere;
         max-height: 34vh;
@@ -148,26 +148,26 @@ export class DebugCapture extends LitElement {
       }
       .stream {
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
       }
       .stream .head {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .events {
         display: grid;
         gap: 2px;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .event {
         display: grid;
         grid-template-columns: 82px 92px 52px minmax(0, 1fr);
         gap: 6px;
         padding: 2px 4px;
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
       }
       .event:nth-child(odd) {
         background: var(--bg);
@@ -182,12 +182,12 @@ export class DebugCapture extends LitElement {
       .empty,
       .hint {
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
         padding: 10px;
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
     `,
   ];

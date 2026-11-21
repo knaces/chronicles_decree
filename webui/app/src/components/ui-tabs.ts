@@ -22,7 +22,7 @@ export class UITabs extends LitElement {
       }
       .tabs {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         flex-wrap: wrap;
       }
       button.active {

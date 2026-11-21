@@ -26,6 +26,8 @@ var profileMigrations = []migration{
 	{version: 6, name: "universe overrides", apply: profileUniverseOverrideMigration},
 	{version: 7, name: "character personality and example", apply: profileCharacterPersonalityMigration},
 	{version: 8, name: "drop api type", apply: profileDropAPITypeMigration},
+	{version: 9, name: "promptbook identity metadata", apply: profilePromptbookIdentityMigration},
+	{version: 10, name: "api name column", apply: profileAPINameMigration},
 }
 
 var chatMigrations = []migration{
@@ -181,6 +183,90 @@ func profileDropAPITypeMigration(ctx context.Context, tx *sql.Tx) error {
 	}
 	_, err := tx.ExecContext(ctx, `ALTER TABLE api DROP COLUMN type`)
 	return err
+}
+
+// profilePromptbookIdentityMigration adds the creator/version metadata used
+// by promptbook sharing (D5). Names are canonicalized by the promptbook
+// manager at space open, not here, because chat refs live in per-chat DBs.
+func profilePromptbookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"created_by", `ALTER TABLE promptbook ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`},
+		{"version", `ALTER TABLE promptbook ADD COLUMN version TEXT NOT NULL DEFAULT ''`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('promptbook') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profileAPINameMigration moves the provider label out of the config blob
+// into a dedicated api.name column (the baseline table had no name column).
+func profileAPINameMigration(ctx context.Context, tx *sql.Tx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info('api') WHERE name = 'name'`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		if _, err := tx.ExecContext(ctx,
+			`ALTER TABLE api ADD COLUMN name TEXT NOT NULL DEFAULT ''`); err != nil {
+			return err
+		}
+	}
+	type row struct {
+		id     int64
+		config sql.NullString
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, config FROM api`)
+	if err != nil {
+		return err
+	}
+	var items []row
+	for rows.Next() {
+		var item row
+		if err := rows.Scan(&item.id, &item.config); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Close(); err != nil {
+		return err
+	}
+	for _, item := range items {
+		if strings.TrimSpace(item.config.String) == "" {
+			continue
+		}
+		var cfg map[string]any
+		if err := json.Unmarshal([]byte(item.config.String), &cfg); err != nil {
+			continue
+		}
+		name, _ := cfg["name"].(string)
+		delete(cfg, "name")
+		raw, err := json.Marshal(cfg)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE api SET name = ?, config = ? WHERE id = ?`,
+			strings.TrimSpace(name), string(raw), item.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // profileUniverseOverrideMigration creates the per-profile, per-universe

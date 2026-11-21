@@ -26,16 +26,16 @@ export class MediaRail extends LitElement {
       :host([expanded]) {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         height: 100%;
-        padding: 8px;
+        padding: var(--space-2);
         overflow: auto;
       }
       .head {
         display: flex;
         gap: 6px;
         align-items: center;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .head .spacer {
@@ -44,7 +44,7 @@ export class MediaRail extends LitElement {
       .head button {
         padding: 0 6px;
         line-height: 18px;
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .head button:disabled {
         opacity: 0.4;
@@ -72,7 +72,7 @@ export class MediaRail extends LitElement {
         width: 160px;
         flex: 0 0 auto;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         overflow: hidden;
         background: var(--bg);
       }
@@ -95,12 +95,12 @@ export class MediaRail extends LitElement {
         display: grid;
         place-items: center;
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
         background: repeating-linear-gradient(45deg, #151515, #151515 8px, #1b1b1b 8px, #1b1b1b 16px);
       }
       .meta {
         padding: 2px 4px;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
         white-space: nowrap;
         overflow: hidden;
@@ -108,7 +108,7 @@ export class MediaRail extends LitElement {
       }
       .empty {
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
     `,
   ];

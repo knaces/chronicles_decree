@@ -13,6 +13,7 @@ import type {
   LorebookVector,
 } from "../api/types";
 import { lorebookMatch, lorebookTriggerSummary } from "../state/lorebook-summary";
+import { errorMessage } from "../api/errors";
 
 /** Applies a matcher patch and rewrites the canonical nested shape. */
 function withMatch(spec: LorebookSpec, patch: Partial<LorebookMatch>): LorebookSpec {
@@ -107,7 +108,7 @@ export class LorebookEntryEditor extends LitElement {
       .entry-head {
         display: flex;
         align-items: flex-end;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
       }
       .entry-name {
@@ -138,7 +139,7 @@ export class LorebookEntryEditor extends LitElement {
       .trigger-head {
         display: flex;
         align-items: baseline;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
         margin-top: 2px;
       }
@@ -292,7 +293,7 @@ export class LorebookEntryEditor extends LitElement {
       const res = await api.lorebooks.previewCompress(text, this._compressRate);
       this._preview = res.compressed;
     } catch (err) {
-      this._compressError = err instanceof Error ? err.message : String(err);
+      this._compressError = errorMessage(err);
     } finally {
       this._compressing = false;
     }

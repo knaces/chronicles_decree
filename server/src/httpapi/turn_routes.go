@@ -30,30 +30,6 @@ type moveTurnRequest struct {
 	Before int64 `json:"before"` // 0 = move to end
 }
 
-// turnResource is the API shape of one chatlog row.
-type turnResource struct {
-	ID             int64            `json:"id"`
-	TS             int64            `json:"ts"`
-	Role           string           `json:"role"`
-	Member         *int64           `json:"member"`
-	Text           string           `json:"text"`
-	Summary        *string          `json:"summary,omitempty"`
-	Compressed     bool             `json:"compressed"`
-	CompressedText *string          `json:"compressed_text,omitempty"`
-	Position       float64          `json:"position"`
-	Origin         string           `json:"origin,omitempty"`
-	Meta           storage.TurnMeta `json:"meta,omitempty"`
-}
-
-func turnFrom(t storage.ChatTurn) turnResource {
-	return turnResource{
-		ID: t.ID, TS: t.TS, Role: t.Role, Member: t.Member, Text: t.Text,
-		Summary: t.Summary, Compressed: t.Compressed,
-		CompressedText: t.CompressedText, Position: t.Position, Origin: t.Origin,
-		Meta: t.Meta,
-	}
-}
-
 func (h *handlers) listTurns(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {
@@ -132,10 +108,8 @@ func (h *handlers) writeTurnWindow(w http.ResponseWriter, r *http.Request, chatI
 	if handleErr(w, err) {
 		return
 	}
-	out := make([]turnResource, 0, len(win.Turns))
-	for _, t := range win.Turns {
-		out = append(out, turnFrom(t))
-	}
+	out := make([]storage.ChatTurn, 0, len(win.Turns))
+	out = append(out, win.Turns...)
 	writeJSON(w, status, map[string]any{
 		"turns":       out,
 		"has_more":    win.HasMore,
@@ -178,7 +152,7 @@ func (h *handlers) getTurn(w http.ResponseWriter, r *http.Request) {
 	if handleErr(w, err) {
 		return
 	}
-	writeJSON(w, http.StatusOK, turnFrom(turn))
+	writeJSON(w, http.StatusOK, turn)
 }
 
 func (h *handlers) editTurn(w http.ResponseWriter, r *http.Request) {

@@ -3,6 +3,7 @@ import { sharedStyles } from "./styles";
 import { loadProfile, saveUserConfig } from "../state/profile";
 import "./ui-help";
 import type { RegexRule } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // Regex tab: user-scoped inbound/outbound find/replace rules.
 export class SettingsRegex extends LitElement {
@@ -17,25 +18,25 @@ export class SettingsRegex extends LitElement {
     css`
       :host {
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
         max-width: 980px;
       }
       .rule {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 6px;
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
       }
       .grid {
         display: grid;
         grid-template-columns: 1.2fr 1.5fr 1.5fr 0.6fr 0.9fr 0.5fr;
-        gap: 4px;
+        gap: var(--space-1);
       }
       label {
         display: grid;
         gap: 2px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       input,
@@ -44,13 +45,13 @@ export class SettingsRegex extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 2px 4px;
         min-width: 0;
       }
       .row {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         flex-wrap: wrap;
       }
@@ -64,7 +65,7 @@ export class SettingsRegex extends LitElement {
         color: var(--muted);
       }
       button {
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
     `,
   ];
@@ -90,7 +91,7 @@ export class SettingsRegex extends LitElement {
       const profile = await loadProfile();
       this._rules = Array.isArray(profile.config.regex) ? (profile.config.regex as RegexRule[]) : [];
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -125,7 +126,7 @@ export class SettingsRegex extends LitElement {
         // U is a Go-only flag; JS just needs a compilable pattern.
         new RegExp(rule.find, (rule.flags ?? "").replace(/U/g, ""));
       } catch (err) {
-        return `rule ${i + 1}: ${err instanceof Error ? err.message : String(err)}`;
+        return `rule ${i + 1}: ${errorMessage(err)}`;
       }
     }
     return "";
@@ -144,7 +145,7 @@ export class SettingsRegex extends LitElement {
       await this.load();
       this._ok = "saved";
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 

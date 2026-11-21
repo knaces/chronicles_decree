@@ -16,28 +16,28 @@ export class ChatStateWindow extends LitElement {
       :host {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         height: 100%;
         min-height: 0;
-        padding: 8px;
+        padding: var(--space-2);
         box-sizing: border-box;
       }
       header {
         display: flex;
         align-items: baseline;
-        gap: 8px;
+        gap: var(--space-2);
         flex-wrap: wrap;
       }
       header h3 {
         margin: 0;
-        font-size: 14px;
+        font-size: var(--font-body);
       }
       .spacer {
         flex: 1;
       }
       .meta {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .body {
         flex: 1;

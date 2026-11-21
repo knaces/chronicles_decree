@@ -164,14 +164,8 @@ func (h *handlers) listChats(w http.ResponseWriter, r *http.Request) {
 	if handleErr(w, err) {
 		return
 	}
-	out := make([]chatResource, 0, len(sessions))
-	for _, s := range sessions {
-		out = append(out, chatResource{
-			ID: s.ID, Name: s.Name, Universe: s.Universe, Scenario: s.Scenario,
-			CreatedAt: s.CreatedAt, LastActivity: s.LastActivity, Turns: s.Turns,
-			BranchOf: s.BranchOf,
-		})
-	}
+	out := make([]chat.ChatSummary, 0, len(sessions))
+	out = append(out, sessions...)
 	writeJSON(w, http.StatusOK, map[string]any{"chats": out})
 }
 
@@ -179,15 +173,4 @@ func (h *handlers) listChats(w http.ResponseWriter, r *http.Request) {
 type sessionResource struct {
 	chat.SessionInfo
 	Turns int `json:"turns"`
-}
-
-type chatResource struct {
-	ID           int64  `json:"id"`
-	Name         string `json:"name,omitempty"`
-	Universe     string `json:"universe,omitempty"`
-	Scenario     string `json:"scenario,omitempty"`
-	CreatedAt    int64  `json:"created_at,omitempty"`
-	LastActivity int64  `json:"last_activity,omitempty"`
-	Turns        int    `json:"turns"`
-	BranchOf     int64  `json:"branch_of,omitempty"`
 }

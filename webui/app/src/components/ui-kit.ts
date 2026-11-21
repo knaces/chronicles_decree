@@ -41,7 +41,7 @@ export class UiKit extends LitElement {
     css`
       :host {
         display: block;
-        padding: 16px;
+        padding: var(--space-4);
         overflow: auto;
       }
       .kit {
@@ -57,7 +57,7 @@ export class UiKit extends LitElement {
       .kit-head p {
         margin: 0;
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
         line-height: 1.5;
       }
       .row {
@@ -66,13 +66,13 @@ export class UiKit extends LitElement {
       .swatches {
         display: grid;
         grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
       }
       .swatch {
         border: 1px solid var(--border);
         border-radius: var(--radius);
         overflow: hidden;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .swatch span {

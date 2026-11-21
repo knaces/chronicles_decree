@@ -37,4 +37,13 @@ describe("GenerationQueue", () => {
     expect(snap[0].error).toContain("boom");
     expect(snap[1].state).toBe("done");
   });
+
+  it("fires immediately with the current snapshot", () => {
+    const q = new GenerationQueue(async () => {});
+    q.enqueue("one");
+    const seen: string[][] = [];
+    const off = q.subscribe((items) => seen.push(items.map((item) => item.text)));
+    off();
+    expect(seen).toEqual([["one"]]);
+  });
 });

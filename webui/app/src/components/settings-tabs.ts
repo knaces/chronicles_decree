@@ -50,9 +50,6 @@ export const GENERATION_PANES: GenerationPaneDef[] = [
   },
 ];
 
-/** The pane a plain "Generation" click opens. */
-export const DEFAULT_GENERATION_PANE: GenerationPane = "connections";
-
 // Deep-link ids that open the workspace. "generation" was the old Global
 // Queue tab id, so it keeps landing on the queue.
 const GENERATION_ALIASES: Record<string, GenerationPane> = {

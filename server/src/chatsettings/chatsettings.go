@@ -148,6 +148,16 @@ func MergeJSON(stored string, patch any, clear []string) (string, error) {
 	return string(out), nil
 }
 
+// ParseToggles decodes a stored toggle map (tolerates empty/garbage).
+func ParseToggles(raw string) map[string]bool {
+	out := map[string]bool{}
+	if strings.TrimSpace(raw) == "" {
+		return out
+	}
+	_ = json.Unmarshal([]byte(raw), &out)
+	return out
+}
+
 // ContextSettings is the per-chat context-window budget override. Zero
 // fields are unset (inherit the connection/default).
 type ContextSettings struct {

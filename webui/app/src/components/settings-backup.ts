@@ -5,6 +5,7 @@ import { auth } from "../state/auth";
 import { confirmAction } from "./prompt-dialog";
 import { toast } from "../state/toast";
 import type { BackupManifest, BackupSummary, PendingRestore } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // Admin-only data backups. Creating a backup snapshots the live data through
 // VACUUM INTO; restoring only stages the copy and asks for a server restart.
@@ -28,7 +29,7 @@ export class SettingsBackup extends LitElement {
       }
       .hint {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .error {
         color: var(--danger);
@@ -36,9 +37,9 @@ export class SettingsBackup extends LitElement {
       .banner {
         padding: 8px 10px;
         border: 1px solid var(--danger);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         background: rgba(200, 70, 70, 0.12);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .toolbar {
         display: flex;
@@ -53,40 +54,40 @@ export class SettingsBackup extends LitElement {
       .backup {
         display: grid;
         gap: 6px;
-        padding: 8px;
+        padding: var(--space-2);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         background: var(--panel);
       }
       .row {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
       }
       .name {
         font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .meta {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
         flex: 1;
         min-width: 160px;
       }
       .actions {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
       }
       .link-button {
         padding: 3px 8px;
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         background: var(--bg);
         color: var(--fg);
         text-decoration: none;
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .link-button:hover {
         border-color: var(--accent);
@@ -98,7 +99,7 @@ export class SettingsBackup extends LitElement {
         padding: 6px 8px;
         border-top: 1px solid var(--border);
         color: var(--muted);
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         white-space: pre-wrap;
       }
     `,
@@ -137,7 +138,7 @@ export class SettingsBackup extends LitElement {
       this._backups = list.backups;
       this._pending = pending.staged ? pending.pending : null;
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -150,7 +151,7 @@ export class SettingsBackup extends LitElement {
       toast(`backup ${created.name} created`, "success");
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }
@@ -168,7 +169,7 @@ export class SettingsBackup extends LitElement {
       this._detailName = name;
       this._manifest = detail.manifest;
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -187,7 +188,7 @@ export class SettingsBackup extends LitElement {
       this._pending = result.pending;
       toast("restore staged; restart the server to apply it", "success");
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }
@@ -212,7 +213,7 @@ export class SettingsBackup extends LitElement {
       toast("backup deleted", "success");
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }

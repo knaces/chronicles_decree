@@ -4,6 +4,7 @@ package httpapi_test
 import (
 	"encoding/json"
 	"net/http"
+	"strings"
 	"testing"
 )
 
@@ -21,7 +22,8 @@ func TestPromptbookRoutes(t *testing.T) {
 	}
 	body := decodeBody(t, res)
 	res.Body.Close()
-	if body["name"] != "style" || body["text"] != "Write tersely." {
+	canonical := body["name"].(string)
+	if !strings.HasPrefix(canonical, "7") || !strings.HasSuffix(canonical, "_style") || body["text"] != "Write tersely." {
 		t.Fatalf("put body = %v", body)
 	}
 
@@ -33,7 +35,7 @@ func TestPromptbookRoutes(t *testing.T) {
 	if len(entries) != 1 {
 		t.Fatalf("entries = %v", list["entries"])
 	}
-	res = doJSON(t, http.MethodGet, ts.URL+"/promptbook/style", "")
+	res = doJSON(t, http.MethodGet, ts.URL+"/promptbook/"+canonical, "")
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
 		t.Fatalf("get status = %d", res.StatusCode)
@@ -62,13 +64,13 @@ func TestPromptbookRoutes(t *testing.T) {
 	}
 
 	// Delete, then delete again -> 404.
-	if r := doJSON(t, http.MethodDelete, ts.URL+"/promptbook/style", ""); r.StatusCode != http.StatusNoContent {
+	if r := doJSON(t, http.MethodDelete, ts.URL+"/promptbook/"+canonical, ""); r.StatusCode != http.StatusNoContent {
 		r.Body.Close()
 		t.Fatalf("delete = %d, want 204", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	if r := doJSON(t, http.MethodDelete, ts.URL+"/promptbook/style", ""); r.StatusCode != http.StatusNotFound {
+	if r := doJSON(t, http.MethodDelete, ts.URL+"/promptbook/"+canonical, ""); r.StatusCode != http.StatusNotFound {
 		r.Body.Close()
 		t.Fatalf("second delete = %d, want 404", r.StatusCode)
 	} else {
@@ -83,12 +85,18 @@ func TestPromptbookInContext(t *testing.T) {
 	ts := newTestServer(t)
 	t.Cleanup(ts.Close)
 
+	var entryName string
 	if r := doJSON(t, http.MethodPut, ts.URL+"/promptbook/style",
 		`{"text":"Write in terse prose."}`); r.StatusCode != http.StatusOK {
 		r.Body.Close()
 		t.Fatalf("put entry = %d", r.StatusCode)
 	} else {
+		saved := decodeBody(t, r)
 		r.Body.Close()
+		entryName, _ = saved["name"].(string)
+	}
+	if entryName == "" {
+		t.Fatal("entry name missing from the PUT response")
 	}
 	if r := doJSON(t, http.MethodPost, ts.URL+"/chats", `{"universe":"CYOA"}`); r.StatusCode != http.StatusCreated {
 		r.Body.Close()
@@ -118,7 +126,7 @@ func TestPromptbookInContext(t *testing.T) {
 	res.Body.Close()
 	found := false
 	for _, b := range payload.Blocks {
-		if b.Source == "user-supplement" && b.Name == "style" {
+		if b.Source == "user-supplement" && b.Name == entryName {
 			found = true
 			if b.Text != "Write in terse prose." {
 				t.Fatalf("supplement text = %q", b.Text)

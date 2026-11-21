@@ -5,6 +5,7 @@ import { auth } from "../state/auth";
 import { confirmAction } from "./prompt-dialog";
 import type { SessionInfo } from "../api/types";
 import "./ui-help";
+import { errorMessage } from "../api/errors";
 
 // Profile → Account: password state and active login sessions.
 export class SettingsAccount extends LitElement {
@@ -30,26 +31,26 @@ export class SettingsAccount extends LitElement {
       }
       fieldset {
         border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
+        border-radius: var(--radius);
+        padding: var(--space-2);
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       legend {
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
       }
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       input {
         font: inherit;
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       .row {
@@ -62,21 +63,21 @@ export class SettingsAccount extends LitElement {
         flex: 1;
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .ok {
         color: #6fbf73;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .session {
         border-top: 1px solid var(--border);
         padding-top: 5px;
-        font-size: 12px;
+        font-size: var(--font-label);
         display: flex;
         gap: 6px;
         align-items: center;
@@ -86,9 +87,9 @@ export class SettingsAccount extends LitElement {
         border-top: none;
       }
       .badge {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         border: 1px solid var(--border);
-        border-radius: 999px;
+        border-radius: var(--radius-pill);
         padding: 0 5px;
         color: var(--accent);
       }
@@ -134,7 +135,7 @@ export class SettingsAccount extends LitElement {
       const res = await api.account.sessions();
       this._sessions = res.sessions;
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -153,7 +154,7 @@ export class SettingsAccount extends LitElement {
       this._notice = "password updated";
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }
@@ -174,7 +175,7 @@ export class SettingsAccount extends LitElement {
       this._notice = "password removed; autologin is active";
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }
@@ -187,7 +188,7 @@ export class SettingsAccount extends LitElement {
       await api.account.revokeSession(session.id);
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -197,7 +198,7 @@ export class SettingsAccount extends LitElement {
       await api.account.revokeOtherSessions();
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 

@@ -21,6 +21,9 @@ func (m *Manager) CloseSession(ctx context.Context, chatID int64) error {
 	if s, ok := m.scroll.(interface{ Stale(int64) }); ok {
 		s.Stale(chatID)
 	}
+	// Release finished job views/logs/pools; active work keeps its state so a
+	// close during generation cannot discard it.
+	m.jobs.forgetChat(chatID)
 	return nil
 }
 
@@ -92,6 +95,8 @@ func (m *Manager) DeleteSession(ctx context.Context, chatID int64) error {
 			f.Forget(chatID)
 		}
 	}
+	// CancelChat above awaited active work; drop the chat's registry state too.
+	m.jobs.forgetChat(chatID)
 	return nil
 }
 

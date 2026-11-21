@@ -42,16 +42,16 @@ export class LoginScreen extends LitElement {
       p {
         margin: 0 0 6px;
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       label {
         display: grid;
         gap: 3px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .modes {
         display: flex;
-        gap: 12px;
+        gap: var(--space-3);
       }
       .modes label {
         display: flex;
@@ -60,11 +60,11 @@ export class LoginScreen extends LitElement {
       }
       .hint {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       button {
         margin-top: 4px;

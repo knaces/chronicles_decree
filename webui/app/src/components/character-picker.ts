@@ -13,6 +13,7 @@ import "./ui-select";
 import "./ui-multiselect";
 import type { PickFilterOption, PickItem } from "./pick-panel";
 import type { SelectChangeDetail, SelectOption } from "./ui-select";
+import { errorMessage } from "../api/errors";
 
 export class CharacterPicker extends LitElement {
   static properties = {
@@ -30,16 +31,16 @@ export class CharacterPicker extends LitElement {
     css`
       :host {
         display: block;
-        font-size: 12px;
+        font-size: var(--font-label);
         min-width: 0;
       }
       .picker {
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
         min-width: 0;
       }
       .section-title {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         text-transform: uppercase;
         letter-spacing: 0.05em;
         color: var(--muted);
@@ -49,7 +50,7 @@ export class CharacterPicker extends LitElement {
         display: flex;
         flex-direction: column;
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         overflow: hidden;
       }
       .muted {
@@ -65,7 +66,7 @@ export class CharacterPicker extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 2px 4px;
         width: 100%;
         min-width: 0;
@@ -76,12 +77,12 @@ export class CharacterPicker extends LitElement {
       }
       .fields {
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
         min-width: 0;
       }
       .row {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         flex-wrap: wrap;
         min-width: 0;
@@ -97,7 +98,7 @@ export class CharacterPicker extends LitElement {
         border-top: 1px solid var(--border);
         padding-top: 6px;
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
       }
     `,
   ];
@@ -157,7 +158,7 @@ export class CharacterPicker extends LitElement {
       .map((c) => ({
         key: String(c.id),
         label: displayName(c.name),
-        meta: this.sourceLabel(c.source),
+        meta: `${this.sourceLabel(c.source)}${c.created ? ` · created ${c.created}` : ""}`,
         note: c.note,
         icon: characterAvatarURL(c.id, c.images),
         avatar: true,
@@ -222,7 +223,7 @@ export class CharacterPicker extends LitElement {
       this._cards = card.characters ?? [];
       this._cardKey = this._cards[0]?.key ?? "";
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -250,7 +251,7 @@ export class CharacterPicker extends LitElement {
       this._error = "";
       toast("party member added", "success");
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -282,7 +283,7 @@ export class CharacterPicker extends LitElement {
       publishChange("characters");
       await this.add(character.id);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }
@@ -296,7 +297,7 @@ export class CharacterPicker extends LitElement {
       publishChange("characters");
       await this.add(character.id);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 

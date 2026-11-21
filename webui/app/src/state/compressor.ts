@@ -2,6 +2,7 @@
 // worker lifecycle, and per-turn PUTs. Pure helpers are exported for
 // tests; the controller takes injected dependencies.
 import type { ChatTurn } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 // Server-side compression settings (stored under compressor.server and
 // consumed by the Go background worker). The browser worker ignores them.
@@ -482,7 +483,7 @@ export class CompressorController {
     void this.deps
       .requestLock(`compress-chat-${chatId}`, () => this.loop(chatId))
       .catch((err: unknown) => {
-        this.deps.onError?.(err instanceof Error ? err.message : String(err));
+        this.deps.onError?.(errorMessage(err));
         if (this.chatId === chatId) this.deps.onStatus("error", 0);
       });
   }
@@ -538,7 +539,7 @@ export class CompressorController {
       await this.ensureWorker();
     } catch (err) {
       this.running = false;
-      this.deps.onError?.(err instanceof Error ? err.message : String(err));
+      this.deps.onError?.(errorMessage(err));
       if (this.chatId === chatId) this.deps.onStatus("unavailable", 0);
       return;
     }
@@ -554,7 +555,7 @@ export class CompressorController {
           await this.tick(chatId);
         } catch (err) {
           if (this.stop || this.chatId !== chatId) return;
-          this.deps.onError?.(err instanceof Error ? err.message : String(err));
+          this.deps.onError?.(errorMessage(err));
           this.deps.onStatus("error", 0);
           return;
         }
@@ -619,7 +620,7 @@ export class CompressorController {
         );
         return;
       } catch (err) {
-        const message = err instanceof Error ? err.message : String(err);
+        const message = errorMessage(err);
         if (!firstError) firstError = message;
         this.teardownWorker(worker);
         // A config change replaced the ladder; the new one owns the worker.

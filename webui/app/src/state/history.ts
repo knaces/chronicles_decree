@@ -1,6 +1,7 @@
 // Per-profile history pull settings. Stored in user.config.history with a
 // localStorage mirror so the chat opens instantly while /user loads.
 import type { HistoryConfig } from "../api/types";
+import { clampNumber } from "./numbers";
 import { loadProfile, saveUserConfig } from "./profile";
 
 export type { HistoryConfig } from "../api/types";
@@ -18,9 +19,7 @@ export const defaultHistoryConfig: HistoryConfig = {
 export const HISTORY_FILTERS = ["all", "user", "assistant", "party", "universe"] as const;
 
 function clampInt(value: unknown, fallback: number, min: number, max: number): number {
-  const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n)) return fallback;
-  return Math.min(max, Math.max(min, Math.floor(n)));
+  return Math.floor(clampNumber(value, min, max, fallback));
 }
 
 /** Normalizes a user-config blob into bounded pull settings. */

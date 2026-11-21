@@ -42,6 +42,57 @@ func TestDateCode(t *testing.T) {
 	}
 }
 
+// TestCreatedAt pins the reverse mapping of the date code, including the
+// duplicate slot and the day-366 leap rollover.
+func TestCreatedAt(t *testing.T) {
+	t.Parallel()
+	for _, date := range []string{
+		"2024-02-29", "2024-12-31", "2026-01-01", "2026-11-15", "2026-12-31", "2027-01-01",
+	} {
+		d, err := time.Parse("2006-01-02", date)
+		if err != nil {
+			t.Fatalf("parse %s: %v", date, err)
+		}
+		name := identity.Canonical(identity.DateCode(d), "Mira")
+		got, ok := identity.CreatedAt(name)
+		if !ok || got.Format("2006-01-02") != date {
+			t.Errorf("CreatedAt(%q) = %s, %v; want %s", name, got.Format("2006-01-02"), ok, date)
+		}
+	}
+	if got, ok := identity.CreatedAt("7L70_Mira"); !ok || got.Format("2006-01-02") != "2026-11-15" {
+		t.Fatalf("slot name = %s, %v", got.Format("2006-01-02"), ok)
+	}
+	if _, ok := identity.CreatedAt("Mira"); ok {
+		t.Fatal("plain name reported a date")
+	}
+	if _, ok := identity.CreatedAt("7MI_Mira"); ok {
+		t.Fatal("day-366 code for a non-leap year reported a date")
+	}
+}
+
+// TestEnsureCanonical pins the import rule: a prefixed name keeps its code,
+// a plain name takes the day prefix, and the display is always stripped.
+func TestEnsureCanonical(t *testing.T) {
+	t.Parallel()
+	now, err := time.Parse("2006-01-02", "2026-11-21")
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := identity.Prefix(now)
+	if name, display := identity.EnsureCanonical(now, "Mira"); name != code+"_Mira" || display != "Mira" {
+		t.Fatalf("plain = %q, %q", name, display)
+	}
+	if name, display := identity.EnsureCanonical(now, "7L7_Mira"); name != "7L7_Mira" || display != "Mira" {
+		t.Fatalf("prefixed = %q, %q", name, display)
+	}
+	if got := identity.KeepCode("7L7", now); got != "7L7" {
+		t.Fatalf("KeepCode(existing) = %q", got)
+	}
+	if got := identity.KeepCode("", now); got != code {
+		t.Fatalf("KeepCode(empty) = %q, want %q", got, code)
+	}
+}
+
 func TestDisplayAndPrefix(t *testing.T) {
 	t.Parallel()
 	cases := []struct {

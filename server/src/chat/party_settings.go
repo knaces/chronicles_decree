@@ -103,7 +103,7 @@ type PartySettingsPatch struct {
 }
 
 // DefaultPartySettings is the built-in structural baseline. Prompt text
-// is not a default here: base prompts come from defaults.json and
+// is not a default here: base prompts come from the shipped defaults and
 // profile/chat text appends to them.
 func DefaultPartySettings() PartySettings {
 	return PartySettings{
@@ -285,7 +285,7 @@ func appendText(base string, add *string) string {
 
 // partySettingsLayer resolves:
 //
-//	defaults.json base -> user profile appends + connection defaults ->
+//	shipped defaults base -> user profile appends + connection defaults ->
 //	chat appends
 //
 // Universe and character cards never contribute party prompt text.

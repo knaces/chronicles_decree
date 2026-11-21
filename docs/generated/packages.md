@@ -17,7 +17,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/backup` | 1 | 1 | src/fsutil, src/storage |
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 2 |  |
-| `src/character` | 7 | 8 | src/apperr, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
+| `src/character` | 7 | 9 | src/apperr, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
 | `src/chat` | 57 | 41 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/refs, src/regex, src/scroll, src/storage, src/summarizer, src/textmatch, src/tokenizer, src/universe, src/user |
 | `src/chat/prompt` | 1 | 1 | src/api, src/identity, src/macros, src/regex, src/scroll |
 | `src/chatsettings` | 2 | 2 | src/action, src/apperr, src/storage |
@@ -25,31 +25,31 @@ Generated from `go list -json ./...` in `server/`.
 | `src/compressor` | 5 | 2 | src/companion, src/defaults, src/storage |
 | `src/defaults` | 6 | 3 | src/jsonc |
 | `src/fsutil` | 1 | 1 |  |
-| `src/httpapi` | 30 | 31 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
+| `src/httpapi` | 30 | 32 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 3 | 2 | src/api |
-| `src/imageasset` | 1 | 1 |  |
+| `src/imageasset` | 1 | 1 | src/fsutil |
 | `src/jsonc` | 1 | 1 |  |
 | `src/library` | 1 | 1 | src/apperr |
-| `src/lorebookmgr` | 6 | 1 | src/apperr, src/lorebooks, src/notify, src/refs, src/storage, src/universe |
+| `src/lorebookmgr` | 6 | 1 | src/apperr, src/chatsettings, src/lorebooks, src/notify, src/refs, src/storage, src/universe |
 | `src/lorebooks` | 4 | 1 | src/textmatch |
 | `src/macros` | 1 | 1 |  |
-| `src/media` | 1 | 1 |  |
+| `src/media` | 1 | 1 | src/fsutil |
 | `src/modelinfo` | 1 | 1 |  |
 | `src/notify` | 1 | 1 |  |
-| `src/promptbook` | 1 | 1 | src/apperr, src/notify, src/refs, src/storage |
+| `src/promptbook` | 1 | 1 | src/apperr, src/chatsettings, src/identity, src/library, src/notify, src/refs, src/storage |
 | `src/quickreplies` | 1 | 1 | src/apperr, src/storage |
 | `src/refs` | 1 | 1 |  |
 | `src/regex` | 1 | 1 | src/macros |
 | `src/scroll` | 13 | 13 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/refs, src/storage, src/tokenizer, src/universe, src/user |
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/scroll, src/secrets, src/storage, src/universe, src/user |
-| `src/storage` | 24 | 17 | src/fsutil |
+| `src/storage` | 25 | 18 | src/fsutil |
 | `src/summarizer` | 1 | 1 | src/action |
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 | src/api |
-| `src/universe` | 7 | 7 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify |
+| `src/universe` | 7 | 8 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify |
 | `src/user` | 1 | 1 | src/apperr, src/notify, src/storage |
 
 ## Dependency graph
@@ -172,7 +172,9 @@ flowchart LR
   p2 --> p38
   p20 --> p6
   p21 --> p5
+  p22 --> p18
   p24 --> p6
+  p25 --> p14
   p25 --> p26
   p25 --> p30
   p25 --> p33
@@ -180,6 +182,7 @@ flowchart LR
   p25 --> p43
   p25 --> p6
   p26 --> p40
+  p28 --> p18
   p3 --> p11
   p3 --> p15
   p3 --> p16
@@ -193,6 +196,9 @@ flowchart LR
   p3 --> p7
   p3 --> p8
   p3 --> p9
+  p31 --> p14
+  p31 --> p20
+  p31 --> p24
   p31 --> p30
   p31 --> p33
   p31 --> p38

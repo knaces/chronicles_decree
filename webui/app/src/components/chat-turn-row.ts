@@ -34,7 +34,7 @@ export class ChatTurnRow extends LitElement {
       .icons .icon {
         padding: 0 4px;
         line-height: 16px;
-        font-size: 12px;
+        font-size: var(--font-label);
         border-color: transparent;
         background: transparent;
         color: var(--muted);

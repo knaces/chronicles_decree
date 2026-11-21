@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { parseRoute, routeForChat, routeForLanding, routeForWindow } from "./router";
+import {
+  WINDOW_KINDS,
+  isWindowKind,
+  parseRoute,
+  routeForChat,
+  routeForLanding,
+  routeForWindow,
+  windowTakesTab,
+} from "./router";
 
 describe("parseRoute", () => {
   it("defaults to the landing page", () => {
@@ -53,6 +61,20 @@ describe("parseRoute", () => {
   it("ignores unknown window kinds but keeps the chat", () => {
     expect(parseRoute("?window=nope").windowKind).toBeNull();
     expect(parseRoute("?window=nope&chat=2").chatId).toBe(2);
+  });
+
+  it("knows every listed kind and which ones take a tab", () => {
+    for (const kind of WINDOW_KINDS) {
+      expect(isWindowKind(kind)).toBe(true);
+      expect(parseRoute(`?window=${kind}`).windowKind).toBe(kind);
+    }
+    expect(isWindowKind("nope")).toBe(false);
+    expect(isWindowKind(null)).toBe(false);
+    expect(WINDOW_KINDS.filter((kind) => windowTakesTab(kind))).toEqual([
+      "settings",
+      "chat-settings",
+      "debug",
+    ]);
   });
 
   it("treats landing=1 as the landing page", () => {

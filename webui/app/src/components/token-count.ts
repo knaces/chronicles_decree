@@ -30,7 +30,7 @@ export class TokenCount extends LitElement {
       }
       .count {
         color: var(--muted);
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         line-height: 1.2;
         white-space: nowrap;
         font-variant-numeric: tabular-nums;

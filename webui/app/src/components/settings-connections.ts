@@ -30,6 +30,7 @@ import {
   type ChatDraft,
 } from "../state/chat-options";
 import "./chat-options-editor";
+import { errorMessage } from "../api/errors";
 
 function parseObject(text: string, label: string): Record<string, unknown> {
   if (!text.trim()) return {};
@@ -101,7 +102,7 @@ export class SettingsConnections extends LitElement {
         gap: 10px;
         padding: 6px;
         border: 1px solid var(--border);
-        border-radius: 8px;
+        border-radius: var(--radius-lg);
         background: var(--panel);
       }
       .group {
@@ -114,13 +115,13 @@ export class SettingsConnections extends LitElement {
         top: 0;
         z-index: 1;
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
         padding-bottom: 4px;
         background: var(--panel);
       }
       .nav-tools input,
       .nav-tools select {
-        font-size: 11px;
+        font-size: var(--font-hint);
         padding: 3px 5px;
       }
       .group-head {
@@ -128,7 +129,7 @@ export class SettingsConnections extends LitElement {
         align-items: center;
         justify-content: space-between;
         padding: 2px 4px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--muted);
@@ -155,7 +156,7 @@ export class SettingsConnections extends LitElement {
       }
       .line {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         width: 100%;
         min-width: 0;
@@ -200,14 +201,14 @@ export class SettingsConnections extends LitElement {
       }
       .name {
         max-width: 100%;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
       }
       .meta {
         max-width: 100%;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
         overflow: hidden;
         text-overflow: ellipsis;
@@ -242,11 +243,11 @@ export class SettingsConnections extends LitElement {
       }
       h3 {
         margin: 0 0 8px;
-        font-size: 15px;
+        font-size: var(--font-title);
       }
       h4 {
         margin: 4px 0;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
       }
       .options {
@@ -256,14 +257,14 @@ export class SettingsConnections extends LitElement {
       form.grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
         max-width: 860px;
         align-items: start;
       }
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .full {
         grid-column: 1 / -1;
@@ -275,7 +276,7 @@ export class SettingsConnections extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       textarea {
@@ -297,19 +298,19 @@ export class SettingsConnections extends LitElement {
         color: var(--muted);
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .endpoint-box {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 6px;
         display: grid;
         gap: 6px;
       }
       .status {
         grid-column: 1 / -1;
-        font-size: 12px;
+        font-size: var(--font-label);
         border-top: 1px dashed var(--border);
         padding-top: 6px;
       }
@@ -423,7 +424,7 @@ export class SettingsConnections extends LitElement {
       this._imageDefaults = defaults?.user.image ?? {};
       this.pruneSelection();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -557,7 +558,7 @@ export class SettingsConnections extends LitElement {
     try {
       this._clientInfo = await api.clientInfo({ apiId });
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -641,7 +642,7 @@ export class SettingsConnections extends LitElement {
       this._apiClientSource = (saved.config?.endpoint?.client?.source ?? "auto") as typeof this._apiClientSource;
       void this.loadClientInfo(saved.id).then(() => this.maybeDetectAddress(saved));
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -657,7 +658,7 @@ export class SettingsConnections extends LitElement {
       if (this._selection?.kind === "api" && this._selection.id === id) this._selection = null;
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -766,7 +767,7 @@ export class SettingsConnections extends LitElement {
       this._test = null;
       void this.loadConnectionModels(saved.id, true);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -780,7 +781,7 @@ export class SettingsConnections extends LitElement {
       }
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -795,7 +796,7 @@ export class SettingsConnections extends LitElement {
       this.connectionsChanged();
       this.select("connection", copy.id);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -808,7 +809,7 @@ export class SettingsConnections extends LitElement {
       this._test = {
         ok: false,
         latency_ms: 0,
-        error: err instanceof Error ? err.message : String(err),
+        error: errorMessage(err),
       };
     } finally {
       this._testing = false;
@@ -833,7 +834,7 @@ export class SettingsConnections extends LitElement {
       this._selection = { kind: "secret", name };
       this._ok = existing ? "secret updated" : "secret created";
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -846,7 +847,7 @@ export class SettingsConnections extends LitElement {
       }
       await this.load();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -855,7 +856,6 @@ export class SettingsConnections extends LitElement {
       (a) => html`<option value=${String(a.id)} ?selected=${a.id === selected}>${a.name || a.protocol} · ${a.protocol} #${a.id}</option>`,
     );
   }
-
 
   private renderEditor() {
     const sel = this._selection;

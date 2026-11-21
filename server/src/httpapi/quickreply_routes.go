@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 
 	"chronicles-decree/server/src/quickreplies"
@@ -44,18 +45,11 @@ func (h *handlers) putQuickReply(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "quick reply name is required"})
 		return
 	}
-	var req putQuickReplyRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	entry, err := h.deps.QuickReplies.Upsert(r.Context(), quickreplies.QuickReply{
-		Name: name, Text: req.Text, Shortcut: req.Shortcut, Category: req.Category,
+	route(w, r, http.StatusOK, func(ctx context.Context, req putQuickReplyRequest) (any, error) {
+		return h.deps.QuickReplies.Upsert(ctx, quickreplies.QuickReply{
+			Name: name, Text: req.Text, Shortcut: req.Shortcut, Category: req.Category,
+		})
 	})
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, entry)
 }
 
 // deleteQuickReply removes one entry. Composer text is never rewritten.
@@ -74,16 +68,13 @@ func (h *handlers) deleteQuickReply(w http.ResponseWriter, r *http.Request) {
 
 // reorderQuickReplies applies a new display order.
 func (h *handlers) reorderQuickReplies(w http.ResponseWriter, r *http.Request) {
-	var req struct {
+	route(w, r, http.StatusOK, func(ctx context.Context, req struct {
 		Names []string `json:"names"`
-	}
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	entries, err := h.deps.QuickReplies.Reorder(r.Context(), req.Names)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"quick_replies": entries})
+	}) (any, error) {
+		entries, err := h.deps.QuickReplies.Reorder(ctx, req.Names)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"quick_replies": entries}, nil
+	})
 }

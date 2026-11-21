@@ -29,14 +29,14 @@ export class InlineEdit extends LitElement {
       }
       .row {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         margin-top: 4px;
       }
       .edit {
         padding: 0 6px;
         line-height: 18px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         opacity: 0.7;
       }
       .edit:hover {
@@ -52,11 +52,11 @@ export class InlineEdit extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 5px 6px;
       }
       .hint {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
       }
     `,

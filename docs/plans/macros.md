@@ -6,7 +6,7 @@
 
 | Macro | Scope | Expansion |
 |---|---|---|
-| `{{user}}` | all prompt text (existing) | The chat's user-row persona display name when selected, else the profile display name (default `User`), expanded before inbound regex; outbound expansion uses the same resolution. |
+| `{{user}}` | all prompt text (existing) | The chat's user-row persona display name when selected, else the profile display name (default `User`), expanded before inbound regex. Outbound regex never sees macros. |
 | `{{universe}}` | prompts with an active chat (added with rank 34) | The active universe card display name (creation prefix stripped); literal when no card is resolved. |
 | `{{party}}` | party instructions only (existing) | Context-aware: the reacting member's name for individual calls, or a comma-separated list for grouped calls. |
 | `{{allparty}}` | prompts with roster context (new) | Every roster name, **including the user row**, regardless of enabled/active/present/offstage state. |

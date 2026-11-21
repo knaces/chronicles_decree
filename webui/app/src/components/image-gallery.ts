@@ -6,6 +6,7 @@ import type { ImageAsset, ImagineRequest } from "../api/types";
 import { formStyles } from "./styles";
 import { toast } from "../state/toast";
 import "./ui-help";
+import { errorMessage } from "../api/errors";
 
 /** Per-entity gallery operations; each returns the updated asset list. */
 export interface GalleryOps {
@@ -77,8 +78,8 @@ export class ImageGallery extends LitElement {
       }
       .card {
         border: 1px solid var(--border, #34363d);
-        border-radius: 8px;
-        padding: 8px;
+        border-radius: var(--radius-lg);
+        padding: var(--space-2);
         display: flex;
         flex-direction: column;
         gap: 6px;
@@ -86,7 +87,7 @@ export class ImageGallery extends LitElement {
       }
       .thumb {
         aspect-ratio: 1;
-        border-radius: 6px;
+        border-radius: var(--radius);
         overflow: hidden;
         background: var(--surface-1, #17181d);
         display: flex;
@@ -106,7 +107,7 @@ export class ImageGallery extends LitElement {
         display: flex;
         align-items: center;
         gap: 6px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted, #9aa0aa);
       }
       .file {
@@ -116,18 +117,18 @@ export class ImageGallery extends LitElement {
         flex: 1;
       }
       .card label {
-        font-size: 11px;
+        font-size: var(--font-hint);
       }
       .card input {
         width: 100%;
       }
       .card-actions {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         flex-wrap: wrap;
       }
       .card-actions button {
-        font-size: 11px;
+        font-size: var(--font-hint);
         padding: 2px 6px;
       }
       .upload {
@@ -146,7 +147,7 @@ export class ImageGallery extends LitElement {
         flex-wrap: wrap;
       }
       .badge-default {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--accent, #7aa2f7);
       }
       @media (max-width: 640px) {
@@ -161,7 +162,7 @@ export class ImageGallery extends LitElement {
       }
       .imagine summary {
         cursor: pointer;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted, #9aa0aa);
       }
       .imagine-form {
@@ -196,7 +197,7 @@ export class ImageGallery extends LitElement {
         new CustomEvent<ImageAsset[]>("gallery-change", { detail: this.images }),
       );
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     } finally {
       this._busy = false;

@@ -65,17 +65,6 @@ export function buildDiagnosticBundle(input: DiagnosticInput): DiagnosticBundle 
   };
 }
 
-/** Triggers a browser download of one JSON value. */
-export function downloadJSON(filename: string, value: unknown): void {
-  const blob = new Blob([JSON.stringify(value, null, 2)], { type: "application/json" });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement("a");
-  a.href = url;
-  a.download = filename;
-  a.click();
-  URL.revokeObjectURL(url);
-}
-
 /** `chronicles-diagnostics-2026-11-20T01-02-03.json` */
 export function diagnosticFilename(now: Date): string {
   return `chronicles-diagnostics-${now.toISOString().replace(/[:.]/g, "-")}.json`;

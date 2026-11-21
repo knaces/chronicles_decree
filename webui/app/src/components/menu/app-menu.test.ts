@@ -346,4 +346,66 @@ describe("app-menu", () => {
     await settle(el);
     expect(el.shadowRoot!.querySelector(".panel")).toBeNull();
   });
+
+  it("collapses to one compact accordion trigger", async () => {
+    const el = document.createElement("app-menu") as AppMenu;
+    el.compact = true;
+    el.compactLabel = "Menu";
+    el.items = [
+      { id: "library", label: "Universes" },
+      {
+        id: "settings",
+        label: "Settings",
+        children: [
+          { id: "profile", label: "Profile" },
+          {
+            id: "generation",
+            label: "Generation",
+            children: [{ id: "connections", label: "Connections" }],
+          },
+        ],
+      },
+    ];
+    document.body.appendChild(el);
+    await settle(el);
+
+    const roots = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".menubar button[data-path]")];
+    expect(roots).toHaveLength(1);
+    expect(roots[0].textContent?.trim()).toContain("Menu");
+
+    button(el, "Menu").click();
+    await settle(el);
+    expect(el.shadowRoot!.querySelector(".panel.compact")).toBeTruthy();
+    // Sections start collapsed and expand inline, not as side flyouts.
+    expect(el.shadowRoot!.querySelector('[data-panel-path="__compact|settings"]')).toBeNull();
+
+    button(el, "Settings").click();
+    await settle(el);
+    expect(el.shadowRoot!.querySelector('[data-panel-path="__compact|settings"]')).toBeTruthy();
+    // The parent stays open and the nested section expands in place.
+    expect(el.shadowRoot!.querySelector(".panel.compact")).toBeTruthy();
+    button(el, "Generation").click();
+    await settle(el);
+    expect(el.shadowRoot!.querySelector('[data-panel-path="__compact|settings|generation"]')).toBeTruthy();
+
+    const events: string[] = [];
+    el.addEventListener("menu-select", (e) => events.push((e as CustomEvent).detail.id));
+    button(el, "Connections").click();
+    await settle(el);
+    expect(events).toEqual(["connections"]);
+    expect(el.shadowRoot!.querySelector(".panel")).toBeNull();
+  });
+
+  it("closes the compact accordion on outside click", async () => {
+    const el = document.createElement("app-menu") as AppMenu;
+    el.compact = true;
+    el.items = [{ id: "library", label: "Universes" }];
+    document.body.appendChild(el);
+    await settle(el);
+    button(el, "Menu").click();
+    await settle(el);
+    document.body.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.querySelector(".panel")).toBeNull();
+  });
 });

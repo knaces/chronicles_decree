@@ -14,7 +14,6 @@ import (
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/library"
-	"chronicles-decree/server/src/lorebooks"
 )
 
 // Character cards are folder assets: <folder>/characters/<key>.json, one
@@ -257,26 +256,7 @@ func prepareCharacterCard(card *CharacterCard, display string) error {
 	if err := character.NormalizeEntry(&card.Notes, character.EntryNotes, display); err != nil {
 		return err
 	}
-	for name, spec := range card.Entries {
-		key := strings.TrimSpace(name)
-		if key == "" {
-			return vf("character entry name is required")
-		}
-		if spec.Keyword == nil {
-			spec.Keyword = &lorebooks.Keyword{}
-		}
-		if strings.TrimSpace(spec.Description) == "" {
-			return vf("entry %q: description is required", key)
-		}
-		if _, err := spec.Normalize(key); err != nil {
-			return vf("entry %q: %v", key, err)
-		}
-		if key != name {
-			delete(card.Entries, name)
-		}
-		card.Entries[key] = spec
-	}
-	return nil
+	return character.NormalizeEntries(card.Entries)
 }
 
 // writeCharacterFile writes one card as indented JSON.

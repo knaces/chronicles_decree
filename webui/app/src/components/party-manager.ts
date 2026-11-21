@@ -40,6 +40,7 @@ import "./entity-avatar";
 import type { TabItem } from "./ui-tabs";
 import type { SelectChangeDetail, SelectOption } from "./ui-select";
 import { confirmAction } from "./prompt-dialog";
+import { errorMessage } from "../api/errors";
 
 type PartyTab = "party" | "create" | "settings";
 
@@ -70,17 +71,17 @@ export class PartyManager extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 6px;
-        padding: 8px;
+        padding: var(--space-2);
         overflow: hidden;
         height: 100%;
         min-height: 0;
-        font-size: 12px;
+        font-size: var(--font-label);
         border-right: 1px solid var(--border);
         min-width: 0;
       }
       h3 {
         margin: 0;
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
       }
       .panel-body {
         flex: 1;
@@ -93,7 +94,7 @@ export class PartyManager extends LitElement {
       }
       .member {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 6px;
         background: var(--panel);
         min-width: 0;
@@ -121,7 +122,7 @@ export class PartyManager extends LitElement {
       }
       .member .top .meta {
         flex: 0 0 auto;
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
         max-width: 45%;
         overflow: hidden;
@@ -130,13 +131,13 @@ export class PartyManager extends LitElement {
       }
       .member-actions {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         flex-wrap: wrap;
         margin-top: 4px;
       }
       .member-actions button {
-        font-size: 10px;
+        font-size: calc(var(--font-hint) - 1px);
         padding: 0 5px;
         line-height: 17px;
       }
@@ -171,7 +172,7 @@ export class PartyManager extends LitElement {
       }
       .row {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
         flex-wrap: wrap;
         min-width: 0;
@@ -183,7 +184,7 @@ export class PartyManager extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 2px 4px;
         width: 100%;
         min-width: 0;
@@ -199,14 +200,14 @@ export class PartyManager extends LitElement {
       }
       details {
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 6px;
       }
       summary {
         cursor: pointer;
       }
       .job {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--accent);
         white-space: pre-wrap;
         max-height: 7em;
@@ -214,25 +215,25 @@ export class PartyManager extends LitElement {
       }
       .top-actions {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
       }
       .top-actions .icon {
         padding: 0 6px;
-        font-size: 14px;
+        font-size: var(--font-body);
         line-height: 1.4;
       }
       .settings-inline {
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: var(--space-2);
         min-width: 0;
       }
       .committed {
         border-top: 1px solid var(--border);
         padding-top: 6px;
         display: grid;
-        gap: 4px;
+        gap: var(--space-1);
       }
       .committed-head {
         display: flex;
@@ -241,7 +242,7 @@ export class PartyManager extends LitElement {
       }
       .committed-head h4 {
         margin: 0;
-        font-size: 12px;
+        font-size: var(--font-label);
         flex: 1;
       }
       .committed-row {
@@ -249,7 +250,7 @@ export class PartyManager extends LitElement {
         grid-template-columns: minmax(64px, 25%) 1fr;
         gap: 6px;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         padding: 4px 6px;
         cursor: pointer;
         min-width: 0;
@@ -259,7 +260,7 @@ export class PartyManager extends LitElement {
       }
       .committed-name {
         color: var(--muted);
-        font-size: 11px;
+        font-size: var(--font-hint);
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
@@ -279,7 +280,7 @@ export class PartyManager extends LitElement {
         margin-bottom: 6px;
       }
       .read-head strong {
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .read-head .spacer {
         flex: 1;
@@ -426,7 +427,7 @@ export class PartyManager extends LitElement {
       await store.refreshParty();
       this.closeTriggers();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -457,7 +458,7 @@ export class PartyManager extends LitElement {
       await api.chats.updateParty(store.activeChatId, member.id, persona, this.memberConfig(member));
       await store.refreshParty();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -467,7 +468,7 @@ export class PartyManager extends LitElement {
       await api.chats.updateParty(store.activeChatId, 0, 0, {});
       await store.refreshParty();
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -486,7 +487,7 @@ export class PartyManager extends LitElement {
       this._error = "";
       toast("party settings saved", "success");
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 

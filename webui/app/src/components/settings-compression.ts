@@ -46,13 +46,13 @@ export class SettingsCompression extends LitElement {
     css`
       :host {
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
         max-width: 640px;
       }
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       input,
       select,
@@ -61,7 +61,7 @@ export class SettingsCompression extends LitElement {
         background: var(--bg);
         color: var(--fg);
         border: 1px solid var(--border);
-        border-radius: 4px;
+        border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
       textarea {
@@ -79,7 +79,7 @@ export class SettingsCompression extends LitElement {
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
         overflow-wrap: anywhere;
       }
     `,

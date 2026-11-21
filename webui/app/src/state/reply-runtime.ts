@@ -13,8 +13,7 @@ import { parseImageCommand, parsePartyCommand, resolveRollCommand } from "./comm
 import { notifyConnectionNeeded } from "./connections";
 import { pokeCompressor as pokeCompressorHook } from "./generation";
 import type { QueueItem } from "../api/types";
-
-
+import { errorMessage } from "../api/errors";
 
 export class ReplyRuntime {
   private readonly queue: GenerationQueue;
@@ -88,7 +87,7 @@ export class ReplyRuntime {
     try {
       await streamParty(chatId, this.handlers(chatId), undefined, member);
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       if (store.generation.streaming) {
         store.setGeneration({ streaming: false, error: store.generation.error || message });
       }
@@ -137,7 +136,7 @@ export class ReplyRuntime {
       await streamReply(chatId, "reply", text, this.handlers(chatId));
     } catch (err) {
       // onError usually ran; guarantee the UI never sticks in streaming.
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       if (store.generation.streaming) {
         store.setGeneration({ streaming: false, error: store.generation.error || message });
       }

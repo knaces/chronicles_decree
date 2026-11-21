@@ -80,7 +80,7 @@ func CopyTree(src, dst string, limits Limits) ([]string, error) {
 			return fmt.Errorf("fsutil: path %q exceeds the %d-byte limit", rel, limits.MaxPathLen)
 		}
 		target := filepath.Join(dst, rel)
-		if err := within(rootAbs, target); err != nil {
+		if err := Within(rootAbs, target); err != nil {
 			return err
 		}
 		info, err := entry.Info()
@@ -198,8 +198,8 @@ func copyFile(src, dst string, limits Limits, already int64) (int64, error) {
 	return written, nil
 }
 
-// within rejects a target that escapes root.
-func within(root, target string) error {
+// Within rejects a target that escapes root.
+func Within(root, target string) error {
 	abs, err := filepath.Abs(target)
 	if err != nil {
 		return fmt.Errorf("fsutil: resolve %q: %w", target, err)

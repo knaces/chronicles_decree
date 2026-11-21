@@ -1,5 +1,6 @@
 // Serialized generation queue: one reply at a time per window.
 import type { QueueItem } from "../api/types";
+import { errorMessage } from "../api/errors";
 
 export type QueueListener = (items: QueueItem[]) => void;
 
@@ -13,6 +14,9 @@ export class GenerationQueue {
 
   subscribe(cb: QueueListener): () => void {
     this.listeners.add(cb);
+    // Value stores fire on subscribe so a pop-out renders the current queue
+    // without a second snapshot read.
+    cb(this.snapshot());
     return () => this.listeners.delete(cb);
   }
 
@@ -45,7 +49,7 @@ export class GenerationQueue {
           next.state = "done";
         } catch (err) {
           next.state = "error";
-          next.error = err instanceof Error ? err.message : String(err);
+          next.error = errorMessage(err);
         }
         this.emit();
         // Keep finished items for a short history, drop the oldest.

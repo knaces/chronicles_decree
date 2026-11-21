@@ -74,7 +74,7 @@ export class VirtualScroller<T = unknown> extends LitElement {
       place-items: center;
       min-height: 36px;
       color: var(--muted);
-      font-size: 12px;
+      font-size: var(--font-label);
     }
   `;
 

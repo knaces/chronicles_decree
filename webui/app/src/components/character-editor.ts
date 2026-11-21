@@ -15,6 +15,7 @@ import "./ui-multiselect";
 import "./ui-help";
 import "./token-count";
 import { lorebookTriggerSummary } from "../state/lorebook-summary";
+import { errorMessage } from "../api/errors";
 
 type EditorTab = "content" | "general" | "entries" | "advanced";
 
@@ -95,7 +96,7 @@ export class CharacterEditor extends LitElement {
       }
       .tab-panel {
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
         min-width: 0;
       }
       .tab-panel[hidden] {
@@ -115,7 +116,7 @@ export class CharacterEditor extends LitElement {
       .editor-form textarea.json {
         min-height: 6em;
         font-family: Consolas, "Cascadia Mono", monospace;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
     `,
   ];
@@ -220,7 +221,7 @@ export class CharacterEditor extends LitElement {
         composed: true,
       }));
     } catch (err) {
-      const message = err instanceof Error ? err.message : String(err);
+      const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
@@ -320,6 +321,9 @@ export class CharacterEditor extends LitElement {
             ></ui-multiselect>
           </label>
           </div>
+          ${this.existing && c?.created
+            ? html`<div class="hint">created ${c.created}</div>`
+            : null}
           <div class="grid-2">
             <label class="field full"><span>party personality <ui-help
               label="party personality"

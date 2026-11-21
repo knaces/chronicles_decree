@@ -6,6 +6,7 @@
 import { streamContinue, streamDraftRegenerate, streamReply, type ReplyHandlers } from "../api/sse";
 import { beginGeneration, createReplyHandlers } from "./reply-runtime";
 import { store } from "./store";
+import { errorMessage } from "../api/errors";
 
 async function run(chatId: number, starter: (h: ReplyHandlers) => Promise<void>): Promise<void> {
   if (store.generation.streaming) return;
@@ -14,7 +15,7 @@ async function run(chatId: number, starter: (h: ReplyHandlers) => Promise<void>)
     await starter(createReplyHandlers(chatId));
   } catch (err) {
     // onError usually ran; guarantee the UI never sticks in streaming.
-    const message = err instanceof Error ? err.message : String(err);
+    const message = errorMessage(err);
     if (store.generation.streaming) {
       store.setGeneration({ streaming: false, error: store.generation.error || message });
     }

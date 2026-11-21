@@ -54,11 +54,11 @@ export class PromptDialog extends LitElement {
       }
       h3 {
         margin: 0;
-        font-size: 15px;
+        font-size: var(--font-title);
       }
       .message {
         color: var(--muted);
-        font-size: 13px;
+        font-size: calc(var(--font-label) + 1px);
         white-space: pre-wrap;
       }
       input {

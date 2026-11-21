@@ -9,16 +9,16 @@ import {
   autoRebuildTurns,
   compressionKeep,
   effectiveScroll,
-  loadScrollDefaults,
   planPreview,
   previewReport,
   saveScroll,
   type EffectiveScroll,
 } from "../state/scroll";
 import type { BudgetShares, Defaults, ScrollSettings } from "../api/types";
-import { defaultsSource } from "../state/defaults";
+import { defaultsSource, loadDefaults } from "../state/defaults";
 import "./budget-bar";
 import "./ui-help";
+import { errorMessage } from "../api/errors";
 
 type Mode = "simple" | "advanced";
 
@@ -45,32 +45,32 @@ export class SettingsScroll extends LitElement {
       }
       fieldset {
         display: grid;
-        gap: 8px;
+        gap: var(--space-2);
       }
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-        gap: 8px;
+        gap: var(--space-2);
       }
       label {
         display: grid;
         gap: 2px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .actions {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
       }
       .priority {
         display: flex;
         gap: 6px;
         flex-wrap: wrap;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .priority b {
@@ -78,8 +78,8 @@ export class SettingsScroll extends LitElement {
       }
       .live {
         border: 1px solid var(--border);
-        border-radius: 6px;
-        padding: 8px;
+        border-radius: var(--radius);
+        padding: var(--space-2);
       }
       .ok {
         color: var(--success, #34d399);
@@ -114,11 +114,11 @@ export class SettingsScroll extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [defaults, profile] = await Promise.all([loadScrollDefaults(), loadProfile()]);
+      const [defaults, profile] = await Promise.all([loadDefaults(), loadProfile()]);
       this._base = defaults;
       this._scroll = effectiveScroll(defaults, profile.config.scroll as ScrollSettings | undefined);
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     }
   }
 
@@ -151,7 +151,7 @@ export class SettingsScroll extends LitElement {
       this._saved = "saved";
       toast("Scroll settings saved", "success");
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
       toast(this._error, "error");
     } finally {
       this._busy = false;
@@ -172,7 +172,7 @@ export class SettingsScroll extends LitElement {
       await this.load();
       this._saved = "budget reset to defaults";
     } catch (err) {
-      this._error = err instanceof Error ? err.message : String(err);
+      this._error = errorMessage(err);
     } finally {
       this._busy = false;
     }

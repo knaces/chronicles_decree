@@ -22,7 +22,7 @@ explicit instead of discovering it during a deployment.
 |---|---|---|---|
 | Build / release | `dev` (until tagged) | `main.buildVersion`, `-version`, `builds/<target>/VERSION` | SemVer from the first tag; build stamps `git describe --tags --always --dirty` or an explicit `--version` / `-Version`. |
 | System schema | 1 | `server/src/storage/migrations.go` | Append-only migrations; one transaction per version. |
-| Profile schema | 8 | same | Same rule; profile DBs are per user. |
+| Profile schema | 10 | same | Same rule; profile DBs are per user. |
 | Chat schema | 6 | same | Same rule; chat DBs are per chat. |
 | Bundle format | 3 | `server/src/bundle/bundle.go` | Incompatible archive layout changes bump `Version`; the importer accepts v2 archives (no integrity list) and rejects unknown newer formats with a clear error. |
 | Entity revision | free-form dotted numeric | `created_by` + `version` on universe/character cards | Content revision, not the app version; only a same-creator, strictly higher version upgrades in place. |
@@ -78,9 +78,11 @@ explicit instead of discovering it during a deployment.
 
 ## Recommended sequence
 
-1. Keep the current build at `0.x` until the first hardening wave in
-   [plans/foundation-hardening.md](plans/foundation-hardening.md) lands. Tag
-   `v0.1.0` when the tree is presentable; do not call it 1.0 yet.
+1. The first hardening wave
+   ([foundation-hardening.md](foundation-hardening.md)) landed 2026-11-21; the
+   active follow-up is [foundation-replan.md](foundation-replan.md). Tag
+   `v0.1.0` once that wave's truth/lifecycle packets leave a clean tree; do not
+   call it 1.0 yet.
 2. Keep rebuilding dev schemas freely under `0.x`, with the version bump rule
    above so incompatible data is never read silently.
 3. Declare `v1.0.0` only when all three are true: a schema migration path has

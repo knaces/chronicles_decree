@@ -177,12 +177,12 @@ export class PickPanel extends LitElement {
       flex-direction: column;
       min-width: 0;
       min-height: 0;
-      gap: 4px;
+      gap: var(--space-1);
       overflow: hidden;
     }
     .tools {
       display: flex;
-      gap: 4px;
+      gap: var(--space-1);
       align-items: center;
       flex: 0 0 auto;
       padding: 2px;
@@ -190,29 +190,29 @@ export class PickPanel extends LitElement {
     .tools input {
       flex: 1;
       min-width: 0;
-      font-size: 12px;
+      font-size: var(--font-label);
     }
     .tools select {
       flex: 0 0 auto;
-      font-size: 11px;
+      font-size: var(--font-hint);
     }
     .chips {
       display: flex;
       flex-wrap: wrap;
-      gap: 4px;
+      gap: var(--space-1);
       flex: 0 0 auto;
       padding: 0 2px;
     }
     .filter-select {
       flex: 0 0 auto;
       padding: 0 2px;
-      font-size: 11px;
+      font-size: var(--font-hint);
     }
     .chip {
       padding: 0 7px;
       line-height: 18px;
-      font-size: 10px;
-      border-radius: 999px;
+      font-size: calc(var(--font-hint) - 1px);
+      border-radius: var(--radius-pill);
       color: var(--muted);
     }
     .chip.on {
@@ -226,13 +226,13 @@ export class PickPanel extends LitElement {
     }
     .empty {
       color: var(--muted);
-      font-size: 11px;
-      padding: 8px;
+      font-size: var(--font-hint);
+      padding: var(--space-2);
     }
     .icon {
       width: 28px;
       height: 28px;
-      border-radius: 4px;
+      border-radius: var(--radius-sm);
       object-fit: cover;
       flex: 0 0 auto;
     }

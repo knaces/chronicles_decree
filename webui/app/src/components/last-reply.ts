@@ -77,7 +77,7 @@ export class LastReply extends LitElement {
       .regen {
         padding: 0 6px;
         line-height: 18px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         border-color: transparent;
         background: transparent;
         color: var(--muted);
@@ -91,22 +91,22 @@ export class LastReply extends LitElement {
         border-color: var(--danger);
       }
       .greeting-index {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
         font-variant-numeric: tabular-nums;
         padding: 0 2px;
       }
       .selection-hint {
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .error {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .empty {
         color: var(--muted);
-        font-size: 12px;
+        font-size: var(--font-label);
         padding: 6px 8px;
       }
       .typing {

@@ -12,7 +12,7 @@ export class ActivityBox extends LitElement {
         display: block;
         margin: 0;
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         background: var(--panel);
         overflow: hidden;
       }

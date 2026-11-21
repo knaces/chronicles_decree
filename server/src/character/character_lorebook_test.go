@@ -86,3 +86,29 @@ func TestCharacterLorebookFields(t *testing.T) {
 		t.Fatalf("names leaked content: %q", names)
 	}
 }
+
+// TestNormalizeEntries pins the shared extra-lore contract used by library
+// sheets and universe character cards: trimmed keys, a keyword block, a
+// required description, and the trigger check.
+func TestNormalizeEntries(t *testing.T) {
+	t.Parallel()
+	entries := map[string]lorebooks.Spec{
+		"  scar  ": {Description: "The scar is a map."},
+	}
+	if err := character.NormalizeEntries(entries); err != nil {
+		t.Fatalf("NormalizeEntries: %v", err)
+	}
+	spec, ok := entries["scar"]
+	if !ok || spec.Keyword == nil || spec.Description != "The scar is a map." {
+		t.Fatalf("entries = %+v", entries)
+	}
+	if _, stale := entries["  scar  "]; stale {
+		t.Fatalf("untrimmed key kept: %+v", entries)
+	}
+	if err := character.NormalizeEntries(map[string]lorebooks.Spec{"": {Description: "x"}}); err == nil {
+		t.Fatal("empty name accepted")
+	}
+	if err := character.NormalizeEntries(map[string]lorebooks.Spec{"x": {}}); err == nil {
+		t.Fatal("missing description accepted")
+	}
+}

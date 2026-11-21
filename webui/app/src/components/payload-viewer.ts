@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { toast } from "../state/toast";
+import { downloadJson } from "../state/download";
 import { describeDiff, diffPrompts } from "../state/prompt-diff";
 import type { PayloadPreview } from "../api/types";
 
@@ -24,15 +25,15 @@ export class PayloadViewer extends LitElement {
       }
       .meta {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: center;
         flex-wrap: wrap;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .tabs {
         display: flex;
-        gap: 4px;
+        gap: var(--space-1);
         align-items: center;
       }
       .tabs button.active {
@@ -48,28 +49,28 @@ export class PayloadViewer extends LitElement {
         max-height: 58vh;
         overflow: auto;
         margin: 0;
-        padding: 8px;
+        padding: var(--space-2);
         background: var(--bg);
         border: 1px solid var(--border);
-        border-radius: 6px;
+        border-radius: var(--radius);
         font-family: Consolas, "Cascadia Mono", monospace;
-        font-size: 11px;
+        font-size: var(--font-hint);
         white-space: pre-wrap;
         word-break: break-word;
       }
       .warning {
         color: var(--danger);
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .diffs {
         display: grid;
         gap: 2px;
-        font-size: 11px;
+        font-size: var(--font-hint);
         color: var(--muted);
       }
       .diff {
         display: flex;
-        gap: 8px;
+        gap: var(--space-2);
         align-items: baseline;
         flex-wrap: wrap;
       }
@@ -124,14 +125,8 @@ export class PayloadViewer extends LitElement {
   private download(): void {
     const p = this.payload;
     if (!p) return;
-    const blob = new Blob([JSON.stringify(p, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
-    a.href = url;
-    a.download = `chronicles-payload-${stamp}.json`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadJson(`chronicles-payload-${stamp}.json`, p);
     toast("payload downloaded", "success");
   }
 

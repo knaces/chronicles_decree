@@ -25,8 +25,11 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 	defer m.writeMu.Unlock()
 	src = strings.TrimSpace(src)
 	dst = strings.TrimSpace(dst)
+	explicit := dst != ""
 	if dst == "" {
-		return Universe{}, fmt.Errorf("%w: copy destination name is required", apperr.ErrValidation)
+		// A copy advances the date and appends COPY; a second copy gets
+		// "COPY 2", and so on. The user can rename it afterwards.
+		dst = identity.DisplayName(src) + " COPY"
 	}
 	if strings.ContainsAny(dst, `/\`) || dst == "." || dst == ".." {
 		return Universe{}, fmt.Errorf("%w: invalid copy name %q", apperr.ErrValidation, dst)
@@ -35,20 +38,39 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 	if err := identity.ValidateDisplay(dst); err != nil {
 		return Universe{}, err
 	}
-	dst = identity.Canonical(identity.Prefix(m.now()), dst)
+	code := identity.Prefix(m.now())
+	candidate := func(display string) string { return identity.Canonical(code, display) }
+	available := func(name string) bool {
+		m.mu.RLock()
+		_, taken := m.byName[name]
+		m.mu.RUnlock()
+		if taken {
+			return false
+		}
+		_, err := os.Stat(filepath.Join(m.root, name))
+		return errors.Is(err, fs.ErrNotExist)
+	}
+	dst = candidate(dst)
 	if src == dst {
+		return Universe{}, ErrExists
+	}
+	if !explicit {
+		base := identity.DisplayName(dst)
+		for i := 2; !available(dst); i++ {
+			if i > 999 {
+				return Universe{}, fmt.Errorf("%w: no free copy name for %q", apperr.ErrConflict, base)
+			}
+			dst = candidate(fmt.Sprintf("%s %d", base, i))
+		}
+	} else if !available(dst) {
 		return Universe{}, ErrExists
 	}
 	m.mu.RLock()
 	srcFolder, ok := m.folders[src]
 	srcPrivate := m.private[src]
-	_, nameTaken := m.byName[dst]
 	m.mu.RUnlock()
 	if !ok {
 		return Universe{}, ErrNotFound
-	}
-	if nameTaken {
-		return Universe{}, ErrExists
 	}
 	srcRoot := m.templateRoot
 	if srcPrivate || srcRoot == "" {
@@ -147,16 +169,11 @@ func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library
 	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return Universe{}, "", vf("universe: invalid name %q", name)
 	}
-	// Hand-made folders may lack the prefix: stamp the import day.
-	if identity.HasPrefix(name) {
-		if err := identity.ValidateDisplay(identity.DisplayName(name)); err != nil {
-			return Universe{}, "", err
-		}
-	} else {
-		if err := identity.ValidateDisplay(name); err != nil {
-			return Universe{}, "", err
-		}
-		name = identity.Canonical(identity.Prefix(m.now()), name)
+	// Hand-made folders may lack the prefix: stamp the import day and keep an
+	// existing identity code.
+	name, display := identity.EnsureCanonical(m.now(), name)
+	if err := identity.ValidateDisplay(display); err != nil {
+		return Universe{}, "", err
 	}
 	card.Name = name
 

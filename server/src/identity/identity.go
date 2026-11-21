@@ -42,7 +42,8 @@ const (
 var prefixRe = regexp.MustCompile(`^[0-9@A-Z]{3,4}_`)
 
 // DateCode is the 3-char base36 day code: base36((YY*366)+dayOfYear) in
-// UTC. One code per calendar day, monotonic across days.
+// UTC. One code per calendar day; the two-digit year cycles every 100 years
+// by design (codes are not century-unique).
 func DateCode(t time.Time) string {
 	u := t.UTC()
 	return base36((u.Year()%100)*366+u.YearDay(), codeWidth)
@@ -62,6 +63,26 @@ func Canonical(code, display string) string {
 	return code + "_" + display
 }
 
+// EnsureCanonical canonicalizes an incoming name: an existing prefix keeps
+// its code, a plain name gets the day prefix. It returns the canonical name
+// and the stripped display (validate the display before storing it).
+func EnsureCanonical(now time.Time, name string) (canonical, display string) {
+	display = strings.TrimSpace(DisplayName(name))
+	if HasPrefix(name) {
+		return Canonical(CodeOf(name), display), display
+	}
+	return Canonical(Prefix(now), display), display
+}
+
+// KeepCode returns an existing code, else today's prefix. Edits, imports,
+// and renames keep the creation code of the entity they derive from.
+func KeepCode(code string, now time.Time) string {
+	if strings.TrimSpace(code) != "" {
+		return code
+	}
+	return Prefix(now)
+}
+
 // HasPrefix reports whether name starts with a canonical prefix.
 func HasPrefix(name string) bool { return prefixRe.MatchString(name) }
 
@@ -75,6 +96,51 @@ func CodeOf(name string) string { return strings.TrimSuffix(PrefixOf(name), "_")
 // DisplayName strips a leading prefix. Names without one are returned
 // unchanged (the loader tolerates hand-created entities).
 func DisplayName(name string) string { return prefixRe.ReplaceAllString(name, "") }
+
+// CreatedAt decodes the creation date from a canonical name. The three-char
+// date code is base36((YY*366)+dayOfYear); the optional duplicate slot is
+// ignored. A plain/legacy name has no date and returns ok=false.
+//
+// The code cycles every 100 years by design, so the result assumes the
+// 2000+YY century for display; it is not a unique timestamp.
+func CreatedAt(name string) (time.Time, bool) {
+	code := CodeOf(name)
+	if len(code) < codeWidth {
+		return time.Time{}, false
+	}
+	value, ok := parseBase36(code[:codeWidth])
+	if !ok || value <= 0 {
+		return time.Time{}, false
+	}
+	year := value / 366
+	day := value % 366
+	if day == 0 {
+		// Day 366 of a leap year encodes as the next year's day 0.
+		year--
+		day = 366
+	}
+	if year < 0 || year > 99 || day < 1 || day > 366 {
+		return time.Time{}, false
+	}
+	y := 2000 + year
+	t := time.Date(y, time.January, 1, 0, 0, 0, 0, time.UTC).AddDate(0, 0, day-1)
+	if t.Year() != y {
+		return time.Time{}, false // day 366 in a non-leap year
+	}
+	return t, true
+}
+
+func parseBase36(s string) (int, bool) {
+	value := 0
+	for _, r := range s {
+		index := strings.IndexRune(base36Digits, r)
+		if index < 0 {
+			return 0, false
+		}
+		value = value*36 + index
+	}
+	return value, true
+}
 
 // ValidateDisplay rejects empty names and names that already look like a
 // canonical prefix. Prefix-like display names would make stripping

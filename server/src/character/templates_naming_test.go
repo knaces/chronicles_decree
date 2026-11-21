@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/identity"
 )
 
 // TestTemplateFolderCardNames pins the folder contract: <folder>.json is
@@ -58,6 +59,50 @@ func TestTemplateFolderCardNames(t *testing.T) {
 	}
 	if _, ok := keys["Ambiguous"]; ok {
 		t.Errorf("ambiguous folder should be skipped: %+v", keys)
+	}
+}
+
+// TestTemplateCanonicalCardFileName pins D9 discovery: the file named after
+// the canonical entity wins over the generic fallback and a legacy
+// display-named file; a plain self-named lone file still loads.
+func TestTemplateCanonicalCardFileName(t *testing.T) {
+	t.Parallel()
+	m, root := newTemplateManager(t)
+	ctx := context.Background()
+	writeCharacterFile(t, root, "User/7L7_User.json",
+		`{"name":"7L7_User","created_by":"knace","version":"1.0","persona":true,"description":{"content":"Canonical file."}}`)
+	writeCharacterFile(t, root, "User/character.json",
+		`{"name":"7L7_User","created_by":"knace","version":"1.0","persona":true,"description":{"content":"Generic fallback."}}`)
+	writeCharacterFile(t, root, "Mira/Mira.json",
+		`{"name":"Mira","created_by":"knace","version":"1.0","description":{"content":"Legacy display file."}}`)
+	writeCharacterFile(t, root, "Mira/7L7_Mira.json",
+		`{"name":"7L7_Mira","created_by":"knace","version":"1.0","description":{"content":"Canonical Mira."}}`)
+	writeCharacterFile(t, root, "Lone/anything.json",
+		`{"name":"7L7_Lone","created_by":"knace","version":"1.0","description":{"content":"Lone file."}}`)
+
+	report, err := m.SyncTemplates(ctx, false)
+	if err != nil {
+		t.Fatalf("SyncTemplates: %v", err)
+	}
+	if report.Added != 3 || len(report.Warnings) != 0 {
+		t.Fatalf("sync = %+v", report)
+	}
+	list, err := m.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	byName := map[string]string{}
+	for _, c := range list {
+		byName[identity.DisplayName(c.Name)] = c.Description.Content
+	}
+	if byName["User"] != "Canonical file." {
+		t.Fatalf("User content = %q", byName["User"])
+	}
+	if byName["Mira"] != "Canonical Mira." {
+		t.Fatalf("Mira content = %q", byName["Mira"])
+	}
+	if byName["Lone"] != "Lone file." {
+		t.Fatalf("Lone content = %q", byName["Lone"])
 	}
 }
 

@@ -36,9 +36,10 @@ export function quickRepliesSnapshot(): QuickReply[] {
   return cache;
 }
 
-/** Subscribes to local list changes; returns an unsubscribe function. */
+/** Subscribes to local list changes; fires once with the cached list. */
 export function subscribeQuickReplies(cb: Listener): () => void {
   listeners.add(cb);
+  cb(cache);
   return () => listeners.delete(cb);
 }
 

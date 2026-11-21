@@ -44,7 +44,7 @@ export class UiPopover extends LitElement {
         border: 1px solid var(--border, #333);
         border-radius: var(--radius, 8px);
         box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
-        font-size: 12px;
+        font-size: var(--font-label);
         outline: none;
       }
       .panel:focus-visible {

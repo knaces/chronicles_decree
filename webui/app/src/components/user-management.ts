@@ -18,8 +18,8 @@ export class UserManagement extends LitElement {
       header {
         display: flex;
         align-items: center;
-        gap: 8px;
-        padding: 8px;
+        gap: var(--space-2);
+        padding: var(--space-2);
         border-bottom: 1px solid var(--border);
         background: var(--panel);
       }
@@ -29,7 +29,7 @@ export class UserManagement extends LitElement {
       main {
         flex: 1;
         overflow: auto;
-        padding: 12px;
+        padding: var(--space-3);
       }
     `,
   ];

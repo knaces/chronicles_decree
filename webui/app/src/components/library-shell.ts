@@ -37,19 +37,19 @@ export class LibraryShell extends LitElement {
         width: 100%;
         min-width: 0;
         padding: 3px 5px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .filters ::slotted(button) {
         grid-column: 1 / -1;
         width: 100%;
         padding: 3px 8px;
-        font-size: 12px;
+        font-size: var(--font-label);
       }
       .list-title {
         flex: 1;
         min-width: 0;
         align-self: center;
-        font-size: 12px;
+        font-size: var(--font-label);
         color: var(--muted);
         overflow: hidden;
         text-overflow: ellipsis;

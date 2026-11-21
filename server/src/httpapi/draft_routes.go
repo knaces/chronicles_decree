@@ -3,6 +3,8 @@ package httpapi
 import (
 	"context"
 	"net/http"
+
+	"chronicles-decree/server/src/chat"
 )
 
 // --- Transient turn drafts ---
@@ -92,21 +94,13 @@ func (h *handlers) regenerateDraft(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	key := r.PathValue("draftKey")
-	var req struct {
+	job, ok := startJob(w, r, false, func(ctx context.Context, req struct {
 		RequestID string `json:"request_id,omitempty"`
-	}
-	if r.Body != nil && r.ContentLength != 0 {
-		if !decodeBody(w, r, &req) {
-			return
-		}
-	}
-	job, err := h.deps.Chats.StartRegenerateDraft(r.Context(), chatID, key, req.RequestID)
-	if handleErr(w, err) {
+	}) (*chat.Job, error) {
+		return h.deps.Chats.StartRegenerateDraft(ctx, chatID, key, req.RequestID)
+	})
+	if !ok {
 		return
 	}
-	if wantsStream(r) {
-		h.streamJob(w, r, chatID, job.ID, 0)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
+	h.finishJob(w, r, chatID, job)
 }

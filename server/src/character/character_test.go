@@ -26,6 +26,25 @@ func newManager(t *testing.T) *character.Manager {
 	return m
 }
 
+// TestCharacterCreatedDateAndDuplicateMessage pins the derived creation date
+// and the conflict text that points at it.
+func TestCharacterCreatedDateAndDuplicateMessage(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	mira, err := m.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if mira.Created != "2026-11-15" {
+		t.Fatalf("created = %q", mira.Created)
+	}
+	_, err = m.Create(ctx, character.Character{Name: "Mira"})
+	if !errors.Is(err, storage.ErrInUse) || !strings.Contains(err.Error(), "created 2026-11-15") {
+		t.Fatalf("duplicate error = %v", err)
+	}
+}
+
 // TestCreateUpdateValidation pins name requirements and uniqueness.
 func TestCreateUpdateValidation(t *testing.T) {
 	t.Parallel()

@@ -3,6 +3,86 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-21 - Foundation replan (analysis, no behavior change)
+
+**Scope**
+- Closed `plans/foundation-hardening.md` as landed and opened
+  `plans/foundation-replan.md` as the active sequencing plan. The replan is
+  evidence-based: it re-measured the tree (209 Go source / 39.3k lines, 182
+  WebUI source / 40.9k lines, 167 routes, 29 `route[T]` sites, 124 hand-written
+  error bodies) and found a different class of debt than the previous wave.
+- The new plan's first waves are lifecycle/integrity (login-limiter eviction,
+  chat/job registry cleanup, canonical connection resolution, template-rename
+  self-healing, identity/override decision, sparse-patch parity, shared
+  parsing/containment), then one mechanism at the screen and handler layers
+  (override form shell, error text, connection options, one `/defaults` cache,
+  job-start route helper, design tokens), then compartmentalization.
+- Reconciled documentation against code: stale plan statuses (active vs
+  landed), the old `min_history_turns`/`scroll.blocks`/`min_window` settings,
+  the party piggyback and resolved UI gaps, native entity-image support, the
+  state-notes entry point, per-chat party membership, tokenizer limits, the
+  dice feature, template table status, `chat/party.go` references, the
+  560/720 responsive split, and `defaults.json` comment references.
+- Recorded the owner's steering notes against each finding (N-01..N-13) in the
+  replan, including the session-attestation direction, identity-by-id and
+  creation-date UX, content-aware duplicate slots, the scope model for
+  overrides, and context-based (not size-based) splits. Added the standing
+  **"reuse before adding"** working principle to `AGENTS.md` and the plan's
+  packet rules.
+
+**Verification**
+- `go build`, `go vet`, `go test ./...`, `golangci-lint run`, `npm test`,
+  `npm run lint:unused`, `npm run build`, and `scripts/docs -Check` are green;
+  coverage floors pass. The tree already contains uncommitted compact-menu/
+  responsive work; the plan records the duplicate-instance review item rather
+  than changing it.
+- First packets landed the same day: FR-01 removed the verified dead WebUI
+  exports/duplicate download helper, FR-03 bounded the login-attempt map
+  (expiry + cap + eviction) with unit tests, FR-06A made template sync
+  content-first (a renamed folder is re-keyed by display/content instead of
+  importing a duplicate; template files are authoritative for content changes),
+  FR-04 added one chat registry release path (jobs/queue/targets/dedupe/logs/
+  subscribers/unused pools; active work survives a close), and FR-05 routed the
+  debug preview and tokenizer through the reply connection gate. FR-06B made
+  the universe folder match the name on rename, added `COPY`/`COPY 2` default
+  names, and migrated chat/override/character references (validate-first,
+  rollback on failure); the universes library gained rename and auto-copy.
+  Full `scripts/check` passed. FR-06C closed N-03: template card discovery now
+  prefers the canonical-name JSON, then the stable folder key, then
+  `character.json`, then a lone file, and a canonical file wins over a legacy
+  display-named sibling. FR-08A began N-04: `identity.CreatedAt` decodes the
+  date code, universe/character payloads expose a derived `created` date, the
+  library/pickers/editors show it, and same-day duplicate errors name the
+  conflicting entity and date. FR-08B added promptbook identity (profile v9):
+  canonical names, `created_by`/`version`, a space-open legacy name/ref
+  migration, canonical-or-display ref resolution, identity-slot copy imports,
+  and a promptbook import/export UI. FR-09 consolidated the shared parsing/
+  containment helpers (toggles, numeric path/query, `fsutil.Within`) and the
+  transport shapes (`ChatTurn` tags, `ChatSummary` direct); profile v10 moved
+  the API label into `api.name` and removed the duplicate `APIConfig.Name`.
+  FR-10 added one `api/errors.ts` `errorMessage` formatter and replaced 158
+  per-site copies across 53 WebUI files. FR-11A added the shared
+  `override-views`/`override-domains` field+panel layer and moved history to it
+  in both profile and chat scopes; FR-11B added the image descriptors (profile
+  and chat scopes, with a custom connection-select control) and the chat
+  compression section, so the same labels/help/bounds now render everywhere.
+  FR-12 centralized connection option builders in `state/connections.ts` (six
+  local builders removed), FR-13 routed every `/defaults` read through one
+  cache, and FR-16 collapsed the window-kind list, shared the numeric clamps
+  (`state/numbers.ts`), reused `downloadJson`, and made queue/quick-reply
+  subscriptions fire on subscribe. FR-14 added the server `startJob`/`finishJob`
+  pair (five job handlers) and converted quick-reply, secret, state, and
+  gallery-patch writes to `route[T]`. FR-15 shared the character/universe
+  extra-lore loop (`character.NormalizeEntries`) and identity stamping
+  (`identity.EnsureCanonical`/`KeepCode`). FR-17 finished design-token adoption
+  across every screen: type comes from `--font-*`, exact-scale spacing/radii
+  from `--space-*`/`--radius*` (including `sharedStyles` itself), so Appearance
+  type/density/radius settings reach the whole UI. FR-18 began the
+  `universe-editor` split by moving the character-card cast/CRUD context to
+  `universe-characters-tab.ts` and the card↔sheet/draft helpers to
+  `state/universe-form.ts` (moves only; tests unchanged). Full `scripts/check`
+  passed.
+
 ## 2026-11-20 - Character template folders match universes; card-regex note
 
 **Scope**

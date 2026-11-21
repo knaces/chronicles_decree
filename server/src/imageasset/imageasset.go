@@ -9,6 +9,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"chronicles-decree/server/src/fsutil"
 )
 
 // MaxBytes caps one upload (8 MiB).
@@ -46,8 +48,7 @@ func Resolve(dir, file string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("image: resolve %s: %w", file, err)
 	}
-	rel, err := filepath.Rel(root, abs)
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+	if err := fsutil.Within(root, abs); err != nil {
 		return "", fmt.Errorf("image: %q escapes the gallery", file)
 	}
 	return abs, nil

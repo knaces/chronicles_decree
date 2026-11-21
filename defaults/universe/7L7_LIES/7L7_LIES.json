@@ -1,6 +1,6 @@
 {
 	"name": "7L7_Long Interactive Ensemble Simulation",
-	"note": "Engine designed for long term roleplay with increased ensemble participation. Best with well known universes with lore anchors. Mostly tested against GLM 5.3 Thinking using complex logic/context.",
+	"note": "Engine designed for long term roleplay with increased ensemble participation. Best with well known universes with lore anchors. Recommend a larger model like GLM 5.3 Thinking.",
 	"created_by": "Knace",
 	"version": "1.0",
 	"tags": ["roleplay","continuous","need strong llm"],

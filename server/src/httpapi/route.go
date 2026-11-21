@@ -9,6 +9,11 @@ import (
 // map a domain error through writeError, then write the result. status 204
 // writes an empty body. Path/query inputs are parsed before the call (path
 // parsing writes its own 400), so fn only sees a validated body.
+//
+// Hand-written handlers are the deliberate exceptions: SSE/job attach
+// (reply_routes.go's streamJob plus startJob/finishJob), non-JSON bodies
+// (uploads, raw image bytes, multipart), provider diagnostics, and the
+// auth/account surface (cookies, redirects, setup guards).
 func route[TReq any](w http.ResponseWriter, r *http.Request, status int, fn func(context.Context, TReq) (any, error)) {
 	var req TReq
 	if !decodeBody(w, r, &req) {

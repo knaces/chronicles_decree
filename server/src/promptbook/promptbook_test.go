@@ -2,15 +2,21 @@ package promptbook_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/library"
 	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/storage"
 )
 
-func newManager(t *testing.T) *promptbook.Manager {
+var testNow = time.Date(2026, 11, 15, 12, 0, 0, 0, time.UTC)
+
+func newManagerWithStore(t *testing.T) (*promptbook.Manager, *storage.Manager) {
 	t.Helper()
 	store, err := storage.Open(t.TempDir())
 	if err != nil {
@@ -21,10 +27,18 @@ func newManager(t *testing.T) *promptbook.Manager {
 			t.Fatalf("storage close: %v", err)
 		}
 	})
-	return promptbook.New(store)
+	m := promptbook.New(store)
+	m.SetClock(func() time.Time { return testNow })
+	return m, store
 }
 
-// TestUpsertValidation pins required name/text and trimming.
+func newManager(t *testing.T) *promptbook.Manager {
+	m, _ := newManagerWithStore(t)
+	return m
+}
+
+// TestUpsertValidation pins required name/text, trimming, and the canonical
+// name stamp for a new display.
 func TestUpsertValidation(t *testing.T) {
 	t.Parallel()
 	m := newManager(t)
@@ -40,8 +54,31 @@ func TestUpsertValidation(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Upsert: %v", err)
 	}
-	if entry.Name != "style" || entry.Text != "Write tersely." {
-		t.Fatalf("not trimmed: %+v", entry)
+	if entry.Name != "7L7_style" || entry.Text != "Write tersely." || entry.Created != "2026-11-15" {
+		t.Fatalf("canonical entry = %+v", entry)
+	}
+}
+
+// TestUpsertByDisplayUpdatesSameEntry pins that a display-name PUT updates the
+// existing canonical entry instead of allocating a second one.
+func TestUpsertByDisplayUpdatesSameEntry(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	first, err := m.Upsert(ctx, promptbook.Entry{Name: "style", Text: "one"})
+	if err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	second, err := m.Upsert(ctx, promptbook.Entry{Name: "style", Text: "two"})
+	if err != nil {
+		t.Fatalf("second: %v", err)
+	}
+	if second.Name != first.Name || second.Text != "two" {
+		t.Fatalf("updated = %+v (first %+v)", second, first)
+	}
+	list, err := m.List(ctx)
+	if err != nil || len(list) != 1 {
+		t.Fatalf("list = %+v, %v", list, err)
 	}
 }
 
@@ -57,7 +94,8 @@ func TestManagerCRUD(t *testing.T) {
 	if err := m.Delete(ctx, "nope"); !errors.Is(err, storage.ErrNotFound) {
 		t.Fatalf("delete missing = %v, want ErrNotFound", err)
 	}
-	if _, err := m.Upsert(ctx, promptbook.Entry{Name: "a", Text: "A"}); err != nil {
+	a, err := m.Upsert(ctx, promptbook.Entry{Name: "a", Text: "A"})
+	if err != nil {
 		t.Fatalf("Upsert a: %v", err)
 	}
 	if _, err := m.Upsert(ctx, promptbook.Entry{Name: "b", Text: "B"}); err != nil {
@@ -70,41 +108,154 @@ func TestManagerCRUD(t *testing.T) {
 	if len(list) != 2 {
 		t.Fatalf("list = %+v", list)
 	}
-	if err := m.Delete(ctx, "a"); err != nil {
+	if err := m.Delete(ctx, a.Name); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
 }
 
-// TestResolve pins reference order, dedupe, and dangling refs.
+// TestResolve pins reference order, dedupe, and dangling refs over canonical
+// entries.
 func TestResolve(t *testing.T) {
 	t.Parallel()
 	m := newManager(t)
 	ctx := context.Background()
+	names := make([]string, 0, 3)
 	for _, e := range []promptbook.Entry{
 		{Name: "a", Text: "A text"},
 		{Name: "b", Text: "B text"},
 		{Name: "c", Text: "C text"},
 	} {
-		if _, err := m.Upsert(ctx, e); err != nil {
+		saved, err := m.Upsert(ctx, e)
+		if err != nil {
 			t.Fatalf("Upsert %s: %v", e.Name, err)
 		}
+		names = append(names, saved.Name)
 	}
 
-	got, err := m.Resolve(ctx, []string{"b", "missing", "a", "b", " ", "c"})
+	got, err := m.Resolve(ctx, []string{names[1], "missing", names[0], names[1], " ", names[2]})
 	if err != nil {
 		t.Fatalf("Resolve: %v", err)
 	}
-	names := make([]string, len(got))
+	gotNames := make([]string, len(got))
 	for i, e := range got {
-		names[i] = e.Name
+		gotNames[i] = e.Name
 	}
-	want := []string{"b", "a", "c"}
-	if len(names) != len(want) {
-		t.Fatalf("resolved = %v, want %v", names, want)
+	want := []string{names[1], names[0], names[2]}
+	if len(gotNames) != len(want) {
+		t.Fatalf("resolved = %v, want %v", gotNames, want)
 	}
 	for i := range want {
-		if names[i] != want[i] {
-			t.Fatalf("resolved = %v, want %v", names, want)
+		if gotNames[i] != want[i] {
+			t.Fatalf("resolved = %v, want %v", gotNames, want)
 		}
+	}
+}
+
+// TestImportModes pins duplicate/update/copy/added behavior with creator and
+// version metadata.
+func TestImportModes(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	base, err := m.Upsert(ctx, promptbook.Entry{
+		Name: "Shared", Text: "v1", CreatedBy: "me", Version: "1.0",
+	})
+	if err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	same := promptbook.Entry{
+		Name: base.Name, Text: "v1", CreatedBy: "me", Version: "1.0",
+	}
+	if _, action, err := m.Import(ctx, same, library.ModeSkip); err != nil || action != library.ActionDuplicate {
+		t.Fatalf("identical = %q, %v", action, err)
+	}
+	newer := promptbook.Entry{
+		Name: base.Name, Text: "v2", CreatedBy: "me", Version: "1.1",
+	}
+	if _, action, err := m.Import(ctx, newer, library.ModeSkip); err != nil || action != library.ActionUpdated {
+		t.Fatalf("upgrade = %q, %v", action, err)
+	}
+	got, err := m.Get(ctx, base.Name)
+	if err != nil || got.Text != "v2" {
+		t.Fatalf("updated entry = %+v, %v", got, err)
+	}
+	copied, action, err := m.Import(ctx, promptbook.Entry{
+		Name: base.Name, Text: "v3", CreatedBy: "me", Version: "1.1",
+	}, library.ModeCopy)
+	if err != nil || action != library.ActionRenamed || copied.Name == base.Name {
+		t.Fatalf("copy = %+v, %q, %v", copied, action, err)
+	}
+	if copied.Name != "7L70_Shared" {
+		t.Fatalf("copy name = %q, want the next identity slot", copied.Name)
+	}
+	added, action, err := m.Import(ctx, promptbook.Entry{Name: "Other", Text: "new"}, library.ModeSkip)
+	if err != nil || action != library.ActionAdded || added.Name != "7L7_Other" {
+		t.Fatalf("added = %+v, %q, %v", added, action, err)
+	}
+}
+
+// TestMigrateLegacyNames pins D5: legacy plain names get today's code and
+// profile/chat refs move with them.
+func TestMigrateLegacyNames(t *testing.T) {
+	t.Parallel()
+	m, store := newManagerWithStore(t)
+	ctx := context.Background()
+	for _, rec := range []storage.PromptbookRecord{
+		{Name: "Style", Text: "A"},
+		{Name: "Tone", Text: "B"},
+	} {
+		if _, err := store.UpsertPromptbook(ctx, rec); err != nil {
+			t.Fatalf("seed %s: %v", rec.Name, err)
+		}
+	}
+	if err := store.UpdateUser(ctx, storage.UserRecord{
+		ID: 1, Name: "User",
+		Config: `{"promptbook":["Style","Tone"],"other":1}`,
+	}); err != nil {
+		t.Fatalf("user config: %v", err)
+	}
+	chatID, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	if err := store.SetUniverseSetting(ctx, chatID, chatsettings.PromptbookRefs, `["Style"]`); err != nil {
+		t.Fatalf("chat refs: %v", err)
+	}
+
+	if err := m.MigrateLegacyNames(ctx); err != nil {
+		t.Fatalf("MigrateLegacyNames: %v", err)
+	}
+	list, err := m.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	byDisplay := map[string]string{}
+	for _, entry := range list {
+		byDisplay[entry.Created+"|"+entry.Name] = entry.Text
+	}
+	if byDisplay["2026-11-15|7L7_Style"] != "A" || byDisplay["2026-11-15|7L7_Tone"] != "B" {
+		t.Fatalf("migrated = %+v", byDisplay)
+	}
+	profile, err := store.GetUser(ctx)
+	if err != nil {
+		t.Fatalf("GetUser: %v", err)
+	}
+	var config map[string]any
+	if err := json.Unmarshal([]byte(profile.Config), &config); err != nil {
+		t.Fatalf("config: %v", err)
+	}
+	refs, _ := config["promptbook"].([]any)
+	if len(refs) != 2 || refs[0] != "7L7_Style" || refs[1] != "7L7_Tone" {
+		t.Fatalf("profile refs = %+v", refs)
+	}
+	settings, err := store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("chat settings: %v", err)
+	}
+	var chatRefs []string
+	_ = json.Unmarshal([]byte(settings[chatsettings.PromptbookRefs]), &chatRefs)
+	if len(chatRefs) != 1 || chatRefs[0] != "7L7_Style" {
+		t.Fatalf("chat refs = %+v", chatRefs)
 	}
 }
