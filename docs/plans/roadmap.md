@@ -215,7 +215,7 @@ bundles stay lowest.
 |---|---|
 | FEAT-01…FEAT-08 | D-020, D-016, D-005, D-031, D-038, D-052—D-056 |
 | Mobile / responsive UI | Resolved 2026-11-20 (D-086 same-bundle pass + installable PWA) |
-| Universe authoring | D-088 (Images tab bulk/edit) |
+| Universe authoring | D-088 (Images tab bulk/edit), D-097 (card-level regex/tracking rules) |
 | Editor UX | Resolved 2026-11-20 (D-093 unified label tooltips, D-094 editor token counters) |
 | Packaging | D-087 (Windows companion bootstrapper/installer) |
 | QUAL-02…QUAL-12 | D-070, D-066, D-065, D-067, D-068, D-025, D-011, D-010, D-027, D-015, D-007—D-009 |

@@ -110,19 +110,25 @@ JSON, and disallow unknown fields.
   full descriptions. Universe `characters/` cards are predefined party members
   (static assets, imported or reset into the profile library and tracked by
   `(source, source_key)`; a card that already carries an identity code keeps it
-on first import, while a hand-authored plain name gets today's code); they are
-never references, and per-chat edits live in
-  the user/chat database. `created_by` + `version` drive shared-sheet imports
+  on first import, while a hand-authored plain name gets today's code); they are
+  never references, and per-chat edits live in the user/chat database. `created_by` + `version` drive shared-sheet imports
   with the same duplicate/upgrade rules as universe cards.
-- **Template characters:** `<character-root>/**/*.json` (default
-  `<exe>/defaults/character`) is scanned when a profile space opens. Each file
-  installs a library row with `source=template` and its relative path as
-  `source_key`; missing files are added, identical content is a duplicate,
-  same-creator higher `version` updates in place, and otherwise the library row
-  is kept. `POST /characters/reload` forces template-sourced rows to match the
-  files (IDs stay stable); rows the user created/imported are untouched,
-  deleting a file does not delete a row, and broken files are warnings. The
-  library UI has a **reload templates** button and a `template` badge.
+- **Template characters:** `<character-root>/` (default
+  `<exe>/defaults/character`) is scanned when a profile space opens, one folder
+  per sheet (the same shape as universe folders). The card file is
+  `<folder>.json` (preferred), `character.json` (fallback), or a lone other
+  JSON (legacy), and the folder name is the stable `source_key`; renaming the
+  file keeps the row (a legacy `folder/file.json` key is adopted in place, IDs
+  stay stable). Root-level `*.json` files (except `template.json`) stay
+  supported as legacy sheets keyed by file name, and an ambiguous folder
+  (multiple JSON files, no known name) is reported instead of guessed.
+  `source=template` rows follow the shared update rules: missing cards are
+  added, identical content is a duplicate, a same-creator higher `version`
+  updates in place, and otherwise the library row is kept.
+  `POST /characters/reload` forces template-sourced rows to match the files;
+  rows the user created/imported are untouched, deleting a file does not delete
+  a row, and broken files are warnings. The library UI has a **reload
+  templates** button and a `template` badge.
 - **Image galleries:** characters and universes own a tagged gallery
   (`imageasset.Asset{file, tags, note}`); the first asset is the default
   avatar/cover. Character galleries persist as `character.images` JSON

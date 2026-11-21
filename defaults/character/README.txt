@@ -1,11 +1,22 @@
 Character template folders live here: defaults/character/<name>/.
 
-**Loaded at profile open.** The server scans `<character-root>/**/*.json`
-(default `defaults/character`, override with `-character-root` /
-`CHRONICLES_CHARACTER_ROOT`) when a profile space opens. Each file becomes a
-library row with `source=template` and its relative path as `source_key`:
+**Loaded at profile open.** The server scans `<character-root>/` (default
+`defaults/character`, override with `-character-root` /
+`CHRONICLES_CHARACTER_ROOT`) when a profile space opens, one folder per sheet
+(like universe folders). The card file inside a folder is:
 
-- New file -> added.
+- `<folder>.json` - preferred (a shared card keeps its unique name);
+- `character.json` - explicit fallback;
+- a single other `.json` - legacy, accepted for older folders.
+
+The folder name is the stable `source_key`, so renaming the file does not
+create a new library row; a legacy `<folder>/<file>.json` key is adopted in
+place (IDs stay stable). Root-level `*.json` files (except `template.json`)
+are legacy single sheets keyed by file name. A folder with several JSON files
+and no known name is reported and skipped. Each card installs a row with
+`source=template`:
+
+- New card -> added.
 - Identical content -> duplicate (no write).
 - Same `created_by` and a strictly higher dotted `version` -> updated in place.
 - Otherwise the library row is kept (user edits survive restarts).

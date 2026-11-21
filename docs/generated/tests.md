@@ -90,6 +90,8 @@
 | `server/src/character/import_test.go` | `TestImportSheetUpgrade` | test |
 | `server/src/character/sheet_shape_test.go` | `TestSheetJSONShape` | test |
 | `server/src/character/sheet_shape_test.go` | `TestSheetTransientRoundTrip` | test |
+| `server/src/character/templates_naming_test.go` | `TestTemplateFolderCardNames` | test |
+| `server/src/character/templates_naming_test.go` | `TestTemplateKeyAdoption` | test |
 | `server/src/character/templates_test.go` | `TestSyncTemplates` | test |
 | `server/src/chat/branch_test.go` | `TestBranchDefaultsAndValidation` | test |
 | `server/src/chat/branch_test.go` | `TestBranchFailureRemovesDestination` | test |

@@ -56,7 +56,7 @@ func TestSpaceSeedsCharacterTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
-	if len(list) != 1 || list[0].Source != "template" || list[0].SourceKey != "Hero/hero.json" {
+	if len(list) != 1 || list[0].Source != "template" || list[0].SourceKey != "Hero" {
 		t.Fatalf("seeded characters = %+v", list)
 	}
 	mgr.Close(context.Background())

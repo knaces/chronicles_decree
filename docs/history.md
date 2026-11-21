@@ -3,6 +3,29 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Character template folders match universes; card-regex note
+
+**Scope**
+- Character templates now follow the universe folder contract: one folder per
+  sheet, card file `<folder>.json` (preferred), `character.json` (fallback),
+  or a lone other JSON (legacy), with an ambiguous folder reported instead of
+  guessed. `source_key` is the folder name, so renaming the card file no
+  longer forks the library row; a legacy `folder/file.json` key is adopted in
+  place (same ID, new key). Root-level `*.json` sheets stay supported as
+  legacy file-keyed templates.
+- Added **D-097**: universe-card regex rules for special tracking conventions
+  (capture a card's data format, strip stale tracking blocks from older context
+  to save tokens and reduce model confusion). It records the open design
+  points (transform scope, ordering vs profile regex, per-scenario overrides,
+  card/bundle storage, cache effects) and pairs with D-096's retroactive
+  history and structured extraction work.
+
+**Verification**
+- Template tests cover the preferred/fallback/legacy names, root-level keys,
+  ambiguous-folder warnings, and key adoption on rename (same row, later
+  upgrades still in place).
+- Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - Universe cards default to <folder>.json
 
 **Scope**

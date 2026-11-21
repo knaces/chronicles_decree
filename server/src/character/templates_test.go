@@ -74,10 +74,10 @@ func TestSyncTemplates(t *testing.T) {
 		}
 		byKey[c.SourceKey] = c
 	}
-	if byKey["User/user.json"].Name == "" || byKey["Hero/hero.json"].Name == "" {
+	if byKey["User"].Name == "" || byKey["Hero"].Name == "" {
 		t.Fatalf("keys = %+v", byKey)
 	}
-	heroID := byKey["Hero/hero.json"].ID
+	heroID := byKey["Hero"].ID
 
 	// Unchanged files are duplicates and never duplicate rows.
 	report, err = m.SyncTemplates(ctx, false)
