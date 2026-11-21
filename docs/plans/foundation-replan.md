@@ -400,7 +400,7 @@ direction to settle in the packet, not a decision already made.
 | N-08 | B7 job-start handlers | FR-14 | landed: `startJob`/`finishJob` + five simple CRUD conversions |
 | N-09 | B3 error text | FR-10 | landed |
 | N-10 | B4/B5/B6/B10/B12 UI consolidation | FR-12, 13, 16, 17 | landed: option builder, `/defaults` cache, window kinds/clamps/immediate-fire, design tokens |
-| N-11 | B9 split by mixed context | FR-18..22 | started: universe character-card context extracted |
+| N-11 | B9 split by mixed context | FR-18..22 | FR-18 landed; FR-19..22 pending |
 | N-12 | B9 compact menu review | FR-21 | not started |
 | N-13 | general reuse instruction | AGENTS rule + plan rule 0 | recorded |
 
@@ -984,14 +984,15 @@ decision, not a sweep.
 
 ### Wave R3 — Compartmentalization (by mixed context, moves only)
 
-**FR-18 — `universe-editor` split (M) — first split landed 2026-11-21.**
-B9/N-11: the character-card context moved to
-`components/universe-characters-tab.ts` (cast list, embedded sheet, create/
-update/copy/delete/import, and the host interface it reads from the element);
-the card↔sheet mapping and pure draft helpers moved to
-`state/universe-form.ts` (`universe-editor` re-exports them for tests). Still
-in the element: draft/validation/save, the instruction/scenario rules view,
-and JSON mode; those split next without changing behavior or tests.
+**FR-18 — `universe-editor` split (M) — landed 2026-11-21.** B9/N-11: the
+character-card context moved to `components/universe-characters-tab.ts` (cast
+list, embedded sheet, create/update/copy/delete/import) and the instruction/
+scenario rules context to `components/universe-rules-views.ts` (rule/scenario
+cards + collapse state, with the element's patch/add/move/remove methods now
+public host callbacks). Pure draft/card helpers live in
+`state/universe-form.ts` (the element re-exports them for tests). The element
+keeps draft/validation/save, tab composition, and JSON mode (the save seam),
+so each file now owns one context; no behavior or test changed.
 
 **FR-19 — `settings-connections` persistence + `party-manager` views (M).**
 B9/N-11: persistence layer vs nav; roster vs committed reader.

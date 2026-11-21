@@ -77,11 +77,12 @@ phase; do not log every commit here.
   (`identity.EnsureCanonical`/`KeepCode`). FR-17 finished design-token adoption
   across every screen: type comes from `--font-*`, exact-scale spacing/radii
   from `--space-*`/`--radius*` (including `sharedStyles` itself), so Appearance
-  type/density/radius settings reach the whole UI. FR-18 began the
-  `universe-editor` split by moving the character-card cast/CRUD context to
-  `universe-characters-tab.ts` and the card↔sheet/draft helpers to
-  `state/universe-form.ts` (moves only; tests unchanged). Full `scripts/check`
-  passed.
+  type/density/radius settings reach the whole UI. FR-18 finished the
+  `universe-editor` split: character-card CRUD/import moved to
+  `universe-characters-tab.ts`, the instruction/scenario rules view to
+  `universe-rules-views.ts`, and pure draft/card helpers to
+  `state/universe-form.ts` (moves only; tests unchanged; the element keeps
+  draft/validation/save + JSON mode). Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

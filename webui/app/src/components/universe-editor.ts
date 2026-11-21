@@ -20,6 +20,8 @@ import { formList, formValue } from "../state/forms";
 import { universeImageURL } from "../state/entity-images";
 import type { GalleryOps } from "./image-gallery";
 import { renderCharactersTab } from "./universe-characters-tab";
+import { renderInstructionSection, renderScenarioSection } from "./universe-rules-views";
+import type { CollapseKind, InstructionKind } from "./universe-rules-views";
 import "./universe-lorebook-tab";
 import "./image-gallery";
 import "./character-editor";
@@ -33,9 +35,6 @@ export { cardToEditorSheet, editorSheetToCard } from "../state/universe-form";
 
 type EditorMode = "form" | "json";
 type EditorTab = "general" | "lorebook" | "images" | "characters";
-type InstructionKind = "instructions" | "post_instructions";
-/** Sections whose cards collapse to a header row (one index-keyed map). */
-type CollapseKind = InstructionKind | "scenarios";
 
 /** Auto-grow cap for an instruction textarea (px); beyond it the body scrolls. */
 export const RULE_TEXT_MAX_PX = 320;
@@ -442,7 +441,7 @@ export class UniverseEditor extends LitElement {
     }));
   }
 
-  private list<T>(key: InstructionKind | "scenarios"): T[] {
+  list<T>(key: InstructionKind | "scenarios"): T[] {
     return ((this.draft()[key] as T[] | undefined) ?? []) as T[];
   }
 
@@ -450,13 +449,13 @@ export class UniverseEditor extends LitElement {
     this.edit({ [key]: list } as Partial<UniverseCard>);
   }
 
-  private patchInstruction(kind: InstructionKind, index: number, patch: Partial<InstructionSet>): void {
+  patchInstruction(kind: InstructionKind, index: number, patch: Partial<InstructionSet>): void {
     const list = [...this.list<InstructionSet>(kind)];
     list[index] = { ...list[index], ...patch };
     this.setList(kind, list);
   }
 
-  private addInstruction(kind: InstructionKind): void {
+  addInstruction(kind: InstructionKind): void {
     const items = this.list<InstructionSet>(kind);
     const flags = this.rowCollapseFlags(kind, items.length);
     // A new rule starts expanded even when the card loaded collapsed.
@@ -484,16 +483,16 @@ export class UniverseEditor extends LitElement {
     this._collapsedRows = next;
   }
 
-  private rowCollapsed(kind: CollapseKind, index: number): boolean {
+  rowCollapsed(kind: CollapseKind, index: number): boolean {
     return this._collapsedRows[`${kind}:${index}`] === true;
   }
 
-  private toggleRow(kind: CollapseKind, index: number): void {
+  toggleRow(kind: CollapseKind, index: number): void {
     const key = `${kind}:${index}`;
     this._collapsedRows = { ...this._collapsedRows, [key]: !this._collapsedRows[key] };
   }
 
-  private allRowsCollapsed(kind: CollapseKind, count: number): boolean {
+  allRowsCollapsed(kind: CollapseKind, count: number): boolean {
     if (count === 0) return false;
     for (let index = 0; index < count; index += 1) {
       if (!this.rowCollapsed(kind, index)) return false;
@@ -501,7 +500,7 @@ export class UniverseEditor extends LitElement {
     return true;
   }
 
-  private setAllRows(kind: CollapseKind, count: number, collapsed: boolean): void {
+  setAllRows(kind: CollapseKind, count: number, collapsed: boolean): void {
     const next = { ...this._collapsedRows };
     for (let index = 0; index < count; index += 1) {
       const key = `${kind}:${index}`;
@@ -511,7 +510,7 @@ export class UniverseEditor extends LitElement {
     this._collapsedRows = next;
   }
 
-  private removeAt(key: CollapseKind, index: number): void {
+  removeAt(key: CollapseKind, index: number): void {
     const list = [...this.list<unknown>(key)];
     const flags = this.rowCollapseFlags(key, list.length);
     list.splice(index, 1);
@@ -520,7 +519,7 @@ export class UniverseEditor extends LitElement {
     this.setCollapseList(key, flags);
   }
 
-  private moveAt(key: CollapseKind, index: number, delta: number): void {
+  moveAt(key: CollapseKind, index: number, delta: number): void {
     const list = [...this.list<unknown>(key)];
     const target = index + delta;
     if (target < 0 || target >= list.length) return;
@@ -531,7 +530,7 @@ export class UniverseEditor extends LitElement {
     this.setCollapseList(key, flags);
   }
 
-  private addScenario(): void {
+  addScenario(): void {
     const items = this.list<UniverseScenario>("scenarios");
     const flags = this.rowCollapseFlags("scenarios", items.length);
     flags.push(false);
@@ -539,13 +538,13 @@ export class UniverseEditor extends LitElement {
     this.setCollapseList("scenarios", flags);
   }
 
-  private patchScenario(index: number, patch: Partial<UniverseScenario>): void {
+  patchScenario(index: number, patch: Partial<UniverseScenario>): void {
     const list = [...this.list<UniverseScenario>("scenarios")];
     list[index] = { ...list[index], ...patch };
     this.setList("scenarios", list);
   }
 
-  private greeting(index: number, messageIndex: number, value: string): void {
+  greeting(index: number, messageIndex: number, value: string): void {
     const list = [...this.list<UniverseScenario>("scenarios")];
     const messages = [...(list[index].first_messages ?? [])];
     messages[messageIndex] = value;
@@ -553,13 +552,13 @@ export class UniverseEditor extends LitElement {
     this.setList("scenarios", list);
   }
 
-  private addGreeting(index: number): void {
+  addGreeting(index: number): void {
     const list = [...this.list<UniverseScenario>("scenarios")];
     list[index] = { ...list[index], first_messages: [...(list[index].first_messages ?? []), ""] };
     this.setList("scenarios", list);
   }
 
-  private removeGreeting(index: number, messageIndex: number): void {
+  removeGreeting(index: number, messageIndex: number): void {
     const list = [...this.list<UniverseScenario>("scenarios")];
     const messages = [...(list[index].first_messages ?? [])];
     messages.splice(messageIndex, 1);
@@ -660,241 +659,6 @@ export class UniverseEditor extends LitElement {
     }
   }
 
-  private renderInstructionSection(kind: InstructionKind, label: string) {
-    const items = this.list<InstructionSet>(kind);
-    const allCollapsed = this.allRowsCollapsed(kind, items.length);
-    return html`
-      <div class="block">
-        <div class="block-head">
-          <h4>${label}</h4>
-          <span class="spacer"></span>
-          ${items.length
-            ? html`<button
-                type="button"
-                class="rule-collapse-all"
-                title=${allCollapsed ? "expand every rule" : "collapse every rule to name + note"}
-                @click=${() => this.setAllRows(kind, items.length, !allCollapsed)}
-              >${allCollapsed ? "expand all" : "collapse all"}</button>`
-            : null}
-          <button type="button" @click=${() => this.addInstruction(kind)}>+ add</button>
-        </div>
-        ${items.length === 0 ? html`<span class="hint">none</span>` : null}
-        ${items.map((item, index) => {
-          const collapsed = this.rowCollapsed(kind, index);
-          const required = item.required === true;
-          return html`
-            <div class="rule ${collapsed ? "collapsed" : ""}">
-              <div class="rule-head">
-                <button
-                  type="button"
-                  class="rule-collapse"
-                  title=${collapsed ? "show the instruction" : "show name and note only"}
-                  aria-label=${collapsed ? "expand rule" : "collapse rule"}
-                  aria-expanded=${collapsed ? "false" : "true"}
-                  @click=${() => this.toggleRow(kind, index)}
-                >${collapsed ? "▸" : "▾"}</button>
-                <label class="rule-field rule-name">
-                  <span>rule name <ui-help
-                    label="rule name"
-                    text="Stable rule name used by the per-chat toggle list. Names should be unique within the card."
-                  ></ui-help></span>
-                  <input
-                    placeholder="rule name"
-                    .value=${item.name}
-                    @input=${(e: Event) =>
-                      this.patchInstruction(kind, index, { name: (e.target as HTMLInputElement).value })}
-                  />
-                </label>
-                <label class="rule-field rule-note">
-                  <span>note / summary <ui-help
-                    label="note / summary"
-                    text="Short description for editors and the chat toggle list. Meta only: never sent to the model."
-                  ></ui-help></span>
-                  <input
-                    placeholder="what this rule is for (meta only)"
-                    .value=${item.note ?? ""}
-                    @input=${(e: Event) =>
-                      this.patchInstruction(kind, index, { note: (e.target as HTMLInputElement).value })}
-                  />
-                </label>
-                <div class="rule-switches">
-                  <button
-                    type="button"
-                    class="rule-mode ${required ? "on" : ""}"
-                    aria-pressed=${required ? "true" : "false"}
-                    title=${required
-                      ? "Required: always sent, cannot be toggled off per chat. Click to make it a toggled rule."
-                      : "Toggled: per-chat switch. Click to make it required (always on)."}
-                    @click=${() => this.patchInstruction(kind, index, { required: !required })}
-                  >${required ? "Required" : "Toggled"}</button>
-                  <label
-                    class="check rule-default"
-                    title=${required
-                      ? "Required rules are always on; the default toggle only applies to toggled rules."
-                      : "Default toggle: start this rule enabled in new chats."}
-                  >
-                    <input
-                      type="checkbox"
-                      .checked=${item.default_toggle ?? false}
-                      ?disabled=${required}
-                      @change=${(e: Event) =>
-                        this.patchInstruction(kind, index, {
-                          default_toggle: (e.target as HTMLInputElement).checked,
-                        })}
-                    />
-                    default toggle
-                  </label>
-                </div>
-                <div class="rule-actions">
-                  <button type="button" title="move up" ?disabled=${index === 0} @click=${() => this.moveAt(kind, index, -1)}>↑</button>
-                  <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => this.moveAt(kind, index, 1)}>↓</button>
-                  <button type="button" title="delete" @click=${() => this.removeAt(kind, index)}>×</button>
-                </div>
-              </div>
-              ${collapsed
-                ? null
-                : html`<label class="rule-body">instruction <ui-help
-                    label="instruction"
-                    text="Prompt text injected while this rule is enabled. Macros such as {{user}}, {{self}}, and {{allparty}} expand when the prompt is built."
-                  ></ui-help>
-                    <textarea
-                      .value=${item.instructions}
-                      @input=${(e: Event) =>
-                        this.patchInstruction(kind, index, {
-                          instructions: (e.target as HTMLTextAreaElement).value,
-                        })}
-                    ></textarea>
-                  </label>`}
-            </div>
-          `;
-        })}
-      </div>
-    `;
-  }
-
-  private renderScenarioSection() {
-    const items = this.list<UniverseScenario>("scenarios");
-    const allCollapsed = this.allRowsCollapsed("scenarios", items.length);
-    return html`
-      <div class="block">
-        <div class="block-head">
-          <h4>Scenarios</h4>
-          <span class="spacer"></span>
-          ${items.length
-            ? html`<button
-                type="button"
-                class="rule-collapse-all"
-                title=${allCollapsed ? "expand every scenario" : "collapse every scenario to name + note"}
-                @click=${() => this.setAllRows("scenarios", items.length, !allCollapsed)}
-              >${allCollapsed ? "expand all" : "collapse all"}</button>`
-            : null}
-          <button type="button" @click=${() => this.addScenario()}>+ add</button>
-        </div>
-        ${items.length === 0 ? html`<span class="hint">none</span>` : null}
-        ${items.map((item, index) => {
-          const collapsed = this.rowCollapsed("scenarios", index);
-          return html`
-            <div class="rule ${collapsed ? "collapsed" : ""}">
-              <div class="rule-head">
-                <button
-                  type="button"
-                  class="rule-collapse"
-                  title=${collapsed ? "show the scenario" : "show name and note only"}
-                  aria-label=${collapsed ? "expand scenario" : "collapse scenario"}
-                  aria-expanded=${collapsed ? "false" : "true"}
-                  @click=${() => this.toggleRow("scenarios", index)}
-                >${collapsed ? "▸" : "▾"}</button>
-                <label class="rule-field rule-name">
-                  <span>scenario name <ui-help
-                    label="scenario name"
-                    text="Shown in the new-chat picker and Chat Settings. Names identify the scenario on the card."
-                  ></ui-help></span>
-                  <input
-                    placeholder="scenario name"
-                    .value=${item.name}
-                    @input=${(e: Event) =>
-                      this.patchScenario(index, { name: (e.target as HTMLInputElement).value })}
-                  />
-                </label>
-                <label class="rule-field rule-note">
-                  <span>note (meta only) <ui-help
-                    label="note (meta only)"
-                    text="Short description for the pickers. Never sent to the model."
-                  ></ui-help></span>
-                  <input
-                    placeholder="what this scenario is for"
-                    .value=${item.note ?? ""}
-                    @input=${(e: Event) =>
-                      this.patchScenario(index, { note: (e.target as HTMLInputElement).value })}
-                  />
-                </label>
-                <div class="rule-actions">
-                  <button type="button" title="move up" ?disabled=${index === 0} @click=${() => this.moveAt("scenarios", index, -1)}>↑</button>
-                  <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => this.moveAt("scenarios", index, 1)}>↓</button>
-                  <button type="button" title="remove" @click=${() => this.removeAt("scenarios", index)}>×</button>
-                </div>
-              </div>
-              ${collapsed
-                ? null
-                : html`<div class="scenario-body">
-                    <label>instruction <ui-help
-                      label="scenario instruction"
-                      text="Placed after the card instructions and promptbook supplements while this scenario is active."
-                    ></ui-help>
-                      <textarea
-                        .value=${item.instruction ?? ""}
-                        @input=${(e: Event) =>
-                          this.patchScenario(index, { instruction: (e.target as HTMLTextAreaElement).value })}
-                      ></textarea>
-                    </label>
-                    <label>post instruction (scenario tail) <ui-help
-                      label="post instruction (scenario tail)"
-                      text="Appended near the end of the prompt (volatile block) while this scenario is active — good for tone or ending reminders."
-                    ></ui-help>
-                      <textarea
-                        .value=${item.post_instruction ?? ""}
-                        @input=${(e: Event) =>
-                          this.patchScenario(index, { post_instruction: (e.target as HTMLTextAreaElement).value })}
-                      ></textarea>
-                    </label>
-                    <label>image style (bias for image prompt generation) <ui-help
-                      label="image style"
-                      text="Appended to generated image prompts while this scenario is active. Leaves the text prompt untouched."
-                    ></ui-help>
-                      <textarea
-                        .value=${item.image_style ?? ""}
-                        @input=${(e: Event) =>
-                          this.patchScenario(index, { image_style: (e.target as HTMLTextAreaElement).value })}
-                      ></textarea>
-                    </label>
-                    <div class="messages">
-                      <span class="hint">first messages (greetings) <ui-help
-                        label="first messages"
-                        text="Entry greetings offered as swipeable variants when the chat opens. The selected one commits into history."
-                      ></ui-help></span>
-                      ${(item.first_messages ?? []).map(
-                        (message, messageIndex) => html`
-                          <div class="message">
-                            <textarea
-                              .value=${message}
-                              placeholder="greeting ${messageIndex + 1}"
-                              @input=${(e: Event) =>
-                                this.greeting(index, messageIndex, (e.target as HTMLTextAreaElement).value)}
-                            ></textarea>
-                            <button type="button" title="remove greeting" @click=${() => this.removeGreeting(index, messageIndex)}>×</button>
-                          </div>
-                        `,
-                      )}
-                      <button type="button" @click=${() => this.addGreeting(index)}>+ add greeting</button>
-                    </div>
-                  </div>`}
-            </div>
-          `;
-        })}
-      </div>
-    `;
-  }
-
   private renderLorebookTab(c: UniverseCard) {
     return html`
       <div class="hint">Lorebook edits are stored on the card; save universe applies them.</div>
@@ -935,9 +699,9 @@ export class UniverseEditor extends LitElement {
         Prompt macros: <code>{{user}}</code>, <code>{{universe}}</code>, <code>{{self}}</code> (this card),
         <code>{{allparty}}</code>, <code>{{allnotuser}}</code>. <code>{{party}}</code> is party-prompt only.
       </div>
-      ${this.renderInstructionSection("instructions", "Instructions")}
-      ${this.renderInstructionSection("post_instructions", "Post instructions")}
-      ${this.renderScenarioSection()}
+      ${renderInstructionSection(this, "instructions", "Instructions")}
+      ${renderInstructionSection(this, "post_instructions", "Post instructions")}
+      ${renderScenarioSection(this)}
     `;
   }
 
