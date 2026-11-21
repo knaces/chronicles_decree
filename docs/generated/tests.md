@@ -1128,6 +1128,11 @@
 | `webui/app/src/state/entity-images.test.ts` | derives fallback initials |
 | `webui/app/src/state/entity-images.test.ts` | entity images |
 | `webui/app/src/state/entity-images.test.ts` | selects the first asset as default |
+| `webui/app/src/state/error-boundary.test.ts` | dedupes the same fault in a short window |
+| `webui/app/src/state/error-boundary.test.ts` | ignores errors from another origin |
+| `webui/app/src/state/error-boundary.test.ts` | reports rejected promises |
+| `webui/app/src/state/error-boundary.test.ts` | reports uncaught errors with their source |
+| `webui/app/src/state/error-boundary.test.ts` | shell error boundary |
 | `webui/app/src/state/grouping.test.ts` | instruction grouping |
 | `webui/app/src/state/grouping.test.ts` | normalizes only string keys |
 | `webui/app/src/state/grouping.test.ts` | overrides defaults key by key and keeps explicit empties |

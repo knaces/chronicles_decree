@@ -29,6 +29,8 @@ import type { LibraryKind } from "./library-types";
 import type { Overlay } from "./overlay-types";
 import type { AuthStatus, InviteInfo } from "../api/types";
 import { AuthGate } from "../state/auth-gate";
+import { installErrorBoundary } from "../state/error-boundary";
+import type { ShellFault } from "../state/error-boundary";
 import { renderShellWindow } from "./app-shell-windows";
 import {
   chatLabel,
@@ -69,6 +71,7 @@ export class AppShell extends LitElement {
     _mediaRailCollapsed: { state: true },
     _overlay: { state: true },
     _chatLabel: { state: true },
+    _fault: { state: true },
   };
 
   static styles = [
@@ -81,6 +84,31 @@ export class AppShell extends LitElement {
         height: 100dvh;
         overflow: hidden;
         background: var(--bg);
+      }
+      .fault {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--danger);
+        background: color-mix(in srgb, var(--danger) 12%, var(--panel));
+        color: var(--text);
+        font-size: var(--font-label);
+        flex: 0 0 auto;
+      }
+      .fault .msg {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .fault .src {
+        color: var(--muted);
+        font-size: var(--font-hint);
+      }
+      .fault .spacer {
+        flex: 1;
       }
       header {
         display: flex;
@@ -150,6 +178,7 @@ export class AppShell extends LitElement {
   private detachChanges?: () => void;
   private unsubscribeStore?: () => void;
   private unsubscribeQueue?: () => void;
+  private detachFault?: () => void;
   private route: Route = parseRoute();
   private windowKind = this.route.windowKind;
   private renderedChatId: number | null = null;
@@ -160,6 +189,7 @@ export class AppShell extends LitElement {
   private _mediaRailBeforeWindow = false;
   private _overlay: Overlay | null = null;
   private _chatLabel = "";
+  private _fault: ShellFault | null = null;
 
   // Login/setup/invite gate. Routing is the shell's job, so the gate calls
   // back into it once a session exists.
@@ -201,6 +231,9 @@ export class AppShell extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.detachFault = installErrorBoundary((fault) => {
+      this._fault = fault;
+    });
     if (isNarrowLayout()) {
       this._partyOpen = false;
       this._activityOpen = false;
@@ -314,6 +347,8 @@ export class AppShell extends LitElement {
     this.removeEventListener("open-chat-settings-window", this.openChatSettingsWindow);
     this.removeEventListener("open-ui-kit", this.openUiKitWindow);
     window.removeEventListener("chronicles:connection-needed", this.onConnectionNeeded);
+    this.detachFault?.();
+    this.detachFault = undefined;
     this.detachChanges?.();
     this.detachChanges = undefined;
     this.unsubscribe?.();
@@ -729,7 +764,30 @@ export class AppShell extends LitElement {
     });
   }
 
+  private renderFault() {
+    const fault = this._fault;
+    if (!fault) return null;
+    return html`
+      <div class="fault" role="alert">
+        <strong>Something failed in this view</strong>
+        <span class="msg" title=${fault.stack || fault.message}>${fault.message}</span>
+        <span class="src">${fault.source}</span>
+        <span class="spacer"></span>
+        <button type="button" @click=${this.openFaultTerminal}>terminal</button>
+        <button type="button" @click=${() => (this._fault = null)}>dismiss</button>
+      </div>
+    `;
+  }
+
+  private openFaultTerminal = (): void => {
+    openWindowFor("debug", store.activeChatId, "terminal");
+  };
+
   render() {
+    return html`${this.renderFault()}${this.renderContent()}`;
+  }
+
+  private renderContent() {
     if (!this._authReady || !this._authStatus?.authenticated) {
       return html`
         <login-screen

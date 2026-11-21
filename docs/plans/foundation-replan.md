@@ -1032,9 +1032,13 @@ docsgen.
 
 ### Wave R4 — Shipped gaps and optional features
 
-**FR-24 — Frontend error boundary (M, shipped gap).** One boundary at the shell
-that reports the failing component and keeps the rest usable; feed the client
-log/terminal. Register a durable `D-` ID when it starts.
+**FR-24 — Frontend error boundary (M, shipped gap) — landed 2026-11-21.**
+D-098: `state/error-boundary.ts` installs one shell listener for uncaught
+errors and rejected promises, logs them to the client terminal, dedupes the
+same fault for 4s, ignores cross-origin/extension noise, and hands the last
+fault to a dismissible `app-shell` banner (message + source + **terminal**
+shortcut). The app stays mounted, so the rest of the view remains usable.
+Unit tests cover error/rejection reporting, dedupe, and origin filtering.
 
 **FR-25 — WebUI coverage report + floor (M).** QUAL-09.
 
