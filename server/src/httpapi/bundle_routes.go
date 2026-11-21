@@ -268,7 +268,7 @@ func (h *handlers) importUniverseArchive(r *http.Request, tempDir string, mode l
 		return nil, err
 	}
 	if len(dirs) == 0 {
-		return nil, fmt.Errorf("%w: archive has no universe.json", apperr.ErrValidation)
+		return nil, fmt.Errorf("%w: archive has no universe card file", apperr.ErrValidation)
 	}
 	items := make([]bundleItem, 0, len(dirs))
 	for _, dir := range dirs {
@@ -281,33 +281,32 @@ func (h *handlers) importUniverseArchive(r *http.Request, tempDir string, mode l
 	return items, nil
 }
 
-// universeDirs lists directories (at most two levels deep) containing a
-// universe.json, mirroring the archive layout.
+// universeDirs lists directories (at most two levels deep) holding a universe
+// card file, mirroring the archive layout. The card is <folder>.json
+// (preferred) or universe.json; archives wrap the folder as universe_<name>,
+// so the original folder name's file is accepted there too.
 func universeDirs(root string) ([]string, error) {
 	var dirs []string
 	err := filepath.WalkDir(root, func(p string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
-		if d.IsDir() {
-			rel, relErr := filepath.Rel(root, p)
-			if relErr != nil {
-				return relErr
-			}
-			if rel == "." {
-				return nil
-			}
-			if strings.Count(filepath.ToSlash(rel), "/") > 1 {
-				return filepath.SkipDir
-			}
+		if !d.IsDir() {
 			return nil
 		}
-		if d.Name() == "universe.json" {
-			rel, relErr := filepath.Rel(root, filepath.Dir(p))
-			if relErr != nil {
-				return relErr
-			}
+		rel, relErr := filepath.Rel(root, p)
+		if relErr != nil {
+			return relErr
+		}
+		if rel == "." {
+			return nil
+		}
+		if strings.Count(filepath.ToSlash(rel), "/") > 1 {
+			return filepath.SkipDir
+		}
+		if universeCardDir(p) {
 			dirs = append(dirs, filepath.ToSlash(rel))
+			return filepath.SkipDir
 		}
 		return nil
 	})
@@ -316,6 +315,21 @@ func universeDirs(root string) ([]string, error) {
 	}
 	sort.Strings(dirs)
 	return dirs, nil
+}
+
+// universeCardDir reports whether dir holds a universe card file.
+func universeCardDir(dir string) bool {
+	base := filepath.Base(dir)
+	names := []string{"universe.json", base + ".json"}
+	if stripped := strings.TrimPrefix(base, "universe_"); stripped != base {
+		names = append(names, stripped+".json")
+	}
+	for _, name := range names {
+		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
+			return true
+		}
+	}
+	return false
 }
 
 func (h *handlers) importCharacterArchive(r *http.Request, tempDir string, mode library.Mode) ([]bundleItem, error) {

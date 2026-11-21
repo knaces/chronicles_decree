@@ -185,7 +185,7 @@ a JSON manifest (`format: chronicles-decree`, `version: 3`, `kind`, `name`,
 
 ```
 bundle.json
-universe_CYOA/universe.json
+universe_CYOA/CYOA.json
 universe_CYOA/characters/*.json
 universe_CYOA/assets/*
 universe_CYOA/lorebooks/*        reserved

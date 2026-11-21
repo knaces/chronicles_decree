@@ -75,7 +75,7 @@ JSON, and disallow unknown fields.
 
 ## Universes and characters
 
-- Global `defaults/universe/<Name>/universe.json` cards are read-only.
+- Global `defaults/universe/<Name>/` cards are read-only, stored as `<Name>.json` (preferred; shared cards keep their names) or the legacy `universe.json` (both load; writes normalize to the folder name).
 - Each profile has `users/<id>/universes/`; private cards override templates with
   the same name.
 - `universe.Manager` loads both roots, writes/deletes only the private root, and
@@ -128,7 +128,7 @@ never references, and per-chat edits live in
   avatar/cover. Character galleries persist as `character.images` JSON
   (profile schema v4) with files in `<data>/characters/<slug>/` (renaming a
   sheet moves the folder; deleting it removes the folder); universe galleries
-  round-trip in `universe.json` with files in `<root>/<folder>/images/`, so
+  round-trip in the card file with files in `<root>/<folder>/images/`, so
   folder copy and `.tar.zst` bundles carry them. Templates serve their shipped
   images but reject uploads. Uploads are capped at 8 MiB and sniffed to
   png/jpeg/webp/gif; file names are generated, validated, and confined to the

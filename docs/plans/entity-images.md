@@ -33,7 +33,7 @@ type ImageAsset struct {
 - `character.Character.Images []ImageAsset` — JSON column `images` in the
   character table (profile schema **v4**).
 - `universe.Universe.Images []ImageAsset` — round-trips through
-  `universe.json`; private universes are writable, template universes are
+  the card file (`<Name>.json` or legacy `universe.json`); private universes are writable, template universes are
   read-only (uploads rejected).
 - First asset = default avatar/cover. Tags are free-form; the UI offers
   `default`, `expression:*`, `state:*`, `scene`, `alt` suggestions.

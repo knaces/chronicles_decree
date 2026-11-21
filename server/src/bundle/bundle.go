@@ -4,7 +4,7 @@
 // Layout (paths inside the archive, slash-separated):
 //
 //	bundle.json
-//	universe_CYOA/universe.json
+//	universe_CYOA/CYOA.json   (or the legacy universe.json)
 //	universe_CYOA/characters/*.json
 //	universe_CYOA/assets/*
 //	character_Mira/character.json

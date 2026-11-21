@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	neturl "net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -377,5 +378,55 @@ func TestBundleRejectsBadInput(t *testing.T) {
 		t.Fatalf("missing character = %d", res.StatusCode)
 	} else {
 		res.Body.Close()
+	}
+}
+
+// TestBundleUniverseFolderNamedCard pins the folder-named card convention
+// end to end: a UI-created universe writes <folder>.json, the archive carries
+// it under universe_<name>/, and import detects and reads it.
+func TestBundleUniverseFolderNamedCard(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+
+	res := doJSON(t, http.MethodPut, ts.URL+"/universes/FolderCard",
+		`{"name":"FolderCard","note":"folder card","instructions":[{"name":"rules","instructions":"Narrate."}]}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("create = %d", res.StatusCode)
+	}
+	var created map[string]any
+	if err := json.NewDecoder(res.Body).Decode(&created); err != nil {
+		res.Body.Close()
+		t.Fatalf("decode card: %v", err)
+	}
+	res.Body.Close()
+	name, _ := created["name"].(string)
+	if name == "" {
+		t.Fatalf("created card = %v", created)
+	}
+
+	res = doRaw(t, http.MethodGet, ts.URL+"/export/bundle?kind=universe&name="+neturl.QueryEscape(name), "", nil)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("export = %d", res.StatusCode)
+	}
+	raw, err := io.ReadAll(res.Body)
+	res.Body.Close()
+	if err != nil {
+		t.Fatalf("read archive: %v", err)
+	}
+	_, files, err := bundle.Read(bytes.NewReader(raw), bundle.DefaultLimits())
+	if err != nil {
+		t.Fatalf("decode archive: %v", err)
+	}
+	if !hasFile(files, "universe_"+name+"/"+name+".json") {
+		t.Fatalf("archive should carry the folder-named card: %v", filePaths(files))
+	}
+
+	// The same archive imports as a duplicate, proving detection + parse.
+	dup := importArchive(t, ts.URL+"/import/bundle?mode=copy", raw)
+	if dup.Duplicates != 1 || len(dup.Items) != 1 || dup.Items[0].Action != "duplicate" {
+		t.Fatalf("duplicate = %+v", dup)
 	}
 }

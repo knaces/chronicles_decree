@@ -8,7 +8,8 @@
 // Shape (one folder per universe, folders are the source of truth —
 // this manager only reads/ingests, never writes):
 //
-//	defaults/universe/<name>/universe.json
+//	defaults/universe/<name>/<name>.json   (preferred)
+//	defaults/universe/<name>/universe.json (legacy fallback)
 //
 // Chats reference universes by Name (globally unique). Scenarios are
 // single-select adjustments expanding the card (one active per chat);
@@ -19,6 +20,7 @@ package universe
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"sort"
 	"strings"
@@ -302,13 +304,43 @@ func ParseUniverse(raw []byte) (*Universe, error) {
 	return &u, nil
 }
 
-// fileName is the per-folder definition file.
+// fileName is the legacy/explicit per-folder definition file. New cards are
+// written as <folder>.json (cardFileName); universe.json stays supported for
+// hand-authored and older folders.
 const fileName = "universe.json"
 
 // charactersDir is the per-folder character card directory.
 const charactersDir = "characters"
 
-// folderPath returns <root>/<folder>/universe.json.
+// cardFileName is the preferred card file for a folder: the folder name plus
+// .json. Shared cards then keep their unique names, and the folder (not the
+// file) is free to be a friendly label.
+func cardFileName(folder string) string {
+	return folder + ".json"
+}
+
+// folderPath is the preferred card path: <root>/<folder>/<folder>.json.
 func folderPath(root, folder string) string {
-	return filepath.Join(root, folder, fileName)
+	return filepath.Join(root, folder, cardFileName(folder))
+}
+
+// cardPath resolves the card file inside <root>/<folder>: <folder>.json first,
+// then the legacy universe.json. A missing card returns the preferred path so
+// errors name the file a new card would use.
+func cardPath(root, folder string) string {
+	preferred := folderPath(root, folder)
+	if fileExists(preferred) {
+		return preferred
+	}
+	legacy := filepath.Join(root, folder, fileName)
+	if fileExists(legacy) {
+		return legacy
+	}
+	return preferred
+}
+
+// fileExists reports a regular file (not a directory or missing path).
+func fileExists(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && !info.IsDir()
 }

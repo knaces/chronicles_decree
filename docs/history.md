@@ -3,6 +3,33 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-20 - Universe cards default to <folder>.json
+
+**Scope**
+- Universe folders now prefer a folder-named card file:
+  `defaults/universe/<Name>/<Name>.json`. The legacy
+  `<Name>/universe.json` stays a read fallback, so existing folders, tests,
+  and archives keep working.
+- Writes normalize: `Save` creates `<folder>.json` and edits the existing
+  card file in place (legacy folders keep `universe.json`); `Copy` and
+  `Import` install `<folder>.json` and remove the copied legacy file;
+  folder import accepts `<folder>.json`, `universe.json`, or a single
+  root-level JSON (tar archives wrap a folder as `universe_<name>`).
+- Bundle archive detection (`universeDirs`) recognizes the folder-named card,
+  including the `universe_<name>` wrapper, so exports/imports of new folders
+  round-trip.
+- The folder name remains only a label; identity is the card's `name` field.
+
+**Decisions**
+- Shared pure-JSON cards carry unique names, so naming the file after the
+  folder (and the folder after the card) is the default; `universe.json` is
+  compatibility, not the convention.
+
+**Verification**
+- Loader, save, copy, import, `CardFileIn`, and archive round-trip tests;
+  the shipped template tree now loads all 7 universes.
+- Full `scripts/check.ps1` green.
+
 ## 2026-11-20 - Strict defaults, provenance, and deployment overrides (D-090)
 
 **Scope**

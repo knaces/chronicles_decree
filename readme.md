@@ -206,7 +206,7 @@ flowchart LR
 		```
 
 ## Universe cards
-- One folder per universe: `universe.json` plus `characters/*.json` (predefined party members, static assets imported or reset into the profile library; never references) and optional `assets/`.
+- One folder per universe: `<Name>/<Name>.json` (preferred; legacy `universe.json` also reads) plus `characters/*.json` (predefined party members, static assets imported or reset into the profile library; never references) and optional `assets/`.
 - Instruction and post-instruction sets carry `default_toggle` (per-chat starting state) and `required` (always on; per-chat toggles cannot disable it, enforced server-side). Scenarios are single-select and carry instruction/post text, `image_style`, and greeting messages.
 - Prompt text may use `<<< ... >>>` instead of a quoted JSON string; quotes, backslashes, and newlines need no escaping.
 - Cards carry no promptbook or regex references: supplements live in the profile promptbook, and regex rules live in `user.config.regex`.
@@ -223,7 +223,7 @@ flowchart LR
 	- `keyword { list, fuzzy }`, `score_match { k, b, tk }` (BM25), `probability` (0-100)
 - Homes (one manager, one API):
 	- G1 Chat: Chat_[ID].db `lorebook` table (name-keyed JSON spec rows)
-	- G2 Universe: embedded `lorebook` map in `universe.json`, one automatic book per universe name
+	- G2 Universe: embedded `lorebook` map in the universe card file, one automatic book per universe name
 	- G4 User: profile.db `lorebook_book` metadata + `lorebook` entries; multiple named user books, private to the profile
 	- G3 Global is reserved; `/lorebooks` itself is the aggregate view across user, universe, and chat.
 - API shape (three routes, one job each):
@@ -374,7 +374,7 @@ flowchart LR
 
 ## Sharing & Branching
 - Two sharing layers: JSON bundles (primary, one file per entity, no assets: `/export` + `/import`) and optional `tar.zst` folder archives (`/export/bundle` + `/import/bundle`) for external sharing.
-- Universe archive = primary `universe.json` + prebuilt `characters/` + `assets/` images (+ reserved `lorebooks/`); character archive = primary `character.json` + reserved `images/`.
+- Universe archive = primary universe card (`<name>.json` or legacy `universe.json`) + prebuilt `characters/` + `assets/` images (+ reserved `lorebooks/`); character archive = primary `character.json` + reserved `images/`.
 - Default archive names are prefixed by kind (`universe_<Name>.tar.zst`, `character_<Name>.tar.zst`); bulk exports use `_all`.
 - Import modes are `skip`, `overwrite`, and `copy`; copy allocates the next identity slot (`7L7_Mira` -> `7L70_Mira`), never a display suffix. Bundles never include secrets.
 - Chat sharing is bundle-dependent and deferred. Chats are duplicated internally by branching: `POST /chats/{id}/branch {turn_id, name}` copies the story through a turn (settings, turns, party, chat lorebook, state notes, images) into a new named chat.

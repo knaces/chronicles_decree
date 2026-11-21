@@ -16,9 +16,10 @@ import (
 	"chronicles-decree/server/src/library"
 )
 
-// Copy duplicates an existing universe folder under a new name. The
-// whole folder is copied (universe.json, characters/, assets) and the
-// card name is rewritten. The destination must not exist.
+// Copy duplicates an existing universe folder under a new name. The whole
+// folder is copied (card, characters/, assets) and the card name is rewritten;
+// the destination card is normalized to <folder>.json. The destination must
+// not exist.
 func (m *Manager) Copy(src, dst string) (Universe, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
@@ -53,6 +54,7 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 	if srcPrivate || srcRoot == "" {
 		srcRoot = m.root
 	}
+	srcCard := cardPath(srcRoot, srcFolder)
 	dstDir := filepath.Join(m.root, dst)
 	if _, err := os.Stat(dstDir); err == nil {
 		return Universe{}, ErrExists
@@ -63,9 +65,11 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 		_ = os.RemoveAll(dstDir)
 		return Universe{}, fmt.Errorf("universe: copy %q -> %q: %w", src, dst, err)
 	}
-	// Rewrite the copied card's name to the destination.
-	cardPath := filepath.Join(dstDir, fileName)
-	raw, err := os.ReadFile(cardPath)
+	// Rewrite the copied card's name to the destination and normalize the
+	// file name to <folder>.json.
+	copiedCard := filepath.Join(dstDir, filepath.Base(srcCard))
+	dstCard := filepath.Join(dstDir, cardFileName(dst))
+	raw, err := os.ReadFile(copiedCard)
 	if err != nil {
 		_ = os.RemoveAll(dstDir)
 		return Universe{}, fmt.Errorf("universe: read copied card: %w", err)
@@ -87,9 +91,12 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 		_ = os.RemoveAll(dstDir)
 		return Universe{}, fmt.Errorf("universe: encode copied card: %w", err)
 	}
-	if err := os.WriteFile(cardPath, encoded, 0o644); err != nil {
+	if err := os.WriteFile(dstCard, encoded, 0o644); err != nil {
 		_ = os.RemoveAll(dstDir)
 		return Universe{}, fmt.Errorf("universe: write copied card: %w", err)
+	}
+	if filepath.Clean(copiedCard) != filepath.Clean(dstCard) {
+		_ = os.Remove(copiedCard) // one card file per folder
 	}
 	_ = m.loadLocked()
 	copied, ok := m.Get(dst)
@@ -124,9 +131,13 @@ func (m *Manager) ExportFolder(name string) (string, bool) {
 func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library.Action, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	raw, err := os.ReadFile(filepath.Join(folderDir, fileName))
+	srcCard, err := CardFileIn(folderDir)
 	if err != nil {
-		return Universe{}, "", fmt.Errorf("%w: missing %s", ErrNotFound, fileName)
+		return Universe{}, "", err
+	}
+	raw, err := os.ReadFile(srcCard)
+	if err != nil {
+		return Universe{}, "", fmt.Errorf("%w: read card: %v", ErrNotFound, err)
 	}
 	card, err := ParseUniverse(raw)
 	if err != nil {
@@ -136,7 +147,6 @@ func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library
 	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return Universe{}, "", vf("universe: invalid name %q", name)
 	}
-	originalName := name
 	// Hand-made folders may lack the prefix: stamp the import day.
 	if identity.HasPrefix(name) {
 		if err := identity.ValidateDisplay(identity.DisplayName(name)); err != nil {
@@ -204,8 +214,12 @@ func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library
 		_ = os.RemoveAll(dstDir)
 		return Universe{}, "", fmt.Errorf("universe: import %q: %w", target, err)
 	}
-	if target != originalName {
-		cardPath := filepath.Join(dstDir, fileName)
+	// Normalize the installed folder to <folder>.json. A rename always
+	// rewrites the card; an unchanged import only moves the file when the
+	// source used the legacy name (or kept its own folder name).
+	copiedCard := filepath.Join(dstDir, filepath.Base(srcCard))
+	dstCard := filepath.Join(dstDir, cardFileName(target))
+	if card.Name != target || filepath.Clean(copiedCard) != filepath.Clean(dstCard) {
 		copied := *card
 		copied.Name = target
 		copied.Characters = nil
@@ -214,9 +228,12 @@ func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library
 			_ = os.RemoveAll(dstDir)
 			return Universe{}, "", err
 		}
-		if err := os.WriteFile(cardPath, encoded, 0o644); err != nil {
+		if err := os.WriteFile(dstCard, encoded, 0o644); err != nil {
 			_ = os.RemoveAll(dstDir)
 			return Universe{}, "", err
+		}
+		if filepath.Clean(copiedCard) != filepath.Clean(dstCard) {
+			_ = os.Remove(copiedCard) // one card file per folder
 		}
 	}
 	_ = m.loadLocked()
@@ -226,6 +243,34 @@ func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library
 	}
 	m.emitChanged()
 	return stored, action, nil
+}
+
+// CardFileIn resolves the card file inside one universe folder:
+// <folder>.json, then the legacy universe.json, then a single root-level JSON
+// (tar archives wrap a folder as universe_<name>, so the inner file may keep
+// the folder's original name).
+func CardFileIn(dir string) (string, error) {
+	clean := filepath.Clean(dir)
+	base := filepath.Base(clean)
+	if path := filepath.Join(clean, cardFileName(base)); fileExists(path) {
+		return path, nil
+	}
+	if path := filepath.Join(clean, fileName); fileExists(path) {
+		return path, nil
+	}
+	if matches, err := filepath.Glob(filepath.Join(clean, "*.json")); err == nil {
+		var candidates []string
+		for _, match := range matches {
+			if filepath.Base(match) != "template.json" {
+				candidates = append(candidates, match)
+			}
+		}
+		if len(candidates) == 1 {
+			return candidates[0], nil
+		}
+	}
+	return "", fmt.Errorf(
+		"%w: missing a card file (%s.json or %s)", ErrNotFound, base, fileName)
 }
 
 // ImportCard installs a JSON-imported card (no folder/assets) through the

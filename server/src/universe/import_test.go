@@ -92,7 +92,7 @@ func TestImportModes(t *testing.T) {
 	if action != "renamed" || copied.Name != testCode+"0_Imported" {
 		t.Fatalf("copy = %+v %q", copied, action)
 	}
-	if _, err := os.Stat(filepath.Join(root, testCode+"0_Imported", "universe.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(root, testCode+"0_Imported", testCode+"0_Imported.json")); err != nil {
 		t.Fatalf("copied folder missing: %v", err)
 	}
 
@@ -162,7 +162,7 @@ func TestImportRejectsBrokenFolder(t *testing.T) {
 	m, _ := newImportManager(t)
 	dir := t.TempDir()
 	if _, _, err := m.Import(dir, "skip"); err == nil {
-		t.Fatal("missing universe.json should fail")
+		t.Fatal("missing card file should fail")
 	}
 	if err := os.WriteFile(filepath.Join(dir, "universe.json"), []byte(`{"name":"../evil"}`), 0o644); err != nil {
 		t.Fatalf("write: %v", err)

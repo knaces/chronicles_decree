@@ -244,7 +244,9 @@ func (m *Manager) saveLocked(u Universe, overwrite, announce bool) (Universe, er
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return Universe{}, fmt.Errorf("universe: create %q: %w", dir, err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, fileName), raw, 0o644); err != nil {
+	// Edit in place: keep the folder's existing card file name (folder-named
+	// or legacy universe.json); a new folder gets <folder>.json.
+	if err := os.WriteFile(cardPath(m.root, folder), raw, 0o644); err != nil {
 		return Universe{}, fmt.Errorf("universe: write %q: %w", name, err)
 	}
 	_ = m.loadLocked() // unrelated folder warnings must not fail the save
@@ -328,7 +330,7 @@ func (m *Manager) Names() []string {
 // then loads the optional characters/ card folder. Character errors are
 // reported but do not invalidate the universe card.
 func loadFolder(root, folder string) (*Universe, []error, error) {
-	raw, err := os.ReadFile(folderPath(root, folder))
+	raw, err := os.ReadFile(cardPath(root, folder))
 	if err != nil {
 		return nil, nil, fmt.Errorf("universe: %s: %w", folder, err)
 	}

@@ -423,7 +423,7 @@ func TestOverlayTemplatesAndPrivateUniverses(t *testing.T) {
 	if _, err := m.Save(universe.Universe{Name: "Private", Note: "new", Instructions: nil}, false); err != nil {
 		t.Fatalf("save private: %v", err)
 	}
-	if _, err := os.Stat(filepath.Join(private, testCode+"_Private", "universe.json")); err != nil {
+	if _, err := os.Stat(filepath.Join(private, testCode+"_Private", testCode+"_Private.json")); err != nil {
 		t.Fatalf("private file: %v", err)
 	}
 }

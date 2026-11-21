@@ -313,6 +313,7 @@
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleCharacterRoundTrip` | test |
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleExportUniverse` | test |
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleRejectsBadInput` | test |
+| `server/src/httpapi/bundle_routes_test.go` | `TestBundleUniverseFolderNamedCard` | test |
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleUniverseImportCopy` | test |
 | `server/src/httpapi/character_routes_test.go` | `TestCharacterRoutes` | test |
 | `server/src/httpapi/character_templates_test.go` | `TestCharacterReloadRoute` | test |
@@ -569,6 +570,12 @@
 | `server/src/tokenizer/tokenizer_test.go` | `TestEndToEndViaStorage` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestModelInference` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestTokenizerOverridePrecedence` | test |
+| `server/src/universe/card_file_test.go` | `TestCardFileIn` | test |
+| `server/src/universe/card_file_test.go` | `TestCardFileNamesLoad` | test |
+| `server/src/universe/card_file_test.go` | `TestCopyNormalizesCardFile` | test |
+| `server/src/universe/card_file_test.go` | `TestImportNormalizesCardFile` | test |
+| `server/src/universe/card_file_test.go` | `TestInvalidCardNameStillValidation` | test |
+| `server/src/universe/card_file_test.go` | `TestSaveUsesFolderCardName` | test |
 | `server/src/universe/characters_test.go` | `TestCharacterCardCopyDelete` | test |
 | `server/src/universe/characters_test.go` | `TestCharacterCardCreate` | test |
 | `server/src/universe/characters_test.go` | `TestCharacterCardEntryValidation` | test |

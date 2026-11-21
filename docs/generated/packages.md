@@ -49,7 +49,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 | src/api |
-| `src/universe` | 7 | 6 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify |
+| `src/universe` | 7 | 7 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify |
 | `src/user` | 1 | 1 | src/apperr, src/notify, src/storage |
 
 ## Dependency graph
