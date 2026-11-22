@@ -1,7 +1,8 @@
 # Plan — Universe & character images/icons
 
 **Status:** Phase 1 landed (rank 32, 2026-11-17); generated entity images landed
-as rank 35.
+as rank 35. Remaining: D-088 bulk import/edit, tag presets, drag reorder, and
+generated-image history.
 
 ## Why first
 

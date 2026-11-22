@@ -3,6 +3,26 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-22 - Documentation cleanup and plan status reconciliation
+
+**Scope**
+- `docs/README.md` now indexes plans by state: **Remaining work**,
+  **Landed or implemented design records**, **Reference**, and **Archive**.
+- `foundation-replan.md` closed; `refactors.md` R1-R4 all landed/closed.
+- Retired execution records moved to `docs/archive/`:
+  `foundation-consolidation.md`, `priority-audit.md`, `wave-1.md`, and
+  `scroll-context-profiles.md` (the last is superseded by `scroll-budget.md`).
+  All inbound links were rewritten.
+- Status lines refreshed: debugging improvements (error boundary landed, replay
+  D-083 open), identity/sharing (only chat bundles D-038 open), entity images
+  (D-088 open), instruction/parse (expressions/trackers/scripting remain),
+  roadmap (no active sequence), foundation hardening (successor closed).
+- `AGENTS.md` points remaining work at `docs/deferred.md` and the feature plans
+  instead of a single active sequencing plan.
+
+**Verification**
+- `scripts/docs -Check` and full `scripts/check`.
+
 ## 2026-11-22 - D-105 storage migration (profile-owned definitions)
 
 **Scope**
@@ -1655,7 +1675,7 @@ phase; do not log every commit here.
 - The architectural spec is fully absorbed; D-007 is closed. There is no
   `archive/` folder at rest, so a docs sweep cannot cite a stale authority.
 - `templates/config` and `templates/defines` were already removed in FH-00;
-  `plans/wave-1.md` already carried its landed status, so neither needed work.
+  `archive/wave-1.md` already carried its landed status, so neither needed work.
 
 ## 2026-11-20 - Release-gate dry run (FH-08)
 

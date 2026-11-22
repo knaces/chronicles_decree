@@ -96,7 +96,7 @@ not a reason.
 
 ## Source of truth
 
-`readme.md` at the repo root is canonical for structure and design; read it before making an architectural decision. `docs/` is the working documentation set: curated docs (systems, database, routing, performance, testing, agent reference, history, deferred, temporary code, scratchpad) plus machine-generated facts under `docs/generated/` (`database`, `defaults` key reference, `packages`, `routes` with child windows + tab catalogs, `api-requests` request-body fields, `tests`, `temporary-code`). Start at `docs/README.md`. Generated files are never hand-edited; regenerate with `scripts/docs`. Versioning policy (build tag, schema tiers, bundle formats, the pre-1.0 → 1.0 compatibility boundary) lives in `docs/versioning.md`; new sequencing lives in `docs/plans/foundation-replan.md`.
+`readme.md` at the repo root is canonical for structure and design; read it before making an architectural decision. `docs/` is the working documentation set: curated docs (systems, database, routing, performance, testing, agent reference, history, deferred, temporary code, scratchpad) plus machine-generated facts under `docs/generated/` (`database`, `defaults` key reference, `packages`, `routes` with child windows + tab catalogs, `api-requests` request-body fields, `tests`, `temporary-code`). Start at `docs/README.md`. Generated files are never hand-edited; regenerate with `scripts/docs`. Versioning policy (build tag, schema tiers, bundle formats, the pre-1.0 → 1.0 compatibility boundary) lives in `docs/versioning.md`; remaining work is tracked as `D-###` items in `docs/deferred.md` and the feature plans under `docs/plans/`, while closed execution records live in `docs/archive/`.
 
 ## Directory layout
 

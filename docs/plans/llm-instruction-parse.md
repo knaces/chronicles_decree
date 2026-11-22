@@ -1,9 +1,10 @@
 # Plan — Generic LLM instruction & parse framework
 
 **Status:** first slice landed 2026-11-20 (FH-22, D-052). `server/src/action/`
-is the registry; `<preplan>` and `<state>` are its two built-in actions. The
-Remaining work is additional actions (expressions, trackers, guided generation)
-and the scripting seam.
+is the registry; `<preplan>` and `<state>` are its two built-in actions, and
+guided card generation landed separately through `POST /guided/card` (D-053).
+Remaining work is additional actions (expressions D-056, trackers) and the
+scripting seam.
 
 ## Motivation
 

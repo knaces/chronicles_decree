@@ -2,9 +2,9 @@
 
 > **Status:** landed (2026-11-21). The primary sequence is closed; the rows
 > marked partial/first-slice (D-026, D-028, D-073 remainder, D-083, and the
-> deferred features) are tracked in [deferred.md](../deferred.md). The next
-> sequencing is [foundation-replan.md](foundation-replan.md). This file is kept
-> as the execution record and stops being edited.
+> deferred features) are tracked in [deferred.md](../deferred.md). The successor
+> [foundation-replan.md](foundation-replan.md) also closed 2026-11-22. This file
+> is kept as the execution record and stops being edited.
 >
 > **Premise:** the program is not deployed. Breaking changes, dev-schema
 > rebuilds, and destructive simplification are allowed. Prefer one mechanism
@@ -378,7 +378,7 @@ D-007 closed. `docs/README.md` now states the plan status vocabulary and the
 retirement rule (git history keeps removed text). `docs/scratchpad.md` is pruned
 to verification notes — open work lives only in `deferred.md` and the active
 plan. The empty `templates/config` / `templates/defines` folders were already
-removed in FH-00, and `plans/wave-1.md` already carried its landed status. The
+removed in FH-00, and `archive/wave-1.md` already carried its landed status. The
 roadmap baseline snapshot was re-measured (see `plans/roadmap.md`).
 
 **FH-17 — Debug observability (M) — first increment landed 2026-11-20; replay deferred.**

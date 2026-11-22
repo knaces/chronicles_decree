@@ -1,6 +1,8 @@
 # Wave 1 Execution Plan (2026-11-18)
 
-> **Parent:** [roadmap.md](roadmap.md) Wave 1.
+**Status:** archived (landed 2026-11-18). Kept for historical context only.
+
+> **Parent:** [roadmap.md](../plans/roadmap.md) Wave 1.
 > **Scope:** `QUAL-02` (D-070 tag filter multiselect), `GEN-04` (one request
 > body entry point), `GEN-01`/`GEN-03` (one image generation pipeline, one
 > MIME→extension helper).
@@ -234,5 +236,5 @@ if that changes.
 3. W1-3 image stages (last: it touches two call paths and needs the new
    golden tests first).
 
-Mark the corresponding rows in [roadmap.md](roadmap.md) as landed and add one
+Mark the corresponding rows in [roadmap.md](../plans/roadmap.md) as landed and add one
 `history.md` entry when the wave closes.

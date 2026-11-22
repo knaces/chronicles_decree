@@ -79,10 +79,9 @@ explicit instead of discovering it during a deployment.
 ## Recommended sequence
 
 1. The first hardening wave
-   ([foundation-hardening.md](foundation-hardening.md)) landed 2026-11-21; the
-   active follow-up is [foundation-replan.md](foundation-replan.md). Tag
-   `v0.1.0` once that wave's truth/lifecycle packets leave a clean tree; do not
-   call it 1.0 yet.
+   ([foundation-hardening.md](plans/foundation-hardening.md)) landed 2026-11-21
+   and the follow-up ([foundation-replan.md](plans/foundation-replan.md)) closed
+   2026-11-22. `v0.1.0` is tagged; do not call it 1.0 yet.
 2. Keep rebuilding dev schemas freely under `0.x`, with the version bump rule
    above so incompatible data is never read silently.
 3. Declare `v1.0.0` only when all three are true: a schema migration path has

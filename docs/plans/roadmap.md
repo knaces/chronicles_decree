@@ -1,10 +1,10 @@
-# Roadmap and Planning Structure (2026-11-18)
+﻿# Roadmap and Planning Structure (2026-11-18)
 
-> **Status:** inventory reference. The **sequencing** is superseded by
-> [foundation-replan.md](foundation-replan.md) (2026-11-21), after
-> [foundation-hardening.md](foundation-hardening.md) landed. This file remains
-> the track inventory and the verified baseline (refreshed 2026-11-20 by FH-16);
-> put new sequencing in the active plan.
+> **Status:** inventory reference. The **sequencing** was superseded by
+> [foundation-replan.md](foundation-replan.md) (2026-11-21), which closed
+> 2026-11-22; there is no active sequence now. This file remains the track
+> inventory and the verified baseline (refreshed 2026-11-20 by FH-16); put new
+> sequencing in [deferred.md](../deferred.md) or a feature plan, not here.
 >
 > **Premise:** the system is undeployed. Breaking changes are allowed. Prefer
 > one implementation with several consumers over two paths kept in sync. Every
@@ -19,8 +19,8 @@ Four tracks, one ID scheme:
 |---|---|---|
 | Implement | `FEAT-*` | Missing capability or deferred feature. |
 | Improve | `QUAL-*` | Correctness, UX, accessibility, tests, tooling, docs. |
-| Refactor — generalize | `GEN-*` | One mechanism with one implementation, several consumers. |
-| Refactor — compartmentalize | `CMP-*` | Split an oversized owner by responsibility, no public API change. |
+| Refactor â€” generalize | `GEN-*` | One mechanism with one implementation, several consumers. |
+| Refactor â€” compartmentalize | `CMP-*` | Split an oversized owner by responsibility, no public API change. |
 
 Rules:
 
@@ -61,17 +61,17 @@ and the defaults/universe/character folder-naming work. Counts are `wc`-style li
 before using these numbers to size new work.
 
 
-**Healthy — do not churn:** dependency direction still holds (`storage` is the
+**Healthy â€” do not churn:** dependency direction still holds (`storage` is the
 only `database/sql` owner, no cycles), `scroll` is read-only with the ordered
 contributor list pinned by a golden test, jobs/pools/SSE replay work, error
 codes are machine-readable, prompts flow through one `prompt.Messages`
 transform, and asset containment lives in `media`/`imageasset`.
 
-**Already landed — do not re-plan:** Phases 22–25 (P-01…P-23: profile write
+**Already landed â€” do not re-plan:** Phases 22â€“25 (P-01â€¦P-23: profile write
 serialization, draft locking, atomic party config, transactional session writes,
-one block→message pipeline, tail budgeting, error codes, `textmatch`, import
+one blockâ†’message pipeline, tail budgeting, error codes, `textmatch`, import
 engine, change bus, manager splits, library shell, override controller,
-connections reactor, accessibility pass, deletion pass). Feature ranks 28–41
+connections reactor, accessibility pass, deletion pass). Feature ranks 28â€“41
 (per-job cancel, LLM state notes, state table, entity images + Imagine, quick
 replies, macros, native multimodal images, server compressor, theming, rail
 splitters, debug capture). The recent `pick-panel`/`ui-splitter`/
@@ -85,64 +85,64 @@ No feature blocks the current stack. Pick by user value, not architecture.
 
 | ID | Item | Notes | Depends | Effort |
 |---|---|---|---|---|
-| FEAT-01 | **Backup / restore UI** (D-020) — **done** (2026-11-18) | `storage.BackupData/CheckData` now back both `dbtool` and the UI. Settings → Backup creates server-side snapshots under `<data>/backups`, lists/downloads them as zip, shows the manifest, and stages a restore that swaps in before the next start (`backup.ApplyPending`). | — | M |
-| FEAT-02 | **Per-profile public sharing folder** (D-016) — **done** (2026-11-19) | `users/<id>/shared/` mirrors the public `data/shared/` rules and routes under `/shared/private`; Settings → Shared shows both cards with upload/import/delete. Backups include the profile folder. | — | S |
-| FEAT-03 | **Party display modes** — **done 2026-11-20** (FH-18) | `party.display` = `panel \| last-reply \| both` picks the reading surface; the panel lists recent committed turns in an anchored popover and hides its swipes in `last-reply`, the tail omits transient party drafts in `panel`, and generation status/compact context are live. Block-level regeneration of consecutive party replies stays open (D-084). | FEAT-04 design, GEN-08 only if it touches builders | M |
-| FEAT-04 | **Out-of-turn party generation** — **done 2026-11-20** (FH-18) | `party` job kind, `POST /chats/{id}/party/generate`, `Manager.GenerateParty`, and `/party` run the whole party; an optional `member` runs one member's individual prompt and blocks only while that member generates. The panel's ⚡ button drives both. | FEAT-03 | M |
-| FEAT-05 | **TTS pipeline** (D-005) | Deferred low priority; the plan is ready in [tts.md](tts.md). Wait for a provider/transport choice. | — | M–L |
-| FEAT-06 | **Retrieval / volatile history + websearch** (D-031) | `textmatch` and the vector/RRF fields are ready; embedding generation, vector search, and fusion are not. Low priority until long-chat recall hurts. | — | L |
-| FEAT-07 | **Chat sharing bundles** (D-038) | Lowest priority; branching already covers internal copies. | — | M |
-| FEAT-08 | **Generic instruction → parse → dispatch framework** (D-052) — **first slice landed 2026-11-20** | `server/src/action/` owns strip → parse → dispatch; `<preplan>` and `<state>` are the built-in actions, and dice (D-054) plus state notes are consumers. Guided card generation (D-053) and expressions (D-056) remain handlers to add. | — | M |
-| FEAT-09 | **OpenRouter + NanoGPT provider presets** — **done** (2026-11-19) | Provider specs now carry `default_base_url` + default chat/models/image paths. OpenRouter uses `https://openrouter.ai/api/v1`; NanoGPT uses `https://api.nano-gpt.com` with `/api/v1` chat/models and root `/v1/images/generations`. | — | S |
-| FEAT-10 | **LiteLLM model metadata cache** — **done** (2026-11-19) | `modelinfo` loads `<data>/cache/litellm-models.json` as an offline fallback, refreshes every 24h, and enriches provider model lists with context/output limits, pricing, mode, and vision/reasoning flags. | — | M |
-| FEAT-11 | **Image test commands + lab** — **done** (2026-11-19) | `/image scene` and `/image raw`; raw skips history/textgen and sends the exact prompt to the driver. Debug → Images (Image lab tab) runs scene/raw and shows job/image results; the separate menu entries were removed in the D-071 revision. | D-071 | S–M |
-| FEAT-12 | **Scroll budget modes (Simple / Traditional / Advanced)** — **done** (2026-11-19) | Hard requirements (INSTRUCT/CT/MRT/LB) then a context-scaled AT split (V/C/R/S); removes `min_window`; adds the budget payload, Settings → Scroll, and the segmented context bar. Supersedes [scroll-context-profiles.md](scroll-context-profiles.md). Design + plan: [scroll-budget.md](scroll-budget.md). | D-080 (budget bar) | L |
+| FEAT-01 | **Backup / restore UI** (D-020) â€” **done** (2026-11-18) | `storage.BackupData/CheckData` now back both `dbtool` and the UI. Settings â†’ Backup creates server-side snapshots under `<data>/backups`, lists/downloads them as zip, shows the manifest, and stages a restore that swaps in before the next start (`backup.ApplyPending`). | â€” | M |
+| FEAT-02 | **Per-profile public sharing folder** (D-016) â€” **done** (2026-11-19) | `users/<id>/shared/` mirrors the public `data/shared/` rules and routes under `/shared/private`; Settings â†’ Shared shows both cards with upload/import/delete. Backups include the profile folder. | â€” | S |
+| FEAT-03 | **Party display modes** â€” **done 2026-11-20** (FH-18) | `party.display` = `panel \| last-reply \| both` picks the reading surface; the panel lists recent committed turns in an anchored popover and hides its swipes in `last-reply`, the tail omits transient party drafts in `panel`, and generation status/compact context are live. Block-level regeneration of consecutive party replies stays open (D-084). | FEAT-04 design, GEN-08 only if it touches builders | M |
+| FEAT-04 | **Out-of-turn party generation** â€” **done 2026-11-20** (FH-18) | `party` job kind, `POST /chats/{id}/party/generate`, `Manager.GenerateParty`, and `/party` run the whole party; an optional `member` runs one member's individual prompt and blocks only while that member generates. The panel's âš¡ button drives both. | FEAT-03 | M |
+| FEAT-05 | **TTS pipeline** (D-005) | Deferred low priority; the plan is ready in [tts.md](tts.md). Wait for a provider/transport choice. | â€” | Mâ€“L |
+| FEAT-06 | **Retrieval / volatile history + websearch** (D-031) | `textmatch` and the vector/RRF fields are ready; embedding generation, vector search, and fusion are not. Low priority until long-chat recall hurts. | â€” | L |
+| FEAT-07 | **Chat sharing bundles** (D-038) | Lowest priority; branching already covers internal copies. | â€” | M |
+| FEAT-08 | **Generic instruction â†’ parse â†’ dispatch framework** (D-052) â€” **first slice landed 2026-11-20** | `server/src/action/` owns strip â†’ parse â†’ dispatch; `<preplan>` and `<state>` are the built-in actions, and dice (D-054) plus state notes are consumers. Guided card generation (D-053) and expressions (D-056) remain handlers to add. | â€” | M |
+| FEAT-09 | **OpenRouter + NanoGPT provider presets** â€” **done** (2026-11-19) | Provider specs now carry `default_base_url` + default chat/models/image paths. OpenRouter uses `https://openrouter.ai/api/v1`; NanoGPT uses `https://api.nano-gpt.com` with `/api/v1` chat/models and root `/v1/images/generations`. | â€” | S |
+| FEAT-10 | **LiteLLM model metadata cache** â€” **done** (2026-11-19) | `modelinfo` loads `<data>/cache/litellm-models.json` as an offline fallback, refreshes every 24h, and enriches provider model lists with context/output limits, pricing, mode, and vision/reasoning flags. | â€” | M |
+| FEAT-11 | **Image test commands + lab** â€” **done** (2026-11-19) | `/image scene` and `/image raw`; raw skips history/textgen and sends the exact prompt to the driver. Debug â†’ Images (Image lab tab) runs scene/raw and shows job/image results; the separate menu entries were removed in the D-071 revision. | D-071 | Sâ€“M |
+| FEAT-12 | **Scroll budget modes (Simple / Traditional / Advanced)** â€” **done** (2026-11-19) | Hard requirements (INSTRUCT/CT/MRT/LB) then a context-scaled AT split (V/C/R/S); removes `min_window`; adds the budget payload, Settings â†’ Scroll, and the segmented context bar. Supersedes [scroll-context-profiles.md](../archive/scroll-context-profiles.md). Design + plan: [scroll-budget.md](scroll-budget.md). | D-080 (budget bar) | L |
 
 ## B. Improve (`QUAL`)
 
 | ID | Item | Notes | Source | Effort |
 |---|---|---|---|---|
 | QUAL-01 | **Versioning policy + first tag** | Landed as [versioning.md](../versioning.md) with the build/schema/bundle/API rules. Next action is a release decision, not more code: tag `v0.1.0` when a wave is presentable, `v1.0.0` only after migration + import + backup gates. | this change | S |
-| QUAL-02 | **Tag filters switch to multiselect above ~20 options** — **done** (W1-1) | `pick-panel` renders every filter as a chip row (`pick-panel.ts:189-211`, `:417`). Above ~20 options it now switches to the searchable `ui-multiselect` (or a filter mode of it), keeping chips for small sets. | D-070 | S |
-| QUAL-03 | **Profile tab reorganization** — **done 2026-11-20** | Settings → Profile accumulated identity, party defaults, scroll/cache, prompt defaults, and connection defaults with little inline help. Group them and document each section. | D-066 | M |
-| QUAL-04 | **Toggle-switch component** — **done 2026-11-20** (`ui-toggle` in party settings and Debug) | One accessible on/off control to replace plain checkboxes in settings and trigger rows. | D-065 | S–M |
-| QUAL-05 | **Built-in theme presets** — **done 2026-11-20** (`UI_PRESETS` dark/light/high-contrast) | Bright and low-contrast palettes on the existing `--ui-*` system, with a picker in Appearance. | D-067 | M |
-| QUAL-06 | **Popover / anchored panel** — **done 2026-11-20** (`ui-popover`; party committed-turn reader + UI kit) | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S-M |
+| QUAL-02 | **Tag filters switch to multiselect above ~20 options** â€” **done** (W1-1) | `pick-panel` renders every filter as a chip row (`pick-panel.ts:189-211`, `:417`). Above ~20 options it now switches to the searchable `ui-multiselect` (or a filter mode of it), keeping chips for small sets. | D-070 | S |
+| QUAL-03 | **Profile tab reorganization** â€” **done 2026-11-20** | Settings â†’ Profile accumulated identity, party defaults, scroll/cache, prompt defaults, and connection defaults with little inline help. Group them and document each section. | D-066 | M |
+| QUAL-04 | **Toggle-switch component** â€” **done 2026-11-20** (`ui-toggle` in party settings and Debug) | One accessible on/off control to replace plain checkboxes in settings and trigger rows. | D-065 | Sâ€“M |
+| QUAL-05 | **Built-in theme presets** â€” **done 2026-11-20** (`UI_PRESETS` dark/light/high-contrast) | Bright and low-contrast palettes on the existing `--ui-*` system, with a picker in Appearance. | D-067 | M |
+| QUAL-06 | **Popover / anchored panel** â€” **done 2026-11-20** (`ui-popover`; party committed-turn reader + UI kit) | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S-M |
 | QUAL-07 | **Unified "Generation" workspace** - **done 2026-11-20** | Connections, Global Queue, and Images are one Generation tab with shared sub-navigation (panes keep their components/layouts); `generationPane(tab)` keeps the old deep links working and the Settings menu nests the panes. | Extend `GENERATION_PANES` when image/queue setup grows another step. | M |
-| QUAL-08 | **Menu accessibility follow-up** — **done 2026-11-20** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
-| QUAL-09 | **UI test coverage + coverage gate** — **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (104 files, 547 tests) but has no coverage report; add one before enforcing. | D-011 | M |
-| QUAL-10 | **E2E in CI + menu helper library** — **menu helper done**; advisory CI job landed, blocking status open | The CDP harness runs locally and in the manual/tag-only advisory job; promotion waits on a pinned browser image. | D-010, D-027 | M |
-| QUAL-11 | **Schema docs from Go types** — **request bodies done** (`docs/generated/api-requests.md`); response shapes open | Route tables and request structs are generated; response payloads remain curated prose. | D-015 | M |
-| QUAL-12 | **Tooling cleanup** — **D-007/D-009 done**; local Windows race run needs a C compiler | D-008 remains: install MinGW/LLVM and set `CGO_ENABLED=1`; `scripts/check -Race` already runs when available. | D-007/008/009 | S |
+| QUAL-08 | **Menu accessibility follow-up** â€” **done 2026-11-20** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
+| QUAL-09 | **UI test coverage + coverage gate** â€” **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (104 files, 547 tests) but has no coverage report; add one before enforcing. | D-011 | M |
+| QUAL-10 | **E2E in CI + menu helper library** â€” **menu helper done**; advisory CI job landed, blocking status open | The CDP harness runs locally and in the manual/tag-only advisory job; promotion waits on a pinned browser image. | D-010, D-027 | M |
+| QUAL-11 | **Schema docs from Go types** â€” **request bodies done** (`docs/generated/api-requests.md`); response shapes open | Route tables and request structs are generated; response payloads remain curated prose. | D-015 | M |
+| QUAL-12 | **Tooling cleanup** â€” **D-007/D-009 done**; local Windows race run needs a C compiler | D-008 remains: install MinGW/LLVM and set `CGO_ENABLED=1`; `scripts/check -Race` already runs when available. | D-007/008/009 | S |
 | QUAL-13 | **Version-doc lockstep** - **current** (profile v10, chat v6 documented) | Keep schema versions, generated facts, and the versioning checklist in the same change as any migration. | this change | S |
 
-## C. Refactor — Generalize (`GEN`)
+## C. Refactor â€” Generalize (`GEN`)
 
 | ID | Item | Evidence | Rule / target | Effort |
 |---|---|---|---|---|
-| GEN-01 | **One image generation pipeline** — **done** (W1-3) | `chat/image.go` (chat scene) and `chat/entity_image.go` (Imagine) repeated native detection, driver selection, textgen call, empty-prompt fallback, template application, macro expansion, and provider reporting. | Shared `resolveImageBackend` + `imageTextgen` in `chat/image_pipeline.go`; the two entry points keep their own prompt builders. | M |
-| GEN-02 | **One gallery mutation + route shape** — **done 2026-11-20** | `imageasset` owns `Add/Update/Delete/Promote` over the shared `[]Asset`; `httpapi/entity_image_routes.go` has one upload/patch/delete/primary/serve shape plus the shared Imagine tail (`generateGalleryImage`), leaving only thin per-entity wrappers for the manager calls. | Shared helpers landed; a typed generic HTTP adapter was not needed. | M |
-| GEN-03 | **One MIME→extension helper** — **done** (W1-3) | `chat/image_prompt.go` (`extensionForMIME`) and `httpapi/entity_image_routes.go` (`generatedAssetExt`) duplicated `media.ExtensionForMIME` plus a PNG fallback. | `media.ExtensionForMIMEOr(mime, fallback)` is the one helper; scene finish, branch copies, and entity Imagine use it. | S |
-| GEN-04 | **One request-body entry point** — **done** (W1-2) | `api.BuildRequestBody` (`api/transport.go`) was a duplicate of `api.BuildBody` (`api/protocol.go:47-51`); only `chat/chat.go` called the alias. | Deleted the alias; the debug payload preview and protocol tests use `BuildBody`. | S |
-| GEN-05 | **Finish typed route-helper adoption** — **in progress 2026-11-20** | 29 `route[T]` call sites vs 167 route registrations. This packet converted user PUT/PATCH, promptbook PUT, the lorebook book/entry writes, and the compression preview. Remaining hand-written blocks are in auth/admin/image/draft paths where cookies or response status/shape differ. | Convert one resource file per packet; do not do a 161-handler sweep. Behavior-preserving. | M |
-| GEN-06 | **Shared combobox core for select/multiselect** — **done 2026-11-20** | `combobox.ts` owns search filtering (`filterCombobox`), enabled-item navigation (`first/last/move`), open keys, and fixed anchored menu geometry (`measureComboboxMenu`/`sameMenuPosition`). `ui-select` and `ui-multiselect` keep their own trigger/chip views; the multiselect now uses the same fixed menu placement, so filter suggestions cannot be clipped by a panel. | Shared core landed; the single-select vs chip views stay separate by design. | M |
-| GEN-07 | **Cache-hint wrappers (optional)** — **evaluated 2026-11-20: not planned** | `contextWindowFor`/`contextWindowPartyFor` and `applyCacheHints`/`applyPartyCacheHints` differ only by the Scroll identity mode. Those are the only two modes: main scene/reply and the party short-format payload. | Keep the two wrappers and document the deliberate duplication; collapse to a kind parameter only when a third identity mode (or a third cache entry kind) actually appears. | S |
-| GEN-08 | **Reaction prompt builder** — **done 2026-11-20** | `reactionPlan`/`reactionMessages` already own the shared assembly for all five layouts (universe user/party/short, party piggyback/short): one ordered `blocks()` plus shared main-reply, reaction-wrap, pacing, post, and final appenders. Added golden tests for every layout and the shared wrapping, and made empty pre/post blocks no-ops. The remaining switch only encodes each layout's order. | Keep the layout switch; collapse further only if FEAT-03/04 changes the piece order or a third reaction surface appears. | M–L |
+| GEN-01 | **One image generation pipeline** â€” **done** (W1-3) | `chat/image.go` (chat scene) and `chat/entity_image.go` (Imagine) repeated native detection, driver selection, textgen call, empty-prompt fallback, template application, macro expansion, and provider reporting. | Shared `resolveImageBackend` + `imageTextgen` in `chat/image_pipeline.go`; the two entry points keep their own prompt builders. | M |
+| GEN-02 | **One gallery mutation + route shape** â€” **done 2026-11-20** | `imageasset` owns `Add/Update/Delete/Promote` over the shared `[]Asset`; `httpapi/entity_image_routes.go` has one upload/patch/delete/primary/serve shape plus the shared Imagine tail (`generateGalleryImage`), leaving only thin per-entity wrappers for the manager calls. | Shared helpers landed; a typed generic HTTP adapter was not needed. | M |
+| GEN-03 | **One MIMEâ†’extension helper** â€” **done** (W1-3) | `chat/image_prompt.go` (`extensionForMIME`) and `httpapi/entity_image_routes.go` (`generatedAssetExt`) duplicated `media.ExtensionForMIME` plus a PNG fallback. | `media.ExtensionForMIMEOr(mime, fallback)` is the one helper; scene finish, branch copies, and entity Imagine use it. | S |
+| GEN-04 | **One request-body entry point** â€” **done** (W1-2) | `api.BuildRequestBody` (`api/transport.go`) was a duplicate of `api.BuildBody` (`api/protocol.go:47-51`); only `chat/chat.go` called the alias. | Deleted the alias; the debug payload preview and protocol tests use `BuildBody`. | S |
+| GEN-05 | **Finish typed route-helper adoption** â€” **in progress 2026-11-20** | 29 `route[T]` call sites vs 167 route registrations. This packet converted user PUT/PATCH, promptbook PUT, the lorebook book/entry writes, and the compression preview. Remaining hand-written blocks are in auth/admin/image/draft paths where cookies or response status/shape differ. | Convert one resource file per packet; do not do a 161-handler sweep. Behavior-preserving. | M |
+| GEN-06 | **Shared combobox core for select/multiselect** â€” **done 2026-11-20** | `combobox.ts` owns search filtering (`filterCombobox`), enabled-item navigation (`first/last/move`), open keys, and fixed anchored menu geometry (`measureComboboxMenu`/`sameMenuPosition`). `ui-select` and `ui-multiselect` keep their own trigger/chip views; the multiselect now uses the same fixed menu placement, so filter suggestions cannot be clipped by a panel. | Shared core landed; the single-select vs chip views stay separate by design. | M |
+| GEN-07 | **Cache-hint wrappers (optional)** â€” **evaluated 2026-11-20: not planned** | `contextWindowFor`/`contextWindowPartyFor` and `applyCacheHints`/`applyPartyCacheHints` differ only by the Scroll identity mode. Those are the only two modes: main scene/reply and the party short-format payload. | Keep the two wrappers and document the deliberate duplication; collapse to a kind parameter only when a third identity mode (or a third cache entry kind) actually appears. | S |
+| GEN-08 | **Reaction prompt builder** â€” **done 2026-11-20** | `reactionPlan`/`reactionMessages` already own the shared assembly for all five layouts (universe user/party/short, party piggyback/short): one ordered `blocks()` plus shared main-reply, reaction-wrap, pacing, post, and final appenders. Added golden tests for every layout and the shared wrapping, and made empty pre/post blocks no-ops. The remaining switch only encodes each layout's order. | Keep the layout switch; collapse further only if FEAT-03/04 changes the piece order or a third reaction surface appears. | Mâ€“L |
 
-## D. Refactor — Compartmentalize (`CMP`)
+## D. Refactor â€” Compartmentalize (`CMP`)
 
 | ID | Owner | Split | Target |
 |---|---|---|---|
-| CMP-01 | `chat/chat.go` (925 → 176) — **done** (2026-11-18) | `session_create.go` (CreateSessionOpts/CreateSession), `turns.go` (append/edit/delete/move/list/get + greeting sync + ContextWindow), `preview.go` (PayloadPreview + party previews), `session_info.go` (SessionInfo type/view), `party_facade.go` (roster facade), `lifecycle.go` (keepalive/close/delete/notify/compress hook), `refs.go` (parseRefs). `chat.go` keeps the package doc, Scroll boundary, settings keys, Manager, constructor, locks, connection helpers, dependency setters. | No file > ~400; public `*Manager` API unchanged; tests pass without edits. |
-| CMP-02 | `lorebooks/lorebooks.go` — **done 2026-11-20** | Split into `spec.go` (types, Normalize, Spec, Validate), `evaluate.go` (trigger/turn/window/Evaluate), and `render.go` (baked/append/update/transient). | Engine policy unchanged. |
-| CMP-03 | `lorebookmgr/manager.go` — **done 2026-11-20** | Split into `target.go` (type/target/return + validation), `books.go`, `entries.go`, and `resolve.go`; `home.go` owns the storage adapters. | Manager surface unchanged. |
-| CMP-04 | `character/character.go`, `universe/manager.go` — **done 2026-11-20** | Character split into `sheet.go`, `import.go`, `templates.go`, and `render.go`; universe into `types.go`, `lorebook.go`, `import.go`, and `manager.go`. | No behavior change. |
-| CMP-05 | `chat/party.go` — **done 2026-11-20** | Split into `party_settings.go`, `party_roster.go`, `party_triggers.go`, `party_turns.go`/`party_universe.go`/`party_prompt.go`; `partyconfig.go` keeps the atomic mutation. | No behavior change. |
-| CMP-06 | `storage/chatlog.go` — **done 2026-11-21** | `chatlog.go` (row type/constants + append/insert + tx helpers), `chatlog_read.go` (list/window/count/by-id + scan), `chatlog_edit.go` (meta/staleness/text), `chatlog_compressed.go` (compressor state), `chatlog_position.go` (move/rebalance), `chatlog_delete.go` (row/range/image cleanup). | Storage stays the only SQL importer; no behavior change. |
+| CMP-01 | `chat/chat.go` (925 â†’ 176) â€” **done** (2026-11-18) | `session_create.go` (CreateSessionOpts/CreateSession), `turns.go` (append/edit/delete/move/list/get + greeting sync + ContextWindow), `preview.go` (PayloadPreview + party previews), `session_info.go` (SessionInfo type/view), `party_facade.go` (roster facade), `lifecycle.go` (keepalive/close/delete/notify/compress hook), `refs.go` (parseRefs). `chat.go` keeps the package doc, Scroll boundary, settings keys, Manager, constructor, locks, connection helpers, dependency setters. | No file > ~400; public `*Manager` API unchanged; tests pass without edits. |
+| CMP-02 | `lorebooks/lorebooks.go` â€” **done 2026-11-20** | Split into `spec.go` (types, Normalize, Spec, Validate), `evaluate.go` (trigger/turn/window/Evaluate), and `render.go` (baked/append/update/transient). | Engine policy unchanged. |
+| CMP-03 | `lorebookmgr/manager.go` â€” **done 2026-11-20** | Split into `target.go` (type/target/return + validation), `books.go`, `entries.go`, and `resolve.go`; `home.go` owns the storage adapters. | Manager surface unchanged. |
+| CMP-04 | `character/character.go`, `universe/manager.go` â€” **done 2026-11-20** | Character split into `sheet.go`, `import.go`, `templates.go`, and `render.go`; universe into `types.go`, `lorebook.go`, `import.go`, and `manager.go`. | No behavior change. |
+| CMP-05 | `chat/party.go` â€” **done 2026-11-20** | Split into `party_settings.go`, `party_roster.go`, `party_triggers.go`, `party_turns.go`/`party_universe.go`/`party_prompt.go`; `partyconfig.go` keeps the atomic mutation. | No behavior change. |
+| CMP-06 | `storage/chatlog.go` â€” **done 2026-11-21** | `chatlog.go` (row type/constants + append/insert + tx helpers), `chatlog_read.go` (list/window/count/by-id + scan), `chatlog_edit.go` (meta/staleness/text), `chatlog_compressed.go` (compressor state), `chatlog_position.go` (move/rebalance), `chatlog_delete.go` (row/range/image cleanup). | Storage stays the only SQL importer; no behavior change. |
 | CMP-07 | `auth/auth.go` (664) | `accounts.go`, `sessions.go`, `invitations.go` (only if auth is touched again). | No behavior change. |
-| CMP-08 | WebUI orchestration — **partially done** | Auth gate, window/open-overlay routing, connection polling, model catalog, and profile writes live in state controllers. Remaining owners: `app-shell.ts` (834), `settings-connections.ts` (891), `party-manager.ts` (824). | Extract selection/render orchestration only; leave the elements' public props/events intact. |
-| CMP-09 | WebUI screens — **mostly done** | `chat-lorebook.ts` (627), `chat-explorer.ts` (447), and `context-inspector.ts` (422) render through view modules. Remaining: `last-reply.ts` (625) still composes pending/drafts/streaming in one element. | Move the pending/draft sections into view modules when the tail surface is next touched. |
-| CMP-10 | `api/types.ts` — **done 2026-11-20** | Split by domain into `types-*.ts` behind the `types.ts` barrel. | Type-only move; imports keep working through the barrel. |
+| CMP-08 | WebUI orchestration â€” **partially done** | Auth gate, window/open-overlay routing, connection polling, model catalog, and profile writes live in state controllers. Remaining owners: `app-shell.ts` (834), `settings-connections.ts` (891), `party-manager.ts` (824). | Extract selection/render orchestration only; leave the elements' public props/events intact. |
+| CMP-09 | WebUI screens â€” **mostly done** | `chat-lorebook.ts` (627), `chat-explorer.ts` (447), and `context-inspector.ts` (422) render through view modules. Remaining: `last-reply.ts` (625) still composes pending/drafts/streaming in one element. | Move the pending/draft sections into view modules when the tail surface is next touched. |
+| CMP-10 | `api/types.ts` â€” **done 2026-11-20** | Split by domain into `types-*.ts` behind the `types.ts` barrel. | Type-only move; imports keep working through the barrel. |
 
 **Do not split:** `scroll/*` (largest 487, cohesive), `chat/prompt`, `imageasset`,
 `media`, `macros`, `textmatch`, `notify`, and storage repos that already map one
@@ -152,35 +152,35 @@ table family per file. Line count alone is not a reason.
 
 ## Sequencing
 
-Wave 1 (small, immediate) — **complete**; detailed execution plan: [wave-1.md](wave-1.md).
+Wave 1 (small, immediate) â€” **complete**; detailed execution plan: [wave-1.md](../archive/wave-1.md).
 
-1. **QUAL-01 / QUAL-13** — keep the versioning doc and schema versions honest.
-2. **QUAL-02 / D-070** — filter multiselect; uses/extends `ui-multiselect`.
-3. **GEN-04** — delete the `BuildRequestBody` alias.
-4. **GEN-01 / GEN-03** — image pipeline stages + one extension helper, with a
+1. **QUAL-01 / QUAL-13** â€” keep the versioning doc and schema versions honest.
+2. **QUAL-02 / D-070** â€” filter multiselect; uses/extends `ui-multiselect`.
+3. **GEN-04** â€” delete the `BuildRequestBody` alias.
+4. **GEN-01 / GEN-03** â€” image pipeline stages + one extension helper, with a
    golden test for both scene and entity output.
 
 Wave 2 (navigation + data safety):
 
-5. **CMP-01** — **done 2026-11-18**: `chat/chat.go` split by responsibility;
+5. **CMP-01** â€” **done 2026-11-18**: `chat/chat.go` split by responsibility;
    this was the biggest day-to-day reading cost.
-6. **FEAT-01** — **done 2026-11-18**: backup/restore UI (Settings → Backup)
+6. **FEAT-01** â€” **done 2026-11-18**: backup/restore UI (Settings â†’ Backup)
    with server-side snapshots, zip download, and a restart-applied restore.
-7. **GEN-02** — gallery helpers/routes, if CMP-04 has not already touched them.
+7. **GEN-02** â€” gallery helpers/routes, if CMP-04 has not already touched them.
 
 Wave 3 (feature + consolidation):
 
-8. **FEAT-02** — per-profile sharing folder.
-9. **CMP-02 / CMP-03 / CMP-04** — lorebook engine, lorebook manager, and
+8. **FEAT-02** â€” per-profile sharing folder.
+9. **CMP-02 / CMP-03 / CMP-04** â€” lorebook engine, lorebook manager, and
    character/universe owners.
-10. **FEAT-03 / FEAT-04** — **done 2026-11-20**: party display modes and
+10. **FEAT-03 / FEAT-04** â€” **done 2026-11-20**: party display modes and
     out-of-turn generation (party-wide + per-member) reuse `reactionPlan`; no
     fourth prompt builder was added.
-11. **CMP-08 / CMP-09** — split the three largest screens touched by the party
+11. **CMP-08 / CMP-09** â€” split the three largest screens touched by the party
     and history work.
-12. **QUAL-03…QUAL-10** — settings/UX/testing follow-ups as capacity allows.
+12. **QUAL-03â€¦QUAL-10** â€” settings/UX/testing follow-ups as capacity allows.
 
-Wave 4 (deferred features): FEAT-05…FEAT-08 by user value, not by plan order.
+Wave 4 (deferred features): FEAT-05â€¦FEAT-08 by user value, not by plan order.
 TTS stays last unless spoken replies are requested; retrieval stays low and chat
 bundles stay lowest.
 
@@ -214,14 +214,15 @@ bundles stay lowest.
 
 | Roadmap | Deferred IDs |
 |---|---|
-| FEAT-01…FEAT-08 | D-020, D-016, D-005, D-031, D-038, D-052—D-056 |
+| FEAT-01â€¦FEAT-08 | D-020, D-016, D-005, D-031, D-038, D-052â€”D-056 |
 | Mobile / responsive UI | Resolved 2026-11-20 (D-086 same-bundle pass + installable PWA) |
 | Universe authoring | D-088 (Images tab bulk/edit), D-097 (card-level regex/tracking rules) |
 | Editor UX | Resolved 2026-11-20 (D-093 unified label tooltips, D-094 editor token counters) |
 | Packaging | D-087 (Windows companion bootstrapper/installer) |
-| QUAL-02…QUAL-12 | D-070, D-066, D-065, D-067, D-068, D-025, D-011, D-010, D-027, D-015, D-007—D-009 |
-| GEN-01…GEN-08 | replaces the remaining duplication called out by priority-audit N-06…N-11; no new `D-*` unless an item slips a wave |
-| CMP-01…CMP-10 | continuation of P-16…P-22; no new `D-*` |
+| QUAL-02â€¦QUAL-12 | D-070, D-066, D-065, D-067, D-068, D-025, D-011, D-010, D-027, D-015, D-007â€”D-009 |
+| GEN-01â€¦GEN-08 | replaces the remaining duplication called out by priority-audit N-06â€¦N-11; no new `D-*` unless an item slips a wave |
+| CMP-01â€¦CMP-10 | continuation of P-16â€¦P-22; no new `D-*` |
 
 Resolved entries stay closed; do not renumber them. New durable deferrals go to
 [deferred.md](../deferred.md) with the next free `D-###`.
+

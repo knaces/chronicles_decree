@@ -1,7 +1,13 @@
 # Foundation Replan (2026-11-21)
 
-> **Status:** active. Supersedes the **sequencing** of
-> [foundation-hardening.md](foundation-hardening.md) (now landed) and the
+> **Status:** closed 2026-11-22. The foundation sequence (A/B/C/D packets,
+> FR-00..FR-26, D-105 storage ownership, and R1-R4 refactors) is complete; the
+> open deferrals are tracked in [deferred.md](../deferred.md) and the remaining
+> feature plans are indexed in [docs/README.md](../README.md). This file is the
+> execution record and stops being edited.
+>
+> It superseded the **sequencing** of
+> [foundation-hardening.md](foundation-hardening.md) (landed) and the
 > inventory sequencing of [roadmap.md](roadmap.md). The durable `D-###` records
 > and the `FEAT/QUAL/GEN/CMP` inventory IDs still stand.
 >
@@ -322,6 +328,10 @@ immediate-fire behavior, which pop-out windows rely on.
 
 ## C. Documentation reconciliation
 
+> Measured 2026-11-21. The stale rows below were fixed during the packet and the
+> docs cleanup of 2026-11-22; treat this table as the audit record, not a live
+> to-do list.
+
 Verified drift to fix in FR-00 (no behavior change):
 
 | Doc | Claim | Reality |
@@ -359,6 +369,12 @@ them.
 ---
 
 ## D. Unimplemented or deferred aspects (verified status)
+
+Measured 2026-11-21. Since then D-012 (component directories), D-053 (guided
+cards), QUAL-09 (WebUI coverage), the frontend error boundary, and the
+`v0.1.0` tag landed, and D-096/D-097 were resolved. The live open set is
+[deferred.md](../deferred.md); this table is the snapshot that drove the
+replan.
 
 These are the real remaining gaps. "Feature" ones are the optional track.
 

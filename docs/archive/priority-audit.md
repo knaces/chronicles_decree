@@ -1,10 +1,11 @@
 # Priority Audit and Consolidation Plan (2026-11-17)
 
-> **Status:** historical audit. This file remains the verified 2026-11-17 record
-> of findings and landed `P-*` items; **sequencing is superseded by
-> [foundation-hardening.md](foundation-hardening.md)** (2026-11-19), with
-> [roadmap.md](roadmap.md) retained as the track inventory. New work goes in the
-> hardening plan, not here.
+> **Status:** archived audit. This file remains the verified 2026-11-17 record
+> of findings and landed `P-*` items; **sequencing was superseded by
+> [foundation-hardening](../plans/foundation-hardening.md)** (2026-11-19), with
+> [roadmap](../plans/roadmap.md) retained as the track inventory. The foundation
+> sequence closed 2026-11-22. Keep for historical context only; new work goes in
+> [deferred.md](../deferred.md), not here.
 >
 > Original status: Phases 22–25 landed; Phase 26+ (feature list) was in
 > progress at rank 37 (TTS pipeline; ranks 32–36 landed). Priority revision
@@ -178,8 +179,8 @@ Dev schemas are rebuilt rather than migrated when a shape changes (policy in
 **Status:** historical. Ranks 28–36 and 38–41 landed (per-job cancel through
 streaming debug capture, plus rail splitters and appearance/theming). Rank 37
 (TTS) is **deferred as a low-priority feature**; the plan is saved in
-[tts.md](tts.md) until spoken replies are requested. Ranks 42+ continue in
-[roadmap.md](roadmap.md) (backup/restore UI, per-profile sharing folder, and the
+[tts.md](../plans/tts.md) until spoken replies are requested. Ranks 42+ continue in
+[roadmap.md](../plans/roadmap.md) (backup/restore UI, per-profile sharing folder, and the
 lower-priority feature set).
 
 The merged list below orders the remaining items by value per unit of work;
@@ -228,7 +229,7 @@ compartmentalization, **T3** deletion, **T4** features, **T5** tooling/docs.
 | 34 | Macro expansion: `{{user}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{universe}}`, `{{self}}` — **done** | D-055 | T4 | S |
 | 35 | Generated entity images ("Imagine" portrait/cover; lower than manual uploads) — **done** | D-051 | T4 | M |
 | 36 | Native multimodal image provider — **done** (`NativeChat` chat-completions image modality) | D-004 | T4 | M |
-| 37 | TTS pipeline ([plan](tts.md)) — **deferred (low priority)** | D-005 | T4 | M–L |
+| 37 | TTS pipeline ([plan](../plans/tts.md)) — **deferred (low priority)** | D-005 | T4 | M–L |
 | 38 | Server-side compressor (CGO/sidecar/pure-Go decision) — **done** (heuristic + LLMLingua-2 HTTP sidecar) | D-003, D-032 | T4 | L |
 | 39 | UI config + CSS-variable theming — **done** | D-048 | T4 | M |
 | 40 | Draggable rail splitters — **done** | D-047 | T4 | S |

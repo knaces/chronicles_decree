@@ -97,7 +97,7 @@ Grouping is assembled in the Scroll, not in the UI, so every consumer
   and `Config`.
 - `webui/app/src/components/settings/settings-profile.ts` — editor.
 - Docs: `AGENTS.md` (Scroll static order note), `docs/systems.md`,
-  `docs/history.md`, `docs/plans/priority-audit.md` sequencing note.
+  `docs/history.md`, `docs/archive/priority-audit.md` sequencing note.
 
 ## Tests
 

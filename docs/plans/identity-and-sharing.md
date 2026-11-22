@@ -2,7 +2,8 @@
 
 > **Status:** implemented (pre-release). Part A is live: date-code prefixes,
 > display stripping, slot allocation, fingerprints, and version upgrades.
-> Part B records the zstd group-folder contract and its remaining gaps.
+> Part B's zstd group-folder contract, manifest integrity, and gallery assets
+> are live; only chat bundles (D-038) remain unscheduled.
 
 ## Part A — date-code prefix on universe and character names
 

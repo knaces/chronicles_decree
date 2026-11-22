@@ -29,45 +29,55 @@ folder holds the working documentation set:
 | [temporary-code.md](temporary-code.md) | TODOs, stubs, shims, and removal criteria |
 | [scratchpad.md](scratchpad.md) | Ephemeral working notes; never authoritative |
 
-## Plans
+## Plans and remaining work
 
-**Active plan:** [plans/foundation-replan.md](plans/foundation-replan.md) —
-lifecycle integrity → identity/override rules → one screen/handler mechanism →
-compartmentalization → shipped gaps → optional features.
-[plans/foundation-hardening.md](plans/foundation-hardening.md) is the landed
-execution record; [plans/roadmap.md](plans/roadmap.md) remains the inventory
-reference. The audits below are design references and historical records.
+Plans are working documents. Every plan opens with a status line (`active`,
+`landed`, `implemented`, `partially landed`, `deferred`, or
+`historical`/`superseded`). Landed and implemented plans stay as design records
+and stop being edited; retired execution records move to `docs/archive/`.
+Current open work is tracked as `D-###` items in
+[deferred.md](deferred.md); a plan document is not required for a deferred
+item.
 
-Every plan opens with a status line: `active`, `landed`, `implemented`,
-`partially landed`, `deferred`, or `historical`/`superseded`. A plan whose work
-is fully absorbed keeps its status line and stops being edited; retired text
-that no longer matches the code is deleted (git history retains it).
+### Remaining work
 
-| Plan | Scope |
-|---|---|
-| [plans/foundation-replan.md](plans/foundation-replan.md) | Active (2026-11-21). Lifecycle integrity (login limiter, job registries), identity/override rules, one screen/handler mechanism (override forms, route helpers, error text, defaults cache), compartmentalization, shipped gaps, then optional features. Supersedes the sequencing of `foundation-hardening.md`. |
-| [plans/foundation-hardening.md](plans/foundation-hardening.md) | Landed (2026-11-19 → 2026-11-21). Execution record: doc/status reconciliation, verified crud removal, gallery atomicity, one prepared-prompt path, bundle integrity, copy/route helpers, reaction builder, combobox core, server/UI compartmentalization, shipped-gap UX, deferred-feature first slices. |
-| [plans/roadmap.md](plans/roadmap.md) | Inventory reference. Four tracks (`FEAT` implement, `QUAL` improve, `GEN` generalize, `CMP` compartmentalize), baseline, and the deferred map. Its wave sequencing is superseded by `foundation-replan.md`. |
-| [plans/data-structure.md](plans/data-structure.md) | Shipped defaults split into `defines/` (prompt text) and `configs/` (runtime settings), plus strict validation, provenance, and the `<data>/defaults/configs` deployment override. Phases 0-3 landed; Phase 4 (legacy single-file loader removal) is partial. |
-| [plans/profile-definitions.md](plans/profile-definitions.md) | Resolved 2026-11-22: profile prompt snapshot, starter/reload picker, profile v13 universe cards with folder migration, profile v14 media index with batched galleries, reset keeping connections/secrets by default, and configurable SQLite synchronous mode. |
-| [plans/refactors.md](plans/refactors.md) | Remaining refactor track: R1 command bus + shortcuts (D-026), R2 component directories (D-012), and R3 design tokens landed 2026-11-22; R4 listener consistency remains opportunistic. |
-| [plans/history-search.md](plans/history-search.md) | Deferred FTS5 full-history search: per-chat indexes, ranked snippets, filters, cross-chat fan-out, and jump-to-turn UI (D-108). |
-| [plans/wave-1.md](plans/wave-1.md) | Historical: Wave 1 execution record (`QUAL-02` filter multiselect, `GEN-04` request-body alias removal, `GEN-01`/`GEN-03` image pipeline stages); landed 2026-11-18. |
-| [plans/priority-audit.md](plans/priority-audit.md) | Historical audit (2026-11-17): verified data-integrity gaps, duplication, dead surface, and the merged priority list through rank 53. Phases 22–25 and ranks 28–41 landed. |
-| [plans/foundation-consolidation.md](plans/foundation-consolidation.md) | Historical (Phases 18–21): shared primitives, provider registries, prompt-pipeline unification, manager compartmentalization. Absorbed into `priority-audit.md` as `P-*` items. |
-| [plans/identity-and-sharing.md](plans/identity-and-sharing.md) | Creation-time date-code prefixes on universe/character names and the zstd group-folder import/export contract. |
-| [plans/instruct-grouping.md](plans/instruct-grouping.md) | User-level paired delimiters around the four core prompt groups (system instructions, scenario, baked references, transient references). |
-| [plans/context-screen.md](plans/context-screen.md) | Context promoted to the chat bar with settings/static/volatile tabs, per-chat window/RB budget, chat-level compression, and the trigger-evaluation caching investigation. |
-| [plans/entity-images.md](plans/entity-images.md) | Universe/character image galleries (tagged expressions/states, upload/serve/bundles) and later generated portraits/covers. |
-| [plans/quick-replies.md](plans/quick-replies.md) | Profile-level quick-reply snippets for the prompt bar, slash shortcuts, and send/insert behavior. |
-| [plans/macros.md](plans/macros.md) | Prompt macro semantics: `{{user}}`, context-aware `{{party}}`, new `{{allparty}}` and `{{allnotuser}}`. |
-| [plans/llm-instruction-parse.md](plans/llm-instruction-parse.md) | Generic instruction → structured reply → parse → dispatch framework for expressions, trackers, dice, and guided generation; future Risor scripting seam. |
-| [plans/party-generation.md](plans/party-generation.md) | Authoritative party vs universe generation design: connection-identity specialization, piggyback/specialized payload order, universe user/grouped/individual modes, wrappers/pacing/post/final rules, entity personality/example, profile universe overrides. |
-| [plans/scrollcache-identity.md](plans/scrollcache-identity.md) | Per-chat+connection ScrollCache identity, TTL/death, prompt_cache_key/previous_response_id refresh, party_rows grouping, min/max windows, chat-close staleness, and the party-generation dedicated scroll. Window arithmetic superseded by `scroll-budget.md`. |
-| [plans/scroll-budget.md](plans/scroll-budget.md) | Scroll budget redesign: hard requirements (INSTRUCT/CT/MRT/LB) then a context-scaled AT split (V/C/R/S), Simple/Traditional/Advanced modes, `min_window` removal, budget payload, and the segmented context bar. |
-| [plans/scroll-context-profiles.md](plans/scroll-context-profiles.md) | Historical (superseded by `scroll-budget.md`): per-size context profiles and the MT/AW + VB/CB allocator. |
-| [plans/debugging-improvements.md](plans/debugging-improvements.md) | Debugging plan for live testing: thinking/payload/party diffs, persisted payloads, cache observability, replay, diagnostic bundles, runtime correlation. |
-| [plans/tts.md](plans/tts.md) | Text-to-speech pipeline: `tts` connections, provider registry + OpenAI-compatible adapter, chat-schema v7 clips (v6 is image variants), job priority, speak/playback UI, and settings. |
+| Plan | Status | What is left |
+|---|---|---|
+| [plans/history-search.md](plans/history-search.md) | Deferred (2026-11-22) | D-108 FTS5 full-history search: per-chat indexes, ranked snippets, filters, cross-chat fan-out, jump-to-turn UI. No code landed. |
+| [plans/tts.md](plans/tts.md) | Deferred (low priority) | D-005 text-to-speech: provider/transport choice, `tts` connection, provider registry, job path, playback UI, settings. |
+| [plans/llm-instruction-parse.md](plans/llm-instruction-parse.md) | First slice landed | The `action` registry with `<preplan>`/`<state>` is live; expressions (D-056), trackers, and the Risor scripting seam remain. |
+| [plans/debugging-improvements.md](plans/debugging-improvements.md) | Mostly landed | Stored-request replay (D-083) remains; error boundary, diagnostic bundle, correlation IDs, and runtime visibility landed. |
+| [plans/entity-images.md](plans/entity-images.md) | Phase 1 + generated images landed | D-088 bulk import/edit, tag presets, drag reorder, and generated-image history remain. |
+| [plans/data-structure.md](plans/data-structure.md) | Phases 0-3 landed | Phase 4: remove the legacy single-file defaults loader; decide on `CHRONICLES_DEFAULTS_DIR`. |
+
+Other open items in [deferred.md](deferred.md) without a dedicated plan:
+D-031 retrieval/websearch, D-038 chat bundles (the only gap left in the sharing
+design), D-056 expressions, D-084 block party regeneration, D-087 Windows
+companion installer, D-103 guided universe chain, D-106 SillyTavern card import,
+and D-107 sharing repository naming.
+
+### Landed or implemented design records
+
+| Plan | Status | Scope |
+|---|---|---|
+| [plans/foundation-replan.md](plans/foundation-replan.md) | Closed 2026-11-22 | Lifecycle integrity, identity/override rules, one screen/handler mechanism, compartmentalization, shipped gaps, and the optional feature track. Foundation sequence complete; open deferrals live in `deferred.md`. |
+| [plans/foundation-hardening.md](plans/foundation-hardening.md) | Landed (2026-11-19 to 2026-11-21) | Execution record: doc/status reconciliation, verified CRUD removal, gallery atomicity, prepared-prompt path, bundle integrity, copy/route helpers, reaction builder, combobox core, server/UI compartmentalization, shipped-gap UX, deferred-feature first slices. |
+| [plans/refactors.md](plans/refactors.md) | Landed/closed 2026-11-22 | R1 command bus + shortcuts, R2 component directories, R3 design tokens, R4 listener-consistency audit. |
+| [plans/profile-definitions.md](plans/profile-definitions.md) | Resolved 2026-11-22 | Profile prompt snapshot, starter/reload picker, universe cards in `profile.db` with folder migration, media-index galleries, reset keeping connections, configurable SQLite synchronous mode. |
+| [plans/scroll-budget.md](plans/scroll-budget.md) | Implemented | Hard requirements (INSTRUCT/CT/MRT/LB) then a context-scaled AT split (V/C/R/S), Simple/Traditional/Advanced modes, budget payload, segmented context bar. |
+| [plans/scrollcache-identity.md](plans/scrollcache-identity.md) | Implemented | Per-chat+connection cache identity, TTL/death, cache hints, grouping, close staleness. Window arithmetic superseded by `scroll-budget.md`. |
+| [plans/party-generation.md](plans/party-generation.md) | Implemented (authoritative) | Party vs universe generation: connection identity, payload order, reaction modes, wrappers/pacing/post/final rules, entity personality/example. |
+| [plans/identity-and-sharing.md](plans/identity-and-sharing.md) | Implemented | Creation-time date-code prefixes, display stripping, slot allocation, version upgrades, the zstd group-folder contract, manifest integrity, and gallery assets. Chat bundles remain D-038. |
+| [plans/context-screen.md](plans/context-screen.md) | Landed 2026-11-17 | Context inspector tabs, per-chat window/RB budget, chat compression override, trigger-evaluation caching. |
+| [plans/instruct-grouping.md](plans/instruct-grouping.md) | Landed 2026-11-17 | Paired delimiters around the four core prompt groups. |
+| [plans/macros.md](plans/macros.md) | Landed 2026-11-17 | `{{user}}`, `{{universe}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{firstnotuser}}`, `{{self}}`. |
+| [plans/quick-replies.md](plans/quick-replies.md) | Landed 2026-11-17 | Profile snippets, slash shortcuts, autocomplete, Settings tab. |
+
+### Reference
+
+| Plan | Status | Use |
+|---|---|---|
+| [plans/roadmap.md](plans/roadmap.md) | Inventory reference | Four tracks (`FEAT`/`QUAL`/`GEN`/`CMP`) and the verified baseline. Its wave sequencing is historical; there is no active sequence. |
 
 ## Generated docs
 
@@ -117,6 +127,14 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1
 
 ## Archive
 
-Retired material is removed once its live content is absorbed into `readme.md`
-or a curated doc; git history keeps the old text. There is no `archive/`
-folder at rest.
+`archive/` holds retired plans kept for historical context only: execution
+records whose sequencing is closed, and designs superseded by a live document.
+They are never authoritative and stop being edited. Live content is absorbed
+into `readme.md`, `systems.md`, or `history.md`; anything not absorbed stays in
+git history.
+
+Current archive: [foundation-consolidation](archive/foundation-consolidation.md)
+(Phases 18-21), [priority-audit](archive/priority-audit.md) (2026-11-17 audit),
+[wave-1](archive/wave-1.md) (Wave 1 execution), and
+[scroll-context-profiles](archive/scroll-context-profiles.md) (allocator
+superseded by `plans/scroll-budget.md`).

@@ -1,10 +1,11 @@
 # Debugging Improvements Plan
 
 Status: mostly landed (2026-11-20). Phases 1-3 landed; Phase 4's diagnostic
-bundle and correlation IDs landed while stored-request replay stays deferred
-(D-083); Phase 5 covers job/health visibility, with the frontend error boundary
-still open. See [foundation-hardening.md](foundation-hardening.md) FH-17 for the
-remaining sequence.
+bundle and correlation IDs landed and the frontend error boundary landed
+(FR-24/D-098), while stored-request replay stays deferred (D-083); Phase 5 job
+and health visibility landed with the generation queue and activity panel. See
+[foundation-hardening.md](foundation-hardening.md) FH-17 for the sequence
+record.
 
 ## Goal
 

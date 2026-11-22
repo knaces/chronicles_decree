@@ -24,14 +24,14 @@ Already landed from the replan's B list:
 - B11: the dead module (`state/generations.ts`), duplicate download helper, and
   listed dead exports are removed; the stale test import was renamed.
 
-Still open:
+All tracked items are now landed or closed:
 
-| ID | Item | Why it matters |
+| ID | Item | Outcome |
 |---|---|---|
-| D-026 | App-wide command bus + keyboard shortcuts | Menus, keyboard, and future command surfaces need one typed action path; otherwise every new shortcut re-implements a menu event |
-| D-012 | Physical component directories | Ownership is stable now; a moves-only layout pass makes the ~100 flat components navigable. Last, per the replan |
-| B10 | Design-token bypass in older screens | Screens that hardcode `.hint`/11px ignore Appearance settings |
-| B12 | Immediate-fire listener inconsistency | Pop-out windows rely on the shared-change modules firing on subscribe; only fix when a module is touched |
+| D-026 | App-wide command bus + keyboard shortcuts | Landed in R1 (`state/command-bus.ts`, `state/shortcuts.ts`). |
+| D-012 | Physical component directories | Landed in R2 (`chat/`, `settings/`, `library/`, `ui/`, `overlays/`, `menu/`). |
+| B10 | Design-token bypass in older screens | Landed in R3 (settings, chat, library, overlays; deviations documented below). |
+| B12 | Immediate-fire listener inconsistency | Audited in R4; the shared bus and caches already fire on subscribe, no code change needed. |
 
 ## R1. App command bus + keyboard shortcuts (D-026) - landed 2026-11-22
 

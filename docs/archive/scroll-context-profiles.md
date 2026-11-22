@@ -2,21 +2,21 @@
 
 > **Superseded (2026-11-19):** the allocator/budget model here (MT/AW split,
 > fixed min/max profiles, VB/CB branches) is replaced by
-> [scroll-budget.md](scroll-budget.md): hard requirements (INSTRUCT/CT/MRT/LB)
+> [scroll-budget.md](../plans/scroll-budget.md): hard requirements (INSTRUCT/CT/MRT/LB)
 > first, then a context-scaled AT split (V/C/R/S) with Simple/Traditional/
 > Advanced modes and `min_window` removal. Kept as the design record; the
 > profile catalog survives only as historical input (the new model auto-scales
 > instead of shipping per-size profiles). `volatile_turns: continuous` and the
 > Traditional idea carry over.
 
-Status: **superseded** (was: proposed for review 2026-11-19).
+Status: **archived / superseded** (was: proposed for review 2026-11-19).
 
 This document replaces the ad-hoc `user.config.scroll.blocks` defaults with
 **context window profiles** — complete, coherent window configurations — and
 aligns the Scroll allocator with the reviewed design (MAX branch fills, MT/AW
 partition, no summary floor, no compression in Traditional).
 
-Related: [scrollcache-identity.md](scrollcache-identity.md) (cache identity and
+Related: [scrollcache-identity.md](../plans/scrollcache-identity.md) (cache identity and
 lifecycle), `templates/defines/` (new empty folder for shipped definitions),
 `docs/systems.md` § Scroll.
 
