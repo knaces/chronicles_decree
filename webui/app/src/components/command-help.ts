@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { PROMPT_COMMANDS, PROMPT_MACROS } from "../state/commands";
+import { APP_SHORTCUTS, formatShortcut } from "../state/shortcuts";
 import { loadQuickReplies, subscribeQuickReplies, quickRepliesSnapshot } from "../state/quick-replies";
 import type { QuickReply } from "../api/types";
 
@@ -171,6 +172,16 @@ export class CommandHelp extends LitElement {
               `,
             )
           : html`<span class="hint">No quick replies yet.</span>`}
+        <h3 class="section-title">Keyboard shortcuts</h3>
+        <span class="hint">Same commands as the menus; shortcuts are ignored while typing unless they use Ctrl/Cmd.</span>
+        ${APP_SHORTCUTS.map(
+          (shortcut) => html`
+            <div class="command shortcut">
+              <span class="usage">${shortcut.keys.map(formatShortcut).join(" / ")}</span>
+              <span class="summary">${shortcut.label}</span>
+            </div>
+          `,
+        )}
         <footer><button type="button" @click=${() => this.close()}>close</button></footer>
       </div>
     `;

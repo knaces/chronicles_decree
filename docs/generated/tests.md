@@ -883,6 +883,7 @@
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
+| `webui/app/src/components/menu/commands.test.ts` | prefers a registered command handler over bubbling events |
 | `webui/app/src/components/menu/controller.test.ts` | MenuController |
 | `webui/app/src/components/menu/controller.test.ts` | cancels a pending leave when the pointer returns |
 | `webui/app/src/components/menu/controller.test.ts` | closeAll restores focus to the root and reset clears state |
@@ -1116,6 +1117,9 @@
 | `webui/app/src/state/chat-options.test.ts` | validates the hard ranges |
 | `webui/app/src/state/client-address.test.ts` | client address hint |
 | `webui/app/src/state/client-address.test.ts` | stores and clears a manual hint |
+| `webui/app/src/state/command-bus.test.ts` | command bus |
+| `webui/app/src/state/command-bus.test.ts` | reports unclaimed commands |
+| `webui/app/src/state/command-bus.test.ts` | runs the first claiming handler and unregisters cleanly |
 | `webui/app/src/state/commands.test.ts` | command suggestions |
 | `webui/app/src/state/commands.test.ts` | defaults a bare /roll to d20 and keeps trailing prompt text |
 | `webui/app/src/state/commands.test.ts` | dice command |
@@ -1356,6 +1360,12 @@
 | `webui/app/src/state/selection.test.ts` | selects a post through the newest reply |
 | `webui/app/src/state/selection.test.ts` | selects from the clicked post without pulling in the prompt above it |
 | `webui/app/src/state/selection.test.ts` | selects only the newest group for the tail anchor |
+| `webui/app/src/state/shortcuts.test.ts` | does not steal plain keys from a text field |
+| `webui/app/src/state/shortcuts.test.ts` | finds global and chat shortcuts |
+| `webui/app/src/state/shortcuts.test.ts` | formats labels for help |
+| `webui/app/src/state/shortcuts.test.ts` | ignores handled and composing events |
+| `webui/app/src/state/shortcuts.test.ts` | maps modifiers to canonical combos |
+| `webui/app/src/state/shortcuts.test.ts` | shortcut registry |
 | `webui/app/src/state/store.test.ts` | appends a local user turn after the current tail |
 | `webui/app/src/state/store.test.ts` | captures, prunes and clears |
 | `webui/app/src/state/store.test.ts` | ignores blank prompts |

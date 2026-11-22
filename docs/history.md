@@ -23,6 +23,26 @@ phase; do not log every commit here.
 - Go tests/vet/lint and WebUI tests/build; live starter picker and reload on a
   packaged build; full `scripts/check` gate.
 
+## 2026-11-22 - Refactor track: command bus + shortcuts
+
+**Scope**
+- Opened `plans/refactors.md` with the remaining post-foundation refactors and
+  audited the replan's B list (most of B1-B9/B11 already landed).
+- R1: `state/command-bus.ts` owns the typed `MenuCommand` surface; menu dispatch
+  tries the bus before falling back to bubbling events; the master shell
+  registers one handler for libraries/settings/users/chat settings/lorebooks/
+  context/debug/close-chat/party/activity/compressor.
+- `state/shortcuts.ts` maps Ctrl/Cmd+, (settings), Ctrl/Cmd+Shift+L (chat
+  lorebooks), and Ctrl/Cmd+Shift+X (context) to the same commands, ignoring
+  chat-scoped shortcuts on landing and plain/Alt combos while typing.
+  `command-help` lists the shortcut registry.
+- Next packets: R2 component directories (D-012, moves only), R3 design tokens,
+  R4 listener consistency.
+
+**Verification**
+- New command-bus/shortcut tests, menu dispatch tests, WebUI lint/test/build,
+  and full `scripts/check`.
+
 ## 2026-11-22 - SQLite tuning and idle lifecycle
 
 **Scope**

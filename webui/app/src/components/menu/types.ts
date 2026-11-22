@@ -1,22 +1,9 @@
 // Shared menu model: items, paths, and typed commands.
-import type { LibraryKind } from "../library-types";
-import type { SettingsTab } from "../settings-tabs";
+import type { MenuCommand } from "../../state/command-bus";
+
+export type { MenuCommand };
 
 export type MenuPath = string[];
-
-export type MenuCommand =
-  | { type: "open-library"; library: LibraryKind }
-  | { type: "open-settings"; tab: SettingsTab }
-  | { type: "open-users" }
-  | { type: "open-chat-settings" }
-  | { type: "open-chat-lorebook"; global: boolean }
-  | { type: "open-context" }
-  | { type: "open-debug"; tab?: "overview" | "capture" | "images" | "terminal" }
-  | { type: "close-chat" }
-  | { type: "toggle-party-panel" }
-  | { type: "toggle-activity-panel" }
-  | { type: "toggle-compressor" }
-  | { type: "compressor-rate"; rate: number };
 
 export interface MenuItemAction {
   kind?: "action";

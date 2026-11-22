@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { dispatchMenuCommand } from "./commands";
+import { registerCommands, resetCommands } from "../../state/command-bus";
 import type { MenuCommand } from "./types";
 
 let host: HTMLDivElement;
@@ -18,6 +19,7 @@ function listen(name: string): CustomEvent[] {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  resetCommands();
 });
 
 describe("menu commands", () => {
@@ -44,6 +46,14 @@ describe("menu commands", () => {
     } else {
       expect(events[0].detail).toEqual(detail);
     }
+  });
+
+  it("prefers a registered command handler over bubbling events", () => {
+    mountHost();
+    const events = listen("close-chat");
+    registerCommands((command) => command.type === "close-chat");
+    dispatchMenuCommand(host, { type: "close-chat" });
+    expect(events).toHaveLength(0);
   });
 
   it("bubbles and composes so the app shell receives menu commands", () => {

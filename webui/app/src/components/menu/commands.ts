@@ -1,4 +1,7 @@
-// Maps typed menu commands to the app-level bubbling events.
+// Maps typed menu commands to the app-level bubbling events. The master shell
+// can register a command handler; when it claims the command, no event is
+// emitted, so menus and keyboard shortcuts share one owner.
+import { runCommand } from "../../state/command-bus";
 import type { MenuCommand } from "./types";
 
 function emit(host: EventTarget, name: string, detail?: unknown): void {
@@ -10,6 +13,7 @@ function emit(host: EventTarget, name: string, detail?: unknown): void {
 }
 
 export function dispatchMenuCommand(host: EventTarget, command: MenuCommand): void {
+  if (runCommand(command)) return;
   switch (command.type) {
     case "open-library":
       emit(host, "open-library", command.library);

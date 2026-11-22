@@ -32,6 +32,9 @@ import { AuthGate } from "../state/auth-gate";
 import { installErrorBoundary } from "../state/error-boundary";
 import type { ShellFault } from "../state/error-boundary";
 import { renderShellWindow } from "./app-shell-windows";
+import { registerCommands, runCommand } from "../state/command-bus";
+import type { MenuCommand } from "../state/command-bus";
+import { matchShortcut } from "../state/shortcuts";
 import {
   chatLabel,
   chatSettingsTab,
@@ -199,6 +202,7 @@ export class AppShell extends LitElement {
 
   private unsubscribe?: () => void;
   private detachChanges?: () => void;
+  private detachCommands?: () => void;
   private unsubscribeStore?: () => void;
   private unsubscribeQueue?: () => void;
   private detachFault?: () => void;
@@ -261,6 +265,10 @@ export class AppShell extends LitElement {
     if (isNarrowLayout()) {
       this._partyOpen = false;
       this._activityOpen = false;
+    }
+    if (this.windowKind === null) {
+      this.detachCommands = registerCommands(this.handleAppCommand);
+      document.addEventListener("keydown", this.onShortcut);
     }
     this.addEventListener("open-history-browser", this.openHistoryBrowser);
     this.addEventListener("open-debug-window", this.openDebugWindow);
@@ -374,6 +382,9 @@ export class AppShell extends LitElement {
     window.removeEventListener("chronicles:connection-needed", this.onConnectionNeeded);
     this.detachFault?.();
     this.detachFault = undefined;
+    this.detachCommands?.();
+    this.detachCommands = undefined;
+    document.removeEventListener("keydown", this.onShortcut);
     this.detachChanges?.();
     this.detachChanges = undefined;
     this.unsubscribe?.();
@@ -406,6 +417,75 @@ export class AppShell extends LitElement {
 
   private onPopState = (): void => {
     void this.applyRoute();
+  };
+
+  /** Master-window handler for the shared menu/shortcut command surface. */
+  private handleAppCommand = (command: MenuCommand): boolean => {
+    if (this.windowKind !== null || !this._authReady || !this._authStatus?.authenticated) {
+      return false;
+    }
+    switch (command.type) {
+      case "open-library":
+        this._overlay = { kind: "library", library: command.library };
+        return true;
+      case "open-settings":
+        this.openSettings(
+          new CustomEvent("open-settings", { detail: { tab: command.tab } }),
+        );
+        return true;
+      case "open-users":
+        this.openUsers();
+        return true;
+      case "open-chat-settings":
+        this.openChatSettings();
+        return true;
+      case "open-chat-lorebook":
+        this.openChatLorebook(
+          new CustomEvent("open-chat-lorebook", { detail: { global: command.global } }),
+        );
+        return true;
+      case "open-context":
+        this.openContext();
+        return true;
+      case "open-debug":
+        this.openDebugWindow(
+          new CustomEvent("open-debug-window", {
+            detail: command.tab ? { tab: command.tab } : undefined,
+          }),
+        );
+        return true;
+      case "close-chat":
+        void this.closeChat();
+        return true;
+      case "toggle-party-panel":
+        this.togglePartyPanel();
+        return true;
+      case "toggle-activity-panel":
+        this.toggleActivityPanel();
+        return true;
+      case "toggle-compressor":
+        this.toggleCompressor();
+        return true;
+      case "compressor-rate":
+        this.onCompressorRate(new CustomEvent("compressor-rate", { detail: command.rate }));
+        return true;
+      default: {
+        const exhaustive: never = command;
+        void exhaustive;
+        return false;
+      }
+    }
+  };
+
+  private onShortcut = (event: KeyboardEvent): void => {
+    if (this.windowKind !== null || !this._authReady || !this._authStatus?.authenticated) {
+      return;
+    }
+    const shortcut = matchShortcut(event, store.activeChatId !== null);
+    if (!shortcut) return;
+    event.preventDefault();
+    event.stopPropagation();
+    runCommand(shortcut.command);
   };
 
   private async initAuth(): Promise<void> {
