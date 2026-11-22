@@ -29,6 +29,8 @@ type LorebookBookRecord struct {
 	Scope     string
 	Name      string
 	Note      string
+	CreatedBy string
+	Version   string
 	Count     int
 	CreatedAt int64
 	UpdatedAt int64
@@ -37,7 +39,7 @@ type LorebookBookRecord struct {
 // ListLorebookBooks returns named books for one scope with entry counts.
 func (m *Manager) ListLorebookBooks(ctx context.Context, scope string) ([]LorebookBookRecord, error) {
 	rows, err := m.core.QueryContext(ctx,
-		`SELECT b.id, b.scope, b.name, b.note, b.created_at, b.updated_at,
+		`SELECT b.id, b.scope, b.name, b.note, b.created_by, b.version, b.created_at, b.updated_at,
 			(SELECT COUNT(*) FROM lorebook l WHERE l.scope = b.scope AND l.book = b.name)
 		 FROM lorebook_book b
 		 WHERE b.scope = ?
@@ -49,7 +51,7 @@ func (m *Manager) ListLorebookBooks(ctx context.Context, scope string) ([]Lorebo
 	out := []LorebookBookRecord{}
 	for rows.Next() {
 		var rec LorebookBookRecord
-		if err := rows.Scan(&rec.ID, &rec.Scope, &rec.Name, &rec.Note,
+		if err := rows.Scan(&rec.ID, &rec.Scope, &rec.Name, &rec.Note, &rec.CreatedBy, &rec.Version,
 			&rec.CreatedAt, &rec.UpdatedAt, &rec.Count); err != nil {
 			return nil, fmt.Errorf("storage: scan lorebook book: %w", err)
 		}
@@ -62,10 +64,11 @@ func (m *Manager) ListLorebookBooks(ctx context.Context, scope string) ([]Lorebo
 func (m *Manager) GetLorebookBook(ctx context.Context, scope, name string) (LorebookBookRecord, error) {
 	var rec LorebookBookRecord
 	err := m.core.QueryRowContext(ctx,
-		`SELECT b.id, b.scope, b.name, b.note, b.created_at, b.updated_at,
+		`SELECT b.id, b.scope, b.name, b.note, b.created_by, b.version, b.created_at, b.updated_at,
 			(SELECT COUNT(*) FROM lorebook l WHERE l.scope = b.scope AND l.book = b.name)
 		 FROM lorebook_book b WHERE b.scope = ? AND b.name = ?`, scope, name).
-		Scan(&rec.ID, &rec.Scope, &rec.Name, &rec.Note, &rec.CreatedAt, &rec.UpdatedAt, &rec.Count)
+		Scan(&rec.ID, &rec.Scope, &rec.Name, &rec.Note, &rec.CreatedBy, &rec.Version,
+			&rec.CreatedAt, &rec.UpdatedAt, &rec.Count)
 	if errors.Is(err, sql.ErrNoRows) {
 		return LorebookBookRecord{}, fmt.Errorf("storage: lorebook book %s/%s: %w", scope, name, ErrNotFound)
 	}
@@ -83,14 +86,36 @@ func (m *Manager) PutLorebookBook(ctx context.Context, rec LorebookBookRecord) (
 	}
 	rec.UpdatedAt = now
 	if _, err := m.core.ExecContext(ctx,
-		`INSERT INTO lorebook_book (scope, name, note, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?)
-		 ON CONFLICT (scope, name) DO UPDATE SET note=excluded.note, updated_at=excluded.updated_at`,
-		rec.Scope, rec.Name, rec.Note, rec.CreatedAt, rec.UpdatedAt,
+		`INSERT INTO lorebook_book (scope, name, note, created_by, version, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)
+		 ON CONFLICT (scope, name) DO UPDATE SET note=excluded.note,
+			created_by=excluded.created_by, version=excluded.version, updated_at=excluded.updated_at`,
+		rec.Scope, rec.Name, rec.Note, rec.CreatedBy, rec.Version, rec.CreatedAt, rec.UpdatedAt,
 	); err != nil {
 		return LorebookBookRecord{}, fmt.Errorf("storage: put lorebook book %s/%s: %w", rec.Scope, rec.Name, err)
 	}
 	return m.GetLorebookBook(ctx, rec.Scope, rec.Name)
+}
+
+// RenameLorebookBook moves one user book and all its entries to a new name in
+// one transaction. It is the identity migration/rename seam.
+func (m *Manager) RenameLorebookBook(ctx context.Context, scope, oldName, newName string) error {
+	tx, err := m.core.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("storage: rename lorebook book: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE lorebook_book SET name = ?, updated_at = ? WHERE scope = ? AND name = ?`,
+		newName, time.Now().Unix(), scope, oldName); err != nil {
+		return fmt.Errorf("storage: rename lorebook book %s/%s: %w", scope, oldName, err)
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE lorebook SET book = ? WHERE scope = ? AND book = ?`,
+		newName, scope, oldName); err != nil {
+		return fmt.Errorf("storage: rename lorebook entries %s/%s: %w", scope, oldName, err)
+	}
+	return tx.Commit()
 }
 
 // DeleteLorebookBook removes one named book and its entries.

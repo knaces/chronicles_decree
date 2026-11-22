@@ -31,7 +31,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/imageasset` | 1 | 1 | src/fsutil |
 | `src/jsonc` | 1 | 1 |  |
 | `src/library` | 1 | 1 | src/apperr |
-| `src/lorebookmgr` | 6 | 1 | src/apperr, src/chatsettings, src/lorebooks, src/notify, src/refs, src/storage, src/universe |
+| `src/lorebookmgr` | 7 | 2 | src/apperr, src/chatsettings, src/identity, src/lorebooks, src/notify, src/refs, src/storage, src/universe |
 | `src/lorebooks` | 4 | 1 | src/textmatch |
 | `src/macros` | 1 | 1 |  |
 | `src/media` | 1 | 1 | src/fsutil |
@@ -175,6 +175,7 @@ flowchart LR
   p22 --> p18
   p24 --> p6
   p25 --> p14
+  p25 --> p20
   p25 --> p26
   p25 --> p30
   p25 --> p33

@@ -90,6 +90,8 @@ var profileStatements = []string{
 		scope TEXT NOT NULL,            -- user
 		name TEXT NOT NULL,
 		note TEXT NOT NULL DEFAULT '',
+		created_by TEXT NOT NULL DEFAULT '',
+		version TEXT NOT NULL DEFAULT '',
 		created_at INTEGER NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL DEFAULT 0
 	)`,

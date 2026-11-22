@@ -161,6 +161,9 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	scrollEngine.SetSecrets(secretsMgr)
 	lorebooks := lorebookmgr.New(store, universes)
 	lorebooks.SetNotifier(bus.Publish)
+	if err := lorebooks.MigrateLegacyNames(ctx); err != nil {
+		log.Printf("space %d: lorebook book name migration: %v", userID, err)
+	}
 	scrollEngine.SetLorebooks(lorebooks)
 	chats := chat.New(store, universes, apis, scrollEngine)
 	chats.SetDefaults(m.defaults.User)

@@ -130,6 +130,13 @@ func (m *Manager) putEntry(ctx context.Context, target Target, name string, spec
 }
 
 func (m *Manager) entriesFor(ctx context.Context, target Target) ([]lorebooks.Entry, error) {
+	if target.Type == TypeUser {
+		name, err := m.canonicalBookName(ctx, target.ID)
+		if err != nil {
+			return nil, err
+		}
+		target.ID = name
+	}
 	h, err := m.homeFor(target)
 	if err != nil {
 		return nil, err

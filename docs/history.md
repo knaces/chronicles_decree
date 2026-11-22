@@ -95,8 +95,13 @@ phase; do not log every commit here.
   added the WebUI v8 coverage report and floors (`npm run test:coverage`, run
   by `scripts/check` unless skipped). FR-26 reran the full gate on the clean
   tree and tagged the first release, annotated `v0.1.0`; builds stamp
-  `git describe --tags`, so `-version` matches the tag. Full `scripts/check`
-  passed.
+  `git describe --tags`, so `-version` matches the tag. FR-08C then closed the
+  lorebook half of the identity model: user lorebook books use canonical
+  `CODE_Display` names, `created_by`/`version` metadata (profile v11),
+  display-stripped labels, canonical-or-display target resolution, and a
+  space-open migration that renames legacy books, moves their entries, and
+  rewrites chat `lorebook.refs`; book import/export is deferred (D-099) on the
+  same metadata shape. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

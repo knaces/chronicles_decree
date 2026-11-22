@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./styles";
 import { api } from "../api/client";
+import { displayName } from "../api/naming";
 import { store } from "../state/store";
 import { publishChange, subscribeChange } from "../state/changes";
 import { toast } from "../state/toast";
@@ -336,6 +337,8 @@ export class ChatLorebookScreen extends LitElement {
             type: book.type,
             id: book.id,
             name: book.name,
+            created_by: book.created_by,
+            version: book.version,
             entries: book.entries,
           };
         }
@@ -485,10 +488,10 @@ export class ChatLorebookScreen extends LitElement {
     if (!book) return;
     const verb = book.type === "user" ? "Delete the user lorebook" : "Clear every entry in";
     if (!(await confirmAction(book.type === "user" ? "Delete lorebook" : "Clear lorebook",
-      `${verb} "${book.name}"?`, true, book.type === "user" ? "Delete" : "Clear"))) return;
+      `${verb} "${displayName(book.name)}"?`, true, book.type === "user" ? "Delete" : "Clear"))) return;
     try {
       await api.lorebooks.deleteBook(book.type, book.id);
-      toast(book.type === "user" ? `deleted ${book.name}` : `cleared ${book.name}`, "success");
+      toast(book.type === "user" ? `deleted ${displayName(book.name)}` : `cleared ${book.name}`, "success");
       this._selectedEntry = null;
       await this.loadBooks();
       if (book.type === "user") {
@@ -547,10 +550,10 @@ export class ChatLorebookScreen extends LitElement {
     const bookName = name?.trim();
     if (!bookName) return;
     try {
-      await api.lorebooks.createBook("user", bookName, {});
-      toast(`created ${bookName}`, "success");
+      const created = await api.lorebooks.createBook("user", bookName, {});
+      toast(`created ${displayName(created.name)}`, "success");
       await this.loadBooks();
-      const book = this._books.find((b) => b.type === "user" && b.id === bookName);
+      const book = this._books.find((b) => b.type === "user" && b.id === created.id);
       if (book) {
         await this.selectBook(book);
         this.notifyLorebook(book);

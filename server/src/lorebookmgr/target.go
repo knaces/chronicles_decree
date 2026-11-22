@@ -84,7 +84,11 @@ func (m *Manager) validateTarget(ctx context.Context, t Target) (Target, error) 
 		if id == "" {
 			return Target{}, fmt.Errorf("%w: user lorebook name is required", apperr.ErrValidation)
 		}
-		return Target{Type: TypeUser, ID: id}, nil
+		name, err := m.canonicalBookName(ctx, id)
+		if err != nil {
+			return Target{}, err
+		}
+		return Target{Type: TypeUser, ID: name}, nil
 	case TypeUniverse:
 		if id == "" {
 			return Target{}, fmt.Errorf("%w: universe id (name) is required", apperr.ErrValidation)

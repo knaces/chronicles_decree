@@ -75,6 +75,9 @@ export interface LorebookBook {
   id: string;
   name: string;
   count: number;
+  /** User books only: sharing metadata (blank until an import sets it). */
+  created_by?: string;
+  version?: string;
   entries?: string[] | Record<string, LorebookSpec>;
 }
 
@@ -82,6 +85,8 @@ export interface LorebookBookDetail {
   type: LorebookType;
   id: string;
   name: string;
+  created_by?: string;
+  version?: string;
   entries: Record<string, LorebookSpec>;
 }
 

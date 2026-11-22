@@ -115,6 +115,11 @@ func (h userHome) prepareCreate(ctx context.Context) error {
 }
 
 func (h userHome) ensureBook(ctx context.Context) error {
+	if _, err := h.m.store.GetLorebookBook(ctx, string(TypeUser), h.book); err == nil {
+		return nil
+	} else if !errors.Is(err, storage.ErrNotFound) {
+		return err
+	}
 	_, err := h.m.store.PutLorebookBook(ctx, storage.LorebookBookRecord{
 		Scope: string(TypeUser), Name: h.book,
 	})

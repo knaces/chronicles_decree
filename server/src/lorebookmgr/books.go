@@ -11,6 +11,7 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/refs"
@@ -37,6 +38,9 @@ type Book struct {
 	ID    string `json:"id"`
 	Name  string `json:"name"`
 	Count int    `json:"count"`
+	// User books only: sharing metadata (blank until set by an import).
+	CreatedBy string `json:"created_by,omitempty"`
+	Version   string `json:"version,omitempty"`
 
 	names []string
 	specs map[string]lorebooks.Spec
@@ -45,11 +49,13 @@ type Book struct {
 // MarshalJSON emits the union `entries` field selected by return mode.
 func (b Book) MarshalJSON() ([]byte, error) {
 	type bookJSON struct {
-		Type    Type   `json:"type"`
-		ID      string `json:"id"`
-		Name    string `json:"name"`
-		Count   int    `json:"count"`
-		Entries any    `json:"entries,omitempty"`
+		Type      Type   `json:"type"`
+		ID        string `json:"id"`
+		Name      string `json:"name"`
+		Count     int    `json:"count"`
+		CreatedBy string `json:"created_by,omitempty"`
+		Version   string `json:"version,omitempty"`
+		Entries   any    `json:"entries,omitempty"`
 	}
 	var entries any
 	switch {
@@ -59,7 +65,8 @@ func (b Book) MarshalJSON() ([]byte, error) {
 		entries = b.names
 	}
 	return json.Marshal(bookJSON{
-		Type: b.Type, ID: b.ID, Name: b.Name, Count: b.Count, Entries: entries,
+		Type: b.Type, ID: b.ID, Name: b.Name, Count: b.Count,
+		CreatedBy: b.CreatedBy, Version: b.Version, Entries: entries,
 	})
 }
 
@@ -83,10 +90,12 @@ func (b Book) EntrySpecs() map[string]lorebooks.Spec {
 // BookDetail is the whole book (all specs keyed by entry name).
 // BookDetail is the whole book (all specs keyed by entry name).
 type BookDetail struct {
-	Type    Type                      `json:"type"`
-	ID      string                    `json:"id"`
-	Name    string                    `json:"name"`
-	Entries map[string]lorebooks.Spec `json:"entries"`
+	Type      Type                      `json:"type"`
+	ID        string                    `json:"id"`
+	Name      string                    `json:"name"`
+	CreatedBy string                    `json:"created_by,omitempty"`
+	Version   string                    `json:"version,omitempty"`
+	Entries   map[string]lorebooks.Spec `json:"entries"`
 }
 
 // Compressor previews a compressed candidate for one lore entry. It must not
@@ -145,7 +154,8 @@ func (m *Manager) allBooks(ctx context.Context, typ Type, id string, mode Return
 		}
 		matched := false
 		for _, rec := range books {
-			if id != "" && !strings.EqualFold(id, rec.Name) {
+			if id != "" && !strings.EqualFold(id, rec.Name) &&
+				!strings.EqualFold(id, identity.DisplayName(rec.Name)) {
 				continue
 			}
 			matched = true
@@ -153,7 +163,9 @@ func (m *Manager) allBooks(ctx context.Context, typ Type, id string, mode Return
 			if err != nil {
 				return nil, err
 			}
-			out = append(out, bookFromEntries(TypeUser, rec.Name, rec.Name, entries, mode))
+			book := bookFromEntries(TypeUser, rec.Name, rec.Name, entries, mode)
+			book.CreatedBy, book.Version = rec.CreatedBy, rec.Version
+			out = append(out, book)
 		}
 		if typ == TypeUser && id != "" && !matched {
 			return nil, storage.ErrNotFound
@@ -269,7 +281,13 @@ func (m *Manager) bookForTarget(ctx context.Context, target Target, mode Return)
 	if err != nil {
 		return Book{}, err
 	}
-	return bookFromEntries(target.Type, target.ID, h.name(ctx), entries, mode), nil
+	book := bookFromEntries(target.Type, target.ID, h.name(ctx), entries, mode)
+	if target.Type == TypeUser {
+		if rec, err := m.store.GetLorebookBook(ctx, string(TypeUser), target.ID); err == nil {
+			book.CreatedBy, book.Version = rec.CreatedBy, rec.Version
+		}
+	}
+	return book, nil
 }
 
 // chatAttachments returns the chat's universe and attached user books.
@@ -282,6 +300,13 @@ func (m *Manager) chatAttachments(ctx context.Context, chatID int64) (string, []
 	var list []string
 	if raw := strings.TrimSpace(settings[chatsettings.LorebookRefs]); raw != "" {
 		_ = json.Unmarshal([]byte(raw), &list)
+	}
+	// Refs may predate the identity migration or be display names; resolve
+	// them to canonical book names for lookup.
+	for i, ref := range list {
+		if canonical, err := m.canonicalBookName(ctx, ref); err == nil {
+			list[i] = canonical
+		}
 	}
 	return universeName, refs.NormalizeFold(list), nil
 }
@@ -339,6 +364,13 @@ func bookMatches(book Book, needle string) bool {
 
 // Book returns the full book for one target.
 func (m *Manager) Book(ctx context.Context, t Target) (BookDetail, error) {
+	if typ, err := ParseType(string(t.Type)); err == nil && typ == TypeUser {
+		name, nameErr := m.canonicalBookName(ctx, t.ID)
+		if nameErr != nil {
+			return BookDetail{}, nameErr
+		}
+		t.ID = name
+	}
 	target, err := m.validateTarget(ctx, t)
 	if err != nil {
 		return BookDetail{}, err
@@ -362,14 +394,27 @@ func (m *Manager) Book(ctx context.Context, t Target) (BookDetail, error) {
 	for _, entry := range entries {
 		specs[entry.Name] = entry.Spec()
 	}
-	return BookDetail{
+	detail := BookDetail{
 		Type: target.Type, ID: target.ID, Name: h.name(ctx), Entries: specs,
-	}, nil
+	}
+	if target.Type == TypeUser {
+		if rec, err := m.store.GetLorebookBook(ctx, string(TypeUser), target.ID); err == nil {
+			detail.CreatedBy, detail.Version = rec.CreatedBy, rec.Version
+		}
+	}
+	return detail, nil
 }
 
 // CreateBook creates a book with the supplied entries. It returns
 // ErrInUse when the book already exists or already has entries.
 func (m *Manager) CreateBook(ctx context.Context, t Target, entries map[string]lorebooks.Spec) (BookDetail, error) {
+	if typ, err := ParseType(string(t.Type)); err == nil && typ == TypeUser {
+		name, nameErr := m.newBookName(ctx, t.ID)
+		if nameErr != nil {
+			return BookDetail{}, nameErr
+		}
+		t.ID = name
+	}
 	target, err := m.validateTarget(ctx, t)
 	if err != nil {
 		return BookDetail{}, err
@@ -381,15 +426,27 @@ func (m *Manager) CreateBook(ctx context.Context, t Target, entries map[string]l
 	if err := h.prepareCreate(ctx); err != nil {
 		return BookDetail{}, err
 	}
-	return m.PutBook(ctx, target, entries)
+	return m.putBook(ctx, target, entries)
 }
 
 // PutBook replaces the whole book.
 func (m *Manager) PutBook(ctx context.Context, t Target, entries map[string]lorebooks.Spec) (BookDetail, error) {
+	if typ, err := ParseType(string(t.Type)); err == nil && typ == TypeUser {
+		name, nameErr := m.canonicalBookName(ctx, t.ID)
+		if nameErr != nil {
+			return BookDetail{}, nameErr
+		}
+		t.ID = name
+	}
 	target, err := m.validateTarget(ctx, t)
 	if err != nil {
 		return BookDetail{}, err
 	}
+	return m.putBook(ctx, target, entries)
+}
+
+// putBook writes normalized entries for an already-resolved target.
+func (m *Manager) putBook(ctx context.Context, target Target, entries map[string]lorebooks.Spec) (BookDetail, error) {
 	normalized := make(map[string]lorebooks.Spec, len(entries))
 	for name, spec := range entries {
 		entry, err := spec.Normalize(name)

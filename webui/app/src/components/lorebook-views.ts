@@ -1,6 +1,7 @@
 // Presentational panes for the lorebook screen: books, entries, the entry
 // editor, and the chat attachment strip. The element owns state and actions.
 import { html } from "lit";
+import { displayName } from "../api/naming";
 import { store } from "../state/store";
 import { entryMeta, entryTags } from "../state/lorebook-filter";
 import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../api/types";
@@ -17,6 +18,11 @@ export const TYPE_LABEL: Record<LorebookType, string> = {
 
 export function bookKey(book: LorebookBook): string {
   return `${book.type}:${book.id}`;
+}
+
+/** User-facing label: user books show the display part of the canonical name. */
+export function bookLabel(book: { type: LorebookType; name: string }): string {
+  return book.type === "user" ? displayName(book.name) : book.name;
 }
 
 export const BOOK_SORTS: PickSortOption[] = [
@@ -57,9 +63,12 @@ export interface LorebookHost {
 export function bookItems(books: LorebookBook[]): PickItem[] {
   return books.map((book) => ({
     key: bookKey(book),
-    label: book.name,
-    meta: `${TYPE_LABEL[book.type]} · ${book.id}`,
+    label: bookLabel(book),
+    meta: book.type === "user"
+      ? `${TYPE_LABEL[book.type]} · ${book.created_by || "local"}`
+      : `${TYPE_LABEL[book.type]} · ${book.id}`,
     tags: [`type:${book.type}`],
+    keywords: [book.name],
     badges: [String(book.count)],
     values: { count: book.count ?? 0 },
   }));
@@ -108,7 +117,7 @@ export function entryFilters(book: LorebookBookDetail | null): PickFilterOption[
 export function attachOptions(options: LorebookBook[]): SelectOption[] {
   return options.map((book) => ({
     key: book.name,
-    label: book.name,
+    label: bookLabel(book),
     meta: `${book.count} ${book.count === 1 ? "entry" : "entries"}`,
   }));
 }
@@ -188,7 +197,7 @@ export function renderEntriesPane(host: LorebookHost) {
   return html`
     <div class="pane">
       <div class="pane-head">
-        <h4>${host._book.name} <ui-help label="entry switches" text="The switch on each entry row is the enable gate: a disabled entry never triggers, whatever its turn, keyword or probability methods say."></ui-help></h4>
+        <h4>${bookLabel(host._book)} <ui-help label="entry switches" text="The switch on each entry row is the enable gate: a disabled entry never triggers, whatever its turn, keyword or probability methods say."></ui-help></h4>
         <token-count
           .texts=${Object.values(host._book.entries ?? {}).map((entry) => entry.description ?? "")}
           label="book total"
@@ -240,7 +249,7 @@ export function renderEntryEditor(host: LorebookHost) {
   return html`
     <main>
       <h4>
-        ${entry ? `Edit: ${selected}` : `New entry in ${book.name}`}
+        ${entry ? `Edit: ${selected}` : `New entry in ${bookLabel(book)}`}
         <span class="badge">${TYPE_LABEL[book.type]}</span>
       </h4>
       <lorebook-entry-editor

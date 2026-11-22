@@ -28,6 +28,7 @@ var profileMigrations = []migration{
 	{version: 8, name: "drop api type", apply: profileDropAPITypeMigration},
 	{version: 9, name: "promptbook identity metadata", apply: profilePromptbookIdentityMigration},
 	{version: 10, name: "api name column", apply: profileAPINameMigration},
+	{version: 11, name: "lorebook book identity metadata", apply: profileLorebookBookIdentityMigration},
 }
 
 var chatMigrations = []migration{
@@ -200,6 +201,32 @@ func profilePromptbookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
 		var exists int
 		if err := tx.QueryRowContext(ctx,
 			`SELECT COUNT(*) FROM pragma_table_info('promptbook') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profileLorebookBookIdentityMigration adds the sharing metadata to named
+// user lorebook books (same shape as promptbook and character/universe cards).
+func profileLorebookBookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"created_by", `ALTER TABLE lorebook_book ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`},
+		{"version", `ALTER TABLE lorebook_book ADD COLUMN version TEXT NOT NULL DEFAULT ''`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('lorebook_book') WHERE name = ?`, column.name).Scan(&exists); err != nil {
 			return err
 		}
 		if exists > 0 {

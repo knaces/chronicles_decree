@@ -393,7 +393,7 @@ direction to settle in the packet, not a decision already made.
 | N-01 | A1 login limiter / session attestation | FR-03, FR-03B | limiter landed; attestation pending |
 | N-02 | A2 chat-scoped registries / close-delete | FR-04 | landed |
 | N-03 | A3 template identity + duplicate names | FR-06A, FR-06B, FR-06C | closed |
-| N-04 | A4 labels, references, creation dates | FR-08A, FR-08B, FR-08C | FR-08A/B landed; FR-08C deferred |
+| N-04 | A4 labels, references, creation dates | FR-08A, FR-08B, FR-08C | landed |
 | N-05 | A5 preview/tokenizer connection gate | FR-05 | landed |
 | N-06 | A6 two sparse-patch engines | FR-07 | not started |
 | N-07 | B1/B2 override forms and scopes | FR-11A, FR-11B | landed: shell + history, images (both scopes), chat compression |
@@ -882,9 +882,17 @@ update/skip/overwrite/copy) and identity slots; the promptbook library has
 creator/version fields, an import action, and per-entry export. Tests cover
 canonical upserts, display updates, import modes, and the name/ref migration.
 
-**FR-08C — Lorebook book identity (decision, M).** A4/N-04: decide whether
-user lorebook books join the same name/metadata/import model now or defer; do
-not fork a third metadata shape. Chat/universe entries stay owned by their
+**FR-08C — Lorebook book identity (M) — landed 2026-11-21.** A4/N-04: user
+lorebook books join the same identity model as promptbook: canonical
+`CODE_Display` names (plain names allocate today's code, same-display creates
+get the next slot), `created_by`/`version` metadata on `lorebook_book`
+(profile v11), display stripping in the library/pickers, and a space-open
+migration that renames legacy books, moves their entries, and rewrites every
+chat `lorebook.refs` attachment. Targets resolve canonical or unique display
+names. Chat and universe books stay entity-owned and unversioned. Book
+import/export is deferred (D-099) because no bundle format exists yet; the
+metadata shape is already in place so it can reuse the promptbook import
+rules instead of forking a third shape. Chat/universe entries stay owned by their
 entity.
 
 **FR-09 — Shared parsing/containment helpers and transport shape cleanup

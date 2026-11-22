@@ -9,7 +9,9 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/notify"
@@ -351,6 +353,12 @@ func TestResolveChat(t *testing.T) {
 func TestUserBooksAndChatFilter(t *testing.T) {
 	t.Parallel()
 	m, store, chatID := newStack(t)
+	now := time.Date(2026, 11, 21, 12, 0, 0, 0, time.UTC)
+	m.SetNow(func() time.Time { return now })
+	code := identity.Prefix(now)
+	bookA := code + "_Book A"
+	bookB := code + "_Book B"
+	emptyBook := code + "_Empty"
 	ctx := context.Background()
 	if _, err := m.CreateEntry(ctx, target(lorebookmgr.TypeUser, "Book A"), "a", spec("A", "alpha")); err != nil {
 		t.Fatalf("create Book A: %v", err)
@@ -369,7 +377,7 @@ func TestUserBooksAndChatFilter(t *testing.T) {
 	if len(userBooks) != 3 {
 		t.Fatalf("user books = %+v, want Book A, Book B, Empty", userBooks)
 	}
-	if userBooks[2].Name != "Empty" || userBooks[2].Count != 0 {
+	if userBooks[2].Name != emptyBook || userBooks[2].Count != 0 {
 		t.Fatalf("empty book = %+v", userBooks[2])
 	}
 
@@ -381,8 +389,9 @@ func TestUserBooksAndChatFilter(t *testing.T) {
 	if len(chatBooks) != 2 {
 		t.Fatalf("chat books without attachments = %+v", chatBooks)
 	}
-	// Attach both user books.
-	if err := store.SetUniverseSetting(ctx, chatID, "lorebook.refs", `["Book A","Book B"]`); err != nil {
+	// Attach both user books by canonical name.
+	attach := `["` + bookA + `","` + bookB + `"]`
+	if err := store.SetUniverseSetting(ctx, chatID, "lorebook.refs", attach); err != nil {
 		t.Fatalf("attach: %v", err)
 	}
 	chatBooks, err = m.Books(ctx, lorebookmgr.BookQuery{ChatID: chatID, Return: lorebookmgr.ReturnEntries})
@@ -408,7 +417,7 @@ func TestUserBooksAndChatFilter(t *testing.T) {
 		t.Fatalf("resolved entries = %+v", names)
 	}
 	// Deleting an empty book removes it from the list.
-	if err := m.DeleteBook(ctx, target(lorebookmgr.TypeUser, "Empty")); err != nil {
+	if err := m.DeleteBook(ctx, target(lorebookmgr.TypeUser, emptyBook)); err != nil {
 		t.Fatalf("delete empty book: %v", err)
 	}
 	userBooks, err = m.Books(ctx, lorebookmgr.BookQuery{Type: lorebookmgr.TypeUser})

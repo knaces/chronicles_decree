@@ -93,7 +93,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **10**
+`schema_version`: **11**
 
 ### `api`
 
@@ -202,8 +202,10 @@ Indexes:
 | 1 | `scope` | TEXT | no | — | no |
 | 2 | `name` | TEXT | no | — | no |
 | 3 | `note` | TEXT | no | `''` | no |
-| 4 | `created_at` | INTEGER | no | `0` | no |
-| 5 | `updated_at` | INTEGER | no | `0` | no |
+| 4 | `created_by` | TEXT | no | `''` | no |
+| 5 | `version` | TEXT | no | `''` | no |
+| 6 | `created_at` | INTEGER | no | `0` | no |
+| 7 | `updated_at` | INTEGER | no | `0` | no |
 
 Indexes:
 

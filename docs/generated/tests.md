@@ -422,6 +422,8 @@
 | `server/src/lorebookmgr/manager_test.go` | `TestResolveChat` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestUserBooksAndChatFilter` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestValidation` | test |
+| `server/src/lorebookmgr/migrate_test.go` | `TestMigrateLegacyBookNames` | test |
+| `server/src/lorebookmgr/migrate_test.go` | `TestMigrateLegacyBookNamesLeavesCanonical` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestCooldown` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestEvaluatePlacements` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestMatchWindowOnlyForMatchers` | test |
