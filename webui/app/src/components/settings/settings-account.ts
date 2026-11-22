@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { auth } from "../../state/auth";
 import { confirmAction } from "../overlays/prompt-dialog";
@@ -24,6 +24,7 @@ export class SettingsAccount extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
@@ -53,19 +54,7 @@ export class SettingsAccount extends LitElement {
         border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
-      .row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      .row .spacer {
-        flex: 1;
-      }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
+
       .error {
         color: var(--danger);
         font-size: var(--font-label);

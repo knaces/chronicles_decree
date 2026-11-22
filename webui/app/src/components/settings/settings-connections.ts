@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import type {
   API,
@@ -86,6 +86,7 @@ export class SettingsConnections extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: flex;
@@ -297,10 +298,7 @@ export class SettingsConnections extends LitElement {
       .muted {
         color: var(--muted);
       }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
+
       .endpoint-box {
         border: 1px solid var(--border);
         border-radius: var(--radius);

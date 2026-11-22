@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import "../ui/ui-help";
 import { auth } from "../../state/auth";
@@ -21,6 +21,7 @@ export class SettingsSystem extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
@@ -32,21 +33,14 @@ export class SettingsSystem extends LitElement {
         gap: 2px;
         font-size: var(--font-label);
       }
-      .hint {
-        color: var(--muted);
-        font-size: var(--font-hint);
-      }
+
       .error {
         color: var(--danger);
       }
       .ok {
         color: #6fbf73;
       }
-      .row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
+
     `,
   ];
 

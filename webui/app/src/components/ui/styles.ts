@@ -351,12 +351,14 @@ export const uiStyles = css`
   }
 
   /* actions */
+  .actions,
   .actions-bar {
     display: flex;
     gap: 6px;
     align-items: center;
     flex-wrap: wrap;
   }
+  .actions .spacer,
   .actions-bar .spacer {
     flex: 1;
   }
@@ -366,9 +368,12 @@ export const uiStyles = css`
     .grid-3 {
       grid-template-columns: 1fr;
     }
+    .actions,
     .actions-bar {
       gap: var(--space-1);
     }
+    .actions button,
+    .actions .primary,
     .actions-bar button,
     .actions-bar .primary {
       flex: 1 1 auto;

@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { loadProfile } from "../../state/profile";
 import { toast } from "../../state/toast";
 import { store } from "../../state/store";
@@ -37,6 +37,7 @@ export class SettingsScroll extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
@@ -57,15 +58,7 @@ export class SettingsScroll extends LitElement {
         gap: 2px;
         font-size: var(--font-label);
       }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
-      .actions {
-        display: flex;
-        gap: var(--space-2);
-        align-items: center;
-      }
+
       .priority {
         display: flex;
         gap: 6px;

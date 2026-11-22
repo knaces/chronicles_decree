@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import type { PayloadPreview } from "../../api/types";
 import "./payload-viewer";
 
@@ -12,6 +12,7 @@ export class PayloadPreviewModal extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         position: fixed;
@@ -44,11 +45,7 @@ export class PayloadPreviewModal extends LitElement {
       header .spacer {
         flex: 1;
       }
-      .actions {
-        display: flex;
-        gap: 6px;
-        justify-content: flex-end;
-      }
+      .actions { justify-content: flex-end; }
     `,
   ];
 

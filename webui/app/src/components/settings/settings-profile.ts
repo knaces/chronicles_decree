@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
 import { loadProfile, patchProfile } from "../../state/profile";
@@ -43,6 +43,7 @@ export class SettingsProfile extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
@@ -54,10 +55,7 @@ export class SettingsProfile extends LitElement {
         gap: 2px;
         font-size: var(--font-label);
       }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
+
       input,
       select,
       textarea {
@@ -95,11 +93,7 @@ export class SettingsProfile extends LitElement {
       .ok {
         color: #6fbf73;
       }
-      .actions {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
+
       fieldset {
         border: 1px solid var(--border);
         border-radius: var(--radius);

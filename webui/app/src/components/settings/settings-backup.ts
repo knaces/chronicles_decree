@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { auth } from "../../state/auth";
 import { confirmAction } from "../overlays/prompt-dialog";
@@ -21,16 +21,14 @@ export class SettingsBackup extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
         gap: 10px;
         max-width: 860px;
       }
-      .hint {
-        color: var(--muted);
-        font-size: var(--font-hint);
-      }
+
       .error {
         color: var(--danger);
       }
@@ -59,12 +57,7 @@ export class SettingsBackup extends LitElement {
         border-radius: var(--radius-sm);
         background: var(--panel);
       }
-      .row {
-        display: flex;
-        gap: var(--space-2);
-        align-items: center;
-        flex-wrap: wrap;
-      }
+
       .name {
         font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
         font-size: var(--font-label);
@@ -75,11 +68,7 @@ export class SettingsBackup extends LitElement {
         flex: 1;
         min-width: 160px;
       }
-      .actions {
-        display: flex;
-        gap: var(--space-1);
-        align-items: center;
-      }
+
       .link-button {
         padding: 3px 8px;
         border: 1px solid var(--border);

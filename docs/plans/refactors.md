@@ -1,9 +1,10 @@
 # Refactor track (post-foundation)
 
 Status: R1 (command bus + shortcuts) and R2 (component directories) landed
-2026-11-22; R3 tokens and R4 listener consistency remain. Foundation hardening
-(FR-00..FR-26) and the D-105 storage migration are complete; these are the
-remaining structure/mechanism refactors from `foundation-replan.md` section B.
+2026-11-22; R3 tokens is in progress (settings family landed); R4 listener
+consistency remains. Foundation hardening (FR-00..FR-26) and the D-105 storage
+migration are complete; these are the remaining structure/mechanism refactors
+from `foundation-replan.md` section B.
 
 ## Current audit
 
@@ -80,12 +81,31 @@ splitting by family would leave the tree uncompilable between commits. Keep
 `components/` root only for `app-shell.ts`, `app-shell-windows.ts`, and the PWA
 manifest test.
 
-## R3. Design-token pass (B10)
+## R3. Design-token pass (B10) - in progress (settings family landed 2026-11-22)
 
 Promote `.hint`, `.badge`, `.row`, `.actions`, and control text sizes to
 `uiStyles`/tokens one screen family at a time; delete local copies only after
 all users in that family move. Verify Appearance font/density changes reach the
 migrated screens.
+
+Landed:
+- `uiStyles` now owns `.actions` (the previous `.actions-bar` stays as an alias
+  and both share the narrow-screen rules).
+- Settings family: `debug-image-lab`, `payload-preview`, `settings-about`,
+  `settings-account`, `settings-appearance`, `settings-backup`,
+  `settings-connections`, `settings-debug`, `settings-generation`,
+  `settings-profile`, `settings-scroll`, `settings-shared`, `settings-system`,
+  and `settings-users` compose `uiStyles` and drop local `.hint`, `.row`, and
+  `.actions` copies. Local deviations are kept deliberately: accent/risk/type
+  badges, the connections 2 px nav row, the backup/scroll action gaps where a
+  token step would change density, and `settings-appearance`'s `p.hint`
+  margin reset.
+- Verified the token path live: raising `--ui-font-hint` on the document
+  updates the migrated account hints, and the shared row renders 8 px gaps with
+  wrapping.
+
+Remaining families: chat, library, ui/overlays (only where a local copy is
+exact; row templates rendered by `virtual-list` keep their own presentation).
 
 ## R4. Listener consistency (B12)
 
@@ -97,5 +117,6 @@ channel rather than opening a new one. No project-wide signal migration.
 
 1. R1 command bus + shortcuts (this packet).
 2. R2 directories, one family per commit.
-3. R3 tokens (screen families, highest-visibility first).
+3. R3 tokens (screen families, highest-visibility first; settings landed, chat
+   and library next).
 4. R4 opportunistically; record any skipped module in `docs/deferred.md`.

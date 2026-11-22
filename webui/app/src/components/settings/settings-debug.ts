@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { store } from "../../state/store";
 import { toast } from "../../state/toast";
@@ -33,6 +33,7 @@ export class SettingsDebug extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
@@ -64,19 +65,11 @@ export class SettingsDebug extends LitElement {
         align-items: center;
         font-size: var(--font-label);
       }
-      .row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
+
       textarea {
         min-height: 3em;
       }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
+
       .error {
         color: var(--danger);
         font-size: var(--font-label);

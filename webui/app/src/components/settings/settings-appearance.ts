@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import {
   UI_DEFAULTS,
   UI_PRESETS,
@@ -37,6 +37,7 @@ export class SettingsAppearance extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
@@ -89,17 +90,8 @@ export class SettingsAppearance extends LitElement {
         border-radius: var(--radius-sm);
         background: none;
       }
-      .row {
-        display: flex;
-        gap: var(--space-2);
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      .hint {
-        margin: 0;
-        color: var(--muted);
-        font-size: var(--font-hint);
-      }
+
+      .hint { margin: 0; }
       textarea {
         min-height: 9em;
         font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;

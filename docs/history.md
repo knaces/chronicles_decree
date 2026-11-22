@@ -23,6 +23,23 @@ phase; do not log every commit here.
 - Go tests/vet/lint and WebUI tests/build; live starter picker and reload on a
   packaged build; full `scripts/check` gate.
 
+## 2026-11-22 - Refactor track: settings design tokens
+
+**Scope**
+- R3 (B10) settings family: the settings screens compose `uiStyles` and drop
+  local `.hint`, `.row`, and `.actions` copies; `uiStyles` now owns `.actions`
+  (`.actions-bar` remains an alias, same narrow-screen rules).
+- Deliberate local deviations kept: accent/risk/connection-type badges, the
+  2 px connections nav row, backup/scroll action gaps, and the appearance
+  `p.hint` margin reset.
+- Remaining R3 families: chat, library, ui/overlays.
+
+**Verification**
+- Live packaged build: document-level `--ui-font-hint` reaches migrated hints,
+  and the shared row uses the token gap/wrap.
+- WebUI typecheck, 112 test files / 595 tests, production build; full
+  `scripts/check`.
+
 ## 2026-11-22 - Refactor track: component directories
 
 **Scope**

@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { toast } from "../../state/toast";
 import { confirmAction } from "../overlays/prompt-dialog";
@@ -20,6 +20,7 @@ export class SettingsShared extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
@@ -33,12 +34,7 @@ export class SettingsShared extends LitElement {
         display: grid;
         gap: 6px;
       }
-      .row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
+
       .spacer {
         flex: 1;
       }
