@@ -66,7 +66,11 @@ go run ./cmd/docsgen -root .. -check
 if [ "$skip_webui" -eq 0 ]; then
   cd "$repo/webui"
   echo "==> webui tests"
-  npm test
+  if [ "$skip_coverage" -eq 1 ]; then
+    npm test
+  else
+    npm run test:coverage
+  fi
   echo "==> webui unused symbols"
   npm run lint:unused
   echo "==> webui build"

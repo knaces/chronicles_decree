@@ -32,7 +32,7 @@ not a reason.
 - `go test -race ./...` — race-detector run (CI uses this on Linux)
 - `scripts/build.ps1` (repo root) — build `builds/windows-amd64/chronicles-server.exe`, run tests, build the webui, and package `builds/windows-amd64/`; add `-SkipTests`/`-SkipWebUI` to skip a stage or `-Clean` to wipe the target and built UI first. `scripts/build.sh` is the POSIX equivalent (`--clean`). Every target (including Windows) packages into `builds/<target>/`.
 - Linux packaging: `scripts/build.sh --target linux-amd64 [--tar] [--clean]` (native) or `scripts/build.ps1 -Target linux-amd64 -Tar` (cross-build from Windows) produce `builds/<target>/` with the binary, `chronicles-dbtool`, `templates/`, `webui/`, and `packaging/` (systemd unit + install/uninstall). See `docs/deploy.md`. `CHRONICLES_DATA`/`CHRONICLES_LISTEN`/`CHRONICLES_PORT`/`CHRONICLES_WEBUI_ROOT`/`CHRONICLES_UNIVERSE_ROOT`/`CHRONICLES_CHARACTER_ROOT`/`CHRONICLES_DEFAULTS`/`CHRONICLES_TLS_CERT`/`CHRONICLES_TLS_KEY` supply defaults for the flags.
-- `scripts/check.ps1` / `check.sh` - local quality gate: gofmt, vet, tests + coverage floors, lint, docs check, webui tests/build. `-SkipCoverage`/`--skip-coverage` runs tests without the profile; `-Race` adds `go test -race` when `CGO_ENABLED=1` (prints a skip note otherwise; CI owns the Linux race run).
+- `scripts/check.ps1` / `check.sh` - local quality gate: gofmt, vet, tests + coverage floors, lint, docs check, webui tests (coverage floors + report unless skipped)/build. `-SkipCoverage`/`--skip-coverage` runs tests without the profiles; `-Race` adds `go test -race` when `CGO_ENABLED=1` (prints a skip note otherwise; CI owns the Linux race run).
 - `go run ./cmd/covercheck -profile coverage.out` - enforce coverage floors (total 65% + curated package floors; `-list` prints every package). Floors live in `server/cmd/covercheck/main.go` and are documented in `docs/testing.md`.
 - `scripts/docs.ps1` / `docs.sh` - regenerate `docs/generated` (`database`, `packages`, `routes` incl. child windows/tab catalogs, `api-requests`, `tests`, `temporary-code`); add `-Check`/`--check` to verify it is current.
 - `scripts/backup.ps1` / `backup.sh` - run `dbtool` VACUUM-INTO backups for the system DB, all profile spaces, the public shared folder, and each profile's private shared folder.
@@ -46,7 +46,7 @@ not a reason.
 - PowerShell blocks `npm.ps1` (execution policy) — use `& "C:\Program Files\nodejs\npm.cmd" <command>` or `cmd /c npm <command>`
 - `npm run build` - `tsc --noEmit && vite build` → `webui/default/`
 - `npm run lint:unused` - `tsc --noUnusedLocals --noUnusedParameters` (wired into `scripts/check`)
-- `npm test` — Vitest (pure state/logic tests; no DOM environment needed)
+- `npm test` — Vitest (pure state/logic tests; no DOM environment needed). `npm run test:coverage` adds the v8 report + floors (statements/lines 58, functions 65, branches 70; HTML in `webui/coverage/`).
 - Packaging: `scripts/build.ps1` copies `webui/index.html` + `webui/default/` into `builds/<target>/webui/` and `defaults/` into `builds/<target>/`, next to the exe.
 
 ## Design decisions baked into the skeleton

@@ -91,8 +91,9 @@ phase; do not log every commit here.
   `menu/typeahead.ts`, and the landing header now renders one `<app-menu>`
   (media-query driven) instead of duplicate wide/compact instances. FR-24
   added the shell error boundary (D-098): uncaught errors/rejections log to the
-  terminal and show a dismissible banner while the app stays mounted.
-  Full `scripts/check` passed.
+  terminal and show a dismissible banner while the app stays mounted. FR-25
+  added the WebUI v8 coverage report and floors (`npm run test:coverage`, run
+  by `scripts/check` unless skipped). Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

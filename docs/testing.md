@@ -11,7 +11,7 @@
 | Webui state/logic | `webui/app/src/**/*.test.ts` (node) | yes |
 | Webui components | `webui/app/src/components/**/*.test.ts` (happy-dom) | yes |
 | Docs generator | `server/cmd/docsgen/*_test.go` | yes |
-| Coverage floors | `server/cmd/covercheck/` | yes |
+| Coverage floors | `server/cmd/covercheck/`, `webui/vitest.config.ts` | yes |
 | Browser smoke | `scripts/e2e/` (CDP + mock provider) | advisory (manual/tag) |
 
 ## Commands
@@ -32,6 +32,7 @@ Webui, from `webui/`:
 
 ```bash
 npm test
+npm run test:coverage   # v8 report + thresholds (see Webui coverage)
 npm run lint:unused   # tsc --noUnusedLocals --noUnusedParameters
 npm run build
 ```
@@ -57,6 +58,16 @@ decision to note in this file. Current floors live in
 `chat/prompt` 90, `chatsettings` 60, `character` 75, `compressor` 65,
 `httpapi` 58, `lorebooks` 84, `scroll` 80, `storage` 45, `universe` 68,
 `user` 32).
+
+### Webui coverage
+
+`npm run test:coverage` reports v8 coverage (text summary + HTML in
+`webui/coverage/`) and fails below the floors in `webui/vitest.config.ts`:
+statements 58, lines 58, functions 65, branches 70. The current baseline is
+~61% statements/lines, ~69% functions, ~74% branches; the excluded inputs are
+test files, the type-only modules, the raw API client, the compressor worker,
+and the UI-kit showcase. `scripts/check` runs this instead of the plain test
+run unless `--skip-coverage`/`-SkipCoverage` is passed.
 
 ## Go tests
 

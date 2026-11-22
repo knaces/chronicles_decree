@@ -375,9 +375,9 @@ These are the real remaining gaps. "Feature" ones are the optional track.
 | D-088 | Universe Images tab bulk/edit | Single upload + Imagine only |
 | D-087 | Windows companion installer | Binary setup exists; bundling Python/wheels is a distribution decision |
 | D-012 | Physical component directories | Deferred until ownership settles (B9) |
-| QUAL-09 | WebUI coverage report + floor | Suite is green but there is no coverage report |
-| — | Frontend error boundary | Open in the debugging plan, no durable ID (FR-24) |
-| — | `v0.1.0` tag | No tags exist; the working tree is dirty and the gate has been exercised |
+| QUAL-09 | WebUI coverage report + floor | Landed 2026-11-21 (FR-25): v8 report + thresholds |
+| — | Frontend error boundary | Landed 2026-11-21 (FR-24, D-098) |
+| — | `v0.1.0` tag | No tags exist; FR-26 once the tree is clean |
 
 ---
 
@@ -1040,7 +1040,13 @@ fault to a dismissible `app-shell` banner (message + source + **terminal**
 shortcut). The app stays mounted, so the rest of the view remains usable.
 Unit tests cover error/rejection reporting, dedupe, and origin filtering.
 
-**FR-25 — WebUI coverage report + floor (M).** QUAL-09.
+**FR-25 — WebUI coverage report + floor (M) — landed 2026-11-21.** QUAL-09:
+`webui/vitest.config.ts` enables v8 coverage (text summary + HTML in
+`webui/coverage/`, gitignored) with floors statements/lines 58, functions 65,
+branches 70 (baseline ~61/61/69/74); `npm run test:coverage` runs it, and
+`scripts/check` uses that form unless coverage is skipped. Excluded inputs:
+tests, type-only modules, the raw API client, the compressor worker, and the
+UI-kit showcase. `docs/testing.md` documents commands and floors.
 
 **FR-26 — Release gate rerun and tag (S).** After R1–R4 if the tree stays clean.
 

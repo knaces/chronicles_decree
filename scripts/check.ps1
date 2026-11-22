@@ -96,7 +96,8 @@ finally {
 if (-not $SkipWebUI) {
     Push-Location $webui
     try {
-        $testCmd = '"' + $npm + '" test 2>&1'
+        $testScript = if ($SkipCoverage) { "test" } else { "run test:coverage" }
+        $testCmd = '"' + $npm + '" ' + $testScript + ' 2>&1'
         $unusedCmd = '"' + $npm + '" run lint:unused 2>&1'
         $buildCmd = '"' + $npm + '" run build 2>&1'
         Invoke-Step "webui tests" { & cmd.exe /d /c $testCmd }

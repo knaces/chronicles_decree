@@ -13,6 +13,7 @@ secret.key
 # webui
 /webui/node_modules/
 /webui/default/
+/webui/coverage/
 
 # editor / OS
 .vscode/
