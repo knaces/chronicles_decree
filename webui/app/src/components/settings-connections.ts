@@ -622,7 +622,6 @@ export class SettingsConnections extends LitElement {
         connection,
         protocol,
         config: {
-          name: formValue(form, "name").trim() || protocol,
           endpoint: this.apiEndpoint(form),
           secret_name: formValue(form, "secret_name").trim() || undefined,
           auth_scheme: formValue(form, "auth_scheme") || undefined,

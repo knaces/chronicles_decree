@@ -90,7 +90,7 @@ const cardJSON = `{
      "instruction": "Gyms and routes.",
      "post_instruction": "Stamp badges.",
      "image_style": "SCENARIO STYLE",
-     "first_messages": ["greet one", "greet two", "greet three"]}
+     "first_messages": ["greet one", "greet two", "greet three", "hello {{user}} from {{universe}}"]}
   ]
 }`
 
@@ -170,7 +170,7 @@ func TestCreateSessionValidation(t *testing.T) {
 		t.Error("unknown scenario should fail")
 	}
 	if _, err := m.CreateSession(ctx, chat.CreateSessionOpts{
-		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 3,
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 4,
 	}); err == nil {
 		t.Error("out-of-range greeting index should fail")
 	}
@@ -244,6 +244,35 @@ func TestBlankGreetingWithoutScenario(t *testing.T) {
 	}
 	if len(turns) != 1 || turns[0].Text != "The room is quiet." || turns[0].Origin != "greeting" {
 		t.Fatalf("edited greeting = %+v", turns)
+	}
+}
+
+func TestGreetingMacrosExpand(t *testing.T) {
+	t.Parallel()
+	m, _, _ := newStack(t)
+	ctx := context.Background()
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{
+		UniverseName: "CYOA", ScenarioName: "pokemon", GreetingIndex: 3,
+	})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	groups, err := m.ListDraftGroups(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListDraftGroups: %v", err)
+	}
+	var greeting *chat.DraftGroup
+	for i := range groups {
+		if groups[i].GroupID == "greeting" {
+			greeting = &groups[i]
+		}
+	}
+	if greeting == nil || len(greeting.Drafts) != 1 {
+		t.Fatalf("greeting group missing: %+v", groups)
+	}
+	draft := greeting.Drafts[0]
+	if got := draft.Variants[draft.Index]; got != "hello User from CYOA" {
+		t.Fatalf("greeting macros = %q", got)
 	}
 }
 

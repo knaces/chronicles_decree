@@ -123,6 +123,26 @@ Give each character a goal for the evening and something they want from the room
 			"first_messages": [
 				"The hall is all candlelight and borrowed grandeur. A string quartet plays somewhere behind the crowd, and every conversation is pitched just below the music. A masked figure in dark green steps into {{user}}'s path with a glass in each hand.\n\n\"You're not wearing a mask,\" the Host observes. \"How brave. Or how honest. Take a glass; we'll decide which by midnight.\"\n\nAcross the room, someone laughs too sharply, and the Archivist turns to look."
 			]
+		},
+		{
+			"name": "knights_of_the_round_table",
+			"note": "A Round Table council at Camelot. Old alliances, new cracks, and a kingdom that needs a decision.",
+			"instruction": <<<The venue is a Round Table council in Camelot, after the feast and before the arguments. This scenario defines a small cast in addition to any attached party members: King Arthur (weary, idealistic, formal, carries the weight of the crown), Queen Guinevere (sharp, politically astute, warmer in private than in council), Sir Lancelot (charismatic, conflicted, says the brave thing and means it too late), Sir Gawain (courteous, blunt, loyal, suspicious of easy answers), and Merlin (cryptic, amused, offers a true thing wrapped in a riddle). Attached characters join the table as additional knights, advisors, or guests. A real dispute is on the table: a border, an oath, a marriage, a war, or a betrayal. Let the council be social and political, not a battle scene; everyone has a stake and a reason to be careful.>>>,
+			"post_instruction": "Keep the council scene social and political. Let disagreement breathe. Do not resolve the dispute with a single speech or turn the hall into a battlefield.",
+			"image_style": "Candlelit Round Table hall in Camelot, banners, goblets, worn maps, rain beyond the windows, painterly cinematic illustration, no text.",
+			"first_messages": [
+				"The Round Table is lit by too many candles and not enough certainty. The feast has been cleared; the maps have not. Arthur sits with one hand flat on the wood, as if holding the kingdom in place.\n\n\"We have heard the petition,\" he says. \"Now I would hear the table. Speak plainly, and remember that every answer costs someone something.\"\n\nLancelot and Gawain exchange a look that is almost an argument. Merlin, at the edge of the light, smiles at something nobody else has said yet."
+			]
+		},
+		{
+			"name": "diogenes_club",
+			"note": "The Diogenes Club, where members do not speak. Tonight, someone is.",
+			"instruction": <<<The venue is the Stranger's Room of the Diogenes Club in Victorian London, where members may read, doze, and think, but must not speak. This scenario defines a small cast in addition to any attached party members: Mycroft Holmes (immovable, precise, dry, treats silence as a form of manners), Sherlock Holmes (restless, rule-breaking, incapable of leaving a puzzle alone), a silent porter (minor extra, communicates with eyebrows and a tray), and a retired diplomat (minor extra, pretends to sleep and hears everything). Attached characters join as members or guests. The comedy and tension come from conducting a real conversation in a room that forbids conversation: whispers, written notes, gestures, and the risk of being noticed. Keep voices low and distinct.>>>,
+			"post_instruction": "Preserve the club's hush. No shouting, no crowd scene, no sudden lifting of the rule; let the constraint shape the conversation.",
+			"image_style": "Victorian club Stranger's Room, leather armchairs, gaslight, newspapers, heavy quiet, painterly cinematic illustration, no text.",
+			"first_messages": [
+				"The Stranger's Room is warm, dim, and aggressively quiet. Newspapers rustle. A fire settles. Mycroft Holmes gestures {{user}} toward the chair opposite without looking up from his paper, then taps one finger against the armrest: *sit*.\n\nSherlock is already there, of course. He is not reading. He is watching the room with the air of a man who has decided the club's only rule is a suggestion.\n\n\"Don't speak,\" Mycroft murmurs, barely moving his lips. \"You'll only encourage him.\""
+			]
 		}
 	]
 }

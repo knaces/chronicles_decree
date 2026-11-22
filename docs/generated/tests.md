@@ -113,6 +113,7 @@
 | `server/src/chat/chat_test.go` | `TestCreateSession` | test |
 | `server/src/chat/chat_test.go` | `TestCreateSessionValidation` | test |
 | `server/src/chat/chat_test.go` | `TestGreetingAutofill` | test |
+| `server/src/chat/chat_test.go` | `TestGreetingMacrosExpand` | test |
 | `server/src/chat/chat_test.go` | `TestMutationNotifications` | test |
 | `server/src/chat/connections_test.go` | `TestResolveConnectionFetchesSecret` | test |
 | `server/src/chat/connections_test.go` | `TestValidateConnectionUses` | test |

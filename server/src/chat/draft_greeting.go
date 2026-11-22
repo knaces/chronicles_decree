@@ -4,6 +4,8 @@ import (
 	"context"
 	"strconv"
 
+	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/macros"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -27,7 +29,7 @@ func (m *Manager) ensureGreetingDraft(ctx context.Context, chatID int64, setting
 	if len(turns) > 0 {
 		return nil
 	}
-	variants, idx, ok := m.greetingVariantsForDraft(settings)
+	variants, idx, ok := m.greetingVariantsForDraft(ctx, chatID, settings)
 	if !ok {
 		return nil
 	}
@@ -56,7 +58,7 @@ func variantTexts(v []Variant) []string {
 	return out
 }
 
-func (m *Manager) greetingVariantsForDraft(settings map[string]string) ([]Variant, int, bool) {
+func (m *Manager) greetingVariantsForDraft(ctx context.Context, chatID int64, settings map[string]string) ([]Variant, int, bool) {
 	scenarioName := settings[SettingScenario]
 	if m.universes == nil {
 		return nil, 0, false
@@ -82,8 +84,13 @@ func (m *Manager) greetingVariantsForDraft(settings map[string]string) ([]Varian
 	if idx >= len(sc.FirstMessages) {
 		idx = 0
 	}
+	user := m.userDisplayName(ctx, chatID)
+	universe := identity.DisplayName(card.Name)
 	variants := make([]Variant, len(sc.FirstMessages))
 	for i, text := range sc.FirstMessages {
+		text = macros.ExpandUser(text, user)
+		text = macros.ExpandUniverse(text, universe)
+		text = macros.ExpandSelf(text, universe)
 		variants[i] = Variant{Text: text}
 	}
 	return variants, idx, true

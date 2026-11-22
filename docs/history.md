@@ -144,14 +144,22 @@ phase; do not log every commit here.
   cues, dialogue-forward pacing, continuity, and not devolving; the cast comes
   from the attached party roster (even with party generation off) or a
   scenario-defined group. Tavern scenarios are generic venues plus a masquerade
-  with a predefined trio; Direct Chat scenarios are relationship modes
+  with a predefined trio, the Knights of the Round Table, and the Diogenes
+  Club; Direct Chat scenarios are relationship modes
   (`first_meeting`, `existing_relationship`, `slow_burn`, `after_hours`,
   `unresolved_argument`, `reunion`). Choosing no scenario now seeds one blank,
   editable greeting, skipped on commit if left untouched. A launch review of
   the remaining shipped cards replaced the CYOA `{{char}}` macro with a plain
   innkeeper, renamed its fantasy scenario, made the CYOA core/format rules
   required, and fixed a TTRPG typo; the long ensemble (LIES) card was left
-  untouched. Full `scripts/check` passed.
+  untouched. Live verification with NanoGPT (DeepSeek V4.1 Flash and Z Image
+  Turbo) exercised setup, secret/API/connection creation, guided universe and
+  character drafts, the Knights and Diogenes Tavern scenarios, Direct Chat, the
+  no-scenario blank greeting, and image generation. Two issues surfaced and
+  were fixed: the API form still wrote the removed `config.name` field (a
+  profile-v10 leftover), and scenario greetings rendered `{{user}}` literally;
+  greeting seeding now expands `{{user}}`, `{{universe}}`, and `{{self}}`.
+  Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

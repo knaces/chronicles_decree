@@ -210,7 +210,7 @@ func TestUpdateSettingsGreeting(t *testing.T) {
 		t.Fatalf("greeting = %v, want 2", patched.GreetingIndex)
 	}
 
-	bad := 3
+	bad := 4
 	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{GreetingIndex: &bad}); err == nil {
 		t.Fatal("out-of-range greeting should fail")
 	}

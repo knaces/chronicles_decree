@@ -99,7 +99,7 @@ func TestGreetingDraftReseedsOnScenarioChange(t *testing.T) {
 	if len(groups) != 1 || len(groups[0].Drafts) != 1 {
 		t.Fatalf("reseeded greeting = %+v", groups)
 	}
-	if groups[0].Drafts[0].Total != 3 || groups[0].Drafts[0].Index != 0 {
+	if groups[0].Drafts[0].Total != 4 || groups[0].Drafts[0].Index != 0 {
 		t.Fatalf("reseeded greeting = %+v", groups[0].Drafts[0])
 	}
 }
