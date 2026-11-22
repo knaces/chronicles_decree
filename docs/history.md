@@ -23,6 +23,25 @@ phase; do not log every commit here.
 - Go tests/vet/lint and WebUI tests/build; live starter picker and reload on a
   packaged build; full `scripts/check` gate.
 
+## 2026-11-22 - Refactor track: library + overlay tokens (R3 complete)
+
+**Scope**
+- R3 (B10) library family: `defaults-picker`, `settings-promptbook`,
+  `settings-universes`, and the universe lorebook tab compose `uiStyles` and
+  drop exact copies; the override shell now relies on `uiStyles` for `.hint`
+  (history/images/context include it).
+- Overlays: `login-screen`, `command-help`, `connection-guide`, and
+  `prompt-dialog` compose `uiStyles`; the dialog action rows keep only their
+  right alignment.
+- R3 is complete. Documented deviations: accent/risk/type badges, the
+  connections nav row, compact inline-edit/party-manager rows, the trigger
+  modal hint, list row templates inside virtual lists, `chat-menu`'s header
+  actions, the image-gallery upload row, and label-sized hints.
+
+**Verification**
+- WebUI typecheck, 112 test files / 595 tests, production build; full
+  `scripts/check`.
+
 ## 2026-11-22 - Refactor track: chat design tokens
 
 **Scope**

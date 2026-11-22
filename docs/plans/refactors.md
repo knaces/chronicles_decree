@@ -1,9 +1,9 @@
 # Refactor track (post-foundation)
 
-Status: R1 (command bus + shortcuts) and R2 (component directories) landed
-2026-11-22; R3 tokens is in progress (settings and chat families landed); R4
-listener consistency remains. Foundation hardening (FR-00..FR-26) and the D-105 storage
-migration are complete; these are the remaining structure/mechanism refactors
+Status: R1 (command bus + shortcuts), R2 (component directories), and R3
+(design tokens) landed 2026-11-22; R4 (listener consistency) audited and closed
+with no code change. Foundation hardening (FR-00..FR-26) and the D-105 storage
+migration are complete; these were the remaining structure/mechanism refactors
 from `foundation-replan.md` section B.
 
 ## Current audit
@@ -81,49 +81,55 @@ splitting by family would leave the tree uncompilable between commits. Keep
 `components/` root only for `app-shell.ts`, `app-shell-windows.ts`, and the PWA
 manifest test.
 
-## R3. Design-token pass (B10) - in progress (settings + chat families landed 2026-11-22)
+## R3. Design-token pass (B10) - landed 2026-11-22
 
-Promote `.hint`, `.badge`, `.row`, `.actions`, and control text sizes to
-`uiStyles`/tokens one screen family at a time; delete local copies only after
-all users in that family move. Verify Appearance font/density changes reach the
-migrated screens.
+Promoted `.hint`, `.badge`, `.row`, `.actions`, and control text sizes to
+`uiStyles`/tokens one screen family at a time; local copies were deleted only
+after every user in that family moved. Verified Appearance font/density changes
+reach the migrated screens.
 
 Landed:
-- `uiStyles` now owns `.actions` (the previous `.actions-bar` stays as an alias
-  and both share the narrow-screen rules).
+- `uiStyles` owns `.actions` (the previous `.actions-bar` stays as an alias and
+  both share the narrow-screen rules).
 - Settings family: `debug-image-lab`, `payload-preview`, `settings-about`,
   `settings-account`, `settings-appearance`, `settings-backup`,
   `settings-connections`, `settings-debug`, `settings-generation`,
   `settings-profile`, `settings-scroll`, `settings-shared`, `settings-system`,
-  and `settings-users` compose `uiStyles` and drop local `.hint`, `.row`, and
-  `.actions` copies. Local deviations are kept deliberately: accent/risk/type
-  badges, the connections 2 px nav row, the backup/scroll action gaps where a
-  token step would change density, and `settings-appearance`'s `p.hint`
-  margin reset.
+  `settings-users`, plus the shared `override-views` shell used by
+  history/images/compression.
 - Chat family: `chat-explorer`, `chat-lorebook`, `chat-options-editor`,
   `chat-settings`, `context-inspector`, `image-inspector`,
-  `party-settings-form`, and `party-trigger-modal` compose `uiStyles` and drop
-  exact `.hint`/`.row`/`.actions`/`.badge` copies. Deviations kept: the
-  inline-edit compact hint/row, the party-manager 4 px row, the trigger modal's
-  single-line ellipsized hint, the lorebook filter row gap, and
-  `turn-detail`'s label-sized hint. List/row templates that `virtual-list`
-  renders keep their own row presentation.
-- Verified the token path live: raising `--ui-font-hint` on the document
-  updates the migrated account hints, and the shared row/actions render 8 px/6
-  px token gaps with wrapping.
+  `party-settings-form`, and `party-trigger-modal`.
+- Library family: `defaults-picker`, `settings-promptbook`,
+  `settings-universes`, and the universe lorebook tab.
+- Overlays: `login-screen`, `command-help`, `connection-guide`, and
+  `prompt-dialog`.
+- Deliberate deviations kept (they are not duplicates): accent/risk/type
+  badges, the connections 2 px nav row, compact inline-edit/party-manager
+  rows, the trigger modal's single-line hint, library/list row templates
+  rendered inside `virtual-list`/`ui-select-option`, `chat-menu`'s header
+  action cluster, the image-gallery upload row, and label-sized hints
+  (defaults-picker, turn-detail).
+- Verified live: document-level `--ui-font-hint` reaches migrated hints, and
+  the shared row/actions render token gaps with wrapping.
 
-Remaining families: library, ui/overlays (only where a local copy is exact).
-
-## R4. Listener consistency (B12)
+## R4. Listener consistency (B12) - closed 2026-11-22 (no code change)
 
 When a state module is next touched, align its subscribe behavior
 (immediate-fire where pop-outs rely on it) and use the existing shared broadcast
 channel rather than opening a new one. No project-wide signal migration.
 
+Audit result: the data bus landed by D-095 is the one cross-window channel
+(`state/sync.ts`), `publishChange`/`subscribeChange` cover the data domains, and
+the shared caches (`quick-replies`, `connections`, `profile`) already fire
+immediately on subscribe so a popped-out window paints without a change event.
+The only other `BroadcastChannel` instances are the debug relays in
+`state/capture.ts` and `state/log.ts`, which are intentional. Future state
+modules follow the same pattern; no signal migration is scheduled.
+
 ## Sequencing
 
 1. R1 command bus + shortcuts (this packet).
 2. R2 directories, one family per commit.
-3. R3 tokens (screen families, highest-visibility first; settings and chat
-   landed, library next).
-4. R4 opportunistically; record any skipped module in `docs/deferred.md`.
+3. R3 tokens (screen families, highest-visibility first) - landed.
+4. R4 audit - closed; future modules follow the shared bus.

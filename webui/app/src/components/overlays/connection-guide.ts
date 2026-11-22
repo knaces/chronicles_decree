@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import type { ConnectionNeed } from "../../state/connections";
 
 export type ConnectionGuideReason = "missing" | "unselected";
@@ -15,6 +15,7 @@ export class ConnectionGuide extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         position: fixed;
@@ -52,10 +53,7 @@ export class ConnectionGuide extends LitElement {
         gap: 3px;
       }
       .actions {
-        display: flex;
         justify-content: flex-end;
-        gap: 6px;
-        flex-wrap: wrap;
       }
       .primary {
         border-color: var(--accent);

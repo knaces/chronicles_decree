@@ -1,5 +1,5 @@
 import { LitElement, html, css, nothing } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 
 type DialogMode = "prompt" | "confirm" | "info";
 
@@ -33,6 +33,7 @@ export class PromptDialog extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         position: fixed;
@@ -68,9 +69,7 @@ export class PromptDialog extends LitElement {
         width: 100%;
       }
       .actions {
-        display: flex;
         justify-content: flex-end;
-        gap: 6px;
       }
       .danger {
         border-color: var(--danger);

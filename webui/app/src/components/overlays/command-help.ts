@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { PROMPT_COMMANDS, PROMPT_MACROS } from "../../state/commands";
 import { APP_SHORTCUTS, formatShortcut } from "../../state/shortcuts";
 import { loadQuickReplies, subscribeQuickReplies, quickRepliesSnapshot } from "../../state/quick-replies";
@@ -10,6 +10,7 @@ import type { QuickReply } from "../../api/types";
 export class CommandHelp extends LitElement {
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         position: fixed;
@@ -46,10 +47,6 @@ export class CommandHelp extends LitElement {
         color: var(--muted);
         text-transform: uppercase;
         letter-spacing: 0.05em;
-      }
-      .hint {
-        color: var(--muted);
-        font-size: var(--font-hint);
       }
       .command {
         border: 1px solid var(--border);

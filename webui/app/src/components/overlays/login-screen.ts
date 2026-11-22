@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import type { InviteInfo } from "../../api/types";
 
 // Login / first-run setup / invitation acceptance surface.
@@ -17,6 +17,7 @@ export class LoginScreen extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         position: fixed;
@@ -58,10 +59,7 @@ export class LoginScreen extends LitElement {
         gap: 5px;
         align-items: center;
       }
-      .hint {
-        color: var(--muted);
-        font-size: var(--font-hint);
-      }
+
       .error {
         color: var(--danger);
         font-size: var(--font-label);
