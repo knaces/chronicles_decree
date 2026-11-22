@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { overrideStyles, renderOverrideGroups, renderOverridePanel } from "./override-views";
 import { HISTORY_GROUPS } from "./override-domains";
 import type { HistoryKey } from "./override-domains";
@@ -19,6 +19,7 @@ export class SettingsHistory extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     overrideStyles,
     css`
       :host {

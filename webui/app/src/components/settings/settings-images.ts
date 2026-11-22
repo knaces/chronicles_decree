@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { overrideStyles, renderOverrideGroups, renderOverridePanel } from "./override-views";
 import type { OverrideSource } from "./override-views";
 import { defaultImageSettings, imageGroups } from "./override-domains";
@@ -20,6 +20,7 @@ export class SettingsImages extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     overrideStyles,
     css`
       :host {

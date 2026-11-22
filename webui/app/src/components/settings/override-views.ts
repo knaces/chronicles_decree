@@ -100,10 +100,6 @@ export const overrideStyles = css`
   .field.wide {
     grid-column: 1 / -1;
   }
-  .hint {
-    font-size: var(--font-hint);
-    color: var(--muted);
-  }
   .error {
     color: var(--danger);
     font-size: var(--font-label);
