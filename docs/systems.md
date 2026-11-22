@@ -21,7 +21,7 @@ never on `httpapi` or `main`.
 
 ## Auth and profile spaces
 
-- Global `App_Core.db`: accounts, sessions, invitations, system config.
+- Global `App_Core.db`: accounts, login families/tokens, invitations, system config.
 - Per-profile `users/<id>/profile.db`: profile, APIs/connections, secrets,
   promptbook, characters, user lorebooks, and chats.
 - `space.Manager` lazily builds a full manager stack per profile.

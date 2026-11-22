@@ -27,7 +27,7 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 |---|---|
 | Health/defaults | `GET /healthz`, `GET /defaults` (public) |
 | Tokens | `POST /tokens` (editor token counts with an optional connection tokenizer) |
-| Auth | `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, invite validation/acceptance |
+| Auth | `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh`, `POST /auth/step-up`, invite validation/acceptance |
 | Account | `/account/password`, `/account/sessions`, `/account/sessions/{id}`, `/account/sessions/revoke-others` |
 | Accounts | admin-only `GET/POST /users`, `POST /users/invite`, `PATCH/DELETE /users/{id}`, password/invite routes |
 | System | admin-only `GET/PUT /system` (auth mode, listen/port; restart required) |

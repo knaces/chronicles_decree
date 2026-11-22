@@ -53,7 +53,7 @@ func (h *globalHandlers) accountPassword(w http.ResponseWriter, r *http.Request)
 			writeError(w, err)
 			return
 		}
-		clearSessionCookie(w, r)
+		clearAuthCookies(w, r)
 		w.WriteHeader(http.StatusNoContent)
 		return
 	}

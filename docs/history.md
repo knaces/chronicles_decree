@@ -120,8 +120,15 @@ phase; do not log every commit here.
   connection rows, provider discovery + client info, the model catalog, and
   connection test/health (`api_routes.go`, `connection_routes.go`,
   `api_discovery.go`, `api_models.go`, `connection_probe.go`). Both were moves
-  only; the route table and public manager surface are unchanged.
-  Full `scripts/check` passed.
+  only; the route table and public manager surface are unchanged. D-100 then
+  finished session hardening: system schema v3 replaces `sessions` with
+  `auth_session` login families and `auth_token` rows; a 15-minute access
+  cookie plus a 30-day HMAC-signed refresh envelope rotate on use (30s grace,
+  reuse revokes the family, `<data>/session.key` rides in backups), requests
+  refresh transparently, and a device/UA/IP risk turns unsafe requests into 403
+  `step_up_required` until `POST /auth/step-up` verifies the password and
+  rebinds the baseline. The shell shows a verify banner; the sessions list is
+  the family view. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

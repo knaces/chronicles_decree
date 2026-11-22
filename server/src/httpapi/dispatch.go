@@ -22,6 +22,7 @@ import (
 )
 
 const sessionCookie = "chronicles_session"
+const refreshCookie = "chronicles_refresh"
 const deviceCookie = "chronicles_device"
 
 // Login abuse gate: five failures per username+IP inside the window. The map
@@ -93,8 +94,11 @@ func (h *globalHandlers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusForbidden, errorBody{Error: "cross-origin request rejected"})
 		return
 	}
-	acct, ok := h.authenticate(w, r)
+	acct, risk, ok := h.authenticate(w, r)
 	if !ok {
+		return
+	}
+	if h.stepUpBlocked(w, r, acct, risk) {
 		return
 	}
 	sp, err := h.deps.Spaces.Get(r.Context(), acct.ID)
@@ -133,16 +137,32 @@ func (h *globalHandlers) getDefaults(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *globalHandlers) startSession(w http.ResponseWriter, r *http.Request, userID int64) {
-	dev := deviceInfo(w, r)
-	token, expires, err := h.deps.Auth.NewSessionWithDevice(r.Context(), userID, dev)
+	tokens, err := h.deps.Auth.NewSessionTokens(r.Context(), userID, deviceInfo(w, r))
 	if err != nil {
 		logError("session", err)
 		return
 	}
+	setAuthCookies(w, r, tokens)
+}
+
+// setAuthCookies writes the access cookie and, when the pair rotated, the
+// refresh cookie. A grace replay returns an access token only.
+func setAuthCookies(w http.ResponseWriter, r *http.Request, tokens auth.Tokens) {
+	if tokens.Access == "" {
+		return
+	}
 	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: token, Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), Expires: expires,
-		MaxAge: int(time.Until(expires).Seconds()),
+		Name: sessionCookie, Value: tokens.Access, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), Expires: tokens.AccessExpires,
+		MaxAge: int(time.Until(tokens.AccessExpires).Seconds()),
+	})
+	if tokens.Refresh == "" {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name: refreshCookie, Value: tokens.Refresh, Path: "/", HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), Expires: tokens.RefreshExpires,
+		MaxAge: int(time.Until(tokens.RefreshExpires).Seconds()),
 	})
 }
 
@@ -217,6 +237,28 @@ func sessionToken(r *http.Request) string {
 	return c.Value
 }
 
+func refreshToken(r *http.Request) string {
+	c, err := r.Cookie(refreshCookie)
+	if err != nil {
+		return ""
+	}
+	return c.Value
+}
+
+// resolveSession accepts a live access token or rotates the refresh token.
+// Rotated cookies are written before the request continues.
+func (h *globalHandlers) resolveSession(w http.ResponseWriter, r *http.Request) (auth.Account, string, bool) {
+	acct, tokens, risk, err := h.deps.Auth.ResolveSession(r.Context(),
+		sessionToken(r), refreshToken(r), deviceInfo(w, r))
+	if err != nil {
+		return auth.Account{}, "", false
+	}
+	if tokens != nil {
+		setAuthCookies(w, r, *tokens)
+	}
+	return acct, risk, true
+}
+
 // deviceInfo returns the browser's device token (creating and persisting one
 // when absent) plus the request's risk signals.
 func deviceInfo(w http.ResponseWriter, r *http.Request) auth.DeviceInfo {
@@ -238,11 +280,13 @@ func deviceInfo(w http.ResponseWriter, r *http.Request) auth.DeviceInfo {
 	return auth.DeviceInfo{Token: token, UserAgent: r.UserAgent(), IP: clientIP(r)}
 }
 
-func clearSessionCookie(w http.ResponseWriter, r *http.Request) {
-	http.SetCookie(w, &http.Cookie{
-		Name: sessionCookie, Value: "", Path: "/", HttpOnly: true,
-		SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), MaxAge: -1,
-	})
+func clearAuthCookies(w http.ResponseWriter, r *http.Request) {
+	for _, name := range []string{sessionCookie, refreshCookie} {
+		http.SetCookie(w, &http.Cookie{
+			Name: name, Value: "", Path: "/", HttpOnly: true,
+			SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r), MaxAge: -1,
+		})
+	}
 }
 
 func isHTTPS(r *http.Request) bool {

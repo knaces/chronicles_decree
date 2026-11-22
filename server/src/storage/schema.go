@@ -125,18 +125,30 @@ var systemStatements = []string{
 		updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
 		last_login_at INTEGER NOT NULL DEFAULT 0
 	)`,
-	`CREATE TABLE IF NOT EXISTS sessions (
-		token_hash TEXT PRIMARY KEY,
+	`CREATE TABLE IF NOT EXISTS auth_session (
+		id TEXT PRIMARY KEY,
 		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 		created_at INTEGER NOT NULL,
-		expires_at INTEGER NOT NULL,
 		last_seen_at INTEGER NOT NULL,
+		refresh_expires_at INTEGER NOT NULL,
+		generation INTEGER NOT NULL DEFAULT 0,
 		device_hash TEXT NOT NULL DEFAULT '',
 		ua_hash TEXT NOT NULL DEFAULT '',
 		ip_prefix TEXT NOT NULL DEFAULT '',
 		risk TEXT NOT NULL DEFAULT ''
 	)`,
-	`CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
+	`CREATE INDEX IF NOT EXISTS auth_session_user ON auth_session(user_id)`,
+	`CREATE TABLE IF NOT EXISTS auth_token (
+		token_hash TEXT PRIMARY KEY,
+		session_id TEXT NOT NULL REFERENCES auth_session(id) ON DELETE CASCADE,
+		kind TEXT NOT NULL,
+		generation INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL,
+		expires_at INTEGER NOT NULL,
+		used_at INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE INDEX IF NOT EXISTS auth_token_session ON auth_token(session_id)`,
+	`CREATE INDEX IF NOT EXISTS auth_token_expires ON auth_token(expires_at)`,
 	`CREATE TABLE IF NOT EXISTS invitations (
 		token_hash TEXT PRIMARY KEY,
 		user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,

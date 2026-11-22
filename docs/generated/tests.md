@@ -66,6 +66,9 @@
 | `server/src/auth/auth_test.go` | `TestSessionExpiry` | test |
 | `server/src/auth/auth_test.go` | `TestSessionManagement` | test |
 | `server/src/auth/auth_test.go` | `TestSetupAndModes` | test |
+| `server/src/auth/rotation_test.go` | `TestRefreshEnvelopeAndDeviceBinding` | test |
+| `server/src/auth/rotation_test.go` | `TestRefreshRotationAndReuse` | test |
+| `server/src/auth/rotation_test.go` | `TestStepUpRiskLifecycle` | test |
 | `server/src/backup/backup_test.go` | `TestManagerCreateListDownloadRestore` | test |
 | `server/src/backup/backup_test.go` | `TestManagerRejectsPathNames` | test |
 | `server/src/backup/backup_test.go` | `TestZipRoundTripContent` | test |
@@ -319,6 +322,8 @@
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeSkipsSymlinks` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIConnectionRoutes` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIModelsAndConnectionTest` | test |
+| `server/src/httpapi/auth_refresh_test.go` | `TestRefreshCookieFlow` | test |
+| `server/src/httpapi/auth_refresh_test.go` | `TestStepUpReadOnly` | test |
 | `server/src/httpapi/backup_routes_test.go` | `TestBackupRoutes` | test |
 | `server/src/httpapi/branch_routes_test.go` | `TestBranchRoute` | test |
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleCharacterRoundTrip` | test |
@@ -578,6 +583,8 @@
 | `server/src/storage/manager_test.go` | `TestOpenCore` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshChatBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshProfileBaseline` | test |
+| `server/src/storage/migrations_test.go` | `TestFreshSystemAuthSchema` | test |
+| `server/src/storage/migrations_test.go` | `TestSystemSessionMigration` | test |
 | `server/src/storage/payloads_test.go` | `TestClearPromptRequests` | test |
 | `server/src/storage/promptbook_test.go` | `TestPromptbookCRUD` | test |
 | `server/src/storage/quickreply_test.go` | `TestQuickReplyCRUD` | test |
@@ -643,6 +650,8 @@
 | `webui/app/src/api/client.test.ts` | keeps the fallback for non-JSON bodies |
 | `webui/app/src/api/client.test.ts` | keeps the fallback when the body has no error field |
 | `webui/app/src/api/client.test.ts` | reads the server message and machine code |
+| `webui/app/src/api/client.test.ts` | request refresh retry |
+| `webui/app/src/api/client.test.ts` | rotates the session once and retries the original request |
 | `webui/app/src/api/client.test.ts` | unwrapError |
 | `webui/app/src/api/sse.test.ts` | defaults event to message |
 | `webui/app/src/api/sse.test.ts` | ignores comments and empty frames |

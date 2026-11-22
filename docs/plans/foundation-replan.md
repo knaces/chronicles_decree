@@ -390,7 +390,7 @@ direction to settle in the packet, not a decision already made.
 
 | Note | Finding | Packet | State |
 |---|---|---|---|
-| N-01 | A1 login limiter / session attestation | FR-03, FR-03B | attributed device binding landed; rotation/step-up D-100 |
+| N-01 | A1 login limiter / session attestation | FR-03, FR-03B | limiter + rotating tokens + step-up landed (D-100) |
 | N-02 | A2 chat-scoped registries / close-delete | FR-04 | landed |
 | N-03 | A3 template identity + duplicate names | FR-06A, FR-06B, FR-06C | closed |
 | N-04 | A4 labels, references, creation dates | FR-08A, FR-08B, FR-08C | landed |
@@ -818,9 +818,12 @@ and a coarse IP prefix (`/24` v4, `/64` v6) as risk signals (system schema v2).
 `auth.SessionWithDevice` compares them and marks the session `device-changed`,
 `ua-changed`, or `ip-changed`; a mismatch **never** invalidates the session
 (the sessions list shows the risk) so mobile/VPN/Tailscale changes do not force
-a logout. Rolling access/refresh tokens with reuse detection, the authenticated
-handshake envelope, and step-up behavior remain deferred as **D-100**; the
-existing opaque session cookie + sliding expiry is unchanged.
+a logout. **D-100 then finished the rotation/enforcement half:** system schema
+v3 replaces the single-token table with login families (`auth_session`) and
+hashed token rows (`auth_token`); a 15-minute access cookie plus a 30-day
+signed refresh envelope rotate on use (30s grace for parallel requests, reuse
+revokes the family), requests refresh transparently, and a risk verdict turns
+unsafe requests into 403 `step_up_required` until the password is verified.
 
 **FR-04 — Chat lifecycle release (S–M) — landed 2026-11-21.** A2/N-02: one
 `JobManager.forgetChat(chatID)` drops the chat's jobs, queue entries, target

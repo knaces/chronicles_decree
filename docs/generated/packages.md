@@ -13,7 +13,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/action` | 1 | 1 |  |
 | `src/api` | 11 | 8 | src/apperr, src/storage |
 | `src/apperr` | 1 | 1 | src/storage |
-| `src/auth` | 1 | 2 | src/apperr, src/storage |
+| `src/auth` | 2 | 3 | src/apperr, src/storage |
 | `src/backup` | 1 | 1 | src/fsutil, src/storage |
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 2 |  |
@@ -25,7 +25,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/compressor` | 5 | 2 | src/companion, src/defaults, src/storage |
 | `src/defaults` | 6 | 3 | src/jsonc |
 | `src/fsutil` | 1 | 1 |  |
-| `src/httpapi` | 34 | 32 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
+| `src/httpapi` | 34 | 33 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 3 | 2 | src/api |
 | `src/imageasset` | 1 | 1 | src/fsutil |
@@ -45,7 +45,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |
-| `src/storage` | 30 | 18 | src/fsutil |
+| `src/storage` | 31 | 18 | src/fsutil |
 | `src/summarizer` | 1 | 1 | src/action |
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |

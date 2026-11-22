@@ -7,7 +7,7 @@ fully separated spaces; users cannot read another profile's libraries or chats.
 
 ```
 data/
-  App_Core.db                  # global: users, sessions, invitations, system_config
+  App_Core.db                  # global: users, auth_session/auth_token, invitations, system_config
   users/<id>/
     profile.db                 # profile, api/connections, secret, promptbook,
                                # characters, user lorebooks, config
@@ -46,15 +46,28 @@ multiuser; otherwise there would be no account that single mode can authenticate
 
 - Usernames are case-insensitive and unique.
 - Passwords are PBKDF2-SHA256 (600k iterations) with per-password salt.
-- Sessions are random 32-byte tokens; only SHA-256 hashes are stored.
-- Cookie: `chronicles_session`, HttpOnly, SameSite=Lax, 30-day sliding expiry,
-  `Secure` behind TLS or `X-Forwarded-Proto: https`.
+- Sessions are login families (`auth_session`) with hashed access/refresh token
+  rows (`auth_token`); only SHA-256 hashes are stored.
+- Cookies: `chronicles_session` is a 15-minute opaque access token;
+  `chronicles_refresh` is a 30-day signed envelope
+  (`v1.payload.hmac`, HMAC-SHA256 over family/account/device/generation/
+  issued/expiry with `<data>/session.key`). Both are HttpOnly, SameSite=Lax,
+  and `Secure` behind TLS or `X-Forwarded-Proto: https`.
+- Refresh rotates on every use. A parallel request inside a 30-second grace
+  window receives only a new access token; reuse after that revokes the whole
+  family. Expired access tokens refresh transparently on any authenticated
+  request; `POST /auth/refresh` is the explicit rotation path.
+- Each family stores a hashed `chronicles_device` cookie plus hashed UA and a
+  coarse IP prefix (`/24` v4, `/64` v6). A mismatch marks the session
+  `device-changed`/`ua-changed`/`ip-changed`; reads stay available, unsafe
+  requests answer 403 `step_up_required`, and `POST /auth/step-up` verifies the
+  password and rebinds the baseline. The sessions list shows the risk.
 - Login is rate-limited per username + client IP; invite acceptance is
   rate-limited per client IP; mutating requests check same-origin headers.
-- Logout removes the session. Passworded routes return 401 with
-  `authentication required`.
+- Logout revokes the family through either token. Passworded routes return 401
+  with `authentication required`.
 - `GET /account/sessions`, `DELETE /account/sessions/{id}`, and
-  `POST /account/sessions/revoke-others` expose safe session metadata only.
+  `POST /account/sessions/revoke-others` expose safe family metadata only.
 - `POST /account/password` sets, changes, or clears the current account password.
   Clearing is single-mode only and restores autologin.
 

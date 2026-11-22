@@ -113,8 +113,10 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 - **New route:** `server/src/httpapi/httpapi.go` for registration, a resource file
   for the handler, then regenerate routes docs and update [routing.md](routing.md)
   if the route group or behavior changed.
-- **New account/auth behavior:** `server/src/auth/`, `storage/system.go`, and
-  the global routes (`httpapi/auth_routes.go`, `account_routes.go`,
+- **New account/auth behavior:** `server/src/auth/` (`session_tokens.go` for the
+  access/refresh envelope and rotation), `storage/system.go` +
+  `storage/system_session.go` (accounts vs login families/tokens), and the
+  global routes (`httpapi/auth_routes.go`, `account_routes.go`,
   `admin_routes.go`, dispatcher in `dispatch.go`); see [auth.md](auth.md).
 - **New per-profile behavior:** add it to `space.Space`; all app routes already
   run inside the authenticated profile space.

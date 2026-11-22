@@ -29,7 +29,6 @@ const (
 	RoleUser  = "user"
 
 	modeKey        = "auth.mode"
-	sessionTTL     = 30 * 24 * time.Hour
 	invitationTTL  = 72 * time.Hour
 	sessionIDLen   = 16
 	passwordIter   = 600_000
@@ -89,14 +88,18 @@ func (a Account) IsAdmin() bool { return a.Role == RoleAdmin }
 
 // Manager owns accounts, sessions, and the auth mode.
 type Manager struct {
-	store *storage.SystemStore
-	now   func() time.Time
-	mu    sync.Mutex
+	store  *storage.SystemStore
+	now    func() time.Time
+	mu     sync.Mutex
+	key    []byte
+	keyErr error
 }
 
-// New wraps the global system store.
+// New wraps the global system store and loads the session signing key.
 func New(store *storage.SystemStore) *Manager {
-	return &Manager{store: store, now: time.Now}
+	m := &Manager{store: store, now: time.Now}
+	m.key, m.keyErr = loadOrCreateSessionKey(store.DataDir())
+	return m
 }
 
 // Mode returns the current auth mode (defaults to single).
@@ -406,39 +409,33 @@ func (m *Manager) Delete(ctx context.Context, id int64) error {
 	if err := m.store.DeleteInvitationByUser(ctx, id); err != nil {
 		return err
 	}
-	if err := m.store.DeleteUserSessions(ctx, id); err != nil {
+	if err := m.store.DeleteUserAuthSessions(ctx, id); err != nil {
 		return err
 	}
 	return m.store.DeleteUser(ctx, id)
 }
 
-// DeleteAllSessions removes every session for one account.
+// DeleteAllSessions removes every session family for one account.
 func (m *Manager) DeleteAllSessions(ctx context.Context, userID int64) error {
-	return m.store.DeleteUserSessions(ctx, userID)
+	return m.store.DeleteUserAuthSessions(ctx, userID)
 }
 
-// NewSession creates a random session token.
+// NewSession creates an access token (test/back-compat helper).
 func (m *Manager) NewSession(ctx context.Context, userID int64) (string, time.Time, error) {
 	return m.NewSessionWithDevice(ctx, userID, DeviceInfo{})
 }
 
-// NewSessionWithDevice creates a session bound to the login device token and
-// its UA/IP signals.
+// NewSessionWithDevice creates an access token bound to the login device.
+// The refresh token is issued by NewSessionTokens for the HTTP cookie layer.
 func (m *Manager) NewSessionWithDevice(ctx context.Context, userID int64, dev DeviceInfo) (string, time.Time, error) {
-	var raw [32]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		return "", time.Time{}, fmt.Errorf("auth: session token: %w", err)
-	}
-	token := base64.RawURLEncoding.EncodeToString(raw[:])
-	expires := m.now().Add(sessionTTL)
-	if err := m.store.CreateSessionAttested(ctx, hashToken(token), userID, expires.Unix(),
-		deviceHash(dev.Token), uaHash(dev.UserAgent), ipPrefix(dev.IP)); err != nil {
+	tokens, err := m.NewSessionTokens(ctx, userID, dev)
+	if err != nil {
 		return "", time.Time{}, err
 	}
-	return token, expires, nil
+	return tokens.Access, tokens.AccessExpires, nil
 }
 
-// Session resolves a token into an account and slides its expiry.
+// Session resolves an access token into an account.
 func (m *Manager) Session(ctx context.Context, token string) (Account, error) {
 	acct, _, err := m.SessionWithDevice(ctx, token, DeviceInfo{})
 	return acct, err
@@ -452,30 +449,26 @@ func (m *Manager) SessionWithDevice(ctx context.Context, token string, dev Devic
 	if token == "" {
 		return Account{}, "", ErrUnauthenticated
 	}
-	rec, err := m.store.GetSession(ctx, hashToken(token))
+	now := m.now()
+	rec, err := m.store.AuthSessionForAccess(ctx, hashToken(token), now.Unix())
 	if errors.Is(err, storage.ErrNotFound) {
 		return Account{}, "", ErrUnauthenticated
 	}
 	if err != nil {
 		return Account{}, "", err
 	}
-	if rec.ExpiresAt <= m.now().Unix() {
-		_ = m.store.DeleteSession(ctx, rec.TokenHash)
-		return Account{}, "", ErrUnauthenticated
-	}
 	acct, err := m.store.GetUserByID(ctx, rec.UserID)
 	if errors.Is(err, storage.ErrNotFound) {
-		_ = m.store.DeleteSession(ctx, rec.TokenHash)
+		_ = m.store.DeleteAuthSession(ctx, rec.ID)
 		return Account{}, "", ErrUnauthenticated
 	}
 	if err != nil {
 		return Account{}, "", err
 	}
 	risk := m.attest(ctx, rec, dev)
-	now := m.now()
-	// Sliding expiry, but avoid a DB write on every request.
+	// Avoid a DB write on every request.
 	if now.Sub(time.Unix(rec.LastSeenAt, 0)) >= time.Hour {
-		_ = m.store.TouchSession(ctx, rec.TokenHash, now.Add(sessionTTL).Unix())
+		_ = m.store.TouchAuthSession(ctx, rec.ID, now.Unix())
 	}
 	return accountFrom(acct), risk, nil
 }
@@ -483,14 +476,22 @@ func (m *Manager) SessionWithDevice(ctx context.Context, token string, dev Devic
 // attest compares the request signals with the stored binding. The device
 // token is the identity; UA class and IP subnet are risk signals only, so a
 // VPN/mobile change marks the session instead of forcing a logout.
-func (m *Manager) attest(ctx context.Context, rec storage.SessionRecord, dev DeviceInfo) string {
+func (m *Manager) attest(ctx context.Context, rec storage.AuthSessionRecord, dev DeviceInfo) string {
 	device := deviceHash(dev.Token)
 	if device != "" && rec.DeviceHash == "" {
-		_ = m.store.BindSessionDevice(ctx, rec.TokenHash, device)
+		_ = m.store.BindAuthSessionDevice(ctx, rec.ID, device)
 		rec.DeviceHash = device
 	}
 	ua := uaHash(dev.UserAgent)
 	ip := ipPrefix(dev.IP)
+	// Only fill an unbound signal; a mismatch is a risk verdict, not a new
+	// baseline. Step-up re-binds all signals after the password check.
+	if ua != "" && rec.UAHash == "" {
+		rec.UAHash = ua
+	}
+	if ip != "" && rec.IPPrefix == "" {
+		rec.IPPrefix = ip
+	}
 	risk := ""
 	switch {
 	case device != "" && rec.DeviceHash != "" && device != rec.DeviceHash:
@@ -501,7 +502,7 @@ func (m *Manager) attest(ctx context.Context, rec storage.SessionRecord, dev Dev
 		risk = "ip-changed"
 	}
 	if ua != "" || ip != "" || risk != "" {
-		_ = m.store.AttestSession(ctx, rec.TokenHash, ua, ip, risk)
+		_ = m.store.AttestAuthSession(ctx, rec.ID, rec.UAHash, rec.IPPrefix, risk)
 	}
 	return risk
 }
@@ -548,58 +549,61 @@ func ipPrefix(raw string) string {
 	return prefix.String()
 }
 
-// Logout removes one session.
+// Logout removes the family owning one token.
 func (m *Manager) Logout(ctx context.Context, token string) error {
-	if strings.TrimSpace(token) == "" {
-		return nil
-	}
-	return m.store.DeleteSession(ctx, hashToken(token))
+	return m.LogoutTokens(ctx, token, "")
 }
 
 // ListSessions returns safe session metadata for one account.
 func (m *Manager) ListSessions(ctx context.Context, userID int64, currentToken string) ([]SessionInfo, error) {
-	recs, err := m.store.ListSessions(ctx, userID)
+	recs, err := m.store.ListAuthSessions(ctx, userID, m.now().Unix())
 	if err != nil {
 		return nil, err
 	}
-	currentHash := ""
-	if strings.TrimSpace(currentToken) != "" {
-		currentHash = hashToken(currentToken)
+	currentID := ""
+	if token := strings.TrimSpace(currentToken); token != "" {
+		if id, err := m.store.SessionIDForToken(ctx, hashToken(token)); err == nil {
+			currentID = id
+		}
 	}
 	out := make([]SessionInfo, 0, len(recs))
 	for _, rec := range recs {
 		out = append(out, SessionInfo{
-			ID:         publicSessionID(rec.TokenHash),
+			ID:         publicSessionID(rec.ID),
 			CreatedAt:  rec.CreatedAt,
 			LastSeenAt: rec.LastSeenAt,
-			Current:    currentHash != "" && rec.TokenHash == currentHash,
+			Current:    currentID != "" && rec.ID == currentID,
 			Risk:       rec.Risk,
 		})
 	}
 	return out, nil
 }
 
-// RevokeSession removes one session owned by the account.
+// RevokeSession removes one session family owned by the account.
 func (m *Manager) RevokeSession(ctx context.Context, userID int64, publicID string) error {
 	publicID = strings.TrimSpace(publicID)
 	if len(publicID) != sessionIDLen {
 		return fmt.Errorf("%w: invalid session id", apperr.ErrValidation)
 	}
-	return m.store.DeleteSessionByPublicID(ctx, userID, publicID)
+	return m.store.DeleteAuthSessionByPublicID(ctx, userID, publicID)
 }
 
-// RevokeOtherSessions removes every session except the current one.
+// RevokeOtherSessions removes every family except the current one.
 func (m *Manager) RevokeOtherSessions(ctx context.Context, userID int64, currentToken string) (int64, error) {
 	currentToken = strings.TrimSpace(currentToken)
 	if currentToken == "" {
 		return 0, fmt.Errorf("%w: no current session", apperr.ErrValidation)
 	}
-	return m.store.DeleteOtherUserSessions(ctx, userID, hashToken(currentToken))
+	id, err := m.SessionIDForTokens(ctx, currentToken, "")
+	if err != nil {
+		return 0, fmt.Errorf("%w: no current session", apperr.ErrValidation)
+	}
+	return m.store.DeleteOtherAuthSessions(ctx, userID, id)
 }
 
-// CleanupSessions prunes expired sessions.
+// CleanupSessions prunes expired families and access tokens.
 func (m *Manager) CleanupSessions(ctx context.Context) error {
-	return m.store.DeleteExpiredSessions(ctx)
+	return m.store.DeleteExpiredAuthSessions(ctx, m.now().Unix())
 }
 
 // CreateInvitation issues a single pending invite for an account.

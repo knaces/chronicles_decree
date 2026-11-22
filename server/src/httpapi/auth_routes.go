@@ -14,6 +14,8 @@ func mountAuthRoutes(mux *http.ServeMux, h *globalHandlers) {
 	mux.HandleFunc("POST /auth/setup", h.authSetup)
 	mux.HandleFunc("POST /auth/login", h.authLogin)
 	mux.HandleFunc("POST /auth/logout", h.authLogout)
+	mux.HandleFunc("POST /auth/refresh", h.authRefresh)
+	mux.HandleFunc("POST /auth/step-up", h.authStepUp)
 	mux.HandleFunc("GET /auth/invite", h.validateInvite)
 	mux.HandleFunc("POST /auth/accept-invite", h.acceptInvite)
 }
@@ -24,6 +26,9 @@ type authStatusResponse struct {
 	Authenticated bool          `json:"authenticated"`
 	Autologin     bool          `json:"autologin"`
 	User          *auth.Account `json:"user,omitempty"`
+	// Risk is a non-blocking device/UA/IP change signal; a write request
+	// with a risk set requires a password step-up.
+	Risk string `json:"risk,omitempty"`
 }
 
 func (h *globalHandlers) authStatus(w http.ResponseWriter, r *http.Request) {
@@ -49,18 +54,16 @@ func (h *globalHandlers) authStatus(w http.ResponseWriter, r *http.Request) {
 				out.Authenticated = true
 				out.Autologin = true
 				out.User = &acct
-			} else if token := sessionToken(r); token != "" {
-				if sessionAcct, _, err := h.deps.Auth.SessionWithDevice(r.Context(), token, deviceInfo(w, r)); err == nil && sessionAcct.ID == acct.ID {
-					out.Authenticated = true
-					out.User = &sessionAcct
-				}
+			} else if sessionAcct, risk, ok := h.resolveSession(w, r); ok && sessionAcct.ID == acct.ID {
+				out.Authenticated = true
+				out.User = &sessionAcct
+				out.Risk = risk
 			}
 		}
-	} else if token := sessionToken(r); token != "" {
-		if acct, _, err := h.deps.Auth.SessionWithDevice(r.Context(), token, deviceInfo(w, r)); err == nil {
-			out.Authenticated = true
-			out.User = &acct
-		}
+	} else if acct, risk, ok := h.resolveSession(w, r); ok {
+		out.Authenticated = true
+		out.User = &acct
+		out.Risk = risk
 	}
 	writeJSON(w, http.StatusOK, out)
 }
@@ -167,50 +170,117 @@ func (h *globalHandlers) authLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *globalHandlers) authLogout(w http.ResponseWriter, r *http.Request) {
-	_ = h.deps.Auth.Logout(r.Context(), sessionToken(r))
-	clearSessionCookie(w, r)
+	_ = h.deps.Auth.LogoutTokens(r.Context(), sessionToken(r), refreshToken(r))
+	clearAuthCookies(w, r)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+// authRefresh rotates the refresh cookie explicitly. The normal request path
+// also refreshes transparently when the access token expires.
+func (h *globalHandlers) authRefresh(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, errorBody{Error: "cross-origin request rejected"})
+		return
+	}
+	tokens, _, _, err := h.deps.Auth.RefreshSession(r.Context(), refreshToken(r), deviceInfo(w, r))
+	if err != nil {
+		clearAuthCookies(w, r)
+		writeJSON(w, http.StatusUnauthorized, errorBody{Error: "session expired", Code: "unauthorized"})
+		return
+	}
+	setAuthCookies(w, r, tokens)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+type stepUpRequest struct {
+	Password string `json:"password"`
+}
+
+// authStepUp clears the device/UA/IP risk flag after a password check. The
+// risk never logs the user out by itself, but unsafe requests stay blocked
+// until it is cleared (read-only mode).
+func (h *globalHandlers) authStepUp(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, errorBody{Error: "cross-origin request rejected"})
+		return
+	}
+	acct, _, ok := h.authenticate(w, r)
+	if !ok {
+		return
+	}
+	var req stepUpRequest
+	if !decodeBody(w, r, &req) {
+		return
+	}
+	if acct.PasswordSet {
+		if err := h.deps.Auth.VerifyPassword(r.Context(), acct.ID, req.Password); err != nil {
+			writeJSON(w, http.StatusUnauthorized, errorBody{Error: "password is incorrect", Code: "unauthorized"})
+			return
+		}
+	}
+	if err := h.deps.Auth.ClearRiskTokens(r.Context(), sessionToken(r), refreshToken(r), deviceInfo(w, r)); err != nil {
+		writeError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 
 // authenticate resolves the request account: single-mode autologin while
-// passwordless, otherwise a session cookie.
-func (h *globalHandlers) authenticate(w http.ResponseWriter, r *http.Request) (auth.Account, bool) {
+// passwordless, otherwise an access token (or a transparent refresh).
+func (h *globalHandlers) authenticate(w http.ResponseWriter, r *http.Request) (auth.Account, string, bool) {
 	mode, err := h.deps.Auth.Mode(r.Context())
 	if err != nil {
 		writeError(w, err)
-		return auth.Account{}, false
+		return auth.Account{}, "", false
 	}
 	if mode == auth.ModeSingle {
 		count, err := h.deps.Auth.Count(r.Context())
 		if err != nil {
 			writeError(w, err)
-			return auth.Account{}, false
+			return auth.Account{}, "", false
 		}
 		if count == 0 {
 			writeJSON(w, http.StatusUnauthorized, errorBody{Error: "setup required"})
-			return auth.Account{}, false
+			return auth.Account{}, "", false
 		}
 		acct, err := h.deps.Auth.Get(r.Context(), 1)
 		if err != nil {
 			writeJSON(w, http.StatusUnauthorized, errorBody{Error: "authentication required"})
-			return auth.Account{}, false
+			return auth.Account{}, "", false
 		}
 		if !acct.PasswordSet {
-			return acct, true
+			return acct, "", true
 		}
-		sessionAcct, _, err := h.deps.Auth.SessionWithDevice(r.Context(), sessionToken(r), deviceInfo(w, r))
-		if err != nil || sessionAcct.ID != acct.ID {
+		sessionAcct, risk, ok := h.resolveSession(w, r)
+		if !ok || sessionAcct.ID != acct.ID {
 			writeJSON(w, http.StatusUnauthorized, errorBody{Error: "authentication required"})
-			return auth.Account{}, false
+			return auth.Account{}, "", false
 		}
-		return sessionAcct, true
+		return sessionAcct, risk, true
 	}
-	acct, _, err := h.deps.Auth.SessionWithDevice(r.Context(), sessionToken(r), deviceInfo(w, r))
-	if err != nil {
+	acct, risk, ok := h.resolveSession(w, r)
+	if !ok {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: "authentication required"})
-		return auth.Account{}, false
+		return auth.Account{}, "", false
 	}
-	return acct, true
+	return acct, risk, true
+}
+
+// stepUpBlocked puts a risky session into read-only mode: unsafe requests are
+// rejected until the password is verified. Safe reads and the step-up/logout
+// routes stay available.
+func (h *globalHandlers) stepUpBlocked(w http.ResponseWriter, r *http.Request, acct auth.Account, risk string) bool {
+	if risk == "" || !acct.PasswordSet || safeMethod(r.Method) {
+		return false
+	}
+	switch r.URL.Path {
+	case "/auth/step-up", "/auth/logout":
+		return false
+	}
+	writeJSON(w, http.StatusForbidden, errorBody{
+		Error: "verify your password to continue", Code: "step_up_required",
+	})
+	return true
 }
 
 func (h *globalHandlers) adminOnly(next http.HandlerFunc) http.HandlerFunc {
@@ -219,8 +289,11 @@ func (h *globalHandlers) adminOnly(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusForbidden, errorBody{Error: "cross-origin request rejected"})
 			return
 		}
-		acct, ok := h.authenticate(w, r)
+		acct, risk, ok := h.authenticate(w, r)
 		if !ok {
+			return
+		}
+		if h.stepUpBlocked(w, r, acct, risk) {
 			return
 		}
 		if !acct.IsAdmin() {
@@ -237,8 +310,11 @@ func (h *globalHandlers) accountOnly(next http.HandlerFunc) http.HandlerFunc {
 			writeJSON(w, http.StatusForbidden, errorBody{Error: "cross-origin request rejected"})
 			return
 		}
-		acct, ok := h.authenticate(w, r)
+		acct, risk, ok := h.authenticate(w, r)
 		if !ok {
+			return
+		}
+		if h.stepUpBlocked(w, r, acct, risk) {
 			return
 		}
 		next(w, r.WithContext(withAccount(r.Context(), acct)))

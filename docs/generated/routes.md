@@ -8,7 +8,7 @@ Extracted from `server/src/httpapi` route registrations.
 
 | Method | Path | Handler | Source |
 |---|---|---|---|
-|  | `/` | `h` | `server/src/httpapi/dispatch.go:81` |
+|  | `/` | `h` | `server/src/httpapi/dispatch.go:82` |
 | GET | `/` | `http.FileServer(http.Dir(root))` | `server/src/httpapi/httpapi.go:293` |
 | POST | `/account/password` | `h.accountOnly(h.accountPassword)` | `server/src/httpapi/account_routes.go:14` |
 | GET | `/account/sessions` | `h.accountOnly(h.listAccountSessions)` | `server/src/httpapi/account_routes.go:15` |
@@ -21,12 +21,14 @@ Extracted from `server/src/httpapi` route registrations.
 | PATCH | `/apis/{id}` | `h.patchAPI` | `server/src/httpapi/httpapi.go:160` |
 | GET | `/apis/{id}/connections` | `h.listAPIConnections` | `server/src/httpapi/httpapi.go:162` |
 | GET | `/apis/{id}/models` | `h.listAPIModels` | `server/src/httpapi/httpapi.go:163` |
-| POST | `/auth/accept-invite` | `h.acceptInvite` | `server/src/httpapi/auth_routes.go:18` |
-| GET | `/auth/invite` | `h.validateInvite` | `server/src/httpapi/auth_routes.go:17` |
+| POST | `/auth/accept-invite` | `h.acceptInvite` | `server/src/httpapi/auth_routes.go:20` |
+| GET | `/auth/invite` | `h.validateInvite` | `server/src/httpapi/auth_routes.go:19` |
 | POST | `/auth/login` | `h.authLogin` | `server/src/httpapi/auth_routes.go:15` |
 | POST | `/auth/logout` | `h.authLogout` | `server/src/httpapi/auth_routes.go:16` |
+| POST | `/auth/refresh` | `h.authRefresh` | `server/src/httpapi/auth_routes.go:17` |
 | POST | `/auth/setup` | `h.authSetup` | `server/src/httpapi/auth_routes.go:14` |
 | GET | `/auth/status` | `h.authStatus` | `server/src/httpapi/auth_routes.go:13` |
+| POST | `/auth/step-up` | `h.authStepUp` | `server/src/httpapi/auth_routes.go:18` |
 | GET | `/characters` | `h.listCharacters` | `server/src/httpapi/httpapi.go:135` |
 | POST | `/characters` | `h.createCharacter` | `server/src/httpapi/httpapi.go:136` |
 | POST | `/characters/import` | `h.importCharacter` | `server/src/httpapi/httpapi.go:137` |
@@ -98,12 +100,12 @@ Extracted from `server/src/httpapi` route registrations.
 | GET | `/connections/{id}/health` | `h.connectionHealth` | `server/src/httpapi/httpapi.go:171` |
 | GET | `/connections/{id}/models` | `h.listConnectionModels` | `server/src/httpapi/httpapi.go:169` |
 | POST | `/connections/{id}/test` | `h.testConnection` | `server/src/httpapi/httpapi.go:170` |
-| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:77` |
+| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:78` |
 | GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/httpapi.go:101` |
 | GET | `/export` | `h.exportBundle` | `server/src/httpapi/httpapi.go:238` |
 | GET | `/export/bundle` | `h.exportBundleArchive` | `server/src/httpapi/httpapi.go:241` |
 | GET | `/generation/limits` | `h.generationLimits` | `server/src/httpapi/httpapi.go:194` |
-| GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:76` |
+| GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:77` |
 | GET | `/healthz` | `h.healthz` | `server/src/httpapi/httpapi.go:99` |
 | POST | `/import` | `h.importBundle` | `server/src/httpapi/httpapi.go:239` |
 | POST | `/import/bundle` | `h.importBundleArchive` | `server/src/httpapi/httpapi.go:242` |

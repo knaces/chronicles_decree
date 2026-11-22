@@ -20,7 +20,7 @@ import { HealthMonitor } from "../state/health-monitor";
 import { ChatNavigator } from "../state/navigation";
 import { CompressorRuntime } from "../state/compressor-runtime";
 import { toast } from "../state/toast";
-import { infoDialog } from "./prompt-dialog";
+import { infoDialog, promptSecret } from "./prompt-dialog";
 import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
 import { loadQuickReplies, resolveQuickReply } from "../state/quick-replies";
 import { loadUi, reloadUi } from "../state/ui";
@@ -108,6 +108,27 @@ export class AppShell extends LitElement {
         font-size: var(--font-hint);
       }
       .fault .spacer {
+        flex: 1;
+      }
+      .step-up-banner {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+        padding: 4px 8px;
+        border-bottom: 1px solid var(--warning, var(--accent));
+        background: color-mix(in srgb, var(--warning, var(--accent)) 12%, var(--panel));
+        color: var(--text);
+        font-size: var(--font-label);
+        flex: 0 0 auto;
+      }
+      .step-up-banner .msg {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .step-up-banner .spacer {
         flex: 1;
       }
       header {
@@ -316,6 +337,7 @@ export class AppShell extends LitElement {
     window.addEventListener("online", this.onOnline);
     window.addEventListener("offline", this.onOffline);
     window.addEventListener("auth-expired", this.onAuthExpired);
+    window.addEventListener("auth-step-up", this.onAuthStepUp);
     void this.initAuth();
     void this.compressor.init();
     void this.health.init();
@@ -359,6 +381,7 @@ export class AppShell extends LitElement {
     window.removeEventListener("online", this.onOnline);
     window.removeEventListener("offline", this.onOffline);
     window.removeEventListener("auth-expired", this.onAuthExpired);
+    window.removeEventListener("auth-step-up", this.onAuthStepUp);
     window.removeEventListener("pagehide", this.onChildWindowHide);
     this.health.dispose();
     if (this.imageTimer) clearInterval(this.imageTimer);
@@ -392,6 +415,26 @@ export class AppShell extends LitElement {
       this._overlay = null;
       this.requestUpdate();
     })();
+  };
+
+  private onAuthStepUp = (): void => {
+    void this.gate.refresh();
+  };
+
+  private onStepUp = async (): Promise<void> => {
+    const password = await promptSecret(
+      "Verify your password",
+      `A device, browser, or network change was detected (${this._authStatus?.risk}). Write actions stay paused until you verify.`,
+      "password",
+    );
+    if (!password) return;
+    try {
+      await auth.stepUp(password);
+      await this.gate.refresh();
+      toast("session verified", "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
   };
 
   private onLogin = (e: CustomEvent<{ username: string; password: string }>): void => {
@@ -787,6 +830,18 @@ export class AppShell extends LitElement {
     return html`${this.renderFault()}${this.renderContent()}`;
   }
 
+  private renderStepUp() {
+    const risk = this._authStatus?.risk;
+    if (!risk) return null;
+    return html`
+      <div class="step-up-banner" role="status">
+        <span class="msg">Session risk: ${risk}. Write actions are paused.</span>
+        <span class="spacer"></span>
+        <button type="button" @click=${this.onStepUp}>Verify password</button>
+      </div>
+    `;
+  }
+
   private renderContent() {
     if (!this._authReady || !this._authStatus?.authenticated) {
       return html`
@@ -804,7 +859,7 @@ export class AppShell extends LitElement {
       `;
     }
     if (this.windowKind) {
-      return html`${this.renderSingle(this.windowKind)}<toast-host></toast-host>
+      return html`${this.renderStepUp()}${this.renderSingle(this.windowKind)}<toast-host></toast-host>
         ${this._overlay
           ? html`<app-overlays
               .overlay=${this._overlay}
@@ -852,6 +907,7 @@ export class AppShell extends LitElement {
                 : null}`
           : html`<landing-menu></landing-menu>`}
       </header>
+      ${this.renderStepUp()}
       ${active
         ? html`<chat-workspace
             .partyOpen=${this._partyOpen}

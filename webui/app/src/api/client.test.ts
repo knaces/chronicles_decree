@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { unwrapError } from "./client";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { api, unwrapError } from "./client";
 
 function errorResponse(body: string, status = 400): Response {
   return new Response(body, { status, headers: { "Content-Type": "application/json" } });
@@ -28,5 +28,33 @@ describe("unwrapError", () => {
       message: "request: 500",
       code: "internal",
     });
+  });
+});
+
+describe("request refresh retry", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("rotates the session once and retries the original request", async () => {
+    const calls: string[] = [];
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const path = String(input);
+      calls.push(`${init?.method ?? "GET"} ${path}`);
+      if (path === "/auth/refresh") return new Response(null, { status: 204 });
+      const attempts = calls.filter((call) => call === "GET /user").length;
+      if (attempts === 1) {
+        return new Response(JSON.stringify({ error: "expired", code: "unauthorized" }), {
+          status: 401,
+          headers: { "Content-Type": "application/json" },
+        });
+      }
+      return new Response(JSON.stringify({ name: "User" }), {
+        status: 200,
+        headers: { "Content-Type": "application/json" },
+      });
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(api.user.get()).resolves.toEqual({ name: "User" });
+    expect(calls).toEqual(["GET /user", "POST /auth/refresh", "GET /user"]);
   });
 });

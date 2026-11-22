@@ -16,6 +16,8 @@ export interface AuthStatus {
   authenticated: boolean;
   autologin?: boolean;
   user?: Account;
+  /** Device/UA/IP change signal; unsafe requests need a password step-up. */
+  risk?: string;
 }
 
 export interface InviteInfo {

@@ -43,6 +43,7 @@ var chatMigrations = []migration{
 var systemMigrations = []migration{
 	{version: 1, name: "baseline", apply: baselineMigration},
 	{version: 2, name: "session attestation", apply: systemSessionAttestationMigration},
+	{version: 3, name: "rotating auth sessions", apply: systemAuthSessionMigration},
 }
 
 func baselineMigration(context.Context, *sql.Tx) error { return nil }
@@ -50,6 +51,16 @@ func baselineMigration(context.Context, *sql.Tx) error { return nil }
 // systemSessionAttestationMigration adds the device/fingerprint binding to
 // login sessions: a hashed device token plus UA/IP risk signals.
 func systemSessionAttestationMigration(ctx context.Context, tx *sql.Tx) error {
+	// Fresh databases create the rotating auth tables directly (v3) and have
+	// no legacy sessions table; nothing to do for them.
+	var table int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sessions'`).Scan(&table); err != nil {
+		return err
+	}
+	if table == 0 {
+		return nil
+	}
 	columns := []struct {
 		name string
 		ddl  string
@@ -75,7 +86,81 @@ func systemSessionAttestationMigration(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// profileCharacterLorebookMigration turns character rows into specialized
+// systemAuthSessionMigration replaces the single-token sessions table with
+// login families (auth_session) and hashed access/refresh tokens (auth_token).
+// Existing sessions keep working as short-lived access tokens; their families
+// start at generation 0 with no refresh token.
+func systemAuthSessionMigration(ctx context.Context, tx *sql.Tx) error {
+	if _, err := tx.ExecContext(ctx,
+		`CREATE TABLE IF NOT EXISTS auth_session (
+			id TEXT PRIMARY KEY,
+			user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			created_at INTEGER NOT NULL,
+			last_seen_at INTEGER NOT NULL,
+			refresh_expires_at INTEGER NOT NULL,
+			generation INTEGER NOT NULL DEFAULT 0,
+			device_hash TEXT NOT NULL DEFAULT '',
+			ua_hash TEXT NOT NULL DEFAULT '',
+			ip_prefix TEXT NOT NULL DEFAULT '',
+			risk TEXT NOT NULL DEFAULT ''
+		)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE INDEX IF NOT EXISTS auth_session_user ON auth_session(user_id)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE TABLE IF NOT EXISTS auth_token (
+			token_hash TEXT PRIMARY KEY,
+			session_id TEXT NOT NULL REFERENCES auth_session(id) ON DELETE CASCADE,
+			kind TEXT NOT NULL,
+			generation INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL,
+			used_at INTEGER NOT NULL DEFAULT 0
+		)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE INDEX IF NOT EXISTS auth_token_session ON auth_token(session_id)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE INDEX IF NOT EXISTS auth_token_expires ON auth_token(expires_at)`); err != nil {
+		return err
+	}
+	var table int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sessions'`).Scan(&table); err != nil {
+		return err
+	}
+	if table == 0 {
+		return nil
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT OR IGNORE INTO auth_session
+		 (id, user_id, created_at, last_seen_at, refresh_expires_at, generation, device_hash, ua_hash, ip_prefix, risk)
+		 SELECT token_hash, user_id, created_at, last_seen_at, expires_at, 0, device_hash, ua_hash, ip_prefix, risk
+		 FROM sessions`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT OR IGNORE INTO auth_token
+		 (token_hash, session_id, kind, generation, created_at, expires_at, used_at)
+		 SELECT token_hash, token_hash, 'access', 0, created_at, expires_at, 0
+		 FROM sessions`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DROP INDEX IF EXISTS sessions_user`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DROP TABLE sessions`); err != nil {
+		return err
+	}
+	return nil
+}
+
 // lorebook sheets: persona flag plus the required notes/trigger columns and
 // the optional entries map.
 func profileCharacterLorebookMigration(ctx context.Context, tx *sql.Tx) error {

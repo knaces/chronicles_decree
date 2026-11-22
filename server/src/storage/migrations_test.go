@@ -3,6 +3,7 @@ package storage_test
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"testing"
 
 	"chronicles-decree/server/src/storage"
@@ -80,6 +81,105 @@ func TestFreshProfileBaseline(t *testing.T) {
 	}
 	if !column(t, store.Core(), "quick_reply", "shortcut") {
 		t.Fatal("quick_reply table missing")
+	}
+}
+
+func TestFreshSystemAuthSchema(t *testing.T) {
+	t.Parallel()
+	store, err := storage.OpenSystem(t.TempDir())
+	if err != nil {
+		t.Fatalf("OpenSystem: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if got := schemaVersion(t, store.DB()); got != 3 {
+		t.Fatalf("system schema version = %d, want 3", got)
+	}
+	if !column(t, store.DB(), "auth_session", "generation") ||
+		!column(t, store.DB(), "auth_session", "device_hash") {
+		t.Fatal("auth_session columns missing")
+	}
+	if !column(t, store.DB(), "auth_token", "used_at") ||
+		!column(t, store.DB(), "auth_token", "kind") {
+		t.Fatal("auth_token columns missing")
+	}
+	var legacy int
+	if err := store.DB().QueryRow(
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sessions'`).Scan(&legacy); err != nil {
+		t.Fatalf("sessions lookup: %v", err)
+	}
+	if legacy != 0 {
+		t.Fatal("legacy sessions table should be gone")
+	}
+}
+
+// TestSystemSessionMigration upgrades a v2 sessions row into an auth family
+// and access token without losing the login.
+func TestSystemSessionMigration(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, storage.SystemFile))
+	if err != nil {
+		t.Fatalf("open raw: %v", err)
+	}
+	statements := []string{
+		`CREATE TABLE schema_version (version INTEGER NOT NULL)`,
+		`INSERT INTO schema_version (version) VALUES (1), (2)`,
+		`CREATE TABLE users (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+			password_hash TEXT NOT NULL DEFAULT '',
+			role TEXT NOT NULL DEFAULT 'user',
+			created_at INTEGER NOT NULL DEFAULT (unixepoch()),
+			updated_at INTEGER NOT NULL DEFAULT (unixepoch()),
+			last_login_at INTEGER NOT NULL DEFAULT 0)`,
+		`INSERT INTO users (username, password_hash, role) VALUES ('one', 'x', 'admin')`,
+		`CREATE TABLE sessions (
+			token_hash TEXT PRIMARY KEY,
+			user_id INTEGER NOT NULL,
+			created_at INTEGER NOT NULL,
+			expires_at INTEGER NOT NULL,
+			last_seen_at INTEGER NOT NULL,
+			device_hash TEXT NOT NULL DEFAULT '',
+			ua_hash TEXT NOT NULL DEFAULT '',
+			ip_prefix TEXT NOT NULL DEFAULT '',
+			risk TEXT NOT NULL DEFAULT '')`,
+		`INSERT INTO sessions
+		 (token_hash, user_id, created_at, expires_at, last_seen_at, device_hash, ua_hash, ip_prefix, risk)
+		 VALUES ('legacyhash', 1, 100, 9999999999, 100, 'dev', 'ua', '10.0.0.0/24', '')`,
+		`CREATE TABLE system_config (key TEXT PRIMARY KEY, value TEXT NOT NULL)`,
+	}
+	for _, stmt := range statements {
+		if _, err := db.Exec(stmt); err != nil {
+			_ = db.Close()
+			t.Fatalf("prepare legacy db: %v", err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close raw: %v", err)
+	}
+
+	store, err := storage.OpenSystem(dir)
+	if err != nil {
+		t.Fatalf("OpenSystem: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	if got := schemaVersion(t, store.DB()); got != 3 {
+		t.Fatalf("schema version = %d, want 3", got)
+	}
+	ctx := context.Background()
+	if _, err := store.AuthSessionForAccess(ctx, "legacyhash", 200); err != nil {
+		t.Fatalf("migrated access token: %v", err)
+	}
+	if _, err := store.GetAuthSession(ctx, "legacyhash"); err != nil {
+		t.Fatalf("migrated family: %v", err)
+	}
+	var legacy int
+	if err := store.DB().QueryRow(
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='sessions'`).Scan(&legacy); err != nil {
+		t.Fatalf("sessions lookup: %v", err)
+	}
+	if legacy != 0 {
+		t.Fatal("legacy sessions table should be dropped")
 	}
 }
 

@@ -46,7 +46,7 @@ boundary) lives in [versioning.md](versioning.md).
 
 | Tier | Current version | Notes |
 |---|---|---|
-| System | 2 | `users`, `sessions` (+ device/UA/IP attestation signals), `invitations`, `system_config` |
+| System | 3 | `users`, `auth_session` (login families + device/UA/IP/risk), `auth_token` (hashed access/refresh, rotation state), `invitations`, `system_config` |
 | Profile | 11 | character lorebook fields → sharing metadata → tagged `images` gallery → `quick_reply` snippets → `universe_override` per-profile universe overrides → character `personality`/`example` text → drop legacy `api.type` (type is a connection column) → promptbook `created_by`/`version` metadata → `api.name` column (label moved out of the config blob) → lorebook book `created_by`/`version` metadata |
 | Chat | 6 | chatlog/swipe metadata → turn_group + turn_draft → `chat_state` notes → `turn_draft.pending` placeholders → image `variant_of`/`steps`/`cfg` |
 
@@ -63,7 +63,7 @@ boundary) lives in [versioning.md](versioning.md).
 
 | Table | Tier | Owner |
 |---|---|---|
-| `users`, `sessions`, `invitations`, `system_config` | System | `storage` / `auth` |
+| `users`, `auth_session`, `auth_token`, `invitations`, `system_config` | System | `storage` / `auth` |
 | `schema_version` | All | `storage` |
 | `config` | Profile | `storage` (generic config access) |
 | `secret` | Profile | `secrets` |

@@ -12,6 +12,8 @@ interface DialogOptions {
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  /** Masks the input (password step-up). */
+  secret?: boolean;
 }
 
 // Singleton modal dialog replacing browser prompt/confirm/alert.
@@ -26,6 +28,7 @@ export class PromptDialog extends LitElement {
     _confirmLabel: { state: true },
     _cancelLabel: { state: true },
     _danger: { state: true },
+    _secret: { state: true },
   };
 
   static styles = [
@@ -85,6 +88,7 @@ export class PromptDialog extends LitElement {
   declare _confirmLabel: string;
   declare _cancelLabel: string;
   declare _danger: boolean;
+  declare _secret: boolean;
 
   private resolve?: (value: string | boolean | void | null) => void;
   private previousFocus: HTMLElement | null = null;
@@ -115,6 +119,7 @@ export class PromptDialog extends LitElement {
     this._placeholder = options.placeholder ?? "";
     this._confirmLabel = options.confirmLabel ?? (options.mode === "info" ? "OK" : "Save");
     this._cancelLabel = options.cancelLabel ?? "Cancel";
+    this._secret = options.secret === true;
     this._danger = options.danger ?? false;
     this._open = true;
     this.hidden = false;
@@ -206,6 +211,7 @@ export class PromptDialog extends LitElement {
         ${this._message ? html`<div class="message" id="prompt-dialog-message">${this._message}</div>` : null}
         ${this._mode === "prompt"
           ? html`<input
+              type=${this._secret ? "password" : "text"}
               .value=${this._value}
               placeholder=${this._placeholder}
               aria-label=${this._title}
@@ -245,6 +251,15 @@ export function promptText(
   placeholder = "",
 ): Promise<string | null> {
   return host().open({ mode: "prompt", title, message, value, placeholder }) as Promise<string | null>;
+}
+
+/** Password-style prompt for step-up verification. */
+export function promptSecret(
+  title: string,
+  message = "",
+  placeholder = "",
+): Promise<string | null> {
+  return host().open({ mode: "prompt", title, message, placeholder, secret: true }) as Promise<string | null>;
 }
 
 export function confirmAction(

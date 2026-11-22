@@ -18,6 +18,10 @@ class AuthController {
     return !this.status.authenticated && !this.status.setup_required;
   }
 
+  get risk(): string {
+    return this.status?.risk ?? "";
+  }
+
   get needsSetup(): boolean {
     return this.status?.setup_required === true;
   }
@@ -39,6 +43,11 @@ class AuthController {
 
   async logout(): Promise<void> {
     await api.auth.logout();
+    await this.load();
+  }
+
+  async stepUp(password: string): Promise<void> {
+    await api.auth.stepUp(password);
     await this.load();
   }
 

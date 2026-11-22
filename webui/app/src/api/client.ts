@@ -90,10 +90,37 @@ export async function unwrapError(res: Response, fallback: string): Promise<Unwr
   return { message, code };
 }
 
+let refreshInFlight: Promise<boolean> | null = null;
+
+/**
+ * One-single-flight refresh so parallel 401s cannot rotate the refresh token
+ * more than once. The server also refreshes transparently, so this is the
+ * fallback path for fetches that raced an expired access cookie.
+ */
+async function refreshSession(): Promise<boolean> {
+  if (!refreshInFlight) {
+    refreshInFlight = (async () => {
+      try {
+        const res = await fetch("/auth/refresh", {
+          method: "POST",
+          credentials: "same-origin",
+        });
+        return res.ok;
+      } catch {
+        return false;
+      } finally {
+        refreshInFlight = null;
+      }
+    })();
+  }
+  return refreshInFlight;
+}
+
 async function request<T>(
   method: string,
   path: string,
   body?: unknown,
+  retried = false,
 ): Promise<T> {
   const headers: Record<string, string> = {};
   if (body !== undefined) headers["Content-Type"] = "application/json";
@@ -120,11 +147,17 @@ async function request<T>(
     "http",
     `${method} ${path} → ${res.status} ${ms}ms${size}`,
   );
+  if (res.status === 401 && !path.startsWith("/auth/") && !retried) {
+    if (await refreshSession()) return request<T>(method, path, body, true);
+  }
   if (res.status === 401 && !path.startsWith("/auth/") && typeof window !== "undefined") {
     window.dispatchEvent(new CustomEvent("auth-expired"));
   }
   if (!res.ok) {
     const { message, code } = await unwrapError(res, `${method} ${path}: ${res.status}`);
+    if (code === "step_up_required" && typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("auth-step-up"));
+    }
     throw new ApiError(res.status, message, code);
   }
   if (res.status === 204) return undefined as T;
@@ -183,6 +216,9 @@ export const api = {
     login: (username: string, password: string) =>
       request<{ user: Account }>("POST", "/auth/login", { username, password }),
     logout: () => request<void>("POST", "/auth/logout"),
+    refresh: () => request<void>("POST", "/auth/refresh"),
+    stepUp: (password: string) =>
+      request<void>("POST", "/auth/step-up", { password }),
     validateInvite: (token: string) =>
       request<InviteInfo>("GET", `/auth/invite?token=${encodeURIComponent(token)}`),
     acceptInvite: (token: string, password: string) =>

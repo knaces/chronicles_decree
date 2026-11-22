@@ -137,6 +137,14 @@ func BackupData(ctx context.Context, dataDir, outDir string) (BackupManifest, er
 	if err := copyDB(global, filepath.Join(outDir, SystemFile)); err != nil {
 		return BackupManifest{}, err
 	}
+	// The auth session signing key lives beside the system DB; without it a
+	// restore would invalidate every refresh token.
+	sessionKey := filepath.Join(dataDir, "session.key")
+	if _, err := os.Stat(sessionKey); err == nil {
+		if err := copyTree(sessionKey, filepath.Join(outDir, "session.key"), &copied, outDir); err != nil {
+			return BackupManifest{}, err
+		}
+	}
 
 	usersDir := filepath.Join(dataDir, "users")
 	entries, _ := os.ReadDir(usersDir)

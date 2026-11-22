@@ -6,7 +6,61 @@ Generated from a fresh store after the current migrations. The global system DB,
 
 ## App_Core.db (system)
 
-`schema_version`: **2**
+`schema_version`: **3**
+
+### `auth_session`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | TEXT | yes | — | yes |
+| 1 | `user_id` | INTEGER | no | — | no |
+| 2 | `created_at` | INTEGER | no | — | no |
+| 3 | `last_seen_at` | INTEGER | no | — | no |
+| 4 | `refresh_expires_at` | INTEGER | no | — | no |
+| 5 | `generation` | INTEGER | no | `0` | no |
+| 6 | `device_hash` | TEXT | no | `''` | no |
+| 7 | `ua_hash` | TEXT | no | `''` | no |
+| 8 | `ip_prefix` | TEXT | no | `''` | no |
+| 9 | `risk` | TEXT | no | `''` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `auth_session_user` | no | user_id | c | no |
+| `sqlite_autoindex_auth_session_1` | yes | id | pk | no |
+
+Foreign keys:
+
+| From | To | On update | On delete |
+|---|---|---|---|
+| `user_id` | `users.id` | NO ACTION | CASCADE |
+
+### `auth_token`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `token_hash` | TEXT | yes | — | yes |
+| 1 | `session_id` | TEXT | no | — | no |
+| 2 | `kind` | TEXT | no | — | no |
+| 3 | `generation` | INTEGER | no | `0` | no |
+| 4 | `created_at` | INTEGER | no | — | no |
+| 5 | `expires_at` | INTEGER | no | — | no |
+| 6 | `used_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `auth_token_expires` | no | expires_at | c | no |
+| `auth_token_session` | no | session_id | c | no |
+| `sqlite_autoindex_auth_token_1` | yes | token_hash | pk | no |
+
+Foreign keys:
+
+| From | To | On update | On delete |
+|---|---|---|---|
+| `session_id` | `auth_session.id` | NO ACTION | CASCADE |
 
 ### `invitations`
 
@@ -36,33 +90,6 @@ Foreign keys:
 | # | Column | Type | Nullable | Default | PK |
 |---|---|---|---|---|---|
 | 0 | `version` | INTEGER | no | — | no |
-
-### `sessions`
-
-| # | Column | Type | Nullable | Default | PK |
-|---|---|---|---|---|---|
-| 0 | `token_hash` | TEXT | yes | — | yes |
-| 1 | `user_id` | INTEGER | no | — | no |
-| 2 | `created_at` | INTEGER | no | — | no |
-| 3 | `expires_at` | INTEGER | no | — | no |
-| 4 | `last_seen_at` | INTEGER | no | — | no |
-| 5 | `device_hash` | TEXT | no | `''` | no |
-| 6 | `ua_hash` | TEXT | no | `''` | no |
-| 7 | `ip_prefix` | TEXT | no | `''` | no |
-| 8 | `risk` | TEXT | no | `''` | no |
-
-Indexes:
-
-| Index | Unique | Columns | Origin | Partial |
-|---|---|---|---|---|
-| `sessions_user` | no | user_id | c | no |
-| `sqlite_autoindex_sessions_1` | yes | token_hash | pk | no |
-
-Foreign keys:
-
-| From | To | On update | On delete |
-|---|---|---|---|
-| `user_id` | `users.id` | NO ACTION | CASCADE |
 
 ### `system_config`
 
