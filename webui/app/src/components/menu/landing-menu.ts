@@ -131,6 +131,7 @@ export class LandingMenu extends LitElement {
 
   private menuItems(): MenuItem[] {
     return [
+      { id: "search", label: "Search history", command: { type: "open-search" } },
       ...libraryMenuItems(),
       { id: "settings", label: "Settings", children: settingsMenuItems(auth.isAdmin) },
     ];

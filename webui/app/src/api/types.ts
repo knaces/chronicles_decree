@@ -12,5 +12,6 @@ export type * from "./types-image";
 export type * from "./types-jobs";
 export type * from "./types-lorebook";
 export type * from "./types-party";
+export type * from "./types-search";
 export type * from "./types-settings";
 export type * from "./types-universe";

@@ -148,6 +148,10 @@ export class ChatMenu extends LitElement {
     dispatchMenuCommand(this, { type: "open-context" });
   }
 
+  private openSearch(): void {
+    dispatchMenuCommand(this, { type: "open-search" });
+  }
+
   private openChatLorebook(): void {
     dispatchMenuCommand(this, { type: "open-chat-lorebook", global: false });
   }
@@ -165,6 +169,11 @@ export class ChatMenu extends LitElement {
         label: "Context",
         disabled: !store.activeChatId,
         command: { type: "open-context" },
+      },
+      {
+        id: "search",
+        label: "Search history",
+        command: { type: "open-search" },
       },
       {
         id: "lorebooks",
@@ -186,6 +195,7 @@ export class ChatMenu extends LitElement {
       <div class="actions">
         <button ?disabled=${!store.activeChatId} @click=${this.openChatSettings}>Chat settings</button>
         <button ?disabled=${!store.activeChatId} @click=${this.openContext}>Context</button>
+        <button @click=${this.openSearch}>Search</button>
         <button @click=${this.openChatLorebook}>Lorebooks</button>
         <button @click=${this.toggleParty}>Party panel</button>
         <button @click=${this.toggleActivity}>Activity panel</button>

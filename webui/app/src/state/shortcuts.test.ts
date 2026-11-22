@@ -33,6 +33,7 @@ describe("shortcut registry", () => {
 
   it("finds global and chat shortcuts", () => {
     expect(matchShortcut(key(",", { ctrlKey: true }), false)?.id).toBe("settings");
+    expect(matchShortcut(key("f", { ctrlKey: true, shiftKey: true }), false)?.id).toBe("search");
     expect(matchShortcut(key("l", { ctrlKey: true, shiftKey: true }), false)).toBeNull();
     expect(matchShortcut(key("l", { ctrlKey: true, shiftKey: true }), true)?.id).toBe(
       "chat-lorebooks",

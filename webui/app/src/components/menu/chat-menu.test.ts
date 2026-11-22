@@ -84,6 +84,17 @@ describe("chat menu", () => {
     expect(opened).toBe(1);
   });
 
+  it("opens history search from the main menu bar", async () => {
+    const el = await mount();
+    let opened = 0;
+    el.addEventListener("open-history-search", () => opened++);
+    const bar = [...el.shadowRoot!.querySelectorAll("button")].find(
+      (b) => b.textContent?.trim() === "Search",
+    );
+    bar?.click();
+    expect(opened).toBe(1);
+  });
+
   it("opens Settings on a nested tab", async () => {    const el = await mount();
     const events: Array<{ tab?: string }> = [];
     el.addEventListener("open-settings", (e) => events.push((e as CustomEvent).detail));
@@ -136,7 +147,7 @@ describe("chat menu", () => {
   it("mirrors the action buttons in a More menu for narrow headers", async () => {
     const el = await mount();
     const actions = el.shadowRoot!.querySelector(".actions")!;
-    expect(actions.querySelectorAll("button")).toHaveLength(5);
+    expect(actions.querySelectorAll("button")).toHaveLength(6);
 
     const more = moreMenu(el);
     const trigger = [...more.shadowRoot!.querySelectorAll("button")].find((b) =>
@@ -148,6 +159,7 @@ describe("chat menu", () => {
     for (const label of [
       "Chat settings",
       "Context",
+      "Search history",
       "Lorebooks",
       "Party panel",
       "Activity panel",

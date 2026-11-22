@@ -178,6 +178,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /connections/{id}/health", h.connectionHealth)
 
 	// Chats: sessions, context, turns, party, usernotes lorebook.
+	mux.HandleFunc("GET /search", h.searchHistory)
 	mux.HandleFunc("GET /chats", h.listChats)
 	mux.HandleFunc("POST /chats", h.createChat)
 	mux.HandleFunc("GET /chats/{id}", h.getChat)

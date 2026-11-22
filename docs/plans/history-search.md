@@ -1,6 +1,9 @@
 # Full-history search (FTS5)
 
-Status: deferred feature note (2026-11-22). No code landed.
+Status: implemented 2026-11-22. Chat schema v7 adds the per-chat FTS5 index and
+sync triggers; `GET /search` fans out across chat DBs and the WebUI ships a
+ranked search overlay plus a history-browser jump. See "Implementation notes"
+below. D-108 resolved.
 
 ## Goal
 
@@ -84,8 +87,8 @@ CREATE VIRTUAL TABLE chat_search USING fts5(
 
 ## Constraints and follow-ups
 
-- Chat DBs are isolated; no profile-wide FTS table. Fan-out is bounded and
-  parallelized with a small worker pool.
+- Chat DBs are isolated; no profile-wide FTS table. Fan-out is bounded (100
+  chats); a worker pool is a follow-up, not part of this slice.
 - Index only text, not images/lorebooks/state notes in the first pass; those
   can be separate scopes later.
 - A chat branch copies rows into a new DB; triggers populate the new index
@@ -95,3 +98,28 @@ CREATE VIRTUAL TABLE chat_search USING fts5(
   `LIKE` scan behind the same API and mark results unranked, rather than
   failing search.
 - D-108 tracks this note.
+
+## Implementation notes (2026-11-22)
+
+- **Schema:** chat v7 creates `chat_search` (`fts5(text, content='chatlog',
+  content_rowid='id', tokenize="unicode61 remove_diacritics 2", prefix='2 3')`),
+  the insert/delete/update triggers, and rebuilds existing rows in the
+  migration. `modernc.org/sqlite` exposes FTS5; creation fails loudly if a
+  future driver build does not.
+- **Storage:** `storage.SearchChatTurns` returns ranked `SearchHit` rows with a
+  plain snippet plus rune-index highlight ranges. Snippet markers are control
+  characters, parsed in Go so the WebUI never trusts HTML.
+- **Service:** `chat.Manager.Search` lists sessions (or one chat), fans out
+  sequentially with a 100-chat cap, merges by `bm25` (empty query orders by
+  timestamp), enriches chat name/owner, and paginates the merged page.
+- **API:** `GET /search?q=&scope=profile|chat&chat=&role=&member=&origin=&before=&after=&limit=&offset=`.
+  Bad FTS syntax maps to 400 `validation`.
+- **UI:** `history-search` overlay (all-chats / this-chat scope, role/origin
+  filters, highlighted snippets, load more) opens from the chat explorer button,
+  the landing/chat menus, **Ctrl/Cmd+Shift+F**, and the history browser's
+  "full-text search" button (prefilled with its query). A hit opens the chat if
+  needed and then the history browser focused on that turn; the matched row is
+  marked and scrolled into view.
+- **Out of scope now:** date pickers in the UI (API supports bounds), speaker
+  filter chips, cross-chat worker-pool parallelism, and indexing images/state
+  notes/lorebooks.

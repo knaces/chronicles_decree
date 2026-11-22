@@ -41,6 +41,7 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 | APIs/connections | CRUD under `/apis` and `/connections`, provider catalog, model discovery, connection test/health |
 | Local client address | `GET /client-info` (optional `connection_id`) |
 | Chats | CRUD `/chats`, `PATCH` settings (incl. `name`), context/payload/keepalive/close, `POST /chats/{id}/branch` |
+| Search | `GET /search?q=&scope=profile\|chat&chat=&role=&member=&origin=&before=&after=&limit=&offset=` (ranked FTS5 history search; empty `q` lists recent turns) |
 | Turns | `GET/POST /chats/{id}/turns`, patch/delete/move/compressed |
 | Party | `GET/POST /chats/{id}/party`, put/delete member, `POST /chats/{id}/party/generate` (out-of-turn reactions) |
 | State | `GET/PUT /chats/{id}/state` (named chat-state notes) |
@@ -71,6 +72,20 @@ GET /chats/{id}/images?before=<position>&limit=100&turn=<turnID>
 ```
 
 - Response: `{ images, has_more, next_before }`.
+
+Search:
+
+```
+GET /search?q=dragon&scope=profile&role=user&origin=party&limit=20&offset=0
+GET /search?q=dragon&scope=chat&chat=12
+```
+
+- `scope=profile` fans out over up to 100 chats (newest activity first) and
+  merges by rank; `scope=chat` requires `chat`.
+- Response: `{ hits, chats_searched, truncated }`. Each hit carries
+  `chat_id`/`chat_name`, `turn_id`, role/member/owner/origin, timestamp, score,
+  a plain `snippet`, and rune-index `highlights`.
+- Bad FTS5 syntax returns 400 `validation`.
 
 Provider/endpoint routes:
 

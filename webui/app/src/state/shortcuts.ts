@@ -19,6 +19,13 @@ export const APP_SHORTCUTS: AppShortcut[] = [
     scope: "always",
   },
   {
+    id: "search",
+    label: "Search history",
+    keys: ["mod+shift+f"],
+    command: { type: "open-search" },
+    scope: "always",
+  },
+  {
     id: "chat-lorebooks",
     label: "Open chat lorebooks",
     keys: ["mod+shift+l"],

@@ -271,6 +271,7 @@ export class AppShell extends LitElement {
       document.addEventListener("keydown", this.onShortcut);
     }
     this.addEventListener("open-history-browser", this.openHistoryBrowser);
+    this.addEventListener("open-history-search", this.openHistorySearch);
     this.addEventListener("open-debug-window", this.openDebugWindow);
     this.addEventListener("open-lorebook-window", this.openLorebookWindow);
     this.addEventListener("open-chat-settings-window", this.openChatSettingsWindow);
@@ -375,6 +376,7 @@ export class AppShell extends LitElement {
 
   disconnectedCallback(): void {
     this.removeEventListener("open-history-browser", this.openHistoryBrowser);
+    this.removeEventListener("open-history-search", this.openHistorySearch);
     this.removeEventListener("open-debug-window", this.openDebugWindow);
     this.removeEventListener("open-lorebook-window", this.openLorebookWindow);
     this.removeEventListener("open-chat-settings-window", this.openChatSettingsWindow);
@@ -446,6 +448,9 @@ export class AppShell extends LitElement {
         return true;
       case "open-context":
         this.openContext();
+        return true;
+      case "open-search":
+        this.openHistorySearch();
         return true;
       case "open-debug":
         this.openDebugWindow(
@@ -799,6 +804,24 @@ export class AppShell extends LitElement {
     this._overlay = { kind: "history" };
   };
 
+  private openHistorySearch = (event?: Event): void => {
+    const detail = (event as CustomEvent<{ chatId?: number; query?: string }> | undefined)?.detail;
+    const chatId = detail?.chatId ?? store.activeChatId ?? 0;
+    this._overlay = { kind: "search", chatId, query: detail?.query ?? "" };
+  };
+
+  private onSearchJump = async (event: CustomEvent<{ chatId?: number; turnId?: number }>): Promise<void> => {
+    this._overlay = null;
+    const chatId = Number(event.detail?.chatId ?? 0);
+    const turnId = Number(event.detail?.turnId ?? 0);
+    if (!chatId || !turnId) return;
+    if (store.activeChatId !== chatId) {
+      await this.navigator.open(chatId, true);
+      if (store.activeChatId !== chatId) return;
+    }
+    this._overlay = { kind: "history", focus: turnId };
+  };
+
   private onJumpToTurn = async (event: CustomEvent<{ id: number }>): Promise<void> => {
     this.closeOverlay();
     if (store.activeChatId === null || !event.detail?.id) return;
@@ -1005,6 +1028,7 @@ export class AppShell extends LitElement {
               @confirm-preview=${this.confirmPreview}
               @cancel-preview=${this.cancelPreview}
               @jump-to-turn=${this.onJumpToTurn}
+              @search-jump=${this.onSearchJump}
               @logout=${this.logout}
               @open-defaults-picker=${this.openDefaultsPicker}
             ></app-overlays>`
@@ -1082,6 +1106,7 @@ export class AppShell extends LitElement {
         @confirm-preview=${this.confirmPreview}
         @cancel-preview=${this.cancelPreview}
         @jump-to-turn=${this.onJumpToTurn}
+        @search-jump=${this.onSearchJump}
         @logout=${this.logout}
         @open-defaults-picker=${this.openDefaultsPicker}
       ></app-overlays>

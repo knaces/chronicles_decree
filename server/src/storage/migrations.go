@@ -42,6 +42,7 @@ var chatMigrations = []migration{
 	{version: 4, name: "chat state notes", apply: chatStateMigration},
 	{version: 5, name: "pending drafts", apply: chatPendingDraftMigration},
 	{version: 6, name: "image variants", apply: chatImageVariantsMigration},
+	{version: 7, name: "history search index", apply: chatSearchIndexMigration},
 }
 
 var systemMigrations = []migration{
@@ -636,6 +637,42 @@ func chatImageVariantsMigration(ctx context.Context, tx writeTx) error {
 		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func chatSearchIndexMigration(ctx context.Context, tx writeTx) error {
+	// External-content FTS5 index over committed chatlog text. The triggers
+	// are the only writer, so reply/edit/delete/branch paths need no
+	// search-specific code. Creation fails loudly if the driver build has no
+	// FTS5 support.
+	statements := []string{
+		`CREATE VIRTUAL TABLE IF NOT EXISTS chat_search USING fts5(
+			text,
+			content='chatlog',
+			content_rowid='id',
+			tokenize="unicode61 remove_diacritics 2",
+			prefix='2 3'
+		)`,
+		`CREATE TRIGGER IF NOT EXISTS chatlog_search_ai AFTER INSERT ON chatlog BEGIN
+			INSERT INTO chat_search(rowid, text) VALUES (new.id, new.text);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS chatlog_search_ad AFTER DELETE ON chatlog BEGIN
+			INSERT INTO chat_search(chat_search, rowid, text) VALUES ('delete', old.id, old.text);
+		END`,
+		`CREATE TRIGGER IF NOT EXISTS chatlog_search_au AFTER UPDATE OF text ON chatlog BEGIN
+			INSERT INTO chat_search(chat_search, rowid, text) VALUES ('delete', old.id, old.text);
+			INSERT INTO chat_search(rowid, text) VALUES (new.id, new.text);
+		END`,
+	}
+	for _, statement := range statements {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return fmt.Errorf("storage: create chat search index: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`INSERT INTO chat_search(chat_search) VALUES('rebuild')`); err != nil {
+		return fmt.Errorf("storage: rebuild chat search index: %w", err)
 	}
 	return nil
 }

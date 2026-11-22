@@ -363,6 +363,10 @@ export class ChatExplorer extends LitElement {
     if (this.overlay) this.dispatchEvent(new CustomEvent("close"));
   }
 
+  openSearch(): void {
+    this.dispatchEvent(new CustomEvent("open-history-search", { bubbles: true, composed: true }));
+  }
+
   async deleteChat(id: number, e: Event): Promise<void> {
     e.stopPropagation();
     if (!(await confirmAction("Delete chat", `Permanently delete chat #${id}?`, true, "Delete"))) return;

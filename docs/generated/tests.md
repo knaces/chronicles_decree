@@ -240,6 +240,7 @@
 | `server/src/chat/reply_test.go` | `TestReplyPromptMetadata` | test |
 | `server/src/chat/reply_test.go` | `TestReplyTransportErrorKeepsUserTurn` | test |
 | `server/src/chat/reply_test.go` | `TestReplyWithoutConnection` | test |
+| `server/src/chat/search_test.go` | `TestSearchFanOut` | test |
 | `server/src/chat/settings_test.go` | `TestGreetingTurnFollowsSelection` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettings` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsClearsSwipes` | test |
@@ -392,6 +393,7 @@
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookInContext` | test |
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookRoutes` | test |
 | `server/src/httpapi/quickreply_routes_test.go` | `TestQuickReplyRoutes` | test |
+| `server/src/httpapi/search_routes_test.go` | `TestSearchRoute` | test |
 | `server/src/httpapi/secret_routes_test.go` | `TestSecretsRoutes` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportCopySuffix` | test |
 | `server/src/httpapi/shared_routes_test.go` | `TestProfileSharedFolderIsIsolated` | test |
@@ -624,6 +626,7 @@
 | `server/src/storage/quickreply_test.go` | `TestQuickReplyCRUD` | test |
 | `server/src/storage/readtx_internal_test.go` | `TestReadTxBlocksWrites` | test |
 | `server/src/storage/reset_test.go` | `TestResetProfileContent` | test |
+| `server/src/storage/search_test.go` | `TestSearchChatTurns` | test |
 | `server/src/storage/secret_test.go` | `TestSecretRepo` | test |
 | `server/src/storage/universe_override_test.go` | `TestUniverseOverrideRoundTrip` | test |
 | `server/src/storage/universe_rename_test.go` | `TestRenameUniverseReferences` | test |
@@ -760,6 +763,10 @@
 | `webui/app/src/components/chat/history-browser.test.ts` | history browser |
 | `webui/app/src/components/chat/history-browser.test.ts` | pulls an older window when the scroller asks for one |
 | `webui/app/src/components/chat/history-browser.test.ts` | starts from the configured role filter and pulls its own window |
+| `webui/app/src/components/chat/history-search.test.ts` | does not query until asked when opened empty |
+| `webui/app/src/components/chat/history-search.test.ts` | emits the jump target when a hit is clicked |
+| `webui/app/src/components/chat/history-search.test.ts` | history search |
+| `webui/app/src/components/chat/history-search.test.ts` | searches chat scope by default and renders highlighted snippets |
 | `webui/app/src/components/chat/inline-edit.test.ts` | cancels without saving |
 | `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when hideAction is set but still edits programmatically |
 | `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when not editable |
@@ -877,6 +884,7 @@
 | `webui/app/src/components/menu/chat-menu.test.ts` | mirrors the action buttons in a More menu for narrow headers |
 | `webui/app/src/components/menu/chat-menu.test.ts` | nests Settings and Users inside the Global dropdown |
 | `webui/app/src/components/menu/chat-menu.test.ts` | opens Settings on a nested tab |
+| `webui/app/src/components/menu/chat-menu.test.ts` | opens history search from the main menu bar |
 | `webui/app/src/components/menu/chat-menu.test.ts` | opens the context inspector from the main menu bar |
 | `webui/app/src/components/menu/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
 | `webui/app/src/components/menu/chat-menu.test.ts` | runs the same commands from the More menu |

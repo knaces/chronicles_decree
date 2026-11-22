@@ -42,6 +42,8 @@ import type {
   PromptbookEntry,
   ProviderSpec,
   QuickReply,
+  SearchQuery,
+  SearchResponse,
   SecretInfo,
   SessionInfo,
   SharedFile,
@@ -356,6 +358,8 @@ export const api = {
     }
     return (await res.json()) as ArchiveImportReport;
   },
+  search: (query: SearchQuery) =>
+    request<SearchResponse>("GET", `/search${queryString({ ...query })}`),
   chats: {
     list: () => request<{ chats: ChatSummary[] }>("GET", "/chats"),
     get: (id: number) => request<ChatInfo>("GET", `/chats/${id}`),

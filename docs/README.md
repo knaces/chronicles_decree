@@ -43,7 +43,6 @@ item.
 
 | Plan | Status | What is left |
 |---|---|---|
-| [plans/history-search.md](plans/history-search.md) | Deferred (2026-11-22) | D-108 FTS5 full-history search: per-chat indexes, ranked snippets, filters, cross-chat fan-out, jump-to-turn UI. No code landed. |
 | [plans/tts.md](plans/tts.md) | Deferred (low priority) | D-005 text-to-speech: provider/transport choice, `tts` connection, provider registry, job path, playback UI, settings. |
 | [plans/llm-instruction-parse.md](plans/llm-instruction-parse.md) | First slice landed | The `action` registry with `<preplan>`/`<state>` is live; expressions (D-056), trackers, and the Risor scripting seam remain. |
 | [plans/debugging-improvements.md](plans/debugging-improvements.md) | Mostly landed | Stored-request replay (D-083) remains; error boundary, diagnostic bundle, correlation IDs, and runtime visibility landed. |
@@ -67,6 +66,7 @@ and D-107 sharing repository naming.
 | [plans/scroll-budget.md](plans/scroll-budget.md) | Implemented | Hard requirements (INSTRUCT/CT/MRT/LB) then a context-scaled AT split (V/C/R/S), Simple/Traditional/Advanced modes, budget payload, segmented context bar. |
 | [plans/scrollcache-identity.md](plans/scrollcache-identity.md) | Implemented | Per-chat+connection cache identity, TTL/death, cache hints, grouping, close staleness. Window arithmetic superseded by `scroll-budget.md`. |
 | [plans/party-generation.md](plans/party-generation.md) | Implemented (authoritative) | Party vs universe generation: connection identity, payload order, reaction modes, wrappers/pacing/post/final rules, entity personality/example. |
+| [plans/history-search.md](plans/history-search.md) | Implemented 2026-11-22 | Per-chat FTS5 index, profile/chat `GET /search` with ranked snippets and filters, `history-search` overlay, history-browser jump. |
 | [plans/identity-and-sharing.md](plans/identity-and-sharing.md) | Implemented | Creation-time date-code prefixes, display stripping, slot allocation, version upgrades, the zstd group-folder contract, manifest integrity, and gallery assets. Chat bundles remain D-038. |
 | [plans/context-screen.md](plans/context-screen.md) | Landed 2026-11-17 | Context inspector tabs, per-chat window/RB budget, chat compression override, trigger-evaluation caching. |
 | [plans/instruct-grouping.md](plans/instruct-grouping.md) | Landed 2026-11-17 | Paired delimiters around the four core prompt groups. |

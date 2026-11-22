@@ -115,6 +115,7 @@ export interface ExplorerHost {
   _error: string;
   _busy: boolean;
   open(id: number): void;
+  openSearch(): void;
   restart(): Promise<void>;
   deleteChat(id: number, e: Event): Promise<void>;
   selectUniverse(name: string): Promise<void>;
@@ -164,6 +165,7 @@ export function renderLastChat(host: ExplorerHost) {
       : html`<div class="muted">No chats yet. Create one in the New chat panel.</div>`}
     <div class="row">
       <button @click=${host.restart}>Restart chat</button>
+      <button @click=${host.openSearch}>Search history</button>
     </div>
   `;
 }

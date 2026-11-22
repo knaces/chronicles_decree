@@ -13,6 +13,7 @@ import { errorMessage } from "../../api/errors";
 // server; the main chat keeps its own fixed newest window.
 export class HistoryBrowser extends LitElement {
   static properties = {
+    focusTurnId: { type: Number },
     _turns: { state: true },
     _role: { state: true },
     _member: { state: true },
@@ -100,6 +101,7 @@ export class HistoryBrowser extends LitElement {
   ];
 
   declare _turns: ChatTurn[];
+  declare focusTurnId: number;
   declare _role: string;
   declare _member: string;
   declare _origin: string;
@@ -114,6 +116,7 @@ export class HistoryBrowser extends LitElement {
   constructor() {
     super();
     this._turns = [];
+    this.focusTurnId = 0;
     this._role = "all";
     this._member = "all";
     this._origin = "all";
@@ -161,6 +164,7 @@ export class HistoryBrowser extends LitElement {
     try {
       const res = await api.chats.turns(chatId, {
         ...this.query(),
+        focus: this.focusTurnId > 0 ? this.focusTurnId : undefined,
         limit: store.effectiveHistoryConfig().older_turns,
       });
       if (seq !== this.seq || store.activeChatId !== chatId) return;
@@ -170,7 +174,10 @@ export class HistoryBrowser extends LitElement {
       await this.updateComplete;
       const scroller = this.scroller();
       await scroller?.updateComplete;
-      scroller?.scrollToBottom();
+      const focusIndex =
+        this.focusTurnId > 0 ? this._turns.findIndex((turn) => turn.id === this.focusTurnId) : -1;
+      if (focusIndex >= 0) scroller?.scrollToIndex(focusIndex);
+      else scroller?.scrollToBottom();
     } catch (err) {
       if (seq !== this.seq) return;
       this._loading = false;
@@ -219,6 +226,16 @@ export class HistoryBrowser extends LitElement {
     );
   }
 
+  private openSearch(): void {
+    this.dispatchEvent(
+      new CustomEvent("open-history-search", {
+        detail: { chatId: store.activeChatId ?? 0, query: this._query.trim() },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   private openTurnDetail(turn: ChatTurn): void {
     if (!store.activeChatId) return;
     openWindowFor("turn-detail", store.activeChatId, null, { turn: String(turn.id) });
@@ -228,6 +245,7 @@ export class HistoryBrowser extends LitElement {
     <chat-turn-row
       browser
       .turn=${turn}
+      .focused=${turn.id === this.focusTurnId}
       @jump-turn=${(e: CustomEvent<ChatTurn>) => this.jump(e.detail)}
       @open-turn-detail=${(e: CustomEvent<ChatTurn>) => this.openTurnDetail(e.detail)}
     ></chat-turn-row>
@@ -289,6 +307,9 @@ export class HistoryBrowser extends LitElement {
             }}
           />
         </label>
+        <button type="button" title="ranked search across chats" @click=${this.openSearch}>
+          full-text search
+        </button>
       </div>
       ${this._error ? html`<div class="error">${this._error}</div>` : null}
       ${this._turns.length === 0 && !this._loading

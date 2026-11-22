@@ -703,6 +703,33 @@ response modes are distinct and must not be described as one path:
   prompt finalizes it through the normal group-commit path. Once committed, the
   greeting is a normal inline-editable turn.
 
+## Full-text history search
+
+- Chat schema v7 creates one external-content FTS5 index per chat DB
+  (`chat_search`, `content='chatlog'`, `content_rowid='id'`, unicode61 with
+  `remove_diacritics 2`, prefix 2/3). Insert/update/delete triggers are the only
+  writers, so replies, edits, deletes, branch copies, and the migration rebuild
+  stay in sync with no search-specific code in those paths.
+- `storage.SearchChatTurns` queries one chat: FTS5 `MATCH` with `snippet()` and
+  `bm25()` for ranked text, filters (role/member/origin/timestamp) applied
+  before ranking, and an empty query listing recent turns. Snippets are returned
+  as plain text plus rune-index highlight ranges; control-character markers never
+  reach the UI.
+- `chat.Manager.Search` fans out over up to 100 chat DBs (or one chat), merges
+  by `bm25` (ties/newest for empty queries), enriches each hit with the chat
+  name and speaker display name, and paginates the merged page. Bad FTS syntax
+  becomes a validation error.
+- `GET /search` accepts `q`, `scope=profile|chat`, `chat`, `role`, `member`,
+  `origin`, `before`/`after` (unix seconds), `limit` (20 default, 100 max), and
+  `offset`. It returns `{hits, chats_searched, truncated}`.
+- UI: `history-search` is a full-screen overlay with all-chats/this-chat scope
+  (this chat by default when opened inside a session), role/origin filters,
+  highlighted snippets, and load-more. It opens from the chat explorer's
+  **Search history** button, the landing/chat menus, **Ctrl/Cmd+Shift+F**, and
+  the history browser's **full-text search** button (prefilled with its query).
+  A hit opens the chat if needed, then the history browser focused on that turn;
+  the row is marked and scrolled into view.
+
 ## Context visibility
 
 - `GET /chats/{id}/context` returns the stitched payload plus `budget`

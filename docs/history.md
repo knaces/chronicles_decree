@@ -3,6 +3,27 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-22 - Full-text history search (D-108)
+
+**Scope**
+- Chat schema v7 adds the external-content FTS5 index `chat_search` over
+  `chatlog` with insert/update/delete triggers and a migration rebuild.
+- `storage.SearchChatTurns` runs ranked `MATCH` queries with
+  `snippet()`/`bm25()`, filters role/member/origin/timestamp, and returns plain
+  snippets plus rune-index highlight ranges; an empty query lists recent turns.
+- `chat.Manager.Search` fans out over up to 100 chat DBs (or one chat), merges
+  by rank, enriches chat name/speaker, and paginates; `GET /search` exposes it.
+- WebUI: `history-search` overlay (all-chats/this-chat scope, role/origin
+  filters, highlighted snippets, load more), opened from the explorer, landing
+  and chat menus, Ctrl/Cmd+Shift+F, and the history browser's full-text button.
+  A hit opens the chat if needed and focuses the history browser on the turn.
+- `modernc.org/sqlite` FTS5 support was verified before relying on it.
+
+**Verification**
+- Storage, chat fan-out, and HTTP route tests; WebUI component/shortcut/menu
+  tests; packaged-build browser smoke (search, highlights, cross-chat jump,
+  chat-scope default, focused history row).
+
 ## 2026-11-22 - Documentation cleanup and plan status reconciliation
 
 **Scope**

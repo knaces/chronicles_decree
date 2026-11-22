@@ -413,7 +413,54 @@ Indexes:
 
 ## Chat_[ID].db
 
-`schema_version`: **6**
+`schema_version`: **7**
+
+### `chat_search`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `text` |  | yes | — | no |
+
+### `chat_search_config`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `k` |  | no | — | yes |
+| 1 | `v` |  | yes | — | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_chat_search_config_1` | yes | k | pk | no |
+
+### `chat_search_data`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `block` | BLOB | yes | — | no |
+
+### `chat_search_docsize`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `sz` | BLOB | yes | — | no |
+
+### `chat_search_idx`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `segid` |  | no | — | yes |
+| 1 | `term` |  | no | — | yes |
+| 2 | `pgno` |  | yes | — | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_chat_search_idx_1` | yes | segid, term | pk | no |
 
 ### `chat_state`
 

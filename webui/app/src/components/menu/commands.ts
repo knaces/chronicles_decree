@@ -33,6 +33,9 @@ export function dispatchMenuCommand(host: EventTarget, command: MenuCommand): vo
     case "open-context":
       emit(host, "open-context");
       return;
+    case "open-search":
+      emit(host, "open-history-search");
+      return;
     case "open-debug":
       emit(host, "open-debug-window", command.tab ? { tab: command.tab } : undefined);
       return;
