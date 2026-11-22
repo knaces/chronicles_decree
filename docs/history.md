@@ -3,6 +3,24 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-22 - Image placement plan and docs consolidation
+
+**Scope**
+- Added [plans/image-history-editing.md](plans/image-history-editing.md) (D-110):
+  insert at a point, move/reorder across turns, delete one variant or the whole
+  generation, regenerate in place, single/gallery viewer, and group position
+  semantics on the real `image.position` scale.
+- Indexed the plan under Remaining work; cross-linked the entity-image plan;
+  added the D-110 deferred entry and an AGENTS pointer.
+- No code changed. This is the stopping-point plan for a clean follow-up
+  session.
+- Documentation cleanup: D-109 is resolved as the inline `/search` panel; the
+  history-browser search, inline panel, image placement, and startup-log notes
+  all point at their live implementations/plans.
+
+**Verification**
+- `scripts/docs -Check` and the docs link check.
+
 ## 2026-11-22 - Inline quick search and startup feedback
 
 **Scope**

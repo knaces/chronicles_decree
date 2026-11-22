@@ -47,6 +47,7 @@ item.
 | [plans/llm-instruction-parse.md](plans/llm-instruction-parse.md) | First slice landed | The `action` registry with `<preplan>`/`<state>` is live; expressions (D-056), trackers, and the Risor scripting seam remain. |
 | [plans/debugging-improvements.md](plans/debugging-improvements.md) | Mostly landed | Stored-request replay (D-083) remains; error boundary, diagnostic bundle, correlation IDs, and runtime visibility landed. |
 | [plans/entity-images.md](plans/entity-images.md) | Phase 1 + generated images landed | D-088 bulk import/edit, tag presets, drag reorder, and generated-image history remain. |
+| [plans/image-history-editing.md](plans/image-history-editing.md) | Deferred (2026-11-22) | D-110 chat-image placement: insert at a point, move across turns, group delete, regenerate in place, and a single/gallery viewer using the real `position` scale. |
 | [plans/data-structure.md](plans/data-structure.md) | Phases 0-3 landed | Phase 4: remove the legacy single-file defaults loader; decide on `CHRONICLES_DEFAULTS_DIR`. |
 
 Other open items in [deferred.md](deferred.md) without a dedicated plan:
