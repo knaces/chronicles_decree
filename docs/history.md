@@ -93,7 +93,10 @@ phase; do not log every commit here.
   added the shell error boundary (D-098): uncaught errors/rejections log to the
   terminal and show a dismissible banner while the app stays mounted. FR-25
   added the WebUI v8 coverage report and floors (`npm run test:coverage`, run
-  by `scripts/check` unless skipped). Full `scripts/check` passed.
+  by `scripts/check` unless skipped). FR-26 reran the full gate on the clean
+  tree and tagged the first release, annotated `v0.1.0`; builds stamp
+  `git describe --tags`, so `-version` matches the tag. Full `scripts/check`
+  passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

@@ -1048,7 +1048,12 @@ branches 70 (baseline ~61/61/69/74); `npm run test:coverage` runs it, and
 tests, type-only modules, the raw API client, the compressor worker, and the
 UI-kit showcase. `docs/testing.md` documents commands and floors.
 
-**FR-26 — Release gate rerun and tag (S).** After R1–R4 if the tree stays clean.
+**FR-26 — Release gate rerun and tag (S) — landed 2026-11-21.** QUAL-10:
+full `scripts/check.ps1` (Go tests + coverage floors, lint, docs check, WebUI
+tests + coverage floors, unused symbols, build) passed on a clean tree, and
+the annotated `v0.1.0` tag marks the first pre-compatibility release. Builds
+stamp `git describe --tags`, so `-version` reports `v0.1.0` at this commit;
+`docs/versioning.md` records the first-tag boundary.
 
 **Optional feature track — not sequenced, pick by user value only.**
 TTS (D-005), retrieval/websearch (D-031), chat bundles (D-038), guided card
