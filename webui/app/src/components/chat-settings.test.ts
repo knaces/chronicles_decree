@@ -83,8 +83,10 @@ async function mount(): Promise<ChatSettings> {
   return el;
 }
 
-function selects(el: ChatSettings): HTMLSelectElement[] {
-  return [...el.shadowRoot!.querySelectorAll<HTMLSelectElement>("select")];
+function pickers(el: ChatSettings): Array<
+  HTMLElement & { items: { key: string | number }[]; value: string | number | null }
+> {
+  return [...el.shadowRoot!.querySelectorAll<HTMLElement & { items: { key: string | number }[]; value: string | number | null }>("ui-select")];
 }
 
 describe("chat settings general", () => {
@@ -98,18 +100,18 @@ describe("chat settings general", () => {
 
   it("selects the chat's saved scenario and connection after options load", async () => {
     const el = await mount();
-    const scenario = selects(el).find((select) =>
-      [...select.options].some((option) => option.value === "Alternate"),
+    const all = pickers(el);
+    const scenario = all.find((picker) =>
+      picker.items.some((item) => String(item.key) === "Alternate"),
     )!;
-    const connection = el.shadowRoot!.querySelector("ui-select") as
-      | (HTMLElement & { items: { key: string | number }[]; value: string | number | null })
-      | null;
+    const connection = all.find((picker) =>
+      picker.items.some((item) => String(item.key) === "3"),
+    )!;
 
-    expect([...scenario.options].find((option) => option.value === "Starter")?.selected).toBe(true);
-    expect(scenario.value).toBe("Starter");
+    expect(String(scenario.value)).toBe("Starter");
     expect(connection).toBeTruthy();
-    expect(connection!.items.map((item) => String(item.key))).toEqual(["0", "2", "3"]);
-    expect(String(connection!.value)).toBe("2");
+    expect(connection.items.map((item) => String(item.key))).toEqual(["0", "2", "3"]);
+    expect(String(connection.value)).toBe("2");
   });
 
   it("reloads when promptbook entries change", async () => {

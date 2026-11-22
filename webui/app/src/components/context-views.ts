@@ -1,6 +1,7 @@
 // Presentational pieces of the context inspector: header, tabs, meter, the
 // settings tab, and the block views. The element owns state and actions.
 import { html } from "lit";
+import { displayName, scenarioLabel } from "../api/naming";
 import { store } from "../state/store";
 import {
   contextMetrics,
@@ -46,7 +47,7 @@ export function renderContextHeader(host: ContextHost) {
   return html`
     <header>
       <h3>Context</h3>
-      <span class="muted">${store.chatInfo ? `${store.chatInfo.universe}${store.chatInfo.scenario ? " / " + store.chatInfo.scenario : ""}` : "no chat"}</span>
+      <span class="muted">${store.chatInfo ? `${displayName(store.chatInfo.universe)}${store.chatInfo.scenario ? " / " + scenarioLabel(store.chatInfo.scenario) : ""}` : "no chat"}</span>
       <span class="spacer"></span>
       <button ?disabled=${host._busy || store.activeChatId === null} @click=${host.refresh}>refresh</button>
       <button title="Open in a child window" @click=${host.popOut}>pop out</button>

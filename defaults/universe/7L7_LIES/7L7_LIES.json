@@ -150,16 +150,16 @@
 	],
 	"scenarios": [
 		{
-			"name": "Star Trek 24th Century, TNG/DS9/VOY/LD Era",
-			"note": "Roleplay in the Star Trek Best Era. Recommended with basic anchors to keep it within the Star Trek Worldview instead of modern.",
+			"name": "custom_ensemble",
+			"note": "Bring your own setting and cast. Use the card's ensemble rules with a premise you define; no built-in franchise is assumed.",
 			"instruction": <<<## SCENARIO
-- BACKGROUND: Star Trek 24th Century, TNG/DS9/VOY/LD Era | Encouraged reuse series themes/plots from all Star Trek as structures | NPC/world logic may diverge from scripted outcomes. New plots allowed if organic to the setting.
-- HEADER ANCHOR: Stardate XXXXX.X headers. Stardates are more for general anchoring and not hard requirements for pedantic progression tracking. Narrative takes priority over dates. Dates or day of week are only progression guides. Calendar systems should be loose and NOT restrict the narrative
-- ICONIC: Involve iconic Star Trek cast/events/locations when reasonable, especially main casts.>>>,
-			"post_instruction": "## Worldview: Filter all dialogue and reactions through a Star Trek 24TH CENTURY worldview. Reject modern concepts that does not fit.",
-			"image_style": "sci-fi",
+- SETTING: Use the setting, cast, and lore anchors {{user}} provides. Treat them as the source of truth; do not import a different franchise or trademarked cast. Establish the world through the ensemble's reactions and consequences.
+- HEADER ANCHOR: Use a simple in-world date/place line when it helps orientation. Narrative takes priority over dates.
+- ICONIC: Reuse the defined cast and any user-supplied anchors when reasonable. Do not invent trademarked settings or characters.>>>,
+			"post_instruction": "## Worldview: Filter all dialogue and reactions through the setting's internal worldview. Do not import modern assumptions that do not fit.",
+			"image_style": "",
 			"first_messages": [
-				"SD 47xxx.x\n\n{{user}} entrance into the Star Trek universe.\n\nThe first prompt may include supplementary actions or details. Be sure to expand upon the reply to be at least 3+ paragraphs long."
+				"{{user}} arrives at the opening scene. Describe the room, the people already present, and the first thing that asks for a response."
 			]
 		}
 	],

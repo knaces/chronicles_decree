@@ -1,7 +1,7 @@
 // Presentational columns for the landing chat explorer: the last-chat card,
 // the chat list, and the new-chat form. The element owns state and actions.
 import { html } from "lit";
-import { displayName } from "../api/naming";
+import { displayName, scenarioLabel } from "../api/naming";
 import { matchesSearch } from "../state/search";
 import { universeImageURL } from "../state/entity-images";
 import { connectionOptions } from "../state/connections";
@@ -38,7 +38,7 @@ export function fmtTime(ts: number): string {
 export function chatItems(chats: ChatSummary[]): PickItem[] {
   return chats.map((c) => ({
     key: String(c.id),
-    label: `#${c.id} ${c.name || displayName(c.universe)}${c.scenario ? ` / ${c.scenario}` : ""}`,
+    label: `#${c.id} ${c.name || displayName(c.universe)}${c.scenario ? ` / ${scenarioLabel(c.scenario)}` : ""}`,
     meta: `${fmtTime(c.last_activity)} · ${c.turns} turn${c.turns === 1 ? "" : "s"}`,
     tags: [c.branch_of ? "branch" : "original"],
     badges: [c.branch_of ? `from #${c.branch_of}` : ""].filter(Boolean),
@@ -155,7 +155,7 @@ export function renderLastChat(host: ExplorerHost) {
       ? html`<div class="card last">
           <div class="row">
             <strong>Last chat</strong>
-            <span class="meta">#${last.id} · ${last.universe}${last.scenario ? " / " + last.scenario : ""}</span>
+            <span class="meta">#${last.id} · ${displayName(last.universe)}${last.scenario ? " / " + scenarioLabel(last.scenario) : ""}</span>
             <span class="spacer"></span>
             <button @click=${() => host.open(last.id)}>Resume</button>
           </div>
@@ -223,12 +223,25 @@ export function renderNewChat(host: ExplorerHost) {
               />
             </label>
             <label class="meta">Scenario <ui-help label="scenario" text="Scenario for the new chat. Its first greeting seeds the tail; instruction and image style follow it."></ui-help>
-              <select @change=${(e: Event) => host.chooseScenario((e.target as HTMLSelectElement).value)}>
-                <option value="" ?selected=${!host._scenario}>none</option>
-                ${(card.scenarios ?? []).map(
-                  (s) => html`<option value=${s.name} ?selected=${s.name === host._scenario}>${s.name}</option>`,
-                )}
-              </select>
+              <ui-select
+                .items=${[
+                  { key: "", label: "No scenario", meta: "custom setup; a blank greeting is provided" },
+                  ...(card.scenarios ?? []).map((s) => ({
+                    key: s.name,
+                    label: scenarioLabel(s.name),
+                    meta: s.note ?? "",
+                  })),
+                ]}
+                .value=${host._scenario}
+                placeholder="choose a scenario"
+                searchable
+                virtual
+                row-height="34"
+                menu-height="300"
+                empty-text="No scenarios."
+                no-results-text="No scenarios match."
+                @change=${(e: CustomEvent<{ key: string }>) => host.chooseScenario(e.detail.key)}
+              ></ui-select>
             </label>
             ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
             <label class="meta">Connection <ui-help label="connection" text="Chat connection for replies. You can change it later in Chat Settings."></ui-help>

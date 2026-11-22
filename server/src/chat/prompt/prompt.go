@@ -56,11 +56,24 @@ type Rules struct {
 //     turn: the user's current prompt stays a user message
 func Messages(blocks []scroll.Block, r Rules) []api.Message {
 	blocks = applyFinalRoleBlocks(blocks, r.FinalRole)
+	historyTotal := 0
+	for _, b := range blocks {
+		if b.Source == scroll.SourceChatTurn {
+			historyTotal++
+		}
+	}
+	historySeen := 0
 	msgs := make([]api.Message, 0, len(blocks))
 	for _, b := range blocks {
 		text := macros.ExpandAll(b.Text, r.User, r.Roster, r.RosterHasUser)
 		text = macros.ExpandUniverse(text, r.Universe)
-		text = strings.TrimSpace(r.Regex.Apply(text, regex.DirectionInbound))
+		kind, age := "prompt", 0
+		if b.Source == scroll.SourceChatTurn {
+			kind = "history"
+			age = historyTotal - 1 - historySeen
+			historySeen++
+		}
+		text = strings.TrimSpace(r.Regex.ApplyBlock(text, regex.DirectionInbound, kind, age))
 		if text == "" {
 			continue
 		}

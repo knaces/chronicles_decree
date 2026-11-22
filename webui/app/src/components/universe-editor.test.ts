@@ -102,8 +102,16 @@ describe("universe editor", () => {
     expect(root.querySelectorAll("ui-tabs")).toHaveLength(2);
   });
 
-  it("puts images and character cards on their own tabs", async () => {
+  it("edits card regex rules on their own tab", async () => {
     const el = await mount();
+    const root = el.shadowRoot!;
+    const regex = await tabButton(el, "Regex");
+    regex.click();
+    await el.updateComplete;
+    expect(root.querySelector("regex-rules-editor")).not.toBeNull();
+  });
+
+  it("puts images and character cards on their own tabs", async () => {    const el = await mount();
     const root = el.shadowRoot!;
     // Gallery moved out of General.
     expect(root.querySelector("image-gallery")).toBeNull();

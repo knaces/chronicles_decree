@@ -51,7 +51,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 | src/api |
-| `src/universe` | 7 | 8 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify |
+| `src/universe` | 7 | 9 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify, src/regex |
 | `src/user` | 1 | 1 | src/apperr, src/notify, src/sparse, src/storage |
 
 ## Dependency graph
@@ -265,6 +265,7 @@ flowchart LR
   p45 --> p25
   p45 --> p27
   p45 --> p31
+  p45 --> p35
   p45 --> p6
   p46 --> p31
   p46 --> p39

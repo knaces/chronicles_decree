@@ -331,6 +331,7 @@ Defined in `server/src/universe/types.go`.
 | `PostInstructions` | `post_instructions` | `[]InstructionSet` | PostInstructions are the card's tail instruction sets — same toggleable shape as Instructions, but bound for the volatile block (close to attention) instead of the static block. |
 | `Scenarios` | `scenarios` | `[]Scenario` | Scenarios are single-select adjustments expanding the card (one active per chat); each carries its own entry greetings. |
 | `Lorebook` | `lorebook` | `map[string]lorebooks.Spec` | Lorebook holds universe-scoped references keyed by rule name. Read-only template data; the engine normalizes defaults. |
+| `Regex` | `regex` | `[]regex.Rule` | Regex holds card-scoped transforms. They run before the profile's user.config.regex rules; inbound history rules can strip setup/tracking markup before the model sees it. |
 | `Characters` | `characters` | `[]CharacterCard` | Characters are cards shipped in <folder>/characters/*.json. They are predefined party members (static assets, like lorebook entries): imported or reset into the profile library, never referenced by the card. Populated by the loader, never written. |
 | `Images` | `images` | `[]imageasset.Asset` | Images is the tagged cover gallery stored in <folder>/images/. The first asset is the default cover. |
 

@@ -12,6 +12,7 @@ import (
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/universe"
 )
 
 // CreateSessionOpts is the session creation request.
@@ -90,7 +91,7 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 	now := m.now().Unix()
 	name := strings.TrimSpace(opts.Name)
 	if name == "" {
-		name = scenarioName
+		name = universe.ScenarioLabel(scenarioName)
 	}
 	if name == "" {
 		name = identity.DisplayName(opts.UniverseName)

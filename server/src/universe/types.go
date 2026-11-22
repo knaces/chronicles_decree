@@ -24,12 +24,14 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/imageasset"
 	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/lorebooks"
+	"chronicles-decree/server/src/regex"
 )
 
 func vf(format string, args ...any) error {
@@ -66,6 +68,10 @@ type Universe struct {
 	// Lorebook holds universe-scoped references keyed by rule name.
 	// Read-only template data; the engine normalizes defaults.
 	Lorebook map[string]lorebooks.Spec `json:"lorebook,omitempty"`
+	// Regex holds card-scoped transforms. They run before the profile's
+	// user.config.regex rules; inbound history rules can strip setup/tracking
+	// markup before the model sees it.
+	Regex []regex.Rule `json:"regex,omitempty"`
 	// Characters are cards shipped in <folder>/characters/*.json. They
 	// are predefined party members (static assets, like lorebook
 	// entries): imported or reset into the profile library, never
@@ -249,12 +255,41 @@ func (u *Universe) Validate() error {
 	if _, err := u.LorebookEntries(); err != nil {
 		return err
 	}
+	if _, errs := regex.CompileMacros(u.Regex, "User", "Self"); len(errs) > 0 {
+		return vf("universe %q: %v", u.Name, errs[0])
+	}
 	images, err := imageasset.Normalize(u.Images)
 	if err != nil {
 		return vf("universe %q: %v", u.Name, err)
 	}
 	u.Images = images
 	return nil
+}
+
+// ScenarioLabel turns a stored scenario id into a human display label
+// (`late_shift_slow_burn` -> "Late Shift Slow Burn"). Stored names stay
+// unchanged; this is display and default-chat-name only.
+func ScenarioLabel(name string) string {
+	cleaned := strings.NewReplacer("_", " ", "-", " ").Replace(strings.TrimSpace(name))
+	fields := strings.Fields(cleaned)
+	small := map[string]bool{
+		"a": true, "an": true, "and": true, "as": true, "at": true,
+		"but": true, "by": true, "for": true, "in": true, "of": true,
+		"on": true, "or": true, "the": true, "to": true, "via": true, "vs": true,
+	}
+	for i, field := range fields {
+		if i > 0 && small[strings.ToLower(field)] {
+			fields[i] = strings.ToLower(field)
+			continue
+		}
+		runes := []rune(field)
+		if len(runes) == 0 {
+			continue
+		}
+		runes[0] = unicode.ToUpper(runes[0])
+		fields[i] = string(runes)
+	}
+	return strings.Join(fields, " ")
 }
 
 // Scenario returns the named scenario (single-select lookup).

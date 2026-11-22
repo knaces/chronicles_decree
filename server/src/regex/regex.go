@@ -34,11 +34,36 @@ type Rule struct {
 	Replace   string `json:"replace"`
 	Flags     string `json:"flags,omitempty"`     // Go inline flags: i, m, s, U
 	Direction string `json:"direction,omitempty"` // inbound | outbound | both
-	Enabled   *bool  `json:"enabled,omitempty"`   // nil = true
+	// Scope limits an inbound rule to prompt text or chat history.
+	// Empty/all applies everywhere; history/prompt only to that block kind.
+	Scope string `json:"scope,omitempty"`
+	// OlderThan skips the newest N history blocks (0 = no limit). It only
+	// applies to history-scoped inbound rules.
+	OlderThan int   `json:"older_than,omitempty"`
+	Enabled   *bool `json:"enabled,omitempty"` // nil = true
 }
 
 // IsEnabled resolves the enabled default.
 func (r Rule) IsEnabled() bool { return r.Enabled == nil || *r.Enabled }
+
+// Scopes for inbound rules.
+const (
+	ScopeAll     = "all"
+	ScopeHistory = "history"
+	ScopePrompt  = "prompt"
+)
+
+// NormalizedScope resolves the scope default ("all").
+func (r Rule) NormalizedScope() string {
+	switch strings.TrimSpace(r.Scope) {
+	case "", ScopeAll:
+		return ScopeAll
+	case ScopeHistory, ScopePrompt:
+		return strings.TrimSpace(r.Scope)
+	default:
+		return strings.TrimSpace(r.Scope) // invalid; Compile reports it
+	}
+}
 
 // NormalizedDirection resolves the direction default ("both").
 func (r Rule) NormalizedDirection() string {
@@ -72,16 +97,27 @@ func Compile(rules []Rule) (*Engine, []error) {
 
 // CompileUser expands {{user}} in find/replace before compiling.
 func CompileUser(rules []Rule, user string) (*Engine, []error) {
-	rules = ExpandUser(rules, user)
-	return compileExpanded(rules)
+	return CompileMacros(rules, user, "")
+}
+
+// CompileMacros expands {{user}} and {{self}} before compiling. Card rules
+// use {{self}} for the card's display name; profile rules leave it empty.
+func CompileMacros(rules []Rule, user, self string) (*Engine, []error) {
+	return compileExpanded(ExpandMacros(rules, user, self))
 }
 
 // ExpandUser returns copies of the rules with {{user}} expanded.
 func ExpandUser(rules []Rule, user string) []Rule {
+	return ExpandMacros(rules, user, "")
+}
+
+// ExpandMacros returns copies of the rules with {{user}} and {{self}}
+// expanded. Empty names leave the token literal.
+func ExpandMacros(rules []Rule, user, self string) []Rule {
 	out := make([]Rule, len(rules))
 	for i, r := range rules {
-		r.Find = macros.ExpandUser(r.Find, user)
-		r.Replace = macros.ExpandUser(r.Replace, user)
+		r.Find = macros.ExpandSelf(macros.ExpandUser(r.Find, user), self)
+		r.Replace = macros.ExpandSelf(macros.ExpandUser(r.Replace, user), self)
 		out[i] = r
 	}
 	return out
@@ -104,6 +140,21 @@ func compileExpanded(rules []Rule) (*Engine, []error) {
 			errs = append(errs, fmt.Errorf("regex rule %q: direction %q must be inbound|outbound|both", r.Name, r.Direction))
 			continue
 		}
+		scope := r.NormalizedScope()
+		switch scope {
+		case ScopeAll, ScopeHistory, ScopePrompt:
+		default:
+			errs = append(errs, fmt.Errorf("regex rule %q: scope %q must be all|history|prompt", r.Name, r.Scope))
+			continue
+		}
+		if r.OlderThan < 0 {
+			errs = append(errs, fmt.Errorf("regex rule %q: older_than must be 0 or greater", r.Name))
+			continue
+		}
+		if r.OlderThan > 0 && scope != ScopeHistory {
+			errs = append(errs, fmt.Errorf("regex rule %q: older_than requires scope history", r.Name))
+			continue
+		}
 		pattern := r.Find
 		if flags := strings.TrimSpace(r.Flags); flags != "" {
 			pattern = "(?" + flags + ")" + pattern
@@ -118,8 +169,17 @@ func compileExpanded(rules []Rule) (*Engine, []error) {
 	return e, errs
 }
 
-// Apply runs the rules matching direction in order.
+// Apply runs the rules matching direction in order. It is used for
+// outbound transforms, where only unscoped rules apply.
 func (e *Engine) Apply(text, direction string) string {
+	return e.ApplyBlock(text, direction, "", 0)
+}
+
+// ApplyBlock runs direction rules that match the block kind. kind is
+// "history" for chat turns, "prompt" for instructions/lore/scenario text,
+// or "" for outbound output. age is the block's age in history blocks
+// (0 = newest) and only affects OlderThan rules.
+func (e *Engine) ApplyBlock(text, direction, kind string, age int) string {
 	if e == nil || len(e.rules) == 0 || text == "" {
 		return text
 	}
@@ -128,9 +188,32 @@ func (e *Engine) Apply(text, direction string) string {
 		if dir != DirectionBoth && dir != direction {
 			continue
 		}
+		if !scopeMatches(cr.rule, kind, age) {
+			continue
+		}
 		text = cr.re.ReplaceAllString(text, cr.rule.Replace)
 	}
 	return text
+}
+
+// scopeMatches applies a rule's scope and history age window.
+func scopeMatches(r Rule, kind string, age int) bool {
+	// older_than is validated as history-only; the kind check stays
+	// defensive so a hand-built Engine can never leak it into prompts.
+	if r.OlderThan > 0 && (kind != ScopeHistory || age < r.OlderThan) {
+		return false
+	}
+	switch r.NormalizedScope() {
+	case ScopeAll:
+		// Outbound has no block kind; unscoped rules still apply there.
+		return true
+	case ScopeHistory:
+		return kind == ScopeHistory
+	case ScopePrompt:
+		return kind == ScopePrompt
+	default:
+		return false
+	}
 }
 
 // Len reports the number of active compiled rules.

@@ -62,6 +62,52 @@ func TestUserMacroExpansion(t *testing.T) {
 	}
 }
 
+// TestSelfMacroExpansion pins {{self}} in card rules.
+func TestSelfMacroExpansion(t *testing.T) {
+	t.Parallel()
+	engine, errs := regex.CompileMacros([]regex.Rule{{
+		Name: "self", Find: "The Lantern Room", Replace: "{{self}}",
+	}}, "User", "Tavern")
+	if len(errs) != 0 {
+		t.Fatalf("errs = %v", errs)
+	}
+	if got := engine.Apply("Welcome to The Lantern Room", regex.DirectionBoth); got != "Welcome to Tavern" {
+		t.Fatalf("apply = %q", got)
+	}
+}
+
+// TestScopeAndHistoryAge pins prompt/history scope and the older_than window.
+func TestScopeAndHistoryAge(t *testing.T) {
+	t.Parallel()
+	engine, errs := regex.Compile([]regex.Rule{
+		{Name: "history", Find: "<setup>.*?</setup>", Replace: "", Flags: "s", Direction: "inbound", Scope: regex.ScopeHistory},
+		{Name: "old", Find: "OLD", Replace: "", Direction: "inbound", Scope: regex.ScopeHistory, OlderThan: 2},
+		{Name: "prompt", Find: "PROMPT", Replace: "instructions", Direction: "inbound", Scope: regex.ScopePrompt},
+	})
+	if len(errs) != 0 {
+		t.Fatalf("errs = %v", errs)
+	}
+	if got := engine.ApplyBlock("<setup>hidden</setup>hello", regex.DirectionInbound, "history", 0); got != "hello" {
+		t.Fatalf("history = %q", got)
+	}
+	if got := engine.ApplyBlock("<setup>hidden</setup>hello", regex.DirectionInbound, "prompt", 0); got != "<setup>hidden</setup>hello" {
+		t.Fatalf("prompt scope leaked = %q", got)
+	}
+	if got := engine.ApplyBlock("PROMPT", regex.DirectionInbound, "prompt", 0); got != "instructions" {
+		t.Fatalf("prompt rule = %q", got)
+	}
+	if got := engine.ApplyBlock("OLD", regex.DirectionInbound, "history", 1); got != "OLD" {
+		t.Fatalf("young history changed = %q", got)
+	}
+	if got := engine.ApplyBlock("OLD", regex.DirectionInbound, "history", 2); got != "" {
+		t.Fatalf("old history = %q", got)
+	}
+	// Outbound only sees unscoped rules.
+	if got := engine.Apply("<setup>hidden</setup>", regex.DirectionInbound); got != "<setup>hidden</setup>" {
+		t.Fatalf("outbound scope leak = %q", got)
+	}
+}
+
 // TestInvalidRulesSkipped pins tolerance: bad patterns are reported and
 // never applied.
 func TestInvalidRulesSkipped(t *testing.T) {
@@ -70,10 +116,13 @@ func TestInvalidRulesSkipped(t *testing.T) {
 		{Name: "bad", Find: "[", Replace: "x"},
 		{Name: "empty", Find: "  ", Replace: "x"},
 		{Name: "direction", Find: "a", Replace: "b", Direction: "sideways"},
+		{Name: "scope", Find: "a", Replace: "b", Scope: "sideways"},
+		{Name: "age", Find: "a", Replace: "b", OlderThan: -1},
+		{Name: "ageScope", Find: "a", Replace: "b", OlderThan: 1},
 		{Name: "ok", Find: "a", Replace: "b"},
 	})
-	if len(errs) != 3 {
-		t.Fatalf("errs = %d, want 3 (%v)", len(errs), errs)
+	if len(errs) != 6 {
+		t.Fatalf("errs = %d, want 6 (%v)", len(errs), errs)
 	}
 	if engine.Len() != 1 {
 		t.Fatalf("len = %d, want 1", engine.Len())

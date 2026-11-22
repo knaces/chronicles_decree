@@ -52,6 +52,34 @@ func TestMessagesTransforms(t *testing.T) {
 	}
 }
 
+// TestMessagesHistoryScope pins card-style history rules: a setup block is
+// stripped from the prompt, prompt-scoped rules do not touch history, and
+// older_than only affects history older than its window.
+func TestMessagesHistoryScope(t *testing.T) {
+	t.Parallel()
+	engine := inbound(t,
+		regex.Rule{Name: "setup", Find: "<setup>[\\s\\S]*?</setup>", Replace: "", Flags: "s", Direction: regex.DirectionInbound, Scope: regex.ScopeHistory},
+		regex.Rule{Name: "old", Find: "OLD", Replace: "", Direction: regex.DirectionInbound, Scope: regex.ScopeHistory, OlderThan: 2},
+	)
+	blocks := []scroll.Block{
+		{Source: scroll.SourceCardInstruction, Role: "system", Text: "PROMPT <setup>keep</setup>"},
+		{Source: scroll.SourceChatTurn, Role: "assistant", Text: "<setup>hidden</setup>"},
+		{Source: scroll.SourceChatTurn, Role: "user", Text: "OLD"},
+		{Source: scroll.SourceChatTurn, Role: "assistant", Text: "keep"},
+		{Source: scroll.SourceChatTurn, Role: "user", Text: "keep newest"},
+	}
+	msgs := prompt.Messages(blocks, prompt.Rules{User: "User", Regex: engine})
+	if len(msgs) != 3 {
+		t.Fatalf("messages = %d, want 3: %+v", len(msgs), msgs)
+	}
+	if msgs[0].Content != "PROMPT <setup>keep</setup>" {
+		t.Fatalf("prompt scope leaked into history rules: %q", msgs[0].Content)
+	}
+	if msgs[1].Content != "keep" || msgs[2].Content != "keep newest" {
+		t.Fatalf("older_than window = %+v", msgs)
+	}
+}
+
 // TestMessagesPartyWrap pins the configurable message wrap: {{self}} names
 // the post owner, and an empty wrap keeps the historical speaker tag.
 func TestMessagesPartyWrap(t *testing.T) {

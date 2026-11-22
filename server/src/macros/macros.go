@@ -56,6 +56,7 @@ func ExpandSelf(text, self string) string {
 //
 //	{{allparty}}    every roster display name, including the user row
 //	{{allnotuser}}  every roster display name except the user row
+//	{{firstnotuser}} the first roster name except the user row
 //
 // roster is ordered; hasUser reports that roster[0] is the user row (id 0),
 // so allnotuser never drops an NPC when the user row was deleted. Tokens
@@ -74,6 +75,7 @@ func ExpandAll(text, user string, roster []string, hasUser bool) string {
 	}
 	if len(others) > 0 {
 		text = strings.ReplaceAll(text, "{{allnotuser}}", strings.Join(others, ", "))
+		text = strings.ReplaceAll(text, "{{firstnotuser}}", others[0])
 	}
 	return text
 }

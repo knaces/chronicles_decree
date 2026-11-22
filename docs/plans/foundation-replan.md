@@ -1088,9 +1088,12 @@ stamp `git describe --tags`, so `-version` reports `v0.1.0` at this commit;
 `docs/versioning.md` records the first-tag boundary.
 
 **Optional feature track — not sequenced, pick by user value only.**
-TTS (D-005), retrieval/websearch (D-031), chat bundles (D-038), expressions
-(D-056), replay (D-083), regex scopes (D-096/D-097), gallery bulk (D-088),
-Windows installer (D-087), component directories (D-012). Each packet must
+After the social cards, Direct Chat, and regex work, **refactors come first**:
+physical component directories (D-012), app-wide command bus/shortcuts (D-026),
+and `MenuController` extraction (D-028) before new feature surfaces. Then TTS
+(D-005), retrieval/websearch (D-031), chat bundles (D-038), expressions
+(D-056), replay (D-083), gallery bulk (D-088), Windows installer (D-087), and
+the guided universe chain (D-103). Each packet must
 name the one existing mechanism it extends (job runner, action registry,
 gallery helper, contributor, driver) and
 must not add a new prompt/route/settings path.

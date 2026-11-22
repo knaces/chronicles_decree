@@ -159,7 +159,17 @@ phase; do not log every commit here.
   were fixed: the API form still wrote the removed `config.name` field (a
   profile-v10 leftover), and scenario greetings rendered `{{user}}` literally;
   greeting seeding now expands `{{user}}`, `{{universe}}`, and `{{self}}`.
-  Full `scripts/check` passed.
+  D-096/D-097 then landed: regex rules gained `scope` (`all`/`prompt`/`history`)
+  and `older_than` history windows, universe cards carry ordered `regex` rules
+  applied before profile rules, a shared `regex-rules-editor` serves Settings →
+  Regex and the universe editor's Regex tab, and a new `{{firstnotuser}}` macro
+  supports one-to-one cards. Direct Chat collapsed to one generic `direct_chat`
+  scenario whose `<direct_setup>` greeting is stripped by a card history rule;
+  the LIES card dropped its Star Trek scenario for a generic `custom_ensemble`
+  one. Scenario labels are now humanized and the new-chat/chat-settings
+  selectors are searchable `ui-select`s with the scenario note as metadata.
+  The guided universe chain is recorded as D-103, and refactors (D-012/D-026/
+  D-028) are prioritized ahead of expressions/TTS. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

@@ -41,16 +41,25 @@ func (m *Manager) userDisplayName(ctx context.Context, chatID int64) string {
 	return m.profileName(ctx)
 }
 
-// regexEngine compiles the user rule set for one chat. {{user}} is
-// expanded in find/replace; invalid rules are skipped.
+// regexEngine compiles the active card's rules first, then the user rule
+// set. {{user}} and {{self}} are expanded; invalid rules are skipped.
 func (m *Manager) regexEngine(ctx context.Context, chatID int64) *regex.Engine {
 	var rules []regex.Rule
+	self := ""
+	if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil {
+		if m.universes != nil {
+			if card, ok := m.universes.Get(settings[SettingUniverse]); ok {
+				rules = append(rules, card.Regex...)
+				self = identity.DisplayName(card.Name)
+			}
+		}
+	}
 	if m.users != nil {
 		if profile, err := m.users.Get(ctx); err == nil {
 			rules = append(rules, regexRulesFromConfig(profile.Config)...)
 		}
 	}
-	engine, _ := regex.CompileUser(rules, m.userDisplayName(ctx, chatID))
+	engine, _ := regex.CompileMacros(rules, m.userDisplayName(ctx, chatID), self)
 	return engine
 }
 

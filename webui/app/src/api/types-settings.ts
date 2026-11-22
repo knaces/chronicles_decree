@@ -144,5 +144,7 @@ export interface RegexRule {
   replace: string;
   flags?: string;
   direction?: "inbound" | "outbound" | "both";
+  scope?: "all" | "history" | "prompt";
+  older_than?: number;
   enabled?: boolean;
 }

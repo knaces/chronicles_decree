@@ -60,8 +60,8 @@ func TestExpandSelf(t *testing.T) {
 func TestExpandAll(t *testing.T) {
 	t.Parallel()
 	roster := []string{"Knace", "Mira", "Jax"}
-	if got := macros.ExpandAll("{{user}} with {{allparty}} / {{allnotuser}}", "Knace", roster, true); got !=
-		"Knace with Knace, Mira, Jax / Mira, Jax" {
+	if got := macros.ExpandAll("{{user}} with {{allparty}} / {{allnotuser}} / {{firstnotuser}}", "Knace", roster, true); got !=
+		"Knace with Knace, Mira, Jax / Mira, Jax / Mira" {
 		t.Fatalf("all = %q", got)
 	}
 	// The user row is positional, not name-matched: a persona named

@@ -2,7 +2,7 @@
 //
 // The shell owns one `Overlay` value and one route; these pure helpers turn
 // event payloads into that state so the element only assigns fields.
-import { displayName } from "../api/naming";
+import { displayName, scenarioLabel } from "../api/naming";
 import type { ChatInfo } from "../api/types";
 import type { ConnectionNeed } from "./connections";
 import type { ConnectionGuideReason } from "../components/connection-guide";
@@ -51,9 +51,9 @@ export function lorebookWindow(
 /** Header label: chat name when it says something new, else universe/scenario. */
 export function chatLabel(info: ChatInfo | null, activeChatId: number | null): string {
   const fallback = info
-    ? `${displayName(info.universe)}${info.scenario ? " / " + info.scenario : ""}`
+    ? `${displayName(info.universe)}${info.scenario ? " / " + scenarioLabel(info.scenario) : ""}`
     : activeChatId
       ? `chat #${activeChatId}`
       : "";
-  return info?.name && info.name !== info.scenario && info.name !== info.universe ? info.name : fallback;
+  return info?.name && info.name !== info.scenario && info.name !== scenarioLabel(info.scenario) && info.name !== info.universe ? info.name : fallback;
 }

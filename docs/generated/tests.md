@@ -206,6 +206,7 @@
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetUsesCounterForSyntheticBlocks` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesFinalRole` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesFinalRoleLeavesChatTurn` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesHistoryScope` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesPartyWrap` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesRosterMacros` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesSkipsOutboundRules` | test |
@@ -491,6 +492,8 @@
 | `server/src/regex/regex_test.go` | `TestCompileApplyOrder` | test |
 | `server/src/regex/regex_test.go` | `TestFlagsAndCaptures` | test |
 | `server/src/regex/regex_test.go` | `TestInvalidRulesSkipped` | test |
+| `server/src/regex/regex_test.go` | `TestScopeAndHistoryAge` | test |
+| `server/src/regex/regex_test.go` | `TestSelfMacroExpansion` | test |
 | `server/src/regex/regex_test.go` | `TestUserMacroExpansion` | test |
 | `server/src/scroll/allocate_test.go` | `TestAllocateBudgetBuckets` | test |
 | `server/src/scroll/allocate_test.go` | `TestAllocateBudgetBufferOnlyWithoutUserTurn` | test |
@@ -631,6 +634,7 @@
 | `server/src/universe/import_test.go` | `TestImportModes` | test |
 | `server/src/universe/import_test.go` | `TestImportRejectsBrokenFolder` | test |
 | `server/src/universe/import_test.go` | `TestImportVersionUpgrade` | test |
+| `server/src/universe/label_test.go` | `TestScenarioLabel` | test |
 | `server/src/universe/manager_test.go` | `TestBadFolderSkippedButOthersLoad` | test |
 | `server/src/universe/manager_test.go` | `TestCharacterCardsLoad` | test |
 | `server/src/universe/manager_test.go` | `TestCopyAndDelete` | test |
@@ -662,6 +666,9 @@
 | `webui/app/src/api/client.test.ts` | request refresh retry |
 | `webui/app/src/api/client.test.ts` | rotates the session once and retries the original request |
 | `webui/app/src/api/client.test.ts` | unwrapError |
+| `webui/app/src/api/naming.test.ts` | leans on displayName for entity prefixes |
+| `webui/app/src/api/naming.test.ts` | scenarioLabel |
+| `webui/app/src/api/naming.test.ts` | turns stored ids into human labels |
 | `webui/app/src/api/sse.test.ts` | defaults event to message |
 | `webui/app/src/api/sse.test.ts` | ignores comments and empty frames |
 | `webui/app/src/api/sse.test.ts` | job capture |
@@ -883,6 +890,10 @@
 | `webui/app/src/components/prompt-dialog.test.ts` | focuses the input for prompts |
 | `webui/app/src/components/prompt-dialog.test.ts` | is a modal dialog and focuses the confirm button |
 | `webui/app/src/components/prompt-dialog.test.ts` | prompt dialog accessibility |
+| `webui/app/src/components/regex-rules-editor.test.ts` | accepts a history rule with an older_than window |
+| `webui/app/src/components/regex-rules-editor.test.ts` | rejects negative windows and unknown scopes |
+| `webui/app/src/components/regex-rules-editor.test.ts` | rejects older_than outside history scope |
+| `webui/app/src/components/regex-rules-editor.test.ts` | validateRegexRules |
 | `webui/app/src/components/rich-text.test.ts` | escapes raw HTML instead of executing it |
 | `webui/app/src/components/rich-text.test.ts` | marks dialogue spans without dropping the quote characters |
 | `webui/app/src/components/rich-text.test.ts` | never renders HTML comments |
@@ -993,6 +1004,7 @@
 | `webui/app/src/components/universe-editor.test.ts` | caps the auto-grown instruction height |
 | `webui/app/src/components/universe-editor.test.ts` | collapses scenarios like rules and keeps new ones expanded |
 | `webui/app/src/components/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
+| `webui/app/src/components/universe-editor.test.ts` | edits card regex rules on their own tab |
 | `webui/app/src/components/universe-editor.test.ts` | keeps template universes read-only for cards |
 | `webui/app/src/components/universe-editor.test.ts` | lists universe character cards and offers an import |
 | `webui/app/src/components/universe-editor.test.ts` | maps folder cards to the sheet shape and back |

@@ -13,6 +13,7 @@ import type {
   ImageAsset,
   InstructionSet,
   LorebookSpec,
+  RegexRule,
   UniverseCard,
   UniverseScenario,
 } from "../api/types";
@@ -28,13 +29,14 @@ import "./character-editor";
 import "./ui-tabs";
 import "./ui-multiselect";
 import "./ui-help";
+import "./regex-rules-editor";
 import { errorMessage } from "../api/errors";
 
 // Tests and the shell import the card/sheet mapping from this module.
 export { cardToEditorSheet, editorSheetToCard } from "../state/universe-form";
 
 type EditorMode = "form" | "json";
-type EditorTab = "general" | "lorebook" | "images" | "characters";
+type EditorTab = "general" | "lorebook" | "images" | "characters" | "regex";
 
 /** Auto-grow cap for an instruction textarea (px); beyond it the body scrolls. */
 export const RULE_TEXT_MAX_PX = 320;
@@ -740,6 +742,7 @@ export class UniverseEditor extends LitElement {
           { id: "lorebook", label: "Lorebook" },
           { id: "images", label: "Images" },
           { id: "characters", label: "Characters" },
+          { id: "regex", label: "Regex" },
         ]}
         .active=${this._tab}
         .panelPrefix=${"universe-panel-"}
@@ -751,7 +754,25 @@ export class UniverseEditor extends LitElement {
           ? this.renderImagesTab(c)
           : this._tab === "characters"
             ? this.renderCharactersTab(c)
-            : this.renderGeneralMode(c)}
+            : this._tab === "regex"
+              ? this.renderRegexTab(c)
+              : this.renderGeneralMode(c)}
+    `;
+  }
+
+  private renderRegexTab(c: UniverseCard) {
+    return html`
+      <section class="section">
+        <div class="hint">
+          Card rules run before profile regex rules. Use <code>scope: history</code> to strip
+          setup/tracking markup from greetings and past turns before the model sees it; the
+          stored/displayed text is unchanged.
+        </div>
+        <regex-rules-editor
+          .rules=${c.regex ?? []}
+          @rules-change=${(e: CustomEvent<RegexRule[]>) => this.edit({ regex: e.detail })}
+        ></regex-rules-editor>
+      </section>
     `;
   }
 

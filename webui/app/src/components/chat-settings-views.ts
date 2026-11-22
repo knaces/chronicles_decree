@@ -1,7 +1,7 @@
 // Presentational General tab for the chat settings panel. The element owns
 // loading, saving, and the per-chat toggle maps.
 import { html } from "lit";
-import { displayName } from "../api/naming";
+import { displayName, scenarioLabel } from "../api/naming";
 import { connectionOptions } from "../state/connections";
 import type { ConnectionSummary, UniverseCard } from "../api/types";
 import type { SelectChangeDetail } from "./ui-select";
@@ -79,12 +79,25 @@ export function renderGeneralTab(host: GeneralHost) {
         label="scenario"
         text="Switches the active scenario: instruction, greeting set, and image style. Changing it finalizes pending drafts and resets the greeting."
       ></ui-help>
-        <select @change=${(e: Event) => host.changeScenario((e.target as HTMLSelectElement).value)}>
-          <option value="" ?selected=${host._scenario === ""}>none</option>
-          ${(card?.scenarios ?? []).map(
-            (s) => html`<option value=${s.name} ?selected=${s.name === host._scenario}>${s.name}</option>`,
-          )}
-        </select>
+        <ui-select
+          .items=${[
+            { key: "", label: "No scenario", meta: "custom setup; a blank greeting is provided" },
+            ...(card?.scenarios ?? []).map((s) => ({
+              key: s.name,
+              label: scenarioLabel(s.name),
+              meta: s.note ?? "",
+            })),
+          ]}
+          .value=${host._scenario}
+          placeholder="choose a scenario"
+          searchable
+          virtual
+          row-height="34"
+          menu-height="300"
+          empty-text="No scenarios."
+          no-results-text="No scenarios match."
+          @change=${(e: CustomEvent<SelectChangeDetail>) => host.changeScenario(String(e.detail.key))}
+        ></ui-select>
       </label>
       <label>Connection <ui-help
         label="connection"
