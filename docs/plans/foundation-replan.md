@@ -1095,7 +1095,8 @@ physical component directories (D-012) and an app-wide command bus/shortcuts
 (D-005), retrieval/websearch (D-031), chat bundles (D-038), expressions
 (D-056), replay (D-083), gallery bulk (D-088), Windows installer (D-087), and
 the guided universe chain (D-103), per-profile defaults ownership (D-105),
-and SillyTavern card import (D-106). Each packet must
+SillyTavern card import (D-106), and the server sharing repository naming
+(D-107). Each packet must
 name the one existing mechanism it extends (job runner, action registry,
 gallery helper, contributor, driver) and
 must not add a new prompt/route/settings path.

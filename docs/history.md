@@ -191,8 +191,9 @@ phase; do not log every commit here.
   deliberate delete sticks. D-105 records per-profile defaults ownership
   (copy the defaults tree into the profile, reload defaults, reset to
   defaults); D-106 records SillyTavern card import as universe cards with a
-  generic `{{user}}`/`{{self}}` chat instruction unless overridden. Full
-  `scripts/check` passed.
+  generic `{{user}}`/`{{self}}` chat instruction unless overridden; D-107
+  records the `[prefix]_name_[user].json` server-sharing repository naming
+  convention for later. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 
