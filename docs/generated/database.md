@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **14**
+`schema_version`: **15**
 
 ### `api`
 
@@ -380,6 +380,12 @@ Indexes:
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
 | `sqlite_autoindex_universe_character_1` | yes | universe_id, key | pk | no |
+
+Foreign keys:
+
+| From | To | On update | On delete |
+|---|---|---|---|
+| `universe_id` | `universe.id` | NO ACTION | CASCADE |
 
 ### `universe_override`
 

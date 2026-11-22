@@ -125,9 +125,10 @@ flowchart LR
 
 ## System Topology & Storage Engine
 - Backend Philosophy: Lightweight Go binary using native net/http and http.ServeMux with standard library plugin mechanisms for LLM providers (e.g., OpenAI). Communication over REST for control states and Server-Sent Events (SSE) for non-blocking stream delivery.
-- Definitions (JSON): Folder with main JSON Templates for universe, characters, etc
+- Definitions: Universe/character/promptbook/lorebook rows live in `profile.db`; `defaults/` is the read-only shipped catalog imported explicitly. Files remain for generated images/media and explicit import/export.
 - Shipped defaults (`defaults/`): `defines/` holds the base prompt inserts (party/universe generation, image textgen, grouping delimiters, message wrap); `configs/` holds active settings (`app.json`, `scroll.json`). Loader merges both into one document; universe/character/chat text appends to those bases.
 - Isolated Database Isolation (SQLite with WAL mode): Lazy Closing SQLITE
+	- Every handle uses WAL, `_txlock=immediate`, `foreign_keys=ON`, a configurable busy timeout/cache/temp store/mmap (`app.sqlite`), and checkpoints with `wal_checkpoint(TRUNCATE)` on idle close; inactive profiles close after `app.spaces.idle_minutes` (default 30, 0 disables).
 	- App_Core.db (system): accounts, sessions, system config.
 	- `users/<id>/profile.db` (profile): profile, API connections/secrets, promptbook, characters, user lorebooks.
 	- Lore Books: per-profile named rule maps with keyword, BM25, turn-count, recursion, and probability conditions. One library surface: `GET /lorebooks` (`return=books|entries|complete`), `/lorebook` (whole book), `/lorebook/entry` (single entry).

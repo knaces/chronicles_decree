@@ -101,6 +101,25 @@ export class SettingsSystem extends LitElement {
     }
   }
 
+  private sqliteSummary(): string {
+    const sqlite = this._info?.sqlite;
+    const cacheKiB = sqlite?.cache_size_kib ?? 8000;
+    const cacheMiB = Math.max(1, Math.round(cacheKiB / 1024));
+    const mmap = sqlite?.mmap_size_mb;
+    const idle = this._info?.spaces?.idle_minutes ?? 30;
+    const budget = 1024; // 1 GiB of cache reserve
+    const maxDbs = Math.floor((budget * 1024) / cacheKiB);
+    return [
+      `journal WAL · synchronous ${sqlite?.synchronous ?? "normal"}`,
+      `busy timeout ${sqlite?.busy_timeout_ms ?? 5000} ms`,
+      `cache ${cacheMiB} MiB/connection`,
+      `temp_store ${sqlite?.temp_store ?? "memory"}`,
+      `mmap ${mmap === undefined ? 16 : mmap < 0 ? "off" : `${mmap} MB`}`,
+      `idle profiles ${idle > 0 ? `${idle} min` : "never (reaper off)"}`,
+      `A 1 GiB cache reserve fits ~${maxDbs} open DBs; a profile uses its profile DB + open chat DBs.`,
+    ].join(" · ");
+  }
+
   render() {
     if (!auth.isAdmin) return html`<div class="hint">admin required</div>`;
     return html`
@@ -121,6 +140,16 @@ export class SettingsSystem extends LitElement {
       <div class="row">
         <button @click=${this.save}>save system settings</button>
         <span class="hint">${this._info?.version ? `version ${this._info.version}` : ""}</span>
+      </div>
+      <h3 class="subhead">SQLite tuning</h3>
+      <div class="hint">
+        ${this.sqliteSummary()}
+      </div>
+      <div class="hint">
+        Adjust <code>app.sqlite</code> and <code>app.spaces</code> in
+        <code>defaults/configs/app.json</code> (or the data-dir override) and restart.
+        The cache is per open database; idle chat handles close after 5 minutes and
+        inactive profiles close after the idle window.
       </div>
       ${this._error ? html`<div class="error">${this._error}</div>` : null}
       ${this._saved ? html`<div class="ok">${this._saved}</div>` : null}

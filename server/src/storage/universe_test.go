@@ -91,3 +91,34 @@ func TestUniverseRepoRoundTrip(t *testing.T) {
 		t.Fatalf("characters after delete = %+v %v", remaining, err)
 	}
 }
+
+// TestUniverseCharacterCascade pins foreign_keys=ON plus the ON DELETE
+// CASCADE rebuild: deleting the parent row directly clears the cast.
+func TestUniverseCharacterCascade(t *testing.T) {
+	t.Parallel()
+	m, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	ctx := context.Background()
+	universe, err := m.SaveUniverse(ctx, storage.UniverseRecord{
+		Name: "7L7_Cascade", Config: `{"name":"7L7_Cascade"}`,
+	})
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	if err := m.PutUniverseCharacter(ctx, universe.ID, "mira", `{"name":"7L7_Mira"}`); err != nil {
+		t.Fatalf("character: %v", err)
+	}
+	var enabled int
+	if err := m.Core().QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&enabled); err != nil || enabled != 1 {
+		t.Fatalf("foreign_keys = %d %v", enabled, err)
+	}
+	if _, err := m.Core().ExecContext(ctx, `DELETE FROM universe WHERE id = ?`, universe.ID); err != nil {
+		t.Fatalf("delete parent: %v", err)
+	}
+	if rows, err := m.ListUniverseCharacters(ctx, universe.ID); err != nil || len(rows) != 0 {
+		t.Fatalf("cascade left rows = %+v %v", rows, err)
+	}
+}

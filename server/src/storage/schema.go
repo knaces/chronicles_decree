@@ -135,7 +135,7 @@ var profileStatements = []string{
 	)`,
 	// Universe-local character cards, keyed by the stable card key.
 	`CREATE TABLE IF NOT EXISTS universe_character (
-		universe_id INTEGER NOT NULL,
+		universe_id INTEGER NOT NULL REFERENCES universe(id) ON DELETE CASCADE,
 		key TEXT NOT NULL,
 		config TEXT NOT NULL,
 		created_at INTEGER NOT NULL DEFAULT 0,

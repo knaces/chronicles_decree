@@ -32,6 +32,7 @@ var profileMigrations = []migration{
 	{version: 12, name: "profile prompt defaults", apply: profilePromptDefaultsMigration},
 	{version: 13, name: "universe cards", apply: profileUniverseMigration},
 	{version: 14, name: "asset media index", apply: profileMediaMigration},
+	{version: 15, name: "universe character cascade", apply: profileUniverseCharacterCascadeMigration},
 }
 
 var chatMigrations = []migration{
@@ -399,6 +400,31 @@ func profileMediaMigration(ctx context.Context, tx *sql.Tx) error {
 			UNIQUE(file)
 		)`,
 		`CREATE INDEX IF NOT EXISTS media_owner ON media (kind, owner_id, position, id)`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profileUniverseCharacterCascadeMigration rebuilds universe_character with a
+// foreign key so deleting a universe cascades to its cast.
+func profileUniverseCharacterCascadeMigration(ctx context.Context, tx *sql.Tx) error {
+	stmts := []string{
+		`CREATE TABLE universe_character_new (
+			universe_id INTEGER NOT NULL REFERENCES universe(id) ON DELETE CASCADE,
+			key TEXT NOT NULL,
+			config TEXT NOT NULL,
+			created_at INTEGER NOT NULL DEFAULT 0,
+			updated_at INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (universe_id, key)
+		)`,
+		`INSERT INTO universe_character_new (universe_id, key, config, created_at, updated_at)
+		 SELECT universe_id, key, config, created_at, updated_at FROM universe_character`,
+		`DROP TABLE universe_character`,
+		`ALTER TABLE universe_character_new RENAME TO universe_character`,
 	}
 	for _, stmt := range stmts {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {

@@ -54,7 +54,7 @@ type globalHandlers struct {
 	static     http.Handler
 
 	mu       sync.Mutex
-	muxes    map[int64]*http.ServeMux
+	muxes    map[int64]cachedSpaceMux
 	attempts map[string]*loginAttempt
 }
 
@@ -67,7 +67,7 @@ type loginAttempt struct {
 func MountGlobal(mux *http.ServeMux, d GlobalDeps) {
 	h := &globalHandlers{
 		deps: d, static: http.FileServer(http.Dir(d.StaticRoot)),
-		muxes: map[int64]*http.ServeMux{}, attempts: map[string]*loginAttempt{},
+		muxes: map[int64]cachedSpaceMux{}, attempts: map[string]*loginAttempt{},
 	}
 	// Build a matcher with the same app route patterns. Handlers are never
 	// invoked through it; it only tells dispatch whether a path is an app route.
@@ -107,20 +107,36 @@ func (h *globalHandlers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "open user space"})
 		return
 	}
+	// Retry once if the idle reaper reserved this space for closing between
+	// Get and BeginUse.
+	if !sp.BeginUse() {
+		if sp, err = h.deps.Spaces.Get(r.Context(), acct.ID); err != nil || !sp.BeginUse() {
+			writeJSON(w, http.StatusServiceUnavailable, errorBody{Error: "profile is closing; retry"})
+			return
+		}
+	}
+	defer sp.EndUse()
 	h.muxFor(sp).ServeHTTP(w, r)
+}
+
+type cachedSpaceMux struct {
+	sp  *space.Space
+	mux *http.ServeMux
 }
 
 func (h *globalHandlers) muxFor(sp *space.Space) *http.ServeMux {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if mux := h.muxes[sp.ID]; mux != nil {
-		return mux
+	// The idle reaper closes and replaces a Space; never keep routing to a
+	// mux whose manager handles belong to the closed one.
+	if cached, ok := h.muxes[sp.ID]; ok && cached.sp == sp {
+		return cached.mux
 	}
 	mux := http.NewServeMux()
 	deps := DepsFromSpace(sp)
 	deps.ModelInfo = h.deps.Catalog
 	MountApp(mux, deps)
-	h.muxes[sp.ID] = mux
+	h.muxes[sp.ID] = cachedSpaceMux{sp: sp, mux: mux}
 	return mux
 }
 

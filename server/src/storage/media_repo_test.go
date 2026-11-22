@@ -8,6 +8,42 @@ import (
 	"chronicles-decree/server/src/storage"
 )
 
+// TestSQLiteTuningPragmas pins the per-connection settings applied by
+// OpenWithOptions.
+func TestSQLiteTuningPragmas(t *testing.T) {
+	t.Parallel()
+	m, err := storage.OpenWithOptions(t.TempDir(), storage.Options{
+		BusyTimeoutMS: 1234, CacheSizeKiB: 4096, TempStore: "memory", MmapSizeMB: 32,
+	})
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	ctx := context.Background()
+	var busy, cache, mmap int
+	var temp string
+	var foreign int
+	if err := m.Core().QueryRowContext(ctx, `PRAGMA busy_timeout`).Scan(&busy); err != nil {
+		t.Fatalf("busy_timeout: %v", err)
+	}
+	if err := m.Core().QueryRowContext(ctx, `PRAGMA cache_size`).Scan(&cache); err != nil {
+		t.Fatalf("cache_size: %v", err)
+	}
+	if err := m.Core().QueryRowContext(ctx, `PRAGMA temp_store`).Scan(&temp); err != nil {
+		t.Fatalf("temp_store: %v", err)
+	}
+	if err := m.Core().QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&foreign); err != nil {
+		t.Fatalf("foreign_keys: %v", err)
+	}
+	if err := m.Core().QueryRowContext(ctx, `PRAGMA mmap_size`).Scan(&mmap); err != nil {
+		t.Fatalf("mmap_size: %v", err)
+	}
+	if busy != 1234 || cache != -4096 || temp != "2" || foreign != 1 || mmap != 32<<20 {
+		t.Fatalf("pragmas = busy %d cache %d temp %q fk %d mmap %d", busy, cache, temp, foreign, mmap)
+	}
+}
+
+// update, replace, and owner cleanup.
 // TestMediaRepoRoundTrip pins the media index: owner-scoped names, ordering,
 // update, replace, and owner cleanup.
 func TestMediaRepoRoundTrip(t *testing.T) {

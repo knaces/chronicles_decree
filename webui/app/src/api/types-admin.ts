@@ -65,6 +65,16 @@ export interface SystemInfo {
   listen: string;
   port: string;
   version?: string;
+  sqlite?: {
+    synchronous?: string;
+    busy_timeout_ms?: number;
+    cache_size_kib?: number;
+    temp_store?: string;
+    mmap_size_mb?: number;
+  };
+  spaces?: {
+    idle_minutes?: number;
+  };
 }
 
 export interface BackupSummary {

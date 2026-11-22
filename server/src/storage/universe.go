@@ -74,17 +74,25 @@ func (m *Manager) GetUniverseBySource(ctx context.Context, source, key string) (
 	return universeResult(rec, err, fmt.Sprintf("universe %s/%s", source, key))
 }
 
-// SaveUniverse inserts or updates one card by name (created_at preserved).
+// SaveUniverse inserts or updates one card by name (created_at preserved) in
+// one immediate transaction.
 func (m *Manager) SaveUniverse(ctx context.Context, rec UniverseRecord) (UniverseRecord, error) {
 	now := time.Now().Unix()
-	existing, err := m.GetUniverse(ctx, rec.Name)
+	tx, err := m.core.BeginTx(ctx, nil) // _txlock=immediate
+	if err != nil {
+		return UniverseRecord{}, fmt.Errorf("storage: save universe begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	var id, createdAt int64
+	err = tx.QueryRowContext(ctx,
+		`SELECT id, created_at FROM universe WHERE name = ?`, rec.Name).Scan(&id, &createdAt)
 	switch {
-	case errors.Is(err, ErrNotFound):
+	case errors.Is(err, sql.ErrNoRows):
 		if rec.CreatedAt == 0 {
 			rec.CreatedAt = now
 		}
 		rec.UpdatedAt = now
-		res, err := m.core.ExecContext(ctx,
+		res, err := tx.ExecContext(ctx,
 			`INSERT INTO universe (name, config, source, source_key, origin_version,
 				edited_at, created_at, updated_at)
 			 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -97,19 +105,22 @@ func (m *Manager) SaveUniverse(ctx context.Context, rec UniverseRecord) (Univers
 		if err != nil {
 			return UniverseRecord{}, fmt.Errorf("storage: universe id: %w", err)
 		}
-		return rec, nil
 	case err != nil:
-		return UniverseRecord{}, err
+		return UniverseRecord{}, fmt.Errorf("storage: read universe %q: %w", rec.Name, err)
+	default:
+		rec.ID = id
+		rec.CreatedAt = createdAt
+		rec.UpdatedAt = now
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE universe SET config=?, source=?, source_key=?, origin_version=?,
+				edited_at=?, updated_at=? WHERE id = ?`,
+			rec.Config, rec.Source, rec.SourceKey, rec.OriginVersion,
+			rec.EditedAt, rec.UpdatedAt, rec.ID); err != nil {
+			return UniverseRecord{}, fmt.Errorf("storage: update universe %q: %w", rec.Name, err)
+		}
 	}
-	rec.ID = existing.ID
-	rec.CreatedAt = existing.CreatedAt
-	rec.UpdatedAt = now
-	if _, err := m.core.ExecContext(ctx,
-		`UPDATE universe SET config=?, source=?, source_key=?, origin_version=?,
-			edited_at=?, updated_at=? WHERE id = ?`,
-		rec.Config, rec.Source, rec.SourceKey, rec.OriginVersion,
-		rec.EditedAt, rec.UpdatedAt, rec.ID); err != nil {
-		return UniverseRecord{}, fmt.Errorf("storage: update universe %q: %w", rec.Name, err)
+	if err := tx.Commit(); err != nil {
+		return UniverseRecord{}, fmt.Errorf("storage: save universe commit: %w", err)
 	}
 	return rec, nil
 }

@@ -62,12 +62,59 @@ type Space struct {
 	// ApplyPromptDefaults re-applies a prompt snapshot to the live engines
 	// after a reset (scroll + chat defaults).
 	ApplyPromptDefaults func(defaults.User)
+
+	useMu    sync.Mutex
+	busy     int
+	lastUsed time.Time
+	closing  bool
 }
 
 // ResetReport summarizes a profile reset.
 type ResetReport struct {
 	Chats              int  `json:"chats"`
 	ConnectionsCleared bool `json:"connections_cleared"`
+}
+
+// BeginUse marks one in-flight request. It returns false when the space is
+// being closed; the caller should fetch a fresh one.
+func (sp *Space) BeginUse() bool {
+	sp.useMu.Lock()
+	defer sp.useMu.Unlock()
+	if sp.closing {
+		return false
+	}
+	sp.busy++
+	sp.lastUsed = time.Now()
+	return true
+}
+
+// EndUse releases one in-flight request.
+func (sp *Space) EndUse() {
+	sp.useMu.Lock()
+	defer sp.useMu.Unlock()
+	if sp.busy > 0 {
+		sp.busy--
+	}
+	sp.lastUsed = time.Now()
+}
+
+// idleFor reports how long the space has been unused.
+func (sp *Space) idleFor(now time.Time) time.Duration {
+	sp.useMu.Lock()
+	defer sp.useMu.Unlock()
+	return now.Sub(sp.lastUsed)
+}
+
+// CloseIfIdle reserves the space for closing when no request is active and
+// the idle window has elapsed.
+func (sp *Space) CloseIfIdle(ttl time.Duration) bool {
+	sp.useMu.Lock()
+	defer sp.useMu.Unlock()
+	if sp.closing || sp.busy > 0 || time.Since(sp.lastUsed) < ttl {
+		return false
+	}
+	sp.closing = true
+	return true
 }
 
 // Manager lazily opens and caches user spaces.
@@ -79,19 +126,123 @@ type Manager struct {
 	defaults      defaults.Defaults
 	client        *api.Client
 
-	mu     sync.Mutex
-	spaces map[int64]*Space
-	closed bool
+	mu      sync.Mutex
+	spaces  map[int64]*Space
+	closed  bool
+	idleTTL time.Duration
+	stop    chan struct{}
+	done    chan struct{}
 }
 
 // NewManager creates a space manager.
 func NewManager(dataDir, templateUniverseRoot, templateCharacterRoot string, appDefaults defaults.Defaults, client *api.Client) *Manager {
-	return &Manager{
+	idleMinutes := appDefaults.App.Spaces.IdleMinutes
+	if idleMinutes <= 0 {
+		idleMinutes = 0 // <=0 keeps the reaper off (tests/embedded callers)
+	}
+	m := &Manager{
 		dataDir: dataDir, templateRoot: templateUniverseRoot,
 		characterRoot: templateCharacterRoot,
 		sharedDir:     filepath.Join(dataDir, "shared"),
 		defaults:      appDefaults, client: client,
-		spaces: map[int64]*Space{},
+		spaces:  map[int64]*Space{},
+		idleTTL: time.Duration(idleMinutes) * time.Minute,
+		stop:    make(chan struct{}),
+		done:    make(chan struct{}),
+	}
+	go m.reapLoop()
+	return m
+}
+
+// SetIdleTTL overrides the inactive-profile window (0 disables the reaper).
+func (m *Manager) SetIdleTTL(ttl time.Duration) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.idleTTL = ttl
+}
+
+// ReapNow runs one idle-space sweep immediately (tests and manual upkeep).
+func (m *Manager) ReapNow() {
+	m.reap()
+}
+
+func (m *Manager) reapLoop() {
+	defer close(m.done)
+	for {
+		m.mu.Lock()
+		ttl := m.idleTTL
+		m.mu.Unlock()
+		if ttl <= 0 {
+			select {
+			case <-m.stop:
+				return
+			case <-time.After(time.Minute):
+				continue
+			}
+		}
+		interval := ttl / 2
+		if interval < 5*time.Second {
+			interval = 5 * time.Second
+		}
+		if interval > time.Minute {
+			interval = time.Minute
+		}
+		select {
+		case <-m.stop:
+			return
+		case <-time.After(interval):
+			m.reap()
+		}
+	}
+}
+
+// reap closes profiles idle beyond the configured window. It skips profiles
+// with an in-flight request or queued/running background jobs.
+func (m *Manager) reap() {
+	m.mu.Lock()
+	ttl := m.idleTTL
+	m.mu.Unlock()
+	if ttl <= 0 {
+		return
+	}
+	now := time.Now()
+	type victim struct {
+		id int64
+		sp *Space
+	}
+	var victims []victim
+	m.mu.Lock()
+	for id, sp := range m.spaces {
+		if sp.idleFor(now) < ttl {
+			continue
+		}
+		if sp.Chats != nil && sp.Chats.HasActiveJobs() {
+			continue
+		}
+		if !sp.CloseIfIdle(ttl) {
+			continue
+		}
+		victims = append(victims, victim{id: id, sp: sp})
+		delete(m.spaces, id)
+	}
+	m.mu.Unlock()
+	for _, v := range victims {
+		log.Printf("space %d: idle close", v.id)
+		m.closeSpace(context.Background(), v.sp)
+	}
+}
+
+// closeSpace stops per-profile background work and closes its database
+// handles (checkpointing WALs first).
+func (m *Manager) closeSpace(ctx context.Context, sp *Space) {
+	if sp.Compressor != nil {
+		sp.Compressor.Close()
+	}
+	if sp.Chats != nil {
+		sp.Chats.Close(ctx)
+	}
+	if err := sp.Store.Close(); err != nil {
+		log.Printf("space %d close: %v", sp.ID, err)
 	}
 }
 
@@ -127,7 +278,11 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		return nil, fmt.Errorf("space: create %s: %w", dir, err)
 	}
 	store, err := storage.OpenWithOptions(dir, storage.Options{
-		Synchronous: m.defaults.App.SQLite.Synchronous,
+		Synchronous:   m.defaults.App.SQLite.Synchronous,
+		BusyTimeoutMS: m.defaults.App.SQLite.BusyTimeoutMS,
+		CacheSizeKiB:  m.defaults.App.SQLite.CacheSizeKiB,
+		TempStore:     m.defaults.App.SQLite.TempStore,
+		MmapSizeMB:    m.defaults.App.SQLite.MmapSizeMB,
 	})
 	if err != nil {
 		return nil, err
@@ -254,6 +409,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		},
 		Client: m.client, SharedDir: m.sharedDir,
 		ProfileSharedDir: filepath.Join(dir, "shared"),
+		lastUsed:         time.Now(),
 	}
 	sp.Reset = func(ctx context.Context, clearConnections bool) (ResetReport, error) {
 		return m.resetSpace(ctx, sp, clearConnections)
@@ -363,24 +519,20 @@ func (m *Manager) Close(ctx context.Context) {
 		return
 	}
 	m.closed = true
-	ids := make([]int64, 0, len(m.spaces))
-	for id := range m.spaces {
+	spaces := m.spaces
+	m.spaces = map[int64]*Space{}
+	ids := make([]int64, 0, len(spaces))
+	for id := range spaces {
 		ids = append(ids, id)
 	}
 	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
-	spaces := m.spaces
-	m.spaces = map[int64]*Space{}
 	m.mu.Unlock()
 
+	close(m.stop)
+	<-m.done
 	for _, id := range ids {
 		if sp := spaces[id]; sp != nil {
-			if sp.Compressor != nil {
-				sp.Compressor.Close()
-			}
-			sp.Chats.Close(ctx)
-			if err := sp.Store.Close(); err != nil {
-				log.Printf("space %d close: %v", id, err)
-			}
+			m.closeSpace(ctx, sp)
 		}
 	}
 }

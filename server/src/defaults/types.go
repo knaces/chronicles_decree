@@ -47,6 +47,7 @@ type App struct {
 	Port        int         `json:"port"`
 	Listen      string      `json:"listen"`
 	SQLite      SQLite      `json:"sqlite,omitempty"`
+	Spaces      Spaces      `json:"spaces,omitempty"`
 	Companion   Companion   `json:"companion,omitempty"`
 	Compression Compression `json:"compression,omitempty"`
 }
@@ -58,6 +59,21 @@ type SQLite struct {
 	// few seconds of unflushed writes be lost on a hard crash in exchange
 	// for much cheaper commits.
 	Synchronous string `json:"synchronous,omitempty"`
+	// BusyTimeoutMS waits for a competing writer (default 5000).
+	BusyTimeoutMS int `json:"busy_timeout_ms,omitempty"`
+	// CacheSizeKiB is the per-connection page cache in KiB (default 8000).
+	CacheSizeKiB int `json:"cache_size_kib,omitempty"`
+	// TempStore is memory | file (default memory).
+	TempStore string `json:"temp_store,omitempty"`
+	// MmapSizeMB maps a DB prefix into memory (default 16; negative disables).
+	MmapSizeMB int `json:"mmap_size_mb,omitempty"`
+}
+
+// Spaces controls profile-space lifecycle.
+type Spaces struct {
+	// IdleMinutes closes a profile (and checkpoints its DBs) after this many
+	// idle minutes; 0 disables the reaper.
+	IdleMinutes int `json:"idle_minutes,omitempty"`
 }
 
 // Pacing is one selectable scene-advance permission. Index selects the

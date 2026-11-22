@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/character"
@@ -204,6 +205,44 @@ func TestSpaceResetKeepsConnections(t *testing.T) {
 	}
 	if apiCount != 0 {
 		t.Fatalf("api rows after clear = %d", apiCount)
+	}
+}
+
+// TestIdleSpacesCloseAndReopen pins the inactive-profile reaper: an unused
+// space closes (checkpointing through Store.Close) and the next Get reopens
+// it, while an in-flight request protects the current instance.
+func TestIdleSpacesCloseAndReopen(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	mgr := NewManager(data, "", "", defaults.Defaults{}, api.NewClient())
+	defer mgr.Close(context.Background())
+	mgr.SetIdleTTL(10 * time.Millisecond)
+	ctx := context.Background()
+
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("get: %v", err)
+	}
+	if !sp.BeginUse() {
+		t.Fatal("BeginUse failed")
+	}
+	time.Sleep(20 * time.Millisecond)
+	mgr.ReapNow()
+	if again, err := mgr.Get(ctx, 1); err != nil || again != sp {
+		t.Fatalf("busy space was reaped: %p vs %p (%v)", again, sp, err)
+	}
+	sp.EndUse()
+	time.Sleep(20 * time.Millisecond)
+	mgr.ReapNow()
+	if err := sp.Store.Core().PingContext(ctx); err == nil {
+		t.Fatal("idle space DB still open after reap")
+	}
+	fresh, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("get after reap: %v", err)
+	}
+	if fresh == sp {
+		t.Fatal("reaped space was reused")
 	}
 }
 

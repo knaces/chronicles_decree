@@ -64,14 +64,14 @@ func OpenSystem(dataDir string) (*SystemStore, error) {
 
 // OpenSystemWithOptions is OpenSystem with explicit SQLite settings.
 func OpenSystemWithOptions(dataDir string, opts Options) (*SystemStore, error) {
-	syncMode, err := normalizeSynchronous(opts.Synchronous)
+	opts, err := normalizeOptions(opts)
 	if err != nil {
 		return nil, err
 	}
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("storage: create data dir %q: %w", dataDir, err)
 	}
-	db, err := openSQLite(filepath.Join(dataDir, SystemFile), syncMode)
+	db, err := openSQLite(filepath.Join(dataDir, SystemFile), opts)
 	if err != nil {
 		return nil, fmt.Errorf("storage: open %s: %w", SystemFile, err)
 	}

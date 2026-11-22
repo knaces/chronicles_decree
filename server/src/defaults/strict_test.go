@@ -205,7 +205,14 @@ func TestShippedConfigGolden(t *testing.T) {
     "port": 8080,
     "listen": "127.0.0.1",
     "sqlite": {
-      "synchronous": "normal"
+      "synchronous": "normal",
+      "busy_timeout_ms": 5000,
+      "cache_size_kib": 8000,
+      "temp_store": "memory",
+      "mmap_size_mb": 16
+    },
+    "spaces": {
+      "idle_minutes": 30
     },
     "companion": {
       "autolaunch": true,

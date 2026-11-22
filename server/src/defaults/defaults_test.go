@@ -90,6 +90,27 @@ func TestCompanionDefaults(t *testing.T) {
 	}
 }
 
+func TestSQLiteDefaults(t *testing.T) {
+	t.Parallel()
+	d, err := Parse([]byte(`{}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
+	}
+	if d.App.SQLite.BusyTimeoutMS != 5000 || d.App.SQLite.CacheSizeKiB != 8000 ||
+		d.App.SQLite.TempStore != "memory" || d.App.SQLite.MmapSizeMB != 16 ||
+		d.App.Spaces.IdleMinutes != 30 {
+		t.Fatalf("sqlite/spaces defaults = %+v / %+v", d.App.SQLite, d.App.Spaces)
+	}
+	custom, err := Parse([]byte(`{"app":{"sqlite":{"cache_size_kib":4000,"mmap_size_mb":-1},"spaces":{"idle_minutes":5}}}`))
+	if err != nil {
+		t.Fatalf("Parse custom: %v", err)
+	}
+	if custom.App.SQLite.CacheSizeKiB != 4000 || custom.App.SQLite.MmapSizeMB != -1 ||
+		custom.App.Spaces.IdleMinutes != 5 {
+		t.Fatalf("custom = %+v / %+v", custom.App.SQLite, custom.App.Spaces)
+	}
+}
+
 func TestLoadDirMergesDefinesThenConfigs(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()

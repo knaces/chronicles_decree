@@ -100,6 +100,21 @@ func applyFallbacks(d Defaults) Defaults {
 	if strings.TrimSpace(d.App.Listen) == "" {
 		d.App.Listen = fallbackApp.Listen
 	}
+	if d.App.SQLite.BusyTimeoutMS <= 0 {
+		d.App.SQLite.BusyTimeoutMS = fallbackApp.SQLite.BusyTimeoutMS
+	}
+	if d.App.SQLite.CacheSizeKiB <= 0 {
+		d.App.SQLite.CacheSizeKiB = fallbackApp.SQLite.CacheSizeKiB
+	}
+	if strings.TrimSpace(d.App.SQLite.TempStore) == "" {
+		d.App.SQLite.TempStore = fallbackApp.SQLite.TempStore
+	}
+	if d.App.SQLite.MmapSizeMB == 0 {
+		d.App.SQLite.MmapSizeMB = fallbackApp.SQLite.MmapSizeMB
+	}
+	if d.App.Spaces.IdleMinutes == 0 {
+		d.App.Spaces.IdleMinutes = fallbackApp.Spaces.IdleMinutes
+	}
 	if strings.TrimSpace(d.App.Companion.Listen) == "" {
 		d.App.Companion.Listen = fallbackApp.Companion.Listen
 	}

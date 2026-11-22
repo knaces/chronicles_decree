@@ -107,23 +107,33 @@ func (m *Manager) MinMediaPosition(ctx context.Context, kind string, ownerID int
 }
 
 // InsertMedia adds one row and fills its id/created_at. Missing position
-// defaults to the append position.
+// defaults to the append position in the same immediate transaction.
 func (m *Manager) InsertMedia(ctx context.Context, rec MediaRecord) (MediaRecord, error) {
 	if rec.CreatedAt == 0 {
 		rec.CreatedAt = time.Now().Unix()
-	}
-	if rec.Position == 0 {
-		next, err := m.NextMediaPosition(ctx, rec.Kind, rec.OwnerID)
-		if err != nil {
-			return MediaRecord{}, err
-		}
-		rec.Position = next
 	}
 	tags, err := mediaTags(rec.Tags)
 	if err != nil {
 		return MediaRecord{}, err
 	}
-	res, err := m.core.ExecContext(ctx,
+	tx, err := m.core.BeginTx(ctx, nil)
+	if err != nil {
+		return MediaRecord{}, fmt.Errorf("storage: insert media begin: %w", err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if rec.Position == 0 {
+		var max sql.NullFloat64
+		if err := tx.QueryRowContext(ctx,
+			`SELECT MAX(position) FROM media WHERE kind = ? AND owner_id = ?`,
+			rec.Kind, rec.OwnerID).Scan(&max); err != nil {
+			return MediaRecord{}, fmt.Errorf("storage: media position: %w", err)
+		}
+		rec.Position = 1000
+		if max.Valid {
+			rec.Position = max.Float64 + 1000
+		}
+	}
+	res, err := tx.ExecContext(ctx,
 		`INSERT INTO media (kind, owner_id, name, file, batch, mime, bytes, sha256,
 			width, height, tags, note, position, created_at)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -135,6 +145,9 @@ func (m *Manager) InsertMedia(ctx context.Context, rec MediaRecord) (MediaRecord
 	rec.ID, err = res.LastInsertId()
 	if err != nil {
 		return MediaRecord{}, fmt.Errorf("storage: media id: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return MediaRecord{}, fmt.Errorf("storage: insert media commit: %w", err)
 	}
 	return rec, nil
 }

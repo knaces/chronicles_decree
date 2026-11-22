@@ -316,6 +316,8 @@ func (h *globalHandlers) getSystem(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{
 		"auth_mode": mode, "listen": listen, "port": port,
 		"version": h.deps.Version,
+		"sqlite":  h.deps.Defaults.App.SQLite,
+		"spaces":  h.deps.Defaults.App.Spaces,
 	})
 }
 

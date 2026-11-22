@@ -7,7 +7,11 @@ var (
 	defaultForceTokens = []string{"\n", "\"", "*", "!", "?", "I", "you", "he", "she", "they"}
 	fallbackApp        = App{
 		Port: 8080, Listen: "127.0.0.1",
-		SQLite:    SQLite{Synchronous: "normal"},
+		SQLite: SQLite{
+			Synchronous: "normal", BusyTimeoutMS: 5000, CacheSizeKiB: 8000,
+			TempStore: "memory", MmapSizeMB: 16,
+		},
+		Spaces:    Spaces{IdleMinutes: 30},
 		Companion: Companion{Listen: "127.0.0.1", Port: 8099},
 		Compression: Compression{
 			Enabled: true, Rate: 0.65, KeepTurns: 8, MinChars: 80,

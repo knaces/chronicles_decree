@@ -122,7 +122,13 @@ func main() {
 		log.Fatalf("restore: %v", err)
 	}
 	system, authManager, err := bootstrap.PrepareWithOptions(*dataDir,
-		storage.Options{Synchronous: appDefaults.App.SQLite.Synchronous})
+		storage.Options{
+			Synchronous:   appDefaults.App.SQLite.Synchronous,
+			BusyTimeoutMS: appDefaults.App.SQLite.BusyTimeoutMS,
+			CacheSizeKiB:  appDefaults.App.SQLite.CacheSizeKiB,
+			TempStore:     appDefaults.App.SQLite.TempStore,
+			MmapSizeMB:    appDefaults.App.SQLite.MmapSizeMB,
+		})
 	if err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}

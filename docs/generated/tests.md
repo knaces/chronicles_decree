@@ -314,6 +314,7 @@
 | `server/src/defaults/defaults_test.go` | `TestParseCompressionDefaults` | test |
 | `server/src/defaults/defaults_test.go` | `TestParseDefaultsOnEmpty` | test |
 | `server/src/defaults/defaults_test.go` | `TestParsePartyWrap` | test |
+| `server/src/defaults/defaults_test.go` | `TestSQLiteDefaults` | test |
 | `server/src/defaults/defaults_test.go` | `TestShippedDefaultsParse` | test |
 | `server/src/defaults/strict_test.go` | `TestLoadOverrideConfigs` | test |
 | `server/src/defaults/strict_test.go` | `TestLoadOverrideWithoutShippedTree` | test |
@@ -580,6 +581,7 @@
 | `server/src/secrets/secrets_test.go` | `TestStrictReferencePolicy` | test |
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
+| `server/src/space/space_test.go` | `TestIdleSpacesCloseAndReopen` | test |
 | `server/src/space/space_test.go` | `TestSpaceImportsCharacterTemplatesExplicitly` | test |
 | `server/src/space/space_test.go` | `TestSpaceResetKeepsConnections` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsProfileDefaults` | test |
@@ -610,6 +612,7 @@
 | `server/src/storage/manager_test.go` | `TestOpenCore` | test |
 | `server/src/storage/manager_test.go` | `TestSynchronousMode` | test |
 | `server/src/storage/media_repo_test.go` | `TestMediaRepoRoundTrip` | test |
+| `server/src/storage/media_repo_test.go` | `TestSQLiteTuningPragmas` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshChatBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshProfileBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshSystemAuthSchema` | test |
@@ -622,6 +625,7 @@
 | `server/src/storage/secret_test.go` | `TestSecretRepo` | test |
 | `server/src/storage/universe_override_test.go` | `TestUniverseOverrideRoundTrip` | test |
 | `server/src/storage/universe_rename_test.go` | `TestRenameUniverseReferences` | test |
+| `server/src/storage/universe_test.go` | `TestUniverseCharacterCascade` | test |
 | `server/src/storage/universe_test.go` | `TestUniverseRepoRoundTrip` | test |
 | `server/src/storage/window_test.go` | `BenchmarkTurnWindow10k` | benchmark |
 | `server/src/storage/window_test.go` | `TestImageWindowPagination` | test |

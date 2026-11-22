@@ -14,6 +14,14 @@ Both profile and chat handles use WAL mode. Every handle uses
 `SetMaxOpenConns(1)` because the pure-Go driver and concurrent writes otherwise
 produce `SQLITE_BUSY`; WAL still allows readers.
 
+Every handle opens with `_txlock=immediate` (multi-step writes take the write
+lock up front), `foreign_keys=ON`, `busy_timeout` (default 5000 ms),
+`cache_size` (default 8 MiB per connection), `temp_store=MEMORY`, and a bounded
+`mmap_size` (default 16 MB; negative disables). These are app settings under
+`app.sqlite` in `defaults/configs/app.json`; the System page shows the effective
+values and the rough open-DB budget. `universe_character` cascades on its
+universe row; other cross-tier references are explicit.
+
 ## Lifecycle
 
 - `bootstrap.Prepare` opens/creates the global system DB. If it finds pre-auth
@@ -21,10 +29,15 @@ produce `SQLITE_BUSY`; WAL still allows readers.
 - `space.Manager.Get(userID)` lazily opens a profile space:
   - `profile.db` + chat DBs
   - per-profile `secret.key`
-  - private `universes/`
+  - `media/` entity galleries (universe covers, character avatars)
   - managers for APIs, secrets, promptbook, characters, lorebooks, chats, scroll
-- Spaces are cached for the process lifetime; shutdown closes every chat
-  manager and profile store.
+- Spaces are cached while active. An idle reaper closes a profile after
+  `app.spaces.idle_minutes` (default 30; 0 disables) when no request is in
+  flight and no queued/running job remains. Closing a space stops the
+  compressor and chat scheduler, checkpoints every open DB with
+  `wal_checkpoint(TRUNCATE)`, and closes the handles; the next request reopens
+  it. Idle chat handles also checkpoint and close after 5 minutes.
+- Shutdown closes every space (same checkpoint/close path) before the system DB.
 - Chat IDs are per-profile: `Chat_1.db` exists independently in each space.
 - Startup does not open every profile; only the users who make requests.
 
@@ -32,9 +45,11 @@ The data directory also holds:
 
 - `users/<id>/secret.key` — per-profile AES-256-GCM master key (`0600`).
 - `users/<id>/images/<chatID>/` — generated image assets.
-- `users/<id>/characters/<slug>/` — character gallery images.
-- `users/<id>/universes/<folder>/images/` — universe gallery images (inside the
-  universe folder, so copy and bundles carry them).
+- `users/<id>/media/<kind>/<id>/<batch>/` — indexed universe/character galleries.
+- `users/<id>/characters/<slug>/` — legacy character gallery images (one-time
+  media migration only).
+- `users/<id>/universes/<folder>/images/` — legacy universe gallery images
+  (one-time media migration only).
 - `shared/` — cross-profile bundles and notes.
 - SQLite `-wal`/`-shm` sidecar files.
 

@@ -52,6 +52,19 @@ func (m *Manager) ListJobs(chatID int64, activeOnly bool) []JobView {
 	return m.jobs.list(chatID, activeOnly)
 }
 
+// HasActiveJobs reports queued/running work for the whole profile (idle
+// profile close must not cut a generation short).
+func (m *Manager) HasActiveJobs() bool {
+	m.jobs.mu.Lock()
+	defer m.jobs.mu.Unlock()
+	for _, job := range m.jobs.jobs {
+		if job.State == JobQueued || job.State == JobRunning {
+			return true
+		}
+	}
+	return false
+}
+
 func (jm *JobManager) list(chatID int64, activeOnly bool) []JobView {
 	jm.mu.Lock()
 	defer jm.mu.Unlock()
