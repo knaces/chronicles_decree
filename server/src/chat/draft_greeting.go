@@ -58,8 +58,14 @@ func variantTexts(v []Variant) []string {
 
 func (m *Manager) greetingVariantsForDraft(settings map[string]string) ([]Variant, int, bool) {
 	scenarioName := settings[SettingScenario]
-	if scenarioName == "" || m.universes == nil {
+	if m.universes == nil {
 		return nil, 0, false
+	}
+	if scenarioName == "" {
+		// No scenario: seed one blank, editable opening so the user can
+		// write their own first greeting. It is skipped on commit if left
+		// empty.
+		return []Variant{{Text: ""}}, 0, true
 	}
 	idx, err := strconv.Atoi(settings[SettingGreeting])
 	if err != nil || idx < 0 {

@@ -90,6 +90,12 @@ export class LastReply extends LitElement {
         font-size: var(--font-hint);
         color: var(--muted);
       }
+      .empty-hint {
+        color: var(--muted);
+        font-size: var(--font-label);
+        font-style: italic;
+        padding: 0 2px 4px;
+      }
       .error {
         color: var(--danger);
         font-size: var(--font-label);
@@ -413,6 +419,12 @@ export class LastReply extends LitElement {
                     <summary>thinking · ${box.reasoning.length} chars</summary>
                     <div class="thinking-text">${box.reasoning}</div>
                   </details>`
+                : null}
+              ${box.draft.kind === "greeting" &&
+              !(box.draft.variants[box.draft.index] ?? "").trim()
+                ? html`<div class="empty-hint">
+                    Blank greeting — click edit to write your opening, or leave it empty.
+                  </div>`
                 : null}
               <draft-carousel
                 .draft=${box.draft}

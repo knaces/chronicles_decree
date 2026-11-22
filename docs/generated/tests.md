@@ -108,6 +108,7 @@
 | `server/src/chat/branch_test.go` | `TestBranchSkipsMissingImageAsset` | test |
 | `server/src/chat/branch_test.go` | `TestCreateSessionName` | test |
 | `server/src/chat/chat_test.go` | `TestActivityStamps` | test |
+| `server/src/chat/chat_test.go` | `TestBlankGreetingWithoutScenario` | test |
 | `server/src/chat/chat_test.go` | `TestContextWindowProxy` | test |
 | `server/src/chat/chat_test.go` | `TestCreateSession` | test |
 | `server/src/chat/chat_test.go` | `TestCreateSessionValidation` | test |

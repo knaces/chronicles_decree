@@ -186,6 +186,67 @@ func TestCreateSessionValidation(t *testing.T) {
 // greeting -> first append materializes the greeting as the opening
 // assistant turn (member NULL, internal system); second append does not
 // re-materialize; -1 stays empty.
+func TestBlankGreetingWithoutScenario(t *testing.T) {
+	t.Parallel()
+	m, _, _ := newStack(t)
+	ctx := context.Background()
+
+	info, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession: %v", err)
+	}
+	groups, err := m.ListDraftGroups(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListDraftGroups: %v", err)
+	}
+	var greeting *chat.DraftGroup
+	for i := range groups {
+		if groups[i].GroupID == "greeting" {
+			greeting = &groups[i]
+		}
+	}
+	if greeting == nil || len(greeting.Drafts) != 1 {
+		t.Fatalf("blank greeting group missing: %+v", groups)
+	}
+	if len(greeting.Drafts[0].Variants) != 1 || greeting.Drafts[0].Variants[0] != "" {
+		t.Fatalf("greeting should start blank: %+v", greeting.Drafts[0])
+	}
+
+	// Untouched: committing must not create an empty assistant turn.
+	if err := m.CommitAllDraftGroups(ctx, info.ID, true); err != nil {
+		t.Fatalf("CommitAllDraftGroups: %v", err)
+	}
+	turns, err := m.ListTurns(ctx, info.ID)
+	if err != nil {
+		t.Fatalf("ListTurns: %v", err)
+	}
+	if len(turns) != 0 {
+		t.Fatalf("blank greeting committed %d turn(s): %+v", len(turns), turns)
+	}
+
+	// Edited: the same blank greeting becomes a normal opening turn.
+	second, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
+	if err != nil {
+		t.Fatalf("CreateSession 2: %v", err)
+	}
+	if _, err := m.ListDraftGroups(ctx, second.ID); err != nil {
+		t.Fatalf("ListDraftGroups 2: %v", err)
+	}
+	if _, err := m.UpdateDraftVariant(ctx, second.ID, "greeting", 0, "The room is quiet."); err != nil {
+		t.Fatalf("UpdateDraftVariant: %v", err)
+	}
+	if err := m.CommitAllDraftGroups(ctx, second.ID, true); err != nil {
+		t.Fatalf("CommitAllDraftGroups 2: %v", err)
+	}
+	turns, err = m.ListTurns(ctx, second.ID)
+	if err != nil {
+		t.Fatalf("ListTurns 2: %v", err)
+	}
+	if len(turns) != 1 || turns[0].Text != "The room is quiet." || turns[0].Origin != "greeting" {
+		t.Fatalf("edited greeting = %+v", turns)
+	}
+}
+
 func TestGreetingAutofill(t *testing.T) {
 	t.Parallel()
 	m, _, _ := newStack(t)

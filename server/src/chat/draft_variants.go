@@ -190,6 +190,11 @@ func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID s
 			continue
 		}
 		v := d.variants[d.index]
+		// An untouched blank greeting (the no-scenario default) is not a
+		// message; drop it instead of committing an empty assistant turn.
+		if strings.TrimSpace(v.Text) == "" && d.kind == "greeting" {
+			continue
+		}
 		meta := withReasoning(d.meta, v.Reasoning)
 		meta.GroupID = d.groupID
 		meta.Slot = d.slot
