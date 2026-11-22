@@ -33,6 +33,8 @@ export class AuthGate {
 
   /** Loads the session, validates a pending invite token, then routes. */
   async init(): Promise<void> {
+    const startedAt = performance.now();
+    console.info("[chronicles] boot: checking session…");
     try {
       this.status = await auth.load();
       if (this.token && !this.status.authenticated) {
@@ -52,6 +54,13 @@ export class AuthGate {
     }
     this.ready = true;
     this.changed();
+    console.info(
+      `[chronicles] boot: session ready in ${Math.round(performance.now() - startedAt)}ms`,
+      {
+        authenticated: this.status?.authenticated ?? false,
+        setupRequired: this.status?.setup_required ?? false,
+      },
+    );
   }
 
   async login(username: string, password: string): Promise<void> {

@@ -23,6 +23,7 @@ import { toast } from "../state/toast";
 import { infoDialog, promptSecret } from "./overlays/prompt-dialog";
 import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
 import { loadQuickReplies, resolveQuickReply } from "../state/quick-replies";
+import { parseSearchCommand } from "../state/commands";
 import { loadUi, reloadUi } from "../state/ui";
 import { isNarrowLayout } from "../state/viewport";
 import type { LibraryKind } from "./library/library-types";
@@ -848,6 +849,14 @@ export class AppShell extends LitElement {
     const chatId = store.activeChatId;
     const text = resolveQuickReply(raw);
     if (!chatId || !text.trim()) return;
+    const search = parseSearchCommand(text);
+    if (search) {
+      const workspace = this.renderRoot.querySelector("chat-workspace") as
+        | (HTMLElement & { showSearch?: (query?: string) => void })
+        | null;
+      workspace?.showSearch?.(search.query);
+      return;
+    }
     const wantsImage = text.trim().startsWith("/image");
     const info = store.chatInfo;
     if (wantsImage) {
@@ -1089,6 +1098,7 @@ export class AppShell extends LitElement {
             @open-context=${this.openContext}
             @open-chat-state=${this.openChatState}
             @close-rails=${this.closeRails}
+            @jump-to-turn=${this.onJumpToTurn}
           ></chat-workspace>`
         : html`<chat-explorer
             @select-chat=${this.onSelectChat}

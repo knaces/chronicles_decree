@@ -731,6 +731,10 @@
 | `webui/app/src/components/chat/chat-images-panel.test.ts` | chat images panel |
 | `webui/app/src/components/chat/chat-images-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat/chat-images-panel.test.ts` | shows an inherited field and saves a sparse override |
+| `webui/app/src/components/chat/chat-search-panel.test.ts` | chat search panel |
+| `webui/app/src/components/chat/chat-search-panel.test.ts` | jumps to the matching turn and hides |
+| `webui/app/src/components/chat/chat-search-panel.test.ts` | opens empty without querying and focuses the field |
+| `webui/app/src/components/chat/chat-search-panel.test.ts` | runs a this-chat search and renders the best hit |
 | `webui/app/src/components/chat/chat-settings.test.ts` | attaches a promptbook entry to the chat |
 | `webui/app/src/components/chat/chat-settings.test.ts` | chat settings general |
 | `webui/app/src/components/chat/chat-settings.test.ts` | keeps attached promptbook entries out of the attach picker |
@@ -767,6 +771,7 @@
 | `webui/app/src/components/chat/history-browser.test.ts` | pulls an older window when the scroller asks for one |
 | `webui/app/src/components/chat/history-browser.test.ts` | runs ranked search from the same field and highlights hits |
 | `webui/app/src/components/chat/history-browser.test.ts` | starts from the configured role filter and pulls its own window |
+| `webui/app/src/components/chat/history-browser.test.ts` | toggles the single scope button between this chat and all chats |
 | `webui/app/src/components/chat/inline-edit.test.ts` | cancels without saving |
 | `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when hideAction is set but still edits programmatically |
 | `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when not editable |
@@ -1136,14 +1141,17 @@
 | `webui/app/src/state/commands.test.ts` | ignores non-image text |
 | `webui/app/src/state/commands.test.ts` | image command parsing |
 | `webui/app/src/state/commands.test.ts` | is listed in the command registry |
+| `webui/app/src/state/commands.test.ts` | is listed in the command registry |
 | `webui/app/src/state/commands.test.ts` | keeps raw/text as explicit direct aliases |
 | `webui/app/src/state/commands.test.ts` | lists commands while the slash token is still being typed |
 | `webui/app/src/state/commands.test.ts` | matches the out-of-turn forms only |
+| `webui/app/src/state/commands.test.ts` | opens empty or carries the query |
 | `webui/app/src/state/commands.test.ts` | parses notations with counts, sides, and modifiers |
 | `webui/app/src/state/commands.test.ts` | party command |
 | `webui/app/src/state/commands.test.ts` | rejects out-of-range and malformed notations |
 | `webui/app/src/state/commands.test.ts` | resolves the composer text to the roll line plus prompt |
 | `webui/app/src/state/commands.test.ts` | rolls deterministically with an injected RNG |
+| `webui/app/src/state/commands.test.ts` | search command |
 | `webui/app/src/state/commands.test.ts` | treats a plain prompt as direct text→image |
 | `webui/app/src/state/commands.test.ts` | uses scene mode for bare, scene, and focus forms |
 | `webui/app/src/state/compressor-score.test.ts` | always keeps special tokens |

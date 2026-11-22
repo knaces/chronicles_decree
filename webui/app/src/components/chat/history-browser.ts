@@ -88,26 +88,19 @@ export class HistoryBrowser extends LitElement {
         flex: 1;
         min-width: 200px;
       }
-      .scope {
-        display: inline-flex;
-        gap: 0;
+      .scope-toggle {
+        flex: 0 0 auto;
+        padding: 3px 9px;
         border: 1px solid var(--border);
         border-radius: var(--radius-sm);
-        overflow: hidden;
-      }
-      .scope button {
-        border: 0;
-        border-radius: 0;
-        padding: 3px 8px;
         font-size: var(--font-hint);
         color: var(--muted);
+        white-space: nowrap;
       }
-      .scope button.active {
+      .scope-toggle[aria-pressed="true"] {
         background: var(--accent-soft);
+        border-color: var(--accent);
         color: var(--accent);
-      }
-      .scope button + button {
-        border-left: 1px solid var(--border);
       }
       virtual-scroller {
         flex: 1;
@@ -296,7 +289,7 @@ export class HistoryBrowser extends LitElement {
       await scroller?.updateComplete;
       const focusIndex =
         this.focusTurnId > 0 ? this._turns.findIndex((turn) => turn.id === this.focusTurnId) : -1;
-      if (focusIndex >= 0) scroller?.scrollToIndex(focusIndex);
+      if (focusIndex >= 0) scroller?.scrollToIndexCentered(focusIndex);
       else scroller?.scrollToBottom();
     } catch (err) {
       if (seq !== this.seq) return;
@@ -540,19 +533,14 @@ export class HistoryBrowser extends LitElement {
         <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
       </header>
       <div class="filters">
-        <div class="scope" role="group" aria-label="search scope">
-          <button
-            type="button"
-            class=${this._scope === "chat" ? "active" : ""}
-            ?disabled=${!activeChat}
-            @click=${() => this.setScope("chat")}
-          >this chat</button>
-          <button
-            type="button"
-            class=${this._scope === "profile" ? "active" : ""}
-            @click=${() => this.setScope("profile")}
-          >all chats</button>
-        </div>
+        <button
+          type="button"
+          class="scope-toggle"
+          aria-pressed=${this._scope === "profile"}
+          ?disabled=${!activeChat}
+          title=${this._scope === "chat" ? "Search this chat; click for all chats" : "Search all chats; click for this chat"}
+          @click=${() => this.setScope(this._scope === "chat" ? "profile" : "chat")}
+        >${this._scope === "chat" ? "This chat" : "All chats"}</button>
         <label>Role <ui-help label="role filter" text="Filter by API role (user/assistant/system)."></ui-help>
           <select .value=${this._role} @change=${(e: Event) => {
             this._role = (e.target as HTMLSelectElement).value;

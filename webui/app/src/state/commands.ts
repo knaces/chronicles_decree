@@ -96,6 +96,14 @@ export const PROMPT_COMMANDS: PromptCommand[] = [
     keywords: ["image", "raw", "text", "direct"],
   },
   {
+    id: "search",
+    usage: "/search [text]",
+    insert: "/search ",
+    summary: "Show the quick in-chat search panel; optional text runs the search immediately.",
+    examples: ["/search", "/search dragon"],
+    keywords: ["search", "find", "history", "fts"],
+  },
+  {
     id: "party",
     usage: "/party",
     insert: "/party",
@@ -268,6 +276,13 @@ export function parseImageCommand(text: string): ImageCommand | null {
  */
 export function parsePartyCommand(text: string): boolean {
   return /^\/party(?:\s+(?:generate|react|respond))?$/i.test(text.trim());
+}
+
+/** `/search [text]`: the UI-only quick history search panel. */
+export function parseSearchCommand(text: string): { query: string } | null {
+  const match = /^\/search(?:[ \t]+([\s\S]*))?$/i.exec(text.trim());
+  if (!match) return null;
+  return { query: (match[1] ?? "").trim() };
 }
 
 /**

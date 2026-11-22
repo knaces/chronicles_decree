@@ -263,7 +263,10 @@ sudo bash /opt/chronicles-decree/packaging/uninstall.sh --purge  # delete data +
 
 ## Troubleshooting
 
-- `journalctl -u chronicles-decree -n 100` for startup errors.
+- `journalctl -u chronicles-decree -n 100` for startup errors. The server logs one
+  `startup:` line per phase (defaults, databases, model catalog, companion,
+  profile manager, routes) with elapsed milliseconds, then
+  `listening on ... (startup <duration>)`.
 - `curl /healthz` returns 200 when the HTTP layer is up; provider connectivity is
   separate.
 - Browser error `SSL_ERROR_RX_RECORD_TOO_LONG` (or

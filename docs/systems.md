@@ -724,13 +724,17 @@ response modes are distinct and must not be described as one path:
   `offset`. It returns `{hits, chats_searched, truncated}`.
 - UI: the history browser's existing search field runs the ranked query; an
   empty query keeps the turn browser, a query switches the same virtual scroller
-  to ranked result snippets. A **this chat / all chats** toggle defaults to this
-  chat inside a session (all chats is the only option with no active chat), and
-  role/member/origin filters apply to both modes. It opens from the chat
-  explorer's **Search history** button, the landing/chat menus, and
+  to ranked result snippets. A single **This chat / All chats** toggle defaults
+  to this chat inside a session (all chats is the only option with no active
+  chat), and role/member/origin filters apply to both modes. It opens from the
+  chat explorer's **Search history** button, the landing/chat menus, and
   **Ctrl/Cmd+Shift+F**. Opening a same-chat hit clears the query and loads
-  history focused on that turn; a cross-chat hit opens that chat and reopens the
+  history centered on that turn; a cross-chat hit opens that chat and reopens the
   browser focused on the turn.
+- In-chat quick search: `chat-search-panel` sits between the budget row and
+  history and stays hidden until `/search` (or `/search text`). It searches only
+  this chat, shows up to six hits in a short scroll window centered on the best
+  match, and a hit closes the strip and centers the turn in the main history.
 
 ## Context visibility
 

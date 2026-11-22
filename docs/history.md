@@ -3,6 +3,27 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-22 - Inline quick search and startup feedback
+
+**Scope**
+- History browser scope is one **This chat / All chats** toggle button (defaults
+  to this chat in a session) instead of a two-button group.
+- `chat-search-panel` sits between the budget row and history, hidden until
+  used: `/search` opens and focuses it, `/search text` opens and searches; it is
+  this-chat only, shows up to six hits in a 132px window centered on the best
+  match, and a hit closes the strip and centers the turn in main history.
+- `virtual-scroller.scrollToIndexCentered` is shared by chat-history focus,
+  history-browser focus, and search hits.
+- Server startup logs one `startup:` line per phase with elapsed milliseconds
+  (defaults, databases, model catalog, companion, profile manager, routes) and
+  the final `listening` line includes total startup time. The WebUI logs boot
+  module/session timings to the browser console.
+- D-109 resolved (the inline panel replaces the earlier mini-overlay idea).
+
+**Verification**
+- WebUI command/panel/history tests; Go build; packaged-build smoke of `/search`
+  and the inline panel; full `scripts/check`.
+
 ## 2026-11-22 - Full-text history search (D-108)
 
 **Scope**

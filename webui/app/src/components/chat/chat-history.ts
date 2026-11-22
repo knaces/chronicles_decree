@@ -367,7 +367,7 @@ export class ChatHistory extends LitElement {
       );
       this.pendingFocus = null;
       if (index >= 0) {
-        setTimeout(() => scroller.scrollToIndex(index), 0);
+        setTimeout(() => scroller.scrollToIndexCentered(index), 0);
         return;
       }
     }

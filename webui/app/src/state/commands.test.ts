@@ -5,6 +5,7 @@ import {
   parseImageCommand,
   parsePartyCommand,
   parseRollCommand,
+  parseSearchCommand,
   PROMPT_COMMANDS,
   resolveRollCommand,
   rollDice,
@@ -118,6 +119,18 @@ describe("party command", () => {
 
   it("is listed in the command registry", () => {
     expect(PROMPT_COMMANDS.some((command) => command.id === "party")).toBe(true);
+  });
+});
+
+describe("search command", () => {
+  it("opens empty or carries the query", () => {
+    expect(parseSearchCommand("/search")).toEqual({ query: "" });
+    expect(parseSearchCommand("  /search dragon ")).toEqual({ query: "dragon" });
+    expect(parseSearchCommand("/searching")).toBeNull();
+  });
+
+  it("is listed in the command registry", () => {
+    expect(PROMPT_COMMANDS.some((command) => command.id === "search")).toBe(true);
   });
 });
 

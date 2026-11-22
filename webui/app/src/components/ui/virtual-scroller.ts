@@ -161,8 +161,27 @@ export class VirtualScroller<T = unknown> extends LitElement {
     this.pendingScrollIndex = null;
   }
 
-  scrollToBottom(behavior: ScrollBehavior = "auto"): void {
+  /** Centers one item in the viewport (jump-to-turn / search hit). */
+  scrollToIndexCentered(index: number, behavior: ScrollBehavior = "auto"): void {
+    const layout = this.ensureLayout();
+    if (layout.keys.length === 0) return;
+    const target = Math.max(0, Math.min(Math.floor(index), layout.keys.length - 1));
     const viewport = this.viewport();
+    if (!viewport) return;
+    const size = layout.sizes[target] ?? this.itemSize;
+    const top = Math.max(
+      0,
+      (layout.offsets[target] ?? 0) - Math.max(0, (viewport.clientHeight - size) / 2),
+    );
+    this.stickToBottom = false;
+    if (behavior === "smooth" && typeof viewport.scrollTo === "function") {
+      viewport.scrollTo({ top, behavior });
+    } else {
+      viewport.scrollTop = top;
+    }
+  }
+
+  scrollToBottom(behavior: ScrollBehavior = "auto"): void {    const viewport = this.viewport();
     if (!viewport) return;
     this.stickToBottom = true;
     const top = Math.max(0, viewport.scrollHeight - viewport.clientHeight);

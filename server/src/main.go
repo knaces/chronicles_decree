@@ -55,6 +55,12 @@ func envInt(key string, def int) int {
 func main() {
 	log.SetFlags(log.LstdFlags | log.Lmsgprefix)
 	log.SetPrefix("[chronicles] ")
+	startedAt := time.Now()
+	step := func(format string, args ...any) {
+		log.Printf("startup: %s (%s)", fmt.Sprintf(format, args...),
+			time.Since(startedAt).Round(time.Millisecond))
+	}
+	step("booting %s", buildVersion)
 
 	var (
 		listenAddr   = flag.String("listen", envString("CHRONICLES_LISTEN", ""), "HTTP listen address (host:port); overrides -port and config")
@@ -114,6 +120,7 @@ func main() {
 	if err != nil {
 		log.Fatalf("defaults: %v", err)
 	}
+	step("defaults loaded from %s", dPath)
 	compressor.SetCompanionEndpoint(
 		appDefaults.App.Companion.Listen, appDefaults.App.Companion.Port)
 
@@ -121,6 +128,7 @@ func main() {
 	if err := backup.ApplyPending(*dataDir); err != nil {
 		log.Fatalf("restore: %v", err)
 	}
+	step("opening databases in %s", *dataDir)
 	system, authManager, err := bootstrap.PrepareWithOptions(*dataDir,
 		storage.Options{
 			Synchronous:   appDefaults.App.SQLite.Synchronous,
@@ -132,9 +140,11 @@ func main() {
 	if err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}
+	step("databases ready")
 	catalog := modelinfo.New(*dataDir)
 	catalog.Start()
 	defer catalog.Close()
+	step("model catalog started")
 	var companionSupervisor *companion.Supervisor
 	if appDefaults.App.Companion.AutoLaunch {
 		script := companion.Path()
@@ -154,6 +164,9 @@ func main() {
 			PythonArgs: interp.Args,
 		}, log.Printf)
 		companionSupervisor.Start()
+		step("compression companion supervisor started")
+	} else {
+		step("compression companion autolaunch disabled")
 	}
 
 	listenSet := false
@@ -178,6 +191,7 @@ func main() {
 	}
 	spaces := space.NewManager(*dataDir, templateRoot, characterRoot, appDefaults, client)
 	backups := backup.New(*dataDir)
+	step("profile manager ready (templates: %s / %s)", templateRoot, characterRoot)
 
 	mux := http.NewServeMux()
 	httpapi.MountGlobal(mux, httpapi.GlobalDeps{
@@ -185,6 +199,7 @@ func main() {
 		Defaults: appDefaults, StaticRoot: webuiRoot(*webuiDir),
 		Version: buildVersion, Listen: hostOf(addr), Port: portOf(addr),
 	})
+	step("routes mounted")
 
 	srv := &http.Server{
 		Addr:              addr,
@@ -208,7 +223,9 @@ func main() {
 		}
 	}()
 
-	log.Printf("listening on %s://%s (data dir: %s, auth: %s)", serveScheme(useTLS), addr, *dataDir, authMode(authManager))
+	log.Printf("listening on %s://%s (data dir: %s, auth: %s, startup %s)",
+		serveScheme(useTLS), addr, *dataDir, authMode(authManager),
+		time.Since(startedAt).Round(time.Millisecond))
 	if !useTLS {
 		// The most common load failure is opening https:// on the plain HTTP
 		// port: the TLS handshake hits HTTP bytes (SSL_ERROR_RX_RECORD_TOO_LONG).

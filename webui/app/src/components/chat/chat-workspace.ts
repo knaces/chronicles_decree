@@ -14,6 +14,7 @@ import {
   saveLayout,
 } from "../../state/layout";
 import "./chat-history";
+import "./chat-search-panel";
 import "./budget-bar";
 import "./media-rail";
 import "./activity-panel";
@@ -371,8 +372,7 @@ export class ChatWorkspace extends LitElement {
     });
   }
 
-  private startPromptResize(event: PointerEvent): void {
-    event.preventDefault();
+  private startPromptResize(event: PointerEvent): void {    event.preventDefault();
     this.layoutTouched = true;
     const startY = event.clientY;
     const startHeight = this._promptHeight;
@@ -390,6 +390,14 @@ export class ChatWorkspace extends LitElement {
     };
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
+  }
+
+  /** Opens the inline search strip, optionally running a query. */
+  showSearch(query = ""): void {
+    const panel = this.renderRoot.querySelector("chat-search-panel") as
+      | (HTMLElement & { show?: (value?: string) => void })
+      | null;
+    panel?.show?.(query);
   }
 
   render() {
@@ -438,6 +446,7 @@ export class ChatWorkspace extends LitElement {
                 <budget-bar compact .budget=${store.context.budget}></budget-bar>
               </div>`
             : null}
+          <chat-search-panel></chat-search-panel>
           <chat-history></chat-history>
           <media-rail ?collapsed=${this.mediaCollapsed}></media-rail>
           <div class="splitter" title="drag to resize prompt" @pointerdown=${this.startPromptResize}></div>

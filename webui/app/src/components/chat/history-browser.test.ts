@@ -146,13 +146,31 @@ describe("history browser", () => {
   it("defaults to this chat and searches only the active chat", async () => {
     searchMock.mockResolvedValue({ hits: [hit], chats_searched: 1, truncated: false });
     const el = await mount({ initialSearch: true });
-    expect(el.shadowRoot!.querySelector(".scope button.active")!.textContent?.trim()).toBe("this chat");
+    expect(el.shadowRoot!.querySelector(".scope-toggle")!.textContent?.trim()).toBe("This chat");
     type(el, "dragon");
     await vi.waitFor(() => {
       if (!searchMock.mock.calls.length) throw new Error("search not requested");
     });
     expect(searchMock).toHaveBeenCalledWith(
       expect.objectContaining({ q: "dragon", scope: "chat", chat: 1 }),
+    );
+  });
+
+  it("toggles the single scope button between this chat and all chats", async () => {
+    searchMock.mockResolvedValue({ hits: [hit], chats_searched: 2, truncated: false });
+    const el = await mount({ initialSearch: true });
+    const toggle = el.shadowRoot!.querySelector(".scope-toggle") as HTMLButtonElement;
+    expect(toggle.getAttribute("aria-pressed")).toBe("false");
+    toggle.click();
+    await el.updateComplete;
+    expect(toggle.textContent?.trim()).toBe("All chats");
+    expect(toggle.getAttribute("aria-pressed")).toBe("true");
+    type(el, "dragon");
+    await vi.waitFor(() => {
+      if (!searchMock.mock.calls.length) throw new Error("search not requested");
+    });
+    expect(searchMock).toHaveBeenCalledWith(
+      expect.objectContaining({ q: "dragon", scope: "profile" }),
     );
   });
 

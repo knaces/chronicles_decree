@@ -115,14 +115,21 @@ CREATE VIRTUAL TABLE chat_search USING fts5(
 - **API:** `GET /search?q=&scope=profile|chat&chat=&role=&member=&origin=&before=&after=&limit=&offset=`.
   Bad FTS syntax maps to 400 `validation`.
 - **UI:** the history browser's existing search field runs the ranked query (an
-  empty query keeps browsing turns), with a **this chat / all chats** scope
+  empty query keeps browsing turns), with a single **This chat / All chats**
   toggle (this chat by default inside a session), role/origin filters, and the
   same virtual scroller switching between history rows and highlighted result
-  snippets. Opens from the chat explorer button, landing/chat menus, and
-  **Ctrl/Cmd+Shift+F**. A same-chat hit clears the query and loads history
-  focused on that turn; a cross-chat hit opens the chat and reopens the browser
-  focused on the turn.
-- **Out of scope now:** the compact mini-search overlay (D-109; the full
-  history browser is the only search surface), date pickers in the UI (API
-  supports bounds), speaker filter chips, cross-chat worker-pool parallelism,
-  and indexing images/state notes/lorebooks.
+  snippets. A same-chat hit clears the query and loads history focused on that
+  turn; a cross-chat hit opens the chat and reopens the browser focused on the
+  turn. A compact in-chat `chat-search-panel` (hidden by default) sits between
+  the budget row and history: `/search` opens it, `/search text` searches
+  immediately, and a hit centers the turn in the main history. Opens from the
+  explorer, menus, and Ctrl/Cmd+Shift+F.
+- **In-chat quick panel:** `chat-search-panel` sits between the budget row and
+  history, hidden until `/search` (or `/search text`, which also runs the
+  query). It searches only this chat, shows up to 6 hits in a 132px scroll
+  window centered on the best match, and a hit closes the strip and centers the
+  turn in the main history. The history browser remains the cross-chat/full
+  surface.
+- **Out of scope now:** date pickers in the UI (API supports bounds), speaker
+  filter chips, cross-chat worker-pool parallelism, and indexing
+  images/state notes/lorebooks.
