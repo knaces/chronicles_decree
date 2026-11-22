@@ -368,14 +368,9 @@ func toRecord(c Character) (storage.CharacterRecord, error) {
 		}
 		entries = string(b)
 	}
+	// The gallery lives in the media index; the legacy JSON column is only
+	// read until the one-time media migration clears it.
 	images := ""
-	if len(c.Images) > 0 {
-		b, err := json.Marshal(c.Images)
-		if err != nil {
-			return storage.CharacterRecord{}, fmt.Errorf("character: images: %w", err)
-		}
-		images = string(b)
-	}
 	return storage.CharacterRecord{
 		ID: c.ID, Name: c.Name, Note: c.Note, Persona: c.Persona,
 		CreatedBy: c.CreatedBy, Version: c.Version,

@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **13**
+`schema_version`: **14**
 
 ### `api`
 
@@ -243,6 +243,34 @@ Indexes:
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
 | `lorebook_book_scope_name` | yes | scope, name | c | no |
+
+### `media`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `kind` | TEXT | no | — | no |
+| 2 | `owner_id` | INTEGER | no | — | no |
+| 3 | `name` | TEXT | no | — | no |
+| 4 | `file` | TEXT | no | — | no |
+| 5 | `batch` | INTEGER | no | `0` | no |
+| 6 | `mime` | TEXT | no | `''` | no |
+| 7 | `bytes` | INTEGER | no | `0` | no |
+| 8 | `sha256` | TEXT | no | `''` | no |
+| 9 | `width` | INTEGER | no | `0` | no |
+| 10 | `height` | INTEGER | no | `0` | no |
+| 11 | `tags` | TEXT | no | `'[]'` | no |
+| 12 | `note` | TEXT | no | `''` | no |
+| 13 | `position` | INTEGER | no | `0` | no |
+| 14 | `created_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `media_owner` | no | kind, owner_id, position, id | c | no |
+| `sqlite_autoindex_media_1` | yes | kind, owner_id, name | u | no |
+| `sqlite_autoindex_media_2` | yes | file | u | no |
 
 ### `profile_defaults`
 

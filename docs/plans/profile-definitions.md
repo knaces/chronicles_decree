@@ -1,11 +1,11 @@
 # Profile Definitions and Defaults Ownership (D-105)
 
-Status: steps 1-3, the starter/reload picker, the universe DB move, and the
-reset flow landed 2026-11-22 (profile prompt snapshot + starter import API +
-first-load UI + `universe`/`universe_character` tables with folder migration +
-`POST /profile/reset`); the media index remains. This replaces the earlier
-"copy every definition file into the profile" sketch with a DB-authoritative
-model.
+Status: steps 1-3, the starter/reload picker, the universe DB move, the reset
+flow, and the media index landed 2026-11-22 (profile prompt snapshot + starter
+import API + first-load UI + `universe`/`universe_character` tables with folder
+migration + `POST /profile/reset` + profile v14 `media` index with batched
+folders). This replaces the earlier "copy every definition file into the
+profile" sketch with a DB-authoritative model.
 
 ## Landed
 
@@ -32,8 +32,8 @@ model.
   `<data>/universes/<name>/images` gallery. `defaults/universe` is only the
   shipped catalog (catalog + `InstallTemplate`), bundles project rows through
   `ExportFiles`/`Import`, and `MigrateFolders` imports the pre-DB folders once
-  (`user.config.universe_folders_migrated`). Media index/batches are still
-  open.
+  (`user.config.universe_folders_migrated`). Media index/batches are landed
+  (below).
 - **Reset flow (2026-11-22):** `POST /profile/reset {clear_connections}`
   deletes every chat DB/image folder, universe/character card, promptbook,
   lorebook, quick reply, override, media folder, and the prompt snapshot in
@@ -42,6 +42,15 @@ model.
   `history`/`debug`) survive unless connections are explicitly included; the
   starter picker is offered again because `defaults_imported` stays absent.
   Settings → Profile has the confirmed action.
+- **Media index (2026-11-22):** profile v14 adds `media` (`kind`,
+  `owner_id`, unique `name`, relative `file`, `batch`, MIME/bytes/sha256/
+  dimensions, tags/note, `position`). Universe/character galleries store files
+  under `<data>/media/<kind>/<owner>/<batch>/` (batch = row index / 1000) via
+  `entitymedia`; card/sheet `images` are projections, not stored JSON.
+  `media_index_migrated` imports the legacy character/universe image folders
+  once; bundles export/import through the index; reset and backups include
+  `media/`. Chat images keep their per-chat path/index (the plan's later
+  unification).
 
 ## Decisions
 

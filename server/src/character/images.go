@@ -2,112 +2,79 @@ package character
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 
-	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/entitymedia"
 	"chronicles-decree/server/src/imageasset"
 	"chronicles-decree/server/src/storage"
 )
 
-// ImageDir is the on-disk gallery directory for one sheet, resolved from
-// its name. Bundles use the same directory for exported images.
+// ImageDir is the legacy on-disk gallery directory for one sheet (used only
+// by the one-time media migration).
 func (m *Manager) ImageDir(c Character) string { return m.AssetDir(c.Name) }
 
-// AddImage stores one uploaded image and appends it to the gallery. The
-// first asset is the default avatar; a fresh sheet therefore defaults to
-// its first upload. The manager lock makes read-modify-write one critical
-// section, so concurrent uploads cannot drop each other's asset.
+// AddImage stores one uploaded image and appends it to the gallery.
 func (m *Manager) AddImage(ctx context.Context, id int64, data []byte, ext, note string, tags []string) (Character, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	current, err := m.Get(ctx, id)
-	if err != nil {
+	if _, err := m.Get(ctx, id); err != nil {
 		return Character{}, err
 	}
-	dir := m.ImageDir(current)
-	file, err := imageasset.Save(dir, data, ext)
-	if err != nil {
-		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
-	}
-	images, err := imageasset.Add(current.Images, imageasset.Asset{File: file, Tags: tags, Note: note})
-	if err != nil {
-		_ = imageasset.Remove(dir, file)
-		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
-	}
-	updated := current
-	updated.Images = images
-	out, err := m.update(ctx, updated, current)
-	if err != nil {
-		_ = imageasset.Remove(dir, file)
+	if _, err := m.media.Add(ctx, entitymedia.KindCharacter, id, data, ext, note, tags); err != nil {
 		return Character{}, err
 	}
-	return out, nil
+	m.emitChanged()
+	return m.Get(ctx, id)
 }
 
 // UpdateImage replaces one asset's tags/note.
 func (m *Manager) UpdateImage(ctx context.Context, id int64, file string, note string, tags []string) (Character, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	current, err := m.Get(ctx, id)
-	if err != nil {
+	if _, err := m.Get(ctx, id); err != nil {
 		return Character{}, err
 	}
-	images, found, err := imageasset.Update(current.Images, file, note, tags)
-	if err != nil {
-		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	if _, err := m.media.Update(ctx, entitymedia.KindCharacter, id, file, note, tags); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
+		}
+		return Character{}, err
 	}
-	if !found {
-		return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
-	}
-	updated := current
-	updated.Images = images
-	return m.update(ctx, updated, current)
+	return m.Get(ctx, id)
 }
 
 // DeleteImage removes one asset row and its file.
 func (m *Manager) DeleteImage(ctx context.Context, id int64, file string) (Character, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	current, err := m.Get(ctx, id)
-	if err != nil {
+	if _, err := m.Get(ctx, id); err != nil {
 		return Character{}, err
 	}
-	images, found, err := imageasset.Delete(current.Images, file)
-	if err != nil {
-		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
-	}
-	if !found {
-		return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
-	}
-	updated := current
-	updated.Images = images
-	out, err := m.update(ctx, updated, current)
-	if err != nil {
+	if _, err := m.media.Delete(ctx, entitymedia.KindCharacter, id, file); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
+		}
 		return Character{}, err
 	}
-	_ = imageasset.Remove(m.ImageDir(out), file)
-	return out, nil
+	return m.Get(ctx, id)
 }
 
 // SetPrimaryImage moves one asset to the front of the gallery (default).
 func (m *Manager) SetPrimaryImage(ctx context.Context, id int64, file string) (Character, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	current, err := m.Get(ctx, id)
-	if err != nil {
+	if _, err := m.Get(ctx, id); err != nil {
 		return Character{}, err
 	}
-	images, found, err := imageasset.Promote(current.Images, file)
-	if err != nil {
-		return Character{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	if _, err := m.media.Promote(ctx, entitymedia.KindCharacter, id, file); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
+		}
+		return Character{}, err
 	}
-	if !found {
-		return Character{}, fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
-	}
-	updated := current
-	updated.Images = images
-	return m.update(ctx, updated, current)
+	return m.Get(ctx, id)
 }
 
 // ImageFile resolves one stored asset for serving.
@@ -119,25 +86,56 @@ func (m *Manager) ImageFile(ctx context.Context, id int64, file string) (string,
 	if _, ok := imageasset.Find(c.Images, file); !ok {
 		return "", fmt.Errorf("character %d image %q: %w", id, file, storage.ErrNotFound)
 	}
-	return imageasset.Resolve(m.ImageDir(c), file)
+	return m.media.Resolve(ctx, entitymedia.KindCharacter, id, file)
 }
 
-// moveAssetDir follows a rename so gallery files stay attached to the
-// sheet. It returns a rollback closure for a failed write.
-func (m *Manager) moveAssetDir(from, to string) func() {
-	if from == to {
-		return func() {}
+// ImportImages indexes gallery files extracted from a bundle.
+func (m *Manager) ImportImages(ctx context.Context, id int64, dir string, assets []imageasset.Asset) error {
+	if err := m.media.ImportFiles(ctx, entitymedia.KindCharacter, id, dir, assets); err != nil {
+		return err
 	}
-	if _, err := os.Stat(from); err != nil {
-		return func() {}
+	m.emitChanged()
+	return nil
+}
+
+// ExportImages projects one sheet's gallery into bundle files.
+func (m *Manager) ExportImages(ctx context.Context, id int64) ([]entitymedia.File, error) {
+	return m.media.ExportFiles(ctx, entitymedia.KindCharacter, id)
+}
+
+// MigrateImages moves pre-index gallery files into the media store and clears
+// the legacy JSON column. It is a one-time migration.
+func (m *Manager) MigrateImages(ctx context.Context) (int, error) {
+	recs, err := m.store.ListCharacters(ctx)
+	if err != nil {
+		return 0, err
 	}
-	if _, err := os.Stat(to); err == nil {
-		// A directory already exists under the new name; leave both in
-		// place rather than merging silently.
-		return func() {}
+	migrated := 0
+	var errs []error
+	for _, rec := range recs {
+		c, err := fromRecord(rec)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if len(c.Images) == 0 {
+			continue
+		}
+		dir := m.ImageDir(c)
+		if err := m.media.ImportFiles(ctx, entitymedia.KindCharacter, c.ID, dir, c.Images); err != nil {
+			errs = append(errs, fmt.Errorf("character %s images: %w", c.Name, err))
+			continue
+		}
+		rec.Images = ""
+		if _, err := m.store.UpdateCharacter(ctx, rec); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		_ = os.RemoveAll(dir)
+		migrated++
 	}
-	if err := os.Rename(from, to); err != nil {
-		return func() {}
+	if migrated > 0 {
+		m.emitChanged()
 	}
-	return func() { _ = os.Rename(to, from) }
+	return migrated, errors.Join(errs...)
 }

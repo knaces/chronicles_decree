@@ -161,25 +161,13 @@ func (h *handlers) collectCharacterFiles(ctx context.Context, name string) ([]bu
 			return nil, err
 		}
 		files = append(files, entry)
-		// Reserved associated-image folder (no producer yet).
-		assetDir := h.deps.Characters.AssetDir(sheet.Name)
-		if info, err := os.Stat(assetDir); err == nil && info.IsDir() {
-			_ = filepath.WalkDir(assetDir, func(p string, d os.DirEntry, walkErr error) error {
-				if walkErr != nil || d.IsDir() {
-					return nil
-				}
-				rel, relErr := filepath.Rel(assetDir, p)
-				if relErr != nil {
-					return nil
-				}
-				data, readErr := os.ReadFile(p)
-				if readErr != nil {
-					return nil
-				}
-				files = append(files, bundle.File{
-					Path: path.Join(prefix, "images", filepath.ToSlash(rel)), Data: data,
-				})
-				return nil
+		images, err := h.deps.Characters.ExportImages(ctx, sheet.ID)
+		if err != nil {
+			return nil, err
+		}
+		for _, image := range images {
+			files = append(files, bundle.File{
+				Path: path.Join(prefix, filepath.ToSlash(image.Path)), Data: image.Data,
 			})
 		}
 	}
@@ -328,8 +316,8 @@ func (h *handlers) importCharacterArchive(r *http.Request, tempDir string, mode 
 		if err != nil {
 			return nil, err
 		}
-		if sheet.imagesDir != "" {
-			if err := installCharacterImages(sheet.imagesDir, h.deps.Characters.AssetDir(saved.Name)); err != nil {
+		if sheet.imagesDir != "" && action != library.ActionDuplicate && action != library.ActionSkipped {
+			if err := h.deps.Characters.ImportImages(r.Context(), saved.ID, sheet.imagesDir, sheet.sheet.Images); err != nil {
 				return nil, err
 			}
 		}
@@ -384,29 +372,4 @@ func characterSheets(root string) ([]archivedSheet, error) {
 		return nil, err
 	}
 	return out, nil
-}
-
-// installCharacterImages copies bundle images into the reserved asset dir.
-func installCharacterImages(srcDir, dstDir string) error {
-	return filepath.WalkDir(srcDir, func(p string, d os.DirEntry, err error) error {
-		if err != nil {
-			return err
-		}
-		if d.IsDir() {
-			return nil
-		}
-		rel, relErr := filepath.Rel(srcDir, p)
-		if relErr != nil {
-			return relErr
-		}
-		data, readErr := os.ReadFile(p)
-		if readErr != nil {
-			return readErr
-		}
-		target := filepath.Join(dstDir, rel)
-		if err := os.MkdirAll(filepath.Dir(target), 0o755); err != nil {
-			return err
-		}
-		return os.WriteFile(target, data, 0o644)
-	})
 }

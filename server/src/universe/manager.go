@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/entitymedia"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/notify"
@@ -47,8 +48,9 @@ func vf(format string, args ...any) error {
 // Manager owns universe cards for one profile.
 type Manager struct {
 	store        *storage.Manager
+	media        *entitymedia.Manager
 	templateRoot string // shipped catalog (read-only import source)
-	imageRoot    string // <data>/universes/<name>/images
+	imageRoot    string // <data>/universes/<name>/images (legacy migration only)
 
 	clock func() time.Time // creation-time source for name prefixes
 
@@ -77,6 +79,7 @@ func DefaultRoot() string {
 func New(store *storage.Manager, templateRoot string) *Manager {
 	m := &Manager{
 		store:        store,
+		media:        entitymedia.New(store),
 		templateRoot: strings.TrimSpace(templateRoot),
 		clock:        time.Now,
 	}
@@ -297,8 +300,14 @@ func (m *Manager) saveLocked(u Universe, overwrite, announce bool) (Universe, er
 		return Universe{}, err
 	}
 	rec.Config = config
-	if _, err := m.store.SaveUniverse(context.Background(), rec); err != nil {
+	stored, err := m.store.SaveUniverse(context.Background(), rec)
+	if err != nil {
 		return Universe{}, err
+	}
+	if u.Images != nil {
+		if err := m.media.ReplaceMetadata(context.Background(), entitymedia.KindUniverse, stored.ID, u.Images); err != nil {
+			return Universe{}, err
+		}
 	}
 	card, ok := m.Get(name)
 	if !ok {
@@ -350,10 +359,14 @@ func (m *Manager) Delete(name string) error {
 	} else if !ok {
 		return ErrNotFound
 	}
+	rec, err := m.store.GetUniverse(context.Background(), name)
+	if err != nil {
+		return err
+	}
 	if err := m.store.DeleteUniverse(context.Background(), name); err != nil {
 		return err
 	}
-	if err := os.RemoveAll(m.galleryRoot(name)); err != nil {
+	if err := m.media.Clear(context.Background(), entitymedia.KindUniverse, rec.ID); err != nil {
 		return fmt.Errorf("universe: delete %q images: %w", name, err)
 	}
 	m.emitChanged()
@@ -401,10 +414,6 @@ func (m *Manager) Rename(oldName, newDisplay string) (Universe, error) {
 	if err := m.store.RenameUniverse(context.Background(), oldName, newName, config); err != nil {
 		return Universe{}, err
 	}
-	if err := os.Rename(m.galleryRoot(oldName), m.galleryRoot(newName)); err != nil &&
-		!errors.Is(err, fs.ErrNotExist) {
-		return Universe{}, fmt.Errorf("universe: rename %q images: %w", oldName, err)
-	}
 	renamed, ok := m.Get(newName)
 	if !ok {
 		return Universe{}, fmt.Errorf("universe: renamed %q but reload failed", newName)
@@ -438,6 +447,11 @@ func (m *Manager) decodeRecord(ctx context.Context, rec storage.UniverseRecord) 
 		return nil, err
 	}
 	u.Name = rec.Name
+	if images, err := m.media.List(ctx, entitymedia.KindUniverse, rec.ID); err != nil {
+		log.Printf("universe: %s: images: %v", rec.Name, err)
+	} else {
+		u.Images = images
+	}
 	chars, err := m.store.ListUniverseCharacters(ctx, rec.ID)
 	if err != nil {
 		return nil, err
@@ -463,9 +477,11 @@ func (m *Manager) decodeRecord(ctx context.Context, rec storage.UniverseRecord) 
 	return u, nil
 }
 
-// encodeCard marshals a card without its loaded character rows.
+// encodeCard marshals a card without its loaded character rows or gallery
+// (media rows own images).
 func encodeCard(card Universe) (string, error) {
 	card.Characters = nil
+	card.Images = nil
 	raw, err := json.MarshalIndent(card, "", "  ")
 	if err != nil {
 		return "", fmt.Errorf("universe: encode %q: %w", card.Name, err)

@@ -1,0 +1,91 @@
+package storage_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"chronicles-decree/server/src/storage"
+)
+
+// TestMediaRepoRoundTrip pins the media index: owner-scoped names, ordering,
+// update, replace, and owner cleanup.
+func TestMediaRepoRoundTrip(t *testing.T) {
+	t.Parallel()
+	m, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	ctx := context.Background()
+
+	first, err := m.InsertMedia(ctx, storage.MediaRecord{
+		Kind: "universe", OwnerID: 7, Name: "a.png", File: "universe/7/0/a.png",
+		Tags: []string{"scene"}, Note: "cover",
+	})
+	if err != nil {
+		t.Fatalf("Insert: %v", err)
+	}
+	if first.ID == 0 || first.Position != 1000 || first.CreatedAt == 0 {
+		t.Fatalf("first = %+v", first)
+	}
+	second, err := m.InsertMedia(ctx, storage.MediaRecord{
+		Kind: "universe", OwnerID: 7, Name: "b.png", File: "universe/7/0/b.png",
+	})
+	if err != nil {
+		t.Fatalf("Insert 2: %v", err)
+	}
+	if second.Position != 2000 {
+		t.Fatalf("second position = %v", second.Position)
+	}
+	rows, err := m.ListMedia(ctx, "universe", 7)
+	if err != nil || len(rows) != 2 || rows[0].Name != "a.png" || rows[1].Name != "b.png" {
+		t.Fatalf("list = %+v %v", rows, err)
+	}
+	if rows[0].Tags[0] != "scene" || rows[0].Note != "cover" {
+		t.Fatalf("metadata = %+v", rows[0])
+	}
+	if count, err := m.CountMedia(ctx, "universe", 7); err != nil || count != 2 {
+		t.Fatalf("count = %d %v", count, err)
+	}
+
+	first.Position = 0
+	first.Note = "primary"
+	first.Tags = []string{"alt"}
+	if err := m.UpdateMedia(ctx, first); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	rows, _ = m.ListMedia(ctx, "universe", 7)
+	if rows[0].Name != "a.png" || rows[0].Note != "primary" || rows[0].Tags[0] != "alt" {
+		t.Fatalf("after update = %+v", rows)
+	}
+	if err := m.UpdateMedia(ctx, storage.MediaRecord{ID: 999, Name: "x"}); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("missing update = %v", err)
+	}
+
+	if err := m.DeleteMedia(ctx, "universe", 7, "b.png"); err != nil {
+		t.Fatalf("Delete: %v", err)
+	}
+	if err := m.DeleteMedia(ctx, "universe", 7, "b.png"); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("second delete = %v", err)
+	}
+	if err := m.ReplaceMediaRows(ctx, "universe", 7, []storage.MediaRecord{
+		{Kind: "universe", OwnerID: 7, Name: "c.png", File: "universe/7/1/c.png", Position: 1000},
+		{Kind: "universe", OwnerID: 7, Name: "d.png", File: "universe/7/1/d.png", Position: 2000},
+	}); err != nil {
+		t.Fatalf("Replace: %v", err)
+	}
+	rows, _ = m.ListMedia(ctx, "universe", 7)
+	if len(rows) != 2 || rows[0].Name != "c.png" || rows[1].Name != "d.png" {
+		t.Fatalf("after replace = %+v", rows)
+	}
+	if err := m.DeleteMediaOwner(ctx, "universe", 7); err != nil {
+		t.Fatalf("DeleteOwner: %v", err)
+	}
+	if rows, _ := m.ListMedia(ctx, "universe", 7); len(rows) != 0 {
+		t.Fatalf("owner rows remain: %+v", rows)
+	}
+	if _, err := m.GetMedia(ctx, "universe", 7, "c.png"); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("get missing = %v", err)
+	}
+}

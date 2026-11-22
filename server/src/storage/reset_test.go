@@ -54,6 +54,11 @@ func TestResetProfileContent(t *testing.T) {
 		`INSERT INTO secret (name, secret) VALUES ('key', 'cipher')`); err != nil {
 		t.Fatalf("secret: %v", err)
 	}
+	if _, err := m.InsertMedia(ctx, storage.MediaRecord{
+		Kind: "universe", OwnerID: 1, Name: "a.png", File: "universe/1/0/a.png",
+	}); err != nil {
+		t.Fatalf("media: %v", err)
+	}
 
 	if err := m.ResetProfileContent(ctx, false); err != nil {
 		t.Fatalf("reset (keep connections): %v", err)
@@ -72,6 +77,9 @@ func TestResetProfileContent(t *testing.T) {
 	}
 	if list, err := m.ListLorebookBooks(ctx, ""); err != nil || len(list) != 0 {
 		t.Fatalf("lorebooks = %+v %v", list, err)
+	}
+	if list, err := m.ListMedia(ctx, "universe", 1); err != nil || len(list) != 0 {
+		t.Fatalf("media = %+v %v", list, err)
 	}
 	var apiCount, connCount, secretCount int
 	if err := m.Core().QueryRowContext(ctx, `SELECT COUNT(*) FROM api`).Scan(&apiCount); err != nil {

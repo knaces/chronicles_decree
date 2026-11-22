@@ -65,6 +65,9 @@ func (m *Manager) ImportSheet(ctx context.Context, c Character, mode library.Mod
 			return existing, decision.Action, nil
 		case library.ActionUpdated, library.ActionOverwritten:
 			c.ID = existing.ID
+			// JSON imports carry no files; keep the stored gallery and let a
+			// bundle import replace it explicitly.
+			c.Images = nil
 			saved, uerr := m.update(ctx, c, existing)
 			return saved, decision.Action, uerr
 		case library.ActionRenamed:
@@ -96,12 +99,13 @@ func sheetForFingerprint(c Character) Character {
 	c.CreatedAt = 0
 	c.UpdatedAt = 0
 	c.Created = ""
+	c.Images = nil
 	return c
 }
 
-// AssetDir is the per-character asset directory for gallery images
-// (<data>/characters/<slug>). Uploads and bundles both use it; a rename
-// moves it with the sheet.
+// AssetDir is the legacy per-character asset directory for gallery images
+// (<data>/characters/<slug>). Only the one-time media migration reads it; new
+// galleries live in the media index.
 // Import upserts a universe card into the global library. Re-importing
 // the same source+key updates in place (idempotent); a name collision
 // with a different row returns storage.ErrInUse.
@@ -148,6 +152,8 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 	default:
 		return Character{}, err
 	}
+	// Universe-card imports carry no gallery files.
+	c.Images = nil
 	if err := validate(c); err != nil {
 		return Character{}, err
 	}
@@ -165,6 +171,7 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 		if err != nil {
 			return Character{}, err
 		}
+		out = m.withImages(ctx, out)
 		m.emitChanged()
 		return out, nil
 	}
@@ -176,6 +183,7 @@ func (m *Manager) Import(ctx context.Context, source, key string, c Character) (
 	if err != nil {
 		return Character{}, err
 	}
+	out = m.withImages(ctx, out)
 	m.emitChanged()
 	return out, nil
 }

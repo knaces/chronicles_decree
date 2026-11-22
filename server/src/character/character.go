@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"chronicles-decree/server/src/entitymedia"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/library"
 	"chronicles-decree/server/src/notify"
@@ -21,6 +22,7 @@ import (
 // a gallery upload cannot clobber a concurrent sheet update (and vice versa).
 type Manager struct {
 	store        *storage.Manager
+	media        *entitymedia.Manager
 	clock        func() time.Time
 	templateRoot string
 	mu           sync.Mutex
@@ -29,7 +31,7 @@ type Manager struct {
 
 // New wraps a storage manager.
 func New(store *storage.Manager) *Manager {
-	return &Manager{store: store, clock: time.Now}
+	return &Manager{store: store, media: entitymedia.New(store), clock: time.Now}
 }
 
 // SetClock overrides the creation-time source (tests pin the date code).
@@ -58,7 +60,7 @@ func (m *Manager) List(ctx context.Context) ([]Character, error) {
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, c)
+		out = append(out, m.withImages(ctx, c))
 	}
 	return out, nil
 }
@@ -69,7 +71,11 @@ func (m *Manager) Get(ctx context.Context, id int64) (Character, error) {
 	if err != nil {
 		return Character{}, err
 	}
-	return fromRecord(rec)
+	c, err := fromRecord(rec)
+	if err != nil {
+		return Character{}, err
+	}
+	return m.withImages(ctx, c), nil
 }
 
 // GetByName returns one sheet by name; missing -> storage.ErrNotFound.
@@ -78,7 +84,27 @@ func (m *Manager) GetByName(ctx context.Context, name string) (Character, error)
 	if err != nil {
 		return Character{}, err
 	}
-	return fromRecord(rec)
+	c, err := fromRecord(rec)
+	if err != nil {
+		return Character{}, err
+	}
+	return m.withImages(ctx, c), nil
+}
+
+// withImages overlays the media-index gallery. Legacy rows that still carry
+// the JSON gallery keep it until the one-time media migration runs.
+func (m *Manager) withImages(ctx context.Context, c Character) Character {
+	if c.ID == 0 || m.media == nil {
+		return c
+	}
+	images, err := m.media.List(ctx, entitymedia.KindCharacter, c.ID)
+	if err != nil {
+		return c
+	}
+	if len(images) > 0 || len(c.Images) == 0 {
+		c.Images = images
+	}
+	return c
 }
 
 // Resolve maps names to sheets in order, skipping missing names.
@@ -136,6 +162,10 @@ func (m *Manager) create(ctx context.Context, c Character) (Character, error) {
 	if err != nil {
 		return Character{}, err
 	}
+	if c.Images != nil {
+		_ = m.media.ReplaceMetadata(ctx, entitymedia.KindCharacter, saved.ID, c.Images)
+	}
+	out = m.withImages(ctx, out)
 	m.emitChanged()
 	return out, nil
 }
@@ -177,7 +207,8 @@ func (m *Manager) update(ctx context.Context, c, current Character) (Character, 
 	c.SourceKey = current.SourceKey
 	// A sheet write that omits images (nil) keeps the gallery; the
 	// per-image routes own changes, and an explicit [] clears it.
-	if c.Images == nil {
+	imagesProvided := c.Images != nil
+	if !imagesProvided {
 		c.Images = current.Images
 	}
 	rec, err := toRecord(c)
@@ -186,16 +217,20 @@ func (m *Manager) update(ctx context.Context, c, current Character) (Character, 
 	}
 	rec.ID = c.ID
 	rec.CreatedAt = current.CreatedAt
-	rollback := m.moveAssetDir(m.AssetDir(current.Name), m.AssetDir(c.Name))
 	saved, err := m.store.UpdateCharacter(ctx, rec)
 	if err != nil {
-		rollback()
 		return Character{}, err
+	}
+	if imagesProvided {
+		if err := m.media.ReplaceMetadata(ctx, entitymedia.KindCharacter, saved.ID, c.Images); err != nil {
+			return Character{}, err
+		}
 	}
 	out, err := fromRecord(saved)
 	if err != nil {
 		return Character{}, err
 	}
+	out = m.withImages(ctx, out)
 	m.emitChanged()
 	return out, nil
 }
@@ -212,6 +247,9 @@ func (m *Manager) Delete(ctx context.Context, id int64) error {
 	if err := m.store.DeleteCharacter(ctx, id); err != nil {
 		return err
 	}
+	if err := m.media.Clear(ctx, entitymedia.KindCharacter, id); err != nil {
+		return err
+	}
 	_ = os.RemoveAll(m.ImageDir(sheet))
 	m.emitChanged()
 	return nil
@@ -224,9 +262,8 @@ func (m *Manager) emitChanged() {
 	m.Emit(notify.Change{Kind: notify.KindCharacters})
 }
 
-// AssetDir is the per-character asset directory for gallery images
-// (<data>/characters/<slug>). Uploads and bundles both use it; a rename
-// moves it with the sheet.
+// AssetDir is the legacy per-character asset directory for gallery images
+// (<data>/characters/<slug>). Only the one-time media migration reads it.
 func (m *Manager) AssetDir(name string) string {
 	return filepath.Join(m.store.DataDir(), "characters", library.Slug(name, "character"))
 }

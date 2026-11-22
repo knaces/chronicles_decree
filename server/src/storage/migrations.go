@@ -31,6 +31,7 @@ var profileMigrations = []migration{
 	{version: 11, name: "lorebook book identity metadata", apply: profileLorebookBookIdentityMigration},
 	{version: 12, name: "profile prompt defaults", apply: profilePromptDefaultsMigration},
 	{version: 13, name: "universe cards", apply: profileUniverseMigration},
+	{version: 14, name: "asset media index", apply: profileMediaMigration},
 }
 
 var chatMigrations = []migration{
@@ -365,6 +366,39 @@ func profileUniverseMigration(ctx context.Context, tx *sql.Tx) error {
 			PRIMARY KEY (universe_id, key)
 		)`,
 		`CREATE INDEX IF NOT EXISTS universe_source ON universe (source, source_key)`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profileMediaMigration adds the asset index for entity galleries. Files stay
+// on disk under <data>/media/<kind>/<owner>/<batch>/.
+func profileMediaMigration(ctx context.Context, tx *sql.Tx) error {
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS media (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			kind TEXT NOT NULL,
+			owner_id INTEGER NOT NULL,
+			name TEXT NOT NULL,
+			file TEXT NOT NULL,
+			batch INTEGER NOT NULL DEFAULT 0,
+			mime TEXT NOT NULL DEFAULT '',
+			bytes INTEGER NOT NULL DEFAULT 0,
+			sha256 TEXT NOT NULL DEFAULT '',
+			width INTEGER NOT NULL DEFAULT 0,
+			height INTEGER NOT NULL DEFAULT 0,
+			tags TEXT NOT NULL DEFAULT '[]',
+			note TEXT NOT NULL DEFAULT '',
+			position INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL DEFAULT 0,
+			UNIQUE(kind, owner_id, name),
+			UNIQUE(file)
+		)`,
+		`CREATE INDEX IF NOT EXISTS media_owner ON media (kind, owner_id, position, id)`,
 	}
 	for _, stmt := range stmts {
 		if _, err := tx.ExecContext(ctx, stmt); err != nil {

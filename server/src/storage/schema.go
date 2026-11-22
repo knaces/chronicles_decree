@@ -143,6 +143,28 @@ var profileStatements = []string{
 		PRIMARY KEY (universe_id, key)
 	)`,
 	`CREATE INDEX IF NOT EXISTS universe_source ON universe (source, source_key)`,
+	// Binary asset index. Files stay under <data>/media/<kind>/<owner>/<batch>/;
+	// this table owns names, paths, tags, ordering, and metadata.
+	`CREATE TABLE IF NOT EXISTS media (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		kind TEXT NOT NULL,
+		owner_id INTEGER NOT NULL,
+		name TEXT NOT NULL,
+		file TEXT NOT NULL,
+		batch INTEGER NOT NULL DEFAULT 0,
+		mime TEXT NOT NULL DEFAULT '',
+		bytes INTEGER NOT NULL DEFAULT 0,
+		sha256 TEXT NOT NULL DEFAULT '',
+		width INTEGER NOT NULL DEFAULT 0,
+		height INTEGER NOT NULL DEFAULT 0,
+		tags TEXT NOT NULL DEFAULT '[]',
+		note TEXT NOT NULL DEFAULT '',
+		position INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL DEFAULT 0,
+		UNIQUE(kind, owner_id, name),
+		UNIQUE(file)
+	)`,
+	`CREATE INDEX IF NOT EXISTS media_owner ON media (kind, owner_id, position, id)`,
 }
 
 // systemStatements is the global auth/system database (App_Core.db).

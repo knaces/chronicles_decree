@@ -179,6 +179,28 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	characters := character.New(store)
 	characters.SetNotifier(bus.Publish)
 	characters.SetTemplateRoot(m.characterRoot)
+	if record, err := profile.Get(ctx); err != nil {
+		log.Printf("space %d: profile read: %v", userID, err)
+	} else if record.Config["media_index_migrated"] != true {
+		universesMoved, uErr := universes.MigrateImages(ctx)
+		charactersMoved, cErr := characters.MigrateImages(ctx)
+		if uErr != nil || cErr != nil {
+			log.Printf("space %d: media migration: universes=%d (%v) characters=%d (%v)",
+				userID, universesMoved, uErr, charactersMoved, cErr)
+		} else {
+			if universesMoved+charactersMoved > 0 {
+				log.Printf("space %d: migrated %d image gallery(ies) into the media index",
+					userID, universesMoved+charactersMoved)
+			}
+			if record.Config == nil {
+				record.Config = map[string]any{}
+			}
+			record.Config["media_index_migrated"] = true
+			if _, err := profile.Update(ctx, record); err != nil {
+				log.Printf("space %d: media migration marker: %v", userID, err)
+			}
+		}
+	}
 	// Character templates are no longer imported on every open: the starter
 	// picker/reload path owns that explicit selection.
 	replies := quickreplies.New(store)
@@ -261,7 +283,7 @@ func (m *Manager) resetSpace(ctx context.Context, sp *Space, clearConnections bo
 	if err := sp.Store.ResetProfileContent(ctx, clearConnections); err != nil {
 		return report, err
 	}
-	for _, name := range []string{"universes", "characters", "images"} {
+	for _, name := range []string{"universes", "characters", "images", "media"} {
 		if err := os.RemoveAll(filepath.Join(sp.Dir, name)); err != nil {
 			return report, err
 		}
@@ -299,6 +321,7 @@ func (m *Manager) resetSpace(ctx context.Context, sp *Space, clearConnections bo
 		marker.Config = map[string]any{}
 	}
 	marker.Config["universe_folders_migrated"] = true
+	marker.Config["media_index_migrated"] = true
 	if _, err := sp.Profile.Update(ctx, marker); err != nil {
 		return report, err
 	}

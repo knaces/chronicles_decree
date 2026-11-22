@@ -343,11 +343,6 @@ func (h *handlers) generateUniverseImage(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "universe not found"})
 		return
 	}
-	// Reject template writes before spending a generation.
-	if _, err := h.deps.Universes.ImageDir(name); err != nil {
-		writeError(w, err)
-		return
-	}
 	h.generateGalleryImage(w, r,
 		chat.EntityImageRequest{
 			Kind: "universe", Name: identity.DisplayName(card.Name), Universe: identity.DisplayName(card.Name),

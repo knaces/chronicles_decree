@@ -117,8 +117,12 @@ func TestSpaceResetKeepsConnections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("space: %v", err)
 	}
-	if _, err := sp.Universes.Save(universe.Universe{Name: "Mine", Instructions: nil}, false); err != nil {
+	card, err := sp.Universes.Save(universe.Universe{Name: "Mine", Instructions: nil}, false)
+	if err != nil {
 		t.Fatalf("universe: %v", err)
+	}
+	if _, err := sp.Universes.AddImage(card.Name, []byte("png"), ".png", "", nil); err != nil {
+		t.Fatalf("universe image: %v", err)
 	}
 	if _, err := sp.Characters.Create(ctx, character.Character{Name: "Mira"}); err != nil {
 		t.Fatalf("character: %v", err)
@@ -154,6 +158,9 @@ func TestSpaceResetKeepsConnections(t *testing.T) {
 	}
 	if len(sp.Universes.List()) != 0 {
 		t.Fatalf("universes remain: %v", sp.Universes.Names())
+	}
+	if _, err := os.Stat(filepath.Join(sp.Dir, "media")); !os.IsNotExist(err) {
+		t.Fatalf("media folder survived reset: %v", err)
 	}
 	if list, err := sp.Characters.List(ctx); err != nil || len(list) != 0 {
 		t.Fatalf("characters remain: %+v %v", list, err)

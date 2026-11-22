@@ -167,7 +167,7 @@ func BackupData(ctx context.Context, dataDir, outDir string) (BackupManifest, er
 				return BackupManifest{}, err
 			}
 		}
-		for _, name := range []string{"secret.key", "universes", "images", "shared"} {
+		for _, name := range []string{"secret.key", "universes", "characters", "images", "media", "shared"} {
 			src := filepath.Join(srcDir, name)
 			if _, err := os.Stat(src); err == nil {
 				if err := copyTree(src, filepath.Join(dstDir, name), &copied, outDir); err != nil {

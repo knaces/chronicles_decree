@@ -12,7 +12,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
-	"chronicles-decree/server/src/fsutil"
+	"chronicles-decree/server/src/entitymedia"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/library"
@@ -25,6 +25,10 @@ type ExportFile struct {
 	Path string
 	Data []byte
 }
+
+// imagesDirName is the legacy per-universe gallery folder used only by the
+// one-time media migration.
+const imagesDirName = "images"
 
 // Copy duplicates one stored universe under a new name: card, local
 // character cards, and the image gallery. A copy is a new entity (today's
@@ -50,6 +54,10 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 	source, ok := m.Get(src)
 	if !ok {
 		return Universe{}, ErrNotFound
+	}
+	srcRec, err := m.store.GetUniverse(m.ctx(), src)
+	if err != nil {
+		return Universe{}, err
 	}
 	code := identity.Prefix(m.now())
 	candidate := func(display string) string { return identity.Canonical(code, display) }
@@ -91,9 +99,8 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 			return Universe{}, err
 		}
 	}
-	if err := copyTreeIfExists(m.galleryRoot(src), m.galleryRoot(dst)); err != nil {
+	if err := m.media.Copy(m.ctx(), entitymedia.KindUniverse, srcRec.ID, rec.ID); err != nil {
 		_ = m.store.DeleteUniverse(m.ctx(), dst)
-		_ = os.RemoveAll(m.galleryRoot(dst))
 		return Universe{}, fmt.Errorf("universe: copy %q -> %q: %w", src, dst, err)
 	}
 	result, ok := m.Get(dst)
@@ -111,11 +118,15 @@ func (m *Manager) ExportFiles(name string) ([]ExportFile, error) {
 	if !ok {
 		return nil, ErrNotFound
 	}
-	config, err := encodeCard(card)
+	// Bundle cards keep the gallery metadata (the database row does not); the
+	// import path uses it for tags/notes/order.
+	exported := card
+	exported.Characters = nil
+	raw, err := json.MarshalIndent(exported, "", "  ")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("universe: encode %q: %w", name, err)
 	}
-	files := []ExportFile{{Path: fileName, Data: []byte(config)}}
+	files := []ExportFile{{Path: fileName, Data: raw}}
 	for _, char := range card.Characters {
 		raw, err := json.MarshalIndent(char, "", "  ")
 		if err != nil {
@@ -125,34 +136,59 @@ func (m *Manager) ExportFiles(name string) ([]ExportFile, error) {
 			Path: "characters/" + char.Key + ".json", Data: raw,
 		})
 	}
-	gallery := filepath.Join(m.galleryRoot(name), imagesDirName)
-	err = filepath.WalkDir(gallery, func(path string, entry fs.DirEntry, walkErr error) error {
-		if walkErr != nil {
-			if errors.Is(walkErr, fs.ErrNotExist) && path == gallery {
-				return nil
-			}
-			return walkErr
-		}
-		if entry.IsDir() {
-			return nil
-		}
-		rel, err := filepath.Rel(gallery, path)
-		if err != nil {
-			return err
-		}
-		data, err := os.ReadFile(path)
-		if err != nil {
-			return err
-		}
-		files = append(files, ExportFile{
-			Path: "images/" + filepath.ToSlash(rel), Data: data,
-		})
-		return nil
-	})
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return nil, fmt.Errorf("universe: read %q images: %w", name, err)
+	rec, err := m.store.GetUniverse(m.ctx(), name)
+	if err != nil {
+		return nil, err
+	}
+	gallery, err := m.media.ExportFiles(m.ctx(), entitymedia.KindUniverse, rec.ID)
+	if err != nil {
+		return nil, fmt.Errorf("universe: export %q images: %w", name, err)
+	}
+	for _, file := range gallery {
+		files = append(files, ExportFile{Path: file.Path, Data: file.Data})
 	}
 	return files, nil
+}
+
+// MigrateImages moves pre-index gallery files into the media store and strips
+// the legacy `images` array from stored cards. It is a one-time migration.
+func (m *Manager) MigrateImages(ctx context.Context) (int, error) {
+	recs, err := m.store.ListUniverses(ctx)
+	if err != nil {
+		return 0, err
+	}
+	migrated := 0
+	var errs []error
+	for _, rec := range recs {
+		card, err := ParseUniverse([]byte(rec.Config))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("universe: %s: %w", rec.Name, err))
+			continue
+		}
+		if len(card.Images) == 0 {
+			continue
+		}
+		dir := filepath.Join(m.galleryRoot(rec.Name), imagesDirName)
+		if err := m.media.ImportFiles(ctx, entitymedia.KindUniverse, rec.ID, dir, card.Images); err != nil {
+			errs = append(errs, fmt.Errorf("universe: %s images: %w", rec.Name, err))
+			continue
+		}
+		config, err := encodeCard(*card)
+		if err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		if _, err := m.store.SaveUniverse(ctx, storage.UniverseRecord{
+			Name: rec.Name, Config: config, Source: rec.Source, SourceKey: rec.SourceKey,
+			OriginVersion: rec.OriginVersion, EditedAt: rec.EditedAt,
+		}); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		_ = os.RemoveAll(m.galleryRoot(rec.Name))
+		migrated++
+	}
+	return migrated, errors.Join(errs...)
 }
 
 // TemplateUniverse is one shipped universe shown by the starter/reload picker.
@@ -306,12 +342,10 @@ func (m *Manager) installLocked(card Universe, characters []CharacterCard, sourc
 		}
 	}
 	card.Name = target
-	if card.Images == nil && exists && action != library.ActionRenamed {
-		card.Images = existing.Images
-	}
 	if err := card.Validate(); err != nil {
 		return Universe{}, "", err
 	}
+	incomingImages := card.Images
 	fingerprint, err := cardFingerprint(card)
 	if err != nil {
 		return Universe{}, "", err
@@ -345,15 +379,16 @@ func (m *Manager) installLocked(card Universe, characters []CharacterCard, sourc
 	}
 
 	if sourceDir != "" && action != library.ActionSkipped {
-		srcGallery := filepath.Join(sourceDir, imagesDirName)
-		dstGallery := filepath.Join(m.galleryRoot(target), imagesDirName)
-		if exists && (action == library.ActionUpdated || action == library.ActionOverwritten) {
-			_ = os.RemoveAll(dstGallery)
+		if err := m.media.ImportFiles(m.ctx(), entitymedia.KindUniverse, rec.ID,
+			filepath.Join(sourceDir, imagesDirName), incomingImages); err != nil {
+			return Universe{}, "", fmt.Errorf("universe: import images: %w", err)
 		}
-		if _, statErr := os.Stat(srcGallery); statErr == nil {
-			if err := copyTreeIfExists(srcGallery, dstGallery); err != nil {
-				return Universe{}, "", fmt.Errorf("universe: import images: %w", err)
-			}
+	} else if sourceDir == "" && exists &&
+		(action == library.ActionUpdated || action == library.ActionOverwritten) {
+		// A card-only import carries no files; replace the gallery with the
+		// incoming (empty) projection.
+		if err := m.media.Clear(m.ctx(), entitymedia.KindUniverse, rec.ID); err != nil {
+			return Universe{}, "", err
 		}
 	}
 
@@ -416,24 +451,6 @@ func (m *Manager) MigrateFolders(ctx context.Context, root string) (int, error) 
 	return imported, errors.Join(errs...)
 }
 
-// copyTreeIfExists copies src to dst; a missing src is a no-op and a source
-// that already is the destination is left alone.
-func copyTreeIfExists(src, dst string) error {
-	srcAbs, srcErr := filepath.Abs(src)
-	dstAbs, dstErr := filepath.Abs(dst)
-	if srcErr == nil && dstErr == nil && srcAbs == dstAbs {
-		return nil
-	}
-	if _, err := os.Stat(src); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	_, err := fsutil.CopyTree(src, dst, fsutil.ImportLimits())
-	return err
-}
-
 // CardFileIn resolves the card file inside one universe folder:
 // <folder>.json, then the legacy universe.json, then a single root-level JSON
 // (tar archives wrap a folder as universe_<name>, so the inner file may keep
@@ -462,10 +479,11 @@ func CardFileIn(dir string) (string, error) {
 		"%w: missing a card file (%s.json or %s)", ErrNotFound, base, fileName)
 }
 
-// cardFingerprint digests the card without its loaded character cards
-// (those are stored separately from the universe document).
+// cardFingerprint digests the card without loaded characters or gallery
+// assets (those are stored separately from the universe document).
 func cardFingerprint(card Universe) (string, error) {
 	card.Characters = nil
+	card.Images = nil
 	return identity.Fingerprint(card)
 }
 

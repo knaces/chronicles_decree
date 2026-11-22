@@ -215,7 +215,7 @@ flowchart LR
 		```
 
 ## Universe cards
-- Cards live in `profile.db` (`universe` rows hold the card JSON without characters; `universe_character` rows hold the universe-local cast). Images stay under `<data>/universes/<Name>/images/`.
+- Cards live in `profile.db` (`universe` rows hold the card JSON without characters; `universe_character` rows hold the universe-local cast). Gallery images live under `<data>/media/universe/<id>/<batch>/` and are indexed in the profile `media` table (same index for character avatars).
 - `defaults/universe/<Name>/` (`<Name>.json` preferred; legacy `universe.json` also reads) is the shipped, read-only catalog. It is imported explicitly (starter/reload picker, bundle import) into the profile; nothing is scanned into a profile on open.
 - Instruction and post-instruction sets carry `default_toggle` (per-chat starting state) and `required` (always on; per-chat toggles cannot disable it, enforced server-side). Scenarios are single-select and carry instruction/post text, `image_style`, and greeting messages.
 - Prompt text may use `<<< ... >>>` instead of a quoted JSON string; quotes, backslashes, and newlines need no escaping.

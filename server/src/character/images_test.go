@@ -4,10 +4,12 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path/filepath"
 	"sync"
 	"testing"
 
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/library"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -112,7 +114,8 @@ func TestImageGalleryConcurrentAdds(t *testing.T) {
 	}
 }
 
-// TestImageGalleryRename follows the asset directory when a sheet renames.
+// TestImageGalleryRename pins that a sheet rename keeps the gallery attached:
+// media paths are owner-id based, so the file stays at the same path.
 func TestImageGalleryRename(t *testing.T) {
 	t.Parallel()
 	m := newManager(t)
@@ -130,7 +133,6 @@ func TestImageGalleryRename(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImageFile: %v", err)
 	}
-
 	renamed, err := m.Update(ctx, character.Character{ID: mira.ID, Name: "Mira Renamed"})
 	if err != nil {
 		t.Fatalf("rename: %v", err)
@@ -139,11 +141,55 @@ func TestImageGalleryRename(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImageFile after rename: %v", err)
 	}
-	if newPath == oldPath {
-		t.Fatalf("asset dir did not follow rename (%s)", newPath)
+	if newPath != oldPath {
+		t.Fatalf("owner-id media path changed on rename: %s -> %s", oldPath, newPath)
 	}
 	if _, err := os.Stat(newPath); err != nil {
 		t.Fatalf("renamed file missing: %v", err)
+	}
+}
+
+// TestMigrateImagesMovesLegacyGallery pins the one-time character gallery
+// migration into the media index.
+func TestMigrateImagesMovesLegacyGallery(t *testing.T) {
+	t.Parallel()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	m := character.New(store)
+	ctx := context.Background()
+	rec, err := store.InsertCharacter(ctx, storage.CharacterRecord{
+		Name: "7LE_Mira", Images: `[{"file":"cover.png","note":"old"}]`,
+	})
+	if err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	dir := filepath.Join(store.DataDir(), "characters", library.Slug("7LE_Mira", "character"))
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cover.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := m.MigrateImages(ctx)
+	if err != nil || moved != 1 {
+		t.Fatalf("migrate = %d %v", moved, err)
+	}
+	sheet, err := m.Get(ctx, rec.ID)
+	if err != nil || len(sheet.Images) != 1 || sheet.Images[0].Note != "old" {
+		t.Fatalf("sheet images = %+v %v", sheet.Images, err)
+	}
+	if _, err := m.ImageFile(ctx, rec.ID, "cover.png"); err != nil {
+		t.Fatalf("image: %v", err)
+	}
+	updated, err := store.GetCharacter(ctx, rec.ID)
+	if err != nil || updated.Images != "" {
+		t.Fatalf("legacy json remains: %q %v", updated.Images, err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("legacy dir remains: %v", err)
 	}
 }
 

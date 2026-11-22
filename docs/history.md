@@ -23,10 +23,26 @@ phase; do not log every commit here.
 - Go tests/vet/lint and WebUI tests/build; live starter picker and reload on a
   packaged build; full `scripts/check` gate.
 
-## 2026-11-22 - Profile reset
+## 2026-11-22 - Profile media index
 
 **Scope**
-- `POST /profile/reset` and Settings → Profile: clears chats (DB + image
+- Profile v14 adds the `media` table and `entitymedia` package; universe covers
+  and character avatars now live under `<data>/media/<kind>/<owner>/<batch>/`
+  with tags/note/order owned by the rows.
+- The universe/character `images` arrays are projections; card/sheet saves no
+  longer persist the legacy JSON gallery.
+- One-time `media_index_migrated` imports old character/universe image folders
+  and clears the JSON; bundles export/import through the index; rename keeps
+  paths stable (owner-id based) instead of moving folders.
+- Reset clears media rows/files; backups copy `media/`.
+
+**Verification**
+- Storage media repo, entitymedia lifecycle/copy/import/replace, gallery
+  migration, bundle round-trips, reset, and live packaged image upload/serve.
+
+## 2026-11-22 - Profile reset
+
+**Scope**- `POST /profile/reset` and Settings → Profile: clears chats (DB + image
   folder), universes/characters, promptbook, lorebooks, quick replies,
   universe overrides, universe/character image folders, and the prompt
   snapshot; re-seeds shipped prompt/regex/promptbook presets.

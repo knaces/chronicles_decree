@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
 )
 
@@ -200,6 +201,43 @@ func TestMigrateFoldersImportsLegacyCards(t *testing.T) {
 	}
 }
 
+// TestMigrateImagesMovesLegacyGallery pins the one-time gallery migration.
+func TestMigrateImagesMovesLegacyGallery(t *testing.T) {
+	t.Parallel()
+	m, store := newManager(t, "")
+	raw := `{"name":"7LE_Legacy","images":[{"file":"cover.png","note":"old"}],"instructions":[{"name":"rules","instructions":"Narrate."}]}`
+	if _, err := store.SaveUniverse(context.Background(), storage.UniverseRecord{
+		Name: "7LE_Legacy", Config: raw,
+	}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+	dir := filepath.Join(store.DataDir(), "universes", "7LE_Legacy", "images")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "cover.png"), []byte("png"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	moved, err := m.MigrateImages(context.Background())
+	if err != nil || moved != 1 {
+		t.Fatalf("migrate = %d %v", moved, err)
+	}
+	card, ok := m.Get("7LE_Legacy")
+	if !ok || len(card.Images) != 1 || card.Images[0].Note != "old" {
+		t.Fatalf("card images = %+v %v", card.Images, ok)
+	}
+	if _, err := m.ImageFile("7LE_Legacy", "cover.png"); err != nil {
+		t.Fatalf("image: %v", err)
+	}
+	updated, err := store.GetUniverse(context.Background(), "7LE_Legacy")
+	if err != nil || strings.Contains(updated.Config, `"images"`) {
+		t.Fatalf("config still carries images: %s", updated.Config)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("legacy dir remains: %v", err)
+	}
+}
+
 // TestImportRejectsBrokenFolder pins validation of an extracted folder.
 func TestImportRejectsBrokenFolder(t *testing.T) {
 	t.Parallel()
@@ -228,9 +266,11 @@ func TestExportFilesProjectsStoredCard(t *testing.T) {
 	if _, _, err := m.CreateCharacter(card.Name, universe.CharacterCard{Name: "Mira"}); err != nil {
 		t.Fatalf("create character: %v", err)
 	}
-	if _, err := m.AddImage(card.Name, []byte("png"), ".png", "", nil); err != nil {
+	withImage, err := m.AddImage(card.Name, []byte("png"), ".png", "", nil)
+	if err != nil {
 		t.Fatalf("add image: %v", err)
 	}
+	imageName := withImage.Images[0].File
 	files, err := m.ExportFiles(card.Name)
 	if err != nil {
 		t.Fatalf("ExportFiles: %v", err)
@@ -250,6 +290,13 @@ func TestExportFilesProjectsStoredCard(t *testing.T) {
 	}
 	if !hasImage {
 		t.Fatalf("gallery not exported: %v", seen)
+	}
+	for _, file := range files {
+		if file.Path == "universe.json" &&
+			(!strings.Contains(string(file.Data), `"images"`) ||
+				!strings.Contains(string(file.Data), imageName)) {
+			t.Fatalf("bundle card lost gallery metadata: %s", file.Data)
+		}
 	}
 	if _, err := m.ExportFiles("Missing"); err == nil {
 		t.Fatal("missing universe should not export")

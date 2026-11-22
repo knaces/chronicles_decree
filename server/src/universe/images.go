@@ -1,143 +1,121 @@
 package universe
 
 import (
+	"context"
+	"errors"
 	"fmt"
-	"path/filepath"
 
-	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/entitymedia"
 	"chronicles-decree/server/src/imageasset"
+	"chronicles-decree/server/src/storage"
 )
 
-// imagesDirName is the per-universe gallery folder (travels with the card
-// through Copy and bundle export/import).
-const imagesDirName = "images"
-
-// ImageDir resolves the writable gallery directory for a universe.
+// ImageDir is kept for legacy bundle/migration callers; new writes go through
+// the media index and no longer live in a per-universe folder.
 func (m *Manager) ImageDir(name string) (string, error) {
-	return m.galleryDir(name)
-}
-
-func (m *Manager) galleryDir(name string) (string, error) {
 	if _, ok := m.Get(name); !ok {
 		return "", ErrNotFound
 	}
-	return filepath.Join(m.galleryRoot(name), imagesDirName), nil
+	return m.galleryRoot(name), nil
 }
 
-// AddImage stores one uploaded cover and appends it to the gallery. The write
-// lock makes read-modify-write one critical section, so concurrent uploads
-// cannot drop each other's asset.
+// AddImage stores one uploaded cover and appends it to the gallery.
 func (m *Manager) AddImage(name string, data []byte, ext, note string, tags []string) (Universe, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	current, ok := m.Get(name)
-	if !ok {
+	if _, ok := m.Get(name); !ok {
 		return Universe{}, ErrNotFound
 	}
-	dir, err := m.ImageDir(name)
+	rec, err := m.store.GetUniverse(context.Background(), name)
 	if err != nil {
 		return Universe{}, err
 	}
-	file, err := imageasset.Save(dir, data, ext)
-	if err != nil {
-		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
-	}
-	images, err := imageasset.Add(current.Images, imageasset.Asset{File: file, Tags: tags, Note: note})
-	if err != nil {
-		_ = imageasset.Remove(dir, file)
-		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
-	}
-	updated := current
-	updated.Images = images
-	saved, err := m.saveLocked(updated, true, false)
-	if err != nil {
-		_ = imageasset.Remove(dir, file)
+	if _, err := m.media.Add(context.Background(), entitymedia.KindUniverse, rec.ID, data, ext, note, tags); err != nil {
 		return Universe{}, err
 	}
-	return saved, nil
+	return m.imageCard(name)
 }
 
 // UpdateImage replaces one asset's tags/note.
 func (m *Manager) UpdateImage(name, file, note string, tags []string) (Universe, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	current, ok := m.Get(name)
-	if !ok {
+	if _, ok := m.Get(name); !ok {
 		return Universe{}, ErrNotFound
 	}
-	images, found, err := imageasset.Update(current.Images, file, note, tags)
+	rec, err := m.store.GetUniverse(context.Background(), name)
 	if err != nil {
-		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+		return Universe{}, err
 	}
-	if !found {
-		return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
+	if _, err := m.media.Update(context.Background(), entitymedia.KindUniverse, rec.ID, file, note, tags); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
+		}
+		return Universe{}, err
 	}
-	updated := current
-	updated.Images = images
-	return m.saveLocked(updated, true, false)
+	return m.imageCard(name)
 }
 
 // DeleteImage removes one asset row and its file.
 func (m *Manager) DeleteImage(name, file string) (Universe, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	current, ok := m.Get(name)
-	if !ok {
+	if _, ok := m.Get(name); !ok {
 		return Universe{}, ErrNotFound
 	}
-	dir, err := m.ImageDir(name)
+	rec, err := m.store.GetUniverse(context.Background(), name)
 	if err != nil {
 		return Universe{}, err
 	}
-	images, found, err := imageasset.Delete(current.Images, file)
-	if err != nil {
-		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
-	}
-	if !found {
-		return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
-	}
-	updated := current
-	updated.Images = images
-	saved, err := m.saveLocked(updated, true, false)
-	if err != nil {
+	if _, err := m.media.Delete(context.Background(), entitymedia.KindUniverse, rec.ID, file); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
+		}
 		return Universe{}, err
 	}
-	_ = imageasset.Remove(dir, file)
-	return saved, nil
+	return m.imageCard(name)
 }
 
 // SetPrimaryImage moves one asset to the front (default cover).
 func (m *Manager) SetPrimaryImage(name, file string) (Universe, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	current, ok := m.Get(name)
-	if !ok {
+	if _, ok := m.Get(name); !ok {
 		return Universe{}, ErrNotFound
 	}
-	images, found, err := imageasset.Promote(current.Images, file)
+	rec, err := m.store.GetUniverse(context.Background(), name)
 	if err != nil {
-		return Universe{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+		return Universe{}, err
 	}
-	if !found {
-		return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
+	if _, err := m.media.Promote(context.Background(), entitymedia.KindUniverse, rec.ID, file); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return Universe{}, fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
+		}
+		return Universe{}, err
 	}
-	updated := current
-	updated.Images = images
-	return m.saveLocked(updated, true, false)
+	return m.imageCard(name)
 }
 
 // ImageFile resolves one stored asset for serving.
 func (m *Manager) ImageFile(name, file string) (string, error) {
-	current, ok := m.Get(name)
+	card, ok := m.Get(name)
 	if !ok {
 		return "", ErrNotFound
 	}
-	if _, ok := imageasset.Find(current.Images, file); !ok {
+	if _, ok := imageasset.Find(card.Images, file); !ok {
 		return "", fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
 	}
-	dir, err := m.galleryDir(name)
+	row, err := m.store.GetUniverse(context.Background(), name)
 	if err != nil {
 		return "", err
 	}
-	return imageasset.Resolve(dir, file)
+	return m.media.Resolve(context.Background(), entitymedia.KindUniverse, row.ID, file)
+}
+
+func (m *Manager) imageCard(name string) (Universe, error) {
+	card, ok := m.Get(name)
+	if !ok {
+		return Universe{}, ErrNotFound
+	}
+	return card, nil
 }

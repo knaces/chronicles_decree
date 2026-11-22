@@ -17,13 +17,14 @@ Generated from `go list -json ./...` in `server/`.
 | `src/backup` | 1 | 1 | src/fsutil, src/storage |
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 2 |  |
-| `src/character` | 7 | 10 | src/apperr, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
+| `src/character` | 7 | 10 | src/apperr, src/entitymedia, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
 | `src/chat` | 58 | 43 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/refs, src/regex, src/scroll, src/storage, src/summarizer, src/textmatch, src/tokenizer, src/universe, src/user |
 | `src/chat/prompt` | 1 | 1 | src/api, src/identity, src/macros, src/regex, src/scroll |
 | `src/chatsettings` | 2 | 2 | src/action, src/sparse, src/storage |
 | `src/companion` | 5 | 3 |  |
 | `src/compressor` | 5 | 2 | src/companion, src/defaults, src/storage |
 | `src/defaults` | 6 | 3 | src/jsonc, src/regex |
+| `src/entitymedia` | 1 | 1 | src/apperr, src/imageasset, src/media, src/storage |
 | `src/fsutil` | 1 | 1 |  |
 | `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/universe |
 | `src/httpapi` | 36 | 35 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
@@ -46,12 +47,12 @@ Generated from `go list -json ./...` in `server/`.
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |
-| `src/storage` | 34 | 21 | src/fsutil |
+| `src/storage` | 35 | 22 | src/fsutil |
 | `src/summarizer` | 1 | 1 | src/action |
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 | src/api |
-| `src/universe` | 7 | 9 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify, src/regex, src/storage |
+| `src/universe` | 7 | 9 | src/apperr, src/character, src/entitymedia, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify, src/regex, src/storage |
 | `src/user` | 1 | 1 | src/apperr, src/notify, src/sparse, src/storage |
 
 ## Dependency graph
@@ -76,210 +77,216 @@ flowchart LR
   p15["src/companion"]
   p16["src/compressor"]
   p17["src/defaults"]
-  p18["src/fsutil"]
-  p19["src/guided"]
-  p20["src/httpapi"]
-  p21["src/identity"]
-  p22["src/image"]
-  p23["src/imageasset"]
-  p24["src/jsonc"]
-  p25["src/library"]
-  p26["src/lorebookmgr"]
-  p27["src/lorebooks"]
-  p28["src/macros"]
-  p29["src/media"]
-  p30["src/modelinfo"]
-  p31["src/notify"]
-  p32["src/promptbook"]
-  p33["src/quickreplies"]
-  p34["src/refs"]
-  p35["src/regex"]
-  p36["src/scroll"]
-  p37["src/secrets"]
-  p38["src/space"]
-  p39["src/sparse"]
-  p40["src/storage"]
-  p41["src/summarizer"]
-  p42["src/textmatch"]
-  p43["src/tokenizer"]
-  p44["src/tts"]
-  p45["src/universe"]
-  p46["src/user"]
-  p1 --> p40
-  p11 --> p21
-  p11 --> p23
+  p18["src/entitymedia"]
+  p19["src/fsutil"]
+  p20["src/guided"]
+  p21["src/httpapi"]
+  p22["src/identity"]
+  p23["src/image"]
+  p24["src/imageasset"]
+  p25["src/jsonc"]
+  p26["src/library"]
+  p27["src/lorebookmgr"]
+  p28["src/lorebooks"]
+  p29["src/macros"]
+  p30["src/media"]
+  p31["src/modelinfo"]
+  p32["src/notify"]
+  p33["src/promptbook"]
+  p34["src/quickreplies"]
+  p35["src/refs"]
+  p36["src/regex"]
+  p37["src/scroll"]
+  p38["src/secrets"]
+  p39["src/space"]
+  p40["src/sparse"]
+  p41["src/storage"]
+  p42["src/summarizer"]
+  p43["src/textmatch"]
+  p44["src/tokenizer"]
+  p45["src/tts"]
+  p46["src/universe"]
+  p47["src/user"]
+  p1 --> p41
+  p11 --> p18
+  p11 --> p22
   p11 --> p24
   p11 --> p25
-  p11 --> p27
+  p11 --> p26
   p11 --> p28
-  p11 --> p31
-  p11 --> p34
-  p11 --> p40
+  p11 --> p29
+  p11 --> p32
+  p11 --> p35
+  p11 --> p41
   p11 --> p6
   p12 --> p11
   p12 --> p13
   p12 --> p14
   p12 --> p17
-  p12 --> p21
   p12 --> p22
-  p12 --> p26
-  p12 --> p28
+  p12 --> p23
+  p12 --> p27
   p12 --> p29
-  p12 --> p34
+  p12 --> p30
   p12 --> p35
   p12 --> p36
+  p12 --> p37
   p12 --> p4
-  p12 --> p40
   p12 --> p41
   p12 --> p42
   p12 --> p43
-  p12 --> p45
+  p12 --> p44
   p12 --> p46
+  p12 --> p47
   p12 --> p5
   p12 --> p6
-  p13 --> p21
-  p13 --> p28
-  p13 --> p35
+  p13 --> p22
+  p13 --> p29
   p13 --> p36
+  p13 --> p37
   p13 --> p5
-  p14 --> p39
   p14 --> p4
   p14 --> p40
+  p14 --> p41
   p16 --> p15
   p16 --> p17
-  p16 --> p40
-  p17 --> p24
-  p17 --> p35
-  p19 --> p11
-  p19 --> p17
-  p19 --> p21
-  p19 --> p45
-  p19 --> p5
-  p19 --> p6
+  p16 --> p41
+  p17 --> p25
+  p17 --> p36
+  p18 --> p24
+  p18 --> p30
+  p18 --> p41
+  p18 --> p6
   p2 --> p17
-  p2 --> p40
-  p20 --> p10
+  p2 --> p41
   p20 --> p11
-  p20 --> p12
   p20 --> p17
-  p20 --> p19
-  p20 --> p21
-  p20 --> p23
-  p20 --> p25
-  p20 --> p26
-  p20 --> p27
-  p20 --> p29
-  p20 --> p30
-  p20 --> p32
-  p20 --> p33
-  p20 --> p37
-  p20 --> p38
-  p20 --> p40
-  p20 --> p43
-  p20 --> p45
+  p20 --> p22
   p20 --> p46
   p20 --> p5
   p20 --> p6
-  p20 --> p7
-  p20 --> p8
+  p21 --> p10
+  p21 --> p11
+  p21 --> p12
+  p21 --> p17
+  p21 --> p20
+  p21 --> p22
+  p21 --> p24
+  p21 --> p26
+  p21 --> p27
+  p21 --> p28
+  p21 --> p30
+  p21 --> p31
+  p21 --> p33
+  p21 --> p34
+  p21 --> p38
+  p21 --> p39
+  p21 --> p41
+  p21 --> p44
+  p21 --> p46
+  p21 --> p47
+  p21 --> p5
   p21 --> p6
-  p22 --> p5
-  p23 --> p18
-  p25 --> p6
-  p26 --> p14
-  p26 --> p21
-  p26 --> p25
-  p26 --> p27
-  p26 --> p31
-  p26 --> p34
-  p26 --> p40
-  p26 --> p45
+  p21 --> p7
+  p21 --> p8
+  p22 --> p6
+  p23 --> p5
+  p24 --> p19
   p26 --> p6
-  p27 --> p42
-  p29 --> p18
+  p27 --> p14
+  p27 --> p22
+  p27 --> p26
+  p27 --> p28
+  p27 --> p32
+  p27 --> p35
+  p27 --> p41
+  p27 --> p46
+  p27 --> p6
+  p28 --> p43
   p3 --> p11
   p3 --> p15
   p3 --> p16
   p3 --> p17
-  p3 --> p20
-  p3 --> p30
-  p3 --> p38
-  p3 --> p40
-  p3 --> p45
+  p3 --> p21
+  p3 --> p31
+  p3 --> p39
+  p3 --> p41
+  p3 --> p46
   p3 --> p5
   p3 --> p7
   p3 --> p8
   p3 --> p9
-  p32 --> p14
-  p32 --> p21
-  p32 --> p25
-  p32 --> p31
-  p32 --> p34
-  p32 --> p40
-  p32 --> p6
-  p33 --> p40
+  p30 --> p19
+  p33 --> p14
+  p33 --> p22
+  p33 --> p26
+  p33 --> p32
+  p33 --> p35
+  p33 --> p41
   p33 --> p6
-  p35 --> p28
-  p36 --> p11
-  p36 --> p14
-  p36 --> p16
-  p36 --> p17
-  p36 --> p21
-  p36 --> p26
-  p36 --> p27
-  p36 --> p28
-  p36 --> p31
-  p36 --> p32
-  p36 --> p34
-  p36 --> p40
-  p36 --> p43
-  p36 --> p45
-  p36 --> p46
-  p36 --> p5
-  p36 --> p6
-  p37 --> p40
+  p34 --> p41
+  p34 --> p6
+  p36 --> p29
+  p37 --> p11
+  p37 --> p14
+  p37 --> p16
+  p37 --> p17
+  p37 --> p22
+  p37 --> p27
+  p37 --> p28
+  p37 --> p29
+  p37 --> p32
+  p37 --> p33
+  p37 --> p35
+  p37 --> p41
+  p37 --> p44
+  p37 --> p46
+  p37 --> p47
+  p37 --> p5
   p37 --> p6
-  p38 --> p11
-  p38 --> p12
-  p38 --> p16
-  p38 --> p17
-  p38 --> p26
-  p38 --> p31
-  p38 --> p32
-  p38 --> p33
-  p38 --> p36
-  p38 --> p37
-  p38 --> p40
-  p38 --> p45
-  p38 --> p46
-  p38 --> p5
-  p39 --> p6
-  p40 --> p18
-  p41 --> p4
-  p43 --> p5
+  p38 --> p41
+  p38 --> p6
+  p39 --> p11
+  p39 --> p12
+  p39 --> p16
+  p39 --> p17
+  p39 --> p27
+  p39 --> p32
+  p39 --> p33
+  p39 --> p34
+  p39 --> p37
+  p39 --> p38
+  p39 --> p41
+  p39 --> p46
+  p39 --> p47
+  p39 --> p5
+  p40 --> p6
+  p41 --> p19
+  p42 --> p4
   p44 --> p5
-  p45 --> p11
-  p45 --> p18
-  p45 --> p21
-  p45 --> p23
-  p45 --> p24
-  p45 --> p25
-  p45 --> p27
-  p45 --> p31
-  p45 --> p35
-  p45 --> p40
-  p45 --> p6
-  p46 --> p31
-  p46 --> p39
-  p46 --> p40
+  p45 --> p5
+  p46 --> p11
+  p46 --> p18
+  p46 --> p22
+  p46 --> p24
+  p46 --> p25
+  p46 --> p26
+  p46 --> p28
+  p46 --> p32
+  p46 --> p36
+  p46 --> p41
   p46 --> p6
-  p5 --> p40
+  p47 --> p32
+  p47 --> p40
+  p47 --> p41
+  p47 --> p6
+  p5 --> p41
   p5 --> p6
-  p6 --> p40
-  p7 --> p40
+  p6 --> p41
+  p7 --> p41
   p7 --> p6
-  p8 --> p18
-  p8 --> p40
-  p9 --> p40
+  p8 --> p19
+  p8 --> p41
+  p9 --> p41
   p9 --> p7
 ```

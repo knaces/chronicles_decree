@@ -91,6 +91,7 @@
 | `server/src/character/images_test.go` | `TestImageGallery` | test |
 | `server/src/character/images_test.go` | `TestImageGalleryConcurrentAdds` | test |
 | `server/src/character/images_test.go` | `TestImageGalleryRename` | test |
+| `server/src/character/images_test.go` | `TestMigrateImagesMovesLegacyGallery` | test |
 | `server/src/character/import_test.go` | `TestAssetDir` | test |
 | `server/src/character/import_test.go` | `TestImportSheetModes` | test |
 | `server/src/character/import_test.go` | `TestImportSheetUpgrade` | test |
@@ -323,6 +324,9 @@
 | `server/src/defaults/strict_test.go` | `TestStrictTypeMismatchNamesFile` | test |
 | `server/src/defaults/strict_test.go` | `TestStrictUnknownNestedKey` | test |
 | `server/src/defaults/strict_test.go` | `TestStrictUnknownShippedKey` | test |
+| `server/src/entitymedia/entitymedia_test.go` | `TestCopyAndImportExport` | test |
+| `server/src/entitymedia/entitymedia_test.go` | `TestGalleryLifecycle` | test |
+| `server/src/entitymedia/entitymedia_test.go` | `TestReplaceMetadata` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyFile` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTree` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeLimits` | test |
@@ -605,6 +609,7 @@
 | `server/src/storage/manager_test.go` | `TestCreateThenGetChat` | test |
 | `server/src/storage/manager_test.go` | `TestOpenCore` | test |
 | `server/src/storage/manager_test.go` | `TestSynchronousMode` | test |
+| `server/src/storage/media_repo_test.go` | `TestMediaRepoRoundTrip` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshChatBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshProfileBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshSystemAuthSchema` | test |
@@ -649,6 +654,7 @@
 | `server/src/universe/import_test.go` | `TestImportVersionUpgrade` | test |
 | `server/src/universe/import_test.go` | `TestInstallTemplateCopiesShippedFolder` | test |
 | `server/src/universe/import_test.go` | `TestMigrateFoldersImportsLegacyCards` | test |
+| `server/src/universe/import_test.go` | `TestMigrateImagesMovesLegacyGallery` | test |
 | `server/src/universe/label_test.go` | `TestScenarioLabel` | test |
 | `server/src/universe/manager_test.go` | `TestBadTemplateSkippedButOthersLoad` | test |
 | `server/src/universe/manager_test.go` | `TestCopyAndDelete` | test |

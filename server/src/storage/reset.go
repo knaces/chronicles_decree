@@ -18,7 +18,7 @@ func (m *Manager) ResetProfileContent(ctx context.Context, clearConnections bool
 	tables := []string{
 		"universe_character", "universe", "character", "promptbook",
 		"lorebook", "lorebook_book", "quick_reply", "universe_override",
-		"profile_defaults",
+		"profile_defaults", "media",
 	}
 	if clearConnections {
 		tables = append(tables, "connections", "api", "secret")
