@@ -1,0 +1,114 @@
+// Chat turn edits: metadata replacement, stale-prompt marking, and text
+// replacement. A text edit clears the compression columns so the background
+// compressor picks the row up again (chatlog_compressed.go owns that state).
+package storage
+
+import (
+	"context"
+	"fmt"
+)
+
+// SetChatTurnMeta replaces one turn's metadata blob.
+func (m *Manager) SetChatTurnMeta(ctx context.Context, chatID, turnID int64, meta TurnMeta) error {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE chatlog SET meta = ? WHERE id = ?`,
+		EncodeTurnMeta(meta), turnID); err != nil {
+		return fmt.Errorf("storage: set turn meta: %w", err)
+	}
+	return nil
+}
+
+// MarkPromptStaleFrom flags stored prompt metadata at or after a position.
+// The transcript changed there, so every later prompt no longer describes
+// the current context. Inclusive covers the edited turn itself.
+func (m *Manager) MarkPromptStaleFrom(ctx context.Context, chatID int64, position float64, inclusive bool) error {
+	op := ">"
+	if inclusive {
+		op = ">="
+	}
+	return m.markPromptStale(ctx, chatID,
+		`SELECT id, meta FROM chatlog WHERE position `+op+` ?`, position)
+}
+
+// MarkAllPromptsStale flags every stored prompt in a chat. Used by reorder,
+// where the affected context span is not a simple position suffix.
+func (m *Manager) MarkAllPromptsStale(ctx context.Context, chatID int64) error {
+	return m.markPromptStale(ctx, chatID, `SELECT id, meta FROM chatlog`, nil)
+}
+
+// markPromptStale rewrites rows whose meta carries prompt metadata.
+func (m *Manager) markPromptStale(ctx context.Context, chatID int64, query string, args ...any) error {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("storage: mark prompt stale begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return fmt.Errorf("storage: mark prompt stale select: %w", err)
+	}
+	type update struct {
+		id   int64
+		meta string
+	}
+	var updates []update
+	for rows.Next() {
+		var id int64
+		var raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("storage: mark prompt stale scan: %w", err)
+		}
+		meta := DecodeTurnMeta(raw)
+		if meta.Prompt == nil || meta.Prompt.Stale {
+			continue
+		}
+		meta.Prompt.Stale = true
+		updates = append(updates, update{id: id, meta: EncodeTurnMeta(meta)})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return fmt.Errorf("storage: mark prompt stale rows: %w", err)
+	}
+	_ = rows.Close()
+	for _, u := range updates {
+		if _, err := tx.ExecContext(ctx, `UPDATE chatlog SET meta = ? WHERE id = ?`, u.meta, u.id); err != nil {
+			return fmt.Errorf("storage: mark prompt stale update %d: %w", u.id, err)
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("storage: mark prompt stale commit: %w", err)
+	}
+	return nil
+}
+
+// EditChatTurnText replaces a turn's text and CLEARS compression state
+// (compressed=0, compressed_text=NULL): the text changed, so the old
+// compressed form is stale. The background compressor picks the row up
+// and recompresses it eventually — no active compression at prompt time.
+func (m *Manager) EditChatTurnText(ctx context.Context, chatID, turnID int64, text string) error {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	res, err := db.ExecContext(ctx,
+		`UPDATE chatlog SET text = ?, compressed = 0, compressed_text = NULL WHERE id = ?`,
+		text, turnID,
+	)
+	if err != nil {
+		return fmt.Errorf("storage: edit chat turn %d: %w", turnID, err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("storage: chat turn %d: %w", turnID, ErrNotFound)
+	}
+	return nil
+}

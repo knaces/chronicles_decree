@@ -400,7 +400,7 @@ direction to settle in the packet, not a decision already made.
 | N-08 | B7 job-start handlers | FR-14 | landed: `startJob`/`finishJob` + five simple CRUD conversions |
 | N-09 | B3 error text | FR-10 | landed |
 | N-10 | B4/B5/B6/B10/B12 UI consolidation | FR-12, 13, 16, 17 | landed: option builder, `/defaults` cache, window kinds/clamps/immediate-fire, design tokens |
-| N-11 | B9 split by mixed context | FR-18..22 | FR-18/19/20/21 landed; FR-22 pending (optional) |
+| N-11 | B9 split by mixed context | FR-18..23 | FR-18/19/20/21 landed; FR-22/23 landed |
 | N-12 | B9 compact menu review | FR-21 | closed: one menu instance + shared item fields |
 | N-13 | general reuse instruction | AGENTS rule + plan rule 0 | recorded |
 
@@ -1044,12 +1044,20 @@ item ids are never duplicated; `renderPanelItem`/`renderAccordionItem` stay
 separate because one renders a nested popover submenu and the other an inline
 accordion body, while both share the same keyboard handler and item fields.
 
-**FR-22 — `storage/chatlog` split (M, optional).** Only alongside the next
-chatlog change (CMP-06 rule); query vs mutation vs position vs delete.
+**FR-22 — `storage/chatlog` split (M, optional) — landed 2026-11-21.**
+CMP-06: `chatlog.go` keeps the row type, position constants, and the
+append/copy paths; reads (`chatlog_read.go`: list/window/count/by-id + scan),
+metadata/stale marking/text edits (`chatlog_edit.go`), compression state
+(`chatlog_compressed.go`), ordering (`chatlog_position.go`: midpoint move +
+rebalance), and deletion (`chatlog_delete.go`: one row, range through the tail,
+anchored images, orphan prompt) each own a file. Storage remains the only SQL
+importer; the split is by mutation context, not line count.
 
-**FR-23 — `api_routes` split (M, optional).** B9/N-11: connections/providers/
-models are different contexts; the route table stays in `httpapi.go` for
-docsgen.
+**FR-23 — `api_routes` split (M, optional) — landed 2026-11-21.** B9/N-11:
+API rows (`api_routes.go`), connection rows (`connection_routes.go`), provider
+catalog + client info + secret resolution (`api_discovery.go`), the model
+catalog (`api_models.go`), and connection test/health (`connection_probe.go`)
+are separate contexts; the route table stays in `httpapi.go` for docsgen.
 
 ### Wave R4 — Shipped gaps and optional features
 

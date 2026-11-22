@@ -112,6 +112,15 @@ phase; do not log every commit here.
   `kind=lorebook` bundles export a user book with metadata and import through
   the promptbook rules (duplicate/update/skip/overwrite/copy with the identity
   allocator); the lorebook screen exports the selected user book.
+  FR-22 then split `storage/chatlog.go` by mutation context: the core keeps the
+  row type + append/copy paths, with reads, metadata/stale/text edits,
+  compression state, ordering, and deletion in `chatlog_read.go`,
+  `chatlog_edit.go`, `chatlog_compressed.go`, `chatlog_position.go`, and
+  `chatlog_delete.go`. FR-23 split `httpapi/api_routes.go` into API rows,
+  connection rows, provider discovery + client info, the model catalog, and
+  connection test/health (`api_routes.go`, `connection_routes.go`,
+  `api_discovery.go`, `api_models.go`, `connection_probe.go`). Both were moves
+  only; the route table and public manager surface are unchanged.
   Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
