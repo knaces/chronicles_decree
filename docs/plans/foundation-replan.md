@@ -1090,10 +1090,9 @@ stamp `git describe --tags`, so `-version` reports `v0.1.0` at this commit;
 **Optional feature track — not sequenced, pick by user value only.**
 TTS (D-005), retrieval/websearch (D-031), chat bundles (D-038), expressions
 (D-056), replay (D-083), regex scopes (D-096/D-097), gallery bulk (D-088),
-Windows installer (D-087), the Tavern/Direct Chat social universes
-(D-101/D-102), component directories (D-012). Each packet must name the one
-existing mechanism it extends (job runner, action registry, gallery helper,
-contributor, driver) and
+Windows installer (D-087), component directories (D-012). Each packet must
+name the one existing mechanism it extends (job runner, action registry,
+gallery helper, contributor, driver) and
 must not add a new prompt/route/settings path.
 
 Also carried by `deferred.md` without new sequencing: D-026/D-028 (command

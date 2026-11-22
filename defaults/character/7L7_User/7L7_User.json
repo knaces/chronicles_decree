@@ -1,9 +1,9 @@
 {
 	"name": "7L7_User",
-	"note": "Generic User",
+	"note": "Generic player persona; blank by default so the profile name and promptbook define the user.",
 	"created_by": "knace",
-	"version": "1.0",
-	"tags": ["generic","user"],
+	"version": "1.0.0",
+	"tags": ["generic", "user"],
 
 	"persona": true,
 
@@ -16,10 +16,10 @@
 	},
 
 	"notes": {
-		"content": "${transient scene notes}",
-		"enabled": true,
+		"content": "",
+		"enabled": false,
 		"transient": true,
-		"keyword": { "list": ["${display name}"], "fuzzy": true },
+		"keyword": { "list": [], "fuzzy": true },
 		"scope": { "chat": true, "active_party": false }
 	}
 }

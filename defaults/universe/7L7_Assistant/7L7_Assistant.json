@@ -1,6 +1,6 @@
 {
 	"name": "7L7_Assistant",
-	"note": "A versatile assistant engine built around one core loop—Intent, Context & Action—using scenarios to specialize tone, structure, and domain workflows.",
+	"note": "A versatile assistant engine built around one loop: Intent, Context, and Action. Scenarios specialize tone, structure, and domain workflows.",
 	"created_by": "SystemArchitect",
 	"version": "1.0.0",
 	"tags": ["assistant", "productivity", "modular", "workflow", "generic", "problem-solving", "collaboration"],

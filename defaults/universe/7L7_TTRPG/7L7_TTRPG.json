@@ -79,7 +79,7 @@ Keep the block concise—never exceed 5 lines.>>>,
 			"name": "grimdark_dungeon_delve",
 			"note": "Finetunes the core engine for lethal, torchlit underground exploration and cursed relics.",
 			"instruction": <<<### Scenario Overlay: The Sunken Ossuary (Dark Fantasy)
-- **Genre & Tone:** Claustrphobic, low-magic sword-and-sorcery. Steel breaks, torches burn down, and magic carries corrupting backlash.
+- **Genre & Tone:** Claustrophobic, low-magic sword-and-sorcery. Steel breaks, torches burn down, and magic carries corrupting backlash.
 - **Starting State for {{user}}:** Tags `[Worn Steel Blade]`, `[Oil Lantern (Steady)]`, `[Scarred Survivor]`.
 - **Starting State for {{allnotuser}}:** Assign 2–3 fitting dark-fantasy tags matching their persona (e.g., `[Oathbound]`, `[Keen Hearing]`, `[Cracked Shield]`).
 - **Initial Clocks:** `Lantern Oil [0/6]`, `Catacomb Stirring [1/4]`.

@@ -136,8 +136,15 @@ phase; do not log every commit here.
   the normal editor unsaved (422 `guided_invalid` on unusable output). The
   default character set gained six first-party social designs (Mara Voss, Juno
   Reyes, Silas Thorne, Pip, Dr. Elias Vance, Nadia Okonkwo), and the Tavern and
-  Direct Chat social universes are recorded as D-101/D-102. Full
-  `scripts/check` passed.
+  Direct Chat social universes are recorded as D-101/D-102. Those cards then
+  shipped: `7L7_Tavern` runs a venue and rotating ensemble with proactive
+  approach/continue/merge/split/leave motion and four venue scenarios;
+  `7L7_Direct Chat` ships six one-to-one scenarios spotlighting the default
+  cast, with the character sheet owning the full voice when added to the
+  party. A launch review of the remaining shipped cards replaced the CYOA
+  `{{char}}` macro with a plain innkeeper, renamed its fantasy scenario, made
+  the CYOA core/format rules required, and fixed a TTRPG typo; the long
+  ensemble (LIES) card was left untouched. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 
