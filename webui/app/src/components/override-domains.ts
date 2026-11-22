@@ -96,11 +96,6 @@ export const HISTORY_GROUPS: readonly OverrideGroup<HistoryKey>[] = [
 // ----------------------------------------------------------------- images ---
 
 export const IMAGE_KEYS = [
-  "enabled",
-  "every_n",
-  "probability",
-  "source",
-  "regex",
   "image_connection",
   "image_text_connection",
   "image_style",
@@ -123,7 +118,6 @@ export type ImageKey = (typeof IMAGE_KEYS)[number];
 /** Shipped defaults; also the pre-load placeholder config. */
 export function defaultImageSettings(): ImageSettings {
   return {
-    auto: { enabled: false, every_n: 1, probability: 1, source: "universe", regex: "" },
     image_connection: 0,
     image_text_connection: 0,
     image_style: "",
@@ -211,55 +205,12 @@ export function imageGroups(
 ): readonly OverrideGroup<ImageKey>[] {
   return [
     {
-      legend: "Automatic generation",
-      fields: [
-        {
-          key: "enabled",
-          label: "auto-generate after replies",
-          help: "Generate an image after scene replies. Off by default; manual /image requests still work.",
-          control: "toggle",
-        },
-        {
-          key: "every_n",
-          label: "every N replies",
-          help: "Auto-image cadence: generate once every N scene replies (1 = every reply).",
-          control: "number",
-          min: 1,
-        },
-        {
-          key: "probability",
-          label: "probability",
-          help: "Independent chance an auto image fires when the cadence is due.",
-          control: "number",
-          min: 0,
-          max: 1,
-          step: 0.05,
-        },
-        {
-          key: "source",
-          label: "source",
-          help: "Which replies may trigger an auto image. Any reply is reserved for future use.",
-          control: "select",
-          options: [
-            { value: "universe", label: "universe replies" },
-            { value: "any", label: "any reply (reserved)" },
-          ],
-        },
-        {
-          key: "regex",
-          label: "regex trigger",
-          help: "Optional regular expression tested against the reply text before an image is queued.",
-          control: "text",
-        },
-      ],
-    },
-    {
       legend: "Connections",
       fields: [
         connectionField(
           "image_connection",
           "image connection",
-          "Image-capable connection used for generation. Empty disables automatic images.",
+          "Image-capable connection used for /image requests and regex image commands.",
           "none (disabled)",
           lists.image,
           scope,

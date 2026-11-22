@@ -19,42 +19,27 @@ const (
 	nativeImageDirective = "Generate the image now. Return the image directly, without commentary."
 )
 
-// ImageAutoSettings controls automatic image generation.
-type ImageAutoSettings struct {
-	Enabled     bool    `json:"enabled"`
-	EveryN      int     `json:"every_n"`
-	Probability float64 `json:"probability"`
-	Source      string  `json:"source"` // universe | any (reserved)
-	Regex       string  `json:"regex"`
-}
-
 // ImageSettings is the effective image configuration.
 type ImageSettings struct {
-	Auto                ImageAutoSettings `json:"auto"`
-	ImageConnectionID   int64             `json:"image_connection"`
-	ImageTextConnection int64             `json:"image_text_connection"`
-	Style               string            `json:"image_style"`
-	Focus               string            `json:"focus"`
-	FocusText           string            `json:"focus_text"`
-	MaxTokens           int               `json:"max_tokens"`
-	MaxTurns            int               `json:"max_turns"`
-	TextgenPre          string            `json:"image_textgen_pre"`
-	TextgenPost         string            `json:"image_textgen_post"`
-	Width               int               `json:"image_width"`
-	Height              int               `json:"image_height"`
-	Steps               int               `json:"image_steps"`
-	CFG                 float64           `json:"image_cfg"`
-	Prompt              string            `json:"image_prompt"`
-	Negative            string            `json:"image_negativeprompt"`
+	ImageConnectionID   int64   `json:"image_connection"`
+	ImageTextConnection int64   `json:"image_text_connection"`
+	Style               string  `json:"image_style"`
+	Focus               string  `json:"focus"`
+	FocusText           string  `json:"focus_text"`
+	MaxTokens           int     `json:"max_tokens"`
+	MaxTurns            int     `json:"max_turns"`
+	TextgenPre          string  `json:"image_textgen_pre"`
+	TextgenPost         string  `json:"image_textgen_post"`
+	Width               int     `json:"image_width"`
+	Height              int     `json:"image_height"`
+	Steps               int     `json:"image_steps"`
+	CFG                 float64 `json:"image_cfg"`
+	Prompt              string  `json:"image_prompt"`
+	Negative            string  `json:"image_negativeprompt"`
 }
 
 // ImageSettingsPatch is a sparse override.
 type ImageSettingsPatch struct {
-	Enabled             *bool    `json:"enabled,omitempty"`
-	EveryN              *int     `json:"every_n,omitempty"`
-	Probability         *float64 `json:"probability,omitempty"`
-	Source              *string  `json:"source,omitempty"`
-	Regex               *string  `json:"regex,omitempty"`
 	ImageConnectionID   *int64   `json:"image_connection,omitempty"`
 	ImageTextConnection *int64   `json:"image_text_connection,omitempty"`
 	Style               *string  `json:"image_style,omitempty"`
@@ -78,7 +63,6 @@ type ImageSettingsPatch struct {
 
 func defaultImageSettings(base defaults.ImageDefaults) ImageSettings {
 	return ImageSettings{
-		Auto:       ImageAutoSettings{Enabled: false, EveryN: 1, Probability: 1, Source: "universe"},
 		Focus:      "freefocus",
 		MaxTokens:  4000,
 		MaxTurns:   8,
@@ -92,21 +76,6 @@ func defaultImageSettings(base defaults.ImageDefaults) ImageSettings {
 func (s ImageSettings) apply(p *ImageSettingsPatch) ImageSettings {
 	if p == nil {
 		return s
-	}
-	if p.Enabled != nil {
-		s.Auto.Enabled = *p.Enabled
-	}
-	if p.EveryN != nil && *p.EveryN > 0 {
-		s.Auto.EveryN = *p.EveryN
-	}
-	if p.Probability != nil && *p.Probability >= 0 && *p.Probability <= 1 {
-		s.Auto.Probability = *p.Probability
-	}
-	if p.Source != nil && *p.Source != "" {
-		s.Auto.Source = *p.Source
-	}
-	if p.Regex != nil {
-		s.Auto.Regex = *p.Regex
 	}
 	// A present zero is an explicit "none" override. Omitting the key is
 	// how a caller inherits the lower layer.

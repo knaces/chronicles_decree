@@ -29,7 +29,6 @@ function info(): ChatInfo {
     last_activity: 1,
     turns: 0,
     image: {
-      auto: { enabled: false, every_n: 1, probability: 1, source: "universe", regex: "" },
       image_connection: 2,
       image_text_connection: 0,
       image_style: "",
@@ -47,7 +46,6 @@ function info(): ChatInfo {
       image_negativeprompt: "",
     },
     image_inherited: {
-      auto: { enabled: false, every_n: 1, probability: 1, source: "universe", regex: "" },
       image_connection: 2,
       image_text_connection: 0,
       image_style: "",
@@ -87,7 +85,7 @@ async function mount(data: ChatInfo) {
   await vi.waitFor(() => {
     // Wait for the shared connections load to land as well as the chat data.
     const text = el.shadowRoot?.textContent ?? "";
-    if (!text.includes("Automatic generation") || !text.includes("image-target (image)")) {
+    if (!text.includes("Connections") || !text.includes("image-target (image)")) {
       throw new Error("not loaded");
     }
   });

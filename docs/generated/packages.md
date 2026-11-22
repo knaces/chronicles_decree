@@ -18,12 +18,12 @@ Generated from `go list -json ./...` in `server/`.
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 2 |  |
 | `src/character` | 7 | 10 | src/apperr, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
-| `src/chat` | 57 | 41 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/refs, src/regex, src/scroll, src/storage, src/summarizer, src/textmatch, src/tokenizer, src/universe, src/user |
+| `src/chat` | 58 | 43 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/refs, src/regex, src/scroll, src/storage, src/summarizer, src/textmatch, src/tokenizer, src/universe, src/user |
 | `src/chat/prompt` | 1 | 1 | src/api, src/identity, src/macros, src/regex, src/scroll |
 | `src/chatsettings` | 2 | 2 | src/action, src/sparse, src/storage |
 | `src/companion` | 5 | 3 |  |
 | `src/compressor` | 5 | 2 | src/companion, src/defaults, src/storage |
-| `src/defaults` | 6 | 3 | src/jsonc |
+| `src/defaults` | 6 | 3 | src/jsonc, src/regex |
 | `src/fsutil` | 1 | 1 |  |
 | `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/universe |
 | `src/httpapi` | 35 | 34 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
@@ -149,6 +149,7 @@ flowchart LR
   p16 --> p17
   p16 --> p40
   p17 --> p24
+  p17 --> p35
   p19 --> p11
   p19 --> p17
   p19 --> p21

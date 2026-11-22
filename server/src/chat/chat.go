@@ -55,7 +55,6 @@ const (
 	SettingPromptbookRefs = chatsettings.PromptbookRefs
 	SettingLorebookRefs   = chatsettings.LorebookRefs
 	SettingImage          = chatsettings.Image
-	SettingImageCounter   = chatsettings.ImageCounter
 )
 
 // Manager is the chat/session manager.

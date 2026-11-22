@@ -11,17 +11,10 @@ func imageDefaultsForTest() defaults.ImageDefaults {
 	return defaults.EnsureUser(defaults.User{}).Image
 }
 
-// TestImageSettingsDefaults pins the off-by-default auto trigger and
-// the model-variable defaults.
+// TestImageSettingsDefaults pins the model-variable defaults.
 func TestImageSettingsDefaults(t *testing.T) {
 	t.Parallel()
 	s := defaultImageSettings(imageDefaultsForTest())
-	if s.Auto.Enabled {
-		t.Fatal("auto image must default off")
-	}
-	if s.Auto.EveryN != 1 || s.Auto.Probability != 1 || s.Auto.Source != "universe" {
-		t.Fatalf("auto defaults = %+v", s.Auto)
-	}
 	if s.Width != 1024 || s.Height != 1024 || s.Steps != 28 || s.CFG != 6.5 {
 		t.Fatalf("image variables = %+v", s)
 	}
@@ -35,11 +28,6 @@ func TestImageSettingsDefaults(t *testing.T) {
 func TestImageSettingsPatch(t *testing.T) {
 	t.Parallel()
 	s := defaultImageSettings(imageDefaultsForTest())
-	enabled := true
-	every := 3
-	prob := 0.25
-	source := "any"
-	regex := `dragon`
 	style := "watercolor"
 	pre := "PRE"
 	post := "POST"
@@ -52,16 +40,11 @@ func TestImageSettingsPatch(t *testing.T) {
 	conn := int64(7)
 	textConn := int64(9)
 	s = s.apply(&ImageSettingsPatch{
-		Enabled: &enabled, EveryN: &every, Probability: &prob, Source: &source,
-		Regex: &regex, Style: &style, TextgenPre: &pre, TextgenPost: &post,
+		Style: &style, TextgenPre: &pre, TextgenPost: &post,
 		Width: &width, Height: &height, Steps: &steps, CFG: &cfg,
 		Prompt: &prompt, Negative: &neg, ImageConnectionID: &conn,
 		ImageTextConnection: &textConn,
 	})
-	if !s.Auto.Enabled || s.Auto.EveryN != 3 || s.Auto.Probability != 0.25 ||
-		s.Auto.Source != "any" || s.Auto.Regex != "dragon" {
-		t.Fatalf("auto patch = %+v", s.Auto)
-	}
 	if s.Style != "watercolor" || s.TextgenPre != "PRE" || s.TextgenPost != "POST" {
 		t.Fatalf("prompt patch = %+v", s)
 	}
@@ -76,13 +59,12 @@ func TestImageSettingsPatch(t *testing.T) {
 	// connection zero means "none" and overrides the lower layer.
 	zero := 0
 	zeroID := int64(0)
-	badProb := 1.5
 	emptyStyle := "   "
 	s2 := s.apply(&ImageSettingsPatch{
-		EveryN: &zero, Probability: &badProb, Width: &zero, Style: &emptyStyle,
+		Width: &zero, Style: &emptyStyle,
 		ImageConnectionID: &zeroID, ImageTextConnection: &zeroID,
 	})
-	if s2.Auto.EveryN != 3 || s2.Auto.Probability != 0.25 || s2.Width != 768 || s2.Style != "watercolor" {
+	if s2.Width != 768 || s2.Style != "watercolor" {
 		t.Fatalf("invalid patch mutated settings: %+v", s2)
 	}
 	if s2.ImageConnectionID != 0 || s2.ImageTextConnection != 0 {

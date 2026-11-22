@@ -34,6 +34,11 @@ type Rule struct {
 	Replace   string `json:"replace"`
 	Flags     string `json:"flags,omitempty"`     // Go inline flags: i, m, s, U
 	Direction string `json:"direction,omitempty"` // inbound | outbound | both
+	// Command is an optional prompt command run for each match (for example
+	// `image raw $1`). $1..$n expand from the regex groups. Outbound rules
+	// run it on model output; inbound rules run it on the new user prompt.
+	// The replace still applies to the text.
+	Command string `json:"command,omitempty"`
 	// Scope limits an inbound rule to prompt text or chat history.
 	// Empty/all applies everywhere; history/prompt only to that block kind.
 	Scope string `json:"scope,omitempty"`
@@ -118,6 +123,7 @@ func ExpandMacros(rules []Rule, user, self string) []Rule {
 	for i, r := range rules {
 		r.Find = macros.ExpandSelf(macros.ExpandUser(r.Find, user), self)
 		r.Replace = macros.ExpandSelf(macros.ExpandUser(r.Replace, user), self)
+		r.Command = macros.ExpandSelf(macros.ExpandUser(r.Command, user), self)
 		out[i] = r
 	}
 	return out
@@ -169,10 +175,24 @@ func compileExpanded(rules []Rule) (*Engine, []error) {
 	return e, errs
 }
 
+// Command is one rule match whose rule carried a command. Text is the
+// command with $1..$n expanded from the match; Match is the matched text.
+type Command struct {
+	Rule  string
+	Text  string
+	Match string
+}
+
 // Apply runs the rules matching direction in order. It is used for
 // outbound transforms, where only unscoped rules apply.
 func (e *Engine) Apply(text, direction string) string {
 	return e.ApplyBlock(text, direction, "", 0)
+}
+
+// ApplyOutbound applies outbound rules and returns commands from rules that
+// matched. The caller decides what to execute.
+func (e *Engine) ApplyOutbound(text string) (string, []Command) {
+	return e.ApplyWithCommands(text, DirectionOutbound, "", 0)
 }
 
 // ApplyBlock runs direction rules that match the block kind. kind is
@@ -180,9 +200,18 @@ func (e *Engine) Apply(text, direction string) string {
 // or "" for outbound output. age is the block's age in history blocks
 // (0 = newest) and only affects OlderThan rules.
 func (e *Engine) ApplyBlock(text, direction, kind string, age int) string {
+	out, _ := e.ApplyWithCommands(text, direction, kind, age)
+	return out
+}
+
+// ApplyWithCommands is ApplyBlock plus the commands from matching rules.
+// Commands are collected only for outbound (model output); inbound callers
+// that want side effects use Commands on the new prompt text.
+func (e *Engine) ApplyWithCommands(text, direction, kind string, age int) (string, []Command) {
 	if e == nil || len(e.rules) == 0 || text == "" {
-		return text
+		return text, nil
 	}
+	var commands []Command
 	for _, cr := range e.rules {
 		dir := cr.rule.NormalizedDirection()
 		if dir != DirectionBoth && dir != direction {
@@ -191,9 +220,48 @@ func (e *Engine) ApplyBlock(text, direction, kind string, age int) string {
 		if !scopeMatches(cr.rule, kind, age) {
 			continue
 		}
+		if cr.rule.Command != "" && direction == DirectionOutbound {
+			for _, match := range cr.re.FindAllStringSubmatchIndex(text, -1) {
+				commands = append(commands, Command{
+					Rule:  cr.rule.Name,
+					Text:  string(cr.re.ExpandString(nil, cr.rule.Command, text, match)),
+					Match: text[match[0]:match[1]],
+				})
+			}
+		}
 		text = cr.re.ReplaceAllString(text, cr.rule.Replace)
 	}
-	return text
+	return text, commands
+}
+
+// Commands returns the command matches for direction and block kind without
+// changing the text. Inbound callers use it on the new user prompt so a rule
+// can run an action once at send time instead of on every prompt rebuild.
+func (e *Engine) Commands(text, direction, kind string, age int) []Command {
+	if e == nil || len(e.rules) == 0 || text == "" {
+		return nil
+	}
+	var commands []Command
+	for _, cr := range e.rules {
+		if cr.rule.Command == "" {
+			continue
+		}
+		dir := cr.rule.NormalizedDirection()
+		if dir != DirectionBoth && dir != direction {
+			continue
+		}
+		if !scopeMatches(cr.rule, kind, age) {
+			continue
+		}
+		for _, match := range cr.re.FindAllStringSubmatchIndex(text, -1) {
+			commands = append(commands, Command{
+				Rule:  cr.rule.Name,
+				Text:  string(cr.re.ExpandString(nil, cr.rule.Command, text, match)),
+				Match: text[match[0]:match[1]],
+			})
+		}
+	}
+	return commands
 }
 
 // scopeMatches applies a rule's scope and history age window.

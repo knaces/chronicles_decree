@@ -108,6 +108,45 @@ func TestScopeAndHistoryAge(t *testing.T) {
 	}
 }
 
+// TestCommandExpansion pins the command half of a rule: each match expands
+// $1..$n, the replace still applies, and inbound scans do not change text.
+func TestCommandExpansion(t *testing.T) {
+	t.Parallel()
+	engine, errs := regex.Compile([]regex.Rule{
+		{
+			Name: "image_tag", Find: `<image>(.*?)</image>`, Replace: "",
+			Flags: "s", Direction: regex.DirectionOutbound,
+			Command: "/image raw $1",
+		},
+		{
+			Name: "prompt-only", Find: `PROMPT`, Replace: "",
+			Direction: regex.DirectionInbound, Scope: regex.ScopeHistory,
+			Command: "image raw $0",
+		},
+	})
+	if len(errs) != 0 {
+		t.Fatalf("errs = %v", errs)
+	}
+	text, commands := engine.ApplyOutbound("before <image>red fox</image> after <image>blue fox</image>")
+	if text != "before  after " {
+		t.Fatalf("visible text = %q", text)
+	}
+	if len(commands) != 2 || commands[0].Text != "/image raw red fox" || commands[1].Text != "/image raw blue fox" {
+		t.Fatalf("commands = %+v", commands)
+	}
+	if commands[0].Rule != "image_tag" || commands[0].Match != "<image>red fox</image>" {
+		t.Fatalf("command metadata = %+v", commands[0])
+	}
+
+	inbound := engine.Commands("PROMPT", regex.DirectionInbound, regex.ScopeHistory, 0)
+	if len(inbound) != 1 || inbound[0].Text != "image raw PROMPT" {
+		t.Fatalf("inbound commands = %+v", inbound)
+	}
+	if got := engine.ApplyBlock("PROMPT", regex.DirectionInbound, regex.ScopeHistory, 0); got != "" {
+		t.Fatalf("inbound replace = %q", got)
+	}
+}
+
 // TestInvalidRulesSkipped pins tolerance: bad patterns are reported and
 // never applied.
 func TestInvalidRulesSkipped(t *testing.T) {

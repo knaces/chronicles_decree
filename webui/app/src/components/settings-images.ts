@@ -9,7 +9,7 @@ import { connections, connectionsFor } from "../state/connections";
 import type { Connection } from "../api/types";
 import { errorMessage } from "../api/errors";
 
-// Images tab: application defaults for automatic and manual images.
+// Images tab: connection and prompt defaults for manual and regex images.
 export class SettingsImages extends LitElement {
   static properties = {
     _connections: { state: true },
@@ -51,14 +51,8 @@ export class SettingsImages extends LitElement {
       const [profile, conns] = await Promise.all([loadProfile(), connections.load()]);
       this._connections = conns;
       const raw = configObject(profile, "image");
-      const auto = (raw["auto"] ?? {}) as Record<string, unknown>;
       const fallback = defaultImageSettings();
       this._f = {
-        enabled: auto["enabled"] === true,
-        every_n: auto["every_n"] ?? fallback.auto.every_n,
-        probability: auto["probability"] ?? fallback.auto.probability,
-        source: auto["source"] ?? fallback.auto.source,
-        regex: auto["regex"] ?? fallback.auto.regex,
         image_connection: raw["image_connection"] ?? fallback.image_connection,
         image_text_connection: raw["image_text_connection"] ?? fallback.image_text_connection,
         image_style: raw["image_style"] ?? fallback.image_style,
@@ -95,17 +89,11 @@ export class SettingsImages extends LitElement {
   private async save(): Promise<void> {
     try {
       const existing = configObject(await loadProfile(), "image");
+      // The old automatic-trigger block is superseded by regex commands.
+      delete existing["auto"];
       await saveUserConfig({
         image: {
           ...existing,
-          auto: {
-            ...((existing["auto"] as Record<string, unknown> | undefined) ?? {}),
-            enabled: this._f["enabled"] === true,
-            every_n: Number(this._f["every_n"]) || 1,
-            probability: Math.max(0, Math.min(1, Number(this._f["probability"]) || 0)),
-            source: this._f["source"] || "universe",
-            regex: this._f["regex"] || "",
-          },
           image_connection: Number(this._f["image_connection"]) || 0,
           image_text_connection: Number(this._f["image_text_connection"]) || 0,
           image_style: this._f["image_style"] || "",
@@ -137,7 +125,7 @@ export class SettingsImages extends LitElement {
     return renderOverridePanel({
       title: "Images",
       description:
-        "Application defaults for automatic and manual images. Scenarios and chats can override these.",
+        "Application defaults for /image requests and regex image commands. Scenarios and chats can override these.",
       dirty: true,
       saveLabel: "save image defaults",
       onSave: () => void this.save(),

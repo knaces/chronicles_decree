@@ -1,15 +1,6 @@
 // Image settings, rows, and pull windows.
 
-export interface ImageAutoSettings {
-  enabled: boolean;
-  every_n: number;
-  probability: number;
-  source: "universe" | "any" | string;
-  regex: string;
-}
-
 export interface ImageSettings {
-  auto: ImageAutoSettings;
   image_connection: number;
   image_text_connection: number;
   image_style: string;
@@ -27,13 +18,10 @@ export interface ImageSettings {
   image_negativeprompt: string;
 }
 
-// Chat-level sparse image patch: top-level settings plus the flattened auto
-// block (enabled/every_n/probability/source/regex), which the server accepts
-// as flat keys.
-export type ImageSettingsPatch = Partial<Omit<ImageSettings, "auto">> &
-  Partial<ImageAutoSettings> & {
-    clear?: Array<keyof Omit<ImageSettings, "auto"> | keyof ImageAutoSettings>;
-  };
+// Chat-level sparse image patch.
+export type ImageSettingsPatch = Partial<ImageSettings> & {
+  clear?: Array<keyof ImageSettings>;
+};
 
 export interface ImageView {
   id: number;

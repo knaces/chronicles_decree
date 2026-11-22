@@ -140,7 +140,6 @@
 | `server/src/chat/image_internal_test.go` | `TestLocalProviderBase` | test |
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateMissingSource` | test |
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateVariant` | test |
-| `server/src/chat/image_test.go` | `TestAutoImageTrigger` | test |
 | `server/src/chat/image_test.go` | `TestEffectiveImageSettingsPrecedence` | test |
 | `server/src/chat/image_test.go` | `TestHistorySettingsLayers` | test |
 | `server/src/chat/image_test.go` | `TestImageConnectionValidation` | test |
@@ -227,6 +226,9 @@
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewSceneMatchesReply` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanGoldenBlockOrder` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanSharedWrapping` | test |
+| `server/src/chat/regex_commands_internal_test.go` | `TestParseImageCommand` | test |
+| `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandInbound` | test |
+| `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandOutbound` | test |
 | `server/src/chat/regex_test.go` | `TestRegexTransforms` | test |
 | `server/src/chat/reply_test.go` | `TestReplyGenerationGuard` | test |
 | `server/src/chat/reply_test.go` | `TestReplyKeepsReasoning` | test |
@@ -489,6 +491,7 @@
 | `server/src/refs/refs_test.go` | `TestMerge` | test |
 | `server/src/refs/refs_test.go` | `TestNormalize` | test |
 | `server/src/refs/refs_test.go` | `TestNormalizeFold` | test |
+| `server/src/regex/regex_test.go` | `TestCommandExpansion` | test |
 | `server/src/regex/regex_test.go` | `TestCompileApplyOrder` | test |
 | `server/src/regex/regex_test.go` | `TestFlagsAndCaptures` | test |
 | `server/src/regex/regex_test.go` | `TestInvalidRulesSkipped` | test |
@@ -568,6 +571,7 @@
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsCharacterTemplates` | test |
+| `server/src/space/space_test.go` | `TestSpaceSeedsDefaultRegex` | test |
 | `server/src/space/space_test.go` | `TestSpacesAreIsolated` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeClearWinsOverValue` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeTyped` | test |
@@ -900,8 +904,12 @@
 | `webui/app/src/components/prompt-dialog.test.ts` | is a modal dialog and focuses the confirm button |
 | `webui/app/src/components/prompt-dialog.test.ts` | prompt dialog accessibility |
 | `webui/app/src/components/regex-rules-editor.test.ts` | accepts a history rule with an older_than window |
+| `webui/app/src/components/regex-rules-editor.test.ts` | copies a rule after itself with a unique name |
+| `webui/app/src/components/regex-rules-editor.test.ts` | moves a rule to history when an older_than window is set |
+| `webui/app/src/components/regex-rules-editor.test.ts` | regex-rules-editor |
 | `webui/app/src/components/regex-rules-editor.test.ts` | rejects negative windows and unknown scopes |
 | `webui/app/src/components/regex-rules-editor.test.ts` | rejects older_than outside history scope |
+| `webui/app/src/components/regex-rules-editor.test.ts` | shows the command field and the flag multiselect |
 | `webui/app/src/components/regex-rules-editor.test.ts` | validateRegexRules |
 | `webui/app/src/components/rich-text.test.ts` | escapes raw HTML instead of executing it |
 | `webui/app/src/components/rich-text.test.ts` | marks dialogue spans without dropping the quote characters |

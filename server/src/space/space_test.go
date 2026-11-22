@@ -2,15 +2,19 @@ package space
 
 import (
 	"context"
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
+	"chronicles-decree/server/src/user"
 )
 
 func writeUniverse(t *testing.T, root, name, note string) {
@@ -70,6 +74,57 @@ func TestSpaceSeedsCharacterTemplates(t *testing.T) {
 	}
 	if len(list2) != 1 {
 		t.Fatalf("re-seeded duplicates = %+v", list2)
+	}
+}
+
+func TestSpaceSeedsDefaultRegex(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	templates := filepath.Join(t.TempDir(), "templates")
+	rule := regex.Rule{
+		Name: "image_tag", Find: `<image>(.*?)</image>`, Flags: "s",
+		Direction: regex.DirectionOutbound, Command: "/image raw $1",
+	}
+	mgr := NewManager(data, templates, filepath.Join(templates, "character"),
+		defaults.Defaults{User: defaults.User{Regex: []regex.Rule{rule}}}, api.NewClient())
+	defer mgr.Close(context.Background())
+	ctx := context.Background()
+
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	raw, err := json.Marshal(profile.Config["regex"])
+	if err != nil {
+		t.Fatalf("marshal regex: %v", err)
+	}
+	if !strings.Contains(string(raw), `"image_tag"`) || !strings.Contains(string(raw), `"/image raw $1"`) {
+		t.Fatalf("seeded regex = %s", raw)
+	}
+
+	// The key now belongs to the profile: editing it to an empty list must
+	// not reseed on the next open.
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{"regex": []any{}}}); err != nil {
+		t.Fatalf("clear regex: %v", err)
+	}
+	mgr.Close(ctx)
+	mgr2 := NewManager(data, templates, filepath.Join(templates, "character"),
+		defaults.Defaults{User: defaults.User{Regex: []regex.Rule{rule}}}, api.NewClient())
+	defer mgr2.Close(ctx)
+	sp2, err := mgr2.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space 2: %v", err)
+	}
+	profile2, err := sp2.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile 2: %v", err)
+	}
+	if rules, ok := profile2.Config["regex"].([]any); !ok || len(rules) != 0 {
+		t.Fatalf("regex reseeded after clear: %#v", profile2.Config["regex"])
 	}
 }
 

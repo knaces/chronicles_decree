@@ -14,28 +14,14 @@ import { connections, connectionsFor } from "../state/connections";
 import type {
   ChatInfo,
   Connection,
-  ImageAutoSettings,
   ImageSettings,
   ImageSettingsPatch,
 } from "../api/types";
 import { errorMessage } from "../api/errors";
 
-// The auto block is exposed as flat keys on the chat patch.
-const AUTO_KEYS = ["enabled", "every_n", "probability", "source", "regex"] as const;
-type AutoKey = (typeof AUTO_KEYS)[number];
-
-function isAutoKey(key: ImageKey): key is AutoKey {
-  return (AUTO_KEYS as readonly string[]).includes(key);
-}
-
 const imageAccess: FieldAccess<ImageSettings, ImageKey> = {
-  get: (config, key) => (isAutoKey(key) ? config.auto[key] : config[key]),
-  set: (config, key, value) => {
-    if (isAutoKey(key)) {
-      return { ...config, auto: { ...config.auto, [key]: value } as ImageAutoSettings };
-    }
-    return { ...config, [key]: value } as ImageSettings;
-  },
+  get: (config, key) => config[key],
+  set: (config, key, value) => ({ ...config, [key]: value }) as ImageSettings,
 };
 
 // Chat-level image overrides: sparse fields layered over profile,

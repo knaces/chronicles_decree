@@ -9,6 +9,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strings"
 	"sync"
 
 	"chronicles-decree/server/src/api"
@@ -128,6 +129,22 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	universes.SetNotifier(bus.Publish)
 	profile := user.New(store)
 	profile.SetNotifier(bus.Publish)
+	// Seed the shipped regex rules (the default image trigger) once: the
+	// key is then owned by the profile and editable in Settings → Regex.
+	if p, err := profile.Get(ctx); err == nil {
+		if _, ok := p.Config["regex"]; !ok && len(m.defaults.User.Regex) > 0 {
+			if p.Config == nil {
+				p.Config = map[string]any{}
+			}
+			p.Config["regex"] = m.defaults.User.Regex
+			if strings.TrimSpace(p.Name) == "" {
+				p.Name = "User"
+			}
+			if _, err := profile.Update(ctx, p); err != nil {
+				log.Printf("space %d: seed regex defaults: %v", userID, err)
+			}
+		}
+	}
 	secretsMgr, err := secrets.New(store, filepath.Join(dir, "secret.key"))
 	if err != nil {
 		return fail(err)

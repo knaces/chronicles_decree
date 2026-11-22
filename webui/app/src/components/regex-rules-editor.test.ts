@@ -1,5 +1,7 @@
+// @vitest-environment happy-dom
 import { describe, expect, it } from "vitest";
 import type { RegexRule } from "../api/types";
+import "./regex-rules-editor";
 import { validateRegexRules } from "./regex-rules-editor";
 
 /** Minimal valid rule; each test overrides the field it exercises. */
@@ -28,5 +30,61 @@ describe("validateRegexRules", () => {
     expect(validateRegexRules([rule({ scope: "sideways" as RegexRule["scope"] })])).toContain(
       "scope must be all, history, or prompt",
     );
+  });
+});
+
+describe("regex-rules-editor", () => {
+  async function mount(rules: RegexRule[]) {
+    const el = document.createElement("regex-rules-editor") as HTMLElement & {
+      rules: RegexRule[];
+      updateComplete: Promise<unknown>;
+      shadowRoot: ShadowRoot;
+    };
+    el.rules = rules;
+    document.body.appendChild(el);
+    await el.updateComplete;
+    return el;
+  }
+
+  it("copies a rule after itself with a unique name", async () => {
+    const el = await mount([rule({ name: "image_tag" })]);
+    let changed: RegexRule[] = [];
+    el.addEventListener("rules-change", (event) => {
+      changed = (event as CustomEvent<RegexRule[]>).detail;
+    });
+    const copy = [...el.shadowRoot.querySelectorAll("button")].find(
+      (button) => button.textContent?.trim() === "copy",
+    ) as HTMLButtonElement;
+    copy.click();
+    expect(changed).toHaveLength(2);
+    expect(changed[0].name).toBe("image_tag");
+    expect(changed[1].name).toBe("image_tag COPY");
+    expect(changed[1].find).toBe("a");
+    document.body.innerHTML = "";
+  });
+
+  it("shows the command field and the flag multiselect", async () => {
+    const el = await mount([rule({ command: "image raw $1", flags: "is" })]);
+    expect(el.shadowRoot.querySelector('input[placeholder="image raw $1"]')).not.toBeNull();
+    const flags = el.shadowRoot.querySelector("ui-multiselect") as HTMLElement & {
+      values: string[];
+    };
+    expect(flags).not.toBeNull();
+    expect(flags.values).toEqual(["i", "s"]);
+    document.body.innerHTML = "";
+  });
+
+  it("moves a rule to history when an older_than window is set", async () => {
+    const el = await mount([rule({ scope: "all" })]);
+    let changed: RegexRule[] = [];
+    el.addEventListener("rules-change", (event) => {
+      changed = (event as CustomEvent<RegexRule[]>).detail;
+    });
+    const age = [...el.shadowRoot.querySelectorAll("input[type=number]")][0] as HTMLInputElement;
+    age.value = "2";
+    age.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(changed[0].scope).toBe("history");
+    expect(changed[0].older_than).toBe(2);
+    document.body.innerHTML = "";
   });
 });

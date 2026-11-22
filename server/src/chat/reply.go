@@ -74,7 +74,14 @@ func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit fun
 		// materializes the greeting if this is the first prompt).
 		setup: func(ctx context.Context) (storage.ChatTurn, error) {
 			member := int64(0)
-			return m.AppendTurn(ctx, chatID, "user", &member, text)
+			turn, err := m.AppendTurn(ctx, chatID, "user", &member, text)
+			if err != nil {
+				return storage.ChatTurn{}, err
+			}
+			// Inbound command rules run once on the new prompt, not on
+			// every prompt rebuild.
+			m.runInboundCommands(ctx, chatID, text, turn.ID)
+			return turn, nil
 		},
 	}, emit)
 }
@@ -132,7 +139,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	// <preplan>/<state> extraction + outbound transform, on the final
 	// text: per-chunk regex would break across boundaries.
 	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, true)
-	visible := m.applyOutbound(ctx, chatID, stripped)
+	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped)
 
 	// The main universe reply becomes a transient draft.
 	groupID := newGroupID(chatID)
@@ -171,7 +178,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 		CreatedAt: anchor.TS, UpdatedAt: time.Now().Unix(),
 	})
 	m.armGroupTimer(chatID, groupID)
-	m.maybeAutoImage(ctx, chatID, anchor.ID, visible)
+	m.runRegexCommands(ctx, chatID, &anchor.ID, commands)
 	return nil
 }
 

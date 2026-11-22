@@ -615,7 +615,7 @@ export class AppShell extends LitElement {
     this.showConnectionGuide(choice.need, choice.reason);
   };
 
-  // Server-originated not_configured failures (party turns, auto image,
+  // Server-originated not_configured failures (party turns, regex image
   // streamed reply) reach the shell through this window event.
   private onConnectionNeeded = (event: Event): void => {
     this.openConnectionGuide(event);

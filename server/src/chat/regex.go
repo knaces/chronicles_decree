@@ -81,8 +81,24 @@ func regexRulesFromConfig(config map[string]any) []regex.Rule {
 }
 
 // applyOutbound transforms visible model output before storage, then
-// expands {{user}}.
+// expands {{user}}. Commands are discarded; use applyOutboundCommands on the
+// main reply path.
 func (m *Manager) applyOutbound(ctx context.Context, chatID int64, text string) string {
-	text = m.regexEngine(ctx, chatID).Apply(text, regex.DirectionOutbound)
-	return macros.ExpandUser(text, m.userDisplayName(ctx, chatID))
+	out, _ := m.applyOutboundCommands(ctx, chatID, text)
+	return out
+}
+
+// applyOutboundCommands transforms visible model output and returns the
+// commands carried by matching outbound rules.
+func (m *Manager) applyOutboundCommands(ctx context.Context, chatID int64, text string) (string, []regex.Command) {
+	out, commands := m.regexEngine(ctx, chatID).ApplyOutbound(text)
+	return macros.ExpandUser(out, m.userDisplayName(ctx, chatID)), commands
+}
+
+// runInboundCommands scans the new user prompt for inbound command rules.
+// It runs once at send time (not on prompt rebuilds) and anchors any image to
+// that user turn.
+func (m *Manager) runInboundCommands(ctx context.Context, chatID int64, text string, turnID int64) {
+	commands := m.regexEngine(ctx, chatID).Commands(text, regex.DirectionInbound, regex.ScopeHistory, 0)
+	m.runRegexCommands(ctx, chatID, &turnID, commands)
 }

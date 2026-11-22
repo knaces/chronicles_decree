@@ -482,75 +482,6 @@ func TestImageHistoryMinimums(t *testing.T) {
 	}
 }
 
-// TestAutoImageTrigger pins every-N, probability, and regex gating.
-func TestAutoImageTrigger(t *testing.T) {
-	t.Parallel()
-	m, fs, store, chatID, provider := newImageStack(t)
-	ctx := context.Background()
-
-	tr := &lockedTransport{reply: "main reply"}
-	m.SetReplyDeps(tr, fakeSecrets{})
-	fs.payload = scroll.Payload{Blocks: []scroll.Block{
-		{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
-	}}
-
-	enabled := true
-	every := 2
-	prob := 1.0
-	source := "universe"
-	regex := ""
-	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
-		Enabled: &enabled, EveryN: &every, Probability: &prob, Source: &source, Regex: &regex,
-	}}); err != nil {
-		t.Fatalf("settings: %v", err)
-	}
-
-	reply := func() {
-		t.Helper()
-		if err := m.Reply(ctx, chatID, "go", func(chat.ReplyEvent) error { return nil }); err != nil {
-			t.Fatalf("Reply: %v", err)
-		}
-	}
-
-	reply()
-	if imgs, _ := store.ListImages(ctx, chatID, nil); len(imgs) != 0 {
-		t.Fatalf("first reply should not queue an image: %+v", imgs)
-	}
-	reply()
-	waitForImageCount(t, store, chatID, 1)
-	waitForProviderRequests(t, provider, 1)
-	if provider.requestCount() != 1 {
-		t.Fatalf("provider requests = %d, want 1", provider.requestCount())
-	}
-
-	// Regex gate: a non-matching reply keeps the counter moving but
-	// must not queue an image.
-	regex = "dragon"
-	one := 1
-	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
-		EveryN: &one, Regex: &regex,
-	}}); err != nil {
-		t.Fatalf("regex settings: %v", err)
-	}
-	reply()
-	if imgs, _ := store.ListImages(ctx, chatID, nil); len(imgs) != 1 {
-		t.Fatalf("regex mismatch queued an image: %+v", imgs)
-	}
-
-	// Probability 0 disables even a matching reply.
-	zero := 0.0
-	regex = ""
-	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Image: &chat.ImageSettingsPatch{
-		Probability: &zero, Regex: &regex,
-	}}); err != nil {
-		t.Fatalf("probability settings: %v", err)
-	}
-	reply()
-	if imgs, _ := store.ListImages(ctx, chatID, nil); len(imgs) != 1 {
-		t.Fatalf("probability 0 queued an image: %+v", imgs)
-	}
-}
-
 func waitForImageCount(t *testing.T, store *storage.Manager, chatID int64, want int) {
 	t.Helper()
 	deadline := time.Now().Add(5 * time.Second)
@@ -564,20 +495,6 @@ func waitForImageCount(t *testing.T, store *storage.Manager, chatID int64, want 
 		}
 		if time.Now().After(deadline) {
 			t.Fatalf("images = %d, want %d", len(imgs), want)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-}
-
-func waitForProviderRequests(t *testing.T, provider *mockImageProvider, want int) {
-	t.Helper()
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		if provider.requestCount() >= want {
-			return
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("provider requests = %d, want %d", provider.requestCount(), want)
 		}
 		time.Sleep(20 * time.Millisecond)
 	}

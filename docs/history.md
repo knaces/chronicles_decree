@@ -172,7 +172,14 @@ phase; do not log every commit here.
   ahead of expressions/TTS: D-028 extracted the menu open-path/hover/typeahead
   state machine into `menu/controller.ts` (`MenuController`, no DOM) with unit
   tests, leaving `app-menu` as the render mirror plus focus/DOM adapter; D-012
-  and D-026 remain. Full `scripts/check` passed.
+  and D-026 remain. Regex commands then generalized image triggers: rules gained
+  `command` (with `$1..$n`), `Engine.ApplyOutbound`/`Commands`, a flags
+  multiselect and a rule copy action in the shared editor. Inbound commands run
+  once at send time; outbound commands run after the main reply or a main
+  regeneration. The shipped `image_tag` rule (`<image>(.*?)</image>` →
+  `/image raw $1`) is seeded once into `user.config.regex`, and the separate
+  `image.auto` trigger (enabled/every_n/probability/source/regex) plus
+  `image.counter` were removed. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

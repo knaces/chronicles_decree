@@ -46,7 +46,7 @@ export const GENERATION_PANES: GenerationPaneDef[] = [
   {
     id: "images",
     label: "Images",
-    hint: "Image target, prompt generation, and automatic image triggers.",
+    hint: "Image target, prompt generation, and /image request defaults.",
   },
 ];
 

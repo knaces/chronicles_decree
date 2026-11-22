@@ -142,6 +142,8 @@ export interface RegexRule {
   name: string;
   find: string;
   replace: string;
+  /** Optional prompt command run per match; $1..$n expand from the groups. */
+  command?: string;
   flags?: string;
   direction?: "inbound" | "outbound" | "both";
   scope?: "all" | "history" | "prompt";

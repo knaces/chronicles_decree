@@ -1,6 +1,10 @@
 package defaults
 
-import "strings"
+import (
+	"strings"
+
+	"chronicles-decree/server/src/regex"
+)
 
 // Companion configures the Python LLMLingua-2 companion process.
 type Companion struct {
@@ -237,6 +241,12 @@ type User struct {
 	// the exact JSON schema, and the user-message wrapper for universe and
 	// character drafts (reviewed in the editor, never auto-saved).
 	Guided GuidedDefaults `json:"guided,omitempty"`
+
+	// Regex is the shipped profile rule seed. A space seeds it into
+	// user.config.regex when that key is absent, so the default image
+	// trigger is visible and editable in Settings → Regex (cards add
+	// their own rules through their `regex` field).
+	Regex []regex.Rule `json:"regex,omitempty"`
 }
 
 // GuidedDefaults is the shipped guided card-generation text.

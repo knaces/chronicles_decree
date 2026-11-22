@@ -5,6 +5,25 @@
 // them as settings; profiles and chats append to them.
 {
 	"user": {
+		// Profile regex rules seeded into a new profile's config. The image
+		// trigger is data, not a separate trigger setting: the model emits an
+		// <image>...</image> block, the rule strips it from the visible reply,
+		// and the command queues a raw image from the capture group. A space
+		// seeds this list once (until user.config.regex exists); users can
+		// edit or delete it in Settings → Regex.
+		"regex": [
+			{
+				"name": "image_tag",
+				"find": "<image>(.*?)</image>",
+				"replace": "",
+				"flags": "s",
+				"direction": "outbound",
+				"scope": "all",
+				"command": "/image raw $1",
+				"enabled": true
+			}
+		],
+
 		"party_generation": {
 			"single": "It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presense tense character beats without advancing the scene. Keep your response concise and consistent with existing personalities.",
 			"group": "It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presense tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>. Keep your response concise and consistent with existing personalities.",

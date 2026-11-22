@@ -254,7 +254,7 @@ export async function hasConnectionsFor(need: ConnectionNeed): Promise<boolean> 
 /**
  * Tells the shell a server-originated failure needs a connection (D-037).
  * The shell turns the window event into the connection-guide overlay, so
- * async failures (party turns, auto image) can guide instead of only toast.
+ * async failures (party turns, regex image commands) can guide instead of only toast.
  * Dedicated event name: other windows do not need to react.
  */
 export function notifyConnectionNeeded(code: string | undefined, need: ConnectionNeed = "chat"): void {

@@ -3,6 +3,15 @@ import type { RegexRule } from "../api/types";
 import { errorMessage } from "../api/errors";
 import { sharedStyles } from "./styles";
 import "./ui-help";
+import "./ui-multiselect";
+
+/** Regex flags offered by the multiselect; unknown saved flags still render. */
+const FLAG_OPTIONS = [
+  { value: "i", label: "i", meta: "ignore case" },
+  { value: "m", label: "m", meta: "multiline" },
+  { value: "s", label: "s", meta: "dotall" },
+  { value: "U", label: "U", meta: "ungreedy" },
+];
 
 /** Shared validation for profile and universe regex rules. */
 export function validateRegexRules(rules: RegexRule[]): string {
@@ -55,11 +64,14 @@ export class RegexRulesEditor extends LitElement {
       }
       .grid {
         display: grid;
-        grid-template-columns: 1.2fr 1.6fr 1.4fr 0.5fr;
+        grid-template-columns: 1.1fr 1.6fr 1.4fr 1fr;
         gap: var(--space-1);
       }
       .grid.second {
         grid-template-columns: 0.9fr 0.9fr 0.7fr auto;
+      }
+      .command {
+        grid-column: 1 / -1;
       }
       label {
         display: grid;
@@ -156,6 +168,18 @@ export class RegexRulesEditor extends LitElement {
     this.changed(this._rules.filter((_, i) => i !== index));
   }
 
+  /** Duplicate one rule directly after itself with a unique name. */
+  private copyRule(index: number): void {
+    const source = this._rules[index];
+    if (!source) return;
+    const names = new Set(this._rules.map((rule) => rule.name));
+    let name = `${source.name || "rule"} COPY`;
+    for (let n = 2; names.has(name); n++) name = `${source.name || "rule"} COPY ${n}`;
+    const copy = [...this._rules];
+    copy.splice(index + 1, 0, { ...source, name });
+    this.changed(copy);
+  }
+
   private add(): void {
     this.changed([
       ...this._rules,
@@ -163,6 +187,7 @@ export class RegexRulesEditor extends LitElement {
         name: "",
         find: "",
         replace: "",
+        command: "",
         direction: "both",
         scope: "all",
         enabled: true,
@@ -176,11 +201,20 @@ export class RegexRulesEditor extends LitElement {
         <div class="grid">
           <label>name <ui-help label="rule name" text="Label for this rule in the list; not sent to the model."></ui-help><input .value=${rule.name} @change=${(e: Event) => this.patch(index, { name: (e.target as HTMLInputElement).value })} /></label>
           <label>find <ui-help label="find" text="Regular expression. {{user}} and {{self}} are expanded before matching."></ui-help><input .value=${rule.find} @change=${(e: Event) => this.patch(index, { find: (e.target as HTMLInputElement).value })} /></label>
-          <label>replace <ui-help label="replace" text="Replacement text; capture groups use $1, $2, and so on."></ui-help><input .value=${rule.replace} @change=${(e: Event) => this.patch(index, { replace: (e.target as HTMLInputElement).value })} /></label>
-          <label>flags <ui-help label="flags" text="Regex flags: i (ignore case), m (multiline), s (dotall), U (ungreedy)."></ui-help><input .value=${rule.flags ?? ""} placeholder="im" @change=${(e: Event) => this.patch(index, { flags: (e.target as HTMLInputElement).value })} /></label>
+          <label>replace <ui-help label="replace" text="Replacement text; capture groups use $1, $2, and so on. Leave blank to strip the match."></ui-help><input .value=${rule.replace} @change=${(e: Event) => this.patch(index, { replace: (e.target as HTMLInputElement).value })} /></label>
+          <label>flags <ui-help label="flags" text="Regex flags: i (ignore case), m (multiline), s (dotall), U (ungreedy)."></ui-help>
+            <ui-multiselect
+              .values=${Array.from(rule.flags ?? "")}
+              .options=${FLAG_OPTIONS}
+              .allowCreate=${false}
+              placeholder="flags"
+              @change=${(e: CustomEvent<string[]>) => this.patch(index, { flags: e.detail.join("") })}
+            ></ui-multiselect>
+          </label>
         </div>
+        <label class="command">command <ui-help label="command" text="Optional prompt command run once per match. $1..$n expand from the capture groups and a leading slash is optional. Outbound rules run it on the model reply (for example image raw $1); inbound rules run it once on the new user prompt."></ui-help><input .value=${rule.command ?? ""} placeholder="image raw $1" @change=${(e: Event) => this.patch(index, { command: (e.target as HTMLInputElement).value })} /></label>
         <div class="grid second">
-          <label>direction <ui-help label="direction" text="inbound transforms the prompt before it is sent; outbound transforms the visible reply."></ui-help>
+          <label>direction <ui-help label="direction" text="inbound transforms the prompt before it is sent; outbound transforms the visible reply. Commands run on the reply (outbound) or once at send time (inbound)."></ui-help>
             <select .value=${rule.direction ?? "both"} @change=${(e: Event) => this.patch(index, { direction: (e.target as HTMLSelectElement).value as RegexRule["direction"] })}>
               <option value="both">both</option>
               <option value="inbound">inbound</option>
@@ -202,6 +236,7 @@ export class RegexRulesEditor extends LitElement {
         <div class="row">
           <button type="button" @click=${() => this.move(index, -1)}>up</button>
           <button type="button" @click=${() => this.move(index, 1)}>down</button>
+          <button type="button" @click=${() => this.copyRule(index)}>copy</button>
           <button type="button" @click=${() => this.removeRule(index)}>delete</button>
         </div>
       </div>
@@ -213,7 +248,10 @@ export class RegexRulesEditor extends LitElement {
       <div class="muted">
         Rules run in order. Card rules run before profile rules. Inbound transforms the prompt;
         outbound transforms visible model output before storage. History scope only touches chat
-        turns, so a scenario greeting can carry setup text that never reaches the model.
+        turns, so a scenario greeting can carry setup text that never reaches the model. A command
+        turns a match into an action: the shipped image rule strips &lt;image&gt;…&lt;/image&gt; and queues
+        <code>image raw $1</code>. Add the matching instruction to a promptbook entry or a card to
+        invite the model to emit that block.
       </div>
       ${this._rules.map((rule, index) => this.ruleForm(rule, index))}
       <div class="row">

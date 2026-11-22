@@ -29,10 +29,9 @@ const (
 	PromptbookRefs = "promptbook.refs"
 	LorebookRefs   = "lorebook.refs"
 
-	Image        = "image.settings"
-	ImageCounter = "image.counter"
-	History      = "history.settings"
-	Party        = "party.settings"
+	Image   = "image.settings"
+	History = "history.settings"
+	Party   = "party.settings"
 
 	// Context is the per-chat window budget override
 	// ({max_tokens, rebuild_turns}; 0 = inherit).

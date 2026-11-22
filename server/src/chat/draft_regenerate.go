@@ -74,13 +74,19 @@ func (m *Manager) RegenerateDraft(ctx context.Context, chatID int64, key string,
 		return err
 	}
 	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, member == 0)
-	visible := m.applyOutbound(ctx, chatID, stripped)
+	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped)
 	state, err := m.addDraftVariant(ctx, chatID, key, Variant{
 		Text: visible, Summary: summary, Reasoning: gen.reasoning,
 		Prompt: m.promptMetaFor(ctx, chatID, gen, msgs, final),
 	})
 	if err != nil {
 		return err
+	}
+	if member == 0 {
+		anchor := snapshot.AnchorTurnID
+		if anchor > 0 {
+			m.runRegexCommands(ctx, chatID, &anchor, commands)
+		}
 	}
 	return emit(ReplyEvent{
 		Kind: ReplyEventDone, Text: visible, Member: member,
@@ -235,13 +241,19 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		return err
 	}
 	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, member == 0)
-	visible := m.applyOutbound(ctx, chatID, stripped)
+	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped)
 	state, err := m.addDraftVariant(ctx, chatID, targetKey, Variant{
 		Text: visible, Summary: summary, Reasoning: gen.reasoning,
 		Prompt: m.promptMetaFor(ctx, chatID, gen, msgs, final),
 	})
 	if err != nil {
 		return err
+	}
+	if member == 0 {
+		anchor := target.Meta.AnchorTurnID
+		if anchor > 0 {
+			m.runRegexCommands(ctx, chatID, &anchor, commands)
+		}
 	}
 	return emit(ReplyEvent{
 		Kind: ReplyEventDone, Text: visible, Member: member,
