@@ -10,7 +10,7 @@ import (
 // in one transaction. Connections, APIs, and secrets are kept unless
 // clearConnections is set; the user identity row always stays.
 func (m *Manager) ResetProfileContent(ctx context.Context, clearConnections bool) error {
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return fmt.Errorf("storage: reset profile begin: %w", err)
 	}

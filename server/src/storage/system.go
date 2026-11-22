@@ -250,7 +250,7 @@ func (s *SystemStore) DeleteUser(ctx context.Context, id int64) error {
 // UpsertInvitation stores one pending invitation per account, replacing
 // any previous invite for that user.
 func (s *SystemStore) UpsertInvitation(ctx context.Context, tokenHash string, userID int64, expiresAt int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return fmt.Errorf("storage: invitation transaction: %w", err)
 	}

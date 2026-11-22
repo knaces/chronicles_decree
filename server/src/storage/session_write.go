@@ -8,7 +8,7 @@ import (
 	"strconv"
 )
 
-// execer is satisfied by *sql.DB and *sql.Tx, so a repo operation can run
+// execer is satisfied by *sql.DB and writeTx, so a repo operation can run
 // standalone or inside a caller-owned transaction without a second copy of
 // its SQL.
 type execer interface {
@@ -25,7 +25,7 @@ func (m *Manager) InitChatSession(ctx context.Context, chatID int64, values map[
 	if err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return fmt.Errorf("storage: init chat begin: %w", err)
 	}
@@ -67,7 +67,7 @@ func (m *Manager) PutPartyMembers(ctx context.Context, chatID int64, members []P
 	if err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return fmt.Errorf("storage: put party begin: %w", err)
 	}
@@ -152,7 +152,7 @@ func putPartyMember(ctx context.Context, ex execer, p PartyMember) error {
 
 // nextPartyIDTx reserves a monotonic party id inside a transaction: the
 // counter never recycles an id after deletion, and id 0 stays the user row.
-func nextPartyIDTx(ctx context.Context, tx *sql.Tx) (int64, error) {
+func nextPartyIDTx(ctx context.Context, tx writeTx) (int64, error) {
 	var maxID int64
 	if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(id), 0) FROM party`).Scan(&maxID); err != nil {
 		return 0, fmt.Errorf("storage: party max id: %w", err)

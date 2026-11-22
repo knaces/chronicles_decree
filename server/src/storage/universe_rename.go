@@ -76,7 +76,7 @@ func (m *Manager) RenameUniverseReferences(ctx context.Context, oldName, newName
 	}
 
 	now := time.Now().UnixMilli()
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		m.rollbackUniverseChats(ctx, updated, oldName)
 		return report, fmt.Errorf("storage: rename references begin: %w", err)

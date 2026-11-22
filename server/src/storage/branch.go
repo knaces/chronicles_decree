@@ -9,7 +9,6 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"fmt"
 	"time"
 )
@@ -45,7 +44,7 @@ func (m *Manager) CloneChatBranch(ctx context.Context, srcChatID, dstChatID int6
 	if err != nil {
 		return BranchCloneResult{}, err
 	}
-	tx, err := dst.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, dst)
 	if err != nil {
 		return BranchCloneResult{}, fmt.Errorf("storage: clone branch begin: %w", err)
 	}
@@ -170,7 +169,7 @@ func (m *Manager) CloneChatBranch(ctx context.Context, srcChatID, dstChatID int6
 
 // insertBranchImage inserts one image row inside a transaction and returns
 // its id. Path is filled by the caller after the asset copy.
-func insertBranchImage(ctx context.Context, tx *sql.Tx, r ImageRecord) (int64, error) {
+func insertBranchImage(ctx context.Context, tx writeTx, r ImageRecord) (int64, error) {
 	now := time.Now().Unix()
 	if r.CreatedAt == 0 {
 		r.CreatedAt = now

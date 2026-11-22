@@ -78,7 +78,7 @@ func (m *Manager) GetUniverseBySource(ctx context.Context, source, key string) (
 // one immediate transaction.
 func (m *Manager) SaveUniverse(ctx context.Context, rec UniverseRecord) (UniverseRecord, error) {
 	now := time.Now().Unix()
-	tx, err := m.core.BeginTx(ctx, nil) // _txlock=immediate
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return UniverseRecord{}, fmt.Errorf("storage: save universe begin: %w", err)
 	}
@@ -142,7 +142,7 @@ func (m *Manager) RenameUniverse(ctx context.Context, oldName, newName, config s
 
 // DeleteUniverse removes one card and its character rows.
 func (m *Manager) DeleteUniverse(ctx context.Context, name string) error {
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return fmt.Errorf("storage: delete universe begin: %w", err)
 	}
@@ -231,7 +231,7 @@ func (m *Manager) DeleteUniverseCharacters(ctx context.Context, universeID int64
 // transaction (used by imports that replace the whole card set).
 func (m *Manager) ReplaceUniverseCharacters(ctx context.Context, universeID int64, cards []UniverseCharacterRecord) error {
 	now := time.Now().Unix()
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return fmt.Errorf("storage: replace universe characters begin: %w", err)
 	}

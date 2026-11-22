@@ -33,7 +33,7 @@ func (m *Manager) SetUniverseSettings(ctx context.Context, chatID int64, values 
 	if err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return fmt.Errorf("storage: settings begin: %w", err)
 	}

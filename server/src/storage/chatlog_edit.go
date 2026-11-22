@@ -45,7 +45,7 @@ func (m *Manager) markPromptStale(ctx context.Context, chatID int64, query strin
 	if err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return fmt.Errorf("storage: mark prompt stale begin: %w", err)
 	}
@@ -93,7 +93,7 @@ func (m *Manager) markPromptStale(ctx context.Context, chatID int64, query strin
 // EditChatTurnText replaces a turn's text and CLEARS compression state
 // (compressed=0, compressed_text=NULL): the text changed, so the old
 // compressed form is stale. The background compressor picks the row up
-// and recompresses it eventually — no active compression at prompt time.
+// and recompresses it eventually â€” no active compression at prompt time.
 func (m *Manager) EditChatTurnText(ctx context.Context, chatID, turnID int64, text string) error {
 	db, err := m.Chat(ctx, chatID)
 	if err != nil {

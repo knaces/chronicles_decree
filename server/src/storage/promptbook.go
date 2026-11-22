@@ -79,7 +79,7 @@ func (m *Manager) UpsertPromptbook(ctx context.Context, rec PromptbookRecord) (P
 	}
 	rec.UpdatedAt = now
 
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return PromptbookRecord{}, fmt.Errorf("storage: upsert promptbook: %w", err)
 	}

@@ -11,7 +11,7 @@ func (m *Manager) NextPartyID(ctx context.Context, chatID int64) (int64, error) 
 	if err != nil {
 		return 0, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return 0, fmt.Errorf("storage: party id begin: %w", err)
 	}

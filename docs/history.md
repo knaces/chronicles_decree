@@ -26,10 +26,12 @@ phase; do not log every commit here.
 ## 2026-11-22 - SQLite tuning and idle lifecycle
 
 **Scope**
-- Every handle opens with `_txlock=immediate` so multi-step writes take the
-  write lock up front; `busy_timeout` (default 5000 ms), `foreign_keys=ON`,
-  per-connection `cache_size` (default 8 MiB), `temp_store=MEMORY`, and a
-  bounded `mmap_size` (default 16 MB) are configurable under `app.sqlite`.
+- Every handle leaves the driver transaction mode deferred; multi-step writes
+  call `beginWrite` (`BEGIN IMMEDIATE`), while reads use ordinary SELECTs or a
+  deferred read transaction. `busy_timeout` (default 5000 ms),
+  `foreign_keys=ON`, per-connection `cache_size` (default 8 MiB),
+  `temp_store=MEMORY`, and a bounded `mmap_size` (default 16 MB) are
+  configurable under `app.sqlite`.
 - Profile v15 rebuilds `universe_character` with `ON DELETE CASCADE`.
 - Idle chat handles checkpoint with `wal_checkpoint(TRUNCATE)` before closing;
   `space.Manager` reaps inactive profiles after `app.spaces.idle_minutes`

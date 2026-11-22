@@ -401,11 +401,7 @@ func normalizeOptions(opts Options) (Options, error) {
 }
 
 func openSQLite(path string, opts Options) (*sql.DB, error) {
-	dsn := path + "?_txlock=immediate"
-	if strings.Contains(path, "?") {
-		dsn = path + "&_txlock=immediate"
-	}
-	db, err := sql.Open("sqlite", dsn)
+	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
 	}

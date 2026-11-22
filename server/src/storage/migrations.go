@@ -14,7 +14,7 @@ import (
 type migration struct {
 	version int
 	name    string
-	apply   func(context.Context, *sql.Tx) error
+	apply   func(context.Context, writeTx) error
 }
 
 var profileMigrations = []migration{
@@ -50,11 +50,11 @@ var systemMigrations = []migration{
 	{version: 3, name: "rotating auth sessions", apply: systemAuthSessionMigration},
 }
 
-func baselineMigration(context.Context, *sql.Tx) error { return nil }
+func baselineMigration(context.Context, writeTx) error { return nil }
 
 // systemSessionAttestationMigration adds the device/fingerprint binding to
 // login sessions: a hashed device token plus UA/IP risk signals.
-func systemSessionAttestationMigration(ctx context.Context, tx *sql.Tx) error {
+func systemSessionAttestationMigration(ctx context.Context, tx writeTx) error {
 	// Fresh databases create the rotating auth tables directly (v3) and have
 	// no legacy sessions table; nothing to do for them.
 	var table int
@@ -94,7 +94,7 @@ func systemSessionAttestationMigration(ctx context.Context, tx *sql.Tx) error {
 // login families (auth_session) and hashed access/refresh tokens (auth_token).
 // Existing sessions keep working as short-lived access tokens; their families
 // start at generation 0 with no refresh token.
-func systemAuthSessionMigration(ctx context.Context, tx *sql.Tx) error {
+func systemAuthSessionMigration(ctx context.Context, tx writeTx) error {
 	if _, err := tx.ExecContext(ctx,
 		`CREATE TABLE IF NOT EXISTS auth_session (
 			id TEXT PRIMARY KEY,
@@ -167,7 +167,7 @@ func systemAuthSessionMigration(ctx context.Context, tx *sql.Tx) error {
 
 // lorebook sheets: persona flag plus the required notes/trigger columns and
 // the optional entries map.
-func profileCharacterLorebookMigration(ctx context.Context, tx *sql.Tx) error {
+func profileCharacterLorebookMigration(ctx context.Context, tx writeTx) error {
 	columns := []struct {
 		name string
 		stmt string
@@ -196,7 +196,7 @@ func profileCharacterLorebookMigration(ctx context.Context, tx *sql.Tx) error {
 
 // profileCharacterMetadataMigration adds the flat sharing metadata that
 // matches the universe card style (created_by + free-form version).
-func profileCharacterMetadataMigration(ctx context.Context, tx *sql.Tx) error {
+func profileCharacterMetadataMigration(ctx context.Context, tx writeTx) error {
 	columns := []struct {
 		name string
 		stmt string
@@ -222,7 +222,7 @@ func profileCharacterMetadataMigration(ctx context.Context, tx *sql.Tx) error {
 
 // profileCharacterImagesMigration adds the tagged image gallery column
 // (JSON []imageasset.Asset).
-func profileCharacterImagesMigration(ctx context.Context, tx *sql.Tx) error {
+func profileCharacterImagesMigration(ctx context.Context, tx writeTx) error {
 	var exists int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM pragma_table_info('character') WHERE name = 'images'`).Scan(&exists); err != nil {
@@ -237,7 +237,7 @@ func profileCharacterImagesMigration(ctx context.Context, tx *sql.Tx) error {
 
 // profileQuickRepliesMigration creates the profile-scoped quick reply
 // table (named composer snippets with optional slash shortcuts).
-func profileQuickRepliesMigration(ctx context.Context, tx *sql.Tx) error {
+func profileQuickRepliesMigration(ctx context.Context, tx writeTx) error {
 	statements := []string{
 		`CREATE TABLE IF NOT EXISTS quick_reply (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -262,7 +262,7 @@ func profileQuickRepliesMigration(ctx context.Context, tx *sql.Tx) error {
 
 // profileCharacterPersonalityMigration adds the plain party-generation
 // personality/example text fields (not lorebook entries).
-func profileCharacterPersonalityMigration(ctx context.Context, tx *sql.Tx) error {
+func profileCharacterPersonalityMigration(ctx context.Context, tx writeTx) error {
 	columns := []struct {
 		name string
 		stmt string
@@ -291,7 +291,7 @@ func profileCharacterPersonalityMigration(ctx context.Context, tx *sql.Tx) error
 // connection setting only; a provider account can back chat and image
 // connections at the same time. Fresh databases never create the column, so
 // the existence check keeps the migration idempotent.
-func profileDropAPITypeMigration(ctx context.Context, tx *sql.Tx) error {
+func profileDropAPITypeMigration(ctx context.Context, tx writeTx) error {
 	var exists int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM pragma_table_info('api') WHERE name = 'type'`).Scan(&exists); err != nil {
@@ -307,7 +307,7 @@ func profileDropAPITypeMigration(ctx context.Context, tx *sql.Tx) error {
 // profilePromptbookIdentityMigration adds the creator/version metadata used
 // by promptbook sharing (D5). Names are canonicalized by the promptbook
 // manager at space open, not here, because chat refs live in per-chat DBs.
-func profilePromptbookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
+func profilePromptbookIdentityMigration(ctx context.Context, tx writeTx) error {
 	columns := []struct {
 		name string
 		ddl  string
@@ -332,7 +332,7 @@ func profilePromptbookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
 }
 
 // profilePromptDefaultsMigration adds the profile-owned prompt snapshot table.
-func profilePromptDefaultsMigration(ctx context.Context, tx *sql.Tx) error {
+func profilePromptDefaultsMigration(ctx context.Context, tx writeTx) error {
 	_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS profile_defaults (
 		id INTEGER PRIMARY KEY,
 		config TEXT NOT NULL,
@@ -345,7 +345,7 @@ func profilePromptDefaultsMigration(ctx context.Context, tx *sql.Tx) error {
 
 // profileUniverseMigration adds the DB-authoritative universe cards and their
 // local character cards. Images stay in the card config and on disk.
-func profileUniverseMigration(ctx context.Context, tx *sql.Tx) error {
+func profileUniverseMigration(ctx context.Context, tx writeTx) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS universe (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -378,7 +378,7 @@ func profileUniverseMigration(ctx context.Context, tx *sql.Tx) error {
 
 // profileMediaMigration adds the asset index for entity galleries. Files stay
 // on disk under <data>/media/<kind>/<owner>/<batch>/.
-func profileMediaMigration(ctx context.Context, tx *sql.Tx) error {
+func profileMediaMigration(ctx context.Context, tx writeTx) error {
 	stmts := []string{
 		`CREATE TABLE IF NOT EXISTS media (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -411,7 +411,7 @@ func profileMediaMigration(ctx context.Context, tx *sql.Tx) error {
 
 // profileUniverseCharacterCascadeMigration rebuilds universe_character with a
 // foreign key so deleting a universe cascades to its cast.
-func profileUniverseCharacterCascadeMigration(ctx context.Context, tx *sql.Tx) error {
+func profileUniverseCharacterCascadeMigration(ctx context.Context, tx writeTx) error {
 	stmts := []string{
 		`CREATE TABLE universe_character_new (
 			universe_id INTEGER NOT NULL REFERENCES universe(id) ON DELETE CASCADE,
@@ -436,7 +436,7 @@ func profileUniverseCharacterCascadeMigration(ctx context.Context, tx *sql.Tx) e
 
 // profileLorebookBookIdentityMigration adds sharing metadata to user lorebook
 // books (same shape as promptbook and character/universe cards).
-func profileLorebookBookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
+func profileLorebookBookIdentityMigration(ctx context.Context, tx writeTx) error {
 	columns := []struct {
 		name string
 		ddl  string
@@ -462,7 +462,7 @@ func profileLorebookBookIdentityMigration(ctx context.Context, tx *sql.Tx) error
 
 // profileAPINameMigration moves the provider label out of the config blob
 // into a dedicated api.name column (the baseline table had no name column).
-func profileAPINameMigration(ctx context.Context, tx *sql.Tx) error {
+func profileAPINameMigration(ctx context.Context, tx writeTx) error {
 	var exists int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM pragma_table_info('api') WHERE name = 'name'`).Scan(&exists); err != nil {
@@ -519,7 +519,7 @@ func profileAPINameMigration(ctx context.Context, tx *sql.Tx) error {
 
 // profileUniverseOverrideMigration creates the per-profile, per-universe
 // override table. Connection data never goes into a shareable universe card.
-func profileUniverseOverrideMigration(ctx context.Context, tx *sql.Tx) error {
+func profileUniverseOverrideMigration(ctx context.Context, tx writeTx) error {
 	_, err := tx.ExecContext(ctx,
 		`CREATE TABLE IF NOT EXISTS universe_override (
 			universe TEXT PRIMARY KEY,
@@ -533,7 +533,7 @@ func profileUniverseOverrideMigration(ctx context.Context, tx *sql.Tx) error {
 // chatStateMigration creates the state-note table and imports the old
 // universe_settings[state.entries] JSON blob into rows (then drops the
 // key). Malformed blobs are discarded, matching the old parser.
-func chatStateMigration(ctx context.Context, tx *sql.Tx) error {
+func chatStateMigration(ctx context.Context, tx writeTx) error {
 	if _, err := tx.ExecContext(ctx,
 		`CREATE TABLE IF NOT EXISTS chat_state (
 			id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -615,7 +615,7 @@ func chatStateMigration(ctx context.Context, tx *sql.Tx) error {
 // universe placeholders.
 // chatImageVariantsMigration adds the per-image generation overrides and the
 // variant grouping key (0 = original, otherwise the original image id).
-func chatImageVariantsMigration(ctx context.Context, tx *sql.Tx) error {
+func chatImageVariantsMigration(ctx context.Context, tx writeTx) error {
 	columns := []struct {
 		name string
 		ddl  string
@@ -640,7 +640,7 @@ func chatImageVariantsMigration(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func chatPendingDraftMigration(ctx context.Context, tx *sql.Tx) error {
+func chatPendingDraftMigration(ctx context.Context, tx writeTx) error {
 	var exists int
 	if err := tx.QueryRowContext(ctx,
 		`SELECT COUNT(*) FROM pragma_table_info('turn_draft') WHERE name = 'pending'`).Scan(&exists); err != nil {
@@ -654,7 +654,7 @@ func chatPendingDraftMigration(ctx context.Context, tx *sql.Tx) error {
 	return err
 }
 
-func chatTurnDraftsMigration(ctx context.Context, tx *sql.Tx) error {
+func chatTurnDraftsMigration(ctx context.Context, tx writeTx) error {
 	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS swipe`); err != nil {
 		return err
 	}
@@ -695,7 +695,7 @@ func chatTurnDraftsMigration(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-func chatTurnMetaMigration(ctx context.Context, tx *sql.Tx) error {
+func chatTurnMetaMigration(ctx context.Context, tx writeTx) error {
 	for _, table := range []string{"chatlog", "swipe"} {
 		var exists int
 		if err := tx.QueryRowContext(ctx,
@@ -735,7 +735,7 @@ func migrateDatabase(ctx context.Context, db *sql.DB, migrations []migration) er
 		if m.version <= current {
 			continue
 		}
-		tx, err := db.BeginTx(ctx, nil)
+		tx, err := beginWrite(ctx, db)
 		if err != nil {
 			return fmt.Errorf("storage: begin migration v%d: %w", m.version, err)
 		}

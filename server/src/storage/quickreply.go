@@ -77,7 +77,7 @@ func (m *Manager) UpsertQuickReply(ctx context.Context, rec QuickReplyRecord) (Q
 	}
 	rec.UpdatedAt = now
 
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return QuickReplyRecord{}, fmt.Errorf("storage: upsert quick reply: %w", err)
 	}
@@ -126,7 +126,7 @@ func (m *Manager) DeleteQuickReply(ctx context.Context, name string) error {
 // first name becomes 1000, the next 2000, and so on. Missing names ->
 // ErrNotFound (and the transaction rolls back).
 func (m *Manager) SetQuickReplyPositions(ctx context.Context, names []string) error {
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return fmt.Errorf("storage: reorder quick replies: %w", err)
 	}

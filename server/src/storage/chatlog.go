@@ -41,7 +41,7 @@ type ChatTurn struct {
 	// Compressed reports compressed_text present; set back to false
 	// when text is modified so the background compressor recompresses.
 	// compressed=0 + compressed_text=NULL is the compressor's work
-	// queue: no active compression at prompt time (spec §4A).
+	// queue: no active compression at prompt time (spec Â§4A).
 	Compressed     bool    `json:"compressed"`
 	CompressedText *string `json:"compressed_text,omitempty"`
 	// Origin marks derived turns: '' normal, 'greeting' the scenario
@@ -101,7 +101,7 @@ func (m *Manager) InsertChatTurns(ctx context.Context, chatID int64, turns []Cha
 	if err != nil {
 		return nil, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return nil, fmt.Errorf("storage: insert turns begin: %w", err)
 	}
@@ -207,7 +207,7 @@ func (m *Manager) AppendTurnWithGreetingMeta(ctx context.Context, chatID int64, 
 	if err != nil {
 		return ChatTurn{}, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return ChatTurn{}, fmt.Errorf("storage: append turn begin: %w", err)
 	}
@@ -253,7 +253,7 @@ func (m *Manager) AppendReplyTxMeta(ctx context.Context, chatID int64, member *i
 	if err != nil {
 		return ChatTurn{}, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return ChatTurn{}, fmt.Errorf("storage: append reply begin: %w", err)
 	}
@@ -276,7 +276,7 @@ func (m *Manager) AppendReplyTxMeta(ctx context.Context, chatID int64, member *i
 	return turn, nil
 }
 
-func insertChatTurnTx(ctx context.Context, tx *sql.Tx, role string, member *int64, text, summary, origin string, meta TurnMeta) (int64, error) {
+func insertChatTurnTx(ctx context.Context, tx writeTx, role string, member *int64, text, summary, origin string, meta TurnMeta) (int64, error) {
 	var memberArg, summaryArg any
 	if member != nil {
 		memberArg = *member
@@ -299,7 +299,7 @@ func insertChatTurnTx(ctx context.Context, tx *sql.Tx, role string, member *int6
 	return id, nil
 }
 
-func chatTurnByIDTx(ctx context.Context, tx *sql.Tx, id int64) (ChatTurn, error) {
+func chatTurnByIDTx(ctx context.Context, tx writeTx, id int64) (ChatTurn, error) {
 	row := tx.QueryRowContext(ctx,
 		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
 		 FROM chatlog WHERE id = ?`, id)
@@ -313,7 +313,7 @@ func chatTurnByIDTx(ctx context.Context, tx *sql.Tx, id int64) (ChatTurn, error)
 	return t, nil
 }
 
-func touchActivityTx(ctx context.Context, tx *sql.Tx) error {
+func touchActivityTx(ctx context.Context, tx writeTx) error {
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO universe_settings (type, key, value) VALUES ('config', ?, ?)
 		 ON CONFLICT (type, key) DO UPDATE SET value = excluded.value`,

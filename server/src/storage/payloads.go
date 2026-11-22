@@ -5,7 +5,6 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 )
@@ -18,7 +17,7 @@ func (m *Manager) ClearPromptRequests(ctx context.Context, chatID int64) (int, e
 	if err != nil {
 		return 0, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return 0, fmt.Errorf("storage: clear payloads begin: %w", err)
 	}
@@ -41,7 +40,7 @@ func (m *Manager) ClearPromptRequests(ctx context.Context, chatID int64) (int, e
 	return cleared, nil
 }
 
-func clearTurnRequests(ctx context.Context, tx *sql.Tx) (int, error) {
+func clearTurnRequests(ctx context.Context, tx writeTx) (int, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT id, meta FROM chatlog WHERE meta != ''`)
 	if err != nil {
 		return 0, fmt.Errorf("storage: clear payloads select turns: %w", err)
@@ -77,7 +76,7 @@ func clearTurnRequests(ctx context.Context, tx *sql.Tx) (int, error) {
 	return cleared, nil
 }
 
-func clearDraftRequests(ctx context.Context, tx *sql.Tx) (int, error) {
+func clearDraftRequests(ctx context.Context, tx writeTx) (int, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT draft_key, variants, meta FROM turn_draft`)
 	if err != nil {
 		return 0, fmt.Errorf("storage: clear payloads select drafts: %w", err)

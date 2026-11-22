@@ -116,7 +116,7 @@ func (m *Manager) InsertMedia(ctx context.Context, rec MediaRecord) (MediaRecord
 	if err != nil {
 		return MediaRecord{}, err
 	}
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return MediaRecord{}, fmt.Errorf("storage: insert media begin: %w", err)
 	}
@@ -197,7 +197,7 @@ func (m *Manager) DeleteMediaOwner(ctx context.Context, kind string, ownerID int
 // ReplaceMediaRows swaps one owner's rows for the given list in one
 // transaction (imports); ids/created_at are not preserved.
 func (m *Manager) ReplaceMediaRows(ctx context.Context, kind string, ownerID int64, rows []MediaRecord) error {
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return fmt.Errorf("storage: replace media begin: %w", err)
 	}

@@ -100,7 +100,7 @@ func (m *Manager) PutLorebookBook(ctx context.Context, rec LorebookBookRecord) (
 // RenameLorebookBook moves one user book and all its entries to a new name in
 // one transaction. It is the identity migration/rename seam.
 func (m *Manager) RenameLorebookBook(ctx context.Context, scope, oldName, newName string) error {
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return fmt.Errorf("storage: rename lorebook book: %w", err)
 	}
@@ -120,7 +120,7 @@ func (m *Manager) RenameLorebookBook(ctx context.Context, scope, oldName, newNam
 
 // DeleteLorebookBook removes one named book and its entries.
 func (m *Manager) DeleteLorebookBook(ctx context.Context, scope, name string) error {
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return fmt.Errorf("storage: delete lorebook book: %w", err)
 	}
@@ -221,7 +221,7 @@ func (m *Manager) DeleteCoreLorebook(ctx context.Context, scope, book, name stri
 
 // ReplaceCoreLorebooks replaces every row in one scope/book.
 func (m *Manager) ReplaceCoreLorebooks(ctx context.Context, scope, book string, rows []LorebookRecord) error {
-	tx, err := m.core.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		return fmt.Errorf("storage: replace core lorebooks: %w", err)
 	}

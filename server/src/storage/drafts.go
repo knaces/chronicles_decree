@@ -173,7 +173,7 @@ func (m *Manager) ReopenGroup(ctx context.Context, chatID int64, g TurnGroupReco
 	if err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return fmt.Errorf("storage: reopen group begin: %w", err)
 	}

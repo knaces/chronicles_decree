@@ -26,7 +26,7 @@ func (m *Manager) MoveChatTurn(ctx context.Context, chatID, turnID, beforeTurnID
 	if err != nil {
 		return err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return fmt.Errorf("storage: move begin: %w", err)
 	}
@@ -101,7 +101,7 @@ func (m *Manager) MoveChatTurn(ctx context.Context, chatID, turnID, beforeTurnID
 
 // rebalanceChatlogPositions rewrites all positions to 1000, 2000, ...
 // in display order (single statement, ROW_NUMBER window function).
-func rebalanceChatlogPositions(ctx context.Context, tx *sql.Tx) error {
+func rebalanceChatlogPositions(ctx context.Context, tx writeTx) error {
 	if _, err := tx.ExecContext(ctx,
 		`WITH reindexed AS (
 			SELECT id, ROW_NUMBER() OVER (ORDER BY position ASC, id ASC) * 1000.0 AS new_pos

@@ -62,7 +62,7 @@ type RefreshConsume struct {
 // CreateAuthSession inserts a new login family with its first access and
 // refresh tokens.
 func (s *SystemStore) CreateAuthSession(ctx context.Context, session AuthSessionRecord, accessHash string, accessExpires int64, refreshHash string, refreshExpires int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return fmt.Errorf("storage: create auth session begin: %w", err)
 	}
@@ -144,7 +144,7 @@ func (s *SystemStore) SessionIDForToken(ctx context.Context, tokenHash string) (
 // a first use or a replay inside graceSeconds. A replay after the window is
 // reuse: the session family is revoked and ErrTokenReuse is returned.
 func (s *SystemStore) ConsumeRefreshToken(ctx context.Context, tokenHash string, now, graceSeconds int64) (RefreshConsume, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return RefreshConsume{}, fmt.Errorf("storage: consume refresh begin: %w", err)
 	}
@@ -198,7 +198,7 @@ func (s *SystemStore) ConsumeRefreshToken(ctx context.Context, tokenHash string,
 // CreateAuthAccessToken adds an access token to the family's current
 // generation and touches the session (the rotation grace path).
 func (s *SystemStore) CreateAuthAccessToken(ctx context.Context, sessionID, accessHash string, accessExpires, now int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return fmt.Errorf("storage: create access begin: %w", err)
 	}
@@ -227,7 +227,7 @@ func (s *SystemStore) CreateAuthAccessToken(ctx context.Context, sessionID, acce
 // RotateAuthSession increments the family generation, stores the new token
 // pair, slides the refresh expiry, and touches activity.
 func (s *SystemStore) RotateAuthSession(ctx context.Context, sessionID string, accessHash string, accessExpires int64, refreshHash string, refreshExpires, now int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return fmt.Errorf("storage: rotate session begin: %w", err)
 	}
@@ -295,7 +295,7 @@ func (s *SystemStore) RebindAuthSession(ctx context.Context, id, deviceHash, uaH
 
 // DeleteAuthSession removes one family and its tokens.
 func (s *SystemStore) DeleteAuthSession(ctx context.Context, id string) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return fmt.Errorf("storage: delete auth session begin: %w", err)
 	}
@@ -311,7 +311,7 @@ func (s *SystemStore) DeleteAuthSession(ctx context.Context, id string) error {
 
 // DeleteUserAuthSessions removes every family for an account.
 func (s *SystemStore) DeleteUserAuthSessions(ctx context.Context, userID int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return fmt.Errorf("storage: delete user sessions begin: %w", err)
 	}
@@ -334,7 +334,7 @@ func (s *SystemStore) DeleteUserAuthSessions(ctx context.Context, userID int64) 
 // Used refresh tokens are kept until their family expires so reuse stays
 // detectable.
 func (s *SystemStore) DeleteExpiredAuthSessions(ctx context.Context, now int64) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return fmt.Errorf("storage: prune sessions begin: %w", err)
 	}
@@ -397,7 +397,7 @@ func (s *SystemStore) DeleteAuthSessionByPublicID(ctx context.Context, userID in
 
 // DeleteOtherAuthSessions removes every family except keepID.
 func (s *SystemStore) DeleteOtherAuthSessions(ctx context.Context, userID int64, keepID string) (int64, error) {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
 		return 0, fmt.Errorf("storage: revoke other sessions begin: %w", err)
 	}
@@ -421,7 +421,7 @@ func (s *SystemStore) DeleteOtherAuthSessions(ctx context.Context, userID int64,
 }
 
 // insertAuthTokenTx stores one token hash.
-func insertAuthTokenTx(ctx context.Context, tx *sql.Tx, tokenHash, sessionID, kind string, generation, createdAt, expiresAt int64) error {
+func insertAuthTokenTx(ctx context.Context, tx writeTx, tokenHash, sessionID, kind string, generation, createdAt, expiresAt int64) error {
 	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO auth_token (token_hash, session_id, kind, generation, created_at, expires_at, used_at)
 		 VALUES (?, ?, ?, ?, ?, ?, 0)`,
@@ -432,7 +432,7 @@ func insertAuthTokenTx(ctx context.Context, tx *sql.Tx, tokenHash, sessionID, ki
 }
 
 // deleteAuthSessionTx removes a family and its tokens inside a caller's tx.
-func deleteAuthSessionTx(ctx context.Context, tx *sql.Tx, id string) error {
+func deleteAuthSessionTx(ctx context.Context, tx writeTx, id string) error {
 	if _, err := tx.ExecContext(ctx, `DELETE FROM auth_token WHERE session_id = ?`, id); err != nil {
 		return fmt.Errorf("storage: delete auth tokens: %w", err)
 	}

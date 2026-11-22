@@ -14,8 +14,11 @@ Both profile and chat handles use WAL mode. Every handle uses
 `SetMaxOpenConns(1)` because the pure-Go driver and concurrent writes otherwise
 produce `SQLITE_BUSY`; WAL still allows readers.
 
-Every handle opens with `_txlock=immediate` (multi-step writes take the write
-lock up front), `foreign_keys=ON`, `busy_timeout` (default 5000 ms),
+Every handle uses WAL and opens with `_txlock` left at the driver default
+(deferred `BEGIN`). Multi-step writes call `beginWrite` (`BEGIN IMMEDIATE`) so
+they take the write lock up front; ordinary reads use autocommit SELECTs (or a
+deferred read transaction when a consistent snapshot is needed). Every handle
+also applies `foreign_keys=ON`, `busy_timeout` (default 5000 ms),
 `cache_size` (default 8 MiB per connection), `temp_store=MEMORY`, and a bounded
 `mmap_size` (default 16 MB; negative disables). These are app settings under
 `app.sqlite` in `defaults/configs/app.json`; the System page shows the effective

@@ -36,7 +36,7 @@ func (m *Manager) DeleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 }
 
 // DeleteChatTurnsFromPositionWithImages removes every turn at/after the
-// position and, when asked, the image rows anchored to those turns — in one
+// position and, when asked, the image rows anchored to those turns â€” in one
 // transaction. Asset files are the caller's concern (files are not SQL), so
 // the deleted image rows (with paths) are returned for file cleanup.
 func (m *Manager) DeleteChatTurnsFromPositionWithImages(ctx context.Context, chatID int64, position float64, includeImages bool) (turnIDs []int64, images []ImageRecord, err error) {
@@ -57,7 +57,7 @@ func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 	if err != nil {
 		return nil, nil, err
 	}
-	tx, err := db.BeginTx(ctx, nil)
+	tx, err := beginWrite(ctx, db)
 	if err != nil {
 		return nil, nil, fmt.Errorf("storage: delete turns begin: %w", err)
 	}
@@ -130,7 +130,7 @@ func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 // deleteImagesForTurnsTx removes image rows anchored to any of the turns and
 // returns the deleted rows. Chunked to stay well under SQLite's parameter
 // limit.
-func deleteImagesForTurnsTx(ctx context.Context, tx *sql.Tx, turnIDs []int64) ([]ImageRecord, error) {
+func deleteImagesForTurnsTx(ctx context.Context, tx writeTx, turnIDs []int64) ([]ImageRecord, error) {
 	const chunk = 400
 	var deleted []ImageRecord
 	for start := 0; start < len(turnIDs); start += chunk {
