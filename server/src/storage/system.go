@@ -56,12 +56,22 @@ type InvitationRecord struct {
 	ExpiresAt int64
 }
 
-// OpenSystem opens/creates the global system database.
+// OpenSystem opens/creates the global system database with the default
+// SQLite synchronous mode (normal).
 func OpenSystem(dataDir string) (*SystemStore, error) {
+	return OpenSystemWithOptions(dataDir, Options{})
+}
+
+// OpenSystemWithOptions is OpenSystem with explicit SQLite settings.
+func OpenSystemWithOptions(dataDir string, opts Options) (*SystemStore, error) {
+	syncMode, err := normalizeSynchronous(opts.Synchronous)
+	if err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("storage: create data dir %q: %w", dataDir, err)
 	}
-	db, err := openSQLite(filepath.Join(dataDir, SystemFile))
+	db, err := openSQLite(filepath.Join(dataDir, SystemFile), syncMode)
 	if err != nil {
 		return nil, fmt.Errorf("storage: open %s: %w", SystemFile, err)
 	}

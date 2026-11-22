@@ -4,6 +4,9 @@
 	"app": {
 		"listen": "127.0.0.1",   // bind host or host:port; 0.0.0.0 / :: binds all
 		"port": 8080,             // used when listen names no port (no CIDR ranges)
+		"sqlite": {
+			"synchronous": "normal" // full | normal | off (app-wide DB durability)
+		},
 		"companion": {
 			"autolaunch": true,   //disable only if using seperate server
 			"listen": "127.0.0.1",

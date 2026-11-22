@@ -600,6 +600,7 @@
 | `server/src/storage/manager_test.go` | `TestCoreChatFileLayout` | test |
 | `server/src/storage/manager_test.go` | `TestCreateThenGetChat` | test |
 | `server/src/storage/manager_test.go` | `TestOpenCore` | test |
+| `server/src/storage/manager_test.go` | `TestSynchronousMode` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshChatBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshProfileBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshSystemAuthSchema` | test |

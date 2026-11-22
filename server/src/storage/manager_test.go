@@ -46,6 +46,47 @@ func TestOpenCore(t *testing.T) {
 	}
 }
 
+// TestSynchronousMode pins the app-level SQLite synchronous setting, including
+// inheritance by lazily opened chat databases.
+func TestSynchronousMode(t *testing.T) {
+	t.Parallel()
+	cases := map[string]int{"": 1, "normal": 1, "full": 2, "off": 0}
+	for mode, want := range cases {
+		dir := t.TempDir()
+		m, err := storage.OpenWithOptions(dir, storage.Options{Synchronous: mode})
+		if err != nil {
+			t.Fatalf("%q: Open: %v", mode, err)
+		}
+		var got int
+		if err := m.Core().QueryRow(`PRAGMA synchronous`).Scan(&got); err != nil {
+			t.Fatalf("%q: pragma: %v", mode, err)
+		}
+		if got != want {
+			t.Fatalf("%q: synchronous = %d, want %d", mode, got, want)
+		}
+		chatID, err := m.CreateChat(context.Background())
+		if err != nil {
+			t.Fatalf("%q: CreateChat: %v", mode, err)
+		}
+		chat, err := m.Chat(context.Background(), chatID)
+		if err != nil {
+			t.Fatalf("%q: Chat: %v", mode, err)
+		}
+		if err := chat.QueryRow(`PRAGMA synchronous`).Scan(&got); err != nil {
+			t.Fatalf("%q: chat pragma: %v", mode, err)
+		}
+		if got != want {
+			t.Fatalf("%q: chat synchronous = %d, want %d", mode, got, want)
+		}
+		if err := m.Close(); err != nil {
+			t.Fatalf("%q: Close: %v", mode, err)
+		}
+	}
+	if _, err := storage.OpenWithOptions(t.TempDir(), storage.Options{Synchronous: "sideways"}); err == nil {
+		t.Fatal("unknown synchronous mode should fail")
+	}
+}
+
 // TestCreateThenGetChat proves the walking skeleton's core flow: create a
 // chat (new Chat_[ID].db + schema), write a log row, read it back, and
 // see the ID counter advance for the next chat.

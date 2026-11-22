@@ -204,6 +204,9 @@ func TestShippedConfigGolden(t *testing.T) {
   "app": {
     "port": 8080,
     "listen": "127.0.0.1",
+    "sqlite": {
+      "synchronous": "normal"
+    },
     "companion": {
       "autolaunch": true,
       "listen": "127.0.0.1",
@@ -289,6 +292,7 @@ func TestShippedDefaultsProvenance(t *testing.T) {
 	}
 	cases := map[string]string{
 		"app":                      "configs/app.json",
+		"app.sqlite":               "configs/app.json",
 		"app.companion":            "configs/app.json",
 		"app.compression":          "configs/app.json",
 		"user":                     "configs/scroll.json",

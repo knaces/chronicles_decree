@@ -28,6 +28,7 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.compression.server.timeout_secs` | `int` | `configs/app.json` | 60 |
 | `app.listen` | `string` | `configs/app.json` | 127.0.0.1 |
 | `app.port` | `int` | `configs/app.json` | 8080 |
+| `app.sqlite.synchronous` | `string` | `configs/app.json` | normal |
 | `user.guided.character.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
 | `user.guided.character.system` | `string` | `defines/instructions.json` | You design reusable character sheets for Chronicles Decree. A character is a specialized lorebook. `descriptio… |
 | `user.guided.character.user` | `string` | `defines/instructions.json` | User brief: {{input}} Create the complete character sheet now. |

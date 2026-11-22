@@ -121,7 +121,8 @@ func main() {
 	if err := backup.ApplyPending(*dataDir); err != nil {
 		log.Fatalf("restore: %v", err)
 	}
-	system, authManager, err := bootstrap.Prepare(*dataDir)
+	system, authManager, err := bootstrap.PrepareWithOptions(*dataDir,
+		storage.Options{Synchronous: appDefaults.App.SQLite.Synchronous})
 	if err != nil {
 		log.Fatalf("bootstrap: %v", err)
 	}

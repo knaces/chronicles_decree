@@ -36,12 +36,20 @@ const (
 	DefaultIdleTTL = 5 * time.Minute
 )
 
+// Options carries app-level SQLite settings. Empty Synchronous means normal.
+type Options struct {
+	// Synchronous is full | normal | off. NORMAL is the default and the
+	// project's normal mode; OFF trades durability for speed.
+	Synchronous string
+}
+
 // Manager owns App_Core.db and the set of open per-chat databases.
 // Exactly one *sql.DB handle exists per chat file; handles are opened
 // lazily, swept when idle, and closed on shutdown.
 type Manager struct {
 	dataDir string
 	core    *sql.DB
+	sync    string
 
 	mu      sync.Mutex
 	chats   map[int64]*chatHandle
@@ -56,11 +64,21 @@ type chatHandle struct {
 
 // Open prepares the data directory, opens App_Core.db in WAL mode, and
 // applies the application schema. It does NOT open any chat databases.
+// The default SQLite synchronous mode is normal.
 func Open(dataDir string) (*Manager, error) {
+	return OpenWithOptions(dataDir, Options{})
+}
+
+// OpenWithOptions is Open with explicit app-level SQLite settings.
+func OpenWithOptions(dataDir string, opts Options) (*Manager, error) {
+	syncMode, err := normalizeSynchronous(opts.Synchronous)
+	if err != nil {
+		return nil, err
+	}
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, fmt.Errorf("storage: create data dir %q: %w", dataDir, err)
 	}
-	core, err := openSQLite(filepath.Join(dataDir, ProfileFile))
+	core, err := openSQLite(filepath.Join(dataDir, ProfileFile), syncMode)
 	if err != nil {
 		return nil, fmt.Errorf("storage: open %s: %w", ProfileFile, err)
 	}
@@ -75,6 +93,7 @@ func Open(dataDir string) (*Manager, error) {
 	return &Manager{
 		dataDir: dataDir,
 		core:    core,
+		sync:    syncMode,
 		chats:   make(map[int64]*chatHandle),
 		idleTTL: DefaultIdleTTL,
 	}, nil
@@ -108,7 +127,7 @@ func (m *Manager) CreateChat(ctx context.Context) (int64, error) {
 	if err != nil {
 		return 0, err
 	}
-	db, err := openSQLite(m.chatPath(id))
+	db, err := openSQLite(m.chatPath(id), m.sync)
 	if err != nil {
 		return 0, fmt.Errorf("storage: create chat %d: %w", id, err)
 	}
@@ -175,7 +194,7 @@ func (m *Manager) Chat(ctx context.Context, id int64) (*sql.DB, error) {
 		}
 		return nil, fmt.Errorf("storage: stat chat %d: %w", id, err)
 	}
-	db, err := openSQLite(path)
+	db, err := openSQLite(path, m.sync)
 	if err != nil {
 		return nil, fmt.Errorf("storage: open chat %d: %w", id, err)
 	}
@@ -299,7 +318,22 @@ func (m *Manager) nextChatIDLocked() (int64, error) {
 // openSQLite opens one SQLite file with the project's standard settings:
 // WAL mode, single connection (avoids SQLITE_BUSY between our own
 // writers — see AGENTS.md), busy timeout, NORMAL sync.
-func openSQLite(path string) (*sql.DB, error) {
+// normalizeSynchronous resolves the app-level synchronous mode. Empty means
+// normal (the project default).
+func normalizeSynchronous(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", "normal":
+		return "NORMAL", nil
+	case "full":
+		return "FULL", nil
+	case "off":
+		return "OFF", nil
+	default:
+		return "", fmt.Errorf("storage: sqlite synchronous %q must be full|normal|off", raw)
+	}
+}
+
+func openSQLite(path, synchronous string) (*sql.DB, error) {
 	db, err := sql.Open("sqlite", path)
 	if err != nil {
 		return nil, err
@@ -319,7 +353,7 @@ func openSQLite(path string) (*sql.DB, error) {
 	}
 	for _, p := range []string{
 		`PRAGMA busy_timeout=5000`,
-		`PRAGMA synchronous=NORMAL`,
+		`PRAGMA synchronous=` + synchronous,
 		`PRAGMA foreign_keys=ON`,
 	} {
 		if _, err := db.Exec(p); err != nil {

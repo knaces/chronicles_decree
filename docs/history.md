@@ -193,7 +193,11 @@ phase; do not log every commit here.
   defaults); D-106 records SillyTavern card import as universe cards with a
   generic `{{user}}`/`{{self}}` chat instruction unless overridden; D-107
   records the `[prefix]_name_[user].json` server-sharing repository naming
-  convention for later. Full `scripts/check` passed.
+  convention for later. `app.sqlite.synchronous` (`full|normal|off`, default
+  `normal`) now configures the system, profile, and chat databases, and the
+  finalized DB-authoritative D-105 design (profile-owned prompt snapshot,
+  starter picker, reload/reset, media index, single lorebook DB) is recorded
+  in `plans/profile-definitions.md`. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

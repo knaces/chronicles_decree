@@ -46,8 +46,18 @@ type Compression struct {
 type App struct {
 	Port        int         `json:"port"`
 	Listen      string      `json:"listen"`
+	SQLite      SQLite      `json:"sqlite,omitempty"`
 	Companion   Companion   `json:"companion,omitempty"`
 	Compression Compression `json:"compression,omitempty"`
+}
+
+// SQLite holds the handful of app-wide database settings. Everything else
+// that shapes prompts or profile content belongs to the profile.
+type SQLite struct {
+	// Synchronous is full | normal | off (default normal). NORMAL lets a
+	// few seconds of unflushed writes be lost on a hard crash in exchange
+	// for much cheaper commits.
+	Synchronous string `json:"synchronous,omitempty"`
 }
 
 // Pacing is one selectable scene-advance permission. Index selects the

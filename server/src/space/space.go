@@ -109,7 +109,9 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	if err := os.MkdirAll(filepath.Join(dir, "universes"), 0o755); err != nil {
 		return nil, fmt.Errorf("space: create %s: %w", dir, err)
 	}
-	store, err := storage.Open(dir)
+	store, err := storage.OpenWithOptions(dir, storage.Options{
+		Synchronous: m.defaults.App.SQLite.Synchronous,
+	})
 	if err != nil {
 		return nil, err
 	}

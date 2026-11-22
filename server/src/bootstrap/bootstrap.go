@@ -17,6 +17,11 @@ import (
 // Prepare returns the global system store and auth manager. Pre-auth dev
 // data is deleted and recreated because there is no migration path.
 func Prepare(dataDir string) (*storage.SystemStore, *auth.Manager, error) {
+	return PrepareWithOptions(dataDir, storage.Options{})
+}
+
+// PrepareWithOptions is Prepare with explicit app-level SQLite settings.
+func PrepareWithOptions(dataDir string, opts storage.Options) (*storage.SystemStore, *auth.Manager, error) {
 	if err := os.MkdirAll(dataDir, 0o755); err != nil {
 		return nil, nil, fmt.Errorf("bootstrap: create data dir: %w", err)
 	}
@@ -39,7 +44,7 @@ func Prepare(dataDir string) (*storage.SystemStore, *auth.Manager, error) {
 		return nil, nil, fmt.Errorf("bootstrap: stat %s: %w", legacy, err)
 	}
 
-	system, err := storage.OpenSystem(dataDir)
+	system, err := storage.OpenSystemWithOptions(dataDir, opts)
 	if err != nil {
 		return nil, nil, err
 	}
