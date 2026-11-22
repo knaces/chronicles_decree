@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { toast } from "../../state/toast";
 import { confirmAction } from "../overlays/prompt-dialog";
@@ -25,6 +25,7 @@ export class ImageInspector extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: contents;
@@ -91,16 +92,7 @@ export class ImageInspector extends LitElement {
       label.wide {
         grid-column: 1 / -1;
       }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
-      .actions {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
+
       .spacer {
         flex: 1;
       }

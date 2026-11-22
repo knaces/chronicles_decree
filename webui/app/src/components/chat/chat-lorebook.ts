@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
 import { store } from "../../state/store";
@@ -44,6 +44,7 @@ export class ChatLorebookScreen extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         position: fixed;
@@ -186,13 +187,7 @@ export class ChatLorebookScreen extends LitElement {
         min-height: 0;
         display: flex;
       }
-      .badge {
-        font-size: calc(var(--font-hint) - 1px);
-        color: var(--muted);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-pill);
-        padding: 0 5px;
-      }
+
       main {
         min-height: 0;
         overflow: auto;
@@ -211,12 +206,7 @@ export class ChatLorebookScreen extends LitElement {
         border-radius: var(--radius-sm);
         padding: 3px 5px;
       }
-      .row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
+
       .error {
         color: var(--danger);
         font-size: var(--font-label);
@@ -226,10 +216,7 @@ export class ChatLorebookScreen extends LitElement {
         color: var(--muted);
         font-size: var(--font-label);
       }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
+
       @media (max-width: 900px) {
         .body {
           grid-template-columns: 1fr;

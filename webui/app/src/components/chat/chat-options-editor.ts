@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import type { ChatDraft, ReasoningEffort } from "../../state/chat-options";
 import { clampTo } from "../../state/numbers";
 import "../ui/ui-help";
@@ -53,6 +53,7 @@ export class ChatOptionsEditor extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: grid;
@@ -156,10 +157,7 @@ export class ChatOptionsEditor extends LitElement {
         align-items: center;
         font-size: var(--font-label);
       }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
+
       @media (max-width: 700px) {
         .opt {
           grid-template-columns: 110px minmax(60px, 1fr) 70px 24px;

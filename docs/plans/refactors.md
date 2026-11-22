@@ -1,8 +1,8 @@
 # Refactor track (post-foundation)
 
 Status: R1 (command bus + shortcuts) and R2 (component directories) landed
-2026-11-22; R3 tokens is in progress (settings family landed); R4 listener
-consistency remains. Foundation hardening (FR-00..FR-26) and the D-105 storage
+2026-11-22; R3 tokens is in progress (settings and chat families landed); R4
+listener consistency remains. Foundation hardening (FR-00..FR-26) and the D-105 storage
 migration are complete; these are the remaining structure/mechanism refactors
 from `foundation-replan.md` section B.
 
@@ -81,7 +81,7 @@ splitting by family would leave the tree uncompilable between commits. Keep
 `components/` root only for `app-shell.ts`, `app-shell-windows.ts`, and the PWA
 manifest test.
 
-## R3. Design-token pass (B10) - in progress (settings family landed 2026-11-22)
+## R3. Design-token pass (B10) - in progress (settings + chat families landed 2026-11-22)
 
 Promote `.hint`, `.badge`, `.row`, `.actions`, and control text sizes to
 `uiStyles`/tokens one screen family at a time; delete local copies only after
@@ -100,12 +100,19 @@ Landed:
   badges, the connections 2 px nav row, the backup/scroll action gaps where a
   token step would change density, and `settings-appearance`'s `p.hint`
   margin reset.
+- Chat family: `chat-explorer`, `chat-lorebook`, `chat-options-editor`,
+  `chat-settings`, `context-inspector`, `image-inspector`,
+  `party-settings-form`, and `party-trigger-modal` compose `uiStyles` and drop
+  exact `.hint`/`.row`/`.actions`/`.badge` copies. Deviations kept: the
+  inline-edit compact hint/row, the party-manager 4 px row, the trigger modal's
+  single-line ellipsized hint, the lorebook filter row gap, and
+  `turn-detail`'s label-sized hint. List/row templates that `virtual-list`
+  renders keep their own row presentation.
 - Verified the token path live: raising `--ui-font-hint` on the document
-  updates the migrated account hints, and the shared row renders 8 px gaps with
-  wrapping.
+  updates the migrated account hints, and the shared row/actions render 8 px/6
+  px token gaps with wrapping.
 
-Remaining families: chat, library, ui/overlays (only where a local copy is
-exact; row templates rendered by `virtual-list` keep their own presentation).
+Remaining families: library, ui/overlays (only where a local copy is exact).
 
 ## R4. Listener consistency (B12)
 
@@ -117,6 +124,6 @@ channel rather than opening a new one. No project-wide signal migration.
 
 1. R1 command bus + shortcuts (this packet).
 2. R2 directories, one family per commit.
-3. R3 tokens (screen families, highest-visibility first; settings landed, chat
-   and library next).
+3. R3 tokens (screen families, highest-visibility first; settings and chat
+   landed, library next).
 4. R4 opportunistically; record any skipped module in `docs/deferred.md`.

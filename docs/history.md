@@ -23,6 +23,25 @@ phase; do not log every commit here.
 - Go tests/vet/lint and WebUI tests/build; live starter picker and reload on a
   packaged build; full `scripts/check` gate.
 
+## 2026-11-22 - Refactor track: chat design tokens
+
+**Scope**
+- R3 (B10) chat family: `chat-explorer`, `chat-lorebook`,
+  `chat-options-editor`, `chat-settings`, `context-inspector`,
+  `image-inspector`, `party-settings-form`, and `party-trigger-modal` compose
+  `uiStyles` and drop exact `.hint`/`.row`/`.actions`/`.badge` copies.
+- Deviations kept on purpose: inline-edit/party-manager compact rows, the
+  trigger modal's ellipsized hint, the lorebook filter gap, and turn-detail's
+  label-sized hint.
+- Remaining R3 families: library, ui/overlays.
+
+**Verification**
+- Live packaged build: the context inspector's shared action row uses token
+  gaps/wrap and its hint takes the document font hint; the chat lorebook opens
+  with the shared badge styling.
+- WebUI typecheck, 112 test files / 595 tests, production build; full
+  `scripts/check`.
+
 ## 2026-11-22 - Refactor track: settings design tokens
 
 **Scope**

@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import type { Connection, PartyTurnBasis } from "../../api/types";
 import type { TriggerDraft } from "../../state/party";
 import { connectionSelectOptions } from "../../state/connections";
@@ -19,6 +19,7 @@ export class PartyTriggerModal extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: contents;
@@ -102,12 +103,7 @@ export class PartyTriggerModal extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .actions {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
+
       input,
       select {
         font: inherit;

@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { store } from "../../state/store";
 import { connections, connectionsFor } from "../../state/connections";
@@ -43,6 +43,7 @@ export class ChatExplorer extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         display: block;
@@ -166,12 +167,7 @@ export class ChatExplorer extends LitElement {
       .last {
         border-color: var(--accent);
       }
-      .row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
-      }
+
       .meta {
         font-size: var(--font-hint);
         color: var(--muted);

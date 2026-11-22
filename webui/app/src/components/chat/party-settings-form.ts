@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles, formStyles } from "../ui/styles";
+import { sharedStyles, formStyles, uiStyles } from "../ui/styles";
 import type { Connection, PartySettings } from "../../api/types";
 import type { PartySettingsDraft } from "../../state/party";
 import { connectionSelectOptions } from "../../state/connections";
@@ -23,6 +23,7 @@ export class PartySettingsForm extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     formStyles,
     css`
       form {
@@ -85,12 +86,7 @@ export class PartySettingsForm extends LitElement {
         display: grid;
         gap: 6px;
       }
-      .actions {
-        display: flex;
-        gap: 6px;
-        flex-wrap: wrap;
-        align-items: center;
-      }
+
     `,
   ];
 
