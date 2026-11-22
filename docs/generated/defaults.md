@@ -28,6 +28,12 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.compression.server.timeout_secs` | `int` | `configs/app.json` | 60 |
 | `app.listen` | `string` | `configs/app.json` | 127.0.0.1 |
 | `app.port` | `int` | `configs/app.json` | 8080 |
+| `user.guided.character.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
+| `user.guided.character.system` | `string` | `defines/instructions.json` | You design reusable character sheets for Chronicles Decree. A character is a specialized lorebook. `descriptio… |
+| `user.guided.character.user` | `string` | `defines/instructions.json` | User brief: {{input}} Create the complete character sheet now. |
+| `user.guided.universe.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
+| `user.guided.universe.system` | `string` | `defines/instructions.json` | You design universe cards for Chronicles Decree, a local-first roleplay and chat engine. A universe is the MAC… |
+| `user.guided.universe.user` | `string` | `defines/instructions.json` | User brief: {{input}} Design the complete universe card now. |
 | `user.image.prompt` | `string` | `defines/instructions.json` | {{prompt}} |
 | `user.image.textgen_post` | `string` | `defines/instructions.json` | Return only the image prompt, without explanations or markdown. |
 | `user.image.textgen_pre` | `string` | `defines/instructions.json` | Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composit… |

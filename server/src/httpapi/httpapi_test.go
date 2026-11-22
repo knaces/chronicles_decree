@@ -16,6 +16,7 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/notify"
@@ -121,6 +122,7 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 		APIs: apis, Secrets: secretsMgr, Users: users,
 		Promptbook: promptbooks, Characters: characters, Lorebooks: lorebooks,
 		QuickReplies: replies,
+		Defaults:     defaults.Defaults{User: defaults.EnsureUser(defaults.User{})},
 	}
 }
 

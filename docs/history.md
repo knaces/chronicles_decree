@@ -128,7 +128,16 @@ phase; do not log every commit here.
   refresh transparently, and a device/UA/IP risk turns unsafe requests into 403
   `step_up_required` until `POST /auth/step-up` verifies the password and
   rebinds the baseline. The shell shows a verify banner; the sessions list is
-  the family view. Full `scripts/check` passed.
+  the family view. D-053 then added guided card generation: the universe and
+  character libraries send a brief plus a chosen chat connection to
+  `POST /guided/card`, which combines the shipped design purpose, the exact
+  JSON schema, and the brief, then validates the model's first JSON object
+  through `universe.ParseUniverse` / `character.ParseSheet` and loads it into
+  the normal editor unsaved (422 `guided_invalid` on unusable output). The
+  default character set gained six first-party social designs (Mara Voss, Juno
+  Reyes, Silas Thorne, Pip, Dr. Elias Vance, Nadia Okonkwo), and the Tavern and
+  Direct Chat social universes are recorded as D-101/D-102. Full
+  `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

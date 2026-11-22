@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles, libraryStyles } from "./styles";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
-import type { Character, ImageAsset, UniverseCard, UniverseSummary } from "../api/types";
+import type { Character, GuidedCardResult, ImageAsset, UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
 import { store } from "../state/store";
 import { publishChange, subscribeChange } from "../state/changes";
@@ -12,6 +12,7 @@ import { downloadBlob, downloadJson } from "../state/download";
 import "./pick-panel";
 import "./library-shell";
 import "./character-editor";
+import "./guided-card-form";
 import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
 import { PICK_SORTS } from "./pick-panel";
 import { errorMessage } from "../api/errors";
@@ -40,6 +41,8 @@ export class SettingsCharacters extends LitElement {
     _visible: { state: true },
     _editorKey: { state: true },
     _error: { state: true },
+    _draft: { state: true },
+    _guidedOpen: { state: true },
   };
 
   static styles = [
@@ -82,6 +85,8 @@ export class SettingsCharacters extends LitElement {
   declare _visible: number;
   declare _editorKey: string;
   declare _error: string;
+  declare _draft: Character | null;
+  declare _guidedOpen: boolean;
   private editorEpoch = 0;
 
   constructor() {
@@ -94,6 +99,8 @@ export class SettingsCharacters extends LitElement {
     this._visible = 0;
     this._editorKey = "";
     this._error = "";
+    this._draft = null;
+    this._guidedOpen = false;
   }
 
   connectedCallback(): void {
@@ -233,6 +240,7 @@ export class SettingsCharacters extends LitElement {
 
   private selectCharacter(id: number | null): void {
     this._selected = id;
+    this._draft = null;
     this._editorKey = `${id ?? "new"}#${++this.editorEpoch}`;
   }
 
@@ -245,6 +253,26 @@ export class SettingsCharacters extends LitElement {
         | null;
       editor?.focusName?.();
     });
+  }
+
+  private openGuided(): void {
+    this._guidedOpen = true;
+  }
+
+  private closeGuided(): void {
+    this._guidedOpen = false;
+  }
+
+  /** Loads a validated draft into the new-character editor; saving stays manual. */
+  private onGuided(e: CustomEvent<GuidedCardResult>): void {
+    this._guidedOpen = false;
+    const result = e.detail;
+    if (result.kind !== "character" || !result.character) return;
+    this._error = "";
+    this._selected = null;
+    this._draft = { ...result.character, name: result.name };
+    this._editorKey = `guided:${++this.editorEpoch}`;
+    toast(`drafted ${result.name} — review and save`, "success");
   }
 
   private async saveCharacter(
@@ -262,6 +290,7 @@ export class SettingsCharacters extends LitElement {
         ? await api.characters.update(existing.id, payload)
         : await api.characters.create(payload);
       toast(existing ? `saved ${displayName(saved.name)}` : `created ${displayName(saved.name)}`, "success");
+      this._draft = null;
       await this.load();
       await store.refreshCharacters();
       publishChange("characters");
@@ -390,9 +419,10 @@ export class SettingsCharacters extends LitElement {
 
   private renderEditor() {
     const c = this.selectedCharacter();
+    const shown = c ?? this._draft;
     return html`
       <character-editor
-        .character=${c ?? null}
+        .character=${shown ?? null}
         .existing=${!!c}
         .imagesEditable=${!!c}
         .sourceLabel=${c ? this.sourceLabel(c.source) : ""}
@@ -420,6 +450,11 @@ export class SettingsCharacters extends LitElement {
       >
         <button
           slot="filters"
+          title="draft a character with a chat model"
+          @click=${this.openGuided}
+        >guided draft</button>
+        <button
+          slot="filters"
           title="reload defaults/character/*/*.json and apply them to template-sourced sheets"
           @click=${this.reloadTemplates}
         >reload templates</button>
@@ -444,6 +479,13 @@ export class SettingsCharacters extends LitElement {
           ${this.renderEditor()}
         </div>
       </library-shell>
+      ${this._guidedOpen
+        ? html`<guided-card-form
+            kind="character"
+            @guided-close=${this.closeGuided}
+            @guided-generated=${this.onGuided}
+          ></guided-card-form>`
+        : null}
     `;
   }
 }

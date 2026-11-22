@@ -18,6 +18,7 @@ import type {
   ConnectionTest,
   ContextPayload,
   Defaults,
+  GuidedCardResult,
   ImageView,
   ImageWindow,
   ImageWindowQuery,
@@ -644,6 +645,15 @@ export const api = {
   },
   defaults: {
     get: () => request<Defaults>("GET", "/defaults"),
+  },
+  guided: {
+    /** Drafts a universe/character with one chat connection; nothing is saved. */
+    card: (kind: "universe" | "character", input: string, connectionId: number) =>
+      request<GuidedCardResult>("POST", "/guided/card", {
+        kind,
+        input,
+        connection_id: connectionId,
+      }),
   },
   promptbook: {
     list: () => request<{ entries: PromptbookEntry[] }>("GET", "/promptbook"),

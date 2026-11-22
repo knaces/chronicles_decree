@@ -152,6 +152,25 @@ func applyFallbacks(d Defaults) Defaults {
 	if strings.TrimSpace(d.User.Image.Prompt) == "" {
 		d.User.Image.Prompt = fallbackUser.Image.Prompt
 	}
+	// Guided card generation: a blank surface means "use the shipped text".
+	if strings.TrimSpace(d.User.Guided.Universe.System) == "" {
+		d.User.Guided.Universe.System = fallbackUser.Guided.Universe.System
+	}
+	if strings.TrimSpace(d.User.Guided.Universe.Schema) == "" {
+		d.User.Guided.Universe.Schema = fallbackUser.Guided.Universe.Schema
+	}
+	if strings.TrimSpace(d.User.Guided.Universe.User) == "" {
+		d.User.Guided.Universe.User = fallbackUser.Guided.Universe.User
+	}
+	if strings.TrimSpace(d.User.Guided.Character.System) == "" {
+		d.User.Guided.Character.System = fallbackUser.Guided.Character.System
+	}
+	if strings.TrimSpace(d.User.Guided.Character.Schema) == "" {
+		d.User.Guided.Character.Schema = fallbackUser.Guided.Character.Schema
+	}
+	if strings.TrimSpace(d.User.Guided.Character.User) == "" {
+		d.User.Guided.Character.User = fallbackUser.Guided.Character.User
+	}
 	// The user final instruction is intentionally not backfilled: an
 	// explicit empty value disables the <preplan> anchor.
 	if d.User.Scroll.TurnGrouping == "" {

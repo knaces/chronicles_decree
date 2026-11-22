@@ -97,6 +97,7 @@
 | `server/src/character/sheet_shape_test.go` | `TestSheetJSONShape` | test |
 | `server/src/character/sheet_shape_test.go` | `TestSheetTransientRoundTrip` | test |
 | `server/src/character/templates_adoption_test.go` | `TestTemplateRenameAdoption` | test |
+| `server/src/character/templates_defaults_test.go` | `TestShippedCharacterTemplatesParse` | test |
 | `server/src/character/templates_naming_test.go` | `TestTemplateCanonicalCardFileName` | test |
 | `server/src/character/templates_naming_test.go` | `TestTemplateFolderCardNames` | test |
 | `server/src/character/templates_naming_test.go` | `TestTemplateKeyAdoption` | test |
@@ -320,6 +321,11 @@
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeMissingSource` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeRejectsFilePath` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeSkipsSymlinks` | test |
+| `server/src/guided/guided_test.go` | `TestBuildIncludesPurposeStructureAndInput` | test |
+| `server/src/guided/guided_test.go` | `TestExtractJSONToleratesFencesAndProse` | test |
+| `server/src/guided/guided_test.go` | `TestParseCharacterDraft` | test |
+| `server/src/guided/guided_test.go` | `TestParseRejectsWrongShape` | test |
+| `server/src/guided/guided_test.go` | `TestParseUniverseDraft` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIConnectionRoutes` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIModelsAndConnectionTest` | test |
 | `server/src/httpapi/auth_refresh_test.go` | `TestRefreshCookieFlow` | test |
@@ -354,6 +360,7 @@
 | `server/src/httpapi/global_test.go` | `TestLastAdminAndAccountDeletion` | test |
 | `server/src/httpapi/global_test.go` | `TestSetupLoopbackOnly` | test |
 | `server/src/httpapi/global_test.go` | `TestSingleModeAutologin` | test |
+| `server/src/httpapi/guided_routes_test.go` | `TestGuidedCardGeneration` | test |
 | `server/src/httpapi/image_routes_test.go` | `TestImageRoutes` | test |
 | `server/src/httpapi/jobs_routes_test.go` | `TestJobRoutes` | test |
 | `server/src/httpapi/login_limiter_test.go` | `TestLoginLimiterBlocksAfterLimit` | test |
@@ -750,6 +757,8 @@
 | `webui/app/src/components/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
 | `webui/app/src/components/debug-terminal.test.ts` | renders logged lines with source and level classes |
 | `webui/app/src/components/debug-terminal.test.ts` | shows an empty hint before any activity |
+| `webui/app/src/components/guided-card-form.test.ts` | guided-card-form |
+| `webui/app/src/components/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
 | `webui/app/src/components/history-browser.test.ts` | history browser |
 | `webui/app/src/components/history-browser.test.ts` | pulls an older window when the scroller asks for one |
 | `webui/app/src/components/history-browser.test.ts` | starts from the configured role filter and pulls its own window |

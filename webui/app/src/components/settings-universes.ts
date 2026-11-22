@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, libraryStyles } from "./styles";
 import { api } from "../api/client";
 import { displayName } from "../api/naming";
-import type { UniverseCard, UniverseSummary } from "../api/types";
+import type { GuidedCardResult, UniverseCard, UniverseSummary } from "../api/types";
 import { toast } from "../state/toast";
 import { publishChange, subscribeChange } from "../state/changes";
 import { confirmAction, promptText } from "./prompt-dialog";
@@ -12,6 +12,7 @@ import { universeImageURL } from "../state/entity-images";
 import "./pick-panel";
 import "./universe-editor";
 import "./library-shell";
+import "./guided-card-form";
 import type { PickFilterOption, PickItem, PickSortOption } from "./pick-panel";
 import { PICK_SORTS } from "./pick-panel";
 import { errorMessage } from "../api/errors";
@@ -50,6 +51,7 @@ export class SettingsUniverses extends LitElement {
     _warnings: { state: true },
     _error: { state: true },
     _visible: { state: true },
+    _guidedOpen: { state: true },
   };
 
   static styles = [
@@ -78,6 +80,8 @@ export class SettingsUniverses extends LitElement {
   declare _warnings: string[];
   declare _error: string;
   declare _visible: number;
+  declare _guidedOpen: boolean;
+  private guidedNew = false;
   private newCount = 0;
   private editorEpoch = 0;
 
@@ -91,6 +95,7 @@ export class SettingsUniverses extends LitElement {
     this._warnings = [];
     this._error = "";
     this._visible = 0;
+    this._guidedOpen = false;
   }
 
   connectedCallback(): void {
@@ -154,6 +159,7 @@ export class SettingsUniverses extends LitElement {
     this._selected = "";
     this._card = null;
     this._error = "";
+    this.guidedNew = false;
     this._editing = blankUniverse();
     this._editorKey = `new:${++this.newCount}#${++this.editorEpoch}`;
     requestAnimationFrame(() => {
@@ -162,6 +168,28 @@ export class SettingsUniverses extends LitElement {
         | null;
       editor?.focusName?.();
     });
+  }
+
+  private openGuided(): void {
+    this._guidedOpen = true;
+  }
+
+  private closeGuided(): void {
+    this._guidedOpen = false;
+  }
+
+  /** Loads a validated draft into the new-universe editor; saving stays manual. */
+  private onGuided(e: CustomEvent<GuidedCardResult>): void {
+    this._guidedOpen = false;
+    const result = e.detail;
+    if (result.kind !== "universe" || !result.universe) return;
+    this._selected = "";
+    this._card = null;
+    this._error = "";
+    this.guidedNew = true;
+    this._editing = { ...blankUniverse(), ...result.universe, name: result.name };
+    this._editorKey = `guided:${++this.newCount}#${++this.editorEpoch}`;
+    toast(`drafted ${result.name} — review and save`, "success");
   }
 
   private async reload(): Promise<void> {
@@ -267,9 +295,10 @@ export class SettingsUniverses extends LitElement {
     }
     this._error = "";
     try {
-      const exists = editing ? true : this._universes.some((u) => u.name === name);
+      const exists = editing ? true : (!this.guidedNew && this._universes.some((u) => u.name === name));
       const saved = await api.universes.save(name, card, exists);
       toast(`saved ${displayName(saved.name)}`, "success");
+      this.guidedNew = false;
       await this.load();
       await this.select(saved.name);
       publishChange("universes", { name: saved.name, action: "save" });
@@ -416,6 +445,7 @@ export class SettingsUniverses extends LitElement {
         emptyList="No matching universes."
         @library-create=${this.newUniverse}
       >
+        <button slot="filters" title="draft a universe with a chat model" @click=${this.openGuided}>guided draft</button>
         <button slot="filters" title="reload template folders" @click=${this.reload}>reload</button>
         <pick-panel
           slot="list"
@@ -441,6 +471,13 @@ export class SettingsUniverses extends LitElement {
           ${this.renderEditor()}
         </div>
       </library-shell>
+      ${this._guidedOpen
+        ? html`<guided-card-form
+            kind="universe"
+            @guided-close=${this.closeGuided}
+            @guided-generated=${this.onGuided}
+          ></guided-card-form>`
+        : null}
     `;
   }
 }

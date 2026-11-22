@@ -1,0 +1,118 @@
+package httpapi_test
+
+import (
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync"
+	"testing"
+)
+
+const guidedUniverseJSON = `{"name":"7L7_Glass Harbor","note":"n","tags":["mystery"],
+	"instructions":[{"name":"core","note":"n","instructions":"Keep the harbor moving.","required":true}],
+	"post_instructions":[{"name":"guard","instructions":"End on a hook.","required":true}],
+	"scenarios":[{"name":"low_tide","note":"n","instruction":"Fog.","first_messages":["The bell rings."]}]}`
+
+const guidedCharacterJSON = `{"name":"7L7_Noor","note":"n","tags":["calm"],
+	"description":{"content":"A patient harbor pilot."},"notes":{"content":"Checks the tide twice."}}`
+
+// TestGuidedCardGeneration pins the prompt hand-off (design purpose +
+// structure + user brief), the validated draft response, and the 422 path for
+// unusable model output.
+func TestGuidedCardGeneration(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+
+	var mu sync.Mutex
+	var lastRequest string
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		mu.Lock()
+		lastRequest = string(raw)
+		payload := guidedUniverseJSON
+		if strings.Contains(string(raw), "glass character") {
+			payload = guidedCharacterJSON
+		}
+		if strings.Contains(string(raw), "give me nonsense") {
+			payload = "I cannot do that."
+		}
+		mu.Unlock()
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"choices": []any{map[string]any{
+				"message": map[string]any{"role": "assistant", "content": payload},
+			}},
+		})
+	}))
+	t.Cleanup(provider.Close)
+
+	if r := doJSON(t, http.MethodPost, ts.URL+"/apis",
+		`{"connection":"`+provider.URL+`","protocol":"openai","config":{"auth_scheme":"none"}}`); r.StatusCode != http.StatusCreated {
+		r.Body.Close()
+		t.Fatalf("create api = %d", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := doJSON(t, http.MethodPost, ts.URL+"/connections",
+		`{"name":"guided","api_id":1,"config":{"model":"mock"}}`); r.StatusCode != http.StatusCreated {
+		r.Body.Close()
+		t.Fatalf("create connection = %d", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+
+	// Universe draft.
+	res := doJSON(t, http.MethodPost, ts.URL+"/guided/card",
+		`{"kind":"universe","input":"a fog-bound glass harbor with a missing lighthouse keeper","connection_id":1}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("guided universe = %d", res.StatusCode)
+	}
+	body := decodeBody(t, res)
+	res.Body.Close()
+	if body["kind"] != "universe" || body["name"] != "Glass Harbor" {
+		t.Fatalf("guided result = %v", body)
+	}
+	if body["universe"] == nil {
+		t.Fatal("guided result has no universe")
+	}
+	mu.Lock()
+	request := lastRequest
+	mu.Unlock()
+	for _, want := range []string{
+		"design universe cards", "Output shape", "glass harbor",
+	} {
+		if !strings.Contains(strings.ToLower(request), strings.ToLower(want)) {
+			t.Fatalf("provider request missing %q: %s", want, request)
+		}
+	}
+
+	// Character draft.
+	res = doJSON(t, http.MethodPost, ts.URL+"/guided/card",
+		`{"kind":"character","input":"a glass character, a patient harbor pilot","connection_id":1}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("guided character = %d", res.StatusCode)
+	}
+	body = decodeBody(t, res)
+	res.Body.Close()
+	if body["kind"] != "character" || body["name"] != "Noor" || body["character"] == nil {
+		t.Fatalf("guided character result = %v", body)
+	}
+
+	// Unusable output is a 422 with the raw text, never a half-valid draft.
+	res = doJSON(t, http.MethodPost, ts.URL+"/guided/card",
+		`{"kind":"universe","input":"give me nonsense","connection_id":1}`)
+	if res.StatusCode != http.StatusUnprocessableEntity {
+		res.Body.Close()
+		t.Fatalf("invalid output = %d, want 422", res.StatusCode)
+	}
+	body = decodeBody(t, res)
+	res.Body.Close()
+	if body["code"] != "guided_invalid" || body["raw"] == "" {
+		t.Fatalf("invalid output body = %v", body)
+	}
+}

@@ -7,6 +7,7 @@ export type * from "./types-api";
 export type * from "./types-character";
 export type * from "./types-chat";
 export type * from "./types-context";
+export type * from "./types-guided";
 export type * from "./types-image";
 export type * from "./types-jobs";
 export type * from "./types-lorebook";

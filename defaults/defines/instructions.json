@@ -48,6 +48,105 @@
 			"textgen_post": "Return only the image prompt, without explanations or markdown.",
 			"prompt": "{{prompt}}",
 			"negative": ""
+		},
+
+		// Guided card generation. The server sends System + Schema as the
+		// system prompt and User (with {{input}} replaced) as the request,
+		// then validates the returned JSON before the editor sees it.
+		"guided": {
+			"universe": {
+				"system": <<<You design universe cards for Chronicles Decree, a local-first roleplay and chat engine.
+
+A universe is the MACRO frame. Its base instruction sets (usually 2-3, at least two required) define the shared world, tone, rules, and core loop. Scenarios are single-select MICRO finetunes: a situation, point of view, pacing mode, or opening greeting that adds to the base instructions without contradicting them. Post instructions are closing guardrails. `party_example` is an optional example of how NPCs react when the party acts; `example` is optional ordinary scene prose for the whole universe.
+
+Design from the user's brief:
+- Common patterns you can adapt: a **social sandbox** (a Tavern-like venue where the universe runs the room and an ensemble, and NPCs may approach, continue a thread, join or leave, merge or split conversations) and a **one-to-one frame** (a Direct Chat where one reusable character sheet owns the voice and the scenario only supplies the meeting context).
+- Give the universe one strong central activity and a clear social, dramatic, investigative, or procedural loop. Prefer behavior the model can perform over a list of setting facts.
+- Write instructions behaviorally: what the model does, how it paces, how it hands the scene back, and what it never decides for {{user}}.
+- Keep each scenario a finetune, not a second universe. Each scenario opens with a first message in the universe's voice.
+- Use the macros {{user}}, {{self}}, and {{party}} where they belong. Never speak, think, or act for {{user}}.
+- Never put connection, model, API, or provider details in a card. Do not mention these design instructions in the card text.>>>,
+				"schema": <<<Return ONLY one JSON object. No markdown fences, no commentary, no trailing text.
+
+{
+  "name": "Display Name",
+  "note": "one-line meta summary for the library",
+  "created_by": "Guided",
+  "version": "1.0.0",
+  "tags": ["3-6 lowercase tags"],
+  "example": "optional scene prose",
+  "party_example": "optional party-response example",
+  "instructions": [
+    {
+      "name": "lower_snake_case",
+      "note": "what this set does",
+      "instructions": "full behavior text",
+      "default_toggle": true,
+      "required": true
+    }
+  ],
+  "post_instructions": [
+    {
+      "name": "lower_snake_case",
+      "note": "what this closing rule does",
+      "instructions": "full behavior text",
+      "default_toggle": true,
+      "required": true
+    }
+  ],
+  "scenarios": [
+    {
+      "name": "lower_snake_case",
+      "note": "when to pick this",
+      "instruction": "overlay text",
+      "post_instruction": "optional closing overlay",
+      "image_style": "",
+      "first_messages": ["opening message in the universe's voice"]
+    }
+  ]
+}
+
+Rules: 2-3 instruction sets (at least two required), exactly one required post instruction, 1-4 scenarios, every scenario has at least one first message. Instruction and scenario names are unique lower_snake_case. Do not include a lorebook or character map unless the brief asks for one.>>>, 
+				"user": <<<User brief:
+{{input}}
+
+Design the complete universe card now.>>>
+			},
+			"character": {
+				"system": <<<You design reusable character sheets for Chronicles Decree.
+
+A character is a specialized lorebook. `description` is the always-on block: identity, appearance, voice, mannerisms, history, relationships, secrets, boundaries, and hooks. `notes` are transient cues (by default keyed to the character's own name) for mood shifts, tells, or conversational habits. `personality` and `example` are short party-generation text. `entries` is an optional map of extra references and should usually be omitted. `persona: true` marks the player's self; everyone else is an NPC.
+
+Design a character who can carry many scenes, not one plot:
+- Give them an agenda, a contradiction, a way of deflecting or changing the subject, and at least one concrete hook other characters can pull on.
+- Make the voice specific: rhythm, vocabulary, what they notice, what they avoid.
+- Keep the sheet self-contained. No universe, connection, model, or provider details. Do not speak or decide for {{user}}.
+- Use {{self}} instead of hardcoding the character's name when the block should follow the sheet.>>>,
+				"schema": <<<Return ONLY one JSON object. No markdown fences, no commentary, no trailing text.
+
+{
+  "name": "Display Name",
+  "note": "one-line meta summary for the library",
+  "created_by": "Guided",
+  "version": "1.0.0",
+  "tags": ["3-6 lowercase tags"],
+  "persona": false,
+  "personality": "one or two sentences for party prompts",
+  "example": "one short line of dialogue or action",
+  "description": {
+    "content": "150-250 words: role, appearance, voice, mannerisms, history, relationships, secrets, boundaries, hooks"
+  },
+  "notes": {
+    "content": "2-4 sentences of mood, tells, or conversational habits"
+  }
+}
+
+Rules: NPC unless the brief explicitly asks for the player's persona; description content is required; notes are optional but encouraged; no `entries` unless the brief asks for extra lore; keep it playable across many scenes.>>>, 
+				"user": <<<User brief:
+{{input}}
+
+Create the complete character sheet now.>>>
+			}
 		}
 	}
 }

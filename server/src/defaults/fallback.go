@@ -66,5 +66,17 @@ var (
 			TextgenPost: "Return only the image prompt, without explanations or markdown.",
 			Prompt:      "{{prompt}}",
 		},
+		Guided: GuidedDefaults{
+			Universe: GuidedPrompt{
+				System: "You design universe cards: 2-3 behavioral base instruction sets, one post instruction, and 1-4 scenarios that finetune the base without contradicting it. Never speak for {{user}}.",
+				Schema: `Return only JSON with name, note, tags, instructions[{name,note,instructions,required}], post_instructions[...], and scenarios[{name,note,instruction,first_messages}].`,
+				User:   "User brief:\n{{input}}\n\nDesign the complete universe card now.",
+			},
+			Character: GuidedPrompt{
+				System: "You design self-contained character sheets: an always-on description (identity, voice, history, boundaries, hooks), transient notes, and short personality/example text. Never speak for {{user}}.",
+				Schema: `Return only JSON with name, note, tags, persona, personality, example, description{content}, and notes{content}.`,
+				User:   "User brief:\n{{input}}\n\nCreate the complete character sheet now.",
+			},
+		},
 	}
 )

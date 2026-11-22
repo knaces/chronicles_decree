@@ -8,6 +8,7 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/imageasset"
+	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/storage"
 )
@@ -299,6 +300,24 @@ func normalizeCharacter(c *Character) error {
 	}
 	c.Images = images
 	return nil
+}
+
+// ParseSheet parses one character-sheet JSON payload through the same
+// normalization and validation contract as a save. JSONC comments/trailing
+// commas are accepted, matching the template sync path.
+func ParseSheet(raw []byte) (Character, error) {
+	expanded, err := jsonc.Expand(raw)
+	if err != nil {
+		return Character{}, fmt.Errorf("character: parse sheet: %w", err)
+	}
+	var c Character
+	if err := json.Unmarshal(expanded, &c); err != nil {
+		return Character{}, fmt.Errorf("character: parse sheet: %w", err)
+	}
+	if err := normalizeCharacter(&c); err != nil {
+		return Character{}, err
+	}
+	return c, nil
 }
 
 // storedEntry is the trigger JSON shape. The explicit transient pointer

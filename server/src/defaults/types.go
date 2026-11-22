@@ -232,6 +232,27 @@ type User struct {
 	// writes the image description; Prompt is the template applied to that
 	// description before the image driver runs ({{prompt}} = description).
 	Image ImageDefaults `json:"image,omitempty"`
+
+	// Guided is the guided card-generation prompt set: the design brief,
+	// the exact JSON schema, and the user-message wrapper for universe and
+	// character drafts (reviewed in the editor, never auto-saved).
+	Guided GuidedDefaults `json:"guided,omitempty"`
+}
+
+// GuidedDefaults is the shipped guided card-generation text.
+type GuidedDefaults struct {
+	Universe  GuidedPrompt `json:"universe,omitempty"`
+	Character GuidedPrompt `json:"character,omitempty"`
+}
+
+// GuidedPrompt is one guided-generation surface.
+type GuidedPrompt struct {
+	// System is the role, design purpose, and behavioral rules.
+	System string `json:"system,omitempty"`
+	// Schema is the exact output shape the model must return.
+	Schema string `json:"schema,omitempty"`
+	// User wraps the user's brief; {{input}} is replaced with that brief.
+	User string `json:"user,omitempty"`
 }
 
 // ImageDefaults is the shipped image-prompt-generation text.

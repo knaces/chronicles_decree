@@ -17,7 +17,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/backup` | 1 | 1 | src/fsutil, src/storage |
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 2 |  |
-| `src/character` | 7 | 9 | src/apperr, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
+| `src/character` | 7 | 10 | src/apperr, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
 | `src/chat` | 57 | 41 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/macros, src/media, src/refs, src/regex, src/scroll, src/storage, src/summarizer, src/textmatch, src/tokenizer, src/universe, src/user |
 | `src/chat/prompt` | 1 | 1 | src/api, src/identity, src/macros, src/regex, src/scroll |
 | `src/chatsettings` | 2 | 2 | src/action, src/sparse, src/storage |
@@ -25,7 +25,8 @@ Generated from `go list -json ./...` in `server/`.
 | `src/compressor` | 5 | 2 | src/companion, src/defaults, src/storage |
 | `src/defaults` | 6 | 3 | src/jsonc |
 | `src/fsutil` | 1 | 1 |  |
-| `src/httpapi` | 34 | 33 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
+| `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/universe |
+| `src/httpapi` | 35 | 34 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 3 | 2 | src/api |
 | `src/imageasset` | 1 | 1 | src/fsutil |
@@ -76,198 +77,206 @@ flowchart LR
   p16["src/compressor"]
   p17["src/defaults"]
   p18["src/fsutil"]
-  p19["src/httpapi"]
-  p20["src/identity"]
-  p21["src/image"]
-  p22["src/imageasset"]
-  p23["src/jsonc"]
-  p24["src/library"]
-  p25["src/lorebookmgr"]
-  p26["src/lorebooks"]
-  p27["src/macros"]
-  p28["src/media"]
-  p29["src/modelinfo"]
-  p30["src/notify"]
-  p31["src/promptbook"]
-  p32["src/quickreplies"]
-  p33["src/refs"]
-  p34["src/regex"]
-  p35["src/scroll"]
-  p36["src/secrets"]
-  p37["src/space"]
-  p38["src/sparse"]
-  p39["src/storage"]
-  p40["src/summarizer"]
-  p41["src/textmatch"]
-  p42["src/tokenizer"]
-  p43["src/tts"]
-  p44["src/universe"]
-  p45["src/user"]
-  p1 --> p39
-  p11 --> p20
-  p11 --> p22
+  p19["src/guided"]
+  p20["src/httpapi"]
+  p21["src/identity"]
+  p22["src/image"]
+  p23["src/imageasset"]
+  p24["src/jsonc"]
+  p25["src/library"]
+  p26["src/lorebookmgr"]
+  p27["src/lorebooks"]
+  p28["src/macros"]
+  p29["src/media"]
+  p30["src/modelinfo"]
+  p31["src/notify"]
+  p32["src/promptbook"]
+  p33["src/quickreplies"]
+  p34["src/refs"]
+  p35["src/regex"]
+  p36["src/scroll"]
+  p37["src/secrets"]
+  p38["src/space"]
+  p39["src/sparse"]
+  p40["src/storage"]
+  p41["src/summarizer"]
+  p42["src/textmatch"]
+  p43["src/tokenizer"]
+  p44["src/tts"]
+  p45["src/universe"]
+  p46["src/user"]
+  p1 --> p40
+  p11 --> p21
   p11 --> p23
   p11 --> p24
-  p11 --> p26
+  p11 --> p25
   p11 --> p27
-  p11 --> p30
-  p11 --> p33
-  p11 --> p39
+  p11 --> p28
+  p11 --> p31
+  p11 --> p34
+  p11 --> p40
   p11 --> p6
   p12 --> p11
   p12 --> p13
   p12 --> p14
   p12 --> p17
-  p12 --> p20
   p12 --> p21
-  p12 --> p25
-  p12 --> p27
+  p12 --> p22
+  p12 --> p26
   p12 --> p28
-  p12 --> p33
+  p12 --> p29
   p12 --> p34
   p12 --> p35
-  p12 --> p39
+  p12 --> p36
   p12 --> p4
   p12 --> p40
   p12 --> p41
   p12 --> p42
-  p12 --> p44
+  p12 --> p43
   p12 --> p45
+  p12 --> p46
   p12 --> p5
   p12 --> p6
-  p13 --> p20
-  p13 --> p27
-  p13 --> p34
+  p13 --> p21
+  p13 --> p28
   p13 --> p35
+  p13 --> p36
   p13 --> p5
-  p14 --> p38
   p14 --> p39
   p14 --> p4
+  p14 --> p40
   p16 --> p15
   p16 --> p17
-  p16 --> p39
-  p17 --> p23
-  p19 --> p10
+  p16 --> p40
+  p17 --> p24
   p19 --> p11
-  p19 --> p12
   p19 --> p17
-  p19 --> p20
-  p19 --> p22
-  p19 --> p24
-  p19 --> p25
-  p19 --> p26
-  p19 --> p28
-  p19 --> p29
-  p19 --> p31
-  p19 --> p32
-  p19 --> p36
-  p19 --> p37
-  p19 --> p39
-  p19 --> p42
-  p19 --> p44
+  p19 --> p21
   p19 --> p45
   p19 --> p5
   p19 --> p6
-  p19 --> p7
-  p19 --> p8
   p2 --> p17
-  p2 --> p39
+  p2 --> p40
+  p20 --> p10
+  p20 --> p11
+  p20 --> p12
+  p20 --> p17
+  p20 --> p19
+  p20 --> p21
+  p20 --> p23
+  p20 --> p25
+  p20 --> p26
+  p20 --> p27
+  p20 --> p29
+  p20 --> p30
+  p20 --> p32
+  p20 --> p33
+  p20 --> p37
+  p20 --> p38
+  p20 --> p40
+  p20 --> p43
+  p20 --> p45
+  p20 --> p46
+  p20 --> p5
   p20 --> p6
-  p21 --> p5
-  p22 --> p18
-  p24 --> p6
-  p25 --> p14
-  p25 --> p20
-  p25 --> p24
-  p25 --> p26
-  p25 --> p30
-  p25 --> p33
-  p25 --> p39
-  p25 --> p44
+  p20 --> p7
+  p20 --> p8
+  p21 --> p6
+  p22 --> p5
+  p23 --> p18
   p25 --> p6
-  p26 --> p41
-  p28 --> p18
+  p26 --> p14
+  p26 --> p21
+  p26 --> p25
+  p26 --> p27
+  p26 --> p31
+  p26 --> p34
+  p26 --> p40
+  p26 --> p45
+  p26 --> p6
+  p27 --> p42
+  p29 --> p18
   p3 --> p11
   p3 --> p15
   p3 --> p16
   p3 --> p17
-  p3 --> p19
-  p3 --> p29
-  p3 --> p37
-  p3 --> p39
-  p3 --> p44
+  p3 --> p20
+  p3 --> p30
+  p3 --> p38
+  p3 --> p40
+  p3 --> p45
   p3 --> p5
   p3 --> p7
   p3 --> p8
   p3 --> p9
-  p31 --> p14
-  p31 --> p20
-  p31 --> p24
-  p31 --> p30
-  p31 --> p33
-  p31 --> p39
-  p31 --> p6
-  p32 --> p39
+  p32 --> p14
+  p32 --> p21
+  p32 --> p25
+  p32 --> p31
+  p32 --> p34
+  p32 --> p40
   p32 --> p6
-  p34 --> p27
-  p35 --> p11
-  p35 --> p14
-  p35 --> p16
-  p35 --> p17
-  p35 --> p20
-  p35 --> p25
-  p35 --> p26
-  p35 --> p27
-  p35 --> p30
-  p35 --> p31
-  p35 --> p33
-  p35 --> p39
-  p35 --> p42
-  p35 --> p44
-  p35 --> p45
-  p35 --> p5
-  p35 --> p6
-  p36 --> p39
+  p33 --> p40
+  p33 --> p6
+  p35 --> p28
+  p36 --> p11
+  p36 --> p14
+  p36 --> p16
+  p36 --> p17
+  p36 --> p21
+  p36 --> p26
+  p36 --> p27
+  p36 --> p28
+  p36 --> p31
+  p36 --> p32
+  p36 --> p34
+  p36 --> p40
+  p36 --> p43
+  p36 --> p45
+  p36 --> p46
+  p36 --> p5
   p36 --> p6
-  p37 --> p11
-  p37 --> p12
-  p37 --> p16
-  p37 --> p17
-  p37 --> p25
-  p37 --> p30
-  p37 --> p31
-  p37 --> p32
-  p37 --> p35
-  p37 --> p36
-  p37 --> p39
-  p37 --> p44
-  p37 --> p45
-  p37 --> p5
-  p38 --> p6
-  p39 --> p18
-  p40 --> p4
-  p42 --> p5
+  p37 --> p40
+  p37 --> p6
+  p38 --> p11
+  p38 --> p12
+  p38 --> p16
+  p38 --> p17
+  p38 --> p26
+  p38 --> p31
+  p38 --> p32
+  p38 --> p33
+  p38 --> p36
+  p38 --> p37
+  p38 --> p40
+  p38 --> p45
+  p38 --> p46
+  p38 --> p5
+  p39 --> p6
+  p40 --> p18
+  p41 --> p4
   p43 --> p5
-  p44 --> p11
-  p44 --> p18
-  p44 --> p20
-  p44 --> p22
-  p44 --> p23
-  p44 --> p24
-  p44 --> p26
-  p44 --> p30
-  p44 --> p6
-  p45 --> p30
-  p45 --> p38
-  p45 --> p39
+  p44 --> p5
+  p45 --> p11
+  p45 --> p18
+  p45 --> p21
+  p45 --> p23
+  p45 --> p24
+  p45 --> p25
+  p45 --> p27
+  p45 --> p31
   p45 --> p6
-  p5 --> p39
+  p46 --> p31
+  p46 --> p39
+  p46 --> p40
+  p46 --> p6
+  p5 --> p40
   p5 --> p6
-  p6 --> p39
-  p7 --> p39
+  p6 --> p40
+  p7 --> p40
   p7 --> p6
   p8 --> p18
-  p8 --> p39
-  p9 --> p39
+  p8 --> p40
+  p9 --> p40
   p9 --> p7
 ```
