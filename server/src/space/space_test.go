@@ -77,7 +77,7 @@ func TestSpaceSeedsCharacterTemplates(t *testing.T) {
 	}
 }
 
-func TestSpaceSeedsDefaultRegex(t *testing.T) {
+func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
 	templates := filepath.Join(t.TempDir(), "templates")
@@ -85,8 +85,14 @@ func TestSpaceSeedsDefaultRegex(t *testing.T) {
 		Name: "image_tag", Find: `<image>(.*?)</image>`, Flags: "s",
 		Direction: regex.DirectionOutbound, Command: "/image raw $1",
 	}
-	mgr := NewManager(data, templates, filepath.Join(templates, "character"),
-		defaults.Defaults{User: defaults.User{Regex: []regex.Rule{rule}}}, api.NewClient())
+	preset := defaults.PromptbookPreset{
+		Name: "Image trigger", Text: "include one <image> block",
+		CreatedBy: "System", Version: "1.0.0",
+	}
+	base := defaults.Defaults{User: defaults.User{
+		Regex: []regex.Rule{rule}, Promptbook: []defaults.PromptbookPreset{preset},
+	}}
+	mgr := NewManager(data, templates, filepath.Join(templates, "character"), base, api.NewClient())
 	defer mgr.Close(context.Background())
 	ctx := context.Background()
 
@@ -105,15 +111,36 @@ func TestSpaceSeedsDefaultRegex(t *testing.T) {
 	if !strings.Contains(string(raw), `"image_tag"`) || !strings.Contains(string(raw), `"/image raw $1"`) {
 		t.Fatalf("seeded regex = %s", raw)
 	}
+	if profile.Config["defaults_seeded"] != true {
+		t.Fatalf("promptbook seed marker = %#v", profile.Config["defaults_seeded"])
+	}
+	entries, err := sp.Promptbooks.List(ctx)
+	if err != nil {
+		t.Fatalf("promptbook: %v", err)
+	}
+	var seeded string
+	for _, entry := range entries {
+		if identity.DisplayName(entry.Name) == "Image trigger" {
+			seeded = entry.Name
+			if entry.Text != preset.Text {
+				t.Fatalf("preset text = %q", entry.Text)
+			}
+		}
+	}
+	if seeded == "" {
+		t.Fatalf("promptbook preset missing: %+v", entries)
+	}
+	if err := sp.Promptbooks.Delete(ctx, seeded); err != nil {
+		t.Fatalf("delete preset: %v", err)
+	}
 
-	// The key now belongs to the profile: editing it to an empty list must
-	// not reseed on the next open.
+	// The profile now owns both seeds: editing regex to an empty list and
+	// deleting the preset must not resurrect either on the next open.
 	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{"regex": []any{}}}); err != nil {
 		t.Fatalf("clear regex: %v", err)
 	}
 	mgr.Close(ctx)
-	mgr2 := NewManager(data, templates, filepath.Join(templates, "character"),
-		defaults.Defaults{User: defaults.User{Regex: []regex.Rule{rule}}}, api.NewClient())
+	mgr2 := NewManager(data, templates, filepath.Join(templates, "character"), base, api.NewClient())
 	defer mgr2.Close(ctx)
 	sp2, err := mgr2.Get(ctx, 1)
 	if err != nil {
@@ -125,6 +152,15 @@ func TestSpaceSeedsDefaultRegex(t *testing.T) {
 	}
 	if rules, ok := profile2.Config["regex"].([]any); !ok || len(rules) != 0 {
 		t.Fatalf("regex reseeded after clear: %#v", profile2.Config["regex"])
+	}
+	entries2, err := sp2.Promptbooks.List(ctx)
+	if err != nil {
+		t.Fatalf("promptbook 2: %v", err)
+	}
+	for _, entry := range entries2 {
+		if identity.DisplayName(entry.Name) == "Image trigger" {
+			t.Fatalf("deleted preset came back: %+v", entry)
+		}
 	}
 }
 

@@ -574,7 +574,7 @@
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsCharacterTemplates` | test |
-| `server/src/space/space_test.go` | `TestSpaceSeedsDefaultRegex` | test |
+| `server/src/space/space_test.go` | `TestSpaceSeedsProfileDefaults` | test |
 | `server/src/space/space_test.go` | `TestSpacesAreIsolated` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeClearWinsOverValue` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeTyped` | test |

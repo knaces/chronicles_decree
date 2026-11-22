@@ -242,11 +242,26 @@ type User struct {
 	// character drafts (reviewed in the editor, never auto-saved).
 	Guided GuidedDefaults `json:"guided,omitempty"`
 
+	// Promptbook is the shipped promptbook preset list. A space seeds these
+	// once into the profile promptbook (marker in user.config) so they are
+	// optional entries the user can attach to any chat; deleting one is not
+	// undone on the next open.
+	Promptbook []PromptbookPreset `json:"promptbook,omitempty"`
+
 	// Regex is the shipped profile rule seed. A space seeds it into
 	// user.config.regex when that key is absent, so the default image
 	// trigger is visible and editable in Settings → Regex (cards add
 	// their own rules through their `regex` field).
 	Regex []regex.Rule `json:"regex,omitempty"`
+}
+
+// PromptbookPreset is one shipped promptbook entry.
+type PromptbookPreset struct {
+	Name      string `json:"name"`
+	Note      string `json:"note,omitempty"`
+	Text      string `json:"text"`
+	CreatedBy string `json:"created_by,omitempty"`
+	Version   string `json:"version,omitempty"`
 }
 
 // GuidedDefaults is the shipped guided card-generation text.

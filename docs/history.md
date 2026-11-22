@@ -184,7 +184,15 @@ phase; do not log every commit here.
   their regenerations. The shipped `image_tag` rule (`<image>(.*?)</image>` →
   `/image raw $1`, `outbound_user`) is seeded once into `user.config.regex`,
   and the separate `image.auto` trigger (enabled/every_n/probability/source/
-  regex) plus `image.counter` were removed. Full `scripts/check` passed.
+  regex) plus `image.counter` were removed. An optional `Image trigger`
+  promptbook preset (the 10-15 detail `<image>` instruction) ships in
+  `defaults.User.Promptbook` and is seeded once behind
+  `user.config.defaults_seeded`, so users can attach it to any chat and a
+  deliberate delete sticks. D-105 records per-profile defaults ownership
+  (copy the defaults tree into the profile, reload defaults, reset to
+  defaults); D-106 records SillyTavern card import as universe cards with a
+  generic `{{user}}`/`{{self}}` chat instruction unless overridden. Full
+  `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

@@ -129,22 +129,6 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	universes.SetNotifier(bus.Publish)
 	profile := user.New(store)
 	profile.SetNotifier(bus.Publish)
-	// Seed the shipped regex rules (the default image trigger) once: the
-	// key is then owned by the profile and editable in Settings → Regex.
-	if p, err := profile.Get(ctx); err == nil {
-		if _, ok := p.Config["regex"]; !ok && len(m.defaults.User.Regex) > 0 {
-			if p.Config == nil {
-				p.Config = map[string]any{}
-			}
-			p.Config["regex"] = m.defaults.User.Regex
-			if strings.TrimSpace(p.Name) == "" {
-				p.Name = "User"
-			}
-			if _, err := profile.Update(ctx, p); err != nil {
-				log.Printf("space %d: seed regex defaults: %v", userID, err)
-			}
-		}
-	}
 	secretsMgr, err := secrets.New(store, filepath.Join(dir, "secret.key"))
 	if err != nil {
 		return fail(err)
@@ -157,6 +141,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	if err := promptbooks.MigrateLegacyNames(ctx); err != nil {
 		log.Printf("space %d: promptbook name migration: %v", userID, err)
 	}
+	m.seedProfileDefaults(ctx, userID, profile, promptbooks)
 	characters := character.New(store)
 	characters.SetNotifier(bus.Publish)
 	characters.SetTemplateRoot(m.characterRoot)
@@ -276,5 +261,52 @@ func (m *Manager) Close(ctx context.Context) {
 				log.Printf("space %d close: %v", id, err)
 			}
 		}
+	}
+}
+
+// seedProfileDefaults installs the shipped profile-owned defaults once:
+// regex rules (keyed by absence) and the optional promptbook presets (guarded
+// by user.config.defaults_seeded so a deliberate delete is not undone).
+func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, profile *user.Manager, promptbooks *promptbook.Manager) {
+	p, err := profile.Get(ctx)
+	if err != nil {
+		return
+	}
+	if p.Config == nil {
+		p.Config = map[string]any{}
+	}
+	changed := false
+	if _, ok := p.Config["regex"]; !ok && len(m.defaults.User.Regex) > 0 {
+		p.Config["regex"] = m.defaults.User.Regex
+		changed = true
+	}
+	if p.Config["defaults_seeded"] != true && len(m.defaults.User.Promptbook) > 0 {
+		seeded := true
+		for _, preset := range m.defaults.User.Promptbook {
+			if strings.TrimSpace(preset.Name) == "" || strings.TrimSpace(preset.Text) == "" {
+				continue
+			}
+			if _, err := promptbooks.Upsert(ctx, promptbook.Entry{
+				Name: preset.Name, Note: preset.Note, Text: preset.Text,
+				CreatedBy: preset.CreatedBy, Version: preset.Version,
+			}); err != nil {
+				log.Printf("space %d: seed promptbook %q: %v", userID, preset.Name, err)
+				seeded = false
+				break
+			}
+		}
+		if seeded {
+			p.Config["defaults_seeded"] = true
+			changed = true
+		}
+	}
+	if !changed {
+		return
+	}
+	if strings.TrimSpace(p.Name) == "" {
+		p.Name = "User"
+	}
+	if _, err := profile.Update(ctx, p); err != nil {
+		log.Printf("space %d: seed profile defaults: %v", userID, err)
 	}
 }

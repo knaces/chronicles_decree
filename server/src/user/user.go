@@ -133,6 +133,7 @@ var configDomains = map[string]bool{
 	"compressor":          true,
 	"connections":         true,
 	"debug":               true,
+	"defaults_seeded":     true,
 	"generation":          true,
 	"history":             true,
 	"image":               true,

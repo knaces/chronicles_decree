@@ -49,6 +49,7 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.party_generation.post_instruct` | `string` | `defines/instructions.json` | Generate a reply for {{user}} without blurring characters into one voice. |
 | `user.party_generation.single` | `string` | `defines/instructions.json` | It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presens… |
 | `user.party_prefix` | `string` | `defines/formatting.json` | ### {{self}} |
+| `user.promptbook` | `[]object` | `defines/instructions.json` | [{"created_by":"System","name":"Image trigger","note":"Optional image instruction for the image_tag regex rule… |
 | `user.regex` | `[]object` | `defines/instructions.json` | [{"command":"/image raw $1","directions":["outbound_user"],"enabled":true,"find":"\u003cimage\u003e(.*?)\u003c… |
 | `user.scroll.budget.compression` | `string` | `configs/scroll.json` | middle |
 | `user.scroll.budget.current_turn_percent` | `int` | `configs/scroll.json` | 5 |

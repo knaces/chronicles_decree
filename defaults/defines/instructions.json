@@ -24,6 +24,20 @@
 			}
 		],
 
+		// Optional promptbook presets. A space seeds these once into the
+		// profile promptbook (the `user.config.defaults_seeded` marker keeps
+		// a deliberately deleted preset from coming back). Attach them per
+		// chat like any other promptbook entry.
+		"promptbook": [
+			{
+				"name": "Image trigger",
+				"note": "Optional image instruction for the image_tag regex rule. Attach it to a chat to invite the model to emit <image> prompts.",
+				"text": "When a visual scene adds value, include ONE <image> tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: <image>young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography</image>",
+				"created_by": "System",
+				"version": "1.0.0"
+			}
+		],
+
 		"party_generation": {
 			"single": "It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presense tense character beats without advancing the scene. Keep your response concise and consistent with existing personalities.",
 			"group": "It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presense tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>. Keep your response concise and consistent with existing personalities.",
