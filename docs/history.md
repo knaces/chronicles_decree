@@ -13,10 +13,13 @@ phase; do not log every commit here.
   snippets plus rune-index highlight ranges; an empty query lists recent turns.
 - `chat.Manager.Search` fans out over up to 100 chat DBs (or one chat), merges
   by rank, enriches chat name/speaker, and paginates; `GET /search` exposes it.
-- WebUI: `history-search` overlay (all-chats/this-chat scope, role/origin
-  filters, highlighted snippets, load more), opened from the explorer, landing
-  and chat menus, Ctrl/Cmd+Shift+F, and the history browser's full-text button.
-  A hit opens the chat if needed and focuses the history browser on the turn.
+- WebUI: the **history browser's existing search field** now runs the ranked
+  query (an empty query keeps browsing history), with a **this chat / all chats**
+  scope toggle (this chat by default in a session), role/member/origin filters,
+  and the same virtual scroller switching between history turns and highlighted
+  result snippets. Opened from the explorer, landing and chat menus, and
+  Ctrl/Cmd+Shift+F. A same-chat hit clears the query and loads history focused on
+  the turn; a cross-chat hit opens the chat and reopens the browser there.
 - `modernc.org/sqlite` FTS5 support was verified before relying on it.
 
 **Verification**

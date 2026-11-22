@@ -805,9 +805,9 @@ export class AppShell extends LitElement {
   };
 
   private openHistorySearch = (event?: Event): void => {
-    const detail = (event as CustomEvent<{ chatId?: number; query?: string }> | undefined)?.detail;
-    const chatId = detail?.chatId ?? store.activeChatId ?? 0;
-    this._overlay = { kind: "search", chatId, query: detail?.query ?? "" };
+    const detail = (event as CustomEvent<{ scope?: "chat" | "profile" }> | undefined)?.detail;
+    const scope = detail?.scope ?? (store.activeChatId !== null ? "chat" : "profile");
+    this._overlay = { kind: "history", search: true, scope };
   };
 
   private onSearchJump = async (event: CustomEvent<{ chatId?: number; turnId?: number }>): Promise<void> => {

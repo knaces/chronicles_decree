@@ -1,9 +1,9 @@
 # Full-history search (FTS5)
 
 Status: implemented 2026-11-22. Chat schema v7 adds the per-chat FTS5 index and
-sync triggers; `GET /search` fans out across chat DBs and the WebUI ships a
-ranked search overlay plus a history-browser jump. See "Implementation notes"
-below. D-108 resolved.
+sync triggers; `GET /search` fans out across chat DBs, and the history browser's
+existing search field runs ranked search while an empty query keeps browsing
+history. See "Implementation notes" below. D-108 resolved.
 
 ## Goal
 
@@ -114,12 +114,15 @@ CREATE VIRTUAL TABLE chat_search USING fts5(
   timestamp), enriches chat name/owner, and paginates the merged page.
 - **API:** `GET /search?q=&scope=profile|chat&chat=&role=&member=&origin=&before=&after=&limit=&offset=`.
   Bad FTS syntax maps to 400 `validation`.
-- **UI:** `history-search` overlay (all-chats / this-chat scope, role/origin
-  filters, highlighted snippets, load more) opens from the chat explorer button,
-  the landing/chat menus, **Ctrl/Cmd+Shift+F**, and the history browser's
-  "full-text search" button (prefilled with its query). A hit opens the chat if
-  needed and then the history browser focused on that turn; the matched row is
-  marked and scrolled into view.
-- **Out of scope now:** date pickers in the UI (API supports bounds), speaker
-  filter chips, cross-chat worker-pool parallelism, and indexing images/state
-  notes/lorebooks.
+- **UI:** the history browser's existing search field runs the ranked query (an
+  empty query keeps browsing turns), with a **this chat / all chats** scope
+  toggle (this chat by default inside a session), role/origin filters, and the
+  same virtual scroller switching between history rows and highlighted result
+  snippets. Opens from the chat explorer button, landing/chat menus, and
+  **Ctrl/Cmd+Shift+F**. A same-chat hit clears the query and loads history
+  focused on that turn; a cross-chat hit opens the chat and reopens the browser
+  focused on the turn.
+- **Out of scope now:** the compact mini-search overlay (D-109; the full
+  history browser is the only search surface), date pickers in the UI (API
+  supports bounds), speaker filter chips, cross-chat worker-pool parallelism,
+  and indexing images/state notes/lorebooks.

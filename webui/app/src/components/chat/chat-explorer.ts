@@ -364,7 +364,9 @@ export class ChatExplorer extends LitElement {
   }
 
   openSearch(): void {
-    this.dispatchEvent(new CustomEvent("open-history-search", { bubbles: true, composed: true }));
+    this.dispatchEvent(
+      new CustomEvent("open-history-search", { detail: { scope: "profile" }, bubbles: true, composed: true }),
+    );
   }
 
   async deleteChat(id: number, e: Event): Promise<void> {

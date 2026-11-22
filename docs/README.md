@@ -66,7 +66,7 @@ and D-107 sharing repository naming.
 | [plans/scroll-budget.md](plans/scroll-budget.md) | Implemented | Hard requirements (INSTRUCT/CT/MRT/LB) then a context-scaled AT split (V/C/R/S), Simple/Traditional/Advanced modes, budget payload, segmented context bar. |
 | [plans/scrollcache-identity.md](plans/scrollcache-identity.md) | Implemented | Per-chat+connection cache identity, TTL/death, cache hints, grouping, close staleness. Window arithmetic superseded by `scroll-budget.md`. |
 | [plans/party-generation.md](plans/party-generation.md) | Implemented (authoritative) | Party vs universe generation: connection identity, payload order, reaction modes, wrappers/pacing/post/final rules, entity personality/example. |
-| [plans/history-search.md](plans/history-search.md) | Implemented 2026-11-22 | Per-chat FTS5 index, profile/chat `GET /search` with ranked snippets and filters, `history-search` overlay, history-browser jump. |
+| [plans/history-search.md](plans/history-search.md) | Implemented 2026-11-22 | Per-chat FTS5 index, profile/chat `GET /search`, and ranked search merged into the history browser's search field (this-chat/all-chats scope) with history-scroller results and jump-to-turn. |
 | [plans/identity-and-sharing.md](plans/identity-and-sharing.md) | Implemented | Creation-time date-code prefixes, display stripping, slot allocation, version upgrades, the zstd group-folder contract, manifest integrity, and gallery assets. Chat bundles remain D-038. |
 | [plans/context-screen.md](plans/context-screen.md) | Landed 2026-11-17 | Context inspector tabs, per-chat window/RB budget, chat compression override, trigger-evaluation caching. |
 | [plans/instruct-grouping.md](plans/instruct-grouping.md) | Landed 2026-11-17 | Paired delimiters around the four core prompt groups. |
@@ -105,6 +105,10 @@ and D-107 sharing repository naming.
    fix `readme.md` first, then the curated doc.
 8. Version changes follow [versioning.md](versioning.md): bump the code
    constant/schema version, then the docs; the version is never a doc-only edit.
+9. Extend the existing control before adding a parallel surface. If a request
+   names an existing field, list, panel, or route, merge into it; a new
+   component/overlay/window for the same concept needs an explicit question
+   first.
 
 ## Commands
 

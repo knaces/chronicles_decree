@@ -7,7 +7,6 @@ import "../chat/chat-lorebook";
 import "../settings/payload-preview";
 import "../settings/user-management";
 import "../chat/history-browser";
-import "../chat/history-search";
 import "./connection-guide";
 import "../chat/context-inspector";
 import "../chat/chat-state-panel";
@@ -152,18 +151,14 @@ export class AppOverlays extends LitElement {
       case "history":
         return html`<history-browser
           .focusTurnId=${overlay.focus ?? 0}
+          .initialSearch=${overlay.search ?? false}
+          .initialScope=${overlay.scope ?? ""}
           @close=${this.close}
           @jump-to-turn=${(e: CustomEvent) =>
             this.dispatchEvent(new CustomEvent("jump-to-turn", { detail: e.detail, bubbles: true, composed: true }))}
-        ></history-browser>`;
-      case "search":
-        return html`<history-search
-          .chatId=${overlay.chatId ?? 0}
-          .initialQuery=${overlay.query ?? ""}
-          @close=${this.close}
           @search-jump=${(e: CustomEvent) =>
             this.dispatchEvent(new CustomEvent("search-jump", { detail: e.detail, bubbles: true, composed: true }))}
-        ></history-search>`;
+        ></history-browser>`;
       case "preview":
         return html`<payload-preview
           .payload=${overlay.payload}

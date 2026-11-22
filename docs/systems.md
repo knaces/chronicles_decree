@@ -722,13 +722,15 @@ response modes are distinct and must not be described as one path:
 - `GET /search` accepts `q`, `scope=profile|chat`, `chat`, `role`, `member`,
   `origin`, `before`/`after` (unix seconds), `limit` (20 default, 100 max), and
   `offset`. It returns `{hits, chats_searched, truncated}`.
-- UI: `history-search` is a full-screen overlay with all-chats/this-chat scope
-  (this chat by default when opened inside a session), role/origin filters,
-  highlighted snippets, and load-more. It opens from the chat explorer's
-  **Search history** button, the landing/chat menus, **Ctrl/Cmd+Shift+F**, and
-  the history browser's **full-text search** button (prefilled with its query).
-  A hit opens the chat if needed, then the history browser focused on that turn;
-  the row is marked and scrolled into view.
+- UI: the history browser's existing search field runs the ranked query; an
+  empty query keeps the turn browser, a query switches the same virtual scroller
+  to ranked result snippets. A **this chat / all chats** toggle defaults to this
+  chat inside a session (all chats is the only option with no active chat), and
+  role/member/origin filters apply to both modes. It opens from the chat
+  explorer's **Search history** button, the landing/chat menus, and
+  **Ctrl/Cmd+Shift+F**. Opening a same-chat hit clears the query and loads
+  history focused on that turn; a cross-chat hit opens that chat and reopens the
+  browser focused on the turn.
 
 ## Context visibility
 

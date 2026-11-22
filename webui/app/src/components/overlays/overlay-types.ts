@@ -14,8 +14,7 @@ export type Overlay =
   | { kind: "chat-settings"; tab?: ChatSettingsTab }
   | { kind: "chat-lorebook"; global: boolean }
   | { kind: "users" }
-  | { kind: "history"; focus?: number }
-  | { kind: "search"; chatId?: number; query?: string }
+  | { kind: "history"; focus?: number; search?: boolean; scope?: "chat" | "profile" }
   | { kind: "connection-guide"; need: ConnectionNeed; reason: ConnectionGuideReason }
   | { kind: "context" }
   | { kind: "chat-state" }

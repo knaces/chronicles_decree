@@ -760,13 +760,13 @@
 | `webui/app/src/components/chat/context-inspector.test.ts` | emits close and pop-out events |
 | `webui/app/src/components/chat/context-inspector.test.ts` | pulls a context when none is cached |
 | `webui/app/src/components/chat/context-inspector.test.ts` | renders budget metrics and section groups with compressed and summary markers |
+| `webui/app/src/components/chat/history-browser.test.ts` | defaults to this chat and searches only the active chat |
+| `webui/app/src/components/chat/history-browser.test.ts` | hands a cross-chat hit to the shell |
 | `webui/app/src/components/chat/history-browser.test.ts` | history browser |
+| `webui/app/src/components/chat/history-browser.test.ts` | opens a same-chat hit as history focused on the turn |
 | `webui/app/src/components/chat/history-browser.test.ts` | pulls an older window when the scroller asks for one |
+| `webui/app/src/components/chat/history-browser.test.ts` | runs ranked search from the same field and highlights hits |
 | `webui/app/src/components/chat/history-browser.test.ts` | starts from the configured role filter and pulls its own window |
-| `webui/app/src/components/chat/history-search.test.ts` | does not query until asked when opened empty |
-| `webui/app/src/components/chat/history-search.test.ts` | emits the jump target when a hit is clicked |
-| `webui/app/src/components/chat/history-search.test.ts` | history search |
-| `webui/app/src/components/chat/history-search.test.ts` | searches chat scope by default and renders highlighted snippets |
 | `webui/app/src/components/chat/inline-edit.test.ts` | cancels without saving |
 | `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when hideAction is set but still edits programmatically |
 | `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when not editable |
