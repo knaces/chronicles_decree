@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"net/http"
 	"strings"
@@ -11,9 +10,7 @@ import (
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/library"
 	"chronicles-decree/server/src/lorebookmgr"
-	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/promptbook"
-	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
 )
 
@@ -25,11 +22,6 @@ type jsonBundle struct {
 	Kind       string            `json:"kind"`
 	ExportedAt string            `json:"exported_at"`
 	Items      []json.RawMessage `json:"items"`
-}
-
-type lorebookBundle struct {
-	Name    string                    `json:"name"`
-	Entries map[string]lorebooks.Spec `json:"entries"`
 }
 
 func (h *handlers) exportBundle(w http.ResponseWriter, r *http.Request) {
@@ -97,11 +89,11 @@ func (h *handlers) exportItems(r *http.Request, kind, name string) ([]any, error
 		if name == "" {
 			return nil, fmt.Errorf("lorebook name is required")
 		}
-		book, err := h.deps.Lorebooks.Book(ctx, lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: name})
+		bundle, err := h.deps.Lorebooks.ExportBook(ctx, name)
 		if err != nil {
 			return nil, err
 		}
-		return []any{lorebookBundle{Name: name, Entries: book.Entries}}, nil
+		return []any{bundle}, nil
 	case "universe":
 		if name == "" {
 			return nil, fmt.Errorf("universe name is required")
@@ -164,40 +156,12 @@ func (h *handlers) importItem(r *http.Request, kind string, mode library.Mode, r
 		_, action, err := h.deps.Characters.ImportSheet(ctx, entry, mode)
 		return action, err
 	case "lorebook":
-		var entry lorebookBundle
+		var entry lorebookmgr.BookBundle
 		if err := json.Unmarshal(raw, &entry); err != nil {
 			return "", err
 		}
-		entry.Name = strings.TrimSpace(entry.Name)
-		if entry.Name == "" {
-			return "", fmt.Errorf("lorebook name is required")
-		}
-		exists := false
-		if _, err := h.deps.Lorebooks.Book(ctx, lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: entry.Name}); err == nil {
-			exists = true
-		} else if !errors.Is(err, storage.ErrNotFound) {
-			return "", err
-		}
-		decision, err := library.Resolve(exists, false, false, mode, func() (string, error) {
-			return library.Unique(entry.Name, func(candidate string) bool {
-				_, err := h.deps.Lorebooks.Book(ctx, lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: candidate})
-				return err == nil
-			}), nil
-		})
-		if err != nil {
-			return "", err
-		}
-		if decision.Action == library.ActionSkipped {
-			return decision.Action, nil
-		}
-		target := lorebookmgr.Target{Type: lorebookmgr.TypeUser, ID: entry.Name}
-		if decision.Action == library.ActionRenamed {
-			target.ID = decision.Name
-		}
-		if _, err := h.deps.Lorebooks.PutBook(ctx, target, entry.Entries); err != nil {
-			return "", err
-		}
-		return decision.Action, nil
+		_, action, err := h.deps.Lorebooks.ImportBook(ctx, entry, mode)
+		return action, err
 	case "universe":
 		card, err := universe.ParseUniverse(raw)
 		if err != nil {

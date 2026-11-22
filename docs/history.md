@@ -108,7 +108,11 @@ phase; do not log every commit here.
   attestation: a hashed device cookie plus hashed UA and coarse IP prefix per
   session (system schema v2); `SessionWithDevice` reports
   device/UA/IP changes to the sessions list without invalidating the session.
-  Rolling tokens/step-up stay deferred (D-100). Full `scripts/check` passed.
+  Rolling tokens/step-up stay deferred (D-100). D-099 then closed book sharing:
+  `kind=lorebook` bundles export a user book with metadata and import through
+  the promptbook rules (duplicate/update/skip/overwrite/copy with the identity
+  allocator); the lorebook screen exports the selected user book.
+  Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

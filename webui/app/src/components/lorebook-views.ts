@@ -55,6 +55,7 @@ export interface LorebookHost {
   toggleEntry(name: string): Promise<void>;
   saveEntry(e: CustomEvent<{ name: string; spec: LorebookSpec }>): Promise<void>;
   clearBook(): Promise<void>;
+  exportBook(): Promise<void>;
   attachSelected(): Promise<void>;
   detach(name: string): Promise<void>;
   setAttachName(name: string): void;
@@ -207,6 +208,17 @@ export function renderEntriesPane(host: LorebookHost) {
         <details class="pane-menu">
           <summary title="book actions" aria-label="book actions">⋯</summary>
           <div class="menu">
+            ${host._book.type === "user"
+              ? html`<button
+                  type="button"
+                  @click=${(e: Event) => {
+                    (e.currentTarget as HTMLElement).closest("details")?.removeAttribute("open");
+                    void host.exportBook();
+                  }}
+                >
+                  export book
+                </button>`
+              : null}
             <button
               type="button"
               class="danger"

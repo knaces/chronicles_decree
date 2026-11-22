@@ -417,6 +417,7 @@
 | `server/src/library/library_test.go` | `TestSlug` | test |
 | `server/src/library/library_test.go` | `TestTally` | test |
 | `server/src/library/library_test.go` | `TestUnique` | test |
+| `server/src/lorebookmgr/bundle_test.go` | `TestBookBundleIdentity` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestBooksAndBulk` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestCompressedUpdateNotifies` | test |
 | `server/src/lorebookmgr/manager_test.go` | `TestEntryCRUD` | test |

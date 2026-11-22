@@ -904,7 +904,8 @@ chat `lorebook.refs` attachment. Targets resolve canonical or unique display
 names. Chat and universe books stay entity-owned and unversioned. Book
 import/export is deferred (D-099) because no bundle format exists yet; the
 metadata shape is already in place so it can reuse the promptbook import
-rules instead of forking a third shape. Chat/universe entries stay owned by their
+rules instead of forking a third shape; that import/export landed as D-099
+(`kind=lorebook` bundles reuse `library.Resolve` and the identity allocator). Chat/universe entries stay owned by their
 entity.
 
 **FR-09 — Shared parsing/containment helpers and transport shape cleanup

@@ -5,6 +5,7 @@ import { displayName } from "../api/naming";
 import { store } from "../state/store";
 import { publishChange, subscribeChange } from "../state/changes";
 import { toast } from "../state/toast";
+import { downloadJson } from "../state/download";
 import { confirmAction, promptText } from "./prompt-dialog";
 import "./lorebook-entry-editor";
 import "./pick-panel";
@@ -480,6 +481,20 @@ export class ChatLorebookScreen extends LitElement {
     } catch (err) {
       this._error = errorMessage(err);
       toast(this._error, "error");
+    }
+  }
+
+  async exportBook(): Promise<void> {
+    const book = this._book;
+    if (!book || book.type !== "user") return;
+    try {
+      const bundle = await api.exportBundle("lorebook", book.name);
+      downloadJson(`chronicles-lorebook-${displayName(book.name)}.json`, bundle);
+      toast(`exported ${displayName(book.name)}`, "success");
+    } catch (err) {
+      const message = errorMessage(err);
+      this._error = message;
+      toast(message, "error");
     }
   }
 
