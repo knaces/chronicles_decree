@@ -341,3 +341,8 @@ func (s *SystemStore) SetConfig(ctx context.Context, key, value string) error {
 	}
 	return nil
 }
+
+// BeginRead starts a read-only snapshot on the system database.
+func (s *SystemStore) BeginRead(ctx context.Context) (*ReadTx, error) {
+	return beginRead(ctx, s.db)
+}

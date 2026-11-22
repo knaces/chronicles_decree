@@ -25,6 +25,20 @@ also applies `foreign_keys=ON`, `busy_timeout` (default 5000 ms),
 values and the rough open-DB budget. `universe_character` cascades on its
 universe row; other cross-tier references are explicit.
 
+Multi-statement reads use `storage.Manager.BeginRead`/`BeginChatRead`
+(`ReadTx`): a deferred `BEGIN` pins one WAL snapshot and `PRAGMA query_only=ON`
+enforces read-only semantics until `Commit`/`Rollback` resets the connection.
+The driver's `sql.TxOptions{ReadOnly:true}` only changes the BEGIN mode, so the
+storage helper adds the write guard.
+
+```go
+tx, err := store.BeginRead(ctx)
+if err != nil { return err }
+defer func() { _ = tx.Rollback() }()
+// several SELECTs see one consistent WAL snapshot
+if err := tx.Commit(); err != nil { return err }
+```
+
 ## Lifecycle
 
 - `bootstrap.Prepare` opens/creates the global system DB. If it finds pre-auth

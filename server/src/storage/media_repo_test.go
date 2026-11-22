@@ -44,6 +44,68 @@ func TestSQLiteTuningPragmas(t *testing.T) {
 }
 
 // update, replace, and owner cleanup.
+// TestReadTxSnapshot pins the read-only snapshot helper: queries work inside
+// the snapshot, COMMIT/ROLLBACK reset query_only, and the connection is usable
+// for writes afterwards.
+func TestReadTxSnapshot(t *testing.T) {
+	t.Parallel()
+	m, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("Open: %v", err)
+	}
+	t.Cleanup(func() { _ = m.Close() })
+	ctx := context.Background()
+	if _, err := m.InsertCharacter(ctx, storage.CharacterRecord{Name: "Mira"}); err != nil {
+		t.Fatalf("seed: %v", err)
+	}
+
+	tx, err := m.BeginRead(ctx)
+	if err != nil {
+		t.Fatalf("BeginRead: %v", err)
+	}
+	var name string
+	if err := tx.QueryRowContext(ctx, `SELECT name FROM character WHERE name = 'Mira'`).Scan(&name); err != nil || name != "Mira" {
+		t.Fatalf("snapshot query = %q %v", name, err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("Commit: %v", err)
+	}
+	// query_only must be off again, or the next write fails.
+	if _, err := m.InsertCharacter(ctx, storage.CharacterRecord{Name: "Kael"}); err != nil {
+		t.Fatalf("write after snapshot: %v", err)
+	}
+
+	tx, err = m.BeginRead(ctx)
+	if err != nil {
+		t.Fatalf("BeginRead 2: %v", err)
+	}
+	if err := tx.Rollback(); err != nil {
+		t.Fatalf("Rollback: %v", err)
+	}
+	if err := tx.Commit(); err != nil {
+		t.Fatalf("Commit after rollback = %v", err)
+	}
+	if _, err := m.InsertCharacter(ctx, storage.CharacterRecord{Name: "Ren"}); err != nil {
+		t.Fatalf("write after rollback: %v", err)
+	}
+
+	chatID, err := m.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	chatTx, err := m.BeginChatRead(ctx, chatID)
+	if err != nil {
+		t.Fatalf("BeginChatRead: %v", err)
+	}
+	var count int
+	if err := chatTx.QueryRowContext(ctx, `SELECT COUNT(*) FROM chatlog`).Scan(&count); err != nil || count != 0 {
+		t.Fatalf("chat snapshot = %d %v", count, err)
+	}
+	if err := chatTx.Rollback(); err != nil {
+		t.Fatalf("chat rollback: %v", err)
+	}
+}
+
 // TestMediaRepoRoundTrip pins the media index: owner-scoped names, ordering,
 // update, replace, and owner cleanup.
 func TestMediaRepoRoundTrip(t *testing.T) {

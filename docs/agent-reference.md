@@ -144,7 +144,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 ## Invariants to preserve
 
 - `storage` is the only package importing `database/sql`.
-- SQLite handles use `SetMaxOpenConns(1)` and WAL mode.
+- SQLite handles use `SetMaxOpenConns(1)` and WAL mode, open with
+  `_txlock=immediate`, and use `storage.BeginRead`/`BeginChatRead` for
+  multi-statement read snapshots (`BEGIN` + `query_only`).
 - Migrations are append-only. Version 1 is the baseline; never edit it once
   released.
 - Prompt block order is cache-critical: static → scroll → transient → volatile.

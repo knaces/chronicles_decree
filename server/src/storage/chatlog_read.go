@@ -82,8 +82,16 @@ func (m *Manager) ListChatTurnsWindow(ctx context.Context, chatID int64, q TurnW
 	}
 	where := []string{"1=1"}
 	args := []any{}
+	var readTx *ReadTx
+	var query rowQuerier = db
 	if q.Focus > 0 {
-		focus, err := m.ChatTurnByID(ctx, chatID, q.Focus)
+		readTx, err = m.BeginChatRead(ctx, chatID)
+		if err != nil {
+			return TurnWindow{}, err
+		}
+		defer func() { _ = readTx.Rollback() }()
+		query = readTx
+		focus, err := m.chatTurnByIDWith(ctx, query, chatID, q.Focus)
 		if err != nil {
 			return TurnWindow{}, err
 		}
@@ -112,7 +120,7 @@ func (m *Manager) ListChatTurnsWindow(ctx context.Context, chatID int64, q TurnW
 		args = append(args, "%"+escapeLike(text)+"%")
 	}
 	args = append(args, limit+1)
-	rows, err := db.QueryContext(ctx,
+	rows, err := query.QueryContext(ctx,
 		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
 		 FROM chatlog WHERE `+strings.Join(where, " AND ")+`
 		 ORDER BY position DESC, id DESC LIMIT ?`, args...)
@@ -130,6 +138,11 @@ func (m *Manager) ListChatTurnsWindow(ctx context.Context, chatID int64, q TurnW
 	}
 	if err := rows.Err(); err != nil {
 		return TurnWindow{}, err
+	}
+	if readTx != nil {
+		if err := readTx.Commit(); err != nil {
+			return TurnWindow{}, err
+		}
 	}
 	hasMore := len(turns) > limit
 	if hasMore {
@@ -173,7 +186,19 @@ func (m *Manager) ChatTurnByID(ctx context.Context, chatID, turnID int64) (ChatT
 	if err != nil {
 		return ChatTurn{}, err
 	}
-	row := db.QueryRowContext(ctx,
+	return m.chatTurnByIDWith(ctx, db, chatID, turnID)
+}
+
+// rowQuerier is the read surface shared by *sql.DB, *sql.Tx, and ReadTx.
+type rowQuerier interface {
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// chatTurnByIDWith reads one turn through an explicit query surface (a
+// read-only snapshot for window reads).
+func (m *Manager) chatTurnByIDWith(ctx context.Context, q rowQuerier, chatID, turnID int64) (ChatTurn, error) {
+	row := q.QueryRowContext(ctx,
 		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
 		 FROM chatlog WHERE id = ?`, turnID)
 	t, err := scanChatTurn(row)

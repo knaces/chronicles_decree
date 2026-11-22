@@ -27,11 +27,13 @@ phase; do not log every commit here.
 
 **Scope**
 - Every handle leaves the driver transaction mode deferred; multi-step writes
-  call `beginWrite` (`BEGIN IMMEDIATE`), while reads use ordinary SELECTs or a
-  deferred read transaction. `busy_timeout` (default 5000 ms),
+  call `beginWrite` (`BEGIN IMMEDIATE`), while reads use ordinary SELECTs or
+  `storage.BeginRead`/`BeginChatRead` (`BEGIN` + `PRAGMA query_only=ON`) for
+  consistent multi-read snapshots. `busy_timeout` (default 5000 ms),
   `foreign_keys=ON`, per-connection `cache_size` (default 8 MiB),
   `temp_store=MEMORY`, and a bounded `mmap_size` (default 16 MB) are
-  configurable under `app.sqlite`.
+  configurable under `app.sqlite`; the history window's focus lookup shares one
+  snapshot with its window query.
 - Profile v15 rebuilds `universe_character` with `ON DELETE CASCADE`.
 - Idle chat handles checkpoint with `wal_checkpoint(TRUNCATE)` before closing;
   `space.Manager` reaps inactive profiles after `app.spaces.idle_minutes`

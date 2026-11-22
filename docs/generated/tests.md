@@ -612,6 +612,7 @@
 | `server/src/storage/manager_test.go` | `TestOpenCore` | test |
 | `server/src/storage/manager_test.go` | `TestSynchronousMode` | test |
 | `server/src/storage/media_repo_test.go` | `TestMediaRepoRoundTrip` | test |
+| `server/src/storage/media_repo_test.go` | `TestReadTxSnapshot` | test |
 | `server/src/storage/media_repo_test.go` | `TestSQLiteTuningPragmas` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshChatBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshProfileBaseline` | test |
@@ -621,6 +622,7 @@
 | `server/src/storage/profile_defaults_test.go` | `TestProfileDefaultsRoundTrip` | test |
 | `server/src/storage/promptbook_test.go` | `TestPromptbookCRUD` | test |
 | `server/src/storage/quickreply_test.go` | `TestQuickReplyCRUD` | test |
+| `server/src/storage/readtx_internal_test.go` | `TestReadTxBlocksWrites` | test |
 | `server/src/storage/reset_test.go` | `TestResetProfileContent` | test |
 | `server/src/storage/secret_test.go` | `TestSecretRepo` | test |
 | `server/src/storage/universe_override_test.go` | `TestUniverseOverrideRoundTrip` | test |
