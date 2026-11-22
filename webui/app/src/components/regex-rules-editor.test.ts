@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import type { RegexRule } from "../api/types";
 import "./regex-rules-editor";
-import { validateRegexRules } from "./regex-rules-editor";
+import { REGEX_DIRECTIONS, regexDirections, validateRegexRules } from "./regex-rules-editor";
 
 /** Minimal valid rule; each test overrides the field it exercises. */
 function rule(overrides: Partial<RegexRule> = {}): RegexRule {
@@ -12,6 +12,22 @@ function rule(overrides: Partial<RegexRule> = {}): RegexRule {
 describe("validateRegexRules", () => {
   it("accepts a history rule with an older_than window", () => {
     expect(validateRegexRules([rule({ scope: "history", older_than: 2 })])).toBe("");
+  });
+
+  it("expands legacy directions and keeps explicit flows", () => {
+    expect(regexDirections(rule({ direction: "inbound" }))).toEqual([
+      "inbound_universe_to_user",
+      "inbound_party",
+      "inbound_universe_to_party",
+    ]);
+    expect(regexDirections(rule({ directions: ["outbound_party"] }))).toEqual(["outbound_party"]);
+    expect(regexDirections(rule({ direction: "both" }))).toEqual(REGEX_DIRECTIONS);
+  });
+
+  it("requires at least one direction", () => {
+    expect(validateRegexRules([rule({ directions: [], direction: undefined })])).toContain(
+      "choose at least one direction",
+    );
   });
 
   it("rejects older_than outside history scope", () => {
@@ -71,6 +87,19 @@ describe("regex-rules-editor", () => {
     };
     expect(flags).not.toBeNull();
     expect(flags.values).toEqual(["i", "s"]);
+    document.body.innerHTML = "";
+  });
+
+  it("shows one chip per selected direction flow", async () => {
+    const el = await mount([rule({ directions: ["outbound_party", "inbound_party"] })]);
+    const pickers = [...el.shadowRoot.querySelectorAll("ui-multiselect")] as Array<
+      HTMLElement & { values: string[]; options: Array<{ value: string }> }
+    >;
+    expect(pickers).toHaveLength(2);
+    expect(pickers[1].values).toEqual(["outbound_party", "inbound_party"]);
+    expect(pickers[1].options.map((option) => option.value)).toContain(
+      "inbound_universe_to_party",
+    );
     document.body.innerHTML = "";
   });
 

@@ -39,8 +39,13 @@ type Rules struct {
 	// are empty the historical "Name: text" speaker tag is used.
 	PartyPrefix string
 	PartySuffix string
-	// Regex applies inbound transforms to every block.
+	// Regex applies inbound transforms to every block for the selected
+	// flow channel.
 	Regex *regex.Engine
+	// Channel selects which inbound rule set applies (for example
+	// inbound_universe_to_user or inbound_party). Empty uses the
+	// universe-to-user channel.
+	Channel string
 	// FinalRole forces the last message's role ("user" default, "system"
 	// for providers that need the instruction as a system message). Empty
 	// leaves the block role unchanged. Applied after merging.
@@ -63,6 +68,10 @@ func Messages(blocks []scroll.Block, r Rules) []api.Message {
 		}
 	}
 	historySeen := 0
+	channel := r.Channel
+	if channel == "" {
+		channel = regex.InboundUniverseToUser
+	}
 	msgs := make([]api.Message, 0, len(blocks))
 	for _, b := range blocks {
 		text := macros.ExpandAll(b.Text, r.User, r.Roster, r.RosterHasUser)
@@ -73,7 +82,7 @@ func Messages(blocks []scroll.Block, r Rules) []api.Message {
 			age = historyTotal - 1 - historySeen
 			historySeen++
 		}
-		text = strings.TrimSpace(r.Regex.ApplyBlock(text, regex.DirectionInbound, kind, age))
+		text = strings.TrimSpace(r.Regex.ApplyBlock(text, channel, kind, age))
 		if text == "" {
 			continue
 		}

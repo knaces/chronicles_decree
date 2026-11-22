@@ -12,6 +12,7 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/macros"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 )
 
@@ -162,7 +163,7 @@ func (m *Manager) buildImageHistoryMessages(ctx context.Context, chatID int64, s
 	for _, it := range items[start:] {
 		filtered = append(filtered, it.block)
 	}
-	return m.renderMessages(ctx, chatID, filtered, 0, 0).Messages, nil
+	return m.renderMessages(ctx, chatID, filtered, 0, 0, regex.InboundUniverseToUser).Messages, nil
 }
 
 func focusDirective(focus, text string) string {

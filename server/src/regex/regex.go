@@ -21,22 +21,89 @@ import (
 )
 
 // Directions.
+// Direction values are the legacy two-way switch. New rules use Directions,
+// the flow-specific channels below. The legacy values still normalize so an
+// older profile or card keeps working until it is edited.
 const (
 	DirectionInbound  = "inbound"
 	DirectionOutbound = "outbound"
 	DirectionBoth     = "both"
 )
 
+// Channels name the exact prompt/output surface a rule applies to. They are
+// the multi-select `directions` values.
+const (
+	// OutboundUser is the universe reply shown to the user (main reply,
+	// continue, and the user-reply regeneration).
+	OutboundUser = "outbound_user"
+	// InboundUniverseToUser is the prompt/context for that user-facing reply.
+	InboundUniverseToUser = "inbound_universe_to_user"
+	// OutboundParty is a party member's reply (single or grouped).
+	OutboundParty = "outbound_party"
+	// InboundParty is the prompt/context for party replies.
+	InboundParty = "inbound_party"
+	// InboundUniverseToParty is the prompt/context for a universe reaction
+	// to party turns.
+	InboundUniverseToParty = "inbound_universe_to_party"
+	// OutboundUniverseToParty is that universe reaction's visible reply.
+	OutboundUniverseToParty = "outbound_universe_to_party"
+)
+
+var inboundChannels = []string{
+	InboundUniverseToUser,
+	InboundParty,
+	InboundUniverseToParty,
+}
+
+var outboundChannels = []string{
+	OutboundUser,
+	OutboundParty,
+	OutboundUniverseToParty,
+}
+
+// Channels returns every valid channel, used by legacy "both"/empty rules.
+func Channels() []string {
+	out := make([]string, 0, len(inboundChannels)+len(outboundChannels))
+	out = append(out, inboundChannels...)
+	out = append(out, outboundChannels...)
+	return out
+}
+
+// IsOutboundChannel reports whether a channel carries model output rather
+// than a provider prompt.
+func IsOutboundChannel(channel string) bool {
+	switch channel {
+	case OutboundUser, OutboundParty, OutboundUniverseToParty:
+		return true
+	default:
+		return false
+	}
+}
+
+// ValidChannel reports whether a channel name is known.
+func ValidChannel(channel string) bool {
+	switch channel {
+	case OutboundUser, InboundUniverseToUser, OutboundParty,
+		InboundParty, InboundUniverseToParty, OutboundUniverseToParty:
+		return true
+	default:
+		return false
+	}
+}
+
 // Rule is one find/replace transform.
 type Rule struct {
-	Name      string `json:"name"`
-	Find      string `json:"find"`
-	Replace   string `json:"replace"`
-	Flags     string `json:"flags,omitempty"`     // Go inline flags: i, m, s, U
-	Direction string `json:"direction,omitempty"` // inbound | outbound | both
+	Name    string `json:"name"`
+	Find    string `json:"find"`
+	Replace string `json:"replace"`
+	Flags   string `json:"flags,omitempty"` // Go inline flags: i, m, s, U
+	// Directions lists the exact flows this rule applies to. Direction is
+	// the legacy two-way value used only when Directions is empty.
+	Directions []string `json:"directions,omitempty"`
+	Direction  string   `json:"direction,omitempty"` // inbound | outbound | both (legacy)
 	// Command is an optional prompt command run for each match (for example
-	// `image raw $1`). $1..$n expand from the regex groups. Outbound rules
-	// run it on model output; inbound rules run it on the new user prompt.
+	// `image raw $1`). $1..$n expand from the regex groups. Outbound channels
+	// run it on model output; inbound channels run it once on the new prompt.
 	// The replace still applies to the text.
 	Command string `json:"command,omitempty"`
 	// Scope limits an inbound rule to prompt text or chat history.
@@ -82,6 +149,43 @@ func (r Rule) NormalizedDirection() string {
 	default:
 		return strings.TrimSpace(r.Direction) // invalid; Compile reports it
 	}
+}
+
+// TargetChannels resolves the flows a rule applies to. Explicit Directions
+// win; a legacy direction expands to every inbound/outbound channel so
+// pre-multiselect rules keep their old reach.
+func (r Rule) TargetChannels() []string {
+	if len(r.Directions) > 0 {
+		out := make([]string, 0, len(r.Directions))
+		seen := make(map[string]bool, len(r.Directions))
+		for _, channel := range r.Directions {
+			channel = strings.TrimSpace(channel)
+			if channel == "" || seen[channel] {
+				continue
+			}
+			seen[channel] = true
+			out = append(out, channel)
+		}
+		return out
+	}
+	switch r.NormalizedDirection() {
+	case DirectionInbound:
+		return append([]string(nil), inboundChannels...)
+	case DirectionOutbound:
+		return append([]string(nil), outboundChannels...)
+	default:
+		return Channels()
+	}
+}
+
+// MatchesChannel reports whether the rule applies to one flow channel.
+func (r Rule) MatchesChannel(channel string) bool {
+	for _, candidate := range r.TargetChannels() {
+		if candidate == channel {
+			return true
+		}
+	}
+	return false
 }
 
 type compiledRule struct {
@@ -140,11 +244,25 @@ func compileExpanded(rules []Rule) (*Engine, []error) {
 			errs = append(errs, fmt.Errorf("regex rule %d (%q): find is required", i, r.Name))
 			continue
 		}
-		switch r.NormalizedDirection() {
-		case DirectionBoth, DirectionInbound, DirectionOutbound:
-		default:
-			errs = append(errs, fmt.Errorf("regex rule %q: direction %q must be inbound|outbound|both", r.Name, r.Direction))
-			continue
+		if len(r.Directions) > 0 {
+			validChannels := true
+			for _, channel := range r.Directions {
+				if !ValidChannel(strings.TrimSpace(channel)) {
+					errs = append(errs, fmt.Errorf("regex rule %q: direction %q must be one of the flow channels", r.Name, channel))
+					validChannels = false
+					break
+				}
+			}
+			if !validChannels {
+				continue
+			}
+		} else {
+			switch r.NormalizedDirection() {
+			case DirectionBoth, DirectionInbound, DirectionOutbound:
+			default:
+				errs = append(errs, fmt.Errorf("regex rule %q: direction %q must be inbound|outbound|both or use directions", r.Name, r.Direction))
+				continue
+			}
 		}
 		scope := r.NormalizedScope()
 		switch scope {
@@ -183,44 +301,42 @@ type Command struct {
 	Match string
 }
 
-// Apply runs the rules matching direction in order. It is used for
-// outbound transforms, where only unscoped rules apply.
-func (e *Engine) Apply(text, direction string) string {
-	return e.ApplyBlock(text, direction, "", 0)
+// Apply runs the rules matching one flow channel in order.
+func (e *Engine) Apply(text, channel string) string {
+	return e.ApplyBlock(text, channel, "", 0)
 }
 
-// ApplyOutbound applies outbound rules and returns commands from rules that
-// matched. The caller decides what to execute.
-func (e *Engine) ApplyOutbound(text string) (string, []Command) {
-	return e.ApplyWithCommands(text, DirectionOutbound, "", 0)
+// ApplyOutbound applies outbound rules for one channel and returns commands
+// from rules that matched. The caller decides what to execute.
+func (e *Engine) ApplyOutbound(text, channel string) (string, []Command) {
+	return e.ApplyWithCommands(text, channel, "", 0)
 }
 
-// ApplyBlock runs direction rules that match the block kind. kind is
+// ApplyBlock runs rules that match the flow channel and block kind. kind is
 // "history" for chat turns, "prompt" for instructions/lore/scenario text,
 // or "" for outbound output. age is the block's age in history blocks
 // (0 = newest) and only affects OlderThan rules.
-func (e *Engine) ApplyBlock(text, direction, kind string, age int) string {
-	out, _ := e.ApplyWithCommands(text, direction, kind, age)
+func (e *Engine) ApplyBlock(text, channel, kind string, age int) string {
+	out, _ := e.ApplyWithCommands(text, channel, kind, age)
 	return out
 }
 
 // ApplyWithCommands is ApplyBlock plus the commands from matching rules.
-// Commands are collected only for outbound (model output); inbound callers
-// that want side effects use Commands on the new prompt text.
-func (e *Engine) ApplyWithCommands(text, direction, kind string, age int) (string, []Command) {
+// Commands are collected only for outbound channels; inbound callers that
+// want side effects use Commands on the new prompt text.
+func (e *Engine) ApplyWithCommands(text, channel, kind string, age int) (string, []Command) {
 	if e == nil || len(e.rules) == 0 || text == "" {
 		return text, nil
 	}
 	var commands []Command
 	for _, cr := range e.rules {
-		dir := cr.rule.NormalizedDirection()
-		if dir != DirectionBoth && dir != direction {
+		if !cr.rule.MatchesChannel(channel) {
 			continue
 		}
 		if !scopeMatches(cr.rule, kind, age) {
 			continue
 		}
-		if cr.rule.Command != "" && direction == DirectionOutbound {
+		if cr.rule.Command != "" && IsOutboundChannel(channel) {
 			for _, match := range cr.re.FindAllStringSubmatchIndex(text, -1) {
 				commands = append(commands, Command{
 					Rule:  cr.rule.Name,
@@ -234,10 +350,10 @@ func (e *Engine) ApplyWithCommands(text, direction, kind string, age int) (strin
 	return text, commands
 }
 
-// Commands returns the command matches for direction and block kind without
-// changing the text. Inbound callers use it on the new user prompt so a rule
-// can run an action once at send time instead of on every prompt rebuild.
-func (e *Engine) Commands(text, direction, kind string, age int) []Command {
+// Commands returns the command matches for one inbound channel and block kind
+// without changing the text. Inbound callers use it on the new user prompt so
+// a rule can run an action once at send time instead of on every rebuild.
+func (e *Engine) Commands(text, channel, kind string, age int) []Command {
 	if e == nil || len(e.rules) == 0 || text == "" {
 		return nil
 	}
@@ -246,8 +362,7 @@ func (e *Engine) Commands(text, direction, kind string, age int) []Command {
 		if cr.rule.Command == "" {
 			continue
 		}
-		dir := cr.rule.NormalizedDirection()
-		if dir != DirectionBoth && dir != direction {
+		if !cr.rule.MatchesChannel(channel) {
 			continue
 		}
 		if !scopeMatches(cr.rule, kind, age) {

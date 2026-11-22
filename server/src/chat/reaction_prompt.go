@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 )
 
@@ -60,7 +61,19 @@ type reactionPlan struct {
 
 // reactionMessages renders one plan through the shared prepared-prompt path.
 func (m *Manager) reactionMessages(ctx context.Context, chatID int64, plan reactionPlan) []api.Message {
-	return m.renderMessages(ctx, chatID, plan.blocks(), plan.prefixLen, plan.maxWindow).Messages
+	return m.renderMessages(ctx, chatID, plan.blocks(), plan.prefixLen, plan.maxWindow, plan.inboundChannel()).Messages
+}
+
+// inboundChannel maps the prompt layout to its inbound regex flow.
+func (p reactionPlan) inboundChannel() string {
+	switch p.layout {
+	case layoutUniverseParty, layoutUniverseShort:
+		return regex.InboundUniverseToParty
+	case layoutPartyPiggyback, layoutPartyShort:
+		return regex.InboundParty
+	default:
+		return regex.InboundUniverseToUser
+	}
 }
 
 // blocks assembles the prompt in the layout's exact order. The common pieces

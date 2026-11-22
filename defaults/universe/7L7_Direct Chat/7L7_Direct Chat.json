@@ -12,7 +12,7 @@
 			"name": "strip_direct_setup",
 			"find": "<direct_setup>[\\s\\S]*?</direct_setup>",
 			"replace": "",
-			"direction": "inbound",
+			"directions": ["inbound_universe_to_user", "inbound_party", "inbound_universe_to_party"],
 			"scope": "history",
 			"enabled": true
 		}

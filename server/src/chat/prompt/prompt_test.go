@@ -80,6 +80,29 @@ func TestMessagesHistoryScope(t *testing.T) {
 	}
 }
 
+// TestMessagesChannel pins flow selection: an inbound-party rule stays out
+// of the universe-to-user prompt and applies only when that channel is used.
+func TestMessagesChannel(t *testing.T) {
+	t.Parallel()
+	engine := inbound(t, regex.Rule{
+		Name: "party", Find: "PARTY", Replace: "party",
+		Directions: []string{regex.InboundParty},
+	})
+	blocks := []scroll.Block{
+		{Source: scroll.SourceChatTurn, Role: "user", Text: "PARTY"},
+	}
+	msgs := prompt.Messages(blocks, prompt.Rules{User: "User", Regex: engine})
+	if len(msgs) != 1 || msgs[0].Content != "PARTY" {
+		t.Fatalf("user channel = %+v", msgs)
+	}
+	msgs = prompt.Messages(blocks, prompt.Rules{
+		User: "User", Regex: engine, Channel: regex.InboundParty,
+	})
+	if len(msgs) != 1 || msgs[0].Content != "party" {
+		t.Fatalf("party channel = %+v", msgs)
+	}
+}
+
 // TestMessagesPartyWrap pins the configurable message wrap: {{self}} names
 // the post owner, and an empty wrap keeps the historical speaker tag.
 func TestMessagesPartyWrap(t *testing.T) {

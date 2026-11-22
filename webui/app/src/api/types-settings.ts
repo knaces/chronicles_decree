@@ -138,6 +138,14 @@ export interface PromptbookEntry {
   /** Decoded creation date (YYYY-MM-DD) from the name code. */
   created?: string;
 }
+export type RegexDirection =
+  | "outbound_user"
+  | "inbound_universe_to_user"
+  | "outbound_party"
+  | "inbound_party"
+  | "inbound_universe_to_party"
+  | "outbound_universe_to_party";
+
 export interface RegexRule {
   name: string;
   find: string;
@@ -145,6 +153,9 @@ export interface RegexRule {
   /** Optional prompt command run per match; $1..$n expand from the groups. */
   command?: string;
   flags?: string;
+  /** Exact flows this rule applies to. */
+  directions?: RegexDirection[];
+  /** Legacy two-way direction, used only when directions is empty. */
   direction?: "inbound" | "outbound" | "both";
   scope?: "all" | "history" | "prompt";
   older_than?: number;

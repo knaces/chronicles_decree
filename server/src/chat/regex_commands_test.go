@@ -25,7 +25,7 @@ func TestRegexImageCommandOutbound(t *testing.T) {
 		Config: map[string]any{
 			"regex": []any{map[string]any{
 				"name": "image_tag", "find": `<image>(.*?)</image>`, "replace": "",
-				"flags": "s", "direction": "outbound", "scope": "all",
+				"flags": "s", "directions": []string{"outbound_user"}, "scope": "all",
 				"command": "/image raw $1", "enabled": true,
 			}},
 		},
@@ -71,7 +71,7 @@ func TestRegexImageCommandInbound(t *testing.T) {
 		Config: map[string]any{
 			"regex": []any{map[string]any{
 				"name": "user_image", "find": `<image>(.*?)</image>`, "replace": "",
-				"flags": "s", "direction": "inbound", "scope": "history",
+				"flags": "s", "directions": []string{"inbound_universe_to_user"}, "scope": "history",
 				"command": "image raw $1", "enabled": true,
 			}},
 		},

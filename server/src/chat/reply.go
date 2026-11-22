@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 )
@@ -139,7 +140,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	// <preplan>/<state> extraction + outbound transform, on the final
 	// text: per-chunk regex would break across boundaries.
 	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, true)
-	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped)
+	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped, regex.OutboundUser)
 
 	// The main universe reply becomes a transient draft.
 	groupID := newGroupID(chatID)

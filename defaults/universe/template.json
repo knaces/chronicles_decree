@@ -50,11 +50,12 @@
 	// defaults/character/template.json.
 
 	// Card-scoped regex rules run before the profile's user.config.regex
-	// rules. `scope` is all | prompt | history (default all); `history`
-	// only touches chat turns, so a scenario greeting can carry setup
-	// markup that is stripped before the model sees it. `older_than` skips
-	// the newest N history turns (0 = all history; history scope only). {{user}}/{{self}} expand
-	// in find/replace. Direction is inbound | outbound | both.
+	// rules. `directions` lists the flows: outbound_user,
+	// inbound_universe_to_user, outbound_party, inbound_party,
+	// inbound_universe_to_party, outbound_universe_to_party. `scope` is
+	// all | prompt | history (default all) and only bounds inbound flows.
+	// `older_than` skips the newest N history turns (0 = all history;
+	// history scope only). {{user}}/{{self}} expand in find/replace/command.
 	"regex": [
 	],
 

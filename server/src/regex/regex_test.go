@@ -25,12 +25,37 @@ func TestCompileApplyOrder(t *testing.T) {
 		t.Fatalf("len = %d, want 3", engine.Len())
 	}
 	// Inbound: a -> b (first), then b -> c (second); disabled/outbound skipped.
-	if got := engine.Apply("abc", regex.DirectionInbound); got != "ccc" {
+	if got := engine.Apply("abc", regex.InboundUniverseToUser); got != "ccc" {
 		t.Fatalf("inbound = %q, want ccc", got)
 	}
 	// Outbound: a -> b (first runs), inbound second skipped, c -> d.
-	if got := engine.Apply("abc", regex.DirectionOutbound); got != "bbd" {
+	if got := engine.Apply("abc", regex.OutboundUser); got != "bbd" {
 		t.Fatalf("outbound = %q, want bbd", got)
+	}
+}
+
+// TestDirectionsSelectChannels pins explicit per-flow direction sets and the
+// legacy inbound/outbound expansion.
+func TestDirectionsSelectChannels(t *testing.T) {
+	t.Parallel()
+	engine, errs := regex.Compile([]regex.Rule{
+		{Name: "party", Find: "x", Replace: "y", Directions: []string{regex.OutboundParty}},
+		{Name: "legacy", Find: "z", Replace: "w", Direction: regex.DirectionInbound},
+	})
+	if len(errs) != 0 {
+		t.Fatalf("errs = %v", errs)
+	}
+	if got := engine.Apply("x", regex.OutboundUser); got != "x" {
+		t.Fatalf("outbound user = %q", got)
+	}
+	if got := engine.Apply("x", regex.OutboundParty); got != "y" {
+		t.Fatalf("outbound party = %q", got)
+	}
+	if got := engine.Apply("z", regex.InboundParty); got != "w" {
+		t.Fatalf("legacy inbound on party = %q", got)
+	}
+	if got := engine.Apply("z", regex.OutboundUniverseToParty); got != "z" {
+		t.Fatalf("legacy inbound on outbound = %q", got)
 	}
 }
 
@@ -43,7 +68,7 @@ func TestFlagsAndCaptures(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("errs = %v", errs)
 	}
-	if got := engine.Apply("HELLO World", regex.DirectionInbound); got != "World HELLO" {
+	if got := engine.Apply("HELLO World", regex.InboundUniverseToUser); got != "World HELLO" {
 		t.Fatalf("apply = %q", got)
 	}
 }
@@ -57,7 +82,7 @@ func TestUserMacroExpansion(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("errs = %v", errs)
 	}
-	if got := engine.Apply("hi Knace", regex.DirectionBoth); got != "hi Knace_hero" {
+	if got := engine.Apply("hi Knace", regex.OutboundUser); got != "hi Knace_hero" {
 		t.Fatalf("apply = %q", got)
 	}
 }
@@ -71,7 +96,7 @@ func TestSelfMacroExpansion(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("errs = %v", errs)
 	}
-	if got := engine.Apply("Welcome to The Lantern Room", regex.DirectionBoth); got != "Welcome to Tavern" {
+	if got := engine.Apply("Welcome to The Lantern Room", regex.OutboundUser); got != "Welcome to Tavern" {
 		t.Fatalf("apply = %q", got)
 	}
 }
@@ -87,23 +112,23 @@ func TestScopeAndHistoryAge(t *testing.T) {
 	if len(errs) != 0 {
 		t.Fatalf("errs = %v", errs)
 	}
-	if got := engine.ApplyBlock("<setup>hidden</setup>hello", regex.DirectionInbound, "history", 0); got != "hello" {
+	if got := engine.ApplyBlock("<setup>hidden</setup>hello", regex.InboundUniverseToUser, "history", 0); got != "hello" {
 		t.Fatalf("history = %q", got)
 	}
-	if got := engine.ApplyBlock("<setup>hidden</setup>hello", regex.DirectionInbound, "prompt", 0); got != "<setup>hidden</setup>hello" {
+	if got := engine.ApplyBlock("<setup>hidden</setup>hello", regex.InboundUniverseToUser, "prompt", 0); got != "<setup>hidden</setup>hello" {
 		t.Fatalf("prompt scope leaked = %q", got)
 	}
-	if got := engine.ApplyBlock("PROMPT", regex.DirectionInbound, "prompt", 0); got != "instructions" {
+	if got := engine.ApplyBlock("PROMPT", regex.InboundUniverseToUser, "prompt", 0); got != "instructions" {
 		t.Fatalf("prompt rule = %q", got)
 	}
-	if got := engine.ApplyBlock("OLD", regex.DirectionInbound, "history", 1); got != "OLD" {
+	if got := engine.ApplyBlock("OLD", regex.InboundUniverseToUser, "history", 1); got != "OLD" {
 		t.Fatalf("young history changed = %q", got)
 	}
-	if got := engine.ApplyBlock("OLD", regex.DirectionInbound, "history", 2); got != "" {
+	if got := engine.ApplyBlock("OLD", regex.InboundUniverseToUser, "history", 2); got != "" {
 		t.Fatalf("old history = %q", got)
 	}
 	// Outbound only sees unscoped rules.
-	if got := engine.Apply("<setup>hidden</setup>", regex.DirectionInbound); got != "<setup>hidden</setup>" {
+	if got := engine.Apply("<setup>hidden</setup>", regex.OutboundUser); got != "<setup>hidden</setup>" {
 		t.Fatalf("outbound scope leak = %q", got)
 	}
 }
@@ -115,19 +140,19 @@ func TestCommandExpansion(t *testing.T) {
 	engine, errs := regex.Compile([]regex.Rule{
 		{
 			Name: "image_tag", Find: `<image>(.*?)</image>`, Replace: "",
-			Flags: "s", Direction: regex.DirectionOutbound,
+			Flags: "s", Directions: []string{regex.OutboundUser},
 			Command: "/image raw $1",
 		},
 		{
 			Name: "prompt-only", Find: `PROMPT`, Replace: "",
-			Direction: regex.DirectionInbound, Scope: regex.ScopeHistory,
+			Directions: []string{regex.InboundUniverseToUser}, Scope: regex.ScopeHistory,
 			Command: "image raw $0",
 		},
 	})
 	if len(errs) != 0 {
 		t.Fatalf("errs = %v", errs)
 	}
-	text, commands := engine.ApplyOutbound("before <image>red fox</image> after <image>blue fox</image>")
+	text, commands := engine.ApplyOutbound("before <image>red fox</image> after <image>blue fox</image>", regex.OutboundUser)
 	if text != "before  after " {
 		t.Fatalf("visible text = %q", text)
 	}
@@ -138,11 +163,11 @@ func TestCommandExpansion(t *testing.T) {
 		t.Fatalf("command metadata = %+v", commands[0])
 	}
 
-	inbound := engine.Commands("PROMPT", regex.DirectionInbound, regex.ScopeHistory, 0)
+	inbound := engine.Commands("PROMPT", regex.InboundUniverseToUser, regex.ScopeHistory, 0)
 	if len(inbound) != 1 || inbound[0].Text != "image raw PROMPT" {
 		t.Fatalf("inbound commands = %+v", inbound)
 	}
-	if got := engine.ApplyBlock("PROMPT", regex.DirectionInbound, regex.ScopeHistory, 0); got != "" {
+	if got := engine.ApplyBlock("PROMPT", regex.InboundUniverseToUser, regex.ScopeHistory, 0); got != "" {
 		t.Fatalf("inbound replace = %q", got)
 	}
 }
@@ -155,18 +180,19 @@ func TestInvalidRulesSkipped(t *testing.T) {
 		{Name: "bad", Find: "[", Replace: "x"},
 		{Name: "empty", Find: "  ", Replace: "x"},
 		{Name: "direction", Find: "a", Replace: "b", Direction: "sideways"},
+		{Name: "directions", Find: "a", Replace: "b", Directions: []string{"outbound_user", "sideways"}},
 		{Name: "scope", Find: "a", Replace: "b", Scope: "sideways"},
 		{Name: "age", Find: "a", Replace: "b", OlderThan: -1},
 		{Name: "ageScope", Find: "a", Replace: "b", OlderThan: 1},
 		{Name: "ok", Find: "a", Replace: "b"},
 	})
-	if len(errs) != 6 {
-		t.Fatalf("errs = %d, want 6 (%v)", len(errs), errs)
+	if len(errs) != 7 {
+		t.Fatalf("errs = %d, want 7 (%v)", len(errs), errs)
 	}
 	if engine.Len() != 1 {
 		t.Fatalf("len = %d, want 1", engine.Len())
 	}
-	if got := engine.Apply("a", regex.DirectionBoth); got != "b" {
+	if got := engine.Apply("a", regex.OutboundUser); got != "b" {
 		t.Fatalf("apply = %q", got)
 	}
 }

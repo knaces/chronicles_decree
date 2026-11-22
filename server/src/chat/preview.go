@@ -6,6 +6,7 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 )
 
@@ -63,7 +64,7 @@ func (m *Manager) PreviewPayload(ctx context.Context, chatID int64, text string)
 			prefixLen++
 		}
 	}
-	rendered := m.renderMessages(ctx, chatID, blocks, prefixLen, payload.MaxWindow)
+	rendered := m.renderMessages(ctx, chatID, blocks, prefixLen, payload.MaxWindow, regex.InboundUniverseToUser)
 	blocks, budget := rendered.Blocks, rendered.Budget
 	msgs := rendered.Messages
 

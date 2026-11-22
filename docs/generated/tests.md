@@ -203,6 +203,7 @@
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetTrimsOldestHistory` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetUnderWindow` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetUsesCounterForSyntheticBlocks` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesChannel` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesFinalRole` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesFinalRoleLeavesChatTurn` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesHistoryScope` | test |
@@ -226,6 +227,7 @@
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewSceneMatchesReply` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanGoldenBlockOrder` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanSharedWrapping` | test |
+| `server/src/chat/regex_commands_internal_test.go` | `TestOutboundChannelMapping` | test |
 | `server/src/chat/regex_commands_internal_test.go` | `TestParseImageCommand` | test |
 | `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandInbound` | test |
 | `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandOutbound` | test |
@@ -493,6 +495,7 @@
 | `server/src/refs/refs_test.go` | `TestNormalizeFold` | test |
 | `server/src/regex/regex_test.go` | `TestCommandExpansion` | test |
 | `server/src/regex/regex_test.go` | `TestCompileApplyOrder` | test |
+| `server/src/regex/regex_test.go` | `TestDirectionsSelectChannels` | test |
 | `server/src/regex/regex_test.go` | `TestFlagsAndCaptures` | test |
 | `server/src/regex/regex_test.go` | `TestInvalidRulesSkipped` | test |
 | `server/src/regex/regex_test.go` | `TestScopeAndHistoryAge` | test |
@@ -905,10 +908,13 @@
 | `webui/app/src/components/prompt-dialog.test.ts` | prompt dialog accessibility |
 | `webui/app/src/components/regex-rules-editor.test.ts` | accepts a history rule with an older_than window |
 | `webui/app/src/components/regex-rules-editor.test.ts` | copies a rule after itself with a unique name |
+| `webui/app/src/components/regex-rules-editor.test.ts` | expands legacy directions and keeps explicit flows |
 | `webui/app/src/components/regex-rules-editor.test.ts` | moves a rule to history when an older_than window is set |
 | `webui/app/src/components/regex-rules-editor.test.ts` | regex-rules-editor |
 | `webui/app/src/components/regex-rules-editor.test.ts` | rejects negative windows and unknown scopes |
 | `webui/app/src/components/regex-rules-editor.test.ts` | rejects older_than outside history scope |
+| `webui/app/src/components/regex-rules-editor.test.ts` | requires at least one direction |
+| `webui/app/src/components/regex-rules-editor.test.ts` | shows one chip per selected direction flow |
 | `webui/app/src/components/regex-rules-editor.test.ts` | shows the command field and the flag multiselect |
 | `webui/app/src/components/regex-rules-editor.test.ts` | validateRegexRules |
 | `webui/app/src/components/rich-text.test.ts` | escapes raw HTML instead of executing it |

@@ -12,6 +12,7 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/summarizer"
@@ -336,7 +337,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 	if !reactUniverse {
 		return nil
 	}
-	return m.runUniversePhase(ctx, chatID, groupID, mainPosition, settings, members, results, latestReply, emit)
+	return m.runUniversePhase(ctx, chatID, groupID, mainPosition, mainTurnID, settings, members, results, latestReply, emit)
 }
 
 func matchMember(members []partyMember, name string) (partyMember, bool) {
@@ -365,9 +366,12 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 		return partyResult{}, fmt.Errorf("chat: empty party response")
 	}
 	summary, stripped := summarizer.Extract(body)
-	text := m.applyOutbound(ctx, chatID, stripped)
+	text, commands := m.applyOutboundCommands(ctx, chatID, stripped, regex.OutboundParty)
 	if strings.TrimSpace(text) == "" {
 		return partyResult{}, fmt.Errorf("chat: empty party response")
+	}
+	if len(commands) > 0 {
+		m.runRegexCommands(ctx, chatID, &mainTurnID, commands)
 	}
 	slot := fmt.Sprintf("party:%d", pm.Row.ID)
 	key := draftKeyFor(groupID, slot)

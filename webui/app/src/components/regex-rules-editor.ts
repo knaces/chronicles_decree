@@ -1,5 +1,5 @@
 import { LitElement, css, html } from "lit";
-import type { RegexRule } from "../api/types";
+import type { RegexDirection, RegexRule } from "../api/types";
 import { errorMessage } from "../api/errors";
 import { sharedStyles } from "./styles";
 import "./ui-help";
@@ -13,6 +13,53 @@ const FLAG_OPTIONS = [
   { value: "U", label: "U", meta: "ungreedy" },
 ];
 
+/** Every flow channel, in prompt-to-reply order. */
+export const REGEX_DIRECTIONS: RegexDirection[] = [
+  "inbound_universe_to_user",
+  "outbound_user",
+  "inbound_party",
+  "outbound_party",
+  "inbound_universe_to_party",
+  "outbound_universe_to_party",
+];
+
+const DIRECTION_OPTIONS = [
+  { value: "outbound_user", label: "outbound user", meta: "universe reply to the user" },
+  {
+    value: "inbound_universe_to_user",
+    label: "inbound universe to user",
+    meta: "prompt context for that reply",
+  },
+  { value: "outbound_party", label: "outbound party", meta: "party member replies" },
+  { value: "inbound_party", label: "inbound party", meta: "prompt context for party replies" },
+  {
+    value: "inbound_universe_to_party",
+    label: "inbound universe to party",
+    meta: "prompt context for the universe reaction",
+  },
+  {
+    value: "outbound_universe_to_party",
+    label: "outbound universe to party",
+    meta: "the universe reaction's reply",
+  },
+];
+
+/** Resolves a rule's flows, expanding the legacy direction when needed. */
+export function regexDirections(rule: RegexRule): RegexDirection[] {
+  if (Array.isArray(rule.directions)) return rule.directions;
+  switch (rule.direction) {
+    case "inbound":
+      return ["inbound_universe_to_user", "inbound_party", "inbound_universe_to_party"];
+    case "outbound":
+      return ["outbound_user", "outbound_party", "outbound_universe_to_party"];
+    case "both":
+    case undefined:
+      return [...REGEX_DIRECTIONS];
+    default:
+      return [];
+  }
+}
+
 /** Shared validation for profile and universe regex rules. */
 export function validateRegexRules(rules: RegexRule[]): string {
   for (const [i, rule] of rules.entries()) {
@@ -23,6 +70,11 @@ export function validateRegexRules(rules: RegexRule[]): string {
     }
     if ((rule.older_than ?? 0) > 0 && rule.scope !== "history") {
       return `rule ${i + 1}: older_than requires scope history`;
+    }
+    const directions = regexDirections(rule);
+    if (directions.length === 0) return `rule ${i + 1}: choose at least one direction`;
+    if (directions.some((direction) => !REGEX_DIRECTIONS.includes(direction))) {
+      return `rule ${i + 1}: unknown direction`;
     }
     if (rule.scope && !["all", "history", "prompt"].includes(rule.scope)) {
       return `rule ${i + 1}: scope must be all, history, or prompt`;
@@ -68,7 +120,7 @@ export class RegexRulesEditor extends LitElement {
         gap: var(--space-1);
       }
       .grid.second {
-        grid-template-columns: 0.9fr 0.9fr 0.7fr auto;
+        grid-template-columns: 0.9fr 0.7fr auto;
       }
       .command {
         grid-column: 1 / -1;
@@ -126,7 +178,11 @@ export class RegexRulesEditor extends LitElement {
   private sync(): void {
     const incoming = this.rules ?? [];
     if (JSON.stringify(incoming) !== JSON.stringify(this._rules)) {
-      this._rules = incoming.map((r) => ({ ...r }));
+      this._rules = incoming.map((rule) => {
+        const next = { ...rule, directions: regexDirections(rule) };
+        delete next.direction;
+        return next;
+      });
     }
   }
 
@@ -146,6 +202,7 @@ export class RegexRulesEditor extends LitElement {
       this._rules.map((rule, i) => {
         if (i !== index) return rule;
         const next = { ...rule, ...patch };
+        if ("directions" in patch) delete next.direction;
         // older_than only applies to history turns. Keep the rule valid:
         // setting a window moves the rule to history, and leaving history
         // clears the window.
@@ -188,7 +245,7 @@ export class RegexRulesEditor extends LitElement {
         find: "",
         replace: "",
         command: "",
-        direction: "both",
+        directions: ["outbound_user"],
         scope: "all",
         enabled: true,
       },
@@ -212,15 +269,18 @@ export class RegexRulesEditor extends LitElement {
             ></ui-multiselect>
           </label>
         </div>
-        <label class="command">command <ui-help label="command" text="Optional prompt command run once per match. $1..$n expand from the capture groups and a leading slash is optional. Outbound rules run it on the model reply (for example image raw $1); inbound rules run it once on the new user prompt."></ui-help><input .value=${rule.command ?? ""} placeholder="image raw $1" @change=${(e: Event) => this.patch(index, { command: (e.target as HTMLInputElement).value })} /></label>
+        <label class="command">command <ui-help label="command" text="Optional prompt command run once per match. $1..$n expand from the capture groups and a leading slash is optional. Outbound directions run it on the model reply (for example image raw $1); inbound directions run it once on the new user prompt."></ui-help><input .value=${rule.command ?? ""} placeholder="image raw $1" @change=${(e: Event) => this.patch(index, { command: (e.target as HTMLInputElement).value })} /></label>
+        <label class="command">direction <ui-help label="direction" text="Choose every flow this rule should touch. Outbound = model replies; inbound = provider prompts. A rule can target several flows at once, and older_than still limits history turns."></ui-help>
+          <ui-multiselect
+            .values=${regexDirections(rule)}
+            .options=${DIRECTION_OPTIONS}
+            .allowCreate=${false}
+            placeholder="directions"
+            @change=${(e: CustomEvent<string[]>) =>
+              this.patch(index, { directions: e.detail as RegexDirection[] })}
+          ></ui-multiselect>
+        </label>
         <div class="grid second">
-          <label>direction <ui-help label="direction" text="inbound transforms the prompt before it is sent; outbound transforms the visible reply. Commands run on the reply (outbound) or once at send time (inbound)."></ui-help>
-            <select .value=${rule.direction ?? "both"} @change=${(e: Event) => this.patch(index, { direction: (e.target as HTMLSelectElement).value as RegexRule["direction"] })}>
-              <option value="both">both</option>
-              <option value="inbound">inbound</option>
-              <option value="outbound">outbound</option>
-            </select>
-          </label>
           <label>scope <ui-help label="scope" text="all = every prompt block and outbound reply; prompt = instructions/lore/scenario only; history = chat turns only (including greetings)."></ui-help>
             <select .value=${rule.scope ?? "all"} @change=${(e: Event) => this.patch(index, { scope: (e.target as HTMLSelectElement).value as RegexRule["scope"] })}>
               <option value="all">all</option>
@@ -246,12 +306,13 @@ export class RegexRulesEditor extends LitElement {
   render() {
     return html`
       <div class="muted">
-        Rules run in order. Card rules run before profile rules. Inbound transforms the prompt;
-        outbound transforms visible model output before storage. History scope only touches chat
-        turns, so a scenario greeting can carry setup text that never reaches the model. A command
-        turns a match into an action: the shipped image rule strips &lt;image&gt;…&lt;/image&gt; and queues
-        <code>image raw $1</code>. Add the matching instruction to a promptbook entry or a card to
-        invite the model to emit that block.
+        Rules run in order. Card rules run before profile rules. Each rule picks its flows:
+        outbound user (the universe reply to you), inbound universe to user (that reply's prompt),
+        outbound party, inbound party, and the two universe-reaction flows. History scope only
+        touches chat turns, so a scenario greeting can carry setup text that never reaches the
+        model. A command turns a match into an action: the shipped image rule strips
+        &lt;image&gt;…&lt;/image&gt; and queues <code>image raw $1</code>. Add the matching instruction to a
+        promptbook entry or a card to invite the model to emit that block.
       </div>
       ${this._rules.map((rule, index) => this.ruleForm(rule, index))}
       <div class="row">

@@ -7,6 +7,7 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 )
@@ -74,7 +75,8 @@ func (m *Manager) RegenerateDraft(ctx context.Context, chatID int64, key string,
 		return err
 	}
 	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, member == 0)
-	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped)
+	channel := draftOutboundChannel(snapshot.Kind)
+	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped, channel)
 	state, err := m.addDraftVariant(ctx, chatID, key, Variant{
 		Text: visible, Summary: summary, Reasoning: gen.reasoning,
 		Prompt: m.promptMetaFor(ctx, chatID, gen, msgs, final),
@@ -82,11 +84,8 @@ func (m *Manager) RegenerateDraft(ctx context.Context, chatID int64, key string,
 	if err != nil {
 		return err
 	}
-	if member == 0 {
-		anchor := snapshot.AnchorTurnID
-		if anchor > 0 {
-			m.runRegexCommands(ctx, chatID, &anchor, commands)
-		}
+	if anchor := snapshot.AnchorTurnID; anchor > 0 {
+		m.runRegexCommands(ctx, chatID, &anchor, commands)
 	}
 	return emit(ReplyEvent{
 		Kind: ReplyEventDone, Text: visible, Member: member,
@@ -241,7 +240,8 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		return err
 	}
 	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, member == 0)
-	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped)
+	channel := targetOutboundChannel(target)
+	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped, channel)
 	state, err := m.addDraftVariant(ctx, chatID, targetKey, Variant{
 		Text: visible, Summary: summary, Reasoning: gen.reasoning,
 		Prompt: m.promptMetaFor(ctx, chatID, gen, msgs, final),
@@ -249,11 +249,8 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	if err != nil {
 		return err
 	}
-	if member == 0 {
-		anchor := target.Meta.AnchorTurnID
-		if anchor > 0 {
-			m.runRegexCommands(ctx, chatID, &anchor, commands)
-		}
+	if anchor := target.Meta.AnchorTurnID; anchor > 0 {
+		m.runRegexCommands(ctx, chatID, &anchor, commands)
 	}
 	return emit(ReplyEvent{
 		Kind: ReplyEventDone, Text: visible, Member: member,
@@ -293,4 +290,28 @@ func (m *Manager) reopenGroupLocked(ctx context.Context, chatID int64, groupID s
 	}
 	m.disarmGroupTimer(chatID, groupID)
 	return nil
+}
+
+// draftOutboundChannel maps an active draft kind to its outbound flow.
+func draftOutboundChannel(kind string) string {
+	switch kind {
+	case "party":
+		return regex.OutboundParty
+	case "universe_reaction":
+		return regex.OutboundUniverseToParty
+	default:
+		return regex.OutboundUser
+	}
+}
+
+// targetOutboundChannel maps a committed turn to its outbound flow.
+func targetOutboundChannel(turn storage.ChatTurn) string {
+	if turn.Meta.OwnerKind == "party" {
+		return regex.OutboundParty
+	}
+	if turn.Meta.OwnerKind == "universe" &&
+		(turn.Meta.TargetKind == "party" || turn.Meta.TargetKind == "party_group") {
+		return regex.OutboundUniverseToParty
+	}
+	return regex.OutboundUser
 }

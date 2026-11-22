@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/summarizer"
 )
@@ -25,7 +26,7 @@ func (m *Manager) reserveUniverseDraft(ctx context.Context, chatID int64, groupI
 
 // runUniversePhase reacts to the party results. user mode makes no
 // call: the next user prompt carries the deferred notice instead.
-func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID string, mainPosition float64, settings PartySettings, members []partyMember, results []partyResult, mainReply string, emit func(ReplyEvent) error) error {
+func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID string, mainPosition float64, mainTurnID int64, settings PartySettings, members []partyMember, results []partyResult, mainReply string, emit func(ReplyEvent) error) error {
 	switch settings.UniverseResponse {
 	case UniverseResponseUser:
 		return nil
@@ -43,6 +44,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 		meta := storage.TurnMeta{
 			GroupID: groupID, Slot: "universe:1", Phase: "universe_reaction",
 			OwnerKind: "universe", TargetKind: "party_group", GroupMode: "grouped", Source: "llm",
+			AnchorTurnID: mainTurnID,
 		}
 		for _, r := range results {
 			if r.Member > 0 {
@@ -79,6 +81,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 				GroupID: groupID, Slot: slot, Phase: "universe_reaction",
 				OwnerKind: "universe", TargetKind: "party",
 				TargetMember: r.Member, GroupMode: "individual", Source: "llm",
+				AnchorTurnID: mainTurnID,
 			}
 			if r.DraftKey != "" {
 				meta.ReplyToDraftKeys = []string{r.DraftKey}
@@ -149,7 +152,11 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 	}
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 	summary, stripped := summarizer.Extract(final)
-	text := m.applyOutbound(ctx, chatID, stripped)
+	text, commands := m.applyOutboundCommands(ctx, chatID, stripped, regex.OutboundUniverseToParty)
+	if len(commands) > 0 && meta.AnchorTurnID > 0 {
+		anchor := meta.AnchorTurnID
+		m.runRegexCommands(ctx, chatID, &anchor, commands)
+	}
 	if _, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "universe_reaction",
 		OwnerKind: "universe", TargetKind: meta.TargetKind,

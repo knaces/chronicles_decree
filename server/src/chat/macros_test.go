@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/user"
 )
@@ -40,7 +41,7 @@ func TestPromptRulesUserPersona(t *testing.T) {
 	if got := m.promptRules(ctx, chatID).User; got != "Mira" {
 		t.Fatalf("prompt user = %q, want Mira", got)
 	}
-	if got := m.applyOutbound(ctx, chatID, "hello {{user}}"); got != "hello Mira" {
+	if got := m.applyOutbound(ctx, chatID, "hello {{user}}", regex.OutboundUser); got != "hello Mira" {
 		t.Fatalf("outbound user = %q", got)
 	}
 

@@ -17,7 +17,7 @@
 				"find": "<image>(.*?)</image>",
 				"replace": "",
 				"flags": "s",
-				"direction": "outbound",
+				"directions": ["outbound_user"],
 				"scope": "all",
 				"command": "/image raw $1",
 				"enabled": true

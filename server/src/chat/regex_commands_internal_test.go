@@ -1,6 +1,11 @@
 package chat
 
-import "testing"
+import (
+	"testing"
+
+	"chronicles-decree/server/src/regex"
+	"chronicles-decree/server/src/storage"
+)
 
 // TestParseImageCommand pins the server-side mirror of the composer grammar.
 func TestParseImageCommand(t *testing.T) {
@@ -32,5 +37,31 @@ func TestParseImageCommand(t *testing.T) {
 		if req.Mode != c.mode || req.Prompt != c.prompt || req.FocusText != c.focus {
 			t.Fatalf("%q request = %+v", c.raw, req)
 		}
+	}
+}
+
+// TestOutboundChannelMapping pins the flow used by every reply/regeneration
+// path.
+func TestOutboundChannelMapping(t *testing.T) {
+	t.Parallel()
+	cases := map[string]string{
+		"reply":             regex.OutboundUser,
+		"party":             regex.OutboundParty,
+		"universe_reaction": regex.OutboundUniverseToParty,
+	}
+	for kind, want := range cases {
+		if got := draftOutboundChannel(kind); got != want {
+			t.Fatalf("draft %q = %q, want %q", kind, got, want)
+		}
+	}
+	if got := targetOutboundChannel(storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "party"}}); got != regex.OutboundParty {
+		t.Fatalf("party turn = %q", got)
+	}
+	reaction := storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "universe", TargetKind: "party"}}
+	if got := targetOutboundChannel(reaction); got != regex.OutboundUniverseToParty {
+		t.Fatalf("reaction turn = %q", got)
+	}
+	if got := targetOutboundChannel(storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "universe"}}); got != regex.OutboundUser {
+		t.Fatalf("user turn = %q", got)
 	}
 }
