@@ -400,6 +400,7 @@
 | `server/src/httpapi/universe_routes_test.go` | `TestUniverseRenameAndDefaultCopy` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniversesRoutes` | test |
 | `server/src/httpapi/user_routes_test.go` | `TestPatchUserMergesConfig` | test |
+| `server/src/httpapi/user_routes_test.go` | `TestProfileResetRoute` | test |
 | `server/src/httpapi/user_routes_test.go` | `TestUserRoutes` | test |
 | `server/src/httpapi/window_routes_test.go` | `TestTurnPullWindowsAndFilters` | test |
 | `server/src/identity/identity_test.go` | `TestAllocate` | test |
@@ -576,6 +577,7 @@
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
 | `server/src/space/space_test.go` | `TestSpaceImportsCharacterTemplatesExplicitly` | test |
+| `server/src/space/space_test.go` | `TestSpaceResetKeepsConnections` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsProfileDefaults` | test |
 | `server/src/space/space_test.go` | `TestSpacesAreIsolated` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeClearWinsOverValue` | test |
@@ -611,6 +613,7 @@
 | `server/src/storage/profile_defaults_test.go` | `TestProfileDefaultsRoundTrip` | test |
 | `server/src/storage/promptbook_test.go` | `TestPromptbookCRUD` | test |
 | `server/src/storage/quickreply_test.go` | `TestQuickReplyCRUD` | test |
+| `server/src/storage/reset_test.go` | `TestResetProfileContent` | test |
 | `server/src/storage/secret_test.go` | `TestSecretRepo` | test |
 | `server/src/storage/universe_override_test.go` | `TestUniverseOverrideRoundTrip` | test |
 | `server/src/storage/universe_rename_test.go` | `TestRenameUniverseReferences` | test |

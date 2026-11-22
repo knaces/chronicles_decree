@@ -9,8 +9,11 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/quickreplies"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
@@ -86,6 +89,114 @@ func TestSpaceImportsCharacterTemplatesExplicitly(t *testing.T) {
 	}
 	if len(list2) != 1 {
 		t.Fatalf("re-seeded duplicates = %+v", list2)
+	}
+}
+
+// TestSpaceResetKeepsConnections pins the reset split: chats/content/prompt
+// overrides clear and shipped seeds return, while connections survive unless
+// explicitly included.
+func TestSpaceResetKeepsConnections(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	templates := filepath.Join(t.TempDir(), "templates")
+	preset := defaults.PromptbookPreset{
+		Name: "Image trigger", Text: "include one <image> block",
+		CreatedBy: "System", Version: "1.0.0",
+	}
+	rule := regex.Rule{
+		Name: "image_tag", Find: `<image>(.*?)</image>`, Flags: "s",
+		Direction: regex.DirectionOutbound, Command: "/image raw $1",
+	}
+	base := defaults.Defaults{User: defaults.User{
+		Regex: []regex.Rule{rule}, Promptbook: []defaults.PromptbookPreset{preset},
+	}}
+	mgr := NewManager(data, templates, filepath.Join(templates, "character"), base, api.NewClient())
+	defer mgr.Close(context.Background())
+	ctx := context.Background()
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	if _, err := sp.Universes.Save(universe.Universe{Name: "Mine", Instructions: nil}, false); err != nil {
+		t.Fatalf("universe: %v", err)
+	}
+	if _, err := sp.Characters.Create(ctx, character.Character{Name: "Mira"}); err != nil {
+		t.Fatalf("character: %v", err)
+	}
+	if _, err := sp.Promptbooks.Upsert(ctx, promptbook.Entry{Name: "Style", Text: "Short."}); err != nil {
+		t.Fatalf("promptbook: %v", err)
+	}
+	if _, err := sp.QuickReplies.Upsert(ctx, quickreplies.QuickReply{Name: "Hi", Text: "Hello"}); err != nil {
+		t.Fatalf("quick reply: %v", err)
+	}
+	if _, err := sp.Store.CreateChat(ctx); err != nil {
+		t.Fatalf("chat: %v", err)
+	}
+	if _, err := sp.Store.Core().ExecContext(ctx,
+		`INSERT INTO api (name, connection, api) VALUES ('Test', 'https://example.test', 'openai')`); err != nil {
+		t.Fatalf("api: %v", err)
+	}
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"ui": map[string]any{"font": "serif"}, "party": map[string]any{"enabled": true},
+	}}); err != nil {
+		t.Fatalf("profile patch: %v", err)
+	}
+
+	report, err := sp.Reset(ctx, false)
+	if err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	if report.Chats != 1 || report.ConnectionsCleared {
+		t.Fatalf("report = %+v", report)
+	}
+	if ids, err := sp.Store.ChatIDs(ctx); err != nil || len(ids) != 0 {
+		t.Fatalf("chats after reset = %v %v", ids, err)
+	}
+	if len(sp.Universes.List()) != 0 {
+		t.Fatalf("universes remain: %v", sp.Universes.Names())
+	}
+	if list, err := sp.Characters.List(ctx); err != nil || len(list) != 0 {
+		t.Fatalf("characters remain: %+v %v", list, err)
+	}
+	entries, err := sp.Promptbooks.List(ctx)
+	if err != nil {
+		t.Fatalf("promptbook list: %v", err)
+	}
+	if len(entries) != 1 || identity.DisplayName(entries[0].Name) != "Image trigger" {
+		t.Fatalf("promptbook not re-seeded: %+v", entries)
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if profile.Config["defaults_seeded"] != true || profile.Config["defaults_imported"] != nil {
+		t.Fatalf("markers = %#v", profile.Config)
+	}
+	if raw, _ := json.Marshal(profile.Config["regex"]); !strings.Contains(string(raw), "image_tag") {
+		t.Fatalf("regex not re-seeded: %s", raw)
+	}
+	if _, ok := profile.Config["party"]; ok {
+		t.Fatalf("prompt override survived: %#v", profile.Config["party"])
+	}
+	if _, ok := profile.Config["ui"]; !ok {
+		t.Fatalf("UI preference dropped: %#v", profile.Config)
+	}
+	var apiCount int
+	if err := sp.Store.Core().QueryRowContext(ctx, `SELECT COUNT(*) FROM api`).Scan(&apiCount); err != nil {
+		t.Fatalf("api count: %v", err)
+	}
+	if apiCount != 1 {
+		t.Fatalf("api rows = %d", apiCount)
+	}
+
+	if _, err := sp.Reset(ctx, true); err != nil {
+		t.Fatalf("reset connections: %v", err)
+	}
+	if err := sp.Store.Core().QueryRowContext(ctx, `SELECT COUNT(*) FROM api`).Scan(&apiCount); err != nil {
+		t.Fatalf("api count 2: %v", err)
+	}
+	if apiCount != 0 {
+		t.Fatalf("api rows after clear = %d", apiCount)
 	}
 }
 

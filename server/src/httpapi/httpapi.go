@@ -59,6 +59,9 @@ type Deps struct {
 	SharedDir string
 	// ProfileSharedDir is the per-profile drop area (same rules, isolated).
 	ProfileSharedDir string
+	// ResetProfile clears profile-owned content (wired from the space). A nil
+	// hook fails the route; tests that do not exercise it leave it unset.
+	ResetProfile func(context.Context, bool) (any, error)
 }
 
 // Validate reports missing required managers so startup fails fast.
@@ -115,6 +118,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("PATCH /user", h.patchUser)
 	mux.HandleFunc("GET /profile/defaults/catalog", h.getDefaultsCatalog)
 	mux.HandleFunc("POST /profile/defaults/import", h.importDefaults)
+	mux.HandleFunc("POST /profile/reset", h.resetProfile)
 
 	// Editor token counts (read-only; optional connection tokenizer).
 	mux.HandleFunc("POST /tokens", h.countTokens)
@@ -276,13 +280,19 @@ func MountApp(mux *http.ServeMux, d Deps) {
 
 // DepsFromSpace maps a user space into the per-space handler deps.
 func DepsFromSpace(sp *space.Space) Deps {
-	return Deps{
+	deps := Deps{
 		Store: sp.Store, Universes: sp.Universes, Chats: sp.Chats,
 		APIs: sp.APIs, Secrets: sp.Secrets, Users: sp.Profile,
 		Promptbook: sp.Promptbooks, Characters: sp.Characters,
 		Lorebooks: sp.Lorebooks, QuickReplies: sp.QuickReplies, Client: sp.Client, Defaults: sp.Defaults,
 		SharedDir: sp.SharedDir, ProfileSharedDir: sp.ProfileSharedDir,
 	}
+	if sp.Reset != nil {
+		deps.ResetProfile = func(ctx context.Context, clearConnections bool) (any, error) {
+			return sp.Reset(ctx, clearConnections)
+		}
+	}
+	return deps
 }
 
 type handlers struct {

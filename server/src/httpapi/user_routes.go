@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"chronicles-decree/server/src/user"
@@ -29,5 +30,18 @@ func (h *handlers) putUser(w http.ResponseWriter, r *http.Request) {
 func (h *handlers) patchUser(w http.ResponseWriter, r *http.Request) {
 	route(w, r, http.StatusOK, func(ctx context.Context, req user.ProfilePatch) (any, error) {
 		return h.deps.Users.Patch(ctx, req)
+	})
+}
+
+// resetProfile clears profile-owned content. Connections/APIs/secrets stay
+// unless the request explicitly clears them.
+func (h *handlers) resetProfile(w http.ResponseWriter, r *http.Request) {
+	route(w, r, http.StatusOK, func(ctx context.Context, req struct {
+		ClearConnections bool `json:"clear_connections"`
+	}) (any, error) {
+		if h.deps.ResetProfile == nil {
+			return nil, fmt.Errorf("profile reset is not configured")
+		}
+		return h.deps.ResetProfile(ctx, req.ClearConnections)
 	})
 }

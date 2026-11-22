@@ -10,6 +10,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `(inline struct) previewPayload` | POST /chats/{id}/payload |
 | `(inline struct) renameUniverse` | POST /universes/{name}/rename |
 | `(inline struct) reorderQuickReplies` | POST /quickreplies/reorder |
+| `(inline struct) resetProfile` | POST /profile/reset |
 | `addPartyRequest` | POST /chats/{id}/party |
 | `api.API` | PATCH /apis/{id}, POST /apis |
 | `api.Connection` | PATCH /connections/{id}, POST /connections |
@@ -60,6 +61,12 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `Names` | `names` | `[]string` |  |
+
+## `(inline struct) resetProfile`
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `ClearConnections` | `clear_connections` | `bool` |  |
 
 ## `addPartyRequest`
 

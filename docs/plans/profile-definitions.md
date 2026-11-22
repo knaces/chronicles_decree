@@ -1,10 +1,11 @@
 # Profile Definitions and Defaults Ownership (D-105)
 
-Status: steps 1-3, the starter/reload picker, and the universe DB move
-landed 2026-11-22 (profile prompt snapshot + starter import API + first-load
-UI + `universe`/`universe_character` tables with folder migration); the media
-index and reset remain. This replaces the earlier "copy every definition file
-into the profile" sketch with a DB-authoritative model.
+Status: steps 1-3, the starter/reload picker, the universe DB move, and the
+reset flow landed 2026-11-22 (profile prompt snapshot + starter import API +
+first-load UI + `universe`/`universe_character` tables with folder migration +
+`POST /profile/reset`); the media index remains. This replaces the earlier
+"copy every definition file into the profile" sketch with a DB-authoritative
+model.
 
 ## Landed
 
@@ -31,8 +32,16 @@ into the profile" sketch with a DB-authoritative model.
   `<data>/universes/<name>/images` gallery. `defaults/universe` is only the
   shipped catalog (catalog + `InstallTemplate`), bundles project rows through
   `ExportFiles`/`Import`, and `MigrateFolders` imports the pre-DB folders once
-  (`user.config.universe_folders_migrated`). Media index/batches and reset are
-  still open.
+  (`user.config.universe_folders_migrated`). Media index/batches are still
+  open.
+- **Reset flow (2026-11-22):** `POST /profile/reset {clear_connections}`
+  deletes every chat DB/image folder, universe/character card, promptbook,
+  lorebook, quick reply, override, media folder, and the prompt snapshot in
+  place, then re-seeds shipped prompts/regex/promptbook presets. APIs,
+  connections, secrets, account/sessions, and UI prefs (`ui`/`layout`/
+  `history`/`debug`) survive unless connections are explicitly included; the
+  starter picker is offered again because `defaults_imported` stays absent.
+  Settings → Profile has the confirmed action.
 
 ## Decisions
 

@@ -13,6 +13,8 @@ import "./settings-account";
 import "./party-settings-form";
 import "./ui-help";
 import { errorMessage } from "../api/errors";
+import { confirmAction } from "./prompt-dialog";
+import { toast } from "../state/toast";
 
 const DEFAULT_NAME = "User";
 const DEFAULT_NOTE = "# {{user}}: POV | User's presence and Agency";
@@ -35,6 +37,8 @@ export class SettingsProfile extends LitElement {
     _connDefaults: { state: true },
     _error: { state: true },
     _saved: { state: true },
+    _resetConnections: { state: true },
+    _resetting: { state: true },
   };
 
   static styles = [
@@ -156,6 +160,8 @@ export class SettingsProfile extends LitElement {
   declare _connDefaults: Record<string, unknown>;
   declare _error: string;
   declare _saved: string;
+  declare _resetConnections: boolean;
+  declare _resetting: boolean;
 
   constructor() {
     super();
@@ -174,6 +180,8 @@ export class SettingsProfile extends LitElement {
     this._connDefaults = {};
     this._error = "";
     this._saved = "";
+    this._resetConnections = false;
+    this._resetting = false;
   }
 
   connectedCallback(): void {
@@ -256,6 +264,39 @@ export class SettingsProfile extends LitElement {
       this._saved = "saved";
     } catch (err) {
       this._error = errorMessage(err);
+    }
+  }
+
+  private async resetProfile(): Promise<void> {
+    const clearConnections = this._resetConnections;
+    const confirmed = await confirmAction(
+      "Reset profile",
+      clearConnections
+        ? "This deletes every chat, universe, character, promptbook entry, lorebook, quick reply, prompt override, and image in this profile, including API connections and secrets. Account and sessions stay."
+        : "This deletes every chat, universe, character, promptbook entry, lorebook, quick reply, prompt override, and image in this profile. API connections, secrets, and your account stay.",
+      true,
+      "Reset profile",
+    );
+    if (!confirmed) return;
+    this._resetting = true;
+    this._error = "";
+    try {
+      const report = await api.profile.reset(clearConnections);
+      toast(
+        report.chats > 0 ? `profile reset (${report.chats} chats removed)` : "profile reset",
+        "success",
+      );
+      // A popped-out Settings window reloads the shell that opened it too.
+      try {
+        if (window.opener && !window.opener.closed) window.opener.location.reload();
+      } catch {
+        // Cross-window access can fail; the local reload still applies.
+      }
+      location.reload();
+    } catch (err) {
+      this._error = errorMessage(err);
+    } finally {
+      this._resetting = false;
     }
   }
 
@@ -458,6 +499,30 @@ export class SettingsProfile extends LitElement {
       <h3 class="subhead">Account and sessions</h3>
       <div class="hint">Password and sign-in sessions for this profile; admins manage other accounts in Settings → System.</div>
       <settings-account></settings-account>
+
+      <h3 class="subhead">Reset profile</h3>
+      <div class="hint">
+        Clears chats, universes, characters, promptbook, lorebooks, quick replies, prompt
+        overrides, and images, then restores the shipped prompt seeds. API connections,
+        secrets, and your account are kept unless you include them.
+      </div>
+      <label class="check">
+        <input
+          type="checkbox"
+          .checked=${this._resetConnections}
+          @change=${(e: Event) =>
+            (this._resetConnections = (e.target as HTMLInputElement).checked)}
+        />
+        also clear API connections and secrets
+      </label>
+      <button
+        type="button"
+        class="danger"
+        @click=${this.resetProfile}
+        ?disabled=${this._resetting}
+      >
+        ${this._resetting ? "resetting…" : "reset profile"}
+      </button>
 
       ${this._error ? html`<div class="error">${this._error}</div>` : null}
       <div class="save-bar">

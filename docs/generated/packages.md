@@ -46,7 +46,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |
-| `src/storage` | 33 | 20 | src/fsutil |
+| `src/storage` | 34 | 21 | src/fsutil |
 | `src/summarizer` | 1 | 1 | src/action |
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |

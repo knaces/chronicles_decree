@@ -43,6 +43,29 @@ func TestUserRoutes(t *testing.T) {
 	}
 }
 
+// TestProfileResetRoute pins the reset request shape and report.
+func TestProfileResetRoute(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+
+	res := doJSON(t, http.MethodPost, ts.URL+"/profile/reset", `{"clear_connections":true}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("reset = %d", res.StatusCode)
+	}
+	body := decodeBody(t, res)
+	if body["connections_cleared"] != true {
+		t.Fatalf("reset report = %+v", body)
+	}
+	if res := doJSON(t, http.MethodPost, ts.URL+"/profile/reset", `{"unknown":true}`); res.StatusCode != http.StatusBadRequest {
+		res.Body.Close()
+		t.Fatalf("strict decode = %d", res.StatusCode)
+	} else {
+		res.Body.Close()
+	}
+}
+
 // TestPatchUserMergesConfig pins the sparse write path: two domains saved by
 // different windows must both survive, and clear removes only its key.
 func TestPatchUserMergesConfig(t *testing.T) {

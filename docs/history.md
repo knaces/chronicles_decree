@@ -23,6 +23,24 @@ phase; do not log every commit here.
 - Go tests/vet/lint and WebUI tests/build; live starter picker and reload on a
   packaged build; full `scripts/check` gate.
 
+## 2026-11-22 - Profile reset
+
+**Scope**
+- `POST /profile/reset` and Settings → Profile: clears chats (DB + image
+  folder), universes/characters, promptbook, lorebooks, quick replies,
+  universe overrides, universe/character image folders, and the prompt
+  snapshot; re-seeds shipped prompt/regex/promptbook presets.
+- Connections, APIs, secrets, account/sessions, and non-content UI
+  preferences are kept by default; `clear_connections` includes them.
+- The reset runs in place on the open space, keeps `defaults_imported`
+  absent so the starter picker returns, and keeps prompt seeds applied to the
+  live scroll/chat defaults.
+
+**Verification**
+- Storage reset split, space reset (seeds/kept connections), and route tests;
+  live reset through the UI confirmation and the API (keep vs clear
+  connections).
+
 ## 2026-11-21 - Foundation replan (analysis, no behavior change)
 
 **Scope**

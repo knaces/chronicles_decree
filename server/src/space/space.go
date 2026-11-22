@@ -56,6 +56,18 @@ type Space struct {
 	// ProfileSharedDir is the per-profile drop area (same file rules,
 	// isolated from other accounts).
 	ProfileSharedDir string
+	// Reset clears profile-owned content; wired by the manager so the
+	// handler layer stays free of seeding/lifecycle details.
+	Reset func(context.Context, bool) (ResetReport, error)
+	// ApplyPromptDefaults re-applies a prompt snapshot to the live engines
+	// after a reset (scroll + chat defaults).
+	ApplyPromptDefaults func(defaults.User)
+}
+
+// ResetReport summarizes a profile reset.
+type ResetReport struct {
+	Chats              int  `json:"chats"`
+	ConnectionsCleared bool `json:"connections_cleared"`
 }
 
 // Manager lazily opens and caches user spaces.
@@ -208,7 +220,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		log.Printf("space %d: marked %d interrupted images as failed", userID, n)
 	}
 
-	return &Space{
+	sp := &Space{
 		ID: userID, Dir: dir, Store: store,
 		Universes: universes, APIs: apis, Secrets: secretsMgr,
 		Promptbooks: promptbooks, Characters: characters,
@@ -220,7 +232,77 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		},
 		Client: m.client, SharedDir: m.sharedDir,
 		ProfileSharedDir: filepath.Join(dir, "shared"),
-	}, nil
+	}
+	sp.Reset = func(ctx context.Context, clearConnections bool) (ResetReport, error) {
+		return m.resetSpace(ctx, sp, clearConnections)
+	}
+	sp.ApplyPromptDefaults = func(userDefaults defaults.User) {
+		scrollEngine.SetDefaults(userDefaults)
+		chats.SetDefaults(userDefaults)
+	}
+	return sp, nil
+}
+
+// resetSpace clears profile-owned content and re-seeds shipped prompts. It
+// keeps the API/connection/secret tables unless the caller explicitly asks to
+// clear them, and preserves non-content UI preferences.
+func (m *Manager) resetSpace(ctx context.Context, sp *Space, clearConnections bool) (ResetReport, error) {
+	report := ResetReport{ConnectionsCleared: clearConnections}
+	ids, err := sp.Store.ChatIDs(ctx)
+	if err != nil {
+		return report, err
+	}
+	for _, id := range ids {
+		if err := sp.Chats.DeleteSession(ctx, id); err != nil {
+			return report, err
+		}
+		report.Chats++
+	}
+	if err := sp.Store.ResetProfileContent(ctx, clearConnections); err != nil {
+		return report, err
+	}
+	for _, name := range []string{"universes", "characters", "images"} {
+		if err := os.RemoveAll(filepath.Join(sp.Dir, name)); err != nil {
+			return report, err
+		}
+	}
+	if err := os.MkdirAll(filepath.Join(sp.Dir, "universes"), 0o755); err != nil {
+		return report, err
+	}
+
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	kept := map[string]any{}
+	for _, key := range []string{"ui", "layout", "history", "debug"} {
+		if value, ok := profile.Config[key]; ok {
+			kept[key] = value
+		}
+	}
+	profile.Config = kept
+	if _, err := sp.Profile.Update(ctx, profile); err != nil {
+		return report, err
+	}
+	userDefaults := m.seedProfileDefaults(ctx, sp.ID, sp.Store, sp.Profile, sp.Promptbooks)
+	sp.Defaults.User = userDefaults
+	if sp.ApplyPromptDefaults != nil {
+		sp.ApplyPromptDefaults(userDefaults)
+	}
+	// Folders were cleared; the starter picker stays pending (no
+	// defaults_imported marker) while the prompt seeds stay applied.
+	marker, err := sp.Profile.Get(ctx)
+	if err != nil {
+		return report, err
+	}
+	if marker.Config == nil {
+		marker.Config = map[string]any{}
+	}
+	marker.Config["universe_folders_migrated"] = true
+	if _, err := sp.Profile.Update(ctx, marker); err != nil {
+		return report, err
+	}
+	return report, nil
 }
 
 // Delete closes and removes one user's space and data directory. The

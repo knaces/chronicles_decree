@@ -179,6 +179,9 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 		Promptbook: promptbooks, Characters: characters, Lorebooks: lorebooks,
 		QuickReplies: replies,
 		Defaults:     defaults.Defaults{User: defaults.EnsureUser(defaults.User{})},
+		ResetProfile: func(_ context.Context, clearConnections bool) (any, error) {
+			return map[string]any{"chats": 0, "connections_cleared": clearConnections}, nil
+		},
 	}
 }
 

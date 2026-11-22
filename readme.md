@@ -220,6 +220,7 @@ flowchart LR
 - Instruction and post-instruction sets carry `default_toggle` (per-chat starting state) and `required` (always on; per-chat toggles cannot disable it, enforced server-side). Scenarios are single-select and carry instruction/post text, `image_style`, and greeting messages.
 - Prompt text may use `<<< ... >>>` instead of a quoted JSON string; quotes, backslashes, and newlines need no escaping.
 - Cards carry no promptbook or regex references: supplements live in the profile promptbook, and regex rules live in `user.config.regex`.
+- Profile reset (`POST /profile/reset`, Settings → Profile) clears chats, universes, characters, promptbook, lorebooks, quick replies, prompt overrides, and images, then re-seeds shipped prompts; API connections, secrets, and the account stay unless `clear_connections` is set.
 
 ## Unified Lorebook Architecture 
 - Matches traditional World Info systems but uses a named rule map with per-entry condition scopes and a late transient block.

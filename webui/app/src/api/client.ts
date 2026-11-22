@@ -636,6 +636,12 @@ export const api = {
     patch: (patch: { name?: string; note?: string; config?: unknown; clear?: string[] }) =>
       request<{ name: string; note?: string; config?: unknown }>("PATCH", "/user", patch),
   },
+  profile: {
+    reset: (clearConnections = false) =>
+      request<{ chats: number; connections_cleared: boolean }>("POST", "/profile/reset", {
+        clear_connections: clearConnections,
+      }),
+  },
   tokens: {
     /** Editor token counts with an optional connection tokenizer. */
     count: (opts: { text?: string; texts?: string[]; connectionId?: number }) =>
