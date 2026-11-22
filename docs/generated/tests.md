@@ -575,7 +575,7 @@
 | `server/src/secrets/secrets_test.go` | `TestStrictReferencePolicy` | test |
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
-| `server/src/space/space_test.go` | `TestSpaceSeedsCharacterTemplates` | test |
+| `server/src/space/space_test.go` | `TestSpaceImportsCharacterTemplatesExplicitly` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsProfileDefaults` | test |
 | `server/src/space/space_test.go` | `TestSpacesAreIsolated` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeClearWinsOverValue` | test |
@@ -645,6 +645,7 @@
 | `server/src/universe/import_test.go` | `TestImportModes` | test |
 | `server/src/universe/import_test.go` | `TestImportRejectsBrokenFolder` | test |
 | `server/src/universe/import_test.go` | `TestImportVersionUpgrade` | test |
+| `server/src/universe/import_test.go` | `TestInstallTemplateCopiesShippedFolder` | test |
 | `server/src/universe/label_test.go` | `TestScenarioLabel` | test |
 | `server/src/universe/manager_test.go` | `TestBadFolderSkippedButOthersLoad` | test |
 | `server/src/universe/manager_test.go` | `TestCharacterCardsLoad` | test |

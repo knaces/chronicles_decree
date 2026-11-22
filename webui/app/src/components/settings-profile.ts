@@ -461,6 +461,15 @@ export class SettingsProfile extends LitElement {
 
       ${this._error ? html`<div class="error">${this._error}</div>` : null}
       <div class="save-bar">
+        <button
+          type="button"
+          @click=${() =>
+            this.dispatchEvent(
+              new CustomEvent("open-defaults-picker", { bubbles: true, composed: true }),
+            )}
+        >
+          reload defaults
+        </button>
         <button @click=${this.save}>save profile</button>
         ${this._saved ? html`<span class="ok">${this._saved}</span>` : null}
       </div>

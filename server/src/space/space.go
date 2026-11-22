@@ -152,17 +152,8 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	characters := character.New(store)
 	characters.SetNotifier(bus.Publish)
 	characters.SetTemplateRoot(m.characterRoot)
-	if report, err := characters.SyncTemplates(ctx, false); err != nil {
-		log.Printf("space %d: character templates: %v", userID, err)
-	} else {
-		if report.Added > 0 || report.Updated > 0 || len(report.Warnings) > 0 {
-			log.Printf("space %d: character templates: %d added, %d updated, %d duplicates, %d skipped",
-				userID, report.Added, report.Updated, report.Duplicates, report.Skipped)
-		}
-		for _, warning := range report.Warnings {
-			log.Printf("space %d: character template: %s", userID, warning)
-		}
-	}
+	// Character templates are no longer imported on every open: the starter
+	// picker/reload path owns that explicit selection.
 	replies := quickreplies.New(store)
 	scrollEngine := scroll.New(store, universes, apis, profile, promptbooks, characters)
 	scrollEngine.Subscribe(bus)

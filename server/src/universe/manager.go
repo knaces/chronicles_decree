@@ -40,6 +40,9 @@ type Manager struct {
 	byName  map[string]Universe // universe name -> card
 	folders map[string]string   // universe name -> owning folder
 	private map[string]bool     // universe name -> writable private copy
+	// templateFolders keeps the shipped name -> folder map even after a
+	// private copy shadows the template in byName/folders.
+	templateFolders map[string]string
 
 	notify.Publisher
 }
@@ -73,7 +76,7 @@ func NewOverlay(templateRoot, root string) *Manager {
 		root: root, templateRoot: templateRoot,
 		clock:  time.Now,
 		byName: map[string]Universe{}, folders: map[string]string{},
-		private: map[string]bool{},
+		private: map[string]bool{}, templateFolders: map[string]string{},
 	}
 }
 
@@ -127,9 +130,13 @@ func (m *Manager) loadLocked() error {
 	loaded := map[string]Universe{}
 	folders := map[string]string{}
 	private := map[string]bool{}
+	templateFolders := map[string]string{}
 	var errs []error
 	if m.templateRoot != "" && filepath.Clean(m.templateRoot) != filepath.Clean(m.root) {
 		m.scanRoot(m.templateRoot, false, loaded, folders, private, &errs)
+		for name, folder := range folders {
+			templateFolders[name] = folder
+		}
 	}
 	m.scanRoot(m.root, true, loaded, folders, private, &errs)
 
@@ -137,6 +144,7 @@ func (m *Manager) loadLocked() error {
 	m.byName = loaded
 	m.folders = folders
 	m.private = private
+	m.templateFolders = templateFolders
 	m.mu.Unlock()
 	return errors.Join(errs...)
 }

@@ -18,6 +18,8 @@ import type {
   ConnectionTest,
   ContextPayload,
   Defaults,
+  DefaultsCatalog,
+  DefaultsImportReport,
   GuidedCardResult,
   ImageView,
   ImageWindow,
@@ -645,6 +647,12 @@ export const api = {
   },
   defaults: {
     get: () => request<Defaults>("GET", "/defaults"),
+    catalog: () => request<DefaultsCatalog>("GET", "/profile/defaults/catalog"),
+    import: (body: {
+      universes?: string[];
+      characters?: string[];
+      mode?: string;
+    }) => request<DefaultsImportReport>("POST", "/profile/defaults/import", body),
   },
   guided: {
     /** Drafts a universe/character with one chat connection; nothing is saved. */

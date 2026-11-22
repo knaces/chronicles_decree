@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -73,6 +74,13 @@ func TestDefaultsCatalogAndImport(t *testing.T) {
 	charReport := body["characters"].(map[string]any)
 	if charReport["added"] != float64(1) {
 		t.Fatalf("character import = %+v", charReport)
+	}
+	profile, err := deps.Users.Get(context.Background())
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if profile.Config["defaults_imported"] != true {
+		t.Fatalf("defaults marker = %#v", profile.Config["defaults_imported"])
 	}
 
 	res = doJSON(t, http.MethodGet, ts.URL+"/profile/defaults/catalog", "")

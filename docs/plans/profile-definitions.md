@@ -1,9 +1,9 @@
 # Profile Definitions and Defaults Ownership (D-105)
 
-Status: steps 1-3 landed 2026-11-22 (profile prompt snapshot + starter
-import API); picker UI, universe DB move, media index, and reset remain. This
-replaces the earlier "copy every definition file into the profile" sketch
-with a DB-authoritative model.
+Status: steps 1-3 and the starter/reload picker landed 2026-11-22 (profile
+prompt snapshot + starter import API + first-load UI); universe DB move, media
+index, and reset remain. This replaces the earlier "copy every definition file
+into the profile" sketch with a DB-authoritative model.
 
 ## Landed
 
@@ -17,8 +17,14 @@ with a DB-authoritative model.
   selects all; `skip|overwrite` are supported (universe copy is allowed).
 - `app.sqlite.synchronous` (`full|normal|off`, default `normal`) applies to the
   system, profile, and chat databases.
-- Existing character template auto-sync remains until the picker/UI packet;
-  the import API already accepts explicit selections.
+- The first-load/reload picker (`components/defaults-picker.ts`) opens after
+  authentication when `user.config.defaults_imported` is absent, selects all
+  shipped content by default, supports clear/skip, and marks the profile on
+  import. Settings → Profile has **reload defaults** (works in the master shell
+  or a popped-out Settings window); reload preselects missing entries and can
+  overwrite existing ones, and the catalog scans the template root so imported
+  universes stay listed. Character templates are no longer auto-synced at
+  space open.
 
 ## Decisions
 
@@ -160,13 +166,16 @@ measured.
    rules, and the SQLite schema.
 3. Show the starter picker for shipped universes and characters, all checked
    by default, with **clear all** / **select all**. Importing the selection
-   uses the normal universe/character import path, stamping `source=default`
-   and `source_key`.
-4. A client that skips the picker (API-only or headless) imports all shipped
-   content by default; the picker is a UI affordance over the same importer.
+   copies the shipped template folder (characters become `source=template`
+   rows keyed by folder; universes land as private copies shadowing the
+   read-only template).
+4. There is no implicit bulk import: a headless client calls
+   `POST /profile/defaults/import` with `*` (or explicit names) to accept the
+   shipped content. The picker is a UI affordance over that same importer.
 5. Reuse the same picker/import service from **Settings → Profile → Reload
-   defaults**, with a mode: add missing, update unmodified, overwrite all, or
-   copy. User-edited rows are kept unless overwrite is chosen.
+   defaults**. Reload preselects only the missing entries and offers
+   overwrite; the catalog scans the template root so an already-imported
+   universe is still listed (nothing vanishes behind its private copy).
 
 `defaults_seeded` moves from a promptbook-only marker to a profile import
 record (version + selected families) so future shipped additions can be

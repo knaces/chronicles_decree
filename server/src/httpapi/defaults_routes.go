@@ -8,21 +8,16 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
-	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/library"
+	"chronicles-decree/server/src/universe"
+	"chronicles-decree/server/src/user"
 )
 
 // defaultsCatalog is the starter/reload picker's available shipped content.
 type defaultsCatalog struct {
-	Universes  []defaultsUniverseInfo   `json:"universes"`
-	Characters []character.TemplateInfo `json:"characters"`
-	Warnings   []string                 `json:"warnings,omitempty"`
-}
-
-type defaultsUniverseInfo struct {
-	Name        string `json:"name"`
-	DisplayName string `json:"display_name"`
-	Imported    bool   `json:"imported"`
+	Universes  []universe.TemplateUniverse `json:"universes"`
+	Characters []character.TemplateInfo    `json:"characters"`
+	Warnings   []string                    `json:"warnings,omitempty"`
 }
 
 // defaultsImportRequest selects the shipped content to install. "*" selects
@@ -55,22 +50,12 @@ type defaultsImportResult struct {
 func (h *handlers) getDefaultsCatalog(w http.ResponseWriter, r *http.Request) {
 	out := defaultsCatalog{}
 	if h.deps.Universes != nil {
-		names := h.deps.Universes.Names()
-		private := map[string]bool{}
-		for _, name := range names {
-			if h.deps.Universes.Source(name) == "user" {
-				private[identity.DisplayName(name)] = true
-			}
+		universes, warnings, err := h.deps.Universes.TemplateUniverses()
+		if handleErr(w, err) {
+			return
 		}
-		for _, name := range names {
-			if h.deps.Universes.Source(name) != "template" {
-				continue
-			}
-			display := identity.DisplayName(name)
-			out.Universes = append(out.Universes, defaultsUniverseInfo{
-				Name: name, DisplayName: display, Imported: private[display],
-			})
-		}
+		out.Universes = universes
+		out.Warnings = append(out.Warnings, warnings...)
 	}
 	if h.deps.Characters != nil {
 		chars, warnings, err := h.deps.Characters.TemplateCatalog(r.Context())
@@ -81,7 +66,7 @@ func (h *handlers) getDefaultsCatalog(w http.ResponseWriter, r *http.Request) {
 		out.Warnings = append(out.Warnings, warnings...)
 	}
 	if out.Universes == nil {
-		out.Universes = []defaultsUniverseInfo{}
+		out.Universes = []universe.TemplateUniverse{}
 	}
 	if out.Characters == nil {
 		out.Characters = []character.TemplateInfo{}
@@ -102,27 +87,23 @@ func (h *handlers) importDefaults(w http.ResponseWriter, r *http.Request) {
 		}
 		out := defaultsImportResult{}
 		if h.deps.Universes != nil {
-			names := h.deps.Universes.Names()
+			universes, warnings, err := h.deps.Universes.TemplateUniverses()
+			if err != nil {
+				return nil, err
+			}
+			out.Warnings = append(out.Warnings, warnings...)
 			all := containsName(req.Universes, "*")
 			selected := map[string]bool{}
 			for _, name := range req.Universes {
 				selected[strings.TrimSpace(name)] = true
 			}
-			for _, name := range names {
-				if h.deps.Universes.Source(name) != "template" {
+			for _, template := range universes {
+				if !all && !selected[template.Name] {
 					continue
 				}
-				if !all && !selected[name] {
-					continue
-				}
-				folder, ok := h.deps.Universes.ExportFolder(name)
-				if !ok {
-					out.Warnings = append(out.Warnings, "universe template missing: "+name)
-					continue
-				}
-				_, action, err := h.deps.Universes.Import(folder, mode)
+				_, action, err := h.deps.Universes.InstallTemplate(template.Name, mode)
 				if err != nil {
-					out.Warnings = append(out.Warnings, "universe "+name+": "+err.Error())
+					out.Warnings = append(out.Warnings, "universe "+template.Name+": "+err.Error())
 					continue
 				}
 				out.Universes.add(action)
@@ -136,8 +117,33 @@ func (h *handlers) importDefaults(w http.ResponseWriter, r *http.Request) {
 			}
 			out.Characters = report
 		}
+		if err := markDefaultsImported(ctx, h.deps.Users); err != nil {
+			return nil, err
+		}
 		return out, nil
 	})
+}
+
+// markDefaultsImported records that the starter/reload picker has run so the
+// first-load prompt does not reappear after a deliberate empty or partial
+// selection.
+func markDefaultsImported(ctx context.Context, users *user.Manager) error {
+	if users == nil {
+		return nil
+	}
+	p, err := users.Get(ctx)
+	if err != nil {
+		return err
+	}
+	if p.Config == nil {
+		p.Config = map[string]any{}
+	}
+	p.Config["defaults_imported"] = true
+	if strings.TrimSpace(p.Name) == "" {
+		p.Name = "User"
+	}
+	_, err = users.Update(ctx, p)
+	return err
 }
 
 func (t *defaultsImportUniverses) add(action library.Action) {

@@ -202,7 +202,11 @@ phase; do not log every commit here.
   `space.Open` feeds it to Scroll/chat/image/guided and the authenticated
   `GET /defaults`; `GET /profile/defaults/catalog` and
   `POST /profile/defaults/import` expose the shared starter/reload importer
-  with a selection payload. Full `scripts/check` passed.
+  with a selection payload. The first-load/reload picker then landed in
+  `defaults-picker` (all selected by default on first load, reload preselects
+  missing entries and offers overwrite, clear/skip; Settings → Profile has
+  **reload defaults**), and character templates stopped auto-syncing at space
+  open. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

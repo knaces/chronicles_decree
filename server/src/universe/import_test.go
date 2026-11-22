@@ -156,6 +156,63 @@ func TestImportVersionUpgrade(t *testing.T) {
 	}
 }
 
+// TestInstallTemplateCopiesShippedFolder pins the starter import: a loaded
+// read-only template is not treated as an existing universe until a private
+// copy exists.
+func TestInstallTemplateCopiesShippedFolder(t *testing.T) {
+	t.Parallel()
+	templateRoot := filepath.Join(t.TempDir(), "templates")
+	folder := filepath.Join(templateRoot, testCode+"_Tavern")
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	body := `{"name":"` + testCode + `_Tavern","instructions":[{"name":"rules","instructions":"Narrate."}]}`
+	if err := os.WriteFile(filepath.Join(folder, testCode+"_Tavern.json"), []byte(body), 0o644); err != nil {
+		t.Fatalf("card: %v", err)
+	}
+	root := filepath.Join(t.TempDir(), "universes")
+	m := universe.NewOverlay(templateRoot, root)
+	m.SetClock(fixedClock())
+	if err := m.Load(); err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if src := m.Source(testCode + "_Tavern"); src != "template" {
+		t.Fatalf("source before import = %q", src)
+	}
+	card, action, err := m.InstallTemplate(testCode+"_Tavern", "skip")
+	if err != nil {
+		t.Fatalf("install: %v", err)
+	}
+	if action != "added" || card.Name != testCode+"_Tavern" {
+		t.Fatalf("install = %+v %q", card, action)
+	}
+	if src := m.Source(testCode + "_Tavern"); src != "user" {
+		t.Fatalf("source after import = %q", src)
+	}
+	if _, err := os.Stat(filepath.Join(root, testCode+"_Tavern", testCode+"_Tavern.json")); err != nil {
+		t.Fatalf("private copy missing: %v", err)
+	}
+	if _, action, err := m.InstallTemplate(testCode+"_Tavern", "skip"); err != nil || action != "duplicate" {
+		t.Fatalf("reinstall = %q, %v", action, err)
+	}
+	// A template edit only lands on reload/overwrite, and overwrite reads the
+	// shipped folder (not the private copy it replaces).
+	edited := `{"name":"` + testCode + `_Tavern","note":"fresh","instructions":[{"name":"rules","instructions":"Narrate."}]}`
+	if err := os.WriteFile(filepath.Join(folder, testCode+"_Tavern.json"), []byte(edited), 0o644); err != nil {
+		t.Fatalf("rewrite template: %v", err)
+	}
+	if card, action, err := m.InstallTemplate(testCode+"_Tavern", "skip"); err != nil || action != "skipped" || card.Note != "" {
+		t.Fatalf("skip after edit = %+v %q %v", card, action, err)
+	}
+	card, action, err = m.InstallTemplate(testCode+"_Tavern", "overwrite")
+	if err != nil || action != "overwritten" || card.Note != "fresh" {
+		t.Fatalf("overwrite = %+v %q %v", card, action, err)
+	}
+	if src := m.Source(testCode + "_Tavern"); src != "user" {
+		t.Fatalf("source after overwrite = %q", src)
+	}
+}
+
 // TestImportRejectsBrokenFolder pins validation of an extracted folder.
 func TestImportRejectsBrokenFolder(t *testing.T) {
 	t.Parallel()

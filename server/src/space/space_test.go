@@ -29,7 +29,7 @@ func writeUniverse(t *testing.T, root, name, note string) {
 	}
 }
 
-func TestSpaceSeedsCharacterTemplates(t *testing.T) {
+func TestSpaceImportsCharacterTemplatesExplicitly(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
 	templates := filepath.Join(t.TempDir(), "templates")
@@ -60,8 +60,20 @@ func TestSpaceSeedsCharacterTemplates(t *testing.T) {
 	if err != nil {
 		t.Fatalf("List: %v", err)
 	}
+	if len(list) != 0 {
+		t.Fatalf("characters auto-seeded before the picker: %+v", list)
+	}
+	if report, err := sp.Characters.SyncTemplates(context.Background(), false); err != nil {
+		t.Fatalf("SyncTemplates: %v", err)
+	} else if report.Added != 1 {
+		t.Fatalf("explicit template sync = %+v", report)
+	}
+	list, err = sp.Characters.List(context.Background())
+	if err != nil {
+		t.Fatalf("List after sync: %v", err)
+	}
 	if len(list) != 1 || list[0].Source != "template" || list[0].SourceKey != "Hero" {
-		t.Fatalf("seeded characters = %+v", list)
+		t.Fatalf("imported characters = %+v", list)
 	}
 	mgr.Close(context.Background())
 

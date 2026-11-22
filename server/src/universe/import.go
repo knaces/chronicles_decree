@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
@@ -153,6 +154,71 @@ func (m *Manager) ExportFolder(name string) (string, bool) {
 func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library.Action, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
+	return m.importFolderLocked(folderDir, mode, false)
+}
+
+// TemplateUniverse is one shipped universe shown by the starter/reload picker.
+type TemplateUniverse struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Imported    bool   `json:"imported"`
+}
+
+// TemplateUniverses lists the shipped universe folders whether or not a
+// private copy currently shadows one in the loaded set.
+func (m *Manager) TemplateUniverses() ([]TemplateUniverse, []string, error) {
+	m.mu.RLock()
+	names := make([]string, 0, len(m.templateFolders))
+	folders := make(map[string]string, len(m.templateFolders))
+	private := make(map[string]bool, len(m.private))
+	for name, folder := range m.templateFolders {
+		names = append(names, name)
+		folders[name] = folder
+	}
+	for name, isPrivate := range m.private {
+		if isPrivate {
+			private[identity.DisplayName(name)] = true
+		}
+	}
+	m.mu.RUnlock()
+	sort.Strings(names)
+	var warnings []string
+	out := make([]TemplateUniverse, 0, len(names))
+	for _, name := range names {
+		display := identity.DisplayName(name)
+		if u, charErrs, err := loadFolder(m.templateRoot, folders[name]); err != nil {
+			warnings = append(warnings, err.Error())
+			continue
+		} else {
+			for _, charErr := range charErrs {
+				warnings = append(warnings, charErr.Error())
+			}
+			if u.Name != "" {
+				name = u.Name
+				display = identity.DisplayName(name)
+			}
+		}
+		out = append(out, TemplateUniverse{Name: name, DisplayName: display, Imported: private[display]})
+	}
+	return out, warnings, nil
+}
+
+// InstallTemplate copies a shipped template into the writable root under its
+// own name. A loaded template does not count as an existing private universe;
+// an existing private copy still resolves normally.
+func (m *Manager) InstallTemplate(name string, mode library.Mode) (Universe, library.Action, error) {
+	m.mu.RLock()
+	folder, ok := m.templateFolders[name]
+	m.mu.RUnlock()
+	if !ok {
+		return Universe{}, "", ErrNotFound
+	}
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+	return m.importFolderLocked(filepath.Join(m.templateRoot, folder), mode, true)
+}
+
+func (m *Manager) importFolderLocked(folderDir string, mode library.Mode, ignoreTemplate bool) (Universe, library.Action, error) {
 	srcCard, err := CardFileIn(folderDir)
 	if err != nil {
 		return Universe{}, "", err
@@ -179,7 +245,11 @@ func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library
 
 	m.mu.RLock()
 	existing, exists := m.byName[name]
+	privateCopy := m.private[name]
 	m.mu.RUnlock()
+	if ignoreTemplate && exists && !privateCopy {
+		exists = false
+	}
 
 	action := library.ActionAdded
 	target := name

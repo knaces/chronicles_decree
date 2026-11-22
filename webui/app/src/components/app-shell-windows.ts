@@ -9,6 +9,7 @@ export interface ShellWindowHandlers {
   close(): void;
   compressorConfig(e: CustomEvent<CompressorConfig>): void;
   logout(): void;
+  defaultsPicker(): void;
 }
 
 /** One child window (`?window=...`) rendered standalone with its route args. */
@@ -34,6 +35,7 @@ export function renderShellWindow(
         @close=${handlers.close}
         @compressor-config=${handlers.compressorConfig}
         @logout=${handlers.logout}
+        @open-defaults-picker=${handlers.defaultsPicker}
       ></settings-screen></div>`;
     case "chat-state":
       return html`<div class="single"><chat-state-window @close=${handlers.close}></chat-state-window></div>`;

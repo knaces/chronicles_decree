@@ -57,6 +57,45 @@ export interface Defaults {
     image?: ImageDefaults;
   };
 }
+export type DefaultsImportMode = "skip" | "overwrite" | "copy";
+
+export interface DefaultsUniverseInfo {
+  name: string;
+  display_name: string;
+  imported: boolean;
+}
+
+export interface DefaultsCharacterInfo {
+  key: string;
+  name: string;
+  imported: boolean;
+}
+
+export interface DefaultsCatalog {
+  universes: DefaultsUniverseInfo[];
+  characters: DefaultsCharacterInfo[];
+  warnings?: string[];
+}
+
+export interface DefaultsImportReport {
+  universes: {
+    added: number;
+    updated: number;
+    overwritten: number;
+    renamed: number;
+    skipped: number;
+    duplicate: number;
+  };
+  characters: {
+    added: number;
+    updated: number;
+    duplicates: number;
+    skipped: number;
+    warnings?: string[];
+  };
+  warnings?: string[];
+}
+
 /** Per-chat window budget override (0/absent = inherit). */
 export interface ContextSettings {
   max_tokens?: number;

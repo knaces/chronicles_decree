@@ -59,6 +59,7 @@ import "./toast-host";
 import "./turn-detail";
 import "./ui-kit";
 import "./app-overlays";
+import "./defaults-picker";
 import "./login-screen";
 import { errorMessage } from "../api/errors";
 
@@ -72,6 +73,7 @@ export class AppShell extends LitElement {
     _overlay: { state: true },
     _chatLabel: { state: true },
     _fault: { state: true },
+    _defaultsPicker: { state: true },
   };
 
   static styles = [
@@ -211,6 +213,7 @@ export class AppShell extends LitElement {
   private _overlay: Overlay | null = null;
   private _chatLabel = "";
   private _fault: ShellFault | null = null;
+  private _defaultsPicker: "starter" | "reload" | null = null;
 
   // Login/setup/invite gate. Routing is the shell's job, so the gate calls
   // back into it once a session exists.
@@ -407,6 +410,7 @@ export class AppShell extends LitElement {
 
   private async initAuth(): Promise<void> {
     await this.gate.init();
+    void this.maybeShowStarterPicker();
   }
 
   private onAuthExpired = (): void => {
@@ -482,8 +486,44 @@ export class AppShell extends LitElement {
     }
     this.renderedChatId = store.activeChatId;
     void this.openActivityWhenNoConnections();
+    void this.maybeShowStarterPicker();
     this.requestUpdate();
   }
+
+  /** Opens the first-load starter picker when the profile has not imported. */
+  private async maybeShowStarterPicker(): Promise<void> {
+    if (
+      this.windowKind !== null ||
+      this._defaultsPicker !== null ||
+      !this._authReady ||
+      !this._authStatus?.authenticated
+    ) {
+      return;
+    }
+    try {
+      const profile = await api.user.get();
+      const config = (profile.config ?? {}) as Record<string, unknown>;
+      if (config["defaults_imported"] !== true) this._defaultsPicker = "starter";
+      this.requestUpdate();
+    } catch {
+      // A transient profile read failure must not block the app.
+    }
+  }
+
+  private openDefaultsPicker = (): void => {
+    this._defaultsPicker = "reload";
+    this.requestUpdate();
+  };
+
+  private closeDefaultsPicker = (): void => {
+    this._defaultsPicker = null;
+    this.requestUpdate();
+  };
+
+  private onDefaultsImported = (): void => {
+    this._defaultsPicker = null;
+    this.requestUpdate();
+  };
 
   private onVisibility = (): void => {
     if (document.hidden) {
@@ -804,6 +844,7 @@ export class AppShell extends LitElement {
       close: this.closeSettings,
       compressorConfig: this.onCompressorConfig,
       logout: this.logout,
+      defaultsPicker: this.openDefaultsPicker,
     });
   }
 
@@ -827,7 +868,22 @@ export class AppShell extends LitElement {
   };
 
   render() {
-    return html`${this.renderFault()}${this.renderContent()}`;
+    return html`${this.renderFault()}${this.renderContent()}${this.renderDefaultsPicker()}`;
+  }
+
+  private renderDefaultsPicker() {
+    if (!this._defaultsPicker) return null;
+    // The first-load prompt belongs to the master window; an explicit reload
+    // may run from a popped-out Settings window.
+    if (this._defaultsPicker === "starter" && this.windowKind !== null) return null;
+    return html`
+      <defaults-picker
+        .open=${true}
+        .mode=${this._defaultsPicker}
+        @close=${this.closeDefaultsPicker}
+        @defaults-imported=${this.onDefaultsImported}
+      ></defaults-picker>
+    `;
   }
 
   private renderStepUp() {
@@ -870,6 +926,7 @@ export class AppShell extends LitElement {
               @cancel-preview=${this.cancelPreview}
               @jump-to-turn=${this.onJumpToTurn}
               @logout=${this.logout}
+              @open-defaults-picker=${this.openDefaultsPicker}
             ></app-overlays>`
           : null}`;
     }
@@ -946,6 +1003,7 @@ export class AppShell extends LitElement {
         @cancel-preview=${this.cancelPreview}
         @jump-to-turn=${this.onJumpToTurn}
         @logout=${this.logout}
+        @open-defaults-picker=${this.openDefaultsPicker}
       ></app-overlays>
       <toast-host></toast-host>
     `;
