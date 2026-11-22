@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { store } from "../state/store";
+import { store } from "./store";
 import type { Character, PartyMember } from "../api/types";
 
 afterEach(() => {

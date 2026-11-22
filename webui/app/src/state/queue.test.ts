@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { GenerationQueue } from "../state/queue";
+import { GenerationQueue } from "./queue";
 
 // Serialization: runs one item at a time, in order.
 describe("GenerationQueue", () => {

@@ -37,7 +37,7 @@ markers.
   new backends, not a placeholder.
 - `server/src/tts/` — placeholder package with the `tts.Provider` seam
   (D-005); implement or delete when a TTS transport is chosen.
-- `webui/app/src/components/party-manager.ts` — party display modes, the
+- `webui/app/src/components/chat/party-manager.ts` — party display modes, the
   per-member Generate action, and the anchored popover reader for committed
   party turns landed 2026-11-20. Remaining: block-level regeneration of
   consecutive party replies is deferred (D-084).

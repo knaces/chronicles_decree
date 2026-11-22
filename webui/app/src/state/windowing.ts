@@ -5,9 +5,9 @@
 import { displayName, scenarioLabel } from "../api/naming";
 import type { ChatInfo } from "../api/types";
 import type { ConnectionNeed } from "./connections";
-import type { ConnectionGuideReason } from "../components/connection-guide";
-import type { ChatSettingsTab } from "../components/overlay-types";
-import type { SettingsTab } from "../components/settings-tabs";
+import type { ConnectionGuideReason } from "../components/overlays/connection-guide";
+import type { ChatSettingsTab } from "../components/overlays/overlay-types";
+import type { SettingsTab } from "../components/settings/settings-tabs";
 
 /** Debug tabs accepted from a deep link. */
 export function debugWindowTab(tab?: string): "overview" | "capture" | "images" | "terminal" | "" {

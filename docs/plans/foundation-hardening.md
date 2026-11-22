@@ -293,7 +293,7 @@ and unchanged. Scene, party individual/grouped, universe reaction, and preview
 golden files are identical; the full chat test suite passes.
 
 **FH-10 — Combobox core (M) — landed 2026-11-20.**
-New `webui/app/src/components/combobox.ts` owns query filtering (`matchesSearch`),
+New `webui/app/src/components/ui/combobox.ts` owns query filtering (`matchesSearch`),
 first/last/move active index (disabled-aware), open-key recognition, fixed-menu
 positioning, and position equality. `ui-select` uses it for filtering,
 navigation, Home/End, and menu measurement; `ui-multiselect` uses it for
@@ -347,7 +347,7 @@ into `components/app-shell-windows.ts`; tab/guide/lorebook normalization and the
 chat-label fallback move to `state/windowing.ts`. `settings-connections` keeps
 its fields but backs `_models*` with `state/model-catalog.ts` (one cached
 API/connection list). `party-manager` renders the per-member trigger editor
-through `components/party-trigger-modal.ts` (styles and form moved with it) and
+through `components/chat/party-trigger-modal.ts` (styles and form moved with it) and
 selects live drafts with `partyDraftFor` from `state/party.ts`; dead modal/panel
 CSS was removed. Element tags, events, and public properties are unchanged.
 

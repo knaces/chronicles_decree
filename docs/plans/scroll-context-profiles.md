@@ -392,7 +392,7 @@ This feeds the context inspector and the deferred segmented bar (D-080).
 | **1. Profiles + schema** | `ScrollProfile` types, JSON loader, `ConnectionConfig.Scroll`, resolver (profile/custom/chat), defaults removal | `server/src/api/types.go`, `server/src/defaults/*` or new `server/src/profiles`, `server/src/scroll/refs.go`, `templates/defines/scroll-profiles.json`, `templates/defaults.json` |
 | **2. Allocator** | Replace `BlockLimits`/`AllocationSettings` with the profile model; MAX branches; clamp caps by `SB_total`; no summary floor; volatile turns/type; RBT 0; Traditional | `server/src/scroll/allocate.go`, `engine.go`, `rebuild.go` |
 | **3. Rebuild + payload** | AW-exhaustion trigger; budget metadata in `Payload`; context route/preview | `server/src/scroll/rebuild.go`, `types.go`, `server/src/httpapi/chat_routes.go` |
-| **4. UI** | Context window section (Profile/Custom), profile filtering/summary/slider, remove blocks UI | `webui/app/src/components/connection-form-views.ts`, `settings-connections.ts`, `chat-options-editor.ts`, `settings-profile.ts`, `api/types.ts`, `api/client.ts` |
+| **4. UI** | Context window section (Profile/Custom), profile filtering/summary/slider, remove blocks UI | `webui/app/src/components/settings/connection-form-views.ts`, `settings-connections.ts`, `chat-options-editor.ts`, `settings-profile.ts`, `api/types.ts`, `api/client.ts` |
 | **5. Docs + tests** | Golden tests per profile, MAX branch cases, clamp/trim order, RBT 0, Traditional, volatile grouping, precedence; update AGENTS/systems/history/roadmap | `server/src/scroll/*_test.go`, `docs/*` |
 
 ### Tests to add

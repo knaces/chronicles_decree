@@ -1,0 +1,191 @@
+// Nav + secret editor for the connections settings screen. The screen
+// owns state and persistence; these render-only helpers keep the controller
+// focused on selection/loading.
+import { html } from "lit";
+import type { API, Connection, SecretInfo } from "../../api/types";
+import "../ui/ui-help";
+
+export type ConnectionSelection =
+  | { kind: "secret"; name: string | null }
+  | { kind: "api"; id: number | null }
+  | { kind: "connection"; id: number | null };
+
+export interface ConnectionEditorHost {
+  _secrets: SecretInfo[];
+  _apis: API[];
+  _connections: Connection[];
+  _navQuery: string;
+  _navType: string;
+  isSelected(kind: ConnectionSelection["kind"], key: string | number | null): boolean;
+  select(kind: ConnectionSelection["kind"], key: string | number | null): void;
+  setNavQuery(value: string): void;
+  setNavType(value: string): void;
+  secretInUse(name: string): boolean;
+  apiLabel(id: number): string;
+  deleteSecret(name: string): Promise<void>;
+  deleteAPI(id: number): Promise<void>;
+  deleteConnection(id: number): Promise<void>;
+  copyConnection(c: Connection): Promise<void>;
+  saveSecret(e: Event, existing: string | null): Promise<void>;
+}
+
+const CONNECTION_TYPES = ["chat", "image", "multimodal", "image_textgen"] as const;
+
+function typeBadge(type: string) {
+  return html`<span class="badge type-${type}">${type.replace("_", " ")}</span>`;
+}
+
+export function renderConnectionNav(host: ConnectionEditorHost) {
+    const query = (host._navQuery ?? "").trim().toLowerCase();
+    const typeFilter = host._navType ?? "";
+    const matches = (...parts: (string | number | undefined)[]) =>
+      !query ||
+      parts.some((part) => String(part ?? "").toLowerCase().includes(query));
+    const secrets = host._secrets.filter((s) => matches(s.name, s.account));
+    const apis = host._apis.filter((a) => matches(a.name, a.protocol, a.connection));
+    const connections = host._connections.filter(
+      (c) =>
+        (!typeFilter || c.type === typeFilter) &&
+        matches(c.name, c.type, c.config?.model, host.apiLabel(c.api_id)),
+    );
+    const connectionCount = (apiId: number) =>
+      host._connections.filter((c) => c.api_id === apiId).length;
+
+    const item = (
+      kind: ConnectionSelection["kind"],
+      key: string | number,
+      title: string,
+      meta: string,
+      onDelete: () => void,
+      onCopy?: () => void,
+      badge?: unknown,
+    ) => html`
+      <div class="row">
+        <button
+          class="item ${host.isSelected(kind, key) ? "selected" : ""}"
+          @click=${() => host.select(kind, key)}
+        >
+          <span class="line">
+            <span class="name">${title}</span>
+            ${badge ?? null}
+          </span>
+          <span class="meta">${meta}</span>
+        </button>
+        ${onCopy ? html`<button class="copy" title="copy" @click=${onCopy}>copy</button>` : null}
+        <button class="del" title="delete" @click=${onDelete}>×</button>
+      </div>
+    `;
+
+    return html`
+      <nav>
+        <div class="nav-tools">
+          <input
+            class="search"
+            type="search"
+            placeholder="filter names, models, types…"
+            .value=${host._navQuery}
+            @input=${(e: Event) => host.setNavQuery((e.target as HTMLInputElement).value)}
+          />
+          <select
+            title="connection type"
+            .value=${host._navType}
+            @change=${(e: Event) => host.setNavType((e.target as HTMLSelectElement).value)}
+          >
+            <option value="">all connection types</option>
+            ${CONNECTION_TYPES.map(
+              (type) => html`<option value=${type}>${type.replace("_", " ")}</option>`,
+            )}
+          </select>
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <strong>Secrets (${secrets.length})</strong>
+            <button title="new secret" @click=${() => host.select("secret", null)}>+</button>
+          </div>
+          ${secrets.length
+            ? secrets.map((s) =>
+                item(
+                  "secret",
+                  s.name,
+                  s.account ? `${s.name} (${s.account})` : s.name,
+                  host.secretInUse(s.name) ? "in use" : "write-only value",
+                  () => void host.deleteSecret(s.name),
+                ),
+              )
+            : html`<span class="hint">${query ? "no matches" : "none yet"}</span>`}
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <strong>APIs (${apis.length})</strong>
+            <button title="new API" @click=${() => host.select("api", null)}>+</button>
+          </div>
+          ${apis.length
+            ? apis.map((a) =>
+                item(
+                  "api",
+                  a.id,
+                  a.name || `${a.protocol} API`,
+                  `${a.protocol} · #${a.id} · ${a.connection || "configured endpoint"} · ${connectionCount(a.id)} connection(s)`,
+                  () => void host.deleteAPI(a.id),
+                ),
+              )
+            : html`<span class="hint">${query ? "no matches" : "none yet"}</span>`}
+        </div>
+
+        <div class="group">
+          <div class="group-head">
+            <strong>Connections (${connections.length})</strong>
+            <button title="new connection" @click=${() => host.select("connection", null)}>+</button>
+          </div>
+          ${connections.length
+            ? connections.map((c) =>
+                item(
+                  "connection",
+                  c.id,
+                  c.name,
+                  `${host.apiLabel(c.api_id)}  |  ${c.config?.model || "no model"}`,
+                  () => void host.deleteConnection(c.id),
+                  () => void host.copyConnection(c),
+                  typeBadge(c.type),
+                ),
+              )
+            : html`<span class="hint">${query || typeFilter ? "no matches" : "none yet"}</span>`}
+        </div>
+      </nav>
+    `;
+  }
+
+
+export function renderSecretForm(host: ConnectionEditorHost, name: string | null) {
+    const account = name ? host._secrets.find((s) => s.name === name)?.account ?? "" : "";
+    return html`
+      <h3>${name ? `Secret: ${name}` : "New secret"}</h3>
+      <form class="grid" @submit=${(e: Event) => host.saveSecret(e, name)}>
+        <label>name <ui-help
+          label="secret name"
+          text="Label used by API rows (for example openai or work). It is not the account or the value."
+        ></ui-help>
+          <input name="name" .value=${name ?? ""} ?readonly=${name !== null} placeholder="e.g. openai" />
+        </label>
+        <label>account (lowercase alphanumeric, optional) <ui-help
+          label="secret account"
+          text="Groups secrets that belong to the same provider account (normalized to lowercase letters/digits). Used by the shared concurrency pools."
+        ></ui-help>
+          <input name="account" .value=${account} placeholder="e.g. work" />
+        </label>
+        <label>value (write-only) <ui-help
+          label="secret value"
+          text="The API key/token. It is encrypted at rest and never returned by the server."
+        ></ui-help>
+          <input name="value" type="password" placeholder=${name ? "new value" : "secret value"} />
+        </label>
+        <div class="row-actions full">
+          <button type="submit">${name ? "update value" : "create secret"}</button>
+          ${name ? html`<button type="button" @click=${() => void host.deleteSecret(name)}>delete</button>` : null}
+          <span class="hint">The stored value is never returned by the server.</span>
+        </div>
+      </form>
+    `;
+  }

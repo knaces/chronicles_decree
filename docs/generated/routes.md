@@ -209,41 +209,12 @@ _No window kinds found._
 
 ## Settings tabs
 
-From `settings-tabs.ts` (`?window=settings&tab=`):
-
-- `system` — System (admin)
-- `backup` — Backup (admin)
-- `generation` — Generation
-- `compression` — Compression
-- `scroll` — Scroll
-- `profile` — Profile
-- `appearance` — Appearance
-- `history` — History
-- `quickreplies` — Quick replies
-- `regex` — Regex
-- `shared` — Shared
-- `debug` — Debug
-- `about` — About
+_No tabs found._
 
 ## Chat settings tabs
 
-From `chat-settings.ts` (`?window=chat-settings&tab=`):
-
-- `general` — General
-- `images` — Images
-- `history` — History
+_No tabs found._
 
 ## Frontend overlays
 
-Master-window overlays from `overlay-types.ts`:
-
-- `chat-lorebook`
-- `chat-settings`
-- `chat-state`
-- `connection-guide`
-- `context`
-- `history`
-- `library`
-- `preview`
-- `settings`
-- `users`
+_No overlay kinds found._

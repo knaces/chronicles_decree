@@ -19,7 +19,7 @@ profile" sketch with a DB-authoritative model.
   selects all; `skip|overwrite` are supported (universe copy is allowed).
 - `app.sqlite.synchronous` (`full|normal|off`, default `normal`) applies to the
   system, profile, and chat databases.
-- The first-load/reload picker (`components/defaults-picker.ts`) opens after
+- The first-load/reload picker (`components/library/defaults-picker.ts`) opens after
   authentication when `user.config.defaults_imported` is absent, selects all
   shipped content by default, supports clear/skip, and marks the profile on
   import. Settings → Profile has **reload defaults** (works in the master shell

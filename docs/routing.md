@@ -192,7 +192,7 @@ Master-window overlays (not URL-routed except the settings window):
 - context inspector (payload sections, budget, rebuild countdown)
 - preview (pre-send payload preview)
 
-Overlay state is a discriminated union in `components/app-overlays.ts`;
+Overlay state is a discriminated union in `components/overlays/app-overlays.ts`;
 `app-shell` owns only the active overlay slot.
 
 ## Static hosting

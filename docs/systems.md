@@ -666,11 +666,11 @@ response modes are distinct and must not be described as one path:
   auto-loads older history into the live conversation.
 - `state/store.ts` owns tail refresh, older-window merge, focus-window pull, and
   return-to-latest. Write/SSE refreshes are bounded to the tail.
-- `components/virtual-scroller.ts` is a Lit-native, PrimeVue-style scroller:
+- `components/ui/virtual-scroller.ts` is a Lit-native, PrimeVue-style scroller:
   `items`, `itemSize`, `numToleratedItems`, lazy loading, `scrollToIndex`,
   prepend anchoring, and measured variable heights via `ResizeObserver`.
-- The reply surface shares one message shape: `components/turn-view.ts`
-  (+ `components/turn-styles.ts`) renders a committed turn's header, optional
+- The reply surface shares one message shape: `components/chat/turn-view.ts`
+  (+ `components/chat/turn-styles.ts`) renders a committed turn's header, optional
   thinking block, and inline-editable body. `chat-turn-row` wraps it with the
   history icon actions; `last-reply` wraps it with tail actions. Committed
   turns always render **before** drafts/pending, so a posted message never
@@ -684,7 +684,7 @@ response modes are distinct and must not be described as one path:
   turns **before** drafts, so the draft mirror cannot empty before the
   committed replacement is in the store. Images anchored to the reserved tail
   reply render after it inside the tail block, not above it.
-- `components/history-browser.ts` is the older/filtered overlay. It pulls
+- `components/chat/history-browser.ts` is the older/filtered overlay. It pulls
   independent windows (`older_turns`), filters by role/member/origin/text, and
   can jump to a turn in the main tail.
 - Per-profile pull defaults live in `user.config.history` and are edited on
@@ -939,9 +939,9 @@ response modes are distinct and must not be described as one path:
 - `state/navigation.ts` owns open/bootstrap/history.
 - `state/history.ts` normalizes/saves per-profile pull settings.
 - `state/compressor-runtime.ts` owns the compression worker/lock.
-- `components/chat-workspace.ts` owns the active-chat layout;
-  `components/app-overlays.ts` composes modals.
-- `components/settings-account.ts` owns password/session controls.
+- `components/chat/chat-workspace.ts` owns the active-chat layout;
+  `components/overlays/app-overlays.ts` composes modals.
+- `components/settings/settings-account.ts` owns password/session controls.
 - **Menus:** `components/menu/` is the shared menu subsystem:
   - `app-menu.ts` renders the data-driven menubar with nested dropdowns (hover
     intent + click, outside click, Escape/focus restore, viewport flipping,
@@ -1006,13 +1006,13 @@ response modes are distinct and must not be described as one path:
     `icon-maskable-512`, and `apple-touch-icon`; `app/index.html` links the
     manifest, theme color, apple install metadata, and `viewport-fit=cover`.
     The built files land in `webui/default/` next to the bundle.
-- `components/overlay-types.ts` owns the app-shell overlay union;
-  `components/library-types.ts` owns the UI-only `LibraryKind`.
+- `components/overlays/overlay-types.ts` owns the app-shell overlay union;
+  `components/library/library-types.ts` owns the UI-only `LibraryKind`.
 - **Prompt commands:** `state/commands.ts` is the single registry. It exports
   `PROMPT_COMMANDS` (usage/insert/summary/examples for the popup and the `/`
   autocomplete) and `parseImageCommand` (used by `reply-runtime.submit`), so the
   help text cannot drift from behavior. `/image <prompt>` is direct;
-  `/image scene`/focus and bare `/image` are scene mode. `components/command-help.ts`
+  `/image scene`/focus and bare `/image` are scene mode. `components/overlays/command-help.ts`
   renders the popup from the registry (prompt bar menu → **Commands…**), and the
   composer autocomplete lists commands beside quick replies.
 - **Data-change bus (D-095):** `state/changes.ts` is the one editor/refresh
@@ -1035,23 +1035,23 @@ response modes are distinct and must not be described as one path:
   `aria-controls` (`panel-prefix`) with `role="tabpanel"` panels where wired;
   below 900px the chat rails become drawers and settings forms collapse to one
   column at 780px.
-- `components/ui-tabs.ts` is the shared tab strip (chat settings, Settings,
+- `components/ui/ui-tabs.ts` is the shared tab strip (chat settings, Settings,
   universe editor Form/JSON + General/Lorebook/Images/Characters, character
   editor tabs); its buttons are `type="button"`, so a strip embedded in a form
   never submits it.
-- `components/ui-select.ts` is the shared dropdown select: optional search
+- `components/ui/ui-select.ts` is the shared dropdown select: optional search
   filter on the first dropdown line, optional lazy `virtual-scroller` rendering
   for long lists, optional per-option image icon, and an optional trigger-level
   action button. Emits `change` (`{ key, option }`) and `select-action`
   (`{ key }`). Used by the party persona picker, universe/card import, the
   activity connection selector, the lorebook attach-book picker, and the landing
   new-chat connection selector.
-- `components/combobox.ts` is the shared query/navigation core for `ui-select`
+- `components/ui/combobox.ts` is the shared query/navigation core for `ui-select`
   and `ui-multiselect`: search filtering, first/last/move enabled index, open
   keys, and fixed anchored menu geometry (`measureComboboxMenu`,
   `sameMenuPosition`). Both keep their own trigger/chip views and now share the
   menu placement, so long lists and filter chips cannot be clipped by a panel.
-- `components/styles.ts` is the design-system layer. `sharedStyles` owns the
+- `components/ui/styles.ts` is the design-system layer. `sharedStyles` owns the
   dark-theme tokens (surface/border/text/accent/danger/success, spacing scale
   `--space-1..5`, radii, font sizes, control heights, focus ring) plus the base
   look and variants of native controls (`button` default/`primary`/`danger`/
@@ -1064,19 +1064,19 @@ response modes are distinct and must not be described as one path:
   tokens/primitives instead of copying control CSS; features that share a
   composition (library shell, image gallery, lorebook entry editor, tabs,
   select, popover, party settings form) stay components. `ui-popover`
-  (`components/ui-popover.ts`) is the anchored dismissible panel: it renders a
+  (`components/ui/ui-popover.ts`) is the anchored dismissible panel: it renders a
   fixed-position panel (so columns and scrollers cannot clip it), clamps and
   flips against the viewport, focuses itself for Escape, and emits
   `popover-close` on outside pointerdown/Escape/`requestClose` while the owner
   keeps `open` and `anchor`. The party panel uses it for committed-turn text so
   the narrow rail never reflows; the UI kit demos it. `ui-help`
-  (`components/ui-help.ts`) is the one **label tooltip** (D-093): place it
+  (`components/ui/ui-help.ts`) is the one **label tooltip** (D-093): place it
   inside a native label (`<label>Context size <ui-help text="…"></ui-help>
   <input …></label>`); hovering the label caption or clicking it opens a
   top-layer, viewport-clamped panel that hides immediately on pointer leave
   (Escape/outside click close too) and renders no icon inline.
   Editors and settings use it instead of native `title` tooltips, so field help
-  has one style and one home. `token-count` (`components/token-count.ts`) is the
+  has one style and one home. `token-count` (`components/ui/token-count.ts`) is the
   one **editor token counter** (D-094): a debounced `<token-count .text>` or
   `.texts` sum backed by `POST /tokens`, which counts with an optional
   connection's tokenizer (default `cl100k_base`); `state/tokens.ts` resolves the
@@ -1105,12 +1105,12 @@ response modes are distinct and must not be described as one path:
   renders the living reference (tokens, buttons, fields, checks, badges,
   trigger groups, tabs, and a sample message row); Settings → Debug exposes an
   **open UI kit** action.
-- `components/virtual-list.ts` owns fixed-height list presentation: row
+- `components/ui/virtual-list.ts` owns fixed-height list presentation: row
   templates are stamped inside its shadow root, so the owning screen's CSS
   cannot reach them. Rows must use `.row`/`.row-main`/`.row-name`/`.row-meta`/
   `.badge` and plain `<button>` actions (styled by the list); the libraries,
   lorebook lists, and character picker follow that contract.
-- `components/party-settings-form.ts` (`<party-settings-form>`) is the one
+- `components/chat/party-settings-form.ts` (`<party-settings-form>`) is the one
   party-settings editor: it takes a `PartySettingsDraft` + effective settings +
   connections and emits `draft-change`/`save`/`cancel`/`reload-connections`.
   Sections are **General** (enabled, display, sort), **Party generation**
@@ -1126,7 +1126,7 @@ response modes are distinct and must not be described as one path:
   unknown-key preservation), `triggerSummary`, and
   `settingsDraft`/`chatPartyPatch`/`profilePartyPatch` (profile connection
   defaults ride `user.config.connections`).
-- `components/character-picker.ts` owns the party Create/Import picker
+- `components/chat/character-picker.ts` owns the party Create/Import picker
   (profile NPCs + quick create + universe-card import); `party-manager.ts`
   renders it as the `Create / Import` tab.
 - `settings-profile.ts` (Settings → Profile) is grouped by ownership with inline
@@ -1141,11 +1141,11 @@ response modes are distinct and must not be described as one path:
   note, defaults, grouping, party, and connection keys through the serialized
   `PATCH /user` queue, so other screens/tabs cannot drop a domain.
 - `settings-connections.ts` keeps selection/loading/persistence; nav + secret
-  form come from `components/connection-editor-views.ts`, and the
+  form come from `components/settings/connection-editor-views.ts`, and the
   provider-endpoint/connection-profile forms from
-  `components/connection-form-views.ts`, over host interfaces
+  `components/settings/connection-form-views.ts`, over host interfaces
   (`ConnectionEditorHost`/`ConnectionFormHost`).
-- `components/library-shell.ts` (`<library-shell>`) owns the master-detail DOM
+- `components/library/library-shell.ts` (`<library-shell>`) owns the master-detail DOM
   for the three libraries: search + create head, `filters`/`list`/
   `detail-actions`/`detail` slots, and the count line. It emits
   `library-search`/`library-create`; promptbook, characters, and universes keep

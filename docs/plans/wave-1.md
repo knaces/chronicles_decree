@@ -67,9 +67,9 @@ stay identical.
 
 ### Files
 
-- `webui/app/src/components/ui-multiselect.ts`
+- `webui/app/src/components/ui/ui-multiselect.ts`
 - `webui/app/src/components/ui-multiselect.test.ts`
-- `webui/app/src/components/pick-panel.ts`
+- `webui/app/src/components/ui/pick-panel.ts`
 - `webui/app/src/components/pick-panel.test.ts`
 
 ### Tests

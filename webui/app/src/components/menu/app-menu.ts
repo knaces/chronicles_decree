@@ -1,5 +1,5 @@
 import { LitElement, html, css, type TemplateResult } from "lit";
-import { sharedStyles } from "../styles";
+import { sharedStyles } from "../ui/styles";
 import type { MenuItem, MenuItemAction, MenuPath } from "./types";
 import { adjustPanels, openPanels } from "./position";
 import { MenuController } from "./controller";

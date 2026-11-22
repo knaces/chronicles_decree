@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeConfig, normalizeProfile } from "../state/profile";
+import { mergeConfig, normalizeProfile } from "./profile";
 
 describe("mergeConfig", () => {
   it("preserves unrelated keys", () => {

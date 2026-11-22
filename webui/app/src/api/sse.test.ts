@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { parseFrame, streamReply } from "../api/sse";
+import { parseFrame, streamReply } from "./sse";
 import { captureJobs, clearCaptures } from "../state/capture";
 
 afterEach(() => {

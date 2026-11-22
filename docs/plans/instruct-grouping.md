@@ -95,7 +95,7 @@ Grouping is assembled in the Scroll, not in the UI, so every consumer
 - `server/src/space/space.go` — wire defaults into the scroll manager.
 - `webui/app/src/api/types.ts` — `InstructGrouping` on `Defaults.user`
   and `Config`.
-- `webui/app/src/components/settings-profile.ts` — editor.
+- `webui/app/src/components/settings/settings-profile.ts` — editor.
 - Docs: `AGENTS.md` (Scroll static order note), `docs/systems.md`,
   `docs/history.md`, `docs/plans/priority-audit.md` sequencing note.
 

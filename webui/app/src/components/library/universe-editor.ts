@@ -1,0 +1,860 @@
+import { LitElement, html, css } from "lit";
+import { sharedStyles, uiStyles } from "../ui/styles";
+import { toast } from "../../state/toast";
+import { api } from "../../api/client";
+import { parseJsonArray } from "../../state/universe-form";
+import {
+  blankInstruction,
+  blankScenario,
+  cloneCard,
+} from "../../state/universe-form";
+import { displayName } from "../../api/naming";
+import type {
+  ImageAsset,
+  InstructionSet,
+  LorebookSpec,
+  RegexRule,
+  UniverseCard,
+  UniverseScenario,
+} from "../../api/types";
+import { formList, formValue } from "../../state/forms";
+import { universeImageURL } from "../../state/entity-images";
+import type { GalleryOps } from "../ui/image-gallery";
+import { renderCharactersTab } from "./universe-characters-tab";
+import { renderInstructionSection, renderScenarioSection } from "./universe-rules-views";
+import type { CollapseKind, InstructionKind } from "./universe-rules-views";
+import "./universe-lorebook-tab";
+import "../ui/image-gallery";
+import "./character-editor";
+import "../ui/ui-tabs";
+import "../ui/ui-multiselect";
+import "../ui/ui-help";
+import "../settings/regex-rules-editor";
+import { errorMessage } from "../../api/errors";
+
+// Tests and the shell import the card/sheet mapping from this module.
+export { cardToEditorSheet, editorSheetToCard } from "../../state/universe-form";
+
+type EditorMode = "form" | "json";
+type EditorTab = "general" | "lorebook" | "images" | "characters" | "regex";
+
+/** Auto-grow cap for an instruction textarea (px); beyond it the body scrolls. */
+export const RULE_TEXT_MAX_PX = 320;
+
+/**
+ * Height for one auto-grown rule textarea. `scrollHeight` omits the 1px borders
+ * of a border-box textarea, so add them back; a non-measurable value keeps the
+ * CSS default height.
+ */
+export function ruleTextHeight(
+  scrollHeight: number,
+  max = RULE_TEXT_MAX_PX,
+): { height: number; scroll: boolean } {
+  if (!Number.isFinite(scrollHeight) || scrollHeight <= 0) return { height: 0, scroll: false };
+  const wanted = scrollHeight + 2;
+  return { height: Math.min(wanted, max), scroll: wanted > max };
+}
+
+function growRuleTextarea(area: HTMLTextAreaElement): void {
+  area.style.height = "auto";
+  const size = ruleTextHeight(area.scrollHeight);
+  if (!size.height) return;
+  area.style.height = `${size.height}px`;
+  area.style.overflowY = size.scroll ? "auto" : "hidden";
+}
+
+// Universe card editor: owned draft state and card submission live here;
+// the library shell only handles selection and save/copy/delete calls.
+export class UniverseEditor extends LitElement {
+  static properties = {
+    card: { attribute: false },
+    existing: { type: Boolean },
+    imagesEditable: { type: Boolean },
+    /** Private universes author character cards; templates are read-only. */
+    charactersEditable: { type: Boolean },
+    editorKey: { type: String },
+    tagOptions: { attribute: false },
+    created: { type: String },
+    _mode: { state: true },
+    _tab: { state: true },
+    _draft: { state: true },
+    _collapsedRows: { state: true },
+    _charKey: { state: true },
+    _charEpoch: { state: true },
+  };
+
+  static styles = [
+    sharedStyles,
+    uiStyles,
+    css`
+      .editor-form {
+        display: grid;
+        gap: 10px;
+        width: 100%;
+        min-width: 0;
+      }
+      .editor-form label {
+        display: grid;
+        gap: 2px;
+        font-size: var(--font-label);
+      }
+      .editor-form textarea {
+        min-height: 3.2em;
+      }
+      .editor-form textarea.json {
+        min-height: 9em;
+        font-family: Consolas, "Cascadia Mono", monospace;
+        font-size: var(--font-label);
+      }
+      .meta-row {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 6px;
+      }
+      .block {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: var(--space-2);
+        display: grid;
+        gap: 6px;
+      }
+      .block-head {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .block-head h4 {
+        margin: 0;
+        font-size: calc(var(--font-label) + 1px);
+      }
+      .block-head .spacer {
+        flex: 1;
+      }
+      .rule {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: var(--space-2);
+        background: var(--bg);
+        display: grid;
+        gap: var(--space-2);
+        min-width: 0;
+      }
+      .rule-head {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-end;
+        gap: 6px;
+        min-width: 0;
+      }
+      .rule-collapse {
+        flex: 0 0 auto;
+        padding: 0 6px;
+        line-height: 22px;
+        align-self: flex-end;
+      }
+      .rule-head .rule-field {
+        display: grid;
+        gap: 1px;
+        min-width: 0;
+        font-size: calc(var(--font-hint) - 1px);
+        color: var(--muted);
+      }
+      .rule-head .rule-field input {
+        min-width: 0;
+        font-size: var(--font-label);
+      }
+      .rule-name {
+        flex: 0 1 200px;
+        min-width: 130px;
+      }
+      .rule-note {
+        flex: 1 1 260px;
+        min-width: 160px;
+      }
+      .rule-switches {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+        align-self: flex-end;
+      }
+      .rule-mode {
+        flex: 0 0 auto;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        padding: 1px 10px;
+        font-size: var(--font-hint);
+        line-height: 20px;
+        background: var(--panel);
+        color: var(--muted);
+        cursor: pointer;
+      }
+      .rule-mode.on {
+        color: var(--accent);
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .rule-head .rule-default {
+        display: flex;
+        align-items: center;
+        gap: 5px;
+        white-space: nowrap;
+        font-size: var(--font-hint);
+        color: var(--muted);
+      }
+      .rule-actions {
+        display: flex;
+        gap: 2px;
+        align-items: center;
+        align-self: flex-end;
+      }
+      .rule-actions button {
+        padding: 0 6px;
+        line-height: 20px;
+      }
+      .rule-body {
+        min-width: 0;
+      }
+      .editor-form .rule-body textarea {
+        min-height: 2.8em;
+        resize: none;
+        overflow-y: hidden;
+      }
+      .scenario-body {
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 6px;
+      }
+      .check {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        font-size: var(--font-label);
+      }
+      .messages {
+        display: grid;
+        gap: var(--space-1);
+      }
+      .message {
+        display: flex;
+        gap: var(--space-1);
+        align-items: flex-start;
+      }
+      .message textarea {
+        flex: 1;
+        min-height: 2.8em;
+      }
+      .message button {
+        padding: 0 6px;
+      }
+      .advanced {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        padding: 6px 8px;
+      }
+      .advanced summary {
+        cursor: pointer;
+        font-size: var(--font-label);
+        color: var(--muted);
+      }
+      .content-block {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: var(--space-2);
+        display: grid;
+        gap: 6px;
+        min-width: 0;
+      }
+      .content-block > summary {
+        cursor: pointer;
+        font-size: var(--font-label);
+      }
+      .card-list {
+        display: grid;
+        gap: var(--space-1);
+      }
+      .card-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+        padding: 5px 7px;
+        border: 1px solid var(--border);
+        border-radius: 5px;
+        min-width: 0;
+      }
+      .card-main {
+        flex: 1 1 200px;
+        min-width: 0;
+        display: grid;
+        gap: 1px;
+      }
+      .card-row.selected {
+        border-color: var(--accent);
+        background: var(--accent-soft);
+      }
+      .card-actions {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        flex-wrap: wrap;
+      }
+      .card-actions button {
+        padding: 0 7px;
+        line-height: 20px;
+        font-size: var(--font-hint);
+      }
+      .card-editor {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: var(--space-2);
+        display: grid;
+        gap: var(--space-2);
+        min-width: 0;
+        background: var(--bg);
+      }
+      @media (max-width: 700px) {
+        .meta-row,
+        .two {
+          grid-template-columns: 1fr;
+        }
+        .rule-name,
+        .rule-note {
+          flex-basis: 100%;
+        }
+      }
+    `,
+  ];
+
+  declare card: UniverseCard | null;
+  declare existing: boolean;
+  declare imagesEditable: boolean;
+  declare charactersEditable: boolean;
+  declare editorKey: string;
+  declare tagOptions: string[];
+  declare created: string;
+  declare _mode: EditorMode;
+  declare _tab: EditorTab;
+  declare _draft: UniverseCard | null;
+  /** View-only rule collapse state, keyed `<kind>:<index>`. */
+  declare _collapsedRows: Record<string, boolean>;
+  /** Selected character card: "" (none), "new", or the card key. */
+  declare _charKey: string;
+  /** Bumped to reset the embedded sheet editor. */
+  declare _charEpoch: number;
+  private ruleResize?: ResizeObserver;
+  private ruleWidth = 0;
+
+  constructor() {
+    super();
+    this.card = null;
+    this.existing = false;
+    this.imagesEditable = false;
+    this.charactersEditable = false;
+    this.editorKey = "";
+    this.tagOptions = [];
+    this.created = "";
+    this._mode = "form";
+    this._tab = "general";
+    this._draft = null;
+    this._collapsedRows = {};
+    this._charKey = "";
+    this._charEpoch = 0;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    if (typeof ResizeObserver !== "undefined") {
+      this.ruleResize = new ResizeObserver((entries) => {
+        const width = entries[0]?.contentRect.width ?? 0;
+        // Width changes re-wrap the instruction text; height-only churn is ours.
+        if (Math.abs(width - this.ruleWidth) < 1) return;
+        this.ruleWidth = width;
+        this.growRuleTextareas();
+      });
+      this.ruleResize.observe(this);
+    }
+  }
+
+  disconnectedCallback(): void {
+    this.ruleResize?.disconnect();
+    this.ruleResize = undefined;
+    super.disconnectedCallback();
+  }
+
+  protected updated(): void {
+    this.growRuleTextareas();
+  }
+
+  /** Fits every rendered instruction body to its content (capped). */
+  private growRuleTextareas(): void {
+    const areas = this.renderRoot.querySelectorAll<HTMLTextAreaElement>(".rule-body textarea");
+    for (const area of areas) growRuleTextarea(area);
+  }
+
+  protected willUpdate(changed: Map<string, unknown>): void {
+    // Selection (not every draft edit) resets the editor surface.
+    if (changed.has("editorKey")) {
+      this._draft = cloneCard(this.card);
+      this._mode = "form";
+      this._tab = "general";
+      this._charKey = "";
+      this._charEpoch += 1;
+      // A freshly loaded card opens rules collapsed to their name/note headers.
+      this._collapsedRows = this.collapsedDefaults(this.card);
+    } else if (this._draft === null && this.card) {
+      this._draft = cloneCard(this.card);
+    }
+  }
+
+  private collapsedDefaults(card: UniverseCard | null): Record<string, boolean> {
+    const next: Record<string, boolean> = {};
+    for (const kind of ["instructions", "post_instructions"] as InstructionKind[]) {
+      const count = card?.[kind]?.length ?? 0;
+      for (let index = 0; index < count; index += 1) next[`${kind}:${index}`] = true;
+    }
+    const scenarios = card?.scenarios?.length ?? 0;
+    for (let index = 0; index < scenarios; index += 1) next[`scenarios:${index}`] = true;
+    return next;
+  }
+
+  draft(): UniverseCard {
+    return (this._draft ?? cloneCard(this.card)) as UniverseCard;
+  }
+
+  /** Focuses the name field after the library shell creates a new card. */
+  focusName(): void {
+    const input = this.renderRoot.querySelector('input[name="name"]') as HTMLInputElement | null;
+    input?.focus();
+  }
+
+  edit(patch: Partial<UniverseCard>): void {
+    if (!this.card) return;
+    this._draft = { ...this.draft(), ...patch };
+    this.dispatchEvent(new CustomEvent<UniverseCard>("edit", {
+      detail: this._draft,
+      bubbles: true,
+      composed: true,
+    }));
+  }
+
+  list<T>(key: InstructionKind | "scenarios"): T[] {
+    return ((this.draft()[key] as T[] | undefined) ?? []) as T[];
+  }
+
+  private setList<T>(key: InstructionKind | "scenarios", list: T[]): void {
+    this.edit({ [key]: list } as Partial<UniverseCard>);
+  }
+
+  patchInstruction(kind: InstructionKind, index: number, patch: Partial<InstructionSet>): void {
+    const list = [...this.list<InstructionSet>(kind)];
+    list[index] = { ...list[index], ...patch };
+    this.setList(kind, list);
+  }
+
+  addInstruction(kind: InstructionKind): void {
+    const items = this.list<InstructionSet>(kind);
+    const flags = this.rowCollapseFlags(kind, items.length);
+    // A new rule starts expanded even when the card loaded collapsed.
+    flags.push(false);
+    this.setList(kind, [...items, blankInstruction()]);
+    this.setCollapseList(kind, flags);
+  }
+
+  private rowCollapseFlags(kind: CollapseKind, count: number): boolean[] {
+    const flags: boolean[] = [];
+    for (let index = 0; index < count; index += 1) {
+      flags.push(this.rowCollapsed(kind, index));
+    }
+    return flags;
+  }
+
+  private setCollapseList(kind: CollapseKind, flags: boolean[]): void {
+    const next: Record<string, boolean> = {};
+    for (const [key, value] of Object.entries(this._collapsedRows)) {
+      if (!key.startsWith(`${kind}:`)) next[key] = value;
+    }
+    flags.forEach((collapsed, index) => {
+      if (collapsed) next[`${kind}:${index}`] = true;
+    });
+    this._collapsedRows = next;
+  }
+
+  rowCollapsed(kind: CollapseKind, index: number): boolean {
+    return this._collapsedRows[`${kind}:${index}`] === true;
+  }
+
+  toggleRow(kind: CollapseKind, index: number): void {
+    const key = `${kind}:${index}`;
+    this._collapsedRows = { ...this._collapsedRows, [key]: !this._collapsedRows[key] };
+  }
+
+  allRowsCollapsed(kind: CollapseKind, count: number): boolean {
+    if (count === 0) return false;
+    for (let index = 0; index < count; index += 1) {
+      if (!this.rowCollapsed(kind, index)) return false;
+    }
+    return true;
+  }
+
+  setAllRows(kind: CollapseKind, count: number, collapsed: boolean): void {
+    const next = { ...this._collapsedRows };
+    for (let index = 0; index < count; index += 1) {
+      const key = `${kind}:${index}`;
+      if (collapsed) next[key] = true;
+      else delete next[key];
+    }
+    this._collapsedRows = next;
+  }
+
+  removeAt(key: CollapseKind, index: number): void {
+    const list = [...this.list<unknown>(key)];
+    const flags = this.rowCollapseFlags(key, list.length);
+    list.splice(index, 1);
+    this.setList(key, list);
+    flags.splice(index, 1);
+    this.setCollapseList(key, flags);
+  }
+
+  moveAt(key: CollapseKind, index: number, delta: number): void {
+    const list = [...this.list<unknown>(key)];
+    const target = index + delta;
+    if (target < 0 || target >= list.length) return;
+    const flags = this.rowCollapseFlags(key, list.length);
+    [list[index], list[target]] = [list[target], list[index]];
+    this.setList(key, list);
+    [flags[index], flags[target]] = [flags[target], flags[index]];
+    this.setCollapseList(key, flags);
+  }
+
+  addScenario(): void {
+    const items = this.list<UniverseScenario>("scenarios");
+    const flags = this.rowCollapseFlags("scenarios", items.length);
+    flags.push(false);
+    this.setList("scenarios", [...items, blankScenario()]);
+    this.setCollapseList("scenarios", flags);
+  }
+
+  patchScenario(index: number, patch: Partial<UniverseScenario>): void {
+    const list = [...this.list<UniverseScenario>("scenarios")];
+    list[index] = { ...list[index], ...patch };
+    this.setList("scenarios", list);
+  }
+
+  greeting(index: number, messageIndex: number, value: string): void {
+    const list = [...this.list<UniverseScenario>("scenarios")];
+    const messages = [...(list[index].first_messages ?? [])];
+    messages[messageIndex] = value;
+    list[index] = { ...list[index], first_messages: messages };
+    this.setList("scenarios", list);
+  }
+
+  addGreeting(index: number): void {
+    const list = [...this.list<UniverseScenario>("scenarios")];
+    list[index] = { ...list[index], first_messages: [...(list[index].first_messages ?? []), ""] };
+    this.setList("scenarios", list);
+  }
+
+  removeGreeting(index: number, messageIndex: number): void {
+    const list = [...this.list<UniverseScenario>("scenarios")];
+    const messages = [...(list[index].first_messages ?? [])];
+    messages.splice(messageIndex, 1);
+    list[index] = { ...list[index], first_messages: messages };
+    this.setList("scenarios", list);
+  }
+
+  private switchTab(tab: EditorTab): void {
+    if (this._tab === tab || !this.card) return;
+    this._tab = tab;
+  }
+
+  private switchMode(mode: EditorMode): void {
+    if (mode === this._mode || !this.card) return;
+    if (mode === "form") {
+      try {
+        const instructions = parseJsonArray(
+          (this.renderRoot.querySelector('textarea[name="instructions"]') as HTMLTextAreaElement | null)?.value ?? "",
+          "instructions JSON",
+        ) as InstructionSet[];
+        const post = parseJsonArray(
+          (this.renderRoot.querySelector('textarea[name="post_instructions"]') as HTMLTextAreaElement | null)?.value ?? "",
+          "post instructions JSON",
+        ) as InstructionSet[];
+        const scenarios = parseJsonArray(
+          (this.renderRoot.querySelector('textarea[name="scenarios"]') as HTMLTextAreaElement | null)?.value ?? "",
+          "scenarios JSON",
+        ) as UniverseScenario[];
+        this.edit({
+          instructions,
+          post_instructions: post,
+          scenarios,
+        });
+      } catch (err) {
+        toast(errorMessage(err), "error");
+        return;
+      }
+    }
+    this._mode = mode;
+  }
+
+  private save(e: Event): void {
+    e.preventDefault();
+    if (!this.card) return;
+    const draft = this.draft();
+    const form = e.target as HTMLFormElement;
+    try {
+      const name = formValue(form, "name").trim();
+      const value = (field: string, fallback = ""): string => {
+        const el = form.elements.namedItem(field) as HTMLInputElement | HTMLTextAreaElement | null;
+        return el ? el.value : fallback;
+      };
+      let instructions: InstructionSet[];
+      let post: InstructionSet[];
+      let scenarios: UniverseScenario[];
+      if (this._mode === "json") {
+        instructions = parseJsonArray(formValue(form, "instructions"), "instructions JSON") as InstructionSet[];
+        post = parseJsonArray(formValue(form, "post_instructions"), "post instructions JSON") as InstructionSet[];
+        scenarios = parseJsonArray(formValue(form, "scenarios"), "scenarios JSON") as UniverseScenario[];
+      } else {
+        instructions = draft.instructions ?? [];
+        post = draft.post_instructions ?? [];
+        scenarios = draft.scenarios ?? [];
+      }
+      const card: UniverseCard = {
+        ...draft,
+        name,
+        note: value("note", draft.note),
+        created_by: value("created_by", draft.created_by),
+        version: value("version", draft.version),
+        tags: formList(form, "tags"),
+        example: value("example", draft.example),
+        party_example: value("party_example", draft.party_example),
+        instructions,
+        post_instructions: post,
+        scenarios,
+      };
+      if (this._mode === "form") {
+        card.lorebook = draft.lorebook ?? {};
+      }
+      for (const [entryName, spec] of Object.entries(card.lorebook ?? {})) {
+        if (!spec.description?.trim()) {
+          toast(`lorebook entry ${entryName}: description is required`, "error");
+          return;
+        }
+        if (spec.probability !== undefined && (spec.probability < 0 || spec.probability > 100)) {
+          toast(`lorebook entry ${entryName}: probability must be 0..100`, "error");
+          return;
+        }
+      }
+      this.dispatchEvent(new CustomEvent<UniverseCard>("save", {
+        detail: card,
+        bubbles: true,
+        composed: true,
+      }));
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
+  }
+
+  private renderLorebookTab(c: UniverseCard) {
+    return html`
+      <div class="hint">Lorebook edits are stored on the card; save universe applies them.</div>
+      <universe-lorebook-tab
+        .entries=${c.lorebook ?? {}}
+        .universe=${displayName(c.name) || "new"}
+        @entries-change=${(e: CustomEvent<Record<string, LorebookSpec>>) => this.edit({ lorebook: e.detail })}
+      ></universe-lorebook-tab>
+    `;
+  }
+
+  private galleryOps(name: string): GalleryOps {
+    return {
+      upload: async (file, tags, note) =>
+        (await api.universes.uploadImage(name, file, tags, note)).images ?? [],
+      update: async (file, tags, note) =>
+        (await api.universes.updateImage(name, file, tags, note)).images ?? [],
+      remove: async (file) => (await api.universes.removeImage(name, file)).images ?? [],
+      primary: async (file) => (await api.universes.primaryImage(name, file)).images ?? [],
+      generate: async (req) => (await api.universes.generateImage(name, req)).images ?? [],
+    };
+  }
+
+  private renderGeneralMode(c: UniverseCard) {
+    return html`
+      <details class="content-block">
+        <summary><strong>Examples</strong> <span class="hint">optional card examples; collapsed by default</span></summary>
+        <label>example <ui-help
+          label="example"
+          text="Optional example exchange baked into the static prompt after the card instructions. Leave empty to skip it."
+        ></ui-help> <textarea name="example" rows="3" .value=${c.example ?? ""}></textarea></label>
+        <label>party example <ui-help
+          label="party example"
+          text="Shown only to party reaction generations, not to the main scene reply."
+        ></ui-help> <textarea name="party_example" rows="3" .value=${c.party_example ?? ""}></textarea></label>
+      </details>
+      <div class="hint">
+        Prompt macros: <code>{{user}}</code>, <code>{{universe}}</code>, <code>{{self}}</code> (this card),
+        <code>{{allparty}}</code>, <code>{{allnotuser}}</code>. <code>{{party}}</code> is party-prompt only.
+      </div>
+      ${renderInstructionSection(this, "instructions", "Instructions")}
+      ${renderInstructionSection(this, "post_instructions", "Post instructions")}
+      ${renderScenarioSection(this)}
+    `;
+  }
+
+  private renderImagesTab(c: UniverseCard) {
+    return html`
+      <section class="content-block">
+        <strong>Images <span class="hint">first = default cover</span></strong>
+        <div class="hint">
+          Tagged gallery (<code>scene</code>, <code>state:night</code>, <code>expression:angry</code>) stored
+          inside the universe folder, so copy and bundles carry it. Bulk import and in-place editing are
+          deferred (D-088).
+        </div>
+        <image-gallery
+          .images=${c.images ?? []}
+          .ops=${this.existing && this.imagesEditable ? this.galleryOps(c.name) : null}
+          .imageUrl=${(file: string) => universeImageURL(c.name, file)}
+          disabledHint=${this.existing
+            ? "Template universes are read-only; copy the universe to add images."
+            : "Save the universe first to add images."}
+          @gallery-change=${(e: CustomEvent<ImageAsset[]>) => this.edit({ images: e.detail })}
+        ></image-gallery>
+      </section>
+      <div class="hint">Gallery edits are stored on the card; save universe applies them.</div>
+    `;
+  }
+
+  private renderCharactersTab(c: UniverseCard) {
+    return renderCharactersTab(this, c);
+  }
+
+  private renderFormMode(c: UniverseCard) {
+    return html`
+      <ui-tabs
+        .tabs=${[
+          { id: "general", label: "General" },
+          { id: "lorebook", label: "Lorebook" },
+          { id: "images", label: "Images" },
+          { id: "characters", label: "Characters" },
+          { id: "regex", label: "Regex" },
+        ]}
+        .active=${this._tab}
+        .panelPrefix=${"universe-panel-"}
+        @tab-change=${(e: CustomEvent<string>) => this.switchTab(e.detail as EditorTab)}
+      ></ui-tabs>
+      ${this._tab === "lorebook"
+        ? this.renderLorebookTab(c)
+        : this._tab === "images"
+          ? this.renderImagesTab(c)
+          : this._tab === "characters"
+            ? this.renderCharactersTab(c)
+            : this._tab === "regex"
+              ? this.renderRegexTab(c)
+              : this.renderGeneralMode(c)}
+    `;
+  }
+
+  private renderRegexTab(c: UniverseCard) {
+    return html`
+      <section class="section">
+        <div class="hint">
+          Card rules run before profile regex rules. Use <code>scope: history</code> to strip
+          setup/tracking markup from greetings and past turns before the model sees it; the
+          stored/displayed text is unchanged.
+        </div>
+        <regex-rules-editor
+          .rules=${c.regex ?? []}
+          @rules-change=${(e: CustomEvent<RegexRule[]>) => this.edit({ regex: e.detail })}
+        ></regex-rules-editor>
+      </section>
+    `;
+  }
+
+  private renderJsonMode(c: UniverseCard) {
+    return html`
+      <label>instructions JSON <ui-help
+        label="instructions JSON"
+        text="Raw card array: name, note, instructions, default_toggle, required. The Form tab edits the same data."
+      ></ui-help>
+        <textarea class="json" name="instructions" .value=${JSON.stringify(c.instructions ?? [], null, 2)}></textarea>
+      </label>
+      <label>post instructions JSON <ui-help
+        label="post instructions JSON"
+        text="Raw post-instruction array; it renders in the volatile block near the reply."
+      ></ui-help>
+        <textarea class="json" name="post_instructions" .value=${JSON.stringify(c.post_instructions ?? [], null, 2)}></textarea>
+      </label>
+      <label>scenarios JSON <ui-help
+        label="scenarios JSON"
+        text="Raw scenario array, including first_messages and image_style."
+      ></ui-help>
+        <textarea class="json" name="scenarios" .value=${JSON.stringify(c.scenarios ?? [], null, 2)}></textarea>
+      </label>
+    `;
+  }
+
+  render() {
+    const c = this._draft ?? this.card;
+    if (!c) return html`<div class="hint">Select a universe or create one.</div>`;
+    return html`
+      <form class="editor-form" @submit=${this.save}>
+        <ui-tabs
+          .tabs=${[
+            { id: "form", label: "Form" },
+            { id: "json", label: "JSON" },
+          ]}
+          .active=${this._mode}
+          @tab-change=${(e: CustomEvent<string>) => this.switchMode(e.detail as EditorMode)}
+        ></ui-tabs>
+
+        <div class="meta-row">
+          <label>name <ui-help
+            label="name"
+            text="Display name shown in the library and pickers. Use Rename to change it; the app's date-code prefix is hidden here."
+          ></ui-help><input name="name" .value=${displayName(c.name)} ?disabled=${this.existing} required /></label>
+          <label>created_by <ui-help
+            label="created_by"
+            text="Creator label used when sharing. A same-creator card with a higher version upgrades on import instead of being duplicated."
+          ></ui-help><input name="created_by" .value=${c.created_by ?? ""} /></label>
+          <label>version <ui-help
+            label="version"
+            text="Free-form version string compared on import (dotted numbers work best, e.g. 1.2.0)."
+          ></ui-help><input name="version" .value=${c.version ?? ""} /></label>
+        </div>
+        ${this.existing && this.created
+          ? html`<div class="hint">created ${this.created}</div>`
+          : null}
+        <label>note <ui-help
+          label="note"
+          text="Short summary for the library and pickers. Meta only: it is never sent to the model."
+        ></ui-help><input name="note" .value=${c.note ?? ""} /></label>
+        <label>tags <ui-help
+          label="tags"
+          text="Library filter labels. Tags do not reach the prompt."
+        ></ui-help>
+          <ui-multiselect
+            name="tags"
+            .values=${c.tags ?? []}
+            .options=${this.tagOptions}
+            placeholder="add a tag…"
+          ></ui-multiselect>
+        </label>
+
+        ${this._mode === "form" ? this.renderFormMode(c) : this.renderJsonMode(c)}
+
+        <div class="actions-bar">
+          <button type="submit" class="primary">${this.existing ? "save universe" : "create universe"}</button>
+        </div>
+      </form>
+    `;
+  }
+}
+
+customElements.define("universe-editor", UniverseEditor);
+

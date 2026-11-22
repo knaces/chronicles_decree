@@ -703,153 +703,142 @@
 | `webui/app/src/api/sse.test.ts` | parseFrame |
 | `webui/app/src/api/sse.test.ts` | parses id/event/data |
 | `webui/app/src/api/sse.test.ts` | records the request body and stream lifecycle |
-| `webui/app/src/components/character-editor.test.ts` | character editor |
-| `webui/app/src/components/character-editor.test.ts` | emits the current sheet as a save payload |
-| `webui/app/src/components/character-editor.test.ts` | hides the gallery and overrides the heading for folder cards |
-| `webui/app/src/components/character-editor.test.ts` | opens an existing sheet on Content and a new sheet on General |
-| `webui/app/src/components/character-editor.test.ts` | puts trigger badges on the Content section headers |
-| `webui/app/src/components/character-editor.test.ts` | reloads its draft when the editor key changes |
-| `webui/app/src/components/chat-history-panel.test.ts` | chat history panel |
-| `webui/app/src/components/chat-history-panel.test.ts` | resets a field through the clear list |
-| `webui/app/src/components/chat-history-panel.test.ts` | saves only changed history fields |
-| `webui/app/src/components/chat-history-rows.test.ts` | chat history row builders |
-| `webui/app/src/components/chat-history-rows.test.ts` | interleaves history turns and image groups by position |
-| `webui/app/src/components/chat-history-rows.test.ts` | keeps a trailing prompt as the tail only while idle |
-| `webui/app/src/components/chat-history-rows.test.ts` | picks the newest ready variant by default |
-| `webui/app/src/components/chat-history-rows.test.ts` | renders images anchored to the tail inside the tail row |
-| `webui/app/src/components/chat-history-rows.test.ts` | reserves the newest assistant group for the tail |
-| `webui/app/src/components/chat-history.test.ts` | chat history virtualization |
-| `webui/app/src/components/chat-history.test.ts` | collapses regenerated variants into one image row |
-| `webui/app/src/components/chat-history.test.ts` | keeps streaming output out of history |
-| `webui/app/src/components/chat-history.test.ts` | keeps the committed tail visible while the next reply streams |
-| `webui/app/src/components/chat-history.test.ts` | moves a trailing prompt into history while its reply generates |
-| `webui/app/src/components/chat-history.test.ts` | opens chat settings on the History tab |
-| `webui/app/src/components/chat-history.test.ts` | renders a header with turn number, owner, time, and inline editing |
-| `webui/app/src/components/chat-history.test.ts` | renders images anchored to the tail after the reserved reply |
-| `webui/app/src/components/chat-history.test.ts` | renders only a visible slice and opens the history browser |
-| `webui/app/src/components/chat-history.test.ts` | reserves the newest assistant group for the tail row |
-| `webui/app/src/components/chat-history.test.ts` | shows saved reasoning as a collapsible block |
-| `webui/app/src/components/chat-history.test.ts` | takes a committed greeting as the tail with greeting swipe controls |
-| `webui/app/src/components/chat-history.test.ts` | takes a trailing user prompt as the tail with a generate action |
-| `webui/app/src/components/chat-images-panel.test.ts` | chat images panel |
-| `webui/app/src/components/chat-images-panel.test.ts` | resets a field through the clear list |
-| `webui/app/src/components/chat-images-panel.test.ts` | shows an inherited field and saves a sparse override |
-| `webui/app/src/components/chat-menu.test.ts` | chat menu |
-| `webui/app/src/components/chat-menu.test.ts` | disables chat-only actions in More when no chat is open |
-| `webui/app/src/components/chat-menu.test.ts` | keeps Global open while changing the compressor rate |
-| `webui/app/src/components/chat-menu.test.ts` | keeps Global open while toggling the compressor |
-| `webui/app/src/components/chat-menu.test.ts` | mirrors the action buttons in a More menu for narrow headers |
-| `webui/app/src/components/chat-menu.test.ts` | nests Settings and Users inside the Global dropdown |
-| `webui/app/src/components/chat-menu.test.ts` | opens Settings on a nested tab |
-| `webui/app/src/components/chat-menu.test.ts` | opens the context inspector from the main menu bar |
-| `webui/app/src/components/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
-| `webui/app/src/components/chat-menu.test.ts` | runs the same commands from the More menu |
-| `webui/app/src/components/chat-settings.test.ts` | attaches a promptbook entry to the chat |
-| `webui/app/src/components/chat-settings.test.ts` | chat settings general |
-| `webui/app/src/components/chat-settings.test.ts` | keeps attached promptbook entries out of the attach picker |
-| `webui/app/src/components/chat-settings.test.ts` | keeps state notes out of the tab strip |
-| `webui/app/src/components/chat-settings.test.ts` | loads when the pinned chat appears after mount |
-| `webui/app/src/components/chat-settings.test.ts` | reloads when promptbook entries change |
-| `webui/app/src/components/chat-settings.test.ts` | resets the toggle overrides after confirmation |
-| `webui/app/src/components/chat-settings.test.ts` | selects the chat |
-| `webui/app/src/components/chat-state-panel.test.ts` | autosaves edits in display order |
-| `webui/app/src/components/chat-state-panel.test.ts` | chat state panel |
-| `webui/app/src/components/chat-state-panel.test.ts` | collapses a note to its header row |
-| `webui/app/src/components/chat-state-panel.test.ts` | flushes a pending edit when the overlay closes |
-| `webui/app/src/components/chat-state-panel.test.ts` | keeps newer edits when an earlier save is still in flight |
-| `webui/app/src/components/chat-state-panel.test.ts` | puts the enable switch and name on one row and drops the order field |
-| `webui/app/src/components/chat-state-panel.test.ts` | reorders with the arrow buttons and persists the new order |
-| `webui/app/src/components/chat-state-window.test.ts` | asks for a chat when none is open |
-| `webui/app/src/components/chat-state-window.test.ts` | chat-state-window |
-| `webui/app/src/components/chat-state-window.test.ts` | emits close outside a child window |
-| `webui/app/src/components/chat-state-window.test.ts` | renders the shared state panel for the active chat |
-| `webui/app/src/components/chat-turn-row.test.ts` | chat turn row |
-| `webui/app/src/components/chat-turn-row.test.ts` | emits branch, move, delete, and save events |
-| `webui/app/src/components/chat-turn-row.test.ts` | exposes edit in the header and hides the inline action |
-| `webui/app/src/components/chat-turn-row.test.ts` | renders saved reasoning collapsed |
-| `webui/app/src/components/chat-turn-row.test.ts` | renders the #N: owner - time header with inline actions |
-| `webui/app/src/components/chat-turn-row.test.ts` | shows a summary and a jump action in browser mode |
-| `webui/app/src/components/combobox.test.ts` | combobox core |
-| `webui/app/src/components/combobox.test.ts` | compares menu positions |
-| `webui/app/src/components/combobox.test.ts` | filters by the supplied fields |
-| `webui/app/src/components/combobox.test.ts` | finds and moves around disabled items |
-| `webui/app/src/components/combobox.test.ts` | recognizes the keys that open a closed combobox |
-| `webui/app/src/components/connection-guide.test.ts` | connection guide |
-| `webui/app/src/components/connection-guide.test.ts` | routes an unselected image connection to Chat Settings → Images |
-| `webui/app/src/components/connection-guide.test.ts` | tells the user to create a missing chat connection |
-| `webui/app/src/components/context-inspector.test.ts` | context inspector |
-| `webui/app/src/components/context-inspector.test.ts` | emits close and pop-out events |
-| `webui/app/src/components/context-inspector.test.ts` | pulls a context when none is cached |
-| `webui/app/src/components/context-inspector.test.ts` | renders budget metrics and section groups with compressed and summary markers |
-| `webui/app/src/components/debug-capture.test.ts` | debug capture panel |
-| `webui/app/src/components/debug-capture.test.ts` | shows an empty state before any job |
-| `webui/app/src/components/debug-capture.test.ts` | shows the request, stream text, and timeline for the newest job |
-| `webui/app/src/components/debug-capture.test.ts` | switches the selected job |
-| `webui/app/src/components/debug-image-lab.test.ts` | debug image lab |
-| `webui/app/src/components/debug-image-lab.test.ts` | queues a raw prompt without scene context |
-| `webui/app/src/components/debug-image-lab.test.ts` | queues a scene request with focus text |
-| `webui/app/src/components/debug-terminal.test.ts` | debug terminal |
-| `webui/app/src/components/debug-terminal.test.ts` | filters by level and source |
-| `webui/app/src/components/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
-| `webui/app/src/components/debug-terminal.test.ts` | renders logged lines with source and level classes |
-| `webui/app/src/components/debug-terminal.test.ts` | shows an empty hint before any activity |
-| `webui/app/src/components/guided-card-form.test.ts` | guided-card-form |
-| `webui/app/src/components/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
-| `webui/app/src/components/history-browser.test.ts` | history browser |
-| `webui/app/src/components/history-browser.test.ts` | pulls an older window when the scroller asks for one |
-| `webui/app/src/components/history-browser.test.ts` | starts from the configured role filter and pulls its own window |
-| `webui/app/src/components/inline-edit.test.ts` | cancels without saving |
-| `webui/app/src/components/inline-edit.test.ts` | hides the edit button when hideAction is set but still edits programmatically |
-| `webui/app/src/components/inline-edit.test.ts` | hides the edit button when not editable |
-| `webui/app/src/components/inline-edit.test.ts` | inline edit |
-| `webui/app/src/components/inline-edit.test.ts` | saves edited text |
-| `webui/app/src/components/landing-menu.test.ts` | dispatches library selections |
-| `webui/app/src/components/landing-menu.test.ts` | keeps library actions at the top level and nests Users under Settings |
-| `webui/app/src/components/landing-menu.test.ts` | landing menu |
-| `webui/app/src/components/landing-menu.test.ts` | opens Settings on the selected tab |
-| `webui/app/src/components/landing-menu.test.ts` | opens user management from the Settings dropdown |
-| `webui/app/src/components/landing-menu.test.ts` | renders one compact accordion menu on narrow headers |
-| `webui/app/src/components/last-reply-boxes.test.ts` | classifies swipes, greetings, and draft identity |
-| `webui/app/src/components/last-reply-boxes.test.ts` | hides party drafts when the panel is the reading surface |
-| `webui/app/src/components/last-reply-boxes.test.ts` | keeps captured swipe originals that are no longer in the tail |
-| `webui/app/src/components/last-reply-boxes.test.ts` | last-reply box builders |
-| `webui/app/src/components/last-reply-boxes.test.ts` | orders drafts by group then position and names their owner |
-| `webui/app/src/components/last-reply-boxes.test.ts` | reserves pending party slots and borrows the live job text |
-| `webui/app/src/components/last-reply.test.ts` | hides party text in the tail when the panel is the reading surface |
-| `webui/app/src/components/last-reply.test.ts` | keeps the committed tail visible while the next reply streams |
-| `webui/app/src/components/last-reply.test.ts` | keeps the swiped original visible above its draft |
-| `webui/app/src/components/last-reply.test.ts` | last reply transient drafts |
-| `webui/app/src/components/last-reply.test.ts` | moves edit into the header and supports compact mode |
-| `webui/app/src/components/last-reply.test.ts` | renders a pending party placeholder with live job text |
-| `webui/app/src/components/last-reply.test.ts` | renders an anchor identifier and regen for a reply draft |
-| `webui/app/src/components/last-reply.test.ts` | renders the greeting draft without regeneration |
-| `webui/app/src/components/last-reply.test.ts` | renders the main draft before live party pending boxes |
-| `webui/app/src/components/login-screen.test.ts` | accepts an invite and requires a password |
-| `webui/app/src/components/login-screen.test.ts` | allows a blank password in single-user setup |
-| `webui/app/src/components/login-screen.test.ts` | emits login rather than setup |
-| `webui/app/src/components/login-screen.test.ts` | emits setup with the chosen mode |
-| `webui/app/src/components/login-screen.test.ts` | login screen |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | leaves the enabled gate to the entry-row switch |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | lorebook entry editor |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | maps the cadence control onto on_turn_count |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | migrates the flat matcher fields into the nested match block |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | summarizes the configured trigger methods in priority order |
-| `webui/app/src/components/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings, migrating flat knobs |
-| `webui/app/src/components/lorebook-views.test.ts` | lorebook entry rows |
-| `webui/app/src/components/lorebook-views.test.ts` | uses a leading toggle for the enabled gate and keeps transient on the right |
+| `webui/app/src/components/chat/chat-history-panel.test.ts` | chat history panel |
+| `webui/app/src/components/chat/chat-history-panel.test.ts` | resets a field through the clear list |
+| `webui/app/src/components/chat/chat-history-panel.test.ts` | saves only changed history fields |
+| `webui/app/src/components/chat/chat-history-rows.test.ts` | chat history row builders |
+| `webui/app/src/components/chat/chat-history-rows.test.ts` | interleaves history turns and image groups by position |
+| `webui/app/src/components/chat/chat-history-rows.test.ts` | keeps a trailing prompt as the tail only while idle |
+| `webui/app/src/components/chat/chat-history-rows.test.ts` | picks the newest ready variant by default |
+| `webui/app/src/components/chat/chat-history-rows.test.ts` | renders images anchored to the tail inside the tail row |
+| `webui/app/src/components/chat/chat-history-rows.test.ts` | reserves the newest assistant group for the tail |
+| `webui/app/src/components/chat/chat-history.test.ts` | chat history virtualization |
+| `webui/app/src/components/chat/chat-history.test.ts` | collapses regenerated variants into one image row |
+| `webui/app/src/components/chat/chat-history.test.ts` | keeps streaming output out of history |
+| `webui/app/src/components/chat/chat-history.test.ts` | keeps the committed tail visible while the next reply streams |
+| `webui/app/src/components/chat/chat-history.test.ts` | moves a trailing prompt into history while its reply generates |
+| `webui/app/src/components/chat/chat-history.test.ts` | opens chat settings on the History tab |
+| `webui/app/src/components/chat/chat-history.test.ts` | renders a header with turn number, owner, time, and inline editing |
+| `webui/app/src/components/chat/chat-history.test.ts` | renders images anchored to the tail after the reserved reply |
+| `webui/app/src/components/chat/chat-history.test.ts` | renders only a visible slice and opens the history browser |
+| `webui/app/src/components/chat/chat-history.test.ts` | reserves the newest assistant group for the tail row |
+| `webui/app/src/components/chat/chat-history.test.ts` | shows saved reasoning as a collapsible block |
+| `webui/app/src/components/chat/chat-history.test.ts` | takes a committed greeting as the tail with greeting swipe controls |
+| `webui/app/src/components/chat/chat-history.test.ts` | takes a trailing user prompt as the tail with a generate action |
+| `webui/app/src/components/chat/chat-images-panel.test.ts` | chat images panel |
+| `webui/app/src/components/chat/chat-images-panel.test.ts` | resets a field through the clear list |
+| `webui/app/src/components/chat/chat-images-panel.test.ts` | shows an inherited field and saves a sparse override |
+| `webui/app/src/components/chat/chat-settings.test.ts` | attaches a promptbook entry to the chat |
+| `webui/app/src/components/chat/chat-settings.test.ts` | chat settings general |
+| `webui/app/src/components/chat/chat-settings.test.ts` | keeps attached promptbook entries out of the attach picker |
+| `webui/app/src/components/chat/chat-settings.test.ts` | keeps state notes out of the tab strip |
+| `webui/app/src/components/chat/chat-settings.test.ts` | loads when the pinned chat appears after mount |
+| `webui/app/src/components/chat/chat-settings.test.ts` | reloads when promptbook entries change |
+| `webui/app/src/components/chat/chat-settings.test.ts` | resets the toggle overrides after confirmation |
+| `webui/app/src/components/chat/chat-settings.test.ts` | selects the chat |
+| `webui/app/src/components/chat/chat-state-panel.test.ts` | autosaves edits in display order |
+| `webui/app/src/components/chat/chat-state-panel.test.ts` | chat state panel |
+| `webui/app/src/components/chat/chat-state-panel.test.ts` | collapses a note to its header row |
+| `webui/app/src/components/chat/chat-state-panel.test.ts` | flushes a pending edit when the overlay closes |
+| `webui/app/src/components/chat/chat-state-panel.test.ts` | keeps newer edits when an earlier save is still in flight |
+| `webui/app/src/components/chat/chat-state-panel.test.ts` | puts the enable switch and name on one row and drops the order field |
+| `webui/app/src/components/chat/chat-state-panel.test.ts` | reorders with the arrow buttons and persists the new order |
+| `webui/app/src/components/chat/chat-state-window.test.ts` | asks for a chat when none is open |
+| `webui/app/src/components/chat/chat-state-window.test.ts` | chat-state-window |
+| `webui/app/src/components/chat/chat-state-window.test.ts` | emits close outside a child window |
+| `webui/app/src/components/chat/chat-state-window.test.ts` | renders the shared state panel for the active chat |
+| `webui/app/src/components/chat/chat-turn-row.test.ts` | chat turn row |
+| `webui/app/src/components/chat/chat-turn-row.test.ts` | emits branch, move, delete, and save events |
+| `webui/app/src/components/chat/chat-turn-row.test.ts` | exposes edit in the header and hides the inline action |
+| `webui/app/src/components/chat/chat-turn-row.test.ts` | renders saved reasoning collapsed |
+| `webui/app/src/components/chat/chat-turn-row.test.ts` | renders the #N: owner - time header with inline actions |
+| `webui/app/src/components/chat/chat-turn-row.test.ts` | shows a summary and a jump action in browser mode |
+| `webui/app/src/components/chat/context-inspector.test.ts` | context inspector |
+| `webui/app/src/components/chat/context-inspector.test.ts` | emits close and pop-out events |
+| `webui/app/src/components/chat/context-inspector.test.ts` | pulls a context when none is cached |
+| `webui/app/src/components/chat/context-inspector.test.ts` | renders budget metrics and section groups with compressed and summary markers |
+| `webui/app/src/components/chat/history-browser.test.ts` | history browser |
+| `webui/app/src/components/chat/history-browser.test.ts` | pulls an older window when the scroller asks for one |
+| `webui/app/src/components/chat/history-browser.test.ts` | starts from the configured role filter and pulls its own window |
+| `webui/app/src/components/chat/inline-edit.test.ts` | cancels without saving |
+| `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when hideAction is set but still edits programmatically |
+| `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when not editable |
+| `webui/app/src/components/chat/inline-edit.test.ts` | inline edit |
+| `webui/app/src/components/chat/inline-edit.test.ts` | saves edited text |
+| `webui/app/src/components/chat/last-reply-boxes.test.ts` | classifies swipes, greetings, and draft identity |
+| `webui/app/src/components/chat/last-reply-boxes.test.ts` | hides party drafts when the panel is the reading surface |
+| `webui/app/src/components/chat/last-reply-boxes.test.ts` | keeps captured swipe originals that are no longer in the tail |
+| `webui/app/src/components/chat/last-reply-boxes.test.ts` | last-reply box builders |
+| `webui/app/src/components/chat/last-reply-boxes.test.ts` | orders drafts by group then position and names their owner |
+| `webui/app/src/components/chat/last-reply-boxes.test.ts` | reserves pending party slots and borrows the live job text |
+| `webui/app/src/components/chat/last-reply.test.ts` | hides party text in the tail when the panel is the reading surface |
+| `webui/app/src/components/chat/last-reply.test.ts` | keeps the committed tail visible while the next reply streams |
+| `webui/app/src/components/chat/last-reply.test.ts` | keeps the swiped original visible above its draft |
+| `webui/app/src/components/chat/last-reply.test.ts` | last reply transient drafts |
+| `webui/app/src/components/chat/last-reply.test.ts` | moves edit into the header and supports compact mode |
+| `webui/app/src/components/chat/last-reply.test.ts` | renders a pending party placeholder with live job text |
+| `webui/app/src/components/chat/last-reply.test.ts` | renders an anchor identifier and regen for a reply draft |
+| `webui/app/src/components/chat/last-reply.test.ts` | renders the greeting draft without regeneration |
+| `webui/app/src/components/chat/last-reply.test.ts` | renders the main draft before live party pending boxes |
+| `webui/app/src/components/chat/media-rail.test.ts` | disables the row action that is already applied |
+| `webui/app/src/components/chat/media-rail.test.ts` | keeps expand-all, collapse-all, and pop-out in collapsed mode |
+| `webui/app/src/components/chat/media-rail.test.ts` | media rail controls |
+| `webui/app/src/components/chat/media-rail.test.ts` | offers both row actions plus the rail controls while docked |
+| `webui/app/src/components/chat/media-rail.test.ts` | pops out from the collapsed bar |
+| `webui/app/src/components/chat/media-rail.test.ts` | shows both row actions in the popped-out window |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | does not render dead save/cancel buttons in profile mode |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | groups the form into General, Party generation, and Universe generation |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | keeps instruction sets collapsed under one summary per group |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | keeps the volatile state-notes switch in the universe group |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | party settings form |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | puts one connection and the method first in each generation group |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | writes one connection for both party call kinds |
+| `webui/app/src/components/chat/prompt-bar.test.ts` | keeps Enter as a newline on a touch-first device |
+| `webui/app/src/components/chat/prompt-bar.test.ts` | prompt bar mobile composer |
+| `webui/app/src/components/chat/prompt-bar.test.ts` | renders a dedicated send button and a newline Enter-key hint |
+| `webui/app/src/components/chat/prompt-bar.test.ts` | sends on Enter for a fine pointer |
+| `webui/app/src/components/chat/status-bar.test.ts` | reflects live state changes |
+| `webui/app/src/components/chat/status-bar.test.ts` | renders one metric per line |
+| `webui/app/src/components/chat/status-bar.test.ts` | status bar |
+| `webui/app/src/components/chat/turn-detail.test.ts` | renders stored prompt metadata and the stale state |
+| `webui/app/src/components/chat/turn-detail.test.ts` | turn detail prompt tab |
+| `webui/app/src/components/library/character-editor.test.ts` | character editor |
+| `webui/app/src/components/library/character-editor.test.ts` | emits the current sheet as a save payload |
+| `webui/app/src/components/library/character-editor.test.ts` | hides the gallery and overrides the heading for folder cards |
+| `webui/app/src/components/library/character-editor.test.ts` | opens an existing sheet on Content and a new sheet on General |
+| `webui/app/src/components/library/character-editor.test.ts` | puts trigger badges on the Content section headers |
+| `webui/app/src/components/library/character-editor.test.ts` | reloads its draft when the editor key changes |
+| `webui/app/src/components/library/guided-card-form.test.ts` | guided-card-form |
+| `webui/app/src/components/library/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | leaves the enabled gate to the entry-row switch |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | lorebook entry editor |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | maps the cadence control onto on_turn_count |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | migrates the flat matcher fields into the nested match block |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | summarizes the configured trigger methods in priority order |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings, migrating flat knobs |
+| `webui/app/src/components/library/lorebook-views.test.ts` | lorebook entry rows |
+| `webui/app/src/components/library/lorebook-views.test.ts` | uses a leading toggle for the enabled gate and keeps transient on the right |
+| `webui/app/src/components/library/universe-editor.test.ts` | adds a new rule expanded while the loaded rules stay collapsed |
+| `webui/app/src/components/library/universe-editor.test.ts` | authors a card through the shared sheet editor |
+| `webui/app/src/components/library/universe-editor.test.ts` | caps the auto-grown instruction height |
+| `webui/app/src/components/library/universe-editor.test.ts` | collapses scenarios like rules and keeps new ones expanded |
+| `webui/app/src/components/library/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
+| `webui/app/src/components/library/universe-editor.test.ts` | edits card regex rules on their own tab |
+| `webui/app/src/components/library/universe-editor.test.ts` | keeps template universes read-only for cards |
+| `webui/app/src/components/library/universe-editor.test.ts` | lists universe character cards and offers an import |
+| `webui/app/src/components/library/universe-editor.test.ts` | maps folder cards to the sheet shape and back |
+| `webui/app/src/components/library/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |
+| `webui/app/src/components/library/universe-editor.test.ts` | puts images and character cards on their own tabs |
+| `webui/app/src/components/library/universe-editor.test.ts` | renders compact rule headers and opens rules collapsed |
+| `webui/app/src/components/library/universe-editor.test.ts` | switches to JSON mode and back |
+| `webui/app/src/components/library/universe-editor.test.ts` | universe editor |
 | `webui/app/src/components/manifest.test.ts` | PWA manifest |
 | `webui/app/src/components/manifest.test.ts` | is an installable standalone app at the served bundle path |
 | `webui/app/src/components/manifest.test.ts` | links the manifest and install metadata from the app shell document |
 | `webui/app/src/components/manifest.test.ts` | ships the icons it advertises, including a maskable 512 |
-| `webui/app/src/components/media-rail.test.ts` | disables the row action that is already applied |
-| `webui/app/src/components/media-rail.test.ts` | keeps expand-all, collapse-all, and pop-out in collapsed mode |
-| `webui/app/src/components/media-rail.test.ts` | media rail controls |
-| `webui/app/src/components/media-rail.test.ts` | offers both row actions plus the rail controls while docked |
-| `webui/app/src/components/media-rail.test.ts` | pops out from the collapsed bar |
-| `webui/app/src/components/media-rail.test.ts` | shows both row actions in the popped-out window |
 | `webui/app/src/components/menu/app-menu.test.ts` | app-menu |
 | `webui/app/src/components/menu/app-menu.test.ts` | applies right alignment and danger styling |
 | `webui/app/src/components/menu/app-menu.test.ts` | closes on outside click |
@@ -881,6 +870,16 @@
 | `webui/app/src/components/menu/builders.test.ts` | menu builders |
 | `webui/app/src/components/menu/builders.test.ts` | nests the Generation panes under one Settings entry |
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
+| `webui/app/src/components/menu/chat-menu.test.ts` | chat menu |
+| `webui/app/src/components/menu/chat-menu.test.ts` | disables chat-only actions in More when no chat is open |
+| `webui/app/src/components/menu/chat-menu.test.ts` | keeps Global open while changing the compressor rate |
+| `webui/app/src/components/menu/chat-menu.test.ts` | keeps Global open while toggling the compressor |
+| `webui/app/src/components/menu/chat-menu.test.ts` | mirrors the action buttons in a More menu for narrow headers |
+| `webui/app/src/components/menu/chat-menu.test.ts` | nests Settings and Users inside the Global dropdown |
+| `webui/app/src/components/menu/chat-menu.test.ts` | opens Settings on a nested tab |
+| `webui/app/src/components/menu/chat-menu.test.ts` | opens the context inspector from the main menu bar |
+| `webui/app/src/components/menu/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
+| `webui/app/src/components/menu/chat-menu.test.ts` | runs the same commands from the More menu |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | prefers a registered command handler over bubbling events |
@@ -893,174 +892,175 @@
 | `webui/app/src/components/menu/controller.test.ts` | opens a submenu only while its parent is open |
 | `webui/app/src/components/menu/controller.test.ts` | toggles the deepest open panel and opens otherwise |
 | `webui/app/src/components/menu/controller.test.ts` | tracks nested open paths and reports each change |
-| `webui/app/src/components/party-settings-form.test.ts` | does not render dead save/cancel buttons in profile mode |
-| `webui/app/src/components/party-settings-form.test.ts` | groups the form into General, Party generation, and Universe generation |
-| `webui/app/src/components/party-settings-form.test.ts` | keeps instruction sets collapsed under one summary per group |
-| `webui/app/src/components/party-settings-form.test.ts` | keeps the volatile state-notes switch in the universe group |
-| `webui/app/src/components/party-settings-form.test.ts` | party settings form |
-| `webui/app/src/components/party-settings-form.test.ts` | puts one connection and the method first in each generation group |
-| `webui/app/src/components/party-settings-form.test.ts` | writes one connection for both party call kinds |
-| `webui/app/src/components/pick-panel.test.ts` | ORs filters inside a group and ANDs across groups |
-| `webui/app/src/components/pick-panel.test.ts` | applies external active filters and clears them on reset |
-| `webui/app/src/components/pick-panel.test.ts` | changes the sort through the select |
-| `webui/app/src/components/pick-panel.test.ts` | emits visible-change with the visible and total counts |
-| `webui/app/src/components/pick-panel.test.ts` | filters through the search box |
-| `webui/app/src/components/pick-panel.test.ts` | honors forced filter display modes |
-| `webui/app/src/components/pick-panel.test.ts` | keeps chips at 20 filters and switches to a multiselect above 20 |
-| `webui/app/src/components/pick-panel.test.ts` | maps multiselect values back to filter keys |
-| `webui/app/src/components/pick-panel.test.ts` | moves focus across filter chips with the arrow keys |
-| `webui/app/src/components/pick-panel.test.ts` | pick panel |
-| `webui/app/src/components/pick-panel.test.ts` | pickVisible |
-| `webui/app/src/components/pick-panel.test.ts` | renders a leading row toggle without selecting the row |
-| `webui/app/src/components/pick-panel.test.ts` | renders row actions and emits activate on double-click |
-| `webui/app/src/components/pick-panel.test.ts` | searches hidden keywords without rendering them |
-| `webui/app/src/components/pick-panel.test.ts` | searches label/meta/note/tags and filters by any active tag |
-| `webui/app/src/components/pick-panel.test.ts` | sorts by name and priority |
-| `webui/app/src/components/pick-panel.test.ts` | toggles filter chips and emits filter-change |
-| `webui/app/src/components/pick-panel.test.ts` | uses custom comparators from the sort list |
-| `webui/app/src/components/prompt-bar.test.ts` | keeps Enter as a newline on a touch-first device |
-| `webui/app/src/components/prompt-bar.test.ts` | prompt bar mobile composer |
-| `webui/app/src/components/prompt-bar.test.ts` | renders a dedicated send button and a newline Enter-key hint |
-| `webui/app/src/components/prompt-bar.test.ts` | sends on Enter for a fine pointer |
-| `webui/app/src/components/prompt-dialog.test.ts` | closes on Escape even when nothing was clicked |
-| `webui/app/src/components/prompt-dialog.test.ts` | creates an upgraded host and resolves a confirmation |
-| `webui/app/src/components/prompt-dialog.test.ts` | focuses the input for prompts |
-| `webui/app/src/components/prompt-dialog.test.ts` | is a modal dialog and focuses the confirm button |
-| `webui/app/src/components/prompt-dialog.test.ts` | prompt dialog accessibility |
-| `webui/app/src/components/regex-rules-editor.test.ts` | accepts a history rule with an older_than window |
-| `webui/app/src/components/regex-rules-editor.test.ts` | copies a rule after itself with a unique name |
-| `webui/app/src/components/regex-rules-editor.test.ts` | expands legacy directions and keeps explicit flows |
-| `webui/app/src/components/regex-rules-editor.test.ts` | moves a rule to history when an older_than window is set |
-| `webui/app/src/components/regex-rules-editor.test.ts` | regex-rules-editor |
-| `webui/app/src/components/regex-rules-editor.test.ts` | rejects negative windows and unknown scopes |
-| `webui/app/src/components/regex-rules-editor.test.ts` | rejects older_than outside history scope |
-| `webui/app/src/components/regex-rules-editor.test.ts` | requires at least one direction |
-| `webui/app/src/components/regex-rules-editor.test.ts` | shows one chip per selected direction flow |
-| `webui/app/src/components/regex-rules-editor.test.ts` | shows the command field and the flag multiselect |
-| `webui/app/src/components/regex-rules-editor.test.ts` | validateRegexRules |
-| `webui/app/src/components/rich-text.test.ts` | escapes raw HTML instead of executing it |
-| `webui/app/src/components/rich-text.test.ts` | marks dialogue spans without dropping the quote characters |
-| `webui/app/src/components/rich-text.test.ts` | never renders HTML comments |
-| `webui/app/src/components/rich-text.test.ts` | offers a copy button on code blocks |
-| `webui/app/src/components/rich-text.test.ts` | renders headings, tables, and code blocks |
-| `webui/app/src/components/rich-text.test.ts` | renders nested lists and aligned table columns |
-| `webui/app/src/components/rich-text.test.ts` | renders preserved blank lines as spacers |
-| `webui/app/src/components/rich-text.test.ts` | rich text renderer |
-| `webui/app/src/components/settings-account.test.ts` | account settings |
-| `webui/app/src/components/settings-account.test.ts` | lists sessions and marks the current one |
-| `webui/app/src/components/settings-account.test.ts` | shows autologin and sets a first password |
-| `webui/app/src/components/settings-appearance.test.ts` | appearance settings |
-| `webui/app/src/components/settings-appearance.test.ts` | applies palette changes and custom CSS |
-| `webui/app/src/components/settings-appearance.test.ts` | previews font size changes through the document variables |
-| `webui/app/src/components/settings-appearance.test.ts` | renders typography, layout, palette, and advanced controls |
-| `webui/app/src/components/settings-backup.test.ts` | backup settings |
-| `webui/app/src/components/settings-backup.test.ts` | deletes a backup after confirmation |
-| `webui/app/src/components/settings-backup.test.ts` | lists, creates, and reveals a manifest |
-| `webui/app/src/components/settings-backup.test.ts` | stages a restore and shows the restart banner |
-| `webui/app/src/components/settings-connections.test.ts` | asks the provider for models for the connection |
-| `webui/app/src/components/settings-connections.test.ts` | connection type capability |
-| `webui/app/src/components/settings-connections.test.ts` | copies a connection with a COPY suffix |
-| `webui/app/src/components/settings-connections.test.ts` | defaults to chat and ignores types the provider cannot serve |
-| `webui/app/src/components/settings-connections.test.ts` | matches a preset by host even with a path suffix |
-| `webui/app/src/components/settings-connections.test.ts` | offers only the types the provider supports |
-| `webui/app/src/components/settings-connections.test.ts` | provider URL detection |
-| `webui/app/src/components/settings-connections.test.ts` | returns undefined for unknown or empty URLs |
-| `webui/app/src/components/settings-connections.test.ts` | settings connections local endpoint |
-| `webui/app/src/components/settings-connections.test.ts` | shows endpoint policy on the provider account |
-| `webui/app/src/components/settings-connections.test.ts` | shows provider-specific profile fields on the connection |
-| `webui/app/src/components/settings-connections.test.ts` | shows the saved protocol on the provider form |
-| `webui/app/src/components/settings-debug.test.ts` | hides the popout row when the screen is already standalone |
-| `webui/app/src/components/settings-debug.test.ts` | offers both popout targets and tags the terminal one |
-| `webui/app/src/components/settings-debug.test.ts` | settings debug |
-| `webui/app/src/components/settings-profile.test.ts` | documents shipped scroll values and lets a profile override win |
-| `webui/app/src/components/settings-profile.test.ts` | groups identity, chat defaults, prompts, party/connections, scroll, and account |
-| `webui/app/src/components/settings-profile.test.ts` | settings profile groups |
-| `webui/app/src/components/settings-profile.test.ts` | treats blank and zero as inherit instead of overriding with empty |
-| `webui/app/src/components/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
-| `webui/app/src/components/settings-shared.test.ts` | shared folder |
-| `webui/app/src/components/settings-tabs.test.ts` | filters admin-only tabs |
-| `webui/app/src/components/settings-tabs.test.ts` | maps legacy tab ids onto the workspace panes |
-| `webui/app/src/components/settings-tabs.test.ts` | offers the Scroll budget tab |
-| `webui/app/src/components/settings-tabs.test.ts` | offers the appearance tab to every user |
-| `webui/app/src/components/settings-tabs.test.ts` | puts System first for admins and Generation first otherwise |
-| `webui/app/src/components/settings-tabs.test.ts` | registers the settings screen custom element |
-| `webui/app/src/components/settings-tabs.test.ts` | replaces the connections/queue/images tabs with one Generation workspace |
-| `webui/app/src/components/settings-tabs.test.ts` | settings tab catalog |
-| `webui/app/src/components/settings-users.test.ts` | shows the last-admin badge and protects last-admin actions |
-| `webui/app/src/components/settings-users.test.ts` | user management |
-| `webui/app/src/components/settings.test.ts` | does not put a pane id in the top-level strip |
-| `webui/app/src/components/settings.test.ts` | keeps the old Global Queue deep link on the queue pane |
-| `webui/app/src/components/settings.test.ts` | opens a legacy connections/image tab inside the workspace |
-| `webui/app/src/components/settings.test.ts` | settings generation workspace |
-| `webui/app/src/components/settings.test.ts` | switches panes without leaving the screen |
-| `webui/app/src/components/status-bar.test.ts` | reflects live state changes |
-| `webui/app/src/components/status-bar.test.ts` | renders one metric per line |
-| `webui/app/src/components/status-bar.test.ts` | status bar |
-| `webui/app/src/components/token-count.test.ts` | debounces one count and renders the total |
-| `webui/app/src/components/token-count.test.ts` | skips the request for empty text |
-| `webui/app/src/components/token-count.test.ts` | sums several texts for a book or prompt estimate |
-| `webui/app/src/components/token-count.test.ts` | token-count |
-| `webui/app/src/components/turn-detail.test.ts` | renders stored prompt metadata and the stale state |
-| `webui/app/src/components/turn-detail.test.ts` | turn detail prompt tab |
-| `webui/app/src/components/ui-help.test.ts` | closes on Escape and outside click |
-| `webui/app/src/components/ui-help.test.ts` | ignores clicks into the control itself |
-| `webui/app/src/components/ui-help.test.ts` | opens on label hover and closes on leave |
-| `webui/app/src/components/ui-help.test.ts` | renders no visible affordance and no tooltip while closed |
-| `webui/app/src/components/ui-help.test.ts` | toggles on a caption click and hides immediately on leave |
-| `webui/app/src/components/ui-help.test.ts` | ui-help |
-| `webui/app/src/components/ui-multiselect.test.ts` | adds the active suggestion with the arrow keys |
-| `webui/app/src/components/ui-multiselect.test.ts` | adds typed values on Enter and emits change |
-| `webui/app/src/components/ui-multiselect.test.ts` | anchors the suggestion menu with fixed coordinates |
-| `webui/app/src/components/ui-multiselect.test.ts` | backspace removes the last value when the query is empty |
-| `webui/app/src/components/ui-multiselect.test.ts` | dedupes case-insensitively and splits comma input |
-| `webui/app/src/components/ui-multiselect.test.ts` | jumps to the first/last suggestion with Home/End |
-| `webui/app/src/components/ui-multiselect.test.ts` | matches option meta text |
-| `webui/app/src/components/ui-multiselect.test.ts` | removes a chip and clears on demand |
-| `webui/app/src/components/ui-multiselect.test.ts` | renders option labels and meta while emitting values |
-| `webui/app/src/components/ui-multiselect.test.ts` | shows the selected value |
-| `webui/app/src/components/ui-multiselect.test.ts` | ui multiselect |
-| `webui/app/src/components/ui-popover.test.ts` | asks the owner to close on Escape and leaves open to the owner |
-| `webui/app/src/components/ui-popover.test.ts` | closes on an outside pointerdown but not one inside the anchor |
-| `webui/app/src/components/ui-popover.test.ts` | focuses the panel so keyboard dismissal works without a tab stop |
-| `webui/app/src/components/ui-popover.test.ts` | renders an anchored dialog with slotted content when open |
-| `webui/app/src/components/ui-popover.test.ts` | renders nothing while closed |
-| `webui/app/src/components/ui-popover.test.ts` | ui popover |
-| `webui/app/src/components/ui-select.test.ts` | emits select-action from the right button without opening |
-| `webui/app/src/components/ui-select.test.ts` | filters options through the search box |
-| `webui/app/src/components/ui-select.test.ts` | navigates with the keyboard and skips disabled options |
-| `webui/app/src/components/ui-select.test.ts` | opens the dropdown and selects an option |
-| `webui/app/src/components/ui-select.test.ts` | shows the placeholder and then the selected label |
-| `webui/app/src/components/ui-select.test.ts` | ui-select |
-| `webui/app/src/components/ui-select.test.ts` | virtualizes long option lists |
-| `webui/app/src/components/ui-splitter.test.ts` | emits resize on arrow keys and clamps to the bounds |
-| `webui/app/src/components/ui-splitter.test.ts` | resets to the default on double-click |
-| `webui/app/src/components/ui-splitter.test.ts` | restores and persists a stored size |
-| `webui/app/src/components/ui-splitter.test.ts` | ui splitter |
-| `webui/app/src/components/ui-tabs.test.ts` | exposes tab semantics and roving tabindex |
-| `webui/app/src/components/ui-tabs.test.ts` | moves with arrows, Home, and End |
-| `webui/app/src/components/ui-tabs.test.ts` | ui-tabs |
-| `webui/app/src/components/ui-toggle.test.ts` | ignores clicks while disabled |
-| `webui/app/src/components/ui-toggle.test.ts` | renders a switch with the label and aria state |
-| `webui/app/src/components/ui-toggle.test.ts` | toggles and emits the next value |
-| `webui/app/src/components/ui-toggle.test.ts` | ui toggle |
-| `webui/app/src/components/universe-editor.test.ts` | adds a new rule expanded while the loaded rules stay collapsed |
-| `webui/app/src/components/universe-editor.test.ts` | authors a card through the shared sheet editor |
-| `webui/app/src/components/universe-editor.test.ts` | caps the auto-grown instruction height |
-| `webui/app/src/components/universe-editor.test.ts` | collapses scenarios like rules and keeps new ones expanded |
-| `webui/app/src/components/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
-| `webui/app/src/components/universe-editor.test.ts` | edits card regex rules on their own tab |
-| `webui/app/src/components/universe-editor.test.ts` | keeps template universes read-only for cards |
-| `webui/app/src/components/universe-editor.test.ts` | lists universe character cards and offers an import |
-| `webui/app/src/components/universe-editor.test.ts` | maps folder cards to the sheet shape and back |
-| `webui/app/src/components/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |
-| `webui/app/src/components/universe-editor.test.ts` | puts images and character cards on their own tabs |
-| `webui/app/src/components/universe-editor.test.ts` | renders compact rule headers and opens rules collapsed |
-| `webui/app/src/components/universe-editor.test.ts` | switches to JSON mode and back |
-| `webui/app/src/components/universe-editor.test.ts` | universe editor |
-| `webui/app/src/components/virtual-list.test.ts` | handles empty lists and zero row heights |
-| `webui/app/src/components/virtual-list.test.ts` | returns the visible window with overscan |
-| `webui/app/src/components/virtual-list.test.ts` | visibleRange |
-| `webui/app/src/components/virtual-list.test.ts` | windows mid-list and clamps the end |
+| `webui/app/src/components/menu/landing-menu.test.ts` | dispatches library selections |
+| `webui/app/src/components/menu/landing-menu.test.ts` | keeps library actions at the top level and nests Users under Settings |
+| `webui/app/src/components/menu/landing-menu.test.ts` | landing menu |
+| `webui/app/src/components/menu/landing-menu.test.ts` | opens Settings on the selected tab |
+| `webui/app/src/components/menu/landing-menu.test.ts` | opens user management from the Settings dropdown |
+| `webui/app/src/components/menu/landing-menu.test.ts` | renders one compact accordion menu on narrow headers |
+| `webui/app/src/components/overlays/connection-guide.test.ts` | connection guide |
+| `webui/app/src/components/overlays/connection-guide.test.ts` | routes an unselected image connection to Chat Settings → Images |
+| `webui/app/src/components/overlays/connection-guide.test.ts` | tells the user to create a missing chat connection |
+| `webui/app/src/components/overlays/login-screen.test.ts` | accepts an invite and requires a password |
+| `webui/app/src/components/overlays/login-screen.test.ts` | allows a blank password in single-user setup |
+| `webui/app/src/components/overlays/login-screen.test.ts` | emits login rather than setup |
+| `webui/app/src/components/overlays/login-screen.test.ts` | emits setup with the chosen mode |
+| `webui/app/src/components/overlays/login-screen.test.ts` | login screen |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | closes on Escape even when nothing was clicked |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | creates an upgraded host and resolves a confirmation |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | focuses the input for prompts |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | is a modal dialog and focuses the confirm button |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | prompt dialog accessibility |
+| `webui/app/src/components/settings/debug-capture.test.ts` | debug capture panel |
+| `webui/app/src/components/settings/debug-capture.test.ts` | shows an empty state before any job |
+| `webui/app/src/components/settings/debug-capture.test.ts` | shows the request, stream text, and timeline for the newest job |
+| `webui/app/src/components/settings/debug-capture.test.ts` | switches the selected job |
+| `webui/app/src/components/settings/debug-image-lab.test.ts` | debug image lab |
+| `webui/app/src/components/settings/debug-image-lab.test.ts` | queues a raw prompt without scene context |
+| `webui/app/src/components/settings/debug-image-lab.test.ts` | queues a scene request with focus text |
+| `webui/app/src/components/settings/debug-terminal.test.ts` | debug terminal |
+| `webui/app/src/components/settings/debug-terminal.test.ts` | filters by level and source |
+| `webui/app/src/components/settings/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
+| `webui/app/src/components/settings/debug-terminal.test.ts` | renders logged lines with source and level classes |
+| `webui/app/src/components/settings/debug-terminal.test.ts` | shows an empty hint before any activity |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | accepts a history rule with an older_than window |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | copies a rule after itself with a unique name |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | expands legacy directions and keeps explicit flows |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | moves a rule to history when an older_than window is set |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | regex-rules-editor |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | rejects negative windows and unknown scopes |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | rejects older_than outside history scope |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | requires at least one direction |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | shows one chip per selected direction flow |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | shows the command field and the flag multiselect |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | validateRegexRules |
+| `webui/app/src/components/settings/settings-account.test.ts` | account settings |
+| `webui/app/src/components/settings/settings-account.test.ts` | lists sessions and marks the current one |
+| `webui/app/src/components/settings/settings-account.test.ts` | shows autologin and sets a first password |
+| `webui/app/src/components/settings/settings-appearance.test.ts` | appearance settings |
+| `webui/app/src/components/settings/settings-appearance.test.ts` | applies palette changes and custom CSS |
+| `webui/app/src/components/settings/settings-appearance.test.ts` | previews font size changes through the document variables |
+| `webui/app/src/components/settings/settings-appearance.test.ts` | renders typography, layout, palette, and advanced controls |
+| `webui/app/src/components/settings/settings-backup.test.ts` | backup settings |
+| `webui/app/src/components/settings/settings-backup.test.ts` | deletes a backup after confirmation |
+| `webui/app/src/components/settings/settings-backup.test.ts` | lists, creates, and reveals a manifest |
+| `webui/app/src/components/settings/settings-backup.test.ts` | stages a restore and shows the restart banner |
+| `webui/app/src/components/settings/settings-connections.test.ts` | asks the provider for models for the connection |
+| `webui/app/src/components/settings/settings-connections.test.ts` | connection type capability |
+| `webui/app/src/components/settings/settings-connections.test.ts` | copies a connection with a COPY suffix |
+| `webui/app/src/components/settings/settings-connections.test.ts` | defaults to chat and ignores types the provider cannot serve |
+| `webui/app/src/components/settings/settings-connections.test.ts` | matches a preset by host even with a path suffix |
+| `webui/app/src/components/settings/settings-connections.test.ts` | offers only the types the provider supports |
+| `webui/app/src/components/settings/settings-connections.test.ts` | provider URL detection |
+| `webui/app/src/components/settings/settings-connections.test.ts` | returns undefined for unknown or empty URLs |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections local endpoint |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows endpoint policy on the provider account |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows provider-specific profile fields on the connection |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows the saved protocol on the provider form |
+| `webui/app/src/components/settings/settings-debug.test.ts` | hides the popout row when the screen is already standalone |
+| `webui/app/src/components/settings/settings-debug.test.ts` | offers both popout targets and tags the terminal one |
+| `webui/app/src/components/settings/settings-debug.test.ts` | settings debug |
+| `webui/app/src/components/settings/settings-profile.test.ts` | documents shipped scroll values and lets a profile override win |
+| `webui/app/src/components/settings/settings-profile.test.ts` | groups identity, chat defaults, prompts, party/connections, scroll, and account |
+| `webui/app/src/components/settings/settings-profile.test.ts` | settings profile groups |
+| `webui/app/src/components/settings/settings-profile.test.ts` | treats blank and zero as inherit instead of overriding with empty |
+| `webui/app/src/components/settings/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
+| `webui/app/src/components/settings/settings-shared.test.ts` | shared folder |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | filters admin-only tabs |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | maps legacy tab ids onto the workspace panes |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | offers the Scroll budget tab |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | offers the appearance tab to every user |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | puts System first for admins and Generation first otherwise |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | registers the settings screen custom element |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | replaces the connections/queue/images tabs with one Generation workspace |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | settings tab catalog |
+| `webui/app/src/components/settings/settings-users.test.ts` | shows the last-admin badge and protects last-admin actions |
+| `webui/app/src/components/settings/settings-users.test.ts` | user management |
+| `webui/app/src/components/settings/settings.test.ts` | does not put a pane id in the top-level strip |
+| `webui/app/src/components/settings/settings.test.ts` | keeps the old Global Queue deep link on the queue pane |
+| `webui/app/src/components/settings/settings.test.ts` | opens a legacy connections/image tab inside the workspace |
+| `webui/app/src/components/settings/settings.test.ts` | settings generation workspace |
+| `webui/app/src/components/settings/settings.test.ts` | switches panes without leaving the screen |
+| `webui/app/src/components/ui/combobox.test.ts` | combobox core |
+| `webui/app/src/components/ui/combobox.test.ts` | compares menu positions |
+| `webui/app/src/components/ui/combobox.test.ts` | filters by the supplied fields |
+| `webui/app/src/components/ui/combobox.test.ts` | finds and moves around disabled items |
+| `webui/app/src/components/ui/combobox.test.ts` | recognizes the keys that open a closed combobox |
+| `webui/app/src/components/ui/pick-panel.test.ts` | ORs filters inside a group and ANDs across groups |
+| `webui/app/src/components/ui/pick-panel.test.ts` | applies external active filters and clears them on reset |
+| `webui/app/src/components/ui/pick-panel.test.ts` | changes the sort through the select |
+| `webui/app/src/components/ui/pick-panel.test.ts` | emits visible-change with the visible and total counts |
+| `webui/app/src/components/ui/pick-panel.test.ts` | filters through the search box |
+| `webui/app/src/components/ui/pick-panel.test.ts` | honors forced filter display modes |
+| `webui/app/src/components/ui/pick-panel.test.ts` | keeps chips at 20 filters and switches to a multiselect above 20 |
+| `webui/app/src/components/ui/pick-panel.test.ts` | maps multiselect values back to filter keys |
+| `webui/app/src/components/ui/pick-panel.test.ts` | moves focus across filter chips with the arrow keys |
+| `webui/app/src/components/ui/pick-panel.test.ts` | pick panel |
+| `webui/app/src/components/ui/pick-panel.test.ts` | pickVisible |
+| `webui/app/src/components/ui/pick-panel.test.ts` | renders a leading row toggle without selecting the row |
+| `webui/app/src/components/ui/pick-panel.test.ts` | renders row actions and emits activate on double-click |
+| `webui/app/src/components/ui/pick-panel.test.ts` | searches hidden keywords without rendering them |
+| `webui/app/src/components/ui/pick-panel.test.ts` | searches label/meta/note/tags and filters by any active tag |
+| `webui/app/src/components/ui/pick-panel.test.ts` | sorts by name and priority |
+| `webui/app/src/components/ui/pick-panel.test.ts` | toggles filter chips and emits filter-change |
+| `webui/app/src/components/ui/pick-panel.test.ts` | uses custom comparators from the sort list |
+| `webui/app/src/components/ui/rich-text.test.ts` | escapes raw HTML instead of executing it |
+| `webui/app/src/components/ui/rich-text.test.ts` | marks dialogue spans without dropping the quote characters |
+| `webui/app/src/components/ui/rich-text.test.ts` | never renders HTML comments |
+| `webui/app/src/components/ui/rich-text.test.ts` | offers a copy button on code blocks |
+| `webui/app/src/components/ui/rich-text.test.ts` | renders headings, tables, and code blocks |
+| `webui/app/src/components/ui/rich-text.test.ts` | renders nested lists and aligned table columns |
+| `webui/app/src/components/ui/rich-text.test.ts` | renders preserved blank lines as spacers |
+| `webui/app/src/components/ui/rich-text.test.ts` | rich text renderer |
+| `webui/app/src/components/ui/token-count.test.ts` | debounces one count and renders the total |
+| `webui/app/src/components/ui/token-count.test.ts` | skips the request for empty text |
+| `webui/app/src/components/ui/token-count.test.ts` | sums several texts for a book or prompt estimate |
+| `webui/app/src/components/ui/token-count.test.ts` | token-count |
+| `webui/app/src/components/ui/ui-help.test.ts` | closes on Escape and outside click |
+| `webui/app/src/components/ui/ui-help.test.ts` | ignores clicks into the control itself |
+| `webui/app/src/components/ui/ui-help.test.ts` | opens on label hover and closes on leave |
+| `webui/app/src/components/ui/ui-help.test.ts` | renders no visible affordance and no tooltip while closed |
+| `webui/app/src/components/ui/ui-help.test.ts` | toggles on a caption click and hides immediately on leave |
+| `webui/app/src/components/ui/ui-help.test.ts` | ui-help |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | adds the active suggestion with the arrow keys |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | adds typed values on Enter and emits change |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | anchors the suggestion menu with fixed coordinates |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | backspace removes the last value when the query is empty |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | dedupes case-insensitively and splits comma input |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | jumps to the first/last suggestion with Home/End |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | matches option meta text |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | removes a chip and clears on demand |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | renders option labels and meta while emitting values |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | shows the selected value |
+| `webui/app/src/components/ui/ui-multiselect.test.ts` | ui multiselect |
+| `webui/app/src/components/ui/ui-popover.test.ts` | asks the owner to close on Escape and leaves open to the owner |
+| `webui/app/src/components/ui/ui-popover.test.ts` | closes on an outside pointerdown but not one inside the anchor |
+| `webui/app/src/components/ui/ui-popover.test.ts` | focuses the panel so keyboard dismissal works without a tab stop |
+| `webui/app/src/components/ui/ui-popover.test.ts` | renders an anchored dialog with slotted content when open |
+| `webui/app/src/components/ui/ui-popover.test.ts` | renders nothing while closed |
+| `webui/app/src/components/ui/ui-popover.test.ts` | ui popover |
+| `webui/app/src/components/ui/ui-select.test.ts` | emits select-action from the right button without opening |
+| `webui/app/src/components/ui/ui-select.test.ts` | filters options through the search box |
+| `webui/app/src/components/ui/ui-select.test.ts` | navigates with the keyboard and skips disabled options |
+| `webui/app/src/components/ui/ui-select.test.ts` | opens the dropdown and selects an option |
+| `webui/app/src/components/ui/ui-select.test.ts` | shows the placeholder and then the selected label |
+| `webui/app/src/components/ui/ui-select.test.ts` | ui-select |
+| `webui/app/src/components/ui/ui-select.test.ts` | virtualizes long option lists |
+| `webui/app/src/components/ui/ui-splitter.test.ts` | emits resize on arrow keys and clamps to the bounds |
+| `webui/app/src/components/ui/ui-splitter.test.ts` | resets to the default on double-click |
+| `webui/app/src/components/ui/ui-splitter.test.ts` | restores and persists a stored size |
+| `webui/app/src/components/ui/ui-splitter.test.ts` | ui splitter |
+| `webui/app/src/components/ui/ui-tabs.test.ts` | exposes tab semantics and roving tabindex |
+| `webui/app/src/components/ui/ui-tabs.test.ts` | moves with arrows, Home, and End |
+| `webui/app/src/components/ui/ui-tabs.test.ts` | ui-tabs |
+| `webui/app/src/components/ui/ui-toggle.test.ts` | ignores clicks while disabled |
+| `webui/app/src/components/ui/ui-toggle.test.ts` | renders a switch with the label and aria state |
+| `webui/app/src/components/ui/ui-toggle.test.ts` | toggles and emits the next value |
+| `webui/app/src/components/ui/ui-toggle.test.ts` | ui toggle |
+| `webui/app/src/components/ui/virtual-list.test.ts` | handles empty lists and zero row heights |
+| `webui/app/src/components/ui/virtual-list.test.ts` | returns the visible window with overscan |
+| `webui/app/src/components/ui/virtual-list.test.ts` | visibleRange |
+| `webui/app/src/components/ui/virtual-list.test.ts` | windows mid-list and clamps the end |
 | `webui/app/src/router.test.ts` | builds a chat route |
 | `webui/app/src/router.test.ts` | builds a pinned child-window route |
 | `webui/app/src/router.test.ts` | builds the landing route and drops chat/landing/window |

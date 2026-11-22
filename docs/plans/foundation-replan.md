@@ -169,9 +169,9 @@ These are ranked by how likely the **next** feature is to copy them.
 ### B1. The profile-form / chat-override pair is implemented three times
 | Domain | Profile form | Chat override form |
 |---|---|---|
-| Images | `components/settings-images.ts:172` | `components/chat-images-panel.ts:403` |
-| History | `components/settings-history.ts:86` | `components/chat-history-panel.ts:198` |
-| Compression | `components/settings-compression.ts:255` | `components/context-views.ts:118` |
+| Images | `components/settings/settings-images.ts:172` | `components/chat/chat-images-panel.ts:403` |
+| History | `components/settings/settings-history.ts:86` | `components/chat/chat-history-panel.ts:198` |
+| Compression | `components/settings/settings-compression.ts:255` | `components/chat/context-views.ts:118` |
 
 Both sides already share `SparseOverrides`; the *shell* is duplicated: field
 markup, inherited badge, reset button, `applyInfo`/load/save/refresh/toast
@@ -270,12 +270,12 @@ prompts the question. The proposed boundaries:
 | Owner | Lines | Contexts / boundary |
 |---|---|---|
 | `storage/chatlog.go` | 907 | query / mutation / position / compressed+range-delete (CMP-06) |
-| `components/universe-editor.ts` | 1,275 | `universe-form-views` (instruction/scenario/collapse), `universe-characters-tab`, `state/universe-card-mappers`; element keeps tabs/save |
-| `components/settings-connections.ts` | 841 | `state/connection-editing.ts` (persist/test/copy/endpoint); forms already delegated |
-| `components/party-manager.ts` | 782 | `party-roster-views`, `party-committed-views`; settings already delegated |
+| `components/library/universe-editor.ts` | 1,275 | `universe-form-views` (instruction/scenario/collapse), `universe-characters-tab`, `state/universe-card-mappers`; element keeps tabs/save |
+| `components/settings/settings-connections.ts` | 841 | `state/connection-editing.ts` (persist/test/copy/endpoint); forms already delegated |
+| `components/chat/party-manager.ts` | 782 | `party-roster-views`, `party-committed-views`; settings already delegated |
 | `components/menu/app-menu.ts` | 752 | `menu-keyboard.ts` (roving/typeahead), `menu-position.ts`; element keeps state/render |
-| `components/chat-history.ts` | 632 | pure `chat-history-rows.ts` (`buildRows`, `imageGroups`, `tailTurns`) |
-| `components/last-reply.ts` | 598 | pure `last-reply-boxes.ts` (draft/pending/original boxes) |
+| `components/chat/chat-history.ts` | 632 | pure `chat-history-rows.ts` (`buildRows`, `imageGroups`, `tailTurns`) |
+| `components/chat/last-reply.ts` | 598 | pure `last-reply-boxes.ts` (draft/pending/original boxes) |
 | `auth/auth.go` | 612 | only when auth is next touched (CMP-07) |
 
 Rule stays: **moves only**, no behavior edits in a split commit.
@@ -932,7 +932,7 @@ Keeping the formatter out of `api/client` preserves the existing client mocks.
 Vitest/typecheck/build are green.
 
 **FR-11A — Shared override shell + history domain (M) — landed 2026-11-21.**
-B1/B2/N-07: `components/override-views.ts` owns one field row (label/help/hint,
+B1/B2/N-07: `components/settings/override-views.ts` owns one field row (label/help/hint,
 inherited badge, reset, inherited value, number/select/text/textarea/toggle/
 custom controls) and the panel shell (title/description/error/save/reset).
 Domain descriptors live in `override-domains.ts`; history is described once and
@@ -1009,9 +1009,9 @@ decision, not a sweep.
 ### Wave R3 — Compartmentalization (by mixed context, moves only)
 
 **FR-18 — `universe-editor` split (M) — landed 2026-11-21.** B9/N-11: the
-character-card context moved to `components/universe-characters-tab.ts` (cast
+character-card context moved to `components/library/universe-characters-tab.ts` (cast
 list, embedded sheet, create/update/copy/delete/import) and the instruction/
-scenario rules context to `components/universe-rules-views.ts` (rule/scenario
+scenario rules context to `components/library/universe-rules-views.ts` (rule/scenario
 cards + collapse state, with the element's patch/add/move/remove methods now
 public host callbacks). Pure draft/card helpers live in
 `state/universe-form.ts` (the element re-exports them for tests). The element
@@ -1019,7 +1019,7 @@ keeps draft/validation/save, tab composition, and JSON mode (the save seam),
 so each file now owns one context; no behavior or test changed.
 
 **FR-19 — `settings-connections` persistence + `party-manager` views (M) —
-landed 2026-11-21.** B9/N-11: `components/party-manager-views.ts` owns the
+landed 2026-11-21.** B9/N-11: `components/chat/party-manager-views.ts` owns the
 roster rows, inline swipe carousels, and the committed-turn reader
 (`ui-popover`), leaving the element with state, persistence, tabs, and the
 settings form. `settings-connections` was already split that way: the nav and
@@ -1029,10 +1029,10 @@ selection layer (load/prune/select, save/delete/copy/test, model catalog) with
 a 30-line composition `render()`.
 
 **FR-20 — `chat-history`/`last-reply` pure view modules (M) — landed
-2026-11-21.** `components/last-reply-boxes.ts` owns the tail box builders
+2026-11-21.** `components/chat/last-reply-boxes.ts` owns the tail box builders
 (draft ordering/names, reserved pending slots borrowing live job text, swipe
 originals, swipe/greeting predicates, draft identity/role) and
-`components/chat-history-rows.ts` owns the history row builders (tail group
+`components/chat/chat-history-rows.ts` owns the history row builders (tail group
 selection, image variant grouping/pick, turn/image merge, row keys). The
 elements keep subscriptions, actions, and markup; new unit tests pin the pure
 builders.

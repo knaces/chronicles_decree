@@ -1,6 +1,6 @@
 // Pure menu-item builders shared by the landing and chat menus.
 import type { MenuItem } from "./types";
-import { GENERATION_PANES, availableSettingsTabs } from "../settings-tabs";
+import { GENERATION_PANES, availableSettingsTabs } from "../settings/settings-tabs";
 
 export function divider(): MenuItem {
   return { kind: "separator" };

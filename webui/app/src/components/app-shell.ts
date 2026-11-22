@@ -1,5 +1,5 @@
-import { LitElement, html, css } from "lit";
-import { sharedStyles } from "./styles";
+﻿import { LitElement, html, css } from "lit";
+import { sharedStyles } from "./ui/styles";
 import { store } from "../state/store";
 import { api, ApiError } from "../api/client";
 import { sync } from "../state/sync";
@@ -20,13 +20,13 @@ import { HealthMonitor } from "../state/health-monitor";
 import { ChatNavigator } from "../state/navigation";
 import { CompressorRuntime } from "../state/compressor-runtime";
 import { toast } from "../state/toast";
-import { infoDialog, promptSecret } from "./prompt-dialog";
+import { infoDialog, promptSecret } from "./overlays/prompt-dialog";
 import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
 import { loadQuickReplies, resolveQuickReply } from "../state/quick-replies";
 import { loadUi, reloadUi } from "../state/ui";
 import { isNarrowLayout } from "../state/viewport";
-import type { LibraryKind } from "./library-types";
-import type { Overlay } from "./overlay-types";
+import type { LibraryKind } from "./library/library-types";
+import type { Overlay } from "./overlays/overlay-types";
 import type { AuthStatus, InviteInfo } from "../api/types";
 import { AuthGate } from "../state/auth-gate";
 import { installErrorBoundary } from "../state/error-boundary";
@@ -44,26 +44,26 @@ import {
   settingsTab,
 } from "../state/windowing";
 
-import "./landing-menu";
-import "./chat-menu";
-import "./chat-explorer";
-import "./chat-workspace";
-import "./chat-history";
-import "./history-browser";
-import "./party-manager";
-import "./media-rail";
-import "./activity-panel";
-import "./settings";
-import "./chat-settings";
-import "./chat-state-window";
-import "./debug-screen";
-import "./context-inspector";
-import "./toast-host";
-import "./turn-detail";
-import "./ui-kit";
-import "./app-overlays";
-import "./defaults-picker";
-import "./login-screen";
+import "./menu/landing-menu";
+import "./menu/chat-menu";
+import "./chat/chat-explorer";
+import "./chat/chat-workspace";
+import "./chat/chat-history";
+import "./chat/history-browser";
+import "./chat/party-manager";
+import "./chat/media-rail";
+import "./chat/activity-panel";
+import "./settings/settings";
+import "./chat/chat-settings";
+import "./chat/chat-state-window";
+import "./settings/debug-screen";
+import "./chat/context-inspector";
+import "./overlays/toast-host";
+import "./chat/turn-detail";
+import "./ui/ui-kit";
+import "./overlays/app-overlays";
+import "./library/defaults-picker";
+import "./overlays/login-screen";
 import { errorMessage } from "../api/errors";
 
 // Master entry: route/window lifecycle, child-window dispatch, and the
@@ -254,7 +254,7 @@ export class AppShell extends LitElement {
   private imageTimer?: ReturnType<typeof setInterval>;
   private draftTimer?: ReturnType<typeof setInterval>;
 
-  // Clientside compression (spec §4A): leader-elected background worker.
+  // Clientside compression (spec Â§4A): leader-elected background worker.
   private compressor = new CompressorRuntime();
 
   connectedCallback(): void {
@@ -1091,3 +1091,4 @@ export class AppShell extends LitElement {
 }
 
 customElements.define("app-shell", AppShell);
+

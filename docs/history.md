@@ -23,6 +23,20 @@ phase; do not log every commit here.
 - Go tests/vet/lint and WebUI tests/build; live starter picker and reload on a
   packaged build; full `scripts/check` gate.
 
+## 2026-11-22 - Refactor track: component directories
+
+**Scope**
+- R2 (D-012): grouped the flat `components/` tree into `chat/`, `settings/`,
+  `library/`, `ui/`, `overlays/`, and `menu/`; `app-shell.ts`,
+  `app-shell-windows.ts`, and the PWA manifest test stay at the root.
+- Moves + import rewrites only (including test `vi.mock` paths); no element
+  behavior, markup, or state changes.
+- Remaining refactors: R3 design tokens, R4 listener consistency.
+
+**Verification**
+- WebUI typecheck, 112 test files / 595 tests, and production build; full
+  `scripts/check`.
+
 ## 2026-11-22 - Refactor track: command bus + shortcuts
 
 **Scope**

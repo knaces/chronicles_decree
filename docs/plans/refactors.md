@@ -1,7 +1,7 @@
 # Refactor track (post-foundation)
 
-Status: R1 (command bus + shortcuts) landed 2026-11-22; R2 directories,
-R3 tokens, and R4 listener consistency remain. Foundation hardening
+Status: R1 (command bus + shortcuts) and R2 (component directories) landed
+2026-11-22; R3 tokens and R4 listener consistency remain. Foundation hardening
 (FR-00..FR-26) and the D-105 storage migration are complete; these are the
 remaining structure/mechanism refactors from `foundation-replan.md` section B.
 
@@ -54,9 +54,9 @@ Extend the existing menu model instead of adding a second action system:
 Gate: command-bus/shortcut unit tests, menu dispatch tests unchanged, WebUI
 lint/test/build, `scripts/check`.
 
-## R2. Component directory layout (D-012, moves only)
+## R2. Component directory layout (D-012) - landed 2026-11-22
 
-After R1, group the flat `components/` tree by owner without behavior edits:
+Grouped the flat `components/` tree by owner without behavior edits:
 
 ```text
 components/
@@ -73,9 +73,12 @@ components/
                popover/help/tabs, virtual list/scroller, combobox, token-count)
 ```
 
-Rules: one commit per directory family; imports only; no element/state moves
-that change ownership; `scripts/check` after each family. Keep `components/`
-root only for `app-shell.ts` and `app-shell-windows.ts`.
+Rules: moves + import rewrites only; no element/state moves that change
+ownership; `scripts/check` after the pass. The family moves landed in one
+commit because the import rewrite (including test `vi.mock` paths) is global -
+splitting by family would leave the tree uncompilable between commits. Keep
+`components/` root only for `app-shell.ts`, `app-shell-windows.ts`, and the PWA
+manifest test.
 
 ## R3. Design-token pass (B10)
 
