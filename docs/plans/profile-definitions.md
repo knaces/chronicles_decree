@@ -1,9 +1,24 @@
 # Profile Definitions and Defaults Ownership (D-105)
 
-Status: planned 2026-11-22. This replaces the earlier "copy every definition
-file into the profile" sketch with a DB-authoritative model. No runtime
-migration is implemented yet; the only landed piece is the app-level SQLite
-synchronous setting.
+Status: steps 1-3 landed 2026-11-22 (profile prompt snapshot + starter
+import API); picker UI, universe DB move, media index, and reset remain. This
+replaces the earlier "copy every definition file into the profile" sketch
+with a DB-authoritative model.
+
+## Landed
+
+- Profile schema v12 adds `profile_defaults`; `space.Open` seeds the shipped
+  `defaults.User` snapshot once and passes it to Scroll, chat/party/image
+  defaults, guided generation, and the authenticated `GET /defaults`.
+  Regex/promptbook presets still seed their own tables.
+- `GET /profile/defaults/catalog` lists shipped universes/characters with
+  imported state; `POST /profile/defaults/import` takes the selection payload
+  (`universes`, `characters`, `mode`) and imports only those entries. `*`
+  selects all; `skip|overwrite` are supported (universe copy is allowed).
+- `app.sqlite.synchronous` (`full|normal|off`, default `normal`) applies to the
+  system, profile, and chat databases.
+- Existing character template auto-sync remains until the picker/UI packet;
+  the import API already accepts explicit selections.
 
 ## Decisions
 

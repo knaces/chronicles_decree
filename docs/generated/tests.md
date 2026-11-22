@@ -102,6 +102,7 @@
 | `server/src/character/templates_naming_test.go` | `TestTemplateFolderCardNames` | test |
 | `server/src/character/templates_naming_test.go` | `TestTemplateKeyAdoption` | test |
 | `server/src/character/templates_test.go` | `TestSyncTemplates` | test |
+| `server/src/character/templates_test.go` | `TestTemplateCatalogAndSelection` | test |
 | `server/src/chat/branch_test.go` | `TestBranchDefaultsAndValidation` | test |
 | `server/src/chat/branch_test.go` | `TestBranchFailureRemovesDestination` | test |
 | `server/src/chat/branch_test.go` | `TestBranchSession` | test |
@@ -355,6 +356,7 @@
 | `server/src/httpapi/chat_routes_test.go` | `TestPatchChatSettings` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestReplyRoute` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestSwipeRoutes` | test |
+| `server/src/httpapi/defaults_routes_test.go` | `TestDefaultsCatalogAndImport` | test |
 | `server/src/httpapi/entity_image_routes_test.go` | `TestCharacterImageRoutes` | test |
 | `server/src/httpapi/entity_image_routes_test.go` | `TestUniverseImageRoutes` | test |
 | `server/src/httpapi/entity_imagine_test.go` | `TestCharacterImagineRoute` | test |
@@ -606,6 +608,7 @@
 | `server/src/storage/migrations_test.go` | `TestFreshSystemAuthSchema` | test |
 | `server/src/storage/migrations_test.go` | `TestSystemSessionMigration` | test |
 | `server/src/storage/payloads_test.go` | `TestClearPromptRequests` | test |
+| `server/src/storage/profile_defaults_test.go` | `TestProfileDefaultsRoundTrip` | test |
 | `server/src/storage/promptbook_test.go` | `TestPromptbookCRUD` | test |
 | `server/src/storage/quickreply_test.go` | `TestQuickReplyCRUD` | test |
 | `server/src/storage/secret_test.go` | `TestSecretRepo` | test |

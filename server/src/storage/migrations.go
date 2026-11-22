@@ -29,6 +29,7 @@ var profileMigrations = []migration{
 	{version: 9, name: "promptbook identity metadata", apply: profilePromptbookIdentityMigration},
 	{version: 10, name: "api name column", apply: profileAPINameMigration},
 	{version: 11, name: "lorebook book identity metadata", apply: profileLorebookBookIdentityMigration},
+	{version: 12, name: "profile prompt defaults", apply: profilePromptDefaultsMigration},
 }
 
 var chatMigrations = []migration{
@@ -328,7 +329,20 @@ func profilePromptbookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
 }
 
 // profileLorebookBookIdentityMigration adds the sharing metadata to named
-// user lorebook books (same shape as promptbook and character/universe cards).
+// profilePromptDefaultsMigration adds the profile-owned prompt snapshot table.
+func profilePromptDefaultsMigration(ctx context.Context, tx *sql.Tx) error {
+	_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS profile_defaults (
+		id INTEGER PRIMARY KEY,
+		config TEXT NOT NULL,
+		origin_version TEXT NOT NULL DEFAULT '',
+		imported_at INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL DEFAULT 0
+	)`)
+	return err
+}
+
+// profileLorebookBookIdentityMigration adds sharing metadata to user lorebook
+// books (same shape as promptbook and character/universe cards).
 func profileLorebookBookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
 	columns := []struct {
 		name string

@@ -197,7 +197,12 @@ phase; do not log every commit here.
   `normal`) now configures the system, profile, and chat databases, and the
   finalized DB-authoritative D-105 design (profile-owned prompt snapshot,
   starter picker, reload/reset, media index, single lorebook DB) is recorded
-  in `plans/profile-definitions.md`. Full `scripts/check` passed.
+  in `plans/profile-definitions.md`. Step 1-3 of that plan then landed:
+  profile v12 `profile_defaults` stores the imported prompt snapshot and
+  `space.Open` feeds it to Scroll/chat/image/guided and the authenticated
+  `GET /defaults`; `GET /profile/defaults/catalog` and
+  `POST /profile/defaults/import` expose the shared starter/reload importer
+  with a selection payload. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

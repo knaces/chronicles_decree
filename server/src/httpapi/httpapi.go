@@ -113,6 +113,8 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /user", h.getUser)
 	mux.HandleFunc("PUT /user", h.putUser)
 	mux.HandleFunc("PATCH /user", h.patchUser)
+	mux.HandleFunc("GET /profile/defaults/catalog", h.getDefaultsCatalog)
+	mux.HandleFunc("POST /profile/defaults/import", h.importDefaults)
 
 	// Editor token counts (read-only; optional connection tokenizer).
 	mux.HandleFunc("POST /tokens", h.countTokens)

@@ -18,6 +18,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `chat.SettingsPatch` | PATCH /chats/{id} |
 | `copyUniverseCharacterRequest` | POST /universes/{name}/characters/{key}/copy |
 | `createChatRequest` | POST /chats |
+| `defaultsImportRequest` | POST /profile/defaults/import |
 | `deleteTurnsRequest` | POST /chats/{id}/turns/delete |
 | `draftEditRequest` | PATCH /chats/{id}/drafts/{draftKey} |
 | `draftSelectRequest` | POST /chats/{id}/drafts/{draftKey}/select |
@@ -170,6 +171,16 @@ Defined in `server/src/httpapi/chat_routes.go`.
 | `GreetingIndex` | `greeting_index` | `*int` | nil = -1 (no greeting) |
 | `ConnectionID` | `connection_id` | `int64` |  |
 | `Promptbook` | `promptbook` | `[]string` | chat-scoped extra refs |
+
+## `defaultsImportRequest`
+
+Defined in `server/src/httpapi/defaults_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Universes` | `universes` | `[]string` |  |
+| `Characters` | `characters` | `[]string` |  |
+| `Mode` | `mode` | `string` |  |
 
 ## `deleteTurnsRequest`
 

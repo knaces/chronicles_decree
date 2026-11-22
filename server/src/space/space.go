@@ -4,6 +4,10 @@ package space
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -11,6 +15,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/character"
@@ -143,7 +148,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	if err := promptbooks.MigrateLegacyNames(ctx); err != nil {
 		log.Printf("space %d: promptbook name migration: %v", userID, err)
 	}
-	m.seedProfileDefaults(ctx, userID, profile, promptbooks)
+	profileUser := m.seedProfileDefaults(ctx, userID, store, profile, promptbooks)
 	characters := character.New(store)
 	characters.SetNotifier(bus.Publish)
 	characters.SetTemplateRoot(m.characterRoot)
@@ -161,7 +166,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	replies := quickreplies.New(store)
 	scrollEngine := scroll.New(store, universes, apis, profile, promptbooks, characters)
 	scrollEngine.Subscribe(bus)
-	scrollEngine.SetDefaults(m.defaults.User)
+	scrollEngine.SetDefaults(profileUser)
 	scrollEngine.SetSecrets(secretsMgr)
 	lorebooks := lorebookmgr.New(store, universes)
 	lorebooks.SetNotifier(bus.Publish)
@@ -170,7 +175,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	}
 	scrollEngine.SetLorebooks(lorebooks)
 	chats := chat.New(store, universes, apis, scrollEngine)
-	chats.SetDefaults(m.defaults.User)
+	chats.SetDefaults(profileUser)
 	chats.SetReplyDeps(m.client, secretsMgr)
 	chats.SetCharacterDeps(characters, profile)
 	chats.SetLorebookDeps(lorebooks)
@@ -204,7 +209,10 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		Lorebooks: lorebooks, Chats: chats, Profile: profile,
 		QuickReplies: replies,
 		Compressor:   compressorSvc,
-		Defaults:     m.defaults, Client: m.client, SharedDir: m.sharedDir,
+		Defaults: defaults.Defaults{
+			App: m.defaults.App, User: profileUser, Sources: m.defaults.Sources,
+		},
+		Client: m.client, SharedDir: m.sharedDir,
 		ProfileSharedDir: filepath.Join(dir, "shared"),
 	}, nil
 }
@@ -266,13 +274,45 @@ func (m *Manager) Close(ctx context.Context) {
 	}
 }
 
-// seedProfileDefaults installs the shipped profile-owned defaults once:
-// regex rules (keyed by absence) and the optional promptbook presets (guarded
-// by user.config.defaults_seeded so a deliberate delete is not undone).
-func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, profile *user.Manager, promptbooks *promptbook.Manager) {
+// seedProfileDefaults installs the shipped profile-owned defaults once and
+// returns the prompt snapshot the profile stack should use. The snapshot lives
+// in profile_defaults; regex and promptbook presets live in their own domains.
+func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *storage.Manager, profile *user.Manager, promptbooks *promptbook.Manager) defaults.User {
+	snapshot := defaults.EnsureUser(m.defaults.User)
+	rec, err := store.GetProfileDefaults(ctx)
+	switch {
+	case err == nil:
+		var stored defaults.User
+		if jsonErr := json.Unmarshal(rec.Config, &stored); jsonErr != nil {
+			log.Printf("space %d: profile prompt snapshot: %v", userID, jsonErr)
+		} else {
+			snapshot = defaults.EnsureUser(stored)
+		}
+	case errors.Is(err, storage.ErrNotFound):
+		// Regex/promptbook presets are seeded into their own tables; keep the
+		// prompt snapshot to prompt text and grouping.
+		seed := snapshot
+		seed.Regex = nil
+		seed.Promptbook = nil
+		raw, marshalErr := json.Marshal(seed)
+		if marshalErr != nil {
+			log.Printf("space %d: encode prompt snapshot: %v", userID, marshalErr)
+		} else {
+			now := time.Now().Unix()
+			if putErr := store.PutProfileDefaults(ctx, storage.ProfileDefaultsRecord{
+				Config: raw, OriginVersion: promptSnapshotVersion(raw),
+				ImportedAt: now, UpdatedAt: now,
+			}); putErr != nil {
+				log.Printf("space %d: seed prompt snapshot: %v", userID, putErr)
+			}
+		}
+	default:
+		log.Printf("space %d: read prompt snapshot: %v", userID, err)
+	}
+
 	p, err := profile.Get(ctx)
 	if err != nil {
-		return
+		return snapshot
 	}
 	if p.Config == nil {
 		p.Config = map[string]any{}
@@ -303,7 +343,7 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, profile
 		}
 	}
 	if !changed {
-		return
+		return snapshot
 	}
 	if strings.TrimSpace(p.Name) == "" {
 		p.Name = "User"
@@ -311,4 +351,11 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, profile
 	if _, err := profile.Update(ctx, p); err != nil {
 		log.Printf("space %d: seed profile defaults: %v", userID, err)
 	}
+	return snapshot
+}
+
+// promptSnapshotVersion is a short content hash used to tell reloads apart.
+func promptSnapshotVersion(raw []byte) string {
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
 }

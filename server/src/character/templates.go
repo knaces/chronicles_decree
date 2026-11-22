@@ -63,58 +63,11 @@ func (m *Manager) TemplateRoot() string { return m.templateRoot }
 // for the reload API but is no longer required for content changes.
 func (m *Manager) SyncTemplates(ctx context.Context, force bool) (TemplateReport, error) {
 	report := TemplateReport{}
-	root := m.TemplateRoot()
-	if root == "" {
-		return report, nil
-	}
-	info, err := os.Stat(root)
-	if errors.Is(err, fs.ErrNotExist) {
-		return report, nil
-	}
+	cards, warnings, err := m.templateCandidates()
+	report.Warnings = append(report.Warnings, warnings...)
 	if err != nil {
-		return report, fmt.Errorf("character: scan templates %q: %w", root, err)
+		return report, err
 	}
-	if !info.IsDir() {
-		return report, nil
-	}
-
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return report, fmt.Errorf("character: scan templates %q: %w", root, err)
-	}
-	type candidate struct {
-		key    string // stable source_key
-		folder string // template folder for adoption ("" for legacy root files)
-		path   string
-	}
-	var cards []candidate
-	for _, entry := range entries {
-		name := entry.Name()
-		if !entry.IsDir() {
-			// Legacy root-level sheet: keyed by file name.
-			if strings.EqualFold(filepath.Ext(name), ".json") && name != "template.json" {
-				cards = append(cards, candidate{key: name, path: filepath.Join(root, name)})
-			}
-			continue
-		}
-		dir := filepath.Join(root, name)
-		path, jsons, err := templateCardFile(dir, name)
-		if err != nil {
-			report.Warnings = append(report.Warnings, fmt.Sprintf("character: %s: %v", name, err))
-			continue
-		}
-		if path == "" {
-			if len(jsons) > 1 {
-				report.Warnings = append(report.Warnings,
-					fmt.Sprintf("character: %s: multiple card files (%s); expected %s.json or %s",
-						name, strings.Join(jsons, ", "), name, templateCardName))
-			}
-			continue
-		}
-		cards = append(cards, candidate{key: name, folder: name, path: path})
-	}
-	sort.Slice(cards, func(i, j int) bool { return cards[i].key < cards[j].key })
-
 	for _, card := range cards {
 		raw, err := os.ReadFile(card.path)
 		if err != nil {
@@ -132,6 +85,155 @@ func (m *Manager) SyncTemplates(ctx context.Context, force bool) (TemplateReport
 			continue
 		}
 		if err := m.syncTemplate(ctx, card.key, card.folder, sheet, force, &report); err != nil {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("character: %s: %v", card.key, err))
+		}
+	}
+	return report, nil
+}
+
+// templateCandidate is one shipped card discovered on disk.
+type templateCandidate struct {
+	key    string // stable source_key
+	folder string // template folder for adoption ("" for legacy root files)
+	path   string
+}
+
+// templateCandidates scans the template root once. Warnings cover ambiguous
+// folders; an unreadable root is returned as an error.
+func (m *Manager) templateCandidates() ([]templateCandidate, []string, error) {
+	root := m.TemplateRoot()
+	if root == "" {
+		return nil, nil, nil
+	}
+	info, err := os.Stat(root)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil, nil
+	}
+	if err != nil {
+		return nil, nil, fmt.Errorf("character: scan templates %q: %w", root, err)
+	}
+	if !info.IsDir() {
+		return nil, nil, nil
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, nil, fmt.Errorf("character: scan templates %q: %w", root, err)
+	}
+	var cards []templateCandidate
+	var warnings []string
+	for _, entry := range entries {
+		name := entry.Name()
+		if !entry.IsDir() {
+			// Legacy root-level sheet: keyed by file name.
+			if strings.EqualFold(filepath.Ext(name), ".json") && name != "template.json" {
+				cards = append(cards, templateCandidate{key: name, path: filepath.Join(root, name)})
+			}
+			continue
+		}
+		dir := filepath.Join(root, name)
+		path, jsons, err := templateCardFile(dir, name)
+		if err != nil {
+			warnings = append(warnings, fmt.Sprintf("character: %s: %v", name, err))
+			continue
+		}
+		if path == "" {
+			if len(jsons) > 1 {
+				warnings = append(warnings,
+					fmt.Sprintf("character: %s: multiple card files (%s); expected %s.json or %s",
+						name, strings.Join(jsons, ", "), name, templateCardName))
+			}
+			continue
+		}
+		cards = append(cards, templateCandidate{key: name, folder: name, path: path})
+	}
+	sort.Slice(cards, func(i, j int) bool { return cards[i].key < cards[j].key })
+	return cards, warnings, nil
+}
+
+// TemplateInfo is one shipped card shown by the starter/reload picker.
+type TemplateInfo struct {
+	Key      string `json:"key"`
+	Name     string `json:"name"`
+	Imported bool   `json:"imported"`
+}
+
+// TemplateCatalog lists the shipped character cards and whether each already
+// has a template row in the profile.
+func (m *Manager) TemplateCatalog(ctx context.Context) ([]TemplateInfo, []string, error) {
+	cards, warnings, err := m.templateCandidates()
+	if err != nil {
+		return nil, warnings, err
+	}
+	imported := map[string]bool{}
+	recs, err := m.store.ListCharacters(ctx)
+	if err != nil {
+		return nil, warnings, err
+	}
+	for _, rec := range recs {
+		if rec.Source == TemplateSource {
+			imported[rec.SourceKey] = true
+		}
+	}
+	out := make([]TemplateInfo, 0, len(cards))
+	for _, card := range cards {
+		name := identity.DisplayName(templateCardNameInFile(card.path))
+		if strings.TrimSpace(name) == "" {
+			name = identity.DisplayName(card.key)
+		}
+		out = append(out, TemplateInfo{Key: card.key, Name: name, Imported: imported[card.key]})
+	}
+	return out, warnings, nil
+}
+
+// ImportTemplatesSelected imports only the selected template keys. overwrite
+// updates existing rows; otherwise existing rows are left alone. "*" selects
+// every shipped card.
+func (m *Manager) ImportTemplatesSelected(ctx context.Context, keys []string, overwrite bool) (TemplateReport, error) {
+	report := TemplateReport{}
+	cards, warnings, err := m.templateCandidates()
+	report.Warnings = append(report.Warnings, warnings...)
+	if err != nil {
+		return report, err
+	}
+	selected := map[string]bool{}
+	all := false
+	for _, key := range keys {
+		key = strings.TrimSpace(key)
+		if key == "*" {
+			all = true
+			continue
+		}
+		if key != "" {
+			selected[key] = true
+		}
+	}
+	for _, card := range cards {
+		if !all && !selected[card.key] {
+			continue
+		}
+		if _, err := m.store.GetCharacterBySource(ctx, TemplateSource, card.key); err == nil && !overwrite {
+			report.Duplicates++
+			continue
+		} else if err != nil && !errors.Is(err, storage.ErrNotFound) {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("character: %s: %v", card.key, err))
+			continue
+		}
+		raw, err := os.ReadFile(card.path)
+		if err != nil {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("character: %s: %v", card.key, err))
+			continue
+		}
+		expanded, err := jsonc.Expand(raw)
+		if err != nil {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("character: %s: %v", card.key, err))
+			continue
+		}
+		var sheet Character
+		if err := json.Unmarshal(expanded, &sheet); err != nil {
+			report.Warnings = append(report.Warnings, fmt.Sprintf("character: %s: %v", card.key, err))
+			continue
+		}
+		if err := m.syncTemplate(ctx, card.key, card.folder, sheet, overwrite, &report); err != nil {
 			report.Warnings = append(report.Warnings, fmt.Sprintf("character: %s: %v", card.key, err))
 		}
 	}

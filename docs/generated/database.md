@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **11**
+`schema_version`: **12**
 
 ### `api`
 
@@ -243,6 +243,16 @@ Indexes:
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
 | `lorebook_book_scope_name` | yes | scope, name | c | no |
+
+### `profile_defaults`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `config` | TEXT | no | — | no |
+| 2 | `origin_version` | TEXT | no | `''` | no |
+| 3 | `imported_at` | INTEGER | no | `0` | no |
+| 4 | `updated_at` | INTEGER | no | `0` | no |
 
 ### `promptbook`
 

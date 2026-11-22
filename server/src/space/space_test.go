@@ -91,6 +91,7 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	}
 	base := defaults.Defaults{User: defaults.User{
 		Regex: []regex.Rule{rule}, Promptbook: []defaults.PromptbookPreset{preset},
+		PartyGeneration: defaults.PartyGeneration{Single: "PROFILE BASE"},
 	}}
 	mgr := NewManager(data, templates, filepath.Join(templates, "character"), base, api.NewClient())
 	defer mgr.Close(context.Background())
@@ -113,6 +114,12 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	}
 	if profile.Config["defaults_seeded"] != true {
 		t.Fatalf("promptbook seed marker = %#v", profile.Config["defaults_seeded"])
+	}
+	if sp.Defaults.User.PartyGeneration.Single != "PROFILE BASE" {
+		t.Fatalf("profile prompt snapshot = %+v", sp.Defaults.User)
+	}
+	if _, err := sp.Store.GetProfileDefaults(ctx); err != nil {
+		t.Fatalf("profile prompt snapshot row: %v", err)
 	}
 	entries, err := sp.Promptbooks.List(ctx)
 	if err != nil {

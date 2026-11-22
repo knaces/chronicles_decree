@@ -39,7 +39,76 @@ func newTemplateManager(t *testing.T) (*character.Manager, string) {
 	return m, root
 }
 
-// TestSyncTemplates pins launch seeding, idempotency, version upgrades,
+// TestTemplateCatalogAndSelection pins the starter/reload selector: only the
+// chosen template keys import, skip leaves existing rows alone, and overwrite
+// applies a changed file.
+func TestTemplateCatalogAndSelection(t *testing.T) {
+	t.Parallel()
+	m, root := newTemplateManager(t)
+	ctx := context.Background()
+	writeCharacterFile(t, root, "Hero/hero.json",
+		`{"name":"7L7_Hero","created_by":"knace","version":"1.0","description":{"content":"Brave."}}`)
+	writeCharacterFile(t, root, "Sage/sage.json",
+		`{"name":"7L7_Sage","created_by":"knace","version":"1.0","description":{"content":"Wise."}}`)
+
+	catalog, warnings, err := m.TemplateCatalog(ctx)
+	if err != nil || len(warnings) != 0 {
+		t.Fatalf("catalog: %v %v", err, warnings)
+	}
+	if len(catalog) != 2 || catalog[0].Key != "Hero" || catalog[1].Key != "Sage" {
+		t.Fatalf("catalog = %+v", catalog)
+	}
+	if catalog[0].Imported || catalog[1].Imported {
+		t.Fatalf("catalog imported too early: %+v", catalog)
+	}
+
+	report, err := m.ImportTemplatesSelected(ctx, []string{"Hero"}, false)
+	if err != nil {
+		t.Fatalf("import Hero: %v", err)
+	}
+	if report.Added != 1 || report.Updated != 0 {
+		t.Fatalf("import Hero = %+v", report)
+	}
+	catalog, _, err = m.TemplateCatalog(ctx)
+	if err != nil {
+		t.Fatalf("catalog 2: %v", err)
+	}
+	if !catalog[0].Imported || catalog[1].Imported {
+		t.Fatalf("imported state = %+v", catalog)
+	}
+
+	// Skip does not update an existing row.
+	writeCharacterFile(t, root, "Hero/hero.json",
+		`{"name":"7L7_Hero","created_by":"knace","version":"1.1","description":{"content":"Changed."}}`)
+	report, err = m.ImportTemplatesSelected(ctx, []string{"Hero"}, false)
+	if err != nil {
+		t.Fatalf("skip Hero: %v", err)
+	}
+	if report.Duplicates != 1 || report.Updated != 0 {
+		t.Fatalf("skip Hero = %+v", report)
+	}
+	hero, err := m.GetByName(ctx, "7L7_Hero")
+	if err != nil {
+		t.Fatalf("GetByName: %v", err)
+	}
+	if hero.Description.Content != "Brave." {
+		t.Fatalf("skip changed content: %+v", hero.Description)
+	}
+
+	// Overwrite applies the file; "*" selects the remaining card too.
+	report, err = m.ImportTemplatesSelected(ctx, []string{"*"}, true)
+	if err != nil {
+		t.Fatalf("overwrite all: %v", err)
+	}
+	if report.Updated != 1 || report.Added != 1 {
+		t.Fatalf("overwrite all = %+v", report)
+	}
+	hero, err = m.GetByName(ctx, "7L7_Hero")
+	if err != nil || hero.Description.Content != "Changed." {
+		t.Fatalf("overwrite hero = %+v, %v", hero.Description, err)
+	}
+}
+
 // forced reloads, and broken-file warnings.
 func TestSyncTemplates(t *testing.T) {
 	t.Parallel()
