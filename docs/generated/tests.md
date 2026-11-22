@@ -58,6 +58,7 @@
 | `server/src/api/transport_test.go` | `TestStreamingUsage` | test |
 | `server/src/apperr/apperr_test.go` | `TestCode` | test |
 | `server/src/apperr/apperr_test.go` | `TestSentinelDistinctness` | test |
+| `server/src/auth/attestation_test.go` | `TestSessionAttestation` | test |
 | `server/src/auth/auth_test.go` | `TestAuthenticationAndSessions` | test |
 | `server/src/auth/auth_test.go` | `TestInvitations` | test |
 | `server/src/auth/auth_test.go` | `TestLastAdminProtection` | test |

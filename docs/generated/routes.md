@@ -8,7 +8,7 @@ Extracted from `server/src/httpapi` route registrations.
 
 | Method | Path | Handler | Source |
 |---|---|---|---|
-|  | `/` | `h` | `server/src/httpapi/dispatch.go:78` |
+|  | `/` | `h` | `server/src/httpapi/dispatch.go:81` |
 | GET | `/` | `http.FileServer(http.Dir(root))` | `server/src/httpapi/httpapi.go:293` |
 | POST | `/account/password` | `h.accountOnly(h.accountPassword)` | `server/src/httpapi/account_routes.go:14` |
 | GET | `/account/sessions` | `h.accountOnly(h.listAccountSessions)` | `server/src/httpapi/account_routes.go:15` |
@@ -98,12 +98,12 @@ Extracted from `server/src/httpapi` route registrations.
 | GET | `/connections/{id}/health` | `h.connectionHealth` | `server/src/httpapi/httpapi.go:171` |
 | GET | `/connections/{id}/models` | `h.listConnectionModels` | `server/src/httpapi/httpapi.go:169` |
 | POST | `/connections/{id}/test` | `h.testConnection` | `server/src/httpapi/httpapi.go:170` |
-| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:74` |
+| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:77` |
 | GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/httpapi.go:101` |
 | GET | `/export` | `h.exportBundle` | `server/src/httpapi/httpapi.go:238` |
 | GET | `/export/bundle` | `h.exportBundleArchive` | `server/src/httpapi/httpapi.go:241` |
 | GET | `/generation/limits` | `h.generationLimits` | `server/src/httpapi/httpapi.go:194` |
-| GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:73` |
+| GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:76` |
 | GET | `/healthz` | `h.healthz` | `server/src/httpapi/httpapi.go:99` |
 | POST | `/import` | `h.importBundle` | `server/src/httpapi/httpapi.go:239` |
 | POST | `/import/bundle` | `h.importBundleArchive` | `server/src/httpapi/httpapi.go:242` |

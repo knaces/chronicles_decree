@@ -13,7 +13,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/action` | 1 | 1 |  |
 | `src/api` | 11 | 8 | src/apperr, src/storage |
 | `src/apperr` | 1 | 1 | src/storage |
-| `src/auth` | 1 | 1 | src/apperr, src/storage |
+| `src/auth` | 1 | 2 | src/apperr, src/storage |
 | `src/backup` | 1 | 1 | src/fsutil, src/storage |
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 2 |  |

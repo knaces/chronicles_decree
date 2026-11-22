@@ -12,6 +12,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/netip"
 	"strings"
 	"sync"
 	"time"
@@ -65,6 +66,15 @@ type SessionInfo struct {
 	CreatedAt  int64  `json:"created_at"`
 	LastSeenAt int64  `json:"last_seen_at"`
 	Current    bool   `json:"current"`
+	Risk       string `json:"risk,omitempty"`
+}
+
+// DeviceInfo is the request's attestation signals. Token is the raw device
+// cookie value (hashed before storage); UA and IP are risk signals only.
+type DeviceInfo struct {
+	Token     string
+	UserAgent string
+	IP        string
 }
 
 // InviteInfo is the pre-acceptance invite view.
@@ -409,13 +419,20 @@ func (m *Manager) DeleteAllSessions(ctx context.Context, userID int64) error {
 
 // NewSession creates a random session token.
 func (m *Manager) NewSession(ctx context.Context, userID int64) (string, time.Time, error) {
+	return m.NewSessionWithDevice(ctx, userID, DeviceInfo{})
+}
+
+// NewSessionWithDevice creates a session bound to the login device token and
+// its UA/IP signals.
+func (m *Manager) NewSessionWithDevice(ctx context.Context, userID int64, dev DeviceInfo) (string, time.Time, error) {
 	var raw [32]byte
 	if _, err := rand.Read(raw[:]); err != nil {
 		return "", time.Time{}, fmt.Errorf("auth: session token: %w", err)
 	}
 	token := base64.RawURLEncoding.EncodeToString(raw[:])
 	expires := m.now().Add(sessionTTL)
-	if err := m.store.CreateSession(ctx, hashToken(token), userID, expires.Unix()); err != nil {
+	if err := m.store.CreateSessionAttested(ctx, hashToken(token), userID, expires.Unix(),
+		deviceHash(dev.Token), uaHash(dev.UserAgent), ipPrefix(dev.IP)); err != nil {
 		return "", time.Time{}, err
 	}
 	return token, expires, nil
@@ -423,35 +440,112 @@ func (m *Manager) NewSession(ctx context.Context, userID int64) (string, time.Ti
 
 // Session resolves a token into an account and slides its expiry.
 func (m *Manager) Session(ctx context.Context, token string) (Account, error) {
+	acct, _, err := m.SessionWithDevice(ctx, token, DeviceInfo{})
+	return acct, err
+}
+
+// SessionWithDevice also evaluates the request's attestation signals and
+// returns a risk verdict ("" when consistent, or device/ua/ip changed). A
+// mismatch never invalidates the session: the caller may step up or show it.
+func (m *Manager) SessionWithDevice(ctx context.Context, token string, dev DeviceInfo) (Account, string, error) {
 	token = strings.TrimSpace(token)
 	if token == "" {
-		return Account{}, ErrUnauthenticated
+		return Account{}, "", ErrUnauthenticated
 	}
 	rec, err := m.store.GetSession(ctx, hashToken(token))
 	if errors.Is(err, storage.ErrNotFound) {
-		return Account{}, ErrUnauthenticated
+		return Account{}, "", ErrUnauthenticated
 	}
 	if err != nil {
-		return Account{}, err
+		return Account{}, "", err
 	}
 	if rec.ExpiresAt <= m.now().Unix() {
 		_ = m.store.DeleteSession(ctx, rec.TokenHash)
-		return Account{}, ErrUnauthenticated
+		return Account{}, "", ErrUnauthenticated
 	}
 	acct, err := m.store.GetUserByID(ctx, rec.UserID)
 	if errors.Is(err, storage.ErrNotFound) {
 		_ = m.store.DeleteSession(ctx, rec.TokenHash)
-		return Account{}, ErrUnauthenticated
+		return Account{}, "", ErrUnauthenticated
 	}
 	if err != nil {
-		return Account{}, err
+		return Account{}, "", err
 	}
+	risk := m.attest(ctx, rec, dev)
 	now := m.now()
 	// Sliding expiry, but avoid a DB write on every request.
 	if now.Sub(time.Unix(rec.LastSeenAt, 0)) >= time.Hour {
 		_ = m.store.TouchSession(ctx, rec.TokenHash, now.Add(sessionTTL).Unix())
 	}
-	return accountFrom(acct), nil
+	return accountFrom(acct), risk, nil
+}
+
+// attest compares the request signals with the stored binding. The device
+// token is the identity; UA class and IP subnet are risk signals only, so a
+// VPN/mobile change marks the session instead of forcing a logout.
+func (m *Manager) attest(ctx context.Context, rec storage.SessionRecord, dev DeviceInfo) string {
+	device := deviceHash(dev.Token)
+	if device != "" && rec.DeviceHash == "" {
+		_ = m.store.BindSessionDevice(ctx, rec.TokenHash, device)
+		rec.DeviceHash = device
+	}
+	ua := uaHash(dev.UserAgent)
+	ip := ipPrefix(dev.IP)
+	risk := ""
+	switch {
+	case device != "" && rec.DeviceHash != "" && device != rec.DeviceHash:
+		risk = "device-changed"
+	case ua != "" && rec.UAHash != "" && ua != rec.UAHash:
+		risk = "ua-changed"
+	case ip != "" && rec.IPPrefix != "" && ip != rec.IPPrefix:
+		risk = "ip-changed"
+	}
+	if ua != "" || ip != "" || risk != "" {
+		_ = m.store.AttestSession(ctx, rec.TokenHash, ua, ip, risk)
+	}
+	return risk
+}
+
+// deviceHash hashes the raw device cookie before storage.
+func deviceHash(token string) string {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return ""
+	}
+	return hashToken(token)
+}
+
+func uaHash(ua string) string {
+	ua = strings.TrimSpace(ua)
+	if ua == "" {
+		return ""
+	}
+	return hashToken(ua)
+}
+
+// ipPrefix keeps only a coarse network identity: /24 for IPv4, /64 for IPv6.
+func ipPrefix(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	addr, err := netip.ParseAddr(raw)
+	if err != nil {
+		return raw
+	}
+	addr = addr.Unmap()
+	if addr.Is4() {
+		prefix, err := addr.Prefix(24)
+		if err == nil {
+			return prefix.String()
+		}
+		return addr.String()
+	}
+	prefix, err := addr.Prefix(64)
+	if err != nil {
+		return addr.String()
+	}
+	return prefix.String()
 }
 
 // Logout removes one session.
@@ -479,6 +573,7 @@ func (m *Manager) ListSessions(ctx context.Context, userID int64, currentToken s
 			CreatedAt:  rec.CreatedAt,
 			LastSeenAt: rec.LastSeenAt,
 			Current:    currentHash != "" && rec.TokenHash == currentHash,
+			Risk:       rec.Risk,
 		})
 	}
 	return out, nil

@@ -1,6 +1,8 @@
 package httpapi
 
 import (
+	"crypto/rand"
+	"encoding/base64"
 	"log"
 	"net"
 	"net/http"
@@ -20,6 +22,7 @@ import (
 )
 
 const sessionCookie = "chronicles_session"
+const deviceCookie = "chronicles_device"
 
 // Login abuse gate: five failures per username+IP inside the window. The map
 // is capped so random usernames cannot grow it without bound; eviction is
@@ -130,7 +133,8 @@ func (h *globalHandlers) getDefaults(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *globalHandlers) startSession(w http.ResponseWriter, r *http.Request, userID int64) {
-	token, expires, err := h.deps.Auth.NewSession(r.Context(), userID)
+	dev := deviceInfo(w, r)
+	token, expires, err := h.deps.Auth.NewSessionWithDevice(r.Context(), userID, dev)
 	if err != nil {
 		logError("session", err)
 		return
@@ -211,6 +215,27 @@ func sessionToken(r *http.Request) string {
 		return ""
 	}
 	return c.Value
+}
+
+// deviceInfo returns the browser's device token (creating and persisting one
+// when absent) plus the request's risk signals.
+func deviceInfo(w http.ResponseWriter, r *http.Request) auth.DeviceInfo {
+	token := ""
+	if c, err := r.Cookie(deviceCookie); err == nil {
+		token = strings.TrimSpace(c.Value)
+	}
+	if token == "" {
+		var raw [32]byte
+		if _, err := rand.Read(raw[:]); err == nil {
+			token = base64.RawURLEncoding.EncodeToString(raw[:])
+			http.SetCookie(w, &http.Cookie{
+				Name: deviceCookie, Value: token, Path: "/", HttpOnly: true,
+				SameSite: http.SameSiteLaxMode, Secure: isHTTPS(r),
+				MaxAge: int((365 * 24 * time.Hour).Seconds()),
+			})
+		}
+	}
+	return auth.DeviceInfo{Token: token, UserAgent: r.UserAgent(), IP: clientIP(r)}
 }
 
 func clearSessionCookie(w http.ResponseWriter, r *http.Request) {

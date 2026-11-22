@@ -50,14 +50,14 @@ func (h *globalHandlers) authStatus(w http.ResponseWriter, r *http.Request) {
 				out.Autologin = true
 				out.User = &acct
 			} else if token := sessionToken(r); token != "" {
-				if sessionAcct, err := h.deps.Auth.Session(r.Context(), token); err == nil && sessionAcct.ID == acct.ID {
+				if sessionAcct, _, err := h.deps.Auth.SessionWithDevice(r.Context(), token, deviceInfo(w, r)); err == nil && sessionAcct.ID == acct.ID {
 					out.Authenticated = true
 					out.User = &sessionAcct
 				}
 			}
 		}
 	} else if token := sessionToken(r); token != "" {
-		if acct, err := h.deps.Auth.Session(r.Context(), token); err == nil {
+		if acct, _, err := h.deps.Auth.SessionWithDevice(r.Context(), token, deviceInfo(w, r)); err == nil {
 			out.Authenticated = true
 			out.User = &acct
 		}
@@ -198,14 +198,14 @@ func (h *globalHandlers) authenticate(w http.ResponseWriter, r *http.Request) (a
 		if !acct.PasswordSet {
 			return acct, true
 		}
-		sessionAcct, err := h.deps.Auth.Session(r.Context(), sessionToken(r))
+		sessionAcct, _, err := h.deps.Auth.SessionWithDevice(r.Context(), sessionToken(r), deviceInfo(w, r))
 		if err != nil || sessionAcct.ID != acct.ID {
 			writeJSON(w, http.StatusUnauthorized, errorBody{Error: "authentication required"})
 			return auth.Account{}, false
 		}
 		return sessionAcct, true
 	}
-	acct, err := h.deps.Auth.Session(r.Context(), sessionToken(r))
+	acct, _, err := h.deps.Auth.SessionWithDevice(r.Context(), sessionToken(r), deviceInfo(w, r))
 	if err != nil {
 		writeJSON(w, http.StatusUnauthorized, errorBody{Error: "authentication required"})
 		return auth.Account{}, false

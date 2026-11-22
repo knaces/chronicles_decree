@@ -93,6 +93,10 @@ export class SettingsAccount extends LitElement {
         padding: 0 5px;
         color: var(--accent);
       }
+      .badge.risk {
+        color: var(--danger);
+        border-color: var(--danger);
+      }
     `,
   ];
 
@@ -268,6 +272,9 @@ export class SettingsAccount extends LitElement {
                   <span>${new Date(session.last_seen_at * 1000).toLocaleString()}</span>
                   <span class="hint">created ${new Date(session.created_at * 1000).toLocaleString()}</span>
                   ${session.current ? html`<span class="badge">current</span>` : null}
+                  ${session.risk
+                    ? html`<span class="badge risk" title="The browser device, user agent, or network changed since login. The session stays valid; this is a risk signal, not a logout.">${session.risk}</span>`
+                    : null}
                   <span class="spacer"></span>
                   <button ?disabled=${session.current} @click=${() => this.revoke(session)}>revoke</button>
                 </div>

@@ -104,7 +104,11 @@ phase; do not log every commit here.
   same metadata shape. FR-07 unified the sparse-patch engines:
   `sparse.Merge(stored, values, clear, knownValues, knownClear)` is used by
   chat settings (typed schema) and profile config (open values, validated
-  clear domains), with unit tests. Full `scripts/check` passed.
+  clear domains), with unit tests. FR-03B added non-blocking session
+  attestation: a hashed device cookie plus hashed UA and coarse IP prefix per
+  session (system schema v2); `SessionWithDevice` reports
+  device/UA/IP changes to the sessions list without invalidating the session.
+  Rolling tokens/step-up stay deferred (D-100). Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

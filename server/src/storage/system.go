@@ -54,6 +54,10 @@ type SessionRecord struct {
 	CreatedAt  int64
 	ExpiresAt  int64
 	LastSeenAt int64
+	DeviceHash string
+	UAHash     string
+	IPPrefix   string
+	Risk       string
 }
 
 // InvitationRecord is one pending account invitation. Only the token hash
@@ -248,10 +252,17 @@ func (s *SystemStore) DeleteUser(ctx context.Context, id int64) error {
 
 // CreateSession records a hashed session token.
 func (s *SystemStore) CreateSession(ctx context.Context, tokenHash string, userID int64, expiresAt int64) error {
+	return s.CreateSessionAttested(ctx, tokenHash, userID, expiresAt, "", "", "")
+}
+
+// CreateSessionAttested records a session bound to a hashed device token and
+// the login's UA/IP signals.
+func (s *SystemStore) CreateSessionAttested(ctx context.Context, tokenHash string, userID, expiresAt int64, deviceHash, uaHash, ipPrefix string) error {
 	now := time.Now().Unix()
 	if _, err := s.db.ExecContext(ctx,
-		`INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen_at)
-		 VALUES (?, ?, ?, ?, ?)`, tokenHash, userID, now, expiresAt, now); err != nil {
+		`INSERT INTO sessions (token_hash, user_id, created_at, expires_at, last_seen_at, device_hash, ua_hash, ip_prefix)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		tokenHash, userID, now, expiresAt, now, deviceHash, uaHash, ipPrefix); err != nil {
 		return fmt.Errorf("storage: create session: %w", err)
 	}
 	return nil
@@ -261,9 +272,10 @@ func (s *SystemStore) CreateSession(ctx context.Context, tokenHash string, userI
 func (s *SystemStore) GetSession(ctx context.Context, tokenHash string) (SessionRecord, error) {
 	var rec SessionRecord
 	err := s.db.QueryRowContext(ctx,
-		`SELECT token_hash, user_id, created_at, expires_at, last_seen_at
+		`SELECT token_hash, user_id, created_at, expires_at, last_seen_at, device_hash, ua_hash, ip_prefix, risk
 		 FROM sessions WHERE token_hash = ?`, tokenHash).
-		Scan(&rec.TokenHash, &rec.UserID, &rec.CreatedAt, &rec.ExpiresAt, &rec.LastSeenAt)
+		Scan(&rec.TokenHash, &rec.UserID, &rec.CreatedAt, &rec.ExpiresAt, &rec.LastSeenAt,
+			&rec.DeviceHash, &rec.UAHash, &rec.IPPrefix, &rec.Risk)
 	if errors.Is(err, sql.ErrNoRows) {
 		return SessionRecord{}, fmt.Errorf("storage: session: %w", ErrNotFound)
 	}
@@ -271,6 +283,22 @@ func (s *SystemStore) GetSession(ctx context.Context, tokenHash string) (Session
 		return SessionRecord{}, fmt.Errorf("storage: get session: %w", err)
 	}
 	return rec, nil
+}
+
+// AttestSession records the current request's risk verdict and signals.
+func (s *SystemStore) AttestSession(ctx context.Context, tokenHash, uaHash, ipPrefix, risk string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE sessions SET ua_hash = ?, ip_prefix = ?, risk = ? WHERE token_hash = ?`,
+		uaHash, ipPrefix, risk, tokenHash)
+	return err
+}
+
+// BindSessionDevice stores the device hash on a session created before
+// attestation existed (or by a caller that had no device cookie yet).
+func (s *SystemStore) BindSessionDevice(ctx context.Context, tokenHash, deviceHash string) error {
+	_, err := s.db.ExecContext(ctx,
+		`UPDATE sessions SET device_hash = ? WHERE token_hash = ?`, deviceHash, tokenHash)
+	return err
 }
 
 // TouchSession updates expires_at/last_seen_at (sliding expiry).
@@ -302,7 +330,7 @@ func (s *SystemStore) DeleteExpiredSessions(ctx context.Context) error {
 // ListSessions returns one account's sessions, newest activity first.
 func (s *SystemStore) ListSessions(ctx context.Context, userID int64) ([]SessionRecord, error) {
 	rows, err := s.db.QueryContext(ctx,
-		`SELECT token_hash, user_id, created_at, expires_at, last_seen_at
+		`SELECT token_hash, user_id, created_at, expires_at, last_seen_at, device_hash, ua_hash, ip_prefix, risk
 		 FROM sessions WHERE user_id = ? AND expires_at > ?
 		 ORDER BY last_seen_at DESC, created_at DESC`, userID, time.Now().Unix())
 	if err != nil {
@@ -312,7 +340,8 @@ func (s *SystemStore) ListSessions(ctx context.Context, userID int64) ([]Session
 	out := []SessionRecord{}
 	for rows.Next() {
 		var rec SessionRecord
-		if err := rows.Scan(&rec.TokenHash, &rec.UserID, &rec.CreatedAt, &rec.ExpiresAt, &rec.LastSeenAt); err != nil {
+		if err := rows.Scan(&rec.TokenHash, &rec.UserID, &rec.CreatedAt, &rec.ExpiresAt, &rec.LastSeenAt,
+			&rec.DeviceHash, &rec.UAHash, &rec.IPPrefix, &rec.Risk); err != nil {
 			return nil, fmt.Errorf("storage: scan session: %w", err)
 		}
 		out = append(out, rec)

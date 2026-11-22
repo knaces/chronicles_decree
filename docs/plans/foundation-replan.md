@@ -390,7 +390,7 @@ direction to settle in the packet, not a decision already made.
 
 | Note | Finding | Packet | State |
 |---|---|---|---|
-| N-01 | A1 login limiter / session attestation | FR-03, FR-03B | limiter landed; attestation pending |
+| N-01 | A1 login limiter / session attestation | FR-03, FR-03B | attributed device binding landed; rotation/step-up D-100 |
 | N-02 | A2 chat-scoped registries / close-delete | FR-04 | landed |
 | N-03 | A3 template identity + duplicate names | FR-06A, FR-06B, FR-06C | closed |
 | N-04 | A4 labels, references, creation dates | FR-08A, FR-08B, FR-08C | landed |
@@ -811,11 +811,16 @@ of a 4,096 cap when a flood exceeds it. Tests cover the 5-attempt block, expiry,
 clear-on-success, and the cap. This ships independently of the attestation
 design.
 
-**FR-03B — Session attestation design (M–L, design first).** N-01: decide the
-device-token vs fingerprint balance, refresh-token rotation with reuse
-detection, the authenticated handshake envelope, and step-up behavior. Produce
-the design and a small prototype; implementation is a later packet. Do not
-hard-bind sessions to IP/UA — that breaks mobile/VPN/Tailscale use.
+**FR-03B — Session attestation (M) — landed 2026-11-21.** N-01: sessions now
+carry a hashed device-token binding (`chronicles_device` HttpOnly cookie,
+created at login, `Secure` on TLS, `SameSite=Lax`, one year) plus hashed UA
+and a coarse IP prefix (`/24` v4, `/64` v6) as risk signals (system schema v2).
+`auth.SessionWithDevice` compares them and marks the session `device-changed`,
+`ua-changed`, or `ip-changed`; a mismatch **never** invalidates the session
+(the sessions list shows the risk) so mobile/VPN/Tailscale changes do not force
+a logout. Rolling access/refresh tokens with reuse detection, the authenticated
+handshake envelope, and step-up behavior remain deferred as **D-100**; the
+existing opaque session cookie + sliding expiry is unchanged.
 
 **FR-04 — Chat lifecycle release (S–M) — landed 2026-11-21.** A2/N-02: one
 `JobManager.forgetChat(chatID)` drops the chat's jobs, queue entries, target

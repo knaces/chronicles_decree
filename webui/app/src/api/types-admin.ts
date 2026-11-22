@@ -29,6 +29,8 @@ export interface SessionInfo {
   created_at: number;
   last_seen_at: number;
   current: boolean;
+  /** Empty when the device/UA/IP still match the login binding. */
+  risk?: string;
 }
 
 export interface SharedFile {

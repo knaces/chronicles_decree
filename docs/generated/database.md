@@ -6,7 +6,7 @@ Generated from a fresh store after the current migrations. The global system DB,
 
 ## App_Core.db (system)
 
-`schema_version`: **1**
+`schema_version`: **2**
 
 ### `invitations`
 
@@ -46,6 +46,10 @@ Foreign keys:
 | 2 | `created_at` | INTEGER | no | — | no |
 | 3 | `expires_at` | INTEGER | no | — | no |
 | 4 | `last_seen_at` | INTEGER | no | — | no |
+| 5 | `device_hash` | TEXT | no | `''` | no |
+| 6 | `ua_hash` | TEXT | no | `''` | no |
+| 7 | `ip_prefix` | TEXT | no | `''` | no |
+| 8 | `risk` | TEXT | no | `''` | no |
 
 Indexes:
 

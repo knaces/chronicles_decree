@@ -130,7 +130,11 @@ var systemStatements = []string{
 		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 		created_at INTEGER NOT NULL,
 		expires_at INTEGER NOT NULL,
-		last_seen_at INTEGER NOT NULL
+		last_seen_at INTEGER NOT NULL,
+		device_hash TEXT NOT NULL DEFAULT '',
+		ua_hash TEXT NOT NULL DEFAULT '',
+		ip_prefix TEXT NOT NULL DEFAULT '',
+		risk TEXT NOT NULL DEFAULT ''
 	)`,
 	`CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id)`,
 	`CREATE TABLE IF NOT EXISTS invitations (

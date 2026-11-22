@@ -42,9 +42,38 @@ var chatMigrations = []migration{
 
 var systemMigrations = []migration{
 	{version: 1, name: "baseline", apply: baselineMigration},
+	{version: 2, name: "session attestation", apply: systemSessionAttestationMigration},
 }
 
 func baselineMigration(context.Context, *sql.Tx) error { return nil }
+
+// systemSessionAttestationMigration adds the device/fingerprint binding to
+// login sessions: a hashed device token plus UA/IP risk signals.
+func systemSessionAttestationMigration(ctx context.Context, tx *sql.Tx) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"device_hash", `ALTER TABLE sessions ADD COLUMN device_hash TEXT NOT NULL DEFAULT ''`},
+		{"ua_hash", `ALTER TABLE sessions ADD COLUMN ua_hash TEXT NOT NULL DEFAULT ''`},
+		{"ip_prefix", `ALTER TABLE sessions ADD COLUMN ip_prefix TEXT NOT NULL DEFAULT ''`},
+		{"risk", `ALTER TABLE sessions ADD COLUMN risk TEXT NOT NULL DEFAULT ''`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('sessions') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
 
 // profileCharacterLorebookMigration turns character rows into specialized
 // lorebook sheets: persona flag plus the required notes/trigger columns and

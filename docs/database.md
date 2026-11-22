@@ -46,7 +46,7 @@ boundary) lives in [versioning.md](versioning.md).
 
 | Tier | Current version | Notes |
 |---|---|---|
-| System | 1 | `users`, `sessions`, `invitations`, `system_config` |
+| System | 2 | `users`, `sessions` (+ device/UA/IP attestation signals), `invitations`, `system_config` |
 | Profile | 11 | character lorebook fields → sharing metadata → tagged `images` gallery → `quick_reply` snippets → `universe_override` per-profile universe overrides → character `personality`/`example` text → drop legacy `api.type` (type is a connection column) → promptbook `created_by`/`version` metadata → `api.name` column (label moved out of the config blob) → lorebook book `created_by`/`version` metadata |
 | Chat | 6 | chatlog/swipe metadata → turn_group + turn_draft → `chat_state` notes → `turn_draft.pending` placeholders → image `variant_of`/`steps`/`cfg` |
 
