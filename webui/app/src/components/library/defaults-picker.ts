@@ -4,7 +4,7 @@ import type { DefaultsCatalog } from "../../api/types";
 import { errorMessage } from "../../api/errors";
 import { publishChange } from "../../state/changes";
 import { toast } from "../../state/toast";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 
 export type DefaultsPickerMode = "starter" | "reload";
 
@@ -28,6 +28,7 @@ export class DefaultsPicker extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       :host {
         position: fixed;
@@ -100,12 +101,6 @@ export class DefaultsPicker extends LitElement {
       .badge {
         color: var(--muted);
         font-size: var(--font-hint);
-      }
-      .actions {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        flex-wrap: wrap;
       }
       .spacer {
         flex: 1;

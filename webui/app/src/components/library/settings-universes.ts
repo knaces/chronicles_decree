@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles, libraryStyles } from "../ui/styles";
+import { sharedStyles, libraryStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
 import type { GuidedCardResult, UniverseCard, UniverseSummary } from "../../api/types";
@@ -56,18 +56,11 @@ export class SettingsUniverses extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     libraryStyles,
     css`
       .actions {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        flex-wrap: wrap;
         max-width: 900px;
-      }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
       }
     `,
   ];

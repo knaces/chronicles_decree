@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, uiStyles } from "../ui/styles";
 import type { LorebookSpec } from "../../api/types";
 import { toast } from "../../state/toast";
 import { entryMeta, entryTags } from "../../state/lorebook-filter";
@@ -28,6 +28,7 @@ export class UniverseLorebookTab extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     css`
       .lorebook-layout {
         display: grid;
@@ -91,11 +92,6 @@ export class UniverseLorebookTab extends LitElement {
       }
       .muted {
         color: var(--muted);
-      }
-      .row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
       }
     `,
   ];

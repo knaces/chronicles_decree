@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles, libraryStyles } from "../ui/styles";
+import { sharedStyles, libraryStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
 import type { PromptbookEntry } from "../../api/types";
@@ -39,6 +39,7 @@ export class SettingsPromptbook extends LitElement {
 
   static styles = [
     sharedStyles,
+    uiStyles,
     libraryStyles,
     css`
       .editor-form {
@@ -53,10 +54,6 @@ export class SettingsPromptbook extends LitElement {
       }
       .editor-form textarea {
         min-height: 12em;
-      }
-      .hint {
-        font-size: var(--font-hint);
-        color: var(--muted);
       }
     `,
   ];
