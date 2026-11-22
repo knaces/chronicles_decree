@@ -11,7 +11,7 @@
 //   - Quick replies live in their own profile-scoped package
 //     (server/src/quickreplies) with a profile DB table.
 //
-// Dependency rule: user → storage only. Consumers (scroll for the
+// Dependency rule: user → storage + sparse only. Consumers (scroll for the
 // chat-defines block, chat for future attachments) import user.
 package user
 
@@ -23,6 +23,7 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/notify"
+	"chronicles-decree/server/src/sparse"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -123,6 +124,32 @@ type ProfilePatch struct {
 	Clear  []string       `json:"clear,omitempty"`
 }
 
+// configDomains are the known `user.config` top-level domains. Values are
+// still open (the config is an escape hatch), but a clear name typo is
+// rejected instead of silently doing nothing.
+var configDomains = map[string]bool{
+	"characters":          true,
+	"chat":                true,
+	"compressor":          true,
+	"connections":         true,
+	"debug":               true,
+	"generation":          true,
+	"history":             true,
+	"image":               true,
+	"instruct_grouping":   true,
+	"layout":              true,
+	"lorebook":            true,
+	"party":               true,
+	"party_generation":    true,
+	"promptbook":          true,
+	"regex":               true,
+	"scroll":              true,
+	"state":               true,
+	"tokens":              true,
+	"ui":                  true,
+	"universe_generation": true,
+}
+
 // Patch applies a sparse profile update and returns the merged profile.
 func (m *Manager) Patch(ctx context.Context, patch ProfilePatch) (Profile, error) {
 	current, err := m.Get(ctx)
@@ -141,11 +168,10 @@ func (m *Manager) Patch(ctx context.Context, patch ProfilePatch) (Profile, error
 	if current.Config == nil {
 		current.Config = map[string]any{}
 	}
-	for _, key := range patch.Clear {
-		delete(current.Config, key)
+	merged, err := sparse.Merge(current.Config, patch.Config, patch.Clear, nil, configDomains)
+	if err != nil {
+		return Profile{}, err
 	}
-	for key, value := range patch.Config {
-		current.Config[key] = value
-	}
+	current.Config = merged
 	return m.Update(ctx, current)
 }

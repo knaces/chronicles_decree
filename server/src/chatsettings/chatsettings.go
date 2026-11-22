@@ -16,7 +16,7 @@ import (
 	"strings"
 	"sync"
 
-	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/sparse"
 )
 
 // universe_settings keys (type='config').
@@ -94,19 +94,14 @@ func Keys(patch any) map[string]bool {
 // over a value in the same patch. Unknown clear/value keys are rejected
 // so a typo cannot silently persist.
 func Merge(stored map[string]any, patch any, clear []string) (map[string]any, error) {
-	merged := make(map[string]any, len(stored)+8)
-	for k, v := range stored {
-		merged[k] = v
-	}
 	if patch == nil {
+		merged := make(map[string]any, len(stored))
+		for key, value := range stored {
+			merged[key] = value
+		}
 		return merged, nil
 	}
 	keys := Keys(patch)
-	for _, key := range clear {
-		if !keys[key] {
-			return nil, fmt.Errorf("%w: unknown override key %q", apperr.ErrValidation, key)
-		}
-	}
 	raw, err := json.Marshal(patch)
 	if err != nil {
 		return nil, fmt.Errorf("chatsettings: encode patch: %w", err)
@@ -116,16 +111,7 @@ func Merge(stored map[string]any, patch any, clear []string) (map[string]any, er
 		return nil, fmt.Errorf("chatsettings: decode patch: %w", err)
 	}
 	delete(next, "clear")
-	for key, value := range next {
-		if !keys[key] {
-			return nil, fmt.Errorf("%w: unknown override key %q", apperr.ErrValidation, key)
-		}
-		merged[key] = value
-	}
-	for _, key := range clear {
-		delete(merged, key)
-	}
-	return merged, nil
+	return sparse.Merge(stored, next, clear, keys, keys)
 }
 
 // MergeJSON is Merge over the stored JSON text written by

@@ -101,7 +101,10 @@ phase; do not log every commit here.
   display-stripped labels, canonical-or-display target resolution, and a
   space-open migration that renames legacy books, moves their entries, and
   rewrites chat `lorebook.refs`; book import/export is deferred (D-099) on the
-  same metadata shape. Full `scripts/check` passed.
+  same metadata shape. FR-07 unified the sparse-patch engines:
+  `sparse.Merge(stored, values, clear, knownValues, knownClear)` is used by
+  chat settings (typed schema) and profile config (open values, validated
+  clear domains), with unit tests. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 

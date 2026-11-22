@@ -66,6 +66,39 @@ func TestProfileRoundTrip(t *testing.T) {
 	}
 }
 
+// TestPatchSparse pins the shared sparse policy: new config domains are
+// tolerated, but a clear-name typo is rejected and clear removes the key.
+func TestPatchSparse(t *testing.T) {
+	t.Parallel()
+	m, _ := newStack(t)
+	ctx := context.Background()
+	if _, err := m.Update(ctx, user.Profile{
+		Name: "Knace",
+		Config: map[string]any{
+			"ui": map[string]any{"radius": 6},
+		},
+	}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	got, err := m.Patch(ctx, user.ProfilePatch{Config: map[string]any{"future": 1}})
+	if err != nil {
+		t.Fatalf("Patch new domain: %v", err)
+	}
+	if got.Config["future"] != float64(1) && got.Config["future"] != 1 {
+		t.Fatalf("new domain not stored: %#v", got.Config)
+	}
+	if _, err := m.Patch(ctx, user.ProfilePatch{Clear: []string{"typo"}}); err == nil {
+		t.Fatal("clear typo should fail")
+	}
+	got, err = m.Patch(ctx, user.ProfilePatch{Clear: []string{"ui"}})
+	if err != nil {
+		t.Fatalf("Patch clear ui: %v", err)
+	}
+	if _, ok := got.Config["ui"]; ok {
+		t.Fatalf("ui not cleared: %#v", got.Config)
+	}
+}
+
 // TestUpdateValidation pins the name requirement.
 func TestUpdateValidation(t *testing.T) {
 	t.Parallel()

@@ -395,7 +395,7 @@ direction to settle in the packet, not a decision already made.
 | N-03 | A3 template identity + duplicate names | FR-06A, FR-06B, FR-06C | closed |
 | N-04 | A4 labels, references, creation dates | FR-08A, FR-08B, FR-08C | landed |
 | N-05 | A5 preview/tokenizer connection gate | FR-05 | landed |
-| N-06 | A6 two sparse-patch engines | FR-07 | not started |
+| N-06 | A6 two sparse-patch engines | FR-07 | landed |
 | N-07 | B1/B2 override forms and scopes | FR-11A, FR-11B | landed: shell + history, images (both scopes), chat compression |
 | N-08 | B7 job-start handlers | FR-14 | landed: `startJob`/`finishJob` + five simple CRUD conversions |
 | N-09 | B3 error text | FR-10 | landed |
@@ -859,7 +859,14 @@ Universe cards already write `<name>.json`; universe character cards keep
 `characters/<key>.json` because the key is the stable `(source, source_key)`
 identity (a name-named file would churn imports on rename).
 
-**FR-07 — Sparse-patch parity (S–M).** A6/N-06; one merge/clear policy + tests.
+**FR-07 — Sparse-patch parity (S–M) — landed 2026-11-21.** A6/N-06: one
+`sparse.Merge(stored, values, clear, knownValues, knownClear)` owns the merge:
+copy stored, validate clear/value keys when a set is supplied, apply values,
+then delete cleared keys (clear wins). `chatsettings.Merge` passes its typed
+schema for both; `user.Manager.Patch` leaves values open (config is an escape
+hatch) but validates clear names against the known `user.config` domains, so a
+typo fails instead of silently doing nothing. Unit tests cover typed/untyped
+patches, clear-wins, and the profile domain typo.
 
 **FR-08A — Identity rules and creation UX (M) — landed 2026-11-21.** A4/N-04:
 `identity.CreatedAt` decodes the date code (including the duplicate slot and

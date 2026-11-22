@@ -251,9 +251,11 @@
 | `server/src/chat/variants_test.go` | `TestWithReasoning` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestKeysFromTags` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeClearWins` | test |
+| `server/src/chatsettings/chatsettings_test.go` | `TestMergeNilPatchCopiesStored` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergePreservesUnrelatedStoredKeys` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeRejectsUnknownKeys` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeSparseKeepsEarlierFields` | test |
+| `server/src/chatsettings/chatsettings_test.go` | `TestMergeUnknownKeyPaths` | test |
 | `server/src/chatsettings/state_test.go` | `TestParseStateBlock` | test |
 | `server/src/chatsettings/state_test.go` | `TestParseStateSections` | test |
 | `server/src/chatsettings/state_test.go` | `TestWritableNamesAndInstruction` | test |
@@ -548,6 +550,9 @@
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsCharacterTemplates` | test |
 | `server/src/space/space_test.go` | `TestSpacesAreIsolated` | test |
+| `server/src/sparse/sparse_test.go` | `TestMergeClearWinsOverValue` | test |
+| `server/src/sparse/sparse_test.go` | `TestMergeTyped` | test |
+| `server/src/sparse/sparse_test.go` | `TestMergeUntyped` | test |
 | `server/src/storage/api_type_migration_test.go` | `TestProfileAPITypeMigration` | test |
 | `server/src/storage/backup_test.go` | `TestBackupData` | test |
 | `server/src/storage/branch_test.go` | `TestCloneChatBranchCopiesRows` | test |
@@ -625,6 +630,7 @@
 | `server/src/universe/rename_copy_test.go` | `TestDuplicateUniverseMentionsCreationDate` | test |
 | `server/src/universe/rename_copy_test.go` | `TestRenameMovesFolderAndCard` | test |
 | `server/src/universe/templates_test.go` | `TestShippedUniversesLoad` | test |
+| `server/src/user/user_test.go` | `TestPatchSparse` | test |
 | `server/src/user/user_test.go` | `TestProfileRoundTrip` | test |
 | `server/src/user/user_test.go` | `TestUpdateValidation` | test |
 

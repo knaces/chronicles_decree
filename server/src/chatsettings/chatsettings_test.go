@@ -55,6 +55,29 @@ func TestMergeSparseKeepsEarlierFields(t *testing.T) {
 	}
 }
 
+func TestMergeNilPatchCopiesStored(t *testing.T) {
+	t.Parallel()
+	stored := map[string]any{"enabled": true}
+	got, err := chatsettings.Merge(stored, nil, nil)
+	if err != nil {
+		t.Fatalf("merge nil: %v", err)
+	}
+	got["enabled"] = false
+	if stored["enabled"] != true {
+		t.Fatalf("merge mutated stored map: %v", stored)
+	}
+}
+
+func TestMergeUnknownKeyPaths(t *testing.T) {
+	t.Parallel()
+	if _, err := chatsettings.Merge(nil, samplePatch{Text: strPtr("x")}, []string{"bogus"}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("unknown clear = %v", err)
+	}
+	if _, err := chatsettings.Merge(nil, map[string]any{"bogus": 1}, nil); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("unknown value = %v", err)
+	}
+}
+
 func TestMergeClearWins(t *testing.T) {
 	t.Parallel()
 	enabled := true
