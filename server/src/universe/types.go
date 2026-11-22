@@ -34,10 +34,6 @@ import (
 	"chronicles-decree/server/src/regex"
 )
 
-func vf(format string, args ...any) error {
-	return fmt.Errorf("%w: "+format, append([]any{apperr.ErrValidation}, args...)...)
-}
-
 // Universe is one universe card.
 type Universe struct {
 	// Name is the unique id; chats reference universes by name.

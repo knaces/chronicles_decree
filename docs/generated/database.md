@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **12**
+`schema_version`: **13**
 
 ### `api`
 
@@ -315,6 +315,43 @@ Indexes:
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
 | `sqlite_autoindex_secret_1` | yes | name | u | no |
+
+### `universe`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `name` | TEXT | no | — | no |
+| 2 | `config` | TEXT | no | — | no |
+| 3 | `source` | TEXT | no | `''` | no |
+| 4 | `source_key` | TEXT | no | `''` | no |
+| 5 | `origin_version` | TEXT | no | `''` | no |
+| 6 | `edited_at` | INTEGER | no | `0` | no |
+| 7 | `created_at` | INTEGER | no | `0` | no |
+| 8 | `updated_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_universe_1` | yes | name | u | no |
+| `universe_source` | no | source, source_key | c | no |
+
+### `universe_character`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `universe_id` | INTEGER | no | — | yes |
+| 1 | `key` | TEXT | no | — | yes |
+| 2 | `config` | TEXT | no | — | no |
+| 3 | `created_at` | INTEGER | no | `0` | no |
+| 4 | `updated_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_universe_character_1` | yes | universe_id, key | pk | no |
 
 ### `universe_override`
 

@@ -3,6 +3,26 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-22 - D-105 storage migration (profile-owned definitions)
+
+**Scope**
+- Profile v13 adds `universe` and `universe_character`; universe cards and
+  their local cast now live in `profile.db` while images stay under
+  `<data>/universes/<name>/images`.
+- `defaults/universe` is the read-only shipped catalog: the starter/reload
+  picker and `InstallTemplate` copy cards explicitly; `ExportFiles`/`Import`
+  project rows for JSON and tar.zst bundles.
+- Legacy `<data>/universes/*` folders are imported once
+  (`user.config.universe_folders_migrated`), and bundles now carry a
+  `universe.json` card plus `characters/` and `images/`.
+- Picker follow-up: reload preselects missing entries, the catalog scans the
+  template root (imported cards stay listed), and the picker runs from the
+  master shell or a popped-out Settings window.
+
+**Verification**
+- Go tests/vet/lint and WebUI tests/build; live starter picker and reload on a
+  packaged build; full `scripts/check` gate.
+
 ## 2026-11-21 - Foundation replan (analysis, no behavior change)
 
 **Scope**

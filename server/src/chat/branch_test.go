@@ -29,14 +29,8 @@ func newBranchStack(t *testing.T) (*chat.Manager, *storage.Manager, *lorebookmgr
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	root := filepath.Join(t.TempDir(), "templates", "universe")
-	if err := writeCard(root, "CYOA", cardJSON); err != nil {
-		t.Fatalf("write card: %v", err)
-	}
-	universes := universe.New(root)
-	if err := universes.Load(); err != nil {
-		t.Fatalf("universe load: %v", err)
-	}
+	seedUniverse(t, store, "CYOA", cardJSON)
+	universes := universe.New(store, "")
 	apis := api.New(store)
 	scrollEngine := scroll.New(store, universes, apis, user.New(store), promptbook.New(store), character.New(store))
 	lorebookMgr := lorebookmgr.New(store, universes)

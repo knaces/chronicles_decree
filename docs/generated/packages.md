@@ -46,12 +46,12 @@ Generated from `go list -json ./...` in `server/`.
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |
-| `src/storage` | 32 | 19 | src/fsutil |
+| `src/storage` | 33 | 20 | src/fsutil |
 | `src/summarizer` | 1 | 1 | src/action |
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 | src/api |
-| `src/universe` | 7 | 9 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify, src/regex |
+| `src/universe` | 7 | 9 | src/apperr, src/character, src/fsutil, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/notify, src/regex, src/storage |
 | `src/user` | 1 | 1 | src/apperr, src/notify, src/sparse, src/storage |
 
 ## Dependency graph
@@ -267,6 +267,7 @@ flowchart LR
   p45 --> p27
   p45 --> p31
   p45 --> p35
+  p45 --> p40
   p45 --> p6
   p46 --> p31
   p46 --> p39

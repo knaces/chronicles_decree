@@ -118,33 +118,15 @@ func (h *handlers) collectUniverseFiles(name string) ([]bundle.File, error) {
 	}
 	var files []bundle.File
 	for _, universeName := range names {
-		folder, ok := h.deps.Universes.ExportFolder(universeName)
-		if !ok {
-			return nil, fmt.Errorf("%w: universe %q not found", apperr.ErrValidation, universeName)
+		exported, err := h.deps.Universes.ExportFiles(universeName)
+		if err != nil {
+			return nil, fmt.Errorf("bundle: universe %q: %w", universeName, err)
 		}
 		prefix := "universe_" + archiveSegment(universeName)
-		err := filepath.WalkDir(folder, func(p string, d os.DirEntry, err error) error {
-			if err != nil {
-				return err
-			}
-			if d.IsDir() {
-				return nil
-			}
-			rel, err := filepath.Rel(folder, p)
-			if err != nil {
-				return err
-			}
-			data, err := os.ReadFile(p)
-			if err != nil {
-				return err
-			}
+		for _, file := range exported {
 			files = append(files, bundle.File{
-				Path: path.Join(prefix, filepath.ToSlash(rel)), Data: data,
+				Path: path.Join(prefix, filepath.ToSlash(file.Path)), Data: file.Data,
 			})
-			return nil
-		})
-		if err != nil {
-			return nil, fmt.Errorf("bundle: read universe %q: %w", universeName, err)
 		}
 	}
 	return files, nil

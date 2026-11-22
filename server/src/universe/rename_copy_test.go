@@ -2,8 +2,6 @@ package universe_test
 
 import (
 	"errors"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -11,28 +9,20 @@ import (
 	"chronicles-decree/server/src/universe"
 )
 
-// TestRenameMovesFolderAndCard pins the folder==name invariant: a rename keeps
-// the creation code, moves the folder and its characters, and rewrites the card
-// file to the new canonical name.
-func TestRenameMovesFolderAndCard(t *testing.T) {
+// TestRenameKeepsCardAndCharacters pins that a rename keeps the creation
+// code, the local character rows, and the image gallery.
+func TestRenameKeepsCardAndCharacters(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	m := universe.New(root)
-	m.SetClock(fixedClock())
-	if err := m.Load(); err != nil {
-		t.Fatalf("Load: %v", err)
+	m, _ := newManager(t, "")
+	created := mustSave(t, m, universe.Universe{Name: "Old", Note: "meta"})
+	if _, _, err := m.CreateCharacter(created.Name, universe.CharacterCard{Name: "Knight"}); err != nil {
+		t.Fatalf("create character: %v", err)
 	}
-	created, err := m.Save(universe.Universe{Name: "Old", Note: "meta"}, false)
+	withImage, err := m.AddImage(created.Name, []byte("png"), ".png", "", nil)
 	if err != nil {
-		t.Fatalf("Save: %v", err)
+		t.Fatalf("AddImage: %v", err)
 	}
-	oldFolder := filepath.Join(root, created.Name)
-	if err := os.MkdirAll(filepath.Join(oldFolder, "characters"), 0o755); err != nil {
-		t.Fatalf("mkdir characters: %v", err)
-	}
-	if err := os.WriteFile(filepath.Join(oldFolder, "characters", "knight.json"), []byte(`{"name":"Knight"}`), 0o644); err != nil {
-		t.Fatalf("write character: %v", err)
-	}
+	image := withImage.Images[0].File
 
 	renamed, err := m.Rename(created.Name, "New")
 	if err != nil {
@@ -41,24 +31,20 @@ func TestRenameMovesFolderAndCard(t *testing.T) {
 	if identity.CodeOf(renamed.Name) != identity.CodeOf(created.Name) || identity.DisplayName(renamed.Name) != "New" {
 		t.Fatalf("renamed = %q from %q", renamed.Name, created.Name)
 	}
-	newFolder := filepath.Join(root, renamed.Name)
-	if _, err := os.Stat(filepath.Join(newFolder, renamed.Name+".json")); err != nil {
-		t.Fatalf("new card file: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(newFolder, "characters", "knight.json")); err != nil {
-		t.Fatalf("character did not move: %v", err)
-	}
-	if _, err := os.Stat(oldFolder); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("old folder still exists: %v", err)
-	}
 	if _, ok := m.Get(created.Name); ok {
 		t.Fatal("old name still loads")
 	}
-	if got, ok := m.Get(renamed.Name); !ok || got.Name != renamed.Name {
+	got, ok := m.Get(renamed.Name)
+	if !ok || got.Name != renamed.Name {
 		t.Fatalf("new name = %+v, ok=%v", got, ok)
 	}
+	if len(got.Characters) != 1 || got.Characters[0].Key != "Knight" {
+		t.Fatalf("characters after rename = %+v", got.Characters)
+	}
+	if _, err := m.ImageFile(renamed.Name, image); err != nil {
+		t.Fatalf("image did not move: %v", err)
+	}
 
-	// A rename onto an existing canonical name is a conflict.
 	if _, err := m.Save(universe.Universe{Name: "Other"}, false); err != nil {
 		t.Fatalf("Save Other: %v", err)
 	}
@@ -71,12 +57,7 @@ func TestRenameMovesFolderAndCard(t *testing.T) {
 // disambiguates a same-day duplicate.
 func TestDuplicateUniverseMentionsCreationDate(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	m := universe.New(root)
-	m.SetClock(fixedClock())
-	if err := m.Load(); err != nil {
-		t.Fatalf("Load: %v", err)
-	}
+	m, _ := newManager(t, "")
 	if _, err := m.Save(universe.Universe{Name: "Old"}, false); err != nil {
 		t.Fatalf("Save: %v", err)
 	}
@@ -90,16 +71,8 @@ func TestDuplicateUniverseMentionsCreationDate(t *testing.T) {
 // " COPY 2"; an explicit duplicate name still conflicts.
 func TestCopyDefaultNames(t *testing.T) {
 	t.Parallel()
-	root := t.TempDir()
-	m := universe.New(root)
-	m.SetClock(fixedClock())
-	if err := m.Load(); err != nil {
-		t.Fatalf("Load: %v", err)
-	}
-	base, err := m.Save(universe.Universe{Name: "Base"}, false)
-	if err != nil {
-		t.Fatalf("Save: %v", err)
-	}
+	m, _ := newManager(t, "")
+	base := mustSave(t, m, universe.Universe{Name: "Base"})
 	first, err := m.Copy(base.Name, "")
 	if err != nil {
 		t.Fatalf("first copy: %v", err)
@@ -113,9 +86,6 @@ func TestCopyDefaultNames(t *testing.T) {
 	}
 	if identity.DisplayName(second.Name) != "Base COPY 2" {
 		t.Fatalf("second copy name = %q", second.Name)
-	}
-	if _, err := os.Stat(filepath.Join(root, first.Name, first.Name+".json")); err != nil {
-		t.Fatalf("copy card: %v", err)
 	}
 	if _, err := m.Copy(base.Name, "Base COPY"); !errors.Is(err, universe.ErrExists) {
 		t.Fatalf("explicit duplicate copy = %v", err)

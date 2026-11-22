@@ -1,12 +1,10 @@
 package universe
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
@@ -14,27 +12,27 @@ import (
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/library"
+	"chronicles-decree/server/src/storage"
 )
 
-// Character cards are folder assets: <folder>/characters/<key>.json, one
-// sheet per file, key = file stem. Authoring through the app writes those
-// files directly instead of touching universe.json, so hand-authored cards
-// and app-authored cards are the same thing on disk.
+// Character cards are universe-local rows in `universe_character`, one sheet
+// per key. Authoring through the app writes those rows; the universe card is
+// untouched.
 //
 // Identity rules match the rest of the app:
 //   - the card name is canonical (<date code>_<display>) for cards created
-//     here; the display name is validated and unique within the folder;
+//     here; the display name is validated and unique within the universe;
 //   - the key is the stable card id: allocated from the display name on
 //     create and never renamed, so a library import stays linked to the card
 //     (source+key) while the display name changes;
 //   - a duplicate is a new entity: it takes today's code and the next
 //     identity slot, exactly like a copied universe.
 
-// characterKeyRe is the accepted card file stem. Keys are an opaque id, but
-// they become file names, so they stay ASCII and conservative.
+// characterKeyRe is the accepted card key. Keys become identifiers in the
+// database but stay ASCII and conservative.
 var characterKeyRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$`)
 
-// windowsReserved are device names a file stem cannot be on Windows.
+// windowsReserved are device names a key cannot be.
 var windowsReserved = map[string]bool{
 	"con": true, "prn": true, "aux": true, "nul": true,
 	"com1": true, "com2": true, "com3": true, "com4": true,
@@ -43,12 +41,11 @@ var windowsReserved = map[string]bool{
 	"lpt5": true, "lpt6": true, "lpt7": true, "lpt8": true, "lpt9": true,
 }
 
-// CreateCharacter writes a new card into the universe folder's characters
-// directory and reloads. Only private (writable) universes accept cards.
+// CreateCharacter adds a new card to one universe.
 func (m *Manager) CreateCharacter(universeName string, card CharacterCard) (Universe, CharacterCard, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	dir, current, err := m.charactersDirLocked(universeName)
+	current, rec, err := m.cardLocked(universeName)
 	if err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
@@ -60,7 +57,7 @@ func (m *Manager) CreateCharacter(universeName string, card CharacterCard) (Univ
 	if _, taken := characterNamed(current, card.Name); taken {
 		return Universe{}, CharacterCard{}, characterNameTaken(card.Name, universeName)
 	}
-	key, err := allocateCharacterKey(dir, display)
+	key, err := m.allocateCharacterKey(rec.ID, display)
 	if err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
@@ -68,7 +65,7 @@ func (m *Manager) CreateCharacter(universeName string, card CharacterCard) (Univ
 	if err := prepareCharacterCard(&card, display); err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
-	if err := writeCharacterFile(dir, card); err != nil {
+	if err := m.writeCharacter(rec.ID, card); err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
 	return m.reloadCharacterLocked(universeName, key)
@@ -85,7 +82,7 @@ func (m *Manager) UpdateCharacter(universeName, key string, card CharacterCard) 
 	if !validCharacterKey(key) {
 		return Universe{}, CharacterCard{}, vf("invalid character key %q", key)
 	}
-	dir, current, err := m.charactersDirLocked(universeName)
+	current, rec, err := m.cardLocked(universeName)
 	if err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
@@ -114,7 +111,7 @@ func (m *Manager) UpdateCharacter(universeName, key string, card CharacterCard) 
 	if err := prepareCharacterCard(&card, display); err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
-	if err := writeCharacterFile(dir, card); err != nil {
+	if err := m.writeCharacter(rec.ID, card); err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
 	return m.reloadCharacterLocked(universeName, key)
@@ -130,7 +127,7 @@ func (m *Manager) CopyCharacter(universeName, key, newName string) (Universe, Ch
 	if !validCharacterKey(key) {
 		return Universe{}, CharacterCard{}, vf("invalid character key %q", key)
 	}
-	dir, current, err := m.charactersDirLocked(universeName)
+	current, rec, err := m.cardLocked(universeName)
 	if err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
@@ -161,7 +158,7 @@ func (m *Manager) CopyCharacter(universeName, key, newName string) (Universe, Ch
 	copied.Key = ""
 	copied.Name = canonical
 	display := identity.DisplayName(canonical)
-	copiedKey, err := allocateCharacterKey(dir, display)
+	copiedKey, err := m.allocateCharacterKey(rec.ID, display)
 	if err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
@@ -169,14 +166,13 @@ func (m *Manager) CopyCharacter(universeName, key, newName string) (Universe, Ch
 	if err := prepareCharacterCard(&copied, display); err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
-	if err := writeCharacterFile(dir, copied); err != nil {
+	if err := m.writeCharacter(rec.ID, copied); err != nil {
 		return Universe{}, CharacterCard{}, err
 	}
 	return m.reloadCharacterLocked(universeName, copiedKey)
 }
 
-// DeleteCharacter removes one card file and reloads. The universe card
-// itself is untouched.
+// DeleteCharacter removes one card row; the universe card is untouched.
 func (m *Manager) DeleteCharacter(universeName, key string) (Universe, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
@@ -184,42 +180,50 @@ func (m *Manager) DeleteCharacter(universeName, key string) (Universe, error) {
 	if !validCharacterKey(key) {
 		return Universe{}, vf("invalid character key %q", key)
 	}
-	dir, current, err := m.charactersDirLocked(universeName)
+	current, rec, err := m.cardLocked(universeName)
 	if err != nil {
 		return Universe{}, err
 	}
 	if _, ok := current.Character(key); !ok {
 		return Universe{}, characterNotFound(key, universeName)
 	}
-	if err := os.Remove(characterPath(dir, key)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err := m.store.DeleteUniverseCharacter(context.Background(), rec.ID, key); err != nil {
 		return Universe{}, fmt.Errorf("universe: delete character %q: %w", key, err)
 	}
 	return m.reloadCharactersLocked(universeName)
 }
 
-// charactersDirLocked resolves the writable characters directory and the
-// currently loaded card. The caller holds writeMu.
-func (m *Manager) charactersDirLocked(universeName string) (string, Universe, error) {
+// cardLocked resolves the universe card and its storage row. The caller holds
+// writeMu.
+func (m *Manager) cardLocked(universeName string) (Universe, storage.UniverseRecord, error) {
 	universeName = strings.TrimSpace(universeName)
-	m.mu.RLock()
-	folder, ok := m.folders[universeName]
-	private := m.private[universeName]
-	m.mu.RUnlock()
-	if !ok {
-		return "", Universe{}, ErrNotFound
+	rec, err := m.store.GetUniverse(context.Background(), universeName)
+	if err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return Universe{}, storage.UniverseRecord{}, ErrNotFound
+		}
+		return Universe{}, storage.UniverseRecord{}, err
 	}
-	if !private || folder == "" {
-		return "", Universe{}, fmt.Errorf(
-			"%w: template universe %q is read-only; copy it first", apperr.ErrValidation, universeName)
+	current, err := m.decodeRecord(context.Background(), rec)
+	if err != nil {
+		return Universe{}, storage.UniverseRecord{}, err
 	}
-	current, ok := m.Get(universeName)
-	if !ok {
-		return "", Universe{}, ErrNotFound
-	}
-	return filepath.Join(m.root, folder, charactersDir), current, nil
+	return *current, rec, nil
 }
 
-// reloadCharacterLocked reloads the folder and returns the written card.
+// writeCharacter persists one card row as JSON.
+func (m *Manager) writeCharacter(universeID int64, card CharacterCard) error {
+	raw, err := json.MarshalIndent(card, "", "  ")
+	if err != nil {
+		return fmt.Errorf("universe: encode character %q: %w", card.Key, err)
+	}
+	if err := m.store.PutUniverseCharacter(context.Background(), universeID, card.Key, string(raw)); err != nil {
+		return fmt.Errorf("universe: write character %q: %w", card.Key, err)
+	}
+	return nil
+}
+
+// reloadCharacterLocked returns the written card and announces the change.
 func (m *Manager) reloadCharacterLocked(universeName, key string) (Universe, CharacterCard, error) {
 	card, err := m.reloadCharactersLocked(universeName)
 	if err != nil {
@@ -232,10 +236,8 @@ func (m *Manager) reloadCharacterLocked(universeName, key string) (Universe, Cha
 	return card, saved, nil
 }
 
-// reloadCharactersLocked rescans the roots (unrelated folder warnings must
-// not fail the write) and announces the change.
+// reloadCharactersLocked re-reads the card and announces the change.
 func (m *Manager) reloadCharactersLocked(universeName string) (Universe, error) {
-	_ = m.loadLocked()
 	card, ok := m.Get(universeName)
 	if !ok {
 		return Universe{}, fmt.Errorf("universe: %q did not load after character write", universeName)
@@ -245,7 +247,7 @@ func (m *Manager) reloadCharactersLocked(universeName string) (Universe, error) 
 }
 
 // prepareCharacterCard applies the shared sheet contract to the prose
-// blocks and extra lore entries before the file is written.
+// blocks and extra lore entries before the row is written.
 func prepareCharacterCard(card *CharacterCard, display string) error {
 	if strings.TrimSpace(card.Name) == "" {
 		return vf("character name is required")
@@ -259,34 +261,16 @@ func prepareCharacterCard(card *CharacterCard, display string) error {
 	return character.NormalizeEntries(card.Entries)
 }
 
-// writeCharacterFile writes one card as indented JSON.
-func writeCharacterFile(dir string, card CharacterCard) error {
-	raw, err := json.MarshalIndent(card, "", "  ")
-	if err != nil {
-		return fmt.Errorf("universe: encode character %q: %w", card.Key, err)
-	}
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return fmt.Errorf("universe: create characters dir: %w", err)
-	}
-	if err := os.WriteFile(characterPath(dir, card.Key), raw, 0o644); err != nil {
-		return fmt.Errorf("universe: write character %q: %w", card.Key, err)
-	}
-	return nil
-}
-
-// allocateCharacterKey derives a free file stem from the display name.
-func allocateCharacterKey(dir, display string) (string, error) {
+// allocateCharacterKey derives a free key from the display name.
+func (m *Manager) allocateCharacterKey(universeID int64, display string) (string, error) {
 	base := library.Slug(display, "character")
-	taken := map[string]bool{}
-	entries, err := os.ReadDir(dir)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return "", fmt.Errorf("universe: read characters dir: %w", err)
+	rows, err := m.store.ListUniverseCharacters(context.Background(), universeID)
+	if err != nil {
+		return "", fmt.Errorf("universe: read characters: %w", err)
 	}
-	for _, e := range entries {
-		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
-			continue
-		}
-		taken[strings.ToLower(strings.TrimSuffix(e.Name(), ".json"))] = true
+	taken := map[string]bool{}
+	for _, row := range rows {
+		taken[strings.ToLower(row.Key)] = true
 	}
 	for i := 1; i < 1000; i++ {
 		candidate := base
@@ -300,8 +284,7 @@ func allocateCharacterKey(dir, display string) (string, error) {
 	return "", fmt.Errorf("%w: no free character key for %q", apperr.ErrConflict, display)
 }
 
-// validCharacterKey reports whether a caller-supplied key is safe to use as
-// a file stem.
+// validCharacterKey reports whether a caller-supplied key is safe.
 func validCharacterKey(key string) bool {
 	key = strings.TrimSpace(key)
 	if !characterKeyRe.MatchString(key) {
@@ -318,11 +301,6 @@ func characterNamed(u Universe, name string) (CharacterCard, bool) {
 		}
 	}
 	return CharacterCard{}, false
-}
-
-// characterPath resolves <dir>/<key>.json.
-func characterPath(dir, key string) string {
-	return filepath.Join(dir, key+".json")
 }
 
 func characterNotFound(key, universeName string) error {

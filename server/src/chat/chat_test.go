@@ -2,8 +2,6 @@ package chat_test
 
 import (
 	"context"
-	"os"
-	"path/filepath"
 	"testing"
 	"time"
 
@@ -49,14 +47,8 @@ func newStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager) {
 		}
 	})
 
-	root := filepath.Join(t.TempDir(), "templates", "universe")
-	if err := writeCard(root, "CYOA", cardJSON); err != nil {
-		t.Fatalf("write card: %v", err)
-	}
-	universes := universe.New(root)
-	if err := universes.Load(); err != nil {
-		t.Fatalf("universe load: %v", err)
-	}
+	seedUniverse(t, store, "CYOA", cardJSON)
+	universes := universe.New(store, "")
 
 	fs := &fakeScroll{}
 	m := chat.New(store, universes, api.New(store), fs)
@@ -64,12 +56,14 @@ func newStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager) {
 	return m, fs, store
 }
 
-func writeCard(root, name, body string) error {
-	dir := filepath.Join(root, name)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+// seedUniverse stores one fixture card directly (no identity stamping).
+func seedUniverse(t *testing.T, store *storage.Manager, name, body string) {
+	t.Helper()
+	if _, err := store.SaveUniverse(context.Background(), storage.UniverseRecord{
+		Name: name, Config: body,
+	}); err != nil {
+		t.Fatalf("seed universe %q: %v", name, err)
 	}
-	return os.WriteFile(filepath.Join(dir, "universe.json"), []byte(body), 0o644)
 }
 
 const cardJSON = `{

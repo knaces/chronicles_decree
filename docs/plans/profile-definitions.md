@@ -1,8 +1,9 @@
 # Profile Definitions and Defaults Ownership (D-105)
 
-Status: steps 1-3 and the starter/reload picker landed 2026-11-22 (profile
-prompt snapshot + starter import API + first-load UI); universe DB move, media
-index, and reset remain. This replaces the earlier "copy every definition file
+Status: steps 1-3, the starter/reload picker, and the universe DB move
+landed 2026-11-22 (profile prompt snapshot + starter import API + first-load
+UI + `universe`/`universe_character` tables with folder migration); the media
+index and reset remain. This replaces the earlier "copy every definition file
 into the profile" sketch with a DB-authoritative model.
 
 ## Landed
@@ -25,6 +26,13 @@ into the profile" sketch with a DB-authoritative model.
   overwrite existing ones, and the catalog scans the template root so imported
   universes stay listed. Character templates are no longer auto-synced at
   space open.
+- **Universe DB move (2026-11-22):** profile v13 adds `universe` and
+  `universe_character`; `universe.Manager` reads/writes those rows and the
+  `<data>/universes/<name>/images` gallery. `defaults/universe` is only the
+  shipped catalog (catalog + `InstallTemplate`), bundles project rows through
+  `ExportFiles`/`Import`, and `MigrateFolders` imports the pre-DB folders once
+  (`user.config.universe_folders_migrated`). Media index/batches and reset are
+  still open.
 
 ## Decisions
 

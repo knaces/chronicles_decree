@@ -30,9 +30,7 @@ func (m *Manager) PutLorebook(universeName, rule string, spec lorebooks.Spec) er
 	if universeName == "" || rule == "" {
 		return fmt.Errorf("%w: universe and rule name are required", apperr.ErrValidation)
 	}
-	m.mu.RLock()
-	card, ok := m.byName[universeName]
-	m.mu.RUnlock()
+	card, ok := m.Get(universeName)
 	if !ok {
 		return ErrNotFound
 	}
@@ -53,9 +51,7 @@ func (m *Manager) DeleteLorebook(universeName, rule string) error {
 	if universeName == "" || rule == "" {
 		return fmt.Errorf("%w: universe and rule name are required", apperr.ErrValidation)
 	}
-	m.mu.RLock()
-	card, ok := m.byName[universeName]
-	m.mu.RUnlock()
+	card, ok := m.Get(universeName)
 	if !ok {
 		return ErrNotFound
 	}
@@ -74,9 +70,7 @@ func (m *Manager) ReplaceLorebook(universeName string, entries map[string]lorebo
 	if universeName == "" {
 		return fmt.Errorf("%w: universe name is required", apperr.ErrValidation)
 	}
-	m.mu.RLock()
-	card, ok := m.byName[universeName]
-	m.mu.RUnlock()
+	card, ok := m.Get(universeName)
 	if !ok {
 		return ErrNotFound
 	}

@@ -3,8 +3,6 @@ package scroll_test
 import (
 	"context"
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -62,18 +60,12 @@ func newStackCard(t *testing.T, cardBody string) (*scroll.Manager, *storage.Mana
 		}
 	})
 
-	root := filepath.Join(t.TempDir(), "templates", "universe")
-	dir := filepath.Join(root, "CYOA")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
+	if _, err := store.SaveUniverse(context.Background(), storage.UniverseRecord{
+		Name: "CYOA", Config: cardBody,
+	}); err != nil {
+		t.Fatalf("seed universe: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "universe.json"), []byte(cardBody), 0o644); err != nil {
-		t.Fatalf("write card: %v", err)
-	}
-	universes := universe.New(root)
-	if err := universes.Load(); err != nil {
-		t.Fatalf("universe load: %v", err)
-	}
+	universes := universe.New(store, "")
 
 	m := scroll.New(store, universes, api.New(store), user.New(store), promptbook.New(store), character.New(store))
 	m.SetLorebooks(lorebookmgr.New(store, universes))

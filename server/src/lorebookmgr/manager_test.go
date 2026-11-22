@@ -4,8 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -108,19 +106,12 @@ func newStack(t *testing.T) (*lorebookmgr.Manager, *storage.Manager, int64) {
 	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "Tester"}); err != nil {
 		t.Fatalf("UpdateUser: %v", err)
 	}
-	root := filepath.Join(t.TempDir(), "templates", "universe")
-	dir := filepath.Join(root, "CYOA")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		t.Fatalf("mkdir: %v", err)
+	if _, err := store.SaveUniverse(ctx, storage.UniverseRecord{
+		Name: "CYOA", Config: `{"name":"CYOA","instructions":[],"scenarios":[]}`,
+	}); err != nil {
+		t.Fatalf("seed universe: %v", err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "universe.json"),
-		[]byte(`{"name":"CYOA","instructions":[],"scenarios":[]}`), 0o644); err != nil {
-		t.Fatalf("write card: %v", err)
-	}
-	universes := universe.New(root)
-	if err := universes.Load(); err != nil {
-		t.Fatalf("universe load: %v", err)
-	}
+	universes := universe.New(store, "")
 	chatID, err := store.CreateChat(ctx)
 	if err != nil {
 		t.Fatalf("CreateChat: %v", err)

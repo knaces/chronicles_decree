@@ -1,6 +1,7 @@
 package universe
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,12 +16,19 @@ import (
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/library"
+	"chronicles-decree/server/src/storage"
 )
 
-// Copy duplicates an existing universe folder under a new name. The whole
-// folder is copied (card, characters/, assets) and the card name is rewritten;
-// the destination card is normalized to <folder>.json. The destination must
-// not exist.
+// ExportFile is one file inside an exported universe folder (card,
+// characters, images). Path is slash-separated and relative to the folder.
+type ExportFile struct {
+	Path string
+	Data []byte
+}
+
+// Copy duplicates one stored universe under a new name: card, local
+// character cards, and the image gallery. A copy is a new entity (today's
+// identity code, no template provenance).
 func (m *Manager) Copy(src, dst string) (Universe, error) {
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
@@ -39,17 +47,14 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 	if err := identity.ValidateDisplay(dst); err != nil {
 		return Universe{}, err
 	}
+	source, ok := m.Get(src)
+	if !ok {
+		return Universe{}, ErrNotFound
+	}
 	code := identity.Prefix(m.now())
 	candidate := func(display string) string { return identity.Canonical(code, display) }
 	available := func(name string) bool {
-		m.mu.RLock()
-		_, taken := m.byName[name]
-		m.mu.RUnlock()
-		if taken {
-			return false
-		}
-		_, err := os.Stat(filepath.Join(m.root, name))
-		return errors.Is(err, fs.ErrNotExist)
+		return name != src && !m.nameTaken(name)
 	}
 	dst = candidate(dst)
 	if src == dst {
@@ -66,95 +71,88 @@ func (m *Manager) Copy(src, dst string) (Universe, error) {
 	} else if !available(dst) {
 		return Universe{}, ErrExists
 	}
-	m.mu.RLock()
-	srcFolder, ok := m.folders[src]
-	srcPrivate := m.private[src]
-	m.mu.RUnlock()
-	if !ok {
-		return Universe{}, ErrNotFound
+
+	copied := source
+	copied.Name = dst
+	copied.Characters = nil
+	config, err := encodeCard(copied)
+	if err != nil {
+		return Universe{}, err
 	}
-	srcRoot := m.templateRoot
-	if srcPrivate || srcRoot == "" {
-		srcRoot = m.root
+	rec, err := m.store.SaveUniverse(m.ctx(), storage.UniverseRecord{
+		Name: dst, Config: config, EditedAt: m.now().Unix(),
+	})
+	if err != nil {
+		return Universe{}, err
 	}
-	srcCard := cardPath(srcRoot, srcFolder)
-	dstDir := filepath.Join(m.root, dst)
-	if _, err := os.Stat(dstDir); err == nil {
-		return Universe{}, ErrExists
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return Universe{}, fmt.Errorf("universe: inspect %q: %w", dstDir, err)
+	if chars := characterRecords(source.Characters); len(chars) > 0 {
+		if err := m.store.ReplaceUniverseCharacters(m.ctx(), rec.ID, chars); err != nil {
+			_ = m.store.DeleteUniverse(m.ctx(), dst)
+			return Universe{}, err
+		}
 	}
-	if _, err := fsutil.CopyTree(filepath.Join(srcRoot, srcFolder), dstDir, fsutil.ImportLimits()); err != nil {
-		_ = os.RemoveAll(dstDir)
+	if err := copyTreeIfExists(m.galleryRoot(src), m.galleryRoot(dst)); err != nil {
+		_ = m.store.DeleteUniverse(m.ctx(), dst)
+		_ = os.RemoveAll(m.galleryRoot(dst))
 		return Universe{}, fmt.Errorf("universe: copy %q -> %q: %w", src, dst, err)
 	}
-	// Rewrite the copied card's name to the destination and normalize the
-	// file name to <folder>.json.
-	copiedCard := filepath.Join(dstDir, filepath.Base(srcCard))
-	dstCard := filepath.Join(dstDir, cardFileName(dst))
-	raw, err := os.ReadFile(copiedCard)
-	if err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: read copied card: %w", err)
-	}
-	var card Universe
-	expanded, err := jsonc.Expand(raw)
-	if err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: decode copied card: %w", err)
-	}
-	if err := json.Unmarshal(expanded, &card); err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: decode copied card: %w", err)
-	}
-	card.Name = dst
-	card.Characters = nil
-	encoded, err := json.MarshalIndent(card, "", "  ")
-	if err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: encode copied card: %w", err)
-	}
-	if err := os.WriteFile(dstCard, encoded, 0o644); err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, fmt.Errorf("universe: write copied card: %w", err)
-	}
-	if filepath.Clean(copiedCard) != filepath.Clean(dstCard) {
-		_ = os.Remove(copiedCard) // one card file per folder
-	}
-	_ = m.loadLocked()
-	copied, ok := m.Get(dst)
+	result, ok := m.Get(dst)
 	if !ok {
 		return Universe{}, fmt.Errorf("universe: copied %q but reload failed", dst)
 	}
 	m.emitChanged()
-	return copied, nil
+	return result, nil
 }
 
-// copyTree recursively copies a directory, preserving file modes.
-// ExportFolder returns the on-disk folder backing a loaded universe
-// (private root preferred, read-only template as fallback). The whole
-// folder is the export unit: card, characters, assets, future folders.
-func (m *Manager) ExportFolder(name string) (string, bool) {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	folder, ok := m.folders[name]
+// ExportFiles projects one stored universe into bundle files: the card JSON
+// (without local characters), one file per local card, and the gallery.
+func (m *Manager) ExportFiles(name string) ([]ExportFile, error) {
+	card, ok := m.Get(name)
 	if !ok {
-		return "", false
+		return nil, ErrNotFound
 	}
-	root := m.root
-	if !m.private[name] && m.templateRoot != "" {
-		root = m.templateRoot
+	config, err := encodeCard(card)
+	if err != nil {
+		return nil, err
 	}
-	return filepath.Join(root, folder), true
-}
-
-// Import installs one extracted universe folder into the writable private
-// root. copy renames the card through the identity allocator. Returns the
-// stored card and the action taken.
-func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library.Action, error) {
-	m.writeMu.Lock()
-	defer m.writeMu.Unlock()
-	return m.importFolderLocked(folderDir, mode, false)
+	files := []ExportFile{{Path: fileName, Data: []byte(config)}}
+	for _, char := range card.Characters {
+		raw, err := json.MarshalIndent(char, "", "  ")
+		if err != nil {
+			return nil, fmt.Errorf("universe: encode character %q: %w", char.Key, err)
+		}
+		files = append(files, ExportFile{
+			Path: "characters/" + char.Key + ".json", Data: raw,
+		})
+	}
+	gallery := filepath.Join(m.galleryRoot(name), imagesDirName)
+	err = filepath.WalkDir(gallery, func(path string, entry fs.DirEntry, walkErr error) error {
+		if walkErr != nil {
+			if errors.Is(walkErr, fs.ErrNotExist) && path == gallery {
+				return nil
+			}
+			return walkErr
+		}
+		if entry.IsDir() {
+			return nil
+		}
+		rel, err := filepath.Rel(gallery, path)
+		if err != nil {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		files = append(files, ExportFile{
+			Path: "images/" + filepath.ToSlash(rel), Data: data,
+		})
+		return nil
+	})
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("universe: read %q images: %w", name, err)
+	}
+	return files, nil
 }
 
 // TemplateUniverse is one shipped universe shown by the starter/reload picker.
@@ -165,23 +163,21 @@ type TemplateUniverse struct {
 }
 
 // TemplateUniverses lists the shipped universe folders whether or not a
-// private copy currently shadows one in the loaded set.
+// profile copy already shadows one.
 func (m *Manager) TemplateUniverses() ([]TemplateUniverse, []string, error) {
 	m.mu.RLock()
 	names := make([]string, 0, len(m.templateFolders))
 	folders := make(map[string]string, len(m.templateFolders))
-	private := make(map[string]bool, len(m.private))
 	for name, folder := range m.templateFolders {
 		names = append(names, name)
 		folders[name] = folder
 	}
-	for name, isPrivate := range m.private {
-		if isPrivate {
-			private[identity.DisplayName(name)] = true
-		}
-	}
 	m.mu.RUnlock()
 	sort.Strings(names)
+	imported := map[string]bool{}
+	for _, name := range m.Names() {
+		imported[identity.DisplayName(name)] = true
+	}
 	var warnings []string
 	out := make([]TemplateUniverse, 0, len(names))
 	for _, name := range names {
@@ -198,14 +194,13 @@ func (m *Manager) TemplateUniverses() ([]TemplateUniverse, []string, error) {
 				display = identity.DisplayName(name)
 			}
 		}
-		out = append(out, TemplateUniverse{Name: name, DisplayName: display, Imported: private[display]})
+		out = append(out, TemplateUniverse{Name: name, DisplayName: display, Imported: imported[display]})
 	}
 	return out, warnings, nil
 }
 
-// InstallTemplate copies a shipped template into the writable root under its
-// own name. A loaded template does not count as an existing private universe;
-// an existing private copy still resolves normally.
+// InstallTemplate copies a shipped template into the profile database and
+// image root.
 func (m *Manager) InstallTemplate(name string, mode library.Mode) (Universe, library.Action, error) {
 	m.mu.RLock()
 	folder, ok := m.templateFolders[name]
@@ -213,12 +208,24 @@ func (m *Manager) InstallTemplate(name string, mode library.Mode) (Universe, lib
 	if !ok {
 		return Universe{}, "", ErrNotFound
 	}
+	dir := filepath.Join(m.templateRoot, folder)
+	card, charErrs, err := loadFolder(m.templateRoot, folder)
+	if err != nil {
+		return Universe{}, "", err
+	}
+	if len(charErrs) > 0 {
+		// Broken character cards never block the universe; they stay reports
+		// on the catalog, not fatal here.
+		_ = charErrs
+	}
 	m.writeMu.Lock()
 	defer m.writeMu.Unlock()
-	return m.importFolderLocked(filepath.Join(m.templateRoot, folder), mode, true)
+	return m.installLocked(*card, card.Characters, dir, mode, "template", folder)
 }
 
-func (m *Manager) importFolderLocked(folderDir string, mode library.Mode, ignoreTemplate bool) (Universe, library.Action, error) {
+// Import installs one extracted universe folder into the profile database.
+// copy renames the card through the identity allocator.
+func (m *Manager) Import(folderDir string, mode library.Mode) (Universe, library.Action, error) {
 	srcCard, err := CardFileIn(folderDir)
 	if err != nil {
 		return Universe{}, "", err
@@ -231,6 +238,25 @@ func (m *Manager) importFolderLocked(folderDir string, mode library.Mode, ignore
 	if err != nil {
 		return Universe{}, "", err
 	}
+	chars, _ := loadCharactersDir(folderDir)
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+	return m.installLocked(*card, chars, folderDir, mode, "", "")
+}
+
+// ImportCard installs a JSON-imported card (no folder/assets) through the
+// same normalization, dedupe, upgrade, and allocation rules.
+func (m *Manager) ImportCard(card Universe, mode library.Mode) (Universe, library.Action, error) {
+	chars := card.Characters
+	m.writeMu.Lock()
+	defer m.writeMu.Unlock()
+	return m.installLocked(card, chars, "", mode, "", "")
+}
+
+// installLocked resolves a collision and writes the card, character rows, and
+// gallery. The caller holds writeMu.
+func (m *Manager) installLocked(card Universe, characters []CharacterCard, sourceDir string,
+	mode library.Mode, source, sourceKey string) (Universe, library.Action, error) {
 	name := strings.TrimSpace(card.Name)
 	if name == "" || strings.ContainsAny(name, `/\`) || name == "." || name == ".." {
 		return Universe{}, "", vf("universe: invalid name %q", name)
@@ -242,19 +268,16 @@ func (m *Manager) importFolderLocked(folderDir string, mode library.Mode, ignore
 		return Universe{}, "", err
 	}
 	card.Name = name
+	card.Characters = nil
 
-	m.mu.RLock()
-	existing, exists := m.byName[name]
-	privateCopy := m.private[name]
-	m.mu.RUnlock()
-	if ignoreTemplate && exists && !privateCopy {
-		exists = false
+	existing, exists, err := m.lookupLocked(name)
+	if err != nil {
+		return Universe{}, "", err
 	}
-
 	action := library.ActionAdded
 	target := name
 	if exists {
-		incomingFP, err := cardFingerprint(*card)
+		incomingFP, err := cardFingerprint(card)
 		if err != nil {
 			return Universe{}, "", err
 		}
@@ -282,54 +305,133 @@ func (m *Manager) importFolderLocked(folderDir string, mode library.Mode, ignore
 			target = decision.Name
 		}
 	}
+	card.Name = target
+	if card.Images == nil && exists && action != library.ActionRenamed {
+		card.Images = existing.Images
+	}
+	if err := card.Validate(); err != nil {
+		return Universe{}, "", err
+	}
+	fingerprint, err := cardFingerprint(card)
+	if err != nil {
+		return Universe{}, "", err
+	}
+	config, err := encodeCard(card)
+	if err != nil {
+		return Universe{}, "", err
+	}
+	editedAt := int64(0)
+	if source == "" {
+		editedAt = m.now().Unix()
+	}
+	rec, err := m.store.SaveUniverse(m.ctx(), storage.UniverseRecord{
+		Name: target, Config: config, Source: source, SourceKey: sourceKey,
+		OriginVersion: fingerprint, EditedAt: editedAt,
+	})
+	if err != nil {
+		return Universe{}, "", err
+	}
 
-	dstDir := filepath.Join(m.root, target)
-	if err := os.MkdirAll(m.root, 0o755); err != nil {
-		return Universe{}, "", fmt.Errorf("universe: create root: %w", err)
-	}
-	if action == library.ActionOverwritten || action == library.ActionUpdated {
-		if err := os.RemoveAll(dstDir); err != nil {
-			return Universe{}, "", fmt.Errorf("universe: replace %q: %w", target, err)
-		}
-	}
-	if _, err := os.Stat(dstDir); err == nil {
-		return Universe{}, "", ErrExists
-	} else if !errors.Is(err, fs.ErrNotExist) {
-		return Universe{}, "", fmt.Errorf("universe: inspect %q: %w", dstDir, err)
-	}
-	if _, err := fsutil.CopyTree(folderDir, dstDir, fsutil.ImportLimits()); err != nil {
-		_ = os.RemoveAll(dstDir)
-		return Universe{}, "", fmt.Errorf("universe: import %q: %w", target, err)
-	}
-	// Normalize the installed folder to <folder>.json. A rename always
-	// rewrites the card; an unchanged import only moves the file when the
-	// source used the legacy name (or kept its own folder name).
-	copiedCard := filepath.Join(dstDir, filepath.Base(srcCard))
-	dstCard := filepath.Join(dstDir, cardFileName(target))
-	if card.Name != target || filepath.Clean(copiedCard) != filepath.Clean(dstCard) {
-		copied := *card
-		copied.Name = target
-		copied.Characters = nil
-		encoded, err := json.MarshalIndent(copied, "", "  ")
-		if err != nil {
-			_ = os.RemoveAll(dstDir)
+	records := characterRecords(characters)
+	replaceCharacters := !exists || action == library.ActionUpdated ||
+		action == library.ActionOverwritten || action == library.ActionRenamed
+	if replaceCharacters {
+		if err := m.store.ReplaceUniverseCharacters(m.ctx(), rec.ID, records); err != nil {
+			if !exists {
+				_ = m.store.DeleteUniverse(m.ctx(), target)
+			}
 			return Universe{}, "", err
 		}
-		if err := os.WriteFile(dstCard, encoded, 0o644); err != nil {
-			_ = os.RemoveAll(dstDir)
-			return Universe{}, "", err
+	}
+
+	if sourceDir != "" && action != library.ActionSkipped {
+		srcGallery := filepath.Join(sourceDir, imagesDirName)
+		dstGallery := filepath.Join(m.galleryRoot(target), imagesDirName)
+		if exists && (action == library.ActionUpdated || action == library.ActionOverwritten) {
+			_ = os.RemoveAll(dstGallery)
 		}
-		if filepath.Clean(copiedCard) != filepath.Clean(dstCard) {
-			_ = os.Remove(copiedCard) // one card file per folder
+		if _, statErr := os.Stat(srcGallery); statErr == nil {
+			if err := copyTreeIfExists(srcGallery, dstGallery); err != nil {
+				return Universe{}, "", fmt.Errorf("universe: import images: %w", err)
+			}
 		}
 	}
-	_ = m.loadLocked()
+
 	stored, ok := m.Get(target)
 	if !ok {
 		return Universe{}, "", fmt.Errorf("universe: imported %q but reload failed", target)
 	}
 	m.emitChanged()
 	return stored, action, nil
+}
+
+func (m *Manager) ctx() (ctx context.Context) { return context.Background() }
+
+// characterRecords converts loaded cards into rows.
+func characterRecords(cards []CharacterCard) []storage.UniverseCharacterRecord {
+	out := make([]storage.UniverseCharacterRecord, 0, len(cards))
+	for _, card := range cards {
+		if strings.TrimSpace(card.Key) == "" {
+			continue
+		}
+		raw, err := json.MarshalIndent(card, "", "  ")
+		if err != nil {
+			continue
+		}
+		out = append(out, storage.UniverseCharacterRecord{Key: card.Key, Config: string(raw)})
+	}
+	return out
+}
+
+// MigrateFolders imports legacy private universe folders (the pre-database
+// layout under <data>/universes) into the profile database. It is a one-time
+// migration guarded by the caller; folders already represented by name are
+// skipped and files stay on disk for image access.
+func (m *Manager) MigrateFolders(ctx context.Context, root string) (int, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return 0, nil
+		}
+		return 0, fmt.Errorf("universe: migrate %q: %w", root, err)
+	}
+	imported := 0
+	var errs []error
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(root, entry.Name())
+		if _, err := CardFileIn(dir); err != nil {
+			continue
+		}
+		if _, action, err := m.Import(dir, library.ModeSkip); err != nil {
+			errs = append(errs, fmt.Errorf("universe: migrate %q: %w", entry.Name(), err))
+			continue
+		} else if action == library.ActionAdded || action == library.ActionUpdated ||
+			action == library.ActionOverwritten || action == library.ActionRenamed {
+			imported++
+		}
+	}
+	return imported, errors.Join(errs...)
+}
+
+// copyTreeIfExists copies src to dst; a missing src is a no-op and a source
+// that already is the destination is left alone.
+func copyTreeIfExists(src, dst string) error {
+	srcAbs, srcErr := filepath.Abs(src)
+	dstAbs, dstErr := filepath.Abs(dst)
+	if srcErr == nil && dstErr == nil && srcAbs == dstAbs {
+		return nil
+	}
+	if _, err := os.Stat(src); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		return err
+	}
+	_, err := fsutil.CopyTree(src, dst, fsutil.ImportLimits())
+	return err
 }
 
 // CardFileIn resolves the card file inside one universe folder:
@@ -360,42 +462,84 @@ func CardFileIn(dir string) (string, error) {
 		"%w: missing a card file (%s.json or %s)", ErrNotFound, base, fileName)
 }
 
-// ImportCard installs a JSON-imported card (no folder/assets) through the
-// same normalization, dedupe, upgrade, and allocation rules as folder
-// imports.
-func (m *Manager) ImportCard(card Universe, mode library.Mode) (Universe, library.Action, error) {
-	dir, err := os.MkdirTemp("", "universe-import-*")
-	if err != nil {
-		return Universe{}, "", fmt.Errorf("universe: temp import dir: %w", err)
-	}
-	defer func() { _ = os.RemoveAll(dir) }()
-	card.Characters = nil
-	raw, err := json.MarshalIndent(card, "", "  ")
-	if err != nil {
-		return Universe{}, "", fmt.Errorf("universe: encode import: %w", err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, fileName), raw, 0o644); err != nil {
-		return Universe{}, "", fmt.Errorf("universe: write import: %w", err)
-	}
-	return m.Import(dir, mode)
-}
-
-// emitChanged reports a card write. Universe cards supply instructions,
-// scenario text, and the universe lorebook home, so every write rebuilds
-// open sessions.
-// nameTaken reports whether a canonical name is already loaded.
-func (m *Manager) nameTaken(name string) bool {
-	m.mu.RLock()
-	defer m.mu.RUnlock()
-	_, ok := m.byName[name]
-	return ok
-}
-
 // cardFingerprint digests the card without its loaded character cards
-// (those are folder data, not part of the universe document).
+// (those are stored separately from the universe document).
 func cardFingerprint(card Universe) (string, error) {
 	card.Characters = nil
 	return identity.Fingerprint(card)
 }
 
-// LorebookEntries returns the normalized lorebook entries for a card.
+// loadFolder reads and validates one <root>/<folder> card, then loads the
+// optional characters/ card folder. Character errors are reported but do not
+// invalidate the universe card.
+func loadFolder(root, folder string) (*Universe, []error, error) {
+	raw, err := os.ReadFile(cardPath(root, folder))
+	if err != nil {
+		return nil, nil, fmt.Errorf("universe: %s: %w", folder, err)
+	}
+	u, err := ParseUniverse(raw)
+	if err != nil {
+		return nil, nil, fmt.Errorf("universe: %s: %w", folder, err)
+	}
+	cards, charErrs := loadCharacters(root, folder)
+	u.Characters = cards
+	return u, charErrs, nil
+}
+
+// loadCharacters reads <root>/<folder>/characters/*.json (one card per file,
+// key = file stem). A missing folder means no cards; broken cards are skipped
+// and reported while valid ones still load.
+func loadCharacters(root, folder string) ([]CharacterCard, []error) {
+	return loadCharactersDir(filepath.Join(root, folder))
+}
+
+// loadCharactersDir reads <dir>/characters/*.json.
+func loadCharactersDir(dir string) ([]CharacterCard, []error) {
+	charsDir := filepath.Join(dir, charactersDir)
+	entries, err := os.ReadDir(charsDir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, []error{fmt.Errorf("universe: characters dir: %w", err)}
+	}
+	var cards []CharacterCard
+	var errs []error
+	seen := map[string]string{} // name -> key
+	for _, e := range entries {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".json") {
+			continue
+		}
+		key := strings.TrimSuffix(e.Name(), ".json")
+		raw, err := os.ReadFile(filepath.Join(charsDir, e.Name()))
+		if err != nil {
+			errs = append(errs, fmt.Errorf("universe: character %s: %w", key, err))
+			continue
+		}
+		var card CharacterCard
+		expanded, err := jsonc.Expand(raw)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("universe: character %s: %w", key, err))
+			continue
+		}
+		if err := json.Unmarshal(expanded, &card); err != nil {
+			errs = append(errs, fmt.Errorf("universe: character %s: %w", key, err))
+			continue
+		}
+		card.Key = key
+		card.Name = strings.TrimSpace(card.Name)
+		if card.Name == "" {
+			errs = append(errs, fmt.Errorf("universe: character %s: name is required", key))
+			continue
+		}
+		if prev, ok := seen[card.Name]; ok {
+			errs = append(errs, fmt.Errorf(
+				"universe: character name %q already used by %s", card.Name, prev))
+			continue
+		}
+		seen[card.Name] = key
+		cards = append(cards, card)
+	}
+	sort.SliceStable(cards, func(i, j int) bool { return cards[i].Key < cards[j].Key })
+	return cards, errs
+}

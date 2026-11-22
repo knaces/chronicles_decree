@@ -125,10 +125,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		return nil, err
 	}
 
-	universes := universe.NewOverlay(m.templateRoot, filepath.Join(dir, "universes"))
-	if err := universes.Load(); err != nil {
-		log.Printf("space %d: universe load warnings: %v", userID, err)
-	}
+	universes := universe.New(store, m.templateRoot)
 	// One change bus per space: managers publish after a committed write and
 	// the scroll engine subscribes, so no route handler has to remember which
 	// caches to invalidate.
@@ -149,6 +146,24 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		log.Printf("space %d: promptbook name migration: %v", userID, err)
 	}
 	profileUser := m.seedProfileDefaults(ctx, userID, store, profile, promptbooks)
+	if record, err := profile.Get(ctx); err != nil {
+		log.Printf("space %d: profile read: %v", userID, err)
+	} else if record.Config["universe_folders_migrated"] != true {
+		if count, err := universes.MigrateFolders(ctx, filepath.Join(dir, "universes")); err != nil {
+			log.Printf("space %d: universe folder migration: %v", userID, err)
+		} else {
+			if count > 0 {
+				log.Printf("space %d: migrated %d universe folder(s)", userID, count)
+			}
+			if record.Config == nil {
+				record.Config = map[string]any{}
+			}
+			record.Config["universe_folders_migrated"] = true
+			if _, err := profile.Update(ctx, record); err != nil {
+				log.Printf("space %d: universe migration marker: %v", userID, err)
+			}
+		}
+	}
 	characters := character.New(store)
 	characters.SetNotifier(bus.Publish)
 	characters.SetTemplateRoot(m.characterRoot)

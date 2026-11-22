@@ -8,32 +8,20 @@ import (
 	"chronicles-decree/server/src/imageasset"
 )
 
-// imagesDirName is the per-universe gallery folder (travels with the
-// universe folder through Copy and bundle export/import).
+// imagesDirName is the per-universe gallery folder (travels with the card
+// through Copy and bundle export/import).
 const imagesDirName = "images"
 
 // ImageDir resolves the writable gallery directory for a universe.
-// Templates are read-only, so uploads require a private copy.
 func (m *Manager) ImageDir(name string) (string, error) {
-	return m.galleryDir(name, true)
+	return m.galleryDir(name)
 }
 
-func (m *Manager) galleryDir(name string, writable bool) (string, error) {
-	m.mu.RLock()
-	folder, ok := m.folders[name]
-	isPrivate := m.private[name]
-	m.mu.RUnlock()
-	if !ok {
+func (m *Manager) galleryDir(name string) (string, error) {
+	if _, ok := m.Get(name); !ok {
 		return "", ErrNotFound
 	}
-	if writable && !isPrivate {
-		return "", fmt.Errorf("%w: template universe %q is read-only; copy it first", apperr.ErrValidation, name)
-	}
-	root := m.root
-	if !isPrivate && m.templateRoot != "" {
-		root = m.templateRoot
-	}
-	return filepath.Join(root, folder, imagesDirName), nil
+	return filepath.Join(m.galleryRoot(name), imagesDirName), nil
 }
 
 // AddImage stores one uploaded cover and appends it to the gallery. The write
@@ -147,7 +135,7 @@ func (m *Manager) ImageFile(name, file string) (string, error) {
 	if _, ok := imageasset.Find(current.Images, file); !ok {
 		return "", fmt.Errorf("universe %q image %q: %w", name, file, ErrNotFound)
 	}
-	dir, err := m.galleryDir(name, false)
+	dir, err := m.galleryDir(name)
 	if err != nil {
 		return "", err
 	}

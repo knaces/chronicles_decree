@@ -1,29 +1,23 @@
 package universe_test
 
 import (
-	"errors"
 	"os"
 	"path/filepath"
 	"sync"
 	"testing"
 
-	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/universe"
 )
 
 // TestUniverseImageGallery pins upload, tag edit, primary, delete, and the
-// serving path for a private universe.
+// serving path.
 func TestUniverseImageGallery(t *testing.T) {
 	t.Parallel()
-	m, _ := newImportManager(t)
-	card, err := m.Save(universe.Universe{
+	m, _ := newManager(t, "")
+	card := mustSave(t, m, universe.Universe{
 		Name:         "Gallery",
 		Instructions: []universe.InstructionSet{{Name: "rules", Instructions: "Narrate."}},
-	}, false)
-	if err != nil {
-		t.Fatalf("save: %v", err)
-	}
-
+	})
 	withFirst, err := m.AddImage(card.Name, []byte("png-one"), ".png", "cover", []string{"scene"})
 	if err != nil {
 		t.Fatalf("AddImage: %v", err)
@@ -39,7 +33,6 @@ func TestUniverseImageGallery(t *testing.T) {
 	if _, err := os.Stat(path); err != nil {
 		t.Fatalf("stored file: %v", err)
 	}
-
 	withSecond, err := m.AddImage(card.Name, []byte("png-two"), ".png", "", []string{"state:night"})
 	if err != nil {
 		t.Fatalf("AddImage second: %v", err)
@@ -84,18 +77,14 @@ func TestUniverseImageGallery(t *testing.T) {
 	}
 }
 
-// TestUniverseImageConcurrentAdds is the FH-03 guardrail: two uploads racing
-// on one card must both survive. It is skipped until the gallery mutation is
-// one serialized read-modify-write; enable it with the FH-03 fix.
+// TestUniverseImageConcurrentAdds pins that two uploads racing on one card
+// both survive (serialized read-modify-write).
 func TestUniverseImageConcurrentAdds(t *testing.T) {
-	m, _ := newImportManager(t)
-	card, err := m.Save(universe.Universe{
+	m, _ := newManager(t, "")
+	card := mustSave(t, m, universe.Universe{
 		Name:         "Concurrent",
 		Instructions: []universe.InstructionSet{{Name: "rules", Instructions: "Narrate."}},
-	}, false)
-	if err != nil {
-		t.Fatalf("save: %v", err)
-	}
+	})
 	var wg sync.WaitGroup
 	errs := make(chan error, 2)
 	for i := 0; i < 2; i++ {
@@ -122,17 +111,15 @@ func TestUniverseImageConcurrentAdds(t *testing.T) {
 	}
 }
 
-// TestUniverseImageCopyAndTemplate pins folder copy carry-through and that
-// template universes reject uploads but still serve their own images.
-func TestUniverseImageCopyAndTemplate(t *testing.T) {
+// TestUniverseImageInstallAndCopy pins that installing a shipped card copies
+// its gallery and a copy carries the images along.
+func TestUniverseImageInstallAndCopy(t *testing.T) {
 	t.Parallel()
 	base := t.TempDir()
 	templateRoot := filepath.Join(base, "templates")
-	privateRoot := filepath.Join(base, "private")
 	for _, dir := range []string{
 		filepath.Join(templateRoot, "Template"),
 		filepath.Join(templateRoot, "Template", "images"),
-		privateRoot,
 	} {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			t.Fatalf("mkdir: %v", err)
@@ -146,27 +133,25 @@ func TestUniverseImageCopyAndTemplate(t *testing.T) {
 		[]byte("png"), 0o644); err != nil {
 		t.Fatalf("cover: %v", err)
 	}
-	m := universe.NewOverlay(templateRoot, privateRoot)
-	m.SetClock(fixedClock())
-	if err := m.Load(); err != nil {
-		t.Fatalf("load: %v", err)
+	m, _ := newManager(t, templateRoot)
+	installed, action, err := m.InstallTemplate("Template", "skip")
+	if err != nil || action != "added" {
+		t.Fatalf("install = %+v %q %v", installed, action, err)
 	}
-
-	if _, err := m.ImageFile("Template", "cover.png"); err != nil {
-		t.Fatalf("template ImageFile: %v", err)
+	if _, err := m.ImageFile(installed.Name, "cover.png"); err != nil {
+		t.Fatalf("installed ImageFile: %v", err)
 	}
-	if _, err := m.AddImage("Template", []byte("png"), ".png", "", nil); !errors.Is(err, apperr.ErrValidation) {
-		t.Fatalf("template upload = %v, want validation", err)
+	if _, err := m.AddImage(installed.Name, []byte("png"), ".png", "", nil); err != nil {
+		t.Fatalf("imported card should be writable: %v", err)
 	}
-
-	copied, err := m.Copy("Template", "Copied")
+	copied, err := m.Copy(installed.Name, "Copied")
 	if err != nil {
 		t.Fatalf("Copy: %v", err)
 	}
-	if len(copied.Images) != 1 {
+	if len(copied.Images) != 2 {
 		t.Fatalf("copy images = %+v", copied.Images)
 	}
-	if _, err := m.ImageFile(copied.Name, copied.Images[0].File); err != nil {
+	if _, err := m.ImageFile(copied.Name, "cover.png"); err != nil {
 		t.Fatalf("copied ImageFile: %v", err)
 	}
 }

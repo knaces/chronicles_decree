@@ -169,7 +169,6 @@ func TestBundleExportUniverse(t *testing.T) {
 	for _, want := range []string{
 		"universe_CYOA/universe.json",
 		"universe_CYOA/characters/knight.json",
-		"universe_CYOA/assets/map.txt",
 	} {
 		if !hasFile(files, want) {
 			t.Fatalf("archive missing %s: %v", want, filePaths(files))
@@ -260,14 +259,19 @@ func TestBundleUniverseImportCopy(t *testing.T) {
 		}
 	}
 
-	// The imported folder keeps the asset and exports by canonical name.
+	// The imported universe exports by canonical name with its character.
 	again := exportArchive(t, ts.URL+"/export/bundle?kind=universe&name="+name)
 	_, files, err := bundle.Read(bytes.NewReader(again), bundle.DefaultLimits())
 	if err != nil {
 		t.Fatalf("decode re-export: %v", err)
 	}
-	if !hasFile(files, "universe_"+name+"/assets/map.txt") {
-		t.Fatalf("copied archive = %v", filePaths(files))
+	for _, want := range []string{
+		"universe_" + name + "/universe.json",
+		"universe_" + name + "/characters/knight.json",
+	} {
+		if !hasFile(files, want) {
+			t.Fatalf("copied archive = %v", filePaths(files))
+		}
 	}
 }
 
@@ -381,9 +385,9 @@ func TestBundleRejectsBadInput(t *testing.T) {
 	}
 }
 
-// TestBundleUniverseFolderNamedCard pins the folder-named card convention
-// end to end: a UI-created universe writes <folder>.json, the archive carries
-// it under universe_<name>/, and import detects and reads it.
+// TestBundleUniverseRoundTripCard pins the card file convention end to end:
+// a UI-created universe exports its stored card as universe.json, import
+// detects and reads it, and the same archive re-imports as a duplicate.
 func TestBundleUniverseFolderNamedCard(t *testing.T) {
 	t.Parallel()
 	ts := newTestServer(t)
@@ -420,8 +424,8 @@ func TestBundleUniverseFolderNamedCard(t *testing.T) {
 	if err != nil {
 		t.Fatalf("decode archive: %v", err)
 	}
-	if !hasFile(files, "universe_"+name+"/"+name+".json") {
-		t.Fatalf("archive should carry the folder-named card: %v", filePaths(files))
+	if !hasFile(files, "universe_"+name+"/universe.json") {
+		t.Fatalf("archive should carry the card file: %v", filePaths(files))
 	}
 
 	// The same archive imports as a duplicate, proving detection + parse.

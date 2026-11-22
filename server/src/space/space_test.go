@@ -208,9 +208,20 @@ func TestSpacesAreIsolated(t *testing.T) {
 		t.Fatal("spaces share a directory")
 	}
 
-	card, ok := one.Universes.Get("Template")
-	if !ok || card.Note != "read only" || one.Universes.Source("Template") != "template" {
-		t.Fatalf("template universe = %+v, %v", card, ok)
+	if _, ok := one.Universes.Get("Template"); ok {
+		t.Fatal("shipped template should not be stored before an explicit import")
+	}
+	catalog, _, err := one.Universes.TemplateUniverses()
+	if err != nil || len(catalog) != 1 {
+		t.Fatalf("template catalog = %+v %v", catalog, err)
+	}
+	installed, action, err := one.Universes.InstallTemplate(catalog[0].Name, "skip")
+	if err != nil || action != "added" {
+		t.Fatalf("install template = %+v %q %v", installed, action, err)
+	}
+	if card, ok := one.Universes.Get(installed.Name); !ok || card.Note != "read only" ||
+		one.Universes.Source(installed.Name) != "template" {
+		t.Fatalf("installed universe = %+v, %v", card, ok)
 	}
 	if _, err := one.Universes.Save(universe.Universe{Name: "Private", Note: "one"}, false); err != nil {
 		t.Fatalf("save private: %v", err)
@@ -231,8 +242,11 @@ func TestSpacesAreIsolated(t *testing.T) {
 	if _, ok := two.Universes.Get(privateName); ok {
 		t.Fatal("private universe leaked to user 2")
 	}
-	if _, ok := two.Universes.Get("Template"); !ok {
-		t.Fatal("template universe missing in user 2")
+	if _, ok := two.Universes.Get(installed.Name); ok {
+		t.Fatal("installed universe leaked to user 2")
+	}
+	if catalog2, _, err := two.Universes.TemplateUniverses(); err != nil || len(catalog2) != 1 {
+		t.Fatalf("user 2 template catalog = %+v %v", catalog2, err)
 	}
 
 	id1, err := one.Store.CreateChat(ctx)

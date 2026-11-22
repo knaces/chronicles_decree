@@ -119,6 +119,30 @@ var profileStatements = []string{
 		imported_at INTEGER NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL DEFAULT 0
 	)`,
+	// Universe cards. `config` is the card JSON without characters (images
+	// stay in the config for now). `source`/`source_key` record the shipped
+	// template a row was imported from; '' is a user-authored card.
+	`CREATE TABLE IF NOT EXISTS universe (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE,
+		config TEXT NOT NULL,
+		source TEXT NOT NULL DEFAULT '',
+		source_key TEXT NOT NULL DEFAULT '',
+		origin_version TEXT NOT NULL DEFAULT '',
+		edited_at INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL DEFAULT 0
+	)`,
+	// Universe-local character cards, keyed by the stable card key.
+	`CREATE TABLE IF NOT EXISTS universe_character (
+		universe_id INTEGER NOT NULL,
+		key TEXT NOT NULL,
+		config TEXT NOT NULL,
+		created_at INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL DEFAULT 0,
+		PRIMARY KEY (universe_id, key)
+	)`,
+	`CREATE INDEX IF NOT EXISTS universe_source ON universe (source, source_key)`,
 }
 
 // systemStatements is the global auth/system database (App_Core.db).

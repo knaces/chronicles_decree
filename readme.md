@@ -215,7 +215,8 @@ flowchart LR
 		```
 
 ## Universe cards
-- One folder per universe: `<Name>/<Name>.json` (preferred; legacy `universe.json` also reads) plus `characters/*.json` (predefined party members, static assets imported or reset into the profile library; never references) and optional `assets/`.
+- Cards live in `profile.db` (`universe` rows hold the card JSON without characters; `universe_character` rows hold the universe-local cast). Images stay under `<data>/universes/<Name>/images/`.
+- `defaults/universe/<Name>/` (`<Name>.json` preferred; legacy `universe.json` also reads) is the shipped, read-only catalog. It is imported explicitly (starter/reload picker, bundle import) into the profile; nothing is scanned into a profile on open.
 - Instruction and post-instruction sets carry `default_toggle` (per-chat starting state) and `required` (always on; per-chat toggles cannot disable it, enforced server-side). Scenarios are single-select and carry instruction/post text, `image_style`, and greeting messages.
 - Prompt text may use `<<< ... >>>` instead of a quoted JSON string; quotes, backslashes, and newlines need no escaping.
 - Cards carry no promptbook or regex references: supplements live in the profile promptbook, and regex rules live in `user.config.regex`.
@@ -232,7 +233,7 @@ flowchart LR
 	- `keyword { list, fuzzy }`, `score_match { k, b, tk }` (BM25), `probability` (0-100)
 - Homes (one manager, one API):
 	- G1 Chat: Chat_[ID].db `lorebook` table (name-keyed JSON spec rows)
-	- G2 Universe: embedded `lorebook` map in the universe card file, one automatic book per universe name
+	- G2 Universe: the `lorebook` map inside the universe card row, one automatic book per universe name
 	- G4 User: profile.db `lorebook_book` metadata + `lorebook` entries; multiple named user books, private to the profile
 	- G3 Global is reserved; `/lorebooks` itself is the aggregate view across user, universe, and chat.
 - API shape (three routes, one job each):
@@ -377,7 +378,7 @@ flowchart LR
 - This is the shared substrate for future trackers (dice, inventory, goals, scene) instead of a new prompt path each time.
 
 ## Identity & Naming
-- Universes and characters created through the app carry a UTC date-code prefix: `base36((YY*366)+dayOfYear)`, 3 chars, plus an optional duplicate slot from `[0-9@A-Z]`, then `_display` (`7L7_Mira`, `7L70_Mira`). The prefix is the storage identity (uniqueness, folder, references, exports); every UI label and prompt renders the display name.
+- Universes and characters created through the app carry a UTC date-code prefix: `base36((YY*366)+dayOfYear)`, 3 chars, plus an optional duplicate slot from `[0-9@A-Z]`, then `_display` (`7L7_Mira`, `7L70_Mira`). The prefix is the storage identity (uniqueness, database row key, references, exports); every UI label and prompt renders the display name.
 - Manual creation of a duplicate name is a conflict (the reminder); creation never auto-allocates a slot. Imports normalize a missing prefix to the import day, then: identical content -> `duplicate` (no write), same creator + higher dotted-numeric version -> `updated` in place, otherwise `skip|overwrite|copy`; copy allocates the next slot and exhaustion is a 409.
 - Import reports add `duplicates` and `updated` alongside `added|renamed|overwritten|skipped`.
 

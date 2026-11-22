@@ -7,11 +7,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
-	"strings"
 	"testing"
 
 	"chronicles-decree/server/src/httpapi"
-	"chronicles-decree/server/src/universe"
 )
 
 // pngBytes returns a body http.DetectContentType reports as image/png.
@@ -135,13 +133,6 @@ func TestCharacterImageRoutes(t *testing.T) {
 func TestUniverseImageRoutes(t *testing.T) {
 	t.Parallel()
 	deps := newTestDeps(t, writeFixtureTree(t))
-	privateRoot := t.TempDir()
-	overlay := universe.NewOverlay(deps.Universes.Root(), privateRoot)
-	overlay.SetClock(fixedClock())
-	if err := overlay.Load(); err != nil {
-		t.Fatalf("load overlay: %v", err)
-	}
-	deps.Universes = overlay
 	mux := http.NewServeMux()
 	httpapi.Mount(mux, deps)
 	ts := httptest.NewServer(mux)
@@ -165,13 +156,13 @@ func TestUniverseImageRoutes(t *testing.T) {
 		t.Fatalf("universe serve = %d", res.StatusCode)
 	}
 
-	// Template universes are read-only.
+	// Seeded fixture cards are writable profile cards.
 	res = doRaw(t, http.MethodPost, ts.URL+"/universes/CYOA/images", "image/png", pngBytes("no"))
-	if res.StatusCode != http.StatusBadRequest {
-		t.Fatalf("template upload = %d", res.StatusCode)
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("fixture card upload = %d", res.StatusCode)
 	}
-	if !strings.Contains(string(readAll(t, res)), "read-only") {
-		t.Fatal("template upload error should explain the read-only card")
+	if _, err := io.Copy(io.Discard, res.Body); err != nil {
+		t.Fatalf("drain: %v", err)
 	}
 
 	res = doJSON(t, http.MethodDelete, base+"/images/"+file, "")

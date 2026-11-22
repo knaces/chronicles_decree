@@ -12,6 +12,7 @@ import type {
   UniverseSummary,
 } from "../api/types";
 import { confirmAction } from "./prompt-dialog";
+import { subscribeChange } from "../state/changes";
 import "./ui-select";
 import "./entity-avatar";
 import "./pick-panel";
@@ -252,6 +253,7 @@ export class ChatExplorer extends LitElement {
   declare _connections: Connection[];
 
   private unsubscribeConnections?: () => void;
+  private detachUniverseChange?: () => void;
   declare _promptbook: PromptbookEntry[];
   declare _profileRefs: string[];
   declare _promptFilter: string;
@@ -280,6 +282,9 @@ export class ChatExplorer extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.detachUniverseChange = subscribeChange("universes", () => {
+      void this.load();
+    });
     this.unsubscribeConnections = connections.subscribe((list) => {
       const previous = new Set(this._connections.map((c) => String(c.id)));
       const chat = connectionsFor(list, "chat");
@@ -291,6 +296,7 @@ export class ChatExplorer extends LitElement {
   }
 
   disconnectedCallback(): void {
+    this.detachUniverseChange?.();
     this.unsubscribeConnections?.();
     super.disconnectedCallback();
   }

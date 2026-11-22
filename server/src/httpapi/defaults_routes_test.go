@@ -18,10 +18,6 @@ import (
 func TestDefaultsCatalogAndImport(t *testing.T) {
 	t.Parallel()
 	universeRoot := writeFixtureTree(t)
-	privateRoot := filepath.Join(t.TempDir(), "universes")
-	if err := os.MkdirAll(privateRoot, 0o755); err != nil {
-		t.Fatal(err)
-	}
 	charRoot := filepath.Join(t.TempDir(), "templates", "character")
 	heroDir := filepath.Join(charRoot, "Hero")
 	if err := os.MkdirAll(heroDir, 0o755); err != nil {
@@ -34,10 +30,8 @@ func TestDefaultsCatalogAndImport(t *testing.T) {
 
 	deps := newTestDeps(t, universeRoot)
 	deps.Characters.SetTemplateRoot(charRoot)
-	universeMgr := universe.NewOverlay(universeRoot, privateRoot)
-	if err := universeMgr.Load(); err != nil {
-		t.Fatalf("universe load: %v", err)
-	}
+	universeMgr := universe.New(deps.Store, universeRoot)
+	universeMgr.SetClock(fixedClock())
 	deps.Universes = universeMgr
 	mux := http.NewServeMux()
 	httpapi.Mount(mux, deps)

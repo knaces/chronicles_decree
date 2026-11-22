@@ -73,6 +73,64 @@ func writeFixtureTree(t *testing.T) string {
 	return root
 }
 
+// seedUniverseFixture stores the fixture tree's cards directly so tests keep
+// their hand-authored names (imports would stamp an identity code).
+func seedUniverseFixture(t *testing.T, store *storage.Manager, root string) {
+	t.Helper()
+	if root == "" {
+		return
+	}
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return
+	}
+	ctx := context.Background()
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		dir := filepath.Join(root, entry.Name())
+		cardPath := filepath.Join(dir, entry.Name()+".json")
+		if _, err := os.Stat(cardPath); err != nil {
+			cardPath = filepath.Join(dir, "universe.json")
+		}
+		raw, err := os.ReadFile(cardPath)
+		if err != nil {
+			continue
+		}
+		var probe struct {
+			Name string `json:"name"`
+		}
+		if err := json.Unmarshal(raw, &probe); err != nil || strings.TrimSpace(probe.Name) == "" {
+			continue
+		}
+		rec, err := store.SaveUniverse(ctx, storage.UniverseRecord{
+			Name: probe.Name, Config: string(raw),
+		})
+		if err != nil {
+			t.Fatalf("seed universe %q: %v", probe.Name, err)
+		}
+		charsDir := filepath.Join(dir, "characters")
+		cards, err := os.ReadDir(charsDir)
+		if err != nil {
+			continue
+		}
+		for _, card := range cards {
+			if card.IsDir() || !strings.HasSuffix(card.Name(), ".json") {
+				continue
+			}
+			body, err := os.ReadFile(filepath.Join(charsDir, card.Name()))
+			if err != nil {
+				continue
+			}
+			key := strings.TrimSuffix(card.Name(), ".json")
+			if err := store.PutUniverseCharacter(ctx, rec.ID, key, string(body)); err != nil {
+				t.Fatalf("seed character %q: %v", key, err)
+			}
+		}
+	}
+}
+
 // newTestDeps builds the full manager stack over temp dirs.
 func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 	t.Helper()
@@ -85,11 +143,9 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 			t.Fatalf("storage close: %v", err)
 		}
 	})
-	universes := universe.New(universeRoot)
+	universes := universe.New(store, universeRoot)
 	universes.SetClock(fixedClock())
-	if err := universes.Load(); err != nil {
-		t.Fatalf("universe load: %v", err)
-	}
+	seedUniverseFixture(t, store, universeRoot)
 	users := user.New(store)
 	promptbooks := promptbook.New(store)
 	replies := quickreplies.New(store)

@@ -1,4 +1,5 @@
-// Manager: scans a root folder (one subfolder per universe), parses
-// each universe.json, validates, and serves Get/List. Read/ingest
-// only — folders are the source of truth, this never writes.
+// Package universe stores universe cards in the profile database and reads
+// the shipped catalog under defaults/universe for explicit imports. Cards and
+// their local character sheets are authoritative in SQLite; image files stay
+// under the profile's universes/ folder.
 package universe

@@ -30,6 +30,7 @@ var profileMigrations = []migration{
 	{version: 10, name: "api name column", apply: profileAPINameMigration},
 	{version: 11, name: "lorebook book identity metadata", apply: profileLorebookBookIdentityMigration},
 	{version: 12, name: "profile prompt defaults", apply: profilePromptDefaultsMigration},
+	{version: 13, name: "universe cards", apply: profileUniverseMigration},
 }
 
 var chatMigrations = []migration{
@@ -328,7 +329,6 @@ func profilePromptbookIdentityMigration(ctx context.Context, tx *sql.Tx) error {
 	return nil
 }
 
-// profileLorebookBookIdentityMigration adds the sharing metadata to named
 // profilePromptDefaultsMigration adds the profile-owned prompt snapshot table.
 func profilePromptDefaultsMigration(ctx context.Context, tx *sql.Tx) error {
 	_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS profile_defaults (
@@ -339,6 +339,39 @@ func profilePromptDefaultsMigration(ctx context.Context, tx *sql.Tx) error {
 		updated_at INTEGER NOT NULL DEFAULT 0
 	)`)
 	return err
+}
+
+// profileUniverseMigration adds the DB-authoritative universe cards and their
+// local character cards. Images stay in the card config and on disk.
+func profileUniverseMigration(ctx context.Context, tx *sql.Tx) error {
+	stmts := []string{
+		`CREATE TABLE IF NOT EXISTS universe (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			name TEXT NOT NULL UNIQUE,
+			config TEXT NOT NULL,
+			source TEXT NOT NULL DEFAULT '',
+			source_key TEXT NOT NULL DEFAULT '',
+			origin_version TEXT NOT NULL DEFAULT '',
+			edited_at INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL DEFAULT 0,
+			updated_at INTEGER NOT NULL DEFAULT 0
+		)`,
+		`CREATE TABLE IF NOT EXISTS universe_character (
+			universe_id INTEGER NOT NULL,
+			key TEXT NOT NULL,
+			config TEXT NOT NULL,
+			created_at INTEGER NOT NULL DEFAULT 0,
+			updated_at INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (universe_id, key)
+		)`,
+		`CREATE INDEX IF NOT EXISTS universe_source ON universe (source, source_key)`,
+	}
+	for _, stmt := range stmts {
+		if _, err := tx.ExecContext(ctx, stmt); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // profileLorebookBookIdentityMigration adds sharing metadata to user lorebook
