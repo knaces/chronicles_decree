@@ -2,10 +2,7 @@ import { LitElement, html, css, type TemplateResult } from "lit";
 import { sharedStyles } from "../styles";
 import type { MenuItem, MenuItemAction, MenuPath } from "./types";
 import { adjustPanels, openPanels } from "./position";
-import { MenuTypeahead } from "./typeahead";
-
-const HOVER_OPEN_MS = 80;
-const HOVER_CLOSE_MS = 150;
+import { MenuController } from "./controller";
 
 // Data-driven menubar with nested dropdowns (hover + click).
 export class AppMenu extends LitElement {
@@ -164,9 +161,14 @@ export class AppMenu extends LitElement {
   declare compactLabel: string;
   declare _openPath: MenuPath;
   declare _activeRoot: number;
-  private openTimer?: ReturnType<typeof setTimeout>;
-  private closeTimer?: ReturnType<typeof setTimeout>;
-  private typeahead = new MenuTypeahead();
+  // The controller owns open-path state and hover timers; `_openPath` is a
+  // render mirror so Lit knows when to update.
+  private readonly menu = new MenuController({
+    onChange: (path) => {
+      this._openPath = path;
+    },
+    onFocusRequest: (path) => requestAnimationFrame(() => this.focusButton(path)),
+  });
 
   constructor() {
     super();
@@ -193,16 +195,40 @@ export class AppMenu extends LitElement {
     document.removeEventListener("keydown", this.onDocumentKey);
     window.removeEventListener("resize", this.onViewportChange);
     window.removeEventListener("scroll", this.onViewportChange, true);
-    this.clearTimers();
-    this.typeahead.reset();
+    this.menu.reset();
     super.disconnectedCallback();
   }
 
-  private clearTimers(): void {
-    if (this.openTimer) clearTimeout(this.openTimer);
-    if (this.closeTimer) clearTimeout(this.closeTimer);
-    this.openTimer = undefined;
-    this.closeTimer = undefined;
+  private isOpen(path: MenuPath): boolean {
+    return this.menu.isOpen(path);
+  }
+
+  private open(path: MenuPath): void {
+    this.menu.open(path);
+  }
+
+  private closeAll(restoreFocus = false): void {
+    this.menu.closeAll(restoreFocus);
+  }
+
+  private closeDeepest(): void {
+    this.menu.closeDeepest();
+  }
+
+  private toggle(path: MenuPath): void {
+    this.menu.toggle(path);
+  }
+
+  private hoverRoot(id: string): void {
+    this.menu.hoverRoot(id);
+  }
+
+  private hoverSubmenu(path: MenuPath, parentPath: MenuPath): void {
+    this.menu.hoverSubmenu(path, parentPath);
+  }
+
+  private leavePath(path: MenuPath): void {
+    this.menu.leavePath(path);
   }
 
   private onDocumentClick = (e: MouseEvent): void => {
@@ -224,72 +250,6 @@ export class AppMenu extends LitElement {
     this.closeAll();
   };
 
-  private isOpen(path: MenuPath): boolean {
-    if (path.length === 0 || path.length > this._openPath.length) return false;
-    return path.every((id, i) => this._openPath[i] === id);
-  }
-
-  private open(path: MenuPath): void {
-    this._openPath = path;
-    this.clearTimers();
-    this.requestUpdate();
-  }
-
-  private closeAll(restoreFocus = false): void {
-    const root = this._openPath[0];
-    this._openPath = [];
-    this.clearTimers();
-    if (restoreFocus && root) {
-      requestAnimationFrame(() => this.focusButton([root]));
-    }
-  }
-
-  private closeDeepest(): void {
-    const path = this._openPath;
-    if (path.length === 0) return;
-    if (path.length === 1) {
-      this.closeAll(true);
-      return;
-    }
-    const parent = path.slice(0, -1);
-    this._openPath = parent;
-    this.clearTimers();
-    requestAnimationFrame(() => this.focusButton(parent));
-  }
-
-  private toggle(path: MenuPath): void {
-    if (this.isOpen(path) && this._openPath.length === path.length) {
-      this._openPath = path.slice(0, -1);
-      return;
-    }
-    this.open(path);
-  }
-
-  private hoverRoot(id: string): void {
-    if (this._openPath.length === 0) return;
-    this.clearTimers();
-    this.openTimer = setTimeout(() => this.open([id]), HOVER_OPEN_MS);
-  }
-
-  private hoverSubmenu(path: MenuPath, parentPath: MenuPath): void {
-    if (!this.isOpen(parentPath)) return;
-    this.clearTimers();
-    this.openTimer = setTimeout(() => this.open(path), HOVER_OPEN_MS);
-  }
-
-  private leavePath(path: MenuPath): void {
-    if (this._openPath.length < path.length) return;
-    if (!this.isOpen(path)) return;
-    this.clearTimers();
-    this.closeTimer = setTimeout(() => {
-      this.closeTimer = undefined;
-      const stillOpen = path.every((id, i) => this._openPath[i] === id);
-      if (stillOpen && this._openPath.length >= path.length) {
-        this._openPath = path.slice(0, -1);
-      }
-    }, HOVER_CLOSE_MS);
-  }
-
   private select(item: MenuItemAction, path: MenuPath): void {
     if (item.disabled) return;
     this.dispatchEvent(new CustomEvent("menu-select", {
@@ -308,7 +268,7 @@ export class AppMenu extends LitElement {
       requestAnimationFrame(() => this.focusFirst(path));
     } else if (e.key === "ArrowLeft" && parentPath.length > 0) {
       e.preventDefault();
-      this._openPath = parentPath;
+      this.menu.setPath(parentPath);
       requestAnimationFrame(() => this.focusButton(parentPath));
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
@@ -319,7 +279,7 @@ export class AppMenu extends LitElement {
     } else if (e.key === "Tab") {
       // Menus are a single tab stop: Tab leaves and dismisses.
       this.closeAll();
-    } else if (this.typeahead.feed(e.currentTarget as HTMLElement, e)) {
+    } else if (this.menu.typeahead.feed(e.currentTarget as HTMLElement, e)) {
       e.preventDefault();
     }
   }
@@ -436,7 +396,7 @@ export class AppMenu extends LitElement {
       });
       return;
     }
-    if (this.typeahead.feed(event.currentTarget as HTMLElement, event)) event.preventDefault();
+    if (this.menu.typeahead.feed(event.currentTarget as HTMLElement, event)) event.preventDefault();
   }
 
   private renderPanel(items: MenuItem[], path: MenuPath, rootAlign?: "left" | "right"): TemplateResult {

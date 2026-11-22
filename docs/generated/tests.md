@@ -856,6 +856,15 @@
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
+| `webui/app/src/components/menu/controller.test.ts` | MenuController |
+| `webui/app/src/components/menu/controller.test.ts` | cancels a pending leave when the pointer returns |
+| `webui/app/src/components/menu/controller.test.ts` | closeAll restores focus to the root and reset clears state |
+| `webui/app/src/components/menu/controller.test.ts` | closes a panel after the leave delay and keeps the parent |
+| `webui/app/src/components/menu/controller.test.ts` | closes the deepest panel, then the root, asking for focus |
+| `webui/app/src/components/menu/controller.test.ts` | ignores hover while closed and opens a root after the delay |
+| `webui/app/src/components/menu/controller.test.ts` | opens a submenu only while its parent is open |
+| `webui/app/src/components/menu/controller.test.ts` | toggles the deepest open panel and opens otherwise |
+| `webui/app/src/components/menu/controller.test.ts` | tracks nested open paths and reports each change |
 | `webui/app/src/components/party-settings-form.test.ts` | does not render dead save/cancel buttons in profile mode |
 | `webui/app/src/components/party-settings-form.test.ts` | groups the form into General, Party generation, and Universe generation |
 | `webui/app/src/components/party-settings-form.test.ts` | keeps instruction sets collapsed under one summary per group |

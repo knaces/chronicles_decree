@@ -1089,8 +1089,9 @@ stamp `git describe --tags`, so `-version` reports `v0.1.0` at this commit;
 
 **Optional feature track — not sequenced, pick by user value only.**
 After the social cards, Direct Chat, and regex work, **refactors come first**:
-physical component directories (D-012), app-wide command bus/shortcuts (D-026),
-and `MenuController` extraction (D-028) before new feature surfaces. Then TTS
+physical component directories (D-012) and an app-wide command bus/shortcuts
+(D-026) before new feature surfaces; the menu `MenuController` extraction
+(D-028) is done. Then TTS
 (D-005), retrieval/websearch (D-031), chat bundles (D-038), expressions
 (D-056), replay (D-083), gallery bulk (D-088), Windows installer (D-087), and
 the guided universe chain (D-103). Each packet must

@@ -168,8 +168,11 @@ phase; do not log every commit here.
   the LIES card dropped its Star Trek scenario for a generic `custom_ensemble`
   one. Scenario labels are now humanized and the new-chat/chat-settings
   selectors are searchable `ui-select`s with the scenario note as metadata.
-  The guided universe chain is recorded as D-103, and refactors (D-012/D-026/
-  D-028) are prioritized ahead of expressions/TTS. Full `scripts/check` passed.
+  The guided universe chain is recorded as D-103, and refactors are prioritized
+  ahead of expressions/TTS: D-028 extracted the menu open-path/hover/typeahead
+  state machine into `menu/controller.ts` (`MenuController`, no DOM) with unit
+  tests, leaving `app-menu` as the render mirror plus focus/DOM adapter; D-012
+  and D-026 remain. Full `scripts/check` passed.
 
 ## 2026-11-20 - Character template folders match universes; card-regex note
 
