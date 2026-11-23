@@ -220,6 +220,67 @@ func (m *Manager) ReopenGroup(ctx context.Context, chatID int64, g TurnGroupReco
 	return nil
 }
 
+// CommittedTurn is one selected draft variant ready to become history.
+// DraftKey links a later turn's reply-to-draft anchors to this insert.
+type CommittedTurn struct {
+	DraftKey string
+	Role     string
+	Member   *int64
+	Text     string
+	Summary  string
+	Origin   string
+	Position float64
+	Meta     TurnMeta
+}
+
+// CommitTurnGroup inserts every selected turn and deletes the group's draft
+// rows in one transaction. A failure leaves the group open and history
+// unchanged, so a retry cannot duplicate replies. Reply-to-draft keys resolve
+// to the ids of earlier turns in the same batch.
+func (m *Manager) CommitTurnGroup(ctx context.Context, chatID int64, groupID string, turns []CommittedTurn) ([]ChatTurn, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	tx, err := beginWrite(ctx, db)
+	if err != nil {
+		return nil, fmt.Errorf("storage: commit group begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+
+	committed := make(map[string]int64, len(turns))
+	out := make([]ChatTurn, 0, len(turns))
+	for _, t := range turns {
+		meta := t.Meta
+		for _, key := range meta.ReplyToDraftKeys {
+			if id, ok := committed[key]; ok {
+				meta.ReplyToTurnIDs = append(meta.ReplyToTurnIDs, id)
+			}
+		}
+		meta.ReplyToDraftKeys = nil
+		id, err := insertChatTurnAtTx(ctx, tx, t.Role, t.Member, t.Text, t.Summary, t.Origin, t.Position, meta)
+		if err != nil {
+			return nil, err
+		}
+		turn, err := chatTurnByIDTx(ctx, tx, id)
+		if err != nil {
+			return nil, err
+		}
+		committed[t.DraftKey] = id
+		out = append(out, turn)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM turn_draft WHERE group_id = ?`, groupID); err != nil {
+		return nil, fmt.Errorf("storage: commit group drafts: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM turn_group WHERE group_id = ?`, groupID); err != nil {
+		return nil, fmt.Errorf("storage: commit group row: %w", err)
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("storage: commit group: %w", err)
+	}
+	return out, nil
+}
+
 func scanTurnDraft(scan func(...any) error) (TurnDraftRecord, error) {
 	var d TurnDraftRecord
 	var dirty, stale, pending, can int

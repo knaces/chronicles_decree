@@ -8,6 +8,7 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/scroll"
+	"chronicles-decree/server/src/storage"
 )
 
 // SelectDraftVariant chooses one variant and resets the group timer.
@@ -182,18 +183,13 @@ func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID s
 		}
 	}
 	m.draftMu.Unlock()
-	if len(drafts) == 0 {
-		_ = m.store.DeleteTurnGroup(ctx, chatID, groupID)
-		return nil
-	}
 	sort.Slice(drafts, func(i, j int) bool {
 		if drafts[i].position != drafts[j].position {
 			return drafts[i].position < drafts[j].position
 		}
 		return drafts[i].slot < drafts[j].slot
 	})
-	committed := map[string]int64{}
-	oldest := int64(0)
+	rows := make([]storage.CommittedTurn, 0, len(drafts))
 	for _, d := range drafts {
 		if d.pending {
 			continue
@@ -213,12 +209,7 @@ func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID s
 		meta.Slot = d.slot
 		meta.Phase = d.kind
 		meta.Prompt = v.Prompt
-		meta.ReplyToDraftKeys = nil
-		for _, key := range d.replyToDraftKeys {
-			if id, ok := committed[key]; ok {
-				meta.ReplyToTurnIDs = append(meta.ReplyToTurnIDs, id)
-			}
-		}
+		meta.ReplyToDraftKeys = append([]string(nil), d.replyToDraftKeys...)
 		var member *int64
 		if d.ownerKind == "party" {
 			id := d.ownerMember
@@ -233,21 +224,30 @@ func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID s
 		case "universe_reaction":
 			origin = "universe"
 		}
-		turn, err := m.store.AppendChatTurnAtMeta(ctx, chatID, "assistant", member,
-			v.Text, v.Summary, origin, d.position, meta)
-		if err != nil {
-			return err
-		}
-		committed[d.key] = turn.ID
-		if oldest == 0 || turn.ID < oldest {
-			oldest = turn.ID
-		}
+		rows = append(rows, storage.CommittedTurn{
+			DraftKey: d.key, Role: "assistant", Member: member,
+			Text: v.Text, Summary: v.Summary, Origin: origin,
+			Position: d.position, Meta: meta,
+		})
 	}
-	if err := m.store.DeleteTurnGroup(ctx, chatID, groupID); err != nil {
+	// One transaction inserts every selected turn and removes the group, so a
+	// mid-commit failure leaves the group open instead of duplicating replies
+	// on retry.
+	committed, err := m.store.CommitTurnGroup(ctx, chatID, groupID, rows)
+	if err != nil {
 		return err
 	}
 	m.dropDraftCache(chatID, groupID)
 	m.disarmGroupTimer(chatID, groupID)
+	if len(committed) == 0 {
+		return nil
+	}
+	oldest := int64(0)
+	for _, turn := range committed {
+		if oldest == 0 || turn.ID < oldest {
+			oldest = turn.ID
+		}
+	}
 	m.notify(chatID, scroll.Change{OldestTouched: oldest, Kind: scroll.ChangeAppended})
 	return nil
 }

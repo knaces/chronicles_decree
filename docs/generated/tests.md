@@ -705,6 +705,7 @@
 | `server/src/storage/chatlog_test.go` | `TestAppendAfterMove` | test |
 | `server/src/storage/chatlog_test.go` | `TestChatTurnPositions` | test |
 | `server/src/storage/chatlog_test.go` | `TestChatTurnRebalance` | test |
+| `server/src/storage/chatlog_test.go` | `TestCommitTurnGroupAtomic` | test |
 | `server/src/storage/chatlog_test.go` | `TestMarkPromptStaleFrom` | test |
 | `server/src/storage/chatlog_test.go` | `TestSetCompressedText` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteChat` | test |

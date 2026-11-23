@@ -300,6 +300,30 @@ func insertChatTurnTx(ctx context.Context, tx writeTx, role string, member *int6
 	return id, nil
 }
 
+// insertChatTurnAtTx inserts one row at an explicit display position.
+func insertChatTurnAtTx(ctx context.Context, tx writeTx, role string, member *int64, text, summary, origin string, position float64, meta TurnMeta) (int64, error) {
+	var memberArg, summaryArg any
+	if member != nil {
+		memberArg = *member
+	}
+	if summary != "" {
+		summaryArg = summary
+	}
+	res, err := tx.ExecContext(ctx,
+		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta)
+		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		role, memberArg, text, summaryArg, position, origin, EncodeTurnMeta(meta),
+	)
+	if err != nil {
+		return 0, fmt.Errorf("storage: append chat turn at position: %w", err)
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, fmt.Errorf("storage: append chat turn id: %w", err)
+	}
+	return id, nil
+}
+
 func chatTurnByIDTx(ctx context.Context, tx writeTx, id int64) (ChatTurn, error) {
 	row := tx.QueryRowContext(ctx,
 		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta

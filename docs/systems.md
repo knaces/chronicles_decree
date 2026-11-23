@@ -639,7 +639,10 @@ it, serves through it, and deletes chat assets through it.
 - The client mirrors the server draft state; `GET /chats/{id}/groups` restores
   transient generation after navigation/reload.
 - New generation, variant selection, and edits reset the group auto-commit
-  timer. Timer expiry or a final commit writes selected variants to chatlog.
+  timer. Timer expiry or a final commit writes selected variants to chatlog in
+  one transaction (`storage.CommitTurnGroup`: inserts + reply-to resolution +
+  draft/group deletion); a mid-commit failure leaves the group open, so a retry
+  cannot duplicate replies.
 - Starting a new user turn finalizes all pending groups first.
 - History regeneration sends a turn ID, reopens that turn's group as drafts,
   marks dependent drafts stale, regenerates the target, and commits the group
