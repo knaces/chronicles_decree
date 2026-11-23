@@ -126,12 +126,13 @@ type jobSpec struct {
 	imageID   int64
 	// targetType overrides the target-lock type (defaults to op). Entity
 	// image jobs share OpImage but must not collide with chat image rows.
-	targetType string
-	entityKind string
-	entityID   int64
-	entityName string
-	entityTags []string
-	entityReq  *EntityImageRequest
+	targetType   string
+	entityKind   string
+	entityID     int64
+	entityName   string
+	entityTags   []string
+	entityReq    *EntityImageRequest
+	entityConfig *ImageSettings
 	// dedupe enables request-id reuse (text jobs). Image requests are
 	// always new work.
 	dedupe bool
@@ -206,6 +207,7 @@ func (jm *JobManager) enqueue(ctx context.Context, spec jobSpec, prepare func() 
 		ImageID:    spec.imageID,
 		EntityKind: spec.entityKind, EntityID: spec.entityID, EntityName: spec.entityName,
 		EntityTags: append([]string(nil), spec.entityTags...), EntityRequest: spec.entityReq,
+		EntitySettings: spec.entityConfig,
 	}
 	jm.mu.Lock()
 	cfg := jm.genCfgLocked()

@@ -175,7 +175,9 @@
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateMissingSource` | test |
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateVariant` | test |
 | `server/src/chat/image_test.go` | `TestEffectiveImageSettingsPrecedence` | test |
+| `server/src/chat/image_test.go` | `TestEntityImageCapturesAdmissionSettings` | test |
 | `server/src/chat/image_test.go` | `TestHistorySettingsLayers` | test |
+| `server/src/chat/image_test.go` | `TestImageConnectionOverrideUsesThatConnectionsDefaults` | test |
 | `server/src/chat/image_test.go` | `TestImageConnectionValidation` | test |
 | `server/src/chat/image_test.go` | `TestImageHistoryMinimums` | test |
 | `server/src/chat/image_test.go` | `TestImageJobTwoStep` | test |
@@ -237,6 +239,7 @@
 | `server/src/chat/party_parse_test.go` | `TestParseGroupSections` | test |
 | `server/src/chat/party_placeholder_test.go` | `TestPartyGroupedDropsUnmatchedPlaceholder` | test |
 | `server/src/chat/party_placeholder_test.go` | `TestPartyPlaceholdersReserveSlots` | test |
+| `server/src/chat/party_test.go` | `TestGeneratePartyErrorFinalizesGroup` | test |
 | `server/src/chat/party_test.go` | `TestPartyConfigAndNotifications` | test |
 | `server/src/chat/party_test.go` | `TestPartyMutationValidationKeepsDrafts` | test |
 | `server/src/chat/party_test.go` | `TestPartySeedFromProfile` | test |

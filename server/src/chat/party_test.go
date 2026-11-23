@@ -174,3 +174,30 @@ func TestPartyMutationValidationKeepsDrafts(t *testing.T) {
 		t.Fatalf("rejected roster mutation committed the open group: %+v, %v", groups, err)
 	}
 }
+
+// TestGeneratePartyErrorFinalizesGroup pins C-10: a party-phase error must
+// still finalize the group (transient + autosave), so the tail cannot stay
+// "generating" forever.
+func TestGeneratePartyErrorFinalizesGroup(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+	if err := m.GenerateParty(ctx, chatID, 999, noopEmit); err == nil {
+		t.Fatal("unknown party member should fail")
+	}
+	groups, err := m.ListDraftGroups(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListDraftGroups: %v", err)
+	}
+	if len(groups) != 1 {
+		t.Fatalf("groups after failed party phase = %+v", groups)
+	}
+	if groups[0].State != "transient" {
+		t.Fatalf("group state = %q, want transient (timer armed)", groups[0].State)
+	}
+}

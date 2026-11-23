@@ -236,6 +236,115 @@ func TestEffectiveImageSettingsPrecedence(t *testing.T) {
 	}
 }
 
+// TestImageConnectionOverrideUsesThatConnectionsDefaults pins C-12: switching
+// a chat's image target connection applies the new connection's model
+// defaults, not the profile connection's.
+func TestImageConnectionOverrideUsesThatConnectionsDefaults(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+	apis := api.New(store)
+	conns, err := apis.ListConnections(ctx, "image")
+	if err != nil || len(conns) == 0 {
+		t.Fatalf("image connections = %+v, err=%v", conns, err)
+	}
+	first := conns[0]
+	second, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "image-b", APIID: first.APIID,
+		Config: &api.ConnectionConfig{
+			Model: "img-2", ImageWidth: 700, ImageCFG: 3.5,
+			ImagePrompt: "B {{prompt}}", ImageTextgenPre: "B PRE",
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection B: %v", err)
+	}
+	bID := second.ID
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{ImageConnectionID: &bID},
+	}); err != nil {
+		t.Fatalf("switch image connection: %v", err)
+	}
+
+	eff, err := m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective: %v", err)
+	}
+	if eff.ImageConnectionID != bID || eff.Width != 700 || eff.CFG != 3.5 {
+		t.Fatalf("connection B defaults not applied: %+v", eff)
+	}
+	if eff.TextgenPre != "B PRE" || !strings.Contains(eff.Prompt, "B ") {
+		t.Fatalf("connection B templates not applied: pre=%q prompt=%q", eff.TextgenPre, eff.Prompt)
+	}
+
+	// An explicit chat field still wins over the connection default.
+	width := 900
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{
+		Image: &chat.ImageSettingsPatch{Width: &width},
+	}); err != nil {
+		t.Fatalf("explicit width: %v", err)
+	}
+	eff, err = m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after width: %v", err)
+	}
+	if eff.Width != 900 {
+		t.Fatalf("explicit width = %d, want 900", eff.Width)
+	}
+}
+
+// TestEntityImageCapturesAdmissionSettings pins C-11: the queued job uses the
+// image settings captured at submission, not whatever the profile says when
+// the runner eventually starts.
+func TestEntityImageCapturesAdmissionSettings(t *testing.T) {
+	t.Parallel()
+	m, _, store, _, _ := newImageStack(t)
+	ctx := context.Background()
+	apis := api.New(store)
+	conns, err := apis.ListConnections(ctx, "image")
+	if err != nil || len(conns) == 0 {
+		t.Fatalf("image connections = %+v, err=%v", conns, err)
+	}
+	first := conns[0]
+	second, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "image-b", APIID: first.APIID,
+		Config: &api.ConnectionConfig{Model: "img-2"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection B: %v", err)
+	}
+	users := user.New(store)
+	m.SetCharacterDeps(nil, users)
+	setProfile := func(id int64) {
+		if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
+			"image": map[string]any{"image_connection": float64(id)},
+		}}); err != nil {
+			t.Fatalf("profile image connection %d: %v", id, err)
+		}
+	}
+
+	setProfile(first.ID)
+	jobA, err := m.StartEntityImage(ctx, "character", 1, "Mira", chat.EntityImageRequest{Name: "Mira"}, nil)
+	if err != nil {
+		t.Fatalf("StartEntityImage A: %v", err)
+	}
+	if jobA.EntitySettings == nil || jobA.EntitySettings.ImageConnectionID != first.ID {
+		t.Fatalf("job A settings = %+v, want connection %d", jobA.EntitySettings, first.ID)
+	}
+
+	setProfile(second.ID)
+	jobB, err := m.StartEntityImage(ctx, "character", 2, "Jax", chat.EntityImageRequest{Name: "Jax"}, nil)
+	if err != nil {
+		t.Fatalf("StartEntityImage B: %v", err)
+	}
+	if jobB.EntitySettings == nil || jobB.EntitySettings.ImageConnectionID != second.ID {
+		t.Fatalf("job B settings = %+v, want connection %d", jobB.EntitySettings, second.ID)
+	}
+	if jobA.EntitySettings.ImageConnectionID != first.ID {
+		t.Fatal("job A's admission snapshot changed with the profile")
+	}
+}
+
 // TestScenarioScopedImageStyle pins the move from card scope to
 // scenario scope: no active scenario means no style bias.
 func TestScenarioScopedImageStyle(t *testing.T) {

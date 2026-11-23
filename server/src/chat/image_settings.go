@@ -148,9 +148,19 @@ var imageSettingsLayer = settingsLayer[ImageSettings, ImageSettingsPatch]{
 				}
 			}
 		}
-		// Image target connection supplies model-specific defaults.
-		if v.ImageConnectionID > 0 && m.apis != nil {
-			if conn, err := m.apis.GetConnection(ctx, v.ImageConnectionID); err == nil && conn.Config != nil {
+		// Image target connection supplies model-specific defaults. The chat
+		// patch may switch the target, so resolve the effective connection
+		// here (the rest of the patch still applies afterwards). Otherwise a
+		// chat-level connection override would keep the profile connection's
+		// sizes/templates.
+		connID := v.ImageConnectionID
+		if raw := strings.TrimSpace(settings[chatsettings.Image]); raw != "" {
+			if patch := ParseImageSettingsPatch(raw); patch != nil && patch.ImageConnectionID != nil {
+				connID = *patch.ImageConnectionID
+			}
+		}
+		if connID > 0 && m.apis != nil {
+			if conn, err := m.apis.GetConnection(ctx, connID); err == nil && conn.Config != nil {
 				if strings.TrimSpace(conn.Config.ImageTextgenPre) != "" {
 					v.TextgenPre = conn.Config.ImageTextgenPre
 				}

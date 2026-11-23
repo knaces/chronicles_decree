@@ -54,7 +54,13 @@ func (m *Manager) ProfileImageSettings(ctx context.Context) ImageSettings {
 // Nothing is written to disk here; the caller stores the result in the
 // entity gallery.
 func (m *Manager) GenerateEntityImage(ctx context.Context, req EntityImageRequest) (EntityImageResult, error) {
-	settings := m.ProfileImageSettings(ctx)
+	return m.generateEntityImage(ctx, req, m.ProfileImageSettings(ctx))
+}
+
+// generateEntityImage runs the pipeline with the settings captured at
+// admission. The job runner passes its snapshot; direct callers resolve the
+// current profile settings first.
+func (m *Manager) generateEntityImage(ctx context.Context, req EntityImageRequest, settings ImageSettings) (EntityImageResult, error) {
 	if settings.ImageConnectionID < 1 {
 		return EntityImageResult{}, fmt.Errorf("%w: image_connection is not configured", apperr.ErrNotConfigured)
 	}
@@ -153,6 +159,7 @@ func (m *Manager) StartEntityImage(ctx context.Context, kind string, id int64, n
 		targetType: JobKindEntityImage, priority: PriorityImage,
 		turnID: id, entityKind: kind, entityID: id, entityName: name,
 		entityTags: append([]string{"generated"}, tags...), entityReq: &request,
+		entityConfig: &settings,
 	}, func() (*generation, error) {
 		return m.resolveImageGeneration(ctx, settings.ImageConnectionID)
 	})
@@ -164,7 +171,11 @@ func (m *Manager) runEntityImageJob(ctx context.Context, job *Job) error {
 	if job.EntityRequest == nil {
 		return fmt.Errorf("chat: entity image request missing")
 	}
-	result, err := m.GenerateEntityImage(ctx, *job.EntityRequest)
+	settings := m.ProfileImageSettings(ctx)
+	if job.EntitySettings != nil {
+		settings = *job.EntitySettings
+	}
+	result, err := m.generateEntityImage(ctx, *job.EntityRequest, settings)
 	if err != nil {
 		return err
 	}

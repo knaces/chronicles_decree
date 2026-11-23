@@ -203,6 +203,18 @@ func (m *Manager) groupTimerKey(chatID int64, groupID string) string {
 	return strconv.FormatInt(chatID, 10) + ":" + groupID
 }
 
+// finalizeGroupAfterPhases marks a reply/party group transient and arms its
+// autosave. It runs even when a party phase fails, so a group can never stay
+// "generating" with no timer and the main reply still commits. The group-row
+// update is best-effort: the timer still runs if it fails.
+func (m *Manager) finalizeGroupAfterPhases(ctx context.Context, chatID int64, groupID string, anchorID, anchorTS int64) {
+	_ = m.store.UpdateTurnGroup(ctx, chatID, storage.TurnGroupRecord{
+		GroupID: groupID, AnchorTurnID: anchorID, State: "transient",
+		CreatedAt: anchorTS, UpdatedAt: time.Now().Unix(),
+	})
+	m.armGroupTimer(chatID, groupID)
+}
+
 func (m *Manager) armGroupTimer(chatID int64, groupID string) {
 	if groupID == "" || groupID == greetingGroupID || m.DraftTimeout <= 0 {
 		return

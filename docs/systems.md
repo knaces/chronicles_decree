@@ -957,7 +957,10 @@ response modes are distinct and must not be described as one path:
   private, and `.local` endpoints may be unauthenticated.
 - Settings precedence: built-in defaults → user config → **active scenario
   `image_style`** → target connection → chat patch. Style is scenario-scoped:
-  switching or clearing the scenario switches or drops the bias.
+  switching or clearing the scenario switches or drops the bias. The
+  connection-defaults layer follows the chat patch's effective
+  `image_connection`, so switching the target switches its sizes and templates;
+  an explicit patch field still wins.
 - Chat patches are sparse: `clear: []` removes override keys so fields inherit
   again, and an explicit `image_connection: 0` means “none”. `image_inherited`
   exposes the pre-chat layer for per-field reset UI.

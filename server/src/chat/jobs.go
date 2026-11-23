@@ -164,13 +164,16 @@ type Job struct {
 	heldConn  int64
 	ImageID   int64
 
-	// Entity gallery generation (character/universe Imagine). The request
-	// and add target ride on the job so the run stays in the shared queue.
-	EntityKind    string
-	EntityID      int64
-	EntityName    string
-	EntityTags    []string
-	EntityRequest *EntityImageRequest
+	// Entity gallery generation (character/universe Imagine). The request,
+	// the admission-time settings snapshot, and the add target ride on the job
+	// so the run stays in the shared queue and cannot re-read mutable profile
+	// state mid-flight.
+	EntityKind     string
+	EntityID       int64
+	EntityName     string
+	EntityTags     []string
+	EntityRequest  *EntityImageRequest
+	EntitySettings *ImageSettings
 }
 
 // JobManager owns generation jobs, scheduling, adaptive pools, and events.

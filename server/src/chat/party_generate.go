@@ -4,9 +4,6 @@ package chat
 
 import (
 	"context"
-	"time"
-
-	"chronicles-decree/server/src/storage"
 )
 
 // GenerateParty runs the party phase only. The tail is committed first, so
@@ -35,13 +32,9 @@ func (m *Manager) GenerateParty(ctx context.Context, chatID, member int64, emit 
 	// mainKey is empty: there is no main draft to reply to. latestReply keeps
 	// keyword triggers working; the tail stays in history, so it is not
 	// injected into the prompt again.
+	defer m.finalizeGroupAfterPhases(ctx, chatID, groupID, tail.ID, tail.TS)
 	if err := m.runPartyPhases(ctx, chatID, groupID, "", tail.Position, tail.ID, tail.Text, false, member, emit); err != nil {
 		return err
 	}
-	_ = m.store.UpdateTurnGroup(ctx, chatID, storage.TurnGroupRecord{
-		GroupID: groupID, AnchorTurnID: tail.ID, State: "transient",
-		CreatedAt: tail.TS, UpdatedAt: time.Now().Unix(),
-	})
-	m.armGroupTimer(chatID, groupID)
 	return nil
 }

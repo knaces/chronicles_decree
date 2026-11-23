@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
@@ -183,6 +182,10 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	if err := m.CreateTurnGroup(ctx, chatID, groupID, anchor.ID, "generating"); err != nil {
 		return err
 	}
+	// From here the group exists: finalize it even if draft creation, the
+	// done event, or a party phase fails, so it cannot stay "generating"
+	// forever.
+	defer m.finalizeGroupAfterPhases(ctx, chatID, groupID, anchor.ID, anchor.TS)
 	mainKey := draftKeyFor(groupID, "main")
 	mainDraft, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: mainKey, GroupID: groupID, Slot: "main", Kind: "reply",
@@ -205,11 +208,6 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	if err := m.runPartyPhases(ctx, chatID, groupID, mainKey, mainDraft.Position, anchor.ID, visible, true, 0, emit); err != nil {
 		return err
 	}
-	_ = m.store.UpdateTurnGroup(ctx, chatID, storage.TurnGroupRecord{
-		GroupID: groupID, AnchorTurnID: anchor.ID, State: "transient",
-		CreatedAt: anchor.TS, UpdatedAt: time.Now().Unix(),
-	})
-	m.armGroupTimer(chatID, groupID)
 	m.runGeneratedCommands(ctx, chatID, &anchor.ID, replyCtx, regex.TargetToUserResponse, blocks, commands)
 	return nil
 }
