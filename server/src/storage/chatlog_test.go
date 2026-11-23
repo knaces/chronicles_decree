@@ -198,6 +198,15 @@ func TestSetCompressedText(t *testing.T) {
 		t.Fatalf("compressed state wrong: %+v", got)
 	}
 
+	// Saving identical text keeps the compressed rendering.
+	if err := store.EditChatTurnText(ctx, chatID, turn.ID, "a long original message"); err != nil {
+		t.Fatalf("EditChatTurnText same: %v", err)
+	}
+	got, _ = store.ChatTurnByID(ctx, chatID, turn.ID)
+	if !got.Compressed || got.CompressedText == nil || *got.CompressedText != "short compressed" {
+		t.Fatalf("identical save cleared compression: %+v", got)
+	}
+
 	// Editing the text clears the compression flag (work queue).
 	if err := store.EditChatTurnText(ctx, chatID, turn.ID, "edited"); err != nil {
 		t.Fatalf("EditChatTurnText: %v", err)
@@ -205,6 +214,18 @@ func TestSetCompressedText(t *testing.T) {
 	got, _ = store.ChatTurnByID(ctx, chatID, turn.ID)
 	if got.Compressed || got.CompressedText != nil {
 		t.Fatalf("edit did not clear compression: %+v", got)
+	}
+
+	// A stale compressor result is refused when the source text changed.
+	if ok, err := store.SetCompressedTextIfUnchanged(ctx, chatID, turn.ID, "old text", "stale"); err != nil || ok {
+		t.Fatalf("stale compressed write = %v, %v; want skipped", ok, err)
+	}
+	if ok, err := store.SetCompressedTextIfUnchanged(ctx, chatID, turn.ID, "edited", "guarded"); err != nil || !ok {
+		t.Fatalf("guarded compressed write = %v, %v; want written", ok, err)
+	}
+	got, _ = store.ChatTurnByID(ctx, chatID, turn.ID)
+	if got.CompressedText == nil || *got.CompressedText != "guarded" {
+		t.Fatalf("guarded compression missing: %+v", got)
 	}
 
 	// Unknown turn -> ErrNotFound.

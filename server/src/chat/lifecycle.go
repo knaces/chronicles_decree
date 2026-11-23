@@ -57,6 +57,10 @@ func (m *Manager) KeepAlive(ctx context.Context, chatID int64) (int64, error) {
 // SetCompressor wires the background server-side compression enqueue hook.
 func (m *Manager) SetCompressor(fn func(chatID int64)) { m.compress = fn }
 
+// SetCompressorCancel wires cancellation of an in-flight compression call for
+// one turn. Editors call it when a lease starts.
+func (m *Manager) SetCompressorCancel(fn func(chatID, turnID int64)) { m.compressCancel = fn }
+
 // notify reports a change to the scroll engine (no-op when unattached).
 func (m *Manager) notify(chatID int64, change scroll.Change) {
 	if m.scroll != nil {

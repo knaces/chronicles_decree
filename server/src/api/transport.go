@@ -257,6 +257,20 @@ func requestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[st
 		}
 		body[k] = v
 	}
+	// Aggregate-router provider selection. Blank leaves routing automatic;
+	// sticky hard-pins the provider (no cross-provider fallback) for cache
+	// affinity, while non-sticky sends it as a soft preference.
+	if rc.UpstreamProvider != "" && aggregateProvider(rc) {
+		if rc.ProviderSticky {
+			body["provider"] = map[string]any{
+				"only": []string{rc.UpstreamProvider}, "allow_fallbacks": false,
+			}
+		} else {
+			body["provider"] = map[string]any{
+				"order": []string{rc.UpstreamProvider}, "allow_fallbacks": true,
+			}
+		}
+	}
 	// Manual JSON entry wins over everything.
 	if len(opts.RequestJSON) > 0 {
 		var extra map[string]any
@@ -377,6 +391,18 @@ func readStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 }
 
 // firstNonEmpty returns the first non-empty trimmed value.
+// aggregateProvider reports whether the resolved row routes through an
+// aggregate provider that understands the provider selection object.
+func aggregateProvider(rc ResolvedConnection) bool {
+	for _, key := range []string{rc.API, rc.EffectiveProvider} {
+		switch strings.ToLower(strings.TrimSpace(key)) {
+		case ProviderOpenRouter, ProviderNanoGPT:
+			return true
+		}
+	}
+	return false
+}
+
 func firstNonEmpty(values ...string) string {
 	for _, v := range values {
 		if strings.TrimSpace(v) != "" {

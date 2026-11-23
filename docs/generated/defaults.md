@@ -26,6 +26,7 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.compression.server.provider` | `string` | `configs/app.json` | auto |
 | `app.compression.server.quantize` | `string` | `configs/app.json` | auto |
 | `app.compression.server.timeout_secs` | `int` | `configs/app.json` | 60 |
+| `app.debug.reset_pre_auth` | `bool` | `configs/app.json` | true |
 | `app.listen` | `string` | `configs/app.json` | 127.0.0.1 |
 | `app.port` | `int` | `configs/app.json` | 8080 |
 | `app.spaces.idle_minutes` | `int` | `configs/app.json` | 30 |

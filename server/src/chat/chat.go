@@ -81,6 +81,15 @@ type Manager struct {
 	// compress enqueues background server-side compression for a chat
 	// (nil = no worker; browser compression still works).
 	compress func(chatID int64)
+	// compressCancel aborts an in-flight compression call for one turn
+	// (nil = no worker or a worker without cancellation).
+	compressCancel func(chatID, turnID int64)
+
+	// editLeases marks turns a UI editor currently holds. The compressor
+	// skips (and cancels) leased turns; the lease expires so a closed tab
+	// cannot block compression forever.
+	editMu     sync.Mutex
+	editLeases map[int64]map[int64]time.Time
 
 	// defaults holds the base party prompts loaded from
 	// defaults/ (defines + configs) (universe/character/chat text appends to
@@ -146,6 +155,7 @@ func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager,
 		drafts: map[int64]map[string]*draftState{}, draftLoaded: map[int64]bool{},
 		draftTimers:  map[string]*time.Timer{},
 		inflight:     map[generationKey]bool{},
+		editLeases:   map[int64]map[int64]time.Time{},
 		DraftTimeout: 30 * time.Second,
 		media:        media.New(store.DataDir())}
 	m.jobs = newJobManager(m)

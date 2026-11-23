@@ -37,6 +37,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `putQuickReplyRequest` | PUT /quickreplies/{name} |
 | `putSecretRequest` | PUT /secrets/{name} |
 | `putStateRequest` | PUT /chats/{id}/state |
+| `turnEditingRequest` | POST /chats/{id}/turns/{turnID}/editing |
 | `universe.CharacterCard` | POST /universes/{name}/characters, PUT /universes/{name}/characters/{key} |
 | `universe.Universe` | PUT /universes/{name} |
 | `user.Profile` | PUT /user |
@@ -378,6 +379,14 @@ Defined in `server/src/httpapi/state_routes.go`.
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `Entries` | `entries` | `[]chat.StateEntry` |  |
+
+## `turnEditingRequest`
+
+Defined in `server/src/httpapi/turn_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Editing` | `editing` | `bool` |  |
 
 ## `universe.CharacterCard`
 

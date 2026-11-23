@@ -4,9 +4,10 @@
 
 Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../temporary-code.md](../temporary-code.md).
 
-2 marker(s).
+3 marker(s).
 
 | Location | Text |
 |---|---|
 | `server/src/api/endpoint.go:42` | return fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
 | `server/src/api/endpoint.go:146` | return "", "bridge", "", fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
+| `server/src/defaults/types.go:64` | // TODO(release): set app.debug.reset_pre_auth=false in |

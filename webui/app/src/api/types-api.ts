@@ -40,6 +40,7 @@ export interface EndpointConfig {
 export interface ConnectionConfig {
   model?: string;
   endpoint?: EndpointConfig;
+  provider_sticky?: boolean;
   provider_config?: Record<string, unknown>;
   tokenizer?: string;
   params?: Record<string, unknown>;

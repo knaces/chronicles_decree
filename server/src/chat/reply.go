@@ -60,12 +60,22 @@ type SwipeInfo struct {
 }
 
 // ReplyEvent is one streaming event from the pipeline.
+// Stream keys carried on ReplyEvent.Member. They identify one progress
+// buffer/snapshot slot; they are deliberately separate from TurnMeta
+// owner/target fields (a universe reaction still owns universe and targets
+// party, but streams on its own slot).
+const (
+	StreamMain             int64 = 0
+	StreamUniverseReaction int64 = -1
+	StreamPartyGroup       int64 = -2
+)
+
 type ReplyEvent struct {
 	Kind   ReplyEventKind
 	Text   string            // delta text / done text
 	Turn   *storage.ChatTurn // done: persisted assistant turn
 	Swipe  *SwipeInfo        // done: variant position
-	Member int64             // party attribution (0 = main/universe)
+	Member int64             // stream slot (Stream* constants)
 	Chars  int               // retract: runes to trim from this stream
 	Err    error             // error
 }

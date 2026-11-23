@@ -24,6 +24,7 @@
 | `server/src/api/http_test.go` | `TestDoJSONStatus` | test |
 | `server/src/api/http_test.go` | `TestDoRequest` | test |
 | `server/src/api/http_test.go` | `TestDoRequestRequiresBaseURL` | test |
+| `server/src/api/local_test.go` | `TestConnectionProviderSelector` | test |
 | `server/src/api/local_test.go` | `TestEndpointResolutionModes` | test |
 | `server/src/api/local_test.go` | `TestEndpointValidation` | test |
 | `server/src/api/local_test.go` | `TestFilterModelsUnknownCatalog` | test |
@@ -57,6 +58,7 @@
 | `server/src/api/transport_test.go` | `TestNonStreamingReasoning` | test |
 | `server/src/api/transport_test.go` | `TestNonStreamingUsageAliases` | test |
 | `server/src/api/transport_test.go` | `TestProviderError` | test |
+| `server/src/api/transport_test.go` | `TestProviderSelectionBody` | test |
 | `server/src/api/transport_test.go` | `TestStreaming` | test |
 | `server/src/api/transport_test.go` | `TestStreamingReasoning` | test |
 | `server/src/api/transport_test.go` | `TestStreamingUsage` | test |
@@ -70,13 +72,19 @@
 | `server/src/auth/auth_test.go` | `TestSessionExpiry` | test |
 | `server/src/auth/auth_test.go` | `TestSessionManagement` | test |
 | `server/src/auth/auth_test.go` | `TestSetupAndModes` | test |
+| `server/src/auth/rotation_test.go` | `TestConcurrentRefreshUsesGrace` | test |
+| `server/src/auth/rotation_test.go` | `TestExpiredFamilyCleanupPersists` | test |
 | `server/src/auth/rotation_test.go` | `TestRefreshEnvelopeAndDeviceBinding` | test |
 | `server/src/auth/rotation_test.go` | `TestRefreshRotationAndReuse` | test |
+| `server/src/auth/rotation_test.go` | `TestRefreshRotationIsAtomic` | test |
 | `server/src/auth/rotation_test.go` | `TestStepUpRiskLifecycle` | test |
+| `server/src/backup/backup_test.go` | `TestApplyPendingRefusesAfterFailureMarker` | test |
+| `server/src/backup/backup_test.go` | `TestApplyPendingRollsBackInterruptedSwap` | test |
 | `server/src/backup/backup_test.go` | `TestManagerCreateListDownloadRestore` | test |
 | `server/src/backup/backup_test.go` | `TestManagerRejectsPathNames` | test |
 | `server/src/backup/backup_test.go` | `TestZipRoundTripContent` | test |
 | `server/src/bootstrap/bootstrap_test.go` | `TestPrepareDeletesPreAuthData` | test |
+| `server/src/bootstrap/bootstrap_test.go` | `TestPrepareKeepsPreAuthDataWhenResetDisabled` | test |
 | `server/src/bundle/bundle_internal_test.go` | `TestReadAcceptsV2` | test |
 | `server/src/bundle/bundle_internal_test.go` | `TestReadRejectsInvalidV3Integrity` | test |
 | `server/src/bundle/bundle_test.go` | `TestExtractWritesTree` | test |
@@ -133,6 +141,7 @@
 | `server/src/chat/connections_test.go` | `TestValidateConnectionUses` | test |
 | `server/src/chat/continue_test.go` | `TestContinueAppendsAfterTail` | test |
 | `server/src/chat/continue_test.go` | `TestContinueFromUserTail` | test |
+| `server/src/chat/continue_test.go` | `TestContinueReanchorsAfterCommittedGroup` | test |
 | `server/src/chat/continue_test.go` | `TestContinueUsesSharedMainReplyPipeline` | test |
 | `server/src/chat/continue_test.go` | `TestMoveToBottomClearsRegenerationLineage` | test |
 | `server/src/chat/continue_test.go` | `TestRegenerateRejectsNonTail` | test |
@@ -140,6 +149,7 @@
 | `server/src/chat/delete_test.go` | `TestDeleteSession` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteTurnsFromAssistantRewindsPrompt` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteTurnsFromRange` | test |
+| `server/src/chat/edit_lease_test.go` | `TestTurnEditingLease` | test |
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageNative` | test |
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageTextgen` | test |
 | `server/src/chat/entity_image_test.go` | `TestGenerateEntityImageFallback` | test |
@@ -254,6 +264,7 @@
 | `server/src/chat/reply_test.go` | `TestReplyWithoutConnection` | test |
 | `server/src/chat/search_test.go` | `TestSearchFanOut` | test |
 | `server/src/chat/settings_test.go` | `TestGreetingTurnFollowsSelection` | test |
+| `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsGreetingDraft` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettings` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsClearsSwipes` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsContextAndCompressor` | test |
@@ -267,6 +278,7 @@
 | `server/src/chat/state_test.go` | `TestPutStateNormalizes` | test |
 | `server/src/chat/state_test.go` | `TestSetStateEnabled` | test |
 | `server/src/chat/state_test.go` | `TestStatePerRowAndLargeList` | test |
+| `server/src/chat/stream_slots_internal_test.go` | `TestStreamSlotsKeepUniverseAndGroupOffMain` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateBoundaryKeepsUnmatchedSpan` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateBoundaryReplacement` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateCaptureOnceStopsAfterFirstBlock` | test |
@@ -486,6 +498,7 @@
 | `server/src/lorebooks/lorebooks_test.go` | `TestNestedMatchSpec` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestNormalizeDefaults` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestProbabilityOnlyEntry` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestProbabilityZeroDisablesMethod` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestRecursion` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestRenderAppendUpdateTransient` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestRenderBaked` | test |
@@ -629,6 +642,7 @@
 | `server/src/storage/chatlog_test.go` | `TestMarkPromptStaleFrom` | test |
 | `server/src/storage/chatlog_test.go` | `TestSetCompressedText` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteChat` | test |
+| `server/src/storage/delete_test.go` | `TestDeleteChatTurnReanchorsImages` | test |
 | `server/src/storage/image_test.go` | `TestImageCRUD` | test |
 | `server/src/storage/image_test.go` | `TestImagePositions` | test |
 | `server/src/storage/manager_test.go` | `TestChatNotFound` | test |
@@ -656,6 +670,7 @@
 | `server/src/storage/universe_rename_test.go` | `TestRenameUniverseReferences` | test |
 | `server/src/storage/universe_test.go` | `TestUniverseCharacterCascade` | test |
 | `server/src/storage/universe_test.go` | `TestUniverseRepoRoundTrip` | test |
+| `server/src/storage/user_test.go` | `TestUpdateUserTxAtomic` | test |
 | `server/src/storage/window_test.go` | `BenchmarkTurnWindow10k` | benchmark |
 | `server/src/storage/window_test.go` | `TestImageWindowPagination` | test |
 | `server/src/storage/window_test.go` | `TestTurnWindowPaginationAndFilters` | test |
@@ -705,6 +720,7 @@
 | `server/src/universe/rename_copy_test.go` | `TestDuplicateUniverseMentionsCreationDate` | test |
 | `server/src/universe/rename_copy_test.go` | `TestRenameKeepsCardAndCharacters` | test |
 | `server/src/universe/templates_test.go` | `TestShippedUniversesLoad` | test |
+| `server/src/user/user_test.go` | `TestConcurrentPatchKeepsAllDomains` | test |
 | `server/src/user/user_test.go` | `TestPatchSparse` | test |
 | `server/src/user/user_test.go` | `TestProfileRoundTrip` | test |
 | `server/src/user/user_test.go` | `TestUpdateValidation` | test |

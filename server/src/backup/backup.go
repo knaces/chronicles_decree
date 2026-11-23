@@ -278,88 +278,9 @@ func (m *Manager) Pending() (PendingRestore, bool, error) {
 
 // ApplyPending swaps a staged restore into the live data directory. It must
 // run before any storage handle is opened (main calls it before bootstrap).
+// The swap itself lives in restore.go (journaled and verified).
 func ApplyPending(dataDir string) error {
-	marker := filepath.Join(dataDir, pendingName)
-	raw, err := os.ReadFile(marker)
-	if err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
-		return err
-	}
-	var pending PendingRestore
-	if err := json.Unmarshal(raw, &pending); err != nil {
-		return fmt.Errorf("restore marker: %w", err)
-	}
-	stageName := filepath.Base(strings.TrimSpace(pending.Staged))
-	if stageName == "." || stageName == ".." || stageName == "" {
-		return fmt.Errorf("restore marker: invalid staged directory")
-	}
-	stage := filepath.Join(dataDir, stageName)
-	if _, err := storage.ReadBackupManifest(stage); err != nil {
-		return fmt.Errorf("staged restore: %w", err)
-	}
-	if err := validateData(context.Background(), stage); err != nil {
-		return fmt.Errorf("staged restore: %w", err)
-	}
-	removeSQLiteSidecars(stage)
-
-	oldName := fmt.Sprintf("%s%d", oldPrefix, time.Now().UnixNano())
-	oldDir := filepath.Join(dataDir, oldName)
-	if err := os.MkdirAll(oldDir, 0o755); err != nil {
-		return err
-	}
-
-	var movedOld, movedNew []string
-	rollback := func() {
-		for _, name := range movedNew {
-			_ = os.Rename(filepath.Join(dataDir, name), filepath.Join(stage, name))
-		}
-		for _, name := range movedOld {
-			_ = os.Rename(filepath.Join(oldDir, name), filepath.Join(dataDir, name))
-		}
-	}
-	entries, err := os.ReadDir(dataDir)
-	if err != nil {
-		return err
-	}
-	for _, entry := range entries {
-		name := entry.Name()
-		if name == backupsDirName || name == pendingName || name == stageName || name == oldName ||
-			strings.HasPrefix(name, oldPrefix) {
-			continue
-		}
-		if err := os.Rename(filepath.Join(dataDir, name), filepath.Join(oldDir, name)); err != nil {
-			rollback()
-			return fmt.Errorf("stage live %s: %w", name, err)
-		}
-		movedOld = append(movedOld, name)
-	}
-
-	stagedEntries, err := os.ReadDir(stage)
-	if err != nil {
-		rollback()
-		return err
-	}
-	for _, entry := range stagedEntries {
-		name := entry.Name()
-		if name == "manifest.json" {
-			continue
-		}
-		if err := os.Rename(filepath.Join(stage, name), filepath.Join(dataDir, name)); err != nil {
-			rollback()
-			return fmt.Errorf("apply restore %s: %w", name, err)
-		}
-		movedNew = append(movedNew, name)
-	}
-	if _, err := os.Stat(filepath.Join(dataDir, storage.SystemFile)); err != nil {
-		rollback()
-		return fmt.Errorf("restored data has no %s: %w", storage.SystemFile, err)
-	}
-	_ = os.Remove(marker)
-	_ = os.RemoveAll(stage)
-	_ = os.RemoveAll(oldDir)
-	return nil
+	return applyPending(dataDir)
 }
 
 func summarize(name string, manifest storage.BackupManifest) Backup {

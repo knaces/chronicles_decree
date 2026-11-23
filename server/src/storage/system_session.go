@@ -25,6 +25,10 @@ const (
 // window: the session family has been revoked.
 var ErrTokenReuse = errors.New("storage: refresh token reuse")
 
+// ErrRefreshConflict reports a stored token whose generation does not match
+// its family (corrupt/racing state). Callers treat it as unauthenticated.
+var ErrRefreshConflict = errors.New("storage: refresh token generation conflict")
+
 // AuthSessionRecord is one login family.
 type AuthSessionRecord struct {
 	ID               string
@@ -50,12 +54,13 @@ type AuthTokenRecord struct {
 	UsedAt     int64
 }
 
-// RefreshConsume is the result of consuming one refresh token.
+// RefreshConsume is the result of one refresh use.
 type RefreshConsume struct {
 	Session AuthSessionRecord
 	Token   AuthTokenRecord
-	// Grace reports a replay inside the rotation grace window: the caller
-	// should mint a new access token but keep the current refresh token.
+	// Grace reports a replay inside the rotation grace window: the family did
+	// not rotate, the caller receives a fresh access token only, and the
+	// browser keeps the current refresh token from the winning request.
 	Grace bool
 }
 
@@ -140,13 +145,17 @@ func (s *SystemStore) SessionIDForToken(ctx context.Context, tokenHash string) (
 	return id, nil
 }
 
-// ConsumeRefreshToken marks one refresh token used and reports whether this was
-// a first use or a replay inside graceSeconds. A replay after the window is
-// reuse: the session family is revoked and ErrTokenReuse is returned.
-func (s *SystemStore) ConsumeRefreshToken(ctx context.Context, tokenHash string, now, graceSeconds int64) (RefreshConsume, error) {
+// RotateRefreshToken consumes one refresh token and, on first use, issues the
+// replacement pair in the SAME transaction. A replay inside graceSeconds
+// receives a fresh access token at the current generation without rotating
+// again; a replay after the window revokes the family. If any step fails the
+// transaction rolls back, so the old token is never burned without a
+// replacement.
+func (s *SystemStore) RotateRefreshToken(ctx context.Context, tokenHash string, now, graceSeconds int64,
+	accessHash string, accessExpires int64, nextRefreshHash string, nextRefreshExpires int64) (RefreshConsume, error) {
 	tx, err := beginWrite(ctx, s.db)
 	if err != nil {
-		return RefreshConsume{}, fmt.Errorf("storage: consume refresh begin: %w", err)
+		return RefreshConsume{}, fmt.Errorf("storage: rotate refresh begin: %w", err)
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
 
@@ -163,23 +172,62 @@ func (s *SystemStore) ConsumeRefreshToken(ctx context.Context, tokenHash string,
 		return RefreshConsume{}, fmt.Errorf("storage: auth token: %w", ErrNotFound)
 	}
 	if err != nil {
-		return RefreshConsume{}, fmt.Errorf("storage: consume refresh lookup: %w", err)
+		return RefreshConsume{}, fmt.Errorf("storage: rotate refresh lookup: %w", err)
 	}
 	if out.Token.Kind != AuthTokenRefresh {
 		return RefreshConsume{}, fmt.Errorf("storage: auth token: %w", ErrNotFound)
 	}
 	if out.Session.RefreshExpiresAt <= now {
-		_ = deleteAuthSessionTx(ctx, tx, out.Session.ID)
+		// Expired families are removed for good; commit the delete instead of
+		// letting the deferred rollback undo it.
+		if err := deleteAuthSessionTx(ctx, tx, out.Session.ID); err != nil {
+			return RefreshConsume{}, err
+		}
+		if err := tx.Commit(); err != nil {
+			return RefreshConsume{}, fmt.Errorf("storage: delete expired session: %w", err)
+		}
 		return RefreshConsume{}, fmt.Errorf("storage: auth session: %w", ErrNotFound)
 	}
 	switch {
 	case out.Token.UsedAt == 0:
+		if out.Token.Generation != out.Session.Generation {
+			return RefreshConsume{}, ErrRefreshConflict
+		}
+		if nextRefreshHash == "" || nextRefreshExpires <= now {
+			return RefreshConsume{}, fmt.Errorf("storage: rotate refresh: replacement token required")
+		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE auth_token SET used_at = ? WHERE token_hash = ?`, now, tokenHash); err != nil {
-			return RefreshConsume{}, fmt.Errorf("storage: consume refresh: %w", err)
+			return RefreshConsume{}, fmt.Errorf("storage: rotate refresh consume: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE auth_session
+			 SET generation = generation + 1, last_seen_at = ?, refresh_expires_at = ?
+			 WHERE id = ?`, now, nextRefreshExpires, out.Session.ID); err != nil {
+			return RefreshConsume{}, fmt.Errorf("storage: rotate refresh session: %w", err)
+		}
+		out.Session.Generation++
+		out.Session.LastSeenAt = now
+		out.Session.RefreshExpiresAt = nextRefreshExpires
+		if err := insertAuthTokenTx(ctx, tx, accessHash, out.Session.ID, AuthTokenAccess,
+			out.Session.Generation, now, accessExpires); err != nil {
+			return RefreshConsume{}, err
+		}
+		if err := insertAuthTokenTx(ctx, tx, nextRefreshHash, out.Session.ID, AuthTokenRefresh,
+			out.Session.Generation, now, nextRefreshExpires); err != nil {
+			return RefreshConsume{}, err
 		}
 	case now-out.Token.UsedAt <= graceSeconds:
 		out.Grace = true
+		if err := insertAuthTokenTx(ctx, tx, accessHash, out.Session.ID, AuthTokenAccess,
+			out.Session.Generation, now, accessExpires); err != nil {
+			return RefreshConsume{}, err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE auth_session SET last_seen_at = ? WHERE id = ?`, now, out.Session.ID); err != nil {
+			return RefreshConsume{}, fmt.Errorf("storage: rotate refresh grace touch: %w", err)
+		}
+		out.Session.LastSeenAt = now
 	default:
 		if err := deleteAuthSessionTx(ctx, tx, out.Session.ID); err != nil {
 			return RefreshConsume{}, err
@@ -190,73 +238,9 @@ func (s *SystemStore) ConsumeRefreshToken(ctx context.Context, tokenHash string,
 		return RefreshConsume{}, ErrTokenReuse
 	}
 	if err := tx.Commit(); err != nil {
-		return RefreshConsume{}, fmt.Errorf("storage: consume refresh commit: %w", err)
+		return RefreshConsume{}, fmt.Errorf("storage: rotate refresh commit: %w", err)
 	}
 	return out, nil
-}
-
-// CreateAuthAccessToken adds an access token to the family's current
-// generation and touches the session (the rotation grace path).
-func (s *SystemStore) CreateAuthAccessToken(ctx context.Context, sessionID, accessHash string, accessExpires, now int64) error {
-	tx, err := beginWrite(ctx, s.db)
-	if err != nil {
-		return fmt.Errorf("storage: create access begin: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
-	var generation int64
-	if err := tx.QueryRowContext(ctx,
-		`SELECT generation FROM auth_session WHERE id = ?`, sessionID).Scan(&generation); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("storage: auth session: %w", ErrNotFound)
-		}
-		return fmt.Errorf("storage: create access generation: %w", err)
-	}
-	if err := insertAuthTokenTx(ctx, tx, accessHash, sessionID, AuthTokenAccess, generation, now, accessExpires); err != nil {
-		return err
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE auth_session SET last_seen_at = ? WHERE id = ?`, now, sessionID); err != nil {
-		return fmt.Errorf("storage: create access touch: %w", err)
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("storage: create access commit: %w", err)
-	}
-	return nil
-}
-
-// RotateAuthSession increments the family generation, stores the new token
-// pair, slides the refresh expiry, and touches activity.
-func (s *SystemStore) RotateAuthSession(ctx context.Context, sessionID string, accessHash string, accessExpires int64, refreshHash string, refreshExpires, now int64) error {
-	tx, err := beginWrite(ctx, s.db)
-	if err != nil {
-		return fmt.Errorf("storage: rotate session begin: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
-	res, err := tx.ExecContext(ctx,
-		`UPDATE auth_session
-		 SET generation = generation + 1, last_seen_at = ?, refresh_expires_at = ?
-		 WHERE id = ?`, now, refreshExpires, sessionID)
-	if err != nil {
-		return fmt.Errorf("storage: rotate session: %w", err)
-	}
-	if n, _ := res.RowsAffected(); n == 0 {
-		return fmt.Errorf("storage: auth session: %w", ErrNotFound)
-	}
-	var generation int64
-	if err := tx.QueryRowContext(ctx,
-		`SELECT generation FROM auth_session WHERE id = ?`, sessionID).Scan(&generation); err != nil {
-		return fmt.Errorf("storage: rotate session generation: %w", err)
-	}
-	if err := insertAuthTokenTx(ctx, tx, accessHash, sessionID, AuthTokenAccess, generation, now, accessExpires); err != nil {
-		return err
-	}
-	if err := insertAuthTokenTx(ctx, tx, refreshHash, sessionID, AuthTokenRefresh, generation, now, refreshExpires); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		return fmt.Errorf("storage: rotate session commit: %w", err)
-	}
-	return nil
 }
 
 // AttestAuthSession records the request's risk verdict and signals.

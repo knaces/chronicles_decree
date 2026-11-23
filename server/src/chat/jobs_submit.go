@@ -124,6 +124,14 @@ type jobSpec struct {
 	text      string
 	requestID string
 	imageID   int64
+	// targetType overrides the target-lock type (defaults to op). Entity
+	// image jobs share OpImage but must not collide with chat image rows.
+	targetType string
+	entityKind string
+	entityID   int64
+	entityName string
+	entityTags []string
+	entityReq  *EntityImageRequest
 	// dedupe enables request-id reuse (text jobs). Image requests are
 	// always new work.
 	dedupe bool
@@ -153,6 +161,10 @@ func (jm *JobManager) enqueue(ctx context.Context, spec jobSpec, prepare func() 
 	now := jm.now()
 	jobCtx, cancel := context.WithCancel(context.Background())
 	jobCtx = api.WithClientInfo(jobCtx, api.ClientInfoFrom(ctx))
+	targetType := spec.op
+	if spec.targetType != "" {
+		targetType = spec.targetType
+	}
 	job := &Job{
 		ID: newJobID(), RequestID: requestID, ChatID: spec.chatID, Member: spec.member,
 		TurnID: spec.turnID, DraftKey: spec.draftKey,
@@ -162,10 +174,12 @@ func (jm *JobManager) enqueue(ctx context.Context, spec jobSpec, prepare func() 
 		gen: gen, pool: aux.pool, apiID: aux.apiID, connID: aux.connID,
 		apiCap: aux.apiCap, connCap: aux.connCap,
 		target: targetKey{ChatID: spec.chatID, Member: spec.member,
-			TurnID: spec.turnID, DraftKey: spec.draftKey, Type: spec.op},
-		buffers:   map[int64]string{},
-		reasoning: map[int64]string{},
-		ImageID:   spec.imageID,
+			TurnID: spec.turnID, DraftKey: spec.draftKey, Type: targetType},
+		buffers:    map[int64]string{},
+		reasoning:  map[int64]string{},
+		ImageID:    spec.imageID,
+		EntityKind: spec.entityKind, EntityID: spec.entityID, EntityName: spec.entityName,
+		EntityTags: append([]string(nil), spec.entityTags...), EntityRequest: spec.entityReq,
 	}
 	jm.mu.Lock()
 	cfg := jm.genCfgLocked()
@@ -222,9 +236,8 @@ func (jm *JobManager) jobAux(gen *generation) resourceAux {
 	pool := PoolKey{
 		APIURL:   normalizeAPIURL(rc.Connection),
 		Account:  jm.secretAccount(context.Background(), rc.SecretName),
+		Provider: rc.UpstreamProvider,
 		Model:    rc.Model,
-		Provider: rc.Provider,
-		Type:     rc.Type,
 	}
 	return resourceAux{
 		pool: pool, apiID: apiID, connID: connID,

@@ -121,6 +121,14 @@ export class TurnView extends LitElement {
                   composed: true,
                 }),
               )}
+            @editing-change=${(e: CustomEvent<boolean>) =>
+              this.dispatchEvent(
+                new CustomEvent("turn-editing-change", {
+                  detail: { turn, editing: e.detail },
+                  bubbles: true,
+                  composed: true,
+                }),
+              )}
           ></inline-edit>
         </div>
       </div>

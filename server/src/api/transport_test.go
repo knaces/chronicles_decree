@@ -28,6 +28,52 @@ func rc(base string) api.ResolvedConnection {
 	}
 }
 
+// TestProviderSelectionBody pins the aggregate-router provider object:
+// sticky hard-pins (only + no fallback), non-sticky sends a soft order, and
+// direct providers never receive the field.
+func TestProviderSelectionBody(t *testing.T) {
+	t.Parallel()
+	msgs := []api.Message{{Role: "user", Content: "hi"}}
+	opts := api.ChatOptions{}
+
+	sticky := api.ResolvedConnection{
+		API: api.ProviderNanoGPT, Model: "m",
+		UpstreamProvider: "novita", ProviderSticky: true,
+	}
+	body := api.BuildBody(sticky, msgs, opts)
+	sel, ok := body["provider"].(map[string]any)
+	if !ok || sel["allow_fallbacks"] != false {
+		t.Fatalf("sticky provider = %v", body["provider"])
+	}
+	if only, _ := sel["only"].([]string); len(only) != 1 || only[0] != "novita" {
+		t.Fatalf("sticky only = %v", sel["only"])
+	}
+
+	soft := sticky
+	soft.ProviderSticky = false
+	body = api.BuildBody(soft, msgs, opts)
+	sel, ok = body["provider"].(map[string]any)
+	if !ok || sel["allow_fallbacks"] != true {
+		t.Fatalf("soft provider = %v", body["provider"])
+	}
+	if order, _ := sel["order"].([]string); len(order) != 1 || order[0] != "novita" {
+		t.Fatalf("soft order = %v", sel["order"])
+	}
+
+	// Blank selector = auto routing: no provider object.
+	body = api.BuildBody(api.ResolvedConnection{API: api.ProviderNanoGPT, Model: "m"}, msgs, opts)
+	if _, ok := body["provider"]; ok {
+		t.Fatalf("auto routing sent provider = %v", body["provider"])
+	}
+	// A direct provider ignores the aggregate-only selector.
+	body = api.BuildBody(api.ResolvedConnection{
+		API: api.ProviderOpenAI, Model: "m", UpstreamProvider: "novita",
+	}, msgs, opts)
+	if _, ok := body["provider"]; ok {
+		t.Fatalf("direct provider sent provider = %v", body["provider"])
+	}
+}
+
 // TestStreaming pins SSE parsing and delta callbacks.
 func TestStreaming(t *testing.T) {
 	t.Parallel()

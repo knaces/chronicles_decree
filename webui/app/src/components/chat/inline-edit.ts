@@ -137,6 +137,20 @@ export class InlineEdit extends LitElement {
     }
   }
 
+  disconnectedCallback(): void {
+    // A chat switch / pop-out close while editing must release the server
+    // edit lease; otherwise compression stays paused until the TTL.
+    if (this._editing) {
+      this._editing = false;
+      this.dispatchEvent(new CustomEvent<boolean>("editing-change", {
+        detail: false,
+        bubbles: true,
+        composed: true,
+      }));
+    }
+    super.disconnectedCallback();
+  }
+
   /** Grows the editor to its content instead of a narrow fixed rows box. */
   private autoSize(): void {
     const textarea = this.renderRoot.querySelector("textarea") as HTMLTextAreaElement | null;

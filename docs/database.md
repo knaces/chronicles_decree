@@ -42,7 +42,10 @@ if err := tx.Commit(); err != nil { return err }
 ## Lifecycle
 
 - `bootstrap.Prepare` opens/creates the global system DB. If it finds pre-auth
-  data, it deletes and recreates the data directory for a clean start.
+  data, it deletes and recreates the data directory for a clean start only
+  while `app.debug.reset_pre_auth` is true (the shipped development default);
+  with it false, startup fails with the offending directory named instead of
+  deleting anything.
 - `space.Manager.Get(userID)` lazily opens a profile space:
   - `profile.db` + chat DBs
   - per-profile `secret.key`
@@ -87,7 +90,9 @@ boundary) lives in [versioning.md](versioning.md).
 - **Never edit a released migration**; append a new one.
 - Pre-1.0 there is no upgrade path: dev data may be rebuilt when a shape
   changes, but the version still bumps so incompatible data fails loudly.
-  Pre-auth `App_Core.db` data is still deleted/recreated at startup. The
+  Pre-auth `App_Core.db` data is still deleted/recreated at startup while
+  `app.debug.reset_pre_auth` is true (development default); a release build
+  sets it false and fails closed. The
   1.0 compatibility gate (migrate, import previous formats, backup/restore) is
   recorded in [versioning.md](versioning.md).
 

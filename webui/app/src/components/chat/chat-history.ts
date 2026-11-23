@@ -172,8 +172,18 @@ export class ChatHistory extends LitElement {
   private stickBottom = true;
   private pendingFocus: number | null = null;
 
+  private readonly onTurnEditing = (e: Event): void => {
+    const detail = (e as CustomEvent<{ turn: ChatTurn; editing: boolean }>).detail;
+    const chatId = store.activeChatId;
+    if (!chatId || !detail?.turn) return;
+    void api.chats
+      .setTurnEditing(chatId, detail.turn.id, detail.editing)
+      .catch((err) => console.warn("edit lease:", errorMessage(err)));
+  };
+
   connectedCallback(): void {
     super.connectedCallback();
+    this.addEventListener("turn-editing-change", this.onTurnEditing);
     this._selectionActive = false;
     this._selectedIds = new Set();
     this._atBottom = true;
@@ -190,6 +200,7 @@ export class ChatHistory extends LitElement {
   }
 
   disconnectedCallback(): void {
+    this.removeEventListener("turn-editing-change", this.onTurnEditing);
     this.unsubscribe?.();
     this.unsubscribeSelection?.();
     this.unsubscribeLayout?.();

@@ -81,6 +81,12 @@ and D-107 sharing repository naming.
 |---|---|---|
 | [plans/roadmap.md](plans/roadmap.md) | Inventory reference | Four tracks (`FEAT`/`QUAL`/`GEN`/`CMP`) and the verified baseline. Its wave sequencing is historical; there is no active sequence. |
 
+## Audits
+
+| Doc | Scope |
+|---|---|
+| [source-audit-2026-11-22.md](source-audit-2026-11-22.md) | Whole-repository read-only review: unimplemented/deferred behavior, bugs, logic inconsistencies, doc drift, and refactoring opportunities. Findings use `SA-*`-style section IDs; nothing is promoted to `D-###` until accepted. |
+
 ## Generated docs
 
 | Doc | Contents |

@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **15**
+`schema_version`: **16**
 
 ### `api`
 

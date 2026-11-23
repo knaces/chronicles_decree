@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 )
@@ -219,6 +220,63 @@ func TestContinueUsesSharedMainReplyPipeline(t *testing.T) {
 	}
 	if main.Position <= tail.Position {
 		t.Fatalf("main position %.0f should follow tail %.0f", main.Position, tail.Position)
+	}
+}
+
+// TestContinueReanchorsAfterCommittedGroup pins B-03: when an open group is
+// committed first, the new reply anchors after the committed tail instead of
+// reusing the pre-commit prompt position.
+func TestContinueReanchorsAfterCommittedGroup(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	tr := &recordingTransport{replies: []string{"continued reply"}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	member := int64(0)
+	prompt, err := m.AppendTurn(ctx, chatID, "user", &member, "hi")
+	if err != nil {
+		t.Fatalf("AppendTurn: %v", err)
+	}
+	const groupID = "g-open"
+	if err := m.CreateTurnGroup(ctx, chatID, groupID, prompt.ID, "generating"); err != nil {
+		t.Fatalf("CreateTurnGroup: %v", err)
+	}
+	if _, err := m.CreateDraft(ctx, chatID, chat.DraftState{
+		GroupID: groupID, Slot: "main", Kind: "reply",
+		OwnerKind: "universe", TargetKind: "user",
+		Variants: []string{"committed reply"}, Index: 0, Dirty: true,
+		Position: prompt.Position + 1000, AnchorTurnID: prompt.ID,
+	}); err != nil {
+		t.Fatalf("CreateDraft: %v", err)
+	}
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "user", Text: "hi"},
+	}}
+
+	if err := m.Continue(ctx, chatID, prompt.ID, noopEmit); err != nil {
+		t.Fatalf("Continue: %v", err)
+	}
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	var committed storage.ChatTurn
+	for _, turn := range turns {
+		if turn.Text == "committed reply" {
+			committed = turn
+		}
+	}
+	if committed.ID == 0 {
+		t.Fatal("open group was not committed")
+	}
+	main := draftBySlot(t, m, chatID, "main")
+	if main.Position <= committed.Position {
+		t.Fatalf("continued draft position %.0f should follow committed tail %.0f", main.Position, committed.Position)
+	}
+	if main.AnchorTurnID != committed.ID || main.TargetTurnID != committed.ID {
+		t.Fatalf("continued draft anchor/target = %d/%d, want committed tail %d",
+			main.AnchorTurnID, main.TargetTurnID, committed.ID)
 	}
 }
 

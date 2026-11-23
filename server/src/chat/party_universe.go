@@ -32,7 +32,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 	case UniverseResponseGrouped:
 		gen, err := m.prepareGenerationFor(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
 		if err != nil {
-			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Err: err})
+			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
 			return nil
 		}
 		msgs, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, mainReply)
@@ -67,7 +67,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 			}
 			gen, err := m.prepareGenerationFor(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
 			if err != nil {
-				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Err: err})
+				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
 				return nil
 			}
 			msgs, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, mainReply)
@@ -110,13 +110,13 @@ func membersForResult(members []partyMember, r partyResult) []partyMember {
 // empty reserved row.
 func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slot string, position float64, gen *generation, msgs []api.Message, meta storage.TurnMeta, emit func(ReplyEvent) error) error {
 	key := draftKeyFor(groupID, slot)
-	if err := emit(ReplyEvent{Kind: ReplyEventPartyStart}); err != nil {
+	if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: StreamUniverseReaction}); err != nil {
 		_ = m.DeleteDraft(ctx, chatID, key)
 		return err
 	}
 	var raw, thinking strings.Builder
 	gate := newStreamGate(
-		replyGateSink{emit: emit, member: 0, party: true},
+		replyGateSink{emit: emit, member: StreamUniverseReaction, party: true},
 		m.streamActionTags(),
 		m.regexEngine(ctx, chatID).ResponseGates(regex.TargetToPartyResponse),
 	)
@@ -126,7 +126,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		}
 		if delta.Reasoning != "" {
 			thinking.WriteString(delta.Reasoning)
-			return emit(ReplyEvent{Kind: ReplyEventPartyReasoning, Text: delta.Reasoning})
+			return emit(ReplyEvent{Kind: ReplyEventPartyReasoning, Member: StreamUniverseReaction, Text: delta.Reasoning})
 		}
 		if delta.Text == "" {
 			return nil
@@ -149,7 +149,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 	gen.endStream()
 	if err != nil {
 		_ = m.DeleteDraft(ctx, chatID, key)
-		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Err: err})
+		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
 		return nil
 	}
 	m.rememberResponseID(ctx, chatID, gen, gen.rc.ID)
@@ -176,7 +176,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		return err
 	}
 	m.runGeneratedCommands(ctx, chatID, commandAnchor(meta.AnchorTurnID), replyCtx, regex.TargetToPartyResponse, blocks, commands)
-	return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: 0, Text: text})
+	return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: StreamUniverseReaction, Text: text})
 }
 
 // streamPartyRaw streams a grouped party generation as party events
@@ -189,13 +189,13 @@ func (m *Manager) streamPartyRaw(ctx context.Context, chatID int64, gen *generat
 		}
 		if delta.Reasoning != "" {
 			thinking.WriteString(delta.Reasoning)
-			return emit(ReplyEvent{Kind: ReplyEventPartyReasoning, Text: delta.Reasoning})
+			return emit(ReplyEvent{Kind: ReplyEventPartyReasoning, Member: StreamPartyGroup, Text: delta.Reasoning})
 		}
 		if delta.Text == "" {
 			return nil
 		}
 		raw.WriteString(delta.Text)
-		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Text: delta.Text})
+		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Member: StreamPartyGroup, Text: delta.Text})
 	}
 	gen.reasoning = ""
 	gen.beginStream()

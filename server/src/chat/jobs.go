@@ -160,6 +160,14 @@ type Job struct {
 	heldAPI   int64
 	heldConn  int64
 	ImageID   int64
+
+	// Entity gallery generation (character/universe Imagine). The request
+	// and add target ride on the job so the run stays in the shared queue.
+	EntityKind    string
+	EntityID      int64
+	EntityName    string
+	EntityTags    []string
+	EntityRequest *EntityImageRequest
 }
 
 // JobManager owns generation jobs, scheduling, adaptive pools, and events.
@@ -203,6 +211,7 @@ const (
 	JobKindContinue        = "continue"
 	JobKindParty           = "party"
 	JobKindImage           = "image"
+	JobKindEntityImage     = "entity_image"
 )
 
 // jobRunner is one kind's execution path plus optional terminal hooks
@@ -270,6 +279,9 @@ func (jm *JobManager) registerRunners() {
 			run:       func(ctx context.Context, job *Job) error { return jm.m.runImageJob(ctx, job) },
 			cancelled: func(job *Job) { jm.m.setImageStatus(job, "cancelled", "") },
 			failed:    func(job *Job, err error) { jm.m.setImageStatus(job, "error", err.Error()) },
+		},
+		JobKindEntityImage: {
+			run: func(ctx context.Context, job *Job) error { return jm.m.runEntityImageJob(ctx, job) },
 		},
 	}
 }

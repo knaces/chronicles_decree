@@ -34,7 +34,10 @@ with the same name overrides a template.
 First run is protected by a loopback-only setup screen. It creates the first
 admin account, an empty `users/1/` space, and the selected mode. Single mode
 allows an empty password; multiuser requires one. There is no legacy upgrade
-path: pre-auth data is deleted and recreated for a clean start.
+path. Pre-auth data is deleted and recreated for a clean start only while the
+development-only `app.debug.reset_pre_auth` setting is true (the shipped
+default); with it false, startup reports the offending directory and exits
+instead of deleting anything. Set it to false before a release.
 
 There is no fixed primary-account protection. User 1 is normally the first
 admin, but accounts can be promoted/demoted as long as **at least one active

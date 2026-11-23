@@ -61,9 +61,9 @@ type SettingsPatch struct {
 	Name *string `json:"name,omitempty"`
 }
 
-// UpdateSettings applies a settings patch atomically: the scenario,
-// greeting, connection, toggles, party, image, and history keys are
-// validated first and written in one transaction.
+// UpdateSettings applies a settings patch: the complete patch is validated
+// before any destructive preparation (greeting delete, group commit, queue
+// clear), and the settings keys are written together in one transaction.
 func (m *Manager) UpdateSettings(ctx context.Context, chatID int64, patch SettingsPatch) (SessionInfo, error) {
 	unlock := m.lockChat(chatID)
 	err := m.applySettingsLocked(ctx, chatID, patch)
@@ -78,19 +78,9 @@ func (m *Manager) UpdateSettings(ctx context.Context, chatID int64, patch Settin
 // applySettingsLocked validates and writes a settings patch. The caller
 // holds the chat mutation lock.
 func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch SettingsPatch) error {
-	// A scenario switch discards the greeting draft instead of
-	// committing it; the new scenario reseeds its own draft below.
-	if patch.Scenario != nil {
-		if err := m.deleteGreetingDraftLocked(ctx, chatID); err != nil {
-			return err
-		}
-	}
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
-		return err
-	}
-	// Context is changing; drop queued work before it starts streaming
-	// against the old settings.
-	m.ClearQueued(chatID)
+	// Validate the whole patch before any destructive preparation. A rejected
+	// PATCH must not commit groups, delete the greeting draft, or cancel
+	// queued work.
 	settings, err := m.store.GetUniverseSettings(ctx, chatID)
 	if err != nil {
 		return err
@@ -298,6 +288,20 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		}
 		values[chatsettings.Name] = name
 	}
+
+	// Validation is complete. Only now perform the destructive preparation:
+	// a scenario switch discards the greeting draft instead of committing it,
+	// every transient group is committed, and queued work for the old
+	// settings context is cancelled.
+	if patch.Scenario != nil {
+		if err := m.deleteGreetingDraftLocked(ctx, chatID); err != nil {
+			return err
+		}
+	}
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+		return err
+	}
+	m.ClearQueued(chatID)
 
 	// Everything validated; commit all keys together.
 	if err := m.store.SetUniverseSettings(ctx, chatID, values); err != nil {

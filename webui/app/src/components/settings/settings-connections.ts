@@ -715,9 +715,11 @@ export class SettingsConnections extends LitElement {
       const payload: Omit<Connection, "id"> = {
         type,
         name: formValue(form, "name"),
+        provider: formValue(form, "provider").trim() || undefined,
         api_id: apiId,
         config: {
           model: formValue(form, "model").trim(),
+          provider_sticky: (form.elements.namedItem("provider_sticky") as HTMLInputElement | null)?.checked || undefined,
           provider_config: this.providerConfig(form, providerKey),
           tokenizer: formValue(form, "tokenizer") || undefined,
           params,

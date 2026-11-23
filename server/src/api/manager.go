@@ -237,9 +237,8 @@ func (m *Manager) CreateConnection(ctx context.Context, c Connection) (Connectio
 		return Connection{}, fmt.Errorf("%w: protocol %q does not support %q connections",
 			apperr.ErrValidation, parent.Protocol, c.Type)
 	}
-	if c.Provider == "" {
-		c.Provider = parent.Name
-	}
+	// Provider is the optional aggregate-router selector, not an account
+	// label; blank means auto routing and must not inherit the API name.
 	if err := validateProviderConfig(parent.Protocol, c.Config); err != nil {
 		return Connection{}, err
 	}
@@ -314,9 +313,9 @@ func (m *Manager) UpdateConnection(ctx context.Context, id int64, c Connection) 
 	if c.Name != "" {
 		existing.Name = strings.TrimSpace(c.Name)
 	}
-	if c.Provider != "" {
-		existing.Provider = strings.TrimSpace(c.Provider)
-	}
+	// Provider is optional and editable; an empty value clears the
+	// aggregate-router selector (auto routing).
+	existing.Provider = strings.TrimSpace(c.Provider)
 	if c.APIID != 0 {
 		if _, err := m.GetAPI(ctx, c.APIID); err != nil {
 			return Connection{}, err
@@ -343,9 +342,6 @@ func (m *Manager) UpdateConnection(ctx context.Context, id int64, c Connection) 
 	if !providerSupportsType(spec, existing.Type) {
 		return Connection{}, fmt.Errorf("%w: protocol %q does not support %q connections",
 			apperr.ErrValidation, parent.Protocol, existing.Type)
-	}
-	if existing.Provider == "" {
-		existing.Provider = parent.Name
 	}
 	if err := validateProviderConfig(parent.Protocol, existing.Config); err != nil {
 		return Connection{}, err
@@ -447,6 +443,8 @@ func (m *Manager) ResolveConnection(ctx context.Context, connID int64) (Resolved
 		Type:              c.Type,
 		Name:              c.Name,
 		Provider:          providerName,
+		UpstreamProvider:  strings.TrimSpace(c.Provider),
+		ProviderSticky:    c.Config != nil && c.Config.ProviderSticky,
 		APIID:             a.ID,
 		API:               a.Protocol,
 		EffectiveProvider: effectiveProviderKey(spec, a.Protocol),

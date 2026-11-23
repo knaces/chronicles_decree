@@ -5,6 +5,7 @@ import { store } from "../../state/store";
 import { commitGroup, editDraft, selectDraft } from "../../state/drafts";
 import { regenerateDraft } from "../../state/regenerate";
 import { openWindowFor } from "../../router";
+import { api } from "../../api/client";
 import type { ChatTurn, DraftState, PartyJob } from "../../api/types";
 import {
   draftBoxes,
@@ -170,13 +171,24 @@ export class LastReply extends LitElement {
     this._swipeOriginals = {};
   }
 
+  private readonly onTurnEditing = (e: Event): void => {
+    const detail = (e as CustomEvent<{ turn: ChatTurn; editing: boolean }>).detail;
+    const chatId = store.activeChatId;
+    if (!chatId || !detail?.turn) return;
+    void api.chats
+      .setTurnEditing(chatId, detail.turn.id, detail.editing)
+      .catch((err) => console.warn("edit lease:", err));
+  };
+
   connectedCallback(): void {
     super.connectedCallback();
+    this.addEventListener("turn-editing-change", this.onTurnEditing);
     this.unsubscribe = store.subscribe(() => this.sync());
     this.sync();
   }
 
   disconnectedCallback(): void {
+    this.removeEventListener("turn-editing-change", this.onTurnEditing);
     this.unsubscribe?.();
     super.disconnectedCallback();
   }

@@ -83,7 +83,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 | `server/src/storage/` | Global system DB repo, profile/chat SQLite repos, schema, versioned migrations |
 | `server/src/auth/` | Global accounts, password hashing, sessions, invitations, auth mode |
 | `server/src/space/` | Per-profile manager stack (`users/<id>/profile.db` + chats) |
-| `server/src/bootstrap/` | Fresh-start guard: wipes pre-auth data and opens the system DB |
+| `server/src/bootstrap/` | Fresh-start guard: debug-gated pre-auth reset and system DB open |
 | `server/src/chat/` | Sessions, turns, transient groups/drafts, party engine, reply jobs/pools, images |
 | `server/src/scroll/` | Context-window assembly and invalidation |
 | `server/src/lorebooks/` | Pure lorebook trigger engine |

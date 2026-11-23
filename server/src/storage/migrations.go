@@ -33,6 +33,7 @@ var profileMigrations = []migration{
 	{version: 13, name: "universe cards", apply: profileUniverseMigration},
 	{version: 14, name: "asset media index", apply: profileMediaMigration},
 	{version: 15, name: "universe character cascade", apply: profileUniverseCharacterCascadeMigration},
+	{version: 16, name: "connection provider selector", apply: profileConnectionProviderMigration},
 }
 
 var chatMigrations = []migration{
@@ -433,6 +434,25 @@ func profileUniverseCharacterCascadeMigration(ctx context.Context, tx writeTx) e
 		}
 	}
 	return nil
+}
+
+// profileConnectionProviderMigration clears the legacy auto-filled provider
+// label (the parent API name). Connection.Provider is now the optional
+// aggregate-router provider selector; blank means auto routing.
+func profileConnectionProviderMigration(ctx context.Context, tx writeTx) error {
+	var tables int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sqlite_master
+		 WHERE type = 'table' AND name IN ('api', 'connections')`).Scan(&tables); err != nil {
+		return err
+	}
+	if tables < 2 {
+		return nil // legacy fixture without the api/connection tables
+	}
+	_, err := tx.ExecContext(ctx,
+		`UPDATE connections SET provider = ''
+		 WHERE provider <> '' AND provider = (SELECT name FROM api WHERE api.id = connections.api_id)`)
+	return err
 }
 
 // profileLorebookBookIdentityMigration adds sharing metadata to user lorebook

@@ -48,8 +48,22 @@ type App struct {
 	Listen      string      `json:"listen"`
 	SQLite      SQLite      `json:"sqlite,omitempty"`
 	Spaces      Spaces      `json:"spaces,omitempty"`
+	Debug       Debug       `json:"debug,omitempty"`
 	Companion   Companion   `json:"companion,omitempty"`
 	Compression Compression `json:"compression,omitempty"`
+}
+
+// Debug holds development-only switches. None of them belong in a release
+// configuration; each one is destructive or bypasses a production rule.
+type Debug struct {
+	// ResetPreAuth deletes <data> when a pre-auth App_Core.db (a system DB
+	// with no users table) is found. There is no migration path for
+	// pre-auth data; with this disabled, startup refuses to continue
+	// instead of deleting anything.
+	//
+	// TODO(release): set app.debug.reset_pre_auth=false in
+	// defaults/configs/app.json before the first non-dev release.
+	ResetPreAuth bool `json:"reset_pre_auth"`
 }
 
 // SQLite holds the handful of app-wide database settings. Everything else

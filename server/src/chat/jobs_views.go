@@ -47,6 +47,30 @@ func unix(t time.Time) int64 {
 	return t.Unix()
 }
 
+// WaitJob blocks until one job finishes (or ctx ends) and returns its final
+// view. Entity-gallery routes enqueue and wait so the generation still runs on
+// the shared queue; the request waits only for its own result.
+func (m *Manager) WaitJob(ctx context.Context, jobID string) (JobView, error) {
+	return m.jobs.wait(ctx, jobID)
+}
+
+func (jm *JobManager) wait(ctx context.Context, jobID string) (JobView, error) {
+	jm.mu.Lock()
+	job := jm.jobs[jobID]
+	jm.mu.Unlock()
+	if job == nil {
+		return JobView{}, ErrJobNotFound
+	}
+	select {
+	case <-job.done:
+	case <-ctx.Done():
+		return JobView{}, ctx.Err()
+	}
+	jm.mu.Lock()
+	defer jm.mu.Unlock()
+	return jm.viewLocked(job), nil
+}
+
 // ListJobs returns jobs for a chat, active first then newest.
 func (m *Manager) ListJobs(chatID int64, activeOnly bool) []JobView {
 	return m.jobs.list(chatID, activeOnly)

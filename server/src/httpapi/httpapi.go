@@ -218,6 +218,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /chats/{id}/turns", h.appendTurn)
 	mux.HandleFunc("POST /chats/{id}/turns/delete", h.deleteTurns)
 	mux.HandleFunc("PATCH /chats/{id}/turns/{turnID}", h.editTurn)
+	mux.HandleFunc("POST /chats/{id}/turns/{turnID}/editing", h.setTurnEditing)
 	mux.HandleFunc("DELETE /chats/{id}/turns/{turnID}", h.deleteTurn)
 	mux.HandleFunc("PUT /chats/{id}/turns/{turnID}/compressed", h.putCompressed)
 	mux.HandleFunc("POST /chats/{id}/turns/{turnID}/move", h.moveTurn)

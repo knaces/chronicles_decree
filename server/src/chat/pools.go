@@ -9,13 +9,17 @@ import (
 	"chronicles-decree/server/src/api"
 )
 
-// PoolKey groups provider calls that share an upstream quota.
+// PoolKey groups provider calls that share one upstream quota: the endpoint
+// URL, the secret account, the aggregate-router provider selector (when one
+// is forced), and the model. Provider labels matter because an aggregate
+// router can serve the same model from different upstream quotas; connection
+// types do not, because chat/image/multimodal rows on the same account/model
+// share the endpoint's quota.
 type PoolKey struct {
 	APIURL   string `json:"api_url"`
 	Account  string `json:"account,omitempty"`
-	Model    string `json:"model,omitempty"`
 	Provider string `json:"provider,omitempty"`
-	Type     string `json:"type"`
+	Model    string `json:"model,omitempty"`
 }
 
 type adaptivePool struct {
@@ -67,7 +71,7 @@ func (jm *JobManager) poolCeilingLocked(key PoolKey, cfg generationConfig) int {
 				}
 				if (PoolKey{
 					APIURL: normalizeAPIURL(a.Connection), Account: account,
-					Model: model, Provider: c.Provider, Type: c.Type,
+					Provider: c.Provider, Model: model,
 				}) != key {
 					continue
 				}
@@ -192,7 +196,13 @@ func (jm *JobManager) limits() []PoolView {
 		if out[i].Key.APIURL != out[j].Key.APIURL {
 			return out[i].Key.APIURL < out[j].Key.APIURL
 		}
-		return out[i].Key.Provider < out[j].Key.Provider
+		if out[i].Key.Account != out[j].Key.Account {
+			return out[i].Key.Account < out[j].Key.Account
+		}
+		if out[i].Key.Provider != out[j].Key.Provider {
+			return out[i].Key.Provider < out[j].Key.Provider
+		}
+		return out[i].Key.Model < out[j].Key.Model
 	})
 	return out
 }

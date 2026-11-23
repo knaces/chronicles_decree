@@ -171,7 +171,7 @@ export function renderSecretForm(host: ConnectionEditorHost, name: string | null
         </label>
         <label>account (lowercase alphanumeric, optional) <ui-help
           label="secret account"
-          text="Groups secrets that belong to the same provider account (normalized to lowercase letters/digits). Used by the shared concurrency pools."
+          text="Use distinct labels to force URLs with this secret account label to be treated as separate accounts, and therefore separate connection pools. Leaving blank or keeping the same label keeps a shared connection pool."
         ></ui-help>
           <input name="account" .value=${account} placeholder="e.g. work" />
         </label>

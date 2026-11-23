@@ -9,6 +9,7 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/image"
 	"chronicles-decree/server/src/macros"
+	"chronicles-decree/server/src/media"
 )
 
 // EntityImageRequest carries the subject metadata used to build an image
@@ -132,6 +133,68 @@ func (m *Manager) GenerateEntityImage(ctx context.Context, req EntityImageReques
 		return EntityImageResult{}, err
 	}
 	return EntityImageResult{Bytes: res.Bytes, MIME: res.MIME, Prompt: ireq.Prompt, Negative: ireq.Negative}, nil
+}
+
+// StartEntityImage queues one entity-gallery generation through the shared
+// job manager, so it obeys the image priority, queue caps, target locks, and
+// connection pools instead of calling the provider inline.
+func (m *Manager) StartEntityImage(ctx context.Context, kind string, id int64, name string, req EntityImageRequest, tags []string) (*Job, error) {
+	kind = strings.ToLower(strings.TrimSpace(kind))
+	if kind != "character" && kind != "universe" {
+		return nil, fmt.Errorf("%w: entity kind must be character or universe", apperr.ErrValidation)
+	}
+	settings := m.ProfileImageSettings(ctx)
+	if settings.ImageConnectionID < 1 {
+		return nil, fmt.Errorf("%w: image_connection is not configured", apperr.ErrNotConfigured)
+	}
+	request := req
+	return m.jobs.enqueue(ctx, jobSpec{
+		chatID: 0, kind: JobKindEntityImage, op: OpImage,
+		targetType: JobKindEntityImage, priority: PriorityImage,
+		turnID: id, entityKind: kind, entityID: id, entityName: name,
+		entityTags: append([]string{"generated"}, tags...), entityReq: &request,
+	}, func() (*generation, error) {
+		return m.resolveImageGeneration(ctx, settings.ImageConnectionID)
+	})
+}
+
+// runEntityImageJob executes a queued entity-gallery generation and stores the
+// resulting asset on the character or universe.
+func (m *Manager) runEntityImageJob(ctx context.Context, job *Job) error {
+	if job.EntityRequest == nil {
+		return fmt.Errorf("chat: entity image request missing")
+	}
+	result, err := m.GenerateEntityImage(ctx, *job.EntityRequest)
+	if err != nil {
+		return err
+	}
+	ext := media.ExtensionForMIMEOr(result.MIME, ".png")
+	note := entityAssetNote(result.Prompt)
+	switch job.EntityKind {
+	case "character":
+		if m.characters == nil {
+			return fmt.Errorf("chat: character manager is not wired")
+		}
+		_, err = m.characters.AddImage(ctx, job.EntityID, result.Bytes, ext, note, job.EntityTags)
+	case "universe":
+		if m.universes == nil {
+			return fmt.Errorf("chat: universe manager is not wired")
+		}
+		_, err = m.universes.AddImage(job.EntityName, result.Bytes, ext, note, job.EntityTags)
+	default:
+		err = fmt.Errorf("%w: entity kind %q", apperr.ErrValidation, job.EntityKind)
+	}
+	return err
+}
+
+// entityAssetNote stores the final prompt as gallery metadata, capped so a
+// provider-sized prompt cannot bloat the media index.
+func entityAssetNote(prompt string) string {
+	runes := []rune(strings.TrimSpace(prompt))
+	if len(runes) > 500 {
+		runes = runes[:500]
+	}
+	return string(runes)
 }
 
 // entityImageMessages builds the prompt context. Two-step generation asks a

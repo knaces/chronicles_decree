@@ -2,9 +2,12 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
+
+	"chronicles-decree/server/src/storage"
 )
 
 func fixedClock(t *testing.T) (*Manager, *time.Time) {
@@ -66,6 +69,119 @@ func TestRefreshRotationAndReuse(t *testing.T) {
 	}
 	if _, err := m.Session(ctx, second.Access); err != ErrUnauthenticated {
 		t.Fatalf("access survived reuse: %v", err)
+	}
+}
+
+// TestRefreshRotationIsAtomic pins B-04: a failed replacement write rolls back
+// the consume, so the old refresh token is still usable.
+func TestRefreshRotationIsAtomic(t *testing.T) {
+	t.Parallel()
+	m, now := fixedClock(t)
+	ctx := context.Background()
+	acct, err := m.Create(ctx, "atomic", "password123", RoleAdmin)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	dev := DeviceInfo{Token: "device-a", UserAgent: "ua", IP: "10.0.0.5"}
+	first, err := m.NewSessionTokens(ctx, acct.ID, dev)
+	if err != nil {
+		t.Fatalf("tokens: %v", err)
+	}
+	newAccess, err := randomTokenRaw(32)
+	if err != nil {
+		t.Fatalf("access: %v", err)
+	}
+	// Reuse the existing access-token hash as the replacement refresh hash to
+	// force a primary-key failure inside the rotation transaction.
+	_, err = m.store.RotateRefreshToken(ctx, hashToken(first.Refresh), now.Unix(),
+		int64(refreshGrace/time.Second),
+		hashToken(newAccess), now.Add(accessTTL).Unix(),
+		hashToken(first.Access), now.Add(refreshTTL).Unix())
+	if err == nil {
+		t.Fatal("expected replacement insert to fail")
+	}
+	// The old refresh token was not consumed; a real refresh still succeeds.
+	second, _, _, err := m.RefreshSession(ctx, first.Refresh, dev)
+	if err != nil {
+		t.Fatalf("refresh after rolled-back rotation: %v", err)
+	}
+	if second.Refresh == "" {
+		t.Fatalf("rotation after rollback = %+v", second)
+	}
+}
+
+// TestConcurrentRefreshUsesGrace pins the overlap: two parallel refreshes with
+// one token rotate once and the loser gets an access token, not a family
+// revocation or a second refresh row.
+func TestConcurrentRefreshUsesGrace(t *testing.T) {
+	t.Parallel()
+	m, _ := fixedClock(t)
+	ctx := context.Background()
+	acct, err := m.Create(ctx, "parallel", "password123", RoleAdmin)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	dev := DeviceInfo{Token: "device-a", UserAgent: "ua", IP: "10.0.0.5"}
+	first, err := m.NewSessionTokens(ctx, acct.ID, dev)
+	if err != nil {
+		t.Fatalf("tokens: %v", err)
+	}
+	type result struct {
+		tokens Tokens
+		err    error
+	}
+	results := make(chan result, 2)
+	for i := 0; i < 2; i++ {
+		go func() {
+			tokens, _, _, err := m.RefreshSession(ctx, first.Refresh, dev)
+			results <- result{tokens: tokens, err: err}
+		}()
+	}
+	var rotated, grace Tokens
+	for i := 0; i < 2; i++ {
+		got := <-results
+		if got.err != nil {
+			t.Fatalf("concurrent refresh: %v", got.err)
+		}
+		if got.tokens.Refresh != "" {
+			rotated = got.tokens
+		} else {
+			grace = got.tokens
+		}
+	}
+	if rotated.Refresh == "" || grace.Access == "" || grace.Refresh != "" {
+		t.Fatalf("rotated=%+v grace=%+v", rotated, grace)
+	}
+	// The winner's refresh token remains usable.
+	if _, _, _, err := m.RefreshSession(ctx, rotated.Refresh, dev); err != nil {
+		t.Fatalf("winner refresh: %v", err)
+	}
+}
+
+// TestExpiredFamilyCleanupPersists pins B-20: an expired family is deleted and
+// the delete commits instead of being rolled back.
+func TestExpiredFamilyCleanupPersists(t *testing.T) {
+	t.Parallel()
+	m, now := fixedClock(t)
+	ctx := context.Background()
+	acct, err := m.Create(ctx, "expired", "password123", RoleAdmin)
+	if err != nil {
+		t.Fatalf("create: %v", err)
+	}
+	dev := DeviceInfo{Token: "device-a", UserAgent: "ua", IP: "10.0.0.5"}
+	first, err := m.NewSessionTokens(ctx, acct.ID, dev)
+	if err != nil {
+		t.Fatalf("tokens: %v", err)
+	}
+	expiredAt := now.Add(refreshTTL + time.Hour)
+	_, err = m.store.RotateRefreshToken(ctx, hashToken(first.Refresh), expiredAt.Unix(),
+		int64(refreshGrace/time.Second), "access", expiredAt.Add(accessTTL).Unix(),
+		"refresh", expiredAt.Add(refreshTTL).Unix())
+	if !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("expired rotate err = %v", err)
+	}
+	if _, err := m.store.GetAuthSession(ctx, first.SessionID); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("expired family survived: %v", err)
 	}
 }
 

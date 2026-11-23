@@ -35,13 +35,23 @@ type Service struct {
 	// 30s so a missing companion costs one short probe, not one per turn.
 	healthCheck func(context.Context, string) bool
 
+	// leases reports a UI edit lease for one turn (nil = no leases).
+	leases func(chatID, turnID int64) bool
+
 	mu      sync.Mutex
 	pending map[int64]bool
 	health  map[string]healthState
+	active  map[int64]activeCall
 	signal  chan struct{}
 	stop    chan struct{}
 	once    sync.Once
 	wg      sync.WaitGroup
+}
+
+// activeCall is the provider call currently running for one chat.
+type activeCall struct {
+	turnID int64
+	cancel context.CancelFunc
 }
 
 type healthState struct {
@@ -62,8 +72,50 @@ func New(store *storage.Manager, config func(context.Context) Config, logf func(
 		ctx: ctx, cancel: cancel,
 		healthCheck: checkCompanionHTTP,
 		pending:     map[int64]bool{}, health: map[string]healthState{},
+		active: map[int64]activeCall{},
 		signal: make(chan struct{}, 1), stop: make(chan struct{}),
 	}
+}
+
+// SetLeaseChecker wires the chat manager's edit-lease lookup. Scans skip a
+// leased turn and do not start a provider call for it.
+func (s *Service) SetLeaseChecker(fn func(chatID, turnID int64) bool) {
+	if s == nil {
+		return
+	}
+	s.leases = fn
+}
+
+// CancelTurn aborts an in-flight compression call for one turn, when that
+// turn is the chat's current call. Starting an edit lease uses it.
+func (s *Service) CancelTurn(chatID, turnID int64) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	call, ok := s.active[chatID]
+	if ok && call.turnID == turnID && call.cancel != nil {
+		call.cancel()
+	}
+	s.mu.Unlock()
+}
+
+func (s *Service) isLeased(chatID, turnID int64) bool {
+	return s.leases != nil && s.leases(chatID, turnID)
+}
+
+func (s *Service) setActive(chatID, turnID int64, cancel context.CancelFunc) {
+	s.mu.Lock()
+	s.active[chatID] = activeCall{turnID: turnID, cancel: cancel}
+	s.mu.Unlock()
+}
+
+func (s *Service) clearActive(chatID, turnID int64) {
+	s.mu.Lock()
+	if call, ok := s.active[chatID]; ok && call.turnID == turnID {
+		delete(s.active, chatID)
+	}
+	s.mu.Unlock()
 }
 
 // Start launches the background loop.
@@ -172,19 +224,35 @@ func (s *Service) scan(chatID int64, cfg Config) {
 			len([]rune(turn.Text)) < cfg.MinChars {
 			continue
 		}
+		if s.isLeased(chatID, turn.ID) {
+			continue
+		}
 		callCtx, cancel := context.WithTimeout(ctx, cfg.Timeout)
+		s.setActive(chatID, turn.ID, cancel)
 		out, err := provider.Compress(callCtx, turn.Text, cfg.Rate)
+		s.clearActive(chatID, turn.ID)
 		cancel()
 		if err != nil {
-			s.logf("compressor: chat %d turn %d: %v", chatID, turn.ID, err)
+			if !errors.Is(err, context.Canceled) {
+				s.logf("compressor: chat %d turn %d: %v", chatID, turn.ID, err)
+			}
 			continue
 		}
 		if strings.TrimSpace(out) == "" || out == turn.Text {
 			continue
 		}
-		if err := s.store.SetCompressedText(ctx, chatID, turn.ID, out); err != nil {
+		// A lease can start while the provider call is in flight; never write
+		// into a post the user is editing.
+		if s.isLeased(chatID, turn.ID) {
+			continue
+		}
+		written, err := s.store.SetCompressedTextIfUnchanged(ctx, chatID, turn.ID, turn.Text, out)
+		if err != nil {
 			s.logf("compressor: chat %d turn %d write: %v", chatID, turn.ID, err)
 			continue
+		}
+		if !written {
+			continue // text edited or another writer won the race
 		}
 		done++
 	}

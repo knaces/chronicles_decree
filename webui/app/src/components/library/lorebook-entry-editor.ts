@@ -543,6 +543,11 @@ export class LorebookEntryEditor extends LitElement {
 
         <section class="group">
           <div class="group-head">
+            <label class="check-row">
+              <input type="checkbox" .checked=${score.enabled !== false}
+                @change=${(e: Event) => this.setScore({ enabled: (e.target as HTMLInputElement).checked })} />
+              enabled
+            </label>
             <span class="group-index">3</span>
             <span class="group-title">score match</span>
             <span class="hint">BM25 plus (reserved) vector retrieval, fused through RRF</span>
@@ -550,11 +555,6 @@ export class LorebookEntryEditor extends LitElement {
           <div class="subgroup">
             <div class="group-head">
               <span class="trigger-title">BM25</span>
-              <label class="check-row" style="margin-left:auto">
-                <input type="checkbox" .checked=${score.enabled !== false}
-                  @change=${(e: Event) => this.setScore({ enabled: (e.target as HTMLInputElement).checked })} />
-                enabled
-              </label>
             </div>
             <div class="grid-3">
               <label class="field">k <ui-help
@@ -628,20 +628,22 @@ export class LorebookEntryEditor extends LitElement {
           <div class="grid-2">
             <label class="field">chance (0–100) <ui-help
               label="probability"
-              text="Chance of firing when the turn cadence and keyword triggers miss. Blank disables it; a probability firing is always transient."
+              text="Chance of firing when the turn cadence and keyword triggers miss. 0 disables the probability method (like an empty keyword list); blank means the method is not configured at all. A probability firing is always transient."
             ></ui-help>
               <input type="number" min="0" max="100"
                 .value=${spec.probability === undefined ? "" : String(spec.probability)}
                 @change=${(e: Event) => this.setSpec({ probability: this.number(e) })} />
             </label>
           </div>
-          <span class="hint">blank = off. Rolled only when the turn cadence and keywords miss.</span>
+          <span class="hint">0 = off (disabled method); blank = not configured. Rolled only when the turn cadence and keywords miss.</span>
         </section>
 
         <span class="hint trigger-note">
           The entry-row switch is the absolute gate. Methods OR in priority order: turn cadence →
           keyword search → score match → probability. No method configured means
           always-on (the default); turn cadence "every turn" spells that explicitly.
+          Empty keywords and probability 0 disable their method; omitting probability leaves
+          the no-method default intact.
         </span>
           </div>
         </details>

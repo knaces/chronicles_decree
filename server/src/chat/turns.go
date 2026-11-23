@@ -157,6 +157,7 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 	if err := m.store.EditChatTurnText(ctx, chatID, turnID, text); err != nil {
 		return err
 	}
+	m.clearEditLease(chatID, turnID)
 	// The edited turn and every later prompt were generated from the old
 	// text; keep the stored metadata but mark it stale.
 	if err := m.store.MarkPromptStaleFrom(ctx, chatID, turn.Position, true); err != nil {

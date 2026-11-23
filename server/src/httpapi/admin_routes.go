@@ -231,17 +231,24 @@ func (h *globalHandlers) deleteUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if err := h.deps.Spaces.Delete(r.Context(), id); err != nil {
-		logError("space delete", err)
-		writeJSON(w, http.StatusInternalServerError, errorBody{Error: "delete profile data"})
-		return
-	}
+	// Remove the account first. Profile data must never be destroyed for an
+	// account that still exists: a failed account delete (for example a
+	// concurrent last-admin demote) then leaves the account intact.
 	if err := h.deps.Auth.Delete(r.Context(), id); err != nil {
 		if errors.Is(err, auth.ErrLastAdmin) {
 			writeJSON(w, http.StatusConflict, errorBody{Error: err.Error()})
 			return
 		}
 		writeError(w, err)
+		return
+	}
+	// The account is gone at this point. A profile cleanup failure leaves
+	// orphaned data on disk but must not pretend the account still exists.
+	if err := h.deps.Spaces.Delete(r.Context(), id); err != nil {
+		logError("space delete after account removal", err)
+		writeJSON(w, http.StatusInternalServerError, errorBody{
+			Error: "account deleted, but profile data cleanup failed; check the server log",
+		})
 		return
 	}
 	h.mu.Lock()

@@ -109,6 +109,36 @@ func TestGenericProviderKeepsOpenAIPaths(t *testing.T) {
 	}
 }
 
+// TestConnectionProviderSelector pins the connection provider field as the
+// aggregate-router selector, separate from the API account label.
+func TestConnectionProviderSelector(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	a, err := m.CreateAPI(ctx, api.API{
+		Name: "nano account", Connection: "https://api.nano-gpt.com",
+		Protocol: api.ProviderNanoGPT,
+		Config:   &api.APIConfig{AuthSchemeField: "none"},
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	c, err := m.CreateConnection(ctx, api.Connection{
+		Type: "chat", Name: "chat", APIID: a.ID, Provider: "novita",
+		Config: &api.ConnectionConfig{Model: "moonshotai/kimi-k2.6", ProviderSticky: true},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	rc, err := m.ResolveConnection(ctx, c.ID)
+	if err != nil {
+		t.Fatalf("ResolveConnection: %v", err)
+	}
+	if rc.Provider != "nano account" || rc.UpstreamProvider != "novita" || !rc.ProviderSticky {
+		t.Fatalf("resolved provider fields = %q / %q / %v", rc.Provider, rc.UpstreamProvider, rc.ProviderSticky)
+	}
+}
+
 func TestProviderPresetDefaults(t *testing.T) {
 	t.Parallel()
 	m := newManager(t)

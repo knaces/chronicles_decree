@@ -391,6 +391,8 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	}, log.Printf)
 	compressorSvc.Start()
 	chats.SetCompressor(compressorSvc.Enqueue)
+	chats.SetCompressorCancel(compressorSvc.CancelTurn)
+	compressorSvc.SetLeaseChecker(chats.IsEditing)
 	lorebooks.SetCompressor(compressorSvc)
 	if n, err := chats.RecoverInterruptedImages(ctx); err != nil {
 		log.Printf("space %d: recover images: %v", userID, err)

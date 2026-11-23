@@ -76,8 +76,13 @@ func (e Entry) trigger(ctx Context, corpus string, cache map[scopeKey]*textmatch
 			return true, false
 		}
 	}
-	if e.Probability > 0 {
-		return false, true
+	if e.ProbabilitySet {
+		if e.Probability > 0 {
+			return false, true
+		}
+		// An explicit 0 disables the probability method. It is a configured
+		// method, so it must not fall through to the always-on default.
+		return false, false
 	}
 	// No method configured at all: always-on (the deliberate default).
 	// A configured method that missed must not fall through to here.

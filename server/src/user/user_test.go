@@ -2,6 +2,8 @@ package user_test
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 
 	"chronicles-decree/server/src/storage"
@@ -105,5 +107,47 @@ func TestUpdateValidation(t *testing.T) {
 	m, _ := newStack(t)
 	if _, err := m.Update(context.Background(), user.Profile{Name: "   "}); err == nil {
 		t.Fatal("empty name should fail")
+	}
+}
+
+// TestConcurrentPatchKeepsAllDomains pins B-06: parallel sparse patches of
+// different config domains all survive because each read/merge/write runs in
+// one transaction.
+func TestConcurrentPatchKeepsAllDomains(t *testing.T) {
+	t.Parallel()
+	m, _ := newStack(t)
+	ctx := context.Background()
+	if _, err := m.Update(ctx, user.Profile{Name: "Knace"}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+	const writers = 8
+	var wg sync.WaitGroup
+	errs := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func(i int) {
+			defer wg.Done()
+			domain := fmt.Sprintf("domain%d", i)
+			if _, err := m.Patch(ctx, user.ProfilePatch{
+				Config: map[string]any{domain: map[string]any{"writer": i}},
+			}); err != nil {
+				errs <- fmt.Errorf("patch %s: %w", domain, err)
+			}
+		}(i)
+	}
+	wg.Wait()
+	close(errs)
+	for err := range errs {
+		t.Error(err)
+	}
+	got, err := m.Get(ctx)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	for i := 0; i < writers; i++ {
+		domain := fmt.Sprintf("domain%d", i)
+		if _, ok := got.Config[domain]; !ok {
+			t.Errorf("domain %s dropped: %#v", domain, got.Config)
+		}
 	}
 }

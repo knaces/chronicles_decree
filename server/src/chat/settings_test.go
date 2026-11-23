@@ -75,6 +75,36 @@ func TestUpdateSettings(t *testing.T) {
 	}
 }
 
+// TestInvalidSettingsPatchKeepsGreetingDraft pins B-02: a rejected patch must
+// not delete the greeting draft or commit/cancel work before validation.
+func TestInvalidSettingsPatchKeepsGreetingDraft(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID := newReplyStack(t)
+	ctx := context.Background()
+	if err := m.EnsureGreetingGroup(ctx, chatID); err != nil {
+		t.Fatalf("EnsureGreetingGroup: %v", err)
+	}
+	before, err := m.ListDraftGroups(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListDraftGroups: %v", err)
+	}
+	if len(before) == 0 {
+		t.Fatal("expected a seeded greeting group")
+	}
+
+	bad := "missing"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &bad}); err == nil {
+		t.Fatal("invalid scenario accepted")
+	}
+	after, err := m.ListDraftGroups(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListDraftGroups after: %v", err)
+	}
+	if len(after) != len(before) {
+		t.Fatalf("invalid patch changed drafts: before=%d after=%d", len(before), len(after))
+	}
+}
+
 // TestUpdateSettingsContextAndCompressor pins the per-chat window budget
 // and compression overrides: values round-trip, clears inherit, invalid
 // budgets are rejected.

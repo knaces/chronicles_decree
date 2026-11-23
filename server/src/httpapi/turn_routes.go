@@ -169,6 +169,26 @@ func (h *handlers) editTurn(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
+type turnEditingRequest struct {
+	Editing bool `json:"editing"`
+}
+
+// setTurnEditing starts/ends the UI edit lease for one committed turn. While
+// leased, background compression skips the turn and cancels an in-flight call.
+func (h *handlers) setTurnEditing(w http.ResponseWriter, r *http.Request) {
+	chatID, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	turnID, ok := pathID(w, r, "turnID")
+	if !ok {
+		return
+	}
+	route(w, r, http.StatusNoContent, func(ctx context.Context, req turnEditingRequest) (any, error) {
+		return nil, h.deps.Chats.SetTurnEditing(ctx, chatID, turnID, req.Editing)
+	})
+}
+
 func (h *handlers) deleteTurn(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {

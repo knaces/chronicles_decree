@@ -174,9 +174,11 @@ func (m *Manager) NewSessionTokens(ctx context.Context, userID int64, dev Device
 	}, nil
 }
 
-// RefreshSession verifies a refresh token and rotates the family. A replay
-// inside the grace window returns a fresh access token only. Reuse after the
-// window revokes the family.
+// RefreshSession verifies a refresh token and rotates the family in one
+// storage transaction. A replay inside the grace window receives a fresh
+// access token only (the browser keeps the winning request's refresh cookie);
+// reuse after the window revokes the family. If rotation fails, the old token
+// remains unused because the consume and replacement share one transaction.
 func (m *Manager) RefreshSession(ctx context.Context, refresh string, dev DeviceInfo) (Tokens, Account, string, error) {
 	claims, err := m.verifyRefresh(refresh)
 	if err != nil {
@@ -186,10 +188,32 @@ func (m *Manager) RefreshSession(ctx context.Context, refresh string, dev Device
 	if claims.Device != "" && device != claims.Device {
 		return Tokens{}, Account{}, "", ErrUnauthenticated
 	}
+	acct, err := m.store.GetUserByID(ctx, claims.User)
+	if err != nil {
+		return Tokens{}, Account{}, "", ErrUnauthenticated
+	}
 	now := m.now()
-	consumed, err := m.store.ConsumeRefreshToken(ctx, hashToken(refresh), now.Unix(),
-		int64(refreshGrace/time.Second))
-	if errors.Is(err, storage.ErrTokenReuse) {
+	access, err := randomTokenRaw(32)
+	if err != nil {
+		return Tokens{}, Account{}, "", err
+	}
+	accessExpires := now.Add(accessTTL)
+	refreshExpires := now.Add(refreshTTL)
+	// The replacement envelope is signed before the transaction, but it is
+	// only stored when this is the first use. A grace replay discards it.
+	next, err := m.signRefresh(refreshClaims{
+		Session: claims.Session, User: claims.User, Device: claims.Device,
+		Generation: claims.Generation + 1,
+		IssuedAt:   now.Unix(), ExpiresAt: refreshExpires.Unix(),
+	})
+	if err != nil {
+		return Tokens{}, Account{}, "", err
+	}
+	consumed, err := m.store.RotateRefreshToken(ctx, hashToken(refresh), now.Unix(),
+		int64(refreshGrace/time.Second),
+		hashToken(access), accessExpires.Unix(),
+		hashToken(next), refreshExpires.Unix())
+	if errors.Is(err, storage.ErrTokenReuse) || errors.Is(err, storage.ErrRefreshConflict) {
 		return Tokens{}, Account{}, "", ErrUnauthenticated
 	}
 	if err != nil {
@@ -198,41 +222,12 @@ func (m *Manager) RefreshSession(ctx context.Context, refresh string, dev Device
 	if consumed.Session.ID != claims.Session || consumed.Session.UserID != claims.User {
 		return Tokens{}, Account{}, "", ErrUnauthenticated
 	}
-	acct, err := m.store.GetUserByID(ctx, consumed.Session.UserID)
-	if err != nil {
-		_ = m.store.DeleteAuthSession(ctx, consumed.Session.ID)
-		return Tokens{}, Account{}, "", ErrUnauthenticated
-	}
-	access, err := randomTokenRaw(32)
-	if err != nil {
-		return Tokens{}, Account{}, "", err
-	}
-	accessExpires := now.Add(accessTTL)
+	risk := m.attest(ctx, consumed.Session, dev)
 	if consumed.Grace {
-		if err := m.store.CreateAuthAccessToken(ctx, consumed.Session.ID,
-			hashToken(access), accessExpires.Unix(), now.Unix()); err != nil {
-			return Tokens{}, Account{}, "", err
-		}
-		risk := m.attest(ctx, consumed.Session, dev)
 		return Tokens{
 			SessionID: consumed.Session.ID, Access: access, AccessExpires: accessExpires,
 		}, accountFrom(acct), risk, nil
 	}
-	refreshExpires := now.Add(refreshTTL)
-	next, err := m.signRefresh(refreshClaims{
-		Session: consumed.Session.ID, User: consumed.Session.UserID,
-		Device: consumed.Session.DeviceHash, Generation: consumed.Session.Generation + 1,
-		IssuedAt: now.Unix(), ExpiresAt: refreshExpires.Unix(),
-	})
-	if err != nil {
-		return Tokens{}, Account{}, "", err
-	}
-	if err := m.store.RotateAuthSession(ctx, consumed.Session.ID,
-		hashToken(access), accessExpires.Unix(),
-		hashToken(next), refreshExpires.Unix(), now.Unix()); err != nil {
-		return Tokens{}, Account{}, "", err
-	}
-	risk := m.attest(ctx, consumed.Session, dev)
 	return Tokens{
 		SessionID: consumed.Session.ID, Access: access, AccessExpires: accessExpires,
 		Refresh: next, RefreshExpires: refreshExpires,

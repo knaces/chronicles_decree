@@ -14,6 +14,14 @@
 		"spaces": {
 			"idle_minutes": 30        // close/checkpoint an idle profile; 0 disables
 		},
+		"debug": {
+			// DEVELOPMENT ONLY. Deletes <data> when a pre-auth App_Core.db
+			// (no users table) is found; there is no migration path for
+			// pre-auth data. Set to false before a non-dev release: with
+			// false, startup reports the pre-auth directory and exits
+			// instead of deleting users/, backups/, shared/, or defaults/.
+			"reset_pre_auth": true
+		},
 		"companion": {
 			"autolaunch": true,   //disable only if using seperate server
 			"listen": "127.0.0.1",

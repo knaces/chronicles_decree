@@ -392,6 +392,8 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
     const type = typeOptions.includes(host._connectionType) ? host._connectionType : typeOptions[0];
     const isChat = type !== "image";
     const isImageTarget = type === "image" || type === "multimodal";
+    const aggregateProvider = providerKey === "openrouter" || providerKey === "nanogpt" ||
+      /(^|\.)openrouter\.ai$|nano-gpt\.com$/i.test((api?.connection ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, ""));
     return html`
       <h3>${c ? `Connection: ${c.name} #${c.id}` : "New connection"}</h3>
       <div class="full hint">
@@ -471,6 +473,16 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
           ? html`<div class="full hint">
               ${[modelSummary(modelMeta), modelMeta.metadata_source].filter(Boolean).join(" · ")}
             </div>`
+          : null}
+        ${aggregateProvider
+          ? html`
+              <label>upstream provider <ui-help label="upstream provider" text="Optional provider slug for an aggregate router (NanoGPT/OpenRouter). Blank lets the router choose. Pinning one provider keeps its prompt cache warm; the router may add a provider-selection markup."></ui-help>
+                <input name="provider" .value=${c?.provider ?? ""} placeholder="auto (router chooses)" />
+              </label>
+              <label class="check-row">sticky / no fallback <ui-help label="sticky provider" text="Hard-pin the selected upstream provider and fail instead of falling back to another provider. Use this when prompt-cache affinity matters more than availability. Ignored when the provider field is blank."></ui-help>
+                <input type="checkbox" name="provider_sticky" .checked=${cfg.provider_sticky === true} />
+              </label>
+            `
           : null}
         <label>tokenizer <ui-help label="tokenizer" text="Exact BPE name (cl100k_base, o200k_base, …) or blank to infer from the model; unknown values fall back to rune counting."></ui-help>
           <select name="tokenizer" .value=${cfg.tokenizer ?? ""}>

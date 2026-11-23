@@ -151,7 +151,7 @@ func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 		job.reasoning[ev.Member] += ev.Text
 	case ReplyEventPartyDone:
 		job.buffers[ev.Member] = ev.Text
-		if ev.Member == 0 {
+		if ev.Member == StreamUniverseReaction {
 			job.Phase = "universe"
 		}
 	case ReplyEventError:

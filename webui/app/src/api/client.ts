@@ -390,6 +390,8 @@ export const api = {
       request<ChatTurn>("GET", `/chats/${id}/turns/${turnId}`),
     editTurn: (id: number, turnId: number, text: string) =>
       request<void>("PATCH", `/chats/${id}/turns/${turnId}`, { text }),
+    setTurnEditing: (id: number, turnId: number, editing: boolean) =>
+      request<void>("POST", `/chats/${id}/turns/${turnId}/editing`, { editing }),
     deleteTurn: (id: number, turnId: number) =>
       request<void>("DELETE", `/chats/${id}/turns/${turnId}`),
     deleteTurnsFrom: (id: number, fromTurnId: number, images = true) =>

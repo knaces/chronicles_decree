@@ -214,6 +214,9 @@ func TestShippedConfigGolden(t *testing.T) {
     "spaces": {
       "idle_minutes": 30
     },
+    "debug": {
+      "reset_pre_auth": true
+    },
     "companion": {
       "autolaunch": true,
       "listen": "127.0.0.1",

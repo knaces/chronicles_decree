@@ -31,6 +31,27 @@ func (m *Manager) SetCompressedText(ctx context.Context, chatID, turnID int64, t
 	return nil
 }
 
+// SetCompressedTextIfUnchanged writes the server compressor's output only
+// when the source text still matches and the row is still uncompressed. It
+// returns false when an edit or another writer won the race; callers skip the
+// write instead of replacing fresher state. This is the stale-write guard for
+// edits that happen while the provider call is in flight.
+func (m *Manager) SetCompressedTextIfUnchanged(ctx context.Context, chatID, turnID int64, source, text string) (bool, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return false, err
+	}
+	res, err := db.ExecContext(ctx,
+		`UPDATE chatlog SET compressed = 1, compressed_text = ?
+		 WHERE id = ? AND text = ? AND compressed = 0`,
+		text, turnID, source)
+	if err != nil {
+		return false, fmt.Errorf("storage: set compressed text %d: %w", turnID, err)
+	}
+	n, _ := res.RowsAffected()
+	return n > 0, nil
+}
+
 // ClearCompressedText resets one turn to raw (compressor reset / debug).
 func (m *Manager) ClearCompressedText(ctx context.Context, chatID, turnID int64) error {
 	db, err := m.Chat(ctx, chatID)

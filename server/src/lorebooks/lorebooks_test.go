@@ -215,6 +215,44 @@ func TestEvaluatePlacements(t *testing.T) {
 	}
 }
 
+// TestProbabilityZeroDisablesMethod pins the explicit-zero rule: probability
+// 0 is a configured method that is off, so it must not fall through to the
+// no-method always-on default. An omitted probability still allows that
+// default, and the wire form round-trips the distinction.
+func TestProbabilityZeroDisablesMethod(t *testing.T) {
+	t.Parallel()
+	zero, err := (lorebooks.Spec{Description: "A rumor stays buried.", Probability: ptrFloat(0)}).Normalize("rumor")
+	if err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	if !zero.ProbabilitySet || zero.Probability != 0 {
+		t.Fatalf("explicit zero should stay set: %+v", zero)
+	}
+	if zero.Triggered(lorebooks.Context{}, "") {
+		t.Fatal("explicit probability 0 must not trigger")
+	}
+	if matches := lorebooks.Evaluate([]lorebooks.Entry{zero}, lorebooks.Context{}, fixed(0), nil); len(matches) != 0 {
+		t.Fatalf("explicit probability 0 should never roll: %+v", matches)
+	}
+
+	unset, err := (lorebooks.Spec{Description: "World rule."}).Normalize("rule")
+	if err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	if unset.ProbabilitySet {
+		t.Fatal("omitted probability must stay unset")
+	}
+	if !unset.Triggered(lorebooks.Context{}, "") {
+		t.Fatal("an entry with no configured method is still always-on")
+	}
+	if unset.Spec().Probability != nil {
+		t.Fatal("unset probability must not become explicit 0 when re-encoded")
+	}
+	if zero.Spec().Probability == nil || *zero.Spec().Probability != 0 {
+		t.Fatal("explicit probability 0 must survive re-encoding")
+	}
+}
+
 // TestProbabilityOnlyEntry pins entries without a keyword block: the only
 // configured method is probability, so its roll decides the trigger.
 func TestProbabilityOnlyEntry(t *testing.T) {

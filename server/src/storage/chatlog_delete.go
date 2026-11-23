@@ -11,19 +11,56 @@ import (
 	"strings"
 )
 
-// DeleteChatTurn removes one chatlog row.
+// DeleteChatTurn removes one chatlog row and re-anchors its images to the
+// nearest remaining turn below it (NULL when no earlier turn exists). Image
+// rows and files are retained; only the dead anchor changes. The turn read,
+// re-anchor, and delete share one transaction.
 func (m *Manager) DeleteChatTurn(ctx context.Context, chatID, turnID int64) error {
 	db, err := m.Chat(ctx, chatID)
 	if err != nil {
 		return err
 	}
-	res, err := db.ExecContext(ctx, `DELETE FROM chatlog WHERE id = ?`, turnID)
+	tx, err := beginWrite(ctx, db)
+	if err != nil {
+		return fmt.Errorf("storage: delete chat turn begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+
+	var position float64
+	err = tx.QueryRowContext(ctx,
+		`SELECT position FROM chatlog WHERE id = ?`, turnID).Scan(&position)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("storage: chat turn %d: %w", turnID, ErrNotFound)
+	}
+	if err != nil {
+		return fmt.Errorf("storage: delete chat turn %d: %w", turnID, err)
+	}
+	var anchor sql.NullInt64
+	err = tx.QueryRowContext(ctx,
+		`SELECT id FROM chatlog WHERE position < ? ORDER BY position DESC, id DESC LIMIT 1`,
+		position).Scan(&anchor)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("storage: delete chat turn %d anchor: %w", turnID, err)
+	}
+	var replacement any
+	if anchor.Valid {
+		replacement = anchor.Int64
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE image SET anchor_turn_id = ? WHERE anchor_turn_id = ?`,
+		replacement, turnID); err != nil {
+		return fmt.Errorf("storage: delete chat turn %d re-anchor images: %w", turnID, err)
+	}
+	res, err := tx.ExecContext(ctx, `DELETE FROM chatlog WHERE id = ?`, turnID)
 	if err != nil {
 		return fmt.Errorf("storage: delete chat turn %d: %w", turnID, err)
 	}
 	n, _ := res.RowsAffected()
 	if n == 0 {
 		return fmt.Errorf("storage: chat turn %d: %w", turnID, ErrNotFound)
+	}
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("storage: delete chat turn %d commit: %w", turnID, err)
 	}
 	return nil
 }

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"chronicles-decree/server/src/backup"
@@ -114,6 +115,55 @@ func TestManagerCreateListDownloadRestore(t *testing.T) {
 	}
 	if _, _, err := m.Get(created.Name); err == nil {
 		t.Fatal("deleted backup still readable")
+	}
+}
+
+func TestApplyPendingRefusesAfterFailureMarker(t *testing.T) {
+	t.Parallel()
+	dataDir := t.TempDir()
+	marker := filepath.Join(dataDir, "restore.failed.json")
+	body := `{"state":{"stage":".restore-staging","old":".restore-old-1","phase":"moving_new"},"error":"boom","at":"2026-11-22T00:00:00Z"}`
+	if err := os.WriteFile(marker, []byte(body), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	err := backup.ApplyPending(dataDir)
+	if err == nil || !strings.Contains(err.Error(), "previous restore failed") {
+		t.Fatalf("ApplyPending = %v, want a refused restore", err)
+	}
+	if _, statErr := os.Stat(marker); statErr != nil {
+		t.Fatalf("failure marker removed: %v", statErr)
+	}
+}
+
+func TestApplyPendingRollsBackInterruptedSwap(t *testing.T) {
+	t.Parallel()
+	dataDir := t.TempDir()
+	oldDir := filepath.Join(dataDir, ".restore-old-1")
+	stageDir := filepath.Join(dataDir, ".restore-staging")
+	if err := os.MkdirAll(filepath.Join(oldDir, "shared"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(stageDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(oldDir, "shared", "note.txt"), []byte("live"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	state := `{"stage":".restore-staging","old":".restore-old-1","phase":"moving_old","moved_old":["shared"]}`
+	if err := os.WriteFile(filepath.Join(dataDir, "restore.state.json"), []byte(state), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	err := backup.ApplyPending(dataDir)
+	if err == nil || !strings.Contains(err.Error(), "rolled back") {
+		t.Fatalf("ApplyPending = %v, want a rolled-back notice", err)
+	}
+	body, readErr := os.ReadFile(filepath.Join(dataDir, "shared", "note.txt"))
+	if readErr != nil || string(body) != "live" {
+		t.Fatalf("live note after rollback = %q, %v", body, readErr)
+	}
+	if _, statErr := os.Stat(filepath.Join(dataDir, "restore.state.json")); !os.IsNotExist(statErr) {
+		t.Fatalf("state marker survived rollback: %v", statErr)
 	}
 }
 

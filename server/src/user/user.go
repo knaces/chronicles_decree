@@ -49,17 +49,36 @@ type Manager struct {
 // New wraps a storage manager.
 func New(store *storage.Manager) *Manager { return &Manager{store: store} }
 
+// decodeProfile maps one storage row to the profile shape. A malformed config
+// blob is tolerated: config is optional.
+func decodeProfile(rec storage.UserRecord) Profile {
+	p := Profile{Name: rec.Name, Note: rec.Note}
+	if strings.TrimSpace(rec.Config) != "" {
+		_ = json.Unmarshal([]byte(rec.Config), &p.Config)
+	}
+	return p
+}
+
+// encodeProfile maps the profile shape to one storage row.
+func encodeProfile(p Profile) (storage.UserRecord, error) {
+	var config string
+	if len(p.Config) > 0 {
+		b, err := json.Marshal(p.Config)
+		if err != nil {
+			return storage.UserRecord{}, fmt.Errorf("user: config: %w", err)
+		}
+		config = string(b)
+	}
+	return storage.UserRecord{ID: 1, Name: p.Name, Note: p.Note, Config: config}, nil
+}
+
 // Get returns the profile; a missing profile yields an empty one.
 func (m *Manager) Get(ctx context.Context) (Profile, error) {
 	rec, err := m.store.GetUser(ctx)
 	if err != nil {
 		return Profile{}, err
 	}
-	p := Profile{Name: rec.Name, Note: rec.Note}
-	if strings.TrimSpace(rec.Config) != "" {
-		_ = json.Unmarshal([]byte(rec.Config), &p.Config) // tolerate bad blob: config is optional
-	}
-	return p, nil
+	return decodeProfile(rec), nil
 }
 
 // Update validates and upserts the profile.
@@ -68,17 +87,11 @@ func (m *Manager) Update(ctx context.Context, p Profile) (Profile, error) {
 	if p.Name == "" {
 		return Profile{}, fmt.Errorf("%w: name is required", apperr.ErrValidation)
 	}
-	var config string
-	if len(p.Config) > 0 {
-		b, err := json.Marshal(p.Config)
-		if err != nil {
-			return Profile{}, fmt.Errorf("user: config: %w", err)
-		}
-		config = string(b)
+	rec, err := encodeProfile(p)
+	if err != nil {
+		return Profile{}, err
 	}
-	if err := m.store.UpdateUser(ctx, storage.UserRecord{
-		ID: 1, Name: p.Name, Note: p.Note, Config: config,
-	}); err != nil {
+	if err := m.store.UpdateUser(ctx, rec); err != nil {
 		return Profile{}, err
 	}
 	// Identity and promptbook refs feed the static block.
@@ -152,28 +165,41 @@ var configDomains = map[string]bool{
 	"universe_generation": true,
 }
 
-// Patch applies a sparse profile update and returns the merged profile.
+// Patch applies a sparse profile update and returns the merged profile. The
+// read, merge, and write run inside one storage transaction, so a concurrent
+// patch (another window or settings screen) cannot interleave and drop a
+// domain.
 func (m *Manager) Patch(ctx context.Context, patch ProfilePatch) (Profile, error) {
-	current, err := m.Get(ctx)
+	var merged Profile
+	_, err := m.store.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+		current := decodeProfile(rec)
+		if patch.Name != nil {
+			current.Name = strings.TrimSpace(*patch.Name)
+		}
+		if patch.Note != nil {
+			current.Note = *patch.Note
+		}
+		if current.Name == "" {
+			return storage.UserRecord{}, fmt.Errorf("%w: name is required", apperr.ErrValidation)
+		}
+		if current.Config == nil {
+			current.Config = map[string]any{}
+		}
+		cfg, err := sparse.Merge(current.Config, patch.Config, patch.Clear, nil, configDomains)
+		if err != nil {
+			return storage.UserRecord{}, err
+		}
+		current.Config = cfg
+		next, err := encodeProfile(current)
+		if err != nil {
+			return storage.UserRecord{}, err
+		}
+		merged = current
+		return next, nil
+	})
 	if err != nil {
 		return Profile{}, err
 	}
-	if patch.Name != nil {
-		current.Name = strings.TrimSpace(*patch.Name)
-	}
-	if patch.Note != nil {
-		current.Note = *patch.Note
-	}
-	if current.Name == "" {
-		return Profile{}, fmt.Errorf("%w: name is required", apperr.ErrValidation)
-	}
-	if current.Config == nil {
-		current.Config = map[string]any{}
-	}
-	merged, err := sparse.Merge(current.Config, patch.Config, patch.Clear, nil, configDomains)
-	if err != nil {
-		return Profile{}, err
-	}
-	current.Config = merged
-	return m.Update(ctx, current)
+	m.Emit(notify.Change{Kind: notify.KindProfile})
+	return merged, nil
 }

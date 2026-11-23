@@ -302,39 +302,43 @@ func (m *Manager) MigrateLegacyNames(ctx context.Context) error {
 }
 
 func (m *Manager) renameProfileRefs(ctx context.Context, renamed map[string]string) error {
-	user, err := m.store.GetUser(ctx)
-	if err != nil || strings.TrimSpace(user.Config) == "" {
-		return err
-	}
-	var config map[string]any
-	if err := json.Unmarshal([]byte(user.Config), &config); err != nil {
-		return nil // malformed profile config is not a migration blocker
-	}
-	list, ok := config["promptbook"].([]any)
-	if !ok {
-		return nil
-	}
-	changed := false
-	for i, value := range list {
-		name, ok := value.(string)
+	// One transaction: the config read, the reference rewrite, and the write
+	// cannot interleave with a concurrent profile patch.
+	_, err := m.store.UpdateUserTx(ctx, func(user storage.UserRecord) (storage.UserRecord, error) {
+		if strings.TrimSpace(user.Config) == "" {
+			return user, nil
+		}
+		var config map[string]any
+		if err := json.Unmarshal([]byte(user.Config), &config); err != nil {
+			return user, nil // malformed profile config is not a migration blocker
+		}
+		list, ok := config["promptbook"].([]any)
 		if !ok {
-			continue
+			return user, nil
 		}
-		if next, ok := renamed[name]; ok {
-			list[i] = next
-			changed = true
+		changed := false
+		for i, value := range list {
+			name, ok := value.(string)
+			if !ok {
+				continue
+			}
+			if next, ok := renamed[name]; ok {
+				list[i] = next
+				changed = true
+			}
 		}
-	}
-	if !changed {
-		return nil
-	}
-	config["promptbook"] = list
-	raw, err := json.Marshal(config)
-	if err != nil {
-		return err
-	}
-	user.Config = string(raw)
-	return m.store.UpdateUser(ctx, user)
+		if !changed {
+			return user, nil
+		}
+		config["promptbook"] = list
+		raw, err := json.Marshal(config)
+		if err != nil {
+			return storage.UserRecord{}, err
+		}
+		user.Config = string(raw)
+		return user, nil
+	})
+	return err
 }
 
 func (m *Manager) renameChatRefs(ctx context.Context, renamed map[string]string) error {

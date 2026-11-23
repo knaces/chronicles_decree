@@ -192,6 +192,10 @@ type Entry struct {
 	BM25Enabled      bool
 	Vector           *VectorSpec
 	Probability      float64
+	// ProbabilitySet distinguishes an omitted probability from an explicit
+	// 0. A configured 0 disables the probability method; an omitted value
+	// leaves the entry eligible for the no-method always-on default.
+	ProbabilitySet bool
 }
 
 // Turn is the minimal history view the engine needs.
@@ -290,7 +294,9 @@ func (s Spec) Normalize(name string) (Entry, error) {
 	}
 	matchTurns, matchTokens, keyword, score := s.MatchParts()
 	// A missing keyword block is an empty list (no keyword condition); an
-	// entry with no turn count or probability is therefore always-on.
+	// entry with no turn count and no probability setting is therefore
+	// always-on. An explicit probability (including 0) is a configured
+	// method, so it disables that fallback.
 	if keyword == nil {
 		keyword = &Keyword{}
 	}
@@ -390,6 +396,7 @@ func (s Spec) Normalize(name string) (Entry, error) {
 		BM25Enabled:      bm25Enabled,
 		Vector:           vector,
 		Probability:      probability,
+		ProbabilitySet:   s.Probability != nil,
 	}, nil
 }
 
@@ -403,7 +410,11 @@ func (e Entry) Spec() Spec {
 	cooldown := e.MatchCooldown
 	turnCount := e.TurnCount
 	fuzzy := e.Fuzzy
-	probability := e.Probability
+	var probability *float64
+	if e.ProbabilitySet {
+		p := e.Probability
+		probability = &p
+	}
 	scoreEnabled := e.BM25Enabled
 	return Spec{
 		Enabled:         &enabled,
@@ -422,7 +433,7 @@ func (e Entry) Spec() Spec {
 		TurnType:      e.TurnType,
 		MatchCooldown: &cooldown,
 		OnTurnCount:   &turnCount,
-		Probability:   &probability,
+		Probability:   probability,
 		Match: &MatchSpec{
 			MatchTurns:       &matchTurns,
 			MatchTokenWindow: &matchTokens,

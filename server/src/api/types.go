@@ -162,6 +162,11 @@ type ConnectionConfig struct {
 	// cache-breaking choice; a different connection uses the short format
 	// automatically.
 	PartySpecialized *PartySpecializedConfig `json:"party_specialized,omitempty"`
+
+	// ProviderSticky hard-pins the aggregate-router provider selector
+	// (Connection.Provider): no cross-provider fallback. False keeps the
+	// selector as a soft preference.
+	ProviderSticky bool `json:"provider_sticky,omitempty"`
 }
 
 // PartySpecializedConfig is the connection-level party specialization
@@ -411,9 +416,13 @@ type ResolvedConnection struct {
 	ID       int64  `json:"id"`
 	Type     string `json:"type"`
 	Name     string `json:"name"`
-	Provider string `json:"provider,omitempty"`
-	APIID    int64  `json:"api_id"`
-	API      string `json:"api"` // provider key
+	Provider string `json:"provider,omitempty"` // account label (API row name)
+	// UpstreamProvider is the optional aggregate-router provider selector
+	// (OpenRouter/NanoGPT provider slug). Empty = auto routing.
+	UpstreamProvider string `json:"upstream_provider,omitempty"`
+	ProviderSticky   bool   `json:"provider_sticky,omitempty"`
+	APIID            int64  `json:"api_id"`
+	API              string `json:"api"` // provider key
 	// EffectiveProvider names the preset whose paths were applied when a
 	// generic openai row points at a known provider URL. Empty when the
 	// stored protocol already is the preset.

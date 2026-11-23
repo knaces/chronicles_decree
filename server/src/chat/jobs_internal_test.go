@@ -26,8 +26,8 @@ func TestForgetChatDropsRegistryState(t *testing.T) {
 	t.Parallel()
 	jm := bareJobManager()
 
-	pool1 := PoolKey{APIURL: "one", Type: OpChat}
-	pool2 := PoolKey{APIURL: "two", Type: OpChat}
+	pool1 := PoolKey{APIURL: "one"}
+	pool2 := PoolKey{APIURL: "two"}
 	done := &Job{ID: "a", ChatID: 1, State: JobDone, pool: pool1}
 	failed := &Job{ID: "b", ChatID: 1, State: JobError, heldPool: pool1}
 	other := &Job{ID: "c", ChatID: 2, State: JobDone, pool: pool2}
