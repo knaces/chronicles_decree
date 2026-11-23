@@ -63,12 +63,13 @@ AT = max(0, MCW − INSTRUCT − CT − MRT − LB)
 
 Earlier items are guaranteed; later items absorb a deficit. **LB is starved
 last** (lowest priority). If `INSTRUCT + CT` alone exceeds MCW, that is a
-**hard error** — the protected minimum cannot be built (extreme niche). If MRT
-and/or LB push the total hard blocks over MCW while `INSTRUCT + CT` still fit,
-the engine keeps going with a hard warning ("no room for history; every turn
-will rebuild"). Protected blocks are never silently truncated: an explicit cap
-(`instruct_cap_percent`) or an over-window condition always produces a warning
-naming what was trimmed.
+**hard error** — the protected minimum cannot be built. The error names the
+instruction/state token count, the current-turn count, and the window so the
+user can make an informed adjustment. If MRT and/or LB push the total hard
+blocks over MCW while `INSTRUCT + CT` still fit, the engine keeps going with a
+hard warning ("no room for history; every turn will rebuild"). There is no
+instruction-cap setting: instructions are never silently truncated. The only
+protection is the protected-minimum error above.
 
 ## 4. Allocation of AT
 
@@ -363,9 +364,8 @@ Controls:
 
 Everything from Simple plus:
 
-- `instruct_cap_percent` (0 = uncapped; warns when exceeded)
 - `current_turn_tokens` and `current_turn_percent`
-- `recent_rounds` (and optional `recent_max_percent`, off by default)
+- `recent_rounds`
 - `lore_tokens`, `lore_percent`, `lore_transient_percent`,
   `allow_lore_overage`
 - AT shares: `verbatim`, `compression`, `reserved`, `summary`. A key that is
@@ -392,11 +392,9 @@ it empty.
     "preset": "balanced",           // balanced | traditional (simple)
     "compression": "middle",        // high | middle | low | off
     "rebuild_turns": 0,             // 0 = auto (MCW/4000, clamp 4..32)
-    "instruct_cap_percent": 0,
     "current_turn_tokens": 0,
     "current_turn_percent": 5,
     "recent_rounds": 4,
-    "recent_max_percent": 0,
     "lore_tokens": 0,              // LORE_BUDGET side; 0 = ignored
     "lore_percent": 25,            // LORE_BUDGET side; 0 = ignored
     "lore_transient_percent": 40,
@@ -533,8 +531,9 @@ Tests: `scroll/budget_test.go`, `scroll/allocate_test.go`, `scroll/engine` integ
    disables compression. Revisit as a single topic (D-081).
 4. **Ramp bounds:** 8k–64k linear. Larger models pin at s=1; revisit if 128k+
    needs further scaling.
-5. **`instruct_cap_percent`:** off by default; when set, excess instructions
-   are trimmed with a warning (never silently dropped).
+5. **No instruction cap.** Instructions and state notes are never silently
+   truncated. The protected-minimum error names the components when the prompt
+   cannot fit, so the user can trim deliberately.
 6. **CT is the primary payload, measured.** There is always a primary payload
    once the chat is running (reply, regeneration, party, universe). Measure it
    and subtract it in full. The configured buffer is only a safety allocation

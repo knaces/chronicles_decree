@@ -200,6 +200,7 @@
 | `server/src/chat/p0_test.go` | `TestImageAssetContainment` | test |
 | `server/src/chat/p0_test.go` | `TestRecoverInterruptedImages` | test |
 | `server/src/chat/p0_test.go` | `TestSettingsPatchAtomic` | test |
+| `server/src/chat/party_connection_test.go` | `TestPartyConnectionZeroClearsOverride` | test |
 | `server/src/chat/party_display_test.go` | `TestPartyDisplaySetting` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartyGroupedRound` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartyIndividualRound` | test |
@@ -436,6 +437,7 @@
 | `server/src/httpapi/search_routes_test.go` | `TestSearchRoute` | test |
 | `server/src/httpapi/secret_routes_test.go` | `TestSecretsRoutes` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportCopySuffix` | test |
+| `server/src/httpapi/share_routes_test.go` | `TestJSONImportValidatesBeforeApplying` | test |
 | `server/src/httpapi/shared_routes_test.go` | `TestProfileSharedFolderIsIsolated` | test |
 | `server/src/httpapi/state_routes_test.go` | `TestStateRoutes` | test |
 | `server/src/httpapi/static_test.go` | `TestHealthz` | test |
@@ -444,6 +446,7 @@
 | `server/src/httpapi/universe_character_routes_test.go` | `TestUniverseCharacterCardRoutes` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestPutUniverse` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniverseCopyDelete` | test |
+| `server/src/httpapi/universe_routes_test.go` | `TestUniverseCopyEmptyBody` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniverseRenameAndDefaultCopy` | test |
 | `server/src/httpapi/universe_routes_test.go` | `TestUniversesRoutes` | test |
 | `server/src/httpapi/user_routes_test.go` | `TestPatchUserMergesConfig` | test |
@@ -1355,6 +1358,7 @@
 | `webui/app/src/state/party-draft.test.ts` | party draft selection |
 | `webui/app/src/state/party-draft.test.ts` | returns the live draft for the member |
 | `webui/app/src/state/party-helpers.test.ts` | carries the party display mode through the draft and patch |
+| `webui/app/src/state/party-helpers.test.ts` | distinguishes inherit-profile from the chat connection |
 | `webui/app/src/state/party-helpers.test.ts` | keeps a positive connection and clamps the counter |
 | `webui/app/src/state/party-helpers.test.ts` | keeps profile-only keys and splits generation from party |
 | `webui/app/src/state/party-helpers.test.ts` | maps a draft to the per-chat patch |
@@ -1418,6 +1422,7 @@
 | `webui/app/src/state/scroll.test.ts` | defaults the living append cap and preserves a token-only side |
 | `webui/app/src/state/scroll.test.ts` | honors advanced shares and clamps over-100 splits |
 | `webui/app/src/state/scroll.test.ts` | maps compression levels to keep rates |
+| `webui/app/src/state/scroll.test.ts` | saves only the values that differ from the shipped defaults |
 | `webui/app/src/state/scroll.test.ts` | scroll budget preview |
 | `webui/app/src/state/scroll.test.ts` | sizes rebuild turns from the max context window |
 | `webui/app/src/state/scroll.test.ts` | subtracts hard blocks before splitting AT |
@@ -1480,10 +1485,10 @@
 | `webui/app/src/state/virtual.test.ts` | returns visible rows plus overscan for measured heights |
 | `webui/app/src/state/virtual.test.ts` | variable-row layout |
 | `webui/app/src/state/virtual.test.ts` | windows mid-list and clamps the end |
-| `webui/app/src/state/windowing.test.ts` | keeps settings tabs pass-through |
 | `webui/app/src/state/windowing.test.ts` | labels the chat by name, then universe/scenario, then id |
 | `webui/app/src/state/windowing.test.ts` | normalizes a connection-guide request |
 | `webui/app/src/state/windowing.test.ts` | normalizes chat-settings tabs |
 | `webui/app/src/state/windowing.test.ts` | separates debug link tabs from the render default |
 | `webui/app/src/state/windowing.test.ts` | shell windowing helpers |
 | `webui/app/src/state/windowing.test.ts` | targets the all-books view or the current chat |
+| `webui/app/src/state/windowing.test.ts` | whitelists settings tabs |

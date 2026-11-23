@@ -645,6 +645,63 @@ B-30 (budget ceiling, needs confirmation). The provider/pool/entity-image/
 continue/stream/lease/restore work still needs the end-to-end pass listed in
 the reverify queue above.
 
+### Third pass (2026-11-23)
+
+Decisions applied: instruction caps are **removed** (no `instruct_cap_percent`;
+only the protected-minimum hard error remains), `recent_max_percent` is
+**removed**, `idle_minutes: 0` **disables** the reaper, a chat party connection
+of `0` means **use the chat connection**, bundle import **validates every item
+before writing**, a `characters` field on `PUT /universes/{name}` is
+**rejected**, party/universe phase setup errors **fail the job**, and an admin
+password reset **revokes every session family**.
+
+| Item | Resolution |
+|---|---|
+| B-24 | Two-phase import: `prepareImport` decodes/validates all items, then applies; a runtime failure reports how many landed (`failed_item` + tallies). Test `TestJSONImportValidatesBeforeApplying`. |
+| B-28 | `RowsAffected` checked; the only rename caller migrates chat refs; `RenameLorebookBook` now documents the caller obligation. |
+| U-02 | `bridge` remains a reserved endpoint mode; catalog never advertises it. |
+| U-04 | `recent_max_percent` removed from defaults, types, merge, UI, and docs. |
+| U-05 | `instruct_cap_percent` removed; the protected-minimum error names instructions/state, CT, and MCW. |
+| U-06 | `chunk_size`/`chunk_overlap` are browser-worker settings; the sidecar's `compress_prompt` handles long input. Documented, no server chunker added. |
+| U-07 | `images=include` stays reserved; `scope=chathistory` is the only accepted scope and matches current behavior. |
+| U-08 | `final` removed from the internal commit methods; the HTTP field stays accepted for older clients with a comment. |
+| U-09 | Removed unused `UpdateImageSettings` and `DeleteGreetingDraft`; other listed helpers are live. |
+| U-10 | Removed the unsubscribed `GENERATION_START/DELTA/ERROR` broadcasts; `changeVersion` stays (tested public helper). |
+| U-11 | Removed the dead preview `sending` state and its prop. |
+| U-12 | Character-picker rows activate add on double-click. |
+| U-13 | Media-rail header stays reachable on an empty chat. |
+| U-15 | `PUT /universes/{name}` rejects a non-empty `characters` array; the editor strips it on save. |
+| U-16 | `decodeOptionalBody` makes the universe copy body optional. |
+| U-17 | Chat party connection `0` clears the override to the chat connection; `-1` (UI) inherits the profile default. |
+| U-18 | Removed the dead value-receiver display default; empty display is accepted as inherit. |
+| U-19 | Dropped the unused `force` parameter from `SyncTemplates`/`syncTemplate`. |
+| U-20 | Already covered by `withRuleIds` on incoming props; the emitted set carries ids. |
+| L-01 | `chatConnectionAllowed` delegates to the one `validateConnection` table. |
+| L-02 | Character and universe gallery mutations all publish their change kind. |
+| L-03 | Library character updates bump a dotted version under the same rule as universe cards. |
+| L-04 | Universe import deletes a new card when gallery import fails; delete clears the gallery before the row. |
+| L-05 | Archive detection uses `universe.CardFileIn`, matching folder import. |
+| L-06 | Debug party preview resolves the same connection ids as generation (without fetching secrets). |
+| L-07/L-23 | Universe reactions to the party are marked regenerable and use the existing branch. |
+| L-09 | `universe_override` writes Unix seconds; profile v17 converts legacy millisecond rows. |
+| L-10 | `Targets.Summary` reports the actual residual after V/C fill. |
+| L-13 | Append-path recursion uses a growing corpus of baked entries + appends. |
+| L-14 | History rows allow editing while drafts are dirty (the server commits first). |
+| L-15 | Settings → Scroll saves a sparse diff against shipped defaults. |
+| L-16 | Per-domain request counters order `refreshTurns/Images/Drafts/Party` and turn jumps. |
+| L-17 | `loadProfile` runs through the write queue, so a stale GET cannot clobber a newer write. |
+| L-18 | `settingsTab` whitelists known ids. |
+| L-19 | Reset-profile returns 503 when unwired; a missing secret reports `Reachable:false`. |
+| L-22 | Image jobs snapshot effective settings and the resolved generation at submit. |
+| D-08 | Section-order test includes transient; static order test remains the short card fixture. |
+| D-18 | Storage tier comments corrected (space managers open `profile.db`). |
+| D-24 | README names `@huggingface/transformers` ONNX, not the old JS port. |
+| D-25 | Confirmed a display artifact: the files are UTF-8 with no mojibake. |
+
+Still open after this pass: **Q-07/L-12** (lorebook cadence basis) is being
+treated as one design topic; the reverify queue still needs its focused
+end-to-end pass; R-09..R-14 (large UI/state splits) are recorded for later.
+
 ---
 
 ## 8. Verification appendix

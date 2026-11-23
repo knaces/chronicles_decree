@@ -46,7 +46,7 @@ Companion Server: Used for llmlingua-2 backend server compression
 
 Interface: Browser Based
 - Language: Html / Javascript
-- Primary Frameworks: Vite, Lit, LLMLingua-2 (Ported Javascript Version)
+- Primary Frameworks: Vite, Lit, @huggingface/transformers (ONNX checkpoints)
 ```
 
 General Flow Design
@@ -194,7 +194,7 @@ flowchart LR
 		- force_tokens: for \n, ", ', `, *, :, and active character names //maybe others? probably should be configurable
 		- Two Methods: 
 			- Background Clientside Processing: Primary Method unless disabled. 
-			- @atjsh/llmlingua-2 - https://www.npmjs.com/package/@atjsh/llmlingua-2
+			- @huggingface/transformers (ONNX) - https://huggingface.co/docs/transformers.js
 			- microsoft/llmlingua-2-xlm-roberta-large-meetingbank - https://huggingface.co/microsoft/llmlingua-2-xlm-roberta-large-meetingbank  //note 512-token context limit
 			- Server Background Processing: Backup Method. LLMLingua-2 using Hugot using ONNX Runtime in separate background process. Low priority phase
 			-  danielfcramos/llmlingua-2_onnx-output-quantized - https://huggingface.co/danielfcramos/llmlingua-2-onnx-quantized  //note 512-token context limit
