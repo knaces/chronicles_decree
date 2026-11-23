@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/action"
+	"chronicles-decree/server/src/chatsettings"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -186,6 +188,12 @@ func TestLastReplyResolution(t *testing.T) {
 	// No draft: the current-reply context holds the summary and the next
 	// create applies it.
 	groupID := "g-test"
+	// A user-owned context is not a generated reply.
+	userCtx := action.ReplyContext{GroupID: groupID, OwnerKind: "user", TargetKind: "universe"}
+	if _, err := m.executeReplyCommand(ctx, chatID,
+		"/lastreply field=summary text=x", userCtx); err == nil {
+		t.Fatal("default user owner should be rejected")
+	}
 	replyCtx := action.ReplyContext{
 		GroupID: groupID, OwnerKind: "universe", TargetKind: "user",
 	}
@@ -325,6 +333,93 @@ func TestLastReplyOwnerUniverseDefaultsMain(t *testing.T) {
 	if reactionSummary != "" {
 		t.Fatalf("reaction summary = %q", reactionSummary)
 	}
+}
+
+// TestBlockCommandMacrosAndToggle pins <db> gating and command-level macro
+// expansion inside the block body.
+func TestBlockCommandMacrosAndToggle(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m, store := commandStack(t)
+	chatID, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	groupID := "g-block"
+	if err := m.CreateTurnGroup(ctx, chatID, groupID, 0, "generating"); err != nil {
+		t.Fatalf("group: %v", err)
+	}
+	key := draftKeyFor(groupID, "main")
+	if _, err := m.CreateDraft(ctx, chatID, DraftState{
+		DraftKey: key, GroupID: groupID, Slot: "main", Kind: "reply",
+		OwnerKind: "universe", TargetKind: "user", Variants: []string{"reply"}, Index: 0, Dirty: true,
+	}); err != nil {
+		t.Fatalf("draft: %v", err)
+	}
+	replyCtx := action.ReplyContext{GroupID: groupID, OwnerKind: "universe", TargetKind: "user"}
+	blocks := action.Result{Blocks: map[string][]string{
+		chatsettings.DBActionTag: {"/lastreply field=summary text={{selfid}}"},
+	}}
+	// Default off: the block is stripped but its command does not run.
+	m.runGeneratedCommands(ctx, chatID, nil, replyCtx, regex.TargetToUserResponse, blocks, nil)
+	if summary(t, m, chatID, key) != "" {
+		t.Fatal("<db> ran while the action toggle was off")
+	}
+	// Enabled: {{selfid}} expands to the owner id before parsing.
+	if err := m.store.SetUniverseSetting(ctx, chatID, chatsettings.Actions, `{"db":true}`); err != nil {
+		t.Fatalf("enable db: %v", err)
+	}
+	m.runGeneratedCommands(ctx, chatID, nil, replyCtx, regex.TargetToUserResponse, blocks, nil)
+	if got := summary(t, m, chatID, key); got != "universe" {
+		t.Fatalf("block summary = %q, want universe", got)
+	}
+}
+
+// TestHeldSummaryIsGroupScoped pins the group key on held /lastreply writes.
+func TestHeldSummaryIsGroupScoped(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	m, store := commandStack(t)
+	chatID, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	first := "g-first"
+	if err := m.CreateTurnGroup(ctx, chatID, first, 0, "generating"); err != nil {
+		t.Fatalf("first group: %v", err)
+	}
+	// Hold a summary for the first group, then never create its draft.
+	firstCtx := action.ReplyContext{GroupID: first, OwnerKind: "universe", TargetKind: "user"}
+	if _, err := m.executeReplyCommand(ctx, chatID,
+		"/lastreply field=summary text=first group", firstCtx); err != nil {
+		t.Fatalf("hold: %v", err)
+	}
+	second := "g-second"
+	if err := m.CreateTurnGroup(ctx, chatID, second, 0, "generating"); err != nil {
+		t.Fatalf("second group: %v", err)
+	}
+	key := draftKeyFor(second, "main")
+	if _, err := m.CreateDraft(ctx, chatID, DraftState{
+		DraftKey: key, GroupID: second, Slot: "main", Kind: "reply",
+		OwnerKind: "universe", TargetKind: "user", Variants: []string{"reply"}, Index: 0, Dirty: true,
+	}); err != nil {
+		t.Fatalf("draft: %v", err)
+	}
+	if got := summary(t, m, chatID, key); got != "" {
+		t.Fatalf("held summary leaked across groups: %q", got)
+	}
+}
+
+// summary reads one draft's selected summary.
+func summary(t *testing.T, m *Manager, chatID int64, key string) string {
+	t.Helper()
+	m.draftMu.Lock()
+	defer m.draftMu.Unlock()
+	d := m.drafts[chatID][key]
+	if d == nil || len(d.variants) == 0 {
+		return ""
+	}
+	return d.variants[d.index].Summary
 }
 
 // itoa keeps test command strings readable.

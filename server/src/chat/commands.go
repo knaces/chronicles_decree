@@ -474,8 +474,8 @@ func pickCommandTurn(matched []storage.ChatTurn, cmd replyCommand) (storage.Chat
 	}
 	back := cmd.back // get defaults to 0 (newest); set requires explicit back
 	if back < 0 || back >= len(matched) {
-		return storage.ChatTurn{}, fmt.Errorf("%w: no committed turn matched (back=%d, matches=%d)",
-			apperr.ErrValidation, back, len(matched))
+		return storage.ChatTurn{}, fmt.Errorf("%w: no committed turn matched; widen the filters or use turn=<id>",
+			apperr.ErrValidation)
 	}
 	return matched[back], nil
 }
@@ -512,6 +512,9 @@ func (m *Manager) executeLastReply(ctx context.Context, chatID int64, cmd replyC
 	}
 	if owner == nil {
 		return replyCommandResult{}, fmt.Errorf("%w: /lastreply needs an owner", apperr.ErrValidation)
+	}
+	if owner.kind == "user" {
+		return replyCommandResult{}, fmt.Errorf("%w: /lastreply cannot target the user row", apperr.ErrValidation)
 	}
 	if err := m.loadDrafts(ctx, chatID); err != nil {
 		return replyCommandResult{}, err
@@ -561,7 +564,7 @@ func (m *Manager) executeLastReply(ctx context.Context, chatID int64, cmd replyC
 	// so fall through to the committed lookup instead.
 	if matchesIdentity(owner, target, ctxID) {
 		if _, err := m.store.GetTurnGroup(ctx, chatID, replyCtx.GroupID); err == nil {
-			m.pendingCommandSummary(chatID, ctxID, cmd.text)
+			m.pendingCommandSummary(chatID, replyCtx.GroupID, ctxID, cmd.text)
 			return replyCommandResult{Action: "set", Field: cmd.field, Value: cmd.text}, nil
 		}
 	}
@@ -578,7 +581,8 @@ func (m *Manager) executeLastReply(ctx context.Context, chatID int64, cmd replyC
 		return matched[i].ID > matched[j].ID
 	})
 	if len(matched) == 0 {
-		return replyCommandResult{}, fmt.Errorf("%w: no reply matched %s", apperr.ErrValidation, describeSelectors(owner, target))
+		return replyCommandResult{}, fmt.Errorf("%w: no reply matched %s; widen the filters or use /db turn=<id>",
+			apperr.ErrValidation, describeSelectors(owner, target))
 	}
 	turn := matched[0]
 	if err := m.SetTurnSummary(ctx, chatID, turn.ID, cmd.text); err != nil {
@@ -691,9 +695,9 @@ func (m *Manager) SetDraftSummary(ctx context.Context, chatID int64, key, summar
 		return fmt.Errorf("%w: draft %s not found", apperr.ErrValidation, key)
 	}
 	if len(d.variants) == 0 {
-		id := identityOfDraft(d)
+		id, groupID := identityOfDraft(d), d.groupID
 		m.draftMu.Unlock()
-		m.pendingCommandSummary(chatID, id, summary)
+		m.pendingCommandSummary(chatID, groupID, id, summary)
 		return nil
 	}
 	d.variants[d.index].Summary = summary
@@ -702,29 +706,31 @@ func (m *Manager) SetDraftSummary(ctx context.Context, chatID int64, key, summar
 }
 
 // pendingCommandSummaryKey identifies the reply a held summary belongs to.
-func pendingCommandSummaryKey(chatID int64, id turnIdentity) string {
+// It is group-scoped so an unconsumed hold can never leak into a later group.
+func pendingCommandSummaryKey(chatID int64, groupID string, id turnIdentity) string {
 	members := make([]string, 0, len(id.targetMembers))
 	for _, member := range id.targetMembers {
 		members = append(members, strconv.FormatInt(member, 10))
 	}
-	return fmt.Sprintf("%d|%s|%d|%s|%d|%s",
-		chatID, id.ownerKind, id.ownerMember, id.targetKind, id.targetMember, strings.Join(members, ","))
+	return fmt.Sprintf("%d|%s|%s|%d|%s|%d|%s",
+		chatID, groupID, id.ownerKind, id.ownerMember,
+		id.targetKind, id.targetMember, strings.Join(members, ","))
 }
 
 // pendingCommandSummary holds a summary for a reply whose draft does not exist
 // yet (a reserved placeholder or an imminent create).
-func (m *Manager) pendingCommandSummary(chatID int64, id turnIdentity, summary string) {
+func (m *Manager) pendingCommandSummary(chatID int64, groupID string, id turnIdentity, summary string) {
 	m.cmdMu.Lock()
 	if m.commandSummaries == nil {
 		m.commandSummaries = map[string]string{}
 	}
-	m.commandSummaries[pendingCommandSummaryKey(chatID, id)] = summary
+	m.commandSummaries[pendingCommandSummaryKey(chatID, groupID, id)] = summary
 	m.cmdMu.Unlock()
 }
 
 // takeCommandSummary consumes a held summary for a new draft variant.
-func (m *Manager) takeCommandSummary(chatID int64, id turnIdentity) (string, bool) {
-	key := pendingCommandSummaryKey(chatID, id)
+func (m *Manager) takeCommandSummary(chatID int64, groupID string, id turnIdentity) (string, bool) {
+	key := pendingCommandSummaryKey(chatID, groupID, id)
 	m.cmdMu.Lock()
 	summary, ok := m.commandSummaries[key]
 	if ok {

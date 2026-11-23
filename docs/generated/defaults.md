@@ -34,7 +34,7 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.sqlite.mmap_size_mb` | `int` | `configs/app.json` | 16 |
 | `app.sqlite.synchronous` | `string` | `configs/app.json` | normal |
 | `app.sqlite.temp_store` | `string` | `configs/app.json` | memory |
-| `user.db` | `string` | `defines/instructions.json` | You may update stored reply metadata with a command block. Emit at most one block, and only when a command is… |
+| `user.db` | `string` | `defines/instructions.json` | You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks o… |
 | `user.guided.character.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
 | `user.guided.character.system` | `string` | `defines/instructions.json` | You design reusable character sheets for Chronicles Decree. A character is a specialized lorebook. `descriptio… |
 | `user.guided.character.user` | `string` | `defines/instructions.json` | User brief: {{input}} Create the complete character sheet now. |

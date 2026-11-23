@@ -137,7 +137,7 @@ func (m *Manager) addDraftVariantLocked(ctx context.Context, chatID int64, key s
 		return DraftState{}, fmt.Errorf("chat: draft %s lost during regeneration", key)
 	}
 	if v.Summary == "" {
-		if summary, ok := m.takeCommandSummary(chatID, identityOfDraft(d)); ok {
+		if summary, ok := m.takeCommandSummary(chatID, d.groupID, identityOfDraft(d)); ok {
 			v.Summary = summary
 		}
 	}

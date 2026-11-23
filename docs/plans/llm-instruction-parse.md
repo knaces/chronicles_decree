@@ -52,9 +52,10 @@ exists, gated by the chat `actions.db` toggle) and `<state>` is `MainOnly`
 enabled writable notes). The syntax lives once in `action.Pattern`; the
 `<preplan>` COT anchor is now a seeded from-provider rule, not an action.
 
-Still open: a per-action instruction builder for blocks that need prompt text
-(today the Scroll contributors own state/instruction text), per-chat toggles,
-and additional actions (expressions, trackers, guided generation).
+Still open: a generic per-action instruction builder (the `<db>` text is the one
+volatile action-writer contributor today), additional actions (expressions,
+trackers, guided generation), and the Risor seam. Per-chat action toggles are
+live (`actions.db`).
 
 ## Scripting seam (future)
 

@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"log"
 	"strings"
 
 	"chronicles-decree/server/src/action"
@@ -36,10 +37,20 @@ func (m *Manager) runRegexCommands(ctx context.Context, chatID int64, anchor *in
 				queued++
 			}
 		case "db", "lastreply":
-			_, _ = m.executeReplyCommand(ctx, chatID, text, replyCtx)
+			m.runReplyCommand(ctx, chatID, text, replyCtx)
 		}
 	}
 	return queued
+}
+
+// runReplyCommand expands command-level context macros, executes one /db or
+// /lastreply command, and records a model-side get (it has no return channel).
+func (m *Manager) runReplyCommand(ctx context.Context, chatID int64, raw string, replyCtx action.ReplyContext) {
+	text := expandReplyCommand(raw, replyCtx)
+	result, err := m.executeReplyCommand(ctx, chatID, text, replyCtx)
+	if err == nil && result.Action == "get" {
+		log.Printf("chat %d: /db get turn=%d %s=%q", chatID, result.TurnID, result.Field, result.Value)
+	}
 }
 
 // commandAnchor returns a turn id pointer for image anchoring, or nil when no
@@ -65,7 +76,7 @@ func (m *Manager) runGeneratedCommands(ctx context.Context, chatID int64, anchor
 				if strings.TrimSpace(body) == "" {
 					continue
 				}
-				_, _ = m.executeReplyCommand(ctx, chatID, body, replyCtx)
+				m.runReplyCommand(ctx, chatID, body, replyCtx)
 			}
 		}
 	}

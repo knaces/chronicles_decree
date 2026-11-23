@@ -121,8 +121,10 @@
 | `server/src/chat/chat_test.go` | `TestGreetingAutofill` | test |
 | `server/src/chat/chat_test.go` | `TestGreetingMacrosExpand` | test |
 | `server/src/chat/chat_test.go` | `TestMutationNotifications` | test |
+| `server/src/chat/commands_test.go` | `TestBlockCommandMacrosAndToggle` | test |
 | `server/src/chat/commands_test.go` | `TestDBCommands` | test |
 | `server/src/chat/commands_test.go` | `TestExpandReplyCommand` | test |
+| `server/src/chat/commands_test.go` | `TestHeldSummaryIsGroupScoped` | test |
 | `server/src/chat/commands_test.go` | `TestLastReplyAmbiguousPartyPending` | test |
 | `server/src/chat/commands_test.go` | `TestLastReplyOwnerUniverseDefaultsMain` | test |
 | `server/src/chat/commands_test.go` | `TestLastReplyResolution` | test |
