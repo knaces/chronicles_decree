@@ -612,7 +612,7 @@ registries, `textmatch`, `sparse`, and the `notify` bus.
 | Q-04 | **Resolved 2026-11-22:** commit open groups, re-read the tail, anchor after it. Same-group extension for cut-off replies is D-116. | Done; see `chat/continue.go`. |
 | Q-05 | **Resolved 2026-11-22:** reserved stream keys (`StreamMain` 0, `StreamUniverseReaction` -1, `StreamPartyGroup` -2); owner/target metadata unchanged. | Done; see `chat/reply.go`, `party_universe.go`. |
 | Q-06 | Should a chat be able to clear a party connection back to "chat" explicitly? | U-17; image settings already support `0`. |
-| Q-07 | Is lorebook cadence counted in chat rows or logical rounds? | L-12; MRT/RBT use rounds. |
+| Q-07 | **Answered 2026-11-23:** cadence should count **universe main responses** (assistant replies to the user, excluding party), not raw rows. `0` = off, `1` = every turn, `N` = rare; future `turn_grouping`/start-at-X extensions. Recorded as D-123 (low priority); L-12 stays until that pass. | L-12; MRT/RBT use rounds. |
 | Q-08 | Are provider-returned image URLs trusted enough to fetch without an allowlist? | B-40 (SSRF hardening). |
 | Q-09 | Should an admin password reset revoke every session family? | B/security: stolen refresh tokens survive 30 days today. |
 | Q-10 | Is `idle_minutes: 0` supposed to disable the reaper? | D-05; AGENTS says yes, code says no. |
