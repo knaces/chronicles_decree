@@ -525,7 +525,7 @@ special case forever.
 | L-09 | `universe_override` writes Unix milliseconds while every other table writes Unix seconds. | `storage/universe_override.go:52`; `storage/universe_rename.go:78` | Off by ~1000x in any seconds formatter. |
 | L-10 | `targets.summary` is the fixed-share remainder, while allocation grants `AT - R - V_used - C_used`; the UI bar under-reports usable summary. | `scroll/budget.go:192-197`; `scroll/allocate_budget.go:136-144` | |
 | L-11 | G5 character lore includes the user row (id 0) and offstage/disabled NPCs; `partyParticipants` excludes id 0. | `scroll/characters.go:36,121-133` | recorded as D-115 (party trigger modes) |
-| L-12 | Lorebook `on_turn_count` counts raw chatlog rows, not logical rounds, so multi-party chats advance cadence faster than MRT/RBT accounting. | `scroll/lore.go:317`; `lorebooks/evaluate.go:88-97,208-212` | Intent unclear (Q-07). |
+| L-12 | Lorebook `on_turn_count` counts raw chatlog rows, not logical rounds, so multi-party chats advance cadence faster than MRT/RBT accounting. | `scroll/lore.go:317`; `lorebooks/evaluate.go:88-97,208-212` | Recorded as D-123: intended basis is universe main responses (Q-07 answered). |
 | L-13 | `scope.lorebooks` entries are evaluated with an empty corpus on the append/update path, so recursion-only references appear only at rebuild. | `scroll/lore.go:45,100`; `lorebooks/evaluate.go:41-44` | |
 | L-14 | The tail allows editing a committed turn while transient drafts are dirty; the history copy blocks the same edit. | `components/chat/last-reply-views.ts:46` vs `components/chat/chat-turn-row.ts:93` | |
 | L-15 | Settings -> Scroll saves the effective `cache`/`lore`/budget objects, turning every inherited value into an explicit override. | `components/settings/settings-scroll.ts:137-143`; `state/scroll.ts:78-87,295-298` | Future shipped defaults stop applying. |
@@ -698,9 +698,10 @@ password reset **revokes every session family**.
 | D-24 | README names `@huggingface/transformers` ONNX, not the old JS port. |
 | D-25 | Confirmed a display artifact: the files are UTF-8 with no mojibake. |
 
-Still open after this pass: **Q-07/L-12** (lorebook cadence basis) is being
-treated as one design topic; the reverify queue still needs its focused
-end-to-end pass; R-09..R-14 (large UI/state splits) are recorded for later.
+Still open after this pass: the reverify queue still needs its focused
+end-to-end pass; **Q-07/L-12** is recorded as D-123 (universe-main-response
+cadence, low priority); R-09..R-14 (large UI/state splits) are recorded as
+D-122 for later.
 
 ---
 
