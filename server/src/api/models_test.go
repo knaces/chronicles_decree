@@ -191,3 +191,22 @@ func TestCheckHealth(t *testing.T) {
 		t.Fatalf("down result = %+v", down)
 	}
 }
+
+// TestResolvedModelsPathForPreset pins B-14: an explicit ?type= on a generic
+// OpenAI row refined to a preset keeps the preset catalog path.
+func TestResolvedModelsPathForPreset(t *testing.T) {
+	t.Parallel()
+	rc := ResolvedConnection{API: ProviderOpenAI, EffectiveProvider: ProviderNanoGPT}
+	if got := rc.ModelsPathFor("chat"); got != "/api/v1/models?detailed=true" {
+		t.Fatalf("refined chat path = %q", got)
+	}
+	if got := rc.ModelsPathFor("image"); got != "/api/v1/image-models" {
+		t.Fatalf("refined image path = %q", got)
+	}
+	if got := (ResolvedConnection{API: ProviderNanoGPT}).ModelsPathFor("image"); got != "/api/v1/image-models" {
+		t.Fatalf("explicit preset image path = %q", got)
+	}
+	if got := (ResolvedConnection{API: ProviderOpenAI}).ModelsPathFor("chat"); got != "/models" {
+		t.Fatalf("plain openai path = %q", got)
+	}
+}

@@ -33,6 +33,8 @@ func TestStateRoutes(t *testing.T) {
 			Name    string `json:"name"`
 			Section string `json:"section"`
 		} `json:"entries"`
+		Enabled  bool `json:"enabled"`
+		DBAction bool `json:"db_action"`
 	}
 	if err := json.NewDecoder(res.Body).Decode(&put); err != nil {
 		t.Fatalf("decode put: %v", err)
@@ -41,11 +43,21 @@ func TestStateRoutes(t *testing.T) {
 	if len(put.Entries) != 3 {
 		t.Fatalf("entries = %d", len(put.Entries))
 	}
-	if put.Entries[0].Name != "scene" {
-		t.Fatalf("name not trimmed: %+v", put.Entries[0])
+	// The PUT response is the same shape as GET (stored order + toggles).
+	if !put.Enabled || put.DBAction {
+		t.Fatalf("put toggles = enabled:%v db:%v", put.Enabled, put.DBAction)
 	}
-	if put.Entries[0].Section != "volatile" {
-		t.Fatalf("default section = %q", put.Entries[0].Section)
+	scene := false
+	for _, entry := range put.Entries {
+		if entry.Name == "scene" {
+			scene = true
+			if entry.Section != "volatile" {
+				t.Fatalf("default section = %q", entry.Section)
+			}
+		}
+	}
+	if !scene {
+		t.Fatalf("scene note missing or untrimmed: %+v", put.Entries)
 	}
 
 	res = doJSON(t, http.MethodGet, ts.URL+"/chats/1/state", "")

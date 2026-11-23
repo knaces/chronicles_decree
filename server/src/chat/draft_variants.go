@@ -31,10 +31,11 @@ func (m *Manager) selectDraftVariantLocked(ctx context.Context, chatID int64, ke
 		m.draftMu.Unlock()
 		return DraftState{}, fmt.Errorf("%w: draft index %d out of range", apperr.ErrValidation, index)
 	}
+	previous := d.index
 	d.index = index
 	d.dirty = true
 	var siblings []string
-	if d.index != index {
+	if previous != index {
 		siblings = m.staleSiblingPromptsLocked(chatID, d.groupID, d.key)
 	}
 	state := d.view()

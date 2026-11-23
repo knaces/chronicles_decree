@@ -186,8 +186,8 @@ export class ImageGallery extends LitElement {
     `,
   ];
 
-  private async run(op: () => Promise<ImageAsset[]>): Promise<void> {
-    if (!this.ops || this._busy) return;
+  private async run(op: () => Promise<ImageAsset[]>): Promise<boolean> {
+    if (!this.ops || this._busy) return false;
     this._busy = true;
     this._error = "";
     try {
@@ -196,9 +196,11 @@ export class ImageGallery extends LitElement {
       this.dispatchEvent(
         new CustomEvent<ImageAsset[]>("gallery-change", { detail: this.images }),
       );
+      return true;
     } catch (err) {
       this._error = errorMessage(err);
       toast(this._error, "error");
+      return false;
     } finally {
       this._busy = false;
     }
@@ -208,7 +210,8 @@ export class ImageGallery extends LitElement {
     const input = this.renderRoot.querySelector<HTMLInputElement>('input[type="file"]');
     const file = input?.files?.[0];
     if (!file) return;
-    await this.run(() => this.ops!.upload(file, parseTags(this._tags), this._note.trim()));
+    const ok = await this.run(() => this.ops!.upload(file, parseTags(this._tags), this._note.trim()));
+    if (!ok) return;
     if (input) input.value = "";
     this._tags = "";
     this._note = "";
@@ -222,7 +225,8 @@ export class ImageGallery extends LitElement {
       style: this._imagineStyle.trim(),
       tags: parseTags(this._imagineTags),
     };
-    await this.run(() => this.ops!.generate!(req));
+    // Keep the user's direction when the request fails.
+    if (!(await this.run(() => this.ops!.generate!(req)))) return;
     this._imaginePrompt = "";
     this._imagineStyle = "";
     this._imagineNegative = "";

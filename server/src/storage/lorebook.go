@@ -105,10 +105,14 @@ func (m *Manager) RenameLorebookBook(ctx context.Context, scope, oldName, newNam
 		return fmt.Errorf("storage: rename lorebook book: %w", err)
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err := tx.ExecContext(ctx,
+	res, err := tx.ExecContext(ctx,
 		`UPDATE lorebook_book SET name = ?, updated_at = ? WHERE scope = ? AND name = ?`,
-		newName, time.Now().Unix(), scope, oldName); err != nil {
+		newName, time.Now().Unix(), scope, oldName)
+	if err != nil {
 		return fmt.Errorf("storage: rename lorebook book %s/%s: %w", scope, oldName, err)
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return fmt.Errorf("storage: lorebook book %s/%s: %w", scope, oldName, ErrNotFound)
 	}
 	if _, err := tx.ExecContext(ctx,
 		`UPDATE lorebook SET book = ? WHERE scope = ? AND book = ?`,

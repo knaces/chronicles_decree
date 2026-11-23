@@ -356,3 +356,20 @@ func TestInviteFlow(t *testing.T) {
 		t.Fatalf("reused invite = %d, want 404", res.StatusCode)
 	}
 }
+
+// TestAppPathMethodMismatchIsJSON405 pins B-44: a GET on a write-only app
+// path returns a JSON 405 with Allow, not the static file server's 404.
+func TestAppPathMethodMismatchIsJSON405(t *testing.T) {
+	t.Parallel()
+	stack := newAuthStack(t)
+	res, body := authJSON(t, newJarClient(t), http.MethodGet, stack.server.URL+"/import", "")
+	if res.StatusCode != http.StatusMethodNotAllowed {
+		t.Fatalf("status = %d, want 405", res.StatusCode)
+	}
+	if allow := res.Header.Get("Allow"); !strings.Contains(allow, http.MethodPost) {
+		t.Fatalf("Allow = %q", allow)
+	}
+	if body["code"] != "method_not_allowed" {
+		t.Fatalf("body = %v", body)
+	}
+}

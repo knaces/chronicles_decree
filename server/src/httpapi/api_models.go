@@ -45,7 +45,7 @@ func (h *handlers) listAPIModels(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if connType != "" {
-		if path := api.ModelsPath(rc.API, connType); path != "" {
+		if path := rc.ModelsPathFor(connType); path != "" {
 			rc.ModelsPath = path
 		}
 	}
@@ -90,7 +90,7 @@ func (h *handlers) listConnectionModels(w http.ResponseWriter, r *http.Request) 
 	}
 	if connType == "" {
 		connType = rc.Type
-	} else if path := api.ModelsPath(rc.API, connType); path != "" {
+	} else if path := rc.ModelsPathFor(connType); path != "" {
 		rc.ModelsPath = path
 	}
 	secret, err := h.secretFor(r.Context(), rc)

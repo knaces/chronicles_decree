@@ -9,8 +9,9 @@ import { store } from "./store";
 import { sync } from "./sync";
 import { commitIfDirty } from "./drafts";
 import { api } from "../api/client";
+import { ApiError } from "../api/client";
 import { parseDBCommand, parseImageCommand, parsePartyCommand, resolveRollCommand } from "./commands";
-import { notifyConnectionNeeded } from "./connections";
+import { notifyConnectionNeeded, type ConnectionNeed } from "./connections";
 import { pokeCompressor as pokeCompressorHook } from "./generation";
 import type { QueueItem } from "../api/types";
 import { errorMessage } from "../api/errors";
@@ -39,19 +40,41 @@ export class ReplyRuntime {
     // Belt-and-braces: no send path may commit an image command as a chat
     // message (for example the pre-send payload preview's confirm path).
     if (parseImageCommand(text)) {
-      void this.submit(text);
+      this.submitDetached(text, "image");
       return;
     }
     if (parsePartyCommand(text)) {
-      void this.startParty();
+      this.startPartyDetached();
       return;
     }
     // /db is a metadata command, never a chat prompt.
     if (parseDBCommand(text)) {
-      void this.submit(text);
+      this.submitDetached(text);
       return;
     }
     this.queue.enqueue(text);
+  }
+
+  /** Fire-and-forget submit that still surfaces failures (B-46). */
+  private submitDetached(text: string, need: ConnectionNeed = "chat"): void {
+    this.submit(text).catch((err) => {
+      if (err instanceof ApiError && err.code === "not_configured") {
+        notifyConnectionNeeded(err.code, need);
+        return;
+      }
+      toast(errorMessage(err), "error");
+    });
+  }
+
+  /** Fire-and-forget party generation with the same failure surface. */
+  private startPartyDetached(member = 0): void {
+    this.startParty(member).catch((err) => {
+      if (err instanceof ApiError && err.code === "not_configured") {
+        notifyConnectionNeeded(err.code);
+        return;
+      }
+      toast(errorMessage(err), "error");
+    });
   }
 
   /** Queues a prompt, or starts an image job for `/image ...`. */
@@ -108,6 +131,7 @@ export class ReplyRuntime {
       await streamParty(chatId, this.handlers(chatId), undefined, member);
     } catch (err) {
       const message = errorMessage(err);
+      if (err instanceof ApiError) notifyConnectionNeeded(err.code);
       if (store.generation.streaming) {
         store.setGeneration({ streaming: false, error: store.generation.error || message });
       }
@@ -148,7 +172,13 @@ export class ReplyRuntime {
   private async runReply(text: string): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) throw new Error("No active chat");
-    await commitIfDirty(chatId);
+    try {
+      await commitIfDirty(chatId);
+    } catch (err) {
+      // A failed finalize must not swallow the queued prompt.
+      store.restorePrompt(text);
+      throw err;
+    }
     beginGeneration(chatId);
     // Show the prompt immediately; the server persists it before `start`.
     store.addOptimisticTurn(text);
@@ -157,6 +187,7 @@ export class ReplyRuntime {
     } catch (err) {
       // onError usually ran; guarantee the UI never sticks in streaming.
       const message = errorMessage(err);
+      if (err instanceof ApiError) notifyConnectionNeeded(err.code);
       if (store.generation.streaming) {
         store.setGeneration({ streaming: false, error: store.generation.error || message });
       }
@@ -210,8 +241,12 @@ function trimStreamRunes(text: string, chars: number): string {
 export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions = {}): ReplyHandlers {
   const onAttached = options.onAttached ?? (() => {});
   const pokeCompressor = options.pokeCompressor ?? pokeCompressorHook;
+  // A stream can outlive the chat switch; never paint its events into the
+  // chat the user is now looking at.
+  const active = () => store.activeChatId === chatId;
   return {
     onQueued: (job) => {
+      if (!active()) return;
       onAttached(job.id);
       void store.refreshJobs();
       store.setGeneration({
@@ -225,6 +260,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       });
     },
     onSnapshot: (job, buffers, reasoning) => {
+      if (!active()) return;
       store.setGeneration({
         streaming: job.state === "queued" || job.state === "running",
         buffer: stripPreplan(buffers[0] ?? ""),
@@ -246,6 +282,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       }
     },
     onThrottled: (info) => {
+      if (!active()) return;
       store.setGeneration({
         retryAfter: info.retryAfter,
         networkIssue: info.networkIssue,
@@ -255,23 +292,27 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       });
     },
     onStart: () => {
+      if (!active()) return;
       // The user turn is persisted before the start event; refresh so the
       // optimistic local post is replaced by the real row.
       store.setGeneration({ state: "running" });
       void store.refreshTurns();
     },
     onReasoning: (chunk, member) => {
-      if (member !== 0) return;
+      if (!active() || member !== 0) return;
       store.setGeneration({ reasoning: (store.generation.reasoning ?? "") + chunk });
     },
     onDelta: (chunk) => {
+      if (!active()) return;
       store.setGeneration({ buffer: stripPreplan(store.generation.buffer + chunk) });
       sync.post({ type: "GENERATION_DELTA", chatId, payload: chunk });
     },
     onRetract: (chars) => {
+      if (!active()) return;
       store.setGeneration({ buffer: trimStreamRunes(store.generation.buffer, chars) });
     },
     onDone: async (finalText, _swipe, member) => {
+      if (!active()) return;
       store.setGeneration({ streaming: false, buffer: finalText });
       // The new variant landed; the carousel owns the original from here.
       store.clearSwipeOriginals();
@@ -282,6 +323,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       pokeCompressor();
     },
     onPartyStart: (member) => {
+      if (!active()) return;
       store.setPartyJob({
         member,
         name: store.memberName(member),
@@ -296,6 +338,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       }
     },
     onPartyReasoning: (chunk, member) => {
+      if (!active()) return;
       const current = store.partyJobs[member];
       store.setPartyJob({
         member,
@@ -306,6 +349,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       });
     },
     onPartyDelta: (chunk, member) => {
+      if (!active()) return;
       const current = store.partyJobs[member];
       store.setPartyJob({
         member,
@@ -315,11 +359,13 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       });
     },
     onPartyRetract: (chars, member) => {
+      if (!active()) return;
       const current = store.partyJobs[member];
       if (!current) return;
       store.setPartyJob({ ...current, text: trimStreamRunes(current.text ?? "", chars) });
     },
     onPartyDone: async (finalText, _swipe, member) => {
+      if (!active()) return;
       store.setPartyJob({
         member,
         name: store.memberName(member),
@@ -332,6 +378,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       sync.post({ type: "TURN_UPDATE", chatId, payload: { text: finalText, member } });
     },
     onPartyError: (message, member) => {
+      if (!active()) return;
       store.setPartyJob({
         member,
         name: store.memberName(member),
@@ -343,6 +390,8 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       void store.refreshDrafts();
     },
     onError: (message, code) => {
+      notifyConnectionNeeded(code);
+      if (!active()) return;
       store.setGeneration({ streaming: false, state: "error", error: message });
       store.clearSwipeOriginals();
       sync.post({ type: "GENERATION_ERROR", chatId, payload: message });
@@ -350,10 +399,10 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       // Reconcile the optimistic user post with the server: a pre-stream
       // rejection never persisted it, a later failure did.
       void store.refreshTurns();
-      notifyConnectionNeeded(code);
     },
     onCancelled: () => {
       onAttached(null);
+      if (!active()) return;
       store.setGeneration({ streaming: false, state: "cancelled" });
       store.clearSwipeOriginals();
       void store.refreshJobs();

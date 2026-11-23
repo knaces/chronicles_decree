@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/library"
 	"chronicles-decree/server/src/lorebookmgr"
@@ -87,7 +88,7 @@ func (h *handlers) exportItems(r *http.Request, kind, name string) ([]any, error
 		return out, nil
 	case "lorebook":
 		if name == "" {
-			return nil, fmt.Errorf("lorebook name is required")
+			return nil, fmt.Errorf("%w: lorebook name is required", apperr.ErrValidation)
 		}
 		bundle, err := h.deps.Lorebooks.ExportBook(ctx, name)
 		if err != nil {
@@ -96,7 +97,7 @@ func (h *handlers) exportItems(r *http.Request, kind, name string) ([]any, error
 		return []any{bundle}, nil
 	case "universe":
 		if name == "" {
-			return nil, fmt.Errorf("universe name is required")
+			return nil, fmt.Errorf("%w: universe name is required", apperr.ErrValidation)
 		}
 		card, ok := h.deps.Universes.Get(name)
 		if !ok {
@@ -104,7 +105,7 @@ func (h *handlers) exportItems(r *http.Request, kind, name string) ([]any, error
 		}
 		return []any{card}, nil
 	default:
-		return nil, fmt.Errorf("unsupported export kind %q", kind)
+		return nil, fmt.Errorf("%w: unsupported export kind %q", apperr.ErrValidation, kind)
 	}
 }
 
@@ -144,33 +145,33 @@ func (h *handlers) importItem(r *http.Request, kind string, mode library.Mode, r
 	case "promptbook":
 		var entry promptbook.Entry
 		if err := json.Unmarshal(raw, &entry); err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: promptbook item: %v", apperr.ErrValidation, err)
 		}
 		_, action, err := h.deps.Promptbook.Import(ctx, entry, mode)
 		return action, err
 	case "character":
 		var entry character.Character
 		if err := json.Unmarshal(raw, &entry); err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: character item: %v", apperr.ErrValidation, err)
 		}
 		_, action, err := h.deps.Characters.ImportSheet(ctx, entry, mode)
 		return action, err
 	case "lorebook":
 		var entry lorebookmgr.BookBundle
 		if err := json.Unmarshal(raw, &entry); err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: lorebook item: %v", apperr.ErrValidation, err)
 		}
 		_, action, err := h.deps.Lorebooks.ImportBook(ctx, entry, mode)
 		return action, err
 	case "universe":
 		card, err := universe.ParseUniverse(raw)
 		if err != nil {
-			return "", err
+			return "", fmt.Errorf("%w: universe item: %v", apperr.ErrValidation, err)
 		}
 		_, action, err := h.deps.Universes.ImportCard(*card, mode)
 		return action, err
 	default:
-		return "", fmt.Errorf("unsupported import kind %q", kind)
+		return "", fmt.Errorf("%w: unsupported import kind %q", apperr.ErrValidation, kind)
 	}
 }
 

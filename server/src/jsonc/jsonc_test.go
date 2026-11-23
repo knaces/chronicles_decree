@@ -146,3 +146,24 @@ func TestExpandDelimiterInsideStringStaysLiteral(t *testing.T) {
 		t.Fatalf("x = %q", got["x"])
 	}
 }
+
+// TestBOMStripped pins B-19: a UTF-8 BOM added by a Windows editor does not
+// stop defaults parsing.
+func TestBOMStripped(t *testing.T) {
+	t.Parallel()
+	raw := []byte("\xef\xbb\xbf{\n\t\"app\": {\"port\": 8080}\n}")
+	expanded, err := Expand(raw)
+	if err != nil {
+		t.Fatalf("Expand: %v", err)
+	}
+	var got map[string]any
+	if err := json.Unmarshal(expanded, &got); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if _, ok := got["app"]; !ok {
+		t.Fatalf("app missing: %v", got)
+	}
+	if stripped := Strip(raw); stripped[0] == 0xef {
+		t.Fatalf("Strip kept BOM: %q", stripped[:3])
+	}
+}

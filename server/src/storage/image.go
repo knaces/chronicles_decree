@@ -41,20 +41,36 @@ type ImageRecord struct {
 	UpdatedAt int64
 }
 
-// CreateImage inserts one image row and returns its id.
+// CreateImage inserts one image row and returns its id. A zero Position
+// appends after every existing turn/image, computed inside the INSERT so
+// concurrent image jobs cannot share a position.
 func (m *Manager) CreateImage(ctx context.Context, chatID int64, r ImageRecord) (int64, error) {
 	db, err := m.Chat(ctx, chatID)
 	if err != nil {
 		return 0, err
 	}
-	res, err := db.ExecContext(ctx,
-		`INSERT INTO image (ts, position, anchor_turn_id, member, status, origin,
+	const cols = `INSERT INTO image (ts, position, anchor_turn_id, member, status, origin,
 		 prompt, negative, focus, focus_text, path, mime, width, height, seed,
-		 steps, cfg, variant_of, provider, model, error, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		r.TS, r.Position, nullableInt(r.AnchorTurnID), r.Member, r.Status, r.Origin,
-		r.Prompt, r.Negative, r.Focus, r.FocusText, r.Path, r.MIME, r.Width, r.Height, r.Seed,
-		r.Steps, r.CFG, r.VariantOf, r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
+		 steps, cfg, variant_of, provider, model, error, created_at, updated_at)`
+	res, err := db.ExecContext(ctx, cols+` VALUES (
+		 ?, CASE WHEN ? > 0 THEN ? ELSE (
+		   SELECT COALESCE(MAX(p), 0) + 1000 FROM (
+		     SELECT MAX(position) AS p FROM chatlog
+		     UNION ALL
+		     SELECT MAX(position) AS p FROM image
+		   )
+		 ) END,
+		 ?, ?, ?, ?, ?,
+		 ?, ?, ?, ?, ?,
+		 ?, ?, ?, ?, ?,
+		 ?, ?, ?, ?, ?,
+		 ?)`,
+		r.TS, r.Position, r.Position,
+		nullableInt(r.AnchorTurnID), r.Member, r.Status, r.Origin, r.Prompt,
+		r.Negative, r.Focus, r.FocusText, r.Path, r.MIME,
+		r.Width, r.Height, r.Seed, r.Steps, r.CFG,
+		r.VariantOf, r.Provider, r.Model, r.Error, r.CreatedAt,
+		r.UpdatedAt,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("storage: create image %d: %w", chatID, err)

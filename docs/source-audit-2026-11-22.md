@@ -42,8 +42,8 @@ is at fault, but adding `charset=utf-8` would remove the trap).
 | 6 | `PATCH /user` is an unlocked read-modify-write; concurrent screens still drop config domains (B-06) | fixed 2026-11-22 (single write transaction) |
 | 7 | Single-turn delete leaves image rows/files anchored to a deleted turn (B-11) | fixed 2026-11-22 (re-anchor) |
 | 8 | Party calls store `previous_response_id` on the main cache identity (B-10) | code-read |
-| 9 | `PUT /chats/{id}/state` returns `enabled:false` / `db_action:false` regardless of state (B-13) | reproduced |
-| 10 | `/apis/{id}/models?type=` throws away the preset-refined model path (B-14) | reproduced |
+| 9 | `PUT /chats/{id}/state` returns `enabled:false` / `db_action:false` regardless of state (B-13) | fixed 2026-11-22 (PUT returns GET shape) |
+| 10 | `/apis/{id}/models?type=` throws away the preset-refined model path (B-14) | fixed 2026-11-22 (preset path kept) |
 | 11 | Universe reaction streams through member-0 buffers, corrupting reattach snapshots (B-15) | fixed 2026-11-22 (reserved stream keys) |
 | 12 | A group committed mid-generation leaves drafts with no group row (B-16) | code-read |
 
@@ -394,9 +394,9 @@ special case forever.
 | B-06 | `PATCH /user` is `Get -> sparse.Merge -> Update` with no mutex; the whole config column is overwritten. Two windows patching different domains still lose one. | `server/src/user/user.go:156-178`; `storage/user.go:40-55` | fixed 2026-11-22 (single write transaction) |
 | B-08 | Account deletion deletes profile data before the account; if `Auth.Delete` fails, the account survives with no data. No in-flight guard. | `httpapi/admin_routes.go:226-246`; `space/space.go:490-512` | fixed 2026-11-22 (account first) |
 | B-09 | Staged restore renames live data aside and ignores every rollback `os.Rename` error. A failure/crash mid-swap leaves a partial data directory. | `server/src/backup/backup.go:313-361` | fixed 2026-11-22 (journaled swap) |
-| B-19 | A UTF-8 BOM in `<data>/defaults/configs/*.json` stops startup with `invalid character '\ufeff'`. Reproduced with PowerShell `Set-Content -Encoding utf8`. | `defaults/load.go:186-196`; `jsonc` has no BOM strip | reproduced |
+| B-19 | A UTF-8 BOM in `<data>/defaults/configs/*.json` stops startup with `invalid character '\ufeff'`. Reproduced with PowerShell `Set-Content -Encoding utf8`. | `defaults/load.go:186-196`; `jsonc` has no BOM strip | fixed 2026-11-22 (BOM stripped in jsonc) |
 | B-20 | Expired-session cleanup inside `ConsumeRefreshToken` deletes the family and returns **before** `Commit`, so the deferred rollback undoes it. | `storage/system_session.go:171-174` | fixed 2026-11-22 (rotation commits the delete; `TestExpiredFamilyCleanupPersists`) |
-| B-43 | Logout is the only unsafe auth route without `sameOrigin`, so a cross-site POST can force a logout. | `httpapi/auth_routes.go:172-176`; compare `:137,181,203` | code-read |
+| B-43 | Logout is the only unsafe auth route without `sameOrigin`, so a cross-site POST can force a logout. | `httpapi/auth_routes.go:172-176`; compare `:137,181,203` | fixed 2026-11-22 (sameOrigin on logout) |
 
 ### Chat correctness
 
@@ -407,13 +407,13 @@ special case forever.
 | B-05 | The compressor reads a turn, waits for the provider (up to 60 s), then writes with no text/version guard. An edit in between clears the columns, and the stale write re-marks the turn compressed; the scan then skips it forever. | `compressor/service.go:145-190`; `storage/chatlog_compressed.go:15-32` | fixed 2026-11-22 (lease + guarded write) |
 | B-10 | Party calls read party cache hints but `rememberResponseID` resolves the non-party identity, so the main payload inherits a party `previous_response_id` and the party entry never learns its own. | `chat/prompt_identity.go:114-138`; `scroll/engine.go:149-158,421-429`; callers `chat/party_turns.go:231-245,283-297` | code-read |
 | B-11 | `DeleteTurn` removes only the chatlog row. Images anchored to the turn stay in the DB and on disk. Reproduced: image id 1 still `anchor_turn_id: 3` after deleting turn 3. Bulk delete does remove them. | `chat/turns.go:174-195`; `storage/chatlog_delete.go:15-29` vs `:42-53` | fixed 2026-11-22 (re-anchor) |
-| B-12 | Branch image cloning omits `steps`, `cfg`, and `variant_of`; a branched variant becomes a new original and loses overrides. | `storage/branch.go:172-190`; compare `storage/image.go:51-58` | code-read |
-| B-13 | `PUT /chats/{id}/state` returns `stateResource{Entries: entries}` with zero-value toggles. Reproduced: PUT body says `enabled:false, db_action:false` while GET says true/true. | `httpapi/state_routes.go:111-125` | reproduced |
+| B-12 | Branch image cloning omits `steps`, `cfg`, and `variant_of`; a branched variant becomes a new original and loses overrides. | `storage/branch.go:172-190`; compare `storage/image.go:51-58` | fixed 2026-11-22 (branch copies steps/cfg/variant_of) |
+| B-13 | `PUT /chats/{id}/state` returns `stateResource{Entries: entries}` with zero-value toggles. Reproduced: PUT body says `enabled:false, db_action:false` while GET says true/true. | `httpapi/state_routes.go:111-125` | fixed 2026-11-22 (PUT returns GET shape) |
 | B-16 | A running generation writes drafts after its group row was committed/deleted (PATCH, edit, delete, reorder); `CreateDraft` does not verify the group exists, and group listing never sees the orphan. | `chat/draft_groups.go:24-42`; `chat/settings.go:88-93`; `storage/drafts.go` | code-read |
-| B-17 | Variant selection sets `d.index = index`, then tests `d.index != index`; the stale-sibling branch is unreachable. Swiping a variant leaves sibling prompt metadata "fresh". | `chat/draft_variants.go:34-39` | code-read |
+| B-17 | Variant selection sets `d.index = index`, then tests `d.index != index`; the stale-sibling branch is unreachable. Swiping a variant leaves sibling prompt metadata "fresh". | `chat/draft_variants.go:34-39` | fixed 2026-11-22 (previous index captured) |
 | B-18 | Request-id dedupe checks under the lock, unlocks for `prepare()`, then inserts under a second lock. Two identical `request_id`s both enqueue; the second overwrites the dedupe entry. | `chat/jobs_submit.go:137-147,191-199` | code-read |
-| B-27 | `DeleteTurnGroup` / `DeleteAllTurnDrafts` are two independent DELETEs, unlike `ReopenGroup`; a failure leaves a group with no drafts. | `storage/drafts.go:110-122,313-325` | code-read |
-| B-28 | `RenameLorebookBook` never checks `RowsAffected` and cannot migrate chat `lorebook.refs`; a missing book reports success. | `storage/lorebook.go:102-119` | code-read |
+| B-27 | `DeleteTurnGroup` / `DeleteAllTurnDrafts` are two independent DELETEs, unlike `ReopenGroup`; a failure leaves a group with no drafts. | `storage/drafts.go:110-122,313-325` | fixed 2026-11-22 (one transaction) |
+| B-28 | `RenameLorebookBook` never checks `RowsAffected` and cannot migrate chat `lorebook.refs`; a missing book reports success. | `storage/lorebook.go:102-119` | partially fixed 2026-11-22 (RowsAffected checked; chat refs open) |
 | B-40 | Provider-returned image URLs are fetched server-side with only an `http(s)` prefix check (SSRF / non-image content). Uploads do sniff. | `image/image.go:139-154`; `image/native.go:216-240` | code-read |
 
 ### Lore, scroll, text matching
@@ -421,20 +421,20 @@ special case forever.
 | ID | Finding | Evidence | Status |
 |---|---|---|---|
 | B-21 | `probability: 0` becomes "always on": the explicit zero is lost in `Entry`, the roll path requires `> 0`, and the no-condition fallback fires. | `lorebooks/spec.go:139,194,323,392`; `lorebooks/evaluate.go:79-84` | fixed 2026-11-22 (explicit 0 disables) |
-| B-22 | `wordsOf` keeps only `a-z0-9'-`, so Cyrillic/CJK/accented terms tokenize to nothing (keyword substring still works, BM25/fuzzy do not). | `textmatch/textmatch.go:181-185` | code-read |
-| B-23 | In `BM25`, `avg := float64(len(doc))` makes the length-normalization term identically 1, so `b` is inert and any term hit scores `> 0`. The doc comment claims length normalization. | `textmatch/textmatch.go:105,117-120` | code-read |
-| B-29 | `ignore_budget` living appends are stored with `Tokens: 0`, so `recount`, the rebuild predicate, and `used.appends` undercount them; baked `ignore_budget` entries do count. | `scroll/lore.go:272-281`; `scroll/rebuild.go:74-76,363` | code-read |
+| B-22 | `wordsOf` keeps only `a-z0-9'-`, so Cyrillic/CJK/accented terms tokenize to nothing (keyword substring still works, BM25/fuzzy do not). | `textmatch/textmatch.go:181-185` | fixed 2026-11-22 (Unicode tokens; Han/Kana per rune) |
+| B-23 | In `BM25`, `avg := float64(len(doc))` makes the length-normalization term identically 1, so `b` is inert and any term hit scores `> 0`. The doc comment claims length normalization. | `textmatch/textmatch.go:105,117-120` | open 2026-11-22 (needs a corpus/IDF decision; the boolean output makes single-doc length normalization meaningless) |
+| B-29 | `ignore_budget` living appends are stored with `Tokens: 0`, so `recount`, the rebuild predicate, and `used.appends` undercount them; baked `ignore_budget` entries do count. | `scroll/lore.go:272-281`; `scroll/rebuild.go:74-76,363` | fixed 2026-11-22 (tokens counted; IgnoreBudget only skips the cap) |
 | B-30 | Transient/append lore can exceed the shared ceiling: append headroom subtracts baked+transient, transient roll subtracts only baked, and `compose` excludes appends from LB. The plan says appends "raise the live LB". | `scroll/lore.go:35,148`; `scroll/refs.go:140-187`; `scroll/rebuild.go:315` | needs-confirmation |
 
 ### HTTP, routes, sharing
 
 | ID | Finding | Evidence | Status |
 |---|---|---|---|
-| B-14 | `?type=` recomputes the model path from the **stored** protocol (`openai` -> `/models`), discarding the preset refinement already on `rc`. A generic OpenAI row pointed at NanoGPT succeeds without `?type=` and fails 502 with it. | `httpapi/api_models.go:47-51,91-95`; `api/providers.go:170-176,227-238`; `api/manager.go:380-396` | reproduced |
+| B-14 | `?type=` recomputes the model path from the **stored** protocol (`openai` -> `/models`), discarding the preset refinement already on `rc`. A generic OpenAI row pointed at NanoGPT succeeds without `?type=` and fails 502 with it. | `httpapi/api_models.go:47-51,91-95`; `api/providers.go:170-176,227-238`; `api/manager.go:380-396` | fixed 2026-11-22 (ModelsPathFor honors EffectiveProvider) |
 | B-15 | The universe reaction emits `party_delta`/`party_done` with member 0, the same buffer as the main reply. A reattached snapshot shows the reaction as the main text; live UI writes it to `partyJobs[0]`, which is not rendered. | `chat/party_universe.go:119,129,179`; `chat/jobs_schedule.go:137-156`; `webui/.../reply-runtime.ts:308-332` | fixed 2026-11-22 (reserved stream keys) |
-| B-24 | JSON share routes return bare errors for client mistakes, so `lorebook name is required` and `unsupported export kind` are 500s. Import aborts halfway on a bad item, leaving earlier items applied. | `httpapi/share_routes.go:88-108,126-133` | code-read |
-| B-26 | `NextImagePosition` is a separate read from the INSERT, so concurrent image jobs can share a position (unlike chatlog, which computes MAX inside the INSERT). | `storage/image.go:265-284` vs `storage/chatlog.go:288-291` | code-read |
-| B-44 | A `GET` on a write-only app path falls through to the static FileServer (404 text) instead of a JSON 405; auth/origin checks are skipped. Reproduced `GET /import` -> static 404. | `httpapi/dispatch.go:87-92`; verified against the running server | reproduced |
+| B-24 | JSON share routes return bare errors for client mistakes, so `lorebook name is required` and `unsupported export kind` are 500s. Import aborts halfway on a bad item, leaving earlier items applied. | `httpapi/share_routes.go:88-108,126-133` | partially fixed 2026-11-22 (client errors are 400; atomic import open) |
+| B-26 | `NextImagePosition` is a separate read from the INSERT, so concurrent image jobs can share a position (unlike chatlog, which computes MAX inside the INSERT). | `storage/image.go:265-284` vs `storage/chatlog.go:288-291` | fixed 2026-11-22 (MAX computed in the INSERT) |
+| B-44 | A `GET` on a write-only app path falls through to the static FileServer (404 text) instead of a JSON 405; auth/origin checks are skipped. Reproduced `GET /import` -> static 404. | `httpapi/dispatch.go:87-92`; verified against the running server | fixed 2026-11-22 (JSON 405 with Allow) |
 | B-41 | Bundle gallery import indexes every file whose name passes `imageasset.ValidFile`, with no MIME sniff, and the file is served back. | `entitymedia/entitymedia.go:246-268`; `imageasset` validation | code-read |
 | B-42 | `POST /characters` only clears `ID`; a client can set `source`, `source_key`, timestamps, which are then used as the import idempotency key. | `httpapi/character_routes.go:21-25`; `character/sheet.go:374-385`; `character/import.go:129-154` | code-read |
 | B-07 | `DeleteAPI` checks `COUNT(connections)` then deletes in separate statements; a concurrent create is silently cascaded away instead of returning `ErrInUse`. | `storage/api_repo.go:104-123`; `storage/schema.go:46` | fixed 2026-11-22 (conditional delete) |
@@ -447,14 +447,14 @@ special case forever.
 | B-31 | The chat-state overlay survives a chat switch and keeps saving to the old `chatId`; `closeChatOverlays` omits `state` and the panel never reloads on prop change. | `components/app-shell.ts:720-728`; `components/overlays/app-overlays.ts:195`; `components/chat/chat-state-panel.ts:161-206` | code-read |
 | B-32 | The history browser switches turns/search hits in one scroller without `itemKey`; hits key by array index, turn rows by `id`, sharing one measured-height map and differing item sizes. Scroll offsets can inherit the wrong heights. | `components/chat/history-browser.ts:593-602`; `components/ui/virtual-scroller.ts:252-258,269` | code-read |
 | B-33 | `connections.reload()` returns an in-flight poll and marks the pre-write list `loaded`; a create/delete during a poll can leave stale connections until the next poll. | `state/connections.ts:158-184` | code-read |
-| B-34 | A failed tail commit throws before `runReply`'s try block; the queue marks the item error and never sends the text. | `state/reply-runtime.ts:148-166`; `state/queue.ts:47-53`; `state/drafts.ts:61-73` | code-read |
+| B-34 | A failed tail commit throws before `runReply`'s try block; the queue marks the item error and never sends the text. | `state/reply-runtime.ts:148-166`; `state/queue.ts:47-53`; `state/drafts.ts:61-73` | fixed 2026-11-22 (prompt restored on commit failure) |
 | B-35 | Rail/prompt drag handlers and `body.userSelect = "none"` survive `disconnectedCallback`; closing the chat mid-drag leaks listeners and leaves selection disabled. | `components/chat/chat-workspace.ts:299-304,323-342,375-393` | code-read |
-| B-36 | Imagine clears prompt/style/negative/tags even when `run()` swallowed an error, losing the user's direction. | `components/ui/image-gallery.ts:189-230` | code-read |
-| B-37 | History delete/move/image-delete have no error handling and do not broadcast; edit does both. | `components/chat/chat-history.ts:427-438` vs `:459-486` | code-read |
+| B-36 | Imagine clears prompt/style/negative/tags even when `run()` swallowed an error, losing the user's direction. | `components/ui/image-gallery.ts:189-230` | fixed 2026-11-22 (fields kept on failure) |
+| B-37 | History delete/move/image-delete have no error handling and do not broadcast; edit does both. | `components/chat/chat-history.ts:427-438` vs `:459-486` | fixed 2026-11-22 (toast + broadcast) |
 | B-38 | Image (3 s) and draft (5 s) timers start in every window, including child windows; only the health monitor is master-gated. | `components/app-shell.ts:365-383,196-198` | code-read |
-| B-39 | `onDelta` writes `store.generation` without checking the handler's `chatId`; switching chats mid-stream paints old tokens into the new chat. `onDone` is async and unawaited by the SSE dispatcher, so refresh failures become unhandled rejections. | `state/reply-runtime.ts:210,267-283`; `api/sse.ts:382-402` | code-read |
-| B-46 | `/image` (and `/party`, `/db`) via `ReplyRuntime.enqueue` use `void this.submit(...)`; `startImage` failures become unhandled rejections and skip the connection guide. | `state/reply-runtime.ts:31-55,67-79` | code-read |
-| B-47 | `GET /chats/{id}/state` save publishes only `state`; the shell subscribes to `chat-settings`, so the context/budget meter stays stale after editing note text. | `components/chat/chat-state-panel.ts:324`; `components/app-shell.ts:289-307` | code-read |
+| B-39 | `onDelta` writes `store.generation` without checking the handler's `chatId`; switching chats mid-stream paints old tokens into the new chat. `onDone` is async and unawaited by the SSE dispatcher, so refresh failures become unhandled rejections. | `state/reply-runtime.ts:210,267-283`; `api/sse.ts:382-402` | fixed 2026-11-22 (handlers check the active chat) |
+| B-46 | `/image` (and `/party`, `/db`) via `ReplyRuntime.enqueue` use `void this.submit(...)`; `startImage` failures become unhandled rejections and skip the connection guide. | `state/reply-runtime.ts:31-55,67-79` | fixed 2026-11-22 (caught + connection guide) |
+| B-47 | `GET /chats/{id}/state` save publishes only `state`; the shell subscribes to `chat-settings`, so the context/budget meter stays stale after editing note text. | `components/chat/chat-state-panel.ts:324`; `components/app-shell.ts:289-307` | fixed 2026-11-22 (state change refreshes context) |
 
 ---
 

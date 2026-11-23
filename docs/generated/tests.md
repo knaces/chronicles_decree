@@ -45,6 +45,7 @@
 | `server/src/api/models_test.go` | `TestFilterModelsStrictWhenMapped` | test |
 | `server/src/api/models_test.go` | `TestInferMode` | test |
 | `server/src/api/models_test.go` | `TestListModels` | test |
+| `server/src/api/models_test.go` | `TestResolvedModelsPathForPreset` | test |
 | `server/src/api/options_test.go` | `TestChatOptionsValidation` | test |
 | `server/src/api/options_test.go` | `TestImageOptionsValidation` | test |
 | `server/src/api/protocol_test.go` | `TestBuildBodyKobold` | test |
@@ -405,6 +406,7 @@
 | `server/src/httpapi/error_codes_test.go` | `TestErrorCodes` | test |
 | `server/src/httpapi/error_codes_test.go` | `TestJobErrorEventCarriesCode` | test |
 | `server/src/httpapi/global_test.go` | `TestAccountSessions` | test |
+| `server/src/httpapi/global_test.go` | `TestAppPathMethodMismatchIsJSON405` | test |
 | `server/src/httpapi/global_test.go` | `TestAuthSetupLoginAndAdmin` | test |
 | `server/src/httpapi/global_test.go` | `TestInviteFlow` | test |
 | `server/src/httpapi/global_test.go` | `TestLastAdminAndAccountDeletion` | test |
@@ -470,6 +472,7 @@
 | `server/src/imageasset/imageasset_test.go` | `TestNormalizeRejectsUnsafeFiles` | test |
 | `server/src/imageasset/imageasset_test.go` | `TestSaveResolveRemove` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestAnnotatedTemplatesParse` | test |
+| `server/src/jsonc/jsonc_test.go` | `TestBOMStripped` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestExpandDelimiterInsideStringStaysLiteral` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestExpandDelimiters` | test |
 | `server/src/jsonc/jsonc_test.go` | `TestExpandUnterminated` | test |
@@ -645,6 +648,7 @@
 | `server/src/storage/delete_test.go` | `TestDeleteChatTurnReanchorsImages` | test |
 | `server/src/storage/image_test.go` | `TestImageCRUD` | test |
 | `server/src/storage/image_test.go` | `TestImagePositions` | test |
+| `server/src/storage/lorebook_test.go` | `TestRenameLorebookBook` | test |
 | `server/src/storage/manager_test.go` | `TestChatNotFound` | test |
 | `server/src/storage/manager_test.go` | `TestChatReopenAfterSweep` | test |
 | `server/src/storage/manager_test.go` | `TestCoreChatFileLayout` | test |
@@ -676,6 +680,7 @@
 | `server/src/storage/window_test.go` | `TestTurnWindowPaginationAndFilters` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestBM25` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestBM25ExplicitZeroKnobs` | test |
+| `server/src/textmatch/textmatch_test.go` | `TestBM25NonLatin` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestKeywords` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestKeywordsFuzzy` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestPreparedMatchesSimpleAPI` | test |

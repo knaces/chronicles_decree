@@ -468,14 +468,22 @@ export class ChatHistory extends LitElement {
   }
 
   private async deleteTurn(turn: ChatTurn): Promise<void> {
-    if (!store.activeChatId || !(await confirmAction("Delete turn", "Delete this turn?", true, "Delete"))) return;
-    await api.chats.deleteTurn(store.activeChatId, turn.id);
-    await store.refreshTurns();
-    await store.refreshDrafts();
+    const chatId = store.activeChatId;
+    if (!chatId || !(await confirmAction("Delete turn", "Delete this turn?", true, "Delete"))) return;
+    try {
+      await api.chats.deleteTurn(chatId, turn.id);
+      await store.refreshTurns();
+      await store.refreshDrafts();
+      await store.refreshImages();
+      sync.post({ type: "TURN_UPDATE", chatId, payload: { deleted: turn.id } });
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
   }
 
   private async move(turn: ChatTurn, before: number): Promise<void> {
-    if (!store.activeChatId) return;
+    const chatId = store.activeChatId;
+    if (!chatId) return;
     if (before === 0) {
       const ok = await confirmAction(
         "Move to the end",
@@ -485,15 +493,26 @@ export class ChatHistory extends LitElement {
       );
       if (!ok) return;
     }
-    await api.chats.moveTurn(store.activeChatId, turn.id, before);
-    await store.refreshTurns();
-    await store.refreshDrafts();
+    try {
+      await api.chats.moveTurn(chatId, turn.id, before);
+      await store.refreshTurns();
+      await store.refreshDrafts();
+      sync.post({ type: "TURN_UPDATE", chatId, payload: { moved: turn.id } });
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
   }
 
   private async deleteImage(image: ImageView): Promise<void> {
-    if (!store.activeChatId || !(await confirmAction("Delete image", `Delete image #${image.id}?`, true, "Delete"))) return;
-    await api.chats.deleteImage(store.activeChatId, image.id);
-    await store.refreshImages();
+    const chatId = store.activeChatId;
+    if (!chatId || !(await confirmAction("Delete image", `Delete image #${image.id}?`, true, "Delete"))) return;
+    try {
+      await api.chats.deleteImage(chatId, image.id);
+      await store.refreshImages();
+      sync.post({ type: "TURN_UPDATE", chatId, payload: { image: image.id } });
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    }
   }
 
   /** Retry an errored image with the same prompt (a fresh roll). */

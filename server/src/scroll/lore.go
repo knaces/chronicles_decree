@@ -51,7 +51,9 @@ func (e *Engine) appendTriggers(ctx context.Context, m *Manager, newTurns []stor
 			continue
 		}
 		e.loreAppends = append(e.loreAppends, block)
-		used += block.Tokens
+		if !entry.IgnoreBudget {
+			used += block.Tokens
+		}
 	}
 	return nil
 }
@@ -96,7 +98,9 @@ func (e *Engine) applyLoreChanges(ctx context.Context, m *Manager, turns []stora
 			// Updates are corrections: always append, even over the cap.
 			block := e.loreAppendBlock(entry, lorebooks.RenderUpdate(entry))
 			e.loreAppends = append(e.loreAppends, block)
-			used += block.Tokens
+			if !entry.IgnoreBudget {
+				used += block.Tokens
+			}
 		case entry.Triggered(loreCtx, ""):
 			// Newly added/enabled while inactive: treat as a fresh trigger.
 			block := e.loreAppendBlock(entry, lorebooks.RenderAppend(entry))
@@ -105,7 +109,9 @@ func (e *Engine) applyLoreChanges(ctx context.Context, m *Manager, turns []stora
 				continue
 			}
 			e.loreAppends = append(e.loreAppends, block)
-			used += block.Tokens
+			if !entry.IgnoreBudget {
+				used += block.Tokens
+			}
 		}
 	}
 	e.lorePending = nil
@@ -268,15 +274,14 @@ func (e *Engine) deferAppend(entry lorebooks.Entry) {
 	e.loreAppendWarning += ": " + strings.Join(e.loreAppendDeferred, ", ")
 }
 
-// loreAppendBlock renders a living reference append (scroll block).
+// loreAppendBlock renders a living reference append (scroll block). Tokens are
+// always counted so totals and the rebuild predicate see the real size;
+// IgnoreBudget only exempts the entry from the append cap (the caller skips
+// charging it to `used`).
 func (e *Engine) loreAppendBlock(entry lorebooks.Entry, text string) Block {
-	tokens := count(e.counter, text)
-	if entry.IgnoreBudget {
-		tokens = 0
-	}
 	return Block{
 		Section: SectionScroll, Source: SourceLorebookAppend, Name: entry.Tag(),
-		Role: "system", Text: text, Tokens: tokens,
+		Role: "system", Text: text, Tokens: count(e.counter, text),
 	}
 }
 

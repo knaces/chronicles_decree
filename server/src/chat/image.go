@@ -105,13 +105,9 @@ func (m *Manager) StartImage(ctx context.Context, chatID int64, req ImagePromptR
 	} else if latest := m.latestAssistantTurn(ctx, chatID); latest != nil {
 		anchor = &latest.ID
 	}
-	pos, err := m.store.NextImagePosition(ctx, chatID)
-	if err != nil {
-		return ImageView{}, nil, err
-	}
 	now := m.now().Unix()
 	rec := storage.ImageRecord{
-		TS: now, Position: pos, AnchorTurnID: anchor, Member: 0,
+		TS: now, AnchorTurnID: anchor, Member: 0,
 		Status: "queued", Origin: origin, Prompt: strings.TrimSpace(req.Prompt),
 		Focus: focus, FocusText: focusText, CreatedAt: now, UpdatedAt: now,
 	}
@@ -210,13 +206,9 @@ func (m *Manager) RegenerateImage(ctx context.Context, chatID, imageID int64, re
 	if origin == "" {
 		origin = "manual"
 	}
-	pos, err := m.store.NextImagePosition(ctx, chatID)
-	if err != nil {
-		return ImageView{}, nil, err
-	}
 	now := m.now().Unix()
 	rec := storage.ImageRecord{
-		TS: now, Position: pos, AnchorTurnID: source.AnchorTurnID, Member: 0,
+		TS: now, AnchorTurnID: source.AnchorTurnID, Member: 0,
 		Status: "queued", Origin: origin, Prompt: prompt, Negative: negative,
 		Focus: focus, FocusText: focusText, Width: width, Height: height,
 		Steps: steps, CFG: cfg, Seed: seed, VariantOf: root,

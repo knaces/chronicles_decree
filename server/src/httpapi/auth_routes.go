@@ -170,6 +170,10 @@ func (h *globalHandlers) authLogin(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *globalHandlers) authLogout(w http.ResponseWriter, r *http.Request) {
+	if !sameOrigin(r) {
+		writeJSON(w, http.StatusForbidden, errorBody{Error: "cross-origin request rejected"})
+		return
+	}
 	_ = h.deps.Auth.LogoutTokens(r.Context(), sessionToken(r), refreshToken(r))
 	clearAuthCookies(w, r)
 	w.WriteHeader(http.StatusNoContent)

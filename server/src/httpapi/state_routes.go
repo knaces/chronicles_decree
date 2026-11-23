@@ -114,13 +114,11 @@ func (h *handlers) putState(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	route(w, r, http.StatusOK, func(ctx context.Context, req putStateRequest) (any, error) {
-		entries, err := h.deps.Chats.PutState(ctx, chatID, req.Entries)
-		if err != nil {
+		if _, err := h.deps.Chats.PutState(ctx, chatID, req.Entries); err != nil {
 			return nil, err
 		}
-		if entries == nil {
-			entries = []chat.StateEntry{}
-		}
-		return stateResource{Entries: entries}, nil
+		// Re-read so the response carries the chat-level toggles too; the
+		// UI writes this body back into its state.
+		return h.stateAfter(ctx, chatID)
 	})
 }

@@ -287,7 +287,7 @@ export class AppShell extends LitElement {
     this.addEventListener("open-ui-kit", this.openUiKitWindow);
     window.addEventListener("chronicles:connection-needed", this.onConnectionNeeded);
     this.detachChanges = subscribeChange(
-      ["connections", "characters", "chat-settings"],
+      ["connections", "characters", "chat-settings", "state"],
       (change) => {
         if (change.domain === "connections") {
           void this.openActivityWhenNoConnections();
@@ -299,6 +299,11 @@ export class AppShell extends LitElement {
         }
         const chatId = Number(change.detail?.chatId ?? 0);
         if (!store.activeChatId || (chatId && chatId !== store.activeChatId)) return;
+        if (change.domain === "state") {
+          // Note text/placement changes the prompt; refresh the budget meter.
+          store.scheduleContextRefresh(100);
+          return;
+        }
         void (async () => {
           await store.refreshChatSettings();
           await Promise.all([store.refreshTurns(), store.refreshImages()]);

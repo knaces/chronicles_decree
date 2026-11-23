@@ -112,13 +112,18 @@ func (m *Manager) DeleteTurnGroup(ctx context.Context, chatID int64, groupID str
 	if err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM turn_draft WHERE group_id = ?`, groupID); err != nil {
+	tx, err := beginWrite(ctx, db)
+	if err != nil {
+		return fmt.Errorf("storage: delete group begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+	if _, err := tx.ExecContext(ctx, `DELETE FROM turn_draft WHERE group_id = ?`, groupID); err != nil {
 		return fmt.Errorf("storage: delete drafts: %w", err)
 	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM turn_group WHERE group_id = ?`, groupID); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM turn_group WHERE group_id = ?`, groupID); err != nil {
 		return fmt.Errorf("storage: delete group: %w", err)
 	}
-	return nil
+	return tx.Commit()
 }
 
 func (m *Manager) PutTurnDraft(ctx context.Context, chatID int64, d TurnDraftRecord) error {
@@ -315,11 +320,16 @@ func (m *Manager) DeleteAllTurnDrafts(ctx context.Context, chatID int64) error {
 	if err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM turn_draft`); err != nil {
+	tx, err := beginWrite(ctx, db)
+	if err != nil {
+		return fmt.Errorf("storage: delete all drafts begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+	if _, err := tx.ExecContext(ctx, `DELETE FROM turn_draft`); err != nil {
 		return err
 	}
-	if _, err := db.ExecContext(ctx, `DELETE FROM turn_group`); err != nil {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM turn_group`); err != nil {
 		return err
 	}
-	return nil
+	return tx.Commit()
 }

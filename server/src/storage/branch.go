@@ -177,11 +177,11 @@ func insertBranchImage(ctx context.Context, tx writeTx, r ImageRecord) (int64, e
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO image (ts, position, anchor_turn_id, member, status, origin,
 		 prompt, negative, focus, focus_text, path, mime, width, height, seed,
-		 provider, model, error, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 steps, cfg, variant_of, provider, model, error, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.TS, r.Position, nullableInt(r.AnchorTurnID), r.Member, r.Status, r.Origin,
 		r.Prompt, r.Negative, r.Focus, r.FocusText, r.Path, r.MIME, r.Width, r.Height, r.Seed,
-		r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
+		r.Steps, r.CFG, r.VariantOf, r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("storage: clone branch image: %w", err)

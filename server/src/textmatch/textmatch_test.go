@@ -101,3 +101,21 @@ func TestBM25ExplicitZeroKnobs(t *testing.T) {
 		t.Fatal("explicit zero knobs should still score a present term")
 	}
 }
+
+// TestBM25NonLatin pins B-22: Cyrillic, CJK, and accented terms tokenize
+// instead of collapsing to nothing.
+func TestBM25NonLatin(t *testing.T) {
+	cases := []struct{ text, keyword string }{
+		{"Северные ворота запечатаны.", "ворота"},
+		{"北門は封印されている", "封印"},
+		{"Le café est fermé", "café"},
+	}
+	for _, c := range cases {
+		if !textmatch.BM25(c.text, []string{c.keyword}, textmatch.Score{}) {
+			t.Errorf("BM25(%q, %q) = false", c.text, c.keyword)
+		}
+		if !textmatch.Keywords(c.text, []string{c.keyword}, false) {
+			t.Errorf("Keywords(%q, %q) = false", c.text, c.keyword)
+		}
+	}
+}

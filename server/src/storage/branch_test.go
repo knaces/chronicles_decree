@@ -60,6 +60,7 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 	if _, err := store.CreateImage(ctx, src, storage.ImageRecord{
 		TS: 1, Position: 500, AnchorTurnID: &anchor, Status: "ready",
 		Origin: "manual", Path: "images/src/1.png", MIME: "image/png",
+		Steps: 24, CFG: 6.5, VariantOf: 9,
 	}); err != nil {
 		t.Fatalf("image: %v", err)
 	}
@@ -77,6 +78,7 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 		Images: []storage.ImageRecord{{
 			TS: 1, Position: 500, AnchorTurnID: &anchor, Status: "ready",
 			Origin: "manual", Path: "images/src/1.png", MIME: "image/png",
+			Steps: 24, CFG: 6.5, VariantOf: 9,
 		}},
 	}, func(id int64, _ storage.ImageRecord) (string, error) {
 		copied = append(copied, id)
@@ -122,6 +124,10 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 	if images[0].Path == "" || len(copied) != 1 || copied[0] != images[0].ID {
 		t.Fatalf("cloned image path/copy = %+v copied=%v", images[0], copied)
 	}
+	// Variant overrides travel with a branched image.
+	if images[0].Steps != 24 || images[0].CFG != 6.5 || images[0].VariantOf != 9 {
+		t.Fatalf("cloned image overrides = %+v", images[0])
+	}
 }
 
 // TestCloneChatBranchRollsBack pins that any asset-copy error rolls the
@@ -164,6 +170,7 @@ func TestCloneChatBranchRollsBack(t *testing.T) {
 		Images: []storage.ImageRecord{{
 			TS: 1, Position: 500, AnchorTurnID: &anchor, Status: "ready",
 			Origin: "manual", Path: "images/src/1.png", MIME: "image/png",
+			Steps: 24, CFG: 6.5, VariantOf: 9,
 		}},
 	}, func(int64, storage.ImageRecord) (string, error) {
 		return "", errors.New("asset copy failed")

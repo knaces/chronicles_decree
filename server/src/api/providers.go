@@ -175,6 +175,17 @@ func ModelsPath(protocol, connType string) string {
 	return ModelsPathFor(spec, connType)
 }
 
+// ModelsPathFor resolves the catalog path for one connection type. A generic
+// openai row refined to a preset by its base URL (EffectiveProvider) uses the
+// preset's paths, so an explicit ?type= cannot fall back to /models.
+func (rc ResolvedConnection) ModelsPathFor(connType string) string {
+	key := rc.API
+	if rc.EffectiveProvider != "" {
+		key = rc.EffectiveProvider
+	}
+	return ModelsPath(key, connType)
+}
+
 // ValidConnectionType reports whether a type string is a connection type.
 func ValidConnectionType(connType string) bool { return validType(connType) }
 

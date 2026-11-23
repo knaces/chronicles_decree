@@ -82,11 +82,37 @@ func MountGlobal(mux *http.ServeMux, d GlobalDeps) {
 	mux.Handle("/", h)
 }
 
+// appRouteMethods lists the methods an app path accepts. It is only called on
+// the static fallback, where ServeMux returned no pattern (path or method
+// miss), so the probe cannot loop.
+func (h *globalHandlers) appRouteMethods(r *http.Request) []string {
+	var methods []string
+	for _, method := range []string{
+		http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut,
+		http.MethodPatch, http.MethodDelete, http.MethodOptions,
+	} {
+		probe := r.Clone(r.Context())
+		probe.Method = method
+		if _, pattern := h.appMatcher.Handler(probe); pattern != "" {
+			methods = append(methods, method)
+		}
+	}
+	return methods
+}
+
 // ServeHTTP dispatches app routes to the authenticated user's space or
 // serves the built UI for everything else.
 func (h *globalHandlers) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, pattern := h.appMatcher.Handler(r)
 	if pattern == "" {
+		// ServeMux reports an empty pattern for a method mismatch too. Probe
+		// the app routes by method so a GET on a write-only path is a JSON 405
+		// instead of falling through to the static file server.
+		if methods := h.appRouteMethods(r); len(methods) > 0 {
+			w.Header().Set("Allow", strings.Join(methods, ", "))
+			writeJSON(w, http.StatusMethodNotAllowed, errorBody{Error: "method not allowed", Code: "method_not_allowed"})
+			return
+		}
 		h.static.ServeHTTP(w, r)
 		return
 	}

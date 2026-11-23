@@ -31,6 +31,9 @@ func Expand(raw []byte) ([]byte, error) {
 }
 
 func scan(raw []byte, delimiters bool) ([]byte, error) {
+	// A UTF-8 BOM is legal at the start of a file but not in JSON; editors on
+	// Windows add it silently, so strip it before scanning.
+	raw = bytes.TrimPrefix(raw, []byte("\xef\xbb\xbf"))
 	out := make([]byte, 0, len(raw))
 	inString := false
 	escaped := false

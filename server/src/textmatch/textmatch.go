@@ -5,7 +5,10 @@
 // implementing a second matcher. It imports no domain package.
 package textmatch
 
-import "strings"
+import (
+	"strings"
+	"unicode"
+)
 
 // Defaults for BM25 scoring when a caller does not override them.
 const (
@@ -177,11 +180,35 @@ func words(s string) []string {
 	return wordsOf(strings.ToLower(s))
 }
 
-// wordsOf tokenizes an already-lowercased string (the Prepared path).
+// wordsOf tokenizes an already-lowercased string (the Prepared path). Any
+// Unicode letter or digit is a token character, so Cyrillic, CJK, and accented
+// terms are not dropped. Scripts written without spaces (Han/Kana) are split
+// per rune so a query term can still match.
 func wordsOf(s string) []string {
-	return strings.FieldsFunc(s, func(r rune) bool {
-		return (r < 'a' || r > 'z') && (r < '0' || r > '9') && r != '\'' && r != '-'
+	fields := strings.FieldsFunc(s, func(r rune) bool {
+		return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '\'' && r != '-'
 	})
+	out := make([]string, 0, len(fields))
+	for _, field := range fields {
+		if !hasUnspacedScript(field) {
+			out = append(out, field)
+			continue
+		}
+		for _, r := range field {
+			out = append(out, string(r))
+		}
+	}
+	return out
+}
+
+// hasUnspacedScript reports Han/Kana text, which has no word separators.
+func hasUnspacedScript(s string) bool {
+	for _, r := range s {
+		if unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana) {
+			return true
+		}
+	}
+	return false
 }
 
 func tokenSet(words []string) map[string]bool {
