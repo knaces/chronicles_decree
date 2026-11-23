@@ -89,7 +89,7 @@ CREATE VIRTUAL TABLE chat_search USING fts5(
 
 - Chat DBs are isolated; no profile-wide FTS table. Fan-out is bounded (100
   chats); a worker pool is a follow-up, not part of this slice.
-- Index only text, not images/lorebooks/state notes in the first pass; those
+- Index only text, not images/lorebooks in the first pass; those
   can be separate scopes later.
 - A chat branch copies rows into a new DB; triggers populate the new index
   automatically.
@@ -132,4 +132,4 @@ CREATE VIRTUAL TABLE chat_search USING fts5(
   surface.
 - **Out of scope now:** date pickers in the UI (API supports bounds), speaker
   filter chips, cross-chat worker-pool parallelism, and indexing
-  images/state notes/lorebooks.
+  images/lorebooks.

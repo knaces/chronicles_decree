@@ -44,9 +44,9 @@ Rules:
 |---|---|
 | Go packages | 45 (including `src/` subpackages and the three `cmd/` tools) |
 | Go source / tests | 42,183 / 27,437 lines (209 / 167 files) |
-| WebUI source / tests | 43,272 / 10,466 lines (182 / 104 files) |
+| WebUI source / tests | 43,272 / 10,466 lines (182 / 114 files) |
 | `go test ./...` | green (all packages) |
-| `npm test` | green (104 files, 547 tests) |
+| `npm test` | green (114 files, 610 tests) |
 | `golangci-lint run` | 0 issues |
 | HTTP route registrations | 167 |
 | Typed `route[T]` write helper | 29 call sites |
@@ -72,7 +72,7 @@ serialization, draft locking, atomic party config, transactional session writes,
 one blockâ†’message pipeline, tail budgeting, error codes, `textmatch`, import
 engine, change bus, manager splits, library shell, override controller,
 connections reactor, accessibility pass, deletion pass). Feature ranks 28â€“41
-(per-job cancel, LLM state notes, state table, entity images + Imagine, quick
+(per-job cancel, chat starred lore (D-125, replacing state notes), entity images + Imagine, quick
 replies, macros, native multimodal images, server compressor, theming, rail
 splitters, debug capture). The recent `pick-panel`/`ui-splitter`/
 `ui-multiselect`/header work is also landed.
@@ -92,7 +92,7 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | FEAT-05 | **TTS pipeline** (D-005) | Deferred low priority; the plan is ready in [tts.md](tts.md). Wait for a provider/transport choice. | â€” | Mâ€“L |
 | FEAT-06 | **Retrieval / volatile history + websearch** (D-031) | `textmatch` and the vector/RRF fields are ready; embedding generation, vector search, and fusion are not. Low priority until long-chat recall hurts. | â€” | L |
 | FEAT-07 | **Chat sharing bundles** (D-038) | Lowest priority; branching already covers internal copies. | â€” | M |
-| FEAT-08 | **Generic instruction â†’ parse â†’ dispatch framework** (D-052) â€” **first slice landed 2026-11-20; /db slice landed 2026-11-22** | `server/src/action/` owns strip â†’ parse â†’ dispatch; `<db>` and `<state>` are the built-in actions, and dice (D-054) plus state notes are consumers. Guided card generation (D-053) and expressions (D-056) remain handlers to add; the streamed block gate + `/db` executor slice is landed in [stream-actions-and-db.md](stream-actions-and-db.md). | â€” | M |
+| FEAT-08 | **Generic instruction â†’ parse â†’ dispatch framework** (D-052) â€” **first slice landed 2026-11-20; /db slice landed 2026-11-22** | `server/src/action/` owns strip â†’ parse â†’ dispatch; `<db>` is the only built-in action. Guided card generation (D-053) and expressions (D-056) remain handlers to add; the streamed block gate + `/db` executor slice is landed in [stream-actions-and-db.md](stream-actions-and-db.md). | â€” | M |
 | FEAT-09 | **OpenRouter + NanoGPT provider presets** â€” **done** (2026-11-19) | Provider specs now carry `default_base_url` + default chat/models/image paths. OpenRouter uses `https://openrouter.ai/api/v1`; NanoGPT uses `https://api.nano-gpt.com` with `/api/v1` chat/models and root `/v1/images/generations`. | â€” | S |
 | FEAT-10 | **LiteLLM model metadata cache** â€” **done** (2026-11-19) | `modelinfo` loads `<data>/cache/litellm-models.json` as an offline fallback, refreshes every 24h, and enriches provider model lists with context/output limits, pricing, mode, and vision/reasoning flags. | â€” | M |
 | FEAT-11 | **Image test commands + lab** â€” **done** (2026-11-19) | `/image scene` and `/image raw`; raw skips history/textgen and sends the exact prompt to the driver. Debug â†’ Images (Image lab tab) runs scene/raw and shows job/image results; the separate menu entries were removed in the D-071 revision. | D-071 | Sâ€“M |
@@ -110,11 +110,11 @@ No feature blocks the current stack. Pick by user value, not architecture.
 | QUAL-06 | **Popover / anchored panel** â€” **done 2026-11-20** (`ui-popover`; party committed-turn reader + UI kit) | Only when a real consumer appears (party reading mode, quick actions). | D-068 | S-M |
 | QUAL-07 | **Unified "Generation" workspace** - **done 2026-11-20** | Connections, Global Queue, and Images are one Generation tab with shared sub-navigation (panes keep their components/layouts); `generationPane(tab)` keeps the old deep links working and the Settings menu nests the panes. | Extend `GENERATION_PANES` when image/queue setup grows another step. | M |
 | QUAL-08 | **Menu accessibility follow-up** â€” **done 2026-11-20** | Menus already support click/hover/arrows/Escape/focus restore; complete WAI-ARIA menubar semantics and small-viewport overflow. Also give `pick-panel` filters keyboard navigation. | D-025 | M |
-| QUAL-09 | **UI test coverage + coverage gate** â€” **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (104 files, 547 tests) but has no coverage report; add one before enforcing. | D-011 | M |
+| QUAL-09 | **UI test coverage + coverage gate** â€” **Go gate done** (65% floor); WebUI report/gate remains | Component/state gaps remain. The WebUI suite is green (114 files, 610 tests) but has no coverage report; add one before enforcing. | D-011 | M |
 | QUAL-10 | **E2E in CI + menu helper library** â€” **menu helper done**; advisory CI job landed, blocking status open | The CDP harness runs locally and in the manual/tag-only advisory job; promotion waits on a pinned browser image. | D-010, D-027 | M |
 | QUAL-11 | **Schema docs from Go types** â€” **request bodies done** (`docs/generated/api-requests.md`); response shapes open | Route tables and request structs are generated; response payloads remain curated prose. | D-015 | M |
 | QUAL-12 | **Tooling cleanup** â€” **D-007/D-009 done**; local Windows race run needs a C compiler | D-008 remains: install MinGW/LLVM and set `CGO_ENABLED=1`; `scripts/check -Race` already runs when available. | D-007/008/009 | S |
-| QUAL-13 | **Version-doc lockstep** - **current** (profile v10, chat v6 documented) | Keep schema versions, generated facts, and the versioning checklist in the same change as any migration. | this change | S |
+| QUAL-13 | **Version-doc lockstep** - **current** (profile v17, chat v8 documented) | Keep schema versions, generated facts, and the versioning checklist in the same change as any migration. | this change | S |
 
 ## C. Refactor â€” Generalize (`GEN`)
 

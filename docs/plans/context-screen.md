@@ -36,8 +36,8 @@ let the user tune the window from it.
 - **Tabs:** `Context` screen has three tabs (shared `ui-tabs`):
   - **Settings** — budget and compression overrides.
   - **Static** — `static` + `scroll` blocks (cached prefix + history).
-  - **Volatile** — `transient` + `volatile` blocks (dynamic refs, state
-    notes, latest turns, post instructions).
+  - **Volatile** — `transient` + `volatile` blocks (dynamic refs,
+    latest turns, post instructions).
   Each tab scrolls independently (the host keeps `min-height: 0`,
   `overflow: auto`).
 - **Settings tab:**

@@ -63,7 +63,7 @@ AT = max(0, MCW − INSTRUCT − CT − MRT − LB)
 Earlier items are guaranteed; later items absorb a deficit. **LB is starved
 last** (lowest priority). If `INSTRUCT + CT` alone exceeds MCW, that is a
 **hard error** — the protected minimum cannot be built. The error names the
-instruction/state token count, the current-turn count, and the window so the
+instruction token count, the current-turn count, and the window so the
 user can make an informed adjustment. If MRT and/or LB push the total hard
 blocks over MCW while `INSTRUCT + CT` still fit, the engine keeps going with a
 hard warning ("no room for history; every turn will rebuild"). There is no
@@ -420,7 +420,7 @@ Per-chat override stays `chatsettings.Context` (`max_tokens`, `rebuild_turns`);
 "budget": {
   "mode": "simple", "preset": "balanced", "compression": "middle",
   "mcw": 48000, "scale": 0.69,
-  "hard": { "instruct": 12000, "state": 400, "current_turn": 2400,
+  "hard": { "instruct": 12000, "current_turn": 2400,
             "recent": 8000, "lore": 8000, "lore_baked": 6000,
             "lore_transient": 2000 },
   "lore_budget": 10000, "lore_overage": 0,
@@ -434,8 +434,8 @@ Per-chat override stays `chatsettings.Context` (`max_tokens`, `rebuild_turns`);
 
 `GET /chats/{id}/context` and `POST /chats/{id}/payload` both carry it. The
 eventual segmented bar (D-080) reads `budget` only; it must not recompute.
-`hard.instruct` already includes `hard.state` (the latter is a subset for the
-bar, not an extra deduction). `hard.lore` is **LB: actual usage**. `lore_budget`
+`hard.instruct` is the fixed instruction text. `hard.lore` is **LB: actual
+usage**. `lore_budget`
 is the ceiling used to trim (`0` = uncapped); `lore_overage` is the allowed
 excess included in LB. `lore_baked`/`lore_transient` are the actual split.
 

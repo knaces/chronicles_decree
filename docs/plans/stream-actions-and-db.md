@@ -60,7 +60,7 @@ is built (`prompt.BlockGroup(block)`), so rules never enumerate sources.
 | Flag | Block group | Scroll sources |
 |---|---|---|
 | `instruction` | prompt instructions/context | `card-instruction`, `card-example`, `card-post-instruction`, `user-supplement` (promptbook), `chat-define`, `final-instruction`, and party **generation instructions** |
-| `lore` | reference/context data | `lorebook-baked`, `lorebook-append`, `lorebook-transient`, character-sheet G5 blocks, **`party-cast`**, **`state`**, **`state-writer`**, **`dynamic-note`** (world data, not rules) |
+| `lore` | reference/context data | `lorebook-baked`, `lorebook-append`, `lorebook-transient`, character-sheet G5 blocks, **`party-cast`**, **`dynamic-note`** (world data, not rules) |
 | `scenario` | scenario text | `scenario-instruction`, `scenario-post-instruction` |
 | `history` | all chat turns, **including the last reply** | every `chat-turn` block plus `summary-head`; `older_than` (default `-1`) is the cutoff inside this set |
 
@@ -177,7 +177,7 @@ block   --(hard hold / max chars)--------------> visible (release, mark failed f
 - `LiteralPrefix()` prefilter; start regex only on a ~4 KiB tail; end regex
   only inside the block (~8 KiB cap); Go RE2 is linear-time; a start regex
   that can match empty is rejected.
-- Registered action tags (`<state>`, `<db>`) are gated too when they apply;
+- Registered action tags (`<db>`) are gated too when they apply;
   `<preplan>` is gated through its seeded boundary rule. `MainOnly` actions do
   not gate party streams.
 - **Retraction**: `ReplyEventRetract{Chars int}` + SSE `retract {chars}` (runes,
@@ -411,7 +411,7 @@ placeholders from the generated message's reply meta (`OwnerKind`/`OwnerMember`,
 ### Model block `<db>`
 
 `from_provider` replies only (`to_user_response`, `to_party_response`), default
-off, stripped like `<state>`; bodies are `/db` or `/lastreply` commands and run
+off, stripped from the reply; bodies are `/db` or `/lastreply` commands and run
 only when enabled. Instruction text lives in
 `defaults/defines/instructions.json user.db`, added by a volatile
 action-writer contributor when enabled. The API toggle is
@@ -539,10 +539,9 @@ each landed:
   paths. `/lastreply` sees the current group's drafts first, then holds a
   summary for an imminent or placeholder draft, then falls back to the newest
   committed row by position.
-- **`<db>` toggle:** the block is stripped like `<state>`; its bodies execute
+- **`<db>` toggle:** the block is always stripped; its bodies execute
   only when `actions.db` is on. The instruction is a volatile action-writer
-  block in the state-writer slot. The composer route is explicit and not
-  gated.
+  block. The composer route is explicit and not gated.
 - **Macros:** `{{selfid}}`/`{{targetid}}` expand in command text only; find,
   replace, and generated text are untouched. `{{self}}` stays the entity name.
 - **Image rule:** unchanged; `from_provider`/`to_user_response`, boundary,

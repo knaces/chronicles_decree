@@ -11,7 +11,7 @@
 | `{{party}}` | party instructions only (existing) | Context-aware: the reacting member's name for individual calls, or a comma-separated list for grouped calls. |
 | `{{allparty}}` | prompts with roster context (new) | Every roster name, **including the user row**, regardless of enabled/active/present/offstage state. |
 | `{{allnotuser}}` | prompts with roster context (new) | Every roster name **except the user row**, regardless of enabled/active/present/offstage state. |
-| `{{self}}` | universe/character-authored text (added with rank 34) | The owning entity's display name — universe card or character sheet. Resolved at block creation (instructions, scenario, lorebook, character G5, party sheet, entity Imagine); promptbook/chat/state leave it literal. |
+| `{{self}}` | universe/character-authored text (added with rank 34) | The owning entity's display name — universe card or character sheet. Resolved at block creation (instructions, scenario, lorebook, character G5, party sheet, entity Imagine); promptbook and chat leave it literal. |
 
 ### Rules
 

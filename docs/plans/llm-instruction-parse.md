@@ -2,7 +2,7 @@
 
 **Status:** first slice landed 2026-11-20 (FH-22, D-052); the regex/COT
 command slice landed 2026-11-22. `server/src/action/` is the registry; `<db>`
-and `<state>` are its built-in actions, and guided card generation landed
+is its built-in action, and guided card generation landed
 separately through `POST /guided/card` (D-053). The two-section rule model,
 streamed block gating, `/db`/`/lastreply`, reply-context macros, and the COT
 migration are live in [stream-actions-and-db.md](stream-actions-and-db.md).
@@ -15,32 +15,32 @@ Several features share one shape: **send instructions to a connection, get a
 structured reply, parse it, and dispatch a side effect**:
 
 - `<preplan>` history state tracking (bespoke at the time; now a seeded from-provider rule)
-- `<state>` model-written chat notes (rank 29, bespoke)
 - future character expressions (`<expression name="angry"/>`)
 - inventory/scene/quest trackers
 - dice/roll declarations
 - guided universe/character generation (D-053)
 
-Today each is its own regex + handler. A generic framework avoids a fourth
-and fifth bespoke parser and gives user-extensible behavior later.
+The retired `<state>` notes were the last bespoke block action; lorebook
+entries cover that use now. A generic framework keeps the next handler from
+adding another one-off parser and gives user-extensible behavior later.
 
 ## Shape
 
 - A registered **action** describes one instruction:
-  - `Tag` (e.g. `state`, `expression`, `inventory`)
+  - `Tag` (e.g. `db`, `expression`, `inventory`)
   - `Instruction` builder (prompt block text; may depend on chat/entity state)
   - `Parse(block string) (payload, error)` (strict, bounded)
   - `Apply(ctx, chatID, payload) error` (handler; may emit events)
   - `Scope` (main reply only / party reactions / own connection)
 - After the main stream, the pipeline strips known blocks in a fixed order,
   records extracted metadata, then applies handlers that are enabled for the
-  chat. The `<preplan>` anchor is a separate from-provider rule today; `<state>`
-  and `<db>` are the built-in actions.
+  chat. The `<preplan>` anchor is a separate from-provider rule today; `<db>`
+  is the built-in action.
 - Registry + per-action enable/toggle in chat settings; unknown/disabled
   actions are stripped or left visible by policy (decide per action).
-- The first slice wrapped the two existing blocks (`preplan`, `state`) as
+- The first slice wrapped the then-existing blocks (`preplan`, `state`) as
   built-in actions without changing wire output, proving the seam; `preplan`
-  later moved to the seeded rule.
+  later moved to the seeded rule and `state` was removed (D-125).
 
 ### Landed slice
 
@@ -49,10 +49,9 @@ req) → {Visible, Blocks, Errors}`. Blocks are stripped only for registered
 tags (unknown tags stay visible), in slice order, and a parse/handler failure
 is collected instead of discarding the reply. `chat/actions.go` holds the
 ordered built-ins: `<db>` is strip-only (its command bodies run after the draft
-exists, gated by the chat `actions.db` toggle) and `<state>` is `MainOnly`
-(parses `## Name` sections through `chatsettings.ParseStateSections`, writes
-enabled writable notes). The syntax lives once in `action.Pattern`; the
-`<preplan>` COT anchor is now a seeded from-provider rule, not an action.
+exists, gated by the chat `actions.db` toggle). The syntax lives once in
+`action.Pattern`; the `<preplan>` COT anchor is now a seeded from-provider
+rule, not an action.
 
 Still open: a generic per-action instruction builder (the `<db>` text is the one
 volatile action-writer contributor today), additional actions (expressions,
@@ -81,4 +80,5 @@ built-in action shape is stable.
   selection hook) and D-056.
 - Lorebook entries: tracking text is an ordinary entry now (the former
   model-written state-note `<state>` action was removed with D-125).
-- `<db>` is the only built-in action remaining.
+- `<db>` is the only built-in action remaining; new blocks (expressions,
+  trackers, guided generation) register here.

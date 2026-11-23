@@ -169,7 +169,7 @@ Each connection profile carries:
 ```
 
 - `min_window` is the target window minimum; `context_size` is the max/rebuild
-  limit. Instructions/lore/state/post are subtracted first, and the remainder
+  limit. Instructions/lore/post are subtracted first, and the remainder
   is the working budget for history.
 - `min_history_turns` is global, not per connection.
 - `party_specialized` lives on the connection. When enabled, party calls on

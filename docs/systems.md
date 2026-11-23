@@ -539,7 +539,7 @@ first wins).
 
 - `POST /chats/{id}/reply` and `/regenerate` submit an in-memory job.
 - `Reply` and `Continue` run through one `generateMainReply` pipeline: the
-  same guard, prompt build, stream, `<db>`/`<state>` stripping,
+  same guard, prompt build, stream, `<db>` stripping,
   from-provider transforms, main draft, party/universe phases, group finalize +
   autosave timer, and command execution. The plan supplies the guard origin and
   a setup step (append the user turn, or commit pending groups and anchor after
