@@ -35,16 +35,16 @@ is at fault, but adding `charset=utf-8` would remove the trap).
 | Rank | Finding | Status |
 |---|---|---|
 | 1 | Boot wipes the whole data directory when `App_Core.db` lacks a `users` table (B-01) | fixed 2026-11-22 (debug-gated) |
-| 2 | An invalid `PATCH /chats/{id}` still commits drafts and clears queued work (B-02) | reproduced |
-| 3 | `POST /chats/{id}/continue` with an open group writes duplicate positions and interleaves the new reply inside the old group (B-03) | reproduced |
-| 4 | Refresh-token rotation is two transactions; a failure burns the refresh token (B-04) | code-read |
+| 2 | An invalid `PATCH /chats/{id}` still commits drafts and clears queued work (B-02) | fixed 2026-11-22 (validate first) |
+| 3 | `POST /chats/{id}/continue` with an open group writes duplicate positions and interleaves the new reply inside the old group (B-03) | fixed 2026-11-22 (re-anchor) |
+| 4 | Refresh-token rotation is two transactions; a failure burns the refresh token (B-04) | fixed 2026-11-22 (atomic rotation) |
 | 5 | Background compressor can overwrite an edited turn with compression of the old text (B-05) | fixed 2026-11-22 (lease + guarded write) |
 | 6 | `PATCH /user` is an unlocked read-modify-write; concurrent screens still drop config domains (B-06) | fixed 2026-11-22 (single write transaction) |
 | 7 | Single-turn delete leaves image rows/files anchored to a deleted turn (B-11) | fixed 2026-11-22 (re-anchor) |
 | 8 | Party calls store `previous_response_id` on the main cache identity (B-10) | code-read |
 | 9 | `PUT /chats/{id}/state` returns `enabled:false` / `db_action:false` regardless of state (B-13) | reproduced |
 | 10 | `/apis/{id}/models?type=` throws away the preset-refined model path (B-14) | reproduced |
-| 11 | Universe reaction streams through member-0 buffers, corrupting reattach snapshots (B-15) | code-read |
+| 11 | Universe reaction streams through member-0 buffers, corrupting reattach snapshots (B-15) | fixed 2026-11-22 (reserved stream keys) |
 | 12 | A group committed mid-generation leaves drafts with no group row (B-16) | code-read |
 
 ---
@@ -395,7 +395,7 @@ special case forever.
 | B-08 | Account deletion deletes profile data before the account; if `Auth.Delete` fails, the account survives with no data. No in-flight guard. | `httpapi/admin_routes.go:226-246`; `space/space.go:490-512` | fixed 2026-11-22 (account first) |
 | B-09 | Staged restore renames live data aside and ignores every rollback `os.Rename` error. A failure/crash mid-swap leaves a partial data directory. | `server/src/backup/backup.go:313-361` | fixed 2026-11-22 (journaled swap) |
 | B-19 | A UTF-8 BOM in `<data>/defaults/configs/*.json` stops startup with `invalid character '\ufeff'`. Reproduced with PowerShell `Set-Content -Encoding utf8`. | `defaults/load.go:186-196`; `jsonc` has no BOM strip | reproduced |
-| B-20 | Expired-session cleanup inside `ConsumeRefreshToken` deletes the family and returns **before** `Commit`, so the deferred rollback undoes it. | `storage/system_session.go:171-174` | code-read |
+| B-20 | Expired-session cleanup inside `ConsumeRefreshToken` deletes the family and returns **before** `Commit`, so the deferred rollback undoes it. | `storage/system_session.go:171-174` | fixed 2026-11-22 (rotation commits the delete; `TestExpiredFamilyCleanupPersists`) |
 | B-43 | Logout is the only unsafe auth route without `sameOrigin`, so a cross-site POST can force a logout. | `httpapi/auth_routes.go:172-176`; compare `:137,181,203` | code-read |
 
 ### Chat correctness
@@ -438,7 +438,7 @@ special case forever.
 | B-41 | Bundle gallery import indexes every file whose name passes `imageasset.ValidFile`, with no MIME sniff, and the file is served back. | `entitymedia/entitymedia.go:246-268`; `imageasset` validation | code-read |
 | B-42 | `POST /characters` only clears `ID`; a client can set `source`, `source_key`, timestamps, which are then used as the import idempotency key. | `httpapi/character_routes.go:21-25`; `character/sheet.go:374-385`; `character/import.go:129-154` | code-read |
 | B-07 | `DeleteAPI` checks `COUNT(connections)` then deletes in separate statements; a concurrent create is silently cascaded away instead of returning `ErrInUse`. | `storage/api_repo.go:104-123`; `storage/schema.go:46` | fixed 2026-11-22 (conditional delete) |
-| B-45 | `DELETE /chats/{id}/turns/{turnID}` also leaves image files, not just rows (same as B-11). | see B-11 | reproduced |
+| B-45 | `DELETE /chats/{id}/turns/{turnID}` also leaves image files, not just rows (same as B-11). | see B-11 | resolved 2026-11-22 (B-11 decision keeps rows/files and re-anchors) |
 
 ### WebUI
 
@@ -583,6 +583,12 @@ If accepted, the highest-value code work is:
 
 Proposed stable IDs are deliberately `SA-*` (this document) rather than
 `D-*`; promote only the accepted items into `docs/deferred.md`.
+
+**Progress 2026-11-22:** intake items 1-3 are mostly landed (B-01..B-09,
+B-11, B-15, B-21; B-20 and B-45 fell out of those fixes). Remaining in that
+band: B-13, B-14 (both reproduced), then B-10, B-12, B-16, B-17, B-18. The
+provider/pool/entity-image/continue/stream/lease/restore work still needs the
+end-to-end pass listed in the reverify queue above.
 
 ---
 
