@@ -598,6 +598,8 @@
 | `server/src/scroll/allocate_test.go` | `TestSummaryFallback` | test |
 | `server/src/scroll/allocate_test.go` | `TestSummaryHeadBudget` | test |
 | `server/src/scroll/allocate_test.go` | `TestSummaryHeadUsesFallback` | test |
+| `server/src/scroll/append_budget_test.go` | `TestAppendCapFiniteWithUncappedLore` | test |
+| `server/src/scroll/append_budget_test.go` | `TestAppendOrderIgnoreFirstThenPriority` | test |
 | `server/src/scroll/budget_plan_test.go` | `TestAutoRebuildTurns` | test |
 | `server/src/scroll/budget_plan_test.go` | `TestCompressionKeep` | test |
 | `server/src/scroll/budget_plan_test.go` | `TestPlanBudgetAdvancedDisables` | test |
@@ -637,7 +639,7 @@
 | `server/src/scroll/scroll_test.go` | `TestCompressedTextInPayload` | test |
 | `server/src/scroll/scroll_test.go` | `TestContextWindowLayout` | test |
 | `server/src/scroll/scroll_test.go` | `TestDirtyEditRebuild` | test |
-| `server/src/scroll/scroll_test.go` | `TestLorebookAppendCapForcesRebuild` | test |
+| `server/src/scroll/scroll_test.go` | `TestLorebookAppendCapDefersUntilRebuild` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookAppendLifecycle` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookAppendOnlyOnce` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookBakedOnRebuild` | test |

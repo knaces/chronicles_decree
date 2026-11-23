@@ -66,7 +66,7 @@ var (
 				Mode: "simple", Preset: "balanced", Compression: "middle",
 				CurrentTurnPercent: 5, RecentRounds: 4,
 				LorePercent: 25, LoreTransientPercent: 40,
-				LoreAppendPercent: 20,
+				LoreAppendPercent: 10,
 				RampMin:           8192, RampMax: 65536,
 			},
 		},

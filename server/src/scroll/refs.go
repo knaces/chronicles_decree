@@ -145,11 +145,21 @@ func (m *Manager) loreAppendCap(ctx context.Context, mcw, buildUsed int) int {
 	if tokens > 0 {
 		cap = tokens
 	}
-	if percent > 0 && total > 0 {
-		pct := total * percent / 100
+	if percent > 0 {
+		// The append budget is a share of the lore ceiling. With the ceiling
+		// uncapped (explicit 0/0), fall back to MCW so the budget always
+		// exists: appends are a bounded, soft block, never unlimited.
+		base := total
+		if base <= 0 {
+			base = mcw
+		}
+		pct := base * percent / 100
 		if cap < 0 || pct < cap {
 			cap = pct
 		}
+	}
+	if cap < 0 {
+		cap = 0
 	}
 	if m.allowLoreOverage(ctx) {
 		return cap
@@ -159,7 +169,7 @@ func (m *Manager) loreAppendCap(ctx context.Context, mcw, buildUsed int) int {
 		if remaining < 0 {
 			remaining = 0
 		}
-		if cap < 0 || cap > remaining {
+		if cap > remaining {
 			cap = remaining
 		}
 	}

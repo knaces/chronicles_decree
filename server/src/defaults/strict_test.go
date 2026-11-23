@@ -276,7 +276,7 @@ func TestShippedConfigGolden(t *testing.T) {
       "recent_rounds": 4,
       "lore_percent": 25,
       "lore_transient_percent": 40,
-      "lore_append_percent": 20,
+      "lore_append_percent": 10,
       "shares": {},
       "ramp_min": 8192,
       "ramp_max": 65536

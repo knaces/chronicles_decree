@@ -949,10 +949,10 @@ func TestTurnCadenceCountsUniverseMainResponses(t *testing.T) {
 	}
 }
 
-// TestLorebookAppendCapForcesRebuild pins the append-overage rule: an append
-// larger than the remaining append budget triggers an early rebuild, and the
-// rebuild re-plans the reference into the baked block when it fits.
-func TestLorebookAppendCapForcesRebuild(t *testing.T) {
+// TestLorebookAppendCapDefersUntilRebuild pins the soft-append rule: a
+// reference larger than the append budget is skipped for this turn (no
+// rebuild, no baked insertion); a later structural rebuild re-plans it.
+func TestLorebookAppendCapDefersUntilRebuild(t *testing.T) {
 	t.Parallel()
 	m, store, chatID := newStack(t)
 	ctx := context.Background()
@@ -974,17 +974,34 @@ func TestLorebookAppendCapForcesRebuild(t *testing.T) {
 		t.Fatalf("ContextWindow: %v", err)
 	}
 	if appends := blocksBySource(payload, scroll.SourceLorebookAppend); len(appends) != 0 {
-		t.Fatalf("over-cap append was inserted instead of rebuilding: %+v", appends)
+		t.Fatalf("over-cap append was inserted: %+v", appends)
+	}
+	if baked := blocksBySource(payload, scroll.SourceLorebookBaked); len(baked) != 0 {
+		t.Fatalf("a deferred append must not trigger a rebuild: %+v", baked)
+	}
+	if payload.TurnsSinceRebuild == 0 {
+		t.Fatal("deferred append reset the rebuild counter; it must not rebuild")
+	}
+	deferred := false
+	for _, warning := range payload.Warnings {
+		if strings.Contains(warning, "append budget deferred") {
+			deferred = true
+		}
+	}
+	if !deferred {
+		t.Fatalf("missing deferral warning: %v", payload.Warnings)
+	}
+
+	// The next structural rebuild is where the reference is reconsidered.
+	m.Notify(chatID, scroll.Change{Kind: scroll.ChangeSettings})
+	payload, err = m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow after notify: %v", err)
 	}
 	baked := blocksBySource(payload, scroll.SourceLorebookBaked)
 	if len(baked) != 1 || baked[0].Tokens == 0 {
-		t.Fatalf("over-cap reference was not re-planned into the baked block: %+v warnings=%v dropped=%v budget=%+v",
-			baked, payload.Warnings, payload.LoreDropped, payload.Budget)
-	}
-	for _, warning := range payload.Warnings {
-		if strings.Contains(warning, "append budget deferred") {
-			t.Fatalf("append should trigger a rebuild, not defer: %v", payload.Warnings)
-		}
+		t.Fatalf("rebuild did not re-plan the deferred reference: %+v warnings=%v",
+			baked, payload.Warnings)
 	}
 }
 

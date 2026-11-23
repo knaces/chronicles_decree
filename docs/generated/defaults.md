@@ -64,7 +64,7 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.regex.from_provider` | `[]object` | `defines/instructions.json` | [{"boundary_begin":"\u003cimage[^\u003e]*\u003e","boundary_end":"\u003c/image\u003e","capture_once":true,"comm… |
 | `user.scroll.budget.compression` | `string` | `configs/scroll.json` | middle |
 | `user.scroll.budget.current_turn_percent` | `int` | `configs/scroll.json` | 5 |
-| `user.scroll.budget.lore_append_percent` | `int` | `configs/scroll.json` | 20 |
+| `user.scroll.budget.lore_append_percent` | `int` | `configs/scroll.json` | 10 |
 | `user.scroll.budget.lore_percent` | `int` | `configs/scroll.json` | 25 |
 | `user.scroll.budget.lore_transient_percent` | `int` | `configs/scroll.json` | 40 |
 | `user.scroll.budget.mode` | `string` | `configs/scroll.json` | simple |

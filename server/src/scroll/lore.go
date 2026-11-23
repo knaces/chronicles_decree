@@ -3,6 +3,7 @@ package scroll
 import (
 	"context"
 	"math/rand/v2"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -33,12 +34,40 @@ func (e *Engine) appendTriggers(ctx context.Context, m *Manager, newTurns []stor
 		return err
 	}
 	appendCap := m.loreAppendCap(ctx, e.mcw(), e.loreBakedTokens+tokensOf(e.loreTransient))
+	// Deferrals are per-pull: an entry that did not fit this turn is retried
+	// when it triggers again, and may be picked up by the next rebuild.
+	e.loreAppendDeferred = nil
+	e.loreAppendWarning = ""
 	used := tokensOf(e.loreAppends)
+	// Ignore-budget references are inserted first (they may exceed the append
+	// budget by design); the remainder fills the budget in priority order so
+	// the scarce append space goes to the most important references.
+	ordered := make([]lorebooks.Entry, 0, len(entries))
+	for _, entry := range entries {
+		if entry.IgnoreBudget {
+			ordered = append(ordered, entry)
+		}
+	}
+	for _, entry := range entries {
+		if !entry.IgnoreBudget {
+			ordered = append(ordered, entry)
+		}
+	}
+	sort.SliceStable(ordered, func(i, j int) bool {
+		a, b := ordered[i], ordered[j]
+		if a.IgnoreBudget != b.IgnoreBudget {
+			return a.IgnoreBudget
+		}
+		if a.Priority != b.Priority {
+			return a.Priority < b.Priority
+		}
+		return a.Tag() < b.Tag()
+	})
 	// Recursion-only entries match against the references already in the
 	// prompt, so the append path must supply the same growing corpus the
 	// rebuild evaluator builds.
 	corpus := e.loreCorpus()
-	for _, entry := range entries {
+	for _, entry := range ordered {
 		tag := entry.Tag()
 		if e.loreBaked[tag] || e.hasAppend(tag) {
 			continue
@@ -312,17 +341,6 @@ func (e *Engine) loreAppendBlock(entry lorebooks.Entry, text string) Block {
 // loreOverBudget reports whether living lore grew past the ceiling since the
 // last compose. A forced ignore-budget overage already reflected in the last
 // budget report does not re-trigger; only new growth does.
-func (e *Engine) loreOverBudget(overageAllowed bool) bool {
-	if overageAllowed || e.loreBudget <= 0 {
-		return false
-	}
-	live := e.loreBakedTokens + tokensOf(e.loreTransient) + tokensOf(e.loreAppends)
-	if live <= e.loreBudget {
-		return false
-	}
-	return e.budget.LoreOverage == 0
-}
-
 func (e *Engine) hasAppend(tag string) bool {
 	for _, b := range e.loreAppends {
 		if b.Name == tag {

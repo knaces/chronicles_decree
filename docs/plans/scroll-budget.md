@@ -225,11 +225,12 @@ actual LB and shrinks AT. `ignore_budget` entries are always kept regardless of
 this setting. Underuse is not charged: if the lorebook only uses 3k of a 10k
 budget, LB is 3k and AT is computed from 3k.
 
-Between rebuilds, newly triggered references append normally until the append
-cap or a rebuild trigger. An append that does not fit, or transient growth that
-pushes live lore over LORE_BUDGET, triggers an early rebuild; the rebuild
-re-plans the larger set. With `allow_lore_overage`, only the configured append
-cap applies (the already-full global room is not a second cap).
+Between rebuilds, newly triggered references append until the append cap.
+Appends (and the transient block) are soft: a reference that does not fit the
+append budget is simply skipped for this turn, and transient growth past
+`LORE_BUDGET` is only a warning. Neither causes a rebuild; the next structural
+rebuild re-plans the larger set. With `allow_lore_overage`, only the configured
+append cap applies (the already-full global room is not a second cap).
 
 ## 6. Lore entries (no separate state bucket)
 
@@ -248,23 +249,21 @@ Normal appends do not recompute buckets. The engine checks:
 ```
 needsRebuild =
      dirty
+  || new session
   || turnsSinceRebuild >= RBT
   || total_tokens + pendingAppendTokens > MCW
-  || an append did not fit the append cap
-  || live lore grew past LORE_BUDGET (trim mode)
 ```
 
 `total_tokens` is the composed payload total (static + scroll + appends +
 transient lore/notes + volatile turns + post), i.e. exactly what the rebuild
 check needs: instructions, transient, and the sacrifice/volatile blocks are
-already counted. `pendingAppendTokens` covers a turn or triggered reference
-that has not been appended yet. An over-cap append or a lore overage triggers an
-early rebuild so the larger set is re-planned instead of silently eating the
-append headroom.
+already counted. `pendingAppendTokens` covers turn growth since the last pull
+(the new user message included). Nothing else triggers a rebuild: an over-cap
+append and a lore overage are soft outcomes handled in this turn (skip/warn).
 
-The reserved bucket R is what keeps appends from rebuilding immediately: the
-last rebuild leaves ~R tokens unused, so new turns/lore are absorbed until R is
-exhausted. Rebuild then re-plans buckets, re-caps lore, and re-summarizes.
+R is headroom for the blocks that arrive between rebuilds, not a trigger. A
+rebuild re-plans buckets, re-caps lore, and re-summarizes; it is never caused
+by an append not fitting.
 
 ### Living append cap
 
@@ -280,16 +279,21 @@ append_cap = min(
 )
 ```
 
-- A new reference is appended only if it fits; otherwise the pull triggers an
-  early rebuild, which re-plans it.
+- A new reference is appended only if it fits; otherwise it is skipped for this
+  turn (deferred). A deferred reference may trigger again later or be picked up
+  by the next structural rebuild if it fits there. It never causes a rebuild.
 - Only `ignore_budget` appends may exceed the append cap. Regular appends use
   the append budget as fluctuation headroom until the cap is reached; it is not
   a hard per-turn limit.
-- `ignore_budget` references may exceed the append cap and always append.
+- `ignore_budget` references are inserted first and always append; the rest
+  fill the budget in priority order.
 - `(Updated)` directives for active references are corrections and always
   append; they still count against the budget for later new references.
 - `lore_append_tokens` and `lore_append_percent` are both 0 only when the global
-  ceiling is also uncapped; otherwise the defaults reserve 20% of `LORE_BUDGET`.
+  ceiling is also uncapped; otherwise the defaults reserve 10% of `LORE_BUDGET`
+  (2.5% of MCW at the default 25% ceiling).
+- With an explicitly uncapped ceiling (0/0), the append percentage applies to
+  MCW, so the append budget always exists.
 - With `allow_lore_overage`, the global-room term is not applied: only the
   configured sides limit appends.
 
@@ -509,7 +513,9 @@ Tests: `scroll/budget_test.go`, `scroll/allocate_test.go`, `scroll/engine` integ
   first. If INSTRUCT + CT cannot fit, that is a hard error, not a soft warning.
 - Traditional: no compressed/summary blocks even when data exists.
 - Advanced: compression share 0, summary share 0, custom shares.
-- Append vs rebuild: appends absorbed by R; rebuild when R exhausted.
+- Append vs rebuild: appends are bounded by the append budget; an over-cap
+  reference is skipped until the next structural rebuild (R is headroom, not a
+  trigger).
 - Lore: baked/transient split, transient sub-cap, overage flag, dropped names,
   underuse is not charged (LB ≠ budget), and overage is LB **above** the budget.
 - Starred lore: ordinary entries; `ignore_budget` keeps a note untrimmed, with

@@ -37,7 +37,7 @@
 				"lore_percent": 25,
 				"lore_transient_percent": 40,
 				"lore_append_tokens": 0,      // per-append cap; 0 = that side ignored
-				"lore_append_percent": 20,    // share of LORE_BUDGET for living appends
+				"lore_append_percent": 10,    // share of LORE_BUDGET for living appends
 				"allow_lore_overage": false,
 				"shares": {},                  // omit = formula; 0 = disabled
 				"ramp_min": 8192,

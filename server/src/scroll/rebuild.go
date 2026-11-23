@@ -251,16 +251,12 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 	if err := e.refreshTransient(ctx, m); err != nil {
 		return err
 	}
-	// A new append that did not fit, or live lore that grew past the ceiling,
-	// means the allocation is stale: rebuild early so the larger lore set is
-	// re-planned instead of silently eating the append headroom.
-	if len(e.loreAppendDeferred) > 0 || e.loreOverBudget(m.allowLoreOverage(ctx)) {
-		activity, err := m.store.LastActivity(ctx, e.chatID)
-		if err != nil {
-			return err
-		}
-		return e.rebuild(ctx, m, activity)
-	}
+	// A deferred append and an over-budget append/transient block are soft
+	// outcomes: the reference simply is not in this turn's prompt. It may
+	// trigger again next turn, be picked up by the next structural rebuild if
+	// it fits there, or never make it. Lore never forces a rebuild; the
+	// window check (which includes the new message) and the scheduled triggers
+	// remain the only rebuild causes.
 	rb := e.rebuildTurns
 	if rb <= 0 {
 		rb = AutoRebuildTurns(e.maxWindow)
