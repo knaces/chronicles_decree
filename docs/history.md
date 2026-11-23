@@ -3,6 +3,41 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-23 - Party trigger modes and silent reactions (D-115)
+
+**Scope**
+- `party.settings.trigger_mode` (`normal` default / `sticky`) resolves through
+  the existing profile/chat party layer. Normal ORs the concurrent triggers
+  with no onstage state; sticky lets keyword/toggle matches bring an offstage
+  member back onstage, gates turn-counter/probability on `state.present`, and
+  exposes the panel onstage/offstage control only in sticky mode.
+- The roster no longer filters presence up front; selection applies the mode,
+  forced per-member generation works for offstage members, and sticky
+  `OFFSTAGE` still clears the toggled trigger. Single and grouped calls now
+  share one `<turn>` parser: a single reply is extracted from its own block, an
+  empty block is silent, and a block for another member is ignored.
+- The party instructions are `party_generation.single`/`group`, with
+  `single_sticky`/`group_sticky` replacing the top instruction in sticky mode.
+  `post_instruct` follows; piggyback calls use `post_instruct_piggyback` so the
+  turn format is reinforced after the cached prefix. All wording remains in
+  `defaults/defines/instructions.json` and profile/chat appends; the removed
+  response-format layer was not kept.
+- Empty replies, empty `<turn>` blocks, omitted grouped members, and
+  regex-emptied text discard the pending slot without committing a blank row;
+  `OFFSTAGE` is processed in normal mode too (the state is simply ignored by
+  normal selection).
+- The chat-define block names the chat's user-row persona (matching
+  `{{user}}`) and falls back to the profile name. The user persona's G5
+  description/notes/entries remain unchanged.
+- `defaults.User.Promptbook` gains the `User agency` preset (POV/agency
+  instruction) with `default_ref`, seeded into the profile promptbook and
+  default-attached; Settings → Profile's existing checkbox can turn it off.
+  `user.config.defaults_promptbook_refs_seeded` back-fills the default ref for
+  existing profiles without resurrecting deleted presets.
+- WebUI: trigger mode in the shared party settings form, sticky-only onstage
+  control and offstage row label, mode-aware trigger-modal help, and the
+  single/group sticky plus piggyback post fields under Instruction sets.
+
 ## 2026-11-23 - Starred lore entries replace chat state notes (D-125)
 
 **Scope**

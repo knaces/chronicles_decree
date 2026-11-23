@@ -344,6 +344,110 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	}
 }
 
+// TestSpaceSeedsDefaultPromptbookRefs pins default-attached shipped presets:
+// the entry is created and added to the profile reference list, and a later
+// deletion is not undone.
+func TestSpaceSeedsDefaultPromptbookRefs(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	preset := defaults.PromptbookPreset{
+		Name: "User agency", Text: "# {{user}}", DefaultRef: true,
+		CreatedBy: "System", Version: "1.0.0",
+	}
+	base := defaults.Defaults{User: defaults.User{Promptbook: []defaults.PromptbookPreset{preset}}}
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr.Close(context.Background())
+	ctx := context.Background()
+
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	var refs []string
+	switch v := profile.Config["promptbook"].(type) {
+	case []string:
+		refs = v
+	case []any:
+		for _, item := range v {
+			if name, ok := item.(string); ok {
+				refs = append(refs, name)
+			}
+		}
+	}
+	if len(refs) != 1 || identity.DisplayName(refs[0]) != "User agency" {
+		t.Fatalf("default promptbook refs = %#v", profile.Config["promptbook"])
+	}
+	if profile.Config["defaults_promptbook_refs_seeded"] != true {
+		t.Fatalf("seed marker = %#v", profile.Config["defaults_promptbook_refs_seeded"])
+	}
+	if err := sp.Promptbooks.Delete(ctx, refs[0]); err != nil {
+		t.Fatalf("delete preset: %v", err)
+	}
+
+	mgr.Close(ctx)
+	mgr2 := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr2.Close(ctx)
+	sp2, err := mgr2.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space 2: %v", err)
+	}
+	entries, err := sp2.Promptbooks.List(ctx)
+	if err != nil {
+		t.Fatalf("promptbook list: %v", err)
+	}
+	for _, entry := range entries {
+		if identity.DisplayName(entry.Name) == "User agency" {
+			t.Fatalf("deleted default preset came back: %+v", entry)
+		}
+	}
+}
+
+// TestSpaceBackfillsPartyInstructions pins that an existing prompt snapshot
+// without the new sticky/piggyback instruction fields picks up the current
+// shipped text instead of the bare fallback.
+func TestSpaceBackfillsPartyInstructions(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	base := defaults.Defaults{User: defaults.User{PartyGeneration: defaults.PartyGeneration{
+		SingleSticky:          "SHIPPED SINGLE STICKY",
+		GroupSticky:           "SHIPPED GROUP STICKY",
+		PostInstructPiggyback: "SHIPPED PIGGYBACK POST",
+	}}}
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr.Close(context.Background())
+	ctx := context.Background()
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	raw, err := json.Marshal(defaults.User{PartyGeneration: defaults.PartyGeneration{Single: "OLD"}})
+	if err != nil {
+		t.Fatalf("marshal snapshot: %v", err)
+	}
+	if err := sp.Store.PutProfileDefaults(ctx, storage.ProfileDefaultsRecord{
+		Config: raw, OriginVersion: "old", ImportedAt: 1, UpdatedAt: 1,
+	}); err != nil {
+		t.Fatalf("put snapshot: %v", err)
+	}
+
+	mgr.Close(ctx)
+	mgr2 := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr2.Close(ctx)
+	sp2, err := mgr2.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space 2: %v", err)
+	}
+	pg := sp2.Defaults.User.PartyGeneration
+	if pg.SingleSticky != "SHIPPED SINGLE STICKY" || pg.GroupSticky != "SHIPPED GROUP STICKY" ||
+		pg.PostInstructPiggyback != "SHIPPED PIGGYBACK POST" {
+		t.Fatalf("backfilled party generation = %+v", pg)
+	}
+}
+
 func TestSpacesAreIsolated(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()

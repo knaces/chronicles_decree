@@ -539,6 +539,40 @@ func TestUserChatDefineBlock(t *testing.T) {
 	}
 }
 
+// TestChatDefineUsesUserPersona pins that the chat define names the user-row
+// persona when one is selected, matching {{user}}, instead of the profile name.
+func TestChatDefineUsesUserPersona(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+	if _, err := user.New(store).Update(ctx, user.Profile{Name: "Knace"}); err != nil {
+		t.Fatalf("user update: %v", err)
+	}
+	chars := character.New(store)
+	persona, err := chars.Create(ctx, character.Character{Name: "Mira", Persona: true})
+	if err != nil {
+		t.Fatalf("create persona: %v", err)
+	}
+	if err := store.PutPartyMember(ctx, chatID, storage.PartyMember{ID: 0, Persona: persona.ID}); err != nil {
+		t.Fatalf("put user row: %v", err)
+	}
+	addTurns(t, store, chatID, 1)
+
+	payload, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow: %v", err)
+	}
+	for _, b := range payload.Blocks {
+		if b.Source == scroll.SourceChatDefine {
+			if b.Text != "The user is Mira." {
+				t.Fatalf("chat define text = %q", b.Text)
+			}
+			return
+		}
+	}
+	t.Fatalf("chat define block missing: %+v", payload.Blocks)
+}
+
 // TestNoUserChatDefineBlock pins that an empty profile adds no block.
 func TestNoUserChatDefineBlock(t *testing.T) {
 	t.Parallel()

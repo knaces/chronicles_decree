@@ -29,4 +29,8 @@ func TestEnsureUserPreservesValues(t *testing.T) {
 	if got.PartyGeneration.Group == "" || got.UniverseGeneration.Party.FinalInstruct == "" {
 		t.Fatalf("fallbacks missing: %+v", got)
 	}
+	if got.PartyGeneration.SingleSticky == "" || got.PartyGeneration.GroupSticky == "" ||
+		got.PartyGeneration.PostInstructPiggyback == "" {
+		t.Fatalf("party instruction fallbacks missing: %+v", got.PartyGeneration)
+	}
 }

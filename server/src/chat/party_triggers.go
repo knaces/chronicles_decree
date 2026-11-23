@@ -15,6 +15,15 @@ const (
 	PartyTurnBasisAny      = "any"
 )
 
+// Party trigger modes. Normal keeps every trigger independent and has no
+// onstage/offstage state. Sticky makes presence a scene variable: keyword
+// matches bring a member back onstage, and turn-counter/probability triggers
+// only fire while the member is onstage.
+const (
+	PartyTriggerModeNormal = "normal"
+	PartyTriggerModeSticky = "sticky"
+)
+
 // Party generation modes.
 const (
 	PartyResponseGrouped    = "grouped"

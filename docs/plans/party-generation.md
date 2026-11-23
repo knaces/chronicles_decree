@@ -23,6 +23,31 @@ These are separate systems and must never be described as one prompt path.
    response to party turns. It has three modes: `user`, `grouped`, and
    `individual`.
 
+## Trigger selection and presence
+
+Party selection is a separate step from prompt assembly. `party.settings.trigger_mode`
+is `normal` (default) or `sticky`:
+
+- **normal** ORs the member's concurrent triggers (turn counter, probability,
+  single-turn keyword, toggled keyword) and has no onstage state. The UI hides
+  the onstage/offstage control.
+- **sticky** treats `state.present` as a scene variable. A keyword or toggled
+  keyword match brings an offstage member back onstage (and reacts that turn);
+  turn-counter/probability only fire while the member is onstage. The user
+  (panel control) or an `OFFSTAGE` reply takes the member offstage.
+
+Lore insertion stays trigger-based: casts and G5 are not filtered by
+`state.present` in either mode; `enabled` is the cross-mode gate. A reaction
+that is empty, omitted from a grouped response, or normalized to nothing by
+regex produces no turn (the pending slot is discarded), so history never gains
+a blank "silently present" row. Both single and grouped calls use `<turn>`
+blocks; the top instruction is `single`/`group`, replaced by
+`single_sticky`/`group_sticky` in sticky mode. `post_instruct` follows it, and
+piggyback calls use `post_instruct_piggyback` instead. An empty block or a
+free-text empty reply is silent; `OFFSTAGE` inside a block updates
+`state.present` and clears a toggled trigger, though normal selection ignores
+that state.
+
 ## Connection identity and specialization
 
 For universe responses to party, piggybacking is valid when the call runs on
@@ -75,12 +100,15 @@ instructions; it still uses its own scroll/cache structure.
    member(s); for grouped calls, each member's entries.
 6. Last four continuous turns using `party_rows` grouping
    (`scroll.party_turn_grouping`, default `party_rows`).
-7. `party_generation.single` or `party_generation.group`.
-8. `party_generation.post_instruct`.
+7. `party_generation.single`/`group` (or `single_sticky`/`group_sticky` in
+   sticky mode); both request a `<turn>` block.
+8. `party_generation.post_instruct_piggyback` (reinforces the turn format
+   after the cached prefix).
 
 ### Short
 
-1. `party_generation.single` or `party_generation.group`.
+1. `party_generation.single`/`group` (or `single_sticky`/`group_sticky` in
+   sticky mode).
 2. Triggered lore.
 3. ScrollCache history bounded by the connection's `party_specialized`
    window (or normal window when specialization is off).

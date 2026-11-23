@@ -137,11 +137,20 @@ func applyFallbacks(d Defaults) Defaults {
 	if strings.TrimSpace(d.User.PartyGeneration.Single) == "" {
 		d.User.PartyGeneration.Single = fallbackUser.PartyGeneration.Single
 	}
+	if strings.TrimSpace(d.User.PartyGeneration.SingleSticky) == "" {
+		d.User.PartyGeneration.SingleSticky = fallbackUser.PartyGeneration.SingleSticky
+	}
 	if strings.TrimSpace(d.User.PartyGeneration.Group) == "" {
 		d.User.PartyGeneration.Group = fallbackUser.PartyGeneration.Group
 	}
+	if strings.TrimSpace(d.User.PartyGeneration.GroupSticky) == "" {
+		d.User.PartyGeneration.GroupSticky = fallbackUser.PartyGeneration.GroupSticky
+	}
 	if strings.TrimSpace(d.User.PartyGeneration.PostInstruct) == "" {
 		d.User.PartyGeneration.PostInstruct = fallbackUser.PartyGeneration.PostInstruct
+	}
+	if strings.TrimSpace(d.User.PartyGeneration.PostInstructPiggyback) == "" {
+		d.User.PartyGeneration.PostInstructPiggyback = fallbackUser.PartyGeneration.PostInstructPiggyback
 	}
 	if len(d.User.UniverseGeneration.Party.Pacing.Select) == 0 {
 		d.User.UniverseGeneration.Party.Pacing.Select = fallbackUser.UniverseGeneration.Party.Pacing.Select

@@ -114,10 +114,16 @@ func (p Pacing) Directive() string {
 
 // PartyGeneration holds the party-generation instruction text. Profile and
 // chat layers append to these strings; the shipped defaults are the base.
+// The sticky variants replace the top instruction when trigger_mode=sticky.
+// PostInstructPiggyback reinforces the response format when a piggyback call
+// reuses the universe cache prefix (the top instruction is not at the top).
 type PartyGeneration struct {
-	Single       string `json:"single,omitempty"`
-	Group        string `json:"group,omitempty"`
-	PostInstruct string `json:"post_instruct,omitempty"`
+	Single                string `json:"single,omitempty"`
+	SingleSticky          string `json:"single_sticky,omitempty"`
+	Group                 string `json:"group,omitempty"`
+	GroupSticky           string `json:"group_sticky,omitempty"`
+	PostInstruct          string `json:"post_instruct,omitempty"`
+	PostInstructPiggyback string `json:"post_instruct_piggyback,omitempty"`
 }
 
 // UniverseUserGeneration is the normal scene-reply tail. FinalInstruct is
@@ -304,6 +310,9 @@ type PromptbookPreset struct {
 	Text      string `json:"text"`
 	CreatedBy string `json:"created_by,omitempty"`
 	Version   string `json:"version,omitempty"`
+	// DefaultRef attaches the seeded entry to the profile's default
+	// promptbook refs (Settings -> Profile can turn it off later).
+	DefaultRef bool `json:"default_ref,omitempty"`
 }
 
 // GuidedDefaults is the shipped guided card-generation text.

@@ -45,7 +45,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/regex` | 1 | 1 | src/macros |
 | `src/scroll` | 13 | 13 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/refs, src/storage, src/tokenizer, src/universe, src/user |
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
-| `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/regex, src/scroll, src/secrets, src/storage, src/universe, src/user |
+| `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/refs, src/regex, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |
 | `src/storage` | 38 | 25 | src/fsutil |
 | `src/textmatch` | 1 | 1 |  |
@@ -251,6 +251,7 @@ flowchart LR
   p39 --> p32
   p39 --> p33
   p39 --> p34
+  p39 --> p35
   p39 --> p36
   p39 --> p37
   p39 --> p38

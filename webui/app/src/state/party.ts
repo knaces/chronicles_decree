@@ -7,6 +7,7 @@ import type {
   PartyGeneration,
   PartySettings,
   PartySettingsOverride,
+  PartyTriggerMode,
   PartyTurnBasis,
   UniverseGeneration,
 } from "../api/types";
@@ -115,6 +116,7 @@ export function triggerSummary(cfg: PartyConfig): string {
 /** The generation defaults every layer falls back to. */
 export const DEFAULT_PARTY_SETTINGS: PartySettings = {
   enabled: true,
+  trigger_mode: "normal",
   party_response: "grouped",
   universe_response: "user",
   sort: "position",
@@ -123,7 +125,14 @@ export const DEFAULT_PARTY_SETTINGS: PartySettings = {
   party_response_connection: 0,
   party_generation_connection: 0,
   display: "both",
-  party_generation: { single: "", group: "", post_instruct: "" },
+  party_generation: {
+    single: "",
+    single_sticky: "",
+    group: "",
+    group_sticky: "",
+    post_instruct: "",
+    post_instruct_piggyback: "",
+  },
   universe_generation: {
     user: { header: "", footer: "", final_instruct: "" },
     party: {
@@ -140,6 +149,7 @@ export const DEFAULT_PARTY_SETTINGS: PartySettings = {
 /** Form values for the shared party-settings editor. */
 export interface PartySettingsDraft {
   enabled: boolean;
+  trigger_mode: PartyTriggerMode;
   party_response: PartySettings["party_response"];
   universe_response: PartySettings["universe_response"];
   sort: PartySettings["sort"];
@@ -149,8 +159,11 @@ export interface PartySettingsDraft {
   response_connection: number;
   generation_connection: number;
   single: string;
+  single_sticky: string;
   group: string;
+  group_sticky: string;
   party_post: string;
+  party_post_piggyback: string;
   user_header: string;
   user_footer: string;
   user_final: string;
@@ -229,6 +242,7 @@ export function settingsDraft(
     : inheritConnection;
   return {
     enabled: effective.enabled,
+    trigger_mode: effective.trigger_mode ?? "normal",
     party_response: effective.party_response,
     universe_response: effective.universe_response,
     sort: effective.sort,
@@ -238,8 +252,11 @@ export function settingsDraft(
     response_connection: partyConnection,
     generation_connection: partyConnection,
     single: rawString(pg, "single"),
+    single_sticky: rawString(pg, "single_sticky"),
     group: rawString(pg, "group"),
+    group_sticky: rawString(pg, "group_sticky"),
     party_post: rawString(pg, "post_instruct"),
+    party_post_piggyback: rawString(pg, "post_instruct_piggyback"),
     user_header: rawString(user, "header"),
     user_footer: rawString(user, "footer"),
     user_final: rawString(user, "final_instruct"),
@@ -257,6 +274,7 @@ export function settingsDraft(
 export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride {
   const patch: PartySettingsOverride = {
     enabled: draft.enabled,
+    trigger_mode: draft.trigger_mode,
     party_response: draft.party_response,
     universe_response: draft.universe_response,
     sort: draft.sort,
@@ -267,8 +285,11 @@ export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride
     chain_limit: draft.chain_limit,
     party_generation: {
       single: draft.single,
+      single_sticky: draft.single_sticky,
       group: draft.group,
+      group_sticky: draft.group_sticky,
       post_instruct: draft.party_post,
+      post_instruct_piggyback: draft.party_post_piggyback,
     },
     universe_generation: {
       user: {

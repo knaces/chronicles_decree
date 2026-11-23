@@ -31,8 +31,9 @@ func TestPartyPromptAssembly(t *testing.T) {
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
 		PartyResponse: strPtr(chat.PartyResponseIndividual),
 		PartyGeneration: &chat.PartyGenerationPatch{
-			Single:       strPtr("SINGLE PRE for {{party}}"),
-			PostInstruct: strPtr("SINGLE POST"),
+			Single:                strPtr("SINGLE PRE for {{party}}"),
+			PostInstruct:          strPtr("SINGLE POST"),
+			PostInstructPiggyback: strPtr("SINGLE POST"),
 		},
 	}}); err != nil {
 		t.Fatalf("settings: %v", err)
@@ -72,8 +73,7 @@ func TestPartyPromptAssembly(t *testing.T) {
 		t.Fatalf("character definition not merged into the party pre: %+v", pre)
 	}
 	last := msgs[len(msgs)-1]
-	if last.Role != "user" || !strings.Contains(last.Content, "SINGLE POST") ||
-		!strings.Contains(last.Content, "Continue the scene") {
+	if last.Role != "user" || !strings.Contains(last.Content, "SINGLE POST") {
 		t.Fatalf("final user post = %+v", last)
 	}
 	history := false
@@ -98,8 +98,9 @@ func TestPartyGroupedExpandsPartyContext(t *testing.T) {
 		PartyResponse:    strPtr(chat.PartyResponseGrouped),
 		UniverseResponse: strPtr(chat.UniverseResponseUser),
 		PartyGeneration: &chat.PartyGenerationPatch{
-			Group:        strPtr("GROUP PRE for {{party}}"),
-			PostInstruct: strPtr("GROUP POST for {{party}}"),
+			Group:                 strPtr("GROUP PRE for {{party}}"),
+			PostInstruct:          strPtr("GROUP POST for {{party}}"),
+			PostInstructPiggyback: strPtr("GROUP POST for {{party}}"),
 		},
 	}}); err != nil {
 		t.Fatalf("settings: %v", err)
@@ -137,8 +138,8 @@ func TestPartyGroupedExpandsPartyContext(t *testing.T) {
 }
 
 // TestSinglePartyMemberUsesIndividualPrompt pins that a grouped setting with
-// only one triggered member degrades to the single-member prompt (no <turn>
-// wrapper instruction).
+// only one triggered member uses the single instruction's own <turn> wrapper
+// instead of the grouped multi-character prompt.
 func TestSinglePartyMemberUsesIndividualPrompt(t *testing.T) {
 	t.Parallel()
 	m, fs, store, chatID := newReplyStack(t)
@@ -168,18 +169,22 @@ func TestSinglePartyMemberUsesIndividualPrompt(t *testing.T) {
 		if strings.Contains(msg.Content, "GROUP PRE") || strings.Contains(msg.Content, "GROUP POST") {
 			t.Fatalf("single member used grouped prompt: %+v", msg)
 		}
-		if strings.Contains(msg.Content, "<turn character=") {
-			t.Fatalf("single member prompt contains a turn wrapper: %+v", msg)
-		}
 	}
 	foundPre := false
+	foundTurn := false
 	for _, msg := range tr.calls[1] {
 		if strings.Contains(msg.Content, "SINGLE PRE for Mira") {
 			foundPre = true
 		}
+		if strings.Contains(msg.Content, `<turn character="Mira">`) {
+			foundTurn = true
+		}
 	}
 	if !foundPre {
 		t.Fatalf("single pre missing: %+v", tr.calls[1])
+	}
+	if !foundTurn {
+		t.Fatalf("single prompt missing its turn wrapper: %+v", tr.calls[1])
 	}
 }
 

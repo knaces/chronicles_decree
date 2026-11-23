@@ -53,11 +53,14 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.instruct_grouping.instruct_system_header` | `string` | `defines/formatting.json` | <instructions> |
 | `user.instruct_grouping.instruct_volatile_footer` | `string` | `defines/formatting.json` | </dynamic_references> |
 | `user.instruct_grouping.instruct_volatile_header` | `string` | `defines/formatting.json` | <dynamic_references> |
-| `user.party_generation.group` | `string` | `defines/instructions.json` | It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presens… |
-| `user.party_generation.post_instruct` | `string` | `defines/instructions.json` | Generate a reply for {{user}} without blurring characters into one voice. |
-| `user.party_generation.single` | `string` | `defines/instructions.json` | It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presens… |
+| `user.party_generation.group` | `string` | `defines/instructions.json` | It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advanc… |
+| `user.party_generation.group_sticky` | `string` | `defines/instructions.json` | It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advanc… |
+| `user.party_generation.post_instruct` | `string` | `defines/instructions.json` | Generate a turn for ( {{party}} ) without blurring characters into one voice. |
+| `user.party_generation.post_instruct_piggyback` | `string` | `defines/instructions.json` | Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response i… |
+| `user.party_generation.single` | `string` | `defines/instructions.json` | It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the… |
+| `user.party_generation.single_sticky` | `string` | `defines/instructions.json` | It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the… |
 | `user.party_prefix` | `string` | `defines/formatting.json` | ### {{self}} |
-| `user.promptbook` | `[]object` | `defines/instructions.json` | [{"created_by":"System","name":"Image trigger","note":"Optional image instruction for the image_tag regex rule… |
+| `user.promptbook` | `[]object` | `defines/instructions.json` | [{"created_by":"System","default_ref":true,"name":"User agency","note":"Early instruction establishing {{user}… |
 | `user.regex.from_provider` | `[]object` | `defines/instructions.json` | [{"boundary_begin":"\u003cimage[^\u003e]*\u003e","boundary_end":"\u003c/image\u003e","capture_once":true,"comm… |
 | `user.scroll.budget.compression` | `string` | `configs/scroll.json` | middle |
 | `user.scroll.budget.current_turn_percent` | `int` | `configs/scroll.json` | 5 |

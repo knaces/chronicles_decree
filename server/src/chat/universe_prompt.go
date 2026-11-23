@@ -243,13 +243,24 @@ func characterInfoBlock(members []partyMember) *scroll.Block {
 	}
 }
 
-// activeMembers loads the enabled, present roster for the user payload.
+// activeMembers loads the roster used by party prompt context. Sticky mode
+// limits it to members currently onstage; normal mode has no offstage state.
 func (m *Manager) activeMembers(ctx context.Context, chatID int64) []partyMember {
 	roster, err := m.partyRoster(ctx, chatID)
 	if err != nil {
 		return nil
 	}
-	return roster
+	settings, err := m.EffectivePartySettings(ctx, chatID)
+	if err != nil || settings.TriggerMode != PartyTriggerModeSticky {
+		return roster
+	}
+	out := make([]partyMember, 0, len(roster))
+	for _, pm := range roster {
+		if partyPresent(pm.Cfg) {
+			out = append(out, pm)
+		}
+	}
+	return out
 }
 
 // membersFromResults resolves party results back to roster members for

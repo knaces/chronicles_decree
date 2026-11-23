@@ -183,6 +183,18 @@ export class PartySettingsForm extends LitElement {
             label="party enabled"
             text="Turns the party turn engine on for this chat. Members still speak only when their triggers fire."
           ></ui-help>
+          <label>trigger mode <ui-help
+            label="trigger mode"
+            text="Normal keeps every trigger independent. Sticky makes onstage/offstage a scene state: keyword matches bring a member back onstage, and turn-counter/probability triggers fire only while the member is onstage."
+          ></ui-help>
+            <select
+              .value=${d.trigger_mode}
+              @change=${(e: Event) => this.patchDraft({ trigger_mode: (e.target as HTMLSelectElement).value as PartySettings["trigger_mode"] })}
+            >
+              <option value="normal">normal (independent triggers)</option>
+              <option value="sticky">sticky toggled (onstage/offstage)</option>
+            </select>
+          </label>
           <div class="grid">
             <label>party text shown in <ui-help
               label="party text shown in"
@@ -268,8 +280,15 @@ export class PartySettingsForm extends LitElement {
           <details class="sets">
             <summary>Instruction sets</summary>
             ${this.promptField("single instruction", d.single, (text) => this.patchDraft({ single: text }))}
-            ${this.promptField("post instruction", d.party_post, (text) => this.patchDraft({ party_post: text }))}
+            ${this.promptField("single sticky instruction", d.single_sticky, (text) => this.patchDraft({ single_sticky: text }))}
             ${this.promptField("group instruction", d.group, (text) => this.patchDraft({ group: text }))}
+            ${this.promptField("group sticky instruction", d.group_sticky, (text) => this.patchDraft({ group_sticky: text }))}
+            ${this.promptField("post instruction", d.party_post, (text) => this.patchDraft({ party_post: text }))}
+            ${this.promptField("piggyback post instruction", d.party_post_piggyback, (text) => this.patchDraft({ party_post_piggyback: text }))}
+            <div class="hint">
+              Sticky variants replace the top instruction when trigger mode is sticky. The piggyback post
+              reinforces the turn format when the cached universe prefix pushes the top instruction down.
+            </div>
           </details>
         </section>
 

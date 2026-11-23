@@ -103,8 +103,9 @@ func TestPromptGoldenPartyIndividual(t *testing.T) {
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
 		PartyResponse: strPtr(chat.PartyResponseIndividual),
 		PartyGeneration: &chat.PartyGenerationPatch{
-			Single:       strPtr("SINGLE PRE for {{party}} by {{user}}"),
-			PostInstruct: strPtr("SINGLE POST for {{party}}"),
+			Single:                strPtr("SINGLE PRE for {{party}} by {{user}}"),
+			PostInstruct:          strPtr("SINGLE POST for {{party}}"),
+			PostInstructPiggyback: strPtr("SINGLE POST for {{party}}"),
 		},
 	}}); err != nil {
 		t.Fatalf("settings: %v", err)

@@ -40,6 +40,7 @@ export interface PartyManagerHost {
   displayMode(): "panel" | "last-reply" | "both";
   memberConfig(member: PartyMember): PartyConfig;
   memberPresent(cfg: PartyConfig): boolean;
+  triggerMode(): "normal" | "sticky";
   triggerSummaryLabel(member: PartyMember): string;
   jobState(memberId: number): string;
   personaOptions(personas: Character[]): SelectOption[];
@@ -89,6 +90,7 @@ function renderMember(host: PartyManagerHost, member: PartyMember) {
   const cfg = host.memberConfig(member);
   const enabled = cfg.enabled ?? true;
   const present = host.memberPresent(cfg);
+  const sticky = host.triggerMode() === "sticky";
   const name = store.memberName(member.id);
   const isUserSlot = member.id === 0;
   const job = host._jobs[member.id];
@@ -105,7 +107,9 @@ function renderMember(host: PartyManagerHost, member: PartyMember) {
         <span class="dot ${enabled ? "on" : "off"}"></span>
         <entity-avatar .src=${avatar ? characterAvatarURL(avatar.id, avatar.images) : ""} .name=${name} .size=${26}></entity-avatar>
         <span class="name">${name}${isUserSlot ? html`<span class="muted"> (user)</span>` : null}</span>
-        <span class="meta">${isUserSlot ? "user slot" : host.triggerSummaryLabel(member)} · ${host.jobState(member.id)}</span>
+        <span class="meta">${isUserSlot
+          ? "user slot"
+          : `${host.triggerSummaryLabel(member)}${sticky && !present ? " · offstage" : ""}`} · ${host.jobState(member.id)}</span>
       </div>
       ${isUserSlot
         ? html`<div class="persona">
@@ -161,7 +165,7 @@ function renderMember(host: PartyManagerHost, member: PartyMember) {
                 void host.toggle(member);
               }}
             >${enabled ? "disable" : "enable"}</button>`}
-        ${isUserSlot
+        ${isUserSlot || !sticky
           ? null
           : html`<button
               @click=${(e: Event) => {
@@ -335,6 +339,7 @@ function renderTriggerModal(host: PartyPanelHost) {
       .name=${store.memberName(member.id)}
       .draft=${host._triggerDraft}
       .connections=${host._connections}
+      .mode=${host.triggerMode()}
       @save=${host.saveTriggers}
       @close=${host.closeTriggers}
       @reload-connections=${() => void host.loadConnections()}

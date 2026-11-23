@@ -294,12 +294,13 @@ flowchart LR
 - Natively supported. Party membership is **per chat** (member 0 = User); universe cards supply predefined character cards for import.
 - Source: Can exist in universe templates for import, self created, and imported from other users
 - Instruction scopes (append-only, never replacement):
-	- Shipped prompts (`defaults/defines/instructions.json`) `user.party_generation` / `user.universe_generation`: the base single/group prompts, wrappers, pacing, and post instructions
+	- Shipped prompts (`defaults/defines/instructions.json`) `user.party_generation` / `user.universe_generation`: the base single/group and sticky single/group prompts, wrappers, pacing, and post instructions
 	- Profile (`user.config.party` / `user.config.party_generation` / `user.config.universe_generation`): additional appends and connection defaults
 	- Chat/party overrides: additional appends
 	Universe and character cards never contribute party prompt text. Resolution order is base -> profile -> chat. Each layer appends its non-empty text; the base formatting rules are never removed.
+	- `party_generation.single`/`group` are the top instruction; `single_sticky`/`group_sticky` replace them in sticky mode. `post_instruct` follows; piggyback calls append `post_instruct_piggyback` instead so the `<turn>` format is reinforced after the cached prefix.
 - Party generation and universe generation are separate pipelines. Authoritative block order, cache identity, and the universe `user`/`grouped`/`individual` modes live in `docs/plans/party-generation.md` and `docs/plans/scrollcache-identity.md`.
-- Party generation piggybacks the universe payload when the call runs on the universe connection identity (base URL + secret account + model) and `party_specialized.enabled` is false: `party_generation.single|group` -> `[party_personality]`+`[party_example]` -> triggered lore -> cached scroll minus the last four continuous turns -> `post_instruct`. A different connection uses the short format automatically (party instructions -> triggered lore -> history bounded by the connection's `context_size` (MCW), or its `party_specialized` window) with its own identity cache. Enabling `party_specialized` on the universe connection is the deliberate cache-breaking choice.
+- Party generation piggybacks the universe payload when the call runs on the universe connection identity (base URL + secret account + model) and `party_specialized.enabled` is false: `party_generation.single|group` (or the sticky variant) -> `[party_personality]`+`[party_example]` -> triggered lore -> cached scroll minus the last four continuous turns -> `post_instruct_piggyback`. A different connection uses the short format automatically (party instructions -> triggered lore -> history bounded by the connection's `context_size` (MCW), or its `party_specialized` window -> `post_instruct`) with its own identity cache. Enabling `party_specialized` on the universe connection is the deliberate cache-breaking choice.
 - Universe response to party:
 	- The default reuses the universe connection's scroll cache; a different universe party-response connection (or `party_specialized.enabled`) selects the short universe-party payload bounded by that connection's window.
 	- `universe_generation.party.header/footer` wrap the party message(s); `party.pacing` + `party.post_instruct` follow.
@@ -308,11 +309,12 @@ flowchart LR
 - Character `personality`/`example` and universe `example`/`party_example` are the party-specific blocks; `description`/`notes`/`entries` remain G5 lore.
 - The optional universe party-response connection is a profile-database override (profile default + per-universe `universe_override` row), never a universe card or a shipped-defaults value.
 - Response formats:
-	- Grouped: `<turn character="Name">...</turn>` blocks, one per character. `OFFSTAGE` inside a block marks that member absent.
-	- Individual: the member's raw response text; a bare `OFFSTAGE` marks the member absent.
+	- Single and grouped calls both use `<turn character="Name">...</turn>` blocks. A single call writes one block for the selected member; a grouped call writes one block per character.
+	- An empty `<turn>` block means silent (no turn). `OFFSTAGE` inside a block marks that member offstage in sticky mode; normal mode ignores the state. A free-text individual reply without a block is accepted as compatibility.
 - Flexible
 	- Party Response Generation: Individual (concurrent or turn based) or a single consolidated grouped party generation request
 		- Generation Triggers (who needs to speak):
+			- Trigger modes: `normal` keeps the concurrent triggers independent; `sticky` makes `state.present` a scene variable (keyword/toggle matches bring a member onstage, turn-counter/probability fire only while onstage, and the user or an OFFSTAGE reply takes them offstage).
 			- Turn Counter: 0 = disabled, 1 = Always, 2+ = multiple turns | option for what constitute a turn (universe only, full round rotation, any turn)
 			- Probability based
 			- Single Turn triggers: keyword name/nickname based

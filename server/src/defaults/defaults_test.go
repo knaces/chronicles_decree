@@ -168,6 +168,12 @@ func TestShippedDefaultsParse(t *testing.T) {
 	if d.User.PartyGeneration.PostInstruct == "" {
 		t.Fatalf("shipped defaults missing party post instruction: %+v", d.User)
 	}
+	if d.User.PartyGeneration.SingleSticky == "" || d.User.PartyGeneration.GroupSticky == "" {
+		t.Fatalf("shipped defaults missing sticky party instructions: %+v", d.User)
+	}
+	if d.User.PartyGeneration.PostInstructPiggyback == "" {
+		t.Fatalf("shipped defaults missing piggyback post instruction: %+v", d.User)
+	}
 	if len(d.User.UniverseGeneration.Party.Pacing.Select) == 0 {
 		t.Fatalf("shipped defaults missing party pacing: %+v", d.User)
 	}

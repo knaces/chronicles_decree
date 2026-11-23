@@ -370,6 +370,10 @@ export class PartyManager extends LitElement {
     return cfg.state?.present !== false;
   }
 
+  triggerMode(): "normal" | "sticky" {
+    return this._settings?.trigger_mode ?? "normal";
+  }
+
   jobState(memberId: number): string {
     return this._jobs[memberId]?.state ?? "idle";
   }
@@ -425,7 +429,14 @@ export class PartyManager extends LitElement {
   async setPresent(member: PartyMember, present: boolean): Promise<void> {
     if (!store.activeChatId) return;
     const cfg = this.memberConfig(member);
-    const config = { ...cfg, state: { ...(cfg.state ?? {}), present } };
+    const config: PartyConfig = { ...cfg, state: { ...(cfg.state ?? {}), present } };
+    if (!present && config.triggers?.toggle) {
+      // Offstage and an active toggled keyword cannot both be true.
+      config.triggers = {
+        ...config.triggers,
+        toggle: { ...config.triggers.toggle, active: false },
+      };
+    }
     await api.chats.updateParty(store.activeChatId, member.id, member.persona, config);
     await store.refreshParty();
   }

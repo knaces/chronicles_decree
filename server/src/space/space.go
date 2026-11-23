@@ -26,6 +26,7 @@ import (
 	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/quickreplies"
+	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/secrets"
@@ -552,6 +553,18 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 		if jsonErr := json.Unmarshal(rec.Config, &stored); jsonErr != nil {
 			log.Printf("space %d: profile prompt snapshot: %v", userID, jsonErr)
 		} else {
+			// New instruction variants have no stored value in an older
+			// snapshot. Prefer the current shipped text over the bare
+			// fallback; an empty shipped value still means "disabled".
+			if strings.TrimSpace(stored.PartyGeneration.SingleSticky) == "" {
+				stored.PartyGeneration.SingleSticky = m.defaults.User.PartyGeneration.SingleSticky
+			}
+			if strings.TrimSpace(stored.PartyGeneration.GroupSticky) == "" {
+				stored.PartyGeneration.GroupSticky = m.defaults.User.PartyGeneration.GroupSticky
+			}
+			if strings.TrimSpace(stored.PartyGeneration.PostInstructPiggyback) == "" {
+				stored.PartyGeneration.PostInstructPiggyback = m.defaults.User.PartyGeneration.PostInstructPiggyback
+			}
 			snapshot = defaults.EnsureUser(stored)
 		}
 	case errors.Is(err, storage.ErrNotFound):
@@ -605,23 +618,46 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 		p.Config["defaults_regex_seeded"] = true
 		changed = true
 	}
-	if p.Config["defaults_seeded"] != true && len(m.defaults.User.Promptbook) > 0 {
-		seeded := true
-		for _, preset := range m.defaults.User.Promptbook {
+	seedPromptbook := func(presets []defaults.PromptbookPreset) ([]string, bool) {
+		var defaultRefs []string
+		for _, preset := range presets {
 			if strings.TrimSpace(preset.Name) == "" || strings.TrimSpace(preset.Text) == "" {
 				continue
 			}
-			if _, err := promptbooks.Upsert(ctx, promptbook.Entry{
+			entry, err := promptbooks.Upsert(ctx, promptbook.Entry{
 				Name: preset.Name, Note: preset.Note, Text: preset.Text,
 				CreatedBy: preset.CreatedBy, Version: preset.Version,
-			}); err != nil {
+			})
+			if err != nil {
 				log.Printf("space %d: seed promptbook %q: %v", userID, preset.Name, err)
-				seeded = false
-				break
+				return nil, false
+			}
+			if preset.DefaultRef {
+				defaultRefs = append(defaultRefs, entry.Name)
 			}
 		}
-		if seeded {
+		return defaultRefs, true
+	}
+	if p.Config["defaults_seeded"] != true && len(m.defaults.User.Promptbook) > 0 {
+		if defaultRefs, ok := seedPromptbook(m.defaults.User.Promptbook); ok {
 			p.Config["defaults_seeded"] = true
+			p.Config["defaults_promptbook_refs_seeded"] = true
+			addPromptbookRefs(p.Config, defaultRefs)
+			changed = true
+		}
+	}
+	// Profiles that already consumed the original promptbook seed still get
+	// shipped default-attached entries once.
+	if p.Config["defaults_promptbook_refs_seeded"] != true {
+		var defaultsOnly []defaults.PromptbookPreset
+		for _, preset := range m.defaults.User.Promptbook {
+			if preset.DefaultRef {
+				defaultsOnly = append(defaultsOnly, preset)
+			}
+		}
+		if defaultRefs, ok := seedPromptbook(defaultsOnly); ok {
+			p.Config["defaults_promptbook_refs_seeded"] = true
+			addPromptbookRefs(p.Config, defaultRefs)
 			changed = true
 		}
 	}
@@ -635,6 +671,26 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 		log.Printf("space %d: seed profile defaults: %v", userID, err)
 	}
 	return snapshot
+}
+
+// addPromptbookRefs merges shipped default entries into the profile's
+// promptbook reference list without duplicating names.
+func addPromptbookRefs(config map[string]any, add []string) {
+	if len(add) == 0 {
+		return
+	}
+	var existing []string
+	switch v := config["promptbook"].(type) {
+	case []string:
+		existing = v
+	case []any:
+		for _, item := range v {
+			if name, ok := item.(string); ok {
+				existing = append(existing, name)
+			}
+		}
+	}
+	config["promptbook"] = refs.Merge(existing, add)
 }
 
 // promptSnapshotVersion is a short content hash used to tell reloads apart.

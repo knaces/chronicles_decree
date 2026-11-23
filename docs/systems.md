@@ -213,6 +213,9 @@ is never sorted at runtime and `scroll_test.go` pins the exact block order.
 1. **Static:** card instructions → profile/chat promptbook supplements → scenario instruction → chat
    defines → party cast (names only) → baked lorebook references (G1/G2/G4 plus
    G5 character description/entries).
+   The chat-defines block names the user-row persona when one is selected,
+   otherwise the profile name (matching `{{user}}`); a user persona's sheet
+   still contributes its G5 description/notes/entries.
 2. **Scroll:** summary head → compressed middle → verbatim base → living
    lorebook appends → new turns.
 3. **Transient:** transient/probability references (including G5 character notes).
@@ -619,12 +622,26 @@ it, serves through it, and deletes chat assets through it.
   read/creation, model/connection, timestamps, job id, current/stale), and
   Payload (the exact provider body when opt-in debug capture stored it).
 - Party members are chat rows `id=0` (user) / `>0` (NPC) with typed config.
-- Replies may be individual or grouped; grouped output is parsed from
-  `<turn character="Name">` blocks (also accepts `speaker`/`name`/`who`,
-  quoted or unquoted names, and provider-escaped tags). A single triggered
-  member always uses the individual prompt even when the chat setting is
-  grouped, so it never sees the `<turn>` wrapper instruction. `OFFSTAGE`
-  hides a member.
+  `party.settings.trigger_mode` is `normal` (default) or `sticky`. Normal ORs
+  the concurrent triggers independently and has no onstage state: turn
+  counter, probability, single-turn keyword, and toggled keyword all apply.
+  Sticky makes `state.present` a scene variable: a keyword/toggle match brings
+  an offstage member back onstage, turn-counter/probability fire only while
+  onstage, and the user (panel button, shown only in sticky) or an `OFFSTAGE`
+  reply takes the member offstage. `# Party`/G5 stay trigger-based and include
+  enabled members in both modes.
+- Both individual and grouped output are parsed from `<turn character="Name">`
+  blocks (also accepts `speaker`/`name`/`who`, quoted or unquoted names, and
+  provider-escaped tags). A single triggered member uses the single prompt,
+  which also requests its own `<turn>` block; a free-text reply without a block
+  is accepted as compatibility. An empty `<turn>` block, an empty reply, or an
+  omitted grouped member produces no turn (and keeps the pending placeholder
+  empty), so a silent member never becomes a blank history row. The top
+  instruction is `party_generation.single`/`group`, replaced by
+  `single_sticky`/`group_sticky` in sticky mode; `post_instruct` follows, and
+  piggyback calls use `post_instruct_piggyback` instead. `OFFSTAGE` inside a
+  block is processed in every mode, but only sticky selection reads
+  `state.present`.
 - Party placement is slot-based: main reply, one reserved slot per selected
   member in sort/roster order, then the universe reaction after every selected
   party slot. A grouped response written out of order cannot reorder the
@@ -635,12 +652,13 @@ it, serves through it, and deletes chat assets through it.
   `docs/plans/party-generation.md` and `docs/plans/scrollcache-identity.md`.
   **Party generation** piggybacks the universe payload when the call runs on
   the universe connection identity (base URL + secret account + model) and
-  `party_specialized.enabled` is false: `single|group` →
-  `[party_personality]`+`[party_example]` → triggered lore → cached scroll
-  minus the last four continuous turns → `post_instruct`. A different
-  connection uses the short format automatically (party instructions →
-  triggered lore → history bounded by the connection's `context_size` (MCW),
-  or its `party_specialized` window when enabled)
+  `party_specialized.enabled` is false: `single|group` (or the sticky
+  variant) → `[party_personality]`+`[party_example]` → triggered lore →
+  cached scroll minus the last four continuous turns →
+  `post_instruct_piggyback`. A different connection uses the short format
+  automatically (party instructions → triggered lore → history bounded by the
+  connection's `context_size` (MCW), or its `party_specialized` window when
+  enabled → `post_instruct`) with its own identity cache.
   with its own identity cache. Enabling `party_specialized` on the universe
   connection is the deliberate cache-breaking choice.
 - Party-authored history posts use the configurable

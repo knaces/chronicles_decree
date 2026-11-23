@@ -24,12 +24,13 @@ type partyMember struct {
 	Char character.Character
 }
 
-// partyResult is one generated party reaction.
+// partyResult is one generated party reaction. Skip means the member
+// produced no turn (OFFSTAGE or an empty report).
 type partyResult struct {
 	Member   int64
 	Name     string
 	Text     string
-	Offstage bool
+	Skip     bool
 	TurnID   int64
 	DraftKey string
 }
@@ -41,7 +42,9 @@ func (m *Manager) partyRand() float64 {
 	return rand.Float64()
 }
 
-// partyRoster loads enabled, resolvable NPC members in id order.
+// partyRoster loads enabled, resolvable NPC members in id order. Presence is
+// resolved by the trigger mode, not here: normal mode ignores it and sticky
+// mode can bring a member back onstage during selection.
 func (m *Manager) partyRoster(ctx context.Context, chatID int64) ([]partyMember, error) {
 	rows, err := m.store.ListPartyMembers(ctx, chatID)
 	if err != nil {
@@ -53,7 +56,7 @@ func (m *Manager) partyRoster(ctx context.Context, chatID int64) ([]partyMember,
 			continue
 		}
 		cfg := ParsePartyConfig(row.Config)
-		if !cfg.IsEnabled() || !partyPresent(cfg) {
+		if !cfg.IsEnabled() {
 			continue
 		}
 		if m.characters == nil {
@@ -69,6 +72,9 @@ func (m *Manager) partyRoster(ctx context.Context, chatID int64) ([]partyMember,
 }
 
 // selectPartyMembers applies each member's trigger set and the party sort.
+// Normal mode ORs the triggers independently. Sticky mode lets a keyword
+// (or an already-toggled member) re-enter the scene, then gates the remaining
+// triggers on presence.
 func (m *Manager) selectPartyMembers(ctx context.Context, chatID int64, settings PartySettings, latestReply string) ([]partyMember, error) {
 	roster, err := m.partyRoster(ctx, chatID)
 	if err != nil {
@@ -81,12 +87,20 @@ func (m *Manager) selectPartyMembers(ctx context.Context, chatID int64, settings
 	counts := partyTurnCountsFor(turns)
 	reply := strings.ToLower(latestReply)
 	var chosen []partyMember
-	for _, pm := range roster {
+	for i := range roster {
+		pm := &roster[i]
+		present, entered := partyEntersScene(settings.TriggerMode, &pm.Cfg, reply)
+		if entered {
+			_ = m.setPartyPresent(ctx, chatID, pm.Row.ID, true)
+		}
+		if !present {
+			continue
+		}
 		if resolvePartyToggle(&pm.Cfg, reply) {
 			_ = m.setPartyToggleActive(ctx, chatID, pm.Row, true)
 		}
 		if partyTriggerFires(pm.Cfg, counts, reply, m.partyRand) {
-			chosen = append(chosen, pm)
+			chosen = append(chosen, *pm)
 		}
 	}
 	if len(chosen) == 0 {
@@ -247,13 +261,19 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 			}
 			m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, short)
 			promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
-			res, err := m.commitPartyText(ctx, chatID, pm, final, groupID, mainKey, mainPosition, mainTurnID, memberSlot[pm.Row.ID], gen.reasoning, promptMeta)
+			body, ok := partySingleText(final, pm)
+			if !ok {
+				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				_ = emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: pm.Row.ID, Text: ""})
+				continue
+			}
+			res, err := m.commitPartyText(ctx, chatID, pm, body, groupID, mainKey, mainPosition, mainTurnID, memberSlot[pm.Row.ID], gen.reasoning, promptMeta)
 			if err != nil {
 				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			if res.Offstage {
+			if res.Skip {
 				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: pm.Row.ID, Text: ""})
 				continue
@@ -310,7 +330,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			if res.Offstage {
+			if res.Skip {
 				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: pm.Row.ID, Text: ""})
 				continue
@@ -353,19 +373,38 @@ func matchMember(members []partyMember, name string) (partyMember, bool) {
 	return partyMember{}, false
 }
 
+// partySingleText resolves one member's response through the same <turn>
+// parser as grouped calls. A response without any turn block is accepted as
+// compatibility, but a turn block for another member never gets attributed to
+// this one. An empty block is a silent turn and yields an empty body.
+func partySingleText(raw string, pm partyMember) (string, bool) {
+	sections := parseGroupSections(raw)
+	if len(sections) == 0 {
+		return strings.TrimSpace(raw), true
+	}
+	for _, section := range sections {
+		if _, ok := matchMember([]partyMember{pm}, section.Name); ok {
+			return section.Text, true
+		}
+	}
+	return "", false
+}
+
 // commitPartyText applies outbound regex, persists the turn, and records
-// the member's last turn. A bare OFFSTAGE (individual) or an OFFSTAGE
-// turn body (grouped) marks the member present=false without a turn.
+// the member's last turn. A bare OFFSTAGE (individual) or an OFFSTAGE turn
+// body (grouped) marks the member absent without a turn. Empty or
+// regex-emptied text also produces no turn, so a silent character never
+// becomes an empty history row. Presence only affects sticky-mode selection.
 func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMember, raw, groupID, mainKey string, mainPosition float64, mainTurnID int64, seq int, reasoning string, prompt *storage.PromptMeta) (partyResult, error) {
 	body := strings.TrimSpace(raw)
 	if strings.EqualFold(body, "OFFSTAGE") {
 		if err := m.markOffstage(ctx, chatID, pm); err != nil {
 			return partyResult{}, err
 		}
-		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Offstage: true}, nil
+		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Skip: true}, nil
 	}
 	if body == "" {
-		return partyResult{}, fmt.Errorf("chat: empty party response")
+		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Skip: true}, nil
 	}
 	slot := fmt.Sprintf("party:%d", pm.Row.ID)
 	key := draftKeyFor(groupID, slot)
@@ -380,7 +419,7 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 	blocks := m.extractReplyBlocks(ctx, chatID, body, false, replyCtx)
 	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyGeneration)
 	if strings.TrimSpace(text) == "" {
-		return partyResult{}, fmt.Errorf("chat: empty party response")
+		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Skip: true}, nil
 	}
 	_, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "party",

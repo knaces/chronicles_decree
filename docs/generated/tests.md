@@ -202,12 +202,18 @@
 | `server/src/chat/p0_test.go` | `TestRecoverInterruptedImages` | test |
 | `server/src/chat/p0_test.go` | `TestSettingsPatchAtomic` | test |
 | `server/src/chat/party_connection_test.go` | `TestPartyConnectionZeroClearsOverride` | test |
+| `server/src/chat/party_connection_test.go` | `TestPartyGenerationStickyAndPiggybackAppends` | test |
 | `server/src/chat/party_display_test.go` | `TestPartyDisplaySetting` | test |
+| `server/src/chat/party_engine_test.go` | `TestPartyEmptyGroupedTurnCommitsNothing` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartyGroupedRound` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartyIndividualRound` | test |
+| `server/src/chat/party_engine_test.go` | `TestPartyModeInstructionsAndPiggybackPost` | test |
+| `server/src/chat/party_engine_test.go` | `TestPartyNormalOffstageIsProcessed` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartyOffstage` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartySettingsResolve` | test |
+| `server/src/chat/party_engine_test.go` | `TestPartySingleTurnParsing` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartySwipePerMember` | test |
+| `server/src/chat/party_engine_test.go` | `TestPartyTriggerModes` | test |
 | `server/src/chat/party_flow_test.go` | `TestGeneratePartyForMember` | test |
 | `server/src/chat/party_flow_test.go` | `TestGeneratePartyOutOfTurn` | test |
 | `server/src/chat/party_flow_test.go` | `TestPartyFlowOrder` | test |
@@ -223,6 +229,7 @@
 | `server/src/chat/party_test.go` | `TestPartyConfigAndNotifications` | test |
 | `server/src/chat/party_test.go` | `TestPartySeedFromProfile` | test |
 | `server/src/chat/party_triggers_config_test.go` | `TestPartyTriggerConfig` | test |
+| `server/src/chat/party_triggers_internal_test.go` | `TestPartyEntersSceneModes` | test |
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTriggerFires` | test |
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTurnCountsFor` | test |
 | `server/src/chat/payload_internal_test.go` | `TestPromptMetaStoresRequest` | test |
@@ -602,6 +609,7 @@
 | `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetPercentCT` | test |
 | `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetShares` | test |
 | `server/src/scroll/scroll_test.go` | `TestCharacterSelfMacro` | test |
+| `server/src/scroll/scroll_test.go` | `TestChatDefineUsesUserPersona` | test |
 | `server/src/scroll/scroll_test.go` | `TestChatScopedPromptbookRefs` | test |
 | `server/src/scroll/scroll_test.go` | `TestCompressedTextInPayload` | test |
 | `server/src/scroll/scroll_test.go` | `TestContextWindowLayout` | test |
@@ -632,8 +640,10 @@
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
 | `server/src/space/space_test.go` | `TestIdleSpacesCloseAndReopen` | test |
+| `server/src/space/space_test.go` | `TestSpaceBackfillsPartyInstructions` | test |
 | `server/src/space/space_test.go` | `TestSpaceImportsCharacterTemplatesExplicitly` | test |
 | `server/src/space/space_test.go` | `TestSpaceResetKeepsConnections` | test |
+| `server/src/space/space_test.go` | `TestSpaceSeedsDefaultPromptbookRefs` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsProfileDefaults` | test |
 | `server/src/space/space_test.go` | `TestSpacesAreIsolated` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeClearWinsOverValue` | test |
@@ -1348,7 +1358,9 @@
 | `webui/app/src/state/party-draft.test.ts` | ignores pending placeholders and non-party drafts |
 | `webui/app/src/state/party-draft.test.ts` | party draft selection |
 | `webui/app/src/state/party-draft.test.ts` | returns the live draft for the member |
+| `webui/app/src/state/party-helpers.test.ts` | carries sticky and piggyback instruction appends |
 | `webui/app/src/state/party-helpers.test.ts` | carries the party display mode through the draft and patch |
+| `webui/app/src/state/party-helpers.test.ts` | carries the trigger mode through the draft and patch |
 | `webui/app/src/state/party-helpers.test.ts` | distinguishes inherit-profile from the chat connection |
 | `webui/app/src/state/party-helpers.test.ts` | keeps a positive connection and clamps the counter |
 | `webui/app/src/state/party-helpers.test.ts` | keeps profile-only keys and splits generation from party |

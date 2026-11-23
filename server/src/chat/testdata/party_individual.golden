@@ -11,7 +11,7 @@ Mira sheet.
 --- 3 assistant ---
 Main reply.
 --- 4 system ---
-You are Mira. Respond in character to the current scene.
+You are Mira. Respond in character to the current scene inside a <turn character="Mira">...</turn> block; an empty block means silent or offstage.
 
 SINGLE PRE for Mira by User
 
@@ -21,8 +21,6 @@ SINGLE PRE for Mira by User
 
 Mira sheet.
 --- 5 user ---
-Generate a reply for User without blurring characters into one voice.
+Generate a turn for Mira without blurring characters into one voice. Wrap each character's response in a <turn character="Name">...</turn> block.
 
 SINGLE POST for Mira
-
-Continue the scene. Write Mira's next reaction in character. Reply with the response text only; write OFFSTAGE alone if the character is not present.

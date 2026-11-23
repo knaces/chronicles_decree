@@ -62,6 +62,54 @@ func TestPartyTriggerFires(t *testing.T) {
 	}
 }
 
+func TestPartyEntersSceneModes(t *testing.T) {
+	t.Parallel()
+	offstage := func() PartyConfig {
+		return PartyConfig{
+			State: map[string]any{"present": false},
+			Triggers: &PartyTriggers{
+				Keywords: &PartyKeywordTrigger{Keywords: []string{"Mira"}},
+			},
+		}
+	}
+
+	// Normal mode has no onstage/offstage concept: presence is ignored.
+	cfg := offstage()
+	if ok, changed := partyEntersScene(PartyTriggerModeNormal, &cfg, ""); !ok || changed {
+		t.Fatalf("normal mode gated presence: ok=%v changed=%v", ok, changed)
+	}
+
+	// Sticky mode without a keyword keeps an offstage member out.
+	cfg = offstage()
+	if ok, changed := partyEntersScene(PartyTriggerModeSticky, &cfg, "jax speaks"); ok || changed {
+		t.Fatalf("sticky offstage member entered: ok=%v changed=%v", ok, changed)
+	}
+	if partyPresent(cfg) {
+		t.Fatal("presence changed without a keyword")
+	}
+
+	// A keyword match brings the member back onstage.
+	cfg = offstage()
+	if ok, changed := partyEntersScene(PartyTriggerModeSticky, &cfg, "mira enters"); !ok || !changed {
+		t.Fatalf("sticky keyword did not enter: ok=%v changed=%v", ok, changed)
+	}
+	if !partyPresent(cfg) {
+		t.Fatal("keyword did not set present")
+	}
+
+	// An already-toggled member is also onstage.
+	cfg = PartyConfig{
+		State:    map[string]any{"present": false},
+		Triggers: &PartyTriggers{Toggle: &PartyToggleTrigger{Keywords: []string{"Mira"}, Active: true}},
+	}
+	if ok, changed := partyEntersScene(PartyTriggerModeSticky, &cfg, ""); !ok || !changed {
+		t.Fatalf("active toggle did not enter: ok=%v changed=%v", ok, changed)
+	}
+	if !partyPresent(cfg) {
+		t.Fatal("active toggle did not set present")
+	}
+}
+
 func TestPartyTurnCountsFor(t *testing.T) {
 	t.Parallel()
 	member := int64(2)

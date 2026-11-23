@@ -157,12 +157,14 @@ func contributeScenario(_ context.Context, _ *Manager, e *Engine, env *rebuildEn
 }
 
 // contributeChatDefine adds the basic user identity that closes the
-// static order.
-func contributeChatDefine(_ context.Context, _ *Manager, e *Engine, env *rebuildEnv) error {
-	if env.profile.Name == "" {
+// static order. The chat's user-row persona names the user when one is
+// selected, matching {{user}}; otherwise the profile name is used.
+func contributeChatDefine(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
+	name := m.chatUserName(ctx, e.chatID, env.profile.Name)
+	if strings.TrimSpace(name) == "" {
 		return nil
 	}
-	text := "The user is " + env.profile.Name + "."
+	text := "The user is " + name + "."
 	e.static = append(e.static, Block{
 		Section: SectionStatic, Source: SourceChatDefine, Name: "user",
 		Role: "system", Text: text, Tokens: count(env.counter, text),

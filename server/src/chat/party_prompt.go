@@ -33,29 +33,36 @@ func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (pr
 // connection identity and the connection does not force specialization.
 // Otherwise the short party format is used.
 func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings PartySettings, members []partyMember, grouped bool, mainReply string, connID int64) ([]api.Message, bool, error) {
+	sticky := settings.TriggerMode == PartyTriggerModeSticky
 	pre := strings.TrimSpace(settings.PartyGeneration.Single)
-	post := strings.TrimSpace(settings.PartyGeneration.PostInstruct)
+	if sticky {
+		pre = strings.TrimSpace(settings.PartyGeneration.SingleSticky)
+	}
 	if grouped {
 		pre = strings.TrimSpace(settings.PartyGeneration.Group)
+		if sticky {
+			pre = strings.TrimSpace(settings.PartyGeneration.GroupSticky)
+		}
 	}
 
 	partyCtx := identity.DisplayName(members[0].Char.Name)
-	names := make([]string, 0, len(members))
-	for _, pm := range members {
-		names = append(names, identity.DisplayName(pm.Char.Name))
-	}
 	if grouped {
+		names := make([]string, 0, len(members))
+		for _, pm := range members {
+			names = append(names, identity.DisplayName(pm.Char.Name))
+		}
 		partyCtx = strings.Join(names, ", ")
 	}
 	// {{party}} is builder context; {{user}} is expanded by prompt.Messages.
 	pre = macros.ExpandParty(pre, partyCtx)
-	post = macros.ExpandParty(post, partyCtx)
+	shortPost := macros.ExpandParty(strings.TrimSpace(settings.PartyGeneration.PostInstruct), partyCtx)
+	piggybackPost := macros.ExpandParty(strings.TrimSpace(settings.PartyGeneration.PostInstructPiggyback), partyCtx)
 
 	gen, err := m.prepareGenerationFor(ctx, chatID, connID)
 	if err != nil {
 		// Preview paths may run without a secret store; fall back to the
 		// cache-preserving piggyback shape.
-		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, grouped, mainReply, pre, post, names)
+		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, mainReply, pre, piggybackPost)
 		return msgs, false, err
 	}
 	universeGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
@@ -63,16 +70,16 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 		!partySpecializedEnabled(&gen.rc)
 
 	if piggyback {
-		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, grouped, mainReply, pre, post, names)
+		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, mainReply, pre, piggybackPost)
 		return msgs, false, err
 	}
-	msgs, err := m.partyShortMessages(ctx, chatID, gen, members, grouped, mainReply, pre, post, names)
+	msgs, err := m.partyShortMessages(ctx, chatID, gen, members, mainReply, pre, shortPost)
 	return msgs, true, err
 }
 
 // partyPiggybackMessages reuses the universe payload prefix and appends the
 // party-specific tail.
-func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, members []partyMember, grouped bool, mainReply, pre, post string, names []string) ([]api.Message, error) {
+func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, members []partyMember, mainReply, pre, post string) ([]api.Message, error) {
 	prefix, turns, maxWindow, err := m.buildPartyHistoryBlocks(ctx, chatID)
 	if err != nil {
 		return nil, err
@@ -92,7 +99,7 @@ func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, memb
 		activeInfo: activeInfo, profile: profile, memberInfo: memberInfo,
 		mainReply: mainReply, pre: pre,
 		example:   m.partyExampleBlock(ctx, chatID),
-		post:      partyTail(post, grouped, names, members),
+		post:      post,
 		prefixLen: prefixLen, maxWindow: maxWindow,
 	}
 	return m.reactionMessages(ctx, chatID, plan), nil
@@ -101,7 +108,7 @@ func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, memb
 // partyShortMessages builds the short party format: party instructions,
 // triggered lore, history bounded by the connection window, then the post
 // instruction.
-func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *generation, members []partyMember, grouped bool, mainReply, pre, post string, names []string) ([]api.Message, error) {
+func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *generation, members []partyMember, mainReply, pre, post string) ([]api.Message, error) {
 	payload, err := m.contextWindowPartyFor(ctx, chatID, gen.rc.ID)
 	if err != nil {
 		return nil, err
@@ -124,33 +131,11 @@ func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *gen
 		layout: layoutPartyShort,
 		lore:   lore, turns: history, profile: profile, memberInfo: memberInfo,
 		pre: pre, example: example, mainReply: mainReply,
-		post:      partyTail(post, grouped, names, members),
+		post:      post,
 		prefixLen: prefixLen,
 		maxWindow: partySpecializedWindow(gen, payload.MaxWindow),
 	}
 	return m.reactionMessages(ctx, chatID, plan), nil
-}
-
-// partyTail joins the configured post instruction with the structural
-// response directive.
-func partyTail(post string, grouped bool, names []string, members []partyMember) string {
-	var directive string
-	if grouped {
-		directive = "Continue the scene. Write one short reaction for each character: " +
-			strings.Join(names, ", ") +
-			". Wrap every reaction in its own <turn character=\"Name\">...</turn> block, " +
-			"using the character's exact name. Put OFFSTAGE inside the block if the character is not present. " +
-			"Do not add text outside the turn blocks."
-	} else {
-		directive = "Continue the scene. Write " + identity.DisplayName(members[0].Char.Name) +
-			"'s next reaction in character. Reply with the response text only; " +
-			"write OFFSTAGE alone if the character is not present."
-	}
-	tail := strings.TrimSpace(post)
-	if tail != "" {
-		tail += "\n\n"
-	}
-	return tail + directive
 }
 
 // partyExampleBlock renders the active universe's party-generation example

@@ -27,9 +27,13 @@ var (
 	}
 	fallbackUser = User{
 		PartyGeneration: PartyGeneration{
-			Single:       "You are {{party}}. Respond in character to the current scene.",
-			Group:        "You portray the characters listed in {{party}}. Give each character a distinct response.",
+			Single:       "You are {{party}}. Respond in character to the current scene inside a <turn character=\"{{party}}\">...</turn> block; an empty block means silent or offstage.",
+			SingleSticky: "You are {{party}}. Respond in character inside a <turn character=\"{{party}}\">...</turn> block; use an empty block when onstage and silent, or OFFSTAGE inside the block when offstage.",
+			Group:        "You portray {{party}}. Wrap each character's reaction in its own <turn character=\"Name\">...</turn> block; an empty block means silent or offstage.",
+			GroupSticky:  "You portray {{party}}. Wrap each reaction in a <turn character=\"Name\">...</turn> block; use an empty block when onstage and silent, or OFFSTAGE inside the block when offstage.",
 			PostInstruct: "Generate a reply for {{user}} without blurring characters into one voice.",
+			PostInstructPiggyback: "Generate a turn for {{party}} without blurring characters into one voice. " +
+				"Wrap each character's response in a <turn character=\"Name\">...</turn> block.",
 		},
 		UniverseGeneration: UniverseGeneration{
 			User: UniverseUserGeneration{

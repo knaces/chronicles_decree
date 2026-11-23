@@ -35,8 +35,9 @@ func TestPartyPromptHonorsInboundRegex(t *testing.T) {
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
 		PartyResponse: strPtr(chat.PartyResponseIndividual),
 		PartyGeneration: &chat.PartyGenerationPatch{
-			Single:       strPtr("SINGLE PRE for {{party}} by {{user}}"),
-			PostInstruct: strPtr("SINGLE POST"),
+			Single:                strPtr("SINGLE PRE for {{party}} by {{user}}"),
+			PostInstruct:          strPtr("SINGLE POST"),
+			PostInstructPiggyback: strPtr("SINGLE POST"),
 		},
 	}}); err != nil {
 		t.Fatalf("settings: %v", err)
@@ -221,7 +222,7 @@ func TestFinalMessageRoleSetting(t *testing.T) {
 	}
 	party := tr.calls[1]
 	if last := party[len(party)-1]; last.Role != "system" ||
-		!strings.Contains(last.Content, "next reaction") {
+		!strings.Contains(last.Content, "without blurring") {
 		t.Fatalf("party final role = %+v", last)
 	}
 }

@@ -55,6 +55,33 @@ func (m *Manager) partyParticipants(ctx context.Context, chatID int64) ([]charac
 	return participants, nil
 }
 
+// chatUserName resolves the chat define name: the user-row persona's display
+// name when one is selected, else the profile name. This keeps "The user is
+// ..." consistent with the {{user}} macro.
+func (m *Manager) chatUserName(ctx context.Context, chatID int64, fallback string) string {
+	if m.characters == nil {
+		return fallback
+	}
+	rows, err := m.store.ListPartyMembers(ctx, chatID)
+	if err != nil {
+		return fallback
+	}
+	for _, row := range rows {
+		if row.ID != 0 || row.Persona < 1 {
+			continue
+		}
+		ch, err := m.characters.Get(ctx, row.Persona)
+		if err != nil {
+			return fallback
+		}
+		if name := strings.TrimSpace(identity.DisplayName(ch.Name)); name != "" {
+			return name
+		}
+		return fallback
+	}
+	return fallback
+}
+
 // partyCastBlock renders the consolidated "# Party" participant block.
 // Normal generation uses names only; descriptions/notes are character
 // lorebook entries in the reference blocks.

@@ -22,6 +22,7 @@ const (
 // PartySettings is the effective party generation configuration.
 type PartySettings struct {
 	Enabled                     bool   `json:"enabled"`
+	TriggerMode                 string `json:"trigger_mode"`
 	PartyResponse               string `json:"party_response"`
 	UniverseResponse            string `json:"universe_response"`
 	Sort                        string `json:"sort"`
@@ -47,9 +48,12 @@ type PacingPatch struct {
 
 // PartyGenerationPatch appends generation text at one layer.
 type PartyGenerationPatch struct {
-	Single       *string `json:"single,omitempty"`
-	Group        *string `json:"group,omitempty"`
-	PostInstruct *string `json:"post_instruct,omitempty"`
+	Single                *string `json:"single,omitempty"`
+	SingleSticky          *string `json:"single_sticky,omitempty"`
+	Group                 *string `json:"group,omitempty"`
+	GroupSticky           *string `json:"group_sticky,omitempty"`
+	PostInstruct          *string `json:"post_instruct,omitempty"`
+	PostInstructPiggyback *string `json:"post_instruct_piggyback,omitempty"`
 }
 
 // UniverseUserGenerationPatch overrides the scene-reply tail.
@@ -78,6 +82,7 @@ type UniverseGenerationPatch struct {
 // PartySettingsPatch is the override shape (nil = inherit).
 type PartySettingsPatch struct {
 	Enabled                     *bool   `json:"enabled,omitempty"`
+	TriggerMode                 *string `json:"trigger_mode,omitempty"`
 	PartyResponse               *string `json:"party_response,omitempty"`
 	UniverseResponse            *string `json:"universe_response,omitempty"`
 	Sort                        *string `json:"sort,omitempty"`
@@ -102,6 +107,7 @@ type PartySettingsPatch struct {
 func DefaultPartySettings() PartySettings {
 	return PartySettings{
 		Enabled:          true,
+		TriggerMode:      PartyTriggerModeNormal,
 		PartyResponse:    PartyResponseGrouped,
 		UniverseResponse: UniverseResponseUser,
 		Sort:             PartySortPosition,
@@ -113,6 +119,11 @@ func DefaultPartySettings() PartySettings {
 
 // Validate checks the enum values + chain bounds.
 func (s PartySettings) Validate() error {
+	switch s.TriggerMode {
+	case "", PartyTriggerModeNormal, PartyTriggerModeSticky:
+	default:
+		return fmt.Errorf("%w: trigger_mode %q must be normal|sticky", apperr.ErrValidation, s.TriggerMode)
+	}
 	switch s.PartyResponse {
 	case PartyResponseGrouped, PartyResponseIndividual, PartyResponseTurn:
 	default:
@@ -175,6 +186,9 @@ func (s PartySettings) Apply(p *PartySettingsPatch) PartySettings {
 	if p.Enabled != nil {
 		s.Enabled = *p.Enabled
 	}
+	if p.TriggerMode != nil && *p.TriggerMode != "" {
+		s.TriggerMode = *p.TriggerMode
+	}
 	if p.PartyResponse != nil {
 		s.PartyResponse = *p.PartyResponse
 	}
@@ -215,8 +229,11 @@ func applyPartyGeneration(base defaults.PartyGeneration, p *PartyGenerationPatch
 		return base
 	}
 	base.Single = appendText(base.Single, p.Single)
+	base.SingleSticky = appendText(base.SingleSticky, p.SingleSticky)
 	base.Group = appendText(base.Group, p.Group)
+	base.GroupSticky = appendText(base.GroupSticky, p.GroupSticky)
 	base.PostInstruct = appendText(base.PostInstruct, p.PostInstruct)
+	base.PostInstructPiggyback = appendText(base.PostInstructPiggyback, p.PostInstructPiggyback)
 	return base
 }
 

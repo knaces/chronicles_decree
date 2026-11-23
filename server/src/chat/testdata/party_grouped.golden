@@ -15,7 +15,7 @@ Jax sheet.
 --- 3 assistant ---
 Main reply.
 --- 4 system ---
-You portray the characters listed in Mira, Jax. Give each character a distinct response.
+You portray Mira, Jax. Wrap each character's reaction in its own <turn character="Name">...</turn> block; an empty block means silent or offstage.
 
 # Party
 
@@ -27,6 +27,4 @@ Mira sheet.
 
 Jax sheet.
 --- 5 user ---
-Generate a reply for User without blurring characters into one voice.
-
-Continue the scene. Write one short reaction for each character: Mira, Jax. Wrap every reaction in its own <turn character="Name">...</turn> block, using the character's exact name. Put OFFSTAGE inside the block if the character is not present. Do not add text outside the turn blocks.
+Generate a turn for Mira, Jax without blurring characters into one voice. Wrap each character's response in a <turn character="Name">...</turn> block.

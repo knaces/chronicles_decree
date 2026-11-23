@@ -1,0 +1,112 @@
+# Promptbook post instructions and scoping
+
+**Status: planning only.** Do not implement until the scope semantics and
+placement order are confirmed.
+
+## Goal
+
+Promptbook entries should be insertable in two places:
+
+1. **Instruction (current)** - the static block after card instructions and
+   before the scenario instruction. Cached with the static prefix.
+2. **Post instruction (new)** - a volatile tail block, after the history and
+   near the final instruction. Re-evaluated per pull, so it can be scoped to a
+   generation surface without affecting the cached prefix.
+
+The shipped `Image trigger` and `User agency` presets should move to the post
+placement and be scoped to the user/main reply only.
+
+## Existing shape
+
+- `promptbook` table: `name`, `note`, `text`, `created_by`, `version`,
+  `position`, timestamps (profile schema v9).
+- `promptbook.Manager` CRUD + `Resolve`; profile refs
+  (`user.config.promptbook`) and chat refs (`promptbook.refs`); per-chat
+  `toggles.promptbook`.
+- `scroll/contributors.go` `contributePromptbook` appends static blocks via
+  `SourceUserSupplement`.
+- `scroll/contributors.go` `contributeScenario` and
+  `contributePostInstructions` append volatile post blocks; the chat/party
+  builders append their own final instruction after the Scroll payload.
+- `chat/universe_prompt.go` `splitUniversePayload` partitions the Scroll payload
+  into the cached prefix, chat turns, and card/scenario post instructions. Any
+  new volatile source must be recognized there; otherwise it falls into the
+  cached prefix and leaks into party prompts.
+
+## Proposed shape
+
+Add two fields to the promptbook entry (one storage row, not a new table):
+
+- `placement`: `instruction` (default) or `post`.
+- `scope`: a multi-select set of `user`, `party`, `universe`. All three
+  selected is the default; there is no separate `all` value.
+
+A new `SourceUserPostSupplement` block carries the placement/scope. A new
+`contributePromptbookPost` contributor appends post entries to `e.post` in
+`position` order after the card/scenario post instructions. The final
+instruction remains last.
+
+`splitUniversePayload` must treat `SourceUserPostSupplement` as a post block,
+not part of the cached prefix. Each caller filters by its surface:
+
+- main scene reply: entries containing `user`
+- party reaction: entries containing `party`
+- separate universe reaction: entries containing `universe`
+
+The volatile tail is not cached, so carrying all scoped post blocks in the
+payload and filtering at assembly keeps the shared piggyback prefix intact.
+
+## UI and sharing
+
+- Promptbook editor: add `placement` and a scope multi-select; default to
+  `instruction` and all three surfaces.
+- Chat attach list: show a placement/scope badge and keep the same per-chat
+  toggle.
+- New-chat/profile default pickers: include both placements.
+- Promptbook JSON bundles carry the fields; imports default missing values to
+  `instruction` and all three surfaces.
+- Seeded presets:
+  - `Image trigger`: `placement=post`, `scope=user`.
+  - `User agency`: `placement=post`, `scope=user`.
+  - Existing profiles need a one-time placement/scope backfill for these two
+    shipped entries (decide whether to touch user-edited copies).
+
+## Confirmed design (2026-11-23)
+
+- **Scope is multi-select**: `user`, `party`, `universe`. All three selected is
+  the default and means every prompt. There is no separate `all` value.
+  `user` = the main scene reply; `party` = party-generation calls;
+  `universe` = separate universe-reaction calls.
+- **Post order**: scenario post instruction -> card post instructions -> scoped
+  promptbook post entries -> action writer -> final instruction.
+- **Seed migration**: new/reset profiles only. The shipped `Image trigger` and
+  `User agency` presets become `post` + `user` in
+  `defaults/defines/instructions.json`; existing profile entries keep their
+  current placement/scope and are not rewritten.
+
+## Open questions
+
+1. Storage encoding for the scope set: a JSON array in one TEXT column or a
+   normalized join table. (Prefer one JSON array column until a second consumer
+   needs querying by scope.)
+2. Whether the chat attach list should allow a per-chat placement/scope
+   override, or only the entry owns those fields. (Prefer entry-owned.)
+3. Whether an empty scope set is legal (treat as `user` by default) or rejected
+   by validation. (Prefer reject/empty -> all three.)
+
+## Test plan
+
+- Promptbook manager/store round-trips placement/scope; JSON bundle import
+  defaults missing fields.
+- Scroll payload: post promptbook blocks are volatile, after card/scenario post
+  instructions, and never in the cached prefix.
+- Scope filtering: main reply sees `user` entries; party sees `party` entries;
+  universe reaction sees `universe` entries; no cross-leak in piggyback.
+- Toggles still disable individual entries.
+- Seed migration updates only the intended shipped entries.
+
+## Out of scope
+
+- Replacing the existing static promptbook path.
+- A second promptbook table or a parallel attach list.
+- Changing the regex/lorebook scoping models.

@@ -328,6 +328,7 @@ func TestPartyOffstage(t *testing.T) {
 		t.Fatalf("add Mira: %v", err)
 	}
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		TriggerMode:      strPtr(chat.PartyTriggerModeSticky),
 		PartyResponse:    strPtr(chat.PartyResponseIndividual),
 		UniverseResponse: strPtr(chat.UniverseResponseUser),
 	}}); err != nil {
@@ -364,6 +365,208 @@ func TestPartyOffstage(t *testing.T) {
 	}
 }
 
+// TestPartyNormalOffstageIsProcessed pins that the OFFSTAGE reply is handled
+// the same way in normal mode (it marks the member absent), even though normal
+// selection ignores presence.
+func TestPartyNormalOffstageIsProcessed(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	chars := character.New(store)
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
+	if err != nil {
+		t.Fatalf("char Mira: %v", err)
+	}
+	m.SetCharacterDeps(chars, nil)
+	if _, err := m.AddPartyMember(ctx, chatID, mira.ID, ""); err != nil {
+		t.Fatalf("add Mira: %v", err)
+	}
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		PartyResponse:    strPtr(chat.PartyResponseIndividual),
+		UniverseResponse: strPtr(chat.UniverseResponseUser),
+	}}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	fs.payload = partyPayload()
+
+	m.SetReplyDeps(&queueTransport{replies: []string{"Main reply.", "OFFSTAGE"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	for _, turn := range turns {
+		if turn.Origin == "party" {
+			t.Fatalf("OFFSTAGE produced a party turn: %+v", turn)
+		}
+	}
+	roster, err := store.ListPartyMembers(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListPartyMembers: %v", err)
+	}
+	cfg := chat.ParsePartyConfig(roster[1].Config)
+	if present, ok := cfg.State["present"].(bool); !ok || present {
+		t.Fatalf("OFFSTAGE did not clear presence: %+v", cfg.State)
+	}
+}
+
+// TestPartyEmptyGroupedTurnCommitsNothing pins cleanup of an empty <turn>
+// block: the selected member produces no turn instead of an empty history
+// row that would read as a silent presence.
+func TestPartyEmptyGroupedTurnCommitsNothing(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	addPartyMembers(t, m, store, chatID, "Mira", "Jax")
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		PartyResponse:    strPtr(chat.PartyResponseGrouped),
+		UniverseResponse: strPtr(chat.UniverseResponseUser),
+	}}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	fs.payload = partyPayload()
+
+	tr := &queueTransport{replies: []string{"Main reply.", `<turn character="Mira"></turn>`}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	for _, turn := range turns {
+		if turn.Origin == "party" {
+			t.Fatalf("empty grouped turn committed: %+v", turn)
+		}
+	}
+}
+
+// TestPartySingleTurnParsing pins the unified <turn> parser for individual
+// calls: a matching block is committed, an empty block is silent, and a block
+// for another member is never attributed to the selected member.
+func TestPartySingleTurnParsing(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		reply    string
+		wantTurn bool
+		wantText string
+	}{
+		{"matching block", `<turn character="Mira">Mira waves.</turn>`, true, "Mira waves."},
+		{"empty block", `<turn character="Mira"></turn>`, false, ""},
+		{"wrong member block", `<turn character="Jax">Jax waves.</turn>`, false, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m, fs, store, chatID := newReplyStack(t)
+			ctx := context.Background()
+			chars := character.New(store)
+			mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
+			if err != nil {
+				t.Fatalf("char Mira: %v", err)
+			}
+			m.SetCharacterDeps(chars, nil)
+			if _, err := m.AddPartyMember(ctx, chatID, mira.ID, ""); err != nil {
+				t.Fatalf("add Mira: %v", err)
+			}
+			if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+				PartyResponse:    strPtr(chat.PartyResponseIndividual),
+				UniverseResponse: strPtr(chat.UniverseResponseUser),
+			}}); err != nil {
+				t.Fatalf("settings: %v", err)
+			}
+			fs.payload = partyPayload()
+			m.SetReplyDeps(&queueTransport{replies: []string{"Main reply.", tc.reply}}, fakeSecrets{})
+			if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+				t.Fatalf("Reply: %v", err)
+			}
+			commitDrafts(t, m, chatID)
+			turns, err := store.ListChatTurns(ctx, chatID)
+			if err != nil {
+				t.Fatalf("ListChatTurns: %v", err)
+			}
+			var partyText string
+			for _, turn := range turns {
+				if turn.Origin == "party" {
+					partyText = turn.Text
+				}
+			}
+			if tc.wantTurn && partyText != tc.wantText {
+				t.Fatalf("party turn = %q, want %q", partyText, tc.wantText)
+			}
+			if !tc.wantTurn && partyText != "" {
+				t.Fatalf("unexpected party turn: %q", partyText)
+			}
+		})
+	}
+}
+
+// TestPartyModeInstructionsAndPiggybackPost pins that sticky mode swaps the
+// top instruction and a piggyback call uses the reinforced post instruction.
+func TestPartyModeInstructionsAndPiggybackPost(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{chat.PartyTriggerModeNormal, chat.PartyTriggerModeSticky} {
+		t.Run(mode, func(t *testing.T) {
+			m, fs, store, chatID := newReplyStack(t)
+			ctx := context.Background()
+			chars := character.New(store)
+			mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
+			if err != nil {
+				t.Fatalf("char Mira: %v", err)
+			}
+			m.SetCharacterDeps(chars, nil)
+			if _, err := m.AddPartyMember(ctx, chatID, mira.ID, ""); err != nil {
+				t.Fatalf("add Mira: %v", err)
+			}
+			if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+				TriggerMode:      strPtr(mode),
+				PartyResponse:    strPtr(chat.PartyResponseIndividual),
+				UniverseResponse: strPtr(chat.UniverseResponseUser),
+				PartyGeneration: &chat.PartyGenerationPatch{
+					Single:                strPtr("NORMAL PRE"),
+					SingleSticky:          strPtr("STICKY PRE"),
+					PostInstruct:          strPtr("NORMAL POST"),
+					PostInstructPiggyback: strPtr("PIGGY POST"),
+				},
+			}}); err != nil {
+				t.Fatalf("settings: %v", err)
+			}
+			fs.payload = partyPayload()
+			tr := &queueTransport{replies: []string{"Main reply.", `<turn character="Mira">Mira reacts.</turn>`}}
+			m.SetReplyDeps(tr, fakeSecrets{})
+			if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+				t.Fatalf("Reply: %v", err)
+			}
+			if len(tr.calls) < 2 {
+				t.Fatalf("calls = %d, want main + party", len(tr.calls))
+			}
+			party := tr.calls[1]
+			var all strings.Builder
+			for _, msg := range party {
+				all.WriteString(msg.Content)
+				all.WriteString("\n")
+			}
+			prompt := all.String()
+			wantPre, wantPost := "NORMAL PRE", "PIGGY POST"
+			if mode == chat.PartyTriggerModeSticky {
+				wantPre = "STICKY PRE"
+			}
+			if !strings.Contains(prompt, wantPre) || strings.Contains(prompt, "NORMAL PRE") && wantPre != "NORMAL PRE" {
+				t.Fatalf("party prompt missing %q:\n%s", wantPre, prompt)
+			}
+			last := party[len(party)-1]
+			if !strings.Contains(last.Content, wantPost) || strings.Contains(last.Content, "NORMAL POST") {
+				t.Fatalf("party post = %+v", last)
+			}
+		})
+	}
+}
+
 func partyPayload() scroll.Payload {
 	return scroll.Payload{
 		Blocks: []scroll.Block{
@@ -371,5 +574,91 @@ func partyPayload() scroll.Payload {
 			{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "user", Text: "previous"},
 		},
 		TotalTokens: 8,
+	}
+}
+
+// TestPartyTriggerModes pins the D-115 split: normal mode ignores the
+// onstage/offstage flag, sticky mode gates generation on it, and a keyword
+// match brings an offstage member back onstage.
+func TestPartyTriggerModes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name        string
+		mode        string
+		config      string
+		mainReply   string
+		wantParty   bool
+		wantPresent bool
+	}{
+		{"normal ignores offstage", chat.PartyTriggerModeNormal, `{"state":{"present":false}}`, "Main reply.", true, false},
+		{"sticky offstage stays out", chat.PartyTriggerModeSticky, `{"state":{"present":false}}`, "Main reply.", false, false},
+		{"sticky keyword enters", chat.PartyTriggerModeSticky, `{"triggers":{"keywords":{"keywords":["Mira"]}},"state":{"present":false}}`, "Mira nods.", true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			m, fs, store, chatID := newReplyStack(t)
+			ctx := context.Background()
+			chars := character.New(store)
+			mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
+			if err != nil {
+				t.Fatalf("char Mira: %v", err)
+			}
+			m.SetCharacterDeps(chars, nil)
+			if _, err := m.AddPartyMember(ctx, chatID, mira.ID, tc.config); err != nil {
+				t.Fatalf("add Mira: %v", err)
+			}
+			if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+				TriggerMode:      strPtr(tc.mode),
+				PartyResponse:    strPtr(chat.PartyResponseIndividual),
+				UniverseResponse: strPtr(chat.UniverseResponseUser),
+			}}); err != nil {
+				t.Fatalf("settings: %v", err)
+			}
+			fs.payload = partyPayload()
+
+			replies := []string{tc.mainReply}
+			if tc.wantParty {
+				replies = append(replies, "Mira reacts.")
+			}
+			tr := &queueTransport{replies: replies}
+			m.SetReplyDeps(tr, fakeSecrets{})
+			if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+				t.Fatalf("Reply: %v", err)
+			}
+			if got := len(tr.calls); got != len(replies) {
+				t.Fatalf("transport calls = %d, want %d", got, len(replies))
+			}
+			if tc.wantParty {
+				commitDrafts(t, m, chatID)
+			}
+			turns, err := store.ListChatTurns(ctx, chatID)
+			if err != nil {
+				t.Fatalf("ListChatTurns: %v", err)
+			}
+			partyTurns := 0
+			for _, turn := range turns {
+				if turn.Origin == "party" {
+					partyTurns++
+				}
+			}
+			if tc.wantParty && partyTurns == 0 {
+				t.Fatalf("party turn missing: %+v", turns)
+			}
+			if !tc.wantParty && partyTurns != 0 {
+				t.Fatalf("party turn generated while offstage: %+v", turns)
+			}
+			roster, err := store.ListPartyMembers(ctx, chatID)
+			if err != nil {
+				t.Fatalf("ListPartyMembers: %v", err)
+			}
+			cfg := chat.ParsePartyConfig(roster[1].Config)
+			present := true
+			if v, ok := cfg.State["present"].(bool); ok {
+				present = v
+			}
+			if present != tc.wantPresent {
+				t.Fatalf("present = %v, want %v (config=%+v)", present, tc.wantPresent, cfg)
+			}
+		})
 	}
 }

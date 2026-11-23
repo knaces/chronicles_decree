@@ -15,6 +15,7 @@ export class PartyTriggerModal extends LitElement {
     name: { type: String },
     draft: { attribute: false },
     connections: { attribute: false },
+    mode: { type: String },
   };
 
   static styles = [
@@ -131,12 +132,14 @@ export class PartyTriggerModal extends LitElement {
   declare name: string;
   declare draft: TriggerDraft | null;
   declare connections: Connection[];
+  declare mode: "normal" | "sticky";
 
   constructor() {
     super();
     this.name = "";
     this.draft = null;
     this.connections = [];
+    this.mode = "normal";
   }
 
   private close = (): void => {
@@ -190,13 +193,21 @@ export class PartyTriggerModal extends LitElement {
             <h3>${this.name} · triggers</h3>
             <button @click=${this.close}>close</button>
           </div>
+          ${this.mode === "sticky"
+            ? html`<div class="hint">
+                Sticky mode: keywords bring this member onstage, and the turn counter or probability only
+                fire while onstage. Offstage this member manually or with an OFFSTAGE reply.
+              </div>`
+            : null}
           <form @submit=${this.save}>
             <section>
               <h4>Turn counter</h4>
               <div class="grid">
                 <label>every N turns <ui-help
                   label="every N turns"
-                  text="Turn-counter trigger: 0 disables it, 1 fires every turn, 2+ fires every N turns."
+                  text=${this.mode === "sticky"
+                    ? "Turn-counter trigger: 0 disables it, 1 fires every turn, 2+ fires every N turns. In sticky mode it only fires while this member is onstage."
+                    : "Turn-counter trigger: 0 disables it, 1 fires every turn, 2+ fires every N turns."}
                 ></ui-help>
                   <input type="number" name="turnEvery" min="0" step="1" .value=${String(draft.turnEvery)} />
                 </label>
@@ -218,7 +229,9 @@ export class PartyTriggerModal extends LitElement {
               <h4>Probability</h4>
               <label>chance per turn (%) <ui-help
                 label="chance per turn"
-                text="Independent chance this member reacts on a turn after the turn counter and keywords miss."
+                text=${this.mode === "sticky"
+                  ? "Independent chance this member reacts on a turn after the turn counter and keywords miss. In sticky mode it only fires while this member is onstage."
+                  : "Independent chance this member reacts on a turn after the turn counter and keywords miss."}
               ></ui-help>
                 <input type="number" name="probability" min="0" max="100" step="5" .value=${String(draft.probability)} />
               </label>
@@ -228,7 +241,9 @@ export class PartyTriggerModal extends LitElement {
               <h4>Single-turn keywords</h4>
               <label>keywords (comma) <ui-help
                 label="single-turn keywords"
-                text="Names or nicknames that trigger a reaction on the turn they appear. The keyword list is reset for the next turn."
+                text=${this.mode === "sticky"
+                  ? "Names or nicknames that trigger a reaction on the turn they appear and bring this member back onstage. The keyword list is reset for the next turn."
+                  : "Names or nicknames that trigger a reaction on the turn they appear. The keyword list is reset for the next turn."}
               ></ui-help>
                 <input name="keywords" placeholder="Mira, Doc, the scout" .value=${draft.keywords} />
               </label>
@@ -239,7 +254,9 @@ export class PartyTriggerModal extends LitElement {
               <h4>Toggled keywords</h4>
               <label>keywords (comma) <ui-help
                 label="toggled keywords"
-                text="A keyword turns the member on and keeps them on until manually toggled off or an OFFSTAGE reply removes them."
+                text=${this.mode === "sticky"
+                  ? "A keyword turns this member on and brings them onstage; they stay on until manually toggled off or an OFFSTAGE reply takes them offstage."
+                  : "A keyword turns the member on and keeps them on until manually toggled off or an OFFSTAGE reply removes them."}
               ></ui-help>
                 <input name="toggleKeywords" placeholder="Mira, Doc" .value=${draft.toggleKeywords} />
               </label>

@@ -40,6 +40,52 @@ func (c partyTurnCounts) basis(name string) int {
 	}
 }
 
+// partyKeywordHit reports whether any keyword-class trigger matches the
+// latest reply. A future score trigger belongs in the same class.
+func partyKeywordHit(cfg PartyConfig, reply string) bool {
+	if cfg.Triggers == nil {
+		return false
+	}
+	if keywords := cfg.Triggers.Keywords; keywords != nil && textmatch.Keywords(reply, keywords.Keywords, false) {
+		return true
+	}
+	if toggle := cfg.Triggers.Toggle; toggle != nil && textmatch.Keywords(reply, toggle.Keywords, false) {
+		return true
+	}
+	return false
+}
+
+// partyToggleActive reports whether a toggled keyword trigger is currently on.
+func partyToggleActive(cfg PartyConfig) bool {
+	return cfg.Triggers != nil && cfg.Triggers.Toggle != nil && cfg.Triggers.Toggle.Active
+}
+
+// partyEntersScene resolves whether a member can react this turn and, in
+// sticky mode, brings a keyword-matched or actively-toggled member back
+// onstage. Normal mode ignores presence entirely. The second return value
+// reports whether state.present changed and needs persisting.
+func partyEntersScene(mode string, cfg *PartyConfig, reply string) (bool, bool) {
+	if mode != PartyTriggerModeSticky {
+		return true, false
+	}
+	if partyPresent(*cfg) {
+		return true, false
+	}
+	if !partyKeywordHit(*cfg, reply) && !partyToggleActive(*cfg) {
+		return false, false
+	}
+	setPartyPresent(cfg, true)
+	return true, true
+}
+
+// setPartyPresent writes state.present without dropping other state keys.
+func setPartyPresent(cfg *PartyConfig, present bool) {
+	if cfg.State == nil {
+		cfg.State = map[string]any{}
+	}
+	cfg.State["present"] = present
+}
+
 // resolvePartyToggle activates a toggled trigger when its keywords appear.
 // It returns true when the active state changed and needs persisting.
 func resolvePartyToggle(cfg *PartyConfig, reply string) bool {
@@ -84,6 +130,13 @@ func partyTriggerFires(cfg PartyConfig, counts partyTurnCounts, reply string, ra
 func (m *Manager) setPartyToggleActive(ctx context.Context, chatID int64, row storage.PartyMember, active bool) error {
 	return m.mutatePartyConfig(ctx, chatID, row.ID, func(raw map[string]any) {
 		nestedMap(nestedMap(raw, "triggers"), "toggle")["active"] = active
+	})
+}
+
+// setPartyPresent persists the sticky onstage/offstage state.
+func (m *Manager) setPartyPresent(ctx context.Context, chatID, memberID int64, present bool) error {
+	return m.mutatePartyConfig(ctx, chatID, memberID, func(raw map[string]any) {
+		nestedMap(raw, "state")["present"] = present
 	})
 }
 
@@ -150,7 +203,8 @@ func lastSpoke(cfg PartyConfig) int64 {
 	return 0
 }
 
-// partyPresent resolves state.present (default true). OFFSTAGE clears it.
+// partyPresent resolves state.present (default true). Sticky-mode OFFSTAGE
+// clears it; normal mode ignores it.
 func partyPresent(cfg PartyConfig) bool {
 	if cfg.State == nil {
 		return true

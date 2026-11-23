@@ -61,6 +61,14 @@
 		// chat like any other promptbook entry.
 		"promptbook": [
 			{
+				"name": "User agency",
+				"note": "Early instruction establishing {{user}} as the point of view and the owner of their own actions.",
+				"text": "# {{user}}: POV | User's presence and Agency\n\n{{user}} is present in the scene and controls their own words, thoughts, and actions. Never decide, narrate, or write {{user}}'s actions for them.",
+				"created_by": "System",
+				"version": "1.0.0",
+				"default_ref": true
+			},
+			{
 				"name": "Image trigger",
 				"note": "Optional image instruction for the image_tag regex rule. Attach it to a chat to invite the model to emit <image> prompts.",
 				"text": "When a visual scene adds value, include ONE <image> tag with 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: <image>young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography</image>",
@@ -70,9 +78,12 @@
 		],
 
 		"party_generation": {
-			"single": "It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presense tense character beats without advancing the scene. Keep your response concise and consistent with existing personalities.",
-			"group": "It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presense tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>. Keep your response concise and consistent with existing personalities.",
-			"post_instruct": "Generate a reply for {{user}} without blurring characters into one voice."
+			"single": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a <turn> block using their exact name:\n\n<turn character=\"{{party}}\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n\nIf {{party}} is silent or offstage, output an empty <turn> block: <turn character=\"{{party}}\"></turn>. Keep your response concise and consistent with existing personalities.",
+			"single_sticky": "It is {{party}}'s turn. Respond to the current scene with present-tense character beats without advancing the scene. Wrap the response in a <turn> block using their exact name:\n\n<turn character=\"{{party}}\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n\nIf {{party}} is onstage and silent, output an empty <turn> block: <turn character=\"{{party}}\"></turn>. If {{party}} is offstage, output `OFFSTAGE` inside their <turn> block: <turn character=\"{{party}}\">OFFSTAGE</turn>. Keep your response concise and consistent with existing personalities.",
+			"group": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>\n\nA silent or offstage character may use an empty <turn> block. Keep your response concise and consistent with existing personalities.",
+			"group_sticky": "It is party ( {{party}} ) turn. Respond to the current scene with present-tense character beats without advancing the scene. Keep every persona distinct with each character having their own priorities, idioms, and reactions. Wrap each character's response in its own <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>\n<turn character=\"Second Name\">\n*Physical actions* \"Spoken dialogue.\"\n</turn>\n\nAn onstage silent character may use an empty <turn> block. If a character is offstage, output `OFFSTAGE` inside their <turn> block: <turn character=\"Name\">OFFSTAGE</turn>. Keep your response concise and consistent with existing personalities.",
+			"post_instruct": "Generate a turn for ( {{party}} ) without blurring characters into one voice.",
+			"post_instruct_piggyback": "Generate a turn for ( {{party}} ) without blurring characters into one voice. Wrap each character's response in a <turn> block using their exact name:\n\n<turn character=\"Name\">\n*Physical actions or expressions* \"Spoken dialogue.\"\n</turn>"
 		},
 
 		// Universe generation produces the universe's response. `user` is the

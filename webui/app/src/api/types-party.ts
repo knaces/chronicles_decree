@@ -7,8 +7,11 @@ export interface PacingControl {
 
 export interface PartyGeneration {
   single: string;
+  single_sticky: string;
   group: string;
+  group_sticky: string;
   post_instruct: string;
+  post_instruct_piggyback: string;
 }
 
 export interface UniverseUserGeneration {
@@ -39,8 +42,11 @@ export interface UniverseGenerationOverride {
   };
 }
 
+export type PartyTriggerMode = "normal" | "sticky";
+
 export interface PartySettings {
   enabled: boolean;
+  trigger_mode: PartyTriggerMode;
   party_response: "grouped" | "individual" | "individual-turn";
   universe_response: "user" | "grouped" | "individual";
   sort: "position" | "random";
@@ -57,6 +63,7 @@ export interface PartySettings {
 /** Raw per-chat overrides (absent/0 = inherit profile/universe). */
 export interface PartySettingsOverride {
   enabled?: boolean;
+  trigger_mode?: PartyTriggerMode;
   party_response?: "grouped" | "individual" | "individual-turn";
   universe_response?: "user" | "grouped" | "individual";
   sort?: "position" | "random";

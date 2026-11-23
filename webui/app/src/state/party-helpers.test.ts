@@ -170,6 +170,27 @@ describe("party settings draft", () => {
     expect(patch.display).toBe("last-reply");
   });
 
+  it("carries the trigger mode through the draft and patch", () => {
+    const sticky: PartySettings = { ...DEFAULT_PARTY_SETTINGS, trigger_mode: "sticky" };
+    const draft = settingsDraft({}, sticky);
+    expect(draft.trigger_mode).toBe("sticky");
+    expect(chatPartyPatch(draft).trigger_mode).toBe("sticky");
+    expect(DEFAULT_PARTY_SETTINGS.trigger_mode).toBe("normal");
+  });
+
+  it("carries sticky and piggyback instruction appends", () => {
+    const draft = settingsDraft(
+      { party_generation: { single_sticky: "STICKY", post_instruct_piggyback: "PIGGY" } },
+      DEFAULT_PARTY_SETTINGS,
+    );
+    expect(draft.single_sticky).toBe("STICKY");
+    expect(draft.party_post_piggyback).toBe("PIGGY");
+    const patch = chatPartyPatch({ ...draft, group_sticky: "GROUP STICKY" });
+    expect(patch.party_generation?.single_sticky).toBe("STICKY");
+    expect(patch.party_generation?.group_sticky).toBe("GROUP STICKY");
+    expect(patch.party_generation?.post_instruct_piggyback).toBe("PIGGY");
+  });
+
   it("distinguishes inherit-profile from the chat connection", () => {
     const effective: PartySettings = { ...DEFAULT_PARTY_SETTINGS };
     // Chat mode with no stored key shows "inherit profile" (-1).
