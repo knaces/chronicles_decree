@@ -7,6 +7,9 @@ rules are live; the **window arithmetic in this document is historical**.
 split. Where this document says "min/max window" or "target window", read
 "MCW + budget buckets"; `defaults/configs/scroll.json` and
 `docs/generated/defaults.md` are the effective shape.
+**Current identity behavior — the prefix-hash gate, TTL dropping the response
+id, and specialized reactions never touching ids — is summarized in
+[../scrollcache.md](../scrollcache.md).** This plan is the design record.
 
 ## Goals
 

@@ -87,6 +87,10 @@ instructions; it still uses its own scroll/cache structure.
   (MCW).
 - The short window is the resolved connection's `party_specialized` window,
   or its `context_size` (MCW) when specialization is off.
+- The cache id follows the payload: a piggyback call uses the main cache
+  entry, while a specialized call neither reads nor writes a provider response
+  id (its short prompt is not the tracked prefix). See
+  [../scrollcache.md](../scrollcache.md).
 
 ## Party generation payload
 

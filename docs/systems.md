@@ -225,6 +225,8 @@ JSON, and disallow unknown fields.
 The Scroll is the context engine. Block order is cache-critical and is owned
 by one ordered contributor list (`server/src/scroll/contributors.go`); the list
 is never sorted at runtime and `scroll_test.go` pins the exact block order.
+Budget, append, and cache-identity rules are documented once in
+[scrollcache.md](scrollcache.md); this section covers ordering only.
 
 1. **Static:** card instructions → profile/chat promptbook `instruction` entries → scenario instruction → chat
    defines → party cast (names only) → baked lorebook references (G1/G2/G4 plus
@@ -235,9 +237,9 @@ is never sorted at runtime and `scroll_test.go` pins the exact block order.
 2. **Scroll:** summary head → compressed middle → verbatim base → living
    lorebook appends → new turns.
 3. **Transient:** transient/probability references (including G5 character notes).
-4. **Volatile:** latest four turns → card/scenario post instructions →
-   promptbook `post` entries (filtered by `user`/`party`/`universe` scope) →
-   action writer → final instruction.
+4. **Volatile:** action writer → newest turns (CT/MRT) → card/scenario post
+   instructions → promptbook `post` entries (filtered by
+   `user`/`party`/`universe` scope) → final instruction.
 
 Static content is not rebuilt every turn. Chat mutations notify the Scroll;
 lorebook edits append updated directives instead of forcing a rebuild unless a
@@ -393,15 +395,19 @@ along with settings, roster, lorebook, turns, and images.
 
 - `lorebooks` is a pure engine: after the absolute `enabled` gate, the
   trigger methods are **OR'd in priority order** — turn-count cadence →
-  keyword/BM25 → probability. The first satisfied method triggers; an entry
+  keyword → score (BM25, pass 0 only) → probability. The first satisfied
+  method triggers; an entry
   with no configured method is **always-on** (the deliberate default, less
   error-prone than a silently dead entry; `on_turn_count: 1` is the explicit
   spelling). Scope text, the match window
-  (`match.match_turns` / `match.match_token_window`), turn type, and cooldown
-  bound what a method scans and when it may fire, not whether it must match.
-  `score_match.enabled` gates the BM25 half. Probability is the last-priority
+  (`match.match_turns` / `match.match_token_window`) and turn type
+  bound what a method scans. Recursion is keyword-only (each pass scans text
+  activated by earlier passes), score is pass-0 only, and a matched entry is
+  never re-tested.
+  `score_match.enabled` gates the BM25 half. Probability is the last
   trigger path and always places the reference in the transient block; it is
-  only rolled when the turn/keyword methods miss.
+  rolled at most once per entry per pull and never during a recursion pass
+  (an already-transient entry rolls first and skips keyword/score work).
 - The entry spec groups its matcher config under `match`
   (`match_turns`, `match_token_window`, `keyword`, `score_match`);
   `score_match` carries `enabled`, `BM25{k,b,tk}`, and `vector{st,tk,k}`.
@@ -819,23 +825,27 @@ response modes are distinct and must not be described as one path:
   (INSTRUCT → CT → MRT → LB); the remainder (AT) is split by
   `user.scroll.budget` (Simple formula, Traditional preset, or Advanced
   shares). RBT is `chat override → scroll.budget.rebuild_turns → auto
-  clamp(round(MCW/4000),4,32)`.
+  clamp(round(MCW/4000),4,32)`. The payload never exceeds MCW: when the hard
+  blocks do not fit, non-`ignore_budget` lore is trimmed first, then up to
+  half the recent rounds; only INSTRUCT+CT or untrimmable ignore-budget lore
+  hard-fail. `AT = 0` warns (every turn rebuilds). See
+  [scrollcache.md](scrollcache.md).
 - INSTRUCT is all fixed prompt text (card/scenario/promptbook/party cast/
   post). CT is the **primary payload** for the call: the measured current turn/exchange
   (always present once the chat is running). The configured
   `current_turn_tokens`/percent is only a cache-build safety reserve used when
   the payload is built before it exists (chat start / lost cache). MRT is
-  `recent_rounds` logical rounds (uncapped), and LB is **actual** lore usage.
-  INSTRUCT + CT overflow is a hard validation error; MRT/LB must starve
-  instead. LORE_BUDGET is
+  `recent_rounds` logical rounds (reduced by up to half under memory pressure),
+  and LB is **actual** lore usage. LORE_BUDGET is
   only the trimming ceiling: underuse is not charged, and an allowed overage
   shrinks AT like any hard block. Baked references are resolved first in
   priority order and transient/probability references use the
   `lore_transient_percent` sub-cap while leaving the remainder of the total
   ceiling; `ignore_budget` entries are always kept. Living appends use a
-  separate `lore_append_tokens`/`lore_append_percent` budget bounded by the
-  remaining total ceiling; over-cap new references defer to the next rebuild
-  (updates always append) and are named in the warning.
+  separate, always-finite `lore_append_tokens`/`lore_append_percent` budget
+  bounded by the remaining total ceiling; `ignore_budget` references are
+  inserted first, the rest fill the budget in priority order, and an over-cap
+  reference is skipped for the turn (deferred) instead of forcing a rebuild.
   `lore_baked_tokens`/`lore_budget`/`lore_dropped`/`lore_warning` ride on the
   context payload. Lore entries may carry a `compressed` rendering previewed
   and accepted in the editor; matching still uses the original description.

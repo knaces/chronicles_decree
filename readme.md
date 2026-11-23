@@ -150,42 +150,16 @@ flowchart LR
 - Automated reactive throttle system with a pool per unique combination ( baseurl, accountname, model, provider, requesttype ) - automatically scales back to accepted concurrent limits with a slow incremental recovery test system
 
 ## ScrollCache
-- Max Context Window (MCW): chat `context.settings.max_tokens` → connection `context_size` → 48000. There is no separate target window.
-- Hard requirements are reserved first in priority order: INSTRUCT (instructions, scenario, promptbook, party cast, post) → CT (current turn) → MRT (`recent_rounds` logical rounds, default 4, uncapped) → LB (actual lore usage). `AT = max(0, MCW − hard)`.
-- AT then splits into: R append headroom (`0.15 + 0.05s`), V verbatim (`0.55 − 0.10s`), C compression (`0.20 + 0.05s`), and S summary (the residual), where `s = clamp((MCW − 8192) / (65536 − 8192), 0, 1)`. `user.scroll.budget` selects Simple (formula), Traditional (verbatim only, compression/summary off), or Advanced (explicit shares; 0 disables a bucket).
-- RBT = chat `context.settings.rebuild_turns` → `scroll.budget.rebuild_turns` → auto `clamp(round(MCW/4000), 4, 32)`.
-- LORE_BUDGET (`lore_tokens` and/or `lore_percent` of MCW, smaller non-zero) is only a trimming ceiling shared by baked and transient sub-caps. LB is **actual** usage: underuse is not charged, and an allowed overage shrinks AT like any hard block. `ignore_budget` entries are always kept, and dropped names/warnings appear in the context payload. Living appends have their own `lore_append_tokens`/`lore_append_percent` budget bounded by the remaining ceiling; over-cap new references defer to the next rebuild (updates always append). Lore entries can carry a `compressed` rendering previewed and accepted in the editor; matching still uses the original text.
-- Compression is one topic: High keeps 50%, Middle 65%, Low 80%, Off disables the worker and the C bucket.
-- The Trigger Optimization Rule: to keep prompt-cache processing efficient the frame avoids shifting on every turn. It locks into a static state until a checkpoint boundary is breached:
-	- if ( newsession || dirty || turnsSinceRebuild >= RBT || total_tokens + pendingAppends > MCW ) { rebuild_payload() }
-- Context Window Payload & KV-Cache Strategy
-	- Utilizes a static building scroll window that moves and rebuilds on triggers
-	- Payload
-		- Static block - 100% CACHED
-			- Global Core Rules (Universe Instructions)
-			- User-Specific Deep System Overrides (Finetunes / Meta-prompts)
-			- System Instructions (Front-Loaded System Anchor, Functions, Etc)
-			- Scenario Instructions
-			- Chat defines (Basic User Indentity like name, Static lore from Universe template, etc)
-			- Baked References from Triggered Lore Books
-		- Scroll Block - Majority CACHED other than new appends
-			- Initial Baked History
-				- Bucket A Summary Head (Concatenated historical <preplan> blocks up to token remainder limit)
-				- Bucket B Middle Buffer (Batch-compiled LLMLingua-2 compressed text strings)
-				- Bucket C Base Window (verbatim chat items excluding MRT + the current turn)
-			- Previous Stiched Payload in original order (unsorted to keep cache)
-			- New Appends
-				- New Triggered References
-				- New User Message
-		- Transient Block - Rebuilt every pull, late in the prompt
-			- Transient-marked lorebook references
-			- Probability-triggered references (last-priority path)
-		- Volatile Block - Not Cached, Dynamic or Sacrificed to be closer to attention
-			- Dynamic notes / referenced appended lore (state-like tracker text is an ordinary lorebook entry)
-			- Latest Verbatim chat 4 turns
-			- Post Instructions & 
-	- Trigger
-		- New Session: if (last message chat_sid) = (current chat_sid) && ts_lastactivity within 5 minutes including session_keepalive
+
+Authoritative description: [docs/scrollcache.md](docs/scrollcache.md). Summary:
+
+- One MCW per chat (`context.settings.max_tokens` -> connection `context_size` -> 48000); the emitted payload never exceeds it.
+- Hard blocks are subtracted first (INSTRUCT -> CT -> MRT -> LB) and `AT = max(0, MCW - hard)` splits into R (append headroom), V (verbatim), C (compressed), S (summary residual) from `user.scroll.budget` (Simple / Traditional / Advanced).
+- Lore is soft. When the hard blocks do not fit, non-`ignore_budget` lore is trimmed first, then up to half the recent rounds; only INSTRUCT+CT or untrimmable ignore-budget lore hard-fail. `AT = 0` warns (every turn rebuilds). `allow_lore_overage` relaxes the lore budget, never MCW.
+- Rebuild only on: unbuilt/dirty, a >5 min activity gap, `turnsSinceRebuild >= RBT`, or `total_tokens + pending > MCW` (the new user message included). Otherwise the pull is an append: the static prefix stays fixed, new turns and triggered lore are added within the append budget, and a deferred reference is simply skipped - it never forces a rebuild.
+- Payload order is cache-critical and fixed: static (card instructions -> card example -> promptbook -> scenario -> chat defines -> party cast -> baked references) -> scroll (summary head -> compressed middle -> verbatim base -> living appends) -> transient (transient/probability references) -> volatile (action writer -> newest turns -> post instructions -> final instruction). One ordered contributor list owns it.
+- Per-entry triggers: cadence -> keyword -> score (pass 0 only) -> probability (at most one roll per pull; already-transient entries roll first). Recursion is keyword-only, and each pass scans text activated by earlier passes.
+- Cache identity = base URL + secret account + model. `prompt_cache_key` derives from the prefix; `previous_response_id` is reused only while its recorded prefix hash matches, and is dropped on TTL expiry. Specialized reactions and image textgen use no provider ids.
 
 ## Dual-Engine Narrative Truncation & Compression Pipeline
 - The Async Mid-Tier Cleaner (LLMLingua-2)
@@ -245,11 +219,11 @@ flowchart LR
 	- `/lorebook?scope=&lorebook=` manages one whole book: GET returns the entry map, POST creates (409 if it exists), PUT replaces, DELETE removes. For chat, pass `chat=<id>` (or `lorebook=<id>`).
 	- `/lorebook/entry?scope=&lorebook=&entry=` manages one entry: GET/POST/PUT/DELETE with the entry name required.
 - Chat attachment: the chat book and its universe book are automatic; named user books are attached through `lorebook_refs` on the chat and are the only user books that resolve into that chat's prompt.
-- Condition model: `enabled` is the only absolute gate. After it, the trigger methods are OR'd in priority order — turn-count cadence -> keyword (exact+fuzzy)/BM25 -> probability — and the first satisfied method triggers. An entry with none of those configured is always-on (the deliberate default; `on_turn_count: 1` is the explicit spelling). Scope text, match window (`match_turns`/`match_token_window`), turn type, cooldown, and recursion bound what a method scans or when it may fire, not whether it must match.
+- Condition model: `enabled` is the only absolute gate. After it, the trigger methods are OR'd in priority order — turn-count cadence -> keyword (exact+fuzzy) -> score (BM25, pass 0 only) -> probability (at most one roll per pull) — and the first satisfied method triggers. An entry with none of those configured is always-on (the deliberate default; `on_turn_count: 1` is the explicit spelling). Scope text, match window (`match_turns`/`match_token_window`), and turn type bound what a method scans; recursion is keyword-only (each pass scans text activated by earlier passes), score matching is pass-0 only, and a matched entry is never re-tested.
 - Placement:
 	- Static references bake into the consolidated `# References` block on rebuild.
 	- New or updated references triggered between rebuilds append to the Scroll Block.
-	- `transient: true` references and probability-triggered references (rolled only when the turn/keyword methods miss) land in the late transient block, ordered by priority, so they do not disturb the cached prefix.
+	- `transient: true` references and probability-triggered references land in the late transient block, ordered by priority, so they do not disturb the cached prefix. A probability roll happens at most once per entry per pull; an already-transient entry rolls first and skips keyword/score work when it fires.
 - Trigger Types:
 	- Always On (no conditions configured, or `on_turn_count: 1`) - Baked / Rolling Append
 	- Match based - Baked / Rolling Append

@@ -19,6 +19,7 @@ folder holds the working documentation set:
 | [deploy.md](deploy.md) | Linux build, systemd install, configuration, backup/upgrade |
 | [versioning.md](versioning.md) | Build, schema, sharing-format, and API version rules; the pre-1.0 → 1.0 compatibility boundary |
 | [systems.md](systems.md) | Conceptual subsystems, request/reply flows, prompt order |
+| [scrollcache.md](scrollcache.md) | Authoritative ScrollCache summary: rebuild vs append, budget + fit policy, lore/appends/transient, identity caches |
 | [../companion/README.md](../companion/README.md) | Python LLMLingua-2 compression companion: install, models, loopback protocol |
 | [database.md](database.md) | SQLite tiers, lifecycle, migrations, table ownership |
 | [routing.md](routing.md) | HTTP/SSE/static routing and frontend URL/window routing |

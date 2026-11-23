@@ -5,6 +5,10 @@ Settings → Scroll / context bar UI)**. Replaces the older
 `min_window` / fixed min–max block allocation model. Breaking stored
 pre-1.0 config is acceptable; nothing is deployed.
 
+**Current behavior is summarized in [../scrollcache.md](../scrollcache.md).**
+This plan remains the budget-arithmetic design record; where it and
+`scrollcache.md` differ, `scrollcache.md` describes the code.
+
 Related: [scrollcache-identity.md](scrollcache-identity.md) (identity, TTL,
 cache hints), [party-generation.md](party-generation.md) (party vs universe
 payloads), [context-screen.md](context-screen.md) (inspector),
@@ -118,7 +122,8 @@ final LB, not the budget or the overage separately.
    capped by V.
 2. C fills older groups, preferring `compressed_text`, capped by C.
 3. S fills from the oldest remaining groups up to `AT − R − V_used − C_used`.
-4. Appends (new turns, triggered lore) consume R after a rebuild.
+4. New turns are re-allocated inside AT; triggered lore appended between
+   rebuilds draws on the append budget, not on history capacity.
 
 The current fill priority (verbatim → compressed → summary) is unchanged; only
 the caps become bucket-derived.
