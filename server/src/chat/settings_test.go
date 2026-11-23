@@ -7,6 +7,7 @@ import (
 
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/user"
 )
 
 // TestUpdateSettings pins scenario switching, toggle storage, and the
@@ -103,6 +104,45 @@ func TestInvalidSettingsPatchKeepsGreetingDraft(t *testing.T) {
 	if len(after) != len(before) {
 		t.Fatalf("invalid patch changed drafts: before=%d after=%d", len(before), len(after))
 	}
+}
+
+// TestInvalidSettingsPatchKeepsQueuedJobs pins the same rule for generation
+// work: a rejected PATCH must not cancel the running/queued jobs.
+func TestInvalidSettingsPatchKeepsQueuedJobs(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	users := user.New(store)
+	if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
+		"generation": map[string]any{"global_queue_max": 4, "per_chat_queue_max": 4},
+	}}); err != nil {
+		t.Fatalf("user: %v", err)
+	}
+	m.SetCharacterDeps(nil, users)
+
+	tr := &blockingTransport{started: make(chan struct{}), release: make(chan struct{})}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	if _, err := m.StartReply(ctx, chatID, "one", ""); err != nil {
+		t.Fatalf("first: %v", err)
+	}
+	<-tr.started
+	if _, err := m.StartReply(ctx, chatID, "two", ""); err != nil {
+		t.Fatalf("second should queue: %v", err)
+	}
+	if active := m.ListJobs(chatID, true); len(active) != 2 {
+		t.Fatalf("active jobs before patch = %d, want 2", len(active))
+	}
+
+	bad := "missing"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &bad}); err == nil {
+		t.Fatal("invalid scenario accepted")
+	}
+	if active := m.ListJobs(chatID, true); len(active) != 2 {
+		t.Fatalf("invalid patch changed jobs: %d, want 2", len(active))
+	}
+
+	close(tr.release)
+	m.CancelChat(context.Background(), chatID)
 }
 
 // TestUpdateSettingsContextAndCompressor pins the per-chat window budget

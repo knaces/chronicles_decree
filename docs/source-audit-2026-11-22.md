@@ -230,6 +230,25 @@ regression tests before they are considered settled:
 | Restore journal | Interrupted swap rolls back; failed rollback writes `restore.failed.json` and refuses startup; normal restore still works. |
 | Image re-anchor | Single-turn delete moves images to the nearest lower turn or NULL; bulk delete still removes in-range images. |
 
+**Reverified 2026-11-23 against current `main` (D-123/D-125):** every queue
+area has a focused test. Gaps closed in this pass:
+
+- `api/transport_test.go` now also pins an `openai` row at an aggregate preset
+  URL (inherited `EffectiveProvider`) and `request_json` winning over the
+  injected provider object.
+- `chat/pools_internal_test.go` pins pool identity: same URL/account/model
+  shares the summed ceiling across API rows and connection types, distinct
+  labels/models split, unknown keys floor at one slot, and `pool_max` clamps.
+- `storage/provider_migration_test.go` pins profile v16 clearing only the
+  legacy API-name provider value and keeping a genuine router selector.
+- `compressor/service_test.go` pins the edit lease: a leased turn is never
+  compressed or written, and a released turn is picked up by the next scan
+  (the stale guarded write is already covered by `storage/chatlog_test.go`).
+- `chat/settings_test.go` pins that a rejected PATCH also leaves running and
+  queued jobs untouched (the greeting-draft case was already covered).
+- Existing tests cover entity Imagine priority/job behavior, continue
+  re-anchor, stream slots, the restore journal, and image re-anchor.
+
 ### B-06 expansion
 
 `PATCH /user` is a read-modify-write over one JSON column:

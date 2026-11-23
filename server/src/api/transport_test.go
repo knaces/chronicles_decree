@@ -72,6 +72,28 @@ func TestProviderSelectionBody(t *testing.T) {
 	if _, ok := body["provider"]; ok {
 		t.Fatalf("direct provider sent provider = %v", body["provider"])
 	}
+
+	// A generic openai row whose URL matches an aggregate preset inherits it
+	// and therefore still sends the selector.
+	inherited := sticky
+	inherited.API = api.ProviderOpenAI
+	inherited.EffectiveProvider = api.ProviderNanoGPT
+	body = api.BuildBody(inherited, msgs, opts)
+	if sel, ok := body["provider"].(map[string]any); !ok || sel["allow_fallbacks"] != false {
+		t.Fatalf("effective aggregate provider = %v", body["provider"])
+	}
+
+	// Manual request JSON wins over the injected provider object.
+	override := sticky
+	override.ProviderSticky = false
+	body = api.BuildBody(override, msgs, api.ChatOptions{
+		RequestJSON: json.RawMessage(`{"provider":{"only":["other"],"allow_fallbacks":false}}`),
+	})
+	if sel, ok := body["provider"].(map[string]any); !ok {
+		t.Fatalf("request_json provider = %v", body["provider"])
+	} else if only, _ := sel["only"].([]any); len(only) != 1 || only[0] != "other" {
+		t.Fatalf("request_json did not win: %v", sel)
+	}
 }
 
 // TestStreaming pins SSE parsing and delta callbacks.

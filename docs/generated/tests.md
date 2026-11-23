@@ -226,6 +226,7 @@
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTriggerFires` | test |
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTurnCountsFor` | test |
 | `server/src/chat/payload_internal_test.go` | `TestPromptMetaStoresRequest` | test |
+| `server/src/chat/pools_internal_test.go` | `TestPoolKeySharing` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetKeepsNewestTurn` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetNeverTrimsInstructions` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetTrimsOldestHistory` | test |
@@ -269,6 +270,7 @@
 | `server/src/chat/search_test.go` | `TestSearchFanOut` | test |
 | `server/src/chat/settings_test.go` | `TestGreetingTurnFollowsSelection` | test |
 | `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsGreetingDraft` | test |
+| `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsQueuedJobs` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettings` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsClearsSwipes` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsContextAndCompressor` | test |
@@ -332,6 +334,7 @@
 | `server/src/compressor/compressor_test.go` | `TestLLMLinguaProvider` | test |
 | `server/src/compressor/compressor_test.go` | `TestProviderForCompanionHealth` | test |
 | `server/src/compressor/service_test.go` | `TestServiceScan` | test |
+| `server/src/compressor/service_test.go` | `TestServiceSkipsLeasedTurns` | test |
 | `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserMatchesParse` | test |
 | `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserPreservesValues` | test |
 | `server/src/defaults/defaults_test.go` | `TestCompanionDefaults` | test |
@@ -668,6 +671,7 @@
 | `server/src/storage/payloads_test.go` | `TestClearPromptRequests` | test |
 | `server/src/storage/profile_defaults_test.go` | `TestProfileDefaultsRoundTrip` | test |
 | `server/src/storage/promptbook_test.go` | `TestPromptbookCRUD` | test |
+| `server/src/storage/provider_migration_test.go` | `TestConnectionProviderMigration` | test |
 | `server/src/storage/quickreply_test.go` | `TestQuickReplyCRUD` | test |
 | `server/src/storage/readtx_internal_test.go` | `TestReadTxBlocksWrites` | test |
 | `server/src/storage/reset_test.go` | `TestResetProfileContent` | test |
