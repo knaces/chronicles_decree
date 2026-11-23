@@ -180,7 +180,10 @@ usable, `previous_response_id`.
 is reused only while that hash still matches the payload being sent. A rebuild
 or any prefix change drops it. TTL expiry also drops it even if the rebuilt
 prefix is identical: the provider has likely evicted the response. Closing a
-chat marks entries stale; `death_secs` evicts them.
+chat marks entries stale; `death_secs` evicts them. Once `death_secs` passes
+with no pull, the next pull drops the whole engine (a manager-level sweep runs
+at most once a minute) and rebuilds from the database; `death_secs = 0` keeps
+engines until the chat is forgotten.
 
 **Piggyback vs specialized.** A party or universe reaction on the chat identity
 with `party_specialized` off shares the main prefix and uses the main entry. A

@@ -156,6 +156,7 @@
 | `server/src/chat/delete_test.go` | `TestDeleteTurnsFromAssistantRewindsPrompt` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteTurnsFromRange` | test |
 | `server/src/chat/draft_group_guard_test.go` | `TestCreateDraftRejectsMissingGroup` | test |
+| `server/src/chat/draft_group_guard_test.go` | `TestRegenerateFailureRearmsAutosave` | test |
 | `server/src/chat/edit_lease_test.go` | `TestTurnEditingLease` | test |
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageNative` | test |
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageTextgen` | test |
@@ -236,6 +237,7 @@
 | `server/src/chat/party_placeholder_test.go` | `TestPartyGroupedDropsUnmatchedPlaceholder` | test |
 | `server/src/chat/party_placeholder_test.go` | `TestPartyPlaceholdersReserveSlots` | test |
 | `server/src/chat/party_test.go` | `TestPartyConfigAndNotifications` | test |
+| `server/src/chat/party_test.go` | `TestPartyMutationValidationKeepsDrafts` | test |
 | `server/src/chat/party_test.go` | `TestPartySeedFromProfile` | test |
 | `server/src/chat/party_triggers_config_test.go` | `TestPartyTriggerConfig` | test |
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyEntersSceneModes` | test |
@@ -634,6 +636,7 @@
 | `server/src/scroll/grouping_test.go` | `TestInstructGroupingWrapsCoreGroups` | test |
 | `server/src/scroll/identity_test.go` | `TestIdentityCachesIsolateModels` | test |
 | `server/src/scroll/identity_test.go` | `TestRuleChangesChangePromptCacheKey` | test |
+| `server/src/scroll/lifecycle_internal_test.go` | `TestDeadEnginesArePruned` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMarksCompressedTurns` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMetadata` | test |
 | `server/src/scroll/notify_internal_test.go` | `TestLorebookChangeMapping` | test |

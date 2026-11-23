@@ -163,6 +163,7 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | S-08 | Universe and character renderings expand `{{self}}` in the compressed form, and character entries keep their `Name:` / `Name / entry:` prefix, so an accepted compression reads like the original. |
 | S-09 | `LoreBudgetFor` is the single ceiling formula (clamps 64000/80, nearest-token rounding); the engine delegates to it, so the preview and the engine agree. |
 | S-11 | Pending chat lore edits are applied in ascending reference order, so the same inputs produce the same prompt text and prompt-cache key. |
+| S-10 | A manager-level sweep (at most once a minute) drops engines whose `death_secs` TTL has passed, so the next pull rebuilds from the database; `death_secs = 0` still keeps engines until the chat is forgotten. |
 | C-07 | A raw-empty reply fails with `upstream`; a rule/action-suppressed reply emits `done` with no draft and no reactions; an empty universe reaction skips its turn; whitespace-only variants are rejected by regeneration and skipped by commit. |
 | A-12 (part) | The Kobold reader no longer drops a final token sent together with `finish_reason`. |
 | S-01 | Probability is rolled at most once per entry per pull and never in a recursion pass; an already-transient entry rolls first (a hit skips keyword/score), and a failed roll can no longer be re-rolled into a success by a later pass. |
@@ -174,6 +175,8 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | C-04 | The pool key is **URL-first**. An `api` row with a stored base URL keeps URL identity, so equivalent rows still share one pool; a row with no base URL (preset default) or a `client`/`fixed` endpoint whose URL is derived per request adds the API row id, so it sums its own connection caps instead of flooring at one. `client` mode keeps the effective per-client URL in the key, so different browser endpoints stay separate pools. |
 | C-01 | A scenario switch appends the new scenario's selected greeting as a committed tail turn (an empty chat reseeds the greeting draft as the opening) and never rewrites an existing turn. Greeting arrows rewrite only the newest committed `origin=greeting` turn, so a normal reply is never eligible; a same-value scenario save keeps the draft and selection. |
 | C-05 | Group commit writes every selected variant, resolves reply-to-draft anchors, and deletes the draft/group rows in one `storage.CommitTurnGroup` transaction; a mid-commit failure leaves the group open, so a retry cannot duplicate replies. |
+| C-06 | A failed swipe re-arms the reopened group's autosave from the moment the group is open, so prompt/stream failures restore the previous reply instead of stranding it in a timer-less carousel. |
+| C-09 | Roster writes validate the persona/id/config (and existence for delete) before finalizing drafts or cancelling queued work; a rejected mutation leaves both untouched. |
 | S-13 (advice) | Score matching is a pass-0 method only (recursion re-tests keywords), because BM25 over a growing corpus per entry and pass is the expensive path. |
 | S-02 | The payload never exceeds MCW. When the hard blocks would overflow, non-`ignore_budget` lore is trimmed first, then up to half the configured recent rounds (oldest first) are dropped. Only `INSTRUCT + CT` or the protected minimum plus untrimmable `ignore_budget` lore still hard-fail. AT = 0 / small AT is a warning, and overage mode no longer sends an over-ceiling prompt. |
 | S-03 | A provider response id is reused only while its recorded prefix hash still matches the payload being sent; a rebuild/prefix change drops it. Specialized universe reactions (different identity or `party_specialized`) neither read nor write an id; piggyback reactions keep the main entry. Grouped party generation no longer writes the main entry before the caller's short/piggyback decision. Image textgen never touches ids. |
@@ -224,10 +227,9 @@ Bugs only; each item is independently shippable with a regression test.
   regenerate prompt override, content type, redirect-safe fetch, native negative).
 - **D-131** WebUI generation/chat-selection state races (plus the ResizeObserver
   fault filter).
-- **D-132** scroll/lore correctness pass.
-- **D-133** chat pipeline correctness pass (failed-swipe recovery, empty
-  replies, rewind, roster validation order, entity Imagine snapshot, chat image
-  defaults, reorder compression).
+- **D-133** chat pipeline correctness pass (empty replies, rewind, party-phase
+  error timer, entity Imagine snapshot, chat image defaults, reorder
+  compression).
 - Auth measures extend **D-117**; packaging/companion extends **D-087** and
   **D-128**.
 

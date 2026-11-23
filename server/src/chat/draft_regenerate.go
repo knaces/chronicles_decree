@@ -224,6 +224,16 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	unlock()
 	locked = false
 
+	// The group now holds only the reopened previous variants. If anything
+	// below fails before a new variant lands, re-arm autosave so a failed
+	// swipe cannot leave committed history in a timer-less carousel.
+	rearm := true
+	defer func() {
+		if rearm {
+			m.armGroupTimer(chatID, groupID)
+		}
+	}()
+
 	if target.Meta.OwnerKind == "universe" &&
 		(target.Meta.TargetKind == "party" || target.Meta.TargetKind == "party_group") {
 		kind := universeResponseSingleParty
@@ -256,12 +266,9 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		Prompt: m.promptMetaFor(ctx, chatID, gen, msgs, final),
 	})
 	if err != nil {
-		// The reopened group still holds the previous variants; re-arm its
-		// autosave so a failed regeneration cannot leave committed history
-		// sitting in a timer-less carousel.
-		m.armGroupTimer(chatID, groupID)
 		return err
 	}
+	rearm = false
 	anchor := target.Meta.AnchorTurnID
 	m.runGeneratedCommands(ctx, chatID, commandAnchor(anchor), replyCtx, channel, blocks, commands)
 	return emit(ReplyEvent{

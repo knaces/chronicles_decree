@@ -145,3 +145,32 @@ func TestPartyConfigAndNotifications(t *testing.T) {
 		t.Fatalf("npc persona 0 = %v", err)
 	}
 }
+
+// TestPartyMutationValidationKeepsDrafts pins C-09: a rejected roster mutation
+// must not finalize pending drafts (or cancel queued work) before validating.
+func TestPartyMutationValidationKeepsDrafts(t *testing.T) {
+	t.Parallel()
+	m, _, _, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"pending reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if groups, err := m.ListDraftGroups(ctx, chatID); err != nil || len(groups) == 0 {
+		t.Fatalf("fixture has no open group: %+v, %v", groups, err)
+	}
+
+	if _, err := m.AddPartyMember(ctx, chatID, 0, ""); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("empty persona = %v", err)
+	}
+	if err := m.PutPartyMember(ctx, chatID, storage.PartyMember{ID: -1}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("negative id = %v", err)
+	}
+	if err := m.DeletePartyMember(ctx, chatID, 99999); !errors.Is(err, storage.ErrNotFound) {
+		t.Fatalf("unknown member = %v", err)
+	}
+
+	if groups, err := m.ListDraftGroups(ctx, chatID); err != nil || len(groups) == 0 {
+		t.Fatalf("rejected roster mutation committed the open group: %+v, %v", groups, err)
+	}
+}

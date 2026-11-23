@@ -53,8 +53,9 @@ type Manager struct {
 	// grouping) until a profile overrides it.
 	userDefaults defaults.User
 
-	mu      sync.Mutex
-	engines map[engineKey]*Engine
+	mu        sync.Mutex
+	engines   map[engineKey]*Engine
+	lastSweep int64
 }
 
 // New builds the scroll manager. promptbooks/characters may be nil
@@ -230,9 +231,33 @@ func (m *Manager) chatEngines(chatID int64) []*Engine {
 	return out
 }
 
+// engineSweepInterval bounds the dead-engine scan; sweeping on every pull would
+// make each pull O(number of engines).
+const engineSweepInterval = time.Minute
+
+// pruneDeadLocked drops engines whose cache death TTL has passed. Engines are
+// read-only, so a pull already holding one finishes against it; the next pull
+// for that identity starts from a fresh engine. deathAt = 0 means the death TTL
+// is disabled, so the engine is kept until Forget.
+func (m *Manager) pruneDeadLocked(now int64) {
+	for key, e := range m.engines {
+		e.mu.Lock()
+		dead := e.deathAt > 0 && now > e.deathAt
+		e.mu.Unlock()
+		if dead {
+			delete(m.engines, key)
+		}
+	}
+}
+
 func (m *Manager) engineFor(chatID int64, id connectionIdentity) *Engine {
 	key := engineKey{chatID: chatID, identity: id.key}
 	m.mu.Lock()
+	now := time.Now().UnixMilli()
+	if now-m.lastSweep >= engineSweepInterval.Milliseconds() {
+		m.pruneDeadLocked(now)
+		m.lastSweep = now
+	}
 	e, ok := m.engines[key]
 	if !ok {
 		e = &Engine{chatID: chatID, identity: id.key}

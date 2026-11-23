@@ -646,7 +646,9 @@ it, serves through it, and deletes chat assets through it.
 - Starting a new user turn finalizes all pending groups first.
 - History regeneration sends a turn ID, reopens that turn's group as drafts,
   marks dependent drafts stale, regenerates the target, and commits the group
-  back at its original positions.
+  back at its original positions. A failure before a new variant lands re-arms
+  the reopened group's autosave, so the previous reply is restored instead of
+  staying a timer-less carousel.
 - The UI exposes regeneration on the latest/tail group; the backend supports any
   supported assistant turn.
 - History rows and the tail open a **turn inspector** child window
