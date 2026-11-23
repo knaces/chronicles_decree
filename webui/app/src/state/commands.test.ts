@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   commandSuggestions,
   parseDiceNotation,
+  parseDBCommand,
   parseImageCommand,
   parsePartyCommand,
   parseRollCommand,
@@ -131,6 +132,21 @@ describe("search command", () => {
 
   it("is listed in the command registry", () => {
     expect(PROMPT_COMMANDS.some((command) => command.id === "search")).toBe(true);
+  });
+});
+
+describe("db command", () => {
+  it("recognizes only the /db token and keeps the full command", () => {
+    expect(parseDBCommand("  /db get back=0 field=summary ")).toEqual({
+      command: "/db get back=0 field=summary",
+    });
+    expect(parseDBCommand("/db")).toEqual({ command: "/db" });
+    expect(parseDBCommand("/database is not a command")).toBeNull();
+    expect(parseDBCommand("hello")).toBeNull();
+  });
+
+  it("is listed in the command registry", () => {
+    expect(PROMPT_COMMANDS.some((command) => command.id === "db")).toBe(true);
   });
 });
 

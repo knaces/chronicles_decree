@@ -8,7 +8,6 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
-	"chronicles-decree/server/src/summarizer"
 )
 
 // reserveUniverseDraft writes the ordered placeholder for a universe
@@ -116,6 +115,11 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		return err
 	}
 	var raw, thinking strings.Builder
+	gate := newStreamGate(
+		replyGateSink{emit: emit, member: 0, party: true},
+		m.streamActionTags(),
+		m.regexEngine(ctx, chatID).ResponseGates(regex.TargetToPartyResponse),
+	)
 	onDelta := func(delta api.Delta) error {
 		if gen.noteDelta(delta) {
 			return nil
@@ -128,7 +132,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 			return nil
 		}
 		raw.WriteString(delta.Text)
-		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Text: delta.Text})
+		return gate.Write(delta.Text)
 	}
 	gen.reasoning = ""
 	gen.beginStream()
@@ -138,6 +142,9 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		final, err = m.jobs.call(ctx, gen, msgs, 0, nil, onDelta)
 	} else {
 		final, err = m.transport.Stream(ctx, gen.rc, gen.secret, msgs, gen.opts, onDelta)
+	}
+	if closeErr := gate.Close(); err == nil {
+		err = closeErr
 	}
 	gen.endStream()
 	if err != nil {
@@ -151,12 +158,9 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		final = raw.String()
 	}
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
-	summary, stripped := summarizer.Extract(final)
-	text, commands := m.applyOutboundCommands(ctx, chatID, stripped, regex.OutboundUniverseToParty)
-	if len(commands) > 0 && meta.AnchorTurnID > 0 {
-		anchor := meta.AnchorTurnID
-		m.runRegexCommands(ctx, chatID, &anchor, commands)
-	}
+	replyCtx := replyContextFromMeta(groupID, meta)
+	blocks := m.extractReplyBlocks(ctx, chatID, final, false, replyCtx)
+	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyResponse)
 	if _, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "universe_reaction",
 		OwnerKind: "universe", TargetKind: meta.TargetKind,
@@ -164,13 +168,14 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		ReplyToDraftKeys: meta.ReplyToDraftKeys,
 		Position:         position, AnchorTurnID: meta.AnchorTurnID,
 		Variants: []string{text}, Reasons: []string{gen.reasoning},
-		Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Index: 0, Dirty: true, CanRegenerate: true,
 		Prompts: []*storage.PromptMeta{promptMeta},
 		Meta:    withReasoning(meta, gen.reasoning),
 	}); err != nil {
 		_ = m.DeleteDraft(ctx, chatID, key)
 		return err
 	}
+	m.runGeneratedCommands(ctx, chatID, commandAnchor(meta.AnchorTurnID), replyCtx, regex.TargetToPartyResponse, blocks, commands)
 	return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: 0, Text: text})
 }
 

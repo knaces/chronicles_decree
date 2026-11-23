@@ -10,6 +10,7 @@ import (
 )
 
 func member(id int64) *int64 { return &id }
+func intPtr(v int) *int      { return &v }
 
 func inbound(t *testing.T, rules ...regex.Rule) *regex.Engine {
 	t.Helper()
@@ -33,7 +34,7 @@ func TestMessagesTransforms(t *testing.T) {
 	}
 	msgs := prompt.Messages(blocks, prompt.Rules{
 		User:  "Knace",
-		Regex: inbound(t, regex.Rule{Name: "a2A", Find: "alpha", Replace: "ALPHA", Direction: regex.DirectionInbound}),
+		Regex: inbound(t, regex.Rule{Name: "a2A", Find: "alpha", Replace: "ALPHA", Targets: []string{regex.TargetUserMessage}, Instruction: true}),
 	})
 	if len(msgs) != 4 {
 		t.Fatalf("messages = %d, want 4: %+v", len(msgs), msgs)
@@ -58,8 +59,8 @@ func TestMessagesTransforms(t *testing.T) {
 func TestMessagesHistoryScope(t *testing.T) {
 	t.Parallel()
 	engine := inbound(t,
-		regex.Rule{Name: "setup", Find: "<setup>[\\s\\S]*?</setup>", Replace: "", Flags: "s", Direction: regex.DirectionInbound, Scope: regex.ScopeHistory},
-		regex.Rule{Name: "old", Find: "OLD", Replace: "", Direction: regex.DirectionInbound, Scope: regex.ScopeHistory, OlderThan: 2},
+		regex.Rule{Name: "setup", Find: "<setup>[\\s\\S]*?</setup>", Replace: "", Flags: "s", Targets: []string{regex.TargetUserMessage}, History: true},
+		regex.Rule{Name: "old", Find: "OLD", Replace: "", Targets: []string{regex.TargetUserMessage}, History: true, OlderThan: intPtr(1)},
 	)
 	blocks := []scroll.Block{
 		{Source: scroll.SourceCardInstruction, Role: "system", Text: "PROMPT <setup>keep</setup>"},
@@ -80,26 +81,26 @@ func TestMessagesHistoryScope(t *testing.T) {
 	}
 }
 
-// TestMessagesChannel pins flow selection: an inbound-party rule stays out
-// of the universe-to-user prompt and applies only when that channel is used.
-func TestMessagesChannel(t *testing.T) {
+// TestMessagesRequestTarget pins target selection: a party-generation rule
+// stays out of the user request and applies only when that target is used.
+func TestMessagesRequestTarget(t *testing.T) {
 	t.Parallel()
 	engine := inbound(t, regex.Rule{
 		Name: "party", Find: "PARTY", Replace: "party",
-		Directions: []string{regex.InboundParty},
+		Targets: []string{regex.TargetPartyGenerationRequest}, History: true,
 	})
 	blocks := []scroll.Block{
 		{Source: scroll.SourceChatTurn, Role: "user", Text: "PARTY"},
 	}
 	msgs := prompt.Messages(blocks, prompt.Rules{User: "User", Regex: engine})
 	if len(msgs) != 1 || msgs[0].Content != "PARTY" {
-		t.Fatalf("user channel = %+v", msgs)
+		t.Fatalf("user target = %+v", msgs)
 	}
 	msgs = prompt.Messages(blocks, prompt.Rules{
-		User: "User", Regex: engine, Channel: regex.InboundParty,
+		User: "User", Regex: engine, Target: regex.TargetPartyGenerationRequest,
 	})
 	if len(msgs) != 1 || msgs[0].Content != "party" {
-		t.Fatalf("party channel = %+v", msgs)
+		t.Fatalf("party target = %+v", msgs)
 	}
 }
 
@@ -163,15 +164,15 @@ func TestMessagesUniverseMacro(t *testing.T) {
 	}
 }
 
-// TestMessagesSkipsOutboundRules pins direction handling: party/system
-// blocks get inbound rules only.
-func TestMessagesSkipsOutboundRules(t *testing.T) {
+// TestMessagesSkipsResponseRules pins section handling: from-provider rules
+// never touch request text.
+func TestMessagesSkipsResponseRules(t *testing.T) {
 	blocks := []scroll.Block{{Role: "system", Text: "keep"}}
 	msgs := prompt.Messages(blocks, prompt.Rules{
-		Regex: inbound(t, regex.Rule{Name: "out", Find: "keep", Replace: "changed", Direction: regex.DirectionOutbound}),
+		Regex: inbound(t, regex.Rule{Name: "out", Find: "keep", Replace: "changed", Targets: []string{regex.TargetToUserResponse}}),
 	})
 	if msgs[0].Content != "keep" {
-		t.Fatalf("outbound rule leaked into inbound: %+v", msgs[0])
+		t.Fatalf("response rule leaked into request: %+v", msgs[0])
 	}
 }
 

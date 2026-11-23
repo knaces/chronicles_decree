@@ -52,6 +52,11 @@ type SettingsPatch struct {
 	Compressor *CompressorSettingsPatch `json:"compressor,omitempty"`
 	// State is the chat-level state-note toggle (nil = untouched).
 	State *bool `json:"state,omitempty"`
+	// Actions replaces the chat-level action toggles (nil = untouched).
+	Actions map[string]bool `json:"actions,omitempty"`
+	// RegexDisabled replaces the chat-scoped disabled rule ids (nil =
+	// untouched; an empty array re-enables every rule).
+	RegexDisabled []string `json:"regex_disabled,omitempty"`
 	// Name renames the chat (trimmed; empty is rejected).
 	Name *string `json:"name,omitempty"`
 }
@@ -258,6 +263,30 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 	}
 	if patch.State != nil {
 		values[chatsettings.StateToggle] = strconv.FormatBool(*patch.State)
+	}
+	if patch.Actions != nil {
+		raw, err := encodeToggles(patch.Actions)
+		if err != nil {
+			return err
+		}
+		values[chatsettings.Actions] = raw
+	}
+	if patch.RegexDisabled != nil {
+		ids := make([]string, 0, len(patch.RegexDisabled))
+		seen := make(map[string]bool, len(patch.RegexDisabled))
+		for _, id := range patch.RegexDisabled {
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] {
+				continue
+			}
+			seen[id] = true
+			ids = append(ids, id)
+		}
+		raw, err := json.Marshal(ids)
+		if err != nil {
+			return err
+		}
+		values[chatsettings.RegexDisabled] = string(raw)
 	}
 	if patch.Name != nil {
 		name := strings.TrimSpace(*patch.Name)

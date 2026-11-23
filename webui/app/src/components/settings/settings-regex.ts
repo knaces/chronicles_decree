@@ -1,12 +1,21 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { loadProfile, saveUserConfig } from "../../state/profile";
-import type { RegexRule } from "../../api/types";
+import type { RegexRuleSet } from "../../api/types";
 import { errorMessage } from "../../api/errors";
 import { validateRegexRules } from "./regex-rules-editor";
 import "./regex-rules-editor";
 
-// Regex tab: user-scoped inbound/outbound find/replace rules.
+/** Normalizes user.config.regex into the two-section shape. */
+export function normalizeRuleSet(raw: unknown): RegexRuleSet {
+  const value = (raw ?? {}) as RegexRuleSet;
+  return {
+    to_provider: Array.isArray(value.to_provider) ? value.to_provider : [],
+    from_provider: Array.isArray(value.from_provider) ? value.from_provider : [],
+  };
+}
+
+// Regex tab: user-scoped request/response find/replace rules.
 export class SettingsRegex extends LitElement {
   static properties = {
     _rules: { state: true },
@@ -20,7 +29,7 @@ export class SettingsRegex extends LitElement {
       :host {
         display: grid;
         gap: var(--space-2);
-        max-width: 980px;
+        max-width: 1180px;
       }
       .error {
         color: var(--danger);
@@ -35,13 +44,13 @@ export class SettingsRegex extends LitElement {
     `,
   ];
 
-  declare _rules: RegexRule[];
+  declare _rules: RegexRuleSet;
   declare _error: string;
   declare _ok: string;
 
   constructor() {
     super();
-    this._rules = [];
+    this._rules = normalizeRuleSet(undefined);
     this._error = "";
     this._ok = "";
   }
@@ -54,7 +63,7 @@ export class SettingsRegex extends LitElement {
   private async load(): Promise<void> {
     try {
       const profile = await loadProfile();
-      this._rules = Array.isArray(profile.config.regex) ? (profile.config.regex as RegexRule[]) : [];
+      this._rules = normalizeRuleSet(profile.config.regex);
     } catch (err) {
       this._error = errorMessage(err);
     }
@@ -83,7 +92,7 @@ export class SettingsRegex extends LitElement {
       ${this._ok ? html`<div class="ok">${this._ok}</div>` : null}
       <regex-rules-editor
         .rules=${this._rules}
-        @rules-change=${(e: CustomEvent<RegexRule[]>) => (this._rules = e.detail)}
+        @rules-change=${(e: CustomEvent<RegexRuleSet>) => (this._rules = e.detail)}
       ></regex-rules-editor>
       <div class="row">
         <button @click=${this.save}>save rules</button>

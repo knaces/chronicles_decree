@@ -163,7 +163,7 @@ func (m *Manager) buildImageHistoryMessages(ctx context.Context, chatID int64, s
 	for _, it := range items[start:] {
 		filtered = append(filtered, it.block)
 	}
-	return m.renderMessages(ctx, chatID, filtered, 0, 0, regex.InboundUniverseToUser).Messages, nil
+	return m.renderMessages(ctx, chatID, filtered, 0, 0, regex.TargetUserMessage).Messages, nil
 }
 
 func focusDirective(focus, text string) string {

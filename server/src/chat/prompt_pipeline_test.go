@@ -22,8 +22,10 @@ func TestPartyPromptHonorsInboundRegex(t *testing.T) {
 	ctx := context.Background()
 	users := user.New(store)
 	if _, err := users.Update(ctx, user.Profile{Name: "Knace", Config: map[string]any{
-		"regex": []any{
-			map[string]any{"name": "pre", "find": "SINGLE PRE", "replace": "PRE-OK", "direction": "inbound"},
+		"regex": map[string]any{
+			"to_provider": []any{
+				map[string]any{"name": "pre", "find": "SINGLE PRE", "replace": "PRE-OK", "targets": []string{"party_generation_request"}, "instruction": true},
+			},
 		},
 	}}); err != nil {
 		t.Fatalf("profile: %v", err)

@@ -26,6 +26,7 @@ import (
 	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/quickreplies"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/secrets"
 	"chronicles-decree/server/src/storage"
@@ -555,7 +556,8 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 		// Regex/promptbook presets are seeded into their own tables; keep the
 		// prompt snapshot to prompt text and grouping.
 		seed := snapshot
-		seed.Regex = nil
+		seed.Regex.ToProvider = nil
+		seed.Regex.FromProvider = nil
 		seed.Promptbook = nil
 		raw, marshalErr := json.Marshal(seed)
 		if marshalErr != nil {
@@ -581,8 +583,24 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 		p.Config = map[string]any{}
 	}
 	changed := false
-	if _, ok := p.Config["regex"]; !ok && len(m.defaults.User.Regex) > 0 {
+	if _, ok := p.Config["regex"]; !ok && m.defaults.User.Regex.Len() > 0 {
 		p.Config["regex"] = m.defaults.User.Regex
+		changed = true
+	}
+	// One-time shipped-rule seeding: add a default rule (for example the
+	// <preplan> summary rule) that an older profile never saw. The marker
+	// makes a later deletion permanent.
+	if p.Config["defaults_regex_seeded"] != true && m.defaults.User.Regex.Len() > 0 {
+		current := regex.RuleSet{}
+		if raw, ok := p.Config["regex"]; ok && raw != nil {
+			if b, err := json.Marshal(raw); err == nil {
+				_ = json.Unmarshal(b, &current)
+			}
+		}
+		if merged, added := regex.MergeMissing(current, m.defaults.User.Regex); added {
+			p.Config["regex"] = merged
+		}
+		p.Config["defaults_regex_seeded"] = true
 		changed = true
 	}
 	if p.Config["defaults_seeded"] != true && len(m.defaults.User.Promptbook) > 0 {

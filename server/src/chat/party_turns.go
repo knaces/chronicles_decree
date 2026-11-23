@@ -15,7 +15,6 @@ import (
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
-	"chronicles-decree/server/src/summarizer"
 )
 
 // partyMember joins a roster row, its config, and its character sheet.
@@ -237,7 +236,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
 				return err
 			}
-			final, err := m.streamMember(ctx, gen, msgs, pm.Row.ID, emit)
+			final, err := m.streamMember(ctx, chatID, gen, msgs, pm.Row.ID, emit)
 			if err != nil {
 				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
@@ -365,14 +364,6 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 	if body == "" {
 		return partyResult{}, fmt.Errorf("chat: empty party response")
 	}
-	summary, stripped := summarizer.Extract(body)
-	text, commands := m.applyOutboundCommands(ctx, chatID, stripped, regex.OutboundParty)
-	if strings.TrimSpace(text) == "" {
-		return partyResult{}, fmt.Errorf("chat: empty party response")
-	}
-	if len(commands) > 0 {
-		m.runRegexCommands(ctx, chatID, &mainTurnID, commands)
-	}
 	slot := fmt.Sprintf("party:%d", pm.Row.ID)
 	key := draftKeyFor(groupID, slot)
 	meta := storage.TurnMeta{
@@ -382,19 +373,26 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 		ReplyToDraftKeys: replyToDraftKeys(mainKey),
 		AnchorTurnID:     mainTurnID, Source: "llm",
 	}
+	replyCtx := replyContextFromMeta(groupID, meta)
+	blocks := m.extractReplyBlocks(ctx, chatID, body, false, replyCtx)
+	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyGeneration)
+	if strings.TrimSpace(text) == "" {
+		return partyResult{}, fmt.Errorf("chat: empty party response")
+	}
 	_, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "party",
 		OwnerKind: "party", OwnerMember: pm.Row.ID, TargetKind: "universe",
 		ReplyToDraftKeys: replyToDraftKeys(mainKey), TargetTurnID: mainTurnID,
 		Position: mainPosition + float64(seq)*1000, AnchorTurnID: mainTurnID,
 		Variants: []string{text}, Reasons: []string{reasoning},
-		Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Index: 0, Dirty: true, CanRegenerate: true,
 		Prompts: []*storage.PromptMeta{prompt},
 		Meta:    withReasoning(meta, reasoning),
 	})
 	if err != nil {
 		return partyResult{}, err
 	}
+	m.runGeneratedCommands(ctx, chatID, commandAnchor(mainTurnID), replyCtx, regex.TargetToPartyGeneration, blocks, commands)
 	return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Text: text, DraftKey: key}, nil
 }
 

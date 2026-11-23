@@ -136,6 +136,11 @@ func (m *Manager) addDraftVariantLocked(ctx context.Context, chatID int64, key s
 		m.draftMu.Unlock()
 		return DraftState{}, fmt.Errorf("chat: draft %s lost during regeneration", key)
 	}
+	if v.Summary == "" {
+		if summary, ok := m.takeCommandSummary(chatID, identityOfDraft(d)); ok {
+			v.Summary = summary
+		}
+	}
 	d.variants = append(d.variants, v)
 	d.index = len(d.variants) - 1
 	d.dirty = true

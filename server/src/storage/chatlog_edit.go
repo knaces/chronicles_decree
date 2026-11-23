@@ -90,6 +90,24 @@ func (m *Manager) markPromptStale(ctx context.Context, chatID int64, query strin
 	return nil
 }
 
+// SetChatTurnSummary replaces one turn's stored summary (the /db and
+// /lastreply write target). Text is untouched, so compression state stays.
+func (m *Manager) SetChatTurnSummary(ctx context.Context, chatID, turnID int64, summary string) error {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	res, err := db.ExecContext(ctx, `UPDATE chatlog SET summary = ? WHERE id = ?`, summary, turnID)
+	if err != nil {
+		return fmt.Errorf("storage: set chat turn summary %d: %w", turnID, err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return fmt.Errorf("storage: chat turn %d: %w", turnID, ErrNotFound)
+	}
+	return nil
+}
+
 // EditChatTurnText replaces a turn's text and CLEARS compression state
 // (compressed=0, compressed_text=NULL): the text changed, so the old
 // compressed form is stale. The background compressor picks the row up

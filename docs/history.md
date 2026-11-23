@@ -3,6 +3,239 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-22 - Regex phases 4-8: reply commands, `/db`, `/lastreply`, COT migration
+
+**Scope**
+- Reply context: `action.ReplyContext` (group/owner/target) rides on
+  `action.Request` and `runRegexCommands`; command text expands
+  `{{selfid}}`/`{{targetid}}` (owner/target ids: `0` user, party id,
+  `universe`, `party` group). Find/replace/generated text never expand them;
+  `{{self}}` stays the entity name.
+- `chat/commands.go`: one key=value parser/executor for `/db get|set` and
+  `/lastreply`. `/db` selects by `turn` or explicit `back` ordered by
+  `position` (owner/target/role/origin filters; `images` reserved), writes
+  summaries via `SetTurnSummary` -> `storage.SetChatTurnSummary` (activity +
+  `ChangeEdited`). `/lastreply` resolves the current group's drafts first, then
+  holds a summary for an imminent/placeholder draft, then the newest committed
+  row; `SetDraftSummary` never commits or rebuilds Scroll.
+- Command order unified: `<db>` bodies and response-rule commands run after the
+  draft exists on main, party, universe-reaction, and regeneration paths.
+  `<db>` blocks are stripped always but execute only when the chat's
+  `actions.db` toggle is on; the optional instruction is a volatile
+  action-writer block. Composer path: `POST /chats/{id}/db {command}`; WebUI
+  `/db ...` routes there and toasts the result.
+- COT migration: seeded `rx_preplan_summary` (`from_provider`, boundaries,
+  `capture_once`, `/lastreply field=summary text=$1`) in the shipped regex
+  preset; one-time `defaults_regex_seeded` marker adds it to existing profiles.
+  Removed the `<preplan>` action, `preplanSummary`, and the `summarizer`
+  package. Disabling/deleting the rule leaves the block visible and the summary
+  empty.
+- Position audit: the search "recent" fallback now orders by
+  `position DESC, id DESC` with a move-based regression test. State routes
+  expose `db_action`; Chat State has the `<db> commands` toggle.
+- Docs: plan phases 4-8 marked landed, D-114 audit resolved, AGENTS/readme
+  package references updated.
+
+**Verification**
+- `go test ./...`, `go vet ./...`, `gofmt`; new command/parser/macro,
+  draft-summary, committed-fallback, ambiguity, and search-ordering tests.
+- WebUI `npm run build`, `npm test` (612), `/db` parser test.
+
+## 2026-11-22 - Stream gate + boundary find-on-span (phases 2-3)
+
+**Scope**
+- `chat/streamgate.go`: one gate per stream call (main, party member, universe
+  reaction) so concurrent or out-of-order generations never share a buffer.
+  It withholds possible block starts, hides registered action tags
+  (`<preplan>`, `<state>`) and boundary-captured rule spans, and emits the
+  find-processed span at close. A partially emitted start is retracted from
+  the same stream only.
+- Bounds: ~400 ms prefix hold, 3 s open-block hold, 8 KiB block cap, 128-rune
+  emitted-tail window. Released blocks are disowned for that stream; the final
+  pass remains authoritative.
+- `from_provider` rule boundaries are exposed by
+  `Engine.ResponseGates(target)`; `ReplaceSpan` runs `find` inside the captured
+  span and keeps text outside the find match. `capture_once` stops after the
+  first captured block.
+- Wiring: `streamMember` (main/party) and `streamUniverse` use the gate;
+  `ReplyEventRetract`/`PartyRetract` + `JobEvent.Chars`; job buffers trim by
+  rune count. The grouped party raw stream is not gated (it is parsed into
+  member turns afterward).
+- WebUI: `retract`/`party_retract` SSE handlers trim only the targeted buffer
+  (`store.generation.buffer` or `store.partyJobs[member].text`); replay
+  snapshots already reflect the server-trimmed buffers.
+
+**Verification**
+- Go gate/retract unit tests, full `go test ./...`, `go vet`, `golangci-lint`
+  (0 issues).
+- WebUI `npm run lint:unused`, `npm test` (610), `npm run build`.
+- `scripts/docs` regenerated; `-Check` green.
+
+## 2026-11-22 - Regex phase 1: two-section rule model + editor
+
+**Scope**
+- Replaced the `inbound`/`outbound` rule model with two explicit sections:
+  `to_provider` (request patching; targets `user_message`, `party_message`,
+  `party_generation_request`; block groups `instruction`/`lore`/`scenario`/
+  `history`; newest-first `older_than` default `-1`) and `from_provider`
+  (saved/destructive responses; targets `to_user_response`, `to_party_response`,
+  `to_party_generation`; optional `boundary_begin`/`boundary_end`).
+- `regex.RuleSet{to_provider, from_provider}` storage; `Rule` carries id, name,
+  note, targets, boundaries, find/replace/flags, command, `capture_once`, block
+  flags, and `older_than`. `Compile/CompileSet` validate targets (no mixed
+  sections), flags, boundaries, and older_than; invalid rules are skipped.
+- Engine split: `ApplyRequest(text,target,group,age)` + `CommandsRequest` for
+  requests, `ApplyResponse(text,target)` for responses. `capture_once` applies
+  find to the first match only. Block groups are classified once in
+  `prompt.BlockGroup`; `history` includes the last reply and the summary head.
+- Wiring: prompt/party/universe call sites use the six targets; reply,
+  regeneration, and party paths use response targets; `regex.disabled` is a
+  chat-scoped id list (`PATCH /chats/{id}` `regex_disabled`), exposed as
+  `regex_disabled` in `SessionInfo`.
+- Seeds/cards: `user.config.regex` and card `regex` are the two-section object;
+  the shipped `image_tag` moves to `from_provider`/`to_user_response` with
+  boundaries and `capture_once`; Direct Chat's setup-strip rule is a
+  `to_provider`/`history` rule across all three request targets.
+- WebUI: shared `regex-rules-editor` renders two sections with collapsed cards,
+  expand/collapse all, badges, enabled/id/name/note header, targets, boundaries,
+  flags, capture_once, block flags + `older_than`, and copy/copy-to-section;
+  Chat Settings gains a **Regex** tab for per-chat enable overrides.
+- Rule writes invalidate open Scroll engines like instruction edits
+  (profile/card writes already publish; the chat override notifies settings).
+
+**Verification**
+- Go: `gofmt`, `go vet`, `go test ./...`, `golangci-lint run` (0 issues).
+- WebUI: `npm run lint:unused`, `npm test` (609 tests), `npm run build`.
+- `scripts/docs` regenerated; `scripts/docs -Check` green.
+
+## 2026-11-22 - D-052 next-slice plan (streamed actions + /db)
+
+**Scope**
+- Added [plans/stream-actions-and-db.md](plans/stream-actions-and-db.md)
+  (proposed, restructured): the inbound/outbound terms and six-channel
+  multi-select are retired. Rules live in two separate lists: `to_provider`
+  (server-to-provider requests, reactive, never stored; targets
+  `user_message`, `party_message`, `party_generation_request`; scope flags
+  `instruction`/`lore`/`scenario`/`history` with `older_than`) and
+  `from_provider` (provider-to-server saved responses, destructive; targets
+  `to_user_response`, `to_party_response`, `to_party_generation`; optional
+  boundaries: none = final-only check, set = continuous scan). Rules carry ids,
+  notes, `capture_once` in both sections, per-chat enable overrides, and
+  collapsed sections with badges and expand/collapse all; boundary gating runs
+  `find` on the captured span with a 3 s hard hold and retraction for prefix
+  leaks; `/db` writes committed summaries and `/lastreply` targets by message
+  type. View-pipeline macros/regex (D-112) and the extension table (D-111) are
+  separate. No code changed.
+- Linked the plan from D-052, the README remaining-work table, FEAT-08, and
+  the original instruction-parse plan. No code changed.
+
+**Verification**
+- `scripts/docs -Check` (no generated facts touched).
+
+## 2026-11-22 - D-072 id-only model filtering
+
+**Scope**
+- `api.InferMode` classifies an id-only model name (OpenAI `/models` and
+  compatible servers): image-generation, embedding, moderation, rerank, and
+  audio families are checked before known chat families, provider prefixes
+  (`openai/...`, `accounts/.../models/...`) are stripped, and an unknown id
+  yields no signal.
+- `FilterModelsForType` uses the provider/LiteLLM `mode` first, then inference.
+  A catalog with any signal now filters strictly (the old "nothing matched, so
+  return everything" fallback is gone, which offered chat models in image
+  pickers); a signal-free catalog is still returned unchanged so custom local
+  ids keep working, and unknown ids stay in text pickers.
+- The connection form shows the model count and **show all** toggle when a
+  fetch returned zero matches (previously the status line was hidden), and the
+  picker's empty text distinguishes "no models loaded" from "nothing matches
+  this type".
+- D-072 resolved; tests cover inference, mixed id-only catalogs, strict mode
+  filtering, and the unchanged all-unknown fallback.
+
+**Verification**
+- `gofmt`, `go vet`, `go test ./src/api`, `go test ./...`,
+  `golangci-lint run`, `npm run lint:unused`, `npm test`, `npm run build`,
+  `scripts/docs`.
+
+## 2026-11-22 - CMP-07 auth compartmentalization
+
+**Scope**
+- `server/src/auth/auth.go` (763) split by responsibility with no behavior
+  change: `auth.go` keeps the package doc, constants/errors, the public
+  `Account`/`SessionInfo`/`DeviceInfo`/`InviteInfo` shapes, `Account.IsAdmin`,
+  and `Manager` + `New`.
+- `accounts.go` owns auth mode, account CRUD/authentication, role changes,
+  last-admin protection (`EnsureDeletable`/`activeAdminCount`), deletion,
+  normalization, and PBKDF2 password hashing/verification.
+- `sessions.go` owns access sessions, device/UA/IP attestation, session
+  listing/revocation/cleanup, `publicSessionID`, and token hashing;
+  `invitations.go` owns invite issue/validate/accept/cancel, the invite
+  lookup, and cleanup. `session_tokens.go` (refresh envelopes/rotation) is
+  unchanged.
+- CMP-07 closed; all auth tests pass unchanged.
+
+**Verification**
+- `gofmt`, `go vet`, `go test ./src/auth -v` (11 tests), `go test ./...`,
+  `golangci-lint run`, `scripts/docs -Check`.
+
+## 2026-11-22 - CMP-09 tail render split
+
+**Scope**
+- Tail markup moved from `last-reply.ts` into `last-reply-views.ts`: committed
+  turns with their action row, swipe originals, draft carousels, and
+  pending/live boxes are four render functions over a small `TailHost`
+  (snapshots + actions).
+- `last-reply.ts` (471 -> 312) keeps the store subscription, snapshots, greeting
+  swipe, draft select/edit/commit/regenerate, the draft detail window, and the
+  tail events (`edit-turn` stays one event with `{turn, text}`); box ordering
+  stays in `last-reply-boxes.ts` and the empty-state message in the element.
+- CMP-09 closed; no event, prop, or ordering changes.
+
+**Verification**
+- `npm run lint:unused`, `npm test` (113 files, 607 tests),
+  `npm run build`.
+
+## 2026-11-22 - CMP-08 shell/party render split
+
+**Scope**
+- `components/shell-views.ts` now owns the master shell chrome: login gate,
+  fault and step-up banners, landing/chat header, workspace/explorer body,
+  defaults picker, and the master/child `app-overlays` hosts. `app-shell.ts`
+  delegates its `render()` content to those functions and keeps lifecycle,
+  routing, commands, and action ownership; the host members it shares are
+  public by convention (`_`-prefixed), matching the existing host-view modules.
+- `party-manager-views.ts` gained the tabbed panel shell (`renderPartyPanel`):
+  header actions, `ui-tabs` strip, roster/reader/picker/settings body, and the
+  trigger modal. `party-manager.ts` keeps roster/job/draft state and save
+  actions (`setTab`/`generateAll`/`popOut` are the new public adapters).
+- `settings-connections.ts` already renders through
+  `connection-editor-views.ts`/`connection-form-views.ts` and keeps
+  selection/loading/persistence, so no further split was needed; CMP-08 closed.
+- No element props, events, or wire behavior changed.
+
+**Verification**
+- `npm run lint:unused` (tsc noUnused), `npm test` (113 files, 607 tests),
+  `npm run build`.
+
+## 2026-11-22 - GEN-05 typed route helper close-out
+
+**Scope**
+- Converted the three remaining clean JSON write resources to the shared `route`
+  helper: `state_routes.go` per-row POST/PUT (whole-list response through one
+  `stateAfter` read), `image_routes.go` start/regenerate (202 + `{image, job}`),
+  and `token_routes.go` `POST /tokens`.
+- `stateAfter` replaces the duplicated note-list + toggle read in GET, both
+  per-row writes, and DELETE.
+- The hand-written `decodeBody` calls that remain are the deliberate exceptions
+  now listed in the `route.go` doc comment (auth/account/admin, job starts,
+  uploads, guided diagnostics, per-case status/body handlers, the optional-body
+  draft commit).
+- GEN-05 closed; no route, wire-shape, or status-code changes.
+
+**Verification**
+- `gofmt`, `go vet ./src/httpapi`, `go test ./src/httpapi` (state/image/token
+  route suites).
+
 ## 2026-11-22 - Image placement plan and docs consolidation
 
 **Scope**

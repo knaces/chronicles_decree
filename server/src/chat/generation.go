@@ -9,6 +9,7 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
 )
@@ -178,12 +179,22 @@ func (m *Manager) buildMessagesForGeneration(ctx context.Context, chatID int64) 
 }
 
 // streamGeneration calls the transport and forwards main deltas.
-func (m *Manager) streamGeneration(ctx context.Context, gen *generation, msgs []api.Message, emit func(ReplyEvent) error) (string, error) {
-	return m.streamMember(ctx, gen, msgs, 0, emit)
+func (m *Manager) streamGeneration(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, emit func(ReplyEvent) error) (string, error) {
+	return m.streamMember(ctx, chatID, gen, msgs, 0, emit)
 }
 
-// streamMember streams with member-aware events.
-func (m *Manager) streamMember(ctx context.Context, gen *generation, msgs []api.Message, member int64, emit func(ReplyEvent) error) (string, error) {
+// streamMember streams with member-aware events. Each stream owns a gate so
+// withheld/retracted text is tied to this member's buffer only.
+func (m *Manager) streamMember(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, member int64, emit func(ReplyEvent) error) (string, error) {
+	target := regex.TargetToUserResponse
+	if member > 0 {
+		target = regex.TargetToPartyGeneration
+	}
+	gate := newStreamGate(
+		replyGateSink{emit: emit, member: member, party: member > 0},
+		m.streamActionTags(),
+		m.regexEngine(ctx, chatID).ResponseGates(target),
+	)
 	var raw, thinking strings.Builder
 	onDelta := func(d api.Delta) error {
 		if gen.noteDelta(d) {
@@ -201,11 +212,7 @@ func (m *Manager) streamMember(ctx context.Context, gen *generation, msgs []api.
 			return nil
 		}
 		raw.WriteString(d.Text)
-		kind := ReplyEventDelta
-		if member > 0 {
-			kind = ReplyEventPartyDelta
-		}
-		return emit(ReplyEvent{Kind: kind, Text: d.Text, Member: member})
+		return gate.Write(d.Text)
 	}
 	gen.reasoning = ""
 	gen.beginStream()
@@ -221,6 +228,9 @@ func (m *Manager) streamMember(ctx context.Context, gen *generation, msgs []api.
 	} else {
 		final, err = m.transport.Stream(ctx, gen.rc, gen.secret, msgs, gen.opts, onDelta)
 	}
+	if closeErr := gate.Close(); err == nil {
+		err = closeErr
+	}
 	gen.endStream()
 	if err != nil {
 		return "", err
@@ -230,4 +240,17 @@ func (m *Manager) streamMember(ctx context.Context, gen *generation, msgs []api.
 		final = raw.String()
 	}
 	return final, nil
+}
+
+// streamActionTags lists the registered reply-block tags the gate should hide
+// while streaming (the action layer remains authoritative).
+func (m *Manager) streamActionTags() []string {
+	actions := m.replyActions()
+	tags := make([]string, 0, len(actions))
+	for _, action := range actions {
+		if action.Tag != "" {
+			tags = append(tags, action.Tag)
+		}
+	}
+	return tags
 }

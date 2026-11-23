@@ -95,7 +95,7 @@ describe("chat settings general", () => {
     const tabs = el.shadowRoot!.querySelector("ui-tabs") as HTMLElement & {
       tabs: Array<{ id: string }>;
     };
-    expect(tabs.tabs.map((tab) => tab.id)).toEqual(["general", "images", "history"]);
+    expect(tabs.tabs.map((tab) => tab.id)).toEqual(["general", "images", "history", "regex"]);
   });
 
   it("selects the chat's saved scenario and connection after options load", async () => {

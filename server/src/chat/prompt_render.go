@@ -19,15 +19,15 @@ type renderedPrompt struct {
 // renderMessages is the one prepared-prompt path. It trims the blocks against
 // the effective window and converts them through prompt.Messages, so scene,
 // party single/grouped, universe reactions, and the debug preview cannot
-// drift from one another. channel selects the inbound regex flow; prefixLen
-// marks the protected cached prefix; maxWindow <= 0 disables trimming (used
-// only by callers that already bound the blocks).
+// drift from one another. target selects the request-side rule target;
+// prefixLen marks the protected cached prefix; maxWindow <= 0 disables
+// trimming (used only by callers that already bound the blocks).
 func (m *Manager) renderMessages(ctx context.Context, chatID int64,
-	blocks []scroll.Block, prefixLen, maxWindow int, channel string,
+	blocks []scroll.Block, prefixLen, maxWindow int, target string,
 ) renderedPrompt {
 	blocks, budget := prompt.Budget(blocks, prefixLen, maxWindow, m.tokenCounter(ctx, chatID))
 	rules := m.promptRules(ctx, chatID)
-	rules.Channel = channel
+	rules.Target = target
 	return renderedPrompt{
 		Blocks:   blocks,
 		Messages: prompt.Messages(blocks, rules),

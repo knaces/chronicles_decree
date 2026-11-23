@@ -4,34 +4,72 @@ import (
 	"context"
 	"strings"
 
+	"chronicles-decree/server/src/action"
+	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/regex"
 )
 
-// Regex commands are the action half of a rule: the match is replaced in the
-// text and each match additionally runs one supported prompt command. Image
-// generation is the only server-side command today; a rule can therefore
-// replace a model-emitted <image>...</image> block with nothing and queue a
-// raw image from its capture group.
+// Regex/action commands are the action half of a rule or <db> block: the match
+// is replaced in the text and the command is dispatched once per match.
+// Image generation is one command; db/lastreply share the same dispatcher.
 var imageFocusWords = map[string]bool{
 	"freefocus": true, "environment": true, "user": true, "npc": true, "target": true,
 }
 
-// runRegexCommands executes supported commands and returns how many jobs were
-// queued. Unsupported commands and generation failures are ignored: a command
-// is a best-effort side effect and never fails the reply that produced it.
-func (m *Manager) runRegexCommands(ctx context.Context, chatID int64, anchor *int64, commands []regex.Command) int {
+// runRegexCommands executes supported commands and returns how many image jobs
+// were queued. Unsupported commands and failures are ignored: a command is a
+// best-effort side effect and never fails the reply that produced it.
+// replyCtx supplies {{selfid}}/{{targetid}} and the target of /lastreply.
+func (m *Manager) runRegexCommands(ctx context.Context, chatID int64, anchor *int64, commands []regex.Command, replyCtx action.ReplyContext) int {
 	queued := 0
 	for _, command := range commands {
-		req, ok := parseImageCommand(command.Text)
-		if !ok {
-			continue
-		}
-		req.TurnID = anchor
-		if _, _, err := m.StartImage(ctx, chatID, req, "auto"); err == nil {
-			queued++
+		text := expandReplyCommand(command.Text, replyCtx)
+		head, _ := splitCommand(strings.TrimPrefix(strings.TrimSpace(text), "/"))
+		switch strings.ToLower(head) {
+		case "image":
+			req, ok := parseImageCommand(text)
+			if !ok {
+				continue
+			}
+			req.TurnID = anchor
+			if _, _, err := m.StartImage(ctx, chatID, req, "auto"); err == nil {
+				queued++
+			}
+		case "db", "lastreply":
+			_, _ = m.executeReplyCommand(ctx, chatID, text, replyCtx)
 		}
 	}
 	return queued
+}
+
+// commandAnchor returns a turn id pointer for image anchoring, or nil when no
+// anchor turn exists (the image path then falls back to the latest reply).
+func commandAnchor(id int64) *int64 {
+	if id <= 0 {
+		return nil
+	}
+	return &id
+}
+
+// runGeneratedCommands runs the <db> block bodies (main and universe-reaction
+// responses only) plus the from-provider rule commands. Callers invoke it
+// after the draft exists so /lastreply always has a row to address.
+func (m *Manager) runGeneratedCommands(ctx context.Context, chatID int64, anchor *int64, replyCtx action.ReplyContext, responseTarget string, blocks action.Result, commands []regex.Command) {
+	if responseTarget != regex.TargetToPartyGeneration {
+		// The <db> block is stripped even when its action is off, but its
+		// commands only run when the chat opted in. Regex-rule commands
+		// (the seeded preplan summary) are always independent of this toggle.
+		if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil &&
+			chatsettings.ActionEnabled(settings, chatsettings.ActionDB) {
+			for _, body := range blocks.Blocks[chatsettings.DBActionTag] {
+				if strings.TrimSpace(body) == "" {
+					continue
+				}
+				_, _ = m.executeReplyCommand(ctx, chatID, body, replyCtx)
+			}
+		}
+	}
+	m.runRegexCommands(ctx, chatID, anchor, commands, replyCtx)
 }
 
 // parseImageCommand mirrors the composer's /image family for regex commands:

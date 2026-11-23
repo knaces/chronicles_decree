@@ -12,17 +12,19 @@ import "../ui/ui-tabs";
 import "../ui/ui-select";
 import "./chat-images-panel";
 import "./chat-history-panel";
+import "./chat-regex-panel";
 import "../ui/pick-panel";
 import "../ui/ui-help";
 import { renderGeneralTab } from "./chat-settings-views";
 import { errorMessage } from "../../api/errors";
 
-type Tab = "general" | "images" | "history";
+type Tab = "general" | "images" | "history" | "regex";
 
 const TABS = [
   { id: "general", label: "General" },
   { id: "images", label: "Images" },
   { id: "history", label: "History" },
+  { id: "regex", label: "Regex" },
 ];
 
 // Chat settings: scenario/connection, instructions, promptbook, and
@@ -481,6 +483,9 @@ export class ChatSettings extends LitElement {
                   : null}
                 ${this._tab === "history"
                   ? html`<chat-history-panel .chatId=${info.id}></chat-history-panel>`
+                  : null}
+                ${this._tab === "regex"
+                  ? html`<chat-regex-panel .chatId=${info.id}></chat-regex-panel>`
                   : null}
               </div>
             `

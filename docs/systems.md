@@ -249,7 +249,7 @@ forget a cache.
 
 **Block → message transform.** `chat/prompt.Messages` is the only converter
 from ordered blocks to provider messages. It expands `{{user}}` and the
-roster macros (see [Macros](#macros)), applies inbound regex, tags member
+roster macros (see [Macros](#macros)), applies request-side regex, tags member
 turns with `Name: ` when the roster has more than one name (the whole roster,
 so historical speakers stay attributable), clamps roles, and merges
 consecutive same-role runs. Scene, party, universe-reaction, image-textgen,
@@ -288,8 +288,8 @@ surfaces agree.
 - Tokens stay literal when the surface has no roster (or when `allnotuser`
   would be empty), so a typo is visible instead of silently blank.
 - Expansion order is `{{user}}` → `{{universe}}` →
-  `{{allparty}}`/`{{allnotuser}}` → inbound regex. Outbound regex never sees
-  macros; they are prompt-only.
+  `{{allparty}}`/`{{allnotuser}}` → request-side regex. Response-side regex
+  never sees macros; they are prompt-only.
 - Image textgen (chat scene prompts and entity **Imagine**) expands the same
   macros in its pre/style/post/focus and entity metadata. Entity Imagine passes
   the card name (or a character's source universe) for `{{universe}}`.

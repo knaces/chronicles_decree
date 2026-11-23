@@ -85,7 +85,23 @@ const cardJSON = `{
      "post_instruction": "Stamp badges.",
      "image_style": "SCENARIO STYLE",
      "first_messages": ["greet one", "greet two", "greet three", "hello {{user}} from {{universe}}"]}
-  ]
+  ],
+  "regex": {
+    "from_provider": [
+      {
+        "id": "rx_preplan_summary",
+        "name": "preplan_summary",
+        "targets": ["to_user_response", "to_party_response", "to_party_generation"],
+        "boundary_begin": "<preplan>",
+        "boundary_end": "</preplan>",
+        "find": "<preplan>([\\s\\S]*?)</preplan>",
+        "replace": "",
+        "command": "/lastreply field=summary text=$1",
+        "capture_once": true,
+        "enabled": true
+      }
+    ]
+  }
 }`
 
 // TestCreateSession pins creation: universe stamp, scenario, greeting

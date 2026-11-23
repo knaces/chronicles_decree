@@ -130,13 +130,16 @@ func TestReplyPipeline(t *testing.T) {
 	for _, ev := range events {
 		if ev.Kind == chat.ReplyEventDelta {
 			deltas++
+			if strings.Contains(ev.Text, "preplan") || strings.Contains(ev.Text, "LOC:") {
+				t.Fatalf("gated preplan streamed: %q", ev.Text)
+			}
 		}
 		if ev.Kind == chat.ReplyEventDone {
 			e := ev
 			done = &e
 		}
 	}
-	if deltas != 3 || done == nil {
+	if deltas != 2 || done == nil {
 		t.Fatalf("deltas=%d done=%v", deltas, done)
 	}
 

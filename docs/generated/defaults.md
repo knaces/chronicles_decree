@@ -34,6 +34,7 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.sqlite.mmap_size_mb` | `int` | `configs/app.json` | 16 |
 | `app.sqlite.synchronous` | `string` | `configs/app.json` | normal |
 | `app.sqlite.temp_store` | `string` | `configs/app.json` | memory |
+| `user.db` | `string` | `defines/instructions.json` | You may update stored reply metadata with a command block. Emit at most one block, and only when a command is… |
 | `user.guided.character.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
 | `user.guided.character.system` | `string` | `defines/instructions.json` | You design reusable character sheets for Chronicles Decree. A character is a specialized lorebook. `descriptio… |
 | `user.guided.character.user` | `string` | `defines/instructions.json` | User brief: {{input}} Create the complete character sheet now. |
@@ -56,7 +57,7 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.party_generation.single` | `string` | `defines/instructions.json` | It is party ( {{party}} ) turn and you are to respond to the current scene for all listed parties with presens… |
 | `user.party_prefix` | `string` | `defines/formatting.json` | ### {{self}} |
 | `user.promptbook` | `[]object` | `defines/instructions.json` | [{"created_by":"System","name":"Image trigger","note":"Optional image instruction for the image_tag regex rule… |
-| `user.regex` | `[]object` | `defines/instructions.json` | [{"command":"/image raw $1","directions":["outbound_user"],"enabled":true,"find":"\u003cimage\u003e(.*?)\u003c… |
+| `user.regex.from_provider` | `[]object` | `defines/instructions.json` | [{"boundary_begin":"\u003cimage[^\u003e]*\u003e","boundary_end":"\u003c/image\u003e","capture_once":true,"comm… |
 | `user.scroll.budget.compression` | `string` | `configs/scroll.json` | middle |
 | `user.scroll.budget.current_turn_percent` | `int` | `configs/scroll.json` | 5 |
 | `user.scroll.budget.lore_append_percent` | `int` | `configs/scroll.json` | 20 |

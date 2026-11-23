@@ -40,28 +40,28 @@ func TestParseImageCommand(t *testing.T) {
 	}
 }
 
-// TestOutboundChannelMapping pins the flow used by every reply/regeneration
-// path.
-func TestOutboundChannelMapping(t *testing.T) {
+// TestResponseTargetMapping pins the from-provider target used by every
+// reply/regeneration path.
+func TestResponseTargetMapping(t *testing.T) {
 	t.Parallel()
 	cases := map[string]string{
-		"reply":             regex.OutboundUser,
-		"party":             regex.OutboundParty,
-		"universe_reaction": regex.OutboundUniverseToParty,
+		"reply":             regex.TargetToUserResponse,
+		"party":             regex.TargetToPartyGeneration,
+		"universe_reaction": regex.TargetToPartyResponse,
 	}
 	for kind, want := range cases {
-		if got := draftOutboundChannel(kind); got != want {
+		if got := draftResponseTarget(kind); got != want {
 			t.Fatalf("draft %q = %q, want %q", kind, got, want)
 		}
 	}
-	if got := targetOutboundChannel(storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "party"}}); got != regex.OutboundParty {
+	if got := targetResponseTarget(storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "party"}}); got != regex.TargetToPartyGeneration {
 		t.Fatalf("party turn = %q", got)
 	}
 	reaction := storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "universe", TargetKind: "party"}}
-	if got := targetOutboundChannel(reaction); got != regex.OutboundUniverseToParty {
+	if got := targetResponseTarget(reaction); got != regex.TargetToPartyResponse {
 		t.Fatalf("reaction turn = %q", got)
 	}
-	if got := targetOutboundChannel(storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "universe"}}); got != regex.OutboundUser {
+	if got := targetResponseTarget(storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "universe"}}); got != regex.TargetToUserResponse {
 		t.Fatalf("user turn = %q", got)
 	}
 }

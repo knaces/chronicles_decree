@@ -13,7 +13,7 @@ import type {
   ImageAsset,
   InstructionSet,
   LorebookSpec,
-  RegexRule,
+  RegexRuleSet,
   UniverseCard,
   UniverseScenario,
 } from "../../api/types";
@@ -764,13 +764,15 @@ export class UniverseEditor extends LitElement {
     return html`
       <section class="section">
         <div class="hint">
-          Card rules run before profile regex rules. Use <code>scope: history</code> to strip
-          setup/tracking markup from greetings and past turns before the model sees it; the
-          stored/displayed text is unchanged.
+          Rules run in order per section. The from-provider section rewrites
+          generated messages before they are saved (destructive); the
+          to-provider section patches requests and is never stored. A history
+          rule can strip setup/tracking markup from turns before the model sees
+          it; the stored text is unchanged.
         </div>
         <regex-rules-editor
-          .rules=${c.regex ?? []}
-          @rules-change=${(e: CustomEvent<RegexRule[]>) => this.edit({ regex: e.detail })}
+          .rules=${c.regex ?? {}}
+          @rules-change=${(e: CustomEvent<RegexRuleSet>) => this.edit({ regex: e.detail })}
         ></regex-rules-editor>
       </section>
     `;

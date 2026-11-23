@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"math"
 	"net/http"
 	"strconv"
@@ -61,18 +62,12 @@ func (h *handlers) startImage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req chat.ImagePromptRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	img, job, err := h.deps.Chats.StartImage(r.Context(), chatID, req, "manual")
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{
-		"image": img,
-		"job":   h.deps.Chats.JobView(job),
+	route(w, r, http.StatusAccepted, func(ctx context.Context, req chat.ImagePromptRequest) (any, error) {
+		img, job, err := h.deps.Chats.StartImage(ctx, chatID, req, "manual")
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"image": img, "job": h.deps.Chats.JobView(job)}, nil
 	})
 }
 
@@ -86,18 +81,12 @@ func (h *handlers) regenerateImage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	var req chat.ImageRegenerateRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	img, job, err := h.deps.Chats.RegenerateImage(r.Context(), chatID, imageID, req)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusAccepted, map[string]any{
-		"image": img,
-		"job":   h.deps.Chats.JobView(job),
+	route(w, r, http.StatusAccepted, func(ctx context.Context, req chat.ImageRegenerateRequest) (any, error) {
+		img, job, err := h.deps.Chats.RegenerateImage(ctx, chatID, imageID, req)
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"image": img, "job": h.deps.Chats.JobView(job)}, nil
 	})
 }
 

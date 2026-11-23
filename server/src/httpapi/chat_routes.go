@@ -77,6 +77,19 @@ func (h *handlers) deleteChat(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// runDBCommand executes one composer /db command against committed rows.
+func (h *handlers) runDBCommand(w http.ResponseWriter, r *http.Request) {
+	id, ok := pathID(w, r, "id")
+	if !ok {
+		return
+	}
+	route(w, r, http.StatusOK, func(ctx context.Context, req struct {
+		Command string `json:"command"`
+	}) (any, error) {
+		return h.deps.Chats.RunCommand(ctx, id, req.Command)
+	})
+}
+
 // getContext pulls the stitched scroll payload (chat proxies it).
 func (h *handlers) getContext(w http.ResponseWriter, r *http.Request) {
 	id, ok := pathID(w, r, "id")

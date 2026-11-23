@@ -83,6 +83,13 @@ func buildTypesDoc(root string) (string, error) {
 type structIndex struct {
 	byQualified map[string]*wireStruct
 	byName      map[string][]*wireStruct
+	// aliases maps "pkgdir.Type" to the type it refers to ("other.Type" or a
+	// bare name in the same package), so a request type declared as an alias
+	// (`type StateEntry = chatsettings.StateEntry`) still documents its fields.
+	aliases map[string]string
+	// pkgDirs maps a package name to its source directory (both usually match;
+	// the map keeps aliases honest when they do not).
+	pkgDirs map[string]string
 }
 
 type wireStruct struct {
@@ -92,7 +99,12 @@ type wireStruct struct {
 }
 
 func indexStructs(srcDir, root string) (*structIndex, error) {
-	idx := &structIndex{byQualified: map[string]*wireStruct{}, byName: map[string][]*wireStruct{}}
+	idx := &structIndex{
+		byQualified: map[string]*wireStruct{},
+		byName:      map[string][]*wireStruct{},
+		aliases:     map[string]string{},
+		pkgDirs:     map[string]string{},
+	}
 	err := filepath.WalkDir(srcDir, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return nil
@@ -109,6 +121,9 @@ func indexStructs(srcDir, root string) (*structIndex, error) {
 		rel, _ := filepath.Rel(root, path)
 		rel = filepath.ToSlash(rel)
 		pkgDir := packageDir(rel)
+		if _, seen := idx.pkgDirs[file.Name.Name]; !seen {
+			idx.pkgDirs[file.Name.Name] = pkgDir
+		}
 		for _, decl := range file.Decls {
 			gen, ok := decl.(*ast.GenDecl)
 			if !ok || gen.Tok != token.TYPE {
@@ -121,6 +136,11 @@ func indexStructs(srcDir, root string) (*structIndex, error) {
 				}
 				st, ok := ts.Type.(*ast.StructType)
 				if !ok {
+					// A type alias or a defined type over another named type:
+					// remember the target so request docs can follow it.
+					if target, ok := aliasTarget(fset, ts.Type); ok {
+						idx.aliases[pkgDir+"."+ts.Name.Name] = target
+					}
 					continue
 				}
 				ws := &wireStruct{Name: ts.Name.Name, Source: rel, Fields: structFields(fset, st)}
@@ -310,18 +330,57 @@ func handlerName(expr string) string {
 }
 
 // resolveStruct maps a written type ("character.Character", "*settingsPatch")
-// to its definition.
+// to its definition, following type aliases.
 func resolveStruct(structs *structIndex, written string) *wireStruct {
 	name := strings.TrimPrefix(strings.TrimSpace(written), "*")
 	if pkg, typeName, ok := strings.Cut(name, "."); ok {
 		if ws, found := structs.byQualified[pkg+"."+typeName]; found {
 			return ws
 		}
+		if target, found := structs.aliases[pkg+"."+typeName]; found {
+			return structs.resolveAlias(pkg, target, 0)
+		}
 		// A package alias or a nested package path: fall back to a unique name.
 	}
 	candidates := structs.byName[name]
 	if len(candidates) == 1 {
 		return candidates[0]
+	}
+	return nil
+}
+
+// aliasTarget reports the named type an alias or defined type points at.
+func aliasTarget(fset *token.FileSet, expr ast.Expr) (string, bool) {
+	switch expr.(type) {
+	case *ast.Ident, *ast.SelectorExpr:
+		target := strings.TrimPrefix(exprString(fset, expr), "*")
+		if target == "" || strings.ContainsAny(target, "[](){}") {
+			return "", false
+		}
+		return target, true
+	default:
+		return "", false
+	}
+}
+
+// resolveAlias follows an alias chain to the struct it names (bounded, so a
+// cycle cannot hang docs generation).
+func (idx *structIndex) resolveAlias(pkgDir, target string, depth int) *wireStruct {
+	if depth > 8 {
+		return nil
+	}
+	pkg, typeName, qualified := strings.Cut(strings.TrimPrefix(target, "*"), ".")
+	if !qualified {
+		pkg, typeName = pkgDir, target
+	} else if dir, ok := idx.pkgDirs[pkg]; ok {
+		pkg = dir
+	}
+	key := pkg + "." + typeName
+	if ws, found := idx.byQualified[key]; found {
+		return ws
+	}
+	if next, found := idx.aliases[key]; found {
+		return idx.resolveAlias(pkg, next, depth+1)
 	}
 	return nil
 }

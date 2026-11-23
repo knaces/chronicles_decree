@@ -60,6 +60,19 @@ describe("reply runtime handlers", () => {
     expect(store.generation).toMatchObject({ streaming: false, state: "error", error: "boom" });
   });
 
+  it("retracts only the targeted stream", () => {
+    const handlers = createReplyHandlers(1);
+    handlers.onDelta?.("hello <sta", 0);
+    handlers.onRetract?.(4, 0);
+    expect(store.generation.buffer).toBe("hello ");
+
+    handlers.onPartyStart?.(2);
+    handlers.onPartyDelta?.("abcdef", 2);
+    handlers.onPartyRetract?.(2, 2);
+    expect(store.partyJobs[2]?.text).toBe("abcd");
+    expect(store.generation.buffer).toBe("hello ");
+  });
+
   it("refreshes and pokes the compressor when a reply completes", async () => {
     const poke = vi.fn();
     const handlers = createReplyHandlers(1, { pokeCompressor: poke });

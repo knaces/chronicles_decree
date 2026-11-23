@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"chronicles-decree/server/src/action"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/scroll"
@@ -100,6 +101,15 @@ func (m *Manager) DeleteStateEntry(ctx context.Context, chatID int64, name strin
 	return nil
 }
 
+// ActionEnabled reports one chat-level action toggle (default off).
+func (m *Manager) ActionEnabled(ctx context.Context, chatID int64, name string) (bool, error) {
+	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		return false, err
+	}
+	return chatsettings.ActionEnabled(settings, name), nil
+}
+
 // SetStateEnabled flips the chat-level state toggle.
 func (m *Manager) SetStateEnabled(ctx context.Context, chatID int64, enabled bool) error {
 	unlock := m.lockChat(chatID)
@@ -156,12 +166,12 @@ func normalizeState(entries []StateEntry) ([]StateEntry, error) {
 	return out, nil
 }
 
-// extractReplyBlocks strips the model's registered reply blocks (<preplan>,
+// extractReplyBlocks strips the model's registered reply blocks (<db>,
 // <state>) from a final reply. <state> updates are applied to the writable
 // notes only for main replies (main=true); party variants never write state.
-func (m *Manager) extractReplyBlocks(ctx context.Context, chatID int64, final string, main bool) (summary, stripped string) {
-	result := m.runReplyActions(ctx, chatID, final, main)
-	return preplanSummary(result), result.Visible
+// <db> bodies are returned in the result for execution after draft creation.
+func (m *Manager) extractReplyBlocks(ctx context.Context, chatID int64, final string, main bool, replyCtx action.ReplyContext) action.Result {
+	return m.runReplyActions(ctx, chatID, final, main, replyCtx)
 }
 
 // applyStateWrites merges model note updates into the chat's writable

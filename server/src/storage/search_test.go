@@ -19,7 +19,8 @@ func TestSearchChatTurns(t *testing.T) {
 	}
 	user := int64(0)
 	member := int64(3)
-	if _, err := store.AppendChatTurnOrigin(ctx, chatID, "user", &user, "The quick brown fox jumps", "", ""); err != nil {
+	userTurn, err := store.AppendChatTurnOrigin(ctx, chatID, "user", &user, "The quick brown fox jumps", "", "")
+	if err != nil {
 		t.Fatalf("append user: %v", err)
 	}
 	if _, err := store.AppendChatTurnOrigin(ctx, chatID, "assistant", &member, "A slow blue fox watches", "", "party"); err != nil {
@@ -68,6 +69,18 @@ func TestSearchChatTurns(t *testing.T) {
 	}
 	if len(recent) != 2 || recent[0].Role != "system" {
 		t.Fatalf("recent = %+v", recent)
+	}
+	// Recent ordering follows display position, not the insertion timestamp:
+	// move the first user turn to the bottom and it becomes the newest row.
+	if err := store.MoveChatTurn(ctx, chatID, userTurn.ID, 0); err != nil {
+		t.Fatalf("MoveChatTurn: %v", err)
+	}
+	recent, err = store.SearchChatTurns(ctx, chatID, storage.SearchQuery{Limit: 1})
+	if err != nil {
+		t.Fatalf("recent after move: %v", err)
+	}
+	if len(recent) != 1 || recent[0].TurnID != userTurn.ID {
+		t.Fatalf("recent after move = %+v, want turn %d", recent, userTurn.ID)
 	}
 
 	// Editing text must move the FTS entry.

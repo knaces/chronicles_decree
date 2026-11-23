@@ -1,5 +1,5 @@
 import { LitElement, css, html } from "lit";
-import type { RegexDirection, RegexRule } from "../../api/types";
+import type { RegexRule, RegexRuleSet, RegexTarget } from "../../api/types";
 import { errorMessage } from "../../api/errors";
 import { sharedStyles } from "../ui/styles";
 import "../ui/ui-help";
@@ -13,77 +13,107 @@ const FLAG_OPTIONS = [
   { value: "U", label: "U", meta: "ungreedy" },
 ];
 
-/** Every flow channel, in prompt-to-reply order. */
-export const REGEX_DIRECTIONS: RegexDirection[] = [
-  "inbound_universe_to_user",
-  "outbound_user",
-  "inbound_party",
-  "outbound_party",
-  "inbound_universe_to_party",
-  "outbound_universe_to_party",
+export const FROM_TARGETS: { value: RegexTarget; label: string; meta: string }[] = [
+  { value: "to_user_response", label: "ToUserResponse", meta: "universe reply to the user" },
+  { value: "to_party_response", label: "ToPartyResponse", meta: "universe reply to a party message" },
+  { value: "to_party_generation", label: "ToPartyGeneration", meta: "party generated turn" },
 ];
 
-const DIRECTION_OPTIONS = [
-  { value: "outbound_user", label: "outbound user", meta: "universe reply to the user" },
+export const TO_TARGETS: { value: RegexTarget; label: string; meta: string }[] = [
+  { value: "user_message", label: "UserMessage", meta: "request to the universe for a user message" },
+  { value: "party_message", label: "PartyMessage", meta: "request to the universe for a party message" },
   {
-    value: "inbound_universe_to_user",
-    label: "inbound universe to user",
-    meta: "prompt context for that reply",
-  },
-  { value: "outbound_party", label: "outbound party", meta: "party member replies" },
-  { value: "inbound_party", label: "inbound party", meta: "prompt context for party replies" },
-  {
-    value: "inbound_universe_to_party",
-    label: "inbound universe to party",
-    meta: "prompt context for the universe reaction",
-  },
-  {
-    value: "outbound_universe_to_party",
-    label: "outbound universe to party",
-    meta: "the universe reaction's reply",
+    value: "party_generation_request",
+    label: "PartyGenerationRequest",
+    meta: "request for a party LLM turn",
   },
 ];
 
-/** Resolves a rule's flows, expanding the legacy direction when needed. */
-export function regexDirections(rule: RegexRule): RegexDirection[] {
-  if (Array.isArray(rule.directions)) return rule.directions;
-  switch (rule.direction) {
-    case "inbound":
-      return ["inbound_universe_to_user", "inbound_party", "inbound_universe_to_party"];
-    case "outbound":
-      return ["outbound_user", "outbound_party", "outbound_universe_to_party"];
-    case "both":
-    case undefined:
-      return [...REGEX_DIRECTIONS];
-    default:
-      return [];
+const FROM_VALUES = new Set(FROM_TARGETS.map((option) => option.value));
+const TO_VALUES = new Set(TO_TARGETS.map((option) => option.value));
+
+export type RegexSide = "from_provider" | "to_provider";
+
+/** Stable-ish id for a new rule (the server treats it as opaque). */
+export function newRuleId(existing: string[] = []): string {
+  const used = new Set(existing);
+  for (;;) {
+    const id = `rx_${Math.random().toString(36).slice(2, 10)}`;
+    if (!used.has(id)) return id;
   }
 }
 
-/** Shared validation for profile and universe regex rules. */
-export function validateRegexRules(rules: RegexRule[]): string {
-  for (const [i, rule] of rules.entries()) {
-    if (!rule.name?.trim()) return `rule ${i + 1}: name is required`;
-    if (!rule.find?.trim()) return `rule ${i + 1}: find is required`;
-    if (rule.older_than !== undefined && rule.older_than < 0) {
-      return `rule ${i + 1}: older_than must be 0 or greater`;
-    }
-    if ((rule.older_than ?? 0) > 0 && rule.scope !== "history") {
-      return `rule ${i + 1}: older_than requires scope history`;
-    }
-    const directions = regexDirections(rule);
-    if (directions.length === 0) return `rule ${i + 1}: choose at least one direction`;
-    if (directions.some((direction) => !REGEX_DIRECTIONS.includes(direction))) {
-      return `rule ${i + 1}: unknown direction`;
-    }
-    if (rule.scope && !["all", "history", "prompt"].includes(rule.scope)) {
-      return `rule ${i + 1}: scope must be all, history, or prompt`;
-    }
-    try {
-      // U is a Go-only flag; JS just needs a compilable pattern.
-      new RegExp(rule.find, (rule.flags ?? "").replace(/U/g, ""));
-    } catch (err) {
-      return `rule ${i + 1}: ${errorMessage(err)}`;
+/** Ensures every rule has an id (server-side per-chat overrides need one). */
+export function withRuleIds(set: RegexRuleSet): RegexRuleSet {
+  const all = [...(set.from_provider ?? []), ...(set.to_provider ?? [])];
+  const ids = all.map((rule) => rule.id).filter((id): id is string => !!id);
+  const assign = (rules: RegexRule[]) =>
+    rules.map((rule) =>
+      rule.id ? rule : { ...rule, id: newRuleId([...ids, rule.name ?? ""]) },
+    );
+  return {
+    from_provider: assign(set.from_provider ?? []),
+    to_provider: assign(set.to_provider ?? []),
+  };
+}
+
+/** Maps a target to its analogous target on the other side. */
+export function flipTarget(target: RegexTarget): RegexTarget {
+  switch (target) {
+    case "to_user_response":
+      return "user_message";
+    case "to_party_response":
+      return "party_message";
+    case "to_party_generation":
+      return "party_generation_request";
+    case "user_message":
+      return "to_user_response";
+    case "party_message":
+      return "to_party_response";
+    case "party_generation_request":
+      return "to_party_generation";
+  }
+}
+
+function ruleLabel(rule: RegexRule, index: number): string {
+  return rule.name?.trim() || rule.id || `rule ${index + 1}`;
+}
+
+/** Shared validation for profile and universe rule sets. */
+export function validateRegexRules(set: RegexRuleSet): string {
+  const sides: { side: RegexSide; rules: RegexRule[]; allowed: Set<RegexTarget> }[] = [
+    { side: "from_provider", rules: set.from_provider ?? [], allowed: FROM_VALUES },
+    { side: "to_provider", rules: set.to_provider ?? [], allowed: TO_VALUES },
+  ];
+  for (const { side, rules, allowed } of sides) {
+    for (const [i, rule] of rules.entries()) {
+      const label = ruleLabel(rule, i);
+      if (!rule.find?.trim()) return `${side} ${label}: find is required`;
+      const targets = rule.targets ?? [];
+      if (targets.length === 0) return `${side} ${label}: choose at least one target`;
+      if (targets.some((target) => !allowed.has(target))) {
+        return `${side} ${label}: target belongs to the other section`;
+      }
+      const older = rule.older_than ?? -1;
+      if (older < -1) return `${side} ${label}: older_than must be -1 or greater`;
+      if (side === "to_provider") {
+        if (!rule.instruction && !rule.lore && !rule.scenario && !rule.history) {
+          return `${side} ${label}: choose at least one block group`;
+        }
+        if (older !== -1 && !rule.history) {
+          return `${side} ${label}: older_than requires the history group`;
+        }
+      } else {
+        const begin = (rule.boundary_begin ?? "").trim();
+        const end = (rule.boundary_end ?? "").trim();
+        if (!!begin !== !!end) return `${side} ${label}: set both boundaries or neither`;
+      }
+      try {
+        // U is a Go-only flag; JS just needs a compilable pattern.
+        new RegExp(rule.find, (rule.flags ?? "").replace(/U/g, ""));
+      } catch (err) {
+        return `${side} ${label}: ${errorMessage(err)}`;
+      }
     }
   }
   return "";
@@ -92,12 +122,13 @@ export function validateRegexRules(rules: RegexRule[]): string {
 /**
  * Ordered regex rule editor shared by Settings → Regex (profile rules) and
  * the universe editor (card rules). The host owns persistence; this element
- * emits `rules-change` on every edit.
+ * emits `rules-change` with the whole two-section set on every edit.
  */
 export class RegexRulesEditor extends LitElement {
   static properties = {
     rules: { attribute: false },
     _rules: { state: true },
+    _expanded: { state: true },
   };
 
   static styles = [
@@ -107,29 +138,95 @@ export class RegexRulesEditor extends LitElement {
         display: grid;
         gap: var(--space-2);
       }
-      .rule {
+      .group {
         border: 1px solid var(--border);
         border-radius: var(--radius);
-        padding: 6px;
+        padding: var(--space-2);
         display: grid;
         gap: var(--space-1);
       }
-      .grid {
+      .group-head {
+        display: flex;
+        align-items: baseline;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+      }
+      .group-head strong {
+        font-size: var(--font-label);
+      }
+      .group-head .spacer {
+        flex: 1;
+      }
+      .rule {
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 4px 6px;
         display: grid;
-        grid-template-columns: 1.1fr 1.6fr 1.4fr 1fr;
         gap: var(--space-1);
       }
-      .grid.second {
-        grid-template-columns: 0.9fr 0.7fr auto;
+      .head {
+        display: flex;
+        align-items: center;
+        gap: var(--space-1);
+        flex-wrap: wrap;
+        cursor: pointer;
       }
-      .command {
-        grid-column: 1 / -1;
+      .head code {
+        color: var(--muted);
+        font-size: var(--font-hint);
+        flex: 0 0 auto;
+      }
+      .head .name {
+        flex: 1 1 160px;
+        min-width: 120px;
+      }
+      .head .note {
+        flex: 2 1 220px;
+        min-width: 140px;
+      }
+      .head .chev {
+        width: 1.2em;
+        color: var(--muted);
+        text-align: center;
+      }
+      .badges {
+        display: flex;
+        gap: 4px;
+        flex-wrap: wrap;
+      }
+      .badge {
+        font-size: var(--font-hint);
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: 999px;
+        padding: 0 6px;
+      }
+      .badge.danger {
+        color: var(--danger);
+        border-color: var(--danger);
+      }
+      .fields {
+        display: grid;
+        gap: var(--space-1);
+        padding-top: var(--space-1);
+        border-top: 1px dashed var(--border);
+      }
+      .grid4 {
+        display: grid;
+        grid-template-columns: 1fr 1fr 1.4fr 0.8fr;
+        gap: var(--space-1);
+      }
+      .grid2 {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: var(--space-1);
       }
       label {
         display: grid;
         gap: 2px;
         font-size: var(--font-hint);
         color: var(--muted);
+        min-width: 0;
       }
       input,
       select {
@@ -140,6 +237,22 @@ export class RegexRulesEditor extends LitElement {
         border-radius: var(--radius-sm);
         padding: 2px 4px;
         min-width: 0;
+      }
+      .checks {
+        display: flex;
+        gap: var(--space-2);
+        align-items: center;
+        flex-wrap: wrap;
+        font-size: var(--font-hint);
+      }
+      .checks label {
+        display: flex;
+        gap: 4px;
+        align-items: center;
+        color: var(--fg);
+      }
+      .checks .older input {
+        width: 5.5em;
       }
       .row {
         display: flex;
@@ -154,16 +267,24 @@ export class RegexRulesEditor extends LitElement {
       button {
         font-size: var(--font-hint);
       }
+      @media (max-width: 760px) {
+        .grid4,
+        .grid2 {
+          grid-template-columns: 1fr;
+        }
+      }
     `,
   ];
 
-  declare rules: RegexRule[];
-  declare _rules: RegexRule[];
+  declare rules: RegexRuleSet;
+  declare _rules: RegexRuleSet;
+  declare _expanded: Set<string>;
 
   constructor() {
     super();
-    this.rules = [];
-    this._rules = [];
+    this.rules = {};
+    this._rules = { from_provider: [], to_provider: [] };
+    this._expanded = new Set();
   }
 
   connectedCallback(): void {
@@ -176,20 +297,15 @@ export class RegexRulesEditor extends LitElement {
   }
 
   private sync(): void {
-    const incoming = this.rules ?? [];
-    if (JSON.stringify(incoming) !== JSON.stringify(this._rules)) {
-      this._rules = incoming.map((rule) => {
-        const next = { ...rule, directions: regexDirections(rule) };
-        delete next.direction;
-        return next;
-      });
-    }
+    const incoming = withRuleIds(this.rules ?? {});
+    if (JSON.stringify(incoming) === JSON.stringify(this._rules)) return;
+    this._rules = incoming;
   }
 
-  private changed(next: RegexRule[]): void {
+  private emit(next: RegexRuleSet): void {
     this._rules = next;
     this.dispatchEvent(
-      new CustomEvent<RegexRule[]>("rules-change", {
+      new CustomEvent<RegexRuleSet>("rules-change", {
         detail: next,
         bubbles: true,
         composed: true,
@@ -197,127 +313,364 @@ export class RegexRulesEditor extends LitElement {
     );
   }
 
-  private patch(index: number, patch: Partial<RegexRule>): void {
-    this.changed(
-      this._rules.map((rule, i) => {
-        if (i !== index) return rule;
-        const next = { ...rule, ...patch };
-        if ("directions" in patch) delete next.direction;
-        // older_than only applies to history turns. Keep the rule valid:
-        // setting a window moves the rule to history, and leaving history
-        // clears the window.
-        if ("older_than" in patch && (next.older_than ?? 0) > 0) next.scope = "history";
-        if ("scope" in patch && next.scope !== "history") next.older_than = 0;
-        return next;
-      }),
+  private rulesOf(side: RegexSide): RegexRule[] {
+    return (side === "from_provider" ? this._rules.from_provider : this._rules.to_provider) ?? [];
+  }
+
+  private setRules(side: RegexSide, rules: RegexRule[]): void {
+    this.emit(
+      side === "from_provider"
+        ? { ...this._rules, from_provider: rules }
+        : { ...this._rules, to_provider: rules },
     );
   }
 
-  private move(index: number, delta: number): void {
+  private patch(side: RegexSide, index: number, patch: Partial<RegexRule>): void {
+    const rules = this.rulesOf(side).map((rule, i) => {
+      if (i !== index) return rule;
+      const next = { ...rule, ...patch };
+      if (side === "to_provider" && patch.history === false && (next.older_than ?? -1) !== -1) {
+        next.older_than = -1;
+      }
+      return next;
+    });
+    this.setRules(side, rules);
+  }
+
+  private move(side: RegexSide, index: number, delta: number): void {
     const next = index + delta;
-    if (next < 0 || next >= this._rules.length) return;
-    const copy = [...this._rules];
+    const rules = this.rulesOf(side);
+    if (next < 0 || next >= rules.length) return;
+    const copy = [...rules];
     [copy[index], copy[next]] = [copy[next], copy[index]];
-    this.changed(copy);
+    this.setRules(side, copy);
   }
 
-  private removeRule(index: number): void {
-    this.changed(this._rules.filter((_, i) => i !== index));
+  private removeRule(side: RegexSide, index: number): void {
+    this.setRules(side, this.rulesOf(side).filter((_, i) => i !== index));
   }
 
-  /** Duplicate one rule directly after itself with a unique name. */
-  private copyRule(index: number): void {
-    const source = this._rules[index];
+  private copyRule(side: RegexSide, index: number): void {
+    const source = this.rulesOf(side)[index];
     if (!source) return;
-    const names = new Set(this._rules.map((rule) => rule.name));
+    const names = new Set(this.rulesOf(side).map((rule) => rule.name));
     let name = `${source.name || "rule"} COPY`;
     for (let n = 2; names.has(name); n++) name = `${source.name || "rule"} COPY ${n}`;
-    const copy = [...this._rules];
-    copy.splice(index + 1, 0, { ...source, name });
-    this.changed(copy);
+    const copy: RegexRule = {
+      ...source,
+      id: newRuleId(this.allIds()),
+      name,
+      targets: [...(source.targets ?? [])],
+    };
+    const rules = [...this.rulesOf(side)];
+    rules.splice(index + 1, 0, copy);
+    this.setRules(side, rules);
+    this.expand(copy.id!);
   }
 
-  private add(): void {
-    this.changed([
-      ...this._rules,
-      {
-        name: "",
-        find: "",
-        replace: "",
-        command: "",
-        directions: ["outbound_user"],
-        scope: "all",
-        enabled: true,
-      },
-    ]);
+  private copyToOther(side: RegexSide, index: number): void {
+    const source = this.rulesOf(side)[index];
+    if (!source) return;
+    const other: RegexSide = side === "from_provider" ? "to_provider" : "from_provider";
+    const suffix = other === "from_provider" ? "(from provider)" : "(to provider)";
+    const copy: RegexRule = {
+      ...source,
+      id: newRuleId(this.allIds()),
+      name: `${source.name || "rule"} ${suffix}`,
+      targets: (source.targets ?? []).map(flipTarget),
+    };
+    // Fields the other side cannot use.
+    if (other === "to_provider") {
+      delete copy.boundary_begin;
+      delete copy.boundary_end;
+      copy.instruction = true;
+      copy.lore = false;
+      copy.scenario = false;
+      copy.history = false;
+      copy.older_than = -1;
+    } else {
+      delete copy.instruction;
+      delete copy.lore;
+      delete copy.scenario;
+      delete copy.history;
+      delete copy.older_than;
+    }
+    this.setRules(other, [...this.rulesOf(other), copy]);
+    this.expand(copy.id!);
   }
 
-  private ruleForm(rule: RegexRule, index: number) {
+  private add(side: RegexSide): void {
+    const firstTarget = side === "from_provider" ? "to_user_response" : "user_message";
+    const rule: RegexRule = {
+      id: newRuleId(this.allIds()),
+      name: "",
+      note: "",
+      targets: [firstTarget],
+      find: "",
+      replace: "",
+      command: "",
+      flags: "",
+      capture_once: false,
+      ...(side === "from_provider"
+        ? { boundary_begin: "", boundary_end: "" }
+        : { instruction: true, lore: false, scenario: false, history: false, older_than: -1 }),
+      enabled: true,
+    };
+    this.setRules(side, [...this.rulesOf(side), rule]);
+    this.expand(rule.id!);
+  }
+
+  private allIds(): string[] {
+    return [...this.rulesOf("from_provider"), ...this.rulesOf("to_provider")]
+      .map((rule) => rule.id)
+      .filter((id): id is string => !!id);
+  }
+
+  private expand(id: string): void {
+    const next = new Set(this._expanded);
+    next.add(id);
+    this._expanded = next;
+  }
+
+  private toggle(id: string): void {
+    const next = new Set(this._expanded);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    this._expanded = next;
+  }
+
+  private collapseAll(side: RegexSide): void {
+    const next = new Set(this._expanded);
+    for (const rule of this.rulesOf(side)) if (rule.id) next.delete(rule.id);
+    this._expanded = next;
+  }
+
+  private expandAll(side: RegexSide): void {
+    const next = new Set(this._expanded);
+    for (const rule of this.rulesOf(side)) if (rule.id) next.add(rule.id);
+    this._expanded = next;
+  }
+
+  private targetOptions(side: RegexSide) {
+    return side === "from_provider" ? FROM_TARGETS : TO_TARGETS;
+  }
+
+  private head(side: RegexSide, rule: RegexRule, index: number) {
+    const expanded = !rule.id || this._expanded.has(rule.id);
+    const flags = [
+      rule.instruction && "instruction",
+      rule.lore && "lore",
+      rule.scenario && "scenario",
+      rule.history && "history",
+    ].filter(Boolean) as string[];
     return html`
-      <div class="rule">
-        <div class="grid">
-          <label>name <ui-help label="rule name" text="Label for this rule in the list; not sent to the model."></ui-help><input .value=${rule.name} @change=${(e: Event) => this.patch(index, { name: (e.target as HTMLInputElement).value })} /></label>
-          <label>find <ui-help label="find" text="Regular expression. {{user}} and {{self}} are expanded before matching."></ui-help><input .value=${rule.find} @change=${(e: Event) => this.patch(index, { find: (e.target as HTMLInputElement).value })} /></label>
-          <label>replace <ui-help label="replace" text="Replacement text; capture groups use $1, $2, and so on. Leave blank to strip the match."></ui-help><input .value=${rule.replace} @change=${(e: Event) => this.patch(index, { replace: (e.target as HTMLInputElement).value })} /></label>
-          <label>flags <ui-help label="flags" text="Regex flags: i (ignore case), m (multiline), s (dotall), U (ungreedy)."></ui-help>
-            <ui-multiselect
-              .values=${Array.from(rule.flags ?? "")}
-              .options=${FLAG_OPTIONS}
-              .allowCreate=${false}
-              placeholder="flags"
-              @change=${(e: CustomEvent<string[]>) => this.patch(index, { flags: e.detail.join("") })}
-            ></ui-multiselect>
-          </label>
-        </div>
-        <label class="command">command <ui-help label="command" text="Optional prompt command run once per match. $1..$n expand from the capture groups and a leading slash is optional. Outbound directions run it on the model reply (for example image raw $1); inbound directions run it once on the new user prompt."></ui-help><input .value=${rule.command ?? ""} placeholder="image raw $1" @change=${(e: Event) => this.patch(index, { command: (e.target as HTMLInputElement).value })} /></label>
-        <label class="command">direction <ui-help label="direction" text="Choose every flow this rule should touch. Outbound = model replies; inbound = provider prompts. A rule can target several flows at once, and older_than still limits history turns."></ui-help>
+      <div class="head" @click=${() => rule.id && this.toggle(rule.id)}>
+        <span class="chev">${expanded ? "▾" : "▸"}</span>
+        <input
+          type="checkbox"
+          title="enabled"
+          .checked=${rule.enabled !== false}
+          @click=${(e: Event) => e.stopPropagation()}
+          @change=${(e: Event) =>
+            this.patch(side, index, { enabled: (e.target as HTMLInputElement).checked })}
+        />
+        <code>${rule.id ?? ""}</code>
+        <input
+          class="name"
+          placeholder="rule name"
+          .value=${rule.name ?? ""}
+          @click=${(e: Event) => e.stopPropagation()}
+          @change=${(e: Event) =>
+            this.patch(side, index, { name: (e.target as HTMLInputElement).value })}
+        />
+        <input
+          class="note"
+          placeholder="note (metadata only)"
+          .value=${rule.note ?? ""}
+          @click=${(e: Event) => e.stopPropagation()}
+          @change=${(e: Event) =>
+            this.patch(side, index, { note: (e.target as HTMLInputElement).value })}
+        />
+        <span class="badges">
+          <span class="badge">${rule.targets?.length ?? 0} target(s)</span>
+          ${side === "from_provider"
+            ? html`<span class="badge danger">destructive</span>`
+            : flags.length
+              ? html`<span class="badge">${flags.join(" · ")}</span>`
+              : null}
+        </span>
+      </div>
+    `;
+  }
+
+  private targetsField(side: RegexSide, rule: RegexRule, index: number) {
+    return html`
+      <label>targets
+        <ui-multiselect
+          .values=${rule.targets ?? []}
+          .options=${this.targetOptions(side)}
+          .allowCreate=${false}
+          placeholder="targets"
+          @change=${(e: CustomEvent<string[]>) =>
+            this.patch(side, index, { targets: e.detail as RegexTarget[] })}
+        ></ui-multiselect>
+      </label>
+    `;
+  }
+
+  private fromFields(rule: RegexRule, index: number) {
+    return html`
+      <div class="grid4">
+        <label>boundary begin
+          <input .value=${rule.boundary_begin ?? ""} placeholder="&lt;image[^&gt;]*&gt;" @change=${(e: Event) =>
+            this.patch("from_provider", index, { boundary_begin: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label>boundary end
+          <input .value=${rule.boundary_end ?? ""} placeholder="&lt;/image&gt;" @change=${(e: Event) =>
+            this.patch("from_provider", index, { boundary_end: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label>find
+          <input .value=${rule.find ?? ""} @change=${(e: Event) =>
+            this.patch("from_provider", index, { find: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label>flags
           <ui-multiselect
-            .values=${regexDirections(rule)}
-            .options=${DIRECTION_OPTIONS}
+            .values=${Array.from(rule.flags ?? "")}
+            .options=${FLAG_OPTIONS}
             .allowCreate=${false}
-            placeholder="directions"
+            placeholder="flags"
             @change=${(e: CustomEvent<string[]>) =>
-              this.patch(index, { directions: e.detail as RegexDirection[] })}
+              this.patch("from_provider", index, { flags: e.detail.join("") })}
           ></ui-multiselect>
         </label>
-        <div class="grid second">
-          <label>scope <ui-help label="scope" text="all = every prompt block and outbound reply; prompt = instructions/lore/scenario only; history = chat turns only (including greetings)."></ui-help>
-            <select .value=${rule.scope ?? "all"} @change=${(e: Event) => this.patch(index, { scope: (e.target as HTMLSelectElement).value as RegexRule["scope"] })}>
-              <option value="all">all</option>
-              <option value="prompt">prompt</option>
-              <option value="history">history</option>
-            </select>
-          </label>
-          <label>older than <ui-help label="older than" text="Skip the newest N history turns; setting a window switches scope to history. 0 applies to all history."></ui-help><input type="number" min="0" .value=${String(rule.older_than ?? 0)} @change=${(e: Event) => this.patch(index, { older_than: Number((e.target as HTMLInputElement).value) || 0 })} /></label>
-          <label>enabled <ui-help label="enabled" text="Disabled rules stay listed but are skipped."></ui-help>
-            <input type="checkbox" .checked=${rule.enabled !== false} @change=${(e: Event) => this.patch(index, { enabled: (e.target as HTMLInputElement).checked })} />
-          </label>
-        </div>
-        <div class="row">
-          <button type="button" @click=${() => this.move(index, -1)}>up</button>
-          <button type="button" @click=${() => this.move(index, 1)}>down</button>
-          <button type="button" @click=${() => this.copyRule(index)}>copy</button>
-          <button type="button" @click=${() => this.removeRule(index)}>delete</button>
-        </div>
       </div>
+      <div class="grid2">
+        <label>replace
+          <input .value=${rule.replace ?? ""} @change=${(e: Event) =>
+            this.patch("from_provider", index, { replace: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label>command
+          <input .value=${rule.command ?? ""} placeholder="image raw $1" @change=${(e: Event) =>
+            this.patch("from_provider", index, { command: (e.target as HTMLInputElement).value })} />
+        </label>
+      </div>
+      ${this.targetsField("from_provider", rule, index)}
+      <div class="checks">
+        <label><input type="checkbox" .checked=${rule.capture_once === true} @change=${(e: Event) =>
+          this.patch("from_provider", index, { capture_once: (e.target as HTMLInputElement).checked })} /> capture once</label>
+        <span class="muted">No boundary = one check on the whole reply at finish. With a boundary, the rule scans while streaming.</span>
+      </div>
+    `;
+  }
+
+  private toFields(rule: RegexRule, index: number) {
+    const older = rule.older_than ?? -1;
+    return html`
+      <div class="grid4">
+        <label>find
+          <input .value=${rule.find ?? ""} @change=${(e: Event) =>
+            this.patch("to_provider", index, { find: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label>flags
+          <ui-multiselect
+            .values=${Array.from(rule.flags ?? "")}
+            .options=${FLAG_OPTIONS}
+            .allowCreate=${false}
+            placeholder="flags"
+            @change=${(e: CustomEvent<string[]>) =>
+              this.patch("to_provider", index, { flags: e.detail.join("") })}
+          ></ui-multiselect>
+        </label>
+      </div>
+      <div class="grid2">
+        <label>replace
+          <input .value=${rule.replace ?? ""} @change=${(e: Event) =>
+            this.patch("to_provider", index, { replace: (e.target as HTMLInputElement).value })} />
+        </label>
+        <label>command
+          <input .value=${rule.command ?? ""} placeholder="image raw $1" @change=${(e: Event) =>
+            this.patch("to_provider", index, { command: (e.target as HTMLInputElement).value })} />
+        </label>
+      </div>
+      ${this.targetsField("to_provider", rule, index)}
+      <div class="checks">
+        <label><input type="checkbox" .checked=${rule.capture_once === true} @change=${(e: Event) =>
+          this.patch("to_provider", index, { capture_once: (e.target as HTMLInputElement).checked })} /> capture once</label>
+        <label><input type="checkbox" .checked=${rule.instruction === true} @change=${(e: Event) =>
+          this.patch("to_provider", index, { instruction: (e.target as HTMLInputElement).checked })} /> instruction</label>
+        <label><input type="checkbox" .checked=${rule.lore === true} @change=${(e: Event) =>
+          this.patch("to_provider", index, { lore: (e.target as HTMLInputElement).checked })} /> lore</label>
+        <label><input type="checkbox" .checked=${rule.scenario === true} @change=${(e: Event) =>
+          this.patch("to_provider", index, { scenario: (e.target as HTMLInputElement).checked })} /> scenario</label>
+        <label><input type="checkbox" .checked=${rule.history === true} @change=${(e: Event) =>
+          this.patch("to_provider", index, { history: (e.target as HTMLInputElement).checked })} /> history</label>
+        <label class="older">older than
+          <input type="number" min="-1" .value=${String(older)} ?disabled=${rule.history !== true}
+            @change=${(e: Event) =>
+              this.patch("to_provider", index, { older_than: Number((e.target as HTMLInputElement).value) })} />
+        </label>
+        <span class="muted">-1 = last reply + all history · 0 = all minus the last reply · x = older than turn x</span>
+      </div>
+    `;
+  }
+
+  private ruleForm(side: RegexSide, rule: RegexRule, index: number) {
+    const expanded = !rule.id || this._expanded.has(rule.id);
+    return html`
+      <article class="rule">
+        ${this.head(side, rule, index)}
+        ${expanded
+          ? html`
+              <div class="fields">
+                ${side === "from_provider" ? this.fromFields(rule, index) : this.toFields(rule, index)}
+                <div class="row">
+                  <button type="button" @click=${() => this.move(side, index, -1)}>up</button>
+                  <button type="button" @click=${() => this.move(side, index, 1)}>down</button>
+                  <button type="button" @click=${() => this.copyRule(side, index)}>copy</button>
+                  <button type="button" @click=${() => this.copyToOther(side, index)}>
+                    copy to ${side === "from_provider" ? "to provider" : "from provider"}
+                  </button>
+                  <button type="button" @click=${() => this.removeRule(side, index)}>delete</button>
+                </div>
+              </div>
+            `
+          : null}
+      </article>
+    `;
+  }
+
+  private section(side: RegexSide) {
+    const rules = this.rulesOf(side);
+    const from = side === "from_provider";
+    return html`
+      <section class="group">
+        <div class="group-head">
+          <strong>${from ? "from_provider" : "to_provider"}</strong>
+          <span class="badge ${from ? "danger" : ""}">
+            ${from ? "destructive: rewrites the saved message" : "reactive request patching, never stored"}
+          </span>
+          <span class="muted">${rules.length} rule(s)</span>
+          <span class="spacer"></span>
+          <button type="button" @click=${() => this.collapseAll(side)}>collapse all</button>
+          <button type="button" @click=${() => this.expandAll(side)}>expand all</button>
+          <button type="button" @click=${() => this.add(side)}>add rule</button>
+        </div>
+        ${rules.length
+          ? rules.map((rule, index) => this.ruleForm(side, rule, index))
+          : html`<span class="muted">No ${from ? "response" : "request"} rules.</span>`}
+      </section>
     `;
   }
 
   render() {
     return html`
       <div class="muted">
-        Rules run in order. Card rules run before profile rules. Each rule picks its flows:
-        outbound user (the universe reply to you), inbound universe to user (that reply's prompt),
-        outbound party, inbound party, and the two universe-reaction flows. History scope only
-        touches chat turns, so a scenario greeting can carry setup text that never reaches the
-        model. A command turns a match into an action: the shipped image rule strips
-        &lt;image&gt;…&lt;/image&gt; and queues <code>image raw $1</code>. Add the matching instruction to a
-        promptbook entry or a card to invite the model to emit that block.
+        Rules run in order per section (card rules before profile rules). The
+        from-provider section rewrites generated messages before they are saved;
+        the to-provider section patches requests and is never stored. A command
+        turns a match into an action (for example <code>image raw $1</code>).
       </div>
-      ${this._rules.map((rule, index) => this.ruleForm(rule, index))}
-      <div class="row">
-        <button type="button" @click=${this.add}>add rule</button>
-      </div>
+      ${this.section("from_provider")} ${this.section("to_provider")}
     `;
   }
 }

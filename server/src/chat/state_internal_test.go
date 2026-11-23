@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"chronicles-decree/server/src/action"
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/storage"
 )
@@ -118,20 +119,23 @@ func TestExtractReplyBlocks(t *testing.T) {
 		t.Fatalf("seed state: %v", err)
 	}
 
-	final := "The gate opens.\n<preplan>LOC: gate</preplan>\n<state>\n## Scene\nGate open.\n</state>"
-	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, true)
-	if summary != "LOC: gate" || stripped != "The gate opens." {
-		t.Fatalf("summary=%q stripped=%q", summary, stripped)
+	final := "The gate opens.\n<db>/lastreply field=summary text=gate</db>\n<state>\n## Scene\nGate open.\n</state>"
+	result := m.extractReplyBlocks(ctx, chatID, final, true, action.ReplyContext{})
+	if result.Visible != "The gate opens." {
+		t.Fatalf("stripped=%q", result.Visible)
+	}
+	if len(result.Blocks[chatsettings.DBActionTag]) != 1 {
+		t.Fatalf("db block = %#v", result.Blocks)
 	}
 	if got := stateScene(t, m, ctx, chatID); got != "Gate open." {
 		t.Fatalf("main reply did not write state: %q", got)
 	}
 
 	// Party/member variants strip the block but never write.
-	_, stripped = m.extractReplyBlocks(ctx, chatID,
-		"Party line.\n<state>\n## Scene\nParty overwrite.\n</state>", false)
-	if stripped != "Party line." {
-		t.Fatalf("party stripped = %q", stripped)
+	result = m.extractReplyBlocks(ctx, chatID,
+		"Party line.\n<state>\n## Scene\nParty overwrite.\n</state>", false, action.ReplyContext{})
+	if result.Visible != "Party line." {
+		t.Fatalf("party stripped = %q", result.Visible)
 	}
 	if scene := stateScene(t, m, ctx, chatID); scene != "Gate open." {
 		t.Fatalf("party reply wrote state: %q", scene)

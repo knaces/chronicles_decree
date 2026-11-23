@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"net/http"
 
 	"chronicles-decree/server/src/api"
@@ -27,40 +28,36 @@ type countTokensResponse struct {
 // countTokens counts arbitrary editor text with the resolved tokenizer. It is
 // read-only and never calls the provider.
 func (h *handlers) countTokens(w http.ResponseWriter, r *http.Request) {
-	var req countTokensRequest
-	if !decodeBody(w, r, &req) {
-		return
-	}
-	rc := api.ResolvedConnection{}
-	if req.ConnectionID > 0 {
-		conn, err := h.deps.APIs.GetConnection(r.Context(), req.ConnectionID)
+	route(w, r, http.StatusOK, func(ctx context.Context, req countTokensRequest) (any, error) {
+		rc := api.ResolvedConnection{}
+		if req.ConnectionID > 0 {
+			conn, err := h.deps.APIs.GetConnection(ctx, req.ConnectionID)
+			if err != nil {
+				return nil, err
+			}
+			if conn.Config != nil {
+				rc.Model = conn.Config.Model
+				rc.Tokenizer = conn.Config.Tokenizer
+			}
+		}
+		counter, err := tokenizer.ForConnection(rc)
 		if err != nil {
-			writeError(w, err)
-			return
+			return nil, err
 		}
-		if conn.Config != nil {
-			rc.Model = conn.Config.Model
-			rc.Tokenizer = conn.Config.Tokenizer
+		texts := req.Texts
+		if len(texts) == 0 {
+			texts = []string{req.Text}
 		}
-	}
-	counter, err := tokenizer.ForConnection(rc)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	texts := req.Texts
-	if len(texts) == 0 {
-		texts = []string{req.Text}
-	}
-	counts := make([]int, len(texts))
-	total := 0
-	for i, text := range texts {
-		counts[i] = counter.Count(text)
-		total += counts[i]
-	}
-	writeJSON(w, http.StatusOK, countTokensResponse{
-		Tokens:   total,
-		Counts:   counts,
-		Encoding: counter.Encoding(),
+		counts := make([]int, len(texts))
+		total := 0
+		for i, text := range texts {
+			counts[i] = counter.Count(text)
+			total += counts[i]
+		}
+		return countTokensResponse{
+			Tokens:   total,
+			Counts:   counts,
+			Encoding: counter.Encoding(),
+		}, nil
 	})
 }

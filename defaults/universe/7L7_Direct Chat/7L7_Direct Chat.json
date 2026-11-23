@@ -7,16 +7,21 @@
 	"example": "The room is quiet enough to hear the clock. The character across from {{user}} turns their cup a quarter turn, then stops. \"You've been building up to something since you sat down,\" they say. \"Take your time. I'm not going anywhere.\"",
 	"party_example": "One character only. Their voice owns the reply; there is no ensemble, no scene-camera hopping, and no speaking for {{user}}.",
 
-	"regex": [
-		{
-			"name": "strip_direct_setup",
-			"find": "<direct_setup>[\\s\\S]*?</direct_setup>",
-			"replace": "",
-			"directions": ["inbound_universe_to_user", "inbound_party", "inbound_universe_to_party"],
-			"scope": "history",
-			"enabled": true
-		}
-	],
+	"regex": {
+		"to_provider": [
+			{
+				"id": "rx_direct_setup",
+				"name": "strip_direct_setup",
+				"note": "Remove the direct-chat setup greeting from every request.",
+				"targets": ["user_message", "party_message", "party_generation_request"],
+				"find": "<direct_setup>[\\s\\S]*?</direct_setup>",
+				"replace": "",
+				"history": true,
+				"enabled": true
+			}
+		],
+		"from_provider": []
+	},
 
 	"instructions": [
 		{

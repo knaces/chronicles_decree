@@ -11,18 +11,44 @@
 		// and the command queues a raw image from the capture group. A space
 		// seeds this list once (until user.config.regex exists); users can
 		// edit or delete it in Settings → Regex.
-		"regex": [
-			{
-				"name": "image_tag",
-				"find": "<image>(.*?)</image>",
-				"replace": "",
-				"flags": "s",
-				"directions": ["outbound_user"],
-				"scope": "all",
-				"command": "/image raw $1",
-				"enabled": true
-			}
-		],
+		"regex": {
+			"to_provider": [],
+			"from_provider": [
+				{
+					"id": "rx_image_tag",
+					"name": "image_tag",
+					"note": "Queue an image and hide the block from the saved reply.",
+					"targets": ["to_user_response"],
+					"boundary_begin": "<image[^>]*>",
+					"boundary_end": "</image>",
+					"find": "<image>(.*?)</image>",
+					"replace": "",
+					"flags": "s",
+					"command": "/image raw $1",
+					"capture_once": true,
+					"enabled": true
+				},
+				{
+					"id": "rx_preplan_summary",
+					"name": "preplan_summary",
+					"note": "Extract the <preplan> COT anchor into the reply summary and hide the block. Disable or delete this rule to keep the block visible and leave the summary empty (Scroll then falls back to compressed or original text).",
+					"targets": ["to_user_response", "to_party_response", "to_party_generation"],
+					"boundary_begin": "<preplan>",
+					"boundary_end": "</preplan>",
+					"find": "<preplan>([\\s\\S]*?)</preplan>",
+					"replace": "",
+					"flags": "",
+					"command": "/lastreply field=summary text=$1",
+					"capture_once": true,
+					"enabled": true
+				}
+			]
+		},
+
+		// Optional <db> instruction. Off by default; enabling the chat's
+		// `actions.db` toggle adds this text so the model can write reply
+		// summaries through the generic command parser.
+		"db": "You may update stored reply metadata with a command block. Emit at most one block, and only when a command is needed:\n\n<db>\n/db set turn=<id> field=summary text=<one-line summary>\n</db>\n\nCommands: /db get|set [turn=<id>] [back=<n>] [owner=universe|user|party|<id>] [target=universe|user|party|<id>] [role=user|assistant|system] [origin=normal|party|universe] field=summary [text=<value>]./lastreply [owner=...] [target=...] field=summary text=<value> writes the reply being generated. text= must be last.",
 
 		// Optional promptbook presets. A space seeds these once into the
 		// profile promptbook (the `user.config.defaults_seeded` marker keeps

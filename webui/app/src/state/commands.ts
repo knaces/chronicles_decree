@@ -55,6 +55,16 @@ export const PROMPT_MACROS: MacroDoc[] = [
     summary: "The entity that authored the text (character sheet, universe card, party post owner).",
   },
   {
+    token: "{{selfid}}",
+    summary: "Command text only: the reply owner (`0` user, a party id, or `universe`).",
+    where: "regex commands and <db> bodies",
+  },
+  {
+    token: "{{targetid}}",
+    summary: "Command text only: the reply target (`0` user, a party id, `universe`, or `party`).",
+    where: "regex commands and <db> bodies",
+  },
+  {
     token: "{{image_model}}",
     summary:
       "Model id of the image target connection; use it when a prompt should be phrased for that model.",
@@ -110,6 +120,18 @@ export const PROMPT_COMMANDS: PromptCommand[] = [
     summary: "Ask the party to react out of turn (commits the current tail, no new prompt).",
     examples: ["/party"],
     keywords: ["party", "generate", "react", "out of turn"],
+  },
+  {
+    id: "db",
+    usage: "/db get|set [turn=<id>|back=<n>] field=summary text=<value>",
+    insert: "/db get ",
+    summary: "Read or write one committed turn's stored summary (owner/target/role/origin filters).",
+    examples: [
+      "/db get back=0 field=summary",
+      "/db set turn=42 field=summary text=Gate opened, storm rising.",
+      "/db set owner=party target=universe back=0 field=summary text=Draws the blade.",
+    ],
+    keywords: ["db", "summary", "metadata", "turn"],
   },
   {
     id: "roll",
@@ -283,6 +305,16 @@ export function parseSearchCommand(text: string): { query: string } | null {
   const match = /^\/search(?:[ \t]+([\s\S]*))?$/i.exec(text.trim());
   if (!match) return null;
   return { query: (match[1] ?? "").trim() };
+}
+
+/**
+ * `/db ...`: one metadata command. The server parses filters and the ordinal;
+ * the client only recognizes the token so it is never queued as a chat prompt.
+ */
+export function parseDBCommand(text: string): { command: string } | null {
+  const trimmed = text.trim();
+  if (!/^\/db(?:\s|$)/i.test(trimmed)) return null;
+  return { command: trimmed };
 }
 
 /**

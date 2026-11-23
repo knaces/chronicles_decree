@@ -64,7 +64,7 @@ func (m *Manager) PreviewPayload(ctx context.Context, chatID int64, text string)
 			prefixLen++
 		}
 	}
-	rendered := m.renderMessages(ctx, chatID, blocks, prefixLen, payload.MaxWindow, regex.InboundUniverseToUser)
+	rendered := m.renderMessages(ctx, chatID, blocks, prefixLen, payload.MaxWindow, regex.TargetUserMessage)
 	blocks, budget := rendered.Blocks, rendered.Budget
 	msgs := rendered.Messages
 

@@ -275,7 +275,7 @@ func contributeState(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv
 	e.stateStaticTokens = tokensOf(static)
 	e.stateVolatile = volatile
 	e.stateTransient = transient
-	e.stateWriter = writer
+	e.stateWriter = append(writer, renderActionWriter(m.userDefaults.DB, env.settings, env.counter)...)
 	return nil
 }
 
@@ -308,6 +308,23 @@ func renderStateWriter(text string, counter tokenizer.Counter) []Block {
 	}
 	return []Block{{
 		Section: SectionVolatile, Source: SourceStateWriter, Name: "state-writer",
+		Role: "system", Text: text, Tokens: count(counter, text),
+	}}
+}
+
+// renderActionWriter wraps an enabled action-block instruction (the <db>
+// command format) in one volatile block. It shares the state-writer slot so
+// token accounting and regeneration stay in one place.
+func renderActionWriter(dbText string, settings map[string]string, counter tokenizer.Counter) []Block {
+	if !chatsettings.ActionEnabled(settings, chatsettings.ActionDB) {
+		return nil
+	}
+	text := strings.TrimSpace(dbText)
+	if text == "" {
+		return nil
+	}
+	return []Block{{
+		Section: SectionVolatile, Source: SourceActionWriter, Name: "action-writer",
 		Role: "system", Text: text, Tokens: count(counter, text),
 	}}
 }

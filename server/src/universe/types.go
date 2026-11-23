@@ -67,7 +67,7 @@ type Universe struct {
 	// Regex holds card-scoped transforms. They run before the profile's
 	// user.config.regex rules; inbound history rules can strip setup/tracking
 	// markup before the model sees it.
-	Regex []regex.Rule `json:"regex,omitempty"`
+	Regex regex.RuleSet `json:"regex,omitempty"`
 	// Characters are cards shipped in <folder>/characters/*.json. They
 	// are predefined party members (static assets, like lorebook
 	// entries): imported or reset into the profile library, never
@@ -251,7 +251,7 @@ func (u *Universe) Validate() error {
 	if _, err := u.LorebookEntries(); err != nil {
 		return err
 	}
-	if _, errs := regex.CompileMacros(u.Regex, "User", "Self"); len(errs) > 0 {
+	if _, errs := regex.CompileSet(u.Regex, "User", "Self"); len(errs) > 0 {
 		return vf("universe %q: %v", u.Name, errs[0])
 	}
 	images, err := imageasset.Normalize(u.Images)

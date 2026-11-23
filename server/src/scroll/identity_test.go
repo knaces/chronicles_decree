@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/scroll"
+	"chronicles-decree/server/src/user"
 )
 
 // TestIdentityCachesIsolateModels pins that one chat keeps a separate cache
@@ -61,5 +63,39 @@ func TestIdentityCachesIsolateModels(t *testing.T) {
 	}
 	if party.PromptCacheKey == one.PromptCacheKey {
 		t.Fatalf("party cache reused the normal cache key: %q", party.PromptCacheKey)
+	}
+}
+
+// TestRuleChangesChangePromptCacheKey pins that request-side rule edits change
+// the provider cache key, so a transformed request never reuses a stale prefix.
+func TestRuleChangesChangePromptCacheKey(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+	users := user.New(store)
+
+	before, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow before: %v", err)
+	}
+	if _, err := users.Update(ctx, user.Profile{
+		Name: "User",
+		Config: map[string]any{"regex": map[string]any{
+			"to_provider": []any{map[string]any{
+				"name": "strip", "find": "x", "replace": "",
+				"targets": []string{"user_message"}, "history": true,
+			}},
+		}},
+	}); err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	m.Notify(chatID, scroll.Change{Kind: scroll.ChangeSettings})
+
+	after, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow after: %v", err)
+	}
+	if before.PromptCacheKey == after.PromptCacheKey {
+		t.Fatalf("rule change kept the prompt cache key: %q", after.PromptCacheKey)
 	}
 }

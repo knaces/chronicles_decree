@@ -42,6 +42,8 @@ const (
 
 	State       = "state.entries"
 	StateToggle = "state.enabled"
+	// RegexDisabled is the chat-scoped rule-id disable list (JSON array).
+	RegexDisabled = "regex.disabled"
 
 	// Chat identity/provenance.
 	Name       = "chat.name"

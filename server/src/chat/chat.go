@@ -3,11 +3,10 @@
 //
 // Contract (raw-data ownership):
 //   - Chat WRITES raw rows: chatlog (role/member/text/summary),
-//     settings, and party. The summary is the <preplan> extraction
-//     result stored on the row at save time.
-//   - Chat NEVER writes compressed_text or summaries recalculation;
-//     the background compressor owns compressed_text (its queue is
-//     compressed=0).
+//     settings, and party. The summary is written by reply command rules
+//     (the seeded preplan_summary rule by default) after the draft exists.
+//   - Chat NEVER writes compressed_text; the background compressor owns it
+//     (its queue is compressed=0). Summary writes go through command rules.
 //   - The Scroll engine is read-only: it pulls rows itself. Chat only
 //     (1) links a new session to an engine via Scroll.Open,
 //     (2) pulls the context window via Scroll.ContextWindow,
@@ -103,6 +102,11 @@ type Manager struct {
 	genMu    sync.Mutex
 	inflight map[generationKey]bool
 
+	// commandSummaries holds /lastreply summaries for replies whose draft
+	// has not landed yet (reserved placeholders, imminent creates).
+	cmdMu            sync.Mutex
+	commandSummaries map[string]string
+
 	// chatLocks serializes logical chat mutations (commit swipes ->
 	// validate -> insert/update). Striped to keep the map bounded; a
 	// collision only over-serializes two unrelated chats.
@@ -143,8 +147,7 @@ func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager,
 		draftTimers:  map[string]*time.Timer{},
 		inflight:     map[generationKey]bool{},
 		DraftTimeout: 30 * time.Second,
-		media:        media.New(store.DataDir()),
-	}
+		media:        media.New(store.DataDir())}
 	m.jobs = newJobManager(m)
 	return m
 }

@@ -27,6 +27,13 @@ func (m *Manager) createDraftLocked(ctx context.Context, chatID int64, d DraftSt
 		return DraftState{}, err
 	}
 	stampJobCorrelation(ctx, &st.meta)
+	// A held /lastreply summary applies to a real variant, not to a pending
+	// placeholder (which has no variant to write).
+	if len(st.variants) > 0 {
+		if summary, ok := m.takeCommandSummary(chatID, identityOfDraft(st)); ok {
+			st.variants[st.index].Summary = summary
+		}
+	}
 	if err := m.store.PutTurnDraft(ctx, chatID, m.draftRecord(st)); err != nil {
 		return DraftState{}, err
 	}

@@ -122,7 +122,7 @@ func (m *Manager) SearchChatTurns(ctx context.Context, chatID int64, q SearchQue
 			CASE WHEN length(c.text) > 260 THEN substr(c.text, 1, 260) || '…' ELSE c.text END,
 			0.0
 			FROM chatlog c` + clause + `
-			ORDER BY c.ts DESC, c.id DESC LIMIT ? OFFSET ?`
+			ORDER BY c.position DESC, c.id DESC LIMIT ? OFFSET ?`
 	} else {
 		if len(where) > 0 {
 			where[0] = "c.id = chat_search.rowid AND " + where[0]

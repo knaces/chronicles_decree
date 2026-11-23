@@ -116,6 +116,19 @@ func (jm *JobManager) run(job *Job) {
 	jm.finish(job, err)
 }
 
+// trimTrailingRunes removes the last chars runes from one stream buffer (a
+// retract event). Counts are rune-based so multi-byte text is never split.
+func trimTrailingRunes(text string, chars int) string {
+	if chars <= 0 {
+		return text
+	}
+	runes := []rune(text)
+	if chars >= len(runes) {
+		return ""
+	}
+	return string(runes[:len(runes)-chars])
+}
+
 func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 	jm.mu.Lock()
 	switch ev.Kind {
@@ -132,6 +145,8 @@ func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 		job.Phase = "party"
 	case ReplyEventPartyDelta:
 		job.buffers[ev.Member] += ev.Text
+	case ReplyEventRetract, ReplyEventPartyRetract:
+		job.buffers[ev.Member] = trimTrailingRunes(job.buffers[ev.Member], ev.Chars)
 	case ReplyEventPartyReasoning:
 		job.reasoning[ev.Member] += ev.Text
 	case ReplyEventPartyDone:
@@ -164,6 +179,10 @@ func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 		jm.publish(job, "party_start", func(e *JobEvent) { e.Member = ev.Member })
 	case ReplyEventPartyDelta:
 		jm.publish(job, "party_delta", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
+	case ReplyEventRetract:
+		jm.publish(job, "retract", func(e *JobEvent) { e.Member = ev.Member; e.Chars = ev.Chars })
+	case ReplyEventPartyRetract:
+		jm.publish(job, "party_retract", func(e *JobEvent) { e.Member = ev.Member; e.Chars = ev.Chars })
 	case ReplyEventPartyReasoning:
 		jm.publish(job, "party_reasoning", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
 	case ReplyEventPartyDone:

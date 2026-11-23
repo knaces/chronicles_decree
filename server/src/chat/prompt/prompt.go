@@ -39,21 +39,41 @@ type Rules struct {
 	// are empty the historical "Name: text" speaker tag is used.
 	PartyPrefix string
 	PartySuffix string
-	// Regex applies inbound transforms to every block for the selected
-	// flow channel.
+	// Regex applies request-side transforms to every block for the selected
+	// target.
 	Regex *regex.Engine
-	// Channel selects which inbound rule set applies (for example
-	// inbound_universe_to_user or inbound_party). Empty uses the
-	// universe-to-user channel.
-	Channel string
+	// Target selects which request the rules apply to (user_message,
+	// party_message, or party_generation_request). Empty uses user_message.
+	Target string
 	// FinalRole forces the last message's role ("user" default, "system"
 	// for providers that need the instruction as a system message). Empty
 	// leaves the block role unchanged. Applied after merging.
 	FinalRole string
 }
 
+// BlockGroup classifies one Scroll block for request-side rule matching.
+// Empty means the block is structural (grouping delimiters) and is never
+// matched.
+func BlockGroup(source scroll.Source) string {
+	switch source {
+	case scroll.SourceGrouping:
+		return ""
+	case scroll.SourceScenarioInstruction, scroll.SourceScenarioPostInstruction:
+		return regex.GroupScenario
+	case scroll.SourceLorebookBaked, scroll.SourceLorebookAppend,
+		scroll.SourceLorebookTransient, scroll.SourcePartyCast,
+		scroll.SourceState, scroll.SourceStateWriter, scroll.SourceActionWriter,
+		scroll.SourceDynamicNote, scroll.SourceCharacterInfo:
+		return regex.GroupLore
+	case scroll.SourceChatTurn, scroll.SourceSummaryHead:
+		return regex.GroupHistory
+	default:
+		return regex.GroupInstruction
+	}
+}
+
 // Messages flattens blocks into provider messages in order:
-//   - {{user}} expansion, then inbound regex, then trim; empty blocks drop
+//   - {{user}} expansion, then request rules, then trim; empty blocks drop
 //   - speaker tags for member-attributed blocks when the roster has >1 name
 //   - role clamp (anything not user/assistant/system becomes system)
 //   - consecutive same-role runs merged with a blank line
@@ -68,21 +88,28 @@ func Messages(blocks []scroll.Block, r Rules) []api.Message {
 		}
 	}
 	historySeen := 0
-	channel := r.Channel
-	if channel == "" {
-		channel = regex.InboundUniverseToUser
+	target := r.Target
+	if target == "" {
+		target = regex.TargetUserMessage
 	}
 	msgs := make([]api.Message, 0, len(blocks))
 	for _, b := range blocks {
 		text := macros.ExpandAll(b.Text, r.User, r.Roster, r.RosterHasUser)
 		text = macros.ExpandUniverse(text, r.Universe)
-		kind, age := "prompt", 0
-		if b.Source == scroll.SourceChatTurn {
-			kind = "history"
+		group, age := BlockGroup(b.Source), 0
+		switch b.Source {
+		case scroll.SourceChatTurn:
+			// Newest-first: 0 is the last reply.
 			age = historyTotal - 1 - historySeen
 			historySeen++
+		case scroll.SourceSummaryHead:
+			// The summary head is older than every kept turn.
+			age = historyTotal
 		}
-		text = strings.TrimSpace(r.Regex.ApplyBlock(text, channel, kind, age))
+		if group != "" {
+			text = r.Regex.ApplyRequest(text, target, group, age)
+		}
+		text = strings.TrimSpace(text)
 		if text == "" {
 			continue
 		}

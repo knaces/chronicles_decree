@@ -21,9 +21,13 @@ func TestRegexTransforms(t *testing.T) {
 	m.SetCharacterDeps(nil, users)
 	if _, err := users.Update(ctx, user.Profile{
 		Name: "Knace",
-		Config: map[string]any{"regex": []any{
-			map[string]any{"name": "in", "find": "world", "replace": "earth", "direction": "inbound"},
-			map[string]any{"name": "out", "find": "HELLO", "replace": "BYE", "direction": "outbound"},
+		Config: map[string]any{"regex": map[string]any{
+			"to_provider": []any{
+				map[string]any{"name": "in", "find": "world", "replace": "earth", "targets": []string{"user_message"}, "history": true},
+			},
+			"from_provider": []any{
+				map[string]any{"name": "out", "find": "HELLO", "replace": "BYE", "targets": []string{"to_user_response"}},
+			},
 		}},
 	}); err != nil {
 		t.Fatalf("profile: %v", err)

@@ -105,11 +105,13 @@ func TestSpaceResetKeepsConnections(t *testing.T) {
 		CreatedBy: "System", Version: "1.0.0",
 	}
 	rule := regex.Rule{
-		Name: "image_tag", Find: `<image>(.*?)</image>`, Flags: "s",
-		Direction: regex.DirectionOutbound, Command: "/image raw $1",
+		ID: "rx_image_tag", Name: "image_tag", Targets: []string{regex.TargetToUserResponse},
+		BoundaryBegin: `<image[^>]*>`, BoundaryEnd: `</image>`,
+		Find: `<image>(.*?)</image>`, Flags: "s", Command: "/image raw $1",
 	}
 	base := defaults.Defaults{User: defaults.User{
-		Regex: []regex.Rule{rule}, Promptbook: []defaults.PromptbookPreset{preset},
+		Regex:      regex.RuleSet{FromProvider: []regex.Rule{rule}},
+		Promptbook: []defaults.PromptbookPreset{preset},
 	}}
 	mgr := NewManager(data, templates, filepath.Join(templates, "character"), base, api.NewClient())
 	defer mgr.Close(context.Background())
@@ -251,15 +253,17 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	data := t.TempDir()
 	templates := filepath.Join(t.TempDir(), "templates")
 	rule := regex.Rule{
-		Name: "image_tag", Find: `<image>(.*?)</image>`, Flags: "s",
-		Direction: regex.DirectionOutbound, Command: "/image raw $1",
+		ID: "rx_image_tag", Name: "image_tag", Targets: []string{regex.TargetToUserResponse},
+		BoundaryBegin: `<image[^>]*>`, BoundaryEnd: `</image>`,
+		Find: `<image>(.*?)</image>`, Flags: "s", Command: "/image raw $1",
 	}
 	preset := defaults.PromptbookPreset{
 		Name: "Image trigger", Text: "include one <image> block",
 		CreatedBy: "System", Version: "1.0.0",
 	}
 	base := defaults.Defaults{User: defaults.User{
-		Regex: []regex.Rule{rule}, Promptbook: []defaults.PromptbookPreset{preset},
+		Regex:           regex.RuleSet{FromProvider: []regex.Rule{rule}},
+		Promptbook:      []defaults.PromptbookPreset{preset},
 		PartyGeneration: defaults.PartyGeneration{Single: "PROFILE BASE"},
 	}}
 	mgr := NewManager(data, templates, filepath.Join(templates, "character"), base, api.NewClient())
@@ -312,7 +316,7 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 
 	// The profile now owns both seeds: editing regex to an empty list and
 	// deleting the preset must not resurrect either on the next open.
-	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{"regex": []any{}}}); err != nil {
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{"regex": map[string]any{}}}); err != nil {
 		t.Fatalf("clear regex: %v", err)
 	}
 	mgr.Close(ctx)
@@ -326,7 +330,7 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("profile 2: %v", err)
 	}
-	if rules, ok := profile2.Config["regex"].([]any); !ok || len(rules) != 0 {
+	if rules, ok := profile2.Config["regex"].(map[string]any); !ok || len(rules) != 0 {
 		t.Fatalf("regex reseeded after clear: %#v", profile2.Config["regex"])
 	}
 	entries2, err := sp2.Promptbooks.List(ctx)

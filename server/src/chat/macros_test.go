@@ -41,8 +41,8 @@ func TestPromptRulesUserPersona(t *testing.T) {
 	if got := m.promptRules(ctx, chatID).User; got != "Mira" {
 		t.Fatalf("prompt user = %q, want Mira", got)
 	}
-	if got := m.applyOutbound(ctx, chatID, "hello {{user}}", regex.OutboundUser); got != "hello Mira" {
-		t.Fatalf("outbound user = %q", got)
+	if got, _ := m.applyResponse(ctx, chatID, "hello {{user}}", regex.TargetToUserResponse); got != "hello Mira" {
+		t.Fatalf("response user = %q", got)
 	}
 
 	if err := store.PutPartyMember(ctx, chatID, storage.PartyMember{ID: 0, Persona: 0}); err != nil {

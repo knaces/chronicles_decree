@@ -177,6 +177,60 @@ func route[TReq any](w http.ResponseWriter, r *http.Request, status int, fn func
 	}
 }
 
+// TestBuildTypesDocFollowsAliases documents a request type declared as an alias
+// (`type Entry = shared.Entry`): the fields and the target source still render.
+func TestBuildTypesDocFollowsAliases(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "server", "src", "shared", "types.go"), `package shared
+
+type Entry struct {
+	Name string `+"`json:\"name\"`"+`
+}
+`)
+	writeFile(t, filepath.Join(root, "server", "src", "chat", "state.go"), `package chat
+
+import "example/shared"
+
+type Entry = shared.Entry
+`)
+	writeFile(t, filepath.Join(root, "server", "src", "httpapi", "routes.go"), `package httpapi
+
+import (
+	"context"
+	"net/http"
+
+	"example/chat"
+)
+
+func mount(mux *http.ServeMux, h *handlers) {
+	mux.HandleFunc("POST /state", h.putState)
+}
+
+func (h *handlers) putState(w http.ResponseWriter, r *http.Request) {
+	route(w, r, 200, func(ctx context.Context, req chat.Entry) (any, error) {
+		return nil, nil
+	})
+}
+`)
+	doc, err := buildTypesDoc(root)
+	if err != nil {
+		t.Fatalf("types doc: %v", err)
+	}
+	for _, want := range []string{
+		"| `chat.Entry` | POST /state |",
+		"Defined in `server/src/shared/types.go`.",
+		"| `Name` | `name` | `string` |  |",
+	} {
+		if !strings.Contains(doc, want) {
+			t.Fatalf("alias docs missing %q:\n%s", want, doc)
+		}
+	}
+	if strings.Contains(doc, "No exported fields found") {
+		t.Fatalf("alias request documented without fields:\n%s", doc)
+	}
+}
+
 func TestFrontendRouteDocs(t *testing.T) {
 	t.Parallel()
 	root := t.TempDir()

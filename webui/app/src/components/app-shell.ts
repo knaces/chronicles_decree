@@ -1,4 +1,4 @@
-﻿import { LitElement, html, css } from "lit";
+import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./ui/styles";
 import { store } from "../state/store";
 import { api, ApiError } from "../api/client";
@@ -33,6 +33,14 @@ import { AuthGate } from "../state/auth-gate";
 import { installErrorBoundary } from "../state/error-boundary";
 import type { ShellFault } from "../state/error-boundary";
 import { renderShellWindow } from "./app-shell-windows";
+import {
+  renderChildOverlays,
+  renderDefaultsPicker,
+  renderFaultBanner,
+  renderLoginGate,
+  renderMasterShell,
+  renderStepUpBanner,
+} from "./shell-views";
 import { registerCommands, runCommand } from "../state/command-bus";
 import type { MenuCommand } from "../state/command-bus";
 import { matchShortcut } from "../state/shortcuts";
@@ -210,13 +218,13 @@ export class AppShell extends LitElement {
   private route: Route = parseRoute();
   private windowKind = this.route.windowKind;
   private renderedChatId: number | null = null;
-  private _partyOpen = true;
+  _partyOpen = true;
   private _partyBeforeWindow = true;
-  private _activityOpen = false;
-  private _mediaRailCollapsed = false;
+  _activityOpen = false;
+  _mediaRailCollapsed = false;
   private _mediaRailBeforeWindow = false;
-  private _overlay: Overlay | null = null;
-  private _chatLabel = "";
+  _overlay: Overlay | null = null;
+  _chatLabel = "";
   private _fault: ShellFault | null = null;
   private _defaultsPicker: "starter" | "reload" | null = null;
 
@@ -228,34 +236,34 @@ export class AppShell extends LitElement {
     new URLSearchParams(location.search).get("invite"),
   );
 
-  private get _authStatus(): AuthStatus | null {
+  get _authStatus(): AuthStatus | null {
     return this.gate.status;
   }
 
-  private get _authReady(): boolean {
+  get _authReady(): boolean {
     return this.gate.ready;
   }
 
-  private get _authBusy(): boolean {
+  get _authBusy(): boolean {
     return this.gate.busy;
   }
 
-  private get _authError(): string {
+  get _authError(): string {
     return this.gate.error;
   }
 
-  private get _inviteInfo(): InviteInfo | null {
+  get _inviteInfo(): InviteInfo | null {
     return this.gate.invite;
   }
 
-  private get _inviteError(): string {
+  get _inviteError(): string {
     return this.gate.inviteError;
   }
 
   private imageTimer?: ReturnType<typeof setInterval>;
   private draftTimer?: ReturnType<typeof setInterval>;
 
-  // Clientside compression (spec Â§4A): leader-elected background worker.
+  // Clientside compression (spec §4A): leader-elected background worker.
   private compressor = new CompressorRuntime();
 
   connectedCallback(): void {
@@ -527,11 +535,11 @@ export class AppShell extends LitElement {
     }
   };
 
-  private onLogin = (e: CustomEvent<{ username: string; password: string }>): void => {
+  onLogin = (e: CustomEvent<{ username: string; password: string }>): void => {
     void this.gate.login(e.detail.username, e.detail.password);
   };
 
-  private onSetup = (e: CustomEvent<{
+  onSetup = (e: CustomEvent<{
     username: string;
     password: string;
     mode: "single" | "multi";
@@ -539,11 +547,11 @@ export class AppShell extends LitElement {
     void this.gate.setup(e.detail.username, e.detail.password, e.detail.mode);
   };
 
-  private onAcceptInvite = (e: CustomEvent<{ password: string }>): void => {
+  onAcceptInvite = (e: CustomEvent<{ password: string }>): void => {
     void this.gate.acceptInvite(e.detail.password);
   };
 
-  private logout = async (): Promise<void> => {
+  logout = async (): Promise<void> => {
     await this.gate.logout();
     this._overlay = null;
     store.clearChat();
@@ -596,7 +604,7 @@ export class AppShell extends LitElement {
     }
   }
 
-  private openDefaultsPicker = (): void => {
+  openDefaultsPicker = (): void => {
     this._defaultsPicker = "reload";
     this.requestUpdate();
   };
@@ -631,27 +639,31 @@ export class AppShell extends LitElement {
     }
   };
 
-  private toggleCompressor = (): void => {
+  toggleCompressor = (): void => {
     void this.compressor.toggle();
   };
 
-  private onCompressorRate = (e: CustomEvent<number>): void => {
+  onCompressorRate = (e: CustomEvent<number>): void => {
     void this.compressor.setRate(e.detail);
   };
 
-  private togglePartyPanel = (): void => {
+  togglePartyPanel = (): void => {
     this._partyOpen = !this._partyOpen;
     // Only one drawer fits a narrow pane; opening one closes the other.
     if (this._partyOpen && isNarrowLayout()) this._activityOpen = false;
   };
 
-  private toggleActivityPanel = (): void => {
+  toggleActivityPanel = (): void => {
     this._activityOpen = !this._activityOpen;
     if (this._activityOpen && isNarrowLayout()) this._partyOpen = false;
   };
 
+  toggleMediaRail = (): void => {
+    this._mediaRailCollapsed = !this._mediaRailCollapsed;
+  };
+
   /** Drawer scrim / close button: both rails are closed together. */
-  private closeRails = (): void => {
+  closeRails = (): void => {
     this._partyOpen = false;
     this._activityOpen = false;
   };
@@ -666,19 +678,19 @@ export class AppShell extends LitElement {
     }
   }
 
-  private openPartyWindow = (): void => {
+  openPartyWindow = (): void => {
     this._partyBeforeWindow = this._partyOpen;
     this._partyOpen = false;
     openWindowFor("party-manager", store.activeChatId);
   };
 
-  private openMediaWindow = (): void => {
+  openMediaWindow = (): void => {
     this._mediaRailBeforeWindow = this._mediaRailCollapsed;
     this._mediaRailCollapsed = true;
     openWindowFor("media-rail", store.activeChatId);
   };
 
-  private openActivityWindow = (): void => {
+  openActivityWindow = (): void => {
     openWindowFor("activity", store.activeChatId);
   };
 
@@ -691,17 +703,17 @@ export class AppShell extends LitElement {
     }
   };
 
-  private openSettings = (event?: Event): void => {
+  openSettings = (event?: Event): void => {
     const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
     this._overlay = { kind: "settings", tab: settingsTab(detail?.tab) };
   };
 
-  private openUsers = (): void => {
+  openUsers = (): void => {
     if (!auth.isAdmin) return;
     this._overlay = { kind: "users" };
   };
 
-  private closeOverlay = (): void => {
+  closeOverlay = (): void => {
     this._overlay = null;
   };
 
@@ -724,7 +736,7 @@ export class AppShell extends LitElement {
     this.closeOverlay();
   };
 
-  private openChatSettings = (event?: Event): void => {
+  openChatSettings = (event?: Event): void => {
     if (store.activeChatId === null) return;
     const detail = (event as CustomEvent<{ tab?: string }> | undefined)?.detail;
     this._overlay = { kind: "chat-settings", tab: chatSettingsTab(detail?.tab) };
@@ -735,7 +747,7 @@ export class AppShell extends LitElement {
     this._overlay = { kind: "connection-guide", need, reason };
   }
 
-  private openConnectionGuide = (event: Event): void => {
+  openConnectionGuide = (event: Event): void => {
     const detail = (event as CustomEvent<{ need?: ConnectionNeed; reason?: "missing" | "unselected" }>).detail;
     const choice = connectionGuideChoice(detail?.need, detail?.reason);
     this.showConnectionGuide(choice.need, choice.reason);
@@ -747,32 +759,32 @@ export class AppShell extends LitElement {
     this.openConnectionGuide(event);
   };
 
-  private openChatLorebook = (event?: Event): void => {
+  openChatLorebook = (event?: Event): void => {
     const detail = (event as CustomEvent<{ global?: boolean }> | undefined)?.detail;
     this._overlay = { kind: "chat-lorebook", global: !!detail?.global };
   };
 
-  private openContext = (): void => {
+  openContext = (): void => {
     if (store.activeChatId === null) return;
     this._overlay = { kind: "context" };
   };
 
-  private openChatState = (): void => {
+  openChatState = (): void => {
     if (store.activeChatId === null) return;
     this._overlay = { kind: "chat-state" };
   };
 
-  private openChatStateWindow = (): void => {
+  openChatStateWindow = (): void => {
     this._overlay = null;
     openWindowFor("chat-state", store.activeChatId);
   };
 
-  private openContextWindow = (): void => {
+  openContextWindow = (): void => {
     this._overlay = null;
     openWindowFor("context", store.activeChatId);
   };
 
-  private openHistoryWindow = (): void => {
+  openHistoryWindow = (): void => {
     openWindowFor("chat-history", store.activeChatId);
   };
 
@@ -800,7 +812,7 @@ export class AppShell extends LitElement {
     openWindowFor("ui-kit");
   };
 
-  private openHistoryBrowser = (): void => {
+  openHistoryBrowser = (): void => {
     if (store.activeChatId === null) return;
     this._overlay = { kind: "history" };
   };
@@ -811,7 +823,7 @@ export class AppShell extends LitElement {
     this._overlay = { kind: "history", search: true, scope };
   };
 
-  private onSearchJump = async (event: CustomEvent<{ chatId?: number; turnId?: number }>): Promise<void> => {
+  onSearchJump = async (event: CustomEvent<{ chatId?: number; turnId?: number }>): Promise<void> => {
     this._overlay = null;
     const chatId = Number(event.detail?.chatId ?? 0);
     const turnId = Number(event.detail?.turnId ?? 0);
@@ -823,25 +835,25 @@ export class AppShell extends LitElement {
     this._overlay = { kind: "history", focus: turnId };
   };
 
-  private onJumpToTurn = async (event: CustomEvent<{ id: number }>): Promise<void> => {
+  onJumpToTurn = async (event: CustomEvent<{ id: number }>): Promise<void> => {
     this.closeOverlay();
     if (store.activeChatId === null || !event.detail?.id) return;
     await store.focusTurn(event.detail.id);
   };
 
-  private onOpenLibrary = (e: CustomEvent<string>): void => {
+  onOpenLibrary = (e: CustomEvent<string>): void => {
     this._overlay = { kind: "library", library: e.detail as LibraryKind };
   };
 
-  private onCompressorConfig = (e: CustomEvent<CompressorConfig>): void => {
+  onCompressorConfig = (e: CustomEvent<CompressorConfig>): void => {
     void this.compressor.apply(e.detail);
   };
 
-  private onSend(e: CustomEvent<string>): void {
+  onSend(e: CustomEvent<string>): void {
     void this.handleSend(e.detail);
   }
 
-  private generateParty = (e: CustomEvent<{ member?: number }>): void => {
+  generateParty = (e: CustomEvent<{ member?: number }>): void => {
     void this.runtime.startParty(e.detail?.member ?? 0);
   };
 
@@ -893,7 +905,7 @@ export class AppShell extends LitElement {
     }
   }
 
-  private confirmPreview = (): void => {
+  confirmPreview = (): void => {
     const overlay = this._overlay;
     if (overlay?.kind !== "preview") return;
     this._overlay = { ...overlay, sending: true };
@@ -901,17 +913,17 @@ export class AppShell extends LitElement {
     this._overlay = null;
   };
 
-  private cancelPreview = (): void => {
+  cancelPreview = (): void => {
     const overlay = this._overlay;
     if (overlay?.kind === "preview" && overlay.text) store.restorePrompt(overlay.text);
     this._overlay = null;
   };
 
-  private onSelectChat = (e: CustomEvent<number>): void => {
+  onSelectChat = (e: CustomEvent<number>): void => {
     void this.navigator.open(e.detail, true);
   };
 
-  private closeChat = async (): Promise<void> => {
+  closeChat = async (): Promise<void> => {
     const chatId = store.activeChatId;
     if (!chatId) return;
     if (this.runtime.isBusy()) {
@@ -938,7 +950,7 @@ export class AppShell extends LitElement {
     this.requestUpdate();
   };
 
-  private onChatDeleted = (e: CustomEvent<number>): void => {
+  onChatDeleted = (e: CustomEvent<number>): void => {
     if (store.activeChatId !== e.detail) return;
     store.clearChat();
     localStorage.removeItem("chronicles.lastChat");
@@ -960,168 +972,33 @@ export class AppShell extends LitElement {
     });
   }
 
-  private renderFault() {
-    const fault = this._fault;
-    if (!fault) return null;
-    return html`
-      <div class="fault" role="alert">
-        <strong>Something failed in this view</strong>
-        <span class="msg" title=${fault.stack || fault.message}>${fault.message}</span>
-        <span class="src">${fault.source}</span>
-        <span class="spacer"></span>
-        <button type="button" @click=${this.openFaultTerminal}>terminal</button>
-        <button type="button" @click=${() => (this._fault = null)}>dismiss</button>
-      </div>
-    `;
-  }
-
   private openFaultTerminal = (): void => {
     openWindowFor("debug", store.activeChatId, "terminal");
   };
 
+  private clearFault = (): void => {
+    this._fault = null;
+  };
+
   render() {
-    return html`${this.renderFault()}${this.renderContent()}${this.renderDefaultsPicker()}`;
-  }
-
-  private renderDefaultsPicker() {
-    if (!this._defaultsPicker) return null;
-    // The first-load prompt belongs to the master window; an explicit reload
-    // may run from a popped-out Settings window.
-    if (this._defaultsPicker === "starter" && this.windowKind !== null) return null;
-    return html`
-      <defaults-picker
-        .open=${true}
-        .mode=${this._defaultsPicker}
-        @close=${this.closeDefaultsPicker}
-        @defaults-imported=${this.onDefaultsImported}
-      ></defaults-picker>
-    `;
-  }
-
-  private renderStepUp() {
-    const risk = this._authStatus?.risk;
-    if (!risk) return null;
-    return html`
-      <div class="step-up-banner" role="status">
-        <span class="msg">Session risk: ${risk}. Write actions are paused.</span>
-        <span class="spacer"></span>
-        <button type="button" @click=${this.onStepUp}>Verify password</button>
-      </div>
-    `;
+    return html`${renderFaultBanner(this._fault, this.openFaultTerminal, this.clearFault)}${this.renderContent()}${renderDefaultsPicker(
+      this._defaultsPicker,
+      this.windowKind !== null,
+      this.closeDefaultsPicker,
+      this.onDefaultsImported,
+    )}`;
   }
 
   private renderContent() {
     if (!this._authReady || !this._authStatus?.authenticated) {
-      return html`
-        <login-screen
-          .setup=${this._authStatus?.setup_required ?? false}
-          .busy=${this._authBusy}
-          .error=${this._authError}
-          .invite=${this._inviteInfo}
-          .inviteError=${this._inviteError}
-          @login=${this.onLogin}
-          @setup=${this.onSetup}
-          @accept-invite=${this.onAcceptInvite}
-        ></login-screen>
-        <toast-host></toast-host>
-      `;
+      return renderLoginGate(this);
     }
     if (this.windowKind) {
-      return html`${this.renderStepUp()}${this.renderSingle(this.windowKind)}<toast-host></toast-host>
-        ${this._overlay
-          ? html`<app-overlays
-              .overlay=${this._overlay}
-              @close-overlay=${this.closeOverlay}
-              @open-chat-state-window=${this.openChatStateWindow}
-              @compressor-config=${this.onCompressorConfig}
-              @confirm-preview=${this.confirmPreview}
-              @cancel-preview=${this.cancelPreview}
-              @jump-to-turn=${this.onJumpToTurn}
-              @search-jump=${this.onSearchJump}
-              @logout=${this.logout}
-              @open-defaults-picker=${this.openDefaultsPicker}
-            ></app-overlays>`
-          : null}`;
+      return html`${renderStepUpBanner(this._authStatus?.risk, this.onStepUp)}${this.renderSingle(
+        this.windowKind,
+      )}<toast-host></toast-host>${renderChildOverlays(this)}`;
     }
-    const active = store.activeChatId !== null;
-    return html`
-      <header
-        @select-chat=${this.onSelectChat}
-        @toggle-compressor=${this.toggleCompressor}
-        @compressor-rate=${this.onCompressorRate}
-        @toggle-party-panel=${this.togglePartyPanel}
-        @toggle-activity-panel=${this.toggleActivityPanel}
-        @open-party-window=${this.openPartyWindow}
-        @chat-deleted=${this.onChatDeleted}
-        @open-settings=${this.openSettings}
-        @open-users=${this.openUsers}
-        @open-library=${this.onOpenLibrary}
-        @open-chat-settings=${this.openChatSettings}
-        @open-chat-lorebook=${this.openChatLorebook}
-        @open-connection-guide=${this.openConnectionGuide}
-        @open-context=${this.openContext}
-        @close-chat=${this.closeChat}
-        @compressor-config=${this.onCompressorConfig}
-        @logout=${this.logout}
-      >
-        ${active
-          ? html`<chat-menu></chat-menu>
-              <span class="spacer"></span>
-              <button
-                class="danger close-chat"
-                title="Close this chat and return to the landing page"
-                @click=${this.closeChat}
-              >Close chat</button>
-              ${this._chatLabel
-                ? html`<span class="chat-label" title=${this._chatLabel}>${this._chatLabel}</span>`
-                : null}`
-          : html`<landing-menu></landing-menu>`}
-      </header>
-      ${this.renderStepUp()}
-      ${active
-        ? html`<chat-workspace
-            .partyOpen=${this._partyOpen}
-            .activityOpen=${this._activityOpen}
-            .mediaCollapsed=${this._mediaRailCollapsed}
-            @select-chat=${this.onSelectChat}
-            @send-prompt=${this.onSend}
-            @open-party-window=${this.openPartyWindow}
-            @open-chat-settings=${this.openChatSettings}
-            @open-chat-lorebook=${this.openChatLorebook}
-            @open-history-window=${this.openHistoryWindow}
-            @open-history-browser=${this.openHistoryBrowser}
-            @open-media-window=${this.openMediaWindow}
-            @open-activity-window=${this.openActivityWindow}
-            @toggle-media-rail=${() => (this._mediaRailCollapsed = !this._mediaRailCollapsed)}
-            @open-connection-guide=${this.openConnectionGuide}
-            @generate-party=${this.generateParty}
-            @open-context=${this.openContext}
-            @open-chat-state=${this.openChatState}
-            @close-rails=${this.closeRails}
-            @jump-to-turn=${this.onJumpToTurn}
-          ></chat-workspace>`
-        : html`<chat-explorer
-            @select-chat=${this.onSelectChat}
-            @chat-deleted=${this.onChatDeleted}
-            @open-connection-guide=${this.openConnectionGuide}
-          ></chat-explorer>`}
-      <app-overlays
-        .overlay=${this._overlay}
-        @close-overlay=${this.closeOverlay}
-              @open-chat-state-window=${this.openChatStateWindow}
-        @open-settings=${this.openSettings}
-        @open-chat-settings=${this.openChatSettings}
-        @open-context-window=${this.openContextWindow}
-        @compressor-config=${this.onCompressorConfig}
-        @confirm-preview=${this.confirmPreview}
-        @cancel-preview=${this.cancelPreview}
-        @jump-to-turn=${this.onJumpToTurn}
-        @search-jump=${this.onSearchJump}
-        @logout=${this.logout}
-        @open-defaults-picker=${this.openDefaultsPicker}
-      ></app-overlays>
-      <toast-host></toast-host>
-    `;
+    return renderMasterShell(this);
   }
 }
 

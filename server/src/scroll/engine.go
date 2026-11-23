@@ -375,8 +375,11 @@ func (e *Engine) noteChange(change Change) {
 // (static + scroll) and the connection identity. A changed prefix starts a
 // new key and drops the previous response id, because the provider cache
 // cannot be continued across a different prefix.
-func (e *Engine) refreshPromptCache(settings defaults.Scroll) {
+func (e *Engine) refreshPromptCache(settings defaults.Scroll, rulesRevision string) {
 	h := sha256.New()
+	h.Write([]byte("rules:"))
+	h.Write([]byte(rulesRevision))
+	h.Write([]byte{0})
 	for _, b := range e.static {
 		h.Write([]byte(b.Section))
 		h.Write([]byte{0})

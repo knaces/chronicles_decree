@@ -34,6 +34,8 @@ type SessionInfo struct {
 	HistoryInherited *HistorySettings              `json:"history_inherited,omitempty"` // history without chat overrides
 	HistoryOverrides *HistorySettingsPatch         `json:"history_overrides,omitempty"` // raw chat history overrides
 	StateEnabled     bool                          `json:"state_enabled"`               // chat-level state-note toggle
+	Actions          map[string]bool               `json:"actions,omitempty"`           // chat-level action toggles (<db>)
+	RegexDisabled    []string                      `json:"regex_disabled,omitempty"`    // chat-scoped disabled rule ids
 	Context          *chatsettings.ContextSettings `json:"context,omitempty"`           // raw window budget overrides
 	Compressor       map[string]any                `json:"compressor,omitempty"`        // raw compression overrides
 	Greetings        []string                      `json:"greetings,omitempty"`         // scenario first messages
@@ -66,6 +68,8 @@ func (m *Manager) SessionInfo(ctx context.Context, chatID int64) (SessionInfo, e
 		PromptbookRefs:   parseRefs(settings[SettingPromptbookRefs]),
 		LorebookRefs:     parseRefs(settings[SettingLorebookRefs]),
 		StateEnabled:     chatsettings.StateEnabled(settings),
+		Actions:          chatsettings.ParseActions(settings[chatsettings.Actions]),
+		RegexDisabled:    m.regexDisabled(ctx, chatID),
 	}
 	info.BranchOf, _ = strconv.ParseInt(settings[chatsettings.BranchOf], 10, 64)
 	info.BranchTurn, _ = strconv.ParseInt(settings[chatsettings.BranchTurn], 10, 64)

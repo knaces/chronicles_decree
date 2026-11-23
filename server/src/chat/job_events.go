@@ -14,14 +14,17 @@ type JobSnapshot struct {
 
 // JobEvent is one stream event, replayable per chat.
 type JobEvent struct {
-	ID     int64             `json:"-"`
-	JobID  string            `json:"job_id"`
-	Name   string            `json:"event"`
-	Member int64             `json:"member,omitempty"`
-	Text   string            `json:"text,omitempty"`
-	Turn   *storage.ChatTurn `json:"turn,omitempty"`
-	Swipe  *SwipeInfo        `json:"swipe,omitempty"`
-	Err    string            `json:"error,omitempty"`
+	ID     int64  `json:"-"`
+	JobID  string `json:"job_id"`
+	Name   string `json:"event"`
+	Member int64  `json:"member,omitempty"`
+	Text   string `json:"text,omitempty"`
+	// Chars is the retract count (trim this many runes from the stream
+	// buffer) for retract/party_retract events.
+	Chars int               `json:"chars,omitempty"`
+	Turn  *storage.ChatTurn `json:"turn,omitempty"`
+	Swipe *SwipeInfo        `json:"swipe,omitempty"`
+	Err   string            `json:"error,omitempty"`
 	// Code is the stable machine code for Err (see apperr.Code).
 	Code         string       `json:"code,omitempty"`
 	Job          *JobView     `json:"job,omitempty"`

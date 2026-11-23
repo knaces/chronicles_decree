@@ -11,13 +11,18 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `(inline struct) renameUniverse` | POST /universes/{name}/rename |
 | `(inline struct) reorderQuickReplies` | POST /quickreplies/reorder |
 | `(inline struct) resetProfile` | POST /profile/reset |
+| `(inline struct) runDBCommand` | POST /chats/{id}/db |
 | `addPartyRequest` | POST /chats/{id}/party |
 | `api.API` | PATCH /apis/{id}, POST /apis |
 | `api.Connection` | PATCH /connections/{id}, POST /connections |
 | `bookBody` | POST /lorebook, PUT /lorebook |
 | `character.Character` | PATCH /characters/{id}, POST /characters |
+| `chat.ImagePromptRequest` | POST /chats/{id}/images |
+| `chat.ImageRegenerateRequest` | POST /chats/{id}/images/{imageID}/regenerate |
 | `chat.SettingsPatch` | PATCH /chats/{id} |
+| `chat.StateEntry` | POST /chats/{id}/state, PUT /chats/{id}/state/{name} |
 | `copyUniverseCharacterRequest` | POST /universes/{name}/characters/{key}/copy |
+| `countTokensRequest` | POST /tokens |
 | `createChatRequest` | POST /chats |
 | `defaultsImportRequest` | POST /profile/defaults/import |
 | `deleteTurnsRequest` | POST /chats/{id}/turns/delete |
@@ -67,6 +72,12 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `ClearConnections` | `clear_connections` | `bool` |  |
+
+## `(inline struct) runDBCommand`
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Command` | `command` | `string` |  |
 
 ## `addPartyRequest`
 
@@ -136,6 +147,36 @@ Defined in `server/src/character/sheet.go`.
 | `UpdatedAt` | `updated_at` | `int64` |  |
 | `Created` | `created` | `string` | Created is the decoded creation date (YYYY-MM-DD) from the name's date code. It is derived on read and never stored. |
 
+## `chat.ImagePromptRequest`
+
+Defined in `server/src/chat/image.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Focus` | `focus` | `string` |  |
+| `FocusText` | `focus_text` | `string` |  |
+| `Prompt` | `prompt` | `string` |  |
+| `Mode` | `mode` | `string` | Mode "raw" skips history + textgen and sends Prompt directly to the image driver. Empty/other values use the normal scene path. |
+| `TurnID` | `turn_id` | `*int64` |  |
+| `RequestID` | `request_id` | `string` |  |
+
+## `chat.ImageRegenerateRequest`
+
+Defined in `server/src/chat/image.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Prompt` | `prompt` | `string` |  |
+| `Negative` | `negative` | `string` |  |
+| `Focus` | `focus` | `string` |  |
+| `FocusText` | `focus_text` | `string` |  |
+| `Width` | `width` | `int` |  |
+| `Height` | `height` | `int` |  |
+| `Steps` | `steps` | `int` |  |
+| `CFG` | `cfg` | `float64` |  |
+| `Seed` | `seed` | `*int64` |  |
+| `RequestID` | `request_id` | `string` |  |
+
 ## `chat.SettingsPatch`
 
 Defined in `server/src/chat/settings.go`.
@@ -156,7 +197,23 @@ Defined in `server/src/chat/settings.go`.
 | `Context` | `context` | `*ContextSettingsPatch` | Context replaces the chat-level window budget override. |
 | `Compressor` | `compressor` | `*CompressorSettingsPatch` | Compressor replaces the chat-level compression override. |
 | `State` | `state` | `*bool` | State is the chat-level state-note toggle (nil = untouched). |
+| `Actions` | `actions` | `map[string]bool` | Actions replaces the chat-level action toggles (nil = untouched). |
+| `RegexDisabled` | `regex_disabled` | `[]string` | RegexDisabled replaces the chat-scoped disabled rule ids (nil = untouched; an empty array re-enables every rule). |
 | `Name` | `name` | `*string` | Name renames the chat (trimmed; empty is rejected). |
+
+## `chat.StateEntry`
+
+Defined in `server/src/chatsettings/state.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Name` | `name` | `string` |  |
+| `Note` | `note` | `string` |  |
+| `Text` | `text` | `string` |  |
+| `Section` | `section` | `string` |  |
+| `Order` | `order` | `int` |  |
+| `Enabled` | `enabled` | `*bool` |  |
+| `Writable` | `writable` | `bool` | Writable lets the model rewrite this note from a <state> reply block. Off by default so manual notes stay put. |
 
 ## `copyUniverseCharacterRequest`
 
@@ -165,6 +222,16 @@ Defined in `server/src/httpapi/universe_character_routes.go`.
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `Name` | `name` | `string` |  |
+
+## `countTokensRequest`
+
+Defined in `server/src/httpapi/token_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Text` | `text` | `string` |  |
+| `Texts` | `texts` | `[]string` |  |
+| `ConnectionID` | `connection_id` | `int64` |  |
 
 ## `createChatRequest`
 
@@ -349,7 +416,7 @@ Defined in `server/src/universe/types.go`.
 | `PostInstructions` | `post_instructions` | `[]InstructionSet` | PostInstructions are the card's tail instruction sets — same toggleable shape as Instructions, but bound for the volatile block (close to attention) instead of the static block. |
 | `Scenarios` | `scenarios` | `[]Scenario` | Scenarios are single-select adjustments expanding the card (one active per chat); each carries its own entry greetings. |
 | `Lorebook` | `lorebook` | `map[string]lorebooks.Spec` | Lorebook holds universe-scoped references keyed by rule name. Read-only template data; the engine normalizes defaults. |
-| `Regex` | `regex` | `[]regex.Rule` | Regex holds card-scoped transforms. They run before the profile's user.config.regex rules; inbound history rules can strip setup/tracking markup before the model sees it. |
+| `Regex` | `regex` | `regex.RuleSet` | Regex holds card-scoped transforms. They run before the profile's user.config.regex rules; inbound history rules can strip setup/tracking markup before the model sees it. |
 | `Characters` | `characters` | `[]CharacterCard` | Characters are cards shipped in <folder>/characters/*.json. They are predefined party members (static assets, like lorebook entries): imported or reset into the profile library, never referenced by the card. Populated by the loader, never written. |
 | `Images` | `images` | `[]imageasset.Asset` | Images is the tagged cover gallery stored in <folder>/images/. The first asset is the default cover. |
 

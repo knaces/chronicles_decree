@@ -4,7 +4,10 @@
 is the registry; `<preplan>` and `<state>` are its two built-in actions, and
 guided card generation landed separately through `POST /guided/card` (D-053).
 Remaining work is additional actions (expressions D-056, trackers) and the
-scripting seam.
+scripting seam. The next slice - the inbound/outbound rule split, streamed
+block gating with regex start/end boundaries (no provider pause), `/db` and
+`/lastreply` writes through one executor - is planned in
+[stream-actions-and-db.md](stream-actions-and-db.md).
 
 ## Motivation
 
@@ -43,11 +46,11 @@ and fifth bespoke parser and gives user-extensible behavior later.
 req) → {Visible, Blocks, Errors}`. Blocks are stripped only for registered
 tags (unknown tags stay visible), in slice order, and a parse/handler failure
 is collected instead of discarding the reply. `chat/actions.go` holds the
-ordered built-ins: `<preplan>` is strip-only (its bodies join into the history
-summary) and `<state>` is `MainOnly` (parses `## Name` sections through
-`chatsettings.ParseStateSections`, writes enabled writable notes). The syntax
-lives once in `action.Pattern`; `summarizer` and `chatsettings` keep their
-public helpers as thin wrappers.
+ordered built-ins: `<db>` is strip-only (its command bodies run after the draft
+exists, gated by the chat `actions.db` toggle) and `<state>` is `MainOnly`
+(parses `## Name` sections through `chatsettings.ParseStateSections`, writes
+enabled writable notes). The syntax lives once in `action.Pattern`; the
+`<preplan>` COT anchor is now a seeded from-provider rule, not an action.
 
 Still open: a per-action instruction builder for blocks that need prompt text
 (today the Scroll contributors own state/instruction text), per-chat toggles,

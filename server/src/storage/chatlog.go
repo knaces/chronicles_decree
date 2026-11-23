@@ -36,7 +36,8 @@ type ChatTurn struct {
 	Role   string `json:"role"` // API role: user | assistant | system
 	Member *int64 `json:"member"`
 	Text   string `json:"text"`
-	// Summary is the <preplan>/old-history summary text (summarizer).
+	// Summary is the stored <preplan>/old-history anchor, written by command
+	// rules (the seeded preplan_summary rule by default).
 	Summary *string `json:"summary,omitempty"`
 	// Compressed reports compressed_text present; set back to false
 	// when text is modified so the background compressor recompresses.
@@ -56,7 +57,7 @@ type ChatTurn struct {
 }
 
 // AppendChatTurn inserts one chatlog row. summary may be empty (NULL);
-// the assistant reply path passes the <preplan>-derived summary.
+// the reply path writes it later through the command pipeline.
 func (m *Manager) AppendChatTurn(ctx context.Context, chatID int64, role string, member *int64, text, summary string) (ChatTurn, error) {
 	return m.AppendChatTurnOrigin(ctx, chatID, role, member, text, summary, "")
 }

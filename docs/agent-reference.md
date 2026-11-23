@@ -92,7 +92,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 | `server/src/universe/` | Folder-backed universe cards, validation, copy/delete |
 | `server/src/api/` | Provider/connection model, transport, tokenizer selection |
 | `server/src/secrets/` | AES-GCM secret storage |
-| `server/src/image/`, `tts/`, `compressor/`, `summarizer/` | Image providers, TTS placeholder, server compression (heuristic + sidecar), `<preplan>` extraction |
+| `server/src/image/`, `tts/`, `compressor/`, `action/` | Image providers, TTS placeholder, server compression (heuristic + sidecar), reply-block actions (`<state>`, `<db>`) |
 | `server/src/action/`, `regex/`, `macros/`, `textmatch/` | Reply-block strip/parse/dispatch, inbound/outbound regex, macro expansion, keyword + BM25 matching |
 | `server/src/chatsettings/`, `defaults/`, `jsonc/`, `apperr/` | Per-chat keys + sparse merge, shipped-defaults loader, JSONC parsing, error sentinels |
 | `server/src/identity/`, `library/`, `bundle/` | Date-code names, shared import rules, tar.zst bundles |

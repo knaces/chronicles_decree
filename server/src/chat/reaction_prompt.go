@@ -61,18 +61,18 @@ type reactionPlan struct {
 
 // reactionMessages renders one plan through the shared prepared-prompt path.
 func (m *Manager) reactionMessages(ctx context.Context, chatID int64, plan reactionPlan) []api.Message {
-	return m.renderMessages(ctx, chatID, plan.blocks(), plan.prefixLen, plan.maxWindow, plan.inboundChannel()).Messages
+	return m.renderMessages(ctx, chatID, plan.blocks(), plan.prefixLen, plan.maxWindow, plan.requestTarget()).Messages
 }
 
-// inboundChannel maps the prompt layout to its inbound regex flow.
-func (p reactionPlan) inboundChannel() string {
+// requestTarget maps the prompt layout to its request-side rule target.
+func (p reactionPlan) requestTarget() string {
 	switch p.layout {
 	case layoutUniverseParty, layoutUniverseShort:
-		return regex.InboundUniverseToParty
+		return regex.TargetPartyMessage
 	case layoutPartyPiggyback, layoutPartyShort:
-		return regex.InboundParty
+		return regex.TargetPartyGenerationRequest
 	default:
-		return regex.InboundUniverseToUser
+		return regex.TargetUserMessage
 	}
 }
 

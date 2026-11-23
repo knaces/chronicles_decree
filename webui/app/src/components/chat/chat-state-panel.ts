@@ -139,6 +139,7 @@ export class ChatStatePanel extends LitElement {
   declare _state: ChatState | null;
   declare _entries: StateEntry[];
   declare _enabled: boolean;
+  declare _dbAction: boolean;
   declare _busy: boolean;
   declare _error: string;
   declare _dirty: boolean;
@@ -150,6 +151,7 @@ export class ChatStatePanel extends LitElement {
     this._state = null;
     this._entries = [];
     this._enabled = true;
+    this._dbAction = false;
     this._busy = false;
     this._error = "";
     this._dirty = false;
@@ -196,6 +198,7 @@ export class ChatStatePanel extends LitElement {
       this._state = state;
       this._entries = state.entries.map((entry) => ({ ...entry }));
       this._enabled = state.enabled;
+      this._dbAction = state.db_action === true;
       this._dirty = false;
     } catch (err) {
       this.fail(err);
@@ -286,6 +289,21 @@ export class ChatStatePanel extends LitElement {
     }
   }
 
+  private async toggleDBAction(next: boolean): Promise<void> {
+    if (!this.chatId) return;
+    this._busy = true;
+    try {
+      const info = await api.chats.updateSettings(this.chatId, { actions: { db: next } });
+      this._dbAction = info.actions?.db === true;
+      publishChange("chat-settings", { chatId: this.chatId });
+      toast(next ? "<db> command block on" : "<db> command block off", "success");
+    } catch (err) {
+      this.fail(err);
+    } finally {
+      this._busy = false;
+    }
+  }
+
   private async save(): Promise<void> {
     if (!this.chatId) return;
     const revision = this.revision;
@@ -320,6 +338,12 @@ export class ChatStatePanel extends LitElement {
           label="state notes"
           @change=${(e: CustomEvent<boolean>) => void this.toggleEnabled(e.detail)}
         ></ui-toggle>
+        <ui-toggle
+          .checked=${this._dbAction}
+          .disabled=${this._busy}
+          label="<db> commands"
+          @change=${(e: CustomEvent<boolean>) => void this.toggleDBAction(e.detail)}
+        ></ui-toggle>
         <span class="spacer"></span>
         <span class="hint total">total <token-count
           .texts=${this._entries.map((entry) => entry.text)}
@@ -334,6 +358,8 @@ export class ChatStatePanel extends LitElement {
         <strong>transient</strong> re-rolls each turn. Keep volatile/transient notes brief.
         Changes save automatically. <strong>model-writable</strong> notes can be rewritten by
         the model's <code>&lt;state&gt;</code> reply block; other notes are read-only.
+        The <strong>&lt;db&gt; commands</strong> switch adds an optional block for
+        <code>/db</code>/<code>/lastreply</code> summary writes.
       </div>
       ${this._error ? html`<div class="status-error">${this._error}</div>` : null}
       ${this._entries.length === 0

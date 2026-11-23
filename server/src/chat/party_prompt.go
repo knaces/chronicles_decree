@@ -24,7 +24,22 @@ func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (pr
 		return nil, nil, nil, 0, err
 	}
 	prefix, state, turns, _ = splitUniversePayload(payload.Blocks)
+	// The <db> instruction targets universe responses (to_user_response /
+	// to_party_response), not party generation.
+	state = withoutBlockSource(state, scroll.SourceActionWriter)
 	return prefix, state, turns, payload.MaxWindow, nil
+}
+
+// withoutBlockSource drops blocks from one source (prompt shaping filters).
+func withoutBlockSource(blocks []scroll.Block, source scroll.Source) []scroll.Block {
+	out := blocks[:0]
+	for _, block := range blocks {
+		if block.Source == source {
+			continue
+		}
+		out = append(out, block)
+	}
+	return out
 }
 
 // partyMessages builds the provider messages for one member or a group.

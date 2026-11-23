@@ -12,8 +12,11 @@ import (
 //
 // Hand-written handlers are the deliberate exceptions: SSE/job attach
 // (reply_routes.go's streamJob plus startJob/finishJob), non-JSON bodies
-// (uploads, raw image bytes, multipart), provider diagnostics, and the
-// auth/account surface (cookies, redirects, setup guards).
+// (uploads, raw image bytes, multipart), provider diagnostics
+// (guided_routes.go), the auth/account/admin surface (cookies, redirects, setup
+// guards), bodies whose status or error shape is per-case (character import,
+// universe copy, entity Imagine, the bundle format check), and the
+// optional-body draft commit.
 func route[TReq any](w http.ResponseWriter, r *http.Request, status int, fn func(context.Context, TReq) (any, error)) {
 	var req TReq
 	if !decodeBody(w, r, &req) {

@@ -303,17 +303,23 @@ func TestListModelsReadsProviderMetadata(t *testing.T) {
 	if out := api.FilterModelsForType(models, "image"); len(out) != 1 || out[0].ID != "pruna-ai/p-image" {
 		t.Fatalf("image filter = %+v", out)
 	}
-	if out := api.FilterModelsForType(models, "chat"); len(out) != 2 {
+	// The chat filter keeps the text model and drops both the image family
+	// and the id-only embedding (inferred from its name).
+	if out := api.FilterModelsForType(models, "chat"); len(out) != 1 || out[0].ID != "openai/gpt-6.1-sol" {
 		t.Fatalf("chat filter = %+v", out)
 	}
 }
 
+// TestFilterModelsUnknownCatalog keeps an entirely signal-free catalog
+// unchanged so a picker never empties because of naming conventions.
 func TestFilterModelsUnknownCatalog(t *testing.T) {
 	t.Parallel()
 	models := []api.Model{{ID: "a"}, {ID: "b"}}
-	// No mode information: the catalog is returned unchanged.
 	if out := api.FilterModelsForType(models, "image"); len(out) != 2 {
 		t.Fatalf("unknown catalog filter = %+v", out)
+	}
+	if out := api.FilterModelsForType(models, "chat"); len(out) != 2 {
+		t.Fatalf("unknown catalog chat filter = %+v", out)
 	}
 }
 

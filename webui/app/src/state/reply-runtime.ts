@@ -9,11 +9,12 @@ import { store } from "./store";
 import { sync } from "./sync";
 import { commitIfDirty } from "./drafts";
 import { api } from "../api/client";
-import { parseImageCommand, parsePartyCommand, resolveRollCommand } from "./commands";
+import { parseDBCommand, parseImageCommand, parsePartyCommand, resolveRollCommand } from "./commands";
 import { notifyConnectionNeeded } from "./connections";
 import { pokeCompressor as pokeCompressorHook } from "./generation";
 import type { QueueItem } from "../api/types";
 import { errorMessage } from "../api/errors";
+import { toast } from "./toast";
 
 export class ReplyRuntime {
   private readonly queue: GenerationQueue;
@@ -45,6 +46,11 @@ export class ReplyRuntime {
       void this.startParty();
       return;
     }
+    // /db is a metadata command, never a chat prompt.
+    if (parseDBCommand(text)) {
+      void this.submit(text);
+      return;
+    }
     this.queue.enqueue(text);
   }
 
@@ -73,6 +79,20 @@ export class ReplyRuntime {
     }
     if (parsePartyCommand(trimmed)) {
       await this.startParty();
+      return;
+    }
+    const db = parseDBCommand(trimmed);
+    if (db) {
+      try {
+        const result = await api.chats.dbCommand(chatId, db.command);
+        if (result.action === "get") {
+          toast(`turn ${result.turn_id}: ${result.value || "(empty)"}`, "info", 6000);
+        } else {
+          toast(`updated turn ${result.turn_id}`, "success");
+        }
+      } catch (err) {
+        toast(errorMessage(err), "error", 6000);
+      }
       return;
     }
     this.queue.enqueue(text);
@@ -178,6 +198,14 @@ function stripPreplan(text: string): string {
   return out.replace(/<\/preplan>/gi, "");
 }
 
+/** Removes the last N runes from one stream buffer (retract event). */
+function trimStreamRunes(text: string, chars: number): string {
+  if (chars <= 0) return text;
+  const runes = Array.from(text);
+  if (chars >= runes.length) return "";
+  return runes.slice(0, runes.length - chars).join("");
+}
+
 /** Builds the stream handlers shared by live replies and reattached jobs. */
 export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions = {}): ReplyHandlers {
   const onAttached = options.onAttached ?? (() => {});
@@ -240,6 +268,9 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       store.setGeneration({ buffer: stripPreplan(store.generation.buffer + chunk) });
       sync.post({ type: "GENERATION_DELTA", chatId, payload: chunk });
     },
+    onRetract: (chars) => {
+      store.setGeneration({ buffer: trimStreamRunes(store.generation.buffer, chars) });
+    },
     onDone: async (finalText, _swipe, member) => {
       store.setGeneration({ streaming: false, buffer: finalText });
       // The new variant landed; the carousel owns the original from here.
@@ -282,6 +313,11 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
         state: "generating",
         text: stripPreplan((current?.text ?? "") + chunk),
       });
+    },
+    onPartyRetract: (chars, member) => {
+      const current = store.partyJobs[member];
+      if (!current) return;
+      store.setPartyJob({ ...current, text: trimStreamRunes(current.text ?? "", chars) });
     },
     onPartyDone: async (finalText, _swipe, member) => {
       store.setPartyJob({

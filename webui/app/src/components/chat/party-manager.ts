@@ -1,4 +1,4 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { api } from "../../api/client";
@@ -20,29 +20,20 @@ import { connections, connectionsFor } from "../../state/connections";
 import {
   chatPartyPatch,
   partyDraftFor,
-  settingsDraft,
   triggerConfig,
   triggerDraft,
   triggerSummary,
 } from "../../state/party";
 import type { TriggerDraft, PartySettingsDraft } from "../../state/party";
-import "./draft-carousel";
 import "../ui/rich-text";
 import "../ui/ui-popover";
 import "../ui/virtual-list";
-import "../ui/ui-tabs";
 import "../ui/ui-select";
-import "./party-settings-form";
-import "./character-picker";
-import "./party-trigger-modal";
 import "../ui/entity-avatar";
-import type { TabItem } from "../ui/ui-tabs";
 import type { SelectOption } from "../ui/ui-select";
 import { confirmAction } from "../overlays/prompt-dialog";
-import { renderCommitted, renderRoster } from "./party-manager-views";
+import { renderPartyPanel, type PartyTab } from "./party-manager-views";
 import { errorMessage } from "../../api/errors";
-
-type PartyTab = "party" | "create" | "settings";
 
 // Party Manager: roster state, live party jobs, per-member swipes, and
 // party generation settings. REST + SSE (store) only.
@@ -407,17 +398,17 @@ export class PartyManager extends LitElement {
     void this.loadConnections();
   }
 
-  private closeTriggers(): void {
+  closeTriggers(): void {
     this._triggerMember = null;
     this._triggerDraft = null;
   }
 
-  private triggerMember(): PartyMember | null {
+  triggerMember(): PartyMember | null {
     if (this._triggerMember === null) return null;
     return this._roster?.find((member) => member.id === this._triggerMember) ?? null;
   }
 
-  private async saveTriggers(e: CustomEvent<TriggerDraft>): Promise<void> {
+  async saveTriggers(e: CustomEvent<TriggerDraft>): Promise<void> {
     const member = this.triggerMember();
     const chatId = store.activeChatId;
     if (!member || !chatId) return;
@@ -472,11 +463,11 @@ export class PartyManager extends LitElement {
     }
   }
 
-  private async loadConnections(): Promise<void> {
+  async loadConnections(): Promise<void> {
     await connections.reload();
   }
 
-  private async saveSettings(): Promise<void> {
+  async saveSettings(): Promise<void> {
     const chatId = store.activeChatId;
     const draft = this._settingsDraft;
     if (!chatId || !draft) return;
@@ -491,7 +482,7 @@ export class PartyManager extends LitElement {
     }
   }
 
-  private cancelSettings(): void {
+  cancelSettings(): void {
     this._settingsDraft = null;
     this._tab = "party";
   }
@@ -542,99 +533,25 @@ export class PartyManager extends LitElement {
     );
   }
 
-  private tabs(): TabItem[] {
-    return [
-      { id: "party", label: "Party" },
-      { id: "create", label: "Create / Import" },
-      { id: "settings", label: "Party Settings" },
-    ];
+  /** Panel ⚡: generate the whole party out of turn. */
+  generateAll(): void {
+    this.dispatchEvent(
+      new CustomEvent("generate-party", { detail: { member: 0 }, bubbles: true, composed: true }),
+    );
   }
 
-  private renderSettingsForm(s: PartySettings) {
-    const overrides =
-      (store.chatInfo?.party_overrides as Record<string, unknown> | undefined) ?? {};
-    const draft = this._settingsDraft ?? settingsDraft(overrides, s);
-    return html`
-      <party-settings-form
-        mode="chat"
-        .draft=${draft}
-        .effective=${s}
-        .connections=${this._connections}
-        .pacingOptions=${s.universe_generation.party.pacing.select}
-        @draft-change=${(e: CustomEvent<PartySettingsDraft>) => (this._settingsDraft = e.detail)}
-        @save=${this.saveSettings}
-        @cancel=${this.cancelSettings}
-        @reload-connections=${() => void this.loadConnections()}
-      ></party-settings-form>
-    `;
+  /** Pop the panel out into its own window. */
+  popOut(): void {
+    this.dispatchEvent(new CustomEvent("open-party-window", { bubbles: true, composed: true }));
   }
 
-  private renderSettingsTab(s: PartySettings) {
-    return html`
-      <div class="settings-inline">
-        <h3>Party settings</h3>
-        ${this.renderSettingsForm(s)}
-      </div>
-    `;
-  }
-
-  private renderTriggerModal() {
-    const member = this.triggerMember();
-    if (!member || !this._triggerDraft) return null;
-    return html`
-      <party-trigger-modal
-        .name=${store.memberName(member.id)}
-        .draft=${this._triggerDraft}
-        .connections=${this._connections}
-        @save=${this.saveTriggers}
-        @close=${this.closeTriggers}
-        @reload-connections=${() => void this.loadConnections()}
-      ></party-trigger-modal>
-    `;
-  }
-
-  private renderRoster() {
-    return renderRoster(this);
+  setTab(tab: PartyTab): void {
+    this._tab = tab;
+    if (tab === "settings") void this.loadConnections();
   }
 
   render() {
-    const s = this._settings;
-    const tab: PartyTab = this._tab;
-    return html`
-      <div class="row">
-        <h3 style="margin-right:auto">Party</h3>
-        <div class="top-actions">
-          <button
-            class="icon"
-            title="Generate party reactions out of turn"
-            @click=${() =>
-              this.dispatchEvent(new CustomEvent("generate-party", { detail: { member: 0 }, bubbles: true, composed: true }))}
-          >⚡</button>
-          ${this.windowMode
-            ? null
-            : html`<button
-                class="icon"
-                title="Pop out party"
-                @click=${() => this.dispatchEvent(new CustomEvent("open-party-window", { bubbles: true, composed: true }))}
-              >⤴</button>`}
-        </div>
-      </div>
-      <ui-tabs
-        .tabs=${this.tabs()}
-        .active=${tab}
-        @tab-change=${(e: CustomEvent<string>) => {
-          this._tab = e.detail as PartyTab;
-          if (this._tab === "settings") void this.loadConnections();
-        }}
-      ></ui-tabs>
-      <div class="panel-body">
-        ${tab === "party" ? this.renderRoster() : null}
-        ${tab === "party" ? renderCommitted(this) : null}
-        ${tab === "create" ? html`<character-picker></character-picker>` : null}
-        ${tab === "settings" && s ? this.renderSettingsTab(s) : null}
-      </div>
-      ${this.renderTriggerModal()}
-    `;
+    return renderPartyPanel(this, this.windowMode);
   }
 }
 

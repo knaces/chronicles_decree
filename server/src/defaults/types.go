@@ -278,7 +278,11 @@ type User struct {
 	// user.config.regex when that key is absent, so the default image
 	// trigger is visible and editable in Settings → Regex (cards add
 	// their own rules through their `regex` field).
-	Regex []regex.Rule `json:"regex,omitempty"`
+	Regex regex.RuleSet `json:"regex,omitempty"`
+
+	// DB is the optional <db> command-block instruction. It is contributed
+	// only when a chat enables the `actions.db` toggle.
+	DB string `json:"db,omitempty"`
 }
 
 // PromptbookPreset is one shipped promptbook entry.

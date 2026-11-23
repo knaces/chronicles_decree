@@ -87,6 +87,8 @@ export interface ReplyHandlers {
   onJobDone?: (job: JobView) => void;
   onPartyStart?: (member: number) => void;
   onPartyDelta?: (text: string, member: number) => void;
+  onRetract?: (chars: number, member: number) => void;
+  onPartyRetract?: (chars: number, member: number) => void;
   onPartyReasoning?: (text: string, member: number) => void;
   onPartyDone?: (
     text: string,
@@ -374,6 +376,9 @@ export async function attachJob(
         case "delta":
           handlers.onDelta?.(String(payload.text ?? ""), m);
           break;
+        case "retract":
+          handlers.onRetract?.(Number(payload.chars ?? 0) || 0, m);
+          break;
         case "done": {
           const swipe = payload.swipe as { index: number; total: number } | undefined;
           handlers.onDone?.(String(payload.text ?? ""), swipe, m);
@@ -384,6 +389,9 @@ export async function attachJob(
           break;
         case "party_delta":
           handlers.onPartyDelta?.(String(payload.text ?? ""), m);
+          break;
+        case "party_retract":
+          handlers.onPartyRetract?.(Number(payload.chars ?? 0) || 0, m);
           break;
         case "party_reasoning":
           handlers.onPartyReasoning?.(String(payload.text ?? ""), m);

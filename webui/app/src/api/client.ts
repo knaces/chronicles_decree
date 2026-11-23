@@ -10,6 +10,7 @@ import type {
   CharacterTemplateReport,
   ChatInfo,
   ChatState,
+  DBCommandResult,
   ChatSummary,
   ChatTurn,
   ClientAddressInfo,
@@ -409,6 +410,8 @@ export const api = {
     commitGroup: (id: number, groupID: string, final: boolean) =>
       request<void>("POST", `/chats/${id}/groups/${encodeURIComponent(groupID)}/commit`, { final }),
     state: (id: number) => request<ChatState>("GET", `/chats/${id}/state`),
+    dbCommand: (id: number, command: string) =>
+      request<DBCommandResult>("POST", `/chats/${id}/db`, { command }),
     putState: (id: number, entries: StateEntry[]) =>
       request<ChatState>("PUT", `/chats/${id}/state`, { entries }),
     startReply: (id: number, text: string, requestId: string) =>

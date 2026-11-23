@@ -449,7 +449,9 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               action-label=${host._modelsLoading ? "loading…" : "models"}
               action-title="fetch models for this connection type"
               ?action-disabled=${host._modelsLoading || !apiId}
-              empty-text="No models loaded — press models or type an id."
+              empty-text=${host._modelsPath
+                ? "No models match this type — use show all or type an id."
+                : "No models loaded — press models or type an id."}
               no-results-text="No matching models."
               @change=${(e: CustomEvent<SelectChangeDetail>) => host.onConnectionModel(String(e.detail.key))}
               @select-action=${() => {
@@ -625,7 +627,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
           <textarea name="extra_header" .value=${JSON.stringify(cfg.extra_header ?? {}, null, 2)}></textarea>
         </label>
         ${host._modelsError ? html`<div class="error full">models: ${host._modelsError}</div>` : null}
-        ${host._models.length
+        ${host._models.length || host._modelsPath
           ? html`<div class="hint full">
               ${host._models.length} ${host._modelsFiltered ? type : ""} model(s)
               ${host._modelsPath ? `from ${host._modelsPath}` : ""}

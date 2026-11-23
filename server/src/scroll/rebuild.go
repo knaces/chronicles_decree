@@ -202,7 +202,7 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 	if err := e.compose(turns, e.rebuildTurns); err != nil {
 		return err
 	}
-	e.refreshPromptCache(m.scrollSettings(ctx))
+	e.refreshPromptCache(m.scrollSettings(ctx), m.requestRulesRevision(ctx, e.chatID))
 	e.lastSeenID = maxTurnID(turns)
 	e.lastActivity = activity
 	e.turnsSinceRebuild = 0
@@ -275,7 +275,7 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 		}
 		e.stateVolatile = volatile
 		e.stateTransient = transient
-		e.stateWriter = writer
+		e.stateWriter = append(writer, renderActionWriter(m.userDefaults.DB, settings, e.counter)...)
 	}
 
 	// Transient notes re-roll on every pull (regeneration rerolls).
@@ -289,7 +289,7 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 	if err := e.compose(turns, rb); err != nil {
 		return err
 	}
-	e.refreshPromptCache(m.scrollSettings(ctx))
+	e.refreshPromptCache(m.scrollSettings(ctx), m.requestRulesRevision(ctx, e.chatID))
 	e.turnsSinceRebuild = len(groupTurns(turns, e.turnGrouping)) - e.groupsAtRebuild
 	if e.turnsSinceRebuild < 0 {
 		e.turnsSinceRebuild = 0

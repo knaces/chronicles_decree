@@ -3,7 +3,7 @@
 // registered block from the model output, strips it from the visible text, and
 // dispatches the in-scope actions.
 //
-// The two built-in blocks (<preplan> history state and <state> chat notes) are
+// The two built-in blocks (<state> chat notes and <db> command bodies) are
 // actions; a new block (expressions, trackers, guided generation) registers
 // here instead of growing another bespoke regex in the reply path.
 package action
@@ -14,6 +14,17 @@ import (
 	"strings"
 )
 
+// ReplyContext carries the generated message's owner/target for command
+// macros and scoped writes. The user row is party id 0.
+type ReplyContext struct {
+	GroupID       string
+	OwnerKind     string
+	OwnerMember   int64
+	TargetKind    string
+	TargetMember  int64
+	TargetMembers []int64
+}
+
 // Request describes the generation that produced a reply.
 type Request struct {
 	ChatID int64
@@ -23,6 +34,9 @@ type Request struct {
 	// Main is true for the main scene reply. Party and universe reactions set
 	// it false, so MainOnly actions never fire on them.
 	Main bool
+	// Context is the owner/target of this reply (command macros, scoped
+	// writes).
+	Context ReplyContext
 }
 
 // Action is one reply block.
@@ -36,7 +50,7 @@ type Action struct {
 	// nil means the bodies themselves are the payload. An error skips Apply.
 	Parse func(bodies []string) (any, error)
 	// Apply runs the side effect. nil makes the action strip-only, which is
-	// how <preplan> works (its text becomes history metadata, not an effect).
+	// how <db> works (its command bodies run after the draft exists).
 	Apply func(ctx context.Context, req Request, payload any) error
 }
 

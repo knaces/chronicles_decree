@@ -1,22 +1,32 @@
-// Party panel reading/roster views: member rows, inline swipe carousels, and
-// the recent committed-turn reader. The element owns state and persistence;
-// these functions render and call back into it.
+// Party panel reading/roster views: member rows, inline swipe carousels, the
+// recent committed-turn reader, and the tabbed panel shell (roster, character
+// picker, settings form, trigger modal). The element owns state, persistence,
+// and lifecycle; these functions render and call back into it.
 import { html } from "lit";
 import { store } from "../../state/store";
 import { characterAvatarURL } from "../../state/entity-images";
+import { settingsDraft } from "../../state/party";
+import type { PartySettingsDraft, TriggerDraft } from "../../state/party";
 import type {
   Character,
   ChatTurn,
+  Connection,
   DraftState,
   PartyConfig,
   PartyJob,
   PartyMember,
+  PartySettings,
 } from "../../api/types";
 import type { SelectChangeDetail, SelectOption } from "../ui/ui-select";
+import type { TabItem } from "../ui/ui-tabs";
 import "./draft-carousel";
+import "./party-settings-form";
+import "./party-trigger-modal";
+import "./character-picker";
 import "../ui/rich-text";
 import "../ui/ui-popover";
 import "../ui/ui-select";
+import "../ui/ui-tabs";
 import "../ui/entity-avatar";
 
 export interface PartyManagerHost {
@@ -226,5 +236,108 @@ export function renderCommitted(host: PartyManagerHost) {
           `
         : null}
     </ui-popover>
+  `;
+}
+
+// --- Tabbed panel shell ---
+
+export type PartyTab = "party" | "create" | "settings";
+
+/** Panel chrome inputs: tab state, the settings draft, and its actions. */
+export interface PartyPanelHost extends PartyManagerHost {
+  _settings: PartySettings | null;
+  _tab: PartyTab;
+  _settingsDraft: PartySettingsDraft | null;
+  _triggerDraft: TriggerDraft | null;
+  _connections: Connection[];
+  setTab(tab: PartyTab): void;
+  triggerMember(): PartyMember | null;
+  generateAll(): void;
+  popOut(): void;
+  saveSettings(): Promise<void>;
+  cancelSettings(): void;
+  saveTriggers(e: CustomEvent<TriggerDraft>): Promise<void>;
+  closeTriggers(): void;
+  loadConnections(): Promise<void>;
+}
+
+const PARTY_TABS: TabItem[] = [
+  { id: "party", label: "Party" },
+  { id: "create", label: "Create / Import" },
+  { id: "settings", label: "Party Settings" },
+];
+
+/** The tabbed panel: roster/reader, character picker, or settings. */
+export function renderPartyPanel(host: PartyPanelHost, childWindow: boolean) {
+  const s = host._settings;
+  return html`
+    <div class="row">
+      <h3 style="margin-right:auto">Party</h3>
+      <div class="top-actions">
+        <button
+          class="icon"
+          title="Generate party reactions out of turn"
+          @click=${host.generateAll}
+        >⚡</button>
+        ${childWindow
+          ? null
+          : html`<button class="icon" title="Pop out party" @click=${host.popOut}>⤴</button>`}
+      </div>
+    </div>
+    <ui-tabs
+      .tabs=${PARTY_TABS}
+      .active=${host._tab}
+      @tab-change=${(e: CustomEvent<string>) => host.setTab(e.detail as PartyTab)}
+    ></ui-tabs>
+    <div class="panel-body">
+      ${host._tab === "party" ? renderRoster(host) : null}
+      ${host._tab === "party" ? renderCommitted(host) : null}
+      ${host._tab === "create" ? html`<character-picker></character-picker>` : null}
+      ${host._tab === "settings" && s ? renderSettingsTab(host, s) : null}
+    </div>
+    ${renderTriggerModal(host)}
+  `;
+}
+
+function renderSettingsTab(host: PartyPanelHost, s: PartySettings) {
+  return html`
+    <div class="settings-inline">
+      <h3>Party settings</h3>
+      ${renderSettingsForm(host, s)}
+    </div>
+  `;
+}
+
+function renderSettingsForm(host: PartyPanelHost, s: PartySettings) {
+  const overrides =
+    (store.chatInfo?.party_overrides as Record<string, unknown> | undefined) ?? {};
+  const draft = host._settingsDraft ?? settingsDraft(overrides, s);
+  return html`
+    <party-settings-form
+      mode="chat"
+      .draft=${draft}
+      .effective=${s}
+      .connections=${host._connections}
+      .pacingOptions=${s.universe_generation.party.pacing.select}
+      @draft-change=${(e: CustomEvent<PartySettingsDraft>) => (host._settingsDraft = e.detail)}
+      @save=${host.saveSettings}
+      @cancel=${host.cancelSettings}
+      @reload-connections=${() => void host.loadConnections()}
+    ></party-settings-form>
+  `;
+}
+
+function renderTriggerModal(host: PartyPanelHost) {
+  const member = host.triggerMember();
+  if (!member || !host._triggerDraft) return null;
+  return html`
+    <party-trigger-modal
+      .name=${store.memberName(member.id)}
+      .draft=${host._triggerDraft}
+      .connections=${host._connections}
+      @save=${host.saveTriggers}
+      @close=${host.closeTriggers}
+      @reload-connections=${() => void host.loadConnections()}
+    ></party-trigger-modal>
   `;
 }

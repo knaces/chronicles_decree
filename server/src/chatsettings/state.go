@@ -12,6 +12,11 @@ import (
 // StateTag is the reply-block marker the model uses to rewrite notes.
 const StateTag = "state"
 
+// DBActionTag is the reply-block marker that carries /db or /lastreply
+// commands. It is stripped like <state>; the bodies run after the draft
+// exists so /lastreply can address it.
+const DBActionTag = "db"
+
 // StateNotePrefix starts one note section inside a <state> block.
 const StateNotePrefix = "## "
 

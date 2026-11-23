@@ -71,6 +71,7 @@ var (
 			TextgenPost: "Return only the image prompt, without explanations or markdown.",
 			Prompt:      "{{prompt}}",
 		},
+		DB: "You may update stored reply metadata with a <db> command block. Commands are /db get|set and /lastreply; field=summary is the only field.",
 		Guided: GuidedDefaults{
 			Universe: GuidedPrompt{
 				System: "You design universe cards: 2-3 behavioral base instruction sets, one post instruction, and 1-4 scenarios that finetune the base without contradicting it. Never speak for {{user}}.",

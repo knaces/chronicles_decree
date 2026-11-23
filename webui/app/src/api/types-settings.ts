@@ -177,26 +177,44 @@ export interface PromptbookEntry {
   /** Decoded creation date (YYYY-MM-DD) from the name code. */
   created?: string;
 }
-export type RegexDirection =
-  | "outbound_user"
-  | "inbound_universe_to_user"
-  | "outbound_party"
-  | "inbound_party"
-  | "inbound_universe_to_party"
-  | "outbound_universe_to_party";
+export type RegexTarget =
+  | "user_message"
+  | "party_message"
+  | "party_generation_request"
+  | "to_user_response"
+  | "to_party_response"
+  | "to_party_generation";
 
 export interface RegexRule {
+  /** Stable id used by per-chat enable overrides. */
+  id?: string;
   name: string;
+  /** Metadata only; never prompt text. */
+  note?: string;
+  /** Message targets; all must belong to the rule's section. */
+  targets?: RegexTarget[];
+  /** From-provider stream capture regexes (both or neither). */
+  boundary_begin?: string;
+  boundary_end?: string;
   find: string;
   replace: string;
   /** Optional prompt command run per match; $1..$n expand from the groups. */
   command?: string;
   flags?: string;
-  /** Exact flows this rule applies to. */
-  directions?: RegexDirection[];
-  /** Legacy two-way direction, used only when directions is empty. */
-  direction?: "inbound" | "outbound" | "both";
-  scope?: "all" | "history" | "prompt";
+  /** Apply find to the first match only. */
+  capture_once?: boolean;
+  /** To-provider block groups. */
+  instruction?: boolean;
+  lore?: boolean;
+  scenario?: boolean;
+  history?: boolean;
+  /** History cutoff, newest-first: -1 default (all), 0 (minus last reply), x. */
   older_than?: number;
   enabled?: boolean;
+}
+
+/** Profile/card rule storage: two separate sections. */
+export interface RegexRuleSet {
+  to_provider?: RegexRule[];
+  from_provider?: RegexRule[];
 }

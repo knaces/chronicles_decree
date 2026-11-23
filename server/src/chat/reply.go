@@ -1,7 +1,7 @@
 // Reply pipeline: the session manager's "Reply Message" flow (spec
 // §Server Backend): append the user turn, pull the scroll payload,
 // call the provider transport, stream deltas, then persist the
-// assistant turn with its <preplan>-derived summary and notify scroll.
+// assistant turn with its command-written summary and notify scroll.
 package chat
 
 import (
@@ -40,6 +40,10 @@ const (
 	ReplyEventReasoning ReplyEventKind = "reasoning"
 	ReplyEventDone      ReplyEventKind = "done"
 	ReplyEventError     ReplyEventKind = "error"
+	// ReplyEventRetract removes the last N emitted runes from the main
+	// stream (a prefix leak). PartyRetract does the same for a party stream.
+	ReplyEventRetract      ReplyEventKind = "retract"
+	ReplyEventPartyRetract ReplyEventKind = "party_retract"
 
 	// Party phases (emitted after the main done event).
 	ReplyEventPartyStart     ReplyEventKind = "party_start"
@@ -62,6 +66,7 @@ type ReplyEvent struct {
 	Turn   *storage.ChatTurn // done: persisted assistant turn
 	Swipe  *SwipeInfo        // done: variant position
 	Member int64             // party attribution (0 = main/universe)
+	Chars  int               // retract: runes to trim from this stream
 	Err    error             // error
 }
 
@@ -88,7 +93,7 @@ func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit fun
 }
 
 // mainReplyPlan is one main universe reply. The shared pipeline owns the
-// provider call, <preplan>/outbound transforms, the main draft, and the
+// provider call, <db>/<state>/outbound transforms, the main draft, and the
 // party/universe phases; the plan supplies the guard origin and the setup
 // step that produces the anchor turn.
 type mainReplyPlan struct {
@@ -130,37 +135,40 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 		return err
 	}
 	m.applyCacheHints(ctx, chatID, gen, 0)
-	final, err := m.streamGeneration(ctx, gen, msgs, emit)
+	final, err := m.streamGeneration(ctx, chatID, gen, msgs, emit)
 	if err != nil {
 		return err
 	}
 	m.rememberResponseID(ctx, chatID, gen, 0)
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 
-	// <preplan>/<state> extraction + outbound transform, on the final
-	// text: per-chunk regex would break across boundaries.
-	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, true)
-	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped, regex.OutboundUser)
-
-	// The main universe reply becomes a transient draft.
+	// <db>/<state> extraction + outbound transform, on the final
+	// text: per-chunk regex would break across boundaries. The <preplan>
+	// COT block is now one seeded from-provider rule, not an action.
 	groupID := newGroupID(chatID)
-	if err := m.CreateTurnGroup(ctx, chatID, groupID, anchor.ID, "generating"); err != nil {
-		return err
-	}
-	mainKey := draftKeyFor(groupID, "main")
 	mainMeta := storage.TurnMeta{
 		GroupID: groupID, Slot: "main", Phase: "reply",
 		OwnerKind: "universe", TargetKind: "user",
 		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
 	}
+	replyCtx := replyContextFromMeta(groupID, mainMeta)
+	blocks := m.extractReplyBlocks(ctx, chatID, final, true, replyCtx)
+	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToUserResponse)
+
+	// The main universe reply becomes a transient draft. Its summary is
+	// written by command rules (the seeded <preplan> rule by default).
+	if err := m.CreateTurnGroup(ctx, chatID, groupID, anchor.ID, "generating"); err != nil {
+		return err
+	}
+	mainKey := draftKeyFor(groupID, "main")
 	mainDraft, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: mainKey, GroupID: groupID, Slot: "main", Kind: "reply",
 		OwnerKind: "universe", TargetKind: "user",
 		ReplyToTurnIDs: []int64{anchor.ID}, TargetTurnID: anchor.ID,
 		Position: anchor.Position + 1000, AnchorTurnID: anchor.ID,
-		Variants:  []string{visible},
-		Reasons:   []string{gen.reasoning},
-		Summaries: []string{summary}, Index: 0, Dirty: true, CanRegenerate: true,
+		Variants: []string{visible},
+		Reasons:  []string{gen.reasoning},
+		Index:    0, Dirty: true, CanRegenerate: true,
 		Prompts: []*storage.PromptMeta{promptMeta},
 		Meta:    withReasoning(mainMeta, gen.reasoning),
 	})
@@ -179,7 +187,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 		CreatedAt: anchor.TS, UpdatedAt: time.Now().Unix(),
 	})
 	m.armGroupTimer(chatID, groupID)
-	m.runRegexCommands(ctx, chatID, &anchor.ID, commands)
+	m.runGeneratedCommands(ctx, chatID, &anchor.ID, replyCtx, regex.TargetToUserResponse, blocks, commands)
 	return nil
 }
 

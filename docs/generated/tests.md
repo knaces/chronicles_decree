@@ -11,6 +11,7 @@
 | `server/cmd/covercheck/main_test.go` | `TestReportFloors` | test |
 | `server/cmd/docsgen/main_test.go` | `TestBuildSchemaDoc` | test |
 | `server/cmd/docsgen/main_test.go` | `TestBuildTypesDoc` | test |
+| `server/cmd/docsgen/main_test.go` | `TestBuildTypesDocFollowsAliases` | test |
 | `server/cmd/docsgen/main_test.go` | `TestCheckDocs` | test |
 | `server/cmd/docsgen/main_test.go` | `TestFrontendRouteDocs` | test |
 | `server/cmd/docsgen/main_test.go` | `TestScanHTTPRoutes` | test |
@@ -39,6 +40,9 @@
 | `server/src/api/manager_test.go` | `TestConnectionCRUD` | test |
 | `server/src/api/manager_test.go` | `TestResolveConnection` | test |
 | `server/src/api/models_test.go` | `TestCheckHealth` | test |
+| `server/src/api/models_test.go` | `TestFilterModelsIDOnlyCatalog` | test |
+| `server/src/api/models_test.go` | `TestFilterModelsStrictWhenMapped` | test |
+| `server/src/api/models_test.go` | `TestInferMode` | test |
 | `server/src/api/models_test.go` | `TestListModels` | test |
 | `server/src/api/options_test.go` | `TestChatOptionsValidation` | test |
 | `server/src/api/options_test.go` | `TestImageOptionsValidation` | test |
@@ -117,6 +121,12 @@
 | `server/src/chat/chat_test.go` | `TestGreetingAutofill` | test |
 | `server/src/chat/chat_test.go` | `TestGreetingMacrosExpand` | test |
 | `server/src/chat/chat_test.go` | `TestMutationNotifications` | test |
+| `server/src/chat/commands_test.go` | `TestDBCommands` | test |
+| `server/src/chat/commands_test.go` | `TestExpandReplyCommand` | test |
+| `server/src/chat/commands_test.go` | `TestLastReplyAmbiguousPartyPending` | test |
+| `server/src/chat/commands_test.go` | `TestLastReplyOwnerUniverseDefaultsMain` | test |
+| `server/src/chat/commands_test.go` | `TestLastReplyResolution` | test |
+| `server/src/chat/commands_test.go` | `TestParseReplyCommand` | test |
 | `server/src/chat/connections_test.go` | `TestResolveConnectionFetchesSecret` | test |
 | `server/src/chat/connections_test.go` | `TestValidateConnectionUses` | test |
 | `server/src/chat/continue_test.go` | `TestContinueAppendsAfterTail` | test |
@@ -205,13 +215,13 @@
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetTrimsOldestHistory` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetUnderWindow` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetUsesCounterForSyntheticBlocks` | test |
-| `server/src/chat/prompt/prompt_test.go` | `TestMessagesChannel` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesFinalRole` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesFinalRoleLeavesChatTurn` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesHistoryScope` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesPartyWrap` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesRequestTarget` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesRosterMacros` | test |
-| `server/src/chat/prompt/prompt_test.go` | `TestMessagesSkipsOutboundRules` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestMessagesSkipsResponseRules` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesSpeakerTags` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesTransforms` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestMessagesUniverseMacro` | test |
@@ -229,8 +239,8 @@
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewSceneMatchesReply` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanGoldenBlockOrder` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanSharedWrapping` | test |
-| `server/src/chat/regex_commands_internal_test.go` | `TestOutboundChannelMapping` | test |
 | `server/src/chat/regex_commands_internal_test.go` | `TestParseImageCommand` | test |
+| `server/src/chat/regex_commands_internal_test.go` | `TestResponseTargetMapping` | test |
 | `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandInbound` | test |
 | `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandOutbound` | test |
 | `server/src/chat/regex_test.go` | `TestRegexTransforms` | test |
@@ -255,6 +265,16 @@
 | `server/src/chat/state_test.go` | `TestPutStateNormalizes` | test |
 | `server/src/chat/state_test.go` | `TestSetStateEnabled` | test |
 | `server/src/chat/state_test.go` | `TestStatePerRowAndLargeList` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateBoundaryKeepsUnmatchedSpan` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateBoundaryReplacement` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateCaptureOnceStopsAfterFirstBlock` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateCloseFlushesPartial` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateHidesSplitTag` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateProsePassesThrough` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateReleasesOversizedBlock` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateRetractsLateTagCompletion` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateStreamsAreIndependent` | test |
+| `server/src/chat/streamgate_test.go` | `TestTrimTrailingRunes` | test |
 | `server/src/chat/t0_test.go` | `TestPartyConfigMutationKeepsConcurrentWrites` | test |
 | `server/src/chat/t0_test.go` | `TestReopenGroupIsAtomic` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestFinalUniverseInstruction` | test |
@@ -264,6 +284,7 @@
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionStateNotesToggle` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseUserPayload` | test |
 | `server/src/chat/variants_test.go` | `TestWithReasoning` | test |
+| `server/src/chatsettings/actions_test.go` | `TestActionToggles` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestKeysFromTags` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeClearWins` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeNilPatchCopiesStored` | test |
@@ -503,14 +524,14 @@
 | `server/src/refs/refs_test.go` | `TestMerge` | test |
 | `server/src/refs/refs_test.go` | `TestNormalize` | test |
 | `server/src/refs/refs_test.go` | `TestNormalizeFold` | test |
-| `server/src/regex/regex_test.go` | `TestCommandExpansion` | test |
-| `server/src/regex/regex_test.go` | `TestCompileApplyOrder` | test |
-| `server/src/regex/regex_test.go` | `TestDirectionsSelectChannels` | test |
+| `server/src/regex/regex_test.go` | `TestApplySectionsAndOrder` | test |
+| `server/src/regex/regex_test.go` | `TestCommandsAndCaptureOnce` | test |
 | `server/src/regex/regex_test.go` | `TestFlagsAndCaptures` | test |
 | `server/src/regex/regex_test.go` | `TestInvalidRulesSkipped` | test |
-| `server/src/regex/regex_test.go` | `TestScopeAndHistoryAge` | test |
-| `server/src/regex/regex_test.go` | `TestSelfMacroExpansion` | test |
-| `server/src/regex/regex_test.go` | `TestUserMacroExpansion` | test |
+| `server/src/regex/regex_test.go` | `TestOlderThanDefault` | test |
+| `server/src/regex/regex_test.go` | `TestRequestGroupsAndHistory` | test |
+| `server/src/regex/regex_test.go` | `TestRuleSetMergeAndDisabled` | test |
+| `server/src/regex/regex_test.go` | `TestTargetsSelectMessages` | test |
 | `server/src/scroll/allocate_test.go` | `TestAllocateBudgetBuckets` | test |
 | `server/src/scroll/allocate_test.go` | `TestAllocateBudgetBufferOnlyWithoutUserTurn` | test |
 | `server/src/scroll/allocate_test.go` | `TestAllocateBudgetCTOverage` | test |
@@ -545,6 +566,7 @@
 | `server/src/scroll/grouping_test.go` | `TestInstructGroupingProfileOverride` | test |
 | `server/src/scroll/grouping_test.go` | `TestInstructGroupingWrapsCoreGroups` | test |
 | `server/src/scroll/identity_test.go` | `TestIdentityCachesIsolateModels` | test |
+| `server/src/scroll/identity_test.go` | `TestRuleChangesChangePromptCacheKey` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMarksCompressedTurns` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMetadata` | test |
 | `server/src/scroll/notify_internal_test.go` | `TestLorebookChangeMapping` | test |
@@ -635,7 +657,6 @@
 | `server/src/storage/window_test.go` | `BenchmarkTurnWindow10k` | benchmark |
 | `server/src/storage/window_test.go` | `TestImageWindowPagination` | test |
 | `server/src/storage/window_test.go` | `TestTurnWindowPaginationAndFilters` | test |
-| `server/src/summarizer/summarizer_test.go` | `TestExtract` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestBM25` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestBM25ExplicitZeroKnobs` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestKeywords` | test |
@@ -936,17 +957,20 @@
 | `webui/app/src/components/settings/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
 | `webui/app/src/components/settings/debug-terminal.test.ts` | renders logged lines with source and level classes |
 | `webui/app/src/components/settings/debug-terminal.test.ts` | shows an empty hint before any activity |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | accepts a history rule with an older_than window |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | copies a rule after itself with a unique name |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | expands legacy directions and keeps explicit flows |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | moves a rule to history when an older_than window is set |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | accepts both sections |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | assigns ids only where missing |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | collapses and expands all rules |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | copies a rule within its section with a unique name |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | copies to the other section with analogous targets |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | disables older_than without the history group |
 | `webui/app/src/components/settings/regex-rules-editor.test.ts` | regex-rules-editor |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | rejects negative windows and unknown scopes |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | rejects older_than outside history scope |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | requires at least one direction |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | shows one chip per selected direction flow |
-| `webui/app/src/components/settings/regex-rules-editor.test.ts` | shows the command field and the flag multiselect |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | rejects a target from the other section |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | rejects older_than outside history |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | renders both sections |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | requires both boundaries and -1-or-greater older_than |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | requires targets and a block group |
 | `webui/app/src/components/settings/regex-rules-editor.test.ts` | validateRegexRules |
+| `webui/app/src/components/settings/regex-rules-editor.test.ts` | withRuleIds |
 | `webui/app/src/components/settings/settings-account.test.ts` | account settings |
 | `webui/app/src/components/settings/settings-account.test.ts` | lists sessions and marks the current one |
 | `webui/app/src/components/settings/settings-account.test.ts` | shows autologin and sets a first password |
@@ -1134,6 +1158,7 @@
 | `webui/app/src/state/command-bus.test.ts` | reports unclaimed commands |
 | `webui/app/src/state/command-bus.test.ts` | runs the first claiming handler and unregisters cleanly |
 | `webui/app/src/state/commands.test.ts` | command suggestions |
+| `webui/app/src/state/commands.test.ts` | db command |
 | `webui/app/src/state/commands.test.ts` | defaults a bare /roll to d20 and keeps trailing prompt text |
 | `webui/app/src/state/commands.test.ts` | dice command |
 | `webui/app/src/state/commands.test.ts` | every command exposes a usage line and insert text |
@@ -1142,12 +1167,14 @@
 | `webui/app/src/state/commands.test.ts` | image command parsing |
 | `webui/app/src/state/commands.test.ts` | is listed in the command registry |
 | `webui/app/src/state/commands.test.ts` | is listed in the command registry |
+| `webui/app/src/state/commands.test.ts` | is listed in the command registry |
 | `webui/app/src/state/commands.test.ts` | keeps raw/text as explicit direct aliases |
 | `webui/app/src/state/commands.test.ts` | lists commands while the slash token is still being typed |
 | `webui/app/src/state/commands.test.ts` | matches the out-of-turn forms only |
 | `webui/app/src/state/commands.test.ts` | opens empty or carries the query |
 | `webui/app/src/state/commands.test.ts` | parses notations with counts, sides, and modifiers |
 | `webui/app/src/state/commands.test.ts` | party command |
+| `webui/app/src/state/commands.test.ts` | recognizes only the /db token and keeps the full command |
 | `webui/app/src/state/commands.test.ts` | rejects out-of-range and malformed notations |
 | `webui/app/src/state/commands.test.ts` | resolves the composer text to the roll line plus prompt |
 | `webui/app/src/state/commands.test.ts` | rolls deterministically with an injected RNG |
@@ -1339,6 +1366,7 @@
 | `webui/app/src/state/reply-runtime.test.ts` | refreshes and pokes the compressor when a reply completes |
 | `webui/app/src/state/reply-runtime.test.ts` | reply runtime handlers |
 | `webui/app/src/state/reply-runtime.test.ts` | resolves /roll into the queued prompt text |
+| `webui/app/src/state/reply-runtime.test.ts` | retracts only the targeted stream |
 | `webui/app/src/state/reply-runtime.test.ts` | tracks a queued job and snapshots main/party buffers |
 | `webui/app/src/state/reply-runtime.test.ts` | tracks party lifecycle and clears the attached job on terminal events |
 | `webui/app/src/state/rich-text.test.ts` | keeps paragraph line breaks |

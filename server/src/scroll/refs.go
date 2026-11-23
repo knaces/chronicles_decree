@@ -2,6 +2,8 @@ package scroll
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"strconv"
 	"strings"
@@ -11,6 +13,34 @@ import (
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/tokenizer"
 )
+
+// requestRulesRevision hashes the effective request-side regex inputs
+// (card rules, profile rules, per-chat disabled ids). Rule writes invalidate
+// Scroll like instruction edits; this revision also changes the provider
+// cache key so a transformed request never reuses a stale prefix.
+func (m *Manager) requestRulesRevision(ctx context.Context, chatID int64) string {
+	h := sha256.New()
+	if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil {
+		h.Write([]byte(settings[chatsettings.RegexDisabled]))
+		h.Write([]byte{0})
+		if m.universes != nil {
+			if card, ok := m.universes.Get(settings[chatsettings.Universe]); ok {
+				if raw, err := json.Marshal(card.Regex); err == nil {
+					h.Write(raw)
+				}
+			}
+		}
+		h.Write([]byte{0})
+	}
+	if m.users != nil {
+		if profile, err := m.users.Get(ctx); err == nil {
+			if raw, err := json.Marshal(profile.Config["regex"]); err == nil {
+				h.Write(raw)
+			}
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
 
 // scrollSettings resolves the profile ScrollCache settings over the
 // shipped defaults (user.config.scroll).

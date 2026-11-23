@@ -47,7 +47,23 @@ const cardJSON = `{
      "instruction": "Gyms and routes.",
      "post_instruction": "Stamp badges.",
      "first_messages": ["greet one", "greet two", "greet three"]}
-  ]
+  ],
+  "regex": {
+    "from_provider": [
+      {
+        "id": "rx_preplan_summary",
+        "name": "preplan_summary",
+        "targets": ["to_user_response"],
+        "boundary_begin": "<preplan>",
+        "boundary_end": "</preplan>",
+        "find": "<preplan>([\\s\\S]*?)</preplan>",
+        "replace": "",
+        "command": "/lastreply field=summary text=$1",
+        "capture_once": true,
+        "enabled": true
+      }
+    ]
+  }
 }`
 
 // writeFixtureTree creates a universe root with the CYOA fixture card

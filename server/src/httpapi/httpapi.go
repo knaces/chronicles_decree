@@ -185,6 +185,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("DELETE /chats/{id}", h.deleteChat)
 	mux.HandleFunc("PATCH /chats/{id}", h.patchChat)
 	mux.HandleFunc("GET /chats/{id}/context", h.getContext)
+	mux.HandleFunc("POST /chats/{id}/db", h.runDBCommand)
 	mux.HandleFunc("POST /chats/{id}/branch", h.branchChat)
 	mux.HandleFunc("POST /chats/{id}/payload", h.previewPayload)
 	mux.HandleFunc("POST /chats/{id}/keepalive", h.keepAlive)

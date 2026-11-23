@@ -23,11 +23,11 @@ func TestRegexImageCommandOutbound(t *testing.T) {
 	_, err := users.Update(ctx, user.Profile{
 		Name: "Tester",
 		Config: map[string]any{
-			"regex": []any{map[string]any{
+			"regex": map[string]any{"from_provider": []any{map[string]any{
 				"name": "image_tag", "find": `<image>(.*?)</image>`, "replace": "",
-				"flags": "s", "directions": []string{"outbound_user"}, "scope": "all",
+				"flags": "s", "targets": []string{"to_user_response"},
 				"command": "/image raw $1", "enabled": true,
-			}},
+			}}},
 		},
 	})
 	if err != nil {
@@ -69,11 +69,11 @@ func TestRegexImageCommandInbound(t *testing.T) {
 	if _, err := users.Update(ctx, user.Profile{
 		Name: "Tester",
 		Config: map[string]any{
-			"regex": []any{map[string]any{
+			"regex": map[string]any{"to_provider": []any{map[string]any{
 				"name": "user_image", "find": `<image>(.*?)</image>`, "replace": "",
-				"flags": "s", "directions": []string{"inbound_universe_to_user"}, "scope": "history",
+				"flags": "s", "targets": []string{"user_message"}, "history": true,
 				"command": "image raw $1", "enabled": true,
-			}},
+			}}},
 		},
 	}); err != nil {
 		t.Fatalf("profile: %v", err)

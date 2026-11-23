@@ -1,196 +1,236 @@
-// Package regex owns the pre/post regex processing system (spec §7
-// MISC: "Regex Preprocess: Inbound and Outbound").
+// Package regex owns the request/response regex rule system.
 //
-// Two directions:
-//   - Inbound: transforms applied to text before it is sent to a
-//     model (request build) — consumed by the chat pipeline.
-//   - Outbound: transforms applied to model output before it is
-//     displayed or stored.
+// Two sides, named by their endpoints:
+//   - To provider: rules patch the request as it is built (reactive, never
+//     stored). They select prompt block groups and may set a history cutoff.
+//   - From provider: rules rewrite the generated message before it is stored
+//     (destructive). They may declare a literal/regex boundary for streamed
+//     capture; without a boundary the rule runs once on the whole reply.
 //
-// Rules are user-scoped data (user.config.regex); this package owns
-// compilation, ordering and application semantics. Invalid rules are
-// reported and skipped so a bad pattern can never break a reply.
+// Rules are user-scoped data (user.config.regex) and card data (universe
+// regex); this package owns compilation, ordering, and application semantics.
+// Invalid rules are reported and skipped so a bad pattern can never break a
+// reply.
 package regex
 
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 
 	"chronicles-decree/server/src/macros"
 )
 
-// Directions.
-// Direction values are the legacy two-way switch. New rules use Directions,
-// the flow-specific channels below. The legacy values still normalize so an
-// older profile or card keeps working until it is edited.
+// Sections. A rule set stores the two sides separately.
 const (
-	DirectionInbound  = "inbound"
-	DirectionOutbound = "outbound"
-	DirectionBoth     = "both"
+	SectionToProvider   = "to_provider"
+	SectionFromProvider = "from_provider"
 )
 
-// Channels name the exact prompt/output surface a rule applies to. They are
-// the multi-select `directions` values.
+// Targets name the exact message a rule applies to. One rule may select
+// several targets, but they must all live in the same section.
 const (
-	// OutboundUser is the universe reply shown to the user (main reply,
-	// continue, and the user-reply regeneration).
-	OutboundUser = "outbound_user"
-	// InboundUniverseToUser is the prompt/context for that user-facing reply.
-	InboundUniverseToUser = "inbound_universe_to_user"
-	// OutboundParty is a party member's reply (single or grouped).
-	OutboundParty = "outbound_party"
-	// InboundParty is the prompt/context for party replies.
-	InboundParty = "inbound_party"
-	// InboundUniverseToParty is the prompt/context for a universe reaction
-	// to party turns.
-	InboundUniverseToParty = "inbound_universe_to_party"
-	// OutboundUniverseToParty is that universe reaction's visible reply.
-	OutboundUniverseToParty = "outbound_universe_to_party"
+	// To provider: the request contexts.
+	TargetUserMessage            = "user_message"
+	TargetPartyMessage           = "party_message"
+	TargetPartyGenerationRequest = "party_generation_request"
+
+	// From provider: the generated messages that get stored.
+	TargetToUserResponse    = "to_user_response"
+	TargetToPartyResponse   = "to_party_response"
+	TargetToPartyGeneration = "to_party_generation"
 )
 
-var inboundChannels = []string{
-	InboundUniverseToUser,
-	InboundParty,
-	InboundUniverseToParty,
+// Block groups select which part of a request a to-provider rule touches.
+const (
+	GroupInstruction = "instruction"
+	GroupLore        = "lore"
+	GroupScenario    = "scenario"
+	GroupHistory     = "history"
+)
+
+// DefaultOlderThan includes every history turn, including the last reply.
+const DefaultOlderThan = -1
+
+// RuleSet is the stored shape for profile and card rules.
+type RuleSet struct {
+	ToProvider   []Rule `json:"to_provider,omitempty"`
+	FromProvider []Rule `json:"from_provider,omitempty"`
 }
 
-var outboundChannels = []string{
-	OutboundUser,
-	OutboundParty,
-	OutboundUniverseToParty,
-}
-
-// Channels returns every valid channel, used by legacy "both"/empty rules.
-func Channels() []string {
-	out := make([]string, 0, len(inboundChannels)+len(outboundChannels))
-	out = append(out, inboundChannels...)
-	out = append(out, outboundChannels...)
+// All returns both sections in stable order (to-provider first).
+func (s RuleSet) All() []Rule {
+	out := make([]Rule, 0, len(s.ToProvider)+len(s.FromProvider))
+	out = append(out, s.ToProvider...)
+	out = append(out, s.FromProvider...)
 	return out
 }
 
-// IsOutboundChannel reports whether a channel carries model output rather
-// than a provider prompt.
-func IsOutboundChannel(channel string) bool {
-	switch channel {
-	case OutboundUser, OutboundParty, OutboundUniverseToParty:
-		return true
-	default:
-		return false
+// Len reports the number of rules in both sections.
+func (s RuleSet) Len() int { return len(s.ToProvider) + len(s.FromProvider) }
+
+// Merge appends rule sets in order (card first, then profile).
+func Merge(sets ...RuleSet) RuleSet {
+	var out RuleSet
+	for _, set := range sets {
+		out.ToProvider = append(out.ToProvider, set.ToProvider...)
+		out.FromProvider = append(out.FromProvider, set.FromProvider...)
 	}
+	return out
 }
 
-// ValidChannel reports whether a channel name is known.
-func ValidChannel(channel string) bool {
-	switch channel {
-	case OutboundUser, InboundUniverseToUser, OutboundParty,
-		InboundParty, InboundUniverseToParty, OutboundUniverseToParty:
-		return true
+// MergeMissing appends rules from add whose non-empty ids are not already in
+// base. It is the one-time shipped-preset seeding rule: a deliberately deleted
+// rule stays deleted because the caller records a seed marker.
+func MergeMissing(base, add RuleSet) (RuleSet, bool) {
+	have := map[string]bool{}
+	for _, rule := range base.All() {
+		if rule.ID != "" {
+			have[rule.ID] = true
+		}
+	}
+	changed := false
+	for _, rule := range add.ToProvider {
+		if rule.ID != "" && have[rule.ID] {
+			continue
+		}
+		base.ToProvider = append(base.ToProvider, rule)
+		changed = true
+	}
+	for _, rule := range add.FromProvider {
+		if rule.ID != "" && have[rule.ID] {
+			continue
+		}
+		base.FromProvider = append(base.FromProvider, rule)
+		changed = true
+	}
+	return base, changed
+}
+
+// WithoutDisabled drops rules whose id appears in disabled.
+func (s RuleSet) WithoutDisabled(disabled []string) RuleSet {
+	if len(disabled) == 0 {
+		return s
+	}
+	drop := func(rules []Rule) []Rule {
+		out := make([]Rule, 0, len(rules))
+		for _, rule := range rules {
+			if rule.ID != "" && slices.Contains(disabled, rule.ID) {
+				continue
+			}
+			out = append(out, rule)
+		}
+		return out
+	}
+	return RuleSet{ToProvider: drop(s.ToProvider), FromProvider: drop(s.FromProvider)}
+}
+
+// TargetSection reports the section a target belongs to ("" when unknown).
+func TargetSection(target string) string {
+	switch strings.TrimSpace(target) {
+	case TargetUserMessage, TargetPartyMessage, TargetPartyGenerationRequest:
+		return SectionToProvider
+	case TargetToUserResponse, TargetToPartyResponse, TargetToPartyGeneration:
+		return SectionFromProvider
 	default:
-		return false
+		return ""
 	}
 }
 
 // Rule is one find/replace transform.
 type Rule struct {
-	Name    string `json:"name"`
+	// ID is stable across edits; copies get a new one.
+	ID string `json:"id,omitempty"`
+	// Name is the editor label; Note is metadata only.
+	Name string `json:"name"`
+	Note string `json:"note,omitempty"`
+
+	// Targets are the message concepts this rule applies to. All of them must
+	// belong to one section.
+	Targets []string `json:"targets,omitempty"`
+
+	// BoundaryBegin/BoundaryEnd are optional regexes for from-provider rules.
+	// They capture the streamed span that Find runs inside. No boundary means
+	// Find runs once on the whole reply at finish.
+	BoundaryBegin string `json:"boundary_begin,omitempty"`
+	BoundaryEnd   string `json:"boundary_end,omitempty"`
+
 	Find    string `json:"find"`
 	Replace string `json:"replace"`
 	Flags   string `json:"flags,omitempty"` // Go inline flags: i, m, s, U
-	// Directions lists the exact flows this rule applies to. Direction is
-	// the legacy two-way value used only when Directions is empty.
-	Directions []string `json:"directions,omitempty"`
-	Direction  string   `json:"direction,omitempty"` // inbound | outbound | both (legacy)
-	// Command is an optional prompt command run for each match (for example
-	// `image raw $1`). $1..$n expand from the regex groups. Outbound channels
-	// run it on model output; inbound channels run it once on the new prompt.
-	// The replace still applies to the text.
 	Command string `json:"command,omitempty"`
-	// Scope limits an inbound rule to prompt text or chat history.
-	// Empty/all applies everywhere; history/prompt only to that block kind.
-	Scope string `json:"scope,omitempty"`
-	// OlderThan skips the newest N history blocks (0 = no limit). It only
-	// applies to history-scoped inbound rules.
-	OlderThan int   `json:"older_than,omitempty"`
-	Enabled   *bool `json:"enabled,omitempty"` // nil = true
+
+	// CaptureOnce applies Find to the first valid match only.
+	CaptureOnce bool `json:"capture_once,omitempty"`
+
+	// To-provider block groups.
+	Instruction bool `json:"instruction,omitempty"`
+	Lore        bool `json:"lore,omitempty"`
+	Scenario    bool `json:"scenario,omitempty"`
+	History     bool `json:"history,omitempty"`
+
+	// OlderThan is the history cutoff, newest-first: -1 (default) = every turn
+	// including the last reply; 0 = all history minus the last reply; x = turns
+	// older than turn x. It only applies with History.
+	OlderThan *int `json:"older_than,omitempty"`
+
+	Enabled *bool `json:"enabled,omitempty"` // nil = true
 }
 
 // IsEnabled resolves the enabled default.
 func (r Rule) IsEnabled() bool { return r.Enabled == nil || *r.Enabled }
 
-// Scopes for inbound rules.
-const (
-	ScopeAll     = "all"
-	ScopeHistory = "history"
-	ScopePrompt  = "prompt"
-)
-
-// NormalizedScope resolves the scope default ("all").
-func (r Rule) NormalizedScope() string {
-	switch strings.TrimSpace(r.Scope) {
-	case "", ScopeAll:
-		return ScopeAll
-	case ScopeHistory, ScopePrompt:
-		return strings.TrimSpace(r.Scope)
-	default:
-		return strings.TrimSpace(r.Scope) // invalid; Compile reports it
+// OlderThanValue resolves the history cutoff default (-1).
+func (r Rule) OlderThanValue() int {
+	if r.OlderThan == nil {
+		return DefaultOlderThan
 	}
+	return *r.OlderThan
 }
 
-// NormalizedDirection resolves the direction default ("both").
-func (r Rule) NormalizedDirection() string {
-	switch strings.TrimSpace(r.Direction) {
-	case "", DirectionBoth:
-		return DirectionBoth
-	case DirectionInbound:
-		return DirectionInbound
-	case DirectionOutbound:
-		return DirectionOutbound
-	default:
-		return strings.TrimSpace(r.Direction) // invalid; Compile reports it
-	}
-}
-
-// TargetChannels resolves the flows a rule applies to. Explicit Directions
-// win; a legacy direction expands to every inbound/outbound channel so
-// pre-multiselect rules keep their old reach.
-func (r Rule) TargetChannels() []string {
-	if len(r.Directions) > 0 {
-		out := make([]string, 0, len(r.Directions))
-		seen := make(map[string]bool, len(r.Directions))
-		for _, channel := range r.Directions {
-			channel = strings.TrimSpace(channel)
-			if channel == "" || seen[channel] {
-				continue
-			}
-			seen[channel] = true
-			out = append(out, channel)
+// Section reports the rule's section (from its first valid target).
+func (r Rule) Section() string {
+	for _, target := range r.Targets {
+		if section := TargetSection(target); section != "" {
+			return section
 		}
-		return out
 	}
-	switch r.NormalizedDirection() {
-	case DirectionInbound:
-		return append([]string(nil), inboundChannels...)
-	case DirectionOutbound:
-		return append([]string(nil), outboundChannels...)
-	default:
-		return Channels()
-	}
+	return ""
 }
 
-// MatchesChannel reports whether the rule applies to one flow channel.
-func (r Rule) MatchesChannel(channel string) bool {
-	for _, candidate := range r.TargetChannels() {
-		if candidate == channel {
+// MatchesTarget reports whether the rule applies to one target.
+func (r Rule) MatchesTarget(target string) bool {
+	for _, candidate := range r.Targets {
+		if strings.TrimSpace(candidate) == target {
 			return true
 		}
 	}
 	return false
 }
 
+// MatchesGroup reports whether a to-provider rule applies to one block group
+// at the given history age (newest-first; 0 = last reply).
+func (r Rule) MatchesGroup(group string, age int) bool {
+	switch group {
+	case GroupInstruction:
+		return r.Instruction
+	case GroupLore:
+		return r.Lore
+	case GroupScenario:
+		return r.Scenario
+	case GroupHistory:
+		return r.History && age > r.OlderThanValue()
+	}
+	return false
+}
+
+// compiledRule is a validated rule with its compiled patterns.
 type compiledRule struct {
-	rule Rule
-	re   *regexp.Regexp
+	rule  Rule
+	re    *regexp.Regexp
+	begin *regexp.Regexp
+	end   *regexp.Regexp
 }
 
 // Engine is an ordered, compiled rule set.
@@ -198,8 +238,8 @@ type Engine struct {
 	rules []compiledRule
 }
 
-// Compile builds an engine. Invalid rules are skipped and returned in
-// the error slice; valid rules keep their relative order.
+// Compile builds an engine. Invalid rules are skipped and returned in the
+// error slice; valid rules keep their relative order.
 func Compile(rules []Rule) (*Engine, []error) {
 	return CompileUser(rules, macros.DefaultUser)
 }
@@ -213,6 +253,11 @@ func CompileUser(rules []Rule, user string) (*Engine, []error) {
 // use {{self}} for the card's display name; profile rules leave it empty.
 func CompileMacros(rules []Rule, user, self string) (*Engine, []error) {
 	return compileExpanded(ExpandMacros(rules, user, self))
+}
+
+// CompileSet compiles both sections of a rule set in order.
+func CompileSet(set RuleSet, user, self string) (*Engine, []error) {
+	return CompileMacros(set.All(), user, self)
 }
 
 // ExpandUser returns copies of the rules with {{user}} expanded.
@@ -240,44 +285,51 @@ func compileExpanded(rules []Rule) (*Engine, []error) {
 		if !r.IsEnabled() {
 			continue
 		}
+		label := r.Name
+		if label == "" {
+			label = r.ID
+		}
+		if label == "" {
+			label = fmt.Sprintf("#%d", i)
+		}
 		if strings.TrimSpace(r.Find) == "" {
-			errs = append(errs, fmt.Errorf("regex rule %d (%q): find is required", i, r.Name))
+			errs = append(errs, fmt.Errorf("regex rule %q: find is required", label))
 			continue
 		}
-		if len(r.Directions) > 0 {
-			validChannels := true
-			for _, channel := range r.Directions {
-				if !ValidChannel(strings.TrimSpace(channel)) {
-					errs = append(errs, fmt.Errorf("regex rule %q: direction %q must be one of the flow channels", r.Name, channel))
-					validChannels = false
-					break
-				}
+		section, ok := ruleSection(r, label, &errs)
+		if !ok {
+			continue
+		}
+		if section == SectionToProvider {
+			if strings.TrimSpace(r.BoundaryBegin) != "" || strings.TrimSpace(r.BoundaryEnd) != "" {
+				errs = append(errs, fmt.Errorf("regex rule %q: boundaries are from-provider only", label))
+				continue
 			}
-			if !validChannels {
+			if !r.Instruction && !r.Lore && !r.Scenario && !r.History {
+				errs = append(errs, fmt.Errorf("regex rule %q: choose at least one block group", label))
+				continue
+			}
+			if r.OlderThanValue() < DefaultOlderThan {
+				errs = append(errs, fmt.Errorf("regex rule %q: older_than must be -1 or greater", label))
+				continue
+			}
+			if r.OlderThanValue() != DefaultOlderThan && !r.History {
+				errs = append(errs, fmt.Errorf("regex rule %q: older_than requires the history group", label))
 				continue
 			}
 		} else {
-			switch r.NormalizedDirection() {
-			case DirectionBoth, DirectionInbound, DirectionOutbound:
-			default:
-				errs = append(errs, fmt.Errorf("regex rule %q: direction %q must be inbound|outbound|both or use directions", r.Name, r.Direction))
+			if r.Instruction || r.Lore || r.Scenario || r.History {
+				errs = append(errs, fmt.Errorf("regex rule %q: block groups are to-provider only", label))
 				continue
 			}
-		}
-		scope := r.NormalizedScope()
-		switch scope {
-		case ScopeAll, ScopeHistory, ScopePrompt:
-		default:
-			errs = append(errs, fmt.Errorf("regex rule %q: scope %q must be all|history|prompt", r.Name, r.Scope))
-			continue
-		}
-		if r.OlderThan < 0 {
-			errs = append(errs, fmt.Errorf("regex rule %q: older_than must be 0 or greater", r.Name))
-			continue
-		}
-		if r.OlderThan > 0 && scope != ScopeHistory {
-			errs = append(errs, fmt.Errorf("regex rule %q: older_than requires scope history", r.Name))
-			continue
+			if r.OlderThanValue() != DefaultOlderThan {
+				errs = append(errs, fmt.Errorf("regex rule %q: older_than is to-provider only", label))
+				continue
+			}
+			if (strings.TrimSpace(r.BoundaryBegin) == "") != (strings.TrimSpace(r.BoundaryEnd) == "") {
+				errs = append(errs, fmt.Errorf("regex rule %q: boundary_begin and boundary_end must be set together", label))
+				continue
+			}
 		}
 		pattern := r.Find
 		if flags := strings.TrimSpace(r.Flags); flags != "" {
@@ -285,12 +337,64 @@ func compileExpanded(rules []Rule) (*Engine, []error) {
 		}
 		re, err := regexp.Compile(pattern)
 		if err != nil {
-			errs = append(errs, fmt.Errorf("regex rule %q: %w", r.Name, err))
+			errs = append(errs, fmt.Errorf("regex rule %q: %w", label, err))
 			continue
 		}
-		e.rules = append(e.rules, compiledRule{rule: r, re: re})
+		cr := compiledRule{rule: r, re: re}
+		if section == SectionFromProvider && strings.TrimSpace(r.BoundaryBegin) != "" {
+			begin, err := compileBoundary(r.BoundaryBegin)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("regex rule %q: boundary_begin: %w", label, err))
+				continue
+			}
+			end, err := compileBoundary(r.BoundaryEnd)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("regex rule %q: boundary_end: %w", label, err))
+				continue
+			}
+			if begin.MatchString("") {
+				errs = append(errs, fmt.Errorf("regex rule %q: boundary_begin must not match an empty string", label))
+				continue
+			}
+			cr.begin, cr.end = begin, end
+		}
+		e.rules = append(e.rules, cr)
 	}
 	return e, errs
+}
+
+// ruleSection validates the target list and returns the shared section.
+func ruleSection(r Rule, label string, errs *[]error) (string, bool) {
+	if len(r.Targets) == 0 {
+		*errs = append(*errs, fmt.Errorf("regex rule %q: at least one target is required", label))
+		return "", false
+	}
+	section := ""
+	for _, target := range r.Targets {
+		target = strings.TrimSpace(target)
+		current := TargetSection(target)
+		if current == "" {
+			*errs = append(*errs, fmt.Errorf("regex rule %q: unknown target %q", label, target))
+			return "", false
+		}
+		if section == "" {
+			section = current
+			continue
+		}
+		if current != section {
+			*errs = append(*errs, fmt.Errorf("regex rule %q: targets mix to-provider and from-provider sections", label))
+			return "", false
+		}
+	}
+	return section, true
+}
+
+func compileBoundary(pattern string) (*regexp.Regexp, error) {
+	re, err := regexp.Compile(pattern)
+	if err != nil {
+		return nil, err
+	}
+	return re, nil
 }
 
 // Command is one rule match whose rule carried a command. Text is the
@@ -301,102 +405,144 @@ type Command struct {
 	Match string
 }
 
-// Apply runs the rules matching one flow channel in order.
-func (e *Engine) Apply(text, channel string) string {
-	return e.ApplyBlock(text, channel, "", 0)
-}
-
-// ApplyOutbound applies outbound rules for one channel and returns commands
-// from rules that matched. The caller decides what to execute.
-func (e *Engine) ApplyOutbound(text, channel string) (string, []Command) {
-	return e.ApplyWithCommands(text, channel, "", 0)
-}
-
-// ApplyBlock runs rules that match the flow channel and block kind. kind is
-// "history" for chat turns, "prompt" for instructions/lore/scenario text,
-// or "" for outbound output. age is the block's age in history blocks
-// (0 = newest) and only affects OlderThan rules.
-func (e *Engine) ApplyBlock(text, channel, kind string, age int) string {
-	out, _ := e.ApplyWithCommands(text, channel, kind, age)
-	return out
-}
-
-// ApplyWithCommands is ApplyBlock plus the commands from matching rules.
-// Commands are collected only for outbound channels; inbound callers that
-// want side effects use Commands on the new prompt text.
-func (e *Engine) ApplyWithCommands(text, channel, kind string, age int) (string, []Command) {
+// ApplyRequest applies a request-side rule set to one prompt block. group is
+// one of GroupInstruction/GroupLore/GroupScenario/GroupHistory; age is the
+// history age (newest-first, 0 = last reply) and is ignored for other groups.
+func (e *Engine) ApplyRequest(text, target, group string, age int) string {
 	if e == nil || len(e.rules) == 0 || text == "" {
-		return text, nil
+		return text
 	}
-	var commands []Command
 	for _, cr := range e.rules {
-		if !cr.rule.MatchesChannel(channel) {
+		if cr.rule.Section() != SectionToProvider {
 			continue
 		}
-		if !scopeMatches(cr.rule, kind, age) {
+		if !cr.rule.MatchesTarget(target) || !cr.rule.MatchesGroup(group, age) {
 			continue
 		}
-		if cr.rule.Command != "" && IsOutboundChannel(channel) {
-			for _, match := range cr.re.FindAllStringSubmatchIndex(text, -1) {
-				commands = append(commands, Command{
-					Rule:  cr.rule.Name,
-					Text:  string(cr.re.ExpandString(nil, cr.rule.Command, text, match)),
-					Match: text[match[0]:match[1]],
-				})
-			}
-		}
-		text = cr.re.ReplaceAllString(text, cr.rule.Replace)
+		text = cr.replace(text)
 	}
-	return text, commands
+	return text
 }
 
-// Commands returns the command matches for one inbound channel and block kind
-// without changing the text. Inbound callers use it on the new user prompt so
-// a rule can run an action once at send time instead of on every rebuild.
-func (e *Engine) Commands(text, channel, kind string, age int) []Command {
+// CommandsRequest collects command matches from request-side rules without
+// changing the text. The new user prompt uses it once at send time.
+func (e *Engine) CommandsRequest(text, target, group string, age int) []Command {
 	if e == nil || len(e.rules) == 0 || text == "" {
 		return nil
 	}
 	var commands []Command
 	for _, cr := range e.rules {
-		if cr.rule.Command == "" {
+		if cr.rule.Section() != SectionToProvider || cr.rule.Command == "" {
 			continue
 		}
-		if !cr.rule.MatchesChannel(channel) {
+		if !cr.rule.MatchesTarget(target) || !cr.rule.MatchesGroup(group, age) {
 			continue
 		}
-		if !scopeMatches(cr.rule, kind, age) {
-			continue
-		}
-		for _, match := range cr.re.FindAllStringSubmatchIndex(text, -1) {
-			commands = append(commands, Command{
-				Rule:  cr.rule.Name,
-				Text:  string(cr.re.ExpandString(nil, cr.rule.Command, text, match)),
-				Match: text[match[0]:match[1]],
-			})
-		}
+		commands = append(commands, cr.commands(text)...)
 	}
 	return commands
 }
 
-// scopeMatches applies a rule's scope and history age window.
-func scopeMatches(r Rule, kind string, age int) bool {
-	// older_than is validated as history-only; the kind check stays
-	// defensive so a hand-built Engine can never leak it into prompts.
-	if r.OlderThan > 0 && (kind != ScopeHistory || age < r.OlderThan) {
-		return false
+// ApplyResponse applies a from-provider rule set to generated text and
+// returns the commands carried by matching rules.
+func (e *Engine) ApplyResponse(text, target string) (string, []Command) {
+	if e == nil || len(e.rules) == 0 || text == "" {
+		return text, nil
 	}
-	switch r.NormalizedScope() {
-	case ScopeAll:
-		// Outbound has no block kind; unscoped rules still apply there.
-		return true
-	case ScopeHistory:
-		return kind == ScopeHistory
-	case ScopePrompt:
-		return kind == ScopePrompt
-	default:
-		return false
+	var commands []Command
+	for _, cr := range e.rules {
+		if cr.rule.Section() != SectionFromProvider || !cr.rule.MatchesTarget(target) {
+			continue
+		}
+		if cr.rule.Command != "" {
+			commands = append(commands, cr.commands(text)...)
+		}
+		text = cr.replace(text)
 	}
+	return text, commands
+}
+
+// replace applies the rule's replacement (first match only with CaptureOnce).
+func (cr compiledRule) replace(text string) string {
+	if cr.rule.CaptureOnce {
+		loc := cr.re.FindStringSubmatchIndex(text)
+		if loc == nil {
+			return text
+		}
+		repl := cr.re.ExpandString(nil, cr.rule.Replace, text, loc)
+		return text[:loc[0]] + string(repl) + text[loc[1]:]
+	}
+	return cr.re.ReplaceAllString(text, cr.rule.Replace)
+}
+
+// commands expands one rule's command for each match (first only with
+// CaptureOnce).
+func (cr compiledRule) commands(text string) []Command {
+	matches := cr.re.FindAllStringSubmatchIndex(text, -1)
+	if cr.rule.CaptureOnce && len(matches) > 1 {
+		matches = matches[:1]
+	}
+	out := make([]Command, 0, len(matches))
+	for _, match := range matches {
+		out = append(out, Command{
+			Rule:  cr.rule.Name,
+			Text:  string(cr.re.ExpandString(nil, cr.rule.Command, text, match)),
+			Match: text[match[0]:match[1]],
+		})
+	}
+	return out
+}
+
+// ResponseGate is one from-provider rule with a stream boundary. The gate uses
+// Begin/End to capture a span and Find/Replace to render the visible
+// replacement; the final pass remains authoritative.
+type ResponseGate struct {
+	Rule        string
+	Begin       *regexp.Regexp
+	End         *regexp.Regexp
+	Find        *regexp.Regexp
+	Replace     string
+	CaptureOnce bool
+}
+
+// ResponseGates returns the boundary-bearing rules for one response target, in
+// rule order.
+func (e *Engine) ResponseGates(target string) []ResponseGate {
+	if e == nil {
+		return nil
+	}
+	out := make([]ResponseGate, 0)
+	for _, cr := range e.rules {
+		if cr.rule.Section() != SectionFromProvider || cr.begin == nil || cr.end == nil {
+			continue
+		}
+		if !cr.rule.MatchesTarget(target) {
+			continue
+		}
+		out = append(out, ResponseGate{
+			Rule:        cr.rule.Name,
+			Begin:       cr.begin,
+			End:         cr.end,
+			Find:        cr.re,
+			Replace:     cr.rule.Replace,
+			CaptureOnce: cr.rule.CaptureOnce,
+		})
+	}
+	return out
+}
+
+// ReplaceSpan applies the rule's find/replace to a captured span. It returns
+// the rendered span and whether find matched (false = leave the span as-is).
+func (g ResponseGate) ReplaceSpan(span string) (string, bool) {
+	loc := g.Find.FindStringSubmatchIndex(span)
+	if loc == nil {
+		return span, false
+	}
+	if g.CaptureOnce {
+		repl := g.Find.ExpandString(nil, g.Replace, span, loc)
+		return span[:loc[0]] + string(repl) + span[loc[1]:], true
+	}
+	return g.Find.ReplaceAllString(span, g.Replace), true
 }
 
 // Len reports the number of active compiled rules.

@@ -1,11 +1,14 @@
-// Regex + macro wiring: compile user.config.regex rules and expand
+// Regex + macro wiring: compile the profile/card rule set and expand
 // context tokens at the chat boundary.
 package chat
 
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
+	"chronicles-decree/server/src/action"
+	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/macros"
 	"chronicles-decree/server/src/regex"
@@ -41,65 +44,85 @@ func (m *Manager) userDisplayName(ctx context.Context, chatID int64) string {
 	return m.profileName(ctx)
 }
 
-// regexEngine compiles the active card's rules first, then the user rule
-// set. {{user}} and {{self}} are expanded; invalid rules are skipped.
-func (m *Manager) regexEngine(ctx context.Context, chatID int64) *regex.Engine {
-	var rules []regex.Rule
+// regexRuleSet merges the active card's rules first, then the profile rule
+// set, and drops the chat's disabled ids. The card display name feeds
+// {{self}}.
+func (m *Manager) regexRuleSet(ctx context.Context, chatID int64) (regex.RuleSet, string) {
+	var set regex.RuleSet
 	self := ""
 	if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil {
 		if m.universes != nil {
 			if card, ok := m.universes.Get(settings[SettingUniverse]); ok {
-				rules = append(rules, card.Regex...)
+				set = regex.Merge(set, card.Regex)
 				self = identity.DisplayName(card.Name)
 			}
 		}
 	}
 	if m.users != nil {
 		if profile, err := m.users.Get(ctx); err == nil {
-			rules = append(rules, regexRulesFromConfig(profile.Config)...)
+			set = regex.Merge(set, regexRulesFromConfig(profile.Config))
 		}
 	}
-	engine, _ := regex.CompileMacros(rules, m.userDisplayName(ctx, chatID), self)
+	return set.WithoutDisabled(m.regexDisabled(ctx, chatID)), self
+}
+
+// regexEngine compiles the active merged rule set. {{user}} and {{self}} are
+// expanded; invalid rules are skipped.
+func (m *Manager) regexEngine(ctx context.Context, chatID int64) *regex.Engine {
+	set, self := m.regexRuleSet(ctx, chatID)
+	engine, _ := regex.CompileSet(set, m.userDisplayName(ctx, chatID), self)
 	return engine
 }
 
-// regexRulesFromConfig extracts user.config.regex (tolerant of junk).
-func regexRulesFromConfig(config map[string]any) []regex.Rule {
+// regexRulesFromConfig extracts user.config.regex (two-section rule set,
+// tolerant of junk). The pre-release shape is not migrated.
+func regexRulesFromConfig(config map[string]any) regex.RuleSet {
 	raw, ok := config["regex"]
 	if !ok || raw == nil {
-		return nil
+		return regex.RuleSet{}
 	}
 	b, err := json.Marshal(raw)
 	if err != nil {
-		return nil
+		return regex.RuleSet{}
 	}
-	var rules []regex.Rule
-	if err := json.Unmarshal(b, &rules); err != nil {
-		return nil
+	var set regex.RuleSet
+	if err := json.Unmarshal(b, &set); err != nil {
+		return regex.RuleSet{}
 	}
-	return rules
+	return set
 }
 
-// applyOutbound transforms visible model output before storage, then
-// expands {{user}}. Commands are discarded; use applyOutboundCommands on a
-// path that should execute them.
-func (m *Manager) applyOutbound(ctx context.Context, chatID int64, text, channel string) string {
-	out, _ := m.applyOutboundCommands(ctx, chatID, text, channel)
-	return out
+// regexDisabled reads the per-chat disabled rule ids (chat DB).
+func (m *Manager) regexDisabled(ctx context.Context, chatID int64) []string {
+	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		return nil
+	}
+	raw := strings.TrimSpace(settings[chatsettings.RegexDisabled])
+	if raw == "" {
+		return nil
+	}
+	var ids []string
+	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		return nil
+	}
+	return ids
 }
 
-// applyOutboundCommands transforms visible model output for one flow channel
-// and returns the commands carried by matching rules.
-func (m *Manager) applyOutboundCommands(ctx context.Context, chatID int64, text, channel string) (string, []regex.Command) {
-	out, commands := m.regexEngine(ctx, chatID).ApplyOutbound(text, channel)
+// applyResponse transforms generated text for one from-provider target before
+// storage, then expands {{user}}. The returned commands are executed by the
+// caller.
+func (m *Manager) applyResponse(ctx context.Context, chatID int64, text, target string) (string, []regex.Command) {
+	out, commands := m.regexEngine(ctx, chatID).ApplyResponse(text, target)
 	return macros.ExpandUser(out, m.userDisplayName(ctx, chatID)), commands
 }
 
-// runInboundCommands scans the new user prompt for inbound command rules.
-// The new prompt enters the universe-to-user channel; it runs once at send
-// time (not on prompt rebuilds) and anchors any image to that user turn.
+// runInboundCommands scans the new user prompt for request-side command rules.
+// The new prompt is the newest history turn (age 0); it runs once at send time
+// (not on prompt rebuilds) and anchors any command to that user turn.
 func (m *Manager) runInboundCommands(ctx context.Context, chatID int64, text string, turnID int64) {
-	commands := m.regexEngine(ctx, chatID).Commands(
-		text, regex.InboundUniverseToUser, regex.ScopeHistory, 0)
-	m.runRegexCommands(ctx, chatID, &turnID, commands)
+	commands := m.regexEngine(ctx, chatID).CommandsRequest(
+		text, regex.TargetUserMessage, regex.GroupHistory, 0)
+	replyCtx := action.ReplyContext{OwnerKind: "user", TargetKind: "universe"}
+	m.runRegexCommands(ctx, chatID, &turnID, commands, replyCtx)
 }

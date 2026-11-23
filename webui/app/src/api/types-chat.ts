@@ -158,6 +158,10 @@ export interface ChatInfo {
   promptbook_refs?: string[];
   lorebook_refs?: string[];
   state_enabled?: boolean;
+  /** Chat-level action toggles (currently `db` = the model <db> block). */
+  actions?: Record<string, boolean>;
+  /** Per-chat disabled rule ids (JSON list). */
+  regex_disabled?: string[];
 }
 // One named chat-state note (prompt-injected). Section defaults to
 // volatile; static/transient are opt-in placements.
@@ -175,6 +179,17 @@ export interface StateEntry {
 export interface ChatState {
   entries: StateEntry[];
   enabled: boolean;
+  /** The chat-level <db> command-block toggle (off by default). */
+  db_action?: boolean;
+}
+
+/** One executed composer /db command. */
+export interface DBCommandResult {
+  action: "get" | "set";
+  turn_id?: number;
+  draft_key?: string;
+  field: string;
+  value?: string;
 }
 
 export interface ChatSummary {

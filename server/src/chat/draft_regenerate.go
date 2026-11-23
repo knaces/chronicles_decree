@@ -70,23 +70,30 @@ func (m *Manager) RegenerateDraft(ctx context.Context, chatID int64, key string,
 	if err := emit(ReplyEvent{Kind: ReplyEventStart, Member: member}); err != nil {
 		return err
 	}
-	final, err := m.streamMember(ctx, gen, msgs, member, emit)
+	final, err := m.streamMember(ctx, chatID, gen, msgs, member, emit)
 	if err != nil {
 		return err
 	}
-	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, member == 0)
-	channel := draftOutboundChannel(snapshot.Kind)
-	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped, channel)
+	replyCtx := replyContextFromMeta(snapshot.GroupID, storage.TurnMeta{
+		OwnerKind: snapshot.OwnerKind, OwnerMember: snapshot.OwnerMember,
+		TargetKind: snapshot.TargetKind, TargetMember: snapshot.TargetMember,
+		TargetMembers: snapshot.TargetMembers,
+	})
+	// State writes stay main-reply only; a universe reaction regenerates
+	// without rewriting notes.
+	main := snapshot.Kind == "reply"
+	blocks := m.extractReplyBlocks(ctx, chatID, final, main, replyCtx)
+	channel := draftResponseTarget(snapshot.Kind)
+	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, channel)
 	state, err := m.addDraftVariant(ctx, chatID, key, Variant{
-		Text: visible, Summary: summary, Reasoning: gen.reasoning,
+		Text: visible, Reasoning: gen.reasoning,
 		Prompt: m.promptMetaFor(ctx, chatID, gen, msgs, final),
 	})
 	if err != nil {
 		return err
 	}
-	if anchor := snapshot.AnchorTurnID; anchor > 0 {
-		m.runRegexCommands(ctx, chatID, &anchor, commands)
-	}
+	anchor := snapshot.AnchorTurnID
+	m.runGeneratedCommands(ctx, chatID, commandAnchor(anchor), replyCtx, channel, blocks, commands)
 	return emit(ReplyEvent{
 		Kind: ReplyEventDone, Text: visible, Member: member,
 		Swipe: &SwipeInfo{Index: state.Index, Total: state.Total},
@@ -235,23 +242,24 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	if err := emit(ReplyEvent{Kind: ReplyEventStart, Member: member}); err != nil {
 		return err
 	}
-	final, err := m.streamMember(ctx, gen, msgs, member, emit)
+	final, err := m.streamMember(ctx, chatID, gen, msgs, member, emit)
 	if err != nil {
 		return err
 	}
-	summary, stripped := m.extractReplyBlocks(ctx, chatID, final, member == 0)
-	channel := targetOutboundChannel(target)
-	visible, commands := m.applyOutboundCommands(ctx, chatID, stripped, channel)
+	replyCtx := replyContextFromMeta(groupID, target.Meta)
+	channel := targetResponseTarget(target)
+	main := channel == regex.TargetToUserResponse
+	blocks := m.extractReplyBlocks(ctx, chatID, final, main, replyCtx)
+	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, channel)
 	state, err := m.addDraftVariant(ctx, chatID, targetKey, Variant{
-		Text: visible, Summary: summary, Reasoning: gen.reasoning,
+		Text: visible, Reasoning: gen.reasoning,
 		Prompt: m.promptMetaFor(ctx, chatID, gen, msgs, final),
 	})
 	if err != nil {
 		return err
 	}
-	if anchor := target.Meta.AnchorTurnID; anchor > 0 {
-		m.runRegexCommands(ctx, chatID, &anchor, commands)
-	}
+	anchor := target.Meta.AnchorTurnID
+	m.runGeneratedCommands(ctx, chatID, commandAnchor(anchor), replyCtx, channel, blocks, commands)
 	return emit(ReplyEvent{
 		Kind: ReplyEventDone, Text: visible, Member: member,
 		Swipe: &SwipeInfo{Index: state.Index, Total: state.Total},
@@ -292,26 +300,26 @@ func (m *Manager) reopenGroupLocked(ctx context.Context, chatID int64, groupID s
 	return nil
 }
 
-// draftOutboundChannel maps an active draft kind to its outbound flow.
-func draftOutboundChannel(kind string) string {
+// draftResponseTarget maps an active draft kind to its from-provider target.
+func draftResponseTarget(kind string) string {
 	switch kind {
 	case "party":
-		return regex.OutboundParty
+		return regex.TargetToPartyGeneration
 	case "universe_reaction":
-		return regex.OutboundUniverseToParty
+		return regex.TargetToPartyResponse
 	default:
-		return regex.OutboundUser
+		return regex.TargetToUserResponse
 	}
 }
 
-// targetOutboundChannel maps a committed turn to its outbound flow.
-func targetOutboundChannel(turn storage.ChatTurn) string {
+// targetResponseTarget maps a committed turn to its from-provider target.
+func targetResponseTarget(turn storage.ChatTurn) string {
 	if turn.Meta.OwnerKind == "party" {
-		return regex.OutboundParty
+		return regex.TargetToPartyGeneration
 	}
 	if turn.Meta.OwnerKind == "universe" &&
 		(turn.Meta.TargetKind == "party" || turn.Meta.TargetKind == "party_group") {
-		return regex.OutboundUniverseToParty
+		return regex.TargetToPartyResponse
 	}
-	return regex.OutboundUser
+	return regex.TargetToUserResponse
 }

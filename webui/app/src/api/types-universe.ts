@@ -2,7 +2,7 @@
 
 import type { CharacterEntry, ImageAsset } from "./types-character";
 import type { LorebookSpec } from "./types-lorebook";
-import type { RegexRule } from "./types-settings";
+import type { RegexRuleSet } from "./types-settings";
 
 export interface UniverseSummary {
   name: string;
@@ -51,7 +51,7 @@ export interface UniverseCard {
   characters?: UniverseCharacterCard[];
   lorebook?: Record<string, LorebookSpec>;
   images?: ImageAsset[];
-  regex?: RegexRule[];
+  regex?: RegexRuleSet;
 }
 
 /**

@@ -7,18 +7,16 @@ import { regenerateDraft } from "../../state/regenerate";
 import { openWindowFor } from "../../router";
 import type { ChatTurn, DraftState, PartyJob } from "../../api/types";
 import {
-  canSwipe,
   draftBoxes,
-  draftIdentifier,
-  draftRole,
-  greetingTurn,
   originalBoxes,
   pendingBoxes,
 } from "./last-reply-boxes";
-import "./turn-view";
-import "./draft-carousel";
-import "../ui/rich-text";
-import "./inline-edit";
+import {
+  renderDraftBoxes,
+  renderPendingBoxes,
+  renderSwipeOriginals,
+  renderTailTurns,
+} from "./last-reply-views";
 
 // Tail surface: the newest committed assistant group, then any open draft
 // groups, then live streaming/party boxes. Committed turns are rendered before
@@ -201,7 +199,7 @@ export class LastReply extends LitElement {
   }
 
   /** Cycles the committed greeting through the scenario's first messages. */
-  private swipeGreeting(delta: number): void {
+  swipeGreeting(delta: number): void {
     const total = this._greetings.length;
     if (total < 2) return;
     const current = this._greetingIndex >= 0 ? this._greetingIndex : 0;
@@ -215,45 +213,52 @@ export class LastReply extends LitElement {
     );
   }
 
-  private async select(draft: DraftState, index: number): Promise<void> {
+  async select(draft: DraftState, index: number): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
     await selectDraft(chatId, draft.draft_key, index);
   }
 
-  private async edit(draft: DraftState, text: string): Promise<void> {
+  async edit(draft: DraftState, text: string): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
     await editDraft(chatId, draft.draft_key, draft.index, text);
   }
 
-  private async commit(draft: DraftState): Promise<void> {
+  async commit(draft: DraftState): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
     await commitGroup(chatId, draft.group_id, true);
   }
 
-  private async regenerate(draft: DraftState): Promise<void> {
+  async regenerate(draft: DraftState): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId || !draft.can_regenerate) return;
     await regenerateDraft(chatId, draft.draft_key);
   }
 
   /** Opens the detail inspector for a transient draft (prompt metadata). */
-  private openDraftDetail(draft: DraftState): void {
+  openDraftDetail(draft: DraftState): void {
     const chatId = store.activeChatId;
     if (!chatId) return;
     openWindowFor("turn-detail", chatId, null, { draft: draft.draft_key });
   }
 
-  private emit(name: string, turn: ChatTurn): void {
+  emit(name: string, turn: ChatTurn): void {
     this.dispatchEvent(
       new CustomEvent<ChatTurn>(name, { detail: turn, bubbles: true, composed: true }),
     );
   }
 
+  /** Inline-edit save from a committed tail turn. */
+  saveTurn(detail: { turn: ChatTurn; text: string }): void {
+    this.dispatchEvent(
+      new CustomEvent("edit-turn", { detail, bubbles: true, composed: true }),
+    );
+  }
+
   /** Starts editing the committed turn or draft hosted by the clicked action. */
-  private beginEdit(event: Event): void {
+  beginEdit(event: Event): void {
     const el = event.currentTarget as HTMLElement | null;
     if (!el) return;
     const view = el.closest("turn-view") as
@@ -271,8 +276,18 @@ export class LastReply extends LitElement {
   }
 
   render() {
-    const drafts = draftBoxes(this._drafts, this._groups, this.partyTextVisible(), (id) => store.memberName(id));
-    const pending = pendingBoxes({ drafts: this._drafts, jobs: this._jobs, streaming: this._streaming, buffer: this._buffer, reasoning: store.generation.reasoning ?? "", partyVisible: this.partyTextVisible(), memberName: (id) => store.memberName(id) });
+    const drafts = draftBoxes(this._drafts, this._groups, this.partyTextVisible(), (id) =>
+      store.memberName(id),
+    );
+    const pending = pendingBoxes({
+      drafts: this._drafts,
+      jobs: this._jobs,
+      streaming: this._streaming,
+      buffer: this._buffer,
+      reasoning: store.generation.reasoning ?? "",
+      partyVisible: this.partyTextVisible(),
+      memberName: (id) => store.memberName(id),
+    });
     const originals = originalBoxes(this.turns ?? [], this._groups, this._swipeOriginals ?? {});
     // Drafts replace committed turns only for the same group (regeneration);
     // everything else stays visible, including while the next reply streams.
@@ -287,182 +302,8 @@ export class LastReply extends LitElement {
     }
     return html`
       <div class="boxes">
-        ${tail.map((turn) => {
-          const selected = this.selectionMode && (this.selectedIds ?? []).includes(turn.id);
-          const isPrompt = turn.role === "user";
-          const isGreeting = greetingTurn(turn);
-          return html`
-            <turn-view
-              .turn=${turn}
-              .editable=${!this._streaming && !this.selectionMode}
-              .selectionMode=${this.selectionMode}
-              .selected=${selected}
-              .actionsVisible=${true}
-              .note=${isPrompt ? "awaiting reply" : ""}
-              @select-turn=${(e: CustomEvent<ChatTurn>) => {
-                e.stopPropagation();
-                this.emit("select-turn", e.detail);
-              }}
-              @save-turn=${(e: CustomEvent<{ turn: ChatTurn; text: string }>) => {
-                e.stopPropagation();
-                this.dispatchEvent(new CustomEvent("edit-turn", {
-                  detail: e.detail,
-                  bubbles: true,
-                  composed: true,
-                }));
-              }}
-            >
-              <div slot="actions" class="regen-row">
-                ${this.selectionMode
-                  ? html`<span class="selection-hint">${selected ? "selected" : "click to select"}</span>`
-                  : html`
-                      <button class="regen" title="Edit this ${isPrompt ? "prompt" : isGreeting ? "greeting" : "turn"}" @click=${this.beginEdit}>edit</button>
-                      <button class="regen" title="Turn data (original / compressed / summary / payload)" @click=${() => this.emit("open-turn-detail", turn)}>details</button>
-                      ${isGreeting
-                        ? html`
-                            <button
-                              class="regen"
-                              title="Previous greeting"
-                              ?disabled=${this._streaming || this._greetings.length < 2}
-                              @click=${() => this.swipeGreeting(-1)}
-                            >‹</button>
-                            <span class="greeting-index">
-                              greeting ${Math.max(0, this._greetingIndex) + 1}/${this._greetings.length || 1}
-                            </span>
-                            <button
-                              class="regen"
-                              title="Next greeting"
-                              ?disabled=${this._streaming || this._greetings.length < 2}
-                              @click=${() => this.swipeGreeting(1)}
-                            >›</button>
-                          `
-                        : isPrompt
-                          ? html`<button
-                              class="regen"
-                              title="Generate a reply to this prompt"
-                              ?disabled=${this._streaming}
-                              @click=${() => this.emit("continue-turn", turn)}
-                            >generate reply</button>`
-                          : html`
-                              ${canSwipe(turn)
-                                ? html`<button
-                                    class="regen"
-                                    title="Swipe: regenerate alternatives for this message (the reply is left out of the prompt)"
-                                    ?disabled=${this._streaming}
-                                    @click=${() => this.emit("swipe-turn", turn)}
-                                  >swipe</button>`
-                                : null}
-                              <button
-                                class="regen"
-                                title="New message: generate another reply with this one kept in context"
-                                ?disabled=${this._streaming}
-                                @click=${() => this.emit("continue-turn", turn)}
-                              >new message</button>
-                            `}
-                      <button
-                        class="regen"
-                        title="Branch chat from this turn"
-                        ?disabled=${this._streaming}
-                        @click=${() => this.emit("branch-turn", turn)}
-                      >branch</button>
-                      <button
-                        class="regen danger"
-                        title="Delete turn"
-                        ?disabled=${this._streaming}
-                        @click=${() => this.emit("delete-turn", turn)}
-                      >delete</button>
-                    `}
-              </div>
-            </turn-view>
-          `;
-        })}
-        ${originals.map(
-          (turn) => html`
-            <turn-view
-              .turn=${turn}
-              .editable=${false}
-              .actionsVisible=${false}
-              .note=${"original"}
-            ></turn-view>
-          `,
-        )}
-        ${drafts.map(
-          (box) => html`
-            <div class="turn draft ${draftRole(box.draft)} ${box.draft.stale ? "stale" : ""}">
-              <div class="turn-head">
-                <span class="turn-line">
-                  <span class="owner">${box.name}</span><span> · </span><span class="time">${draftIdentifier(box.draft)}</span>
-                  <span class="badge">${box.draft.dirty ? "transient" : "ready"}</span>
-                </span>
-                <div class="regen-row">
-                  <button class="regen" title="Edit this draft" @click=${this.beginEdit}>edit</button>
-                  <button
-                    class="regen"
-                    title="Draft data (text / prompt metadata)"
-                    @click=${() => this.openDraftDetail(box.draft)}
-                  >details</button>
-                  ${box.canRegenerate
-                    ? html`<button
-                        class="regen"
-                        ?disabled=${this._streaming}
-                        title="regenerate this draft"
-                        @click=${() => this.regenerate(box.draft)}
-                      >regen</button>`
-                    : null}
-                </div>
-              </div>
-              ${this._error && box.draft.kind === "reply"
-                ? html`<div class="error">${this._error}</div>`
-                : null}
-              ${box.reasoning
-                ? html`<details class="thinking">
-                    <summary>thinking · ${box.reasoning.length} chars</summary>
-                    <div class="thinking-text">${box.reasoning}</div>
-                  </details>`
-                : null}
-              ${box.draft.kind === "greeting" &&
-              !(box.draft.variants[box.draft.index] ?? "").trim()
-                ? html`<div class="empty-hint">
-                    Blank greeting — click edit to write your opening, or leave it empty.
-                  </div>`
-                : null}
-              <draft-carousel
-                .draft=${box.draft}
-                .text=${box.draft.variants[box.draft.index] ?? ""}
-                .busy=${this._streaming}
-                .editable=${box.editable}
-                .hideAction=${true}
-                @select=${(e: CustomEvent<number>) => this.select(box.draft, e.detail)}
-                @commit=${() => this.commit(box.draft)}
-                @edit=${(e: CustomEvent<{ text: string }>) => this.edit(box.draft, e.detail.text)}
-              ></draft-carousel>
-            </div>
-          `,
-        )}
-        ${pending.map(
-          (box) => html`
-            <div class="turn pending ${box.role}">
-              <div class="turn-head">
-                <span class="turn-line">
-                  <span class="owner">${box.name}</span><span> - </span><span class="time">${box.state}</span>
-                  <span class="badge">${box.state === "ready" ? "ready" : "pending"}</span>
-                </span>
-              </div>
-              ${box.error ? html`<div class="error">${box.error}</div>` : null}
-              ${box.reasoning
-                ? html`<details class="thinking" open>
-                    <summary>thinking · ${box.reasoning.length} chars</summary>
-                    <div class="thinking-text">${box.reasoning}</div>
-                  </details>`
-                : null}
-              <div class="text turn-text">
-                ${box.text.trim()
-                  ? html`<rich-text .text=${box.text}></rich-text>`
-                  : html`<div class="typing" aria-label="generating"><span></span><span></span><span></span></div>`}
-              </div>
-            </div>
-          `,
-        )}
+        ${renderTailTurns(this, tail)} ${renderSwipeOriginals(originals)}
+        ${renderDraftBoxes(this, drafts)} ${renderPendingBoxes(pending)}
       </div>
     `;
   }
