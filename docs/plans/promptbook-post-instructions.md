@@ -84,15 +84,48 @@ payload and filtering at assembly keeps the shared piggyback prefix intact.
   `defaults/defines/instructions.json`; existing profile entries keep their
   current placement/scope and are not rewritten.
 
-## Open questions
+## Implementation plan (not started)
 
-1. Storage encoding for the scope set: a JSON array in one TEXT column or a
-   normalized join table. (Prefer one JSON array column until a second consumer
-   needs querying by scope.)
-2. Whether the chat attach list should allow a per-chat placement/scope
-   override, or only the entry owns those fields. (Prefer entry-owned.)
-3. Whether an empty scope set is legal (treat as `user` by default) or rejected
-   by validation. (Prefer reject/empty -> all three.)
+1. **Storage and manager**
+   - Profile schema v18: add `promptbook.placement TEXT NOT NULL DEFAULT
+     'instruction'` and `promptbook.scope TEXT NOT NULL DEFAULT
+     '["user","party","universe"]'`.
+   - `promptbook.Entry`/`storage.PromptbookRecord` gain `Placement string` and
+     `Scope []string`; store scope as a JSON array.
+   - `Manager.Upsert` validates `instruction|post`, dedupes scope values, and
+     normalizes an empty scope to all three surfaces. `fromRecord`/bundle
+     import default missing values to instruction/all.
+2. **Scroll blocks**
+   - Add `scroll.Block.Scope []string` (JSON `scope,omitempty`) and
+     `SourceUserPostSupplement`.
+   - Add `contributePromptbookPost` after `contributePostInstructions` and
+     before `contributeActionWriter`. The existing `contributePromptbook`
+     handles only non-post entries. Both share one resolved-entry cache on
+     `rebuildEnv`.
+3. **Assembly and scoping**
+   - `splitUniversePayload` skips `SourceUserPostSupplement` (it must never fall
+     into the cached prefix); add `promptbookPostsFor(blocks, surface)` to
+     collect matching post blocks.
+   - `reactionPlan` gains `promptbookPost []scroll.Block`.
+     `layoutUniverseUser` appends user-scoped entries after
+     `postInstructions`; universe reaction layouts append universe-scoped
+     entries after the party post; party layouts append party-scoped entries
+     before the party post. The final instruction stays last.
+   - `partyPiggybackMessages`/`partyShortMessages` and `universePlan` pass the
+     filtered blocks.
+4. **API/UI**
+   - Promptbook routes/types expose placement/scope.
+   - Editor: placement select + a three-checkbox scope group (default all).
+   - Chat attach list and profile default picker show placement/scope badges.
+   - Sharing bundle carries both fields.
+5. **Seeds**
+   - `defaults.PromptbookPreset` gains placement/scope. `Image trigger` and
+     `User agency` become `post` + `["user"]` for new/reset profiles only.
+6. **Verification**
+   - Storage migration/CRUD, manager normalization, seed fields.
+   - Scroll contributor placement/order; scope filtering for main/party/universe
+     and no piggyback leak.
+   - WebUI tests/build and docs regeneration.
 
 ## Test plan
 
