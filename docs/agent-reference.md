@@ -157,6 +157,15 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 - Served asset paths must resolve under the data directory.
 - `readme.md` is canonical; generated docs are derived.
 
+## Working style
+
+- Ask before implementing when a request has large ambiguous aspects, changes
+  behavior across subsystems, or has several plausible directions. Use the
+  question tool and state the options; minor local details can proceed.
+- "Planning only" means record the plan, not implement it.
+- Reuse the existing seam; record a gap in [deferred.md](deferred.md) before
+  inventing a parallel mechanism.
+
 ## Documentation workflow
 
 1. Change code.

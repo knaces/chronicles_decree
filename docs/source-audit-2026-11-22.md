@@ -296,7 +296,9 @@ the complete picture.
   they raise the live lore total (`LoreLive`) but are not subtracted from AT a
   second time.
 - Rebuild is the only full re-plan. Between rebuilds, an append that does not
-  fit, or transient growth past LORE_BUDGET, triggers an early rebuild. With
+  fit, or transient growth past LORE_BUDGET, triggers an early rebuild. Only
+  `ignore_budget` appends may exceed the append cap; regular appends use the
+  append budget as fluctuation headroom until the cap. With
   `allow_lore_overage`, only the configured append cap applies.
 - State notes are the built-in `ignore_budget` entries (always kept, counted
   inside INSTRUCT for the formula).

@@ -285,6 +285,9 @@ append_cap = min(
 
 - A new reference is appended only if it fits; otherwise the pull triggers an
   early rebuild, which re-plans it.
+- Only `ignore_budget` appends may exceed the append cap. Regular appends use
+  the append budget as fluctuation headroom until the cap is reached; it is not
+  a hard per-turn limit.
 - `ignore_budget` references may exceed the append cap and always append.
 - `(Updated)` directives for active references are corrections and always
   append; they still count against the budget for later new references.
@@ -292,6 +295,11 @@ append_cap = min(
   ceiling is also uncapped; otherwise the defaults reserve 20% of `LORE_BUDGET`.
 - With `allow_lore_overage`, the global-room term is not applied: only the
   configured sides limit appends.
+
+**Operating guidance:** aim for the allocation to sit above typical usage. The
+model intentionally stops at the hard-insert / soft-split stage; finer
+tuning (per-placement quotas that fight each other, dynamic rebalancing) is
+deferred until real usage shows it is needed.
 
 #### Shared-pool invariant
 
