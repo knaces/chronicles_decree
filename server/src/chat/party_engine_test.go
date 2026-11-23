@@ -567,6 +567,77 @@ func TestPartyModeInstructionsAndPiggybackPost(t *testing.T) {
 	}
 }
 
+// TestPartyShortModeUsesStandalonePrompt pins the non-piggyback path: a
+// different party connection builds instructions -> lore/history -> post, uses
+// post_instruct (not post_instruct_piggyback), and does not carry the universe
+// static prefix.
+func TestPartyShortModeUsesStandalonePrompt(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	chars := character.New(store)
+	mira, err := chars.Create(ctx, character.Character{Name: "Mira", Description: character.Entry{Content: "Scout."}})
+	if err != nil {
+		t.Fatalf("char Mira: %v", err)
+	}
+	m.SetCharacterDeps(chars, nil)
+	if _, err := m.AddPartyMember(ctx, chatID, mira.ID, ""); err != nil {
+		t.Fatalf("add Mira: %v", err)
+	}
+	apis := api.New(store)
+	apiRow, err := apis.CreateAPI(ctx, api.API{
+		Connection: "https://party-provider.test/v1", Protocol: "openai",
+		Config: &api.APIConfig{SecretName: "test"},
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	partyConn, err := apis.CreateConnection(ctx, api.Connection{
+		Name: "party-only", APIID: apiRow.ID,
+		Config: &api.ConnectionConfig{Model: "party-model"},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		PartyResponse:               strPtr(chat.PartyResponseIndividual),
+		PartyResponseConnectionID:   &partyConn.ID,
+		PartyGenerationConnectionID: &partyConn.ID,
+		PartyGeneration: &chat.PartyGenerationPatch{
+			Single:                strPtr("SHORT PRE"),
+			PostInstruct:          strPtr("SHORT POST"),
+			PostInstructPiggyback: strPtr("PIGGY POST"),
+		},
+	}}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	fs.payload = partyPayload()
+	tr := &queueTransport{replies: []string{"Main reply.", `<turn character="Mira">Mira reacts.</turn>`}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if len(tr.calls) < 2 {
+		t.Fatalf("calls = %d, want main + party", len(tr.calls))
+	}
+	if got := tr.rcs[1].Model; got != "party-model" {
+		t.Fatalf("party connection model = %q", got)
+	}
+	party := tr.calls[1]
+	if len(party) == 0 || !strings.Contains(party[0].Content, "SHORT PRE") {
+		t.Fatalf("short prompt does not start with the party instruction: %+v", party)
+	}
+	last := party[len(party)-1]
+	if !strings.Contains(last.Content, "SHORT POST") || strings.Contains(last.Content, "PIGGY POST") {
+		t.Fatalf("short post = %+v", last)
+	}
+	for _, msg := range party {
+		if strings.Contains(msg.Content, "Narrate.") {
+			t.Fatalf("short prompt leaked the universe static prefix: %+v", msg)
+		}
+	}
+}
+
 func partyPayload() scroll.Payload {
 	return scroll.Payload{
 		Blocks: []scroll.Block{
