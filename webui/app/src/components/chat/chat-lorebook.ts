@@ -337,6 +337,7 @@ export class ChatLorebookScreen extends LitElement {
       }
       const res = await api.chats.favorites(chat);
       this._favorites = res.favorites;
+      this.notifyLorebook(book, name);
     } catch (err) {
       this._error = errorMessage(err);
     }

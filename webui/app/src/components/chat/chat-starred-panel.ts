@@ -132,7 +132,7 @@ export class ChatStarredPanel extends ChatScopeElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.startChatScope("chat-settings");
+    this.startChatScope(["chat-settings", "lorebook"]);
   }
 
   // The owner binds chatId after mount in both surfaces; load when it lands.
