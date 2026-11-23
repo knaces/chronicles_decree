@@ -1,14 +1,10 @@
-// Scroll budget helpers: one effective settings reader, the shipped
-// Simple/Advanced formula for the settings preview, and the save shape.
+// Scroll settings helpers: one effective reader, the save shape, and the
+// small client-side defaults (compression keep, RBT, budget normalization).
 //
-// The authoritative per-pull numbers always come from the server payload
-// (BudgetReport). This module exists so Settings → Scroll can show what the
-// configured formula would do at a chosen window size.
+// Budget arithmetic lives on the server (`POST /scroll/preview` for Settings
+// and the payload report for a live chat); this module never recomputes it.
 import type {
-  BudgetHard,
-  BudgetReport,
   BudgetShares,
-  BudgetTargets,
   Defaults,
   ScrollBudgetSettings,
   ScrollSettings,
@@ -133,157 +129,6 @@ function normalizeShares(raw: BudgetShares | undefined): BudgetShares {
   return out;
 }
 
-/** LORE_BUDGET ceiling: min of the configured token and percent sides. */
-export function loreBudgetFor(mcw: number, budget: ScrollBudgetSettings | undefined): number {
-  const b = budget ?? {};
-  const tokens = positive(b.lore_tokens, 0);
-  const percent = positive(b.lore_percent, 0);
-  const caps: number[] = [];
-  if (tokens > 0) caps.push(tokens);
-  if (percent > 0 && mcw > 0) caps.push(Math.round((mcw * percent) / 100));
-  return caps.length ? Math.min(...caps) : 0;
-}
-
-export interface SharePreview {
-  scale: number;
-  reserved: number;
-  verbatim: number;
-  compression: number;
-  summaryOn: boolean;
-  warnings: string[];
-}
-
-/** Resolves the AT shares for the configured mode (mirrors resolveShares). */
-export function resolveShares(mcw: number, budget: ScrollBudgetSettings | undefined): SharePreview {
-  const b = normalizeBudget(budget);
-  const scale = budgetScale(mcw, b.ramp_min, b.ramp_max);
-  let reserved = 0.15 + 0.05 * scale;
-  let verbatim = 0.55 - 0.1 * scale;
-  let compression = 0.2 + 0.05 * scale;
-  let summaryOn = true;
-  if (b.mode === "advanced") {
-    if (b.shares.reserved !== undefined) reserved = b.shares.reserved;
-    if (b.shares.verbatim !== undefined) verbatim = b.shares.verbatim;
-    if (b.shares.compression !== undefined) compression = b.shares.compression;
-    if (b.shares.summary !== undefined) summaryOn = b.shares.summary > 0;
-  } else if (b.preset === "traditional") {
-    compression = 0;
-    summaryOn = false;
-    verbatim = 1 - reserved;
-  }
-  if (b.compression === "off") compression = 0;
-  const warnings: string[] = [];
-  reserved = Math.max(0, reserved);
-  verbatim = Math.max(0, verbatim);
-  compression = Math.max(0, compression);
-  if (reserved + verbatim + compression > 1) {
-    const over = reserved + verbatim + compression - 1;
-    const remaining = Math.max(0, compression - over);
-    const dropped = over - (compression - remaining);
-    compression = remaining;
-    verbatim = Math.max(0, verbatim - dropped);
-    if (verbatim === 0) reserved = 1;
-    warnings.push("shares exceed 100%; clamped");
-  }
-  return { scale, reserved, verbatim, compression, summaryOn, warnings };
-}
-
-export interface BudgetPreview {
-  mcw: number;
-  scale: number;
-  hard: BudgetHard;
-  loreBudget: number;
-  at: number;
-  targets: BudgetTargets;
-  summaryOn: boolean;
-  warnings: string[];
-}
-
-/**
- * Settings-preview planner. It mirrors the server arithmetic but leaves the
- * per-chat hard blocks at zero (they are only known from the live payload).
- */
-export function planPreview(
-  mcw: number,
-  budget: ScrollBudgetSettings | undefined,
-  hard?: Partial<BudgetHard>,
-): BudgetPreview {
-  const size = positive(mcw, DEFAULT_MCW);
-  const b = normalizeBudget(budget);
-  const shares = resolveShares(size, b);
-  const currentTurn =
-    hard?.current_turn ??
-    (b.current_turn_tokens > 0
-      ? Math.min(size, b.current_turn_tokens)
-      : Math.min(4000, Math.max(512, Math.round((size * b.current_turn_percent) / 100))));
-  const resolvedHard: BudgetHard = {
-    instruct: Math.max(0, hard?.instruct ?? 0),
-    state: Math.max(0, hard?.state ?? 0),
-    current_turn: Math.max(0, currentTurn),
-    recent: Math.max(0, hard?.recent ?? 0),
-    lore: Math.max(0, hard?.lore ?? 0),
-    lore_baked: hard?.lore_baked,
-    lore_transient: hard?.lore_transient,
-  };
-  const at = Math.max(
-    0,
-    size - resolvedHard.instruct - resolvedHard.current_turn - resolvedHard.recent - resolvedHard.lore,
-  );
-  const targets: BudgetTargets = {
-    reserved: Math.round(shares.reserved * at),
-    verbatim: Math.round(shares.verbatim * at),
-    compression: Math.round(shares.compression * at),
-    summary: 0,
-  };
-  if (shares.summaryOn) {
-    targets.summary = Math.max(
-      0,
-      at - targets.reserved - targets.verbatim - targets.compression,
-    );
-  }
-  const warnings = [...shares.warnings];
-  const sum = resolvedHard.instruct + resolvedHard.current_turn + resolvedHard.recent + resolvedHard.lore;
-  if (sum > size) {
-    warnings.push(`hard requirements use ${sum} of ${size} tokens; every turn will rebuild`);
-  } else if (at === 0) {
-    warnings.push(`hard requirements use all ${size} tokens; history has no room`);
-  } else if (at < size / 10) {
-    warnings.push(`history budget is only ${at} of ${size} tokens`);
-  }
-  return {
-    mcw: size,
-    scale: shares.scale,
-    hard: resolvedHard,
-    loreBudget: loreBudgetFor(size, b),
-    at,
-    targets,
-    summaryOn: shares.summaryOn,
-    warnings,
-  };
-}
-
-/** The budget-report shape the bar renders, for previews. */
-export function previewReport(preview: BudgetPreview): BudgetReport {
-  return {
-    mode: "simple",
-    mcw: preview.mcw,
-    scale: preview.scale,
-    hard: preview.hard,
-    lore_budget: preview.loreBudget,
-    at: preview.at,
-    targets: preview.targets,
-    used: {
-      verbatim: 0,
-      compression: 0,
-      summary: 0,
-      appends: 0,
-      transient_lore: 0,
-    },
-    summary_on: preview.summaryOn,
-    warnings: preview.warnings,
-  };
-}
-
 /**
  * Saves the whole scroll domain. Config merges are shallow, so the writer
  * must own every scroll sub-key to avoid dropping a sibling domain.
@@ -335,14 +180,6 @@ export function sparseScroll(
   );
   if (Object.keys(budget).length) out.budget = budget as ScrollSettings["budget"];
   return out;
-}
-
-function budgetScale(mcw: number, rampMin: number, rampMax: number): number {
-  if (rampMin <= 0) rampMin = DEFAULT_RAMP_MIN;
-  if (rampMax <= rampMin) rampMax = DEFAULT_RAMP_MAX;
-  if (mcw <= rampMin) return 0;
-  if (mcw >= rampMax) return 1;
-  return (mcw - rampMin) / (rampMax - rampMin);
 }
 
 function clampInt(value: number, lo: number, hi: number): number {

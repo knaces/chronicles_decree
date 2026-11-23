@@ -166,6 +166,56 @@ func resolveShares(mcw int, cfg defaults.Budget) resolvedShares {
 	return out
 }
 
+// PreviewBudget plans a prompt from configuration without a chat. It fills
+// the configured CT buffer when the caller did not measure a current turn, so
+// Settings → Scroll and the engine share one planner instead of mirroring the
+// arithmetic in TypeScript.
+func PreviewBudget(mcw int, cfg defaults.Budget, hard BudgetHard, loreBudget, loreOverage int) BudgetReport {
+	if mcw <= 0 {
+		mcw = DefaultMaxWindow
+	}
+	if hard.CurrentTurn <= 0 {
+		bufferCT := cfg.CurrentTurnTokens
+		if bufferCT <= 0 {
+			pct := cfg.CurrentTurnPercent
+			if pct <= 0 {
+				pct = 5
+			}
+			bufferCT = clampInt(mcw*pct/100, 512, 4000)
+		}
+		hard.CurrentTurn = clampInt(bufferCT, 0, mcw)
+	}
+	if loreBudget <= 0 {
+		loreBudget = LoreBudgetFor(mcw, cfg)
+	}
+	return PlanBudget(mcw, defaults.EnsureBudget(cfg), hard, loreBudget, loreOverage)
+}
+
+// LoreBudgetFor is the configured lore ceiling: the smaller non-zero side of
+// `lore_tokens` and `lore_percent × MCW`. Both zero means uncapped (0).
+func LoreBudgetFor(mcw int, cfg defaults.Budget) int {
+	if mcw <= 0 {
+		mcw = DefaultMaxWindow
+	}
+	caps := make([]int, 0, 2)
+	if cfg.LoreTokens > 0 {
+		caps = append(caps, cfg.LoreTokens)
+	}
+	if cfg.LorePercent > 0 {
+		caps = append(caps, int(math.Round(float64(mcw*cfg.LorePercent)/100)))
+	}
+	if len(caps) == 0 {
+		return 0
+	}
+	min := caps[0]
+	for _, cap := range caps[1:] {
+		if cap < min {
+			min = cap
+		}
+	}
+	return min
+}
+
 // PlanBudget computes the budget report for one pull.
 func PlanBudget(mcw int, cfg defaults.Budget, hard BudgetHard, loreBudget, loreOverage int) BudgetReport {
 	if mcw <= 0 {

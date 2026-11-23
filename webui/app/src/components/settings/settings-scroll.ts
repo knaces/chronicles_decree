@@ -4,18 +4,17 @@ import { loadProfile } from "../../state/profile";
 import { toast } from "../../state/toast";
 import { store } from "../../state/store";
 import { formatTokens } from "../../state/context";
+import { api } from "../../api/client";
 import {
   DEFAULT_MCW,
   autoRebuildTurns,
   compressionKeep,
   effectiveScroll,
-  planPreview,
-  previewReport,
   saveScroll,
   sparseScroll,
   type EffectiveScroll,
 } from "../../state/scroll";
-import type { BudgetShares, Defaults, ScrollSettings } from "../../api/types";
+import type { BudgetReport, BudgetShares, Defaults, ScrollSettings } from "../../api/types";
 import { defaultsSource, loadDefaults } from "../../state/defaults";
 import "../chat/budget-bar";
 import "../ui/ui-help";
@@ -25,12 +24,13 @@ type Mode = "simple" | "advanced";
 
 // Settings → Scroll: the single place that writes user.config.scroll.
 // Simple = the shipped formula with a Traditional preset; Advanced exposes
-// every knob. The preview uses the same arithmetic as the server planner.
+// every knob. The preview is planned by the server so the UI cannot drift.
 export class SettingsScroll extends LitElement {
   static properties = {
     _scroll: { state: true },
     _base: { state: true },
     _previewMcw: { state: true },
+    _preview: { state: true },
     _error: { state: true },
     _saved: { state: true },
     _busy: { state: true },
@@ -87,14 +87,19 @@ export class SettingsScroll extends LitElement {
   declare _scroll: EffectiveScroll;
   declare _base: Defaults | null;
   declare _previewMcw: string;
+  declare _preview: BudgetReport | null;
   declare _error: string;
   declare _saved: string;
   declare _busy: boolean;
+
+  private previewTimer?: ReturnType<typeof setTimeout>;
+  private previewSeq = 0;
 
   constructor() {
     super();
     this._base = null;
     this._previewMcw = String(DEFAULT_MCW);
+    this._preview = null;
     this._error = "";
     this._saved = "";
     this._busy = false;
@@ -106,11 +111,42 @@ export class SettingsScroll extends LitElement {
     void this.load();
   }
 
+  disconnectedCallback(): void {
+    super.disconnectedCallback();
+    if (this.previewTimer) clearTimeout(this.previewTimer);
+    this.previewTimer = undefined;
+    this.previewSeq++;
+  }
+
+  /** Plans the draft budget on the server (debounced while editing). */
+  private schedulePreview(): void {
+    if (this.previewTimer) clearTimeout(this.previewTimer);
+    this.previewTimer = setTimeout(() => {
+      this.previewTimer = undefined;
+      void this.refreshPreview();
+    }, 120);
+  }
+
+  private async refreshPreview(): Promise<void> {
+    const seq = ++this.previewSeq;
+    try {
+      const report = await api.scroll.preview({
+        mcw: Number(this._previewMcw) || DEFAULT_MCW,
+        budget: this._scroll.budget,
+      });
+      if (seq !== this.previewSeq) return;
+      this._preview = report;
+    } catch {
+      if (seq === this.previewSeq) this._preview = null;
+    }
+  }
+
   private async load(): Promise<void> {
     try {
       const [defaults, profile] = await Promise.all([loadDefaults(), loadProfile()]);
       this._base = defaults;
       this._scroll = effectiveScroll(defaults, profile.config.scroll as ScrollSettings | undefined);
+      void this.refreshPreview();
     } catch (err) {
       this._error = errorMessage(err);
     }
@@ -121,6 +157,12 @@ export class SettingsScroll extends LitElement {
       ...this._scroll,
       budget: { ...this._scroll.budget, ...patch },
     };
+    this.schedulePreview();
+  }
+
+  private setPreviewMcw(value: number): void {
+    this._previewMcw = String(value);
+    this.schedulePreview();
   }
 
   private setShare(key: keyof BudgetShares, percent: number | null): void {
@@ -210,13 +252,7 @@ export class SettingsScroll extends LitElement {
     const mode: Mode = budget.mode;
     const traditional = mode === "simple" && budget.preset === "traditional";
     const previewMcw = Number(this._previewMcw) || DEFAULT_MCW;
-    const preview = planPreview(previewMcw, budget);
-    const report = {
-      ...previewReport(preview),
-      mode: budget.mode,
-      preset: budget.preset,
-      compression: budget.compression,
-    };
+    const report = this._preview;
     const live = store.context?.budget ?? null;
     const rbt = budget.rebuild_turns > 0 ? budget.rebuild_turns : autoRebuildTurns(previewMcw);
     return html`
@@ -358,7 +394,7 @@ export class SettingsScroll extends LitElement {
         </div>
         <div class="hint">
           LB is actual usage, never the allocation: underuse is not charged, and an allowed overage
-          reduces AT. At ${formatTokens(previewMcw)} the allocation is ${formatTokens(preview.loreBudget)}.
+          reduces AT. At ${formatTokens(previewMcw)} the allocation is ${formatTokens(report?.lore_budget ?? 0)}.
           ignore_budget entries are pulled first; regular entries use a soft static/transient split.
           Living appends trigger an early rebuild when the append budget is exhausted.
         </div>
@@ -417,7 +453,7 @@ export class SettingsScroll extends LitElement {
           ${this.numberField(
             "Sample max context window",
             previewMcw,
-            (value) => (this._previewMcw = String(value)),
+            (value) => this.setPreviewMcw(value),
             "per-chat override wins over the connection",
           )}
         </div>
