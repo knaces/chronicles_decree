@@ -47,31 +47,34 @@ func (k universeResponseKind) party() bool { return k != universeResponseUser }
 // mainReply is the current turn's main reply draft.
 func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 	kind universeResponseKind, members []partyMember, results []partyResult, mainReply string,
-) ([]api.Message, error) {
+) ([]api.Message, bool, error) {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	payload, err := m.ContextWindow(ctx, chatID)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	var partyGen *generation
 	specialized := false
 	if kind.party() {
-		if connID := settings.UniverseGeneration.Party.ConnectionID; connID > 0 {
-			partyGen, err = m.prepareGenerationFor(ctx, chatID, connID)
+		// The reaction runs on its configured connection, else the chat
+		// connection (connID 0). It is specialized when that identity differs
+		// from the chat's or the connection asks for the short format; then
+		// the party payload is the one that will be sent, not the main one.
+		connID := settings.UniverseGeneration.Party.ConnectionID
+		partyGen, err = m.prepareGenerationFor(ctx, chatID, connID)
+		if err != nil {
+			return nil, false, err
+		}
+		chatGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
+		if chatErr != nil || !m.sameIdentity(ctx, partyGen, chatGen) ||
+			partySpecializedEnabled(&partyGen.rc) {
+			specialized = true
+			payload, err = m.contextWindowPartyFor(ctx, chatID, connID)
 			if err != nil {
-				return nil, err
-			}
-			chatGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
-			if chatErr != nil || !m.sameIdentity(ctx, partyGen, chatGen) ||
-				partySpecializedEnabled(&partyGen.rc) {
-				specialized = true
-				payload, err = m.contextWindowPartyFor(ctx, chatID, connID)
-				if err != nil {
-					return nil, err
-				}
+				return nil, false, err
 			}
 		}
 	}
@@ -81,7 +84,7 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 		}
 	}
 	plan := m.universePlan(ctx, chatID, settings, kind, members, results, mainReply, payload, specialized, partyGen)
-	return m.reactionMessages(ctx, chatID, plan), nil
+	return m.reactionMessages(ctx, chatID, plan), specialized, nil
 }
 
 // universePlan describes one universe reaction prompt. The layout decides

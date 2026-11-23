@@ -3,6 +3,7 @@ package api_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 )
 
 // provider is a fake OpenAI-compatible endpoint.
@@ -350,5 +352,156 @@ func TestNonStreamingUsageAliases(t *testing.T) {
 	}
 	if usage.CacheReadTokens != 7 || usage.CacheCreationTokens != 2 {
 		t.Fatalf("cache = read %d created %d", usage.CacheReadTokens, usage.CacheCreationTokens)
+	}
+}
+
+// TestStreamingProviderErrorFrame pins that an in-band error object fails the
+// call instead of returning a partial reply as a success (A-02).
+func TestStreamingProviderErrorFrame(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n")
+		io.WriteString(w, "data: {\"error\":{\"code\":502,\"message\":\"upstream exploded\"}}\n\n")
+	})
+	full, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: true}, func(api.Delta) error { return nil })
+	if !errors.Is(err, apperr.ErrUpstream) {
+		t.Fatalf("err = %v, want ErrUpstream", err)
+	}
+	if !strings.Contains(err.Error(), "upstream exploded") {
+		t.Fatalf("err = %v, want the provider message", err)
+	}
+	if full != "partial" {
+		t.Fatalf("full = %q, want the text received before the error", full)
+	}
+}
+
+// TestStreamingNonSSEBody pins that a 200 carrying an HTML or JSON error page
+// is an upstream failure, not an empty success (A-02).
+func TestStreamingNonSSEBody(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		body string
+		want string
+	}{
+		{"json error object", `{"error":{"message":"no credits left"}}`, "no credits left"},
+		{"html page", "<html><body>bad gateway</body></html>", "bad gateway"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "text/html")
+				io.WriteString(w, tc.body)
+			})
+			_, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
+				[]api.Message{{Role: "user", Content: "hi"}},
+				api.ChatOptions{Stream: true}, func(api.Delta) error { return nil })
+			if !errors.Is(err, apperr.ErrUpstream) {
+				t.Fatalf("err = %v, want ErrUpstream", err)
+			}
+			if !strings.Contains(err.Error(), "non-SSE") || !strings.Contains(err.Error(), tc.want) {
+				t.Fatalf("err = %v, want non-SSE with %q", err, tc.want)
+			}
+		})
+	}
+}
+
+// TestNonStreamingErrorObject pins the same in-band error on the classic path.
+func TestNonStreamingErrorObject(t *testing.T) {
+	t.Parallel()
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		io.WriteString(w, `{"error":{"message":"quota exhausted"}}`)
+	})
+	_, err := api.NewClient().Stream(context.Background(), rc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}}, api.ChatOptions{},
+		func(api.Delta) error { return nil })
+	if !errors.Is(err, apperr.ErrUpstream) || !strings.Contains(err.Error(), "quota exhausted") {
+		t.Fatalf("err = %v, want the provider message", err)
+	}
+}
+
+// TestStreamingIdleTimeout pins that a provider which stops sending is cut
+// off: the call returns a deadline instead of hanging forever (A-01).
+func TestStreamingIdleTimeout(t *testing.T) {
+	t.Parallel()
+	release := make(chan struct{})
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "data: {\"choices\":[{\"delta\":{\"content\":\"hi\"}}]}\n\n")
+		if f, ok := w.(http.Flusher); ok {
+			f.Flush()
+		}
+		select {
+		case <-r.Context().Done():
+		case <-release:
+		}
+	})
+	defer close(release)
+
+	client := &api.Client{HTTP: srv.Client(), StreamIdle: 100 * time.Millisecond}
+	type result struct {
+		full string
+		err  error
+	}
+	done := make(chan result, 1)
+	go func() {
+		full, err := client.Stream(context.Background(), rc(srv.URL), "",
+			[]api.Message{{Role: "user", Content: "hi"}},
+			api.ChatOptions{Stream: true}, func(api.Delta) error { return nil })
+		done <- result{full, err}
+	}()
+	select {
+	case res := <-done:
+		if !errors.Is(res.err, context.DeadlineExceeded) {
+			t.Fatalf("err = %v, want a deadline", res.err)
+		}
+		if res.full != "hi" {
+			t.Fatalf("full = %q, want the text received before the stall", res.full)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Stream did not return after the idle bound")
+	}
+}
+
+// TestKoboldStreamFinishFrameKeepsToken pins that a frame carrying both the
+// final token and finish_reason does not drop that token (A-12), and that an
+// in-band error frame fails the call.
+func TestKoboldStreamFinishFrameKeepsToken(t *testing.T) {
+	t.Parallel()
+	krc := func(base string) api.ResolvedConnection {
+		c := rc(base)
+		c.API = api.ProviderKoboldCpp
+		return c
+	}
+	srv := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "{\"token\":\"Hel\"}\n")
+		io.WriteString(w, "{\"token\":\"lo\",\"finish_reason\":\"stop\"}\n")
+	})
+	full, err := api.NewClient().Stream(context.Background(), krc(srv.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: true}, func(api.Delta) error { return nil })
+	if err != nil {
+		t.Fatalf("Stream: %v", err)
+	}
+	if full != "Hello" {
+		t.Fatalf("full = %q, want Hello", full)
+	}
+
+	bad := provider(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		io.WriteString(w, "{\"error\":{\"message\":\"kobold exploded\"}}\n")
+	})
+	_, err = api.NewClient().Stream(context.Background(), krc(bad.URL), "",
+		[]api.Message{{Role: "user", Content: "hi"}},
+		api.ChatOptions{Stream: true}, func(api.Delta) error { return nil })
+	if !errors.Is(err, apperr.ErrUpstream) || !strings.Contains(err.Error(), "kobold exploded") {
+		t.Fatalf("err = %v, want the kobold error message", err)
 	}
 }

@@ -20,6 +20,10 @@ type fakeScroll struct {
 	forgotten []int64
 	payload   scroll.Payload
 	openErr   error
+	// responseIDs / partyResponseIDs record provider cache ids per connection
+	// so tests can pin which cache entry a call wrote to.
+	responseIDs      map[int64]string
+	partyResponseIDs map[int64]string
 }
 
 func (f *fakeScroll) Open(chatID int64) error {
@@ -32,6 +36,20 @@ func (f *fakeScroll) ContextWindow(context.Context, int64) (scroll.Payload, erro
 func (f *fakeScroll) Notify(_ int64, change scroll.Change) { f.notifies = append(f.notifies, change) }
 func (f *fakeScroll) NotifyAll(change scroll.Change)       { f.notifyAll = append(f.notifyAll, change) }
 func (f *fakeScroll) Forget(chatID int64)                  { f.forgotten = append(f.forgotten, chatID) }
+
+func (f *fakeScroll) SetResponseID(_ context.Context, _ int64, connID int64, id string) {
+	if f.responseIDs == nil {
+		f.responseIDs = map[int64]string{}
+	}
+	f.responseIDs[connID] = id
+}
+
+func (f *fakeScroll) SetPartyResponseID(_ context.Context, _ int64, connID int64, id string) {
+	if f.partyResponseIDs == nil {
+		f.partyResponseIDs = map[int64]string{}
+	}
+	f.partyResponseIDs[connID] = id
+}
 
 // newStack boots storage + a universe manager over fixture cards + a
 // fake scroll, wired into a chat manager.

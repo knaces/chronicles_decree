@@ -667,3 +667,251 @@ func TestScoreMatchBM25AndVector(t *testing.T) {
 		}
 	}
 }
+
+// TestProbabilityRollsOncePerPull pins that a reference is rolled at most once
+// per pull. A keyword entry chosen in pass 0 must not cause a probability-only
+// entry to be re-rolled in a later recursion pass (S-01).
+func TestProbabilityRollsOncePerPull(t *testing.T) {
+	t.Parallel()
+	ctx := lorebooks.Context{
+		Chat:        []lorebooks.Turn{{ID: 1, Text: "you enter the cave", Role: "user", Tokens: 5}},
+		CurrentTurn: 1,
+	}
+	root := mustEntry(t, "cave", lorebooks.Spec{
+		Description: "The cave holds a sealed gate.",
+		Keyword:     &lorebooks.Keyword{List: []string{"cave"}},
+	})
+	root.ID = 1
+	rumor, err := (lorebooks.Spec{Description: "A rumor surfaces.", Probability: ptrFloat(50)}).Normalize("rumor")
+	if err != nil {
+		t.Fatalf("normalize rumor: %v", err)
+	}
+	rumor.Home, rumor.ID = lorebooks.HomeChat, 2
+
+	calls := 0
+	fail := func() float64 { calls++; return 0.9 }
+	matches := lorebooks.Evaluate([]lorebooks.Entry{root, rumor}, ctx, fail)
+	if calls != 1 {
+		t.Fatalf("probability rolls = %d, want exactly 1", calls)
+	}
+	if len(matches) != 1 || matches[0].Entry.Name != "cave" {
+		t.Fatalf("matches = %+v, want only the keyword entry", matches)
+	}
+}
+
+// TestProbabilityFailThenSuccessDoesNotTrigger pins the same rule when the
+// entry also has keywords: a failed roll in pass 0 must not be re-rolled into a
+// success by a recursion pass.
+func TestProbabilityFailThenSuccessDoesNotTrigger(t *testing.T) {
+	t.Parallel()
+	ctx := lorebooks.Context{
+		Chat:        []lorebooks.Turn{{ID: 1, Text: "you enter the cave", Role: "user", Tokens: 5}},
+		CurrentTurn: 1,
+	}
+	root := mustEntry(t, "cave", lorebooks.Spec{
+		Description: "The cave holds a sealed gate.",
+		Keyword:     &lorebooks.Keyword{List: []string{"cave"}},
+	})
+	root.ID = 1
+	rumor := mustEntry(t, "rumor", lorebooks.Spec{
+		Description: "A rumor surfaces.",
+		Keyword:     &lorebooks.Keyword{List: []string{"absent phrase"}},
+		Probability: ptrFloat(50),
+	})
+	rumor.ID = 2
+
+	calls := 0
+	scripted := func() float64 {
+		calls++
+		if calls == 1 {
+			return 0.9 // fails the 50% roll
+		}
+		return 0.0 // would succeed if rolled again
+	}
+	matches := lorebooks.Evaluate([]lorebooks.Entry{root, rumor}, ctx, scripted)
+	if calls != 1 {
+		t.Fatalf("probability rolls = %d, want exactly 1", calls)
+	}
+	for _, m := range matches {
+		if m.Entry.Name == "rumor" {
+			t.Fatalf("a re-rolled probability triggered: %+v", matches)
+		}
+	}
+}
+
+// TestTransientProbabilityRollsFirst pins the transient optimization: an entry
+// already marked transient rolls before keyword matching, so a successful roll
+// triggers it even though its keyword is absent.
+func TestTransientProbabilityRollsFirst(t *testing.T) {
+	t.Parallel()
+	ctx := lorebooks.Context{
+		Chat:        []lorebooks.Turn{{ID: 1, Text: "nothing relevant", Role: "user", Tokens: 5}},
+		CurrentTurn: 1,
+	}
+	entry := mustEntry(t, "whisper", lorebooks.Spec{
+		Description: "A whisper in the dark.",
+		Keyword:     &lorebooks.Keyword{List: []string{"absent phrase"}},
+		Probability: ptrFloat(80),
+		Transient:   true,
+	})
+	entry.ID = 1
+	calls := 0
+	matches := lorebooks.Evaluate([]lorebooks.Entry{entry}, ctx, func() float64 { calls++; return 0.5 })
+	if calls != 1 {
+		t.Fatalf("rolls = %d, want 1", calls)
+	}
+	if len(matches) != 1 || matches[0].Placement != lorebooks.PlacementTransient {
+		t.Fatalf("matches = %+v, want the transient hit", matches)
+	}
+}
+
+// TestScoreMatchIsNotUsedInRecursion pins the cost decision: BM25 is a pass-0
+// method. A recursion-only entry whose phrase is not a substring of the grown
+// corpus must not fire through score matching.
+func TestScoreMatchIsNotUsedInRecursion(t *testing.T) {
+	t.Parallel()
+	ctx := lorebooks.Context{
+		Chat:        []lorebooks.Turn{{ID: 1, Text: "the red scales and the dragon", Role: "user", Tokens: 7}},
+		CurrentTurn: 1,
+	}
+	root := mustEntry(t, "scales", lorebooks.Spec{
+		Description: "The cave holds the red and the dragon.",
+		Keyword:     &lorebooks.Keyword{List: []string{"scales"}},
+	})
+	root.ID = 1
+	// Level 0: substring "red dragon" is absent, BM25 sees both terms.
+	level0 := mustEntry(t, "score-level0", lorebooks.Spec{
+		Description: "A red wyrm.",
+		Keyword:     &lorebooks.Keyword{List: []string{"red dragon"}},
+		Scope:       lorebooks.ScopeSpec{Lorebooks: ptrBool(true)},
+	})
+	level0.ID = 2
+	// Level 1: same phrase, but score matching is not a recursion method.
+	level1 := mustEntry(t, "score-level1", lorebooks.Spec{
+		Description: "A drake.",
+		Keyword:     &lorebooks.Keyword{List: []string{"red dragon"}},
+		Scope: lorebooks.ScopeSpec{
+			Lorebooks: ptrBool(true), RecursionOnly: ptrInt(1), RecursionMax: ptrInt(1),
+		},
+	})
+	level1.ID = 3
+
+	matches := lorebooks.Evaluate([]lorebooks.Entry{root, level0, level1}, ctx, nil)
+	seen := map[string]bool{}
+	for _, m := range matches {
+		seen[m.Entry.Name] = true
+	}
+	if !seen["score-level0"] {
+		t.Fatalf("score matching should still work at level 0: %+v", matches)
+	}
+	if seen["score-level1"] {
+		t.Fatalf("score matching must not run in a recursion pass: %+v", matches)
+	}
+}
+
+// TestRecursionMaxZeroDisables pins that a zero depth means "no recursion" for
+// that entry while an explicit 1 allows exactly one extra pass.
+func TestRecursionMaxZeroDisables(t *testing.T) {
+	t.Parallel()
+	ctx := lorebooks.Context{
+		Chat:        []lorebooks.Turn{{ID: 1, Text: "you enter the cave", Role: "user", Tokens: 5}},
+		CurrentTurn: 1,
+	}
+	root := mustEntry(t, "cave", lorebooks.Spec{
+		Description: "A hidden sigil marks the wall.",
+		Keyword:     &lorebooks.Keyword{List: []string{"cave"}},
+	})
+	root.ID = 1
+	off := mustEntry(t, "sigil-off", lorebooks.Spec{
+		Description: "The sigil stays dark.",
+		Keyword:     &lorebooks.Keyword{List: []string{"hidden sigil"}},
+		Scope: lorebooks.ScopeSpec{
+			Lorebooks: ptrBool(true), RecursionMax: ptrInt(0),
+		},
+	})
+	off.ID = 2
+	on := mustEntry(t, "sigil-on", lorebooks.Spec{
+		Description: "The sigil glows.",
+		Keyword:     &lorebooks.Keyword{List: []string{"hidden sigil"}},
+		Scope: lorebooks.ScopeSpec{
+			Lorebooks: ptrBool(true), RecursionMax: ptrInt(1),
+		},
+	})
+	on.ID = 3
+
+	matches := lorebooks.Evaluate([]lorebooks.Entry{root, off, on}, ctx, nil)
+	seen := map[string]bool{}
+	for _, m := range matches {
+		seen[m.Entry.Name] = true
+	}
+	if seen["sigil-off"] {
+		t.Fatalf("recursion_max 0 must not recurse: %+v", matches)
+	}
+	if !seen["sigil-on"] {
+		t.Fatalf("recursion_max 1 should allow one extra pass: %+v", matches)
+	}
+}
+
+// TestRecursionValidation pins the invariants that make the model coherent:
+// depth 0 is legal and round-trips, recursion_only cannot exceed the depth, and
+// recursion_only needs keywords because recursion is keyword-driven.
+func TestRecursionValidation(t *testing.T) {
+	t.Parallel()
+	zero, err := (lorebooks.Spec{
+		Description: "A sigil.",
+		Keyword:     &lorebooks.Keyword{List: []string{"sigil"}},
+		Scope:       lorebooks.ScopeSpec{RecursionMax: ptrInt(0)},
+	}).Normalize("zero")
+	if err != nil {
+		t.Fatalf("recursion_max 0 should be accepted: %v", err)
+	}
+	if zero.Scope.RecursionMax != 0 {
+		t.Fatalf("recursion_max = %d, want 0", zero.Scope.RecursionMax)
+	}
+	if spec := zero.Spec(); spec.Scope.RecursionMax == nil || *spec.Scope.RecursionMax != 0 {
+		t.Fatalf("explicit 0 must round-trip: %+v", spec.Scope)
+	}
+
+	_, err = (lorebooks.Spec{
+		Description: "A sigil.",
+		Keyword:     &lorebooks.Keyword{List: []string{"sigil"}},
+		Scope:       lorebooks.ScopeSpec{RecursionOnly: ptrInt(2), RecursionMax: ptrInt(1)},
+	}).Normalize("too-deep")
+	if err == nil {
+		t.Fatal("recursion_only above recursion_max must be rejected")
+	}
+
+	_, err = (lorebooks.Spec{
+		Description: "A sigil.",
+		Scope:       lorebooks.ScopeSpec{RecursionOnly: ptrInt(1)},
+	}).Normalize("no-keywords")
+	if err == nil {
+		t.Fatal("recursion_only without keywords must be rejected")
+	}
+
+	_, err = (lorebooks.Spec{
+		Description: "A sigil.",
+		Keyword:     &lorebooks.Keyword{List: []string{"sigil"}},
+		Probability: ptrFloat(50),
+		Scope:       lorebooks.ScopeSpec{RecursionOnly: ptrInt(1)},
+	}).Normalize("prob")
+	if err == nil {
+		t.Fatal("recursion_only with probability must be rejected (probability is pass 0)")
+	}
+
+	_, err = (lorebooks.Spec{
+		Description: "A sigil.",
+		Keyword:     &lorebooks.Keyword{List: []string{"sigil"}},
+		OnTurnCount: ptrInt(2),
+		Scope:       lorebooks.ScopeSpec{RecursionOnly: ptrInt(1)},
+	}).Normalize("cadence")
+	if err == nil {
+		t.Fatal("recursion_only with on_turn_count must be rejected (cadence is pass 0)")
+	}
+	e := mustEntry(t, "validate", lorebooks.Spec{Description: "A sigil."})
+	e.Scope.RecursionOnly = 1
+	e.Keywords = nil
+	if err := lorebooks.Validate(e); err == nil {
+		t.Fatal("Validate must reject recursion_only without keywords")
+	}
+}

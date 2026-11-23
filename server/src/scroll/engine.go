@@ -190,6 +190,7 @@ func (m *Manager) Stale(chatID int64) {
 		e.built = false
 		e.dirtyFrom = -1
 		e.previousResponseID = ""
+		e.responsePrefixHash = ""
 		e.mu.Unlock()
 	}
 }
@@ -276,6 +277,11 @@ type Engine struct {
 	deathAt            int64
 	promptCacheKey     string
 	previousResponseID string
+	// responsePrefixHash is the prefix hash that produced previousResponseID.
+	// An id is only reused while the cached prefix still matches; a rebuild or
+	// any prefix change means the provider would continue a different
+	// transcript, so the id is dropped instead.
+	responsePrefixHash string
 	prefixHash         string
 
 	// Living lorebook state: tags baked into the consolidated static
@@ -396,6 +402,7 @@ func (e *Engine) refreshPromptCache(settings defaults.Scroll, rulesRevision stri
 	}
 	if settings.Cache.PreviousResponseID == "off" {
 		e.previousResponseID = ""
+		e.responsePrefixHash = ""
 	}
 }
 
@@ -425,7 +432,20 @@ func (m *Manager) setResponseID(ctx context.Context, chatID, connID int64, suffi
 	e := m.engineFor(chatID, id)
 	e.mu.Lock()
 	e.previousResponseID = responseID
+	e.responsePrefixHash = e.prefixHash
 	e.mu.Unlock()
+}
+
+// reusableResponseID returns the stored provider response id only when it was
+// produced by the cached prefix that is about to be sent. A rebuild or any
+// prefix change invalidates the id: reusing it would point the provider at a
+// different transcript and can only waste or corrupt its cache.
+func (e *Engine) reusableResponseID() string {
+	if e.previousResponseID == "" || e.responsePrefixHash == "" ||
+		e.responsePrefixHash != e.prefixHash {
+		return ""
+	}
+	return e.previousResponseID
 }
 
 // recount recomputes token totals and the scroll turn count.
@@ -473,7 +493,7 @@ func (e *Engine) snapshot(rb int) Payload {
 		RebuildTurns:       rb,
 		TurnsSinceRebuild:  e.turnsSinceRebuild,
 		PromptCacheKey:     e.promptCacheKey,
-		PreviousResponseID: e.previousResponseID,
+		PreviousResponseID: e.reusableResponseID(),
 	}
 }
 

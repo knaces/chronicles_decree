@@ -3,6 +3,7 @@ package apperr_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"testing"
 
 	"chronicles-decree/server/src/apperr"
@@ -20,6 +21,8 @@ func TestCode(t *testing.T) {
 		{"validation", apperr.ErrValidation, apperr.CodeValidation},
 		{"wrapped validation", errors.Join(errors.New("ctx"), apperr.ErrValidation), apperr.CodeValidation},
 		{"not configured", apperr.ErrNotConfigured, apperr.CodeNotConfigured},
+		{"upstream", apperr.ErrUpstream, apperr.CodeUpstream},
+		{"wrapped upstream", fmt.Errorf("%w: provider stream error: boom", apperr.ErrUpstream), apperr.CodeUpstream},
 		{"queue full", apperr.ErrQueueFull, apperr.CodeQueueFull},
 		{"busy", apperr.ErrBusy, apperr.CodeBusy},
 		{"conflict", apperr.ErrConflict, apperr.CodeConflict},

@@ -175,7 +175,8 @@ func (m *Manager) prepareGenerationFor(ctx context.Context, chatID, connID int64
 // (user response kind). Deferred party turns are already committed to
 // history by AppendTurn and get a transient notice instead.
 func (m *Manager) buildMessagesForGeneration(ctx context.Context, chatID int64) ([]api.Message, error) {
-	return m.universeResponseMessages(ctx, chatID, universeResponseUser, nil, nil, "")
+	msgs, _, err := m.universeResponseMessages(ctx, chatID, universeResponseUser, nil, nil, "")
+	return msgs, err
 }
 
 // streamGeneration calls the transport and forwards main deltas.

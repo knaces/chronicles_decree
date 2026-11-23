@@ -51,15 +51,19 @@ func (openAIProtocol) Stream(c *Client, ctx context.Context, rc ResolvedConnecti
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = res.Body.Close() }()
+	respBody := res.Body
+	if opts.Stream {
+		respBody = newIdleReader(res.Body, c.streamIdle())
+	}
+	defer func() { _ = respBody.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return "", StatusError(res)
 	}
 
 	if !opts.Stream {
-		return readNonStreaming(res.Body, onDelta)
+		return readNonStreaming(respBody, onDelta)
 	}
-	return readStreaming(res.Body, onDelta)
+	return readStreaming(respBody, onDelta)
 }
 
 func (openAIProtocol) ListModels(c *Client, ctx context.Context, rc ResolvedConnection, secret string) ([]Model, error) {

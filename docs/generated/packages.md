@@ -18,7 +18,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/bootstrap` | 1 | 1 | src/auth, src/storage |
 | `src/bundle` | 1 | 2 |  |
 | `src/character` | 7 | 10 | src/apperr, src/entitymedia, src/identity, src/imageasset, src/jsonc, src/library, src/lorebooks, src/macros, src/notify, src/refs, src/storage |
-| `src/chat` | 63 | 50 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/lorebooks, src/macros, src/media, src/refs, src/regex, src/scroll, src/storage, src/textmatch, src/tokenizer, src/universe, src/user |
+| `src/chat` | 63 | 51 | src/action, src/api, src/apperr, src/character, src/chat/prompt, src/chatsettings, src/defaults, src/identity, src/image, src/lorebookmgr, src/lorebooks, src/macros, src/media, src/refs, src/regex, src/scroll, src/storage, src/textmatch, src/tokenizer, src/universe, src/user |
 | `src/chat/prompt` | 1 | 1 | src/api, src/identity, src/macros, src/regex, src/scroll |
 | `src/chatsettings` | 2 | 2 | src/sparse |
 | `src/companion` | 5 | 3 |  |
@@ -43,7 +43,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/quickreplies` | 1 | 1 | src/apperr, src/storage |
 | `src/refs` | 1 | 1 |  |
 | `src/regex` | 1 | 1 | src/macros |
-| `src/scroll` | 13 | 13 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/refs, src/storage, src/tokenizer, src/universe, src/user |
+| `src/scroll` | 13 | 16 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/refs, src/storage, src/tokenizer, src/universe, src/user |
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/refs, src/regex, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |

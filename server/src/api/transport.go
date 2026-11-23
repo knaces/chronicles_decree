@@ -12,7 +12,11 @@ import (
 	"net"
 	"net/http"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
+
+	"chronicles-decree/server/src/apperr"
 )
 
 // Message is one provider chat message.
@@ -101,6 +105,24 @@ func (w *usageWire) usage() *Usage {
 // Client is the outbound OpenAI-compatible transport.
 type Client struct {
 	HTTP *http.Client
+	// StreamIdle bounds provider silence between stream reads. Zero uses
+	// DefaultStreamIdle. A stalled stream is closed and reported as a
+	// deadline, so one hung provider cannot hold a chat's generation lock
+	// (and its pool slots) forever.
+	StreamIdle time.Duration
+}
+
+// DefaultStreamIdle is the inactivity bound for a streaming reply. It is
+// deliberately generous: local models can take a long time before the first
+// token, and a long generation is fine as long as data keeps arriving.
+const DefaultStreamIdle = 180 * time.Second
+
+// streamIdle returns the effective inactivity bound.
+func (c *Client) streamIdle() time.Duration {
+	if c != nil && c.StreamIdle > 0 {
+		return c.StreamIdle
+	}
+	return DefaultStreamIdle
 }
 
 // NewClient builds a transport with a default HTTP client.
@@ -115,6 +137,9 @@ func NewClient() *Client {
 			IdleConnTimeout:       90 * time.Second,
 			TLSHandshakeTimeout:   10 * time.Second,
 			ExpectContinueTimeout: 1 * time.Second,
+			// A provider that accepts the connection but never answers must
+			// not hang the request forever; streaming keeps this bound too.
+			ResponseHeaderTimeout: 120 * time.Second,
 		},
 	}}
 }
@@ -283,10 +308,88 @@ func requestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[st
 	return body
 }
 
+// streamErrorWire is a provider's in-band error object. OpenRouter, NanoGPT,
+// and several OpenAI-compatible gateways report failures inside a 200 body
+// (mid-stream or as the whole body), which must become a real error instead
+// of an empty "success".
+type streamErrorWire struct {
+	Message string `json:"message"`
+	Type    string `json:"type"`
+	Code    any    `json:"code"`
+}
+
+func (e *streamErrorWire) text() string {
+	if e == nil {
+		return ""
+	}
+	if v := strings.TrimSpace(e.Message); v != "" {
+		return v
+	}
+	if v := strings.TrimSpace(e.Type); v != "" {
+		return v
+	}
+	if e.Code != nil {
+		if v := strings.TrimSpace(fmt.Sprint(e.Code)); v != "" {
+			return v
+		}
+	}
+	return "unspecified"
+}
+
+// idleReader closes a response body that stays silent for longer than the
+// bound. A stalled provider then surfaces as a deadline error instead of a
+// read that never returns.
+type idleReader struct {
+	body      io.ReadCloser
+	timeout   time.Duration
+	timer     *time.Timer
+	stalled   atomic.Bool
+	err       atomic.Value // error
+	closeOnce sync.Once
+}
+
+func newIdleReader(body io.ReadCloser, timeout time.Duration) *idleReader {
+	if timeout <= 0 {
+		timeout = DefaultStreamIdle
+	}
+	r := &idleReader{body: body, timeout: timeout}
+	r.timer = time.AfterFunc(timeout, r.expire)
+	return r
+}
+
+func (r *idleReader) expire() {
+	r.err.Store(fmt.Errorf("api: provider stream idle for %s: %w", r.timeout, context.DeadlineExceeded))
+	r.stalled.Store(true)
+	r.closeBody()
+}
+
+func (r *idleReader) Read(p []byte) (int, error) {
+	r.timer.Reset(r.timeout)
+	n, err := r.body.Read(p)
+	if r.stalled.Load() && n == 0 {
+		if v, ok := r.err.Load().(error); ok {
+			return 0, v
+		}
+		return 0, fmt.Errorf("api: provider stream idle: %w", context.DeadlineExceeded)
+	}
+	return n, err
+}
+
+func (r *idleReader) Close() error {
+	r.timer.Stop()
+	r.closeBody()
+	return nil
+}
+
+func (r *idleReader) closeBody() {
+	r.closeOnce.Do(func() { _ = r.body.Close() })
+}
+
 // readNonStreaming decodes a classic completion response.
 func readNonStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 	var out struct {
-		ID      string `json:"id"`
+		ID      string           `json:"id"`
+		Error   *streamErrorWire `json:"error"`
 		Choices []struct {
 			Message struct {
 				Content          string `json:"content"`
@@ -298,7 +401,10 @@ func readNonStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 		Usage *usageWire `json:"usage"`
 	}
 	if err := json.NewDecoder(r).Decode(&out); err != nil {
-		return "", fmt.Errorf("api: decode response: %w", err)
+		return "", fmt.Errorf("%w: api: decode response: %v", apperr.ErrUpstream, err)
+	}
+	if out.Error != nil {
+		return "", fmt.Errorf("%w: error object: %s", apperr.ErrUpstream, out.Error.text())
 	}
 	if usage := out.Usage.usage(); usage != nil {
 		if err := onDelta(Delta{Usage: usage}); err != nil {
@@ -333,17 +439,25 @@ func readStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var full strings.Builder
+	sawData := false
+	var probe strings.Builder // bounded non-SSE body, only for the error message
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if !strings.HasPrefix(line, "data:") {
+			if probe.Len() < 2048 {
+				probe.WriteString(line)
+				probe.WriteString(" ")
+			}
 			continue
 		}
+		sawData = true
 		data := strings.TrimSpace(strings.TrimPrefix(line, "data:"))
 		if data == "[DONE]" {
 			break
 		}
 		var chunk struct {
-			ID      string `json:"id"`
+			ID      string           `json:"id"`
+			Error   *streamErrorWire `json:"error"`
 			Choices []struct {
 				Delta struct {
 					Content          string `json:"content"`
@@ -356,6 +470,12 @@ func readStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 		}
 		if err := json.Unmarshal([]byte(data), &chunk); err != nil {
 			continue // tolerate provider keepalives / non-chat frames
+		}
+		if chunk.Error != nil {
+			// A gateway reported a failure after the 200 headers. Returning
+			// the partial text as a success would persist a truncated reply.
+			return full.String(), fmt.Errorf("%w: stream error: %s",
+				apperr.ErrUpstream, chunk.Error.text())
 		}
 		if usage := chunk.Usage.usage(); usage != nil {
 			if err := onDelta(Delta{Usage: usage}); err != nil {
@@ -387,7 +507,36 @@ func readStreaming(r io.Reader, onDelta func(Delta) error) (string, error) {
 	if err := scanner.Err(); err != nil {
 		return full.String(), fmt.Errorf("api: stream read: %w", err)
 	}
+	if !sawData {
+		// A 200 with an HTML/JSON error page (or any non-SSE body) is a
+		// provider failure, not an empty reply.
+		return full.String(), fmt.Errorf("%w: non-SSE response%s",
+			apperr.ErrUpstream, nonSSEDetail(probe.String()))
+	}
 	return full.String(), nil
+}
+
+// nonSSEDetail extracts the most useful part of a non-SSE 200 body: an
+// in-band error message when the body is a JSON error object, otherwise a
+// short snippet.
+func nonSSEDetail(body string) string {
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return ""
+	}
+	var wire struct {
+		Error *streamErrorWire `json:"error"`
+	}
+	if err := json.Unmarshal([]byte(body), &wire); err == nil && wire.Error != nil {
+		if text := wire.Error.text(); text != "" {
+			return ": " + text
+		}
+	}
+	const limit = 200
+	if len(body) > limit {
+		body = body[:limit] + "…"
+	}
+	return ": " + body
 }
 
 // firstNonEmpty returns the first non-empty trimmed value.

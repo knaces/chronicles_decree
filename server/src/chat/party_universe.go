@@ -34,11 +34,15 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 		if err != nil {
 			return err
 		}
-		msgs, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, mainReply)
+		msgs, specialized, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, mainReply)
 		if err != nil {
 			return err
 		}
-		m.applyCacheHints(ctx, chatID, gen, settings.UniverseGeneration.Party.ConnectionID)
+		// A specialized reaction does not share the main payload prefix, so it
+		// neither reads nor stores the main cache chain.
+		if !specialized {
+			m.applyCacheHints(ctx, chatID, gen, settings.UniverseGeneration.Party.ConnectionID)
+		}
 		meta := storage.TurnMeta{
 			GroupID: groupID, Slot: "universe:1", Phase: "universe_reaction",
 			OwnerKind: "universe", TargetKind: "party_group", GroupMode: "grouped", Source: "llm",
@@ -54,7 +58,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 		}
 		pos := mainPosition + float64(len(members)+1)*1000
 		m.reserveUniverseDraft(ctx, chatID, groupID, "universe:1", pos, meta)
-		return m.streamUniverse(ctx, chatID, groupID, "universe:1", pos, gen, msgs, meta, emit)
+		return m.streamUniverse(ctx, chatID, groupID, "universe:1", pos, gen, msgs, meta, !specialized, emit)
 	case UniverseResponseIndividual:
 		limit := settings.ChainLimit
 		if limit < 1 {
@@ -68,11 +72,13 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 			if err != nil {
 				return err
 			}
-			msgs, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, mainReply)
+			msgs, specialized, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, mainReply)
 			if err != nil {
 				return err
 			}
-			m.applyCacheHints(ctx, chatID, gen, settings.UniverseGeneration.Party.ConnectionID)
+			if !specialized {
+				m.applyCacheHints(ctx, chatID, gen, settings.UniverseGeneration.Party.ConnectionID)
+			}
 			slot := fmt.Sprintf("universe:%d", i+1)
 			meta := storage.TurnMeta{
 				GroupID: groupID, Slot: slot, Phase: "universe_reaction",
@@ -85,7 +91,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 			}
 			pos := mainPosition + float64(len(members)+1+i)*1000
 			m.reserveUniverseDraft(ctx, chatID, groupID, slot, pos, meta)
-			if err := m.streamUniverse(ctx, chatID, groupID, slot, pos, gen, msgs, meta, emit); err != nil {
+			if err := m.streamUniverse(ctx, chatID, groupID, slot, pos, gen, msgs, meta, !specialized, emit); err != nil {
 				return err
 			}
 		}
@@ -106,7 +112,7 @@ func membersForResult(members []partyMember, r partyResult) []partyMember {
 // streamUniverse streams a universe reaction as party events. Its pending
 // placeholder is dropped when the call fails, so the tail never keeps an
 // empty reserved row.
-func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slot string, position float64, gen *generation, msgs []api.Message, meta storage.TurnMeta, emit func(ReplyEvent) error) error {
+func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slot string, position float64, gen *generation, msgs []api.Message, meta storage.TurnMeta, rememberID bool, emit func(ReplyEvent) error) error {
 	key := draftKeyFor(groupID, slot)
 	if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: StreamUniverseReaction}); err != nil {
 		_ = m.DeleteDraft(ctx, chatID, key)
@@ -150,7 +156,9 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
 		return nil
 	}
-	m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, false)
+	if rememberID {
+		m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, false)
+	}
 	gen.reasoning = thinking.String()
 	if final == "" {
 		final = raw.String()
@@ -159,6 +167,13 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 	replyCtx := replyContextFromMeta(groupID, meta)
 	blocks := m.extractReplyBlocks(ctx, chatID, final, false, replyCtx)
 	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyResponse)
+	if strings.TrimSpace(text) == "" {
+		// No reaction text (empty provider reply or a rule that removed it):
+		// drop the reserved placeholder and write no turn, matching the party
+		// path. A reaction is optional; it is not an error.
+		_ = m.DeleteDraft(ctx, chatID, key)
+		return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: StreamUniverseReaction, Text: ""})
+	}
 	if _, err := m.CreateDraft(ctx, chatID, DraftState{
 		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "universe_reaction",
 		OwnerKind: "universe", TargetKind: meta.TargetKind,
@@ -213,7 +228,6 @@ func (m *Manager) streamPartyRaw(ctx context.Context, chatID int64, gen *generat
 	if err != nil {
 		return "", nil, err
 	}
-	m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, false)
 	gen.reasoning = thinking.String()
 	if final == "" {
 		final = raw.String()

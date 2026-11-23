@@ -302,13 +302,19 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 		return fmt.Errorf("%w: %s", apperr.ErrValidation, report.HardError)
 	}
 
-	// LB is the lowest hard priority: if CT/MRT leave less room than the lore
-	// ceiling, re-render lore down to the available room and re-plan once.
-	if !e.budgetCfg.AllowLoreOverage {
+	hardBlocks := func(r BudgetReport) int {
+		return r.Hard.Instruct + r.Hard.CurrentTurn + r.Hard.Recent + r.Hard.Lore
+	}
+
+	// LB is the lowest hard priority: when the hard blocks would exceed MCW,
+	// trim lore to the room left after INSTRUCT + CT + MRT. ignore_budget
+	// entries are exempt from the lore budget, not from the window: they are
+	// never dropped here, so if they are the only lore left the final check
+	// below fails. Overage mode relaxes the lore budget, never MCW.
+	if hardBlocks(report) > maxWindow {
 		// report.Hard.Instruct already excludes the baked lore block; LB is the
 		// actual lore usage added below the protected INSTRUCT + CT + MRT.
-		hardNoLore := report.Hard.Instruct
-		available := maxWindow - hardNoLore - report.Hard.CurrentTurn - report.Hard.Recent
+		available := maxWindow - report.Hard.Instruct - report.Hard.CurrentTurn - report.Hard.Recent
 		if available < 0 {
 			available = 0
 		}
@@ -332,14 +338,37 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 			}
 		}
 	}
-	// Hard inserts (instructions, CT, MRT, ignore-budget lore) cannot be
-	// trimmed. If they alone exceed MCW, fail loudly instead of returning a
-	// payload the provider will reject.
-	hardTotal := report.Hard.Instruct + report.Hard.CurrentTurn + report.Hard.Recent + report.Hard.Lore
-	if hardTotal > maxWindow {
+
+	// MRT is a budget too. Once every available lore token is gone, drop the
+	// oldest recent rounds, at most half the configured set, and stop as soon
+	// as the hard blocks fit. Instructions and the current turn are never
+	// sacrificed; the protected-minimum error above covers them.
+	cfg := e.budgetCfg
+	configuredRounds := cfg.RecentRounds
+	floor := configuredRounds - configuredRounds/2
+	for cfg.RecentRounds > floor && report.Hard.Recent > 0 && hardBlocks(report) > maxWindow {
+		cfg.RecentRounds--
+		scrollBlocks, volatileTurnBlocks, summaryText, report = allocateBudget(
+			turns, e.counter, maxWindow, e.turnGrouping, cfg,
+			instruct, lore, e.loreBudget, loreOverage)
+		if report.HardError != "" {
+			e.budget = report
+			return fmt.Errorf("%w: %s", apperr.ErrValidation, report.HardError)
+		}
+	}
+	if cfg.RecentRounds < configuredRounds {
+		report.Warnings = append(report.Warnings, fmt.Sprintf(
+			"recent rounds trimmed from %d to %d to fit the window",
+			configuredRounds, cfg.RecentRounds))
+	}
+	// Nothing else can be sacrificed: the protected minimum plus untrimmable
+	// lore cannot fit MCW.
+	if hardBlocks(report) > maxWindow {
 		e.budget = report
-		return fmt.Errorf("%w: hard requirements use %d of %d tokens; trim instructions, recent rounds, or ignore_budget lore",
-			apperr.ErrValidation, hardTotal, maxWindow)
+		return fmt.Errorf("%w: prompt cannot fit: instructions %d + current turn %d + recent rounds %d + lore %d = %d of %d tokens; raise the window, shorten instructions or the current turn, or shrink ignore_budget lore",
+			apperr.ErrValidation,
+			report.Hard.Instruct, report.Hard.CurrentTurn, report.Hard.Recent,
+			report.Hard.Lore, hardBlocks(report), maxWindow)
 	}
 	e.budget = report
 	e.budget.Hard.LoreBaked = e.loreBakedTokens

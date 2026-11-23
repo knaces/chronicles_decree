@@ -467,6 +467,10 @@ func writeError(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, errorBody{Error: err.Error(), Code: apperr.CodeConflict})
 	case errors.Is(err, apperr.ErrJobNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody{Error: err.Error(), Code: apperr.CodeJobNotFound})
+	case errors.Is(err, apperr.ErrUpstream):
+		// The provider failed us; the caller did nothing wrong. The message
+		// carries the provider's own explanation.
+		writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error(), Code: apperr.CodeUpstream})
 	case errors.Is(err, apperr.ErrNotConfigured):
 		// A missing precondition the user fixes in settings; the UI routes
 		// this code to the connection guide.

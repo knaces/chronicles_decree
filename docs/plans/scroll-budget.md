@@ -60,15 +60,18 @@ while LB is the one that actually absorbs a deficit.
 AT = max(0, MCW − INSTRUCT − CT − MRT − LB)
 ```
 
-Earlier items are guaranteed; later items absorb a deficit. **LB is starved
-last** (lowest priority). If `INSTRUCT + CT` alone exceeds MCW, that is a
-**hard error** — the protected minimum cannot be built. The error names the
-instruction token count, the current-turn count, and the window so the
-user can make an informed adjustment. If MRT and/or LB push the total hard
-blocks over MCW while `INSTRUCT + CT` still fit, the engine keeps going with a
-hard warning ("no room for history; every turn will rebuild"). There is no
-instruction-cap setting: instructions are never silently truncated. The only
-protection is the protected-minimum error above.
+Earlier items are guaranteed; later items absorb a deficit. **LB is the first
+thing sacrificed** (lowest priority): when the hard blocks would exceed MCW,
+non-`ignore_budget` lore is trimmed to the room left after INSTRUCT + CT + MRT.
+If that is not enough, the oldest recent rounds are dropped, at most half of
+the configured `recent_rounds` (`floor(N/2)`), until the sum fits. Only then
+does the pull fail: `INSTRUCT + CT` alone over MCW, or the protected minimum
+plus untrimmable `ignore_budget` lore over MCW after the round concession. The
+error names the components so the user can adjust. The payload never exceeds
+MCW. Reaching `AT = 0` (or a very small AT) is a warning, not an error: there
+is no room for history or appends and every new turn rebuilds.
+`allow_lore_overage` relaxes the lore budget, never MCW. There is no
+instruction-cap setting: instructions are never silently truncated.
 
 ## 4. Allocation of AT
 

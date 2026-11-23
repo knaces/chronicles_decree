@@ -337,11 +337,18 @@ func (s Spec) Normalize(name string) (Entry, error) {
 		RecursionMax:  intValue(s.Scope.RecursionMax, DefaultRecursionMax),
 		RecursionOnly: intValue(s.Scope.RecursionOnly, 0),
 	}
-	if scope.RecursionMax <= 0 {
-		scope.RecursionMax = DefaultRecursionMax
+	// 0 disables recursion (a single pass); only an omitted field takes the
+	// default depth. Recursion is keyword-driven, so "recursion only" needs a
+	// keyword list and cannot exceed the depth.
+	if scope.RecursionMax < 0 {
+		return Entry{}, fmt.Errorf("lorebook %q: recursion_max must be >= 0", name)
 	}
 	if scope.RecursionOnly < 0 {
 		return Entry{}, fmt.Errorf("lorebook %q: recursion_only must be >= 0", name)
+	}
+	if scope.RecursionOnly > scope.RecursionMax {
+		return Entry{}, fmt.Errorf("lorebook %q: recursion_only %d exceeds recursion_max %d",
+			name, scope.RecursionOnly, scope.RecursionMax)
 	}
 	turnCount := intValue(s.OnTurnCount, 0)
 	if matchTurns < 0 || matchTokens < 0 || turnCount < 0 {
@@ -352,6 +359,18 @@ func (s Spec) Normalize(name string) (Entry, error) {
 		if kw = strings.TrimSpace(kw); kw != "" {
 			keywords = append(keywords, kw)
 		}
+	}
+	if scope.RecursionOnly > 0 && len(keywords) == 0 {
+		return Entry{}, fmt.Errorf("lorebook %q: recursion_only requires keywords (recursion only chains keyword matches)", name)
+	}
+	// Probability and cadence are pass-0 methods. A reference that may only
+	// fire in a recursion pass would silently ignore them, so reject the
+	// combination instead of storing dead configuration.
+	if scope.RecursionOnly > 0 && s.Probability != nil {
+		return Entry{}, fmt.Errorf("lorebook %q: recursion_only cannot be combined with probability (probability is a pass-0 method)", name)
+	}
+	if scope.RecursionOnly > 0 && turnCount > 0 {
+		return Entry{}, fmt.Errorf("lorebook %q: recursion_only cannot be combined with on_turn_count (cadence is a pass-0 method)", name)
 	}
 	bm25 := ScoreMatch{}
 	bm25Enabled := true
@@ -461,6 +480,25 @@ func Validate(e Entry) error {
 	case "", TurnUser, TurnUniverse, TurnAny:
 	default:
 		return fmt.Errorf("lorebook %q: turn_type %q must be user|universe|any", e.Name, e.TurnType)
+	}
+	if e.Scope.RecursionMax < 0 {
+		return fmt.Errorf("lorebook %q: recursion_max must be >= 0", e.Name)
+	}
+	if e.Scope.RecursionOnly < 0 {
+		return fmt.Errorf("lorebook %q: recursion_only must be >= 0", e.Name)
+	}
+	if e.Scope.RecursionOnly > e.Scope.RecursionMax {
+		return fmt.Errorf("lorebook %q: recursion_only %d exceeds recursion_max %d",
+			e.Name, e.Scope.RecursionOnly, e.Scope.RecursionMax)
+	}
+	if e.Scope.RecursionOnly > 0 && len(e.Keywords) == 0 {
+		return fmt.Errorf("lorebook %q: recursion_only requires keywords", e.Name)
+	}
+	if e.Scope.RecursionOnly > 0 && e.ProbabilitySet {
+		return fmt.Errorf("lorebook %q: recursion_only cannot be combined with probability", e.Name)
+	}
+	if e.Scope.RecursionOnly > 0 && e.TurnCount > 0 {
+		return fmt.Errorf("lorebook %q: recursion_only cannot be combined with on_turn_count", e.Name)
 	}
 	return nil
 }

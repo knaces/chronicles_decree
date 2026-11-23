@@ -137,6 +137,12 @@ func (m *Manager) addDraftVariantLocked(ctx context.Context, chatID int64, key s
 		m.draftMu.Unlock()
 		return DraftState{}, fmt.Errorf("chat: draft %s lost during regeneration", key)
 	}
+	// A provider that returns nothing must not become a blank variant the
+	// user can select and commit.
+	if strings.TrimSpace(v.Text) == "" {
+		m.draftMu.Unlock()
+		return DraftState{}, fmt.Errorf("%w: empty reply", apperr.ErrUpstream)
+	}
 	if v.Summary == "" {
 		if summary, ok := m.takeCommandSummary(chatID, d.groupID, identityOfDraft(d)); ok {
 			v.Summary = summary
@@ -196,9 +202,10 @@ func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID s
 			continue
 		}
 		v := d.variants[d.index]
-		// An untouched blank greeting (the no-scenario default) is not a
-		// message; drop it instead of committing an empty assistant turn.
-		if strings.TrimSpace(v.Text) == "" && d.kind == "greeting" {
+		// A whitespace-only variant is never a message: the untouched blank
+		// greeting default and any suppressed reply are dropped instead of
+		// committing an empty assistant turn.
+		if strings.TrimSpace(v.Text) == "" {
 			continue
 		}
 		meta := withReasoning(d.meta, v.Reasoning)

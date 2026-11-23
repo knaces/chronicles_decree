@@ -681,14 +681,14 @@ export class LorebookEntryEditor extends LitElement {
             <div class="grid-2">
               <label class="field">recursion max <ui-help
                 label="recursion max"
-                text="How many rounds of references-triggering-references may run (1 = no recursion)."
+                text="How many extra keyword passes may follow a match (0 = no recursion, 1 = one extra pass). Only keyword matches chain; probability never re-rolls."
               ></ui-help>
-                <input type="number" min="1" .value=${String(scope.recursion_max ?? 1)}
+                <input type="number" min="0" .value=${String(scope.recursion_max ?? 1)}
                   @change=${(e: Event) => this.setScope({ recursion_max: this.number(e) })} />
               </label>
               <label class="field">recursion only <ui-help
                 label="recursion only"
-                text="Only fire when reached through another reference, never as a first match (0 = off)."
+                text="Only fire when reached through another reference, never as a first match (0 = off). Needs keywords, and cannot combine with probability or turn cadence (both run only on the first pass)."
               ></ui-help>
                 <input type="number" min="0" .value=${String(scope.recursion_only ?? 0)}
                   @change=${(e: Event) => this.setScope({ recursion_only: this.number(e) })} />

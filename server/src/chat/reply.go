@@ -8,9 +8,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
@@ -164,6 +166,17 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	replyCtx := replyContextFromMeta(groupID, mainMeta)
 	blocks := m.extractReplyBlocks(ctx, chatID, final, true, replyCtx)
 	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToUserResponse)
+
+	// An empty provider reply is a failure, not a silent success: a blank
+	// assistant turn hides the problem and pollutes the Scroll.
+	if strings.TrimSpace(final) == "" {
+		return fmt.Errorf("%w: empty reply", apperr.ErrUpstream)
+	}
+	// Text a rule or action removed is deliberate suppression: no draft, no
+	// blank row, and no reactions to a message the user never sees.
+	if strings.TrimSpace(visible) == "" {
+		return emit(ReplyEvent{Kind: ReplyEventDone, Text: ""})
+	}
 
 	// The main universe reply becomes a transient draft. Its summary is
 	// written by command rules (the seeded <preplan> rule by default).

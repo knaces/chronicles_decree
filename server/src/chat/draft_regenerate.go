@@ -59,7 +59,7 @@ func (m *Manager) RegenerateDraft(ctx context.Context, chatID int64, key string,
 			if snapshot.Meta.GroupMode == "grouped" {
 				kind = universeResponseGroupParty
 			}
-			msgs, err = m.universeResponseMessages(ctx, chatID, kind, nil, results, m.mainDraftText(chatID, snapshot.GroupID))
+			msgs, _, err = m.universeResponseMessages(ctx, chatID, kind, nil, results, m.mainDraftText(chatID, snapshot.GroupID))
 		}
 	default:
 		return fmt.Errorf("%w: unsupported draft regeneration", apperr.ErrValidation)
@@ -230,7 +230,7 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		if target.Meta.TargetKind == "party_group" {
 			kind = universeResponseGroupParty
 		}
-		msgs, err = m.universeResponseMessages(ctx, chatID, kind, nil, partyResults, mainTurnReply(groupTurns))
+		msgs, _, err = m.universeResponseMessages(ctx, chatID, kind, nil, partyResults, mainTurnReply(groupTurns))
 	} else if target.Meta.OwnerKind == "party" {
 		msgs, _, err = m.partyMessagesForMember(ctx, chatID, member, false, mainTurnReply(groupTurns))
 	} else {
@@ -256,6 +256,10 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		Prompt: m.promptMetaFor(ctx, chatID, gen, msgs, final),
 	})
 	if err != nil {
+		// The reopened group still holds the previous variants; re-arm its
+		// autosave so a failed regeneration cannot leave committed history
+		// sitting in a timer-less carousel.
+		m.armGroupTimer(chatID, groupID)
 		return err
 	}
 	anchor := target.Meta.AnchorTurnID

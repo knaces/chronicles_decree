@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"testing"
 	"time"
+
+	"chronicles-decree/server/src/apperr"
 )
 
 // bareJobManager is the registry-only manager used by forgetChat tests; it
@@ -261,5 +263,15 @@ func TestJobManagerClose(t *testing.T) {
 	if len(jm.jobs) != 0 || len(jm.byChat) != 0 || len(jm.pending) != 0 {
 		t.Fatalf("job state not cleared: jobs=%d byChat=%d pending=%d",
 			len(jm.jobs), len(jm.byChat), len(jm.pending))
+	}
+}
+
+// TestClassifyFailureUpstreamIsTerminal pins that a provider which answered
+// with an in-band error, a non-SSE body, or an empty reply is not retried:
+// retrying cannot change the answer and delays the error by the backoff ladder.
+func TestClassifyFailureUpstreamIsTerminal(t *testing.T) {
+	err := fmt.Errorf("%w: non-SSE response: no credits left", apperr.ErrUpstream)
+	if got := classifyFailure(err); got != failureValidation {
+		t.Fatalf("class = %v, want failureValidation (terminal)", got)
 	}
 }

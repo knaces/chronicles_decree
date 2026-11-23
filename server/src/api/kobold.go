@@ -119,14 +119,18 @@ func (c *Client) streamKobold(
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = res.Body.Close() }()
+	respBody := res.Body
+	if opts.Stream {
+		respBody = newIdleReader(res.Body, c.streamIdle())
+	}
+	defer func() { _ = respBody.Close() }()
 	if res.StatusCode < 200 || res.StatusCode >= 300 {
 		return "", StatusError(res)
 	}
 	if !opts.Stream {
-		return readKoboldResult(res.Body)
+		return readKoboldResult(respBody)
 	}
-	return readKoboldStream(res.Body, onDelta)
+	return readKoboldStream(respBody, onDelta)
 }
 
 func koboldRequestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) map[string]any {
@@ -209,6 +213,7 @@ func readKoboldStream(r io.Reader, onDelta func(Delta) error) (string, error) {
 	scanner := bufio.NewScanner(r)
 	scanner.Buffer(make([]byte, 0, 64*1024), 4*1024*1024)
 	var out strings.Builder
+	sawFrame := false
 	for scanner.Scan() {
 		line := strings.TrimSpace(scanner.Text())
 		if line == "" || strings.HasPrefix(line, "event:") {
@@ -224,8 +229,12 @@ func readKoboldStream(r io.Reader, onDelta func(Delta) error) (string, error) {
 		if err := json.Unmarshal([]byte(line), &frame); err != nil {
 			continue
 		}
-		if reason, ok := frame["finish_reason"]; ok && reason != nil {
-			break
+		sawFrame = true
+		if rawErr, ok := frame["error"]; ok && rawErr != nil {
+			// In-band gateway failure: report it instead of returning the
+			// partial text as a finished reply.
+			return out.String(), fmt.Errorf("%w: stream error: %s",
+				apperr.ErrUpstream, koboldFrameError(rawErr))
 		}
 		chunk := ""
 		for _, key := range []string{"token", "text", "content"} {
@@ -234,18 +243,40 @@ func readKoboldStream(r io.Reader, onDelta func(Delta) error) (string, error) {
 				break
 			}
 		}
-		if chunk == "" {
-			continue
+		if chunk != "" {
+			out.WriteString(chunk)
+			if err := onDelta(Delta{Text: chunk}); err != nil {
+				return out.String(), err
+			}
 		}
-		out.WriteString(chunk)
-		if err := onDelta(Delta{Text: chunk}); err != nil {
-			return out.String(), err
+		// Some builds send the last token and finish_reason in one frame:
+		// take the token before stopping.
+		if reason, ok := frame["finish_reason"]; ok && reason != nil {
+			break
 		}
 	}
 	if err := scanner.Err(); err != nil {
 		return out.String(), fmt.Errorf("api: read kobold stream: %w", err)
 	}
+	if !sawFrame {
+		return out.String(), fmt.Errorf("%w: non-SSE response", apperr.ErrUpstream)
+	}
 	return out.String(), nil
+}
+
+// koboldFrameError renders the provider's in-band error value.
+func koboldFrameError(value any) string {
+	if obj, ok := value.(map[string]any); ok {
+		for _, key := range []string{"message", "msg", "detail", "error"} {
+			if text, ok := obj[key].(string); ok && strings.TrimSpace(text) != "" {
+				return strings.TrimSpace(text)
+			}
+		}
+	}
+	if text := strings.TrimSpace(fmt.Sprint(value)); text != "" {
+		return text
+	}
+	return "unspecified"
 }
 
 func (c *Client) listModelsKobold(ctx context.Context, rc ResolvedConnection, secret string) ([]Model, error) {

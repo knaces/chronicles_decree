@@ -13,9 +13,10 @@ import (
 
 // queueTransport returns scripted replies in order and records requests.
 type queueTransport struct {
-	replies []string
-	calls   [][]api.Message
-	rcs     []api.ResolvedConnection
+	replies     []string
+	responseIDs []string
+	calls       [][]api.Message
+	rcs         []api.ResolvedConnection
 }
 
 func (q *queueTransport) Stream(_ context.Context, rc api.ResolvedConnection, _ string,
@@ -26,6 +27,16 @@ func (q *queueTransport) Stream(_ context.Context, rc api.ResolvedConnection, _ 
 	if len(q.replies) > 0 {
 		reply = q.replies[0]
 		q.replies = q.replies[1:]
+	}
+	id := ""
+	if len(q.responseIDs) > 0 {
+		id = q.responseIDs[0]
+		q.responseIDs = q.responseIDs[1:]
+	}
+	if id != "" {
+		if err := onDelta(api.Delta{ResponseID: id}); err != nil {
+			return "", err
+		}
 	}
 	if err := onDelta(api.Delta{Text: reply}); err != nil {
 		return "", err

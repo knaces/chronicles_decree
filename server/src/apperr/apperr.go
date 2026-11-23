@@ -8,7 +8,8 @@
 // storage.ErrInUse (HTTP 409). Queue and duplicate-work rejections use
 // ErrQueueFull (HTTP 429) and ErrBusy (HTTP 409). Precondition failures the
 // user fixes in settings (missing connection, unresolvable secret, missing
-// image target) use ErrNotConfigured.
+// image target) use ErrNotConfigured. Provider-side failures use ErrUpstream
+// (HTTP 502).
 package apperr
 
 import (
@@ -39,6 +40,11 @@ var (
 	// connection guide (D-037). It maps to HTTP 400 with code
 	// "not_configured".
 	ErrNotConfigured = errors.New("not configured")
+	// ErrUpstream marks a provider failure that is neither the caller's
+	// fault nor a bug in this server: an error object inside a stream, a
+	// 200 body that is not the expected wire format, or an empty generated
+	// reply. It maps to HTTP 502 with code "upstream".
+	ErrUpstream = errors.New("provider failure")
 )
 
 // Stable machine-readable codes. These are API surface: the UI branches on
@@ -51,6 +57,7 @@ const (
 	CodeQueueFull     = "queue_full"
 	CodeJobNotFound   = "job_not_found"
 	CodeNotConfigured = "not_configured"
+	CodeUpstream      = "upstream"
 	CodeConflict      = "conflict"
 	CodeUnauthorized  = "unauthorized"
 	CodeForbidden     = "forbidden"
@@ -68,6 +75,8 @@ func Code(err error) string {
 		return ""
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return CodeTimeout
+	case errors.Is(err, ErrUpstream):
+		return CodeUpstream
 	case errors.Is(err, ErrNotConfigured):
 		return CodeNotConfigured
 	case errors.Is(err, ErrValidation):

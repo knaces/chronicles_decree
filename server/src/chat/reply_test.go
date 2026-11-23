@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
@@ -421,5 +422,125 @@ func TestReplyPromptMetadata(t *testing.T) {
 	}
 	if edited.Meta.Prompt == nil || !edited.Meta.Prompt.Stale {
 		t.Fatalf("edited prompt = %+v, want stale", edited.Meta.Prompt)
+	}
+}
+
+// TestReplyEmptyProviderReplyFails pins that an empty provider reply is an
+// upstream failure, not a silent success with a blank turn (A-02/C-07).
+func TestReplyEmptyProviderReplyFails(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"   "}}, fakeSecrets{})
+
+	var sawDone bool
+	err := m.Reply(ctx, chatID, "hi", func(ev chat.ReplyEvent) error {
+		if ev.Kind == chat.ReplyEventDone {
+			sawDone = true
+		}
+		return nil
+	})
+	if !errors.Is(err, apperr.ErrUpstream) {
+		t.Fatalf("err = %v, want ErrUpstream", err)
+	}
+	if sawDone {
+		t.Fatal("done event emitted for an empty reply")
+	}
+	turns, _ := store.ListChatTurns(ctx, chatID)
+	if len(turns) != 1 || turns[0].Role != "user" {
+		t.Fatalf("turns = %+v, want only the user turn", turns)
+	}
+	groups, _ := m.ListDraftGroups(ctx, chatID)
+	if len(groups) != 0 {
+		t.Fatalf("groups = %+v, want none", groups)
+	}
+}
+
+// TestReplySuppressedByActionWritesNoTurn pins the deliberate-suppression path:
+// a reply whose visible text is removed by an action is not an error and not a
+// blank turn, and it creates no reaction group.
+func TestReplySuppressedByActionWritesNoTurn(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"<db>get</db>"}}, fakeSecrets{})
+
+	var sawDone bool
+	doneText := "unset"
+	err := m.Reply(ctx, chatID, "hi", func(ev chat.ReplyEvent) error {
+		if ev.Kind == chat.ReplyEventDone {
+			sawDone = true
+			doneText = ev.Text
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if !sawDone || doneText != "" {
+		t.Fatalf("done = %v text = %q, want an empty done", sawDone, doneText)
+	}
+	groups, _ := m.ListDraftGroups(ctx, chatID)
+	if len(groups) != 0 {
+		t.Fatalf("groups = %+v, want none", groups)
+	}
+	commitDrafts(t, m, chatID)
+	turns, _ := store.ListChatTurns(ctx, chatID)
+	if len(turns) != 1 || turns[0].Role != "user" {
+		t.Fatalf("turns = %+v, want only the user turn", turns)
+	}
+}
+
+// TestCommitSkipsBlankVariant pins the last-resort invariant: a draft holding
+// whitespace-only text never becomes a history row.
+func TestCommitSkipsBlankVariant(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	groupID := "g-blank-commit"
+	if err := m.CreateTurnGroup(ctx, chatID, groupID, 0, "transient"); err != nil {
+		t.Fatalf("CreateTurnGroup: %v", err)
+	}
+	if _, err := m.CreateDraft(ctx, chatID, chat.DraftState{
+		DraftKey: "group:" + groupID + ":main", GroupID: groupID,
+		Slot: "main", Kind: "reply", OwnerKind: "universe", TargetKind: "user",
+		Position: 1000, Variants: []string{"   "}, Index: 0, Dirty: true,
+	}); err != nil {
+		t.Fatalf("CreateDraft: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	if len(turns) != 0 {
+		t.Fatalf("turns = %+v, want no blank row", turns)
+	}
+}
+
+// TestRegenerateRejectsEmptyVariant pins that a regeneration producing nothing
+// keeps the existing variants instead of adding a blank one.
+func TestRegenerateRejectsEmptyVariant(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"first reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+	turns, _ := store.ListChatTurns(ctx, chatID)
+	if len(turns) < 2 {
+		t.Fatalf("turns = %+v, want a committed reply", turns)
+	}
+	target := turns[len(turns)-1]
+
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"   "}}, fakeSecrets{})
+	if err := m.RegenerateTurn(ctx, chatID, target.ID, noopEmit); !errors.Is(err, apperr.ErrUpstream) {
+		t.Fatalf("RegenerateTurn err = %v, want ErrUpstream", err)
+	}
+	main := draftBySlot(t, m, chatID, "main")
+	if len(main.Variants) != 1 || main.Variants[0] != "first reply" {
+		t.Fatalf("variants = %v, want the original reply only", main.Variants)
 	}
 }

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 )
 
 // --- Call resources and retry ---
@@ -222,6 +223,13 @@ const (
 )
 
 func classifyFailure(err error) failureClass {
+	// A provider that answered with an in-band error object, a non-SSE body,
+	// or an empty reply has decided: retrying the same request cannot change
+	// the answer and only delays the user-visible error by the whole backoff
+	// ladder. Status-based failures (429/5xx) stay classified below.
+	if errors.Is(err, apperr.ErrUpstream) {
+		return failureValidation
+	}
 	var he *api.HTTPError
 	if errors.As(err, &he) {
 		switch he.StatusCode {
