@@ -1,7 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./ui/styles";
 import { store } from "../state/store";
-import { api, ApiError } from "../api/client";
+import { api } from "../api/client";
 import { sync } from "../state/sync";
 import { subscribeChange } from "../state/changes";
 import { commitIfDirty } from "../state/drafts";
@@ -13,7 +13,7 @@ import {
   type WindowKind,
 } from "../router";
 import type { CompressorConfig } from "../state/compressor";
-import { debugConfig } from "../state/debug";
+import { sendPrompt } from "../state/send-flow";
 import { auth } from "../state/auth";
 import { ReplyRuntime } from "../state/reply-runtime";
 import { HealthMonitor } from "../state/health-monitor";
@@ -22,10 +22,9 @@ import { CompressorRuntime } from "../state/compressor-runtime";
 import { toast } from "../state/toast";
 import { infoDialog, promptSecret } from "./overlays/prompt-dialog";
 import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
-import { loadQuickReplies, resolveQuickReply } from "../state/quick-replies";
-import { planPrompt } from "../state/commands";
+import { loadQuickReplies } from "../state/quick-replies";
 import { loadUi, reloadUi } from "../state/ui";
-import { isNarrowLayout } from "../state/viewport";
+import { rails, type RailsSnapshot } from "../state/rails";
 import type { LibraryKind } from "./library/library-types";
 import type { Overlay } from "./overlays/overlay-types";
 import type { AuthStatus, InviteInfo } from "../api/types";
@@ -79,9 +78,7 @@ import { errorMessage } from "../api/errors";
 // compressor that serializes background work for this window.
 export class AppShell extends LitElement {
   static properties = {
-    _partyOpen: { state: true },
-    _activityOpen: { state: true },
-    _mediaRailCollapsed: { state: true },
+    _rails: { state: true },
     _overlay: { state: true },
     _chatLabel: { state: true },
     _fault: { state: true },
@@ -218,11 +215,8 @@ export class AppShell extends LitElement {
   private route: Route = parseRoute();
   private windowKind = this.route.windowKind;
   private renderedChatId: number | null = null;
-  _partyOpen = true;
-  private _partyBeforeWindow = true;
-  _activityOpen = false;
-  _mediaRailCollapsed = false;
-  private _mediaRailBeforeWindow = false;
+  _rails: RailsSnapshot = rails.snapshot;
+  private detachRails?: () => void;
   _overlay: Overlay | null = null;
   _chatLabel = "";
   private _fault: ShellFault | null = null;
@@ -260,6 +254,18 @@ export class AppShell extends LitElement {
     return this.gate.inviteError;
   }
 
+  get _partyOpen(): boolean {
+    return this._rails.partyOpen;
+  }
+
+  get _activityOpen(): boolean {
+    return this._rails.activityOpen;
+  }
+
+  get _mediaRailCollapsed(): boolean {
+    return this._rails.mediaCollapsed;
+  }
+
   private imageTimer?: ReturnType<typeof setInterval>;
   private draftTimer?: ReturnType<typeof setInterval>;
 
@@ -271,10 +277,10 @@ export class AppShell extends LitElement {
     this.detachFault = installErrorBoundary((fault) => {
       this._fault = fault;
     });
-    if (isNarrowLayout()) {
-      this._partyOpen = false;
-      this._activityOpen = false;
-    }
+    this.detachRails = rails.subscribe((snapshot) => {
+      this._rails = snapshot;
+    });
+    rails.closeNarrow();
     if (this.windowKind === null) {
       this.detachCommands = registerCommands(this.handleAppCommand);
       document.addEventListener("keydown", this.onShortcut);
@@ -334,11 +340,11 @@ export class AppShell extends LitElement {
     // a turn or swipe state.
     this.unsubscribe = sync.on((msg) => {
       if (msg.type === "PARTY_WINDOW_CLOSED" && this.windowKind === null) {
-        this._partyOpen = this._partyBeforeWindow;
+        rails.afterPartyWindow();
         return;
       }
       if (msg.type === "MEDIA_WINDOW_CLOSED" && this.windowKind === null) {
-        this._mediaRailCollapsed = this._mediaRailBeforeWindow;
+        rails.afterMediaWindow();
         return;
       }
       if (msg.type === "UI_CHANGED") {
@@ -407,6 +413,8 @@ export class AppShell extends LitElement {
     document.removeEventListener("keydown", this.onShortcut);
     this.detachChanges?.();
     this.detachChanges = undefined;
+    this.detachRails?.();
+    this.detachRails = undefined;
     this.unsubscribe?.();
     this.unsubscribeStore?.();
     this.unsubscribeQueue?.();
@@ -656,46 +664,32 @@ export class AppShell extends LitElement {
     void this.compressor.setRate(e.detail);
   };
 
-  togglePartyPanel = (): void => {
-    this._partyOpen = !this._partyOpen;
-    // Only one drawer fits a narrow pane; opening one closes the other.
-    if (this._partyOpen && isNarrowLayout()) this._activityOpen = false;
-  };
+  togglePartyPanel = (): void => rails.toggleParty();
 
-  toggleActivityPanel = (): void => {
-    this._activityOpen = !this._activityOpen;
-    if (this._activityOpen && isNarrowLayout()) this._partyOpen = false;
-  };
+  toggleActivityPanel = (): void => rails.toggleActivity();
 
-  toggleMediaRail = (): void => {
-    this._mediaRailCollapsed = !this._mediaRailCollapsed;
-  };
+  toggleMediaRail = (): void => rails.toggleMedia();
 
   /** Drawer scrim / close button: both rails are closed together. */
-  closeRails = (): void => {
-    this._partyOpen = false;
-    this._activityOpen = false;
-  };
+  closeRails = (): void => rails.close();
 
   /** Opens the activity rail when no chat connection exists at all. */
   private async openActivityWhenNoConnections(): Promise<void> {
     if (!store.activeChatId || this.windowKind !== null) return;
     try {
-      if (!(await hasConnectionsFor("chat"))) this._activityOpen = true;
+      if (!(await hasConnectionsFor("chat"))) rails.openActivity();
     } catch {
       // keep the current state on a transient failure
     }
   }
 
   openPartyWindow = (): void => {
-    this._partyBeforeWindow = this._partyOpen;
-    this._partyOpen = false;
+    rails.beforePartyWindow();
     openWindowFor("party-manager", store.activeChatId);
   };
 
   openMediaWindow = (): void => {
-    this._mediaRailBeforeWindow = this._mediaRailCollapsed;
-    this._mediaRailCollapsed = true;
+    rails.beforeMediaWindow();
     openWindowFor("media-rail", store.activeChatId);
   };
 
@@ -868,57 +862,20 @@ export class AppShell extends LitElement {
   };
 
   private async handleSend(raw: string): Promise<void> {
-    const chatId = store.activeChatId;
-    const text = resolveQuickReply(raw);
-    if (!chatId || !text.trim()) return;
-    const plan = planPrompt(text);
-    if (plan.kind === "search") {
-      const workspace = this.renderRoot.querySelector("chat-workspace") as
-        | (HTMLElement & { showSearch?: (query?: string) => void })
-        | null;
-      workspace?.showSearch?.(plan.query);
-      return;
-    }
-    // Only prompts that call a provider need the connection pre-check.
-    const need: ConnectionNeed | null =
-      plan.kind === "image" ? "image" : plan.kind === "chat" ? "chat" : null;
-    const info = store.chatInfo;
-    if (need === "image") {
-      if (!info?.image || (info.image.image_connection ?? 0) < 1) {
-        store.restorePrompt(raw);
-        this.showConnectionGuide("image", (await hasConnectionsFor("image")) ? "unselected" : "missing");
-        return;
-      }
-    } else if (need === "chat" && info && !info.connection_id) {
-      store.restorePrompt(raw);
-      this.showConnectionGuide("chat", (await hasConnectionsFor("chat")) ? "unselected" : "missing");
-      return;
-    }
-    const previewable = plan.kind === "chat";
-    if (!previewable || !debugConfig().showPayloadBeforeSend) {
-      try {
-        await this.runtime.execute(plan);
-      } catch (err) {
-        if (err instanceof ApiError && err.code === "not_configured") {
-          const fallback: ConnectionNeed = need ?? "chat";
-          this.showConnectionGuide(
-            fallback,
-            (await hasConnectionsFor(fallback)) ? "unselected" : "missing",
-          );
-          if (need === "chat") store.restorePrompt(raw);
-          return;
-        }
-        toast(errorMessage(err), "error");
-      }
-      return;
-    }
-    try {
-      const payload = await api.chats.previewPayload(chatId, plan.text);
-      this._overlay = { kind: "preview", payload, text: plan.text };
-    } catch (err) {
-      toast(errorMessage(err), "error");
-      store.restorePrompt(raw);
-    }
+    await sendPrompt(raw, this.runtime, {
+      showSearch: (query) => {
+        const workspace = this.renderRoot.querySelector("chat-workspace") as
+          | (HTMLElement & { showSearch?: (query?: string) => void })
+          | null;
+        workspace?.showSearch?.(query);
+      },
+      showGuide: (need, reason) => this.showConnectionGuide(need, reason),
+      showPreview: (payload, text) => {
+        this._overlay = { kind: "preview", payload, text };
+      },
+      error: (message) => toast(message, "error"),
+      restore: (text) => store.restorePrompt(text),
+    });
   }
 
   confirmPreview = (): void => {
