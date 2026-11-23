@@ -966,6 +966,15 @@ response modes are distinct and must not be described as one path:
   exposes the pre-chat layer for per-field reset UI.
 - Images are display-only rows interleaved with chatlog positions; they are
   never chatlog rows.
+- **Anchoring:** an image belongs to the turn it illustrates. Manual and
+  `/image` requests anchor to the latest assistant turn; a reply, party, or
+  regex-command image is created with the producing draft key and
+  `CommitTurnGroup` re-anchors it to the committed turn (the prompt anchor is
+  only provisional). Swiping (`ReopenGroup`), deleting one turn, or deleting a
+  range while keeping its image rows moves those images to the nearest
+  surviving lower turn (no anchor when none remains), and a branch copy remaps
+  both `anchor_turn_id` and the `variant_of` root to ids in the new chat
+  (`variant_of = 0` when the source root was not copied).
 - Image metadata is pulled with the same cursor model (`before`/`limit`) and
   capped per request.
 - **Variants and retries:** `POST /chats/{id}/images/{imageID}/regenerate`
@@ -975,6 +984,20 @@ response modes are distinct and must not be described as one path:
   card per generation with arrows between variants; retry is the same call with
   no overrides. `steps`/`cfg`/`seed` on the row are generation inputs until the
   provider reports the result.
+- **Prompt override:** an inspector prompt on a scene/auto image is stored as
+  `prompt_override`; regeneration skips textgen and never overwrites it, while
+  a plain retry regenerates the scene description.
+- **Result decoding and fetching:** both `b64_json`/data URLs and fetched
+  `url` results are sniffed (`http.DetectContentType`) and rejected unless the
+  bytes are `image/*`, so the stored MIME/extension and served type always
+  match. A result URL is fetched over http(s) only; it is refused when it
+  resolves to loopback/private/link-local unless the provider endpoint itself
+  is local, every redirect hop (at most 5) is re-checked, and the transport
+  dials only the vetted resolved IP. `image.trust_proxy` (profile setting,
+  default off) trusts the configured HTTP proxy as the egress boundary instead.
+- **Negative template:** native multimodal generation renders
+  `image_negativeprompt` against the prompt, so `{{prompt}}` expands there as
+  it does on the two-step path.
 - Image rows follow one profile-level density preference
   (`user.config.layout.images_collapsed`): collapsed cards show a thumbnail
   strip with a per-row expand. The media rail header carries explicit **expand

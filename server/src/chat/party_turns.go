@@ -434,7 +434,7 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 	if err != nil {
 		return partyResult{}, err
 	}
-	m.runGeneratedCommands(ctx, chatID, commandAnchor(mainTurnID), replyCtx, regex.TargetToPartyGeneration, blocks, commands)
+	m.runGeneratedCommands(ctx, chatID, commandAnchor(mainTurnID), key, replyCtx, regex.TargetToPartyGeneration, blocks, commands)
 	return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Text: text, DraftKey: key}, nil
 }
 

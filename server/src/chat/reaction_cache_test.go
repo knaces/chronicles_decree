@@ -166,7 +166,7 @@ func TestImageTextgenDoesNotStoreResponseID(t *testing.T) {
 		defer mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":[{"b64_json":"` +
-			base64.StdEncoding.EncodeToString([]byte("bytes")) + `"}]}`))
+			base64.StdEncoding.EncodeToString(testPNG) + `"}]}`))
 	}))
 	t.Cleanup(srv.Close)
 	imageConn := createEntityConnection(t, apis, "image", "image", srv.URL, "img-1",

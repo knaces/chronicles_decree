@@ -111,6 +111,7 @@ export const IMAGE_KEYS = [
   "image_cfg",
   "image_prompt",
   "image_negativeprompt",
+  "trust_proxy",
 ] as const;
 
 export type ImageKey = (typeof IMAGE_KEYS)[number];
@@ -133,6 +134,7 @@ export function defaultImageSettings(): ImageSettings {
     image_cfg: 6.5,
     image_prompt: "{{prompt}}",
     image_negativeprompt: "",
+    trust_proxy: false,
   };
 }
 
@@ -326,6 +328,18 @@ export function imageGroups(
           help: "Optional exclusions; {{prompt}} also resolves here when present.",
           control: "textarea",
           wide: true,
+        },
+      ],
+    },
+    {
+      legend: "Network",
+      fields: [
+        {
+          key: "trust_proxy",
+          label: "trust HTTP proxy for result URLs",
+          help:
+            "Off: provider result URLs bypass proxies and every redirect IP is validated (SSRF guard). On: the configured HTTP proxy is trusted as the egress boundary.",
+          control: "toggle",
         },
       ],
     },

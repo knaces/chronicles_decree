@@ -123,8 +123,9 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 	if images[0].Path == "" || len(copied) != 1 || copied[0] != images[0].ID {
 		t.Fatalf("cloned image path/copy = %+v copied=%v", images[0], copied)
 	}
-	// Variant overrides travel with a branched image.
-	if images[0].Steps != 24 || images[0].CFG != 6.5 || images[0].VariantOf != 9 {
+	// Variant overrides travel with a branched image; a variant root outside the
+	// copied set clears instead of pointing at the source chat.
+	if images[0].Steps != 24 || images[0].CFG != 6.5 || images[0].VariantOf != 0 {
 		t.Fatalf("cloned image overrides = %+v", images[0])
 	}
 }
@@ -201,5 +202,60 @@ func TestCloneChatBranchRollsBack(t *testing.T) {
 	images, _ := store.ListImages(ctx, dst, nil)
 	if len(images) != 0 {
 		t.Fatalf("images survived rollback: %+v", images)
+	}
+}
+
+// TestCloneChatBranchRemapsVariantRoots pins A-08b: a copied variant points at
+// the cloned root, never at the source chat's image id.
+func TestCloneChatBranchRemapsVariantRoots(t *testing.T) {
+	t.Parallel()
+	store := newManager(t)
+	ctx := context.Background()
+	src, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat src: %v", err)
+	}
+	dst, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat dst: %v", err)
+	}
+	turn := appendTurn(t, store, src, "prompt")
+	anchor := turn.ID
+	original := storage.ImageRecord{
+		ID: 41, TS: 1, Position: 500, AnchorTurnID: &anchor, Status: "ready",
+		Origin: "manual", Path: "images/src/41.png", MIME: "image/png",
+	}
+	variant := storage.ImageRecord{
+		ID: 42, TS: 1, Position: 600, AnchorTurnID: &anchor, Status: "ready",
+		Origin: "manual", VariantOf: 41, Path: "images/src/42.png", MIME: "image/png",
+	}
+	if _, err := store.CloneChatBranch(ctx, src, dst, storage.BranchClone{
+		Turns:  []storage.ChatTurn{turn},
+		Images: []storage.ImageRecord{original, variant},
+	}, func(id int64, src storage.ImageRecord) (string, error) {
+		return "images/dst/" + strconv.FormatInt(id, 10) + ".png", nil
+	}); err != nil {
+		t.Fatalf("CloneChatBranch: %v", err)
+	}
+	images, err := store.ListImages(ctx, dst, nil)
+	if err != nil || len(images) != 2 {
+		t.Fatalf("cloned images = %+v, err=%v", images, err)
+	}
+	var rootRow, variantRow storage.ImageRecord
+	for _, image := range images {
+		if image.VariantOf > 0 {
+			variantRow = image
+		} else {
+			rootRow = image
+		}
+	}
+	if variantRow.ID == 0 || rootRow.ID == 0 {
+		t.Fatalf("root/variant rows missing: %+v", images)
+	}
+	if variantRow.VariantOf != rootRow.ID {
+		t.Fatalf("variant_of = %d, want cloned root %d", variantRow.VariantOf, rootRow.ID)
+	}
+	if variantRow.VariantOf == 41 || variantRow.VariantOf == 42 {
+		t.Fatalf("variant_of kept a source id: %d", variantRow.VariantOf)
 	}
 }

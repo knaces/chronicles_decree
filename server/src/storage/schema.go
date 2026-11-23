@@ -316,6 +316,8 @@ var chatStatements = []string{
 		steps INTEGER NOT NULL DEFAULT 0,
 		cfg REAL NOT NULL DEFAULT 0,
 		variant_of INTEGER NOT NULL DEFAULT 0,
+		draft_key TEXT NOT NULL DEFAULT '',
+		prompt_override INTEGER NOT NULL DEFAULT 0,
 		provider TEXT,
 		model TEXT,
 		error TEXT,
@@ -324,6 +326,7 @@ var chatStatements = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_image_position ON image(position)`,
 	`CREATE INDEX IF NOT EXISTS idx_image_anchor ON image(anchor_turn_id)`,
+	`CREATE INDEX IF NOT EXISTS idx_image_draft ON image(draft_key)`,
 	// Chat-scoped starred lorebook entries: a reference to an entry in the
 	// chat, universe, or an attached user book. The entry itself stays in its
 	// owning lorebook; deleting/renaming it leaves a dangling reference that

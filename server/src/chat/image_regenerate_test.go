@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"chronicles-decree/server/src/chat"
@@ -72,5 +73,56 @@ func TestImageRegenerateMissingSource(t *testing.T) {
 	_, _, err := m.RegenerateImage(context.Background(), chatID, 999, chat.ImageRegenerateRequest{})
 	if err == nil {
 		t.Fatal("expected an error for a missing image")
+	}
+}
+
+// TestImageRegenerateHonorsScenePromptOverride pins C-02: an inspector prompt
+// on a scene image skips textgen and is not overwritten by the runner.
+func TestImageRegenerateHonorsScenePromptOverride(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID, provider := newImageStack(t)
+	ctx := context.Background()
+	tr := &lockedTransport{reply: "a misty gate"}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	img, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{
+		Focus: "freefocus", FocusText: "the gate",
+	}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage: %v", err)
+	}
+	if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("source job = %+v", view)
+	}
+	calls := tr.callCount()
+	if calls != 1 {
+		t.Fatalf("textgen calls = %d, want 1", calls)
+	}
+
+	variant, vjob, err := m.RegenerateImage(ctx, chatID, img.ID, chat.ImageRegenerateRequest{
+		Prompt: "a custom gate at dawn",
+	})
+	if err != nil {
+		t.Fatalf("RegenerateImage: %v", err)
+	}
+	if view := waitJob(t, m, chatID, vjob.ID); view.State != chat.JobDone {
+		t.Fatalf("variant job = %+v", view)
+	}
+	if got := tr.callCount(); got != calls {
+		t.Fatalf("textgen reran for an explicit override: %d -> %d", calls, got)
+	}
+	req := provider.lastRequest()
+	if prompt, _ := req["prompt"].(string); !strings.Contains(prompt, "a custom gate at dawn") {
+		t.Fatalf("provider prompt = %q", req["prompt"])
+	}
+	row, err := store.GetImage(ctx, chatID, variant.ID)
+	if err != nil {
+		t.Fatalf("GetImage: %v", err)
+	}
+	if !row.PromptOverride {
+		t.Fatal("prompt override flag not stored")
+	}
+	if !strings.Contains(row.Prompt, "a custom gate at dawn") {
+		t.Fatalf("stored prompt = %q", row.Prompt)
 	}
 }

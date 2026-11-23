@@ -124,5 +124,5 @@ func (m *Manager) runInboundCommands(ctx context.Context, chatID int64, text str
 	commands := m.regexEngine(ctx, chatID).CommandsRequest(
 		text, regex.TargetUserMessage, regex.GroupHistory, 0)
 	replyCtx := action.ReplyContext{OwnerKind: "user", TargetKind: "universe"}
-	m.runRegexCommands(ctx, chatID, &turnID, commands, replyCtx)
+	m.runRegexCommands(ctx, chatID, &turnID, "", commands, replyCtx)
 }

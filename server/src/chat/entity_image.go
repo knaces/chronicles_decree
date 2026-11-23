@@ -103,6 +103,7 @@ func (m *Manager) generateEntityImage(ctx context.Context, req EntityImageReques
 			Prompt: expand(entityFallbackPrompt(req, settings)), Negative: expand(entityNegative(req, settings)),
 			Style: expand(settings.Style), Width: settings.Width, Height: settings.Height,
 			Steps: settings.Steps, CFG: settings.CFG, Seed: req.Seed,
+			TrustProxy: settings.TrustProxy,
 		}
 		res, err := backend.driver.Native.GenerateNative(ctx, backend.target.rc, backend.target.secret, ireq, backend.opts, messages)
 		m.reportImageProvider(backend.target, err)
@@ -132,6 +133,7 @@ func (m *Manager) generateEntityImage(ctx context.Context, req EntityImageReques
 		Negative: expand(applyNegativeTemplate(settings.Negative, req.Negative, prompt)),
 		Style:    expand(settings.Style), Width: settings.Width, Height: settings.Height,
 		Steps: settings.Steps, CFG: settings.CFG, Seed: req.Seed,
+		TrustProxy: settings.TrustProxy,
 	}
 	res, err := backend.driver.TwoStep.Generate(ctx, backend.target.rc, backend.target.secret, ireq, backend.opts)
 	m.reportImageProvider(backend.target, err)

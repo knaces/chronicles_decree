@@ -415,7 +415,7 @@ Indexes:
 
 ## Chat_[ID].db
 
-`schema_version`: **8**
+`schema_version`: **9**
 
 ### `chat_favorite`
 
@@ -527,17 +527,20 @@ Indexes:
 | 16 | `steps` | INTEGER | no | `0` | no |
 | 17 | `cfg` | REAL | no | `0` | no |
 | 18 | `variant_of` | INTEGER | no | `0` | no |
-| 19 | `provider` | TEXT | yes | — | no |
-| 20 | `model` | TEXT | yes | — | no |
-| 21 | `error` | TEXT | yes | — | no |
-| 22 | `created_at` | INTEGER | no | `0` | no |
-| 23 | `updated_at` | INTEGER | no | `0` | no |
+| 19 | `draft_key` | TEXT | no | `''` | no |
+| 20 | `prompt_override` | INTEGER | no | `0` | no |
+| 21 | `provider` | TEXT | yes | — | no |
+| 22 | `model` | TEXT | yes | — | no |
+| 23 | `error` | TEXT | yes | — | no |
+| 24 | `created_at` | INTEGER | no | `0` | no |
+| 25 | `updated_at` | INTEGER | no | `0` | no |
 
 Indexes:
 
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
 | `idx_image_anchor` | no | anchor_turn_id | c | no |
+| `idx_image_draft` | no | draft_key | c | no |
 | `idx_image_position` | no | position | c | no |
 
 ### `lorebook`

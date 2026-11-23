@@ -89,7 +89,7 @@ func (p *NativeChat) GenerateNative(ctx context.Context, rc api.ResolvedConnecti
 	if err != nil {
 		return Result{}, err
 	}
-	data, mime, err := decodeImageSource(ctx, p.HTTP, source, allowLocalResult(rc))
+	data, mime, err := decodeImageSource(ctx, p.HTTP, source, allowLocalResult(rc), req.TrustProxy)
 	if err != nil {
 		return Result{}, err
 	}
@@ -191,8 +191,9 @@ func imageSourceFromContent(raw json.RawMessage) string {
 }
 
 // decodeImageSource turns a data URL, HTTP(S) URL, or bare base64 payload
-// into bytes plus a MIME type.
-func decodeImageSource(ctx context.Context, client *http.Client, source string, allowLocal bool) ([]byte, string, error) {
+// into bytes plus a MIME type. The bytes are sniffed, so a data URL's
+// declared type cannot label a payload incorrectly.
+func decodeImageSource(ctx context.Context, client *http.Client, source string, allowLocal, trustProxy bool) ([]byte, string, error) {
 	source = strings.TrimSpace(source)
 	if rest, ok := strings.CutPrefix(source, "data:"); ok {
 		meta, payload, ok := strings.Cut(rest, ",")
@@ -202,24 +203,28 @@ func decodeImageSource(ctx context.Context, client *http.Client, source string, 
 		if !strings.Contains(strings.ToLower(meta), ";base64") {
 			return nil, "", fmt.Errorf("image: unsupported data URL encoding")
 		}
-		mime := strings.TrimSpace(strings.Split(meta, ";")[0])
-		if mime == "" {
-			mime = "image/png"
-		}
 		data, err := base64.StdEncoding.DecodeString(payload)
 		if err != nil {
 			return nil, "", fmt.Errorf("image: decode data URL: %w", err)
 		}
+		mime := http.DetectContentType(data)
+		if !strings.HasPrefix(mime, "image/") {
+			return nil, "", fmt.Errorf("image: result is not an image (%s)", mime)
+		}
 		return data, mime, nil
 	}
 	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
-		return fetchImageURL(ctx, client, source, 64<<20, allowLocal)
+		return fetchImageURL(ctx, client, source, 64<<20, allowLocal, trustProxy)
 	}
 	data, err := base64.StdEncoding.DecodeString(source)
 	if err != nil {
 		return nil, "", fmt.Errorf("image: decode image data: %w", err)
 	}
-	return data, "image/png", nil
+	mime := http.DetectContentType(data)
+	if !strings.HasPrefix(mime, "image/") {
+		return nil, "", fmt.Errorf("image: result is not an image (%s)", mime)
+	}
+	return data, mime, nil
 }
 
 func firstNonEmpty(values ...string) string {

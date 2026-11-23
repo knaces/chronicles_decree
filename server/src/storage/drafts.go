@@ -191,6 +191,9 @@ func (m *Manager) ReopenGroup(ctx context.Context, chatID int64, g TurnGroupReco
 		return fmt.Errorf("storage: reopen group clear drafts: %w", err)
 	}
 	if len(removeTurnIDs) > 0 {
+		if err := reanchorImagesForTurnsTx(ctx, tx, removeTurnIDs); err != nil {
+			return err
+		}
 		const chunk = 400
 		for start := 0; start < len(removeTurnIDs); start += chunk {
 			end := start + chunk
@@ -265,6 +268,14 @@ func (m *Manager) CommitTurnGroup(ctx context.Context, chatID int64, groupID str
 		turn, err := chatTurnByIDTx(ctx, tx, id)
 		if err != nil {
 			return nil, err
+		}
+		// Images queued while this reply was still a draft moved here with it.
+		if t.DraftKey != "" {
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE image SET anchor_turn_id = ?, draft_key = '' WHERE draft_key = ?`,
+				id, t.DraftKey); err != nil {
+				return nil, fmt.Errorf("storage: commit group image anchor: %w", err)
+			}
 		}
 		committed[t.DraftKey] = id
 		out = append(out, turn)

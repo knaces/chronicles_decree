@@ -93,7 +93,7 @@ func (m *Manager) RegenerateDraft(ctx context.Context, chatID int64, key string,
 		return err
 	}
 	anchor := snapshot.AnchorTurnID
-	m.runGeneratedCommands(ctx, chatID, commandAnchor(anchor), replyCtx, channel, blocks, commands)
+	m.runGeneratedCommands(ctx, chatID, commandAnchor(anchor), key, replyCtx, channel, blocks, commands)
 	return emit(ReplyEvent{
 		Kind: ReplyEventDone, Text: visible, Member: member,
 		Swipe: &SwipeInfo{Index: state.Index, Total: state.Total},
@@ -270,7 +270,7 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	}
 	rearm = false
 	anchor := target.Meta.AnchorTurnID
-	m.runGeneratedCommands(ctx, chatID, commandAnchor(anchor), replyCtx, channel, blocks, commands)
+	m.runGeneratedCommands(ctx, chatID, commandAnchor(anchor), targetKey, replyCtx, channel, blocks, commands)
 	return emit(ReplyEvent{
 		Kind: ReplyEventDone, Text: visible, Member: member,
 		Swipe: &SwipeInfo{Index: state.Index, Total: state.Total},

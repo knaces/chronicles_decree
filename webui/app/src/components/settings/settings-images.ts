@@ -69,6 +69,7 @@ export class SettingsImages extends LitElement {
         image_cfg: raw["image_cfg"] ?? fallback.image_cfg,
         image_prompt: raw["image_prompt"] ?? fallback.image_prompt,
         image_negativeprompt: raw["image_negativeprompt"] ?? fallback.image_negativeprompt,
+        trust_proxy: raw["trust_proxy"] ?? fallback.trust_proxy,
       };
     } catch (err) {
       this._status = errorMessage(err);
@@ -109,6 +110,7 @@ export class SettingsImages extends LitElement {
           image_cfg: Number(this._f["image_cfg"]) || 0,
           image_prompt: this._f["image_prompt"] || "",
           image_negativeprompt: this._f["image_negativeprompt"] || "",
+          trust_proxy: Boolean(this._f["trust_proxy"]),
         },
       });
       this._status = "saved";

@@ -30,7 +30,7 @@ func TestCharacterImagineRoute(t *testing.T) {
 		_ = json.Unmarshal(body, &req)
 		promptSeen = req.Prompt
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString([]byte("portrait")) + `"}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString(testPNG) + `"}]}`))
 	}))
 	t.Cleanup(srv.Close)
 

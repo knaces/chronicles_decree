@@ -188,7 +188,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		_ = m.DeleteDraft(ctx, chatID, key)
 		return err
 	}
-	m.runGeneratedCommands(ctx, chatID, commandAnchor(meta.AnchorTurnID), replyCtx, regex.TargetToPartyResponse, blocks, commands)
+	m.runGeneratedCommands(ctx, chatID, commandAnchor(meta.AnchorTurnID), key, replyCtx, regex.TargetToPartyResponse, blocks, commands)
 	return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: StreamUniverseReaction, Text: text})
 }
 

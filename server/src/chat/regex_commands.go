@@ -21,7 +21,7 @@ var imageFocusWords = map[string]bool{
 // were queued. Unsupported commands and failures are ignored: a command is a
 // best-effort side effect and never fails the reply that produced it.
 // replyCtx supplies {{selfid}}/{{targetid}} and the target of /lastreply.
-func (m *Manager) runRegexCommands(ctx context.Context, chatID int64, anchor *int64, commands []regex.Command, replyCtx action.ReplyContext) int {
+func (m *Manager) runRegexCommands(ctx context.Context, chatID int64, anchor *int64, draftKey string, commands []regex.Command, replyCtx action.ReplyContext) int {
 	queued := 0
 	for _, command := range commands {
 		text := expandReplyCommand(command.Text, replyCtx)
@@ -33,6 +33,7 @@ func (m *Manager) runRegexCommands(ctx context.Context, chatID int64, anchor *in
 				continue
 			}
 			req.TurnID = anchor
+			req.DraftKey = draftKey
 			if _, _, err := m.StartImage(ctx, chatID, req, "auto"); err == nil {
 				queued++
 			}
@@ -65,7 +66,7 @@ func commandAnchor(id int64) *int64 {
 // runGeneratedCommands runs the <db> block bodies (main and universe-reaction
 // responses only) plus the from-provider rule commands. Callers invoke it
 // after the draft exists so /lastreply always has a row to address.
-func (m *Manager) runGeneratedCommands(ctx context.Context, chatID int64, anchor *int64, replyCtx action.ReplyContext, responseTarget string, blocks action.Result, commands []regex.Command) {
+func (m *Manager) runGeneratedCommands(ctx context.Context, chatID int64, anchor *int64, draftKey string, replyCtx action.ReplyContext, responseTarget string, blocks action.Result, commands []regex.Command) {
 	if responseTarget != regex.TargetToPartyGeneration {
 		// The <db> block is stripped even when its action is off, but its
 		// commands only run when the chat opted in. Regex-rule commands
@@ -80,7 +81,7 @@ func (m *Manager) runGeneratedCommands(ctx context.Context, chatID int64, anchor
 			}
 		}
 	}
-	m.runRegexCommands(ctx, chatID, anchor, commands, replyCtx)
+	m.runRegexCommands(ctx, chatID, anchor, draftKey, commands, replyCtx)
 }
 
 // parseImageCommand mirrors the composer's /image family for regex commands:

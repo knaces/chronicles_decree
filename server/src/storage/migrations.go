@@ -58,6 +58,7 @@ var chatMigrations = []migration{
 	{version: 6, name: "image variants", apply: chatImageVariantsMigration},
 	{version: 7, name: "history search index", apply: chatSearchIndexMigration},
 	{version: 8, name: "chat favorites", apply: chatFavoritesMigration},
+	{version: 9, name: "image draft and prompt override", apply: chatImageDraftMigration},
 }
 
 // chatFavoritesMigration removes the retired chat-state note table and adds
@@ -724,6 +725,36 @@ func chatImageVariantsMigration(ctx context.Context, tx writeTx) error {
 		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+// chatImageDraftMigration adds the pending reply-draft link (re-anchored at
+// commit) and the explicit prompt-override flag.
+func chatImageDraftMigration(ctx context.Context, tx writeTx) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"draft_key", `ALTER TABLE image ADD COLUMN draft_key TEXT NOT NULL DEFAULT ''`},
+		{"prompt_override", `ALTER TABLE image ADD COLUMN prompt_override INTEGER NOT NULL DEFAULT 0`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('image') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE INDEX IF NOT EXISTS idx_image_draft ON image(draft_key)`); err != nil {
+		return err
 	}
 	return nil
 }

@@ -26,30 +26,8 @@ func (m *Manager) DeleteChatTurn(ctx context.Context, chatID, turnID int64) erro
 	}
 	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
 
-	var position float64
-	err = tx.QueryRowContext(ctx,
-		`SELECT position FROM chatlog WHERE id = ?`, turnID).Scan(&position)
-	if errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("storage: chat turn %d: %w", turnID, ErrNotFound)
-	}
-	if err != nil {
-		return fmt.Errorf("storage: delete chat turn %d: %w", turnID, err)
-	}
-	var anchor sql.NullInt64
-	err = tx.QueryRowContext(ctx,
-		`SELECT id FROM chatlog WHERE position < ? ORDER BY position DESC, id DESC LIMIT 1`,
-		position).Scan(&anchor)
-	if err != nil && !errors.Is(err, sql.ErrNoRows) {
-		return fmt.Errorf("storage: delete chat turn %d anchor: %w", turnID, err)
-	}
-	var replacement any
-	if anchor.Valid {
-		replacement = anchor.Int64
-	}
-	if _, err := tx.ExecContext(ctx,
-		`UPDATE image SET anchor_turn_id = ? WHERE anchor_turn_id = ?`,
-		replacement, turnID); err != nil {
-		return fmt.Errorf("storage: delete chat turn %d re-anchor images: %w", turnID, err)
+	if err := reanchorImagesForTurnsTx(ctx, tx, []int64{turnID}); err != nil {
+		return err
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM chatlog WHERE id = ?`, turnID)
 	if err != nil {
@@ -65,6 +43,56 @@ func (m *Manager) DeleteChatTurn(ctx context.Context, chatID, turnID int64) erro
 	return nil
 }
 
+// reanchorImagesForTurnsTx moves images anchored to turns that are about to be
+// deleted to the nearest surviving turn at a lower position (NULL when none).
+// Call it before deleting the turns, inside the same transaction.
+func reanchorImagesForTurnsTx(ctx context.Context, tx writeTx, turnIDs []int64) error {
+	if len(turnIDs) == 0 {
+		return nil
+	}
+	placeholders := make([]string, len(turnIDs))
+	args := make([]any, len(turnIDs))
+	for i, id := range turnIDs {
+		placeholders[i] = "?"
+		args[i] = id
+	}
+	type placedTurn struct {
+		id       int64
+		position float64
+	}
+	positions := make([]placedTurn, 0, len(turnIDs))
+	for _, id := range turnIDs {
+		var position float64
+		err := tx.QueryRowContext(ctx, `SELECT position FROM chatlog WHERE id = ?`, id).Scan(&position)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return fmt.Errorf("storage: re-anchor image turns: %w", err)
+		}
+		positions = append(positions, placedTurn{id: id, position: position})
+	}
+	query := `SELECT id FROM chatlog WHERE position < ? AND id NOT IN (` +
+		strings.Join(placeholders, ",") + `) ORDER BY position DESC, id DESC LIMIT 1`
+	for _, turn := range positions {
+		var anchor sql.NullInt64
+		err := tx.QueryRowContext(ctx, query, append([]any{turn.position}, args...)...).Scan(&anchor)
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("storage: re-anchor image turn %d: %w", turn.id, err)
+		}
+		var replacement any
+		if anchor.Valid {
+			replacement = anchor.Int64
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE image SET anchor_turn_id = ? WHERE anchor_turn_id = ?`,
+			replacement, turn.id); err != nil {
+			return fmt.Errorf("storage: re-anchor images for turn %d: %w", turn.id, err)
+		}
+	}
+	return nil
+}
+
 // DeleteChatTurnsFromPosition removes every row at/after the given position
 // in one transaction and returns the deleted ids in display order.
 func (m *Manager) DeleteChatTurnsFromPosition(ctx context.Context, chatID int64, position float64) ([]int64, error) {
@@ -73,7 +101,7 @@ func (m *Manager) DeleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 }
 
 // DeleteChatTurnsFromPositionWithImages removes every turn at/after the
-// position and, when asked, the image rows anchored to those turns â€” in one
+// position and, when asked, the image rows anchored to those turns, in one
 // transaction. Asset files are the caller's concern (files are not SQL), so
 // the deleted image rows (with paths) are returned for file cleanup.
 func (m *Manager) DeleteChatTurnsFromPositionWithImages(ctx context.Context, chatID int64, position float64, includeImages bool) (turnIDs []int64, images []ImageRecord, err error) {
@@ -116,6 +144,16 @@ func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 		images, err = deleteImagesForTurnsTx(ctx, tx, ids)
 		if err != nil {
 			return nil, nil, err
+		}
+	} else {
+		// Keep the image rows: move them to the nearest surviving turn below
+		// the deleted range (NULL when none), so no anchor goes dangling.
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE image SET anchor_turn_id = (
+			   SELECT id FROM chatlog WHERE position < ? ORDER BY position DESC, id DESC LIMIT 1
+			 ) WHERE anchor_turn_id IN (SELECT id FROM chatlog WHERE position >= ?)`,
+			position, position); err != nil {
+			return nil, nil, fmt.Errorf("storage: delete turns re-anchor images: %w", err)
 		}
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM chatlog WHERE position >= ?`, position); err != nil {

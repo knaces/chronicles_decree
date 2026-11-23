@@ -32,6 +32,9 @@ type Request struct {
 	Seed      int64   `json:"seed,omitempty"`
 	Focus     string  `json:"focus,omitempty"`
 	FocusText string  `json:"focus_text,omitempty"`
+	// TrustProxy lets the result-URL fetch use the configured HTTP proxy and
+	// trust it as the egress boundary (profile image setting, default off).
+	TrustProxy bool `json:"-"`
 }
 
 // Result is generated image data.
@@ -132,14 +135,18 @@ func (p *OpenAIImages) Generate(ctx context.Context, rc api.ResolvedConnection, 
 		return Result{}, fmt.Errorf("image: provider returned no images")
 	}
 	var data []byte
-	mime := "image/png"
+	var mime string
 	if decoded.Data[0].B64 != "" {
 		data, err = base64.StdEncoding.DecodeString(decoded.Data[0].B64)
 		if err != nil {
 			return Result{}, fmt.Errorf("image: decode b64: %w", err)
 		}
+		mime = http.DetectContentType(data)
+		if !strings.HasPrefix(mime, "image/") {
+			return Result{}, fmt.Errorf("image: result is not an image (%s)", mime)
+		}
 	} else if decoded.Data[0].URL != "" {
-		data, mime, err = fetchImageURL(ctx, client, decoded.Data[0].URL, 32<<20, allowLocalResult(rc))
+		data, mime, err = fetchImageURL(ctx, client, decoded.Data[0].URL, 32<<20, allowLocalResult(rc), req.TrustProxy)
 		if err != nil {
 			return Result{}, err
 		}
@@ -163,8 +170,10 @@ func allowLocalResult(rc api.ResolvedConnection) bool {
 
 // fetchImageURL downloads one provider-returned image URL. It enforces
 // http(s), blocks loopback/private targets unless the provider itself is
-// local, caps the body, and trusts the sniffed type over the header.
-func fetchImageURL(ctx context.Context, client *http.Client, raw string, maxBytes int64, allowLocal bool) ([]byte, string, error) {
+// local, caps the body, and trusts the sniffed type over the header. A
+// proxied fetch trusts the configured proxy (trustProxy) instead of
+// bypassing it and validating every hop/IP.
+func fetchImageURL(ctx context.Context, client *http.Client, raw string, maxBytes int64, allowLocal, trustProxy bool) ([]byte, string, error) {
 	u, err := url.Parse(strings.TrimSpace(raw))
 	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
 		return nil, "", fmt.Errorf("image: unsupported result URL")
@@ -174,9 +183,7 @@ func fetchImageURL(ctx context.Context, client *http.Client, raw string, maxByte
 			return nil, "", err
 		}
 	}
-	if client == nil {
-		client = http.DefaultClient
-	}
+	client = guardedImageClient(ctx, client, allowLocal, trustProxy)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
 	if err != nil {
 		return nil, "", fmt.Errorf("image: build fetch request: %w", err)
@@ -203,10 +210,93 @@ func fetchImageURL(ctx context.Context, client *http.Client, raw string, maxByte
 	return data, mime, nil
 }
 
+// guardedImageClient returns a client for provider result URLs. With
+// trustProxy the configured client (and proxy) is trusted as the egress
+// boundary; otherwise proxies are bypassed, every redirect hop is re-checked,
+// and the transport dials only an address vetted at connection time (closing
+// the resolve-twice/DNS-rebinding gap).
+func guardedImageClient(ctx context.Context, base *http.Client, allowLocal, trustProxy bool) *http.Client {
+	if base == nil {
+		base = http.DefaultClient
+	}
+	clone := *base
+	prevRedirect := clone.CheckRedirect
+	if trustProxy {
+		clone.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if len(via) >= 5 {
+				return fmt.Errorf("image: too many result redirects")
+			}
+			if prevRedirect != nil {
+				return prevRedirect(req, via)
+			}
+			return nil
+		}
+		return &clone
+	}
+	var t *http.Transport
+	if existing, ok := base.Transport.(*http.Transport); ok && existing != nil {
+		t = existing.Clone()
+	} else {
+		t = http.DefaultTransport.(*http.Transport).Clone()
+	}
+	t.Proxy = nil
+	dialer := &net.Dialer{Timeout: 10 * time.Second, KeepAlive: 30 * time.Second}
+	t.DialContext = func(ctx context.Context, network, addr string) (net.Conn, error) {
+		host, port, err := net.SplitHostPort(addr)
+		if err != nil {
+			return nil, err
+		}
+		addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+		if err != nil {
+			return nil, fmt.Errorf("image: resolve result host: %w", err)
+		}
+		var chosen net.IP
+		for _, ip := range addrs {
+			if isLocalIP(ip.IP) {
+				if !allowLocal {
+					return nil, fmt.Errorf("image: refusing local result address")
+				}
+				if chosen == nil {
+					chosen = ip.IP
+				}
+				continue
+			}
+			if chosen == nil || isLocalIP(chosen) {
+				chosen = ip.IP
+			}
+		}
+		if chosen == nil {
+			return nil, fmt.Errorf("image: refusing local result address")
+		}
+		return dialer.DialContext(ctx, network, net.JoinHostPort(chosen.String(), port))
+	}
+	clone.Transport = t
+	clone.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return fmt.Errorf("image: too many result redirects")
+		}
+		if !allowLocal {
+			if err := rejectLocalResultHost(ctx, req.URL.Hostname()); err != nil {
+				return err
+			}
+		}
+		if prevRedirect != nil {
+			return prevRedirect(req, via)
+		}
+		return nil
+	}
+	return &clone
+}
+
+// isLocalIP reports a loopback, private, link-local, or unspecified address.
+func isLocalIP(ip net.IP) bool {
+	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
+}
+
 // rejectLocalResultHost refuses literal or resolved local addresses.
 func rejectLocalResultHost(ctx context.Context, host string) error {
 	if ip := net.ParseIP(host); ip != nil {
-		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+		if isLocalIP(ip) {
 			return fmt.Errorf("image: refusing local result address")
 		}
 		return nil
@@ -216,7 +306,7 @@ func rejectLocalResultHost(ctx context.Context, host string) error {
 		return fmt.Errorf("image: resolve result host: %w", err)
 	}
 	for _, addr := range addrs {
-		if addr.IP.IsLoopback() || addr.IP.IsPrivate() || addr.IP.IsLinkLocalUnicast() || addr.IP.IsUnspecified() {
+		if isLocalIP(addr.IP) {
 			return fmt.Errorf("image: refusing local result address")
 		}
 	}

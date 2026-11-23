@@ -57,6 +57,9 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 	// A regenerated variant carries its own generator overrides.
 	settings = imageSettingsWithOverrides(settings, rec)
 	raw := rec.Origin == "manual-raw"
+	// An explicit prompt (inspector edit) is a direct prompt: no textgen and
+	// no overwrite. Raw rows were already direct.
+	direct := raw || (rec.PromptOverride && strings.TrimSpace(rec.Prompt) != "")
 	m.setImageStatus(job, "generating", "")
 	jm := m.jobs
 	jm.publishImage(job, "image_start")
@@ -65,13 +68,13 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 	if backend.native {
 		var msgs []api.Message
 		var req image.Request
-		if raw {
-			req = image.Request{
-				Prompt: expandImageModel(strings.TrimSpace(rec.Prompt), imageModel), Negative: expandImageModel(settings.Negative, imageModel),
-				Style: expandImageModel(settings.Style, imageModel),
-				Width: settings.Width, Height: settings.Height, Steps: settings.Steps, CFG: settings.CFG,
-				Seed:  rec.Seed,
-				Focus: settings.Focus, FocusText: expandImageModel(settings.FocusText, imageModel),
+		prompt := ""
+		if direct {
+			prompt = expandImageModel(strings.TrimSpace(rec.Prompt), imageModel)
+			if prompt == "" {
+				err := fmt.Errorf("image: image prompt is empty")
+				m.failImage(job, err)
+				return err
 			}
 		} else {
 			msgs, err = m.imageTextMessages(ctx, job.ChatID, settings, true, imageModel)
@@ -79,14 +82,18 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 				m.failImage(job, err)
 				return err
 			}
-			req = image.Request{
-				Prompt:   expandImageModel(focusDirective(settings.Focus, settings.FocusText), imageModel),
-				Negative: expandImageModel(settings.Negative, imageModel),
-				Style:    expandImageModel(settings.Style, imageModel),
-				Width:    settings.Width, Height: settings.Height, Steps: settings.Steps, CFG: settings.CFG,
-				Seed:  rec.Seed,
-				Focus: settings.Focus, FocusText: expandImageModel(settings.FocusText, imageModel),
-			}
+			prompt = expandImageModel(focusDirective(settings.Focus, settings.FocusText), imageModel)
+		}
+		req = image.Request{
+			Prompt: prompt,
+			// Native has no separate textgen prompt, so the negative template is
+			// rendered against the direct prompt it is paired with.
+			Negative: expandImageModel(renderNegativePrompt(settings.Negative, prompt), imageModel),
+			Style:    expandImageModel(settings.Style, imageModel),
+			Width:    settings.Width, Height: settings.Height, Steps: settings.Steps, CFG: settings.CFG,
+			Seed:  rec.Seed,
+			Focus: settings.Focus, FocusText: expandImageModel(settings.FocusText, imageModel),
+			TrustProxy: settings.TrustProxy,
 		}
 		res, err := backend.driver.Native.GenerateNative(ctx, backend.target.rc, backend.target.secret, req, backend.opts, msgs)
 		m.reportImageProvider(backend.target, err)
@@ -99,10 +106,10 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 	}
 
 	var prompt string
-	if raw {
+	if direct {
 		prompt = strings.TrimSpace(rec.Prompt)
 		if prompt == "" {
-			err := fmt.Errorf("image: raw prompt is empty")
+			err := fmt.Errorf("image: %s prompt is empty", rec.Origin)
 			m.failImage(job, err)
 			return err
 		}
@@ -137,7 +144,8 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 		Style:    expandImageModel(settings.Style, imageModel),
 		Width:    settings.Width, Height: settings.Height,
 		Steps: settings.Steps, CFG: settings.CFG, Seed: rec.Seed, Focus: settings.Focus,
-		FocusText: expandImageModel(settings.FocusText, imageModel),
+		FocusText:  expandImageModel(settings.FocusText, imageModel),
+		TrustProxy: settings.TrustProxy,
 	}
 	if !raw {
 		req.Prompt = expandImageModel(applyPromptTemplate(settings.Prompt, prompt), imageModel)

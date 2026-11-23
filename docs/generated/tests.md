@@ -172,6 +172,7 @@
 | `server/src/chat/image_internal_test.go` | `TestImageSettingsDefaults` | test |
 | `server/src/chat/image_internal_test.go` | `TestImageSettingsPatch` | test |
 | `server/src/chat/image_internal_test.go` | `TestLocalProviderBase` | test |
+| `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateHonorsScenePromptOverride` | test |
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateMissingSource` | test |
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateVariant` | test |
 | `server/src/chat/image_test.go` | `TestEffectiveImageSettingsPrecedence` | test |
@@ -500,12 +501,15 @@
 | `server/src/image/driver_test.go` | `TestSelectDefaults` | test |
 | `server/src/image/fetch_internal_test.go` | `TestFetchImageURLGuardsLocalTargets` | test |
 | `server/src/image/fetch_internal_test.go` | `TestFetchImageURLRejectsNonImage` | test |
+| `server/src/image/fetch_internal_test.go` | `TestGuardedImageClientHops` | test |
 | `server/src/image/image_test.go` | `TestNativeChatContentPart` | test |
 | `server/src/image/image_test.go` | `TestNativeChatNoImage` | test |
 | `server/src/image/image_test.go` | `TestNativeChatRequest` | test |
 | `server/src/image/image_test.go` | `TestNativeChatStringDataURL` | test |
 | `server/src/image/image_test.go` | `TestOpenAIImagesError` | test |
+| `server/src/image/image_test.go` | `TestOpenAIImagesRejectsNonImageBase64` | test |
 | `server/src/image/image_test.go` | `TestOpenAIImagesRequest` | test |
+| `server/src/image/image_test.go` | `TestOpenAIImagesSniffsBase64MIME` | test |
 | `server/src/image/image_test.go` | `TestOpenAIImagesURLResult` | test |
 | `server/src/imageasset/imageasset_test.go` | `TestGalleryMutationRejectsBadNote` | test |
 | `server/src/imageasset/imageasset_test.go` | `TestGalleryMutations` | test |
@@ -706,6 +710,7 @@
 | `server/src/storage/api_type_migration_test.go` | `TestProfileAPITypeMigration` | test |
 | `server/src/storage/backup_test.go` | `TestBackupData` | test |
 | `server/src/storage/branch_test.go` | `TestCloneChatBranchCopiesRows` | test |
+| `server/src/storage/branch_test.go` | `TestCloneChatBranchRemapsVariantRoots` | test |
 | `server/src/storage/branch_test.go` | `TestCloneChatBranchRollsBack` | test |
 | `server/src/storage/character_test.go` | `TestCharacterCRUD` | test |
 | `server/src/storage/character_test.go` | `TestCharacterSourceLookup` | test |
@@ -717,8 +722,11 @@
 | `server/src/storage/chatlog_test.go` | `TestSetCompressedText` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteChat` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteChatTurnReanchorsImages` | test |
+| `server/src/storage/delete_test.go` | `TestDeleteTurnsFromPositionImages` | test |
+| `server/src/storage/image_test.go` | `TestCommitTurnGroupReanchorsDraftImages` | test |
 | `server/src/storage/image_test.go` | `TestImageCRUD` | test |
 | `server/src/storage/image_test.go` | `TestImagePositions` | test |
+| `server/src/storage/image_test.go` | `TestReopenGroupReanchorsImages` | test |
 | `server/src/storage/lorebook_test.go` | `TestRenameLorebookBook` | test |
 | `server/src/storage/manager_test.go` | `TestChatNotFound` | test |
 | `server/src/storage/manager_test.go` | `TestChatReopenAfterSweep` | test |

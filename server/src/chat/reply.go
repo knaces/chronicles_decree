@@ -208,7 +208,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	if err := m.runPartyPhases(ctx, chatID, groupID, mainKey, mainDraft.Position, anchor.ID, visible, true, 0, emit); err != nil {
 		return err
 	}
-	m.runGeneratedCommands(ctx, chatID, &anchor.ID, replyCtx, regex.TargetToUserResponse, blocks, commands)
+	m.runGeneratedCommands(ctx, chatID, &anchor.ID, mainKey, replyCtx, regex.TargetToUserResponse, blocks, commands)
 	return nil
 }
 

@@ -36,6 +36,10 @@ type ImageSettings struct {
 	CFG                 float64 `json:"image_cfg"`
 	Prompt              string  `json:"image_prompt"`
 	Negative            string  `json:"image_negativeprompt"`
+	// TrustProxy allows a provider-returned result URL to be fetched through
+	// the configured HTTP proxy (the proxy is trusted as the egress boundary).
+	// Default false bypasses proxies and validates every hop/IP.
+	TrustProxy bool `json:"trust_proxy"`
 }
 
 // ImageSettingsPatch is a sparse override.
@@ -55,6 +59,7 @@ type ImageSettingsPatch struct {
 	CFG                 *float64 `json:"image_cfg,omitempty"`
 	Prompt              *string  `json:"image_prompt,omitempty"`
 	Negative            *string  `json:"image_negativeprompt,omitempty"`
+	TrustProxy          *bool    `json:"trust_proxy,omitempty"`
 	// Clear names override keys that should return to the inherited
 	// value. It is consumed while merging the stored patch and is never
 	// persisted as an override key.
@@ -123,6 +128,9 @@ func (s ImageSettings) apply(p *ImageSettingsPatch) ImageSettings {
 	}
 	if p.Negative != nil {
 		s.Negative = *p.Negative
+	}
+	if p.TrustProxy != nil {
+		s.TrustProxy = *p.TrustProxy
 	}
 	return s
 }

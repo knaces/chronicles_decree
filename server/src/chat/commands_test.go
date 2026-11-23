@@ -361,7 +361,7 @@ func TestBlockCommandMacrosAndToggle(t *testing.T) {
 		chatsettings.ActionDB: {"/lastreply field=summary text={{selfid}}"},
 	}}
 	// Default off: the block is stripped but its command does not run.
-	m.runGeneratedCommands(ctx, chatID, nil, replyCtx, regex.TargetToUserResponse, blocks, nil)
+	m.runGeneratedCommands(ctx, chatID, nil, "", replyCtx, regex.TargetToUserResponse, blocks, nil)
 	if summary(t, m, chatID, key) != "" {
 		t.Fatal("<db> ran while the action toggle was off")
 	}
@@ -369,7 +369,7 @@ func TestBlockCommandMacrosAndToggle(t *testing.T) {
 	if err := m.store.SetUniverseSetting(ctx, chatID, chatsettings.Actions, `{"db":true}`); err != nil {
 		t.Fatalf("enable db: %v", err)
 	}
-	m.runGeneratedCommands(ctx, chatID, nil, replyCtx, regex.TargetToUserResponse, blocks, nil)
+	m.runGeneratedCommands(ctx, chatID, nil, "", replyCtx, regex.TargetToUserResponse, blocks, nil)
 	if got := summary(t, m, chatID, key); got != "universe" {
 		t.Fatalf("block summary = %q, want universe", got)
 	}

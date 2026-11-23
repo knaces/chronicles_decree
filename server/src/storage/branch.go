@@ -113,6 +113,7 @@ func (m *Manager) CloneChatBranch(ctx context.Context, srcChatID, dstChatID int6
 		}
 	}
 
+	destBySource := make(map[int64]int64, len(in.Images))
 	for _, image := range in.Images {
 		var anchor *int64
 		if image.AnchorTurnID != nil {
@@ -126,26 +127,42 @@ func (m *Manager) CloneChatBranch(ctx context.Context, srcChatID, dstChatID int6
 		rec.ID = 0
 		rec.AnchorTurnID = anchor
 		rec.Path = ""
+		// variant_of is a source-chat id; remap it after every row exists.
+		rec.VariantOf = 0
+		rec.DraftKey = ""
 		id, err := insertBranchImage(ctx, tx, rec)
 		if err != nil {
 			return BranchCloneResult{}, err
 		}
-		if copyAsset == nil {
-			continue
-		}
-		rel, err := copyAsset(id, image)
-		if err != nil {
-			return BranchCloneResult{}, err
-		}
-		if rel == "" {
-			// The source asset is gone; keep the branch without this image.
-			if _, err := tx.ExecContext(ctx, `DELETE FROM image WHERE id = ?`, id); err != nil {
-				return BranchCloneResult{}, fmt.Errorf("storage: clone branch drop image %d: %w", id, err)
+		if copyAsset != nil {
+			rel, err := copyAsset(id, image)
+			if err != nil {
+				return BranchCloneResult{}, err
 			}
+			if rel == "" {
+				// The source asset is gone; keep the branch without this image.
+				if _, err := tx.ExecContext(ctx, `DELETE FROM image WHERE id = ?`, id); err != nil {
+					return BranchCloneResult{}, fmt.Errorf("storage: clone branch drop image %d: %w", id, err)
+				}
+				continue
+			}
+			if _, err := tx.ExecContext(ctx, `UPDATE image SET path = ? WHERE id = ?`, rel, id); err != nil {
+				return BranchCloneResult{}, fmt.Errorf("storage: clone branch image path %d: %w", id, err)
+			}
+		}
+		destBySource[image.ID] = id
+	}
+	for _, image := range in.Images {
+		if image.VariantOf <= 0 {
 			continue
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE image SET path = ? WHERE id = ?`, rel, id); err != nil {
-			return BranchCloneResult{}, fmt.Errorf("storage: clone branch image path %d: %w", id, err)
+		dst, ok := destBySource[image.ID]
+		if !ok {
+			continue
+		}
+		root := destBySource[image.VariantOf]
+		if _, err := tx.ExecContext(ctx, `UPDATE image SET variant_of = ? WHERE id = ?`, root, dst); err != nil {
+			return BranchCloneResult{}, fmt.Errorf("storage: clone branch image variant %d: %w", dst, err)
 		}
 	}
 
@@ -173,11 +190,11 @@ func insertBranchImage(ctx context.Context, tx writeTx, r ImageRecord) (int64, e
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO image (ts, position, anchor_turn_id, member, status, origin,
 		 prompt, negative, focus, focus_text, path, mime, width, height, seed,
-		 steps, cfg, variant_of, provider, model, error, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 steps, cfg, variant_of, draft_key, prompt_override, provider, model, error, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.TS, r.Position, nullableInt(r.AnchorTurnID), r.Member, r.Status, r.Origin,
 		r.Prompt, r.Negative, r.Focus, r.FocusText, r.Path, r.MIME, r.Width, r.Height, r.Seed,
-		r.Steps, r.CFG, r.VariantOf, r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
+		r.Steps, r.CFG, r.VariantOf, r.DraftKey, r.PromptOverride, r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("storage: clone branch image: %w", err)

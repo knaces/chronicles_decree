@@ -89,7 +89,7 @@ func TestGenerateEntityImageTextgen(t *testing.T) {
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{"data":[{"b64_json":"` +
-			base64.StdEncoding.EncodeToString([]byte("two-step-bytes")) + `"}]}`))
+			base64.StdEncoding.EncodeToString(testPNG) + `"}]}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -116,7 +116,7 @@ func TestGenerateEntityImageTextgen(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateEntityImage: %v", err)
 	}
-	if string(result.Bytes) != "two-step-bytes" || result.MIME != "image/png" {
+	if string(result.Bytes) != string(testPNG) || result.MIME != "image/png" {
 		t.Fatalf("result = %+v", result)
 	}
 	if tr.callCount() != 1 {
@@ -170,7 +170,7 @@ func TestGenerateEntityImageNative(t *testing.T) {
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"images":[{"image_url":{"url":"data:image/png;base64,`+
-			base64.StdEncoding.EncodeToString([]byte("native-bytes"))+`"}}]}}]}`)
+			base64.StdEncoding.EncodeToString(testPNG)+`"}}]}}]}`)
 	}))
 	t.Cleanup(srv.Close)
 
@@ -190,7 +190,7 @@ func TestGenerateEntityImageNative(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateEntityImage: %v", err)
 	}
-	if string(result.Bytes) != "native-bytes" || result.MIME != "image/png" {
+	if string(result.Bytes) != string(testPNG) || result.MIME != "image/png" {
 		t.Fatalf("result = %+v", result)
 	}
 	mu.Lock()

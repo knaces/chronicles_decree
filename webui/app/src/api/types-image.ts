@@ -16,6 +16,8 @@ export interface ImageSettings {
   image_cfg: number;
   image_prompt: string;
   image_negativeprompt: string;
+  /** Trust the configured HTTP proxy for provider result URLs (default off). */
+  trust_proxy: boolean;
 }
 
 // Chat-level sparse image patch.

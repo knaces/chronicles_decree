@@ -26,7 +26,7 @@ func TestImageRoutes(t *testing.T) {
 			_, _ = io.WriteString(w, "data: [DONE]\n\n")
 		case strings.HasSuffix(r.URL.Path, "/images/generations"):
 			_ = json.NewEncoder(w).Encode(map[string]any{
-				"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString([]byte("image-bytes"))}},
+				"data": []map[string]string{{"b64_json": base64.StdEncoding.EncodeToString(testPNG)}},
 			})
 		default:
 			http.NotFound(w, r)
@@ -149,7 +149,7 @@ func TestImageRoutes(t *testing.T) {
 	asset := doJSON(t, http.MethodGet, ts.URL+img.URL, "")
 	data, _ := io.ReadAll(asset.Body)
 	asset.Body.Close()
-	if asset.StatusCode != http.StatusOK || string(data) != "image-bytes" {
+	if asset.StatusCode != http.StatusOK || string(data) != string(testPNG) {
 		t.Fatalf("asset = %d %q", asset.StatusCode, data)
 	}
 	if ct := asset.Header.Get("Content-Type"); ct != "image/png" {

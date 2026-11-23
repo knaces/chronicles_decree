@@ -20,6 +20,12 @@ import (
 	"chronicles-decree/server/src/user"
 )
 
+// testPNG is a minimal valid 1x1 PNG used by image fixtures.
+var testPNG = func() []byte {
+	data, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=")
+	return data
+}()
+
 // lockedTransport is safe for the concurrent text/image job calls.
 type lockedTransport struct {
 	mu    sync.Mutex
@@ -65,7 +71,7 @@ type mockImageProvider struct {
 
 func newMockImageProvider(t *testing.T) *mockImageProvider {
 	t.Helper()
-	p := &mockImageProvider{payload: []byte("fake-png-bytes")}
+	p := &mockImageProvider{payload: testPNG}
 	p.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/images/generations" {
 			http.NotFound(w, r)
@@ -449,7 +455,7 @@ func TestImageJobTwoStep(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read asset: %v", err)
 	}
-	if string(data) != "fake-png-bytes" || mime != "image/png" {
+	if string(data) != string(testPNG) || mime != "image/png" {
 		t.Fatalf("asset = %q mime=%q", data, mime)
 	}
 
@@ -734,7 +740,7 @@ func TestNativeImageGeneration(t *testing.T) {
 		mu.Unlock()
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"images":[{"image_url":{"url":"data:image/png;base64,`+
-			base64.StdEncoding.EncodeToString([]byte("native-image"))+`"}}]}}]}`)
+			base64.StdEncoding.EncodeToString(testPNG)+`"}}]}}]}`)
 	}))
 	t.Cleanup(srv.Close)
 

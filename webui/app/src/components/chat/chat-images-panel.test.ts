@@ -44,6 +44,7 @@ function info(): ChatInfo {
       image_cfg: 6.5,
       image_prompt: "{{prompt}}",
       image_negativeprompt: "",
+      trust_proxy: false,
     },
     image_inherited: {
       image_connection: 2,
@@ -61,6 +62,7 @@ function info(): ChatInfo {
       image_cfg: 6.5,
       image_prompt: "{{prompt}}",
       image_negativeprompt: "",
+      trust_proxy: false,
     },
     image_overrides: { image_width: 640 },
   };

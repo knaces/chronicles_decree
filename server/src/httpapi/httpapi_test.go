@@ -3,6 +3,7 @@ package httpapi_test
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -28,6 +29,12 @@ import (
 	"chronicles-decree/server/src/universe"
 	"chronicles-decree/server/src/user"
 )
+
+// testPNG is a minimal valid 1x1 PNG used by image fixtures.
+var testPNG = func() []byte {
+	data, _ := base64.StdEncoding.DecodeString("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=")
+	return data
+}()
 
 const cardJSON = `{
   "name": "CYOA",

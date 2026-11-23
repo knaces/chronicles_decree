@@ -201,8 +201,8 @@ func TestFreshChatBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
-	if got := schemaVersion(t, db); got != 8 {
-		t.Fatalf("chat schema version = %d, want 8", got)
+	if got := schemaVersion(t, db); got != 9 {
+		t.Fatalf("chat schema version = %d, want 9", got)
 	}
 	if !column(t, db, "lorebook", "config") {
 		t.Fatal("chat lorebook.config missing")

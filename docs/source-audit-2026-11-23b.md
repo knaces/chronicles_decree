@@ -147,9 +147,6 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | `lorebooks/doc.go`: scope "and cooldown bound what is scanned" | no cooldown field (removed by D-124) |
 | `scrollcache-identity.md`: death TTL evicts, prefix mismatch rebuilds | both are write-only (S-10) |
 | AGENTS/`D-073`: Kobold diagnostics paths | `/models` reported, `/api/v1/model` called (A-12) |
-| `image_test.go:54` pins `image/png` for arbitrary base64 | contradicts the URL path's sniffing (A-06) |
-| `branch_test.go:126-129` pins `variant_of` surviving verbatim | contradicts the same-chat id rule (A-08) |
-
 ## Fixed after this audit (2026-11-23)
 
 | Item | Change |
@@ -184,6 +181,12 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | S-13 (advice) | Score matching is a pass-0 method only (recursion re-tests keywords), because BM25 over a growing corpus per entry and pass is the expensive path. |
 | S-02 | The payload never exceeds MCW. When the hard blocks would overflow, non-`ignore_budget` lore is trimmed first, then up to half the configured recent rounds (oldest first) are dropped. Only `INSTRUCT + CT` or the protected minimum plus untrimmable `ignore_budget` lore still hard-fail. AT = 0 / small AT is a warning, and overage mode no longer sends an over-ceiling prompt. |
 | S-03 | A provider response id is reused only while its recorded prefix hash still matches the payload being sent; a rebuild/prefix change drops it. Specialized universe reactions (different identity or `party_specialized`) neither read nor write an id; piggyback reactions keep the main entry. Grouped party generation no longer writes the main entry before the caller's short/piggyback decision. Image textgen never touches ids. |
+| C-03 | Reply, party, and universe-reaction images carry the producing draft key; `CommitTurnGroup` re-anchors them to the committed turn in the same transaction (the prompt anchor is only provisional), so the media rail and history place them after the reply. |
+| A-08 | `ReopenGroup` re-anchors images of the turns it deletes to the nearest surviving lower turn (the same helper as single/range deletes); branch cloning inserts images with `variant_of = 0`, maps source to destination ids, and rewrites the variant root (0 when the source root was not copied). |
+| C-02 | A regenerated scene/auto image with an explicit prompt stores `prompt_override` and skips textgen, and the runner never overwrites that stored prompt; a plain retry still regenerates the scene description. |
+| A-06 | Base64 and data-URL results are sniffed (`http.DetectContentType`) and non-images are rejected, so the stored MIME, extension, and served type match the bytes. |
+| A-07 | A provider result URL bypasses proxies, re-validates every redirect hop (at most 5), and dials only the vetted resolved IP unless the provider endpoint itself is local; `image.trust_proxy` (profile, default off) trusts the configured HTTP proxy as the egress boundary instead. |
+| A-09 | Native generation renders the negative template against the prompt (`renderNegativePrompt`), so `{{prompt}}` is expanded there as it is in the two-step path. |
 
 Plan and decisions: [plans/stream-fault-handling.md](plans/stream-fault-handling.md).
 D-129 keeps the admission/pool half; D-133 keeps the remaining chat-pipeline items.

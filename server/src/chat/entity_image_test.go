@@ -30,7 +30,7 @@ func TestGenerateEntityImageFallback(t *testing.T) {
 		_ = json.Unmarshal(body, &req)
 		promptSeen = req.Prompt
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = w.Write([]byte(`{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString([]byte("generated-bytes")) + `"}]}`))
+		_, _ = w.Write([]byte(`{"data":[{"b64_json":"` + base64.StdEncoding.EncodeToString(testPNG) + `"}]}`))
 	}))
 	t.Cleanup(srv.Close)
 
@@ -80,7 +80,7 @@ func TestGenerateEntityImageFallback(t *testing.T) {
 	if err != nil {
 		t.Fatalf("GenerateEntityImage: %v", err)
 	}
-	if string(result.Bytes) != "generated-bytes" || result.MIME != "image/png" {
+	if string(result.Bytes) != string(testPNG) || result.MIME != "image/png" {
 		t.Fatalf("result = %+v", result)
 	}
 	for _, want := range []string{"Portrait of Mira", "Red hair.", "dune", "watercolor", "for User in LIES as Mira"} {

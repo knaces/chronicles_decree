@@ -125,3 +125,85 @@ func TestImageCRUD(t *testing.T) {
 		t.Fatalf("double delete error = %v", err)
 	}
 }
+
+// TestCommitTurnGroupReanchorsDraftImages pins C-03: an image queued while a
+// reply was still a draft moves to the committed turn when the group commits.
+func TestCommitTurnGroupReanchorsDraftImages(t *testing.T) {
+	t.Parallel()
+	store := newManager(t)
+	ctx := context.Background()
+	chatID, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	anchor := appendTurn(t, store, chatID, "prompt")
+	if err := store.CreateTurnGroup(ctx, chatID, storage.TurnGroupRecord{GroupID: "g1"}); err != nil {
+		t.Fatalf("CreateTurnGroup: %v", err)
+	}
+	anchorID := anchor.ID
+	imageID, err := store.CreateImage(ctx, chatID, storage.ImageRecord{
+		Position: 2500, AnchorTurnID: &anchorID, Status: "queued", Origin: "auto",
+		DraftKey: "g1:main",
+	})
+	if err != nil {
+		t.Fatalf("CreateImage: %v", err)
+	}
+	turns, err := store.CommitTurnGroup(ctx, chatID, "g1", []storage.CommittedTurn{{
+		DraftKey: "g1:main", Role: "assistant", Text: "reply", Position: 2000,
+	}})
+	if err != nil {
+		t.Fatalf("CommitTurnGroup: %v", err)
+	}
+	if len(turns) != 1 {
+		t.Fatalf("committed turns = %+v", turns)
+	}
+	image, err := store.GetImage(ctx, chatID, imageID)
+	if err != nil {
+		t.Fatalf("GetImage: %v", err)
+	}
+	if image.AnchorTurnID == nil || *image.AnchorTurnID != turns[0].ID {
+		t.Fatalf("image anchor = %+v, want turn %d", image.AnchorTurnID, turns[0].ID)
+	}
+	if image.DraftKey != "" {
+		t.Fatalf("draft key survived commit: %q", image.DraftKey)
+	}
+}
+
+// TestReopenGroupReanchorsImages pins A-08: deleting the committed group turns
+// during a swipe moves their images to the nearest surviving lower turn.
+func TestReopenGroupReanchorsImages(t *testing.T) {
+	t.Parallel()
+	store := newManager(t)
+	ctx := context.Background()
+	chatID, err := store.CreateChat(ctx)
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	prompt := appendTurn(t, store, chatID, "prompt")
+	reply, err := store.AppendChatTurnMeta(ctx, chatID, "assistant", nil, "reply", "", "",
+		storage.TurnMeta{GroupID: "g1", AnchorTurnID: prompt.ID})
+	if err != nil {
+		t.Fatalf("append reply: %v", err)
+	}
+	replyID := reply.ID
+	imageID, err := store.CreateImage(ctx, chatID, storage.ImageRecord{
+		Position: reply.Position + 500, AnchorTurnID: &replyID, Status: "ready", Origin: "auto",
+	})
+	if err != nil {
+		t.Fatalf("CreateImage: %v", err)
+	}
+	if err := store.CreateTurnGroup(ctx, chatID, storage.TurnGroupRecord{GroupID: "g1", State: "generating"}); err != nil {
+		t.Fatalf("CreateTurnGroup: %v", err)
+	}
+	if err := store.ReopenGroup(ctx, chatID, storage.TurnGroupRecord{GroupID: "g1", State: "generating"},
+		[]int64{reply.ID}, nil); err != nil {
+		t.Fatalf("ReopenGroup: %v", err)
+	}
+	image, err := store.GetImage(ctx, chatID, imageID)
+	if err != nil {
+		t.Fatalf("GetImage: %v", err)
+	}
+	if image.AnchorTurnID == nil || *image.AnchorTurnID != prompt.ID {
+		t.Fatalf("image anchor = %+v, want the surviving prompt %d", image.AnchorTurnID, prompt.ID)
+	}
+}
