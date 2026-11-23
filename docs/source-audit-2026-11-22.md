@@ -700,8 +700,8 @@ password reset **revokes every session family**.
 
 Still open after this pass: the reverify queue still needs its focused
 end-to-end pass; **Q-07/L-12** is recorded as D-123 (universe-main-response
-cadence, low priority); R-09..R-14 (large UI/state splits) are recorded as
-D-122 for later.
+cadence, low priority); R-09..R-14 (large UI/state splits) landed under
+**D-122** (only optional residual extraction remains).
 
 ---
 

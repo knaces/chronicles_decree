@@ -434,6 +434,7 @@
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookInContext` | test |
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookRoutes` | test |
 | `server/src/httpapi/quickreply_routes_test.go` | `TestQuickReplyRoutes` | test |
+| `server/src/httpapi/scroll_routes_test.go` | `TestScrollPreview` | test |
 | `server/src/httpapi/search_routes_test.go` | `TestSearchRoute` | test |
 | `server/src/httpapi/secret_routes_test.go` | `TestSecretsRoutes` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportCopySuffix` | test |
@@ -600,6 +601,10 @@
 | `server/src/scroll/metadata_test.go` | `TestPayloadMarksCompressedTurns` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMetadata` | test |
 | `server/src/scroll/notify_internal_test.go` | `TestLorebookChangeMapping` | test |
+| `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetFillsConfiguredCT` | test |
+| `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetLoreCeiling` | test |
+| `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetPercentCT` | test |
+| `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetShares` | test |
 | `server/src/scroll/scroll_test.go` | `TestCharacterSelfMacro` | test |
 | `server/src/scroll/scroll_test.go` | `TestChatScopedPromptbookRefs` | test |
 | `server/src/scroll/scroll_test.go` | `TestCompressedTextInPayload` | test |
@@ -1192,6 +1197,7 @@
 | `webui/app/src/state/command-bus.test.ts` | command bus |
 | `webui/app/src/state/command-bus.test.ts` | reports unclaimed commands |
 | `webui/app/src/state/command-bus.test.ts` | runs the first claiming handler and unregisters cleanly |
+| `webui/app/src/state/commands.test.ts` | classifies each command once |
 | `webui/app/src/state/commands.test.ts` | command suggestions |
 | `webui/app/src/state/commands.test.ts` | db command |
 | `webui/app/src/state/commands.test.ts` | defaults a bare /roll to d20 and keeps trailing prompt text |
@@ -1209,8 +1215,10 @@
 | `webui/app/src/state/commands.test.ts` | opens empty or carries the query |
 | `webui/app/src/state/commands.test.ts` | parses notations with counts, sides, and modifiers |
 | `webui/app/src/state/commands.test.ts` | party command |
+| `webui/app/src/state/commands.test.ts` | prompt planning |
 | `webui/app/src/state/commands.test.ts` | recognizes only the /db token and keeps the full command |
 | `webui/app/src/state/commands.test.ts` | rejects out-of-range and malformed notations |
+| `webui/app/src/state/commands.test.ts` | resolves a roll into the chat text before classification |
 | `webui/app/src/state/commands.test.ts` | resolves the composer text to the roll line plus prompt |
 | `webui/app/src/state/commands.test.ts` | rolls deterministically with an injected RNG |
 | `webui/app/src/state/commands.test.ts` | search command |
@@ -1260,6 +1268,11 @@
 | `webui/app/src/state/compressor.test.ts` | splits with the configured overlap |
 | `webui/app/src/state/compressor.test.ts` | starts from the configured checkpoint and appends smaller exports |
 | `webui/app/src/state/compressor.test.ts` | uses one window when the text fits |
+| `webui/app/src/state/connection-forms.test.ts` | builds a chat connection payload from the structured editor |
+| `webui/app/src/state/connection-forms.test.ts` | builds an API row from the endpoint and account fields |
+| `webui/app/src/state/connection-forms.test.ts` | connection form payloads |
+| `webui/app/src/state/connection-forms.test.ts` | keeps the stored URL when a client/fixed endpoint mode is chosen |
+| `webui/app/src/state/connection-forms.test.ts` | rejects a non-object JSON field |
 | `webui/app/src/state/connections-reactor.test.ts` | connections reactor |
 | `webui/app/src/state/connections-reactor.test.ts` | notifies subscribers on load and stops when they leave |
 | `webui/app/src/state/connections-reactor.test.ts` | serves the cached list until invalidated |
@@ -1373,6 +1386,9 @@
 | `webui/app/src/state/party.test.ts` | party store helpers |
 | `webui/app/src/state/party.test.ts` | resolves member names from roster + character library |
 | `webui/app/src/state/party.test.ts` | tracks live party jobs in insertion order and overwrites in place |
+| `webui/app/src/state/preference-store.test.ts` | caches, notifies, loads, and saves one domain |
+| `webui/app/src/state/preference-store.test.ts` | keeps the local value but rejects when asked |
+| `webui/app/src/state/preference-store.test.ts` | preference store |
 | `webui/app/src/state/profile.test.ts` | defaults a fresh profile to an empty config object |
 | `webui/app/src/state/profile.test.ts` | handles a missing config |
 | `webui/app/src/state/profile.test.ts` | keeps object config and ignores junk |
@@ -1397,6 +1413,11 @@
 | `webui/app/src/state/quick-replies.test.ts` | notifies local subscribers on publish and fires with the cache |
 | `webui/app/src/state/quick-replies.test.ts` | quick replies |
 | `webui/app/src/state/quick-replies.test.ts` | suggests shortcuts in command mode |
+| `webui/app/src/state/rails.test.ts` | allows one drawer at a time on a narrow layout |
+| `webui/app/src/state/rails.test.ts` | closes both drawers together |
+| `webui/app/src/state/rails.test.ts` | keeps both rails independent on a wide layout |
+| `webui/app/src/state/rails.test.ts` | rail state |
+| `webui/app/src/state/rails.test.ts` | restores the docked rail after a child window |
 | `webui/app/src/state/reply-runtime.test.ts` | appends deltas and records errors |
 | `webui/app/src/state/reply-runtime.test.ts` | parses raw and scene image commands |
 | `webui/app/src/state/reply-runtime.test.ts` | refreshes and pokes the compressor when a reply completes |
@@ -1417,17 +1438,11 @@
 | `webui/app/src/state/rich-text.test.ts` | reuses a safe prefix while streaming |
 | `webui/app/src/state/rich-text.test.ts` | rich text parser |
 | `webui/app/src/state/rich-text.test.ts` | strips HTML comments, including multi-line ones |
-| `webui/app/src/state/scroll.test.ts` | applies the simple formula at the ramp ends |
-| `webui/app/src/state/scroll.test.ts` | collapses compression and summary for Traditional |
 | `webui/app/src/state/scroll.test.ts` | defaults the living append cap and preserves a token-only side |
-| `webui/app/src/state/scroll.test.ts` | honors advanced shares and clamps over-100 splits |
 | `webui/app/src/state/scroll.test.ts` | maps compression levels to keep rates |
 | `webui/app/src/state/scroll.test.ts` | saves only the values that differ from the shipped defaults |
-| `webui/app/src/state/scroll.test.ts` | scroll budget preview |
+| `webui/app/src/state/scroll.test.ts` | scroll settings |
 | `webui/app/src/state/scroll.test.ts` | sizes rebuild turns from the max context window |
-| `webui/app/src/state/scroll.test.ts` | subtracts hard blocks before splitting AT |
-| `webui/app/src/state/scroll.test.ts` | uses the smaller non-zero lore ceiling side |
-| `webui/app/src/state/scroll.test.ts` | warns when hard blocks leave no history room |
 | `webui/app/src/state/search.test.ts` | does not match across field boundaries |
 | `webui/app/src/state/search.test.ts` | ignores null and undefined fields |
 | `webui/app/src/state/search.test.ts` | matches any field case-insensitively |

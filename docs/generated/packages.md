@@ -27,7 +27,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/entitymedia` | 1 | 1 | src/apperr, src/imageasset, src/media, src/storage |
 | `src/fsutil` | 1 | 1 |  |
 | `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/universe |
-| `src/httpapi` | 37 | 36 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/chatsettings, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
+| `src/httpapi` | 38 | 37 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/chatsettings, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/scroll, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 3 | 3 | src/api |
 | `src/imageasset` | 1 | 1 | src/fsutil |
@@ -43,7 +43,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/quickreplies` | 1 | 1 | src/apperr, src/storage |
 | `src/refs` | 1 | 1 |  |
 | `src/regex` | 1 | 1 | src/macros |
-| `src/scroll` | 13 | 13 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/refs, src/storage, src/tokenizer, src/universe, src/user |
+| `src/scroll` | 13 | 14 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/refs, src/storage, src/tokenizer, src/universe, src/user |
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
 | `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/regex, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |
@@ -177,6 +177,7 @@ flowchart LR
   p21 --> p31
   p21 --> p33
   p21 --> p34
+  p21 --> p37
   p21 --> p38
   p21 --> p39
   p21 --> p41

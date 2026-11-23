@@ -37,6 +37,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `putQuickReplyRequest` | PUT /quickreplies/{name} |
 | `putSecretRequest` | PUT /secrets/{name} |
 | `putStateRequest` | PUT /chats/{id}/state |
+| `scrollPreviewRequest` | POST /scroll/preview |
 | `turnEditingRequest` | POST /chats/{id}/turns/{turnID}/editing |
 | `universe.CharacterCard` | POST /universes/{name}/characters, PUT /universes/{name}/characters/{key} |
 | `universe.Universe` | PUT /universes/{name} |
@@ -379,6 +380,18 @@ Defined in `server/src/httpapi/state_routes.go`.
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `Entries` | `entries` | `[]chat.StateEntry` |  |
+
+## `scrollPreviewRequest`
+
+Defined in `server/src/httpapi/scroll_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `MCW` | `mcw` | `int` |  |
+| `Budget` | `budget` | `defaults.Budget` |  |
+| `Hard` | `hard` | `scroll.BudgetHard` |  |
+| `LoreBudget` | `lore_budget` | `int` |  |
+| `LoreOverage` | `lore_overage` | `int` |  |
 
 ## `turnEditingRequest`
 
