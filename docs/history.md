@@ -20,6 +20,8 @@ phase; do not log every commit here.
   reset profiles only; existing entries keep their shape.
 - D-127 records the broader system-wide instruction scoping idea as a separate
   low-priority consideration.
+- Removed the stale `match_cooldown` lorebook-editor field that was blocking
+  the WebUI type-check; the D-123 cadence wording is restored.
 
 ## 2026-11-23 - Party trigger modes and silent reactions (D-115)
 

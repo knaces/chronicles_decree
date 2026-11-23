@@ -5,11 +5,11 @@ trigger-mode work. **No product code was changed by this audit.** It records
 current blockers, prompt/party risks, and the large deferred items that still
 deserve a project-sized treatment.
 
-## Current working-tree blocker
+## Resolved working-tree blocker
 
 | ID | Finding | Where |
 |---|---|---|
-| A-01 | `npm run build` fails type-check: `lorebook-entry-editor.ts` still reads/writes `spec.match_cooldown`, but `match_cooldown` was removed from `LorebookSpec` by D-124. This is an uncommitted, unrelated workspace change; it is not part of D-115. | `webui/app/src/components/library/lorebook-entry-editor.ts:537-538` |
+| A-01 | Resolved 2026-11-23: the stale `match_cooldown` editor field was removed, so `npm run build` and `npm run lint:unused` pass again. | `webui/app/src/components/library/lorebook-entry-editor.ts` |
 
 ## Party and prompt findings
 
@@ -35,14 +35,13 @@ audit findings, grouped by the kind of risk they carry.
 | **D-110 image placement editing** | Images are display rows with positions but no move/insert/group-delete routes; regeneration appends variants. History editing is incomplete. |
 | **D-116 same-group continuation** | `continue` commits the open group and starts a new one; truncated replies cannot be extended in place. |
 | **D-124 transient lore cooldown** | Transient/probability entries can re-fire every pull; there is no last-fired state. |
-| **A-01 working-tree type-check break** | The WebUI build is blocked until the stale `match_cooldown` reference is removed or the field is deliberately restored. |
 
 ### Prompt quality / cache
 
 | Item | Why it is large |
 |---|---|
 | **D-119 retrieval scoring** | `score_match` persists but BM25 is a single-document term-frequency gate (no corpus/IDF), `b` is inert, RRF is unused, and vector retrieval is never queried. This is the biggest remaining prompt-quality gap. |
-| **D-126 promptbook post instructions** | Needs placement/scope metadata, storage/API/UI/sharing changes, and per-surface payload filtering without breaking the piggyback prefix. |
+| **D-126 promptbook post instructions (resolved 2026-11-23)** | Placement/scope, storage/API/UI/sharing, and per-surface filtering landed; see `plans/promptbook-post-instructions.md`. |
 | **D-052 remaining action framework** | The registry/`/db`/`/lastreply` slices landed, but the Risor scripting seam and new action handlers are still open. |
 | **P-02/P-03 instruction duplication and snapshot backfill** | Not a feature, but a maintenance hazard for future prompt fields. |
 
@@ -79,16 +78,16 @@ audit findings, grouped by the kind of risk they carry.
 
 ## Recommended focus order
 
-1. **A-01** - restore the WebUI type-check; it blocks every build.
-2. **D-117** - auth/session hardening before any multi-user exposure.
-3. **D-119** - retrieval/scoring; it is the largest remaining prompt-quality gap.
-4. **D-126** - promptbook post scoping once the open design questions are
-   answered (scope vocabulary, order, migration).
-5. **D-110** - image placement/editing, then **D-116** if truncated replies are
+1. **D-117** - auth/session hardening before any multi-user exposure.
+2. **D-119** - retrieval/scoring; it is the largest remaining prompt-quality gap.
+3. **D-110** - image placement/editing, then **D-116** if truncated replies are
    common.
-6. **D-106** - SillyTavern import as the highest-value content onboarding item.
-7. **D-103** - guided chain after the card/import contracts settle.
-8. **D-005 / D-087 / D-010** - release/ops work when packaging is in scope.
+4. **D-106** - SillyTavern import as the highest-value content onboarding item.
+5. **D-103** - guided chain after the card/import contracts settle.
+6. **D-005 / D-087 / D-010** - release/ops work when packaging is in scope.
+
+D-126 (promptbook post scoping) is implemented and A-01 (the stale WebUI
+type-check break) is resolved.
 
 ## Notes
 
