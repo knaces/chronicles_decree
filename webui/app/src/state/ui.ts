@@ -1,7 +1,7 @@
 // Per-profile UI theme: typography, density, radii, palette, and an advanced
 // CSS override. Values are applied as document-level custom properties that
 // `sharedStyles` reads (`--ui-*`), so every shadow root picks them up.
-import { configObject, loadProfile, saveUserConfig } from "./profile";
+import { createPreferenceStore } from "./preference-store";
 import { sync } from "./sync";
 import { clampNumber } from "./numbers";
 
@@ -95,14 +95,8 @@ export const UI_PRESETS: Record<UiPreset, UiColors> = {
   },
 };
 
-const listeners = new Set<(cfg: UiConfig) => void>();
-let current: UiConfig = cloneDefaults();
 let themeStyle: HTMLStyleElement | null = null;
 let customStyle: HTMLStyleElement | null = null;
-
-function cloneDefaults(): UiConfig {
-  return { ...UI_DEFAULTS, colors: { ...UI_DEFAULTS.colors } };
-}
 
 function colorValue(raw: unknown, fallback: string): string {
   if (typeof raw !== "string") return fallback;
@@ -156,17 +150,11 @@ export function normalizeUi(raw: unknown): UiConfig {
 
 /** The last applied config (defaults until the profile loads). */
 export function uiConfig(): UiConfig {
-  return current;
+  return store.get();
 }
 
 export function subscribeUi(fn: (cfg: UiConfig) => void): () => void {
-  listeners.add(fn);
-  fn(current);
-  return () => listeners.delete(fn);
-}
-
-function emit(): void {
-  for (const listener of listeners) listener(current);
+  return store.subscribe(fn);
 }
 
 function hexRgba(hex: string, alpha: number): string {
@@ -284,55 +272,34 @@ function toWire(cfg: UiConfig): Record<string, unknown> {
   };
 }
 
+const store = createPreferenceStore<UiConfig>({
+  key: "chronicles.ui",
+  domain: "ui",
+  defaults: UI_DEFAULTS,
+  normalize: normalizeUi,
+  encode: toWire,
+  apply: applyUi,
+  afterSave: () => sync.post({ type: "UI_CHANGED" }),
+  mirror: false,
+  applyWhenEmpty: true,
+});
+
 /** Reads `user.config.ui` and applies it (defaults when unset). */
 export async function loadUi(): Promise<UiConfig> {
-  try {
-    const profile = await loadProfile();
-    const raw = configObject(profile, "ui");
-    if (Object.keys(raw).length > 0) current = normalizeUi(raw);
-  } catch {
-    // offline: keep the in-memory defaults
-  }
-  applyUi(current);
-  emit();
-  return current;
+  return store.load();
 }
 
 /** Re-reads the profile (another window changed the theme). */
 export async function reloadUi(): Promise<void> {
-  try {
-    const profile = await loadProfile(true);
-    current = normalizeUi(configObject(profile, "ui"));
-    applyUi(current);
-    emit();
-  } catch {
-    // keep the applied theme
-  }
+  await store.load(true);
 }
 
 /** Applies and persists a full config. */
 export async function saveUi(cfg: UiConfig): Promise<void> {
-  current = normalizeUi(cfg);
-  applyUi(current);
-  emit();
-  try {
-    await saveUserConfig({ ui: toWire(current) });
-    // Notify only after the write lands so other windows re-read fresh state.
-    sync.post({ type: "UI_CHANGED" });
-  } catch {
-    // the theme stays applied locally; the next save retries
-  }
+  await store.save(cfg);
 }
 
 /** Clears the profile override and returns to the shipped palette. */
 export async function resetUi(): Promise<void> {
-  current = cloneDefaults();
-  applyUi(current);
-  emit();
-  try {
-    await saveUserConfig({}, ["ui"]);
-    sync.post({ type: "UI_CHANGED" });
-  } catch {
-    // local reset still applies
-  }
+  await store.reset();
 }

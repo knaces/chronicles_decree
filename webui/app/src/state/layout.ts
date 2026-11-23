@@ -3,8 +3,8 @@
 // The profile is the source of truth (`user.config.layout`); a localStorage
 // mirror keeps the last width when the server is unreachable and avoids a
 // flash of default widths before the profile loads.
-import { configObject, loadProfile, saveUserConfig } from "./profile";
 import { clampNumber } from "./numbers";
+import { createPreferenceStore } from "./preference-store";
 
 export interface LayoutConfig {
   partyWidth: number;
@@ -29,9 +29,6 @@ export const PROMPT_MIN = 70;
 export const PROMPT_MAX = 420;
 
 const LS_KEY = "chronicles.layout";
-
-const listeners = new Set<(cfg: LayoutConfig) => void>();
-let current: LayoutConfig = readMirror();
 
 function clampNumberRounded(value: unknown, min: number, max: number, fallback: number): number {
   return Math.round(clampNumber(value, min, max, fallback));
@@ -89,69 +86,34 @@ export function normalizeLayout(raw: unknown): LayoutConfig {
   };
 }
 
-function readMirror(): LayoutConfig {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    return normalizeLayout(raw ? JSON.parse(raw) : LAYOUT_DEFAULTS);
-  } catch {
-    return { ...LAYOUT_DEFAULTS };
-  }
-}
-
-function writeMirror(cfg: LayoutConfig): void {
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(cfg));
-  } catch {
-    // storage may be unavailable; the profile still carries the values
-  }
-}
-
-function emit(): void {
-  for (const listener of listeners) listener(current);
-}
+const store = createPreferenceStore<LayoutConfig>({
+  key: LS_KEY,
+  domain: "layout",
+  defaults: LAYOUT_DEFAULTS,
+  normalize: normalizeLayout,
+  encode: (cfg) => ({
+    party_width: cfg.partyWidth,
+    activity_width: cfg.activityWidth,
+    prompt_height: cfg.promptHeight,
+    images_collapsed: cfg.imagesCollapsed,
+  }),
+});
 
 /** Last known layout (mirror, then profile once loaded). */
 export function layoutConfig(): LayoutConfig {
-  return current;
+  return store.get();
 }
 
 export function subscribeLayout(fn: (cfg: LayoutConfig) => void): () => void {
-  listeners.add(fn);
-  fn(current);
-  return () => listeners.delete(fn);
+  return store.subscribe(fn);
 }
 
 /** Reads the profile's layout domain, falling back to the local mirror. */
 export async function loadLayout(): Promise<LayoutConfig> {
-  try {
-    const profile = await loadProfile();
-    const raw = configObject(profile, "layout");
-    if (Object.keys(raw).length > 0) {
-      current = normalizeLayout(raw);
-      writeMirror(current);
-      emit();
-    }
-  } catch {
-    // offline: keep the mirror
-  }
-  return current;
+  return store.load();
 }
 
 /** Saves the given widths (merged over the current layout). */
 export async function saveLayout(patch: Partial<LayoutConfig>): Promise<void> {
-  current = normalizeLayout({ ...current, ...patch });
-  writeMirror(current);
-  emit();
-  try {
-    await saveUserConfig({
-      layout: {
-        party_width: current.partyWidth,
-        activity_width: current.activityWidth,
-        prompt_height: current.promptHeight,
-        images_collapsed: current.imagesCollapsed,
-      },
-    });
-  } catch {
-    // the mirror keeps the drag for this browser; the next save retries
-  }
+  await store.save(patch);
 }

@@ -2,7 +2,7 @@
 // localStorage mirror so the chat opens instantly while /user loads.
 import type { HistoryConfig } from "../api/types";
 import { clampNumber } from "./numbers";
-import { loadProfile, saveUserConfig } from "./profile";
+import { createPreferenceStore } from "./preference-store";
 
 export type { HistoryConfig } from "../api/types";
 
@@ -37,24 +37,21 @@ export function normalizeHistoryConfig(raw: unknown): HistoryConfig {
   return cfg;
 }
 
+const store = createPreferenceStore<HistoryConfig>({
+  key: LS_KEY,
+  domain: "history",
+  defaults: defaultHistoryConfig,
+  normalize: normalizeHistoryConfig,
+  applyWhenEmpty: true,
+  // Settings → History reports a failed save; the other preference stores
+  // keep the local value silently.
+  throwOnError: true,
+});
+
 export async function loadHistoryConfig(): Promise<HistoryConfig> {
-  try {
-    const profile = await loadProfile();
-    const cfg = normalizeHistoryConfig(profile.config["history"]);
-    localStorage.setItem(LS_KEY, JSON.stringify(cfg));
-    return cfg;
-  } catch {
-    try {
-      const mirror = localStorage.getItem(LS_KEY);
-      return normalizeHistoryConfig(mirror ? JSON.parse(mirror) : undefined);
-    } catch {
-      return { ...defaultHistoryConfig };
-    }
-  }
+  return store.load();
 }
 
 export async function saveHistoryConfig(cfg: HistoryConfig): Promise<void> {
-  const next = normalizeHistoryConfig(cfg);
-  localStorage.setItem(LS_KEY, JSON.stringify(next));
-  await saveUserConfig({ history: next });
+  await store.save(cfg);
 }

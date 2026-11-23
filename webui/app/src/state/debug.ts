@@ -1,5 +1,5 @@
 // Debug settings: payload preview + continuous connection checks.
-import { loadProfile, saveUserConfig } from "./profile";
+import { createPreferenceStore } from "./preference-store";
 
 export interface DebugConfig {
   showPayloadBeforeSend: boolean;
@@ -14,9 +14,6 @@ const DEFAULTS: DebugConfig = {
   connectionChecks: true,
 };
 
-const listeners = new Set<(cfg: DebugConfig) => void>();
-let current: DebugConfig = readMirror();
-
 export function normalizeDebugConfig(raw: unknown): DebugConfig {
   const value = (raw && typeof raw === "object" ? raw : {}) as Record<string, unknown>;
   return {
@@ -28,50 +25,27 @@ export function normalizeDebugConfig(raw: unknown): DebugConfig {
   };
 }
 
-function readMirror(): DebugConfig {
-  try {
-    const raw = localStorage.getItem(LS_KEY);
-    return normalizeDebugConfig(raw ? JSON.parse(raw) : DEFAULTS);
-  } catch {
-    return { ...DEFAULTS };
-  }
-}
-
-function emit(): void {
-  for (const listener of listeners) listener(current);
-}
+const store = createPreferenceStore<DebugConfig>({
+  key: LS_KEY,
+  domain: "debug",
+  defaults: DEFAULTS,
+  normalize: normalizeDebugConfig,
+  applyWhenEmpty: true,
+});
 
 export function debugConfig(): DebugConfig {
-  return current;
+  return store.get();
 }
 
 export function subscribeDebugConfig(fn: (cfg: DebugConfig) => void): () => void {
-  listeners.add(fn);
-  fn(current);
-  return () => listeners.delete(fn);
+  return store.subscribe(fn);
 }
 
 export async function loadDebugConfig(): Promise<DebugConfig> {
-  try {
-    const profile = await loadProfile();
-    current = normalizeDebugConfig(profile.config["debug"]);
-    localStorage.setItem(LS_KEY, JSON.stringify(current));
-    emit();
-  } catch {
-    current = readMirror();
-    emit();
-  }
-  return current;
+  return store.load();
 }
 
 export async function updateDebugConfig(patch: Partial<DebugConfig>): Promise<DebugConfig> {
-  current = { ...current, ...patch };
-  localStorage.setItem(LS_KEY, JSON.stringify(current));
-  emit();
-  try {
-    await saveUserConfig({ debug: current });
-  } catch {
-    // localStorage mirror is the fallback when the server is unreachable
-  }
-  return current;
+  await store.save(patch);
+  return store.get();
 }
