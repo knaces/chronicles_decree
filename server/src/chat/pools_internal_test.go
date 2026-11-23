@@ -95,3 +95,158 @@ func TestPoolKeySharing(t *testing.T) {
 		t.Fatalf("clamped ceiling = %d, want 3", got)
 	}
 }
+
+// TestPoolCeilingWithoutBaseURL pins the fallback identity: a row with no base
+// URL (a preset default, or a client/fixed endpoint whose URL is derived per
+// request) still sums the caps of its own connections instead of flooring at
+// one slot, and never merges with another row's quota.
+func TestPoolCeilingWithoutBaseURL(t *testing.T) {
+	t.Parallel()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	apis := api.New(store)
+	ctx := context.Background()
+
+	mkAPI := func(name string, cfg *api.APIConfig) int64 {
+		a, err := apis.CreateAPI(ctx, api.API{
+			Name: name, Protocol: api.ProviderOpenAI, Connection: "", Config: cfg,
+		})
+		if err != nil {
+			t.Fatalf("CreateAPI %s: %v", name, err)
+		}
+		return a.ID
+	}
+	mkConn := func(name string, apiID int64, model string, cap int) {
+		if _, err := apis.CreateConnection(ctx, api.Connection{
+			Type: "chat", Name: name, APIID: apiID,
+			Config: &api.ConnectionConfig{Model: model, MaxConcurrency: cap},
+		}); err != nil {
+			t.Fatalf("CreateConnection %s: %v", name, err)
+		}
+	}
+
+	// Preset-default row: no base URL, effective URL comes from the provider.
+	defaultID := mkAPI("default", &api.APIConfig{SecretName: "one", AuthSchemeField: "none"})
+	mkConn("default one", defaultID, "m", 2)
+	mkConn("default two", defaultID, "m", 3)
+	// Fixed endpoint: the API row carries host/port instead of a base URL.
+	fixedID := mkAPI("fixed", &api.APIConfig{
+		SecretName: "one", AuthSchemeField: "none",
+		Endpoint: api.EndpointConfig{Mode: "fixed", Host: "127.0.0.1", Port: 8080},
+	})
+	mkConn("fixed one", fixedID, "m", 4)
+	// A third row with no base URL must not merge with the other two.
+	thirdID := mkAPI("third", &api.APIConfig{SecretName: "one", AuthSchemeField: "none"})
+	mkConn("third one", thirdID, "m", 6)
+
+	jm := bareJobManager()
+	jm.m = &Manager{apis: apis, secrets: poolAccounts{"one": "Alpha"}}
+	cfg := generationConfig{PoolMax: 10}
+
+	presetKey := PoolKey{APIID: defaultID, APIURL: "https://api.openai.com/v1", Account: "alpha", Model: "m"}
+	if got := jm.poolCeilingLocked(presetKey, cfg); got != 5 {
+		t.Fatalf("preset-default ceiling = %d, want 5", got)
+	}
+	fixedKey := PoolKey{APIID: fixedID, APIURL: "http://127.0.0.1:8080", Account: "alpha", Model: "m"}
+	if got := jm.poolCeilingLocked(fixedKey, cfg); got != 4 {
+		t.Fatalf("fixed ceiling = %d, want 4", got)
+	}
+	thirdKey := PoolKey{APIID: thirdID, APIURL: "http://127.0.0.1:8081", Account: "alpha", Model: "m"}
+	if got := jm.poolCeilingLocked(thirdKey, cfg); got != 6 {
+		t.Fatalf("row isolation ceiling = %d, want 6 (other rows must not merge)", got)
+	}
+	// A key with no row and no URL cannot match anything but the floor.
+	if got := jm.poolCeilingLocked(PoolKey{APIURL: "", Account: "alpha", Model: "m"}, cfg); got != 1 {
+		t.Fatalf("unidentified ceiling = %d, want the 1-slot floor", got)
+	}
+}
+
+// TestPoolKeyURLIdentity pins the identity choice at the submission site: a
+// stored base URL keys the pool by URL (so equivalent rows share), while a
+// missing or request-derived URL falls back to the API row id. client/fixed
+// keys keep the effective URL too, so different browser endpoints stay
+// separate pools.
+func TestPoolKeyURLIdentity(t *testing.T) {
+	t.Parallel()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	apis := api.New(store)
+	ctx := context.Background()
+
+	mkAPI := func(name, base string, cfg *api.APIConfig) int64 {
+		a, err := apis.CreateAPI(ctx, api.API{
+			Name: name, Protocol: api.ProviderOpenAI, Connection: base, Config: cfg,
+		})
+		if err != nil {
+			t.Fatalf("CreateAPI %s: %v", name, err)
+		}
+		return a.ID
+	}
+	urlID := mkAPI("url", "https://router.example/v1/", nil)
+	presetID := mkAPI("preset", "", nil)
+	fixedID := mkAPI("fixed", "", &api.APIConfig{
+		Endpoint: api.EndpointConfig{Mode: "fixed", Host: "127.0.0.1", Port: 8080},
+	})
+	clientID := mkAPI("client", "", &api.APIConfig{
+		Endpoint: api.EndpointConfig{Mode: "client", Port: 8080},
+	})
+
+	jm := bareJobManager()
+	jm.m = &Manager{apis: apis}
+	cases := []struct {
+		name    string
+		rc      api.ResolvedConnection
+		wantID  int64
+		wantURL string
+	}{
+		{
+			name: "api mode uses the stored base URL",
+			rc: api.ResolvedConnection{
+				APIID: urlID, Connection: "https://router.example/v1", EndpointMode: "api",
+			},
+			wantID: 0, wantURL: "https://router.example/v1",
+		},
+		{
+			name: "preset default has no stored URL",
+			rc: api.ResolvedConnection{
+				APIID: presetID, Connection: "https://api.openai.com/v1", EndpointMode: "api",
+			},
+			wantID: presetID, wantURL: "https://api.openai.com/v1",
+		},
+		{
+			name: "fixed endpoint is row-scoped",
+			rc: api.ResolvedConnection{
+				APIID: fixedID, Connection: "http://127.0.0.1:8080", EndpointMode: "fixed",
+			},
+			wantID: fixedID, wantURL: "http://127.0.0.1:8080",
+		},
+		{
+			name: "client endpoint keeps the per-client URL",
+			rc: api.ResolvedConnection{
+				APIID: clientID, Connection: "http://192.168.1.10:8080", EndpointMode: "client",
+			},
+			wantID: clientID, wantURL: "http://192.168.1.10:8080",
+		},
+		{
+			name: "a deleted row keeps URL-only identity",
+			rc: api.ResolvedConnection{
+				APIID: 99999, Connection: "https://gone.example/v1", EndpointMode: "api",
+			},
+			wantID: 0, wantURL: "https://gone.example/v1",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			pool := jm.jobAux(&generation{rc: tc.rc}).pool
+			if pool.APIID != tc.wantID || pool.APIURL != tc.wantURL {
+				t.Fatalf("pool = %+v, want api_id %d url %q", pool, tc.wantID, tc.wantURL)
+			}
+		})
+	}
+}

@@ -4,10 +4,35 @@ package chat
 import (
 	"context"
 	"sort"
+	"strings"
 	"time"
 
 	"chronicles-decree/server/src/api"
 )
+
+// derivedEndpointMode reports whether the endpoint URL is derived per request
+// (the requesting client's address, or a fixed host:port) rather than stored
+// on the API row. Such a row has no durable URL identity.
+func derivedEndpointMode(mode string) bool {
+	switch strings.ToLower(strings.TrimSpace(mode)) {
+	case "client", "fixed":
+		return true
+	}
+	return false
+}
+
+// usesURLIdentity reports whether a pool for this API row is keyed by its base
+// URL. client/fixed endpoints derive the effective URL per request, and a row
+// with no base URL has none at all, so both fall back to the API row id.
+func usesURLIdentity(a api.API) bool {
+	if normalizeAPIURL(a.Connection) == "" {
+		return false
+	}
+	if a.Config != nil && derivedEndpointMode(a.Config.Endpoint.Mode) {
+		return false
+	}
+	return true
+}
 
 // PoolKey groups provider calls that share one upstream quota: the endpoint
 // URL, the secret account, the aggregate-router provider selector (when one
@@ -16,6 +41,10 @@ import (
 // types do not, because chat/image/multimodal rows on the same account/model
 // share the endpoint's quota.
 type PoolKey struct {
+	// APIID is the API row identity. It is the pool fallback when the row has
+	// no base URL of its own (a preset default base URL, or a client/fixed
+	// endpoint whose effective URL is derived per request).
+	APIID    int64  `json:"api_id,omitempty"`
 	APIURL   string `json:"api_url"`
 	Account  string `json:"account,omitempty"`
 	Provider string `json:"provider,omitempty"`
@@ -69,10 +98,25 @@ func (jm *JobManager) poolCeilingLocked(key PoolKey, cfg generationConfig) int {
 				if c.Config != nil {
 					model = c.Config.Model
 				}
-				if (PoolKey{
-					APIURL: normalizeAPIURL(a.Connection), Account: account,
-					Provider: c.Provider, Model: model,
-				}) != key {
+				candidate := PoolKey{Account: account, Provider: c.Provider, Model: model}
+				if usesURLIdentity(a) {
+					candidate.APIURL = normalizeAPIURL(a.Connection)
+				} else {
+					candidate.APIID = a.ID
+				}
+				if candidate.Account != key.Account ||
+					candidate.Provider != key.Provider || candidate.Model != key.Model {
+					continue
+				}
+				// The URL is the pool identity when the row exposes one. A row
+				// with no base URL (preset default, or a client/fixed endpoint
+				// whose effective URL is derived per request) matches its own
+				// API row instead, so its ceiling never collapses to one slot.
+				if candidate.APIURL == "" {
+					if candidate.APIID != key.APIID {
+						continue
+					}
+				} else if candidate.APIURL != key.APIURL {
 					continue
 				}
 				cap := 1

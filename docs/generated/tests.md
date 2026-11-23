@@ -241,7 +241,9 @@
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTriggerFires` | test |
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTurnCountsFor` | test |
 | `server/src/chat/payload_internal_test.go` | `TestPromptMetaStoresRequest` | test |
+| `server/src/chat/pools_internal_test.go` | `TestPoolCeilingWithoutBaseURL` | test |
 | `server/src/chat/pools_internal_test.go` | `TestPoolKeySharing` | test |
+| `server/src/chat/pools_internal_test.go` | `TestPoolKeyURLIdentity` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetKeepsNewestTurn` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetNeverTrimsInstructions` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetTrimsOldestHistory` | test |

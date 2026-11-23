@@ -271,6 +271,17 @@ func (jm *JobManager) jobAux(gen *generation) resourceAux {
 		Provider: rc.UpstreamProvider,
 		Model:    rc.Model,
 	}
+	// The stored base URL is the pool identity when the row has one. A row
+	// with no base URL (preset default) or a client/fixed endpoint whose URL is
+	// derived per request has no durable URL, so the API row id stands in for
+	// it and the ceiling can still find its connections. Equivalent `api` rows
+	// with the same URL keep sharing one pool.
+	if jm.m != nil && jm.m.apis != nil {
+		if row, err := jm.m.apis.GetAPI(context.Background(), apiID); err == nil &&
+			!usesURLIdentity(row) {
+			pool.APIID = row.ID
+		}
+	}
 	return resourceAux{
 		pool: pool, apiID: apiID, connID: connID,
 		apiCap:  jm.apiCap(context.Background(), apiID),

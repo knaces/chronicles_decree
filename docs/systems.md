@@ -578,7 +578,11 @@ first wins).
   (cancel/error) so kind-specific state (image rows) updates without switch
   cases in the scheduler. TTS/ASR are expected to register runners.
 - A pool tracks memory, cooldown, success streaks, and network failures; 429/503
-  reduce concurrency, success increments after a timer.
+  reduce concurrency, success increments after a timer. Its key is the endpoint
+  URL (the stored base URL, or the per-request client URL) plus account label,
+  forced provider, and model; a row with no durable URL (preset default, or a
+  `client`/`fixed` endpoint) adds its API row id, so its ceiling still sums its
+  own connection caps.
 - Text and image submissions share `JobManager.enqueue`: generation
   resolution, the queue-cap check and registry insert (one lock section), job
   construction, and the `queued` event exist once. Text jobs dedupe request
