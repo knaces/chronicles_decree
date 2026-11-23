@@ -27,8 +27,13 @@ func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error)
 			e.resetCache()
 		} else if scrollSettings.Cache.TTLSecs > 0 &&
 			now-e.cacheActivity > int64(scrollSettings.Cache.TTLSecs)*1000 {
+			// TTL is the provider-cache lifetime: the next pull must mint a new
+			// chain. The prefix hash may be identical, so the hash gate alone
+			// would happily reuse an id the provider has likely evicted.
 			e.built = false
 			e.dirtyFrom = -1
+			e.previousResponseID = ""
+			e.responsePrefixHash = ""
 		}
 	}
 	e.cacheActivity = now
@@ -105,6 +110,7 @@ func (e *Engine) resetCache() {
 	e.lastSeenID = 0
 	e.promptCacheKey = ""
 	e.previousResponseID = ""
+	e.responsePrefixHash = ""
 	e.prefixHash = ""
 	e.createdAt = 0
 }
