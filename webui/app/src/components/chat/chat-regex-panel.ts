@@ -1,11 +1,11 @@
-import { LitElement, html, css } from "lit";
+import { html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 import type { ChatInfo, RegexRule, RegexRuleSet } from "../../api/types";
 import { loadProfile } from "../../state/profile";
 import { store } from "../../state/store";
-import { subscribeChange } from "../../state/changes";
+import { ChatScopeElement } from "./chat-scope-element";
 import "../ui/ui-help";
 
 interface EffectiveRule {
@@ -16,7 +16,7 @@ interface EffectiveRule {
 
 // Chat Settings → Regex: per-chat enable overrides for the effective rules.
 // Rule editing lives in Settings → Regex and the universe editor.
-export class ChatRegexPanel extends LitElement {
+export class ChatRegexPanel extends ChatScopeElement {
   static properties = {
     chatId: { type: Number },
     _rules: { state: true },
@@ -86,7 +86,6 @@ export class ChatRegexPanel extends LitElement {
   declare _disabled: string[];
   declare _error: string;
   declare _busy: boolean;
-  private unsubscribe?: () => void;
 
   constructor() {
     super();
@@ -99,17 +98,11 @@ export class ChatRegexPanel extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.unsubscribe = subscribeChange(["universes", "profile"], () => void this.load());
     this._disabled = [...(store.chatInfo?.regex_disabled ?? [])];
-    void this.load();
+    this.startChatScope(["universes", "profile"]);
   }
 
-  disconnectedCallback(): void {
-    this.unsubscribe?.();
-    super.disconnectedCallback();
-  }
-
-  private async load(): Promise<void> {
+  protected async loadChat(): Promise<void> {
     if (!this.chatId) return;
     try {
       const profile = await loadProfile();

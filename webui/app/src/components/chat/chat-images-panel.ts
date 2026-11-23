@@ -1,12 +1,13 @@
-import { LitElement, css } from "lit";
+import { css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { overrideStyles, renderOverrideGroups, renderOverridePanel } from "../settings/override-views";
 import { IMAGE_KEYS, defaultImageSettings, imageGroups } from "../settings/override-domains";
 import type { ImageKey } from "../settings/override-domains";
 import { api } from "../../api/client";
 import { store } from "../../state/store";
-import { publishChange, subscribeChange } from "../../state/changes";
+import { publishChange } from "../../state/changes";
 import { toast } from "../../state/toast";
+import { ChatScopeElement } from "./chat-scope-element";
 import { SparseOverrides } from "../../state/overrides";
 import { subscribeProfile } from "../../state/profile";
 import type { FieldAccess } from "../../state/overrides";
@@ -26,7 +27,7 @@ const imageAccess: FieldAccess<ImageSettings, ImageKey> = {
 
 // Chat-level image overrides: sparse fields layered over profile,
 // universe, and image-target defaults.
-export class ChatImagesPanel extends LitElement {
+export class ChatImagesPanel extends ChatScopeElement {
   static properties = {
     chatId: { type: Number },
     _o: { state: true },
@@ -52,8 +53,6 @@ export class ChatImagesPanel extends LitElement {
   declare _error: string;
   declare _busy: boolean;
   private _unsubscribeProfile: (() => void) | null = null;
-  private _detachChanges?: () => void;
-  private _refreshTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor() {
     super();
@@ -72,47 +71,28 @@ export class ChatImagesPanel extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    void this.load();
+    this.startChatScope("chat-settings", 150);
     // Profile-level image settings (the inherited layer) can change in
     // Settings → Images or another window; re-resolve instead of showing a
     // stale "inherit — none" until a page reload.
-    this._unsubscribeProfile = subscribeProfile(() => this.scheduleRefresh());
-    this._detachChanges = subscribeChange(
-      "chat-settings",
-      (change) => {
-        const chatId = Number(change.detail?.chatId ?? 0);
-        if (chatId && chatId !== this.chatId) return;
-        this.scheduleRefresh();
-      },
-      { remoteOnly: true },
-    );
+    this._unsubscribeProfile = subscribeProfile(() => this.scheduleScopeReload(150));
     window.addEventListener("focus", this.onWindowFocus);
   }
 
   disconnectedCallback(): void {
     this._unsubscribeProfile?.();
     this._unsubscribeProfile = null;
-    this._detachChanges?.();
-    this._detachChanges = undefined;
     window.removeEventListener("focus", this.onWindowFocus);
-    if (this._refreshTimer) clearTimeout(this._refreshTimer);
-    this._refreshTimer = null;
     super.disconnectedCallback();
   }
 
-  private onWindowFocus = (): void => this.scheduleRefresh();
+  private onWindowFocus = (): void => this.scheduleScopeReload(150);
 
-  private scheduleRefresh(): void {
-    // Never clobber an unsaved override draft.
-    if (this._o.dirty || this._busy) return;
-    if (this._refreshTimer) clearTimeout(this._refreshTimer);
-    this._refreshTimer = setTimeout(() => {
-      this._refreshTimer = null;
-      void this.load();
-    }, 150);
+  protected canReload(): boolean {
+    return !this._o.dirty && !this._busy;
   }
 
-  private async load(): Promise<void> {
+  protected async loadChat(): Promise<void> {
     if (!this.chatId) return;
     try {
       const [info, conns] = await Promise.all([

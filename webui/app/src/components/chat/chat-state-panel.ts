@@ -1,8 +1,9 @@
-import { LitElement, html, css } from "lit";
+import { html, css } from "lit";
 import { sharedStyles, formStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { toast } from "../../state/toast";
-import { publishChange, subscribeChange } from "../../state/changes";
+import { publishChange } from "../../state/changes";
+import { ChatScopeElement } from "./chat-scope-element";
 import "../ui/ui-toggle";
 import "../ui/ui-help";
 import "../ui/token-count";
@@ -14,7 +15,7 @@ type Section = "static" | "volatile" | "transient";
 // Chat state notes: named text entries injected into the prompt. This is
 // the manual editor for the generic state substrate (scene trackers and
 // other systems build on the same entries later).
-export class ChatStatePanel extends LitElement {
+export class ChatStatePanel extends ChatScopeElement {
   static properties = {
     chatId: { type: Number },
     _state: { state: true },
@@ -160,22 +161,10 @@ export class ChatStatePanel extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    void this.load();
-    this.detachChanges = subscribeChange(
-      "state",
-      (change) => {
-        const chatId = Number(change.detail?.chatId ?? 0);
-        if (chatId && chatId !== this.chatId) return;
-        // Remote saves win only when this panel has no unsaved edits.
-        if (!this._dirty) void this.load();
-      },
-      { remoteOnly: true },
-    );
+    this.startChatScope("state");
   }
 
   disconnectedCallback(): void {
-    this.detachChanges?.();
-    this.detachChanges = undefined;
     if (this.saveTimer) {
       clearTimeout(this.saveTimer);
       this.saveTimer = null;
@@ -185,12 +174,16 @@ export class ChatStatePanel extends LitElement {
     super.disconnectedCallback();
   }
 
-  private detachChanges?: () => void;
   private saveTimer: ReturnType<typeof setTimeout> | null = null;
   /** Bumped on every edit so an in-flight save cannot overwrite newer input. */
   private revision = 0;
 
-  private async load(): Promise<void> {
+  protected canReload(): boolean {
+    // Remote saves win only when this panel has no unsaved edits.
+    return !this._dirty;
+  }
+
+  protected async loadChat(): Promise<void> {
     if (!this.chatId) return;
     this._error = "";
     try {

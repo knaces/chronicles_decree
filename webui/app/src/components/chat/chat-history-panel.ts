@@ -1,12 +1,13 @@
-import { LitElement, css } from "lit";
+import { css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { overrideStyles, renderOverrideGroups, renderOverridePanel } from "../settings/override-views";
 import { HISTORY_GROUPS, HISTORY_KEYS } from "../settings/override-domains";
 import type { HistoryKey } from "../settings/override-domains";
 import { api } from "../../api/client";
 import { store } from "../../state/store";
-import { publishChange, subscribeChange } from "../../state/changes";
+import { publishChange } from "../../state/changes";
 import { toast } from "../../state/toast";
+import { ChatScopeElement } from "./chat-scope-element";
 import { defaultHistoryConfig, normalizeHistoryConfig } from "../../state/history";
 import { SparseOverrides } from "../../state/overrides";
 import type { FieldAccess } from "../../state/overrides";
@@ -20,7 +21,7 @@ const historyAccess: FieldAccess<HistoryConfig, HistoryKey> = {
 };
 
 // Chat-level history pull overrides layered over profile defaults.
-export class ChatHistoryPanel extends LitElement {
+export class ChatHistoryPanel extends ChatScopeElement {
   static properties = {
     chatId: { type: Number },
     _o: { state: true },
@@ -60,28 +61,14 @@ export class ChatHistoryPanel extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    void this.load();
-    this._detachChanges = subscribeChange(
-      "chat-settings",
-      (change) => {
-        const chatId = Number(change.detail?.chatId ?? 0);
-        if (chatId && chatId !== this.chatId) return;
-        if (this._o.dirty || this._busy) return;
-        void this.load();
-      },
-      { remoteOnly: true },
-    );
+    this.startChatScope("chat-settings");
   }
 
-  disconnectedCallback(): void {
-    this._detachChanges?.();
-    this._detachChanges = undefined;
-    super.disconnectedCallback();
+  protected canReload(): boolean {
+    return !this._o.dirty && !this._busy;
   }
 
-  private _detachChanges?: () => void;
-
-  private async load(): Promise<void> {
+  protected async loadChat(): Promise<void> {
     if (!this.chatId) return;
     try {
       const info = await api.chats.get(this.chatId);
