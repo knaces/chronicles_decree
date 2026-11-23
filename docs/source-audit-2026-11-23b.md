@@ -101,7 +101,7 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | C-10 | A party-phase error leaves the group in `generating` with no timer (`reply.go:170,192-199`): finalization is skipped, so the reply does not auto-commit. Reachable via `EffectivePartySettings` failures and the "member not in this chat" branch. | Reply never commits until the next prompt. |
 | C-11 | Entity Imagine ignores its admission snapshot: `StartEntityImage` captures settings for the queue, `runEntityImageJob` re-reads them (`entity_image.go:141-171`), so the connection/pool charged may differ from the one used. Chat images do this correctly (`image_job.go:35-46`). | Admission accounting is wrong for Imagine. |
 | C-12 | A chat-level `image_connection` override keeps the previous connection's defaults: `customize` runs before the chat patch (`image_settings.go:151-179`), so width/height/steps/CFG/templates come from the profile connection. | Switching image connections in Chat Settings does not switch its defaults. |
-| C-13 | **Not a defect (2026-11-23):** compression is per-text and order-independent, so reordering must not recompress. `MoveTurn` marks prompt metadata stale and keeps `compressed`/`compressed_text`; only text edits clear them (the compressor's work queue). | The contradiction was stale AGENTS wording; corrected to match the code. |
+| C-13 | **Not a defect (2026-11-23):** compression is per-text and order-independent, so reordering must not recompress. `MoveTurn` keeps `compressed`/`compressed_text`; only text edits clear them (the compressor's work queue). | The contradiction was stale AGENTS wording; corrected to match the code. |
 
 ## Scroll / lore / settings findings
 
