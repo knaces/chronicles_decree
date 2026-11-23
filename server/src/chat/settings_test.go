@@ -491,3 +491,54 @@ func TestGreetingSwipeRewritesNewestGreeting(t *testing.T) {
 		t.Fatalf("greeting text = %q, want %q", last.Text, updated.Greetings[1])
 	}
 }
+
+// TestScenarioSwitchReplacesTailGreeting pins D-136: switching again before
+// the user writes replaces the opening greeting instead of stacking a second
+// one, and the story turns before it are untouched.
+func TestScenarioSwitchReplacesTailGreeting(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"first reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hello", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+
+	pokemon := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &pokemon}); err != nil {
+		t.Fatalf("switch to pokemon: %v", err)
+	}
+	first, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	greeting := first[len(first)-1]
+	if greeting.Origin != "greeting" || !strings.HasPrefix(greeting.Text, "greet one") {
+		t.Fatalf("appended greeting = %+v", greeting)
+	}
+
+	noir := "noir"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &noir}); err != nil {
+		t.Fatalf("switch to noir: %v", err)
+	}
+	second, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after second switch: %v", err)
+	}
+	if len(second) != len(first) {
+		t.Fatalf("second switch stacked turns: %d -> %d", len(first), len(second))
+	}
+	for i := 0; i < len(second)-1; i++ {
+		if second[i].ID != first[i].ID || second[i].Text != first[i].Text {
+			t.Fatalf("history was rewritten: %+v -> %+v", first[i], second[i])
+		}
+	}
+	last := second[len(second)-1]
+	if last.ID != greeting.ID {
+		t.Fatalf("tail greeting id = %d, want the replaced %d", last.ID, greeting.ID)
+	}
+	if last.Origin != "greeting" || !strings.HasPrefix(last.Text, "noir one") {
+		t.Fatalf("replaced greeting = %+v", last)
+	}
+}

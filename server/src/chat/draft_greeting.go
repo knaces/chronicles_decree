@@ -105,8 +105,11 @@ func (m *Manager) greetingVariants(ctx context.Context, chatID int64, universeNa
 
 // appendScenarioGreetingLocked writes the active scenario's selected greeting
 // as a committed assistant turn at the tail. A scenario switch never edits
-// existing history; an empty log goes through the greeting draft instead. The
-// caller holds the chat lock and notifies the Scroll after the settings write.
+// existing story turns; an empty log goes through the greeting draft instead.
+// When the newest turn is already a greeting (another switch before the user
+// writes), that opening is replaced instead of stacking a second greeting.
+// The caller holds the chat lock and notifies the Scroll after the settings
+// write.
 func (m *Manager) appendScenarioGreetingLocked(ctx context.Context, chatID int64) error {
 	settings, err := m.store.GetUniverseSettings(ctx, chatID)
 	if err != nil {
@@ -134,6 +137,23 @@ func (m *Manager) appendScenarioGreetingLocked(ctx context.Context, chatID int64
 	text := strings.TrimSpace(m.greetingVariants(ctx, chatID, card.Name, sc.FirstMessages)[idx].Text)
 	if text == "" {
 		return nil
+	}
+	turns, err := m.store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	if n := len(turns); n > 0 {
+		last := turns[n-1]
+		if last.Origin == "greeting" && last.Role == "assistant" && last.Member == nil {
+			// The current opening holds no user content, so replacing it does
+			// not rewrite history.
+			if last.Text != text {
+				if err := m.store.EditChatTurnText(ctx, chatID, last.ID, text); err != nil {
+					return err
+				}
+			}
+			return m.store.TouchActivity(ctx, chatID)
+		}
 	}
 	meta := storage.TurnMeta{
 		GroupID: greetingGroupID, Slot: "greeting", Phase: "greeting",

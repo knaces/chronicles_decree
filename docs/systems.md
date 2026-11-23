@@ -617,9 +617,11 @@ first wins).
   prompt itself to rewind further. A committed greeting is also a tail when it is the
   newest turn; its arrows pick another scenario first message
   (`PATCH /chats/{id} {greeting_index}`), matching the swipe concept for a
-  non-LLM opening. A scenario switch never rewrites history: it appends the
-  new scenario's greeting at the tail, or reseeds the greeting draft on an
-  empty chat.
+  non-LLM opening. A scenario switch never rewrites story turns: it appends
+  the new scenario's greeting at the tail, or reseeds the greeting draft on an
+  empty chat. Switching again before the user writes replaces that tail
+  greeting instead of stacking a second one; greeting-only turns hold no user
+  content, so the append rule is unchanged for real history.
 - Chat text renders through the client formatter (`state/rich-text.ts`):
   HTML comments are stripped, and headings, code fences, pipe tables, quotes,
   flat lists, emphasis, and dialogue/action colors are rendered as escaped
@@ -794,8 +796,9 @@ response modes are distinct and must not be described as one path:
   prompt finalizes it through the normal group-commit path. Once committed, the
   greeting is a normal inline-editable turn. A scenario switch appends the new
   scenario's greeting at the tail of a non-empty chat (an empty chat reseeds the
-  draft instead), and the greeting arrows rewrite only the newest committed
-  greeting — never a normal reply.
+  draft instead); a second switch before the user writes replaces that tail
+  greeting rather than appending another. The greeting arrows rewrite only the
+  newest committed greeting — never a normal reply.
 
 ## Full-text history search
 

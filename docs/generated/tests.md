@@ -307,6 +307,7 @@
 | `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsGreetingDraft` | test |
 | `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsQueuedJobs` | test |
 | `server/src/chat/settings_test.go` | `TestScenarioSwitchAppendsGreeting` | test |
+| `server/src/chat/settings_test.go` | `TestScenarioSwitchReplacesTailGreeting` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettings` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsClearsSwipes` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsContextAndCompressor` | test |
