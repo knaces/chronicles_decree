@@ -156,6 +156,9 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 |---|---|
 | A-01 | Streaming reads now carry an inactivity watchdog (`api.DefaultStreamIdle` 180 s, `Client.StreamIdle` override) and the outbound transport sets `ResponseHeaderTimeout`; a stalled stream fails the job instead of holding the chat's target lock and pool slots. |
 | A-02 | In-band `error` objects, `error` frames, non-SSE 200 bodies (provider message or bounded snippet), and non-streaming 200 error objects fail with `apperr.ErrUpstream` (HTTP 502, code `upstream`). That class is terminal in `classifyFailure`, so the provider's answer is reported once instead of being retried through the backoff ladder. |
+| A-03 | Pools are process-wide and outlive a chat close (`forgetChat` no longer sweeps them); the per-second tick evicts a pool only after `poolIdleTTL` (one hour) with no active call, so learned capacity/cooldown survives an unrelated tab close. |
+| A-04 | Only a hard-pinned provider selector is part of the pool key (`ProviderSticky`); a soft selector is a preference, so those connections share the auto pool and its cap. |
+| A-05 | With adaptive pools disabled, a 429/503 `Retry-After` raises the retry wait (capped by `max_cooldown_secs`); wrapped HTTP errors are recognized via `errors.As` in both the wait and the pool cooldown. |
 | C-07 | A raw-empty reply fails with `upstream`; a rule/action-suppressed reply emits `done` with no draft and no reactions; an empty universe reaction skips its turn; whitespace-only variants are rejected by regeneration and skipped by commit. |
 | A-12 (part) | The Kobold reader no longer drops a final token sent together with `finish_reason`. |
 | S-01 | Probability is rolled at most once per entry per pull and never in a recursion pass; an already-transient entry rolls first (a hit skips keyword/score), and a failed roll can no longer be re-rolled into a success by a later pass. |

@@ -2,10 +2,12 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"testing"
 	"time"
 
+	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 )
 
@@ -22,8 +24,9 @@ func bareJobManager() *JobManager {
 }
 
 // TestForgetChatDropsRegistryState pins the one-owner chat release: jobs,
-// queue entries, target locks, request dedupe, logs, subscribers, and pools
-// are dropped for the chat; another chat's state and its pool survive.
+// queue entries, target locks, request dedupe, logs, and subscribers are
+// dropped for the chat. Pools are process-wide (learned capacity survives a
+// chat close) and are evicted by the idle sweep, not by chat lifetime.
 func TestForgetChatDropsRegistryState(t *testing.T) {
 	t.Parallel()
 	jm := bareJobManager()
@@ -78,8 +81,8 @@ func TestForgetChatDropsRegistryState(t *testing.T) {
 	if _, ok := jm.requests["2-req"]; !ok {
 		t.Fatal("other chat request dedupe was removed")
 	}
-	if _, ok := jm.pools[pool1]; ok {
-		t.Fatal("unused pool survived")
+	if _, ok := jm.pools[pool1]; !ok {
+		t.Fatal("pool was dropped by a chat close; learned capacity must survive")
 	}
 	if _, ok := jm.pools[pool2]; !ok {
 		t.Fatal("pool used by another chat was removed")
@@ -263,6 +266,44 @@ func TestJobManagerClose(t *testing.T) {
 	if len(jm.jobs) != 0 || len(jm.byChat) != 0 || len(jm.pending) != 0 {
 		t.Fatalf("job state not cleared: jobs=%d byChat=%d pending=%d",
 			len(jm.jobs), len(jm.byChat), len(jm.pending))
+	}
+}
+
+// TestRetryDelayHonorsRetryAfter pins the adaptive-off retry wait: the
+// provider's Retry-After raises the backoff ladder (capped by max_cooldown),
+// while adaptive mode leaves it to the pool's admission cooldown.
+func TestRetryDelayHonorsRetryAfter(t *testing.T) {
+	t.Parallel()
+	jm := bareJobManager()
+	off := defaultGenerationConfig()
+	off.AdaptiveEnabled = false
+	off.InitialCooldown = 10 * time.Millisecond
+	off.MaxRetryWait = 10 * time.Millisecond
+	off.MaxCooldown = 2 * time.Second
+
+	throttle := &api.HTTPError{StatusCode: 429, RetryAfter: time.Second}
+	if got := jm.retryDelay(off, 1, throttle); got != time.Second {
+		t.Fatalf("adaptive-off wait = %v, want the 1s Retry-After", got)
+	}
+	// A wrapped HTTP error keeps the header, matching classifyFailure.
+	if got := jm.retryDelay(off, 1, fmt.Errorf("stream: %w", throttle)); got != time.Second {
+		t.Fatalf("wrapped wait = %v, want the 1s Retry-After", got)
+	}
+	// An absurd header is bounded by max_cooldown.
+	huge := &api.HTTPError{StatusCode: 429, RetryAfter: time.Hour}
+	if got := jm.retryDelay(off, 1, huge); got != off.MaxCooldown {
+		t.Fatalf("capped wait = %v, want %v", got, off.MaxCooldown)
+	}
+	// No header: the exponential ladder governs.
+	if got := jm.retryDelay(off, 1, errors.New("network down")); got != off.InitialCooldown {
+		t.Fatalf("ladder wait = %v, want %v", got, off.InitialCooldown)
+	}
+	// Adaptive on: admission enforces the cooldown, the ladder stays short.
+	on := defaultGenerationConfig()
+	on.InitialCooldown = 10 * time.Millisecond
+	on.MaxRetryWait = 10 * time.Millisecond
+	if got := jm.retryDelay(on, 1, throttle); got != on.InitialCooldown {
+		t.Fatalf("adaptive-on wait = %v, want %v (admission owns the pause)", got, on.InitialCooldown)
 	}
 }
 

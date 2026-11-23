@@ -191,6 +191,7 @@
 | `server/src/chat/jobs_internal_test.go` | `TestJobRequestTTL` | test |
 | `server/src/chat/jobs_internal_test.go` | `TestJobRetentionPrune` | test |
 | `server/src/chat/jobs_internal_test.go` | `TestJobRunnersRegistered` | test |
+| `server/src/chat/jobs_internal_test.go` | `TestRetryDelayHonorsRetryAfter` | test |
 | `server/src/chat/jobs_test.go` | `TestJobAdaptivePoolFailureAndRecovery` | test |
 | `server/src/chat/jobs_test.go` | `TestJobCancelKeepsUserTurn` | test |
 | `server/src/chat/jobs_test.go` | `TestJobLifecycleAndReplay` | test |
@@ -242,8 +243,10 @@
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyTurnCountsFor` | test |
 | `server/src/chat/payload_internal_test.go` | `TestPromptMetaStoresRequest` | test |
 | `server/src/chat/pools_internal_test.go` | `TestPoolCeilingWithoutBaseURL` | test |
+| `server/src/chat/pools_internal_test.go` | `TestPoolIdlePrune` | test |
 | `server/src/chat/pools_internal_test.go` | `TestPoolKeySharing` | test |
 | `server/src/chat/pools_internal_test.go` | `TestPoolKeyURLIdentity` | test |
+| `server/src/chat/pools_internal_test.go` | `TestPoolProviderSelectorSplit` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetKeepsNewestTurn` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetNeverTrimsInstructions` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetTrimsOldestHistory` | test |

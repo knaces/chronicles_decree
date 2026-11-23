@@ -336,6 +336,7 @@ func (jm *JobManager) tick() {
 		}
 	}
 	jm.pruneRequestsLocked(now)
+	jm.prunePoolsLocked(now)
 	jm.mu.Unlock()
 	jm.reconcile()
 }

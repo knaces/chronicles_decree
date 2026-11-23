@@ -265,10 +265,17 @@ func (jm *JobManager) jobAux(gen *generation) resourceAux {
 	rc := gen.rc
 	apiID := rc.APIID
 	connID := rc.ID
+	// Only a hard-pinned aggregate-router provider is a separate upstream
+	// quota. A soft selector is a preference (the transport allows fallbacks),
+	// so it must not split the pool and bypass the shared cap.
+	provider := ""
+	if rc.ProviderSticky {
+		provider = rc.UpstreamProvider
+	}
 	pool := PoolKey{
 		APIURL:   normalizeAPIURL(rc.Connection),
 		Account:  jm.secretAccount(context.Background(), rc.SecretName),
-		Provider: rc.UpstreamProvider,
+		Provider: provider,
 		Model:    rc.Model,
 	}
 	// The stored base URL is the pool identity when the row has one. A row

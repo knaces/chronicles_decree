@@ -582,7 +582,10 @@ first wins).
   URL (the stored base URL, or the per-request client URL) plus account label,
   forced provider, and model; a row with no durable URL (preset default, or a
   `client`/`fixed` endpoint) adds its API row id, so its ceiling still sums its
-  own connection caps.
+  own connection caps. A soft provider selector stays in the shared pool; only
+  a hard-pinned one is a separate quota. Pools survive a chat close and are
+  pruned after an hour idle. With adaptive pools disabled, a 429/503
+  `Retry-After` sets the retry wait (capped by `max_cooldown_secs`).
 - Text and image submissions share `JobManager.enqueue`: generation
   resolution, the queue-cap check and registry insert (one lock section), job
   construction, and the `queued` event exist once. Text jobs dedupe request

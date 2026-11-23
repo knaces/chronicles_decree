@@ -60,7 +60,7 @@ func (jm *JobManager) call(ctx context.Context, gen *generation, msgs []api.Mess
 		if !retryable {
 			return "", callErr
 		}
-		wait := jm.retryWait(cfg, attempt)
+		wait := jm.retryDelay(cfg, attempt, callErr)
 		jm.publish(job, "throttled", func(e *JobEvent) {
 			e.Attempt = attempt
 			e.MaxAttempts = cfg.MaxAttempts
@@ -210,6 +210,29 @@ func (jm *JobManager) retryWait(cfg generationConfig, attempt int) time.Duration
 		return cfg.MaxRetryWait
 	}
 	return d
+}
+
+// retryDelay is the wait before the next attempt. When adaptive admission is
+// off nothing else enforces the provider's pause, so a 429/503 Retry-After
+// raises the wait (capped by max_cooldown_secs). With adaptive on the pool's
+// admission cooldown already honours it, so the backoff ladder governs.
+func (jm *JobManager) retryDelay(cfg generationConfig, attempt int, err error) time.Duration {
+	wait := jm.retryWait(cfg, attempt)
+	if cfg.AdaptiveEnabled {
+		return wait
+	}
+	var he *api.HTTPError
+	if !errors.As(err, &he) || he.RetryAfter <= 0 {
+		return wait
+	}
+	delay := he.RetryAfter
+	if cfg.MaxCooldown > 0 && delay > cfg.MaxCooldown {
+		delay = cfg.MaxCooldown
+	}
+	if delay > wait {
+		wait = delay
+	}
+	return wait
 }
 
 type failureClass int

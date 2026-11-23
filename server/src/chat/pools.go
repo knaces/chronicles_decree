@@ -3,12 +3,18 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"sort"
 	"strings"
 	"time"
 
 	"chronicles-decree/server/src/api"
 )
+
+// poolIdleTTL is how long an idle pool keeps its learned capacity. Pools are
+// process-wide (identity-keyed), so closing a chat must not reset another
+// chat's learned cap; inactivity, not chat lifetime, is the eviction signal.
+const poolIdleTTL = time.Hour
 
 // derivedEndpointMode reports whether the endpoint URL is derived per request
 // (the requesting client's address, or a fixed host:port) rather than stored
@@ -79,6 +85,17 @@ func (jm *JobManager) poolLocked(key PoolKey) *adaptivePool {
 	return pool
 }
 
+// prunePoolsLocked drops pools that have been idle past poolIdleTTL. Pools used
+// by a live call are never dropped, and a closed chat's pools stay until they
+// age out, so another chat does not lose its learned capacity.
+func (jm *JobManager) prunePoolsLocked(now time.Time) {
+	for key, pool := range jm.pools {
+		if pool.Active == 0 && now.Sub(pool.LastActivity) > poolIdleTTL {
+			delete(jm.pools, key)
+		}
+	}
+}
+
 // poolCeilingLocked sums the configured connection caps that share the
 // semantic pool key, clamped to the configured pool_max.
 func (jm *JobManager) poolCeilingLocked(key PoolKey, cfg generationConfig) int {
@@ -98,7 +115,11 @@ func (jm *JobManager) poolCeilingLocked(key PoolKey, cfg generationConfig) int {
 				if c.Config != nil {
 					model = c.Config.Model
 				}
-				candidate := PoolKey{Account: account, Provider: c.Provider, Model: model}
+				provider := ""
+				if c.Config != nil && c.Config.ProviderSticky {
+					provider = c.Provider
+				}
+				candidate := PoolKey{Account: account, Provider: provider, Model: model}
 				if usesURLIdentity(a) {
 					candidate.APIURL = normalizeAPIURL(a.Connection)
 				} else {
@@ -168,8 +189,9 @@ func (jm *JobManager) reportConcurrencyFailure(key PoolKey, err error) {
 		pool.Memory = pool.Max
 	}
 	cooldown := cfg.InitialCooldown
-	if h, ok := err.(*api.HTTPError); ok && h.RetryAfter > 0 {
-		cooldown = h.RetryAfter
+	var he *api.HTTPError
+	if errors.As(err, &he) && he.RetryAfter > 0 {
+		cooldown = he.RetryAfter
 	}
 	if cooldown < cfg.InitialCooldown {
 		cooldown = cfg.InitialCooldown

@@ -157,9 +157,10 @@ func (jm *JobManager) pruneRequestsLocked(now time.Time) {
 }
 
 // forgetChat removes every in-memory job, queue entry, target lock, request
-// dedupe entry, event log, subscriber, and now-unused provider pool for one
-// chat. It refuses while a job is queued/running so a close cannot discard
-// live work; delete paths cancel and await first. Callers use this from both
+// dedupe entry, event log, and subscriber for one chat. Provider pools are
+// process-wide and deliberately left alone (the idle sweep evicts them). It
+// refuses while a job is queued/running so a close cannot discard live work;
+// delete paths cancel and await first. Callers use this from both
 // CloseSession and DeleteSession so the lifecycle has one owner.
 func (jm *JobManager) forgetChat(chatID int64) bool {
 	jm.mu.Lock()
@@ -196,18 +197,6 @@ func (jm *JobManager) forgetChat(chatID int64) bool {
 		if removed[id] {
 			delete(jm.requests, key)
 			delete(jm.requestedAt, key)
-		}
-	}
-	used := map[PoolKey]bool{}
-	for _, job := range jm.jobs {
-		used[job.pool] = true
-		if job.heldPool != (PoolKey{}) {
-			used[job.heldPool] = true
-		}
-	}
-	for key := range jm.pools {
-		if !used[key] {
-			delete(jm.pools, key)
 		}
 	}
 	jm.mu.Unlock()

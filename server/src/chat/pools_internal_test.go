@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/storage"
@@ -164,6 +165,40 @@ func TestPoolCeilingWithoutBaseURL(t *testing.T) {
 	}
 }
 
+// TestPoolIdlePrune pins pool eviction: an idle pool ages out, a recently
+// used pool and a pool with an active call are kept, and a chat close is not
+// an eviction signal (see TestForgetChatDropsRegistryState).
+func TestPoolIdlePrune(t *testing.T) {
+	t.Parallel()
+	jm := bareJobManager()
+	now := time.Now()
+	idle := PoolKey{APIURL: "idle"}
+	recent := PoolKey{APIURL: "recent"}
+	busy := PoolKey{APIURL: "busy"}
+
+	jm.mu.Lock()
+	jm.pools = map[PoolKey]*adaptivePool{
+		idle:   {Key: idle, Max: 4, Memory: 1, LastActivity: now.Add(-2 * poolIdleTTL)},
+		recent: {Key: recent, Max: 4, Memory: 4, LastActivity: now.Add(-time.Minute)},
+		busy:   {Key: busy, Max: 4, Memory: 1, Active: 1, LastActivity: now.Add(-2 * poolIdleTTL)},
+	}
+	jm.prunePoolsLocked(now)
+	_, idleOK := jm.pools[idle]
+	_, recentOK := jm.pools[recent]
+	busyPool := jm.pools[busy]
+	jm.mu.Unlock()
+
+	if idleOK {
+		t.Fatal("idle pool was not evicted")
+	}
+	if !recentOK {
+		t.Fatal("recently used pool was evicted")
+	}
+	if busyPool == nil {
+		t.Fatal("pool with an active call was evicted")
+	}
+}
+
 // TestPoolKeyURLIdentity pins the identity choice at the submission site: a
 // stored base URL keys the pool by URL (so equivalent rows share), while a
 // missing or request-derived URL falls back to the API row id. client/fixed
@@ -200,10 +235,11 @@ func TestPoolKeyURLIdentity(t *testing.T) {
 	jm := bareJobManager()
 	jm.m = &Manager{apis: apis}
 	cases := []struct {
-		name    string
-		rc      api.ResolvedConnection
-		wantID  int64
-		wantURL string
+		name         string
+		rc           api.ResolvedConnection
+		wantID       int64
+		wantURL      string
+		wantProvider string
 	}{
 		{
 			name: "api mode uses the stored base URL",
@@ -240,13 +276,83 @@ func TestPoolKeyURLIdentity(t *testing.T) {
 			},
 			wantID: 0, wantURL: "https://gone.example/v1",
 		},
+		{
+			name: "a sticky provider selector splits the pool",
+			rc: api.ResolvedConnection{
+				APIID: urlID, Connection: "https://router.example/v1", EndpointMode: "api",
+				UpstreamProvider: "novita", ProviderSticky: true,
+			},
+			wantID: 0, wantURL: "https://router.example/v1", wantProvider: "novita",
+		},
+		{
+			name: "a soft provider selector keeps the shared pool",
+			rc: api.ResolvedConnection{
+				APIID: urlID, Connection: "https://router.example/v1", EndpointMode: "api",
+				UpstreamProvider: "novita", ProviderSticky: false,
+			},
+			wantID: 0, wantURL: "https://router.example/v1",
+		},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			pool := jm.jobAux(&generation{rc: tc.rc}).pool
-			if pool.APIID != tc.wantID || pool.APIURL != tc.wantURL {
-				t.Fatalf("pool = %+v, want api_id %d url %q", pool, tc.wantID, tc.wantURL)
+			if pool.APIID != tc.wantID || pool.APIURL != tc.wantURL || pool.Provider != tc.wantProvider {
+				t.Fatalf("pool = %+v, want api_id %d url %q provider %q",
+					pool, tc.wantID, tc.wantURL, tc.wantProvider)
 			}
 		})
+	}
+}
+
+// TestPoolProviderSelectorSplit pins that only a hard-pinned aggregate-router
+// provider is its own quota: soft selectors collide into the shared auto pool.
+func TestPoolProviderSelectorSplit(t *testing.T) {
+	t.Parallel()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	apis := api.New(store)
+	ctx := context.Background()
+
+	const url = "https://router.example/v1"
+	a, err := apis.CreateAPI(ctx, api.API{
+		Name: "router", Protocol: api.ProviderOpenAI, Connection: url,
+		Config: &api.APIConfig{SecretName: "one", AuthSchemeField: "none"},
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	mkConn := func(name, provider string, sticky bool, cap int) {
+		if _, err := apis.CreateConnection(ctx, api.Connection{
+			Type: "chat", Name: name, Provider: provider, APIID: a.ID,
+			Config: &api.ConnectionConfig{
+				Model: "m", MaxConcurrency: cap, ProviderSticky: sticky,
+			},
+		}); err != nil {
+			t.Fatalf("CreateConnection %s: %v", name, err)
+		}
+	}
+	mkConn("soft one", "novita", false, 2)
+	mkConn("soft two", "deepinfra", false, 3)
+	mkConn("pinned novita", "novita", true, 4)
+	mkConn("pinned deepinfra", "deepinfra", true, 6)
+
+	jm := bareJobManager()
+	jm.m = &Manager{apis: apis, secrets: poolAccounts{"one": "Alpha"}}
+	cfg := generationConfig{PoolMax: 32}
+
+	auto := PoolKey{APIURL: url, Account: "alpha", Model: "m"}
+	if got := jm.poolCeilingLocked(auto, cfg); got != 5 {
+		t.Fatalf("soft-selector ceiling = %d, want 5 (soft selectors share)", got)
+	}
+	novita := PoolKey{APIURL: url, Account: "alpha", Provider: "novita", Model: "m"}
+	if got := jm.poolCeilingLocked(novita, cfg); got != 4 {
+		t.Fatalf("pinned novita ceiling = %d, want 4", got)
+	}
+	deepinfra := PoolKey{APIURL: url, Account: "alpha", Provider: "deepinfra", Model: "m"}
+	if got := jm.poolCeilingLocked(deepinfra, cfg); got != 6 {
+		t.Fatalf("pinned deepinfra ceiling = %d, want 6", got)
 	}
 }
