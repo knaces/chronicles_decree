@@ -178,7 +178,8 @@ func applyFinalRoleBlocks(blocks []scroll.Block, role string) []scroll.Block {
 func isInstructionSource(source scroll.Source) bool {
 	switch source {
 	case scroll.SourceUniversePrompt, scroll.SourcePartyPrompt,
-		scroll.SourceCardPostInstruction, scroll.SourceScenarioPostInstruction:
+		scroll.SourceCardPostInstruction, scroll.SourceScenarioPostInstruction,
+		scroll.SourceUserPostSupplement, scroll.SourceActionWriter:
 		return true
 	default:
 		return false

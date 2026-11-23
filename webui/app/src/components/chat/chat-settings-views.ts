@@ -22,6 +22,8 @@ export interface GeneralHost {
   _allPrompts: string[];
   _promptNotes: Record<string, string>;
   _promptText: Record<string, string>;
+  _promptPlacement: Record<string, string>;
+  _promptScope: Record<string, string[]>;
   _profileRefs: string[];
   _chatRefs: string[];
   setName(value: string): void;
@@ -56,11 +58,15 @@ export function renderGeneralTab(host: GeneralHost) {
   const promptItems: PickItem[] = unattached.map((name) => {
     const note = (host._promptNotes[name] ?? "").trim();
     const text = (host._promptText[name] ?? "").trim();
+    const placement = host._promptPlacement[name] === "post" ? "post" : "static";
+    const scope = (host._promptScope[name] ?? ["user", "party", "universe"]).join("/");
     return {
       key: name,
       label: displayName(name),
       meta: note || text.slice(0, 90),
       keywords: [note, text],
+      tags: [placement, scope],
+      badges: [placement, scope],
     };
   });
   return html`
@@ -170,6 +176,8 @@ export function renderGeneralTab(host: GeneralHost) {
                   const profileRef = host._profileRefs.includes(name);
                   const chatRef = host._chatRefs.includes(name);
                   const entryNote = (host._promptNotes[name] ?? "").trim();
+                  const placement = host._promptPlacement[name] === "post" ? "post" : "static";
+                  const scope = (host._promptScope[name] ?? ["user", "party", "universe"]).join("/");
                   return html`<div class="prompt-row">
                     <div class="prompt-main">
                       <span class="prompt-name">${displayName(name)}</span>
@@ -182,6 +190,8 @@ export function renderGeneralTab(host: GeneralHost) {
                         @click=${() => host.toggleInstruction("promptbook", name, !checked)}
                       >${checked ? "on" : "off"}</button>
                       <span class="badge">${profileRef ? "profile" : "chat"}</span>
+                      <span class="badge">${placement}</span>
+                      <span class="badge">${scope}</span>
                       ${chatRef
                         ? html`<button
                             class="link"

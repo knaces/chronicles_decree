@@ -353,6 +353,8 @@ Defined in `server/src/httpapi/promptbook_routes.go`.
 |---|---|---|---|
 | `Text` | `text` | `string` |  |
 | `Note` | `note` | `string` |  |
+| `Placement` | `placement` | `string` |  |
+| `Scope` | `scope` | `[]string` |  |
 | `CreatedBy` | `created_by` | `string` |  |
 | `Version` | `version` | `string` |  |
 

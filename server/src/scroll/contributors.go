@@ -16,6 +16,7 @@ import (
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/macros"
+	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
@@ -38,6 +39,9 @@ type rebuildEnv struct {
 	instrToggles  map[string]bool
 	postToggles   map[string]bool
 	promptToggles map[string]bool
+
+	promptbookLoaded bool
+	promptbook       []promptbook.Entry
 }
 
 // contributor is one prompt-block source. contribute must only append
@@ -59,6 +63,7 @@ var rebuildContributors = []contributor{
 	{"party-cast", contributePartyCast},
 	{"lorebook", contributeLorebook},
 	{"post-instructions", contributePostInstructions},
+	{"promptbook-post", contributePromptbookPost},
 	{"action-writer", contributeActionWriter},
 }
 
@@ -97,28 +102,71 @@ func contributeCardExample(_ context.Context, _ *Manager, e *Engine, env *rebuil
 	return nil
 }
 
-// contributePromptbook adds the resolved instruction supplements
-// (profile refs, then chat-scoped refs).
-func contributePromptbook(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
+// promptbookEntries resolves the attached entries once per rebuild. Both the
+// static and post contributors use the same set.
+func (m *Manager) promptbookEntries(ctx context.Context, env *rebuildEnv) ([]promptbook.Entry, error) {
+	if env.promptbookLoaded {
+		return env.promptbook, nil
+	}
+	env.promptbookLoaded = true
 	if m.promptbook == nil {
-		return nil
+		return nil, nil
 	}
 	refsList := refs.Merge(promptbookRefs(env.profile.Config),
 		chatPromptRefs(env.settings[chatsettings.PromptbookRefs]))
 	if len(refsList) == 0 {
-		return nil
+		return nil, nil
 	}
 	entries, err := m.promptbook.Resolve(ctx, refsList)
+	if err != nil {
+		return nil, err
+	}
+	env.promptbook = entries
+	return entries, nil
+}
+
+// contributePromptbook adds the resolved static instruction supplements
+// (profile refs, then chat-scoped refs). Post-placement entries are added by
+// contributePromptbookPost.
+func contributePromptbook(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
+	entries, err := m.promptbookEntries(ctx, env)
 	if err != nil {
 		return err
 	}
 	for _, entry := range entries {
+		if entry.Placement == promptbook.PlacementPost {
+			continue
+		}
 		if !enabled(env.promptToggles, entry.Name, true) {
 			continue
 		}
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceUserSupplement, Name: entry.Name,
 			Role: "system", Text: entry.Text, Tokens: count(env.counter, entry.Text),
+		})
+	}
+	return nil
+}
+
+// contributePromptbookPost adds post-placement promptbook entries at the
+// volatile tail, carrying their scope for the per-surface assemblers.
+func contributePromptbookPost(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
+	entries, err := m.promptbookEntries(ctx, env)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.Placement != promptbook.PlacementPost {
+			continue
+		}
+		if !enabled(env.promptToggles, entry.Name, true) {
+			continue
+		}
+		scope := append([]string(nil), entry.Scope...)
+		e.post = append(e.post, Block{
+			Section: SectionVolatile, Source: SourceUserPostSupplement, Name: entry.Name,
+			Role: "system", Text: entry.Text, Tokens: count(env.counter, entry.Text),
+			Scope: scope,
 		})
 	}
 	return nil

@@ -34,6 +34,19 @@ import (
 	"chronicles-decree/server/src/storage"
 )
 
+// Promptbook placements and generation-surface scopes.
+const (
+	PlacementInstruction = "instruction"
+	PlacementPost        = "post"
+
+	ScopeUser     = "user"
+	ScopeParty    = "party"
+	ScopeUniverse = "universe"
+)
+
+// AllScopes is the default scope: every generation surface.
+var AllScopes = []string{ScopeUser, ScopeParty, ScopeUniverse}
+
 // Entry is one promptbook supplement bundle.
 type Entry struct {
 	// Name is the unique reference key used by profiles/chats. It is the
@@ -42,12 +55,16 @@ type Entry struct {
 	// Note is meta text for UI/pickers; never prompt text.
 	Note string `json:"note,omitempty"`
 	// Text is the supplement prompt text.
-	Text      string  `json:"text"`
-	CreatedBy string  `json:"created_by,omitempty"`
-	Version   string  `json:"version,omitempty"`
-	Position  float64 `json:"position"`
-	CreatedAt int64   `json:"created_at"`
-	UpdatedAt int64   `json:"updated_at"`
+	Text string `json:"text"`
+	// Placement is instruction (static, current) or post (volatile tail).
+	Placement string `json:"placement,omitempty"`
+	// Scope selects the generation surfaces for post placement.
+	Scope     []string `json:"scope,omitempty"`
+	CreatedBy string   `json:"created_by,omitempty"`
+	Version   string   `json:"version,omitempty"`
+	Position  float64  `json:"position"`
+	CreatedAt int64    `json:"created_at"`
+	UpdatedAt int64    `json:"updated_at"`
 	// Created is the decoded creation date (YYYY-MM-DD) from the name code.
 	Created string `json:"created,omitempty"`
 }
@@ -78,6 +95,72 @@ func (m *Manager) now() time.Time {
 	return time.Now()
 }
 
+// NormalizePlacement validates and canonicalizes a placement. Empty means the
+// current static instruction placement.
+func NormalizePlacement(raw string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(raw)) {
+	case "", PlacementInstruction:
+		return PlacementInstruction, nil
+	case PlacementPost:
+		return PlacementPost, nil
+	default:
+		return "", fmt.Errorf("%w: promptbook placement %q must be instruction|post", apperr.ErrValidation, raw)
+	}
+}
+
+// NormalizeScope validates and canonicalizes a scope set. Empty means every
+// surface, and the result is always in user/party/universe order.
+func NormalizeScope(raw []string) ([]string, error) {
+	seen := make(map[string]bool, len(raw))
+	for _, item := range raw {
+		value := strings.ToLower(strings.TrimSpace(item))
+		switch value {
+		case "":
+			continue
+		case ScopeUser, ScopeParty, ScopeUniverse:
+			seen[value] = true
+		default:
+			return nil, fmt.Errorf("%w: promptbook scope %q must be user|party|universe", apperr.ErrValidation, item)
+		}
+	}
+	if len(seen) == 0 {
+		return append([]string(nil), AllScopes...), nil
+	}
+	out := make([]string, 0, len(seen))
+	for _, value := range AllScopes {
+		if seen[value] {
+			out = append(out, value)
+		}
+	}
+	return out, nil
+}
+
+// EncodeScope serializes a normalized scope for storage.
+func EncodeScope(scope []string) string {
+	raw, err := json.Marshal(scope)
+	if err != nil {
+		return `["user","party","universe"]`
+	}
+	return string(raw)
+}
+
+// DecodeScope reads a stored scope. Missing/invalid data falls back to every
+// surface so an old row keeps working.
+func DecodeScope(raw string) []string {
+	if strings.TrimSpace(raw) == "" {
+		return append([]string(nil), AllScopes...)
+	}
+	var scope []string
+	if err := json.Unmarshal([]byte(raw), &scope); err != nil {
+		return append([]string(nil), AllScopes...)
+	}
+	normalized, err := NormalizeScope(scope)
+	if err != nil {
+		return append([]string(nil), AllScopes...)
+	}
+	return normalized
+}
+
 // List returns all entries in display order.
 func (m *Manager) List(ctx context.Context) ([]Entry, error) {
 	recs, err := m.store.ListPromptbook(ctx)
@@ -106,6 +189,7 @@ func (m *Manager) Get(ctx context.Context, name string) (Entry, error) {
 func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 	entry.Name = strings.TrimSpace(entry.Name)
 	entry.Text = strings.TrimSpace(entry.Text)
+	entry.Note = strings.TrimSpace(entry.Note)
 	entry.CreatedBy = strings.TrimSpace(entry.CreatedBy)
 	entry.Version = strings.TrimSpace(entry.Version)
 	if entry.Name == "" {
@@ -114,6 +198,16 @@ func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 	if entry.Text == "" {
 		return Entry{}, fmt.Errorf("%w: promptbook text is required", apperr.ErrValidation)
 	}
+	placement, err := NormalizePlacement(entry.Placement)
+	if err != nil {
+		return Entry{}, err
+	}
+	scope, err := NormalizeScope(entry.Scope)
+	if err != nil {
+		return Entry{}, err
+	}
+	entry.Placement = placement
+	entry.Scope = scope
 	if !identity.HasPrefix(entry.Name) {
 		existing, err := m.Find(ctx, entry.Name)
 		switch {
@@ -131,6 +225,7 @@ func (m *Manager) Upsert(ctx context.Context, entry Entry) (Entry, error) {
 	}
 	rec, err := m.store.UpsertPromptbook(ctx, storage.PromptbookRecord{
 		Name: entry.Name, Note: entry.Note, Text: entry.Text,
+		Placement: entry.Placement, Scope: EncodeScope(entry.Scope),
 		CreatedBy: entry.CreatedBy, Version: entry.Version,
 	})
 	if err != nil {
@@ -182,11 +277,22 @@ func (m *Manager) Find(ctx context.Context, name string) (Entry, error) {
 func (m *Manager) Import(ctx context.Context, entry Entry, mode library.Mode) (Entry, library.Action, error) {
 	entry.Name = strings.TrimSpace(entry.Name)
 	entry.Text = strings.TrimSpace(entry.Text)
+	entry.Note = strings.TrimSpace(entry.Note)
 	entry.CreatedBy = strings.TrimSpace(entry.CreatedBy)
 	entry.Version = strings.TrimSpace(entry.Version)
 	if entry.Name == "" || entry.Text == "" {
 		return Entry{}, "", fmt.Errorf("%w: promptbook name and text are required", apperr.ErrValidation)
 	}
+	placement, err := NormalizePlacement(entry.Placement)
+	if err != nil {
+		return Entry{}, "", err
+	}
+	scope, err := NormalizeScope(entry.Scope)
+	if err != nil {
+		return Entry{}, "", err
+	}
+	entry.Placement = placement
+	entry.Scope = scope
 	existing, findErr := m.Find(ctx, entry.Name)
 	exists := findErr == nil
 	if findErr != nil && !errors.Is(findErr, storage.ErrNotFound) {
@@ -195,6 +301,8 @@ func (m *Manager) Import(ctx context.Context, entry Entry, mode library.Mode) (E
 	same := exists &&
 		strings.TrimSpace(existing.Text) == strings.TrimSpace(entry.Text) &&
 		strings.TrimSpace(existing.Note) == strings.TrimSpace(entry.Note) &&
+		existing.Placement == entry.Placement &&
+		equalScope(existing.Scope, entry.Scope) &&
 		strings.EqualFold(existing.CreatedBy, entry.CreatedBy) &&
 		existing.Version == entry.Version
 	upgrade := exists && identity.CanUpgrade(entry.CreatedBy, entry.Version, existing.CreatedBy, existing.Version)
@@ -416,11 +524,28 @@ func (m *Manager) Resolve(ctx context.Context, names []string) ([]Entry, error) 
 	return out, nil
 }
 
+// equalScope compares normalized scope sets in canonical order.
+func equalScope(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func fromRecord(rec storage.PromptbookRecord) Entry {
 	entry := Entry{
 		Name: rec.Name, Note: rec.Note, Text: rec.Text,
+		Placement: rec.Placement, Scope: DecodeScope(rec.Scope),
 		CreatedBy: rec.CreatedBy, Version: rec.Version,
 		Position: rec.Position, CreatedAt: rec.CreatedAt, UpdatedAt: rec.UpdatedAt,
+	}
+	if entry.Placement == "" {
+		entry.Placement = PlacementInstruction
 	}
 	if created, ok := identity.CreatedAt(rec.Name); ok {
 		entry.Created = created.Format("2006-01-02")

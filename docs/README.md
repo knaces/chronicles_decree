@@ -49,7 +49,7 @@ item.
 | [plans/debugging-improvements.md](plans/debugging-improvements.md) | Mostly landed | Stored-request replay (D-083) remains; error boundary, diagnostic bundle, correlation IDs, and runtime visibility landed. |
 | [plans/entity-images.md](plans/entity-images.md) | Phase 1 + generated images landed | D-088 bulk import/edit, tag presets, drag reorder, and generated-image history remain. |
 | [plans/image-history-editing.md](plans/image-history-editing.md) | Deferred (2026-11-22) | D-110 chat-image placement: insert at a point, move across turns, group delete, regenerate in place, and a single/gallery viewer using the real `position` scale. |
-| [plans/promptbook-post-instructions.md](plans/promptbook-post-instructions.md) | Planning only (2026-11-23) | D-126 promptbook post placement and per-surface scope (`user`/`party`/`universe`), with the shipped Image trigger and User agency as post/user presets. |
+| [plans/promptbook-post-instructions.md](plans/promptbook-post-instructions.md) | Implemented 2026-11-23 | D-126 promptbook post placement and per-surface scope (`user`/`party`/`universe`), with the shipped Image trigger and User agency as post/user presets. |
 | [plans/data-structure.md](plans/data-structure.md) | Phases 0-3 landed | Phase 4: remove the legacy single-file defaults loader; decide on `CHRONICLES_DEFAULTS_DIR`. |
 
 Other open items in [deferred.md](deferred.md) without a dedicated plan:

@@ -45,6 +45,8 @@ export class ChatSettings extends LitElement {
     _allPrompts: { state: true },
     _promptNotes: { state: true },
     _promptText: { state: true },
+    _promptPlacement: { state: true },
+    _promptScope: { state: true },
     _chatRefs: { state: true },
     _profileRefs: { state: true },
     _scenario: { state: true },
@@ -203,6 +205,8 @@ export class ChatSettings extends LitElement {
   declare _allPrompts: string[];
   declare _promptNotes: Record<string, string>;
   declare _promptText: Record<string, string>;
+  declare _promptPlacement: Record<string, string>;
+  declare _promptScope: Record<string, string[]>;
   declare _chatRefs: string[];
   declare _profileRefs: string[];
   declare _scenario: string;
@@ -228,6 +232,8 @@ export class ChatSettings extends LitElement {
     this._allPrompts = [];
     this._promptNotes = {};
     this._promptText = {};
+    this._promptPlacement = {};
+    this._promptScope = {};
     this._chatRefs = [];
     this._profileRefs = [];
     this._scenario = "";
@@ -299,6 +305,15 @@ export class ChatSettings extends LitElement {
       );
       this._promptText = Object.fromEntries(
         prompts.entries.map((entry) => [entry.name, entry.text ?? ""]),
+      );
+      this._promptPlacement = Object.fromEntries(
+        prompts.entries.map((entry) => [entry.name, entry.placement === "post" ? "post" : "instruction"]),
+      );
+      this._promptScope = Object.fromEntries(
+        prompts.entries.map((entry) => [
+          entry.name,
+          entry.scope?.length ? entry.scope : ["user", "party", "universe"],
+        ]),
       );
       this._promptRefs = Array.from(
         new Set([...this._profileRefs, ...this._chatRefs]),

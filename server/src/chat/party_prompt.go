@@ -19,13 +19,14 @@ import (
 // cache across the main reply and every party reaction; party-specific
 // instructions are appended after that shared prelude. The action-writer
 // instruction is skipped (it targets main replies).
-func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (prefix, turns []scroll.Block, maxWindow int, err error) {
+func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (prefix, turns, posts []scroll.Block, maxWindow int, err error) {
 	payload, err := m.ContextWindow(ctx, chatID)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, nil, 0, err
 	}
 	prefix, turns, _ = splitUniversePayload(payload.Blocks)
-	return prefix, turns, payload.MaxWindow, nil
+	posts = promptbookPostsFor(payload.Blocks, "party")
+	return prefix, turns, posts, payload.MaxWindow, nil
 }
 
 // partyMessages builds the provider messages for one member or a group.
@@ -80,7 +81,7 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 // partyPiggybackMessages reuses the universe payload prefix and appends the
 // party-specific tail.
 func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, members []partyMember, mainReply, pre, post string) ([]api.Message, error) {
-	prefix, turns, maxWindow, err := m.buildPartyHistoryBlocks(ctx, chatID)
+	prefix, turns, posts, maxWindow, err := m.buildPartyHistoryBlocks(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
@@ -98,9 +99,10 @@ func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, memb
 		turns:      turns,
 		activeInfo: activeInfo, profile: profile, memberInfo: memberInfo,
 		mainReply: mainReply, pre: pre,
-		example:   m.partyExampleBlock(ctx, chatID),
-		post:      post,
-		prefixLen: prefixLen, maxWindow: maxWindow,
+		example:        m.partyExampleBlock(ctx, chatID),
+		post:           post,
+		promptbookPost: posts,
+		prefixLen:      prefixLen, maxWindow: maxWindow,
 	}
 	return m.reactionMessages(ctx, chatID, plan), nil
 }
@@ -131,9 +133,10 @@ func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *gen
 		layout: layoutPartyShort,
 		lore:   lore, turns: history, profile: profile, memberInfo: memberInfo,
 		pre: pre, example: example, mainReply: mainReply,
-		post:      post,
-		prefixLen: prefixLen,
-		maxWindow: partySpecializedWindow(gen, payload.MaxWindow),
+		post:           post,
+		promptbookPost: promptbookPostsFor(payload.Blocks, "party"),
+		prefixLen:      prefixLen,
+		maxWindow:      partySpecializedWindow(gen, payload.MaxWindow),
 	}
 	return m.reactionMessages(ctx, chatID, plan), nil
 }

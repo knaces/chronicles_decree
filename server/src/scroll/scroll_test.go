@@ -387,8 +387,72 @@ func TestPromptbookStaticOrder(t *testing.T) {
 	}
 }
 
-// TestPromptbookToggleAndDangling pins per-chat off overrides and
-// tolerance of references the library does not have.
+// TestPromptbookPostPlacement pins the post placement: a post entry is a
+// volatile tail block after the card/scenario post instructions, carries its
+// scope, and never appears in the static prefix.
+func TestPromptbookPostPlacement(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+
+	pb := promptbook.New(store)
+	static, err := pb.Upsert(ctx, promptbook.Entry{Name: "static_note", Text: "Static note."})
+	if err != nil {
+		t.Fatalf("static Upsert: %v", err)
+	}
+	post, err := pb.Upsert(ctx, promptbook.Entry{
+		Name: "post_note", Text: "Post note.", Placement: promptbook.PlacementPost,
+		Scope: []string{promptbook.ScopeUser},
+	})
+	if err != nil {
+		t.Fatalf("post Upsert: %v", err)
+	}
+	if _, err := user.New(store).Update(ctx, user.Profile{
+		Name: "Knace",
+		Config: map[string]any{
+			"promptbook": []any{static.Name, post.Name},
+		},
+	}); err != nil {
+		t.Fatalf("Update profile: %v", err)
+	}
+	addTurns(t, store, chatID, 1)
+
+	payload, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow: %v", err)
+	}
+	staticAt, postAt, cardPostAt := -1, -1, -1
+	for i, b := range payload.Blocks {
+		switch b.Source {
+		case scroll.SourceUserSupplement:
+			if b.Name == static.Name {
+				staticAt = i
+			}
+		case scroll.SourceUserPostSupplement:
+			postAt = i
+			if b.Name != post.Name || b.Section != scroll.SectionVolatile {
+				t.Fatalf("post block = %+v", b)
+			}
+			if len(b.Scope) != 1 || b.Scope[0] != promptbook.ScopeUser {
+				t.Fatalf("post scope = %+v", b.Scope)
+			}
+		case scroll.SourceCardPostInstruction:
+			cardPostAt = i
+		}
+	}
+	if staticAt < 0 {
+		t.Fatal("static promptbook block missing")
+	}
+	if postAt < 0 {
+		t.Fatal("post promptbook block missing")
+	}
+	if cardPostAt < 0 || postAt <= cardPostAt {
+		t.Fatalf("post order: card post=%d post=%d", cardPostAt, postAt)
+	}
+}
+
+// TestPromptbookToggleAndDangling pins per-chat off overrides and tolerance of
+// references the library does not have.
 func TestPromptbookToggleAndDangling(t *testing.T) {
 	t.Parallel()
 	m, store, chatID := newStack(t)

@@ -35,6 +35,7 @@ var profileMigrations = []migration{
 	{version: 15, name: "universe character cascade", apply: profileUniverseCharacterCascadeMigration},
 	{version: 16, name: "connection provider selector", apply: profileConnectionProviderMigration},
 	{version: 17, name: "universe override second timestamps", apply: profileUniverseOverrideTimestampMigration},
+	{version: 18, name: "promptbook placement and scope", apply: profilePromptbookPlacementScopeMigration},
 }
 
 // profileUniverseOverrideTimestampMigration converts legacy millisecond
@@ -355,6 +356,33 @@ func profilePromptbookIdentityMigration(ctx context.Context, tx writeTx) error {
 	}{
 		{"created_by", `ALTER TABLE promptbook ADD COLUMN created_by TEXT NOT NULL DEFAULT ''`},
 		{"version", `ALTER TABLE promptbook ADD COLUMN version TEXT NOT NULL DEFAULT ''`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('promptbook') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// profilePromptbookPlacementScopeMigration adds the promptbook placement and
+// per-surface scope. Existing entries stay static instructions with every
+// surface selected; the shipped post/user presets only apply to new profiles.
+func profilePromptbookPlacementScopeMigration(ctx context.Context, tx writeTx) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"placement", `ALTER TABLE promptbook ADD COLUMN placement TEXT NOT NULL DEFAULT 'instruction'`},
+		{"scope", `ALTER TABLE promptbook ADD COLUMN scope TEXT NOT NULL DEFAULT '["user","party","universe"]'`},
 	}
 	for _, column := range columns {
 		var exists int

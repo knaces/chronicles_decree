@@ -96,6 +96,33 @@ func shortContext(blocks []scroll.Block) (lore, history []scroll.Block) {
 	return lore, history
 }
 
+// promptbookPostsFor returns post promptbook blocks whose scope includes the
+// requested generation surface. An empty scope means every surface.
+func promptbookPostsFor(blocks []scroll.Block, surface string) []scroll.Block {
+	var out []scroll.Block
+	for _, block := range blocks {
+		if block.Source != scroll.SourceUserPostSupplement {
+			continue
+		}
+		if blockScopeIncludes(block.Scope, surface) {
+			out = append(out, block)
+		}
+	}
+	return out
+}
+
+func blockScopeIncludes(scope []string, surface string) bool {
+	if len(scope) == 0 {
+		return true
+	}
+	for _, value := range scope {
+		if value == surface {
+			return true
+		}
+	}
+	return false
+}
+
 // applyCacheHints copies the derived provider cache hints onto a generation.
 // connID 0 means the chat's active connection.
 func (m *Manager) applyCacheHints(ctx context.Context, chatID int64, gen *generation, connID int64) {

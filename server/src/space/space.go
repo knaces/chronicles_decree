@@ -618,28 +618,47 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 		p.Config["defaults_regex_seeded"] = true
 		changed = true
 	}
-	seedPromptbook := func(presets []defaults.PromptbookPreset) ([]string, bool) {
+	seedPromptbook := func(presets []defaults.PromptbookPreset, onlyMissing bool) ([]string, bool) {
 		var defaultRefs []string
 		for _, preset := range presets {
 			if strings.TrimSpace(preset.Name) == "" || strings.TrimSpace(preset.Text) == "" {
 				continue
 			}
+			var name string
+			if onlyMissing {
+				existing, findErr := promptbooks.Find(ctx, preset.Name)
+				switch {
+				case findErr == nil:
+					// Existing profiles keep their entry shape (including
+					// placement/scope); only the default reference is backfilled.
+					name = existing.Name
+					if preset.DefaultRef {
+						defaultRefs = append(defaultRefs, name)
+					}
+					continue
+				case !errors.Is(findErr, storage.ErrNotFound):
+					log.Printf("space %d: find promptbook %q: %v", userID, preset.Name, findErr)
+					return nil, false
+				}
+			}
 			entry, err := promptbooks.Upsert(ctx, promptbook.Entry{
 				Name: preset.Name, Note: preset.Note, Text: preset.Text,
+				Placement: preset.Placement, Scope: preset.Scope,
 				CreatedBy: preset.CreatedBy, Version: preset.Version,
 			})
 			if err != nil {
 				log.Printf("space %d: seed promptbook %q: %v", userID, preset.Name, err)
 				return nil, false
 			}
+			name = entry.Name
 			if preset.DefaultRef {
-				defaultRefs = append(defaultRefs, entry.Name)
+				defaultRefs = append(defaultRefs, name)
 			}
 		}
 		return defaultRefs, true
 	}
 	if p.Config["defaults_seeded"] != true && len(m.defaults.User.Promptbook) > 0 {
-		if defaultRefs, ok := seedPromptbook(m.defaults.User.Promptbook); ok {
+		if defaultRefs, ok := seedPromptbook(m.defaults.User.Promptbook, false); ok {
 			p.Config["defaults_seeded"] = true
 			p.Config["defaults_promptbook_refs_seeded"] = true
 			addPromptbookRefs(p.Config, defaultRefs)
@@ -647,7 +666,9 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 		}
 	}
 	// Profiles that already consumed the original promptbook seed still get
-	// shipped default-attached entries once.
+	// shipped default-attached entries once. Do not rewrite an existing entry:
+	// the user may have edited it and a new placement/scope applies to new
+	// profiles only.
 	if p.Config["defaults_promptbook_refs_seeded"] != true {
 		var defaultsOnly []defaults.PromptbookPreset
 		for _, preset := range m.defaults.User.Promptbook {
@@ -655,7 +676,7 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 				defaultsOnly = append(defaultsOnly, preset)
 			}
 		}
-		if defaultRefs, ok := seedPromptbook(defaultsOnly); ok {
+		if defaultRefs, ok := seedPromptbook(defaultsOnly, true); ok {
 			p.Config["defaults_promptbook_refs_seeded"] = true
 			addPromptbookRefs(p.Config, defaultRefs)
 			changed = true

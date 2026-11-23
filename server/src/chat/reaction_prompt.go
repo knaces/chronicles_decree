@@ -40,6 +40,7 @@ type reactionPlan struct {
 
 	wrappedTurns     []scroll.Block
 	postInstructions []scroll.Block
+	promptbookPost   []scroll.Block
 	notice           string
 	partyPost        string
 	pre              string
@@ -92,6 +93,7 @@ func (p reactionPlan) blocks() []scroll.Block {
 			}
 		}
 		blocks = append(blocks, p.postInstructions...)
+		blocks = append(blocks, p.promptbookPost...)
 		blocks = appendFinal(blocks, p.final, p.finalName)
 	case layoutUniverseParty:
 		blocks = append(blocks, p.prefix...)
@@ -101,6 +103,7 @@ func (p reactionPlan) blocks() []scroll.Block {
 		blocks = appendReactions(blocks, p)
 		blocks = appendPacing(blocks, p.pacing)
 		blocks = append(blocks, universeUserBlock(p.postName, p.post))
+		blocks = append(blocks, p.promptbookPost...)
 		blocks = appendFinal(blocks, p.final, p.finalName)
 	case layoutUniverseShort:
 		blocks = append(blocks, p.lore...)
@@ -110,6 +113,7 @@ func (p reactionPlan) blocks() []scroll.Block {
 		blocks = appendReactions(blocks, p)
 		blocks = appendPacing(blocks, p.pacing)
 		blocks = append(blocks, universeUserBlock(p.postName, p.post))
+		blocks = append(blocks, p.promptbookPost...)
 		blocks = appendFinal(blocks, p.final, p.finalName)
 	case layoutPartyPiggyback:
 		blocks = append(blocks, p.prefix...)
@@ -120,6 +124,7 @@ func (p reactionPlan) blocks() []scroll.Block {
 		blocks = appendPartyPre(blocks, p.pre)
 		blocks = appendOptional(blocks, p.example)
 		blocks = appendOptional(blocks, p.memberInfo)
+		blocks = append(blocks, p.promptbookPost...)
 		blocks = appendPartyPost(blocks, p.post)
 	case layoutPartyShort:
 		blocks = appendPartyPre(blocks, p.pre)
@@ -129,6 +134,7 @@ func (p reactionPlan) blocks() []scroll.Block {
 		blocks = appendOptional(blocks, p.memberInfo)
 		blocks = append(blocks, p.turns...)
 		blocks = appendMainReply(blocks, p.mainReply)
+		blocks = append(blocks, p.promptbookPost...)
 		blocks = appendPartyPost(blocks, p.post)
 	}
 	return blocks

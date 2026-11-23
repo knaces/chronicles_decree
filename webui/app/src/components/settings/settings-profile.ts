@@ -425,6 +425,8 @@ export class SettingsProfile extends LitElement {
                       })}
                   />
                   ${displayName(b.name)}
+                  <span class="badge">${b.placement === "post" ? "post" : "static"}</span>
+                  <span class="badge">${(b.scope?.length ? b.scope : ["user", "party", "universe"]).join("/")}</span>
                 </label>`,
               )}
             </div>

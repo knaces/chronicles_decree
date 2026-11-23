@@ -15,7 +15,7 @@ func TestPromptbookRoutes(t *testing.T) {
 	t.Cleanup(ts.Close)
 
 	res := doJSON(t, http.MethodPut, ts.URL+"/promptbook/style",
-		`{"text":"Write tersely.","note":"tone"}`)
+		`{"text":"Write tersely.","note":"tone","placement":"post","scope":["user"]}`)
 	if res.StatusCode != http.StatusOK {
 		res.Body.Close()
 		t.Fatalf("put status = %d, want 200", res.StatusCode)
@@ -25,6 +25,13 @@ func TestPromptbookRoutes(t *testing.T) {
 	canonical := body["name"].(string)
 	if !strings.HasPrefix(canonical, "7") || !strings.HasSuffix(canonical, "_style") || body["text"] != "Write tersely." {
 		t.Fatalf("put body = %v", body)
+	}
+	if body["placement"] != "post" {
+		t.Fatalf("placement = %v", body["placement"])
+	}
+	scope, _ := body["scope"].([]any)
+	if len(scope) != 1 || scope[0] != "user" {
+		t.Fatalf("scope = %v", body["scope"])
 	}
 
 	// List + get.
@@ -53,6 +60,18 @@ func TestPromptbookRoutes(t *testing.T) {
 	if r := doJSON(t, http.MethodPut, ts.URL+"/promptbook/bad", `{"text":"   "}`); r.StatusCode != http.StatusBadRequest {
 		r.Body.Close()
 		t.Fatalf("empty text = %d, want 400", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := doJSON(t, http.MethodPut, ts.URL+"/promptbook/bad", `{"text":"x","placement":"middle"}`); r.StatusCode != http.StatusBadRequest {
+		r.Body.Close()
+		t.Fatalf("bad placement = %d, want 400", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := doJSON(t, http.MethodPut, ts.URL+"/promptbook/bad", `{"text":"x","scope":["camera"]}`); r.StatusCode != http.StatusBadRequest {
+		r.Body.Close()
+		t.Fatalf("bad scope = %d, want 400", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}

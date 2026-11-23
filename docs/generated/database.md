@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **17**
+`schema_version`: **18**
 
 ### `api`
 
@@ -290,11 +290,13 @@ Indexes:
 | 1 | `name` | TEXT | no | — | no |
 | 2 | `note` | TEXT | no | `''` | no |
 | 3 | `text` | TEXT | no | — | no |
-| 4 | `position` | REAL | no | `0` | no |
-| 5 | `created_at` | INTEGER | no | — | no |
-| 6 | `updated_at` | INTEGER | no | — | no |
-| 7 | `created_by` | TEXT | no | `''` | no |
-| 8 | `version` | TEXT | no | `''` | no |
+| 4 | `placement` | TEXT | no | `'instruction'` | no |
+| 5 | `scope` | TEXT | no | `'["user","party","universe"]'` | no |
+| 6 | `position` | REAL | no | `0` | no |
+| 7 | `created_at` | INTEGER | no | — | no |
+| 8 | `updated_at` | INTEGER | no | — | no |
+| 9 | `created_by` | TEXT | no | `''` | no |
+| 10 | `version` | TEXT | no | `''` | no |
 
 Indexes:
 

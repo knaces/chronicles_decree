@@ -27,6 +27,26 @@ const PROMPT_SORTS: PickSortOption[] = [
   },
 ];
 
+const SCOPE_OPTIONS = [
+  { key: "user", label: "user (main reply)" },
+  { key: "party", label: "party generation" },
+  { key: "universe", label: "universe reaction" },
+] as const;
+
+function scopeOf(entry?: PromptbookEntry): string[] {
+  return entry?.scope?.length ? entry.scope : SCOPE_OPTIONS.map((option) => option.key);
+}
+
+function readScope(form: HTMLFormElement): string[] {
+  return SCOPE_OPTIONS.map((option) => option.key).filter(
+    (key) => (form.elements.namedItem(`scope_${key}`) as HTMLInputElement | null)?.checked,
+  );
+}
+
+function placementLabel(entry: PromptbookEntry): string {
+  return entry.placement === "post" ? "post" : "static";
+}
+
 // Promptbook library: searchable/filterable list + one selected editor.
 export class SettingsPromptbook extends LitElement {
   static properties = {
@@ -54,6 +74,17 @@ export class SettingsPromptbook extends LitElement {
       }
       .editor-form textarea {
         min-height: 12em;
+      }
+      .scope-checks {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        align-items: center;
+        font-size: var(--font-label);
+      }
+      .scope-checks > span {
+        flex: 1 0 100%;
+        color: var(--muted);
       }
     `,
   ];
@@ -125,8 +156,15 @@ export class SettingsPromptbook extends LitElement {
       meta: [entry.note || entry.text.slice(0, 90), entry.created ? `created ${entry.created}` : ""]
         .filter(Boolean)
         .join(" · "),
-      tags: [this.referenced(entry.name) ? "referenced" : "unreferenced"],
-      badges: this.referenced(entry.name) ? ["referenced"] : [],
+      tags: [
+        this.referenced(entry.name) ? "referenced" : "unreferenced",
+        placementLabel(entry),
+      ],
+      badges: [
+        this.referenced(entry.name) ? "referenced" : "",
+        placementLabel(entry),
+        scopeOf(entry).join("/"),
+      ].filter(Boolean),
       values: { updated: entry.updated_at ?? 0 },
       keywords: [entry.note ?? "", entry.text, entry.name],
     }));
@@ -173,6 +211,8 @@ export class SettingsPromptbook extends LitElement {
       const saved = await api.promptbook.put(name, {
         text: formValue(form, "text"),
         note: formValue(form, "note"),
+        placement: (formValue(form, "placement") || "instruction") as "instruction" | "post",
+        scope: readScope(form),
         created_by: formValue(form, "created_by"),
         version: formValue(form, "version"),
       });
@@ -251,6 +291,23 @@ export class SettingsPromptbook extends LitElement {
           <label>name <ui-help label="promptbook name" text="Display label; the entry also gets a permanent date-code identity for references and sharing."></ui-help> <input name="name" placeholder="unique entry name" required /></label>
           <label>note (meta only) <ui-help label="promptbook note" text="Shown in attach lists; never sent to the model."></ui-help> <input name="note" /></label>
           <div class="grid-2">
+            <label>placement <ui-help label="promptbook placement" text="Instruction is the current static block; post is a volatile tail entry inserted near the final instruction."></ui-help>
+              <select name="placement">
+                <option value="instruction" selected>instruction (static)</option>
+                <option value="post">post (tail)</option>
+              </select>
+            </label>
+            <div class="scope-checks">
+              <span>scope <ui-help label="promptbook scope" text="Which generation surfaces see a post entry. All three is the default; instruction entries ignore scope."></ui-help></span>
+              ${SCOPE_OPTIONS.map(
+                (option) => html`<label class="check">
+                  <input type="checkbox" name="scope_${option.key}" checked />
+                  ${option.label}
+                </label>`,
+              )}
+            </div>
+          </div>
+          <div class="grid-2">
             <label>created_by <ui-help label="created_by" text="Creator label for sharing: a same-creator, higher-version import updates this entry instead of duplicating it."></ui-help> <input name="created_by" placeholder="creator label" /></label>
             <label>version <ui-help label="version" text="Free-form version compared on import (dotted numbers work best)."></ui-help> <input name="version" placeholder="1.0" /></label>
           </div>
@@ -270,6 +327,31 @@ export class SettingsPromptbook extends LitElement {
       <form class="editor-form" @submit=${(e: Event) => this.save(e, entry)}>
         <label>name <ui-help label="promptbook name" text="Stable reference used by profiles and chats; the date-code identity is hidden here."></ui-help> <input name="name" .value=${displayName(entry.name)} disabled /></label>
         <label>note (meta only) <ui-help label="promptbook note" text="Shown in attach lists; never sent to the model."></ui-help> <input name="note" .value=${entry.note ?? ""} /></label>
+        <div class="grid-2">
+          <label>placement <ui-help label="promptbook placement" text="Instruction is the current static block; post is a volatile tail entry inserted near the final instruction."></ui-help>
+            <select name="placement">
+              <option value="instruction" ?selected=${entry.placement !== "post"}>instruction (static)</option>
+              <option value="post" ?selected=${entry.placement === "post"}>post (tail)</option>
+            </select>
+          </label>
+          <div class="scope-checks">
+            <span>scope <ui-help label="promptbook scope" text="Which generation surfaces see a post entry. All three is the default; instruction entries ignore scope."></ui-help></span>
+            ${SCOPE_OPTIONS.map(
+              (option) => html`<label class="check">
+                <input
+                  type="checkbox"
+                  name="scope_${option.key}"
+                  ?checked=${scopeOf(entry).includes(option.key)}
+                />
+                ${option.label}
+              </label>`,
+            )}
+          </div>
+        </div>
+        <div class="hint">
+          ${placementLabel(entry)} · ${scopeOf(entry).join("/")} · post entries are inserted at the volatile
+          tail; instruction entries stay in the static block.
+        </div>
         <div class="grid-2">
           <label>created_by <ui-help label="created_by" text="Creator label for sharing: a same-creator, higher-version import updates this entry instead of duplicating it."></ui-help> <input name="created_by" .value=${entry.created_by ?? ""} placeholder="creator label" /></label>
           <label>version <ui-help label="version" text="Free-form version compared on import (dotted numbers work best)."></ui-help> <input name="version" .value=${entry.version ?? ""} placeholder="1.0" /></label>

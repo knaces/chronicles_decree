@@ -305,11 +305,13 @@ type User struct {
 
 // PromptbookPreset is one shipped promptbook entry.
 type PromptbookPreset struct {
-	Name      string `json:"name"`
-	Note      string `json:"note,omitempty"`
-	Text      string `json:"text"`
-	CreatedBy string `json:"created_by,omitempty"`
-	Version   string `json:"version,omitempty"`
+	Name      string   `json:"name"`
+	Note      string   `json:"note,omitempty"`
+	Text      string   `json:"text"`
+	Placement string   `json:"placement,omitempty"`
+	Scope     []string `json:"scope,omitempty"`
+	CreatedBy string   `json:"created_by,omitempty"`
+	Version   string   `json:"version,omitempty"`
 	// DefaultRef attaches the seeded entry to the profile's default
 	// promptbook refs (Settings -> Profile can turn it off later).
 	DefaultRef bool `json:"default_ref,omitempty"`

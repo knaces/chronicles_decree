@@ -92,6 +92,8 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	payload scroll.Payload, specialized bool, partyGen *generation,
 ) reactionPlan {
 	prefix, turns, postInstructions := splitUniversePayload(payload.Blocks)
+	userPost := promptbookPostsFor(payload.Blocks, "user")
+	universePost := promptbookPostsFor(payload.Blocks, "universe")
 	partyConfig := settings.UniverseGeneration.Party
 	partyName := partyLabel(members)
 	// {{party}} is builder context; {{user}} is expanded by prompt.Messages.
@@ -109,6 +111,7 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 			wrappedTurns:     wrapUserTurns(turns, userGen.Header, userGen.Footer),
 			notice:           notice,
 			postInstructions: postInstructions,
+			promptbookPost:   userPost,
 			final:            strings.TrimSpace(userGen.FinalInstruct), finalName: "final",
 			prefixLen: len(prefix), maxWindow: payload.MaxWindow,
 		}
@@ -139,7 +142,8 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 			reactionHeader: partyConfig.Header, reactionFooter: partyConfig.Footer,
 			pacing: partyConfig.Pacing.Directive(), post: fallbackReactionPost(post),
 			postName: "party", final: final, finalName: "party-final",
-			prefixLen: prefixLen, maxWindow: maxWindow,
+			promptbookPost: universePost,
+			prefixLen:      prefixLen, maxWindow: maxWindow,
 		}
 	}
 
@@ -153,7 +157,8 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 		reactionHeader: partyConfig.Header, reactionFooter: partyConfig.Footer,
 		pacing: partyConfig.Pacing.Directive(), post: fallbackReactionPost(post),
 		postName: "party", final: final, finalName: "party-final",
-		prefixLen: len(prefix), maxWindow: maxWindow,
+		promptbookPost: universePost,
+		prefixLen:      len(prefix), maxWindow: maxWindow,
 	}
 }
 
@@ -218,6 +223,9 @@ func splitUniversePayload(blocks []scroll.Block) (prefix, turns, posts []scroll.
 			turns = append(turns, b)
 		case scroll.SourceCardPostInstruction, scroll.SourceScenarioPostInstruction:
 			posts = append(posts, b)
+		case scroll.SourceUserPostSupplement:
+			// Post promptbook blocks are filtered per generation surface by
+			// promptbookPostsFor; they never belong in the cached prefix.
 		case scroll.SourceActionWriter:
 			// Main scene replies only.
 		default:

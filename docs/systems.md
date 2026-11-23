@@ -174,6 +174,22 @@ JSON, and disallow unknown fields.
   **Settings → Quick replies** tab (`settings-quick-replies`: filter, new,
   create/save/reorder/delete, shortcut validation).
 
+## Promptbook
+
+- Promptbook entries are profile-private instruction supplements referenced by
+  name from the profile (`user.config.promptbook`) and per chat
+  (`promptbook.refs`); `toggles.promptbook` mutes one per chat.
+- Each entry has a `placement`: `instruction` (static, after card instructions
+  and before the scenario) or `post` (volatile tail). Post entries carry a
+  multi-select `scope` of `user`, `party`, `universe` (all three default) and are
+  inserted after the card/scenario post instructions and before the final
+  instruction; the main reply sees `user`, party calls see `party`, and separate
+  universe reactions see `universe`.
+- `SourceUserPostSupplement` blocks never enter the cached piggyback prefix;
+  `splitUniversePayload` skips them and `promptbookPostsFor` filters by surface.
+- The shipped `User agency` and `Image trigger` presets are `post`/`user` for
+  new or reset profiles; existing entries are not rewritten.
+
 ## Sharing
 
 - Promptbooks are private to a profile.
@@ -210,7 +226,7 @@ The Scroll is the context engine. Block order is cache-critical and is owned
 by one ordered contributor list (`server/src/scroll/contributors.go`); the list
 is never sorted at runtime and `scroll_test.go` pins the exact block order.
 
-1. **Static:** card instructions → profile/chat promptbook supplements → scenario instruction → chat
+1. **Static:** card instructions → profile/chat promptbook `instruction` entries → scenario instruction → chat
    defines → party cast (names only) → baked lorebook references (G1/G2/G4 plus
    G5 character description/entries).
    The chat-defines block names the user-row persona when one is selected,
@@ -219,7 +235,9 @@ is never sorted at runtime and `scroll_test.go` pins the exact block order.
 2. **Scroll:** summary head → compressed middle → verbatim base → living
    lorebook appends → new turns.
 3. **Transient:** transient/probability references (including G5 character notes).
-4. **Volatile:** latest four turns → post instructions.
+4. **Volatile:** latest four turns → card/scenario post instructions →
+   promptbook `post` entries (filtered by `user`/`party`/`universe` scope) →
+   action writer → final instruction.
 
 Static content is not rebuilt every turn. Chat mutations notify the Scroll;
 lorebook edits append updated directives instead of forcing a rebuild unless a

@@ -299,6 +299,8 @@ export function renderNewChat(host: ExplorerHost) {
                               <span class="prompt-copy" title=${entry.text.slice(0, 300)}>
                                 <span>${displayName(entry.name)}</span>
                                 ${entry.note ? html`<span class="prompt-note">${entry.note}</span>` : null}
+                                <span class="badge">${entry.placement === "post" ? "post" : "static"}</span>
+                                <span class="badge">${(entry.scope?.length ? entry.scope : ["user", "party", "universe"]).join("/")}</span>
                               </span>
                             </label>`,
                           )

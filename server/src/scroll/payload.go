@@ -26,12 +26,15 @@ const (
 	SourceScenarioPostInstruction Source = "scenario-post-instruction"
 	SourceChatDefine              Source = "chat-define"
 	SourceUserSupplement          Source = "user-supplement"
-	SourceLorebookBaked           Source = "lorebook-baked"
-	SourceLorebookAppend          Source = "lorebook-append"
-	SourceLorebookTransient       Source = "lorebook-transient"
-	SourcePartyCast               Source = "party-cast"
-	SourceSummaryHead             Source = "summary-head"
-	SourceDynamicNote             Source = "dynamic-note"
+	// SourceUserPostSupplement is a promptbook entry placed at the volatile
+	// tail; Scope selects the generation surfaces it applies to.
+	SourceUserPostSupplement Source = "user-post-supplement"
+	SourceLorebookBaked      Source = "lorebook-baked"
+	SourceLorebookAppend     Source = "lorebook-append"
+	SourceLorebookTransient  Source = "lorebook-transient"
+	SourcePartyCast          Source = "party-cast"
+	SourceSummaryHead        Source = "summary-head"
+	SourceDynamicNote        Source = "dynamic-note"
 	// SourceActionWriter is the model-facing instruction for an enabled
 	// action block (the <db> command block today).
 	SourceActionWriter Source = "action-writer"
@@ -74,6 +77,9 @@ type Block struct {
 	// Compressed reports that this turn block used chatlog.compressed_text
 	// instead of the raw text (middle buffer only).
 	Compressed bool `json:"compressed,omitempty"`
+	// Scope restricts a post promptbook block to generation surfaces
+	// (user/party/universe). Empty means every surface.
+	Scope []string `json:"scope,omitempty"`
 	// Text is the block payload.
 	Text string `json:"text"`
 }

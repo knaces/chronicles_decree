@@ -697,8 +697,17 @@ export const api = {
   },
   promptbook: {
     list: () => request<{ entries: PromptbookEntry[] }>("GET", "/promptbook"),
-    put: (name: string, entry: { text: string; note?: string; created_by?: string; version?: string }) =>
-      request<PromptbookEntry>("PUT", `/promptbook/${encodeURIComponent(name)}`, entry),
+    put: (
+      name: string,
+      entry: {
+        text: string;
+        note?: string;
+        placement?: "instruction" | "post";
+        scope?: string[];
+        created_by?: string;
+        version?: string;
+      },
+    ) => request<PromptbookEntry>("PUT", `/promptbook/${encodeURIComponent(name)}`, entry),
     remove: (name: string) =>
       request<void>("DELETE", `/promptbook/${encodeURIComponent(name)}`),
   },

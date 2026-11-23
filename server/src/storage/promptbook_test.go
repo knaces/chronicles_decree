@@ -16,9 +16,13 @@ func TestPromptbookCRUD(t *testing.T) {
 
 	first, err := store.UpsertPromptbook(ctx, storage.PromptbookRecord{
 		Name: "style", Note: "tone", Text: "Write tersely.",
+		Placement: "post", Scope: `["user"]`,
 	})
 	if err != nil {
 		t.Fatalf("UpsertPromptbook: %v", err)
+	}
+	if first.Placement != "post" || first.Scope != `["user"]` {
+		t.Fatalf("placement/scope = %q %q", first.Placement, first.Scope)
 	}
 	if first.CreatedAt == 0 || first.UpdatedAt == 0 {
 		t.Fatalf("timestamps not set: %+v", first)
@@ -35,6 +39,9 @@ func TestPromptbookCRUD(t *testing.T) {
 	}
 	if second.Position <= first.Position {
 		t.Fatalf("positions not increasing: %v then %v", first.Position, second.Position)
+	}
+	if second.Placement != "instruction" || second.Scope != `["user","party","universe"]` {
+		t.Fatalf("default placement/scope = %q %q", second.Placement, second.Scope)
 	}
 
 	// Upsert by name updates in place and preserves created_at/position.

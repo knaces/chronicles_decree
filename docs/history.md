@@ -3,6 +3,24 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-23 - Promptbook post instructions and scoping (D-126)
+
+**Scope**
+- Promptbook entries now carry `placement` (`instruction` default or `post`)
+  and a multi-select `scope` (`user`/`party`/`universe`, all three default).
+  Profile schema v18 adds both columns; manager/storage/bundle import default
+  missing values to instruction/all.
+- `SourceUserPostSupplement` is a volatile tail block appended after the
+  card/scenario post instructions and before the action writer/final
+  instruction. `splitUniversePayload` skips it and `promptbookPostsFor` filters
+  by surface, so a user-only entry never leaks into party/universe calls.
+- The promptbook editor, chat attach list, profile default picker, and explorer
+  extras show placement/scope badges. Scope is a three-checkbox group.
+- `Image trigger` and `User agency` are seeded as `post`/`user` for new or
+  reset profiles only; existing entries keep their shape.
+- D-127 records the broader system-wide instruction scoping idea as a separate
+  low-priority consideration.
+
 ## 2026-11-23 - Party trigger modes and silent reactions (D-115)
 
 **Scope**

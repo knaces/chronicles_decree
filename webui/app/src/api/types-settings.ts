@@ -167,6 +167,8 @@ export interface PromptbookEntry {
   name: string;
   note?: string;
   text: string;
+  placement?: "instruction" | "post";
+  scope?: string[];
   created_by?: string;
   version?: string;
   position?: number;

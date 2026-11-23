@@ -139,6 +139,7 @@ flowchart LR
 - Application level - `defaults/configs` (bootstrap + settings) and `defaults/defines` (base prompts), where global settings exist
 - User Level - Where most defaults exist. User Lorebooks
 - Static Level - Mostly template or static data. Universe and character templates. Promptbook shared instructions. Universe Lorebooks
+- Promptbook entries are profile/chat-referenced supplements with a `placement` (`instruction` static or `post` volatile tail) and, for post entries, a multi-select `scope` (`user`/`party`/`universe`; all three default). Post entries are filtered per generation surface and never enter the cached piggyback prefix.
 - Chat Level - Overrids on inherited data. Chat specific Lorebook and party appends
 
 ## Token System

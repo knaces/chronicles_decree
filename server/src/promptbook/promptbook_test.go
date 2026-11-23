@@ -57,6 +57,27 @@ func TestUpsertValidation(t *testing.T) {
 	if entry.Name != "7L7_style" || entry.Text != "Write tersely." || entry.Created != "2026-11-15" {
 		t.Fatalf("canonical entry = %+v", entry)
 	}
+	if entry.Placement != promptbook.PlacementInstruction ||
+		len(entry.Scope) != 3 || entry.Scope[0] != promptbook.ScopeUser {
+		t.Fatalf("default placement/scope = %+v", entry)
+	}
+	post, err := m.Upsert(ctx, promptbook.Entry{
+		Name: "post", Text: "Tail.", Placement: "POST",
+		Scope: []string{"universe", "user", "USER"},
+	})
+	if err != nil {
+		t.Fatalf("post Upsert: %v", err)
+	}
+	if post.Placement != promptbook.PlacementPost ||
+		len(post.Scope) != 2 || post.Scope[0] != promptbook.ScopeUser || post.Scope[1] != promptbook.ScopeUniverse {
+		t.Fatalf("normalized post = %+v", post)
+	}
+	if _, err := m.Upsert(ctx, promptbook.Entry{Name: "bad", Text: "x", Placement: "middle"}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("bad placement = %v", err)
+	}
+	if _, err := m.Upsert(ctx, promptbook.Entry{Name: "bad", Text: "x", Scope: []string{"camera"}}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("bad scope = %v", err)
+	}
 }
 
 // TestUpsertByDisplayUpdatesSameEntry pins that a display-name PUT updates the

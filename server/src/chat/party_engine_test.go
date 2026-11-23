@@ -638,6 +638,60 @@ func TestPartyShortModeUsesStandalonePrompt(t *testing.T) {
 	}
 }
 
+// TestPromptbookPostScopeFiltersBySurface pins the D-126 scope seam: the main
+// reply sees user-scoped post promptbook blocks, party calls see party-scoped
+// blocks, and universe reactions see universe-scoped blocks, with no leakage
+// through the piggyback prefix.
+func TestPromptbookPostScopeFiltersBySurface(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	addPartyMembers(t, m, store, chatID, "Mira")
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		PartyResponse:    strPtr(chat.PartyResponseIndividual),
+		UniverseResponse: strPtr(chat.UniverseResponseGrouped),
+	}}); err != nil {
+		t.Fatalf("settings: %v", err)
+	}
+	fs.payload = partyPayload()
+	fs.payload.Blocks = append(fs.payload.Blocks,
+		scroll.Block{Section: scroll.SectionVolatile, Source: scroll.SourceUserPostSupplement,
+			Name: "user-tail", Role: "system", Text: "USER TAIL", Scope: []string{"user"}},
+		scroll.Block{Section: scroll.SectionVolatile, Source: scroll.SourceUserPostSupplement,
+			Name: "party-tail", Role: "system", Text: "PARTY TAIL", Scope: []string{"party"}},
+		scroll.Block{Section: scroll.SectionVolatile, Source: scroll.SourceUserPostSupplement,
+			Name: "universe-tail", Role: "system", Text: "UNIVERSE TAIL", Scope: []string{"universe"}},
+	)
+	tr := &queueTransport{replies: []string{"Main reply.", `<turn character="Mira">Mira reacts.</turn>`, "Universe reacts."}}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	if len(tr.calls) < 3 {
+		t.Fatalf("calls = %d, want main + party + universe", len(tr.calls))
+	}
+	check := func(idx int, want string, reject ...string) {
+		t.Helper()
+		var all strings.Builder
+		for _, msg := range tr.calls[idx] {
+			all.WriteString(msg.Content)
+			all.WriteString("\n")
+		}
+		prompt := all.String()
+		if !strings.Contains(prompt, want) {
+			t.Fatalf("call %d missing %q:\n%s", idx, want, prompt)
+		}
+		for _, value := range reject {
+			if strings.Contains(prompt, value) {
+				t.Fatalf("call %d leaked %q:\n%s", idx, value, prompt)
+			}
+		}
+	}
+	check(0, "USER TAIL", "PARTY TAIL", "UNIVERSE TAIL")
+	check(1, "PARTY TAIL", "USER TAIL", "UNIVERSE TAIL")
+	check(2, "UNIVERSE TAIL", "USER TAIL", "PARTY TAIL")
+}
+
 func partyPayload() scroll.Payload {
 	return scroll.Payload{
 		Blocks: []scroll.Block{

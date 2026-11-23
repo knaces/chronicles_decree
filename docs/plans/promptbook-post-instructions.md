@@ -1,7 +1,8 @@
 # Promptbook post instructions and scoping
 
-**Status: planning only.** Do not implement until the scope semantics and
-placement order are confirmed.
+**Status: implemented 2026-11-23 (D-126).** The promptbook entry now carries a
+placement (`instruction|post`) and a multi-select scope (`user|party|universe`);
+post entries are volatile tail blocks filtered per generation surface.
 
 ## Goal
 
@@ -18,36 +19,37 @@ placement and be scoped to the user/main reply only.
 
 ## Existing shape
 
-- `promptbook` table: `name`, `note`, `text`, `created_by`, `version`,
-  `position`, timestamps (profile schema v9).
+- `promptbook` table: `name`, `note`, `text`, `placement`, `scope`,
+  `created_by`, `version`, `position`, timestamps (profile schema v18).
 - `promptbook.Manager` CRUD + `Resolve`; profile refs
   (`user.config.promptbook`) and chat refs (`promptbook.refs`); per-chat
   `toggles.promptbook`.
 - `scroll/contributors.go` `contributePromptbook` appends static blocks via
-  `SourceUserSupplement`.
+  `SourceUserSupplement`; `contributePromptbookPost` appends tail blocks via
+  `SourceUserPostSupplement`.
 - `scroll/contributors.go` `contributeScenario` and
   `contributePostInstructions` append volatile post blocks; the chat/party
   builders append their own final instruction after the Scroll payload.
 - `chat/universe_prompt.go` `splitUniversePayload` partitions the Scroll payload
-  into the cached prefix, chat turns, and card/scenario post instructions. Any
-  new volatile source must be recognized there; otherwise it falls into the
-  cached prefix and leaks into party prompts.
+  into the cached prefix, chat turns, and card/scenario post instructions. The
+  post promptbook source is explicitly excluded there so it cannot leak into
+  the cached prefix.
 
-## Proposed shape
+## Implemented shape
 
-Add two fields to the promptbook entry (one storage row, not a new table):
+The promptbook entry has two fields (one storage row, not a new table):
 
 - `placement`: `instruction` (default) or `post`.
 - `scope`: a multi-select set of `user`, `party`, `universe`. All three
   selected is the default; there is no separate `all` value.
 
-A new `SourceUserPostSupplement` block carries the placement/scope. A new
+A new `SourceUserPostSupplement` block carries placement/scope. A new
 `contributePromptbookPost` contributor appends post entries to `e.post` in
 `position` order after the card/scenario post instructions. The final
 instruction remains last.
 
-`splitUniversePayload` must treat `SourceUserPostSupplement` as a post block,
-not part of the cached prefix. Each caller filters by its surface:
+`splitUniversePayload` treats `SourceUserPostSupplement` as a post block, not
+part of the cached prefix. Each caller filters by its surface:
 
 - main scene reply: entries containing `user`
 - party reaction: entries containing `party`
@@ -58,18 +60,16 @@ payload and filtering at assembly keeps the shared piggyback prefix intact.
 
 ## UI and sharing
 
-- Promptbook editor: add `placement` and a scope multi-select; default to
+- Promptbook editor: `placement` and a scope checkbox group; default to
   `instruction` and all three surfaces.
-- Chat attach list: show a placement/scope badge and keep the same per-chat
-  toggle.
+- Chat attach list: placement/scope badges and the same per-chat toggle.
 - New-chat/profile default pickers: include both placements.
 - Promptbook JSON bundles carry the fields; imports default missing values to
   `instruction` and all three surfaces.
 - Seeded presets:
   - `Image trigger`: `placement=post`, `scope=user`.
   - `User agency`: `placement=post`, `scope=user`.
-  - Existing profiles need a one-time placement/scope backfill for these two
-    shipped entries (decide whether to touch user-edited copies).
+  - New/reset profiles only; existing entries are not rewritten.
 
 ## Confirmed design (2026-11-23)
 
@@ -84,7 +84,7 @@ payload and filtering at assembly keeps the shared piggyback prefix intact.
   `defaults/defines/instructions.json`; existing profile entries keep their
   current placement/scope and are not rewritten.
 
-## Implementation plan (not started)
+## Implementation (landed 2026-11-23)
 
 1. **Storage and manager**
    - Profile schema v18: add `promptbook.placement TEXT NOT NULL DEFAULT
@@ -143,3 +143,5 @@ payload and filtering at assembly keeps the shared piggyback prefix intact.
 - Replacing the existing static promptbook path.
 - A second promptbook table or a parallel attach list.
 - Changing the regex/lorebook scoping models.
+- Generalizing scope to every instruction source; that is D-127, a separate
+  low-priority consideration.

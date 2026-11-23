@@ -211,9 +211,11 @@
 | `server/src/chat/party_engine_test.go` | `TestPartyNormalOffstageIsProcessed` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartyOffstage` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartySettingsResolve` | test |
+| `server/src/chat/party_engine_test.go` | `TestPartyShortModeUsesStandalonePrompt` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartySingleTurnParsing` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartySwipePerMember` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartyTriggerModes` | test |
+| `server/src/chat/party_engine_test.go` | `TestPromptbookPostScopeFiltersBySurface` | test |
 | `server/src/chat/party_flow_test.go` | `TestGeneratePartyForMember` | test |
 | `server/src/chat/party_flow_test.go` | `TestGeneratePartyOutOfTurn` | test |
 | `server/src/chat/party_flow_test.go` | `TestPartyFlowOrder` | test |
@@ -627,6 +629,7 @@
 | `server/src/scroll/scroll_test.go` | `TestNotifyAllRebuilds` | test |
 | `server/src/scroll/scroll_test.go` | `TestOpenRegisters` | test |
 | `server/src/scroll/scroll_test.go` | `TestPartyCastBlock` | test |
+| `server/src/scroll/scroll_test.go` | `TestPromptbookPostPlacement` | test |
 | `server/src/scroll/scroll_test.go` | `TestPromptbookStaticOrder` | test |
 | `server/src/scroll/scroll_test.go` | `TestPromptbookToggleAndDangling` | test |
 | `server/src/scroll/scroll_test.go` | `TestRollingAppend` | test |
@@ -640,6 +643,7 @@
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
 | `server/src/space/space_test.go` | `TestIdleSpacesCloseAndReopen` | test |
+| `server/src/space/space_test.go` | `TestSpaceBackfillKeepsPromptbookShape` | test |
 | `server/src/space/space_test.go` | `TestSpaceBackfillsPartyInstructions` | test |
 | `server/src/space/space_test.go` | `TestSpaceImportsCharacterTemplatesExplicitly` | test |
 | `server/src/space/space_test.go` | `TestSpaceResetKeepsConnections` | test |

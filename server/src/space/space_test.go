@@ -259,6 +259,7 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	}
 	preset := defaults.PromptbookPreset{
 		Name: "Image trigger", Text: "include one <image> block",
+		Placement: "post", Scope: []string{"user"},
 		CreatedBy: "System", Version: "1.0.0",
 	}
 	base := defaults.Defaults{User: defaults.User{
@@ -304,6 +305,9 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 			seeded = entry.Name
 			if entry.Text != preset.Text {
 				t.Fatalf("preset text = %q", entry.Text)
+			}
+			if entry.Placement != "post" || len(entry.Scope) != 1 || entry.Scope[0] != "user" {
+				t.Fatalf("preset placement/scope = %+v", entry)
 			}
 		}
 	}
@@ -352,6 +356,7 @@ func TestSpaceSeedsDefaultPromptbookRefs(t *testing.T) {
 	data := t.TempDir()
 	preset := defaults.PromptbookPreset{
 		Name: "User agency", Text: "# {{user}}", DefaultRef: true,
+		Placement: "post", Scope: []string{"user"},
 		CreatedBy: "System", Version: "1.0.0",
 	}
 	base := defaults.Defaults{User: defaults.User{Promptbook: []defaults.PromptbookPreset{preset}}}
@@ -384,6 +389,14 @@ func TestSpaceSeedsDefaultPromptbookRefs(t *testing.T) {
 	if profile.Config["defaults_promptbook_refs_seeded"] != true {
 		t.Fatalf("seed marker = %#v", profile.Config["defaults_promptbook_refs_seeded"])
 	}
+	entry, err := sp.Promptbooks.Get(ctx, refs[0])
+	if err != nil {
+		t.Fatalf("seeded entry: %v", err)
+	}
+	if entry.Placement != promptbook.PlacementPost ||
+		len(entry.Scope) != 1 || entry.Scope[0] != promptbook.ScopeUser {
+		t.Fatalf("seeded placement/scope = %+v", entry)
+	}
 	if err := sp.Promptbooks.Delete(ctx, refs[0]); err != nil {
 		t.Fatalf("delete preset: %v", err)
 	}
@@ -403,6 +416,77 @@ func TestSpaceSeedsDefaultPromptbookRefs(t *testing.T) {
 		if identity.DisplayName(entry.Name) == "User agency" {
 			t.Fatalf("deleted default preset came back: %+v", entry)
 		}
+	}
+}
+
+// TestSpaceBackfillKeepsPromptbookShape pins that the default-ref backfill
+// adds the reference but does not rewrite an existing entry's placement/scope.
+func TestSpaceBackfillKeepsPromptbookShape(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	preset := defaults.PromptbookPreset{
+		Name: "User agency", Text: "# {{user}}", DefaultRef: true,
+		Placement: "post", Scope: []string{"user"},
+		CreatedBy: "System", Version: "1.0.0",
+	}
+	base := defaults.Defaults{User: defaults.User{Promptbook: []defaults.PromptbookPreset{preset}}}
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr.Close(context.Background())
+	ctx := context.Background()
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	entry, err := sp.Promptbooks.Find(ctx, "User agency")
+	if err != nil {
+		t.Fatalf("find seeded: %v", err)
+	}
+	if _, err := sp.Promptbooks.Upsert(ctx, promptbook.Entry{
+		Name: entry.Name, Text: entry.Text,
+		Placement: promptbook.PlacementInstruction,
+		Scope:     []string{promptbook.ScopeUser, promptbook.ScopeParty, promptbook.ScopeUniverse},
+		CreatedBy: entry.CreatedBy, Version: entry.Version,
+	}); err != nil {
+		t.Fatalf("edit seeded: %v", err)
+	}
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"promptbook":                      []any{},
+		"defaults_promptbook_refs_seeded": false,
+	}}); err != nil {
+		t.Fatalf("profile patch: %v", err)
+	}
+
+	mgr.Close(ctx)
+	mgr2 := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr2.Close(ctx)
+	sp2, err := mgr2.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space 2: %v", err)
+	}
+	got, err := sp2.Promptbooks.Find(ctx, "User agency")
+	if err != nil {
+		t.Fatalf("find after reopen: %v", err)
+	}
+	if got.Placement != promptbook.PlacementInstruction || len(got.Scope) != 3 {
+		t.Fatalf("entry shape was rewritten: %+v", got)
+	}
+	profile, err := sp2.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	var refs []string
+	switch v := profile.Config["promptbook"].(type) {
+	case []string:
+		refs = v
+	case []any:
+		for _, item := range v {
+			if name, ok := item.(string); ok {
+				refs = append(refs, name)
+			}
+		}
+	}
+	if len(refs) != 1 || refs[0] != got.Name {
+		t.Fatalf("backfilled refs = %#v", profile.Config["promptbook"])
 	}
 }
 

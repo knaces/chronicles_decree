@@ -62,6 +62,8 @@ var profileStatements = []string{
 		name TEXT NOT NULL UNIQUE,
 		note TEXT NOT NULL DEFAULT '',
 		text TEXT NOT NULL,
+		placement TEXT NOT NULL DEFAULT 'instruction',
+		scope TEXT NOT NULL DEFAULT '["user","party","universe"]',
 		position REAL NOT NULL DEFAULT 0,
 		created_at INTEGER NOT NULL,
 		updated_at INTEGER NOT NULL
