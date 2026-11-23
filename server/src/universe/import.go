@@ -381,6 +381,12 @@ func (m *Manager) installLocked(card Universe, characters []CharacterCard, sourc
 	if sourceDir != "" && action != library.ActionSkipped {
 		if err := m.media.ImportFiles(m.ctx(), entitymedia.KindUniverse, rec.ID,
 			filepath.Join(sourceDir, imagesDirName), incomingImages); err != nil {
+			// A new card must not survive a failed gallery import; an update
+			// keeps the card and reports the error (the old files are gone).
+			if !exists {
+				_ = m.store.DeleteUniverse(m.ctx(), target)
+				_ = m.media.Clear(m.ctx(), entitymedia.KindUniverse, rec.ID)
+			}
 			return Universe{}, "", fmt.Errorf("universe: import images: %w", err)
 		}
 	} else if sourceDir == "" && exists &&

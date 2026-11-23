@@ -55,6 +55,12 @@ func (h *handlers) putUniverse(w http.ResponseWriter, r *http.Request) {
 	}
 	overwrite := r.URL.Query().Get("overwrite") == "true"
 	route(w, r, http.StatusOK, func(ctx context.Context, card universe.Universe) (any, error) {
+		// Character cards are stored as universe_character rows and authored
+		// through /universes/{name}/characters; the card body never carries
+		// them. Reject instead of silently dropping edits.
+		if len(card.Characters) > 0 {
+			return nil, fmt.Errorf("%w: universe characters are managed through the character routes, not the card body", apperr.ErrValidation)
+		}
 		card.Name = name
 		return h.deps.Universes.Save(card, overwrite)
 	})
@@ -80,7 +86,7 @@ func (h *handlers) copyUniverse(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Name string `json:"name"`
 	}
-	if !decodeBody(w, r, &req) {
+	if !decodeOptionalBody(w, r, &req) {
 		return
 	}
 	copied, err := h.deps.Universes.Copy(name, req.Name)

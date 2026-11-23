@@ -112,10 +112,10 @@ func TestDraftGroupCommitAppendsOnce(t *testing.T) {
 		t.Fatalf("Reply: %v", err)
 	}
 	draft := draftBySlot(t, m, chatID, "main")
-	if err := m.CommitGroup(ctx, chatID, draft.GroupID, true); err != nil {
+	if err := m.CommitGroup(ctx, chatID, draft.GroupID); err != nil {
 		t.Fatalf("CommitGroup: %v", err)
 	}
-	if err := m.CommitGroup(ctx, chatID, draft.GroupID, true); err != nil {
+	if err := m.CommitGroup(ctx, chatID, draft.GroupID); err != nil {
 		t.Fatalf("second CommitGroup: %v", err)
 	}
 

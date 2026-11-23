@@ -149,6 +149,9 @@ type Job struct {
 	connID  int64
 	apiCap  int
 	connCap int
+	// imageSettings is the effective image config captured at submission so a
+	// later settings change cannot make execution disagree with admission.
+	imageSettings *ImageSettings
 
 	target    targetKey
 	buffers   map[int64]string

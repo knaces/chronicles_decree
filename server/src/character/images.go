@@ -42,6 +42,7 @@ func (m *Manager) UpdateImage(ctx context.Context, id int64, file string, note s
 		}
 		return Character{}, err
 	}
+	m.emitChanged()
 	return m.Get(ctx, id)
 }
 
@@ -58,6 +59,7 @@ func (m *Manager) DeleteImage(ctx context.Context, id int64, file string) (Chara
 		}
 		return Character{}, err
 	}
+	m.emitChanged()
 	return m.Get(ctx, id)
 }
 
@@ -74,6 +76,7 @@ func (m *Manager) SetPrimaryImage(ctx context.Context, id int64, file string) (C
 		}
 		return Character{}, err
 	}
+	m.emitChanged()
 	return m.Get(ctx, id)
 }
 

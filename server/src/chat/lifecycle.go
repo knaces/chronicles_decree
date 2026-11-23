@@ -12,7 +12,7 @@ import (
 func (m *Manager) CloseSession(ctx context.Context, chatID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return err
 	}
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {

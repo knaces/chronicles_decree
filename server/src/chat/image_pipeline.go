@@ -25,12 +25,22 @@ type imageBackend struct {
 // resolveImageBackend resolves the image connection, its endpoint/model, the
 // native-vs-two-step mode, and the registered driver.
 func (m *Manager) resolveImageBackend(ctx context.Context, connID int64) (*imageBackend, error) {
+	return m.resolveImageBackendFrom(ctx, connID, nil)
+}
+
+// resolveImageBackendFrom uses an already-resolved generation (the job's
+// admission snapshot) when present, so execution cannot drift from the pool
+// and caps chosen at submit time.
+func (m *Manager) resolveImageBackendFrom(ctx context.Context, connID int64, target *generation) (*imageBackend, error) {
 	if m.apis == nil {
 		return nil, fmt.Errorf("image: connection manager is not configured")
 	}
-	target, err := m.resolveImageGeneration(ctx, connID)
-	if err != nil {
-		return nil, err
+	var err error
+	if target == nil {
+		target, err = m.resolveImageGeneration(ctx, connID)
+		if err != nil {
+			return nil, err
+		}
 	}
 	conn, err := m.apis.GetConnection(ctx, connID)
 	if err != nil {

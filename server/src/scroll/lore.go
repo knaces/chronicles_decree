@@ -34,6 +34,10 @@ func (e *Engine) appendTriggers(ctx context.Context, m *Manager, newTurns []stor
 	}
 	appendCap := m.loreAppendCap(ctx, e.mcw(), e.loreBakedTokens+tokensOf(e.loreTransient))
 	used := tokensOf(e.loreAppends)
+	// Recursion-only entries match against the references already in the
+	// prompt, so the append path must supply the same growing corpus the
+	// rebuild evaluator builds.
+	corpus := e.loreCorpus()
 	for _, entry := range entries {
 		tag := entry.Tag()
 		if e.loreBaked[tag] || e.hasAppend(tag) {
@@ -42,7 +46,7 @@ func (e *Engine) appendTriggers(ctx context.Context, m *Manager, newTurns []stor
 		if entry.Transient {
 			continue // re-rendered in the transient section every pull
 		}
-		if !entry.Triggered(loreCtx, "") {
+		if !entry.Triggered(loreCtx, corpus) {
 			continue
 		}
 		block := e.loreAppendBlock(entry, lorebooks.RenderAppend(entry))
@@ -51,11 +55,27 @@ func (e *Engine) appendTriggers(ctx context.Context, m *Manager, newTurns []stor
 			continue
 		}
 		e.loreAppends = append(e.loreAppends, block)
+		corpus += "\n" + entry.EffectiveText()
 		if !entry.IgnoreBudget {
 			used += block.Tokens
 		}
 	}
 	return nil
+}
+
+// loreCorpus is the reference text already present in the payload (baked
+// entries plus living appends), used by recursion-scoped triggers.
+func (e *Engine) loreCorpus() string {
+	var b strings.Builder
+	for _, entry := range e.loreBakedEntries {
+		b.WriteString(entry.EffectiveText())
+		b.WriteString("\n")
+	}
+	for _, block := range e.loreAppends {
+		b.WriteString(block.Text)
+		b.WriteString("\n")
+	}
+	return b.String()
 }
 
 // applyLoreChanges consumes pending chat lorebook mutations. It returns
@@ -79,6 +99,7 @@ func (e *Engine) applyLoreChanges(ctx context.Context, m *Manager, turns []stora
 	}
 	appendCap := m.loreAppendCap(ctx, e.mcw(), e.loreBakedTokens+tokensOf(e.loreTransient))
 	used := tokensOf(e.loreAppends)
+	corpus := e.loreCorpus()
 	for id := range e.lorePending {
 		entry, ok := byID[id]
 		tag := lorebooks.Tag(lorebooks.HomeChat, id)
@@ -101,7 +122,7 @@ func (e *Engine) applyLoreChanges(ctx context.Context, m *Manager, turns []stora
 			if !entry.IgnoreBudget {
 				used += block.Tokens
 			}
-		case entry.Triggered(loreCtx, ""):
+		case entry.Triggered(loreCtx, corpus):
 			// Newly added/enabled while inactive: treat as a fresh trigger.
 			block := e.loreAppendBlock(entry, lorebooks.RenderAppend(entry))
 			if appendCap >= 0 && !entry.IgnoreBudget && used+block.Tokens > appendCap {
@@ -109,6 +130,7 @@ func (e *Engine) applyLoreChanges(ctx context.Context, m *Manager, turns []stora
 				continue
 			}
 			e.loreAppends = append(e.loreAppends, block)
+			corpus += "\n" + entry.EffectiveText()
 			if !entry.IgnoreBudget {
 				used += block.Tokens
 			}

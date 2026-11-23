@@ -292,7 +292,7 @@ func TestPartySwipePerMember(t *testing.T) {
 	if draft.Total != 2 || draft.Index != 1 {
 		t.Fatalf("draft state = %+v", draft)
 	}
-	if err := m.CommitGroup(ctx, chatID, draft.GroupID, true); err != nil {
+	if err := m.CommitGroup(ctx, chatID, draft.GroupID); err != nil {
 		t.Fatalf("CommitGroup: %v", err)
 	}
 	turns, err = store.ListChatTurns(ctx, chatID)

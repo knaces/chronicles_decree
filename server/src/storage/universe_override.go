@@ -49,7 +49,7 @@ func (m *Manager) SetUniverseOverride(ctx context.Context, universe, config stri
 	if strings.TrimSpace(config) == "" {
 		config = "{}"
 	}
-	now := time.Now().UnixMilli()
+	now := time.Now().Unix()
 	_, err := m.core.ExecContext(ctx,
 		`INSERT INTO universe_override (universe, config, created_at, updated_at)
 		 VALUES (?, ?, ?, ?)

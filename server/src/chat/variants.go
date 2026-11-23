@@ -74,7 +74,10 @@ func canRegenerateMeta(meta storage.TurnMeta) bool {
 	if meta.OwnerKind == "greeting" {
 		return false
 	}
-	if meta.OwnerKind == "universe" && meta.TargetKind != "" && meta.TargetKind != "user" {
+	// Universe reactions to the party (single or grouped) have their own
+	// regeneration branch; other universe-owned targets do not.
+	if meta.OwnerKind == "universe" && meta.TargetKind != "" &&
+		meta.TargetKind != "user" && meta.TargetKind != "party" && meta.TargetKind != "party_group" {
 		return false
 	}
 	return true

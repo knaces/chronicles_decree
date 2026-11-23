@@ -213,7 +213,7 @@ func (m *Manager) armGroupTimer(chatID int64, groupID string) {
 		t.Stop()
 	}
 	m.draftTimers[key] = time.AfterFunc(m.DraftTimeout, func() {
-		_ = m.CommitGroup(context.Background(), chatID, groupID, false)
+		_ = m.CommitGroup(context.Background(), chatID, groupID)
 	})
 	m.draftMu.Unlock()
 }

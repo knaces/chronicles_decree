@@ -21,7 +21,7 @@ func (m *Manager) AppendTurn(ctx context.Context, chatID int64, role string, mem
 
 	// A new human prompt commits any pending swipe first.
 	if role == "user" {
-		if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+		if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 			return storage.ChatTurn{}, err
 		}
 	}
@@ -147,7 +147,7 @@ func (m *Manager) GetTurn(ctx context.Context, chatID, turnID int64) (storage.Ch
 func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text string) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return err
 	}
 	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
@@ -175,7 +175,7 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 func (m *Manager) DeleteTurn(ctx context.Context, chatID, turnID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return err
 	}
 	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
@@ -203,7 +203,7 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	}
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return err
 	}
 	if err := m.store.MoveChatTurn(ctx, chatID, turnID, beforeTurnID); err != nil {

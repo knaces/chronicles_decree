@@ -33,6 +33,7 @@ func (m *Manager) AddImage(name string, data []byte, ext, note string, tags []st
 	if _, err := m.media.Add(context.Background(), entitymedia.KindUniverse, rec.ID, data, ext, note, tags); err != nil {
 		return Universe{}, err
 	}
+	m.emitChanged()
 	return m.imageCard(name)
 }
 
@@ -53,6 +54,7 @@ func (m *Manager) UpdateImage(name, file, note string, tags []string) (Universe,
 		}
 		return Universe{}, err
 	}
+	m.emitChanged()
 	return m.imageCard(name)
 }
 
@@ -73,6 +75,7 @@ func (m *Manager) DeleteImage(name, file string) (Universe, error) {
 		}
 		return Universe{}, err
 	}
+	m.emitChanged()
 	return m.imageCard(name)
 }
 
@@ -93,6 +96,7 @@ func (m *Manager) SetPrimaryImage(name, file string) (Universe, error) {
 		}
 		return Universe{}, err
 	}
+	m.emitChanged()
 	return m.imageCard(name)
 }
 

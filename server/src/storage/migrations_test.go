@@ -47,8 +47,8 @@ func TestFreshProfileBaseline(t *testing.T) {
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	if got := schemaVersion(t, store.Core()); got != 16 {
-		t.Fatalf("schema version = %d, want 16", got)
+	if got := schemaVersion(t, store.Core()); got != 17 {
+		t.Fatalf("schema version = %d, want 17", got)
 	}
 	if !column(t, store.Core(), "api", "name") {
 		t.Fatal("api.name missing")

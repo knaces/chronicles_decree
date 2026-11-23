@@ -111,11 +111,14 @@ func TestContextWindowLayout(t *testing.T) {
 		t.Fatalf("ContextWindow: %v", err)
 	}
 
-	// Sections come in prompt order: static → scroll → volatile.
+	// Sections come in prompt order: static → scroll → transient → volatile.
 	prev := ""
 	for _, b := range payload.Blocks {
 		if prev != "" {
-			order := map[scroll.Section]int{scroll.SectionStatic: 0, scroll.SectionScroll: 1, scroll.SectionVolatile: 2}
+			order := map[scroll.Section]int{
+				scroll.SectionStatic: 0, scroll.SectionScroll: 1,
+				scroll.SectionTransient: 2, scroll.SectionVolatile: 3,
+			}
 			if order[b.Section] < order[scroll.Section(prev)] {
 				t.Fatalf("section order broken: %s after %s", b.Section, prev)
 			}

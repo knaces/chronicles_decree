@@ -94,8 +94,10 @@ func (h *handlers) connectionHealth(w http.ResponseWriter, r *http.Request) {
 	}
 	secret, err := h.secretFor(r.Context(), rc)
 	if err != nil {
+		// A missing/unreadable secret is a configuration failure, not a
+		// reachable provider.
 		writeJSON(w, http.StatusOK, api.HealthResult{
-			Reachable: true,
+			Reachable: false,
 			Error:     err.Error(),
 		})
 		return

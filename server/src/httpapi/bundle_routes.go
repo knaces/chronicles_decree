@@ -22,6 +22,7 @@ import (
 	"chronicles-decree/server/src/bundle"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/library"
+	"chronicles-decree/server/src/universe"
 )
 
 const (
@@ -287,19 +288,12 @@ func universeDirs(root string) ([]string, error) {
 	return dirs, nil
 }
 
-// universeCardDir reports whether dir holds a universe card file.
+// universeCardDir reports whether dir holds a universe card file. It shares
+// the folder importer's candidate rule so a folder accepted by Import is also
+// accepted from an archive.
 func universeCardDir(dir string) bool {
-	base := filepath.Base(dir)
-	names := []string{"universe.json", base + ".json"}
-	if stripped := strings.TrimPrefix(base, "universe_"); stripped != base {
-		names = append(names, stripped+".json")
-	}
-	for _, name := range names {
-		if info, err := os.Stat(filepath.Join(dir, name)); err == nil && !info.IsDir() {
-			return true
-		}
-	}
-	return false
+	_, err := universe.CardFileIn(dir)
+	return err == nil
 }
 
 func (h *handlers) importCharacterArchive(r *http.Request, tempDir string, mode library.Mode) ([]bundleItem, error) {

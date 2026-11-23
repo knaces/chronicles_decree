@@ -58,7 +58,7 @@ func TestDraftRegenerationMetadataRoundTrip(t *testing.T) {
 	if _, err := m.UpdateDraftVariant(ctx, chatID, draft.DraftKey, draft.Index, "edited"); err != nil {
 		t.Fatalf("edit draft: %v", err)
 	}
-	if err := m.CommitGroup(ctx, chatID, draft.GroupID, true); err != nil {
+	if err := m.CommitGroup(ctx, chatID, draft.GroupID); err != nil {
 		t.Fatalf("commit group: %v", err)
 	}
 	turns, err = store.ListChatTurns(ctx, chatID)

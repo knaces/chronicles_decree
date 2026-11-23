@@ -1,4 +1,4 @@
-// App_Core lorebook repos (user libraries). Universe lorebooks live in
+// Profile lorebook repos (user libraries). Universe lorebooks live in
 // the universe card; chat lorebooks live in the per-chat DB. The
 // lorebookmgr package owns semantics.
 package storage
@@ -98,7 +98,9 @@ func (m *Manager) PutLorebookBook(ctx context.Context, rec LorebookBookRecord) (
 }
 
 // RenameLorebookBook moves one user book and all its entries to a new name in
-// one transaction. It is the identity migration/rename seam.
+// one transaction. It is the identity migration/rename seam. Chat
+// `lorebook.refs` live in per-chat DBs, so the caller must also migrate them
+// (lorebookmgr.renameChatRefs); this repo cannot see those databases.
 func (m *Manager) RenameLorebookBook(ctx context.Context, scope, oldName, newName string) error {
 	tx, err := beginWrite(ctx, m.core)
 	if err != nil {

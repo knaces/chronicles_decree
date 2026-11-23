@@ -51,6 +51,26 @@ func TestPutUniverse(t *testing.T) {
 	} else {
 		r.Body.Close()
 	}
+	// Characters belong to their own routes; the card body is rejected.
+	withChars := `{"name":"WithChars","characters":[{"key":"k","name":"K"}]}`
+	if r := doJSON(t, http.MethodPut, ts.URL+"/universes/WithChars", withChars); r.StatusCode != http.StatusBadRequest {
+		r.Body.Close()
+		t.Fatalf("card with characters = %d, want 400", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+}
+
+// TestUniverseCopyEmptyBody pins that the copy body is optional.
+func TestUniverseCopyEmptyBody(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+	res := doJSON(t, http.MethodPost, ts.URL+"/universes/CYOA/copy", "")
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("empty-body copy = %d, want 201", res.StatusCode)
+	}
 }
 
 // TestUniverseRenameAndDefaultCopy pins the rename route and the default copy

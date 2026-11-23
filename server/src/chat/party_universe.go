@@ -32,12 +32,11 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 	case UniverseResponseGrouped:
 		gen, err := m.prepareGenerationFor(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
 		if err != nil {
-			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
-			return nil
+			return err
 		}
 		msgs, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, mainReply)
 		if err != nil {
-			return nil
+			return err
 		}
 		m.applyCacheHints(ctx, chatID, gen, settings.UniverseGeneration.Party.ConnectionID)
 		meta := storage.TurnMeta{
@@ -67,12 +66,11 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 			}
 			gen, err := m.prepareGenerationFor(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
 			if err != nil {
-				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
-				return nil
+				return err
 			}
 			msgs, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, mainReply)
 			if err != nil {
-				return nil
+				return err
 			}
 			m.applyCacheHints(ctx, chatID, gen, settings.UniverseGeneration.Party.ConnectionID)
 			slot := fmt.Sprintf("universe:%d", i+1)

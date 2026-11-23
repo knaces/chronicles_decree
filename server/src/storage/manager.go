@@ -20,7 +20,7 @@ import (
 // ErrChatNotFound reports a Chat_[ID].db that does not exist on disk.
 var ErrChatNotFound = errors.New("storage: chat not found")
 
-// ErrNotFound reports a missing api/connection row (App_Core.db).
+// ErrNotFound reports a missing row in the profile/system store.
 var ErrNotFound = errors.New("storage: not found")
 
 // ErrInUse reports a delete blocked by dependent rows.
@@ -76,10 +76,11 @@ type chatHandle struct {
 	lastUsed time.Time
 }
 
-// Open prepares the data directory, opens App_Core.db in WAL mode, and
-// applies the application schema. It does NOT open any chat databases.
+// Open prepares the data directory, opens profile.db in WAL mode, and applies
+// its schema. It does NOT open any chat databases. (The global system DB is a
+// separate SystemStore; a space manager is opened on users/<id>/profile.db.)
 // The default SQLite synchronous mode is normal.
-// Manager owns App_Core.db and the set of open per-chat databases.
+// Manager owns profile.db and the set of open per-chat databases.
 // Exactly one *sql.DB handle exists per chat file; handles are opened
 // lazily, swept when idle, and closed on shutdown.
 func Open(dataDir string) (*Manager, error) {
@@ -116,11 +117,11 @@ func OpenWithOptions(dataDir string, opts Options) (*Manager, error) {
 	}, nil
 }
 
-// Core exposes the App_Core.db handle (global prefs, API keys/secrets,
-// api/connections tables).
+// Core exposes the profile DB handle (libraries, APIs/connections, secrets,
+// and profile config). The global system DB lives on a separate SystemStore.
 func (m *Manager) Core() *sql.DB { return m.core }
 
-// DataDir is the base directory for App_Core.db, chat DBs, and assets.
+// DataDir is the base directory for profile.db, chat DBs, and assets.
 func (m *Manager) DataDir() string { return m.dataDir }
 
 // SetIdleTTL overrides the lazy-close TTL (tests use short TTLs).
@@ -130,7 +131,7 @@ func (m *Manager) SetIdleTTL(ttl time.Duration) {
 	m.idleTTL = ttl
 }
 
-// CreateChat allocates the next chat ID (persisted in App_Core.db config
+// CreateChat allocates the next chat ID (persisted in profile.db config
 // as 'chat.id_counter'), creates Chat_[ID].db with the chat schema, and
 // keeps its handle open.
 func (m *Manager) CreateChat(ctx context.Context) (int64, error) {
@@ -268,7 +269,7 @@ func (m *Manager) ChatIDs(ctx context.Context) ([]int64, error) {
 	return ids, nil
 }
 
-// Close closes every open chat handle and App_Core.db. Idempotent.
+// Close closes every open chat handle and profile.db. Idempotent.
 // Checkpoint truncates the WAL of the profile DB and every open chat DB. It
 // is safe to call while idle; a busy database reports an error from SQLite.
 func (m *Manager) Checkpoint(ctx context.Context) error {

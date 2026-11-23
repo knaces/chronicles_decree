@@ -325,6 +325,17 @@ const maxBodyBytes = 64 << 20
 // decodeBody decodes a strict JSON body: unknown fields and malformed
 // JSON both produce 400; oversized bodies produce 413.
 func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeJSONBody(w, r, v, true)
+}
+
+// decodeOptionalBody treats an absent/empty body as the zero value. Routes
+// whose request payload is optional (universe copy, for example) use it so an
+// empty POST is not a 400.
+func decodeOptionalBody(w http.ResponseWriter, r *http.Request, v any) bool {
+	return decodeJSONBody(w, r, v, false)
+}
+
+func decodeJSONBody(w http.ResponseWriter, r *http.Request, v any, required bool) bool {
 	if ct := strings.TrimSpace(r.Header.Get("Content-Type")); ct != "" {
 		media, _, err := mime.ParseMediaType(ct)
 		if err != nil || media != "application/json" {
@@ -340,6 +351,9 @@ func decodeBody(w http.ResponseWriter, r *http.Request, v any) bool {
 		if errors.As(err, &maxErr) {
 			writeJSON(w, http.StatusRequestEntityTooLarge, errorBody{Error: "request body too large"})
 			return false
+		}
+		if !required && errors.Is(err, io.EOF) {
+			return true
 		}
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "invalid JSON: " + err.Error()})
 		return false

@@ -152,12 +152,15 @@ func (m *Manager) discardPartyDraft(ctx context.Context, chatID int64, groupID s
 // selection and reacts as that one member.
 func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mainKey string, mainPosition float64, mainTurnID int64, latestReply string, reactUniverse bool, forcedMember int64, emit func(ReplyEvent) error) error {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
-	if err != nil || !settings.Enabled {
+	if err != nil {
+		return err
+	}
+	if !settings.Enabled {
 		return nil
 	}
 	members, err := m.selectPartyMembers(ctx, chatID, settings, latestReply)
 	if err != nil {
-		return nil
+		return err
 	}
 	if forcedMember > 0 {
 		roster, err := m.partyRoster(ctx, chatID)

@@ -15,7 +15,7 @@ import (
 func (m *Manager) AddPartyMember(ctx context.Context, chatID int64, persona int64, rawConfig string) (storage.PartyMember, error) {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return storage.PartyMember{}, err
 	}
 	m.ClearQueued(chatID)

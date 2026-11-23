@@ -1,4 +1,4 @@
-// Secret repo (secret table in App_Core.db). SQL only: the secrets
+// Secret repo (secret table in profile.db). SQL only: the secrets
 // package owns encryption; this layer stores opaque base64 blobs.
 package storage
 

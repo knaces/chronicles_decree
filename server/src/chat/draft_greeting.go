@@ -96,13 +96,8 @@ func (m *Manager) greetingVariantsForDraft(ctx context.Context, chatID int64, se
 	return variants, idx, true
 }
 
-// DeleteGreetingDraft clears the greeting group before a scenario switch.
-func (m *Manager) DeleteGreetingDraft(ctx context.Context, chatID int64) error {
-	unlock := m.lockChat(chatID)
-	defer unlock()
-	return m.deleteGreetingDraftLocked(ctx, chatID)
-}
-
+// deleteGreetingDraftLocked clears the greeting group before a scenario
+// switch. The caller holds the chat lock.
 func (m *Manager) deleteGreetingDraftLocked(ctx context.Context, chatID int64) error {
 	_ = m.loadDrafts(ctx, chatID)
 	if err := m.store.DeleteTurnGroup(ctx, chatID, greetingGroupID); err != nil {

@@ -223,7 +223,7 @@ func TestBlankGreetingWithoutScenario(t *testing.T) {
 	}
 
 	// Untouched: committing must not create an empty assistant turn.
-	if err := m.CommitAllDraftGroups(ctx, info.ID, true); err != nil {
+	if err := m.CommitAllDraftGroups(ctx, info.ID); err != nil {
 		t.Fatalf("CommitAllDraftGroups: %v", err)
 	}
 	turns, err := m.ListTurns(ctx, info.ID)
@@ -245,7 +245,7 @@ func TestBlankGreetingWithoutScenario(t *testing.T) {
 	if _, err := m.UpdateDraftVariant(ctx, second.ID, "greeting", 0, "The room is quiet."); err != nil {
 		t.Fatalf("UpdateDraftVariant: %v", err)
 	}
-	if err := m.CommitAllDraftGroups(ctx, second.ID, true); err != nil {
+	if err := m.CommitAllDraftGroups(ctx, second.ID); err != nil {
 		t.Fatalf("CommitAllDraftGroups 2: %v", err)
 	}
 	turns, err = m.ListTurns(ctx, second.ID)

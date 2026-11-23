@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -123,11 +124,27 @@ func (h *handlers) importBundle(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	var tally library.Tally
-	for _, raw := range req.Items {
-		action, err := h.importItem(r, req.Kind, mode, raw)
+	// Validate every item before writing anything, so a malformed entry cannot
+	// leave an earlier item half-applied. Runtime failures still report how
+	// many items landed.
+	prepared := make([]func(context.Context) (library.Action, error), 0, len(req.Items))
+	for i, raw := range req.Items {
+		apply, err := h.prepareImport(req.Kind, mode, raw)
 		if err != nil {
-			writeError(w, err)
+			writeError(w, fmt.Errorf("%w (item %d)", err, i+1))
+			return
+		}
+		prepared = append(prepared, apply)
+	}
+	var tally library.Tally
+	for i, apply := range prepared {
+		action, err := apply(r.Context())
+		if err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
+				"error": err.Error(), "code": apperr.Code(err), "failed_item": i + 1,
+				"imported": tally.Imported(), "skipped": tally.Skipped, "renamed": tally.Renamed,
+				"duplicates": tally.Duplicate, "updated": tally.Updated,
+			})
 			return
 		}
 		tally.Add(action)
@@ -138,40 +155,47 @@ func (h *handlers) importBundle(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// importItem stores one JSON bundle item and reports the action taken.
-func (h *handlers) importItem(r *http.Request, kind string, mode library.Mode, raw json.RawMessage) (library.Action, error) {
-	ctx := r.Context()
+// prepareImport decodes and validates one bundle item without writing it.
+func (h *handlers) prepareImport(kind string, mode library.Mode, raw json.RawMessage) (func(context.Context) (library.Action, error), error) {
 	switch kind {
 	case "promptbook":
 		var entry promptbook.Entry
 		if err := json.Unmarshal(raw, &entry); err != nil {
-			return "", fmt.Errorf("%w: promptbook item: %v", apperr.ErrValidation, err)
+			return nil, fmt.Errorf("%w: promptbook item: %v", apperr.ErrValidation, err)
 		}
-		_, action, err := h.deps.Promptbook.Import(ctx, entry, mode)
-		return action, err
+		return func(ctx context.Context) (library.Action, error) {
+			_, action, err := h.deps.Promptbook.Import(ctx, entry, mode)
+			return action, err
+		}, nil
 	case "character":
 		var entry character.Character
 		if err := json.Unmarshal(raw, &entry); err != nil {
-			return "", fmt.Errorf("%w: character item: %v", apperr.ErrValidation, err)
+			return nil, fmt.Errorf("%w: character item: %v", apperr.ErrValidation, err)
 		}
-		_, action, err := h.deps.Characters.ImportSheet(ctx, entry, mode)
-		return action, err
+		return func(ctx context.Context) (library.Action, error) {
+			_, action, err := h.deps.Characters.ImportSheet(ctx, entry, mode)
+			return action, err
+		}, nil
 	case "lorebook":
 		var entry lorebookmgr.BookBundle
 		if err := json.Unmarshal(raw, &entry); err != nil {
-			return "", fmt.Errorf("%w: lorebook item: %v", apperr.ErrValidation, err)
+			return nil, fmt.Errorf("%w: lorebook item: %v", apperr.ErrValidation, err)
 		}
-		_, action, err := h.deps.Lorebooks.ImportBook(ctx, entry, mode)
-		return action, err
+		return func(ctx context.Context) (library.Action, error) {
+			_, action, err := h.deps.Lorebooks.ImportBook(ctx, entry, mode)
+			return action, err
+		}, nil
 	case "universe":
 		card, err := universe.ParseUniverse(raw)
 		if err != nil {
-			return "", fmt.Errorf("%w: universe item: %v", apperr.ErrValidation, err)
+			return nil, fmt.Errorf("%w: universe item: %v", apperr.ErrValidation, err)
 		}
-		_, action, err := h.deps.Universes.ImportCard(*card, mode)
-		return action, err
+		return func(ctx context.Context) (library.Action, error) {
+			_, action, err := h.deps.Universes.ImportCard(*card, mode)
+			return action, err
+		}, nil
 	default:
-		return "", fmt.Errorf("%w: unsupported import kind %q", apperr.ErrValidation, kind)
+		return nil, fmt.Errorf("%w: unsupported import kind %q", apperr.ErrValidation, kind)
 	}
 }
 

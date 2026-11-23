@@ -120,6 +120,38 @@ func TestJSONImportCopySuffix(t *testing.T) {
 	}
 }
 
+// TestJSONImportValidatesBeforeApplying pins the two-phase import: a malformed
+// later item rejects the whole bundle before the valid earlier item is written.
+func TestJSONImportValidatesBeforeApplying(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+
+	body := []byte(`{"format":"chronicles-decree","version":1,"kind":"character","items":[` +
+		`{"name":"ImportGuard","description":{"content":"valid"}},` +
+		`{"name":123}` +
+		`]}`)
+	status, out := importJSONBundle(t, ts.URL+"/import?mode=copy", body)
+	if status != http.StatusBadRequest {
+		t.Fatalf("malformed item = %d: %+v", status, out)
+	}
+	list := doJSON(t, http.MethodGet, ts.URL+"/characters", "")
+	defer list.Body.Close()
+	var chars struct {
+		Characters []struct {
+			Name string `json:"name"`
+		} `json:"characters"`
+	}
+	if err := json.NewDecoder(list.Body).Decode(&chars); err != nil {
+		t.Fatalf("decode characters: %v", err)
+	}
+	for _, c := range chars.Characters {
+		if c.Name == testCode+"_ImportGuard" {
+			t.Fatalf("valid item was written before validation: %+v", chars.Characters)
+		}
+	}
+}
+
 // mutateFirstItem rewrites the first item of a JSON bundle.
 func mutateFirstItem(t *testing.T, body []byte, mutate func(map[string]any)) []byte {
 	t.Helper()

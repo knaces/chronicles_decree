@@ -75,7 +75,7 @@ func (m *Manager) RenameUniverseReferences(ctx context.Context, oldName, newName
 		report.Chats++
 	}
 
-	now := time.Now().UnixMilli()
+	now := time.Now().Unix()
 	tx, err := beginWrite(ctx, m.core)
 	if err != nil {
 		m.rollbackUniverseChats(ctx, updated, oldName)

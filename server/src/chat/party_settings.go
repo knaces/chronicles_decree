@@ -140,11 +140,10 @@ func (s PartySettings) Validate() error {
 	default:
 		return fmt.Errorf("%w: group_connection %q must be party|chat", apperr.ErrValidation, s.GroupConnection)
 	}
-	if s.Display == "" {
-		s.Display = PartyDisplayBoth
-	}
+	// An empty display inherits the layer default (DefaultPartySettings sets
+	// "both"); validating it here cannot mutate the receiver.
 	switch s.Display {
-	case PartyDisplayPanel, PartyDisplayLastReply, PartyDisplayBoth:
+	case "", PartyDisplayPanel, PartyDisplayLastReply, PartyDisplayBoth:
 	default:
 		return fmt.Errorf("%w: display %q must be panel|last-reply|both", apperr.ErrValidation, s.Display)
 	}
@@ -202,10 +201,13 @@ func (s PartySettings) Apply(p *PartySettingsPatch) PartySettings {
 	// contributes its non-empty text in resolution order.
 	s.PartyGeneration = applyPartyGeneration(s.PartyGeneration, p.PartyGeneration)
 	s.UniverseGeneration = applyUniverseGeneration(s.UniverseGeneration, p.UniverseGeneration)
-	if p.PartyResponseConnectionID != nil && *p.PartyResponseConnectionID > 0 {
+	// 0 is an explicit "use the chat connection" override; only a negative
+	// value is invalid. Omitting the key (or listing it in Clear) inherits the
+	// profile default.
+	if p.PartyResponseConnectionID != nil && *p.PartyResponseConnectionID >= 0 {
 		s.PartyResponseConnectionID = *p.PartyResponseConnectionID
 	}
-	if p.PartyGenerationConnectionID != nil && *p.PartyGenerationConnectionID > 0 {
+	if p.PartyGenerationConnectionID != nil && *p.PartyGenerationConnectionID >= 0 {
 		s.PartyGenerationConnectionID = *p.PartyGenerationConnectionID
 	}
 	if p.UniverseResponseStateNotes != nil {

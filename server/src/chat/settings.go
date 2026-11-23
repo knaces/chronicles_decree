@@ -298,7 +298,7 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 			return err
 		}
 	}
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return err
 	}
 	m.ClearQueued(chatID)

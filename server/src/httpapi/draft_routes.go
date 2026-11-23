@@ -18,6 +18,9 @@ type draftEditRequest struct {
 	Text  string `json:"text"`
 }
 
+// draftCommitRequest keeps `final` for older clients. Committing a group is
+// the same operation whether it is triggered by the timer or a user prompt,
+// so the flag is accepted and has no effect.
 type draftCommitRequest struct {
 	Final bool `json:"final"`
 }
@@ -82,7 +85,7 @@ func (h *handlers) commitDraftGroup(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if handleErr(w, h.deps.Chats.CommitGroup(r.Context(), chatID, groupID, req.Final)) {
+	if handleErr(w, h.deps.Chats.CommitGroup(r.Context(), chatID, groupID)) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)

@@ -205,6 +205,15 @@ func (m *Manager) update(ctx context.Context, c, current Character) (Character, 
 	}
 	c.Source = current.Source
 	c.SourceKey = current.SourceKey
+	// Bump the dotted version when the author left it at the stored revision,
+	// matching universe-card edits so a re-export imports as an update.
+	incoming := strings.TrimSpace(c.Version)
+	if next, bumped := identity.NextVersion(current.Version); bumped &&
+		(incoming == "" || incoming == current.Version) {
+		c.Version = next
+	} else {
+		c.Version = incoming
+	}
 	// A sheet write that omits images (nil) keeps the gallery; the
 	// per-image routes own changes, and an explicit [] clears it.
 	imagesProvided := c.Images != nil

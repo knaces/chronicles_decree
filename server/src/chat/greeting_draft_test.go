@@ -40,7 +40,7 @@ func TestGreetingDraftCommit(t *testing.T) {
 	if edited.Variants[1] != "edited greeting" {
 		t.Fatalf("variant = %q", edited.Variants[1])
 	}
-	if err := m.CommitGroup(ctx, info.ID, draft.GroupID, true); err != nil {
+	if err := m.CommitGroup(ctx, info.ID, draft.GroupID); err != nil {
 		t.Fatalf("commit greeting: %v", err)
 	}
 

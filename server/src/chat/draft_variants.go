@@ -158,13 +158,13 @@ func (m *Manager) addDraftVariantLocked(ctx context.Context, chatID int64, key s
 }
 
 // CommitGroup writes selected variants to chatlog and removes the draft group.
-func (m *Manager) CommitGroup(ctx context.Context, chatID int64, groupID string, final bool) error {
+func (m *Manager) CommitGroup(ctx context.Context, chatID int64, groupID string) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	return m.commitGroupLocked(ctx, chatID, groupID, final)
+	return m.commitGroupLocked(ctx, chatID, groupID)
 }
 
-func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID string, final bool) error {
+func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID string) error {
 	if err := m.loadDrafts(ctx, chatID); err != nil {
 		return err
 	}
@@ -242,18 +242,17 @@ func (m *Manager) commitGroupLocked(ctx context.Context, chatID int64, groupID s
 	m.dropDraftCache(chatID, groupID)
 	m.disarmGroupTimer(chatID, groupID)
 	m.notify(chatID, scroll.Change{OldestTouched: oldest, Kind: scroll.ChangeAppended})
-	_ = final
 	return nil
 }
 
 // CommitAllDraftGroups commits every pending group (next user turn).
-func (m *Manager) CommitAllDraftGroups(ctx context.Context, chatID int64, final bool) error {
+func (m *Manager) CommitAllDraftGroups(ctx context.Context, chatID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	return m.commitAllDraftGroupsLocked(ctx, chatID, final)
+	return m.commitAllDraftGroupsLocked(ctx, chatID)
 }
 
-func (m *Manager) commitAllDraftGroupsLocked(ctx context.Context, chatID int64, final bool) error {
+func (m *Manager) commitAllDraftGroupsLocked(ctx context.Context, chatID int64) error {
 	groups, err := m.store.ListTurnGroups(ctx, chatID)
 	if err != nil {
 		return err
@@ -264,12 +263,12 @@ func (m *Manager) commitAllDraftGroupsLocked(ctx context.Context, chatID int64, 
 		if g.GroupID == greetingGroupID {
 			seenGreeting = true
 		}
-		if err := m.commitGroupLocked(ctx, chatID, g.GroupID, final); err != nil {
+		if err := m.commitGroupLocked(ctx, chatID, g.GroupID); err != nil {
 			return err
 		}
 	}
 	if !seenGreeting {
-		if err := m.commitGroupLocked(ctx, chatID, greetingGroupID, final); err != nil {
+		if err := m.commitGroupLocked(ctx, chatID, greetingGroupID); err != nil {
 			return err
 		}
 	}

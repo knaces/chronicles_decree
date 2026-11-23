@@ -22,7 +22,7 @@ func (m *Manager) ListParty(ctx context.Context, chatID int64) ([]storage.PartyM
 func (m *Manager) PutPartyMember(ctx context.Context, chatID int64, p storage.PartyMember) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return err
 	}
 	m.ClearQueued(chatID)
@@ -57,7 +57,7 @@ func (m *Manager) PutPartyMember(ctx context.Context, chatID int64, p storage.Pa
 func (m *Manager) DeletePartyMember(ctx context.Context, chatID, memberID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID, true); err != nil {
+	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return err
 	}
 	m.ClearQueued(chatID)

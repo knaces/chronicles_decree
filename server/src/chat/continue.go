@@ -34,7 +34,7 @@ func (m *Manager) Continue(ctx context.Context, chatID, turnID int64, emit func(
 		// group). Same-group continuation is a separate design (see the
 		// source audit B-03 note).
 		setup: func(ctx context.Context) (storage.ChatTurn, error) {
-			if err := m.CommitAllDraftGroups(ctx, chatID, true); err != nil {
+			if err := m.CommitAllDraftGroups(ctx, chatID); err != nil {
 				return storage.ChatTurn{}, err
 			}
 			return m.tailTurn(ctx, chatID)

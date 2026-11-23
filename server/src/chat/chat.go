@@ -15,7 +15,6 @@ package chat
 
 import (
 	"context"
-	"fmt"
 	"sync"
 	"time"
 
@@ -169,15 +168,13 @@ func isChatConnectionType(t string) bool { return t == "chat" || t == "multimoda
 // isImageConnectionType reports whether a connection can be an image target.
 func isImageConnectionType(t string) bool { return t == "image" || t == "multimodal" }
 
+// chatConnectionAllowed validates a chat-use connection through the one
+// capability table and returns the row for the caller's stamp.
 func (m *Manager) chatConnectionAllowed(ctx context.Context, id int64) (api.Connection, error) {
-	conn, err := m.apis.GetConnection(ctx, id)
-	if err != nil {
-		return api.Connection{}, fmt.Errorf("%w: connection %d not found", apperr.ErrValidation, id)
+	if err := m.validateConnection(ctx, id, useChat); err != nil {
+		return api.Connection{}, err
 	}
-	if !isChatConnectionType(conn.Type) {
-		return api.Connection{}, fmt.Errorf("%w: connection %d is not a chat connection", apperr.ErrValidation, id)
-	}
-	return conn, nil
+	return m.apis.GetConnection(ctx, id)
 }
 
 func (m *Manager) SetReplyDeps(t Transport, s SecretStore) {

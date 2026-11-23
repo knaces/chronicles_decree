@@ -34,6 +34,18 @@ var profileMigrations = []migration{
 	{version: 14, name: "asset media index", apply: profileMediaMigration},
 	{version: 15, name: "universe character cascade", apply: profileUniverseCharacterCascadeMigration},
 	{version: 16, name: "connection provider selector", apply: profileConnectionProviderMigration},
+	{version: 17, name: "universe override second timestamps", apply: profileUniverseOverrideTimestampMigration},
+}
+
+// profileUniverseOverrideTimestampMigration converts legacy millisecond
+// timestamps in universe_override to Unix seconds. 1e11 seconds is year 5138,
+// so any larger value is a millisecond stamp.
+func profileUniverseOverrideTimestampMigration(ctx context.Context, tx writeTx) error {
+	_, err := tx.ExecContext(ctx,
+		`UPDATE universe_override
+		    SET created_at = created_at / 1000, updated_at = updated_at / 1000
+		  WHERE created_at > 100000000000 OR updated_at > 100000000000`)
+	return err
 }
 
 var chatMigrations = []migration{

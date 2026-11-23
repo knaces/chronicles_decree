@@ -140,6 +140,9 @@ func allocateBudget(
 		if summaryBudget < 0 {
 			summaryBudget = 0
 		}
+		// The fixed-share residual assumes V/C are full; report what summary
+		// can actually use after the real fill so the bar matches allocation.
+		report.Targets.Summary = summaryBudget
 	}
 	summaryText, summaryTokens := buildSummaryHead(summaryGroups, counter, summaryBudget)
 

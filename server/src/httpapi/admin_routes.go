@@ -303,6 +303,12 @@ func (h *globalHandlers) resetPassword(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
+	// An admin reset is a recovery action: drop every session family so a
+	// stolen refresh token cannot outlive the password change.
+	if err := h.deps.Auth.DeleteAllSessions(r.Context(), id); err != nil {
+		writeError(w, err)
+		return
+	}
 	w.WriteHeader(http.StatusNoContent)
 }
 

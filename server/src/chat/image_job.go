@@ -33,12 +33,18 @@ func imageSettingsWithOverrides(settings ImageSettings, rec storage.ImageRecord)
 }
 
 func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
-	settings, err := m.EffectiveImageSettings(ctx, job.ChatID)
-	if err != nil {
-		m.failImage(job, err)
-		return err
+	settings := ImageSettings{}
+	if job.imageSettings != nil {
+		settings = *job.imageSettings
+	} else {
+		effective, err := m.EffectiveImageSettings(ctx, job.ChatID)
+		if err != nil {
+			m.failImage(job, err)
+			return err
+		}
+		settings = effective
 	}
-	backend, err := m.resolveImageBackend(ctx, settings.ImageConnectionID)
+	backend, err := m.resolveImageBackendFrom(ctx, settings.ImageConnectionID, job.gen)
 	if err != nil {
 		m.failImage(job, err)
 		return err
@@ -199,16 +205,24 @@ func (m *Manager) finishImage(job *Job, settings ImageSettings, target *generati
 // --- image job helpers ---
 
 func (jm *JobManager) submitImage(ctx context.Context, chatID, imageID int64, requestID string) (*Job, error) {
-	return jm.enqueue(ctx, jobSpec{
+	// Snapshot the effective image settings before admission; execution uses
+	// this copy so a settings edit while the job is queued cannot switch the
+	// connection/pool behind the job's back.
+	settings, err := jm.m.EffectiveImageSettings(ctx, chatID)
+	if err != nil {
+		return nil, err
+	}
+	job, err := jm.enqueue(ctx, jobSpec{
 		chatID: chatID, kind: JobKindImage, op: OpImage, priority: PriorityImage,
 		requestID: requestID, imageID: imageID,
 	}, func() (*generation, error) {
-		settings, err := jm.m.EffectiveImageSettings(ctx, chatID)
-		if err != nil {
-			return nil, err
-		}
 		return jm.m.resolveImageGeneration(ctx, settings.ImageConnectionID)
 	})
+	if err != nil {
+		return nil, err
+	}
+	job.imageSettings = &settings
+	return job, nil
 }
 
 func (m *Manager) setImageStatus(job *Job, status, msg string) {

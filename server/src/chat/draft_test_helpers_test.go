@@ -35,7 +35,7 @@ func (s *scriptedTransport) Stream(_ context.Context, _ api.ResolvedConnection, 
 
 func commitDrafts(t *testing.T, m *chat.Manager, chatID int64) {
 	t.Helper()
-	if err := m.CommitAllDraftGroups(context.Background(), chatID, true); err != nil {
+	if err := m.CommitAllDraftGroups(context.Background(), chatID); err != nil {
 		t.Fatalf("CommitAllDraftGroups: %v", err)
 	}
 }

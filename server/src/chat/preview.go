@@ -108,7 +108,14 @@ func (m *Manager) previewPartyPayloads(ctx context.Context, chatID int64) ([]Par
 	}
 	out := make([]PartyPayloadPreview, 0, len(members)+1)
 	for _, pm := range members {
-		msgs, _, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, "", pm.Cfg.ConnectionID)
+		// Resolve the connection id exactly as generation does (member card >
+		// chat override > profile default > chat) so the preview describes the
+		// prompt that will actually run. The preview does not need the secret.
+		connID, err := m.partyMemberConnectionID(ctx, chatID, pm)
+		if err != nil {
+			continue
+		}
+		msgs, _, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, "", connID)
 		if err != nil {
 			continue
 		}
@@ -119,7 +126,8 @@ func (m *Manager) previewPartyPayloads(ctx context.Context, chatID int64) ([]Par
 		})
 	}
 	if len(members) > 1 && settings.PartyResponse == PartyResponseGrouped {
-		if msgs, _, err := m.partyMessages(ctx, chatID, settings, members, true, "", settings.PartyGenerationConnectionID); err == nil {
+		connID := m.partyGroupConnectionID(settings)
+		if msgs, _, err := m.partyMessages(ctx, chatID, settings, members, true, "", connID); err == nil {
 			out = append(out, PartyPayloadPreview{Label: "grouped", Messages: msgs})
 		}
 	}

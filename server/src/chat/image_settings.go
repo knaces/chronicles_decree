@@ -207,21 +207,6 @@ func ParseImageSettingsPatch(raw string) *ImageSettingsPatch {
 	return &p
 }
 
-// UpdateImageSettings validates and merges a chat image override into
-// the stored patch (partial updates keep earlier fields).
-func (m *Manager) UpdateImageSettings(ctx context.Context, chatID int64, patch *ImageSettingsPatch) error {
-	if patch == nil {
-		return nil
-	}
-	unlock := m.lockChat(chatID)
-	defer unlock()
-	raw, err := m.buildImageSettingsPatch(ctx, chatID, patch)
-	if err != nil {
-		return err
-	}
-	return m.store.SetUniverseSetting(ctx, chatID, SettingImage, raw)
-}
-
 // buildImageSettingsPatch validates and merges an image patch against
 // the stored override, returning the JSON to persist. The caller holds
 // the chat mutation lock when a write follows.

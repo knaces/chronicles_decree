@@ -363,11 +363,13 @@ func (m *Manager) Delete(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := m.store.DeleteUniverse(context.Background(), name); err != nil {
-		return err
-	}
+	// Clear the gallery first so a failed file delete leaves the card (and its
+	// index) intact instead of an orphaned gallery with no owner row.
 	if err := m.media.Clear(context.Background(), entitymedia.KindUniverse, rec.ID); err != nil {
 		return fmt.Errorf("universe: delete %q images: %w", name, err)
+	}
+	if err := m.store.DeleteUniverse(context.Background(), name); err != nil {
+		return err
 	}
 	m.emitChanged()
 	return nil

@@ -1,4 +1,4 @@
-// Promptbook repo (promptbook table in App_Core.db). The promptbook
+// Promptbook repo (promptbook table in profile.db). The promptbook
 // package owns semantics; this is SQL only.
 //
 // Entries are referenced by NAME from the user profile config and

@@ -14,7 +14,7 @@ import (
 // transient group that auto-commits like a normal reply group. member 0 uses
 // the trigger selection; a positive id generates that member alone.
 func (m *Manager) GenerateParty(ctx context.Context, chatID, member int64, emit func(ReplyEvent) error) error {
-	if err := m.CommitAllDraftGroups(ctx, chatID, true); err != nil {
+	if err := m.CommitAllDraftGroups(ctx, chatID); err != nil {
 		return err
 	}
 	tail, err := m.tailTurn(ctx, chatID)

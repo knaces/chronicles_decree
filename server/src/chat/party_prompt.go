@@ -238,6 +238,27 @@ func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int
 	return nil, false, fmt.Errorf("%w: party member %d not found", apperr.ErrValidation, member)
 }
 
+// partyMemberConnectionID resolves the single-member connection id without
+// fetching its secret (used by the debug preview).
+func (m *Manager) partyMemberConnectionID(ctx context.Context, chatID int64, pm partyMember) (int64, error) {
+	if pm.Cfg.ConnectionID > 0 {
+		return pm.Cfg.ConnectionID, nil
+	}
+	settings, err := m.EffectivePartySettings(ctx, chatID)
+	if err != nil {
+		return 0, err
+	}
+	return settings.PartyResponseConnectionID, nil
+}
+
+// partyGroupConnectionID mirrors the grouped-party connection choice.
+func (m *Manager) partyGroupConnectionID(settings PartySettings) int64 {
+	if settings.GroupConnection == PartyConnParty {
+		return settings.PartyGenerationConnectionID
+	}
+	return 0
+}
+
 // preparePartyMemberGeneration resolves the single-member connection:
 // member card > chat party-response override > user default > chat.
 func (m *Manager) preparePartyMemberGeneration(ctx context.Context, chatID int64, pm partyMember) (*generation, error) {
