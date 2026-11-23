@@ -226,10 +226,13 @@ this setting. Underuse is not charged: if the lorebook only uses 3k of a 10k
 budget, LB is 3k and AT is computed from 3k.
 
 Between rebuilds, newly triggered references append until the append cap.
-Appends (and the transient block) are soft: a reference that does not fit the
-append budget is simply skipped for this turn, and transient growth past
-`LORE_BUDGET` is only a warning. Neither causes a rebuild; the next structural
-rebuild re-plans the larger set. With `allow_lore_overage`, only the configured
+Appends are their own soft block: a reference that does not fit the append
+budget is simply skipped for this turn. Transient references are **lore (LB)**,
+not appends: they re-render every pull, are bounded by the remaining global
+lore budget, and are included in LB when `compose` recomputes AT, so growth
+from edits or new triggers shrinks history (and is charged to AT) instead of
+exceeding MCW. Neither an over-cap append nor transient growth causes a
+rebuild; the next structural rebuild re-plans the larger set. With `allow_lore_overage`, only the configured
 append cap applies (the already-full global room is not a second cap).
 
 ## 6. Lore entries (no separate state bucket)
