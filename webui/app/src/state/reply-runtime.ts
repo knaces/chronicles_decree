@@ -105,6 +105,9 @@ export class ReplyRuntime {
   async startParty(member = 0): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
+    // A streaming reply owns the buffer and the job state; starting party work
+    // mid-stream would wipe it and let the second job finish the first.
+    if (store.generation.streaming) return;
     beginGeneration();
     try {
       await streamParty(chatId, this.handlers(chatId), undefined, member);

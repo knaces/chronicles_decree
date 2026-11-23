@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./store", () => ({
   store: {
     activeChatId: 3 as number | null,
-    load: vi.fn(async () => {}),
+    load: vi.fn(async () => true),
     clearChat: vi.fn(),
   },
 }));
@@ -35,7 +35,7 @@ describe("chat navigation", () => {
     });
     load = vi.mocked(store.load);
     load.mockReset();
-    load.mockResolvedValue(undefined);
+    load.mockResolvedValue(true);
     clearChat = vi.mocked(store.clearChat);
     clearChat.mockReset();
     store.activeChatId = 3;
@@ -74,6 +74,23 @@ describe("chat navigation", () => {
     });
     await navigator.open(5, true);
     expect(pushState).not.toHaveBeenCalled();
+  });
+
+  it("ignores a superseded open", async () => {
+    load.mockResolvedValue(false);
+    const onLoaded = vi.fn();
+    const attach = vi.fn();
+    const navigator = new ChatNavigator({
+      isMaster: () => true,
+      onLoaded,
+      onCleared: vi.fn(),
+      attach,
+    });
+    await navigator.open(5, true);
+    expect(onLoaded).not.toHaveBeenCalled();
+    expect(attach).not.toHaveBeenCalled();
+    expect(pushState).not.toHaveBeenCalled();
+    expect(localStorage.setItem).not.toHaveBeenCalled();
   });
 
   it("clears the chat and falls back to landing when loading fails", async () => {

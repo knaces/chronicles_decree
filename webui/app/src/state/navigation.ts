@@ -25,7 +25,8 @@ export class ChatNavigator {
       const last = Number(localStorage.getItem("chronicles.lastChat") || 0);
       if (last > 0) {
         logLine("info", "chat", `resuming chat ${last}`, last);
-        await store.load(last);
+        const loaded = await store.load(last);
+        if (!loaded) return null;
         localStorage.setItem("chronicles.lastChat", String(last));
         return last;
       }
@@ -48,7 +49,10 @@ export class ChatNavigator {
     }
     try {
       const started = Date.now();
-      await store.load(id);
+      const loaded = await store.load(id);
+      // A newer navigation owns the view now; do not write lastChat, attach a
+      // foreign job, or call onLoaded for the superseded chat.
+      if (!loaded) return;
       logLine("info", "chat", `opened chat ${id} in ${Date.now() - started}ms`, id);
       localStorage.setItem("chronicles.lastChat", String(id));
       if (navigate && this.hooks.isMaster()) {

@@ -42,6 +42,18 @@ describe("quick replies", () => {
     expect(resolveQuickReply("say /hi")).toBe("say /hi");
   });
 
+  it("reserves every prompt-command token", () => {
+    publishQuickReplies([
+      ...replies,
+      { name: "Roll", text: "rolled", shortcut: "/roll", position: 4000 },
+    ]);
+    expect(resolveQuickReply("/roll d20")).toBe("/roll d20");
+    expect(quickReplySuggestions("/roll")).toEqual([]);
+    expect(quickReplySuggestions("/party")).toEqual([]);
+    // Prefix-only matches are not reserved: only the whole token is.
+    expect(quickReplySuggestions("/r").map((r) => r.name)).toEqual(["Roll"]);
+  });
+
   it("suggests shortcuts in command mode", () => {
     expect(quickReplySuggestions("/").map((r) => r.name)).toEqual(["Greet", "OOC"]);
     expect(quickReplySuggestions("/h").map((r) => r.shortcut)).toEqual(["/hi"]);

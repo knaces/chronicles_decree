@@ -223,6 +223,9 @@ export class ChatHistory extends LitElement {
       this._atBottom = true;
       this.lastTailId = null;
       this.pendingFocus = null;
+      // The inspector holds a row id from the previous chat; keeping it would
+      // retarget regenerate/delete at the new chat with a foreign id.
+      this._inspector = null;
       if (selectionState().active) cancelSelection();
     }
     const focusChanged = store.focusedTurnId !== this._focusedTurnId;

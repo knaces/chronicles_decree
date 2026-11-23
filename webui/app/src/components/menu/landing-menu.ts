@@ -2,6 +2,7 @@
 import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { loadProfile } from "../../state/profile";
+import { subscribeChange } from "../../state/changes";
 import { isNarrowLayout, NARROW_LAYOUT_QUERY } from "../../state/viewport";
 import { auth } from "../../state/auth";
 import "./app-menu";
@@ -88,6 +89,7 @@ export class LandingMenu extends LitElement {
   declare _user: string;
   declare _narrow: boolean;
   private unsubscribe?: () => void;
+  private unsubscribeProfile?: () => void;
   private media: MediaQueryList | null = null;
 
   connectedCallback(): void {
@@ -102,6 +104,7 @@ export class LandingMenu extends LitElement {
       this.media.addEventListener("change", this.onNarrowChange);
     }
     this.unsubscribe = store.subscribe(() => this.sync());
+    this.unsubscribeProfile = subscribeChange("profile", () => void this.loadUser());
     void this.loadUser();
   }
 
@@ -109,6 +112,8 @@ export class LandingMenu extends LitElement {
     this.media?.removeEventListener("change", this.onNarrowChange);
     this.media = null;
     this.unsubscribe?.();
+    this.unsubscribeProfile?.();
+    this.unsubscribeProfile = undefined;
     super.disconnectedCallback();
   }
 

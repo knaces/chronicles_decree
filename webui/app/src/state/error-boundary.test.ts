@@ -58,4 +58,16 @@ describe("shell error boundary", () => {
     );
     expect(faults).toHaveLength(0);
   });
+
+  it("ignores ResizeObserver loop notifications", () => {
+    const faults: ShellFault[] = [];
+    uninstall = installErrorBoundary((fault) => faults.push(fault));
+    window.dispatchEvent(
+      new ErrorEvent("error", {
+        message: "ResizeObserver loop completed with undelivered notifications.",
+        filename: "",
+      }),
+    );
+    expect(faults).toHaveLength(0);
+  });
 });

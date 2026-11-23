@@ -4,8 +4,11 @@
 import { api } from "../api/client";
 import type { QuickReply } from "../api/types";
 import { publishChange, subscribeChange } from "./changes";
+import { PROMPT_COMMAND_NAMES } from "./commands";
 
 type Listener = (items: QuickReply[]) => void;
+
+const RESERVED = new Set(PROMPT_COMMAND_NAMES);
 
 let cache: QuickReply[] = [];
 let loaded = false;
@@ -69,7 +72,8 @@ export function quickReplySuggestions(text: string, limit = 8): QuickReply[] {
   const trimmed = text.trimStart();
   if (!trimmed.startsWith("/") || /\s/.test(trimmed)) return [];
   const prefix = trimmed.toLowerCase();
-  if (prefix === "/image" || prefix.startsWith("/image ")) return [];
+  // A command owns its token; never suggest a shortcut that dispatches it.
+  if (RESERVED.has(prefix)) return [];
   const matches = cache.filter(
     (reply) => !!reply.shortcut && reply.shortcut.toLowerCase().startsWith(prefix),
   );
@@ -78,15 +82,16 @@ export function quickReplySuggestions(text: string, limit = 8): QuickReply[] {
 
 /**
  * Expands a leading slash shortcut to its snippet at send time. The rest
- * of the input is appended after the snippet text. Text that starts with
- * `/image` is left untouched (the image command owns it).
+ * of the input is appended after the snippet text. A token owned by a prompt
+ * command (`/image`, `/roll`, `/party`, ...) is left for the command parser.
  */
 export function resolveQuickReply(text: string): string {
   const trimmed = text.trim();
-  if (!trimmed || trimmed.toLowerCase().startsWith("/image")) return text;
+  if (!trimmed) return text;
   const match = /^(\S+)(?:\s+([\s\S]*))?$/.exec(trimmed);
   if (!match) return text;
   const token = match[1].toLowerCase();
+  if (RESERVED.has(token)) return text;
   const reply = cache.find((item) => item.shortcut?.toLowerCase() === token);
   if (!reply) return text;
   const tail = (match[2] ?? "").trim();

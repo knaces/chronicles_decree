@@ -177,6 +177,7 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | C-05 | Group commit writes every selected variant, resolves reply-to-draft anchors, and deletes the draft/group rows in one `storage.CommitTurnGroup` transaction; a mid-commit failure leaves the group open, so a retry cannot duplicate replies. |
 | C-06 | A failed swipe re-arms the reopened group's autosave from the moment the group is open, so prompt/stream failures restore the previous reply instead of stranding it in a timer-less carousel. |
 | C-09 | Roster writes validate the persona/id/config (and existence for delete) before finalizing drafts or cancelling queued work; a rejected mutation leaves both untouched. |
+| U-00..U-10 | Superseded chat opens no longer write `lastChat`/attach; party generate is blocked while a reply streams; the image inspector resets on chat switch; connections, universe selection, and context pulls are request-sequenced; the trigger modal preserves a nil trigger set via an explicit Always speaks switch; every prompt-command token is reserved against quick replies (UI derives it from `PROMPT_COMMANDS`, server validates); the landing user name follows profile changes; ResizeObserver loop notifications are filtered; and roster key handling only applies to a focused row. |
 | S-13 (advice) | Score matching is a pass-0 method only (recursion re-tests keywords), because BM25 over a growing corpus per entry and pass is the expensive path. |
 | S-02 | The payload never exceeds MCW. When the hard blocks would overflow, non-`ignore_budget` lore is trimmed first, then up to half the configured recent rounds (oldest first) are dropped. Only `INSTRUCT + CT` or the protected minimum plus untrimmable `ignore_budget` lore still hard-fail. AT = 0 / small AT is a warning, and overage mode no longer sends an over-ceiling prompt. |
 | S-03 | A provider response id is reused only while its recorded prefix hash still matches the payload being sent; a rebuild/prefix change drops it. Specialized universe reactions (different identity or `party_specialized`) neither read nor write an id; piggyback reactions keep the main entry. Grouped party generation no longer writes the main entry before the caller's short/piggyback decision. Image textgen never touches ids. |
@@ -225,8 +226,6 @@ Bugs only; each item is independently shippable with a regression test.
   frames, pool lifetime/key/ceiling, `Retry-After`).
 - **D-130** chat image invariants (reply anchors, reopen/branch remapping,
   regenerate prompt override, content type, redirect-safe fetch, native negative).
-- **D-131** WebUI generation/chat-selection state races (plus the ResizeObserver
-  fault filter).
 - **D-133** chat pipeline correctness pass (empty replies, rewind, party-phase
   error timer, entity Imagine snapshot, chat image defaults, reorder
   compression).

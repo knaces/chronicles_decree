@@ -22,6 +22,14 @@ export function installErrorBoundary(onFault: (fault: ShellFault) => void): () =
   const report = (reason: unknown, source: string, fallback: string): void => {
     const err = reason instanceof Error ? reason : null;
     const message = (err?.message || fallback || String(reason ?? "")).trim() || "unknown error";
+    // ResizeObserver reports its scheduling warning as an uncaught error. It is
+    // a benign browser-loop notification, not an application fault.
+    if (
+      message.includes("ResizeObserver loop completed with undelivered notifications") ||
+      message.includes("ResizeObserver loop limit exceeded")
+    ) {
+      return;
+    }
     const key = `${source}|${message}`;
     const now = Date.now();
     if (key === lastKey && now - lastAt < DEDUPE_MS) return;

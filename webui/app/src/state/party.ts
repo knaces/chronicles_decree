@@ -14,6 +14,8 @@ import type {
 
 /** Form view of one member's concurrent triggers. */
 export interface TriggerDraft {
+  /** No trigger set at all: the member always speaks (presence-independent). */
+  always: boolean;
   turnEvery: number;
   turnBasis: PartyTurnBasis;
   probability: number;
@@ -37,6 +39,7 @@ export function splitKeywords(raw: string): string[] {
 export function triggerDraft(cfg: PartyConfig): TriggerDraft {
   const triggers = cfg.triggers;
   return {
+    always: !triggers,
     turnEvery: triggers?.turn?.every ?? 1,
     turnBasis: triggers?.turn?.basis ?? "round",
     probability: Math.round((triggers?.probability?.chance ?? 0) * 100),
@@ -52,9 +55,13 @@ export function triggerDraft(cfg: PartyConfig): TriggerDraft {
  * connection id 0 means "inherit".
  */
 export function triggerConfig(cfg: PartyConfig, draft: TriggerDraft): PartyConfig {
-  const next: PartyConfig = {
-    ...cfg,
-    triggers: {
+  const next: PartyConfig = { ...cfg };
+  if (draft.always) {
+    // Preserve the stored "no trigger set" shape: in sticky mode an explicit
+    // every:1 would wrongly gate the member on presence.
+    delete next.triggers;
+  } else {
+    next.triggers = {
       turn: {
         every: Math.max(0, Math.trunc(draft.turnEvery) || 0),
         basis: draft.turnBasis,
@@ -67,8 +74,8 @@ export function triggerConfig(cfg: PartyConfig, draft: TriggerDraft): PartyConfi
         keywords: splitKeywords(draft.toggleKeywords),
         active: draft.toggleActive,
       },
-    },
-  };
+    };
+  }
   if (draft.connectionId > 0) next.connection_id = draft.connectionId;
   else delete next.connection_id;
   return next;

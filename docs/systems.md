@@ -156,7 +156,9 @@ JSON, and disallow unknown fields.
 - Profile-scoped snippets in `profile.db.quick_reply` (`name` unique, `text`,
   optional `shortcut` + `category`, `position`). Name/text are required;
   shortcuts auto-prefix `/`, are lowercased, cannot contain spaces, must be
-  unique case-insensitively, and `/image` is reserved.
+  unique case-insensitively, and every prompt-command token (`/image`,
+  `/search`, `/party`, `/db`, `/roll`) is reserved (the UI derives the set from
+  `PROMPT_COMMANDS`; the server validates the same list).
 - `quickreplies.Manager` owns list/get/upsert/delete/reorder; PUT-by-name
   upserts in place (creation time/position kept) and reorder is stale-client
   safe (unlisted entries keep their order).
@@ -168,7 +170,8 @@ JSON, and disallow unknown fields.
   `/image` inside a snippet still queues an image.
 - The composer also offers **slash autocomplete**: typing `/` (or a shortcut
   prefix) with no trailing text opens a suggestion list; ArrowUp/Down moves,
-  Enter/Tab inserts the snippet, Escape closes, and `/image` stays reserved.
+  Enter/Tab inserts the snippet, Escape closes; a reserved command token is
+  never suggested or expanded.
 - The WebUI keeps one cached list (`state/quick-replies.ts`, local subscribers
   plus a `quick-replies` data-change broadcast) and edits it in the dedicated
   **Settings → Quick replies** tab (`settings-quick-replies`: filter, new,

@@ -77,6 +77,7 @@ export class SettingsUniverses extends LitElement {
   private guidedNew = false;
   private newCount = 0;
   private editorEpoch = 0;
+  private selectSeq = 0;
 
   constructor() {
     super();
@@ -125,6 +126,7 @@ export class SettingsUniverses extends LitElement {
   }
 
   private resetEditor(): void {
+    this.selectSeq++;
     this._selected = "";
     this._card = null;
     this._editing = null;
@@ -132,6 +134,7 @@ export class SettingsUniverses extends LitElement {
   }
 
   private async select(name: string): Promise<void> {
+    const seq = ++this.selectSeq;
     this._selected = name;
     this._card = null;
     this._editing = null;
@@ -139,9 +142,13 @@ export class SettingsUniverses extends LitElement {
     if (!name) return;
     try {
       const card = await api.universes.get(name);
+      // A newer selection owns the editor; a slow response for the previous
+      // card must not populate (and later save) the wrong entry.
+      if (seq !== this.selectSeq || this._selected !== name) return;
       this._card = card;
       this._editing = { ...card };
     } catch (err) {
+      if (seq !== this.selectSeq) return;
       const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
@@ -149,6 +156,7 @@ export class SettingsUniverses extends LitElement {
   }
 
   private newUniverse(): void {
+    this.selectSeq++;
     this._selected = "";
     this._card = null;
     this._error = "";

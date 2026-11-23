@@ -1,4 +1,4 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, html, css, type PropertyValues } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import type { Connection, PartyTurnBasis } from "../../api/types";
 import type { TriggerDraft } from "../../state/party";
@@ -16,6 +16,7 @@ export class PartyTriggerModal extends LitElement {
     draft: { attribute: false },
     connections: { attribute: false },
     mode: { type: String },
+    _always: { state: true },
   };
 
   static styles = [
@@ -133,6 +134,7 @@ export class PartyTriggerModal extends LitElement {
   declare draft: TriggerDraft | null;
   declare connections: Connection[];
   declare mode: "normal" | "sticky";
+  declare _always: boolean;
 
   constructor() {
     super();
@@ -140,6 +142,11 @@ export class PartyTriggerModal extends LitElement {
     this.draft = null;
     this.connections = [];
     this.mode = "normal";
+    this._always = false;
+  }
+
+  protected willUpdate(changed: PropertyValues): void {
+    if (changed.has("draft")) this._always = this.draft?.always ?? false;
   }
 
   private close = (): void => {
@@ -156,6 +163,7 @@ export class PartyTriggerModal extends LitElement {
     if (!draft) return;
     const form = (e.target as HTMLFormElement).elements as unknown as Record<string, HTMLInputElement>;
     const next: TriggerDraft = {
+      always: form["always"].checked,
       turnEvery: Number(form["turnEvery"].value) || 0,
       turnBasis: form["turnBasis"].value as PartyTurnBasis,
       probability: Number(form["probability"].value) || 0,
@@ -200,6 +208,23 @@ export class PartyTriggerModal extends LitElement {
               </div>`
             : null}
           <form @submit=${this.save}>
+            <section>
+              <label class="check">
+                <input
+                  type="checkbox"
+                  name="always"
+                  .checked=${this._always}
+                  @change=${(e: Event) => {
+                    this._always = (e.target as HTMLInputElement).checked;
+                  }}
+                />
+                Always speaks
+              </label>
+              <div class="hint">
+                The stored default: no trigger conditions. In sticky mode this member also speaks while
+                offstage. Uncheck to use the conditions below.
+              </div>
+            </section>
             <section>
               <h4>Turn counter</h4>
               <div class="grid">

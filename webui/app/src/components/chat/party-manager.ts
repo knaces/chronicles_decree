@@ -500,6 +500,10 @@ export class PartyManager extends LitElement {
 
   onKey(e: KeyboardEvent): void {
     if (!this._roster?.length) return;
+    // Only a roster row owns these keys. Nested controls (persona picker,
+    // trigger/remove buttons, carousel) keep their own arrow/Tab/Enter.
+    const target = e.target as HTMLElement | null;
+    if (!target || !target.classList.contains("member")) return;
     const ids = this._roster.map((m) => m.id);
     const current = ids.indexOf(store.activePartyMember);
     if (e.key === "ArrowDown" || e.key === "Tab" && !e.shiftKey) {

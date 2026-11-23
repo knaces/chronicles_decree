@@ -72,8 +72,7 @@ export const PROMPT_MACROS: MacroDoc[] = [
   },
 ];
 
-export const PROMPT_COMMANDS: PromptCommand[] = [
-  {
+export const PROMPT_COMMANDS: PromptCommand[] = [  {
     id: "image",
     usage: "/image <prompt>",
     insert: "/image ",
@@ -142,6 +141,11 @@ export const PROMPT_COMMANDS: PromptCommand[] = [
     keywords: ["dice", "roll", "d20", "d6", "chance", "check"],
   },
 ];
+
+/** Command tokens (with the leading slash) that quick replies must not shadow. */
+export const PROMPT_COMMAND_NAMES: string[] = Array.from(
+  new Set(PROMPT_COMMANDS.map((command) => command.insert.trim().split(/\s+/)[0].toLowerCase())),
+);
 
 export type ImageCommand =
   | { mode: "raw"; prompt: string }

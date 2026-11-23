@@ -29,6 +29,7 @@ describe("party trigger draft", () => {
       }),
     );
     expect(draft).toEqual({
+      always: false,
       turnEvery: 3,
       turnBasis: "universe",
       probability: 25,
@@ -43,6 +44,7 @@ describe("party trigger draft", () => {
     const next = triggerConfig(
       cfg({ state: { present: false } }),
       {
+        always: false,
         turnEvery: 2,
         turnBasis: "round",
         probability: 150,
@@ -64,6 +66,7 @@ describe("party trigger draft", () => {
 
   it("keeps a positive connection and clamps the counter", () => {
     const next = triggerConfig(cfg(), {
+      always: false,
       turnEvery: -3,
       turnBasis: "any",
       probability: 0,
@@ -74,6 +77,15 @@ describe("party trigger draft", () => {
     });
     expect(next.connection_id).toBe(7);
     expect(next.triggers?.turn?.every).toBe(0);
+  });
+
+  it("preserves the stored no-trigger shape for an always-speaks save", () => {
+    const draft = triggerDraft(cfg({ state: { present: false } }));
+    expect(draft.always).toBe(true);
+    const next = triggerConfig(cfg({ state: { present: false } }), { ...draft, connectionId: 3 });
+    expect(next.triggers).toBeUndefined();
+    expect(next.connection_id).toBe(3);
+    expect(next.state).toEqual({ present: false });
   });
 });
 

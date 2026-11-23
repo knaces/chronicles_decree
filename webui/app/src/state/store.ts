@@ -133,6 +133,7 @@ export class Store {
   private imagesSeq = 0;
   private draftsSeq = 0;
   private partySeq = 0;
+  private contextSeq = 0;
   private historyLoaded = false;
   /** Debounce for context pulls (diagnostic; never hot-looped). */
   private contextTimer?: ReturnType<typeof setTimeout>;
@@ -170,7 +171,12 @@ export class Store {
     return this.chatInfo?.history ?? this.historyConfig;
   }
 
-  async load(chatId: number): Promise<void> {
+  /**
+   * Loads one chat and reports whether this call still owns the view. A
+   * superseded load (a newer load started) returns false so the navigator does
+   * not write lastChat/attach for a chat the user already left.
+   */
+  async load(chatId: number): Promise<boolean> {
     await this.ensureHistoryConfig();
     const seq = ++this.loadSeq;
     // Invalidate in-flight refreshes for the previous view.
@@ -178,10 +184,11 @@ export class Store {
     this.imagesSeq++;
     this.draftsSeq++;
     this.partySeq++;
+    this.contextSeq++;
     this.activeChatId = chatId;
     this.context = null;
     const info = await api.chats.get(chatId);
-    if (seq !== this.loadSeq) return;
+    if (seq !== this.loadSeq) return false;
     const cfg = info.history ?? this.historyConfig;
     const [turns, groups, party, images] = await Promise.all([
       api.chats.turns(chatId, { limit: cfg.main_turns }),
@@ -189,7 +196,7 @@ export class Store {
       api.chats.party(chatId),
       api.chats.images(chatId, { limit: cfg.main_images }),
     ]);
-    if (seq !== this.loadSeq) return; // superseded by a newer load
+    if (seq !== this.loadSeq) return false; // superseded by a newer load
     this.turns = turns.turns;
     this.turnsHasMore = turns.has_more;
     this.images = images.images;
@@ -207,7 +214,7 @@ export class Store {
     if (this.characters.length === 0) {
       try {
         const characters = (await api.characters.list()).characters;
-        if (seq !== this.loadSeq) return;
+        if (seq !== this.loadSeq) return false;
         this.characters = characters;
       } catch {
         // character library unavailable; roster still renders ids
@@ -216,6 +223,7 @@ export class Store {
     this.emit();
     void this.refreshContext();
     void this.refreshJobs();
+    return true;
   }
 
   /** Replaces the cached session metadata (scenario/connection/toggles). */
@@ -368,10 +376,12 @@ export class Store {
   async refreshContext(): Promise<void> {
     const chatId = this.activeChatId;
     if (chatId === null || this.generation.streaming) return;
-    const seq = this.loadSeq;
+    // Per-request ordering: a slow pull must not overwrite a newer budget
+    // payload (the activeChatId check alone only orders chat switches).
+    const seq = ++this.contextSeq;
     try {
       const payload = await api.chats.context(chatId);
-      if (seq !== this.loadSeq || this.activeChatId !== chatId) return;
+      if (seq !== this.contextSeq || this.activeChatId !== chatId) return;
       if (this.generation.streaming) return;
       this.context = payload;
       this.emit();

@@ -171,7 +171,9 @@ func validateShortcut(shortcut string) error {
 		return fmt.Errorf("shortcut %q cannot contain spaces", shortcut)
 	}
 	switch shortcut {
-	case "/image":
+	// Mirror webui/app/src/state/commands.ts: a shortcut that dispatches a
+	// prompt command never expands, so storing one would be a dead entry.
+	case "/image", "/search", "/party", "/db", "/roll":
 		return fmt.Errorf("shortcut %q is reserved", shortcut)
 	}
 	return nil

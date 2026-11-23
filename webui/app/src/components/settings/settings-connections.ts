@@ -317,6 +317,7 @@ export class SettingsConnections extends LitElement {
   declare _error: string;
   declare _ok: string;
   private catalog = new ModelCatalog(() => this.requestUpdate());
+  private loadSeq = 0;
   get _models(): ModelInfo[] {
     return this.catalog.models;
   }
@@ -385,6 +386,7 @@ export class SettingsConnections extends LitElement {
   }
 
   private async load(): Promise<void> {
+    const seq = ++this.loadSeq;
     try {
       const [apis, conns, secrets, providers, clientInfo, defaults] = await Promise.all([
         api.apis.list(),
@@ -394,6 +396,8 @@ export class SettingsConnections extends LitElement {
         api.clientInfo(),
         loadDefaults().catch(() => null),
       ]);
+      // A newer load (triggered by a save or another refresh) owns the view.
+      if (seq !== this.loadSeq) return;
       this._apis = apis.apis;
       this._connections = conns;
       this._secrets = secrets.secrets;
@@ -402,6 +406,7 @@ export class SettingsConnections extends LitElement {
       this._imageDefaults = defaults?.user.image ?? {};
       this.pruneSelection();
     } catch (err) {
+      if (seq !== this.loadSeq) return;
       this._error = errorMessage(err);
     }
   }

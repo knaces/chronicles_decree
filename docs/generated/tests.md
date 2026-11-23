@@ -1348,6 +1348,7 @@
 | `webui/app/src/state/entity-images.test.ts` | entity images |
 | `webui/app/src/state/entity-images.test.ts` | selects the first asset as default |
 | `webui/app/src/state/error-boundary.test.ts` | dedupes the same fault in a short window |
+| `webui/app/src/state/error-boundary.test.ts` | ignores ResizeObserver loop notifications |
 | `webui/app/src/state/error-boundary.test.ts` | ignores errors from another origin |
 | `webui/app/src/state/error-boundary.test.ts` | reports rejected promises |
 | `webui/app/src/state/error-boundary.test.ts` | reports uncaught errors with their source |
@@ -1396,6 +1397,7 @@
 | `webui/app/src/state/navigation.test.ts` | chat navigation |
 | `webui/app/src/state/navigation.test.ts` | clears the chat and falls back to landing when loading fails |
 | `webui/app/src/state/navigation.test.ts` | does not write history in a child window |
+| `webui/app/src/state/navigation.test.ts` | ignores a superseded open |
 | `webui/app/src/state/navigation.test.ts` | opens a chat and pushes history only in the master window |
 | `webui/app/src/state/navigation.test.ts` | restores the remembered chat on bootstrap |
 | `webui/app/src/state/overrides.test.ts` | SparseOverrides |
@@ -1419,6 +1421,7 @@
 | `webui/app/src/state/party-helpers.test.ts` | party settings draft |
 | `webui/app/src/state/party-helpers.test.ts` | party trigger draft |
 | `webui/app/src/state/party-helpers.test.ts` | party trigger summary |
+| `webui/app/src/state/party-helpers.test.ts` | preserves the stored no-trigger shape for an always-speaks save |
 | `webui/app/src/state/party-helpers.test.ts` | reads the modern concurrent triggers |
 | `webui/app/src/state/party-helpers.test.ts` | shows effective selects and raw append/connection values |
 | `webui/app/src/state/party-helpers.test.ts` | summarizes triggers |
@@ -1453,6 +1456,7 @@
 | `webui/app/src/state/quick-replies.test.ts` | leaves unmatched text and /image alone |
 | `webui/app/src/state/quick-replies.test.ts` | notifies local subscribers on publish and fires with the cache |
 | `webui/app/src/state/quick-replies.test.ts` | quick replies |
+| `webui/app/src/state/quick-replies.test.ts` | reserves every prompt-command token |
 | `webui/app/src/state/quick-replies.test.ts` | suggests shortcuts in command mode |
 | `webui/app/src/state/rails.test.ts` | allows one drawer at a time on a narrow layout |
 | `webui/app/src/state/rails.test.ts` | closes both drawers together |
