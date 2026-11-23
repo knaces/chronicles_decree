@@ -381,7 +381,7 @@ export class LorebookEntryEditor extends LitElement {
               @change=${(e: Event) => this.setSpec({ ignore_budget: (e.target as HTMLInputElement).checked })} />
             ignore budget <ui-help
               label="ignore budget"
-              text="Let this reference exceed the lore token ceiling when it matches. Reserve it for references that must never be dropped."
+              text="Hard insert: always keep this reference when it matches, even over the lore allocation. Reserve it for references that must never be dropped."
             ></ui-help>
           </label>
         </div>

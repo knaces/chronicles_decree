@@ -345,10 +345,10 @@ export class SettingsScroll extends LitElement {
             { min: 0, max: 80 },
           )}
           ${this.numberField(
-            "Transient sub-cap (%)",
+            "Transient share (%)",
             budget.lore_transient_percent,
             (value) => this.setBudget({ lore_transient_percent: value }),
-            "share of the lore ceiling",
+            "soft split of the lore allocation",
             { min: 0, max: 100 },
           )}
           ${this.numberField(
@@ -364,7 +364,7 @@ export class SettingsScroll extends LitElement {
             "living appends between rebuilds",
             { min: 0, max: 100 },
           )}
-          <label>Allow overage <ui-help label="allow lore overage" text="Keep matched lore past the ceiling and charge it to the available-token pool; otherwise trim to the ceiling."></ui-help>
+          <label>Allow overage <ui-help label="allow lore overage" text="Keep regular matched lore past the allocation and charge it to the available-token pool; otherwise trim regular entries. ignore_budget entries are always kept."></ui-help>
             <select
               .value=${budget.allow_lore_overage ? "true" : "false"}
               @change=${(e: Event) => this.setBudget({ allow_lore_overage: (e.target as HTMLSelectElement).value === "true" })}
@@ -372,13 +372,14 @@ export class SettingsScroll extends LitElement {
               <option value="false">trim to the ceiling</option>
               <option value="true">keep entries and charge AT</option>
             </select>
-            <span class="hint">ignore_budget entries are always kept</span>
+            <span class="hint">ignore_budget entries are hard inserts and always kept</span>
           </label>
         </div>
         <div class="hint">
-          LB is actual usage, never the ceiling: underuse is not charged, and an allowed overage
-          reduces AT. At ${formatTokens(previewMcw)} the ceiling is ${formatTokens(preview.loreBudget)}.
-          Living appends defer to the next rebuild when the append budget is exhausted.
+          LB is actual usage, never the allocation: underuse is not charged, and an allowed overage
+          reduces AT. At ${formatTokens(previewMcw)} the allocation is ${formatTokens(preview.loreBudget)}.
+          ignore_budget entries are pulled first; regular entries use a soft static/transient split.
+          Living appends trigger an early rebuild when the append budget is exhausted.
         </div>
       </fieldset>
 
