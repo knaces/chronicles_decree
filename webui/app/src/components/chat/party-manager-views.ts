@@ -311,7 +311,7 @@ function renderSettingsTab(host: PartyPanelHost, s: PartySettings) {
 function renderSettingsForm(host: PartyPanelHost, s: PartySettings) {
   const overrides =
     (store.chatInfo?.party_overrides as Record<string, unknown> | undefined) ?? {};
-  const draft = host._settingsDraft ?? settingsDraft(overrides, s);
+  const draft = host._settingsDraft ?? settingsDraft(overrides, s, {}, -1);
   return html`
     <party-settings-form
       mode="chat"

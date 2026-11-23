@@ -90,7 +90,7 @@ export class ChatTurnRow extends LitElement {
         .turn=${turn}
         .browser=${this.browser}
         .focused=${this.focused}
-        .editable=${!this.browser && !this.draftDirty && !this.selectionMode}
+        .editable=${!this.browser && !this.selectionMode}
         .selectionMode=${this.selectionMode}
         .selected=${this.selected}
       >

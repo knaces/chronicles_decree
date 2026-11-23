@@ -7,7 +7,6 @@ import "./payload-viewer";
 export class PayloadPreviewModal extends LitElement {
   static properties = {
     payload: { attribute: false },
-    sending: { type: Boolean },
   };
 
   static styles = [
@@ -50,12 +49,10 @@ export class PayloadPreviewModal extends LitElement {
   ];
 
   declare payload: PayloadPreview | null;
-  declare sending: boolean;
 
   constructor() {
     super();
     this.payload = null;
-    this.sending = false;
   }
 
   render() {
@@ -68,10 +65,8 @@ export class PayloadPreviewModal extends LitElement {
         </header>
         <payload-viewer .payload=${this.payload}></payload-viewer>
         <div class="actions">
-          <button ?disabled=${this.sending} @click=${() => this.dispatchEvent(new CustomEvent("cancel-send"))}>cancel</button>
-          <button ?disabled=${this.sending} @click=${() => this.dispatchEvent(new CustomEvent("confirm-send"))}>
-            ${this.sending ? "sending…" : "send"}
-          </button>
+          <button @click=${() => this.dispatchEvent(new CustomEvent("cancel-send"))}>cancel</button>
+          <button @click=${() => this.dispatchEvent(new CustomEvent("confirm-send"))}>send</button>
         </div>
       </div>
     `;

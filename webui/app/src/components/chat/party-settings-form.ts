@@ -121,11 +121,16 @@ export class PartySettingsForm extends LitElement {
   private connectionSelect(
     value: number,
     onChange: (id: number) => void,
-    inheritLabel: string,
+    zeroLabel: string,
+    inheritProfile = false,
   ) {
+    const options = connectionSelectOptions(this.connections, Math.max(value, 0), zeroLabel);
+    if (inheritProfile) {
+      options.unshift({ value: "-1", label: "inherit profile", selected: value < 0 });
+    }
     return html`
       <select @change=${(e: Event) => onChange(Number((e.target as HTMLSelectElement).value) || 0)}>
-        ${connectionSelectOptions(this.connections, value, inheritLabel).map(
+        ${options.map(
           (option) =>
             html`<option value=${option.value} ?selected=${option.selected}>${option.label}</option>`,
         )}
@@ -162,7 +167,6 @@ export class PartySettingsForm extends LitElement {
   render() {
     const d = this.draft;
     const chat = this.mode === "chat";
-    const inheritLabel = chat ? "inherit profile" : "chat connection";
     return html`
       <form @submit=${(e: Event) => {
         e.preventDefault();
@@ -225,7 +229,8 @@ export class PartySettingsForm extends LitElement {
               ${this.connectionSelect(
                 d.generation_connection,
                 (id) => this.patchDraft({ response_connection: id, generation_connection: id, group_connection: "party" }),
-                inheritLabel,
+                "chat connection",
+                chat,
               )}
             </label>
             <label>method <ui-help

@@ -24,9 +24,16 @@ export function chatSettingsTab(tab?: string): ChatSettingsTab | undefined {
   return tab === "general" || tab === "images" || tab === "history" ? tab : undefined;
 }
 
-/** Settings tab from an event/deep link. */
+// Deep-linkable Settings tab ids (including the Generation panes/aliases).
+// Keep in sync with SettingsTab; an unknown link opens the default tab.
+const SETTINGS_TAB_IDS = new Set<string>([
+  "profile", "appearance", "quickreplies", "generation", "connections", "queue", "images",
+  "compression", "scroll", "history", "regex", "system", "backup", "shared", "debug", "about",
+]);
+
+/** Settings tab from an event/deep link; unknown values open the default. */
 export function settingsTab(tab?: string): SettingsTab | undefined {
-  return tab ? (tab as SettingsTab) : undefined;
+  return tab && SETTINGS_TAB_IDS.has(tab) ? (tab as SettingsTab) : undefined;
 }
 
 /** Normalizes a connection-guide request from an event payload. */

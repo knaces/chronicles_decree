@@ -86,13 +86,15 @@ function emit(): void {
 export function loadProfile(force = false): Promise<UserProfile> {
   if (current && !force) return Promise.resolve(current);
   if (!loadTask) {
-    loadTask = (async () => {
-      await writeChain;
+    // Run through the write queue: the read waits for pending writes, and any
+    // write queued during the read runs after it, so a later write cannot be
+    // clobbered by a stale GET.
+    loadTask = enqueue(async () => {
       const raw = await api.user.get();
       current = normalizeProfile(raw);
       emit();
       return current;
-    })().finally(() => {
+    }).finally(() => {
       loadTask = null;
     });
   }

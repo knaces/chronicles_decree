@@ -126,7 +126,7 @@ export class ReplyRuntime {
   async startParty(member = 0): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) return;
-    beginGeneration(chatId);
+    beginGeneration();
     try {
       await streamParty(chatId, this.handlers(chatId), undefined, member);
     } catch (err) {
@@ -179,7 +179,7 @@ export class ReplyRuntime {
       store.restorePrompt(text);
       throw err;
     }
-    beginGeneration(chatId);
+    beginGeneration();
     // Show the prompt immediately; the server persists it before `start`.
     store.addOptimisticTurn(text);
     try {
@@ -209,10 +209,9 @@ export class ReplyRuntime {
  * Resets the generation state for a new stream. Shared by the reply queue and
  * the regeneration/continue path so both start identically.
  */
-export function beginGeneration(chatId: number): void {
+export function beginGeneration(): void {
   store.resetPartyJobs();
   store.setGeneration({ streaming: true, buffer: "", reasoning: "", error: "" });
-  sync.post({ type: "GENERATION_START", chatId });
 }
 
 export interface ReplyHandlerOptions {
@@ -305,7 +304,6 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
     onDelta: (chunk) => {
       if (!active()) return;
       store.setGeneration({ buffer: stripPreplan(store.generation.buffer + chunk) });
-      sync.post({ type: "GENERATION_DELTA", chatId, payload: chunk });
     },
     onRetract: (chars) => {
       if (!active()) return;
@@ -394,7 +392,6 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       if (!active()) return;
       store.setGeneration({ streaming: false, state: "error", error: message });
       store.clearSwipeOriginals();
-      sync.post({ type: "GENERATION_ERROR", chatId, payload: message });
       void store.refreshJobs();
       // Reconcile the optimistic user post with the server: a pre-stream
       // rejection never persisted it, a later failure did.

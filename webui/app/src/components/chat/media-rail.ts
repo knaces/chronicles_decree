@@ -234,8 +234,15 @@ export class MediaRail extends LitElement {
         ${this._images.length ? this.renderImages() : html`<div class="empty">No images.</div>`}
       `;
     }
-    if (this._images.length === 0) return html``;
-    return html` ${this.renderHead()} ${this.collapsed ? null : this.renderImages()} `;
+    // Keep the header (collapse/pop-out) reachable even on an empty chat.
+    return html`
+      ${this.renderHead()}
+      ${this.collapsed
+        ? null
+        : this._images.length
+          ? this.renderImages()
+          : html`<div class="empty">No images.</div>`}
+    `;
   }
 }
 

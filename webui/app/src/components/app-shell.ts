@@ -908,7 +908,7 @@ export class AppShell extends LitElement {
     }
     try {
       const payload = await api.chats.previewPayload(chatId, text);
-      this._overlay = { kind: "preview", payload, text, sending: false };
+      this._overlay = { kind: "preview", payload, text };
     } catch (err) {
       toast(errorMessage(err), "error");
       store.restorePrompt(raw);
@@ -918,7 +918,6 @@ export class AppShell extends LitElement {
   confirmPreview = (): void => {
     const overlay = this._overlay;
     if (overlay?.kind !== "preview") return;
-    this._overlay = { ...overlay, sending: true };
     this.runtime.enqueue(overlay.text);
     this._overlay = null;
   };

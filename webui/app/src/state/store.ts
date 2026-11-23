@@ -127,6 +127,12 @@ export class Store {
   private listeners = new Set<Listener>();
   /** Guards against out-of-order chat loads (fast switching). */
   private loadSeq = 0;
+  // Per-domain request ordering: a slower older refresh must not overwrite a
+  // newer snapshot (the activeChatId check alone cannot order same-chat loads).
+  private turnsSeq = 0;
+  private imagesSeq = 0;
+  private draftsSeq = 0;
+  private partySeq = 0;
   private historyLoaded = false;
   /** Debounce for context pulls (diagnostic; never hot-looped). */
   private contextTimer?: ReturnType<typeof setTimeout>;
@@ -167,6 +173,11 @@ export class Store {
   async load(chatId: number): Promise<void> {
     await this.ensureHistoryConfig();
     const seq = ++this.loadSeq;
+    // Invalidate in-flight refreshes for the previous view.
+    this.turnsSeq++;
+    this.imagesSeq++;
+    this.draftsSeq++;
+    this.partySeq++;
     this.activeChatId = chatId;
     this.context = null;
     const info = await api.chats.get(chatId);
@@ -294,8 +305,9 @@ export class Store {
         this.focusedTurnId = null;
       }
     }
+    const seq = ++this.turnsSeq;
     const res = await api.chats.turns(chatId, { limit: this.effectiveHistoryConfig().main_turns });
-    if (this.activeChatId !== chatId) return;
+    if (seq !== this.turnsSeq || this.activeChatId !== chatId) return;
     this.turns = res.turns;
     this.turnsHasMore = res.has_more;
     this.emit();
@@ -307,11 +319,12 @@ export class Store {
     const chatId = this.activeChatId;
     if (chatId === null || this.turns.length === 0 || !this.turnsHasMore) return false;
     const before = this.turns[0].position;
+    const seq = ++this.turnsSeq;
     const res = await api.chats.turns(chatId, {
       before,
       limit: this.effectiveHistoryConfig().older_turns,
     });
-    if (this.activeChatId !== chatId) return false;
+    if (seq !== this.turnsSeq || this.activeChatId !== chatId) return false;
     this.turns = mergeTurns(this.turns, res.turns);
     this.turnsHasMore = res.has_more;
     this.emit();
@@ -322,11 +335,12 @@ export class Store {
   async focusTurn(turnId: number): Promise<void> {
     const chatId = this.activeChatId;
     if (chatId === null) return;
+    const seq = ++this.turnsSeq;
     const res = await api.chats.turns(chatId, {
       focus: turnId,
       limit: this.effectiveHistoryConfig().main_turns,
     });
-    if (this.activeChatId !== chatId) return;
+    if (seq !== this.turnsSeq || this.activeChatId !== chatId) return;
     this.turns = res.turns;
     this.turnsHasMore = res.has_more;
     this.focusedTurnId = turnId;
@@ -378,8 +392,9 @@ export class Store {
   async refreshImages(): Promise<void> {
     const chatId = this.activeChatId;
     if (chatId === null) return;
+    const seq = ++this.imagesSeq;
     const res = await api.chats.images(chatId, { limit: this.effectiveHistoryConfig().main_images });
-    if (this.activeChatId !== chatId) return;
+    if (seq !== this.imagesSeq || this.activeChatId !== chatId) return;
     this.images = res.images;
     this.imagesHasMore = res.has_more;
     this.emit();
@@ -405,8 +420,9 @@ export class Store {
   async refreshDrafts(): Promise<void> {
     const chatId = this.activeChatId;
     if (chatId === null) return;
+    const seq = ++this.draftsSeq;
     const res = await api.chats.groups(chatId);
-    if (this.activeChatId !== chatId) return;
+    if (seq !== this.draftsSeq || this.activeChatId !== chatId) return;
     this.groups = res.groups;
     this.drafts = draftsToMap(res.groups.flatMap((g) => g.drafts));
     // A committed/deleted group drops its captured original.
@@ -454,8 +470,9 @@ export class Store {
   async refreshParty(): Promise<void> {
     const chatId = this.activeChatId;
     if (chatId === null) return;
+    const seq = ++this.partySeq;
     const res = await api.chats.party(chatId);
-    if (this.activeChatId !== chatId) return;
+    if (seq !== this.partySeq || this.activeChatId !== chatId) return;
     this.partyRoster = res.party;
     this.emit();
   }

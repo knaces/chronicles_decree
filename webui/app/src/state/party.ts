@@ -200,6 +200,10 @@ function rawNumber(raw: Record<string, unknown>, key: string): number {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 
+function rawHas(raw: Record<string, unknown>, key: string): boolean {
+  return raw[key] !== undefined && raw[key] !== null;
+}
+
 /**
  * Builds editor values. Selects/checkboxes show the effective settings while
  * text boxes and connection pickers show the raw stored patch (so appends
@@ -209,6 +213,7 @@ export function settingsDraft(
   raw: Record<string, unknown> = {},
   effective: PartySettings = DEFAULT_PARTY_SETTINGS,
   generation: Record<string, unknown> = {},
+  inheritConnection = 0,
 ): PartySettingsDraft {
   const pg = (generation["party_generation"] ?? raw["party_generation"] ?? {}) as Record<string, unknown>;
   const ug = (generation["universe_generation"] ?? raw["universe_generation"] ?? {}) as Record<string, unknown>;
@@ -217,8 +222,13 @@ export function settingsDraft(
   const pacing = (party["pacing"] ?? {}) as Record<string, unknown>;
   // One party connection drives both the single-member and grouped calls; the
   // method only changes how the model is asked, so the editor shows one value.
-  const partyConnection =
-    rawNumber(raw, "party_generation_connection") || rawNumber(raw, "party_response_connection");
+  // An absent chat key means "inherit profile" (-1); 0 means the chat
+  // connection. Profile mode has no layer above it, so 0 is the floor.
+  const storedParty =
+    rawHas(raw, "party_generation_connection") || rawHas(raw, "party_response_connection");
+  const partyConnection = storedParty
+    ? rawNumber(raw, "party_generation_connection") || rawNumber(raw, "party_response_connection")
+    : inheritConnection;
   return {
     enabled: effective.enabled,
     party_response: effective.party_response,
@@ -248,7 +258,7 @@ export function settingsDraft(
 
 /** Draft -> per-chat `party` patch (the full object the server merges). */
 export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride {
-  return {
+  const patch: PartySettingsOverride = {
     enabled: draft.enabled,
     party_response: draft.party_response,
     universe_response: draft.universe_response,
@@ -258,8 +268,6 @@ export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride
     group_connection: draft.generation_connection > 0 ? "party" : draft.group_connection,
     display: draft.display,
     chain_limit: draft.chain_limit,
-    party_response_connection: draft.response_connection,
-    party_generation_connection: draft.generation_connection,
     party_generation: {
       single: draft.single,
       group: draft.group,
@@ -282,6 +290,15 @@ export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride
     },
     universe_response_state_notes: draft.universe_state_notes,
   };
+  // -1 means "inherit the profile default": omit the keys and clear any stored
+  // override. 0 is an explicit "use the chat connection".
+  if (draft.generation_connection < 0) {
+    patch.clear = ["party_response_connection", "party_generation_connection"];
+  } else {
+    patch.party_response_connection = draft.response_connection;
+    patch.party_generation_connection = draft.generation_connection;
+  }
+  return patch;
 }
 
 /** The live party draft for one member (committed turns live in history). */

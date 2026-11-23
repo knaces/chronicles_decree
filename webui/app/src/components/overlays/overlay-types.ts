@@ -18,4 +18,4 @@ export type Overlay =
   | { kind: "connection-guide"; need: ConnectionNeed; reason: ConnectionGuideReason }
   | { kind: "context" }
   | { kind: "chat-state" }
-  | { kind: "preview"; payload: PayloadPreview; text: string; sending: boolean };
+  | { kind: "preview"; payload: PayloadPreview; text: string };

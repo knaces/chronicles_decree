@@ -267,7 +267,10 @@ export class SettingsUniverses extends LitElement {
   }
 
   private async saveUniverse(e: CustomEvent<UniverseCard>): Promise<void> {
-    const card = e.detail;
+    const card = { ...e.detail };
+    // Character cards are authored through the Characters tab's own routes;
+    // the card body never carries them (the server rejects it).
+    delete card.characters;
     // The prefix is immutable; saving an existing card targets its
     // canonical name even though the form shows the display name.
     const editing = this._card;

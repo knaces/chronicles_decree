@@ -172,4 +172,21 @@ describe("party settings draft", () => {
     const patch = chatPartyPatch({ ...draft, display: "last-reply" });
     expect(patch.display).toBe("last-reply");
   });
+
+  it("distinguishes inherit-profile from the chat connection", () => {
+    const effective: PartySettings = { ...DEFAULT_PARTY_SETTINGS };
+    // Chat mode with no stored key shows "inherit profile" (-1).
+    const inherit = settingsDraft({}, effective, {}, -1);
+    expect(inherit.generation_connection).toBe(-1);
+    const inheritPatch = chatPartyPatch(inherit);
+    expect(inheritPatch.party_generation_connection).toBeUndefined();
+    expect(inheritPatch.clear).toContain("party_generation_connection");
+
+    // An explicit chat connection is 0 and is sent literally.
+    const chatConn = settingsDraft({ party_generation_connection: 0 }, effective, {}, -1);
+    expect(chatConn.generation_connection).toBe(0);
+    const chatPatch = chatPartyPatch(chatConn);
+    expect(chatPatch.party_generation_connection).toBe(0);
+    expect(chatPatch.clear).toBeUndefined();
+  });
 });

@@ -162,7 +162,6 @@ export class AppOverlays extends LitElement {
       case "preview":
         return html`<payload-preview
           .payload=${overlay.payload}
-          .sending=${overlay.sending}
           @confirm-send=${() => this.emit("confirm-preview")}
           @cancel-send=${() => this.emit("cancel-preview")}
         ></payload-preview>`;

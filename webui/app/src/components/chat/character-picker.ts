@@ -208,6 +208,11 @@ export class CharacterPicker extends LitElement {
     >add</button>
   `;
 
+  // Double-clicking a row adds it, matching the row's add button.
+  private activateRow = (item: PickItem): void => {
+    void this.add(Number(item.key));
+  };
+
   private sourceLabel(source?: string): string {
     if (!source) return "user";
     return source.startsWith("universe:") ? "universe" : source;
@@ -312,6 +317,7 @@ export class CharacterPicker extends LitElement {
             .items=${this.characterItems()}
             .filters=${this.characterFilters()}
             .rowActions=${this.addAction}
+            .activate=${this.activateRow}
             .resetKey=${"party-characters"}
             resizable
             default-height="240"

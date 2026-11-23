@@ -10,7 +10,7 @@ import { errorMessage } from "../api/errors";
 
 async function run(chatId: number, starter: (h: ReplyHandlers) => Promise<void>): Promise<void> {
   if (store.generation.streaming) return;
-  beginGeneration(chatId);
+  beginGeneration();
   try {
     await starter(createReplyHandlers(chatId));
   } catch (err) {

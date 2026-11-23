@@ -5,9 +5,6 @@ import { logLine } from "./log";
 export interface SyncMessage {
   type:
     | "TURN_UPDATE"
-    | "GENERATION_START"
-    | "GENERATION_DELTA"
-    | "GENERATION_ERROR"
     | "DRAFT_UPDATE"
     | "DRAFT_COMMIT"
     | "UI_CHANGED"

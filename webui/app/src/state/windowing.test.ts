@@ -38,8 +38,10 @@ describe("shell windowing helpers", () => {
     expect(debugWindowTab(undefined)).toBe("");
   });
 
-  it("keeps settings tabs pass-through", () => {
+  it("whitelists settings tabs", () => {
     expect(settingsTab("connections")).toBe("connections");
+    expect(settingsTab("scroll")).toBe("scroll");
+    expect(settingsTab("bogus")).toBeUndefined();
     expect(settingsTab(undefined)).toBeUndefined();
   });
 
