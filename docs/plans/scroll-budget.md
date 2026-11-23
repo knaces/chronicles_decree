@@ -285,6 +285,34 @@ append_cap = min(
 - `lore_append_tokens` and `lore_append_percent` are both 0 only when the global
   ceiling is also uncapped; otherwise the defaults reserve 20% of `LORE_BUDGET`.
 
+#### Shared-pool invariant
+
+`LORE_BUDGET` is one pool shared by baked references, transient references, and
+living appends:
+
+```
+baked + transient + appends <= LORE_BUDGET
+```
+
+unless an entry is `ignore_budget` or `allow_lore_overage` is on. Each side is
+capped against what the other sides already hold, not just against baked:
+
+- transient: `min(transient_cap, LORE_BUDGET - baked - appends)`
+- append: `min(append_cap, LORE_BUDGET - baked - transient - appends)`
+
+Transient yields to appends when the pool is tight because transient is
+re-rolled on every pull and renders late, while appends are already part of the
+scroll section. In overage mode the pool is not trimmed; the excess is actual
+LB, shrinks AT at the next rebuild, and therefore reduces the append headroom.
+
+#### Rebuild trigger vs append headroom
+
+R is **headroom, not a hard cap**. A rebuild is triggered by dirty state, RBT,
+a new session, or `total_tokens + pendingAppendTokens > MCW`; appends may also
+consume unused V/C/S capacity, so the engine does not rebuild merely because R
+was exceeded. The lore ceiling is a separate trimming budget; the two limits
+meet only when the composed total reaches MCW.
+
 Warnings (non-fatal, surfaced in payload and UI):
 
 - `hard blocks exceed MCW` (no history room; every turn rebuilds)

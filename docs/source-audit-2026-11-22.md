@@ -272,6 +272,68 @@ Tests: `storage.TestUpdateUserTxAtomic` (rollback + read/write) and
 `user.TestConcurrentPatchKeepsAllDomains` (eight parallel domain patches all
 survive).
 
+### B-30 expansion
+
+B-30 is about the **append path**, not rebuild allocation. Rebuild and append
+enforce the lore ceiling at different moments, and only the rebuild path has
+the complete picture.
+
+**Intended contract (confirmed 2026-11-22):**
+
+- `LORE_BUDGET = min(lore_tokens, lore_percent × MCW)`; a zero side is
+  ignored, both zero = uncapped.
+- One shared pool: `baked + transient + livingAppends ≤ LORE_BUDGET` unless an
+  entry is `ignore_budget` or `allow_lore_overage` is on. Baked is resolved
+  first, transient takes `min(transient sub-cap, LORE_BUDGET − baked −
+  appends)`, and appends take `min(configured append cap, LORE_BUDGET − baked −
+  transient − existing appends)`.
+- `LB` (the number subtracted from AT) is actual usage. Appends are paid from
+  the reserved append headroom R; they raise the live lore total for the
+  rebuild check but are not subtracted from AT a second time.
+- Rebuild is the only full re-plan: it re-resolves entries, trims lowest
+  priority first, and recomputes AT. Between rebuilds the engine rolls the
+  tail, re-rolls transient references, and appends newly triggered references.
+
+**Current implementation and the gap:**
+
+1. **Transient re-roll ignores appends.** Rebuild caps transient against baked
+   only (`contributors.go` → `loreTransientCap`), which is correct because
+   appends are cleared on rebuild. But `refreshTransient` on every pull also
+   caps against baked only (`lore.go:154`). Sequence: baked 6k, transient 3k,
+   appends 2k (11k of a 12k ceiling). The next pull re-rolls transient to its
+   4.8k sub-cap; 6 + 4.8 + 2 = 12.8k. No step trims the 0.8k excess because
+   transient never subtracts existing appends and appends are not re-checked.
+2. **Overage does not reach the append path.** `loreRenderCap` and
+   `loreTransientCap` return -1 when `allow_lore_overage` is on, but
+   `loreAppendCap` still clamps to `LORE_BUDGET − baked − transient`, so
+   appends can be blocked (even at 0) despite overage being allowed. The plan
+   says over-cap appends defer only when overage is **not** allowed.
+3. **The report understates live lore.** `compose` computes `LB = baked +
+   transient`; appends appear only as `Used.Appends`, and `Hard.Lore` /
+   `LoreOverage` / the warning exclude them. The MCW rebuild predicate uses
+   `totalTokens` (which includes appends), so absolute overflow is caught, but
+   the lore ceiling is not visible in the payload and the UI's LB bar is low.
+4. **The rebuild trigger is MCW, not R exhaustion.** R is headroom, not a hard
+   cap; unused V/C/S also absorb appends. Rebuilding when R is exhausted would
+   be a policy change (more rebuilds, worse cache stability), not a bug fix.
+
+**Fix plan (implementation pending):**
+
+- Add `appendUsed` to `loreTransientCap` and pass `tokensOf(e.loreAppends)` at
+  the `refreshTransient` call. Transient yields to appends because it is
+  re-rolled every pull and lives in the late transient section, while appends
+  are already in the scroll section.
+- When `allow_lore_overage` is on, let `loreAppendCap` return the configured
+  append cap (or -1) instead of clamping by the remaining global room; keep
+  the clamp for trim-to-ceiling mode.
+- Report a live lore total (`baked + transient + appends`) and a live overage
+  for the payload/warning, while keeping `Hard.Lore` as the rebuild-time LB
+  used by AT so appends are not double-charged.
+- Keep the hard error at `INSTRUCT + CT > MCW`; `hardSum > MCW` (including
+  lore) warns and drops history rather than failing. If lore alone cannot fit
+  after instructions/CT/MRT, the trim warning names it; only the protected
+  minimum is fatal.
+
 ### B-02 expansion
 
 `UpdateSettings` holds the chat lock and calls `applySettingsLocked`
@@ -422,9 +484,9 @@ special case forever.
 |---|---|---|---|
 | B-21 | `probability: 0` becomes "always on": the explicit zero is lost in `Entry`, the roll path requires `> 0`, and the no-condition fallback fires. | `lorebooks/spec.go:139,194,323,392`; `lorebooks/evaluate.go:79-84` | fixed 2026-11-22 (explicit 0 disables) |
 | B-22 | `wordsOf` keeps only `a-z0-9'-`, so Cyrillic/CJK/accented terms tokenize to nothing (keyword substring still works, BM25/fuzzy do not). | `textmatch/textmatch.go:181-185` | fixed 2026-11-22 (Unicode tokens; Han/Kana per rune) |
-| B-23 | In `BM25`, `avg := float64(len(doc))` makes the length-normalization term identically 1, so `b` is inert and any term hit scores `> 0`. The doc comment claims length normalization. | `textmatch/textmatch.go:105,117-120` | open 2026-11-22 (needs a corpus/IDF decision; the boolean output makes single-doc length normalization meaningless) |
+| B-23 | In `BM25`, `avg := float64(len(doc))` makes the length-normalization term identically 1, so `b` is inert and any term hit scores `> 0`. The doc comment claims length normalization. | `textmatch/textmatch.go:105,117-120` | deferred to D-119 (retrieval scoring: corpus/IDF + config, RRF/vector) |
 | B-29 | `ignore_budget` living appends are stored with `Tokens: 0`, so `recount`, the rebuild predicate, and `used.appends` undercount them; baked `ignore_budget` entries do count. | `scroll/lore.go:272-281`; `scroll/rebuild.go:74-76,363` | fixed 2026-11-22 (tokens counted; IgnoreBudget only skips the cap) |
-| B-30 | Transient/append lore can exceed the shared ceiling: append headroom subtracts baked+transient, transient roll subtracts only baked, and `compose` excludes appends from LB. The plan says appends "raise the live LB". | `scroll/lore.go:35,148`; `scroll/refs.go:140-187`; `scroll/rebuild.go:315` | needs-confirmation |
+| B-30 | Transient/append lore can exceed the shared ceiling: append headroom subtracts baked+transient, transient roll subtracts only baked, and `compose` excludes appends from LB. The plan says appends "raise the live LB". | `scroll/lore.go:35,148`; `scroll/refs.go:140-187`; `scroll/rebuild.go:315` | planned 2026-11-22 (shared-pool contract confirmed; see expansion) |
 
 ### HTTP, routes, sharing
 
