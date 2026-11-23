@@ -53,11 +53,9 @@ const BUDGET_DEFAULTS: EffectiveScroll["budget"] = {
   preset: "balanced",
   compression: "middle",
   rebuild_turns: 0,
-  instruct_cap_percent: 0,
   current_turn_tokens: 0,
   current_turn_percent: 5,
   recent_rounds: 4,
-  recent_max_percent: 0,
   lore_tokens: 0,
   lore_percent: 25,
   lore_transient_percent: 40,
@@ -102,14 +100,12 @@ export function normalizeBudget(raw: ScrollBudgetSettings | undefined): Effectiv
     preset,
     compression,
     rebuild_turns: clampInt(b.rebuild_turns ?? 0, 0, 256),
-    instruct_cap_percent: clampInt(b.instruct_cap_percent ?? 0, 0, 100),
     current_turn_tokens: clampInt(b.current_turn_tokens ?? 0, 0, 2_000_000),
     current_turn_percent:
       b.current_turn_tokens && b.current_turn_tokens > 0
         ? 0
         : clampInt(b.current_turn_percent ?? 5, 0, 100),
     recent_rounds: clampInt(b.recent_rounds ?? 4, 0, 256),
-    recent_max_percent: clampInt(b.recent_max_percent ?? 0, 0, 100),
     lore_tokens: clampInt(b.lore_tokens ?? 0, 0, 64000),
     lore_percent:
       b.lore_tokens && b.lore_tokens > 0 ? clampInt(b.lore_percent ?? 0, 0, 80) : clampInt(b.lore_percent ?? 25, 0, 80),
@@ -295,6 +291,50 @@ export function previewReport(preview: BudgetPreview): BudgetReport {
 export async function saveScroll(next: ScrollSettings): Promise<void> {
   await loadProfile();
   await patchProfile({ config: { scroll: next } });
+}
+
+function withoutDefaultKeys(
+  value: Record<string, unknown>,
+  base: Record<string, unknown> | undefined,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (JSON.stringify(item) !== JSON.stringify(base?.[key])) out[key] = item;
+  }
+  return out;
+}
+
+/**
+ * Reduces an effective scroll config to the values the user actually
+ * overrode, so untouched fields keep inheriting future shipped defaults.
+ */
+export function sparseScroll(
+  effective: ScrollSettings,
+  defaults: ScrollSettings | undefined,
+): ScrollSettings {
+  const out: ScrollSettings = {};
+  if (effective.turn_grouping && effective.turn_grouping !== defaults?.turn_grouping) {
+    out.turn_grouping = effective.turn_grouping;
+  }
+  if (effective.party_turn_grouping && effective.party_turn_grouping !== defaults?.party_turn_grouping) {
+    out.party_turn_grouping = effective.party_turn_grouping;
+  }
+  const cache = withoutDefaultKeys(
+    (effective.cache ?? {}) as Record<string, unknown>,
+    defaults?.cache as Record<string, unknown> | undefined,
+  );
+  if (Object.keys(cache).length) out.cache = cache as ScrollSettings["cache"];
+  const lore = withoutDefaultKeys(
+    (effective.lore ?? {}) as Record<string, unknown>,
+    defaults?.lore as Record<string, unknown> | undefined,
+  );
+  if (Object.keys(lore).length) out.lore = lore as ScrollSettings["lore"];
+  const budget = withoutDefaultKeys(
+    (effective.budget ?? {}) as Record<string, unknown>,
+    defaults?.budget as Record<string, unknown> | undefined,
+  );
+  if (Object.keys(budget).length) out.budget = budget as ScrollSettings["budget"];
+  return out;
 }
 
 function budgetScale(mcw: number, rampMin: number, rampMax: number): number {

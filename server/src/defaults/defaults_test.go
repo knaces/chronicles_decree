@@ -265,8 +265,8 @@ func TestParsePartyWrap(t *testing.T) {
 }
 
 // TestMergeScrollExplicitBudgetZeros pins new-style budget ownership: an
-// explicit mode makes lore caps and the instruction cap literal, so 0 disables
-// a side instead of inheriting the shipped default.
+// explicit mode makes lore caps literal, so 0 disables a side instead of
+// inheriting the shipped default.
 func TestMergeScrollExplicitBudgetZeros(t *testing.T) {
 	t.Parallel()
 	base := EnsureUser(User{}).Scroll
@@ -274,8 +274,8 @@ func TestMergeScrollExplicitBudgetZeros(t *testing.T) {
 		"lore": map[string]any{"max_tokens": 12000, "max_percent": 25},
 		"budget": map[string]any{
 			"mode": "advanced", "lore_tokens": 0, "lore_percent": 0,
-			"allow_lore_overage": false, "instruct_cap_percent": 0,
-			"recent_rounds": 4,
+			"allow_lore_overage": false,
+			"recent_rounds":      4,
 		},
 	}
 	merged := MergeScroll(base, stored)

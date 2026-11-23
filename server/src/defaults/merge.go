@@ -60,8 +60,8 @@ func MergeScroll(base Scroll, raw any) Scroll {
 	}
 	// A stored budget with an explicit mode is the new-style, whole-block
 	// shape written by Settings → Scroll. It owns every budget field, so an
-	// explicit 0 means "disabled/uncapped" (lore and instruction caps) instead
-	// of inheriting the shipped default.
+	// explicit 0 means "disabled/uncapped" (lore caps) instead of inheriting
+	// the shipped default.
 	if stored.Budget.Mode != "" {
 		budget := EnsureBudget(stored.Budget)
 		budget.LoreTokens = stored.Budget.LoreTokens
@@ -69,7 +69,6 @@ func MergeScroll(base Scroll, raw any) Scroll {
 		budget.LoreAppendTokens = stored.Budget.LoreAppendTokens
 		budget.LoreAppendPercent = stored.Budget.LoreAppendPercent
 		budget.AllowLoreOverage = stored.Budget.AllowLoreOverage
-		budget.InstructCapPercent = stored.Budget.InstructCapPercent
 		base.Budget = budget
 		return base
 	}
@@ -112,9 +111,8 @@ func applyFallbacks(d Defaults) Defaults {
 	if d.App.SQLite.MmapSizeMB == 0 {
 		d.App.SQLite.MmapSizeMB = fallbackApp.SQLite.MmapSizeMB
 	}
-	if d.App.Spaces.IdleMinutes == 0 {
-		d.App.Spaces.IdleMinutes = fallbackApp.Spaces.IdleMinutes
-	}
+	// app.spaces.idle_minutes: 0 disables the profile reaper; a missing key
+	// keeps the shipped 30 because the merge starts from the shipped config.
 	if strings.TrimSpace(d.App.Companion.Listen) == "" {
 		d.App.Companion.Listen = fallbackApp.Companion.Listen
 	}
@@ -267,9 +265,6 @@ func MergeBudget(base, stored Budget) Budget {
 	if stored.RebuildTurns > 0 {
 		base.RebuildTurns = stored.RebuildTurns
 	}
-	if stored.InstructCapPercent > 0 {
-		base.InstructCapPercent = stored.InstructCapPercent
-	}
 	if stored.CurrentTurnTokens > 0 {
 		base.CurrentTurnTokens = stored.CurrentTurnTokens
 	}
@@ -278,9 +273,6 @@ func MergeBudget(base, stored Budget) Budget {
 	}
 	if stored.RecentRounds > 0 {
 		base.RecentRounds = stored.RecentRounds
-	}
-	if stored.RecentMaxPercent > 0 {
-		base.RecentMaxPercent = stored.RecentMaxPercent
 	}
 	if stored.LoreTokens > 0 {
 		base.LoreTokens = stored.LoreTokens

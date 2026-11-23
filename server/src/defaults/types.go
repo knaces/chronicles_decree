@@ -190,11 +190,9 @@ type Budget struct {
 	Preset               string       `json:"preset,omitempty"`        // balanced | traditional
 	Compression          string       `json:"compression,omitempty"`   // high | middle | low | off
 	RebuildTurns         int          `json:"rebuild_turns,omitempty"` // 0 = auto (MCW/4000)
-	InstructCapPercent   int          `json:"instruct_cap_percent,omitempty"`
 	CurrentTurnTokens    int          `json:"current_turn_tokens,omitempty"`
 	CurrentTurnPercent   int          `json:"current_turn_percent,omitempty"`
 	RecentRounds         int          `json:"recent_rounds,omitempty"`
-	RecentMaxPercent     int          `json:"recent_max_percent,omitempty"`
 	LoreTokens           int          `json:"lore_tokens,omitempty"`
 	LorePercent          int          `json:"lore_percent,omitempty"`
 	LoreTransientPercent int          `json:"lore_transient_percent,omitempty"`

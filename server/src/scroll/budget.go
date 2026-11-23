@@ -202,12 +202,12 @@ func PlanBudget(mcw int, cfg defaults.Budget, hard BudgetHard, loreBudget, loreO
 	}
 
 	hardSum := hard.Instruct + hard.CurrentTurn + hard.Recent + hard.Lore
-	// INSTRUCT + CT is the protected minimum. If even that cannot fit, this is
-	// a hard error, not a soft deficit warning.
+	// INSTRUCT + CT is the protected minimum: no allocator choice can make the
+	// prompt fit. Report the components so the user knows what to trim.
 	if hard.Instruct+hard.CurrentTurn > mcw {
 		report.HardError = fmt.Sprintf(
-			"instructions and current turn use %d of %d tokens; cannot build a prompt",
-			hard.Instruct+hard.CurrentTurn, mcw)
+			"prompt cannot fit: instructions and state notes use %d tokens, the current turn uses %d, and the context window is %d. Reduce instruction text, state notes, or the current turn (or raise the window)",
+			hard.Instruct, hard.CurrentTurn, mcw)
 	}
 	if report.HardError == "" {
 		switch {
@@ -220,13 +220,6 @@ func PlanBudget(mcw int, cfg defaults.Budget, hard BudgetHard, loreBudget, loreO
 		case at < mcw/10:
 			report.Warnings = append(report.Warnings, fmt.Sprintf(
 				"history budget is only %d of %d tokens (%d%%)", at, mcw, at*100/mcw))
-		}
-	}
-	if cfg.InstructCapPercent > 0 {
-		capTokens := mcw * clampInt(cfg.InstructCapPercent, 0, 100) / 100
-		if hard.Instruct > capTokens {
-			report.Warnings = append(report.Warnings, fmt.Sprintf(
-				"instructions use %d of a %d token cap; trim instructions or raise the cap", hard.Instruct, capTokens))
 		}
 	}
 	if loreOverage > 0 {

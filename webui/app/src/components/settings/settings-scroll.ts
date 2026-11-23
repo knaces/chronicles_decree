@@ -12,6 +12,7 @@ import {
   planPreview,
   previewReport,
   saveScroll,
+  sparseScroll,
   type EffectiveScroll,
 } from "../../state/scroll";
 import type { BudgetShares, Defaults, ScrollSettings } from "../../api/types";
@@ -134,13 +135,7 @@ export class SettingsScroll extends LitElement {
     this._error = "";
     this._saved = "";
     try {
-      await saveScroll({
-        turn_grouping: this._scroll.turn_grouping,
-        party_turn_grouping: this._scroll.party_turn_grouping,
-        cache: this._scroll.cache,
-        lore: this._scroll.lore,
-        budget: this._scroll.budget,
-      });
+      await saveScroll(sparseScroll(this._scroll, this._base?.user?.scroll));
       this._saved = "saved";
       toast("Scroll settings saved", "success");
     } catch (err) {
@@ -156,12 +151,7 @@ export class SettingsScroll extends LitElement {
     this._busy = true;
     this._error = "";
     try {
-      await saveScroll({
-        turn_grouping: this._scroll.turn_grouping,
-        party_turn_grouping: this._scroll.party_turn_grouping,
-        cache: this._scroll.cache,
-        lore: this._scroll.lore,
-      });
+      await saveScroll(sparseScroll({ ...this._scroll, budget: undefined }, this._base?.user?.scroll));
       await this.load();
       this._saved = "budget reset to defaults";
     } catch (err) {
@@ -312,15 +302,6 @@ export class SettingsScroll extends LitElement {
             (value) => this.setBudget({ recent_rounds: value }),
             "uncapped; always kept verbatim",
           )}
-          ${mode === "advanced"
-            ? this.numberField(
-                "Recent max percent",
-                budget.recent_max_percent,
-                (value) => this.setBudget({ recent_max_percent: value }),
-                "0 = off",
-                { min: 0, max: 100 },
-              )
-            : null}
         </div>
         <div class="hint">
           The most recent rounds plus the current turn are volatile prompt text. They are never
@@ -388,13 +369,6 @@ export class SettingsScroll extends LitElement {
             <fieldset>
               <legend>Advanced shares</legend>
               <div class="grid">
-                ${this.numberField(
-                  "Instruction cap (%)",
-                  budget.instruct_cap_percent,
-                  (value) => this.setBudget({ instruct_cap_percent: value }),
-                  "0 = uncapped (warns when exceeded)",
-                  { min: 0, max: 100 },
-                )}
                 ${this.numberField(
                   "Ramp min (MCW)",
                   budget.ramp_min,

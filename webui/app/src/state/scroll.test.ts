@@ -2,10 +2,12 @@ import { describe, expect, it } from "vitest";
 import {
   autoRebuildTurns,
   compressionKeep,
+  effectiveScroll,
   loreBudgetFor,
   normalizeBudget,
   planPreview,
   resolveShares,
+  sparseScroll,
 } from "./scroll";
 
 describe("scroll budget preview", () => {
@@ -42,6 +44,27 @@ describe("scroll budget preview", () => {
     expect(shares.compression).toBe(0);
     expect(shares.summaryOn).toBe(false);
     expect(shares.reserved + shares.verbatim).toBeCloseTo(1, 5);
+  });
+
+  it("saves only the values that differ from the shipped defaults", () => {
+    const defaults = effectiveScroll(
+      {
+        user: {
+          scroll: {
+            turn_grouping: "full_round",
+            budget: { mode: "simple", recent_rounds: 4 },
+          },
+        },
+      } as never,
+      undefined,
+    );
+    const stored = effectiveScroll(null, {
+      budget: { recent_rounds: 8 },
+    } as never);
+    const sparse = sparseScroll(stored, defaults);
+    expect(sparse.budget?.recent_rounds).toBe(8);
+    expect(sparse.budget?.mode).toBeUndefined();
+    expect(sparse.turn_grouping).toBeUndefined();
   });
 
   it("honors advanced shares and clamps over-100 splits", () => {

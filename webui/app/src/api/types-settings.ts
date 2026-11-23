@@ -142,11 +142,9 @@ export interface ScrollBudgetSettings {
   compression?: "high" | "middle" | "low" | "off";
   /** 0 = auto (MCW / 4000, clamped 4..32). */
   rebuild_turns?: number;
-  instruct_cap_percent?: number;
   current_turn_tokens?: number;
   current_turn_percent?: number;
   recent_rounds?: number;
-  recent_max_percent?: number;
   lore_tokens?: number;
   lore_percent?: number;
   lore_transient_percent?: number;

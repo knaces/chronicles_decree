@@ -231,5 +231,33 @@ func Parse(raw []byte) (Defaults, error) {
 	if err := json.Unmarshal(expanded, &d); err != nil {
 		return Defaults{}, fmt.Errorf("parse: %w", err)
 	}
-	return applyFallbacks(d), nil
+	d = applyFallbacks(d)
+	// idle_minutes is the one setting where an explicit 0 is meaningful
+	// (disabled). An omitted key still inherits the shipped 30, so detect
+	// presence instead of letting the zero value win.
+	var probe map[string]any
+	if err := json.Unmarshal(expanded, &probe); err == nil && !keyPresent(probe, "app", "spaces", "idle_minutes") {
+		d.App.Spaces.IdleMinutes = fallbackApp.Spaces.IdleMinutes
+	}
+	return d, nil
+}
+
+// keyPresent reports whether every dotted step exists in the decoded object.
+func keyPresent(root map[string]any, path ...string) bool {
+	current := root
+	for i, key := range path {
+		value, ok := current[key]
+		if !ok {
+			return false
+		}
+		if i == len(path)-1 {
+			return true
+		}
+		next, ok := value.(map[string]any)
+		if !ok {
+			return false
+		}
+		current = next
+	}
+	return false
 }

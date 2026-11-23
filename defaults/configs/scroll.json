@@ -30,11 +30,9 @@
 				"preset": "balanced",          // balanced | traditional
 				"compression": "middle",       // high (.5) | middle (.65) | low (.8) | off
 				"rebuild_turns": 0,            // 0 = auto (MCW/4000, clamp 4..32)
-				"instruct_cap_percent": 0,     // 0 = uncapped
 				"current_turn_tokens": 0,      // 0 = formula
 				"current_turn_percent": 5,
 				"recent_rounds": 4,
-				"recent_max_percent": 0,
 				"lore_tokens": 0,              // 0 = that side ignored
 				"lore_percent": 25,
 				"lore_transient_percent": 40,
