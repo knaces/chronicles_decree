@@ -23,7 +23,7 @@ import { toast } from "../state/toast";
 import { infoDialog, promptSecret } from "./overlays/prompt-dialog";
 import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
 import { loadQuickReplies, resolveQuickReply } from "../state/quick-replies";
-import { parseSearchCommand } from "../state/commands";
+import { planPrompt } from "../state/commands";
 import { loadUi, reloadUi } from "../state/ui";
 import { isNarrowLayout } from "../state/viewport";
 import type { LibraryKind } from "./library/library-types";
@@ -871,35 +871,41 @@ export class AppShell extends LitElement {
     const chatId = store.activeChatId;
     const text = resolveQuickReply(raw);
     if (!chatId || !text.trim()) return;
-    const search = parseSearchCommand(text);
-    if (search) {
+    const plan = planPrompt(text);
+    if (plan.kind === "search") {
       const workspace = this.renderRoot.querySelector("chat-workspace") as
         | (HTMLElement & { showSearch?: (query?: string) => void })
         | null;
-      workspace?.showSearch?.(search.query);
+      workspace?.showSearch?.(plan.query);
       return;
     }
-    const wantsImage = text.trim().startsWith("/image");
+    // Only prompts that call a provider need the connection pre-check.
+    const need: ConnectionNeed | null =
+      plan.kind === "image" ? "image" : plan.kind === "chat" ? "chat" : null;
     const info = store.chatInfo;
-    if (wantsImage) {
+    if (need === "image") {
       if (!info?.image || (info.image.image_connection ?? 0) < 1) {
         store.restorePrompt(raw);
         this.showConnectionGuide("image", (await hasConnectionsFor("image")) ? "unselected" : "missing");
         return;
       }
-    } else if (info && !info.connection_id) {
+    } else if (need === "chat" && info && !info.connection_id) {
       store.restorePrompt(raw);
       this.showConnectionGuide("chat", (await hasConnectionsFor("chat")) ? "unselected" : "missing");
       return;
     }
-    if (wantsImage || !debugConfig().showPayloadBeforeSend) {
+    const previewable = plan.kind === "chat";
+    if (!previewable || !debugConfig().showPayloadBeforeSend) {
       try {
-        await this.runtime.submit(text);
+        await this.runtime.execute(plan);
       } catch (err) {
         if (err instanceof ApiError && err.code === "not_configured") {
-          const need: ConnectionNeed = wantsImage ? "image" : "chat";
-          this.showConnectionGuide(need, (await hasConnectionsFor(need)) ? "unselected" : "missing");
-          if (!wantsImage) store.restorePrompt(raw);
+          const fallback: ConnectionNeed = need ?? "chat";
+          this.showConnectionGuide(
+            fallback,
+            (await hasConnectionsFor(fallback)) ? "unselected" : "missing",
+          );
+          if (need === "chat") store.restorePrompt(raw);
           return;
         }
         toast(errorMessage(err), "error");
@@ -907,8 +913,8 @@ export class AppShell extends LitElement {
       return;
     }
     try {
-      const payload = await api.chats.previewPayload(chatId, text);
-      this._overlay = { kind: "preview", payload, text };
+      const payload = await api.chats.previewPayload(chatId, plan.text);
+      this._overlay = { kind: "preview", payload, text: plan.text };
     } catch (err) {
       toast(errorMessage(err), "error");
       store.restorePrompt(raw);

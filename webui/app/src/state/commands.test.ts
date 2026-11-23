@@ -7,6 +7,7 @@ import {
   parsePartyCommand,
   parseRollCommand,
   parseSearchCommand,
+  planPrompt,
   PROMPT_COMMANDS,
   resolveRollCommand,
   rollDice,
@@ -167,6 +168,31 @@ describe("command suggestions", () => {
       expect(command.usage.startsWith("/")).toBe(true);
       expect(command.insert.startsWith("/")).toBe(true);
       expect(command.summary.length).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("prompt planning", () => {
+  it("classifies each command once", () => {
+    expect(planPrompt("/search dragon")).toEqual({ kind: "search", query: "dragon" });
+    expect(planPrompt("/party")).toEqual({ kind: "party" });
+    expect(planPrompt("/db get back=0 field=summary")).toEqual({
+      kind: "db",
+      command: "/db get back=0 field=summary",
+    });
+    expect(planPrompt("/image raw a fox")).toEqual({
+      kind: "image",
+      command: { mode: "raw", prompt: "a fox" },
+    });
+    expect(planPrompt("hello")).toEqual({ kind: "chat", text: "hello" });
+  });
+
+  it("resolves a roll into the chat text before classification", () => {
+    const plan = planPrompt("/roll d20 hold the line", () => 0);
+    expect(plan.kind).toBe("chat");
+    if (plan.kind === "chat") {
+      expect(plan.text.startsWith("d20 = 1")).toBe(true);
+      expect(plan.text).toContain("hold the line");
     }
   });
 });

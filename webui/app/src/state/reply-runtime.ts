@@ -10,8 +10,8 @@ import { sync } from "./sync";
 import { commitIfDirty } from "./drafts";
 import { api } from "../api/client";
 import { ApiError } from "../api/client";
-import { parseDBCommand, parseImageCommand, parsePartyCommand, resolveRollCommand } from "./commands";
-import { notifyConnectionNeeded, type ConnectionNeed } from "./connections";
+import { planPrompt, type PromptPlan } from "./commands";
+import { notifyConnectionNeeded } from "./connections";
 import { pokeCompressor as pokeCompressorHook } from "./generation";
 import type { QueueItem } from "../api/types";
 import { errorMessage } from "../api/errors";
@@ -29,96 +29,75 @@ export class ReplyRuntime {
     return this.queue.subscribe(cb);
   }
 
+  /** Queues a chat prompt or starts a detached command, surfacing failures. */
   enqueue(text: string): void {
-    // Dice resolve here so the queued prompt (and its de-dupe key) is the
-    // final text; a roll is never re-rolled later.
-    const rolled = resolveRollCommand(text);
-    if (rolled !== text) {
-      this.queue.enqueue(rolled);
+    const plan = planPrompt(text);
+    if (plan.kind === "chat") {
+      this.queue.enqueue(plan.text);
       return;
     }
-    // Belt-and-braces: no send path may commit an image command as a chat
-    // message (for example the pre-send payload preview's confirm path).
-    if (parseImageCommand(text)) {
-      this.submitDetached(text, "image");
-      return;
-    }
-    if (parsePartyCommand(text)) {
-      this.startPartyDetached();
-      return;
-    }
-    // /db is a metadata command, never a chat prompt.
-    if (parseDBCommand(text)) {
-      this.submitDetached(text);
-      return;
-    }
-    this.queue.enqueue(text);
+    if (plan.kind === "search") return; // the shell owns the search panel
+    this.execute(plan).catch((err) => this.reportSubmitError(err, plan));
   }
 
-  /** Fire-and-forget submit that still surfaces failures (B-46). */
-  private submitDetached(text: string, need: ConnectionNeed = "chat"): void {
-    this.submit(text).catch((err) => {
-      if (err instanceof ApiError && err.code === "not_configured") {
-        notifyConnectionNeeded(err.code, need);
-        return;
-      }
-      toast(errorMessage(err), "error");
-    });
-  }
-
-  /** Fire-and-forget party generation with the same failure surface. */
-  private startPartyDetached(member = 0): void {
-    this.startParty(member).catch((err) => {
-      if (err instanceof ApiError && err.code === "not_configured") {
-        notifyConnectionNeeded(err.code);
-        return;
-      }
-      toast(errorMessage(err), "error");
-    });
-  }
-
-  /** Queues a prompt, or starts an image job for `/image ...`. */
+  /** Runs one parsed submission (chat, image, party, or db). */
   async submit(text: string): Promise<void> {
+    const plan = planPrompt(text);
+    if (plan.kind === "chat") {
+      this.queue.enqueue(plan.text);
+      return;
+    }
+    if (plan.kind === "search") return;
+    await this.execute(plan);
+  }
+
+  /** Executes a plan without re-parsing the composer text. */
+  async execute(plan: PromptPlan): Promise<void> {
     const chatId = store.activeChatId;
-    const trimmed = text.trim();
-    if (!chatId || !trimmed) return;
-    const rolled = resolveRollCommand(trimmed);
-    if (rolled !== trimmed) {
-      this.queue.enqueue(rolled);
-      return;
-    }
-    const command = parseImageCommand(trimmed);
-    if (command) {
-      if (command.mode === "raw") {
-        await api.chats.startImage(chatId, { mode: "raw", prompt: command.prompt });
-      } else {
-        await api.chats.startImage(chatId, {
-          focus: command.focus,
-          focus_text: command.focusText,
-        });
-      }
-      await store.refreshImages();
-      return;
-    }
-    if (parsePartyCommand(trimmed)) {
-      await this.startParty();
-      return;
-    }
-    const db = parseDBCommand(trimmed);
-    if (db) {
-      try {
-        const result = await api.chats.dbCommand(chatId, db.command);
-        if (result.action === "get") {
-          toast(`turn ${result.turn_id}: ${result.value || "(empty)"}`, "info", 6000);
+    if (!chatId) return;
+    switch (plan.kind) {
+      case "image": {
+        const command = plan.command;
+        if (command.mode === "raw") {
+          await api.chats.startImage(chatId, { mode: "raw", prompt: command.prompt });
         } else {
-          toast(`updated turn ${result.turn_id}`, "success");
+          await api.chats.startImage(chatId, {
+            focus: command.focus,
+            focus_text: command.focusText,
+          });
         }
-      } catch (err) {
-        toast(errorMessage(err), "error", 6000);
+        await store.refreshImages();
+        return;
       }
+      case "party":
+        await this.startParty();
+        return;
+      case "db":
+        try {
+          const result = await api.chats.dbCommand(chatId, plan.command);
+          if (result.action === "get") {
+            toast(`turn ${result.turn_id}: ${result.value || "(empty)"}`, "info", 6000);
+          } else {
+            toast(`updated turn ${result.turn_id}`, "success");
+          }
+        } catch (err) {
+          toast(errorMessage(err), "error", 6000);
+        }
+        return;
+      case "chat":
+        this.queue.enqueue(plan.text);
+        return;
+      case "search":
+        return;
+    }
+  }
+
+  private reportSubmitError(err: unknown, plan: PromptPlan): void {
+    if (err instanceof ApiError && err.code === "not_configured") {
+      notifyConnectionNeeded(err.code, plan.kind === "image" ? "image" : "chat");
       return;
     }
-    this.queue.enqueue(text);
+    toast(errorMessage(err), "error");
   }
 
   /** Out-of-turn party reactions (no new user prompt or main reply). A

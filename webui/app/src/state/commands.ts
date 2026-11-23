@@ -317,6 +317,33 @@ export function parseDBCommand(text: string): { command: string } | null {
   return { command: trimmed };
 }
 
+/** One composer submission after command parsing. */
+export type PromptPlan =
+  | { kind: "search"; query: string }
+  | { kind: "image"; command: ImageCommand }
+  | { kind: "party" }
+  | { kind: "db"; command: string }
+  | { kind: "chat"; text: string };
+
+/**
+ * Parses one composer submission once. Roll resolution happens first so the
+ * queued text (and its de-dupe key) is final; `/search` is UI-only, `/image`
+ * is a job, `/party` is an out-of-turn phase, and `/db` is metadata.
+ */
+export function planPrompt(text: string, random: () => number = Math.random): PromptPlan {
+  const trimmed = text.trim();
+  const rolled = resolveRollCommand(trimmed, random);
+  if (rolled !== trimmed) return { kind: "chat", text: rolled };
+  const search = parseSearchCommand(trimmed);
+  if (search) return { kind: "search", query: search.query };
+  const image = parseImageCommand(trimmed);
+  if (image) return { kind: "image", command: image };
+  if (parsePartyCommand(trimmed)) return { kind: "party" };
+  const db = parseDBCommand(trimmed);
+  if (db) return { kind: "db", command: db.command };
+  return { kind: "chat", text: trimmed };
+}
+
 /**
  * Autocomplete matches for a command token still being typed. Returns [] once
  * the composer has a space (the arguments have started).
