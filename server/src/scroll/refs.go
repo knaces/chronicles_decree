@@ -110,55 +110,32 @@ func (m *Manager) allowLoreOverage(ctx context.Context) bool {
 	return m.scrollSettings(ctx).Budget.AllowLoreOverage
 }
 
-// loreRenderCap is the cap passed to the renderers: -1 (uncapped) when
-// overage is allowed or the configured ceiling is zero, else the ceiling.
-func (m *Manager) loreRenderCap(ctx context.Context, mcw int) int {
+// loreTransientCap is the lore room left for regular transient entries after
+// baked usage (and living appends on an append pull). IgnoreBudget entries are
+// always kept, so the renderer pulls them first and fits regular entries in
+// what remains. The transient percentage is a soft split, not a hard cap.
+// -1 means uncapped (overage allowed or no ceiling).
+func (m *Manager) loreTransientCap(ctx context.Context, mcw, bakedUsed, appendUsed int) int {
 	if m.allowLoreOverage(ctx) {
 		return -1
 	}
-	if cap := m.loreBudget(ctx, mcw); cap > 0 {
-		return cap
-	}
-	return -1
-}
-
-// transientLoreBudget is the sub-cap for transient/probability references.
-func (m *Manager) transientLoreBudget(ctx context.Context, mcw int) int {
 	total := m.loreBudget(ctx, mcw)
 	if total <= 0 {
 		return -1
 	}
-	pct := clampInt(m.scrollSettings(ctx).Budget.LoreTransientPercent, 0, 100)
-	if pct <= 0 {
-		pct = 40
+	remaining := total - bakedUsed - appendUsed
+	if remaining < 0 {
+		remaining = 0
 	}
-	return total * pct / 100
+	return remaining
 }
 
-// loreTransientCap is the transient cap after baked usage while preserving the
-// total LORE_BUDGET ceiling. -1 means uncapped (overage allowed or no ceiling).
-func (m *Manager) loreTransientCap(ctx context.Context, mcw, bakedUsed int) int {
-	if m.allowLoreOverage(ctx) {
-		return -1
-	}
-	total := m.loreBudget(ctx, mcw)
-	cap := m.transientLoreBudget(ctx, mcw)
-	if total > 0 {
-		remaining := total - bakedUsed
-		if remaining < 0 {
-			remaining = 0
-		}
-		if cap < 0 || cap > remaining {
-			cap = remaining
-		}
-	}
-	return cap
-}
-
-// loreAppendCap is the budget for living appends between rebuilds. It is
-// layered on the global LORE_BUDGET: the configured sides choose the cap, and
-// the remaining global room after build lore is a hard upper bound. -1 means
-// uncapped (no global ceiling and no configured side).
+// loreAppendCap is the budget for regular living appends between rebuilds.
+// In trim mode it is layered on the global ceiling: the configured sides
+// choose the cap, and the remaining room after build lore is a hard upper
+// bound. In overage mode the configured sides are the only limit (or -1 when
+// none is configured), because allowed overage is charged to AT at the next
+// rebuild instead of being trimmed.
 func (m *Manager) loreAppendCap(ctx context.Context, mcw, buildUsed int) int {
 	s := m.scrollSettings(ctx)
 	total := m.loreBudget(ctx, mcw)
@@ -173,6 +150,9 @@ func (m *Manager) loreAppendCap(ctx context.Context, mcw, buildUsed int) int {
 		if cap < 0 || pct < cap {
 			cap = pct
 		}
+	}
+	if m.allowLoreOverage(ctx) {
+		return cap
 	}
 	if total > 0 {
 		remaining := total - buildUsed

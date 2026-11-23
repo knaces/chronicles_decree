@@ -209,35 +209,135 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 		}
 	}
 	ceiling := m.loreBudget(ctx, e.mcw())
-	text, used, dropped := lorebooks.RenderBakedLimit(baked, func(s string) int {
+	e.loreBudget = ceiling
+	countFn := func(s string) int {
 		return count(env.counter, s)
-	}, m.loreRenderCap(ctx, e.mcw()))
-	if text != "" {
+	}
+	overage := m.allowLoreOverage(ctx)
+
+	// IgnoreBudget entries are hard inserts. Pull them first on both sides;
+	// regular entries share what remains.
+	bakedIgnore, bakedRegular := splitIgnoreBudget(baked)
+	transientIgnore, transientRegular := splitIgnoreBudget(transient)
+	bakedIgnoreSel, bakedIgnoreUsed, _ := lorebooks.SelectBaked(bakedIgnore, countFn, -1)
+	transientIgnoreSel, transientIgnoreUsed, _ := lorebooks.SelectTransient(transientIgnore, countFn, -1)
+
+	// The placement split is a soft guide: static gets its share first,
+	// transient may use the whole remainder, and any leftover goes back to
+	// static. IgnoreBudget entries are not limited by the shares.
+	staticShare := -1
+	if !overage && ceiling > 0 {
+		pct := clampInt(m.scrollSettings(ctx).Budget.LoreTransientPercent, 0, 100)
+		if pct <= 0 {
+			pct = 40
+		}
+		staticShare = ceiling * (100 - pct) / 100
+	}
+	bakedCap := staticShare
+	if bakedCap >= 0 {
+		bakedCap -= bakedIgnoreUsed - countFn("# References\n")
+		if bakedCap < 0 {
+			bakedCap = 0
+		}
+	}
+	bakedSel, _, _ := lorebooks.SelectBaked(bakedRegular, countFn, bakedCap)
+	bakedAll := append(append([]lorebooks.Entry{}, bakedIgnoreSel...), bakedSel...)
+	bakedText := lorebooks.RenderBaked(bakedAll)
+	bakedUsed := countFn(bakedText)
+
+	transientCap := -1
+	if !overage && ceiling > 0 {
+		transientCap = ceiling - bakedUsed
+		if transientCap < 0 {
+			transientCap = 0
+		}
+		transientCap -= transientIgnoreUsed - countFn("# Transient References\n")
+		if transientCap < 0 {
+			transientCap = 0
+		}
+	}
+	transientSel, _, transientDropped := lorebooks.SelectTransient(transientRegular, countFn, transientCap)
+	transientAll := append(append([]lorebooks.Entry{}, transientIgnoreSel...), transientSel...)
+	transientText := lorebooks.RenderTransient(transientAll)
+	transientUsed := countFn(transientText)
+
+	// Give unused capacity back to regular static entries (transient already
+	// had first refusal on the remainder).
+	if !overage && ceiling > 0 {
+		leftover := ceiling - bakedUsed - transientUsed
+		if leftover > 0 && len(bakedRegular) > len(bakedSel) {
+			selected := make(map[string]bool, len(bakedSel))
+			for _, entry := range bakedSel {
+				selected[entry.Tag()] = true
+			}
+			remaining := make([]lorebooks.Entry, 0, len(bakedRegular)-len(bakedSel))
+			for _, entry := range bakedRegular {
+				if !selected[entry.Tag()] {
+					remaining = append(remaining, entry)
+				}
+			}
+			if extra, _, _ := lorebooks.SelectBaked(remaining, countFn, leftover); len(extra) > 0 {
+				bakedSel = append(bakedSel, extra...)
+				bakedAll = append(append([]lorebooks.Entry{}, bakedIgnoreSel...), bakedSel...)
+				bakedText = lorebooks.RenderBaked(bakedAll)
+				bakedUsed = countFn(bakedText)
+			}
+		}
+	}
+
+	bakedDropped := droppedNames(bakedRegular, bakedSel)
+	if bakedText != "" {
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceLorebookBaked, Name: "references",
-			Role: "system", Text: text, Tokens: used,
+			Role: "system", Text: bakedText, Tokens: bakedUsed,
 		})
 	}
-	e.loreBakedTokens = used
-	e.loreBudget = ceiling
-	e.loreDropped = dropped
+	e.loreBakedTokens = bakedUsed
+	e.loreDropped = bakedDropped
 	e.loreCapWarning = ""
-	if len(dropped) > 0 {
-		e.loreCapWarning = "baked reference budget dropped " + strconv.Itoa(len(dropped)) + " entr"
-		if len(dropped) == 1 {
+	if len(bakedDropped) > 0 {
+		e.loreCapWarning = "baked reference budget dropped " + strconv.Itoa(len(bakedDropped)) + " entr"
+		if len(bakedDropped) == 1 {
 			e.loreCapWarning += "y"
 		} else {
 			e.loreCapWarning += "ies"
 		}
-		e.loreCapWarning += ": " + strings.Join(dropped, ", ")
-	} else if ceiling > 0 && used > ceiling {
+		e.loreCapWarning += ": " + strings.Join(bakedDropped, ", ")
+	} else if ceiling > 0 && bakedUsed > ceiling {
 		e.loreCapWarning = "baked references exceed the budget because of ignore_budget entries"
 	}
 	e.loreBaked = tagsOf(baked)
 	e.loreBakedEntries = baked
 	e.loreTransientEntries = transient
-	e.loreTransient = e.transientBlocks(transient, m.loreTransientCap(ctx, e.mcw(), used))
+	e.loreTransient = e.transientBlocksSelected(transientAll, transientDropped)
 	return nil
+}
+
+// splitIgnoreBudget separates absolute-keep entries from regular ones.
+func splitIgnoreBudget(entries []lorebooks.Entry) (ignore, regular []lorebooks.Entry) {
+	for _, entry := range entries {
+		if entry.IgnoreBudget {
+			ignore = append(ignore, entry)
+		} else {
+			regular = append(regular, entry)
+		}
+	}
+	return ignore, regular
+}
+
+// droppedNames reports the regular entries that were not selected.
+func droppedNames(regular, selected []lorebooks.Entry) []string {
+	kept := make(map[string]bool, len(selected))
+	for _, entry := range selected {
+		kept[entry.Tag()] = true
+	}
+	var dropped []string
+	for _, entry := range regular {
+		if !kept[entry.Tag()] {
+			dropped = append(dropped, entry.Name)
+		}
+	}
+	return dropped
 }
 
 // contributePostInstructions adds the enabled post-instruction sets

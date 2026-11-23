@@ -282,6 +282,16 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 	if err := e.refreshTransient(ctx, m); err != nil {
 		return err
 	}
+	// A new append that did not fit, or live lore that grew past the ceiling,
+	// means the allocation is stale: rebuild early so the larger lore set is
+	// re-planned instead of silently eating the append headroom.
+	if len(e.loreAppendDeferred) > 0 || e.loreOverBudget(m.allowLoreOverage(ctx)) {
+		activity, err := m.store.LastActivity(ctx, e.chatID)
+		if err != nil {
+			return err
+		}
+		return e.rebuild(ctx, m, activity)
+	}
 	rb := e.rebuildTurns
 	if rb <= 0 {
 		rb = AutoRebuildTurns(e.maxWindow)
@@ -356,11 +366,25 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 			}
 		}
 	}
+	// Hard inserts (instructions, CT, MRT, ignore-budget lore) cannot be
+	// trimmed. If they alone exceed MCW, fail loudly instead of returning a
+	// payload the provider will reject.
+	hardTotal := report.Hard.Instruct + report.Hard.CurrentTurn + report.Hard.Recent + report.Hard.Lore
+	if hardTotal > maxWindow {
+		e.budget = report
+		return fmt.Errorf("%w: hard requirements use %d of %d tokens; trim instructions, recent rounds, or ignore_budget lore",
+			apperr.ErrValidation, hardTotal, maxWindow)
+	}
 	e.budget = report
 	e.budget.Hard.LoreBaked = e.loreBakedTokens
 	e.budget.Hard.LoreTransient = tokensOf(e.loreTransient)
 	e.budget.Used.TransientLore = tokensOf(e.loreTransient)
 	e.budget.Used.Appends = tokensOf(e.loreAppends)
+	liveLore := e.loreBakedTokens + tokensOf(e.loreTransient) + tokensOf(e.loreAppends)
+	e.budget.LoreLive = liveLore
+	if e.loreBudget > 0 && liveLore > e.loreBudget {
+		e.budget.LoreLiveOverage = liveLore - e.loreBudget
+	}
 
 	e.blocks = make([]Block, 0,
 		len(e.static)+len(scrollBlocks)+len(e.loreAppends)+

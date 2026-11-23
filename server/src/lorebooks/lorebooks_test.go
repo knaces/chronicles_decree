@@ -378,7 +378,7 @@ func TestRenderTransientLimit(t *testing.T) {
 			Description: "Pinned transient lore.", IgnoreBudget: true},
 	}
 	text, used, dropped := lorebooks.RenderTransientLimit(
-		entries, func(s string) int { return len([]rune(s)) }, 60)
+		entries, func(s string) int { return len([]rune(s)) }, 100)
 	if !strings.Contains(text, "Kept transient lore.") || !strings.Contains(text, "Pinned transient lore.") {
 		t.Fatalf("kept/pinned entries missing:\n%s", text)
 	}

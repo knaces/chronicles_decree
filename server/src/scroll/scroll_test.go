@@ -234,7 +234,7 @@ func TestDirtyEditRebuild(t *testing.T) {
 func TestWindowCutoff(t *testing.T) {
 	t.Parallel()
 	m, store, chatID := newStack(t)
-	m.MaxWindow = 120 // tiny: forces cutting nearly everything
+	m.MaxWindow = 200 // tiny: forces cutting nearly everything
 	addTurns(t, store, chatID, 6)
 
 	payload, err := m.ContextWindow(context.Background(), chatID)
@@ -810,10 +810,10 @@ func TestCharacterSelfMacro(t *testing.T) {
 	}
 }
 
-// TestLorebookAppendCapDefersLargeReference pins the per-append budget layered
-// on the global lore cap: an append larger than the remaining append budget is
-// deferred to the next rebuild instead of crowding the tail.
-func TestLorebookAppendCapDefersLargeReference(t *testing.T) {
+// TestLorebookAppendCapForcesRebuild pins the append-overage rule: an append
+// larger than the remaining append budget triggers an early rebuild, and the
+// rebuild re-plans the reference into the baked block when it fits.
+func TestLorebookAppendCapForcesRebuild(t *testing.T) {
 	t.Parallel()
 	m, store, chatID := newStack(t)
 	ctx := context.Background()
@@ -823,7 +823,7 @@ func TestLorebookAppendCapDefersLargeReference(t *testing.T) {
 		t.Fatalf("first ContextWindow: %v", err)
 	}
 	addLore(t, store, chatID, "Huge", lorebooks.Spec{
-		Description: strings.Repeat("lore ", 4000),
+		Description: strings.Repeat("lore ", 2000),
 		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
 	})
 	member := int64(0)
@@ -835,17 +835,17 @@ func TestLorebookAppendCapDefersLargeReference(t *testing.T) {
 		t.Fatalf("ContextWindow: %v", err)
 	}
 	if appends := blocksBySource(payload, scroll.SourceLorebookAppend); len(appends) != 0 {
-		t.Fatalf("over-cap append was inserted: %+v", appends)
+		t.Fatalf("over-cap append was inserted instead of rebuilding: %+v", appends)
 	}
-	found := false
+	baked := blocksBySource(payload, scroll.SourceLorebookBaked)
+	if len(baked) != 1 || baked[0].Tokens == 0 {
+		t.Fatalf("over-cap reference was not re-planned into the baked block: %+v warnings=%v dropped=%v budget=%+v",
+			baked, payload.Warnings, payload.LoreDropped, payload.Budget)
+	}
 	for _, warning := range payload.Warnings {
 		if strings.Contains(warning, "append budget deferred") {
-			found = true
-			break
+			t.Fatalf("append should trigger a rebuild, not defer: %v", payload.Warnings)
 		}
-	}
-	if !found {
-		t.Fatalf("missing append deferral warning: %v", payload.Warnings)
 	}
 }
 

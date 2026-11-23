@@ -44,17 +44,22 @@ type BudgetUsed struct {
 
 // BudgetReport is the payload-facing budget snapshot.
 type BudgetReport struct {
-	Mode        string        `json:"mode"`
-	Preset      string        `json:"preset,omitempty"`
-	Compression string        `json:"compression,omitempty"`
-	MCW         int           `json:"mcw"`
-	Scale       float64       `json:"scale"`
-	Hard        BudgetHard    `json:"hard"`
-	LoreBudget  int           `json:"lore_budget,omitempty"`
-	LoreOverage int           `json:"lore_overage,omitempty"`
-	AT          int           `json:"at"`
-	Targets     BudgetTargets `json:"targets"`
-	Used        BudgetUsed    `json:"used"`
+	Mode        string     `json:"mode"`
+	Preset      string     `json:"preset,omitempty"`
+	Compression string     `json:"compression,omitempty"`
+	MCW         int        `json:"mcw"`
+	Scale       float64    `json:"scale"`
+	Hard        BudgetHard `json:"hard"`
+	LoreBudget  int        `json:"lore_budget,omitempty"`
+	LoreOverage int        `json:"lore_overage,omitempty"`
+	// LoreLive is baked + transient + living appends (the actual lore in the
+	// composed payload). LoreOverage is the rebuild-time LB overage that
+	// reduced AT; LoreLiveOverage includes appends and is reporting-only.
+	LoreLive        int           `json:"lore_live,omitempty"`
+	LoreLiveOverage int           `json:"lore_live_overage,omitempty"`
+	AT              int           `json:"at"`
+	Targets         BudgetTargets `json:"targets"`
+	Used            BudgetUsed    `json:"used"`
 	// SummaryOn reports whether the summary bucket is enabled (Traditional
 	// and Advanced summary=0 disable it).
 	SummaryOn bool `json:"summary_on,omitempty"`

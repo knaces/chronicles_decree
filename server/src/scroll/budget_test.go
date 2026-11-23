@@ -7,6 +7,10 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/lorebooks"
+	"chronicles-decree/server/src/scroll"
+	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/user"
 )
 
 // TestBakedLoreBudgetDropsOversizedEntries pins the 25% MCW cap.
@@ -97,7 +101,7 @@ func TestLoreStarvesBeforeHistory(t *testing.T) {
 		t.Fatalf("set connection: %v", err)
 	}
 	member := int64(0)
-	text := strings.Repeat("word ", 1000)
+	text := strings.Repeat("word ", 700)
 	for i := 0; i < 6; i++ {
 		if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, text, ""); err != nil {
 			t.Fatalf("AppendChatTurn: %v", err)
@@ -212,5 +216,146 @@ func TestHardErrorWhenInstructionsConsumeWindow(t *testing.T) {
 
 	if _, err := m.ContextWindow(ctx, chatID); err == nil {
 		t.Fatal("ContextWindow succeeded; want a hard budget error")
+	}
+}
+
+// TestIgnoreBudgetLoreIsAlwaysKept pins the hard-insert rule: an
+// ignore_budget entry is kept even when it alone exceeds the lore ceiling.
+func TestIgnoreBudgetLoreIsAlwaysKept(t *testing.T) {
+	t.Parallel()
+	card := `{"name":"CYOA","lorebook":{"Pinned":{"description":"` +
+		strings.Repeat("lore ", 2000) + `","on_turn_count":1,"ignore_budget":true}}}`
+	m, store, chatID := newStackCard(t, card)
+	ctx := context.Background()
+	connectSmall(t, store, chatID, 4000)
+
+	payload, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow: %v", err)
+	}
+	if payload.LoreBakedTokens <= payload.LoreBudget {
+		t.Fatalf("ignore_budget lore was trimmed: baked=%d ceiling=%d",
+			payload.LoreBakedTokens, payload.LoreBudget)
+	}
+	if len(payload.LoreDropped) != 0 {
+		t.Fatalf("ignore_budget entry dropped: %v", payload.LoreDropped)
+	}
+	if payload.Budget == nil || payload.Budget.LoreLive <= payload.LoreBudget {
+		t.Fatalf("live lore not reported over the ceiling: %+v", payload.Budget)
+	}
+}
+
+// TestTransientStealsUnusedStaticShare pins the soft split: regular transient
+// entries may exceed their sub-cap when static uses less than its share.
+func TestTransientStealsUnusedStaticShare(t *testing.T) {
+	t.Parallel()
+	entry := func(transient bool) string {
+		flag := ""
+		if transient {
+			flag = `,"transient":true`
+		}
+		return `"description":"` + strings.Repeat("lore ", 250) + `"` + flag
+	}
+	card := `{"name":"CYOA","lorebook":{` +
+		`"Baked":{"description":"` + strings.Repeat("lore ", 200) + `","on_turn_count":1},` +
+		`"T1":{` + entry(true) + `},"T2":{` + entry(true) + `},"T3":{` + entry(true) + `}}}`
+	m, store, chatID := newStackCard(t, card)
+	ctx := context.Background()
+	connectSmall(t, store, chatID, 4000)
+
+	payload, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow: %v", err)
+	}
+	if payload.Budget == nil {
+		t.Fatal("missing budget report")
+	}
+	// 25% of 4000 = 1000 ceiling, 40% sub-cap = 400. Baked is under its
+	// share, so transient should use more than 400 but stay under 1000 total.
+	if payload.Budget.Hard.LoreTransient <= 400 {
+		t.Fatalf("transient did not steal unused static share: %+v", payload.Budget.Hard)
+	}
+	if payload.Budget.Hard.Lore > payload.LoreBudget {
+		t.Fatalf("lore %d exceeds ceiling %d", payload.Budget.Hard.Lore, payload.LoreBudget)
+	}
+}
+
+// TestHardErrorWhenIgnoreBudgetLoreExceedsWindow pins the loud failure when
+// forced lore plus the protected minimum cannot fit MCW.
+func TestHardErrorWhenIgnoreBudgetLoreExceedsWindow(t *testing.T) {
+	t.Parallel()
+	card := `{"name":"CYOA","lorebook":{"Pinned":{"description":"` +
+		strings.Repeat("lore ", 2000) + `","on_turn_count":1,"ignore_budget":true}}}`
+	m, store, chatID := newStackCard(t, card)
+	ctx := context.Background()
+	connectSmall(t, store, chatID, 1000)
+
+	if _, err := m.ContextWindow(ctx, chatID); err == nil {
+		t.Fatal("ContextWindow succeeded; want a hard budget error")
+	}
+}
+
+// TestOverageAppendIgnoresGlobalRoom pins that allowed overage only applies
+// the configured append cap, not the already-full global lore room.
+func TestOverageAppendIgnoresGlobalRoom(t *testing.T) {
+	t.Parallel()
+	card := `{"name":"CYOA","lorebook":{"Pinned":{"description":"` +
+		strings.Repeat("lore ", 12000) + `","on_turn_count":1,"ignore_budget":true}}}`
+	m, store, chatID := newStackCard(t, card)
+	ctx := context.Background()
+	connectSmall(t, store, chatID, 48000)
+	profile := user.New(store)
+	name := "User"
+	if _, err := profile.Patch(ctx, user.ProfilePatch{Name: &name, Config: map[string]any{
+		"scroll": map[string]any{"budget": map[string]any{"allow_lore_overage": true}},
+	}}); err != nil {
+		t.Fatalf("enable overage: %v", err)
+	}
+	if _, err := m.ContextWindow(ctx, chatID); err != nil {
+		t.Fatalf("first ContextWindow: %v", err)
+	}
+	addLore(t, store, chatID, "Gate", lorebooks.Spec{
+		Description: strings.Repeat("gate ", 1000),
+		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+	})
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate opens", ""); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	payload, err := m.ContextWindow(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ContextWindow: %v", err)
+	}
+	appends := blocksBySource(payload, scroll.SourceLorebookAppend)
+	if len(appends) == 0 {
+		t.Fatalf("overage append was blocked by the full global room: %+v", payload.Warnings)
+	}
+}
+
+// connectSmall attaches a chat connection with the given context window.
+func connectSmall(t *testing.T, store *storage.Manager, chatID int64, contextSize int) {
+	t.Helper()
+	ctx := context.Background()
+	apis := api.New(store)
+	apiRow, err := apis.CreateAPI(ctx, api.API{
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	conn, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "chat", Name: "small", APIID: apiRow.ID,
+		Config: &api.ConnectionConfig{
+			Model: "test",
+			Params: map[string]any{api.SectionChat: map[string]any{
+				"context_size": contextSize,
+			}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection: %v", err)
+	}
+	if err := store.SetUniverseSetting(ctx, chatID, "connection.chat", strconv.FormatInt(conn.ID, 10)); err != nil {
+		t.Fatalf("set connection: %v", err)
 	}
 }

@@ -184,10 +184,10 @@ warning fires.
 
 Two different numbers; keep them apart:
 
-- **LORE_BUDGET** is a ceiling (configuration). It decides which entries are
-  trimmed. It is never subtracted from MCW.
-- **LB** is actual usage (the resolved entries after trimming and after
-  `ignore_budget`/overage entries). LB is what `AT = MCW − … − LB` subtracts.
+- **LORE_BUDGET** is the soft allocation for **regular** entries. It decides
+  which regular entries are trimmed. It is never subtracted from MCW.
+- **LB** is actual usage (regular entries after trimming plus every
+  `ignore_budget` entry). LB is what `AT = MCW − … − LB` subtracts.
 
 ```
 LORE_BUDGET = min(configured sides)
@@ -195,39 +195,38 @@ LORE_BUDGET = min(configured sides)
     scroll.budget.lore_tokens                 (0 = that side ignored)
     scroll.budget.lore_percent · MCW / 100    (0 = that side ignored)
   both 0 = uncapped
-transient_cap = LORE_BUDGET · scroll.budget.lore_transient_percent / 100   (default 40%)
 
-resolveEntries() -> { bakedTokens, transientTokens }
-usedBase = bakedTokens + transientTokens        // actual tokens the entries need
-overage  = allowed overage entries above the budget (0 unless flagged)
-
-if usedBase <= LORE_BUDGET:
-    LB = usedBase                     // budget − unused, no overage
-else if allow_lore_overage or entry.ignore_budget:
-    LB = usedBase                     // equivalently: LORE_BUDGET + overage (when the budget is full)
-else:
-    trim lowest-priority entries until usedBase <= LORE_BUDGET
-    LB = usedBase
+static_share    = LORE_BUDGET · (100 − lore_transient_percent) / 100
+transient_share = LORE_BUDGET − static_share
 ```
 
-`LB` is the identity `LORE_BUDGET + overage − unused`; AT uses only the final
-`LB`. The budget and the overage are bookkeeping for trimming, not separate AT
-lines.
+**`ignore_budget` entries are hard inserts.** Pull them first on both
+placements. They are always kept and their tokens count in LB. If the hard
+inserts alone exceed the allocation, regular entries get nothing and the total
+may exceed LORE_BUDGET; that is allowed.
 
-- Baked (static) lore is resolved first, in priority order; transient/probability
-  lore uses the transient sub-cap. The total is shared: transient can use at
-  most `min(transient_cap, LORE_BUDGET - bakedUsed)`, so baked + transient stays
-  within LORE_BUDGET unless `ignore_budget`/overage is involved.
-- `allow_lore_overage` (and per-entry `ignore_budget`) keeps entries above the
-  ceiling; the excess is **actual LB** and shrinks AT like any hard block.
-- Dropped entries are reported (`lore_dropped`) and the warning names them.
-- Underuse is not charged: if the lorebook only uses 3k of a 10k budget, LB is
-  3k and AT is computed from 3k. The unused 7k is outside AT (not added
-  anywhere).
+**Regular entries share the remainder with a soft split.** Static (baked)
+regular entries get up to `static_share` first. Transient regular entries then
+get everything left (`LORE_BUDGET − bakedUsed`), so they may exceed their own
+share when static is under. Any capacity still unused goes back to static
+regular entries. The split is a guide, not a hard cap; unused capacity stays
+free for history and appends.
 
-Between rebuilds, new triggered lore appends count as **appends** (R). They
-also raise the live LB, so the rebuild check uses live totals. Over-cap appends
-are deferred to the next rebuild unless overage is allowed.
+**MCW is the real ceiling.** After the trim pass, if the protected minimum
+(instructions + CT + MRT + `ignore_budget` lore) exceeds MCW, the pull fails
+loudly instead of returning a payload the provider would reject. Regular lore
+is trimmed before that check.
+
+`allow_lore_overage` keeps regular entries above the allocation; the excess is
+actual LB and shrinks AT. `ignore_budget` entries are always kept regardless of
+this setting. Underuse is not charged: if the lorebook only uses 3k of a 10k
+budget, LB is 3k and AT is computed from 3k.
+
+Between rebuilds, newly triggered references append normally until the append
+cap or a rebuild trigger. An append that does not fit, or transient growth that
+pushes live lore over LORE_BUDGET, triggers an early rebuild; the rebuild
+re-plans the larger set. With `allow_lore_overage`, only the configured append
+cap applies (the already-full global room is not a second cap).
 
 ## 6. State notes
 
@@ -237,8 +236,10 @@ editing; they are **volatile prompt text, not lore**. Placement:
 - They render in the volatile area, either inside the transient block or as a
   hard block immediately adjacent to it (implementation detail; order is
   `... transient lore → state notes → volatile turns → post`).
-- For the budget formula they are folded into **INSTRUCT** (they are fixed
-  prompt text). The payload reports `state` separately so the bar can show it.
+- They are the built-in **`ignore_budget` lore entries**: never trimmed, always
+  kept, and counted as actual usage. For the budget formula they remain folded
+  into **INSTRUCT** (they are fixed prompt text, equivalent to hard-insert
+  lore). The payload reports `state` separately so the bar can show it.
 - Writable notes (model-authored `<state>` block) count the same way; their
   token count is part of INSTRUCT. The optional `<db>` action-writer
   instruction shares the same volatile writer slot and accounting.
@@ -252,13 +253,17 @@ needsRebuild =
      dirty
   || turnsSinceRebuild >= RBT
   || total_tokens + pendingAppendTokens > MCW
+  || an append did not fit the append cap
+  || live lore grew past LORE_BUDGET (trim mode)
 ```
 
 `total_tokens` is the composed payload total (static + scroll + appends +
 transient lore/notes + volatile turns + post), i.e. exactly what the rebuild
 check needs: instructions, transient, and the sacrifice/volatile blocks are
 already counted. `pendingAppendTokens` covers a turn or triggered reference
-that has not been appended yet.
+that has not been appended yet. An over-cap append or a lore overage triggers an
+early rebuild so the larger set is re-planned instead of silently eating the
+append headroom.
 
 The reserved bucket R is what keeps appends from rebuilding immediately: the
 last rebuild leaves ~R tokens unused, so new turns/lore are absorbed until R is
@@ -266,38 +271,42 @@ exhausted. Rebuild then re-plans buckets, re-caps lore, and re-summarizes.
 
 ### Living append cap
 
-Rebuild lore stays bounded by `LORE_BUDGET` (shared by baked + transient). Living
-appends are bounded by a separate cap layered on the same ceiling:
+Rebuild lore stays bounded by the soft `LORE_BUDGET` allocation (regular
+entries). Living appends are bounded by a separate cap layered on the same
+ceiling:
 
 ```
 append_cap = min(
     lore_append_tokens              (0 = side ignored),
     lore_append_percent × LORE_BUDGET / 100,
-    LORE_BUDGET - build_lore_used   (hard upper bound)
+    LORE_BUDGET - build_lore_used   (trim mode only)
 )
 ```
 
-- A new reference is appended only if it fits; otherwise it is **deferred to the
-  next rebuild** and named in the payload warning.
-- `ignore_budget` references may exceed the append cap.
+- A new reference is appended only if it fits; otherwise the pull triggers an
+  early rebuild, which re-plans it.
+- `ignore_budget` references may exceed the append cap and always append.
 - `(Updated)` directives for active references are corrections and always
   append; they still count against the budget for later new references.
 - `lore_append_tokens` and `lore_append_percent` are both 0 only when the global
   ceiling is also uncapped; otherwise the defaults reserve 20% of `LORE_BUDGET`.
+- With `allow_lore_overage`, the global-room term is not applied: only the
+  configured sides limit appends.
 
 #### Shared-pool invariant
 
-`LORE_BUDGET` is one pool shared by baked references, transient references, and
-living appends:
+`LORE_BUDGET` is one soft pool shared by regular baked references, regular
+transient references, and living appends:
 
 ```
-baked + transient + appends <= LORE_BUDGET
+regular baked + regular transient + appends <= LORE_BUDGET
 ```
 
-unless an entry is `ignore_budget` or `allow_lore_overage` is on. Each side is
-capped against what the other sides already hold, not just against baked:
+`ignore_budget` entries are hard inserts and may push the total over the pool;
+they are never trimmed. In trim mode each regular side is capped against what
+the other sides already hold:
 
-- transient: `min(transient_cap, LORE_BUDGET - baked - appends)`
+- transient: `LORE_BUDGET - baked - appends` (it may exceed its soft share)
 - append: `min(append_cap, LORE_BUDGET - baked - transient - appends)`
 
 Transient yields to appends when the pool is tight because transient is

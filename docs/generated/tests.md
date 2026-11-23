@@ -578,9 +578,13 @@
 | `server/src/scroll/budget_plan_test.go` | `TestPlanBudgetShares` | test |
 | `server/src/scroll/budget_plan_test.go` | `TestPlanBudgetTraditional` | test |
 | `server/src/scroll/budget_test.go` | `TestBakedLoreBudgetDropsOversizedEntries` | test |
+| `server/src/scroll/budget_test.go` | `TestHardErrorWhenIgnoreBudgetLoreExceedsWindow` | test |
 | `server/src/scroll/budget_test.go` | `TestHardErrorWhenInstructionsConsumeWindow` | test |
+| `server/src/scroll/budget_test.go` | `TestIgnoreBudgetLoreIsAlwaysKept` | test |
 | `server/src/scroll/budget_test.go` | `TestLoreStarvesBeforeHistory` | test |
+| `server/src/scroll/budget_test.go` | `TestOverageAppendIgnoresGlobalRoom` | test |
 | `server/src/scroll/budget_test.go` | `TestTotalLoreCapIncludesTransient` | test |
+| `server/src/scroll/budget_test.go` | `TestTransientStealsUnusedStaticShare` | test |
 | `server/src/scroll/character_notes_test.go` | `TestCharacterNotesPipeline` | test |
 | `server/src/scroll/context_test.go` | `TestContextSettingsBudgetOverride` | test |
 | `server/src/scroll/example_test.go` | `TestUniverseExampleStaticBlock` | test |
@@ -598,7 +602,7 @@
 | `server/src/scroll/scroll_test.go` | `TestCompressedTextInPayload` | test |
 | `server/src/scroll/scroll_test.go` | `TestContextWindowLayout` | test |
 | `server/src/scroll/scroll_test.go` | `TestDirtyEditRebuild` | test |
-| `server/src/scroll/scroll_test.go` | `TestLorebookAppendCapDefersLargeReference` | test |
+| `server/src/scroll/scroll_test.go` | `TestLorebookAppendCapForcesRebuild` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookAppendLifecycle` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookAppendOnlyOnce` | test |
 | `server/src/scroll/scroll_test.go` | `TestLorebookBakedOnRebuild` | test |

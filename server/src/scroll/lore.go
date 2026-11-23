@@ -151,7 +151,7 @@ func (e *Engine) refreshTransient(ctx context.Context, m *Manager) error {
 		transient = append(transient, match.Entry)
 	}
 	e.loreTransientEntries = transient
-	e.loreTransient = e.transientBlocks(transient, m.loreTransientCap(ctx, e.mcw(), e.loreBakedTokens))
+	e.loreTransient = e.transientBlocks(transient, m.loreTransientCap(ctx, e.mcw(), e.loreBakedTokens, tokensOf(e.loreAppends)))
 	return nil
 }
 
@@ -163,19 +163,30 @@ func (e *Engine) mcw() int {
 	return DefaultMaxWindow
 }
 
-// transientBlocks renders the late transient section, ordered by priority
-// (lorebooks.RenderTransientLimit owns the order and the cap). The cap is the
-// transient share of LORE_BUDGET; ignore_budget entries are always kept and
-// count as actual usage.
+// transientBlocks renders the late transient section, ordered by priority.
+// IgnoreBudget entries are pulled first and always kept; regular entries fit
+// the remaining cap. The transient percentage is a soft split, not a hard cap.
 func (e *Engine) transientBlocks(entries []lorebooks.Entry, cap int) []Block {
-	e.loreTransientWarning = ""
 	if len(entries) == 0 {
-		e.loreTransientDropped = nil
-		return nil
+		return e.transientBlockFrom("", 0, nil)
 	}
 	text, tokens, dropped := lorebooks.RenderTransientLimit(entries, func(s string) int {
 		return count(e.counter, s)
 	}, cap)
+	return e.transientBlockFrom(text, tokens, dropped)
+}
+
+// transientBlocksSelected renders an already-selected transient list.
+func (e *Engine) transientBlocksSelected(selected []lorebooks.Entry, dropped []string) []Block {
+	if len(selected) == 0 {
+		return e.transientBlockFrom("", 0, dropped)
+	}
+	text := lorebooks.RenderTransient(selected)
+	return e.transientBlockFrom(text, count(e.counter, text), dropped)
+}
+
+func (e *Engine) transientBlockFrom(text string, tokens int, dropped []string) []Block {
+	e.loreTransientWarning = ""
 	e.loreTransientDropped = dropped
 	if len(dropped) > 0 {
 		e.loreTransientWarning = "transient reference budget dropped " + strconv.Itoa(len(dropped)) + " entr"
@@ -245,12 +256,6 @@ func (e *Engine) rerenderLore(available int) {
 	if transientCap < 0 {
 		transientCap = 0
 	}
-	if pct := e.budgetCfg.LoreTransientPercent; pct > 0 && e.loreBudget > 0 {
-		sub := e.loreBudget * pct / 100
-		if transientCap > sub {
-			transientCap = sub
-		}
-	}
 	e.loreTransient = e.transientBlocks(e.loreTransientEntries, transientCap)
 	e.applyGrouping(e.counter, e.grouping)
 }
@@ -283,6 +288,20 @@ func (e *Engine) loreAppendBlock(entry lorebooks.Entry, text string) Block {
 		Section: SectionScroll, Source: SourceLorebookAppend, Name: entry.Tag(),
 		Role: "system", Text: text, Tokens: count(e.counter, text),
 	}
+}
+
+// loreOverBudget reports whether living lore grew past the ceiling since the
+// last compose. A forced ignore-budget overage already reflected in the last
+// budget report does not re-trigger; only new growth does.
+func (e *Engine) loreOverBudget(overageAllowed bool) bool {
+	if overageAllowed || e.loreBudget <= 0 {
+		return false
+	}
+	live := e.loreBakedTokens + tokensOf(e.loreTransient) + tokensOf(e.loreAppends)
+	if live <= e.loreBudget {
+		return false
+	}
+	return e.budget.LoreOverage == 0
 }
 
 func (e *Engine) hasAppend(tag string) bool {
