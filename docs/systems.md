@@ -611,9 +611,10 @@ first wins).
   prompt** (for example after deleting a single assistant reply) is also a
   tail and offers **generate reply** through the same continue path; starting
   that generation moves the prompt into history immediately while the pending
-  reply takes the tail. Bulk deleting from an assistant reply through the
-  newest turn is a rewind: the orphaned prompt is removed too, so the previous
-  assistant reply becomes the tail and stays swipeable. A committed greeting is also a tail when it is the
+  reply takes the tail. Bulk deleting from a post through the newest turn is a
+  pure range delete: prompts before the range are never swept, so deleting an
+  assistant reply leaves its prompt as the tail (generate reply); delete the
+  prompt itself to rewind further. A committed greeting is also a tail when it is the
   newest turn; its arrows pick another scenario first message
   (`PATCH /chats/{id} {greeting_index}`), matching the swipe concept for a
   non-LLM opening. A scenario switch never rewrites history: it appends the

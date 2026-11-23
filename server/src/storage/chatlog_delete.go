@@ -77,19 +77,10 @@ func (m *Manager) DeleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 // transaction. Asset files are the caller's concern (files are not SQL), so
 // the deleted image rows (with paths) are returned for file cleanup.
 func (m *Manager) DeleteChatTurnsFromPositionWithImages(ctx context.Context, chatID int64, position float64, includeImages bool) (turnIDs []int64, images []ImageRecord, err error) {
-	return m.deleteChatTurnsFromPosition(ctx, chatID, position, includeImages, false)
+	return m.deleteChatTurnsFromPosition(ctx, chatID, position, includeImages)
 }
 
-// DeleteChatTurnsFromPositionWithOrphanPrompt also removes a trailing user
-// prompt left without a reply, so a bulk delete acts as a rewind: deleting
-// from an assistant reply through the newest turn drops the prompt that
-// introduced it too, leaving the previous assistant reply as the tail.
-// Still one transaction, including the orphan's anchored images.
-func (m *Manager) DeleteChatTurnsFromPositionWithOrphanPrompt(ctx context.Context, chatID int64, position float64, includeImages bool) (turnIDs []int64, images []ImageRecord, err error) {
-	return m.deleteChatTurnsFromPosition(ctx, chatID, position, includeImages, true)
-}
-
-func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64, position float64, includeImages, dropOrphanPrompt bool) (turnIDs []int64, images []ImageRecord, err error) {
+func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64, position float64, includeImages bool) (turnIDs []int64, images []ImageRecord, err error) {
 	db, err := m.Chat(ctx, chatID)
 	if err != nil {
 		return nil, nil, err
@@ -129,34 +120,6 @@ func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM chatlog WHERE position >= ?`, position); err != nil {
 		return nil, nil, fmt.Errorf("storage: delete turns: %w", err)
-	}
-	if dropOrphanPrompt {
-		for {
-			var id int64
-			var role string
-			err := tx.QueryRowContext(ctx,
-				`SELECT id, role FROM chatlog ORDER BY position DESC, id DESC LIMIT 1`).Scan(&id, &role)
-			if errors.Is(err, sql.ErrNoRows) {
-				break
-			}
-			if err != nil {
-				return nil, nil, fmt.Errorf("storage: delete orphan prompt: %w", err)
-			}
-			if role != "user" {
-				break
-			}
-			if includeImages {
-				removed, err := deleteImagesForTurnsTx(ctx, tx, []int64{id})
-				if err != nil {
-					return nil, nil, err
-				}
-				images = append(images, removed...)
-			}
-			if _, err := tx.ExecContext(ctx, `DELETE FROM chatlog WHERE id = ?`, id); err != nil {
-				return nil, nil, fmt.Errorf("storage: delete orphan prompt: %w", err)
-			}
-			ids = append(ids, id)
-		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, nil, fmt.Errorf("storage: delete turns commit: %w", err)

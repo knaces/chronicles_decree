@@ -153,7 +153,8 @@
 | `server/src/chat/continue_test.go` | `TestRegenerateRejectsNonTail` | test |
 | `server/src/chat/continue_test.go` | `TestStartContinueFromUserTail` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteSession` | test |
-| `server/src/chat/delete_test.go` | `TestDeleteTurnsFromAssistantRewindsPrompt` | test |
+| `server/src/chat/delete_test.go` | `TestDeleteTurnsFromAssistantLeavesPrompt` | test |
+| `server/src/chat/delete_test.go` | `TestDeleteTurnsFromLeavesOlderBarePrompts` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteTurnsFromRange` | test |
 | `server/src/chat/draft_group_guard_test.go` | `TestCreateDraftRejectsMissingGroup` | test |
 | `server/src/chat/draft_group_guard_test.go` | `TestRegenerateFailureRearmsAutosave` | test |

@@ -7,11 +7,11 @@ import (
 )
 
 // DeleteTurnsFrom removes every committed post from fromTurnID through the
-// newest reply (fromTurnID 0 = the newest group), discards open draft
-// groups, and optionally removes images anchored in the deleted range. When
-// the deletion leaves a user prompt without a reply (deleting an assistant
-// reply), that orphan prompt is removed too so the previous assistant reply
-// becomes the tail and stays swipeable.
+// newest reply (fromTurnID 0 = the newest group), discards open draft groups,
+// and optionally removes images anchored in the deleted range. It is a pure
+// range delete: a prompt before the range is never removed, so deleting an
+// assistant reply leaves its user prompt as the trailing prompt (the tail
+// offers generate reply; delete the prompt itself to rewind further).
 func (m *Manager) DeleteTurnsFrom(ctx context.Context, chatID, fromTurnID int64, includeImages bool) (deleted, images int, err error) {
 	// Stop generation first: a running job would otherwise append its reply
 	// after the deletion (and hold target locks). Cancellation waits outside
@@ -50,7 +50,7 @@ func (m *Manager) DeleteTurnsFrom(ctx context.Context, chatID, fromTurnID int64,
 		}
 	}
 
-	ids, removed, err := m.store.DeleteChatTurnsFromPositionWithOrphanPrompt(ctx, chatID, startPos, includeImages)
+	ids, removed, err := m.store.DeleteChatTurnsFromPositionWithImages(ctx, chatID, startPos, includeImages)
 	if err != nil {
 		return 0, 0, err
 	}
