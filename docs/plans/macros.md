@@ -6,7 +6,7 @@
 
 | Macro | Scope | Expansion |
 |---|---|---|
-| `{{user}}` | all prompt text (existing) | The chat's user-row persona display name when selected, else the profile display name (default `User`), expanded before inbound regex. Outbound regex never sees macros. |
+| `{{user}}` | all prompt text (existing) | The chat's user-row persona display name when selected, else the profile display name (default `User`), expanded before request-side regex. Response-side regex never sees macros. |
 | `{{universe}}` | prompts with an active chat (added with rank 34) | The active universe card display name (creation prefix stripped); literal when no card is resolved. |
 | `{{party}}` | party instructions only (existing) | Context-aware: the reacting member's name for individual calls, or a comma-separated list for grouped calls. |
 | `{{allparty}}` | prompts with roster context (new) | Every roster name, **including the user row**, regardless of enabled/active/present/offstage state. |
@@ -29,8 +29,12 @@
   roster loaded (main scene reply, party reactions, universe reactions). In a
   context without a roster they remain literal so a typo is visible.
 - Unknown tokens are left untouched; no error.
-- Expansion order: `{{user}}` → party macros → inbound regex. Outbound regex
-  never sees macros (they are prompt-only).
+- Expansion order: `{{user}}` → party macros → request-side regex. Response-side
+  regex never sees macros (they are prompt-only).
+- Command-level id macros are separate from the name macros above:
+  `{{selfid}}`/`{{targetid}}` expand only in `/db` / `/lastreply` command text
+  (owner/target ids; `0` = user, a party id, `universe`, or `party` for a
+  group). `find`, `replace`, and generated text never expand them.
 
 ## Implementation shape
 

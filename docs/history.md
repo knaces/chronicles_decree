@@ -35,6 +35,10 @@ phase; do not log every commit here.
   expose `db_action`; Chat State has the `<db> commands` toggle.
 - Docs: plan phases 4-8 marked landed, D-114 audit resolved, AGENTS/readme
   package references updated.
+- Audit follow-up: `<db>` bodies now share command-macro expansion, held
+  `/lastreply` summaries are group-keyed, default user-owned contexts are
+  rejected, model gets are logged, and the `<db>` instruction allows one command
+  per block.
 
 **Verification**
 - `go test ./...`, `go vet ./...`, `gofmt`; new command/parser/macro,

@@ -44,7 +44,7 @@ item.
 | Plan | Status | What is left |
 |---|---|---|
 | [plans/tts.md](plans/tts.md) | Deferred (low priority) | D-005 text-to-speech: provider/transport choice, `tts` connection, provider registry, job path, playback UI, settings. |
-| [plans/llm-instruction-parse.md](plans/llm-instruction-parse.md) | First slice landed | The `action` registry with `<preplan>`/`<state>` is live; expressions (D-056), trackers, and the Risor scripting seam remain. |
+| [plans/llm-instruction-parse.md](plans/llm-instruction-parse.md) | Landed 2026-11-22 | The `action` registry with `<db>`/`<state>` is live; expressions (D-056), trackers, and the Risor scripting seam remain. The COT anchor moved to a seeded from-provider rule. |
 | [plans/stream-actions-and-db.md](plans/stream-actions-and-db.md) | Phases 1-8 landed 2026-11-22 | Two-section rule model + engine + block groups + editor + per-chat disable + image seed + per-stream gate + boundary find-on-span + reply-context macros + `/db`/`/lastreply` + `<db>` action/toggle + COT migration are live. D-111/D-112/D-113 remain separate. |
 | [plans/debugging-improvements.md](plans/debugging-improvements.md) | Mostly landed | Stored-request replay (D-083) remains; error boundary, diagnostic bundle, correlation IDs, and runtime visibility landed. |
 | [plans/entity-images.md](plans/entity-images.md) | Phase 1 + generated images landed | D-088 bulk import/edit, tag presets, drag reorder, and generated-image history remain. |

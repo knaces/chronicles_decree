@@ -240,7 +240,8 @@ editing; they are **volatile prompt text, not lore**. Placement:
 - For the budget formula they are folded into **INSTRUCT** (they are fixed
   prompt text). The payload reports `state` separately so the bar can show it.
 - Writable notes (model-authored `<state>` block) count the same way; their
-  token count is part of INSTRUCT.
+  token count is part of INSTRUCT. The optional `<db>` action-writer
+  instruction shares the same volatile writer slot and accounting.
 
 ## 7. Rebuild and append behavior
 

@@ -5,12 +5,17 @@
 // them as settings; profiles and chats append to them.
 {
 	"user": {
-		// Profile regex rules seeded into a new profile's config. The image
-		// trigger is data, not a separate trigger setting: the model emits an
-		// <image>...</image> block, the rule strips it from the visible reply,
-		// and the command queues a raw image from the capture group. A space
-		// seeds this list once (until user.config.regex exists); users can
-		// edit or delete it in Settings → Regex.
+		// Profile regex rules seeded into a new profile's config. Rules live in
+		// two sections: to_provider patches requests, from_provider rewrites the
+		// saved response. Both seeded rules are from_provider data, not separate
+		// trigger settings:
+		//   - image_tag: the model emits <image>...</image>; the rule strips it
+		//     and queues a raw image from the capture group.
+		//   - preplan_summary: strips the <preplan> COT anchor and writes its
+		//     capture to the reply summary through /lastreply.
+		// A space seeds missing rules once (guarded by
+		// user.config.defaults_regex_seeded); users can edit, disable, or delete
+		// them in Settings → Regex. Deleting a seeded rule stays permanent.
 		"regex": {
 			"to_provider": [],
 			"from_provider": [

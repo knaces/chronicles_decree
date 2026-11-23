@@ -1,20 +1,20 @@
 # Plan — Generic LLM instruction & parse framework
 
-**Status:** first slice landed 2026-11-20 (FH-22, D-052). `server/src/action/`
-is the registry; `<preplan>` and `<state>` are its two built-in actions, and
-guided card generation landed separately through `POST /guided/card` (D-053).
+**Status:** first slice landed 2026-11-20 (FH-22, D-052); the regex/COT
+command slice landed 2026-11-22. `server/src/action/` is the registry; `<db>`
+and `<state>` are its built-in actions, and guided card generation landed
+separately through `POST /guided/card` (D-053). The two-section rule model,
+streamed block gating, `/db`/`/lastreply`, reply-context macros, and the COT
+migration are live in [stream-actions-and-db.md](stream-actions-and-db.md).
 Remaining work is additional actions (expressions D-056, trackers) and the
-scripting seam. The next slice - the inbound/outbound rule split, streamed
-block gating with regex start/end boundaries (no provider pause), `/db` and
-`/lastreply` writes through one executor - is planned in
-[stream-actions-and-db.md](stream-actions-and-db.md).
+scripting seam.
 
 ## Motivation
 
 Several features share one shape: **send instructions to a connection, get a
 structured reply, parse it, and dispatch a side effect**:
 
-- `<preplan>` history state tracking (existing, bespoke)
+- `<preplan>` history state tracking (bespoke at the time; now a seeded from-provider rule)
 - `<state>` model-written chat notes (rank 29, bespoke)
 - future character expressions (`<expression name="angry"/>`)
 - inventory/scene/quest trackers
@@ -32,13 +32,15 @@ and fifth bespoke parser and gives user-extensible behavior later.
   - `Parse(block string) (payload, error)` (strict, bounded)
   - `Apply(ctx, chatID, payload) error` (handler; may emit events)
   - `Scope` (main reply only / party reactions / own connection)
-- After the main stream, the pipeline strips known blocks in a fixed order
-  (preplan → action blocks), records extracted metadata, then applies handlers
-  that are enabled for the chat.
+- After the main stream, the pipeline strips known blocks in a fixed order,
+  records extracted metadata, then applies handlers that are enabled for the
+  chat. The `<preplan>` anchor is a separate from-provider rule today; `<state>`
+  and `<db>` are the built-in actions.
 - Registry + per-action enable/toggle in chat settings; unknown/disabled
   actions are stripped or left visible by policy (decide per action).
-- A first slice can wrap the two existing blocks (`preplan`, `state`) as
-  built-in actions without changing wire output, proving the seam.
+- The first slice wrapped the two existing blocks (`preplan`, `state`) as
+  built-in actions without changing wire output, proving the seam; `preplan`
+  later moved to the seeded rule.
 
 ### Landed slice
 

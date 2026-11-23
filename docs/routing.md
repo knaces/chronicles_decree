@@ -40,11 +40,12 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 | Secrets | `GET /secrets`, `PUT/DELETE /secrets/{name}` |
 | APIs/connections | CRUD under `/apis` and `/connections`, provider catalog, model discovery, connection test/health |
 | Local client address | `GET /client-info` (optional `connection_id`) |
-| Chats | CRUD `/chats`, `PATCH` settings (incl. `name`), context/payload/keepalive/close, `POST /chats/{id}/branch` |
+| Chats | CRUD `/chats`, `PATCH` settings (incl. `name`, `regex_disabled`, `actions`), context/payload/keepalive/close, `POST /chats/{id}/branch` |
 | Search | `GET /search?q=&scope=profile\|chat&chat=&role=&member=&origin=&before=&after=&limit=&offset=` (ranked FTS5 history search; empty `q` lists recent turns) |
 | Turns | `GET/POST /chats/{id}/turns`, patch/delete/move/compressed |
 | Party | `GET/POST /chats/{id}/party`, put/delete member, `POST /chats/{id}/party/generate` (out-of-turn reactions) |
-| State | `GET/PUT /chats/{id}/state` (named chat-state notes) |
+| State | `GET/PUT /chats/{id}/state` (named chat-state notes + the `db_action` flag) |
+| Reply commands | `POST /chats/{id}/db {command}` (composer `/db`; `/lastreply` is model/rule-only) |
 | Jobs/replies | `POST /chats/{id}/reply`, regenerate, continue (new message), jobs list/get/events/cancel/clear |
 | Turn drafts | `GET /chats/{id}/groups`, `GET /chats/{id}/drafts`, select/edit/regenerate draft, commit group |
 | Images | list/start/get asset/delete under `/chats/{id}/images` |

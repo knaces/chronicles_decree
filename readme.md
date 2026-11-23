@@ -200,7 +200,7 @@ flowchart LR
 			-  danielfcramos/llmlingua-2_onnx-output-quantized - https://huggingface.co/danielfcramos/llmlingua-2-onnx-quantized  //note 512-token context limit
 		- The Operational Reality: When the rebuild_payload() checkpoint fires, after Verbatim is allocated, compressed turns are then filled in until the max is reached before using preplan summaries
 - The Front-Loaded System Anchor (<preplan>)
-	- Executed directly by the primary LLM at generation start. This acts as a Chain-of-Thought steering mechanism to lock character consistency and track statistics without data drift. System extract outputted preplan as old summaries and fully stripped from the text.
+	- Executed directly by the primary LLM at generation start. This acts as a Chain-of-Thought steering mechanism to lock character consistency and track statistics without data drift. The seeded `preplan_summary` from-provider rule strips the block from the visible text and writes its capture to the reply summary (`/lastreply field=summary text=$1`).
 	- The Operational Reality: After everything filled (Verbatim and Compressed), summaries are used to fill in old history
 		- Brief 50-100 token target
 		```text
@@ -220,7 +220,7 @@ flowchart LR
 - `defaults/universe/<Name>/` (`<Name>.json` preferred; legacy `universe.json` also reads) is the shipped, read-only catalog. It is imported explicitly (starter/reload picker, bundle import) into the profile; nothing is scanned into a profile on open.
 - Instruction and post-instruction sets carry `default_toggle` (per-chat starting state) and `required` (always on; per-chat toggles cannot disable it, enforced server-side). Scenarios are single-select and carry instruction/post text, `image_style`, and greeting messages.
 - Prompt text may use `<<< ... >>>` instead of a quoted JSON string; quotes, backslashes, and newlines need no escaping.
-- Cards carry no promptbook or regex references: supplements live in the profile promptbook, and regex rules live in `user.config.regex`.
+- Cards carry no promptbook references: supplements live in the profile promptbook, and regex rules live in `user.config.regex` (profile) or a universe card's `regex` field. Rules are split into `to_provider` (request patching; targets + block groups + newest-first `older_than`) and `from_provider` (saved response transforms; optional boundaries + `capture_once`); per-chat `regex.disabled` overrides ids.
 - Profile reset (`POST /profile/reset`, Settings → Profile) clears chats, universes, characters, promptbook, lorebooks, quick replies, prompt overrides, and images, then re-seeds shipped prompts; API connections, secrets, and the account stay unless `clear_connections` is set.
 
 ## Unified Lorebook Architecture 
@@ -365,7 +365,8 @@ flowchart LR
 - The connection editor shows the selected model's details and uses the model's max input/output as the context and max-response caps (with a "use model max" action). NanoGPT has no LiteLLM rows yet, so its own model list remains the fallback.
 
 ## Image generation
-- Prompt commands: `/image <prompt>` (direct text→image), `/image scene [text]` / `/image <focus> [text]` (the text model writes the description), `/image raw|text <prompt>` (explicit direct), and `/party` (out-of-turn party reactions). The prompt-bar **Commands & macros…** popup lists commands and macros (`{{user}}`, `{{universe}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{self}}`, `{{image_model}}`).
+- Prompt commands: `/image <prompt>` (direct text→image), `/image scene [text]` / `/image <focus> [text]` (the text model writes the description), `/image raw|text <prompt>` (explicit direct), `/party` (out-of-turn party reactions), and `/db get|set ...` (read/write committed reply summaries). The prompt-bar **Commands & macros…** popup lists commands and macros (`{{user}}`, `{{universe}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{self}}`, `{{image_model}}`, plus the command-only `{{selfid}}`/`{{targetid}}`).
+- Reply metadata: `/db` targets committed rows by `turn=` or an explicit `back=` (position order) with `owner`/`target`/`role`/`origin` filters; `/lastreply` targets the current group's pending draft first, then committed. The optional `<db>` block (chat toggle `actions.db`, off by default) lets the model run the same commands; its instruction lives in `defaults/defines/instructions.json user.db`.
 - Debug → Images is a small image lab for running scene/raw requests and inspecting the queued job/image status.
 - Multimodal support (context to image) and two-stage support (context to image generation text -> image generation)
 - NonBlocking Concurrent generation (still limited by Configured and Adaptive Concurrent request System)

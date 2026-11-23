@@ -331,12 +331,45 @@ new note text
 </state>
 ```
 
-The main scene reply (and its regeneration) extracts the block after
-`<preplan>`, strips it from the visible text, and updates only enabled writable
-notes named in the block (unknown, empty, disabled, or over-long updates are
-ignored; notes are never created or cleared). The chat-level state toggle and
-entry `enabled` gates still apply, and party/universe reaction prompts exclude
-the instruction so only the scene reply writes state.
+The main scene reply (and its regeneration) extracts the `<state>` block,
+strips it from the visible text, and updates only enabled writable notes named
+in the block (unknown, empty, disabled, or over-long updates are ignored; notes
+are never created or cleared). The chat-level state toggle and entry `enabled`
+gates still apply, and party/universe reaction prompts exclude the instruction
+so only the scene reply writes state.
+
+## Regex rules and reply commands
+
+- Rules live in two sections, never mixed: `to_provider` patches the request
+  (targets `user_message`, `party_message`, `party_generation_request`; block
+  flags `instruction`/`lore`/`scenario`/`history`; newest-first `older_than`
+  default `-1`) and `from_provider` rewrites the saved response (targets
+  `to_user_response`, `to_party_response`, `to_party_generation`). Card rules
+  run before profile rules; `regex.disabled` disables ids per chat. Invalid
+  rules are skipped, never fail a reply.
+- A `from_provider` boundary gates a streamed block: the gate holds a candidate
+  start, captures through the end, runs `find` on the span, and emits the
+  replacement. A ~400 ms prefix hold and 3 s open-block cap prevent a stuck
+  stream, and retraction trims only that member's buffer. No boundary means a
+  final-pass transform only; `capture_once` stops after the first match.
+- Commands: `/db get|set` targets committed rows (`turn=<id>` or explicit
+  `back=<n>`, always ordered by `position`, with optional
+  `owner`/`target`/`role`/`origin` filters; the v1 field is `summary`).
+  `/lastreply` targets the current group's pending draft first, then a held
+  current-reply summary, then the newest committed row. Owner/target values are
+  `universe|user|party|<party id>`; `party` is the wildcard. A write never
+  defaults its ordinal.
+- `{{selfid}}`/`{{targetid}}` expand in command text only, from reply meta.
+  The composer's `/db` path is `POST /chats/{id}/db {command}`; `/lastreply` is
+  model/rule-only. A model `get` has no return channel and is logged, not
+  injected into the prompt.
+- The optional `<db>` block (off by default; chat toggle `actions.db`) carries
+  one `/db` or `/lastreply` command per block. It is always stripped from the
+  visible reply but executes only when enabled. The shipped
+  `preplan_summary` from-provider rule strips `<preplan>` and writes the summary
+  via `/lastreply field=summary text=$1`; disabling/deleting the rule leaves
+  the block visible and the summary empty. The shipped `image_tag` rule is the
+  second consumer (`/image raw $1`).
 
 ## Lorebooks
 
@@ -509,10 +542,11 @@ first wins).
 
 - `POST /chats/{id}/reply` and `/regenerate` submit an in-memory job.
 - `Reply` and `Continue` run through one `generateMainReply` pipeline: the
-  same guard, prompt build, stream, `<preplan>`/outbound transforms, main
-  draft, party/universe phases, group finalize + autosave timer, and auto
-  image. The plan supplies the guard origin and a setup step (append the user
-  turn, or commit pending groups and anchor after the tail).
+  same guard, prompt build, stream, `<db>`/`<state>` stripping,
+  from-provider transforms, main draft, party/universe phases, group finalize +
+  autosave timer, and command execution. The plan supplies the guard origin and
+  a setup step (append the user turn, or commit pending groups and anchor after
+  the tail).
 - Jobs are queued globally/per-chat with per-API/connection concurrency caps,
   target locks, and adaptive pools.
 - Job kinds map to runners (`chat/jobs.go`): `reply`, `regenerate`,
@@ -533,8 +567,8 @@ first wins).
   chat/job. `reasoning`/`party_reasoning` carry provider "thinking": it streams
   separately, never enters the visible text or prompt history, and the selected
   variant's reasoning is stored in `TurnMeta.extra.reasoning` on commit.
-- `<preplan>` blocks are extracted into summaries and stripped from visible
-  output.
+- `<preplan>` blocks are stripped by the seeded `preplan_summary` from-provider
+  rule; its capture is written to the reply summary through `/lastreply`.
 - The newest assistant group is the **tail**: swipe regeneration only applies
   to it (`RegenerateTurn` rejects other turns and excludes the swiped reply
   from the prompt), while `POST /chats/{id}/continue` appends a brand-new
@@ -958,8 +992,9 @@ response modes are distinct and must not be described as one path:
 - Both paths share `rate` / `keepTurns` / `minChars`; the browser and server
   model selects are separate lists because transformers.js and Python need
   different checkpoints.
-- Summary head uses `chatlog.summary` from `<preplan>` extraction, falling back
-  to compressed text and then the original turn when the summary is missing.
+- Summary head uses `chatlog.summary` (written by the seeded
+  `preplan_summary` rule through `/lastreply`), falling back to compressed text
+  and then the original turn when the summary is missing.
 - The sidecar contract is `POST {text, rate, model} → {text}`; an error or
   empty response leaves the turn raw.
 

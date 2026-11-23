@@ -177,8 +177,9 @@ block   --(hard hold / max chars)--------------> visible (release, mark failed f
 - `LiteralPrefix()` prefilter; start regex only on a ~4 KiB tail; end regex
   only inside the block (~8 KiB cap); Go RE2 is linear-time; a start regex
   that can match empty is rejected.
-- Built-in action tags (`<preplan>`, `<state>`, `<db>`) are gated too when they
-  apply; `MainOnly` actions do not gate party streams.
+- Registered action tags (`<state>`, `<db>`) are gated too when they apply;
+  `<preplan>` is gated through its seeded boundary rule. `MainOnly` actions do
+  not gate party streams.
 - **Retraction**: `ReplyEventRetract{Chars int}` + SSE `retract {chars}` (runes,
   current stream); the client trims the pending buffer and re-renders. Used
   for prefix leaks; a cap-released block stays visible and `done` replaces the
@@ -238,13 +239,13 @@ Two compiled engines, because the sides never process the same text:
 - Ordering is per section (card rules then profile rules); cross-side order is
   irrelevant.
 
-## Term/API replacement (phase 1)
+## Term/API replacement (phase 1, landed)
 
-- Remove `inbound`/`outbound` package docs, `Direction`, `Directions`,
+- Removed `inbound`/`outbound` package docs, `Direction`, `Directions`,
   `TargetChannels`, `MatchesChannel`, `IsOutboundChannel`, and the six channel
   constants.
-- Add the six target constants, the block-kind values, and the two engines.
-- Replace call sites: prompt assembly (`ApplyRequest` with target + flags),
+- Added the six target constants, the block-kind values, and the two engines.
+- Replaced call sites: prompt assembly (`ApplyRequest` with target + flags),
   reply paths (`ApplyResponse` with target).
 - Tests assert request-side rules touch only request text and response-side
   rules touch generated/stored text; scope flags select block groups, and
@@ -410,10 +411,12 @@ placeholders from the generated message's reply meta (`OwnerKind`/`OwnerMember`,
 ### Model block `<db>`
 
 `from_provider` replies only (`to_user_response`, `to_party_response`), default
-off, stripped like `<state>`, bodies are `/db` or `/lastreply` commands.
-Instruction text lives in `defaults/defines/instructions.json user.db`, added
-by a volatile action-writer contributor when enabled. Per-chat toggle
-`actions: {"db": false}`. Errors are non-fatal.
+off, stripped like `<state>`; bodies are `/db` or `/lastreply` commands and run
+only when enabled. Instruction text lives in
+`defaults/defines/instructions.json user.db`, added by a volatile
+action-writer contributor when enabled. The API toggle is
+`PATCH /chats/{id} {"actions":{"db":true}}` (stored under
+`universe_settings["actions.toggles"]`). Errors are non-fatal.
 
 ### Dispatch and routes
 
@@ -429,15 +432,14 @@ by a volatile action-writer contributor when enabled. Per-chat toggle
 - Extension target (D-111): `/db ... scope=extension ...` later; the registry is
   shaped for it.
 
-### Replacing the `<preplan>` COT extractor (core refactor)
+### Replacing the `<preplan>` COT extractor (core refactor, landed)
 
-The old source of summaries is the bespoke pipeline: the `<preplan>` action in
+The old source of summaries was the bespoke pipeline: the `<preplan>` action in
 `chat/actions.go`, `summarizer.Extract` in the reply/party/universe paths, and
-`preplanSummary` feeding `CreateDraft`. The insert writer (`AppendReply*` ->
-`chatlog.summary`) exists; what is missing is an **update/current-reply** writer
-and the generalized source. This is what phases 5-7 replace:
+`preplanSummary` feeding `CreateDraft`. Phases 5-7 replaced it with one seeded
+`from_provider` rule plus the generic command executor:
 
-- Add a seeded `from_provider` rule (id `rx_preplan_summary`):
+- The seeded rule (id `rx_preplan_summary`):
   ```json
   {
     "name": "preplan_summary",
@@ -455,24 +457,27 @@ and the generalized source. This is what phases 5-7 replace:
   `$1` expands from the find capture; `text=` consumes the remainder; the rule
   works for the main reply, party turns, and universe reactions. If a stream
   does not emit `<preplan>`, nothing matches.
-- Remove the `<preplan>` entry from `chat/actions.go`, the
-  `summarizer.Extract` calls, and `preplanSummary`. `extractReplyBlocks` returns
-  only the visible text; no summary is passed into `CreateDraft` from the old
-  extractor.
-- Commands must run **after the draft exists** on every path (main, party,
-  universe, regeneration). `/lastreply` then writes the draft's summary. If the
-  rule is disabled/deleted, the block stays visible and the summary is empty
-  (Scroll falls back to compressed/original text) - that is the user's choice,
-  not a silent fallback to the old extractor.
-- The image rule is already migrated; verify the seed, remove any remaining
-  special-case path if found, and keep `/image raw $1` as the command consumer.
+- Removed the `<preplan>` entry from `chat/actions.go`, the
+  `summarizer.Extract` calls, and `preplanSummary` (the package itself is
+  deleted). `extractReplyBlocks` returns only the action result; no summary is
+  passed into `CreateDraft` from the old extractor.
+- Commands run **after the draft exists** on every path (main, party,
+  universe, regeneration). `/lastreply` then writes the draft's summary
+  (`SetDraftSummary`) or the committed row (`SetTurnSummary` ->
+  `storage.SetChatTurnSummary`). If the rule is disabled/deleted, the block
+  stays visible and the summary is empty (Scroll falls back to
+  compressed/original text) - that is the user's choice, not a silent fallback
+  to the old extractor.
+- The image rule was already migrated; the seed, boundary, `capture_once`, and
+  `/image raw $1` consumer are unchanged.
 - Tests: the rule strips `<preplan>` and writes the summary; the committed turn
   carries it; disabling/removing the rule leaves the block visible and the
   summary empty; no `summarizer` references remain.
 
-## Implementation fit (audited against the current code, 2026-11-22)
+## Implementation fit (landed audit, 2026-11-22)
 
-The design matches the existing model; these are the concrete seams and gaps:
+The design matched the existing model; these were the concrete seams and how
+each landed:
 
 - **Meta fields exist exactly**: `storage.TurnMeta{OwnerKind, OwnerMember,
   TargetKind, TargetMember, TargetMembers, ...}` (`storage/turnmeta.go`).
@@ -482,29 +487,28 @@ The design matches the existing model; these are the concrete seams and gaps:
   `owner=user target=universe`; greeting `owner=greeting target=user`
   (`chat/turns.go`, `chat/reply.go`, `chat/party_turns.go`,
   `chat/party_universe.go`, `chat/draft_greeting.go`). The `owner`/`target`
-  filters map directly onto those fields; greeting rows need an owner value
-  decision (`greeting`, or map to `universe`).
+  filters map directly onto those fields; greeting rows carry `owner=greeting`
+  and are not command targets, though `/db turn=<id>` can address one.
 - **Party ids are the attachment index**: `party.id` (0 = user, monotonic >0 =
   NPC, `storage.NextPartyID`). Numeric `owner=3`/`target=3` are those ids.
 - **Position ordering**: `chatlog` reads use `ORDER BY position` (full list
   ascending; newest window `position DESC, id DESC`), `turn_draft` uses
   `ORDER BY ..., position, slot`, and `image` uses `position DESC, id DESC`
   (`storage/chatlog_read.go`, `storage/drafts.go`, `storage/image.go`). This
-  matches the rule. **One exception to fix:** the search "recent" fallback
-  (empty query) orders by `c.ts DESC, c.id DESC`
-  (`storage/search.go`); switch it to `c.position DESC, c.id DESC` and add a
-  test. `turn_group` orders by `created_at` but that is a group list, not turn
-  order; `/lastreply` uses the current group only.
+  matches the rule. The search "recent" fallback (empty query) was the one
+  exception (`c.ts DESC`); it now uses `c.position DESC, c.id DESC` with a
+  move-based regression test. `turn_group` orders by `created_at` but that is a
+  group list, not turn order; `/lastreply` uses the current group only.
 - **Drafts already carry position + meta** (`turn_draft.position`,
   `turn_draft.meta`) and variants carry `Summary` (`chat/variants.go`,
   `storage/drafts.go`), so pending resolution and draft summary updates have
   what they need.
-- **Summary writers**: the insert path already exists (`AppendReplyMeta` /
-  `AppendChatTurn` write `chatlog.summary`), and the old source is
-  `summarizer.Extract`. There is no **update** writer for a committed row and
-  no draft-summary setter. Phases 5-6 add those; phase 7 replaces the source
-  with the seeded `<preplan>` rule. Scroll's summary head reads any stored
-  summary (`scroll/allocate.go summaryTurnText`), so the source is irrelevant.
+- **Summary writers (landed):** the insert path (`AppendReplyMeta` /
+  `AppendChatTurn`) writes `chatlog.summary`; `SetDraftSummary` updates the
+  selected draft variant, and `SetTurnSummary` -> `storage.SetChatTurnSummary`
+  updates a committed row. The seeded `<preplan>` rule is the source. Scroll's
+  summary head reads any stored summary (`scroll/allocate.go summaryTurnText`),
+  so the source is irrelevant.
 - **Command context (landed):** `runRegexCommands` and `action.Request` now
   carry the reply context (`owner`/`target`), so `{{selfid}}`/`{{targetid}}`
   expand at command execution. `regex.CompileMacros` expands
@@ -512,8 +516,8 @@ The design matches the existing model; these are the concrete seams and gaps:
 - **`{{self}}` stays entity-name**; `{{selfid}}`/`{{targetid}}` are new and
   command-level only.
 - **`scope=chathistory` is chatlog-only**; images live in the separate `image`
-  table, so `images=exclude` is a forward-looking filter for future scopes, not
-  a v1 effect. User asks to remove image results: default `exclude` is correct.
+  table, so `images=exclude` is a forward-looking filter for future scopes
+  rather than a v1 effect (v1 history is message-only).
 - **`/db` route and `<db>` action (landed):** `POST /chats/{id}/db`, the
   strip-only `<db>` action, the volatile action-writer instruction, and the
   `actions.db` toggle exist as described above.
@@ -544,10 +548,10 @@ The design matches the existing model; these are the concrete seams and gaps:
 - **Image rule:** unchanged; `from_provider`/`to_user_response`, boundary,
   `capture_once`, `/image raw $1`.
 - **Known gaps (tracked separately):** model `/db get` has no return channel
-  (the value is returned to the caller and dropped); `images=include` is
-  forward-looking because v1 `scope=chathistory` is message-only; extension
-  scopes (D-111), view-side macros/regex (D-112), and image delivery (D-113)
-  remain separate projects.
+  (the value is logged and not injected); `images=include` is forward-looking
+  because v1 `scope=chathistory` is message-only; extension scopes (D-111),
+  view-side macros/regex (D-112), and image delivery (D-113) remain separate
+  projects.
 
 ## UI post-processing (D-112, separate)
 
@@ -627,39 +631,38 @@ Not planned: Risor/scripting; per-member rule targeting.
 | Find mismatch in span | Span unchanged, no command |
 | Commands writing history | Summary-only, `from_provider` replies, opt-in, capped, chat-scoped |
 
-## Open decisions
+## Decisions (confirmed and landed)
 
-1. `summary-head` -> `history`: confirm (the last remaining source placement;
-   the rest are pinned).
-2. `/db` grammar: key=value, `text=` last and unescaped - confirm.
+All fourteen decisions below are confirmed and implemented; the list is kept as
+the design record.
+
+1. `summary-head` -> `history`: confirmed.
+2. `/db` grammar: key=value, `text=` last and unescaped - confirmed.
 3. `/db set` requires `turn=` or an explicit `back=` (position order) with
    optional owner/target/role/origin filters; `get` defaults `back=0`. No
-   role/origin-only writes. Confirm.
+   role/origin-only writes.
 4. `owner`/`target` values are `universe|user|party|<party attachment id>`
-   (numeric, no `party#` prefix); `party` is the wildcard. Confirm.
-5. All newest/previous/nth selection orders by `position` (not id/ts/row order);
-   add an audit + tests for turns, drafts, and images. Confirm.
+   (numeric, no `party#` prefix); `party` is the wildcard.
+5. All newest/previous/nth selection orders by `position` (not id/ts/row
+   order); position audits + tests landed for turns, drafts, and images.
 6. `/lastreply owner=universe` defaults to the main reply; `target=party`/numeric
    selects the reaction; `owner=party` across several pending members errors.
-   Confirm.
 7. Context macros are `{{selfid}}`/`{{targetid}}`, command-level only, expanding
    to `0` (user), a party attachment id, `universe`, or `party` (group target).
-   Existing `{{self}}` remains the entity/author name. Confirm.
+   Existing `{{self}}` remains the entity/author name.
 8. Composer `/db` uses the generic `POST /chats/{id}/db {command}`;
-   `/lastreply` stays model/rule-only. Confirm.
+   `/lastreply` stays model/rule-only.
 9. Model-emitted `/db get` is logged but not injected into the prompt (no tool
-   channel yet). Confirm or defer `get` for the model path.
+   channel yet).
 10. Field registry v1 is `summary` only; `text`, `compressed`, `meta.*`, and the
-    extension scope are later. `text=` empty is invalid for v1. Confirm.
-11. COT migration: seed `rx_preplan_summary` exactly as above (boundary + find +
-    `/lastreply field=summary text=$1`), remove the `<preplan>` action and
-    `summarizer.Extract`, and require commands to run after draft creation.
-    Confirm the rule shape and the removal.
+    extension scope are later. `text=` empty is invalid for v1.
+11. COT migration: the seeded `rx_preplan_summary` rule (boundary + find +
+    `/lastreply field=summary text=$1`) replaced the `<preplan>` action and
+    `summarizer.Extract`; commands run after draft creation.
 12. Greetings are static first messages; they are not macro/command targets.
     `/db turn=<id>` can still address a greeting row explicitly; no
     `owner=greeting` needed.
-13. The search "recent" fallback (`storage/search.go`, empty query) switches to
-    `position DESC`; add the position audit/tests.
-14. **D-114** tracks the full post-refactor implementation audit after this
-    lands: missing/undocumented implementations, dead code, remaining old
-    extractors, and any surface that still bypasses the position rule.
+13. The search "recent" fallback (`storage/search.go`, empty query) uses
+    `position DESC`; position audit/tests landed.
+14. **D-114** recorded the full post-refactor audit; it is resolved with the
+    landing notes above.

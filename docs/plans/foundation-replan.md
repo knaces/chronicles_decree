@@ -351,7 +351,7 @@ Verified drift to fix in FR-00 (no behavior change):
 | `docs/plans/quick-replies.md:17,20` | stub "becomes" a table; `GET/POST` routes | Landed (v5); no `POST /quickreplies` — PUT-by-name + reorder |
 | `docs/plans/scrollcache-identity.md:96-135` | `min_history_turns`, `scroll.blocks`, `min_window` settings | Removed by the budget plan; live shape is `defaults/configs/scroll.json` |
 | `docs/plans/context-screen.md:71` | "Compression is client-side" | Browser worker plus an optional server worker |
-| `docs/plans/macros.md:9` | outbound expansion uses the same resolution | Outbound regex never sees macros |
+| `docs/plans/macros.md:9` | outbound expansion uses the same resolution | **Response-side regex never sees macros** |
 | `docs/plans/foundation-hardening.md:3,154` | status active; Image lab "landing + Global menu" | Landed; entry is Debug-only (Global → Debug) |
 | `docs/plans/data-structure.md:3` | Phases 3-4 "remain proposed" | Phase 3 holds; only phase 4's legacy loader is open |
 | `docs/plans/roadmap.md:45` | two `cmd/` tools | Three (`covercheck`, `dbtool`, `docsgen`) |
