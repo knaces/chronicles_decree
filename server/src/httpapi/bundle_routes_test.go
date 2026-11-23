@@ -293,7 +293,7 @@ func TestBundleCharacterRoundTrip(t *testing.T) {
 	// Import an archive that carries an associated image.
 	raw, err := bundle.Buffer(bundle.Manifest{Kind: "character", Name: "Kael", ExportedAt: "2026-01-01T00:00:00Z"}, []bundle.File{
 		{Path: "character_Kael/character.json", Data: []byte(`{"name":"Kael","created_by":"knace","version":"1.0","description":{"content":"Ranger."}}`)},
-		{Path: "character_Kael/images/portrait.png", Data: []byte("png")},
+		{Path: "character_Kael/images/portrait.png", Data: []byte("\x89PNG\r\n\x1a\n")},
 	})
 	if err != nil {
 		t.Fatalf("build archive: %v", err)

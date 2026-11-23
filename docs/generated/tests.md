@@ -150,6 +150,7 @@
 | `server/src/chat/delete_test.go` | `TestDeleteSession` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteTurnsFromAssistantRewindsPrompt` | test |
 | `server/src/chat/delete_test.go` | `TestDeleteTurnsFromRange` | test |
+| `server/src/chat/draft_group_guard_test.go` | `TestCreateDraftRejectsMissingGroup` | test |
 | `server/src/chat/edit_lease_test.go` | `TestTurnEditingLease` | test |
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageNative` | test |
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageTextgen` | test |
@@ -364,6 +365,7 @@
 | `server/src/defaults/strict_test.go` | `TestStrictUnknownShippedKey` | test |
 | `server/src/entitymedia/entitymedia_test.go` | `TestCopyAndImportExport` | test |
 | `server/src/entitymedia/entitymedia_test.go` | `TestGalleryLifecycle` | test |
+| `server/src/entitymedia/entitymedia_test.go` | `TestImportFilesSkipsNonImages` | test |
 | `server/src/entitymedia/entitymedia_test.go` | `TestReplaceMetadata` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyFile` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTree` | test |
@@ -388,6 +390,7 @@
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleUniverseFolderNamedCard` | test |
 | `server/src/httpapi/bundle_routes_test.go` | `TestBundleUniverseImportCopy` | test |
 | `server/src/httpapi/character_routes_test.go` | `TestCharacterRoutes` | test |
+| `server/src/httpapi/character_routes_test.go` | `TestCreateCharacterIgnoresServerFields` | test |
 | `server/src/httpapi/character_templates_test.go` | `TestCharacterReloadRoute` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestChatLifecycle` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestChatPayloadPreviewAndKeepAlive` | test |
@@ -459,6 +462,8 @@
 | `server/src/image/driver_test.go` | `TestRegisterGuards` | test |
 | `server/src/image/driver_test.go` | `TestSelectCapability` | test |
 | `server/src/image/driver_test.go` | `TestSelectDefaults` | test |
+| `server/src/image/fetch_internal_test.go` | `TestFetchImageURLGuardsLocalTargets` | test |
+| `server/src/image/fetch_internal_test.go` | `TestFetchImageURLRejectsNonImage` | test |
 | `server/src/image/image_test.go` | `TestNativeChatContentPart` | test |
 | `server/src/image/image_test.go` | `TestNativeChatNoImage` | test |
 | `server/src/image/image_test.go` | `TestNativeChatRequest` | test |

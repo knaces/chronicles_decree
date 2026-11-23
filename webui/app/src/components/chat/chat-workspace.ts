@@ -266,6 +266,8 @@ export class ChatWorkspace extends LitElement {
   private saveTimer?: number;
   private unsubscribeStore?: () => void;
   private lastBudget: unknown = null;
+  /** Active splitter drag cleanup (listeners + body selection). */
+  private dragCleanup: (() => void) | null = null;
 
   constructor() {
     super();
@@ -297,6 +299,8 @@ export class ChatWorkspace extends LitElement {
   }
 
   disconnectedCallback(): void {
+    this.dragCleanup?.();
+    this.dragCleanup = null;
     if (this.saveTimer) window.clearTimeout(this.saveTimer);
     this.unsubscribeStore?.();
     this.unsubscribeStore = undefined;
@@ -323,6 +327,7 @@ export class ChatWorkspace extends LitElement {
   private startRailResize(event: PointerEvent, side: "party" | "activity"): void {
     event.preventDefault();
     this.layoutTouched = true;
+    this.dragCleanup?.();
     const startX = event.clientX;
     const startWidth = side === "party" ? this._partyWidth : this._activityWidth;
     const previousSelect = document.body.style.userSelect;
@@ -331,12 +336,17 @@ export class ChatWorkspace extends LitElement {
       const delta = move.clientX - startX;
       this.setRailWidth(side, side === "party" ? startWidth + delta : startWidth - delta);
     };
-    const onUp = () => {
+    const stop = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       document.body.style.userSelect = previousSelect;
+      if (this.dragCleanup === stop) this.dragCleanup = null;
+    };
+    const onUp = () => {
+      stop();
       this.saveRailWidths();
     };
+    this.dragCleanup = stop;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   }
@@ -372,8 +382,10 @@ export class ChatWorkspace extends LitElement {
     });
   }
 
-  private startPromptResize(event: PointerEvent): void {    event.preventDefault();
+  private startPromptResize(event: PointerEvent): void {
+    event.preventDefault();
     this.layoutTouched = true;
+    this.dragCleanup?.();
     const startY = event.clientY;
     const startHeight = this._promptHeight;
     const previousSelect = document.body.style.userSelect;
@@ -382,12 +394,17 @@ export class ChatWorkspace extends LitElement {
       const next = startHeight - (move.clientY - startY);
       this._promptHeight = Math.max(PROMPT_MIN, Math.min(PROMPT_MAX, Math.round(next)));
     };
-    const onUp = () => {
+    const stop = () => {
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerup", onUp);
       document.body.style.userSelect = previousSelect;
+      if (this.dragCleanup === stop) this.dragCleanup = null;
+    };
+    const onUp = () => {
+      stop();
       this.saveRailWidths();
     };
+    this.dragCleanup = stop;
     window.addEventListener("pointermove", onMove);
     window.addEventListener("pointerup", onUp);
   }

@@ -125,10 +125,19 @@ func (m *Manager) applyPartyCacheHints(ctx context.Context, chatID int64, gen *g
 }
 
 // rememberResponseID stores the provider response id on the identity cache so
-// the next call can refresh the provider cache. Providers that return none
-// leave the field empty.
-func (m *Manager) rememberResponseID(ctx context.Context, chatID int64, gen *generation, connID int64) {
+// the next call can refresh the provider cache. Party short-format calls use
+// the party identity; everything else uses the main one. Providers that return
+// none leave the field empty.
+func (m *Manager) rememberResponseID(ctx context.Context, chatID int64, gen *generation, connID int64, party bool) {
 	if gen == nil || strings.TrimSpace(gen.streamResponseID) == "" {
+		return
+	}
+	if party {
+		if s, ok := m.scroll.(interface {
+			SetPartyResponseID(ctx context.Context, chatID, connID int64, responseID string)
+		}); ok {
+			s.SetPartyResponseID(ctx, chatID, connID, gen.streamResponseID)
+		}
 		return
 	}
 	if s, ok := m.scroll.(interface {

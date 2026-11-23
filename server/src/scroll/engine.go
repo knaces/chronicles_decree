@@ -419,10 +419,22 @@ func shortHash(s string) string {
 // SetResponseID stores the provider response id for a cache entry so the
 // next call on the same identity can refresh the provider cache.
 func (m *Manager) SetResponseID(ctx context.Context, chatID, connID int64, responseID string) {
+	m.setResponseID(ctx, chatID, connID, "", responseID)
+}
+
+// SetPartyResponseID stores the response id on the party cache entry, which
+// is a distinct identity from the main payload.
+func (m *Manager) SetPartyResponseID(ctx context.Context, chatID, connID int64, responseID string) {
+	m.setResponseID(ctx, chatID, connID, "\x00party", responseID)
+}
+
+func (m *Manager) setResponseID(ctx context.Context, chatID, connID int64, suffix, responseID string) {
 	if strings.TrimSpace(responseID) == "" {
 		return
 	}
-	e := m.engineFor(chatID, m.identityFor(ctx, chatID, connID))
+	id := m.identityFor(ctx, chatID, connID)
+	id.key += suffix
+	e := m.engineFor(chatID, id)
 	e.mu.Lock()
 	e.previousResponseID = responseID
 	e.mu.Unlock()

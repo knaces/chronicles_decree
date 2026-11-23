@@ -20,7 +20,13 @@ func (h *handlers) listCharacters(w http.ResponseWriter, r *http.Request) {
 // createCharacter stores a new sheet (name required, unique).
 func (h *handlers) createCharacter(w http.ResponseWriter, r *http.Request) {
 	route(w, r, http.StatusCreated, func(ctx context.Context, req character.Character) (any, error) {
+		// Server-owned fields: a create must not smuggle an import identity
+		// (source/source_key) or timestamps into the row.
 		req.ID = 0
+		req.Source = ""
+		req.SourceKey = ""
+		req.CreatedAt = 0
+		req.UpdatedAt = 0
 		return h.deps.Characters.Create(ctx, req)
 	})
 }

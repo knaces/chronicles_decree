@@ -177,9 +177,21 @@ class ConnectionReactor {
     this.loaded = false;
   }
 
-  /** Forces a refetch, sharing any request already in flight. */
-  reload(): Promise<Connection[]> {
+  /**
+   * Forces a refetch. A request already in flight was started before the
+   * writer's change, so it is awaited and then superseded rather than shared
+   * (sharing it would keep the pre-write list marked loaded).
+   */
+  async reload(): Promise<Connection[]> {
     this.invalidate();
+    if (this.inFlight) {
+      try {
+        await this.inFlight;
+      } catch {
+        // The stale request failed; the fresh one below reports its own error.
+      }
+      this.invalidate();
+    }
     return this.load(true);
   }
 

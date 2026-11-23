@@ -110,6 +110,9 @@ func TestDeleteTurnsFromRange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateImage: %v", err)
 	}
+	if err := m.CreateTurnGroup(ctx, info.ID, "gd", tail.ID, "transient"); err != nil {
+		t.Fatalf("CreateTurnGroup: %v", err)
+	}
 	if _, err := m.CreateDraft(ctx, info.ID, chat.DraftState{
 		DraftKey: "group:gd:main", GroupID: "gd", Slot: "main", Kind: "reply",
 		OwnerKind: "universe", TargetKind: "user", Variants: []string{"draft"}, Index: 0,

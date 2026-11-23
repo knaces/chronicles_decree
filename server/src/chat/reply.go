@@ -149,7 +149,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	if err != nil {
 		return err
 	}
-	m.rememberResponseID(ctx, chatID, gen, 0)
+	m.rememberResponseID(ctx, chatID, gen, 0, false)
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 
 	// <db>/<state> extraction + outbound transform, on the final

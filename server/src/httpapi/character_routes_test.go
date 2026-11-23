@@ -114,3 +114,29 @@ func TestCharacterRoutes(t *testing.T) {
 		r.Body.Close()
 	}
 }
+
+// TestCreateCharacterIgnoresServerFields pins B-42: a create cannot smuggle an
+// import identity (source/source_key) or timestamps into the row.
+func TestCreateCharacterIgnoresServerFields(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+
+	res := doJSON(t, http.MethodPost, ts.URL+"/characters",
+		`{"name":"Forged","source":"universe:X","source_key":"key","created_at":123,"updated_at":456}`)
+	if res.StatusCode != http.StatusCreated {
+		res.Body.Close()
+		t.Fatalf("create = %d", res.StatusCode)
+	}
+	body := decodeBody(t, res)
+	res.Body.Close()
+	if source, _ := body["source"].(string); source != "" {
+		t.Fatalf("source = %q", source)
+	}
+	if key, _ := body["source_key"].(string); key != "" {
+		t.Fatalf("source_key = %q", key)
+	}
+	if created, _ := body["created_at"].(float64); created == 123 {
+		t.Fatalf("created_at was client-controlled: %v", created)
+	}
+}

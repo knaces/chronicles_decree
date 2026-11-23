@@ -130,7 +130,7 @@ func TestUniverseImageInstallAndCopy(t *testing.T) {
 		t.Fatalf("card: %v", err)
 	}
 	if err := os.WriteFile(filepath.Join(templateRoot, "Template", "images", "cover.png"),
-		[]byte("png"), 0o644); err != nil {
+		[]byte("\x89PNG\r\n\x1a\n"), 0o644); err != nil {
 		t.Fatalf("cover: %v", err)
 	}
 	m, _ := newManager(t, templateRoot)

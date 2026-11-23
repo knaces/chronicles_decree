@@ -152,7 +152,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
 		return nil
 	}
-	m.rememberResponseID(ctx, chatID, gen, gen.rc.ID)
+	m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, false)
 	gen.reasoning = thinking.String()
 	if final == "" {
 		final = raw.String()
@@ -215,7 +215,7 @@ func (m *Manager) streamPartyRaw(ctx context.Context, chatID int64, gen *generat
 	if err != nil {
 		return "", nil, err
 	}
-	m.rememberResponseID(ctx, chatID, gen, gen.rc.ID)
+	m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, false)
 	gen.reasoning = thinking.String()
 	if final == "" {
 		final = raw.String()

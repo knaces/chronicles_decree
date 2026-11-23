@@ -7,7 +7,6 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -90,7 +89,7 @@ func (p *NativeChat) GenerateNative(ctx context.Context, rc api.ResolvedConnecti
 	if err != nil {
 		return Result{}, err
 	}
-	data, mime, err := decodeImageSource(ctx, p.HTTP, source)
+	data, mime, err := decodeImageSource(ctx, p.HTTP, source, allowLocalResult(rc))
 	if err != nil {
 		return Result{}, err
 	}
@@ -193,7 +192,7 @@ func imageSourceFromContent(raw json.RawMessage) string {
 
 // decodeImageSource turns a data URL, HTTP(S) URL, or bare base64 payload
 // into bytes plus a MIME type.
-func decodeImageSource(ctx context.Context, client *http.Client, source string) ([]byte, string, error) {
+func decodeImageSource(ctx context.Context, client *http.Client, source string, allowLocal bool) ([]byte, string, error) {
 	source = strings.TrimSpace(source)
 	if rest, ok := strings.CutPrefix(source, "data:"); ok {
 		meta, payload, ok := strings.Cut(rest, ",")
@@ -214,30 +213,7 @@ func decodeImageSource(ctx context.Context, client *http.Client, source string) 
 		return data, mime, nil
 	}
 	if strings.HasPrefix(source, "http://") || strings.HasPrefix(source, "https://") {
-		if client == nil {
-			client = http.DefaultClient
-		}
-		req, err := http.NewRequestWithContext(ctx, http.MethodGet, source, nil)
-		if err != nil {
-			return nil, "", fmt.Errorf("image: build fetch request: %w", err)
-		}
-		res, err := client.Do(req)
-		if err != nil {
-			return nil, "", fmt.Errorf("image: fetch result: %w", err)
-		}
-		defer func() { _ = res.Body.Close() }()
-		if res.StatusCode < 200 || res.StatusCode >= 300 {
-			return nil, "", fmt.Errorf("image: fetch result status %d", res.StatusCode)
-		}
-		data, err := io.ReadAll(io.LimitReader(res.Body, 64<<20))
-		if err != nil {
-			return nil, "", fmt.Errorf("image: read result: %w", err)
-		}
-		mime := strings.TrimSpace(res.Header.Get("Content-Type"))
-		if mime == "" {
-			mime = "image/png"
-		}
-		return data, mime, nil
+		return fetchImageURL(ctx, client, source, 64<<20, allowLocal)
 	}
 	data, err := base64.StdEncoding.DecodeString(source)
 	if err != nil {

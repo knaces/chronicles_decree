@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strconv"
@@ -24,6 +25,14 @@ func (m *Manager) CreateDraft(ctx context.Context, chatID int64, d DraftState) (
 func (m *Manager) createDraftLocked(ctx context.Context, chatID int64, d DraftState) (DraftState, error) {
 	st, err := newDraftState(d)
 	if err != nil {
+		return DraftState{}, err
+	}
+	// A generation can finish after its group was committed/deleted. Refuse
+	// the write instead of leaving an orphan draft no group listing shows.
+	if _, err := m.store.GetTurnGroup(ctx, chatID, st.groupID); err != nil {
+		if errors.Is(err, storage.ErrNotFound) {
+			return DraftState{}, fmt.Errorf("%w: draft group %s is gone", apperr.ErrValidation, st.groupID)
+		}
 		return DraftState{}, err
 	}
 	stampJobCorrelation(ctx, &st.meta)

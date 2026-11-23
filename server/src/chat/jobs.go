@@ -184,6 +184,9 @@ type JobManager struct {
 	pools       map[PoolKey]*adaptivePool
 	requests    map[string]string // (chat/requestID) -> jobID
 	requestedAt map[string]time.Time
+	// inflight reserves a request id while its job is being prepared, so a
+	// concurrent duplicate waits for the first submission instead of racing.
+	inflight map[string]chan struct{}
 
 	// Event log/subscribers are guarded by evMu.
 	evMu sync.Mutex
@@ -242,6 +245,7 @@ func newJobManager(m *Manager) *JobManager {
 		pools:       map[PoolKey]*adaptivePool{},
 		requests:    map[string]string{},
 		requestedAt: map[string]time.Time{},
+		inflight:    map[string]chan struct{}{},
 		logs:        map[int64]*jobLog{},
 		subs:        map[int64]map[chan JobEvent]struct{}{},
 		wake:        make(chan struct{}, 1),

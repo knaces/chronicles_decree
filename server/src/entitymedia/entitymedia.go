@@ -282,6 +282,12 @@ func (m *Manager) ImportFiles(ctx context.Context, kind string, ownerID int64, d
 			}
 			return fmt.Errorf("media: read %s: %w", asset.File, err)
 		}
+		mime := http.DetectContentType(raw)
+		if !strings.HasPrefix(mime, "image/") {
+			// Bundle import must not index arbitrary bytes that the media
+			// route would later serve back.
+			continue
+		}
 		batch := int64(i / batchSize)
 		ext := filepath.Ext(asset.File)
 		base := strings.TrimSuffix(asset.File, ext)
@@ -293,7 +299,7 @@ func (m *Manager) ImportFiles(ctx context.Context, kind string, ownerID int64, d
 		sum := sha256.Sum256(raw)
 		rows = append(rows, storage.MediaRecord{
 			Kind: kind, OwnerID: ownerID, Name: asset.File, File: rel, Batch: batch,
-			MIME: http.DetectContentType(raw), Bytes: int64(len(raw)),
+			MIME: mime, Bytes: int64(len(raw)),
 			SHA256: hex.EncodeToString(sum[:]), Tags: asset.Tags, Note: asset.Note,
 			Position: float64((i + 1) * 1000), CreatedAt: time.Now().Unix(),
 		})

@@ -94,7 +94,7 @@ func TestCopyAndImportExport(t *testing.T) {
 
 	dir := t.TempDir()
 	for _, name := range []string{"one.png", "two.png"} {
-		if err := os.WriteFile(filepath.Join(dir, name), []byte("png-"+name), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("\x89PNG\r\n\x1a\n"+name), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -114,7 +114,8 @@ func TestCopyAndImportExport(t *testing.T) {
 	if paths[0] != "images/one.png" || paths[1] != "images/two.png" {
 		t.Fatalf("export paths = %v", paths)
 	}
-	if string(files[0].Data) != "png-one.png" && string(files[1].Data) != "png-one.png" {
+	want := "\x89PNG\r\n\x1a\none.png"
+	if string(files[0].Data) != want && string(files[1].Data) != want {
 		t.Fatalf("export data = %q / %q", files[0].Data, files[1].Data)
 	}
 }
@@ -150,5 +151,30 @@ func TestReplaceMetadata(t *testing.T) {
 	}
 	if _, err := os.Stat(removedPath); !os.IsNotExist(err) {
 		t.Fatalf("removed asset file remains: %v", err)
+	}
+}
+
+// TestImportFilesSkipsNonImages pins B-41: a bundle entry named .png whose
+// bytes are not an image is not indexed or served back.
+func TestImportFilesSkipsNonImages(t *testing.T) {
+	t.Parallel()
+	m, _ := newMedia(t)
+	ctx := context.Background()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "good.png"), []byte("\x89PNG\r\n\x1a\n"), 0o644); err != nil {
+		t.Fatalf("write good: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "evil.png"), []byte("<html>no</html>"), 0o644); err != nil {
+		t.Fatalf("write evil: %v", err)
+	}
+	if err := m.ImportFiles(ctx, entitymedia.KindUniverse, 7, dir, nil); err != nil {
+		t.Fatalf("ImportFiles: %v", err)
+	}
+	assets, err := m.List(ctx, entitymedia.KindUniverse, 7)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(assets) != 1 || assets[0].File != "good.png" {
+		t.Fatalf("assets = %+v", assets)
 	}
 }

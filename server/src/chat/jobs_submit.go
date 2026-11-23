@@ -139,22 +139,48 @@ type jobSpec struct {
 
 // enqueue resolves the generation and inserts one queued job. The cap check
 // and the insert share one lock section, so two concurrent submissions
-// cannot both take the last free slot.
+// cannot both take the last free slot. A request id reserves an in-flight
+// slot before prepare runs, so two identical requests serialize: the first
+// registers the job, the second returns it (B-18).
 func (jm *JobManager) enqueue(ctx context.Context, spec jobSpec, prepare func() (*generation, error)) (*Job, error) {
 	requestID := strings.TrimSpace(spec.requestID)
+	key := ""
+	var release chan struct{}
 	if spec.dedupe && requestID != "" {
-		jm.mu.Lock()
-		key := fmt.Sprintf("%d:%s", spec.chatID, requestID)
-		if id, ok := jm.requests[key]; ok {
-			if job := jm.jobs[id]; job != nil {
-				jm.mu.Unlock()
-				return job, nil
+		key = fmt.Sprintf("%d:%s", spec.chatID, requestID)
+		for {
+			jm.mu.Lock()
+			if id, ok := jm.requests[key]; ok {
+				if job := jm.jobs[id]; job != nil {
+					jm.mu.Unlock()
+					return job, nil
+				}
+				delete(jm.requests, key)
 			}
+			if wait, ok := jm.inflight[key]; ok {
+				jm.mu.Unlock()
+				<-wait
+				continue // the leader registered the job or failed
+			}
+			release = make(chan struct{})
+			jm.inflight[key] = release
+			jm.mu.Unlock()
+			break
 		}
+	}
+	releaseInflight := func() {
+		if release == nil {
+			return
+		}
+		jm.mu.Lock()
+		delete(jm.inflight, key)
+		close(release)
 		jm.mu.Unlock()
+		release = nil
 	}
 	gen, err := prepare()
 	if err != nil {
+		releaseInflight()
 		return nil, err
 	}
 	aux := jm.jobAux(gen)
@@ -195,21 +221,27 @@ func (jm *JobManager) enqueue(ctx context.Context, spec jobSpec, prepare func() 
 	if queuedGlobal >= cfg.GlobalQueueMax {
 		jm.mu.Unlock()
 		cancel()
+		releaseInflight()
 		return nil, &QueueFullError{Limit: "global_queue", RetryAfter: time.Second}
 	}
 	if queuedChat >= cfg.PerChatQueueMax {
 		jm.mu.Unlock()
 		cancel()
+		releaseInflight()
 		return nil, &QueueFullError{Limit: "chat_queue", RetryAfter: time.Second}
 	}
 	jm.jobs[job.ID] = job
 	jm.byChat[spec.chatID] = append(jm.byChat[spec.chatID], job)
 	jm.pending = append(jm.pending, job)
 	jm.poolLocked(job.pool)
-	if spec.dedupe && requestID != "" {
-		key := fmt.Sprintf("%d:%s", spec.chatID, requestID)
+	if key != "" {
 		jm.requests[key] = job.ID
 		jm.requestedAt[key] = now
+		// Wake a duplicate that arrived while this job was preparing; it
+		// re-checks `requests` and returns this job.
+		delete(jm.inflight, key)
+		close(release)
+		release = nil
 	}
 	jm.mu.Unlock()
 

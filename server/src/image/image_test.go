@@ -85,7 +85,7 @@ func TestOpenAIImagesURLResult(t *testing.T) {
 			})
 		case "/asset.jpg":
 			w.Header().Set("Content-Type", "image/jpeg")
-			_, _ = w.Write([]byte("jpeg-bytes"))
+			_, _ = w.Write([]byte("\xff\xd8\xff\xe0jpeg-bytes"))
 		default:
 			http.NotFound(w, r)
 		}
@@ -98,7 +98,7 @@ func TestOpenAIImagesURLResult(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Generate: %v", err)
 	}
-	if string(res.Bytes) != "jpeg-bytes" || res.MIME != "image/jpeg" {
+	if string(res.Bytes) != "\xff\xd8\xff\xe0jpeg-bytes" || res.MIME != "image/jpeg" {
 		t.Fatalf("result = %+v", res)
 	}
 }

@@ -11,7 +11,9 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -137,23 +139,86 @@ func (p *OpenAIImages) Generate(ctx context.Context, rc api.ResolvedConnection, 
 			return Result{}, fmt.Errorf("image: decode b64: %w", err)
 		}
 	} else if decoded.Data[0].URL != "" {
-		imgRes, err := client.Get(decoded.Data[0].URL)
+		data, mime, err = fetchImageURL(ctx, client, decoded.Data[0].URL, 32<<20, allowLocalResult(rc))
 		if err != nil {
-			return Result{}, fmt.Errorf("image: fetch result: %w", err)
-		}
-		defer func() { _ = imgRes.Body.Close() }()
-		if imgRes.StatusCode < 200 || imgRes.StatusCode >= 300 {
-			return Result{}, fmt.Errorf("image: fetch result status %d", imgRes.StatusCode)
-		}
-		data, err = io.ReadAll(io.LimitReader(imgRes.Body, 32<<20))
-		if err != nil {
-			return Result{}, fmt.Errorf("image: read result: %w", err)
-		}
-		if ct := imgRes.Header.Get("Content-Type"); ct != "" {
-			mime = ct
+			return Result{}, err
 		}
 	} else {
 		return Result{}, fmt.Errorf("image: provider returned no data")
 	}
 	return Result{Bytes: data, MIME: mime, Width: req.Width, Height: req.Height, Seed: req.Seed}, nil
+}
+
+// allowLocalResult reports whether a provider whose own endpoint is local may
+// return loopback/private result URLs. Self-hosted image servers commonly do;
+// a remote provider pointing at a private address is an SSRF attempt.
+func allowLocalResult(rc api.ResolvedConnection) bool {
+	base, err := url.Parse(strings.TrimSpace(rc.Connection))
+	if err != nil || base.Hostname() == "" {
+		return false
+	}
+	host := base.Hostname()
+	return host == "localhost" || api.IsLocalAddress(host)
+}
+
+// fetchImageURL downloads one provider-returned image URL. It enforces
+// http(s), blocks loopback/private targets unless the provider itself is
+// local, caps the body, and trusts the sniffed type over the header.
+func fetchImageURL(ctx context.Context, client *http.Client, raw string, maxBytes int64, allowLocal bool) ([]byte, string, error) {
+	u, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Hostname() == "" {
+		return nil, "", fmt.Errorf("image: unsupported result URL")
+	}
+	if !allowLocal {
+		if err := rejectLocalResultHost(ctx, u.Hostname()); err != nil {
+			return nil, "", err
+		}
+	}
+	if client == nil {
+		client = http.DefaultClient
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	if err != nil {
+		return nil, "", fmt.Errorf("image: build fetch request: %w", err)
+	}
+	res, err := client.Do(req)
+	if err != nil {
+		return nil, "", fmt.Errorf("image: fetch result: %w", err)
+	}
+	defer func() { _ = res.Body.Close() }()
+	if res.StatusCode < 200 || res.StatusCode >= 300 {
+		return nil, "", fmt.Errorf("image: fetch result status %d", res.StatusCode)
+	}
+	data, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
+	if err != nil {
+		return nil, "", fmt.Errorf("image: read result: %w", err)
+	}
+	if int64(len(data)) > maxBytes {
+		return nil, "", fmt.Errorf("image: result exceeds %d bytes", maxBytes)
+	}
+	mime := http.DetectContentType(data)
+	if !strings.HasPrefix(mime, "image/") {
+		return nil, "", fmt.Errorf("image: result is not an image (%s)", mime)
+	}
+	return data, mime, nil
+}
+
+// rejectLocalResultHost refuses literal or resolved local addresses.
+func rejectLocalResultHost(ctx context.Context, host string) error {
+	if ip := net.ParseIP(host); ip != nil {
+		if ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified() {
+			return fmt.Errorf("image: refusing local result address")
+		}
+		return nil
+	}
+	addrs, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	if err != nil {
+		return fmt.Errorf("image: resolve result host: %w", err)
+	}
+	for _, addr := range addrs {
+		if addr.IP.IsLoopback() || addr.IP.IsPrivate() || addr.IP.IsLinkLocalUnicast() || addr.IP.IsUnspecified() {
+			return fmt.Errorf("image: refusing local result address")
+		}
+	}
+	return nil
 }

@@ -367,25 +367,29 @@ export class AppShell extends LitElement {
     void this.initAuth();
     void this.compressor.init();
     void this.health.init();
-    this.imageTimer = setInterval(() => {
-      if (document.hidden || !store.activeChatId) return;
-      if (store.images.some((img) => img.status === "queued" || img.status === "generating")) {
-        void store.refreshImages();
-      }
-    }, 3000);
-    // The server commits transient groups on its own timer; poll while any
-    // draft exists so a server-side auto-commit lands without a manual refresh.
-    this.draftTimer = setInterval(() => {
-      if (document.hidden || !store.activeChatId) return;
-      if (store.generation.streaming) return;
-      if (Object.values(store.partyJobs).some((job) => job.state !== "done")) return;
-      if (!Object.values(store.drafts).some((draft) => draft.total > 0)) return;
-      void (async () => {
-        const before = Object.keys(store.drafts).length;
-        await store.refreshDrafts();
-        if (Object.keys(store.drafts).length < before) await store.refreshTurns();
-      })();
-    }, 5000);
+    // Only the master window polls; child windows receive the broadcasts and
+    // refresh when they open or their chat changes.
+    if (this.windowKind === null) {
+      this.imageTimer = setInterval(() => {
+        if (document.hidden || !store.activeChatId) return;
+        if (store.images.some((img) => img.status === "queued" || img.status === "generating")) {
+          void store.refreshImages();
+        }
+      }, 3000);
+      // The server commits transient groups on its own timer; poll while any
+      // draft exists so a server-side auto-commit lands without a manual refresh.
+      this.draftTimer = setInterval(() => {
+        if (document.hidden || !store.activeChatId) return;
+        if (store.generation.streaming) return;
+        if (Object.values(store.partyJobs).some((job) => job.state !== "done")) return;
+        if (!Object.values(store.drafts).some((draft) => draft.total > 0)) return;
+        void (async () => {
+          const before = Object.keys(store.drafts).length;
+          await store.refreshDrafts();
+          if (Object.keys(store.drafts).length < before) await store.refreshTurns();
+        })();
+      }, 5000);
+    }
   }
 
   disconnectedCallback(): void {
@@ -726,6 +730,7 @@ export class AppShell extends LitElement {
     if (
       this._overlay?.kind === "chat-settings" ||
       this._overlay?.kind === "chat-lorebook" ||
+      this._overlay?.kind === "chat-state" ||
       this._overlay?.kind === "history"
     ) {
       this._overlay = null;

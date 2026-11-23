@@ -598,6 +598,8 @@ export class HistoryBrowser extends LitElement {
             .lazy=${!searching && this._hasMore}
             .loaderPosition=${"start"}
             .renderItem=${this.renderItem}
+            .itemKey=${(item: BrowserItem, index: number) =>
+              this.isHit(item) ? `hit:${item.chat_id}:${item.turn_id}:${index}` : `turn:${item.id}`}
             @lazy-load=${() => void (searching ? this.runSearch(true) : this.loadOlder())}
           ></virtual-scroller>`
         : null}

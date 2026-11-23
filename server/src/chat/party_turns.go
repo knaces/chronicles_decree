@@ -242,7 +242,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			m.rememberResponseID(ctx, chatID, gen, gen.rc.ID)
+			m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, short)
 			promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 			res, err := m.commitPartyText(ctx, chatID, pm, final, groupID, mainKey, mainPosition, mainTurnID, memberSlot[pm.Row.ID], gen.reasoning, promptMeta)
 			if err != nil {
@@ -294,7 +294,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})
 			return nil
 		}
-		m.rememberResponseID(ctx, chatID, gen, gen.rc.ID)
+		m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, short)
 		filled := make(map[int64]bool, len(members))
 		for _, section := range parseGroupSections(final) {
 			pm, ok := matchMember(members, section.Name)
