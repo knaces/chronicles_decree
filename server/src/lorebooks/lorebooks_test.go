@@ -183,7 +183,7 @@ func TestEvaluatePlacements(t *testing.T) {
 	for i := range entries {
 		entries[i].ID = int64(i + 1)
 	}
-	matches := lorebooks.Evaluate(entries, ctx, fixed(0.4), nil)
+	matches := lorebooks.Evaluate(entries, ctx, fixed(0.4))
 	byName := map[string]lorebooks.Match{}
 	for _, m := range matches {
 		byName[m.Entry.Name] = m
@@ -207,7 +207,7 @@ func TestEvaluatePlacements(t *testing.T) {
 		t.Fatalf("no-condition entry should be always-on: %+v", byName["blank"])
 	}
 	// A failed roll drops only the probability-only entry.
-	matches = lorebooks.Evaluate(entries, ctx, fixed(0.6), nil)
+	matches = lorebooks.Evaluate(entries, ctx, fixed(0.6))
 	for _, m := range matches {
 		if m.Entry.Name == "maybe" {
 			t.Fatal("failed probability roll should drop the entry")
@@ -231,7 +231,7 @@ func TestProbabilityZeroDisablesMethod(t *testing.T) {
 	if zero.Triggered(lorebooks.Context{}, "") {
 		t.Fatal("explicit probability 0 must not trigger")
 	}
-	if matches := lorebooks.Evaluate([]lorebooks.Entry{zero}, lorebooks.Context{}, fixed(0), nil); len(matches) != 0 {
+	if matches := lorebooks.Evaluate([]lorebooks.Entry{zero}, lorebooks.Context{}, fixed(0)); len(matches) != 0 {
 		t.Fatalf("explicit probability 0 should never roll: %+v", matches)
 	}
 
@@ -267,11 +267,11 @@ func TestProbabilityOnlyEntry(t *testing.T) {
 		Chat:        []lorebooks.Turn{{ID: 1, Text: "nothing relevant", Role: "user", Tokens: 5}},
 		CurrentTurn: 1,
 	}
-	matches := lorebooks.Evaluate([]lorebooks.Entry{entry}, ctx, fixed(0.4), nil)
+	matches := lorebooks.Evaluate([]lorebooks.Entry{entry}, ctx, fixed(0.4))
 	if len(matches) != 1 || matches[0].Placement != lorebooks.PlacementTransient {
 		t.Fatalf("probability-only match = %+v", matches)
 	}
-	matches = lorebooks.Evaluate([]lorebooks.Entry{entry}, ctx, fixed(0.6), nil)
+	matches = lorebooks.Evaluate([]lorebooks.Entry{entry}, ctx, fixed(0.6))
 	if len(matches) != 0 {
 		t.Fatalf("failed roll = %+v", matches)
 	}
@@ -295,34 +295,55 @@ func TestRecursion(t *testing.T) {
 		Scope:       lorebooks.ScopeSpec{Lorebooks: ptrBool(true), RecursionOnly: ptrInt(1), RecursionMax: ptrInt(1)},
 	})
 	child.ID = 2
-	matches := lorebooks.Evaluate([]lorebooks.Entry{root, child}, ctx, nil, nil)
+	matches := lorebooks.Evaluate([]lorebooks.Entry{root, child}, ctx, nil)
 	if len(matches) != 2 {
 		t.Fatalf("recursive match missing: %+v", matches)
 	}
 }
 
-// TestCooldown gates repeat triggers.
-func TestCooldown(t *testing.T) {
+// TestUniverseTurnIndexCountsMainResponses pins the cadence basis: universe
+// main responses (assistant replies to the user) are counted, the greeting is
+// turn 0, and user/party rows never advance the index.
+func TestUniverseTurnIndexCountsMainResponses(t *testing.T) {
 	t.Parallel()
-	ctx := lorebooks.Context{
-		Chat:        []lorebooks.Turn{{ID: 1, Text: "gate", Role: "user", Tokens: 5}},
-		CurrentTurn: 1,
+	member := &[]int64{1}[0]
+	greeting := lorebooks.Turn{ID: 1, Role: "assistant", Origin: "greeting"}
+	universe1 := lorebooks.Turn{ID: 2, Role: "assistant"}
+	party := lorebooks.Turn{ID: 3, Role: "assistant", Member: member, Origin: "party"}
+	universe2 := lorebooks.Turn{ID: 4, Role: "assistant"}
+	user := lorebooks.Turn{ID: 5, Role: "user"}
+
+	if got := lorebooks.UniverseTurnIndex(nil); got != 0 {
+		t.Fatalf("empty index = %d, want 0", got)
 	}
-	entry := mustEntry(t, "gate", lorebooks.Spec{
-		Description: "x", Keyword: &lorebooks.Keyword{List: []string{"gate"}},
-		MatchCooldown: ptrInt(3),
+	if got := lorebooks.UniverseTurnIndex([]lorebooks.Turn{greeting}); got != 0 {
+		t.Fatalf("greeting index = %d, want 0", got)
+	}
+	if got := lorebooks.UniverseTurnIndex([]lorebooks.Turn{greeting, user, universe1}); got != 1 {
+		t.Fatalf("second universe index = %d, want 1", got)
+	}
+	if got := lorebooks.UniverseTurnIndex([]lorebooks.Turn{greeting, user, universe1, party, universe2, user}); got != 2 {
+		t.Fatalf("third universe index = %d, want 2", got)
+	}
+}
+
+// TestTurnCadenceStartsAtZero pins turn 0 (greeting) and the N-step cadence.
+func TestTurnCadenceStartsAtZero(t *testing.T) {
+	t.Parallel()
+	everyOne := mustEntry(t, "one", lorebooks.Spec{
+		Description: "x", OnTurnCount: ptrInt(1),
 	})
-	state := map[string]int64{}
-	if got := lorebooks.Evaluate([]lorebooks.Entry{entry}, ctx, nil, state); len(got) != 1 {
-		t.Fatal("first trigger should fire")
+	everyTwo := mustEntry(t, "two", lorebooks.Spec{
+		Description: "x", OnTurnCount: ptrInt(2),
+	})
+	fired := func(e lorebooks.Entry, turn int) bool {
+		return e.Triggered(lorebooks.Context{CurrentTurn: turn}, "")
 	}
-	if got := lorebooks.Evaluate([]lorebooks.Entry{entry}, ctx, nil, state); len(got) != 0 {
-		t.Fatal("cooldown should suppress the repeat")
+	if !fired(everyOne, 0) {
+		t.Fatal("turn count 1 should fire at turn 0")
 	}
-	ctx.CurrentTurn = 4
-	ctx.Chat = append(ctx.Chat, lorebooks.Turn{ID: 2, Text: "gate", Role: "user", Tokens: 5})
-	if got := lorebooks.Evaluate([]lorebooks.Entry{entry}, ctx, nil, state); len(got) != 1 {
-		t.Fatal("cooldown should expire")
+	if !fired(everyTwo, 0) || fired(everyTwo, 1) || !fired(everyTwo, 2) || fired(everyTwo, 3) {
+		t.Fatal("turn count 2 should fire at 0, 2, 4")
 	}
 }
 
@@ -438,7 +459,6 @@ func TestNestedMatchSpec(t *testing.T) {
 	raw := `{
 		"description": "refs",
 		"turn_type": "any",
-		"match_cooldown": 2,
 		"on_turn_count": 3,
 		"scope": {"chat": false, "instructions": true},
 		"match": {

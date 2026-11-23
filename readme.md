@@ -230,7 +230,7 @@ flowchart LR
 	- `enabled` (default true), `transient`, `priority` (default 1000), `ignore_budget`
 	- `scope { chat, instructions, active_party, lorebooks, recursion_max, recursion_only }`
 	- `turn_type` (user | universe | any; default user)
-	- `match_turns` (default 4), `match_token_window` (default 2000), `match_cooldown`
+	- `match_turns` (default 4), `match_token_window` (default 2000)
 	- `on_turn_count` (every N turns; 0 disables)
 	- `keyword { list, fuzzy }`, `score_match { k, b, tk }` (BM25), `probability` (0-100)
 - Homes (one manager, one API):

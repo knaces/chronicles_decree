@@ -70,8 +70,8 @@
 	//   The first satisfied condition triggers. An entry with none of the
 	//   three configured is ALWAYS-ON (deliberate default: a silent entry
 	//   is more error-prone). on_turn_count: 1 spells always-on explicitly.
-	//   scope/match_turns/match_token_window/turn_type/match_cooldown
-	//   bound what the keyword method scans and when a method may fire.
+	//   scope/match_turns/match_token_window/turn_type bound what the
+	//   keyword method scans and when a method may fire.
 	"lorebook": {
 		"${entryname}": {
 			"enabled": true,              // master toggle; default true
@@ -79,7 +79,7 @@
 
 			"transient": false,           // late block re-rendered every pull; default false
 			"priority": 1000,             // insertion order; default 1000
-			"ignore_budget": false,       // do not count against the context budget; default false
+			"ignore_budget": false,       // hard insert: always kept, may exceed the lore allocation; default false
 
 			"scope": {                    // text scanned by the keyword method
 				"chat": true,             // chat history; default true
@@ -91,11 +91,12 @@
 			},
 
 			"turn_type": "user",          // role filter for the keyword scan: user | universe | any; default user
-			"match_cooldown": 0,          // minimum turns between triggers; 0 disables; default 0
 
 			// --- Trigger methods (OR, evaluated in this order) ---
-			// 1. turn-count cadence: fires when current turn % N == 0.
-			//    N = 1 fires every turn; 0 disables the method (default 0).
+			// 1. turn-count cadence over universe main responses (assistant
+			//    replies to the user; the greeting is turn 0). Fires when
+			//    current turn % N == 0, so N = 1 fires at 0 and every turn,
+			//    N = 2 fires at 0, 2, 4...; 0 disables the method (default 0).
 			"on_turn_count": 0,
 
 			// 2. keyword/BM25: fires when any keyword matches the scoped

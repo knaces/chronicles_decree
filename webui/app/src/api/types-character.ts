@@ -13,7 +13,6 @@ export interface CharacterEntry {
   turn_type?: "user" | "universe" | "any";
   match_turns?: number;
   match_token_window?: number;
-  match_cooldown?: number;
   on_turn_count?: number;
   keyword?: { list: string[]; fuzzy?: boolean };
   score_match?: { k?: number; b?: number; tk?: number };

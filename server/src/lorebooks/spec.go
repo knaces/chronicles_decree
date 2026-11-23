@@ -134,7 +134,6 @@ type Spec struct {
 	IgnoreBudget    bool       `json:"ignore_budget,omitempty"`
 	Scope           ScopeSpec  `json:"scope"`
 	TurnType        string     `json:"turn_type,omitempty"`
-	MatchCooldown   *int       `json:"match_cooldown,omitempty"`
 	OnTurnCount     *int       `json:"on_turn_count,omitempty"`
 	Probability     *float64   `json:"probability,omitempty"` // 0..100
 	Match           *MatchSpec `json:"match,omitempty"`
@@ -184,7 +183,6 @@ type Entry struct {
 	TurnType         string
 	MatchTurns       int
 	MatchTokenWindow int
-	MatchCooldown    int
 	TurnCount        int
 	Keywords         []string
 	Fuzzy            bool
@@ -213,8 +211,9 @@ type Context struct {
 	Chat         []Turn
 	Instructions string
 	ActiveParty  string
-	// CurrentTurn is the zero-based turn index used for cadence and
-	// cooldown. Zero when unspecified (callers normally pass len(Chat)).
+	// CurrentTurn is the zero-based universe-main-response index used for
+	// cadence. The greeting is turn 0; a chat with no universe reply is also
+	// turn 0. Callers use UniverseTurnIndex(Chat).
 	CurrentTurn int
 }
 
@@ -344,9 +343,8 @@ func (s Spec) Normalize(name string) (Entry, error) {
 	if scope.RecursionOnly < 0 {
 		return Entry{}, fmt.Errorf("lorebook %q: recursion_only must be >= 0", name)
 	}
-	matchCooldown := intValue(s.MatchCooldown, 0)
 	turnCount := intValue(s.OnTurnCount, 0)
-	if matchTurns < 0 || matchTokens < 0 || matchCooldown < 0 || turnCount < 0 {
+	if matchTurns < 0 || matchTokens < 0 || turnCount < 0 {
 		return Entry{}, fmt.Errorf("lorebook %q: match/turn values must be >= 0", name)
 	}
 	keywords := make([]string, 0, len(keyword.List))
@@ -388,7 +386,6 @@ func (s Spec) Normalize(name string) (Entry, error) {
 		TurnType:         turnType,
 		MatchTurns:       matchTurns,
 		MatchTokenWindow: matchTokens,
-		MatchCooldown:    matchCooldown,
 		TurnCount:        turnCount,
 		Keywords:         keywords,
 		Fuzzy:            boolValue(keyword.Fuzzy, true),
@@ -407,7 +404,6 @@ func (e Entry) Spec() Spec {
 	priority := e.Priority
 	matchTurns := e.MatchTurns
 	matchTokens := e.MatchTokenWindow
-	cooldown := e.MatchCooldown
 	turnCount := e.TurnCount
 	fuzzy := e.Fuzzy
 	var probability *float64
@@ -430,10 +426,9 @@ func (e Entry) Spec() Spec {
 			ActiveParty: boolPtr(e.Scope.ActiveParty), Lorebooks: boolPtr(e.Scope.Lorebooks),
 			RecursionMax: intPtr(e.Scope.RecursionMax), RecursionOnly: intPtr(e.Scope.RecursionOnly),
 		},
-		TurnType:      e.TurnType,
-		MatchCooldown: &cooldown,
-		OnTurnCount:   &turnCount,
-		Probability:   probability,
+		TurnType:    e.TurnType,
+		OnTurnCount: &turnCount,
+		Probability: probability,
 		Match: &MatchSpec{
 			MatchTurns:       &matchTurns,
 			MatchTokenWindow: &matchTokens,

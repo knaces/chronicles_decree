@@ -504,7 +504,6 @@
 | `server/src/lorebookmgr/manager_test.go` | `TestValidation` | test |
 | `server/src/lorebookmgr/migrate_test.go` | `TestMigrateLegacyBookNames` | test |
 | `server/src/lorebookmgr/migrate_test.go` | `TestMigrateLegacyBookNamesLeavesCanonical` | test |
-| `server/src/lorebooks/lorebooks_test.go` | `TestCooldown` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestEvaluatePlacements` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestMatchWindowOnlyForMatchers` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestNestedMatchSpec` | test |
@@ -521,7 +520,9 @@
 | `server/src/lorebooks/lorebooks_test.go` | `TestSpecCompressedRoundTrip` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestTag` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestTriggeredKeywordFuzzyAndDisabled` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestTurnCadenceStartsAtZero` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestTurnTypeWindowAndCadence` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestUniverseTurnIndexCountsMainResponses` | test |
 | `server/src/macros/macros_test.go` | `TestExpandAll` | test |
 | `server/src/macros/macros_test.go` | `TestExpandParty` | test |
 | `server/src/macros/macros_test.go` | `TestExpandSelf` | test |
@@ -627,6 +628,7 @@
 | `server/src/scroll/scroll_test.go` | `TestPromptbookToggleAndDangling` | test |
 | `server/src/scroll/scroll_test.go` | `TestRollingAppend` | test |
 | `server/src/scroll/scroll_test.go` | `TestSelfMacroExpansion` | test |
+| `server/src/scroll/scroll_test.go` | `TestTurnCadenceCountsUniverseMainResponses` | test |
 | `server/src/scroll/scroll_test.go` | `TestUserChatDefineBlock` | test |
 | `server/src/scroll/scroll_test.go` | `TestWindowCutoff` | test |
 | `server/src/scroll/state_test.go` | `TestContributorOrderPinned` | test |

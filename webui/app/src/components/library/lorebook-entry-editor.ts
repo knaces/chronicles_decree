@@ -467,7 +467,7 @@ export class LorebookEntryEditor extends LitElement {
           <div class="grid-2">
             <label class="field">cadence <ui-help
               label="turn cadence"
-              text="Turn-count trigger: off, every turn, or every N turns. Every turn is the explicit always-on form."
+              text="Turn-count trigger over universe main responses (the greeting is turn 0): off, every turn, or every N. Every turn is the explicit always-on form."
             ></ui-help>
               <select .value=${cadence} @change=${this.setCadence}>
                 <option value="off">off</option>
@@ -478,14 +478,14 @@ export class LorebookEntryEditor extends LitElement {
             ${cadence === "custom"
               ? html`<label class="field">N (every N turns) <ui-help
                   label="turn interval"
-                  text="Number of turns between firings (minimum 2)."
+                  text="Fires at turn 0, then every N universe responses (2 fires at 0, 2, 4...)."
                 ></ui-help>
                   <input type="number" min="2" .value=${String(spec.on_turn_count ?? 2)}
                     @change=${(e: Event) => this.setSpec({ on_turn_count: this.number(e) })} />
                 </label>`
               : null}
           </div>
-          <span class="hint">off = no turn trigger (stored as 0). every turn is the explicit form of the always-on default.</span>
+          <span class="hint">off = no turn trigger (stored as 0). every turn fires at turn 0 and on every universe response; N fires at 0, N, 2N, ...</span>
         </section>
 
         <section class="group">
@@ -530,15 +530,8 @@ export class LorebookEntryEditor extends LitElement {
               <input type="number" min="0" .value=${String(match.match_token_window ?? 2000)}
                 @change=${(e: Event) => this.setMatch({ match_token_window: this.number(e) })} />
             </label>
-            <label class="field">cooldown (turns) <ui-help
-              label="cooldown"
-              text="Turns that must pass after a firing before this entry may fire again (0 = no cooldown)."
-            ></ui-help>
-              <input type="number" min="0" .value=${String(spec.match_cooldown ?? 0)}
-                @change=${(e: Event) => this.setSpec({ match_cooldown: this.number(e) })} />
-            </label>
           </div>
-          <span class="hint">The window and cooldown are shared by keyword and score matching.</span>
+          <span class="hint">The window is shared by keyword and score matching.</span>
         </section>
 
         <section class="group">

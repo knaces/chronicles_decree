@@ -97,7 +97,6 @@ func (e *Engine) resetCache() {
 	e.loreBaked = nil
 	e.loreAppends = nil
 	e.loreTransient = nil
-	e.loreCooldown = nil
 	e.lorePending = nil
 	e.stateStaticText = ""
 	e.stateVolatile = nil

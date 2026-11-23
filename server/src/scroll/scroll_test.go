@@ -813,6 +813,44 @@ func TestCharacterSelfMacro(t *testing.T) {
 	}
 }
 
+// TestTurnCadenceCountsUniverseMainResponses pins D-123: the greeting is turn
+// 0, and on_turn_count=2 fires at 0, 2, 4..., so one greeting plus one reply
+// (index 1) does not fire while a second reply (index 2) does.
+func TestTurnCadenceCountsUniverseMainResponses(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+
+	everyTwo := 2
+	addLore(t, store, chatID, "EveryTwo", lorebooks.Spec{
+		Description: "fires every second universe response",
+		OnTurnCount: &everyTwo,
+	})
+	member := int64(0)
+	if _, err := store.AppendChatTurnOrigin(ctx, chatID, "assistant", nil, "greeting", "", "greeting"); err != nil {
+		t.Fatalf("append greeting: %v", err)
+	}
+	if _, err := store.AppendChatTurnOrigin(ctx, chatID, "user", &member, "hello", "", ""); err != nil {
+		t.Fatalf("append user: %v", err)
+	}
+	if _, err := store.AppendChatTurnOrigin(ctx, chatID, "assistant", nil, "reply one", "", ""); err != nil {
+		t.Fatalf("append reply one: %v", err)
+	}
+	payload := mustContext(t, m, chatID)
+	if baked := blocksBySource(payload, scroll.SourceLorebookBaked); len(baked) != 0 {
+		t.Fatalf("cadence fired at index 1: %+v", baked)
+	}
+
+	if _, err := store.AppendChatTurnOrigin(ctx, chatID, "assistant", nil, "reply two", "", ""); err != nil {
+		t.Fatalf("append reply two: %v", err)
+	}
+	payload = mustContext(t, m, chatID)
+	if len(blocksBySource(payload, scroll.SourceLorebookBaked)) == 0 &&
+		len(blocksBySource(payload, scroll.SourceLorebookAppend)) == 0 {
+		t.Fatalf("cadence did not fire at index 2")
+	}
+}
+
 // TestLorebookAppendCapForcesRebuild pins the append-overage rule: an append
 // larger than the remaining append budget triggers an early rebuild, and the
 // rebuild re-plans the reference into the baked block when it fits.

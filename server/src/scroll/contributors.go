@@ -194,10 +194,7 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 	if err != nil {
 		return err
 	}
-	if e.loreCooldown == nil {
-		e.loreCooldown = map[string]int64{}
-	}
-	matches := lorebooks.Evaluate(entries, loreCtx, m.lorebookRandFn(), e.loreCooldown)
+	matches := lorebooks.Evaluate(entries, loreCtx, m.lorebookRandFn())
 	baked := make([]lorebooks.Entry, 0, len(matches))
 	transient := make([]lorebooks.Entry, 0, len(matches))
 	for _, match := range matches {

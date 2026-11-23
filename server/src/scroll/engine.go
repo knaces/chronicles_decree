@@ -280,12 +280,11 @@ type Engine struct {
 
 	// Living lorebook state: tags baked into the consolidated static
 	// block, append directives added since the last rebuild, transient
-	// references refreshed every pull, cooldown state, and pending chat
-	// entry ids awaiting re-evaluation.
+	// references refreshed every pull, and pending chat entry ids awaiting
+	// re-evaluation.
 	loreBaked       map[string]bool
 	loreAppends     []Block
 	loreTransient   []Block
-	loreCooldown    map[string]int64
 	lorePending     map[int64]bool
 	loreBakedTokens int
 	loreBudget      int

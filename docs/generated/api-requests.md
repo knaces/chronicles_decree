@@ -308,7 +308,6 @@ Defined in `server/src/lorebooks/spec.go`.
 | `IgnoreBudget` | `ignore_budget` | `bool` |  |
 | `Scope` | `scope` | `ScopeSpec` |  |
 | `TurnType` | `turn_type` | `string` |  |
-| `MatchCooldown` | `match_cooldown` | `*int` |  |
 | `OnTurnCount` | `on_turn_count` | `*int` |  |
 | `Probability` | `probability` | `*float64` | 0..100 |
 | `Match` | `match` | `*MatchSpec` |  |

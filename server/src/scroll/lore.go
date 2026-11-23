@@ -155,11 +155,8 @@ func (e *Engine) refreshTransient(ctx context.Context, m *Manager) error {
 	if err != nil {
 		return err
 	}
-	if e.loreCooldown == nil {
-		e.loreCooldown = map[string]int64{}
-	}
 	var transient []lorebooks.Entry
-	for _, match := range lorebooks.Evaluate(entries, loreCtx, m.lorebookRandFn(), e.loreCooldown) {
+	for _, match := range lorebooks.Evaluate(entries, loreCtx, m.lorebookRandFn()) {
 		if match.Placement != lorebooks.PlacementTransient {
 			continue
 		}
@@ -358,9 +355,10 @@ func loreTurns(turns []storage.ChatTurn, counter tokenizer.Counter) []lorebooks.
 // loreContext builds the scannable text around a chat: filtered turns,
 // active instructions, and the active party cast.
 func (m *Manager) loreContext(ctx context.Context, chatID int64, turns []storage.ChatTurn, counter tokenizer.Counter) (lorebooks.Context, error) {
+	chat := loreTurns(turns, counter)
 	out := lorebooks.Context{
-		Chat:        loreTurns(turns, counter),
-		CurrentTurn: len(turns),
+		Chat:        chat,
+		CurrentTurn: lorebooks.UniverseTurnIndex(chat),
 	}
 	settings, err := m.store.GetUniverseSettings(ctx, chatID)
 	if err != nil {

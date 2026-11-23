@@ -53,7 +53,6 @@ export interface LorebookSpec {
   ignore_budget?: boolean;
   scope?: LorebookScope;
   turn_type?: "user" | "universe" | "any";
-  match_cooldown?: number;
   on_turn_count?: number;
   probability?: number;
   match?: LorebookMatch;

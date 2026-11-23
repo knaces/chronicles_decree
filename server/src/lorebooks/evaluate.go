@@ -89,16 +89,14 @@ func (e Entry) trigger(ctx Context, corpus string, cache map[scopeKey]*textmatch
 	return e.TurnCount <= 0 && len(e.Keywords) == 0, false
 }
 
-// turnCondition reports whether the on_turn_count cadence fires.
+// turnCondition reports whether the on_turn_count cadence fires. CurrentTurn
+// is the zero-based universe-main-response index, so a turn count of 1 fires
+// on turn 0 (the greeting/first reply), 2 fires on 0, 2, 4, and so on.
 func (e Entry) turnCondition(ctx Context) bool {
 	if e.TurnCount <= 0 {
 		return false
 	}
-	turn := ctx.CurrentTurn
-	if turn <= 0 {
-		turn = len(ctx.Chat)
-	}
-	return turn%e.TurnCount == 0
+	return ctx.CurrentTurn%e.TurnCount == 0
 }
 
 // keywordGate applies the keyword/BM25 methods (passes when no keyword
@@ -144,10 +142,28 @@ func turnMatches(t Turn, turnType string) bool {
 	case TurnUser:
 		return t.Role == "user"
 	case TurnUniverse:
+		// Universe main responses are assistant replies to the user. The
+		// greeting is one (origin "greeting"), and party replies are not.
 		return t.Role == "assistant" && (t.Member == nil || *t.Member == 0) && t.Origin != "party"
 	default:
 		return true
 	}
+}
+
+// UniverseTurnIndex is the zero-based count of universe main responses
+// (assistant replies to the user, excluding party). The greeting counts as
+// turn 0; a chat with no universe response yet is also turn 0.
+func UniverseTurnIndex(chat []Turn) int {
+	count := 0
+	for _, t := range chat {
+		if turnMatches(t, TurnUniverse) {
+			count++
+		}
+	}
+	if count <= 1 {
+		return 0
+	}
+	return count - 1
 }
 
 // windowTurns returns the trailing turns selected by the match window:
@@ -177,14 +193,10 @@ func windowTurns(turns []Turn, matchTurns, tokenWindow int) []Turn {
 
 // Evaluate triggers entries against the context. Placements:
 // static for normal matches (baked on rebuild), transient for entries
-// marked transient or fired by probability. state maps entry tags to
-// the last turn index they triggered, enabling match_cooldown.
-func Evaluate(entries []Entry, ctx Context, rand func() float64, state map[string]int64) []Match {
+// marked transient or fired by probability.
+func Evaluate(entries []Entry, ctx Context, rand func() float64) []Match {
 	if rand == nil {
 		rand = mathrand.Float64
-	}
-	if ctx.CurrentTurn == 0 {
-		ctx.CurrentTurn = len(ctx.Chat)
 	}
 	maxLevel := 0
 	for _, e := range entries {
@@ -210,11 +222,6 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64, state map[strin
 			if e.Scope.RecursionOnly > 0 && level == 0 {
 				continue
 			}
-			if e.MatchCooldown > 0 && state != nil {
-				if last, ok := state[e.Tag()]; ok && int64(ctx.CurrentTurn)-last < int64(e.MatchCooldown) {
-					continue
-				}
-			}
 			matched, roll := e.trigger(ctx, corpus, prepared)
 			if !matched && !roll {
 				continue
@@ -233,9 +240,6 @@ func Evaluate(entries []Entry, ctx Context, rand func() float64, state map[strin
 				placement = PlacementTransient
 			}
 			chosen[e.Tag()] = Match{Entry: e, Placement: placement}
-			if state != nil {
-				state[e.Tag()] = int64(ctx.CurrentTurn)
-			}
 			corpus += e.Description + "\n"
 			added = true
 		}

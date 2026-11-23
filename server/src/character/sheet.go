@@ -62,20 +62,20 @@ type Character struct {
 //	notes:       enabled, transient, fuzzy character-name keyword
 type Entry struct {
 	// Content is the prompt text; empty content never renders.
-	Content          string                `json:"content"`
-	Enabled          *bool                 `json:"enabled,omitempty"`
-	Transient        *bool                 `json:"transient,omitempty"`
-	Priority         *int                  `json:"priority,omitempty"`
-	IgnoreBudget     bool                  `json:"ignore_budget,omitempty"`
-	Scope            *lorebooks.ScopeSpec  `json:"scope,omitempty"`
-	TurnType         string                `json:"turn_type,omitempty"`
-	MatchTurns       *int                  `json:"match_turns,omitempty"`
-	MatchTokenWindow *int                  `json:"match_token_window,omitempty"`
-	MatchCooldown    *int                  `json:"match_cooldown,omitempty"`
-	OnTurnCount      *int                  `json:"on_turn_count,omitempty"`
-	Keyword          *lorebooks.Keyword    `json:"keyword,omitempty"`
-	ScoreMatch       *lorebooks.ScoreMatch `json:"score_match,omitempty"`
-	Probability      *float64              `json:"probability,omitempty"`
+	Content          string               `json:"content"`
+	Enabled          *bool                `json:"enabled,omitempty"`
+	Transient        *bool                `json:"transient,omitempty"`
+	Priority         *int                 `json:"priority,omitempty"`
+	IgnoreBudget     bool                 `json:"ignore_budget,omitempty"`
+	Scope            *lorebooks.ScopeSpec `json:"scope,omitempty"`
+	TurnType         string               `json:"turn_type,omitempty"`
+	MatchTurns       *int                 `json:"match_turns,omitempty"`
+	MatchTokenWindow *int                 `json:"match_token_window,omitempty"`
+
+	OnTurnCount *int                  `json:"on_turn_count,omitempty"`
+	Keyword     *lorebooks.Keyword    `json:"keyword,omitempty"`
+	ScoreMatch  *lorebooks.ScoreMatch `json:"score_match,omitempty"`
+	Probability *float64              `json:"probability,omitempty"`
 }
 
 // Spec renders the entry in the shared lorebook shape (content becomes
@@ -89,7 +89,6 @@ func (e Entry) Spec() lorebooks.Spec {
 		TurnType:         e.TurnType,
 		MatchTurns:       e.MatchTurns,
 		MatchTokenWindow: e.MatchTokenWindow,
-		MatchCooldown:    e.MatchCooldown,
 		OnTurnCount:      e.OnTurnCount,
 		Keyword:          e.Keyword,
 		ScoreMatch:       e.ScoreMatch,
@@ -117,7 +116,6 @@ func entryFromSpec(content string, spec lorebooks.Spec, transient *bool) Entry {
 		TurnType:         spec.TurnType,
 		MatchTurns:       spec.MatchTurns,
 		MatchTokenWindow: spec.MatchTokenWindow,
-		MatchCooldown:    spec.MatchCooldown,
 		OnTurnCount:      spec.OnTurnCount,
 		Keyword:          spec.Keyword,
 		Probability:      spec.Probability,
