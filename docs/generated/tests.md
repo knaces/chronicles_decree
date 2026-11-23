@@ -618,6 +618,7 @@
 | `server/src/scroll/budget_test.go` | `TestHardErrorWhenIgnoreBudgetLoreExceedsWindow` | test |
 | `server/src/scroll/budget_test.go` | `TestHardErrorWhenInstructionsConsumeWindow` | test |
 | `server/src/scroll/budget_test.go` | `TestIgnoreBudgetLoreIsAlwaysKept` | test |
+| `server/src/scroll/budget_test.go` | `TestLoreBudgetForClampsAndRounds` | test |
 | `server/src/scroll/budget_test.go` | `TestLoreStarvesBeforeHistory` | test |
 | `server/src/scroll/budget_test.go` | `TestOverageAppendIgnoresGlobalRoom` | test |
 | `server/src/scroll/budget_test.go` | `TestTotalLoreCapIncludesTransient` | test |
@@ -640,9 +641,12 @@
 | `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetShares` | test |
 | `server/src/scroll/response_id_test.go` | `TestResponseIDReusedOnlyForCurrentPrefix` | test |
 | `server/src/scroll/reuse_internal_test.go` | `TestReusableResponseIDRequiresMatchingPrefix` | test |
+| `server/src/scroll/scroll_test.go` | `TestCharacterCompressedPrefix` | test |
 | `server/src/scroll/scroll_test.go` | `TestCharacterSelfMacro` | test |
 | `server/src/scroll/scroll_test.go` | `TestChatDefineUsesUserPersona` | test |
+| `server/src/scroll/scroll_test.go` | `TestChatLoreAppendOrderStable` | test |
 | `server/src/scroll/scroll_test.go` | `TestChatScopedPromptbookRefs` | test |
+| `server/src/scroll/scroll_test.go` | `TestCompressedLoreRendering` | test |
 | `server/src/scroll/scroll_test.go` | `TestCompressedTextInPayload` | test |
 | `server/src/scroll/scroll_test.go` | `TestContextWindowLayout` | test |
 | `server/src/scroll/scroll_test.go` | `TestDirtyEditRebuild` | test |
@@ -662,6 +666,7 @@
 | `server/src/scroll/scroll_test.go` | `TestPromptbookPostPlacement` | test |
 | `server/src/scroll/scroll_test.go` | `TestPromptbookStaticOrder` | test |
 | `server/src/scroll/scroll_test.go` | `TestPromptbookToggleAndDangling` | test |
+| `server/src/scroll/scroll_test.go` | `TestRequiredInstructionScope` | test |
 | `server/src/scroll/scroll_test.go` | `TestRollingAppend` | test |
 | `server/src/scroll/scroll_test.go` | `TestSelfMacroExpansion` | test |
 | `server/src/scroll/scroll_test.go` | `TestTurnCadenceCountsUniverseMainResponses` | test |

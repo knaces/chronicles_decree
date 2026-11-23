@@ -159,6 +159,10 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | A-03 | Pools are process-wide and outlive a chat close (`forgetChat` no longer sweeps them); the per-second tick evicts a pool only after `poolIdleTTL` (one hour) with no active call, so learned capacity/cooldown survives an unrelated tab close. |
 | A-04 | Only a hard-pinned provider selector is part of the pool key (`ProviderSticky`); a soft selector is a preference, so those connections share the auto pool and its cap. |
 | A-05 | With adaptive pools disabled, a 429/503 `Retry-After` raises the retry wait (capped by `max_cooldown_secs`); wrapped HTTP errors are recognized via `errors.As` in both the wait and the pool cooldown. |
+| S-07 | `loreContext` uses `InstructionSet.Enabled`, so a required set is scanned by keyword scope even when its toggle default is off, matching the prompt. |
+| S-08 | Universe and character renderings expand `{{self}}` in the compressed form, and character entries keep their `Name:` / `Name / entry:` prefix, so an accepted compression reads like the original. |
+| S-09 | `LoreBudgetFor` is the single ceiling formula (clamps 64000/80, nearest-token rounding); the engine delegates to it, so the preview and the engine agree. |
+| S-11 | Pending chat lore edits are applied in ascending reference order, so the same inputs produce the same prompt text and prompt-cache key. |
 | C-07 | A raw-empty reply fails with `upstream`; a rule/action-suppressed reply emits `done` with no draft and no reactions; an empty universe reaction skips its turn; whitespace-only variants are rejected by regeneration and skipped by commit. |
 | A-12 (part) | The Kobold reader no longer drops a final token sent together with `finish_reason`. |
 | S-01 | Probability is rolled at most once per entry per pull and never in a recursion pass; an already-transient entry rolls first (a hit skips keyword/score), and a failed roll can no longer be re-rolled into a success by a later pass. |

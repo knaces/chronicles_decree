@@ -119,6 +119,7 @@ func (m *Manager) loadLoreEntries(ctx context.Context, chatID int64) ([]lorebook
 				for i := range entries {
 					if entries[i].Home == lorebooks.HomeUniverse {
 						entries[i].Description = macros.ExpandSelf(entries[i].Description, self)
+						entries[i].Compressed = macros.ExpandSelf(entries[i].Compressed, self)
 						entries[i].Keywords = expandKeywords(entries[i].Keywords, self)
 					}
 				}
@@ -172,9 +173,16 @@ func (m *Manager) characterNoteEntries(ctx context.Context, chatID int64) ([]lor
 
 	var entries []lorebooks.Entry
 	var nextID int64 = 1
-	add := func(name string, spec lorebooks.Spec, self string) {
-		if strings.TrimSpace(spec.Description) == "" {
+	add := func(name, prefix, body string, spec lorebooks.Spec, self string) {
+		body = strings.TrimSpace(body)
+		if body == "" {
 			return
+		}
+		// The entity prefix and {{self}} apply to whichever rendering wins, so
+		// an accepted compressed form reads like the original.
+		spec.Description = prefix + macros.ExpandSelf(body, self)
+		if c := strings.TrimSpace(spec.Compressed); c != "" {
+			spec.Compressed = prefix + macros.ExpandSelf(c, self)
 		}
 		if spec.Keyword == nil {
 			spec.Keyword = &lorebooks.Keyword{}
@@ -192,14 +200,10 @@ func (m *Manager) characterNoteEntries(ctx context.Context, chatID int64) ([]lor
 	for _, ch := range sources {
 		display := identity.DisplayName(ch.Name)
 		if text := strings.TrimSpace(ch.Description.Content); text != "" {
-			spec := ch.Description.Spec()
-			spec.Description = display + ":\n" + macros.ExpandSelf(text, display)
-			add(display+" description", spec, display)
+			add(display+" description", display+":\n", text, ch.Description.Spec(), display)
 		}
 		if text := strings.TrimSpace(ch.Notes.Content); text != "" {
-			spec := ch.Notes.Spec()
-			spec.Description = display + ":\n" + macros.ExpandSelf(text, display)
-			add(display+" notes", spec, display)
+			add(display+" notes", display+":\n", text, ch.Notes.Spec(), display)
 		}
 		names := make([]string, 0, len(ch.Entries))
 		for name := range ch.Entries {
@@ -207,14 +211,7 @@ func (m *Manager) characterNoteEntries(ctx context.Context, chatID int64) ([]lor
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			spec := ch.Entries[name]
-			if spec.Keyword == nil {
-				spec.Keyword = &lorebooks.Keyword{}
-			}
-			if body := strings.TrimSpace(spec.Description); body != "" {
-				spec.Description = display + " / " + name + ":\n" + macros.ExpandSelf(body, display)
-			}
-			add(display+": "+name, spec, display)
+			add(display+": "+name, display+" / "+name+":\n", ch.Entries[name].Description, ch.Entries[name], display)
 		}
 	}
 	return entries, nil

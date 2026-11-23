@@ -190,17 +190,21 @@ func PreviewBudget(mcw int, cfg defaults.Budget, hard BudgetHard, loreBudget, lo
 }
 
 // LoreBudgetFor is the configured lore ceiling: the smaller non-zero side of
-// `lore_tokens` and `lore_percent × MCW`. Both zero means uncapped (0).
+// `lore_tokens` (0..64000) and `lore_percent` (0..80) x MCW, rounded to the
+// nearest token. Both zero means uncapped (0). The engine and the Settings /
+// preview path share this one formula.
 func LoreBudgetFor(mcw int, cfg defaults.Budget) int {
 	if mcw <= 0 {
 		mcw = DefaultMaxWindow
 	}
+	tokens := clampInt(cfg.LoreTokens, 0, 64000)
+	percent := clampInt(cfg.LorePercent, 0, 80)
 	caps := make([]int, 0, 2)
-	if cfg.LoreTokens > 0 {
-		caps = append(caps, cfg.LoreTokens)
+	if tokens > 0 {
+		caps = append(caps, tokens)
 	}
-	if cfg.LorePercent > 0 {
-		caps = append(caps, int(math.Round(float64(mcw*cfg.LorePercent)/100)))
+	if percent > 0 {
+		caps = append(caps, int(math.Round(float64(mcw*percent)/100)))
 	}
 	if len(caps) == 0 {
 		return 0

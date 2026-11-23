@@ -911,6 +911,148 @@ func TestCharacterSelfMacro(t *testing.T) {
 	}
 }
 
+// TestRequiredInstructionScope pins S-07: a required instruction set is part
+// of the scannable scope text even when its default_toggle is off, because
+// the prompt always renders it.
+func TestRequiredInstructionScope(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStackCard(t, `{
+	  "name": "CYOA",
+	  "instructions": [
+	    {"name":"required","instructions":"Magic is common.","required":true,"default_toggle":false}
+	  ],
+	  "scenarios": [{"name":"pokemon","instruction":"Gyms and routes."}]
+	}`)
+	addTurns(t, store, chatID, 1)
+	addLore(t, store, chatID, "Ley", lorebooks.Spec{
+		Description: "Ley lines hum.",
+		Keyword:     &lorebooks.Keyword{List: []string{"magic is common"}},
+		Scope:       lorebooks.ScopeSpec{Instructions: boolPtr(true)},
+	})
+	payload := mustContext(t, m, chatID)
+	baked := blocksBySource(payload, scroll.SourceLorebookBaked)
+	if len(baked) != 1 || !strings.Contains(baked[0].Text, "Ley lines hum.") {
+		t.Fatalf("required-scoped entry did not fire: %+v", baked)
+	}
+}
+
+// TestCompressedLoreRendering pins S-08: an accepted compressed rendering
+// keeps {{self}} expansion (universe) and the character prefix (G5).
+func TestCompressedLoreRendering(t *testing.T) {
+	t.Parallel()
+	m, _, chatID := newStackCard(t, `{
+	  "name": "CYOA",
+	  "lorebook": {"Realm": {"description": "Long {{self}} text.", "compressed": "Short {{self}} text.", "on_turn_count": 1}}
+	}`)
+	payload := mustContext(t, m, chatID)
+	baked := blocksBySource(payload, scroll.SourceLorebookBaked)
+	if len(baked) != 1 {
+		t.Fatalf("baked blocks = %d, want 1", len(baked))
+	}
+	text := baked[0].Text
+	if !strings.Contains(text, "Short CYOA text.") {
+		t.Fatalf("compressed rendering not expanded:\n%s", text)
+	}
+	if strings.Contains(text, "{{self}}") || strings.Contains(text, "Long CYOA text.") {
+		t.Fatalf("wrong rendering in payload:\n%s", text)
+	}
+}
+
+// TestCharacterCompressedPrefix pins S-08 for character extra lore: the
+// entity prefix survives and {{self}} expands inside the compressed form.
+func TestCharacterCompressedPrefix(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+	chars := character.New(store)
+	one := 1
+	sheet, err := chars.Create(ctx, character.Character{
+		Name: "Mira",
+		Entries: map[string]lorebooks.Spec{
+			"gate": {
+				Description: "Long gate text.",
+				Compressed:  "{{self}} guards it.",
+				OnTurnCount: &one,
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	if err := store.PutPartyMember(ctx, chatID, storage.PartyMember{ID: 1, Persona: sheet.ID}); err != nil {
+		t.Fatalf("PutPartyMember: %v", err)
+	}
+	m.Notify(chatID, scroll.Change{Kind: scroll.ChangeParty})
+
+	baked := blocksBySource(mustContext(t, m, chatID), scroll.SourceLorebookBaked)
+	if len(baked) != 1 {
+		t.Fatalf("baked blocks = %d, want 1", len(baked))
+	}
+	text := baked[0].Text
+	if !strings.Contains(text, "Mira / gate:\nMira guards it.") {
+		t.Fatalf("compressed character entry lost its prefix:\n%s", text)
+	}
+	if strings.Contains(text, "{{self}}") || strings.Contains(text, "Long gate text.") {
+		t.Fatalf("wrong rendering in payload:\n%s", text)
+	}
+}
+
+// TestChatLoreAppendOrderStable pins S-11: multiple pending chat edits append
+// in ascending reference order, so prompt text (and its cache key) cannot vary
+// with map iteration.
+func TestChatLoreAppendOrderStable(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+	addTurns(t, store, chatID, 1)
+	if _, err := m.ContextWindow(ctx, chatID); err != nil {
+		t.Fatalf("initial ContextWindow: %v", err)
+	}
+
+	first := addLore(t, store, chatID, "Alpha", lorebooks.Spec{
+		Description: "Alpha reply.",
+		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+	})
+	second := addLore(t, store, chatID, "Beta", lorebooks.Spec{
+		Description: "Beta reply.",
+		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+	})
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate opens", ""); err != nil {
+		t.Fatalf("append: %v", err)
+	}
+	mustContext(t, m, chatID) // both entries append
+
+	updateLore(t, store, chatID, first.ID, "Alpha", lorebooks.Spec{
+		Description: "Alpha changed.",
+		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+	})
+	updateLore(t, store, chatID, second.ID, "Beta", lorebooks.Spec{
+		Description: "Beta changed.",
+		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+	})
+	// Two edits land in one pull; ascending ids must order the updates.
+	m.Notify(chatID, scroll.Change{Kind: scroll.ChangeLorebook, RefID: second.ID, Action: scroll.LorebookUpdated})
+	m.Notify(chatID, scroll.Change{Kind: scroll.ChangeLorebook, RefID: first.ID, Action: scroll.LorebookUpdated})
+
+	appends := blocksBySource(mustContext(t, m, chatID), scroll.SourceLorebookAppend)
+	if len(appends) < 2 {
+		t.Fatalf("appends = %d, want at least 2", len(appends))
+	}
+	wantFirst := lorebooks.Tag(lorebooks.HomeChat, first.ID)
+	wantSecond := lorebooks.Tag(lorebooks.HomeChat, second.ID)
+	gotFirst := appends[len(appends)-2]
+	gotSecond := appends[len(appends)-1]
+	if gotFirst.Name != wantFirst || gotSecond.Name != wantSecond {
+		t.Fatalf("update order = %q then %q, want %q then %q",
+			gotFirst.Name, gotSecond.Name, wantFirst, wantSecond)
+	}
+	if !strings.Contains(gotFirst.Text, "(Updated) Alpha changed.") ||
+		!strings.Contains(gotSecond.Text, "(Updated) Beta changed.") {
+		t.Fatalf("update text = %q / %q", gotFirst.Text, gotSecond.Text)
+	}
+}
+
 // TestTurnCadenceCountsUniverseMainResponses pins D-123: the greeting is turn
 // 0, and on_turn_count=2 fires at 0, 2, 4..., so one greeting plus one reply
 // (index 1) does not fire while a second reply (index 2) does.

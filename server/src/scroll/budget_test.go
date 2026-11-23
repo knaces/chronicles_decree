@@ -7,11 +7,41 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/user"
 )
+
+// TestLoreBudgetForClampsAndRounds pins the one lore-ceiling formula shared by
+// the engine and the preview: nearest-token rounding, the settings clamps, and
+// the default window when MCW is unknown.
+func TestLoreBudgetForClampsAndRounds(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		mcw  int
+		cfg  defaults.Budget
+		want int
+	}{
+		{"percent rounds down", 48001, defaults.Budget{LorePercent: 10}, 4800},
+		{"percent rounds up", 48005, defaults.Budget{LorePercent: 10}, 4801},
+		{"token side wins when smaller", 48000, defaults.Budget{LoreTokens: 2048, LorePercent: 10}, 2048},
+		{"percent side wins when smaller", 16000, defaults.Budget{LoreTokens: 4000, LorePercent: 10}, 1600},
+		{"tokens are clamped", 48000, defaults.Budget{LoreTokens: 999999}, 64000},
+		{"percent is clamped", 48000, defaults.Budget{LorePercent: 200}, 38400},
+		{"both zero is uncapped", 48000, defaults.Budget{}, 0},
+		{"unknown mcw uses the default window", 0, defaults.Budget{LorePercent: 10}, 4800},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := scroll.LoreBudgetFor(tc.mcw, tc.cfg); got != tc.want {
+				t.Fatalf("LoreBudgetFor(%d, %+v) = %d, want %d", tc.mcw, tc.cfg, got, tc.want)
+			}
+		})
+	}
+}
 
 // TestBakedLoreBudgetDropsOversizedEntries pins the 25% MCW cap.
 func TestBakedLoreBudgetDropsOversizedEntries(t *testing.T) {

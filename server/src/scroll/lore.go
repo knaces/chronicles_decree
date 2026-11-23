@@ -129,7 +129,15 @@ func (e *Engine) applyLoreChanges(ctx context.Context, m *Manager, turns []stora
 	appendCap := m.loreAppendCap(ctx, e.mcw(), e.loreBakedTokens+tokensOf(e.loreTransient))
 	used := tokensOf(e.loreAppends)
 	corpus := e.loreCorpus()
+	// A pull can consume several pending edits; ascending ids keep the append
+	// order stable so identical inputs produce identical prompt text (and
+	// therefore the same prompt-cache key).
+	ids := make([]int64, 0, len(e.lorePending))
 	for id := range e.lorePending {
+		ids = append(ids, id)
+	}
+	sort.Slice(ids, func(i, j int) bool { return ids[i] < ids[j] })
+	for _, id := range ids {
 		entry, ok := byID[id]
 		tag := lorebooks.Tag(lorebooks.HomeChat, id)
 		if !ok || !entry.Enabled {
@@ -387,7 +395,7 @@ func (m *Manager) loreContext(ctx context.Context, chatID int64, turns []storage
 			instToggles := parseToggles(settings[SettingTogglesKey])
 			var b strings.Builder
 			for _, ins := range card.Instructions {
-				if !enabled(instToggles, ins.Name, ins.DefaultToggle) {
+				if !ins.Enabled(instToggles) {
 					continue
 				}
 				b.WriteString(ins.Instructions)

@@ -85,23 +85,10 @@ func clampInt(v, lo, hi int) int {
 }
 
 // loreBudget resolves the effective LORE_BUDGET ceiling (never the actual
-// LB usage). The effective cap is the smallest non-zero of the absolute token
-// limit and the percentage of MCW. A zero result means "no cap".
+// LB usage). The preview shares LoreBudgetFor, so the inspector number cannot
+// diverge from what the engine enforces.
 func (m *Manager) loreBudget(ctx context.Context, mcw int) int {
-	s := m.scrollSettings(ctx)
-	tokens := clampInt(s.Budget.LoreTokens, 0, 64000)
-	percent := clampInt(s.Budget.LorePercent, 0, 80)
-	cap := 0
-	if tokens > 0 {
-		cap = tokens
-	}
-	if percent > 0 && mcw > 0 {
-		pct := mcw * percent / 100
-		if cap == 0 || pct < cap {
-			cap = pct
-		}
-	}
-	return cap
+	return LoreBudgetFor(mcw, m.scrollSettings(ctx).Budget)
 }
 
 // allowLoreOverage reports whether lore above the ceiling is kept (and charged

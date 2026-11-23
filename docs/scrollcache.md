@@ -118,6 +118,14 @@ Lore is soft except for entries marked `ignore_budget`.
   probability-fired references, re-rolled every pull, ordered by priority.
 - **G5**: character `description`/`notes`/`entries` enter the same pipeline.
 
+**Rendering**
+
+An accepted `compressed` form replaces the description in the prompt;
+matching still uses the original description. Universe and character-sheet
+renderings expand `{{self}}` in both forms, and a character entry keeps its
+`Name:` / `Name / entry:` line in the compressed form. Chat and user books
+leave `{{self}}` literal (it is authored for the entity, not the chat).
+
 **Trigger methods** (per entry, first success wins): turn cadence → keyword →
 score → probability.
 
@@ -150,6 +158,10 @@ score → probability.
   budget always exists. `ignore_budget` references are inserted first and may
   exceed the cap; the rest fill the budget in priority order. `(Updated)`
   directives always append.
+- The ceiling has **one implementation**, `LoreBudgetFor`: `lore_tokens` is
+  clamped to 0–64000, `lore_percent` to 0–80, the percent side is rounded to
+  the nearest token, and both zero means uncapped. The engine and the
+  Settings / `/scroll/preview` number share it, so they cannot drift.
 - The **window fit** above still applies to `ignore_budget` lore: it may exceed
   the lore budget, not MCW.
 
