@@ -3,6 +3,7 @@ package chat_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"chronicles-decree/server/src/apperr"
@@ -326,13 +327,17 @@ func TestUpdateSettingsClearsSwipes(t *testing.T) {
 	if groups, err := m.ListDraftGroups(ctx, chatID); err != nil || len(groups) > 1 {
 		t.Fatalf("drafts after settings change = %+v, %v", groups, err)
 	}
-	// The selected variant was committed, not dropped.
+	// The selected variant was committed, not dropped, and the new scenario's
+	// opener was appended at the tail.
 	turns, err = store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
-	if len(turns) != 2 || turns[1].Text != "reply two" {
+	if len(turns) != 3 || turns[1].Text != "reply two" {
 		t.Fatalf("turns after settings change = %+v", turns)
+	}
+	if turns[2].Origin != "greeting" || turns[2].Text == "" {
+		t.Fatalf("scenario switch did not append a greeting: %+v", turns)
 	}
 }
 
@@ -378,5 +383,111 @@ func TestGreetingTurnFollowsSelection(t *testing.T) {
 	}
 	if turns[0].Text != updated.Greetings[1] {
 		t.Fatalf("greeting text = %q, want %q", turns[0].Text, updated.Greetings[1])
+	}
+}
+
+// TestScenarioSwitchAppendsGreeting pins C-01: switching scenarios appends the
+// new opener at the tail and never rewrites history, even when the first turn
+// is a normal reply (the old sync mistook it for the greeting).
+func TestScenarioSwitchAppendsGreeting(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"first reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hello", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+	turns, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	// Leave only the reply so it is turn 0: the shape that used to be rewritten.
+	for i := 0; i < len(turns)-1; i++ {
+		if err := m.DeleteTurn(ctx, chatID, turns[i].ID); err != nil {
+			t.Fatalf("DeleteTurn %d: %v", turns[i].ID, err)
+		}
+	}
+	before, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	if len(before) != 1 || before[0].Role != "assistant" {
+		t.Fatalf("fixture turns = %+v", before)
+	}
+
+	scenario := "pokemon"
+	info, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario})
+	if err != nil {
+		t.Fatalf("switch scenario: %v", err)
+	}
+	after, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after switch: %v", err)
+	}
+	if len(after) != 2 {
+		t.Fatalf("turns after switch = %+v, want the reply plus one greeting", after)
+	}
+	if after[0].ID != before[0].ID || after[0].Text != before[0].Text {
+		t.Fatalf("history was rewritten: %+v -> %+v", before[0], after[0])
+	}
+	last := after[1]
+	if last.Role != "assistant" || last.Origin != "greeting" ||
+		last.Meta.OwnerKind != "greeting" {
+		t.Fatalf("appended greeting = %+v", last)
+	}
+	if info.GreetingIndex == nil || *info.GreetingIndex != 0 {
+		t.Fatalf("greeting index after switch = %v", info.GreetingIndex)
+	}
+	if !strings.HasPrefix(last.Text, "greet one") {
+		t.Fatalf("appended greeting text = %q", last.Text)
+	}
+}
+
+// TestGreetingSwipeRewritesNewestGreeting pins the tail arrows after an append:
+// the newest greeting is rewritten and earlier turns are untouched.
+func TestGreetingSwipeRewritesNewestGreeting(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"first reply"}}, fakeSecrets{})
+	if err := m.Reply(ctx, chatID, "hello", noopEmit); err != nil {
+		t.Fatalf("Reply: %v", err)
+	}
+	commitDrafts(t, m, chatID)
+	scenario := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
+		t.Fatalf("switch scenario: %v", err)
+	}
+	before, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
+	one := 1
+	updated, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{GreetingIndex: &one})
+	if err != nil {
+		t.Fatalf("select greeting: %v", err)
+	}
+	if len(updated.Greetings) < 2 {
+		t.Fatalf("greetings = %+v", updated.Greetings)
+	}
+	after, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after swipe: %v", err)
+	}
+	if len(after) != len(before) {
+		t.Fatalf("swipe changed the turn count: %d -> %d", len(before), len(after))
+	}
+	for i := 0; i < len(before)-1; i++ {
+		if after[i].ID != before[i].ID || after[i].Text != before[i].Text {
+			t.Fatalf("swipe touched turn %d: %+v -> %+v", i, before[i], after[i])
+		}
+	}
+	last := after[len(after)-1]
+	if last.ID != before[len(before)-1].ID || last.Origin != "greeting" {
+		t.Fatalf("swipe target = %+v, want the appended greeting", last)
+	}
+	if last.Text != updated.Greetings[1] {
+		t.Fatalf("greeting text = %q, want %q", last.Text, updated.Greetings[1])
 	}
 }

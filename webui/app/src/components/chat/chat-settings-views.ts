@@ -83,7 +83,7 @@ export function renderGeneralTab(host: GeneralHost) {
     <div class="grid">
       <label>Scenario <ui-help
         label="scenario"
-        text="Switches the active scenario: instruction, greeting set, and image style. Changing it finalizes pending drafts and resets the greeting."
+        text="Switches the active scenario: instruction, greeting set, and image style. Changing it finalizes pending drafts and appends the new scenario's greeting at the end of the chat (an empty chat seeds it as the opening)."
       ></ui-help>
         <ui-select
           .items=${[

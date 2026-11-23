@@ -613,7 +613,9 @@ first wins).
   assistant reply becomes the tail and stays swipeable. A committed greeting is also a tail when it is the
   newest turn; its arrows pick another scenario first message
   (`PATCH /chats/{id} {greeting_index}`), matching the swipe concept for a
-  non-LLM opening.
+  non-LLM opening. A scenario switch never rewrites history: it appends the
+  new scenario's greeting at the tail, or reseeds the greeting draft on an
+  empty chat.
 - Chat text renders through the client formatter (`state/rich-text.ts`):
   HTML comments are stripped, and headings, code fences, pipe tables, quotes,
   flat lists, emphasis, and dialogue/action colors are rendered as escaped
@@ -781,7 +783,10 @@ response modes are distinct and must not be described as one path:
   or editing updates that draft. Commit appends the selected greeting as a normal
   assistant turn with `origin=greeting` and clears the group. The first user
   prompt finalizes it through the normal group-commit path. Once committed, the
-  greeting is a normal inline-editable turn.
+  greeting is a normal inline-editable turn. A scenario switch appends the new
+  scenario's greeting at the tail of a non-empty chat (an empty chat reseeds the
+  draft instead), and the greeting arrows rewrite only the newest committed
+  greeting — never a normal reply.
 
 ## Full-text history search
 

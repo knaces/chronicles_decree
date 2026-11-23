@@ -102,7 +102,11 @@ const cardJSON = `{
      "instruction": "Gyms and routes.",
      "post_instruction": "Stamp badges.",
      "image_style": "SCENARIO STYLE",
-     "first_messages": ["greet one", "greet two", "greet three", "hello {{user}} from {{universe}}"]}
+     "first_messages": ["greet one", "greet two", "greet three", "hello {{user}} from {{universe}}"]},
+    {"name": "noir", "note": "rain",
+     "instruction": "Rain and neon.",
+     "post_instruction": "Cue the sax.",
+     "first_messages": ["noir one", "noir two"]}
   ],
   "regex": {
     "from_provider": [

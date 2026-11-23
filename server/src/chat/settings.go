@@ -93,8 +93,10 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 	}
 
 	values := map[string]string{}
+	scenarioChanged := false
 	if patch.Scenario != nil {
 		name := strings.TrimSpace(*patch.Scenario)
+		scenarioChanged = name != settings[SettingScenario]
 		if name != "" {
 			if _, ok := card.Scenario(name); !ok {
 				return fmt.Errorf("%w: universe %q has no scenario %q",
@@ -105,8 +107,9 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		settings[SettingScenario] = name
 		// A scenario switch invalidates the old greeting selection. Pick
 		// the new scenario's first greeting (or none) unless the caller
-		// also supplies an explicit index below.
-		if patch.GreetingIndex == nil {
+		// also supplies an explicit index below. A same-value save keeps
+		// the selection and the draft untouched.
+		if scenarioChanged && patch.GreetingIndex == nil {
 			reset := -1
 			if name != "" {
 				if sc, ok := card.Scenario(name); ok && len(sc.FirstMessages) > 0 {
@@ -288,7 +291,7 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 	// a scenario switch discards the greeting draft instead of committing it,
 	// every transient group is committed, and queued work for the old
 	// settings context is cancelled.
-	if patch.Scenario != nil {
+	if scenarioChanged {
 		if err := m.deleteGreetingDraftLocked(ctx, chatID); err != nil {
 			return err
 		}
@@ -302,12 +305,23 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 	if err := m.store.SetUniverseSettings(ctx, chatID, values); err != nil {
 		return err
 	}
-	if patch.Scenario != nil {
-		if err := m.ensureGreetingGroupLocked(ctx, chatID); err != nil {
+	if scenarioChanged {
+		// Empty history keeps the greeting as an editable draft (the first
+		// post). A story already in progress gets the new scenario's opener
+		// appended at the tail; no existing turn is ever rewritten.
+		turns, err := m.store.ListChatTurns(ctx, chatID)
+		if err != nil {
+			return err
+		}
+		if len(turns) == 0 {
+			if err := m.ensureGreetingGroupLocked(ctx, chatID); err != nil {
+				return err
+			}
+		} else if err := m.appendScenarioGreetingLocked(ctx, chatID); err != nil {
 			return err
 		}
 	}
-	if patch.Scenario != nil || patch.GreetingIndex != nil {
+	if !scenarioChanged && patch.GreetingIndex != nil {
 		if err := m.syncGreetingTurnLocked(ctx, chatID); err != nil {
 			return err
 		}

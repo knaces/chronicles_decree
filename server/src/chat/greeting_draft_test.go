@@ -88,8 +88,8 @@ func TestGreetingDraftReseedsOnScenarioChange(t *testing.T) {
 	if _, err := m.ListDraftGroups(ctx, info.ID); err != nil {
 		t.Fatalf("seed greeting: %v", err)
 	}
-	pokemon := "pokemon"
-	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{Scenario: &pokemon}); err != nil {
+	noir := "noir"
+	if _, err := m.UpdateSettings(ctx, info.ID, chat.SettingsPatch{Scenario: &noir}); err != nil {
 		t.Fatalf("scenario switch: %v", err)
 	}
 	groups, err := m.ListDraftGroups(ctx, info.ID)
@@ -99,7 +99,7 @@ func TestGreetingDraftReseedsOnScenarioChange(t *testing.T) {
 	if len(groups) != 1 || len(groups[0].Drafts) != 1 {
 		t.Fatalf("reseeded greeting = %+v", groups)
 	}
-	if groups[0].Drafts[0].Total != 4 || groups[0].Drafts[0].Index != 0 {
+	if groups[0].Drafts[0].Total != 2 || groups[0].Drafts[0].Index != 0 {
 		t.Fatalf("reseeded greeting = %+v", groups[0].Drafts[0])
 	}
 }

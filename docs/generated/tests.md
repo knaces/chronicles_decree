@@ -295,9 +295,11 @@
 | `server/src/chat/reply_test.go` | `TestReplyTransportErrorKeepsUserTurn` | test |
 | `server/src/chat/reply_test.go` | `TestReplyWithoutConnection` | test |
 | `server/src/chat/search_test.go` | `TestSearchFanOut` | test |
+| `server/src/chat/settings_test.go` | `TestGreetingSwipeRewritesNewestGreeting` | test |
 | `server/src/chat/settings_test.go` | `TestGreetingTurnFollowsSelection` | test |
 | `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsGreetingDraft` | test |
 | `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsQueuedJobs` | test |
+| `server/src/chat/settings_test.go` | `TestScenarioSwitchAppendsGreeting` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettings` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsClearsSwipes` | test |
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsContextAndCompressor` | test |

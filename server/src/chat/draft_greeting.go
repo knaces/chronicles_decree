@@ -3,6 +3,7 @@ package chat
 import (
 	"context"
 	"strconv"
+	"strings"
 
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/macros"
@@ -84,16 +85,64 @@ func (m *Manager) greetingVariantsForDraft(ctx context.Context, chatID int64, se
 	if idx >= len(sc.FirstMessages) {
 		idx = 0
 	}
+	return m.greetingVariants(ctx, chatID, card.Name, sc.FirstMessages), idx, true
+}
+
+// greetingVariants expands every scenario first message with the chat macros, so
+// a draft carousel and a committed append render the same text.
+func (m *Manager) greetingVariants(ctx context.Context, chatID int64, universeName string, first []string) []Variant {
 	user := m.userDisplayName(ctx, chatID)
-	universe := identity.DisplayName(card.Name)
-	variants := make([]Variant, len(sc.FirstMessages))
-	for i, text := range sc.FirstMessages {
+	universe := identity.DisplayName(universeName)
+	variants := make([]Variant, len(first))
+	for i, text := range first {
 		text = macros.ExpandUser(text, user)
 		text = macros.ExpandUniverse(text, universe)
 		text = macros.ExpandSelf(text, universe)
 		variants[i] = Variant{Text: text}
 	}
-	return variants, idx, true
+	return variants
+}
+
+// appendScenarioGreetingLocked writes the active scenario's selected greeting
+// as a committed assistant turn at the tail. A scenario switch never edits
+// existing history; an empty log goes through the greeting draft instead. The
+// caller holds the chat lock and notifies the Scroll after the settings write.
+func (m *Manager) appendScenarioGreetingLocked(ctx context.Context, chatID int64) error {
+	settings, err := m.store.GetUniverseSettings(ctx, chatID)
+	if err != nil {
+		return err
+	}
+	scenarioName := settings[SettingScenario]
+	if scenarioName == "" || m.universes == nil {
+		return nil
+	}
+	idx, err := strconv.Atoi(settings[SettingGreeting])
+	if err != nil || idx < 0 {
+		return nil
+	}
+	card, ok := m.universes.Get(settings[SettingUniverse])
+	if !ok {
+		return nil
+	}
+	sc, ok := card.Scenario(scenarioName)
+	if !ok || len(sc.FirstMessages) == 0 {
+		return nil
+	}
+	if idx >= len(sc.FirstMessages) {
+		idx = 0
+	}
+	text := strings.TrimSpace(m.greetingVariants(ctx, chatID, card.Name, sc.FirstMessages)[idx].Text)
+	if text == "" {
+		return nil
+	}
+	meta := storage.TurnMeta{
+		GroupID: greetingGroupID, Slot: "greeting", Phase: "greeting",
+		OwnerKind: "greeting", TargetKind: "user", Source: "injected", System: true,
+	}
+	if _, err := m.store.AppendChatTurnMeta(ctx, chatID, "assistant", nil, text, "", "greeting", meta); err != nil {
+		return err
+	}
+	return m.store.TouchActivity(ctx, chatID)
 }
 
 // deleteGreetingDraftLocked clears the greeting group before a scenario

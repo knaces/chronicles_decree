@@ -88,13 +88,15 @@ func (m *Manager) greetingFor(ctx context.Context, chatID int64) (*string, error
 	if !ok || idx >= len(sc.FirstMessages) {
 		return nil, nil
 	}
-	text := sc.FirstMessages[idx]
+	text := m.greetingVariants(ctx, chatID, card.Name, sc.FirstMessages)[idx].Text
 	return &text, nil
 }
 
-// syncGreetingTurnLocked rewrites an already-materialized greeting turn
-// when the selected scenario greeting changes. The caller holds the chat
-// mutation lock. A missing/non-greeting first turn is left alone.
+// syncGreetingTurnLocked rewrites the newest committed greeting when the
+// selected scenario greeting changes (the tail arrows). Only a turn committed
+// from a greeting draft is eligible: a normal reply is never rewritten, and a
+// scenario switch appends instead of calling this. The caller holds the chat
+// mutation lock.
 func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) error {
 	settings, err := m.store.GetUniverseSettings(ctx, chatID)
 	if err != nil {
@@ -116,24 +118,28 @@ func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) erro
 		return nil
 	}
 	sc, ok := card.Scenario(scenarioName)
-	if !ok || idx >= len(sc.FirstMessages) {
+	if !ok || len(sc.FirstMessages) == 0 || idx >= len(sc.FirstMessages) {
 		return nil
 	}
 	turns, err := m.store.ListChatTurns(ctx, chatID)
-	if err != nil || len(turns) == 0 {
+	if err != nil {
 		return err
 	}
-	first := turns[0]
-	if first.Role != "assistant" || first.Member != nil {
+	var target *storage.ChatTurn
+	for i := len(turns) - 1; i >= 0; i-- {
+		if turns[i].Origin == "greeting" {
+			target = &turns[i]
+			break
+		}
+	}
+	if target == nil || target.Role != "assistant" || target.Member != nil {
 		return nil
 	}
-	if first.Origin != "" && first.Origin != "greeting" {
+	text := m.greetingVariants(ctx, chatID, card.Name, sc.FirstMessages)[idx].Text
+	if target.Text == text {
 		return nil
 	}
-	if first.Text == sc.FirstMessages[idx] {
-		return nil
-	}
-	return m.store.EditChatTurnText(ctx, chatID, first.ID, sc.FirstMessages[idx])
+	return m.store.EditChatTurnText(ctx, chatID, target.ID, text)
 }
 
 // GetTurn returns one committed turn fresh from the store (turn inspector).
