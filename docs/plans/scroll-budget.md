@@ -345,6 +345,15 @@ Warnings (non-fatal, surfaced in payload and UI):
 
 ## 8. Modes and configuration
 
+**Sparse profile budgets.** Settings → Scroll stores only the fields the user
+overrode (`sparseScroll` strips values equal to the defaults) plus `mode`. The
+server overlays the fields that are present onto the merged base (shipped
+defaults plus deployment `user.scroll.budget.*` overrides); omitted fields
+inherit. A present `0` stays literal for the lore sides (`0` = uncapped),
+`allow_lore_overage`, and `rebuild_turns` (`0` = auto); an omitted field is
+never turned into zero, so switching mode cannot silently disable the lore or
+append budgets.
+
 ### Simple (default)
 
 Controls:

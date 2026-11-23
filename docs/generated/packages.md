@@ -23,7 +23,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/chatsettings` | 2 | 2 | src/sparse |
 | `src/companion` | 5 | 3 |  |
 | `src/compressor` | 5 | 2 | src/companion, src/defaults, src/storage |
-| `src/defaults` | 6 | 3 | src/jsonc, src/regex |
+| `src/defaults` | 6 | 4 | src/jsonc, src/regex |
 | `src/entitymedia` | 1 | 1 | src/apperr, src/imageasset, src/media, src/storage |
 | `src/fsutil` | 1 | 1 |  |
 | `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/universe |

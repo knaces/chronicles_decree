@@ -162,6 +162,7 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | S-01 (ordering) | Each pass now collects its matches and feeds them to the next pass, so results no longer depend on entry order and depth 0 cannot recurse silently. |
 | S-12 (part) | `recursion_max: 0` disables recursion and round-trips; `recursion_only` cannot exceed the depth and requires keywords; both `Normalize` and `Validate` enforce the invariants. |
 | S-04 | Appends and the transient block are their own soft blocks. The append budget is always finite: with an explicitly uncapped lore ceiling (0/0) the append percentage applies to MCW. Ignore-budget references are inserted first (they may exceed the budget), the rest fill it in priority order, and an over-cap reference is skipped for the turn — never a rebuild trigger. Default `lore_append_percent` lowered 20 → 10. |
+| S-05 | A sparse new-style profile budget (explicit `mode`, only overridden fields present) now inherits omitted fields from the merged base — deployment `user.scroll.budget.*` overrides survive a mode change. Fields that are present stay literal, including `0` for the lore sides, overage, and `rebuild_turns`: the raw JSON keys are consulted so an omitted field can never collapse to zero (which previously produced uncapped lore and a zero append budget). |
 | S-13 (advice) | Score matching is a pass-0 method only (recursion re-tests keywords), because BM25 over a growing corpus per entry and pass is the expensive path. |
 | S-02 | The payload never exceeds MCW. When the hard blocks would overflow, non-`ignore_budget` lore is trimmed first, then up to half the configured recent rounds (oldest first) are dropped. Only `INSTRUCT + CT` or the protected minimum plus untrimmable `ignore_budget` lore still hard-fail. AT = 0 / small AT is a warning, and overage mode no longer sends an over-ceiling prompt. |
 | S-03 | A provider response id is reused only while its recorded prefix hash still matches the payload being sent; a rebuild/prefix change drops it. Specialized universe reactions (different identity or `party_specialized`) neither read nor write an id; piggyback reactions keep the main entry. Grouped party generation no longer writes the main entry before the caller's short/piggyback decision. Image textgen never touches ids. |
@@ -200,10 +201,9 @@ Bugs only; each item is independently shippable with a regression test.
 12. **U-00, U-01, U-05, U-06, U-07, U-08, U-09, U-10, L-03** - small, isolated.
 13. **A-10 + A-11 + A-12 + A-13, C-10..C-13** - write-time validation,
     diagnostics, and the remaining chat-pipeline state bugs.
-14. **S-05..S-13** - scroll/cache correctness pass (S-03 and S-04 are done;
-    S-05..S-13 remain: MergeScroll base, TTL id, instruction scope, compressed
-    `{{self}}`, dual ceiling formula, dead cache state, append ordering, BM25
-    details).
+14. **S-06..S-13** - scroll/cache correctness pass (S-03, S-04, and S-05 are
+    done; S-06..S-13 remain: TTL id, instruction scope, compressed `{{self}}`,
+    dual ceiling formula, dead cache state, append ordering, BM25 details).
 
 ## Recorded for later (no code this pass)
 

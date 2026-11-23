@@ -372,6 +372,8 @@
 | `server/src/defaults/defaults_test.go` | `TestParsePartyWrap` | test |
 | `server/src/defaults/defaults_test.go` | `TestSQLiteDefaults` | test |
 | `server/src/defaults/defaults_test.go` | `TestShippedDefaultsParse` | test |
+| `server/src/defaults/merge_budget_test.go` | `TestMergeScrollBudgetInheritsMergedBase` | test |
+| `server/src/defaults/merge_budget_test.go` | `TestMergeScrollBudgetPresentZeroWins` | test |
 | `server/src/defaults/strict_test.go` | `TestLoadOverrideConfigs` | test |
 | `server/src/defaults/strict_test.go` | `TestLoadOverrideWithoutShippedTree` | test |
 | `server/src/defaults/strict_test.go` | `TestMergeOrderAndProvenance` | test |

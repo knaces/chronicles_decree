@@ -58,18 +58,27 @@ func MergeScroll(base Scroll, raw any) Scroll {
 	if stored.Lore.CompressRate > 0 {
 		base.Lore.CompressRate = stored.Lore.CompressRate
 	}
-	// A stored budget with an explicit mode is the new-style, whole-block
-	// shape written by Settings → Scroll. It owns every budget field, so an
-	// explicit 0 means "disabled/uncapped" (lore caps) instead of inheriting
-	// the shipped default.
+	// A stored budget with an explicit mode is the new-style, sparse shape
+	// written by Settings → Scroll: only overridden fields are present. Fields
+	// present in the block win (including an explicit 0 where 0 is meaningful:
+	// the lore sides, overage, and the rebuild-turn override); absent fields
+	// inherit the merged base, so shipped/deployment defaults survive a mode
+	// change instead of being replaced by the built-in fallbacks.
 	if stored.Budget.Mode != "" {
-		budget := EnsureBudget(stored.Budget)
-		budget.LoreTokens = stored.Budget.LoreTokens
-		budget.LorePercent = stored.Budget.LorePercent
-		budget.LoreAppendTokens = stored.Budget.LoreAppendTokens
-		budget.LoreAppendPercent = stored.Budget.LoreAppendPercent
-		budget.AllowLoreOverage = stored.Budget.AllowLoreOverage
-		base.Budget = budget
+		merged := MergeBudget(EnsureBudget(base.Budget), stored.Budget)
+		present := budgetFieldPresence(b)
+		applyLiteral := func(key string, apply func()) {
+			if present[key] {
+				apply()
+			}
+		}
+		applyLiteral("lore_tokens", func() { merged.LoreTokens = stored.Budget.LoreTokens })
+		applyLiteral("lore_percent", func() { merged.LorePercent = stored.Budget.LorePercent })
+		applyLiteral("lore_append_tokens", func() { merged.LoreAppendTokens = stored.Budget.LoreAppendTokens })
+		applyLiteral("lore_append_percent", func() { merged.LoreAppendPercent = stored.Budget.LoreAppendPercent })
+		applyLiteral("allow_lore_overage", func() { merged.AllowLoreOverage = stored.Budget.AllowLoreOverage })
+		applyLiteral("rebuild_turns", func() { merged.RebuildTurns = stored.Budget.RebuildTurns })
+		base.Budget = merged
 		return base
 	}
 	// Pre-budget profiles stored lore caps under scroll.lore; carry them into
@@ -81,6 +90,29 @@ func MergeScroll(base Scroll, raw any) Scroll {
 	}
 	base.Budget = MergeBudget(base.Budget, stored.Budget)
 	return base
+}
+
+// budgetFieldPresence reports which keys the stored budget object actually
+// contains. The sparse profile shape cannot distinguish an explicit zero from
+// an omitted field after decoding into a struct, so the raw JSON is consulted.
+func budgetFieldPresence(raw []byte) map[string]bool {
+	var scroll map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &scroll); err != nil {
+		return nil
+	}
+	budget, ok := scroll["budget"]
+	if !ok {
+		return nil
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(budget, &fields); err != nil {
+		return nil
+	}
+	out := make(map[string]bool, len(fields))
+	for key := range fields {
+		out[key] = true
+	}
+	return out
 }
 
 // DefaultCompression returns the built-in compression defaults. The shipped
