@@ -83,8 +83,7 @@ func partySpecializedWindow(gen *generation, fallback int) int {
 }
 
 // shortContext splits a Scroll payload into triggered lore and history for
-// the short party formats. Universe instructions and volatile state notes
-// are intentionally excluded.
+// the short party formats. Universe instructions are intentionally excluded.
 func shortContext(blocks []scroll.Block) (lore, history []scroll.Block) {
 	for _, b := range blocks {
 		switch b.Source {

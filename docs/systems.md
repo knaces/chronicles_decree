@@ -199,8 +199,9 @@ JSON, and disallow unknown fields.
   universe) plus optional `branch_of`/`branch_turn` provenance.
 - `POST /chats/{id}/branch {turn_id, name}` copies the story through one
   committed turn into a new chat: settings (minus pending reactions), turns with
-  fresh ids and remapped metadata, party roster, chat lorebook, state notes, and
-  images anchored at/before the turn. The source chat is untouched.
+  fresh ids and remapped metadata, party roster, chat lorebook, starred
+  lorebook references, and images anchored at/before the turn. The source chat
+  is untouched.
 - Branching is internal only; it does not use the sharing bundle layer.
 
 ## Prompt assembly
@@ -211,17 +212,16 @@ is never sorted at runtime and `scroll_test.go` pins the exact block order.
 
 1. **Static:** card instructions → profile/chat promptbook supplements → scenario instruction → chat
    defines → party cast (names only) → baked lorebook references (G1/G2/G4 plus
-   G5 character description/entries) → static state notes.
+   G5 character description/entries).
 2. **Scroll:** summary head → compressed middle → verbatim base → living
    lorebook appends → new turns.
-3. **Transient:** transient/probability references (including G5 character notes),
-   then transient state notes.
-4. **Volatile:** volatile state notes → latest four turns → post instructions.
+3. **Transient:** transient/probability references (including G5 character notes).
+4. **Volatile:** latest four turns → post instructions.
 
 Static content is not rebuilt every turn. Chat mutations notify the Scroll;
 lorebook edits append updated directives instead of forcing a rebuild unless a
-baked entry is disabled/deleted. State-note edits re-render in place
-(`ChangeState`); only a static-placement note edit rebuilds.
+baked entry is disabled/deleted. There is no separate note placement: a starred
+entry is an ordinary lorebook entry and follows static/transient placement.
 
 **Summary head fallback.** Older turns are represented by their `<preplan>`
 summary; when a turn has no summary the engine uses its compressed text, then
@@ -237,7 +237,7 @@ promptbook), the scenario instruction, baked references, and transient
 references. They are ordinary payload blocks (`Source = "grouping"`) in the
 group's own section, rendered only when the group has content; each side is
 independent and an empty value removes it. Living appends, history, chat
-defines, party cast, and state notes are never wrapped. Static groups are part
+defines, and party cast are never wrapped. Static groups are part
 of the cached prefix; `PUT /user` invalidates open engines.
 
 **Invalidation.** Managers publish after a committed write on the space's
@@ -275,7 +275,7 @@ surfaces agree.
 |---|---|---|
 | `{{user}}` | every prompt block | The chat user-row persona's display name when one is selected, else the profile display name (default `User`). |
 | `{{universe}}` | every prompt block with an active chat | The active universe card's display name (creation prefix stripped); literal when no universe is resolved. |
-| `{{self}}` | universe/character-authored text | The owning entity's display name: the universe card for its instructions/scenario/post-instructions/lorebook, the character for its description/notes/entries and party sheet. Expanded at block creation, so a multi-character party prompt names each sheet correctly. Promptbook, chat text, and state notes leave it literal. |
+| `{{self}}` | universe/character-authored text | The owning entity's display name: the universe card for its instructions/scenario/post-instructions/lorebook, the character for its description/notes/entries and party sheet. Expanded at block creation, so a multi-character party prompt names each sheet correctly. Promptbook and chat text leave it literal. |
 | `{{party}}` | party instruction text only | Individual call: the reacting member's name. Grouped call: the comma list. Never expanded in the main scene prompt. |
 | `{{allparty}}` | every prompt block with roster context | Every roster display name, **including the user row**, in roster-id order (0 first, then ascending). Disabled, offstage, and connectionless members are included. |
 | `{{allnotuser}}` | every prompt block with roster context | As above, but excludes the user row positionally (never by name). If the user row was deleted, all names expand. |
@@ -301,42 +301,39 @@ surfaces agree.
   one list.
 - `{{party}}` stays scoped to party builders; it is not a global token.
 
-## Chat state notes
+## Starred lore entries
 
-`chatsettings.StateEntry` is the generic named-note shape: `name`, `note` (meta
-only), `text`, `section` (`volatile` default, or `static`/`transient`), `order`,
-`enabled`, `writable`. Notes live in the chat DB's `chat_state` table
-(`storage/chat_state.go`, ordered by `ord, name`), so single notes can be
-upserted/deleted and lists can exceed the old 64-entry cap; the shared chat DB
-transaction keeps wording/validation sane. They render in `(order, name)` order
-as one `# State` block per placement, and share the chat setting keys/merge
-rules with every other per-chat override. The manual editor is the **State
-notes** overlay opened from the **Notes** button beneath the prompt bar menu button: compact rows with the enabled
-switch first, name + row index, collapse, up/down reorder (rewrites `order`),
-and remove; note/placement/model-writable/text live under the header, and edits
-autosave (debounced) instead of using a save button. The placement select spells
-out static/volatile/transient and the header hints that volatile/transient notes
-are best kept brief; `model-writable` has an inline explanation. Future trackers
-(dice, inventory, goals, scene) reuse these entries
-instead of adding another prompt path. API: `GET/PUT` replace the list,
-`POST`/`PUT {name}`/`DELETE {name}` handle one note.
+A chat's **starred** list is a shortlist of references to ordinary lorebook
+entries, not a parallel note system. `chat_favorite` rows in Chat_[ID].db hold
+`scope` (chat|universe|user), `book`, `name`, `position`, and a unique
+constraint on the triplet; the entry itself stays in its owning book and is
+evaluated by the normal lorebook engine with its own trigger/placement/budget
+settings. Deleting or renaming the entry leaves the reference dangling, and the
+resolver reports it as `missing` so the panel can only unstar it.
 
-**Model-written notes.** Marking a note `writable` adds a volatile
-`state-writer` instruction listing the writable names and the reply format:
+`chat.Manager` exposes `ListFavorites` (resolved specs, missing flag, panel
+order), `AddFavorite` (validates the entry, idempotent, caps at
+`MaxChatFavorites` = 24), `RemoveFavorite`, and `ReorderFavorites` (1000-step
+positions; unlisted rows keep their relative order after). Routes:
+`GET/POST /chats/{id}/favorites`, `POST /chats/{id}/favorites/reorder`,
+`DELETE /chats/{id}/favorites/{favoriteID}`.
 
-```
-<state>
-## Note name
-new note text
-</state>
-```
+The UI is the **Starred** overlay (also `?window=chat-starred&chat=<id>`)
+opened from the button beneath the prompt bar menu, plus a star/unstar control
+in the chat lorebook editor header. **+ new note** creates a chat-book entry
+with `transient: true`, `ignore_budget: true`, `on_turn_count: 1`,
+`priority: 10000` (named `note N`) and stars it. Rows show an enable switch,
+name, up/down position, collapse/expand, and a truncated text preview when
+collapsed; the note text sits under the bar with unstar/delete beneath it, and
+an **advanced** expander exposes the full shared lorebook entry editor. Edits
+autosave (debounced, flushed on teardown) and publish a `lorebook` change so the
+context meter refreshes. Static entries are tinted because editing them appends
+an `(Updated)` directive on every pull, and starring one shows an OK alert;
+transient entries reinsert their current text every turn.
 
-The main scene reply (and its regeneration) extracts the `<state>` block,
-strips it from the visible text, and updates only enabled writable notes named
-in the block (unknown, empty, disabled, or over-long updates are ignored; notes
-are never created or cleared). The chat-level state toggle and entry `enabled`
-gates still apply, and party/universe reaction prompts exclude the instruction
-so only the scene reply writes state.
+There is no `chat_state` table, no note placement field, no model-written note
+block, and no state toggle in chat settings. Branching copies the chat's stars
+along with settings, roster, lorebook, turns, and images.
 
 ## Regex rules and reply commands
 
@@ -774,7 +771,7 @@ response modes are distinct and must not be described as one path:
 
 - `GET /chats/{id}/context` returns the stitched payload plus `budget`
   (`BudgetReport`: mode/preset/compression, `mcw`, `scale`, `hard`
-  instruct/state/current-turn/recent/lore, `lore_budget`, `lore_overage`,
+  instruct/current-turn/recent/lore, `lore_budget`, `lore_overage`,
   `at`, `targets` R/V/C/S, `used` V/C/S/appends/transient-lore, `summary_on`,
   and `warnings`), `max_window`, `rebuild_turns`, and `turns_since_rebuild`.
   Turn blocks in the middle bucket carry `compressed: true` when their text
@@ -788,8 +785,7 @@ response modes are distinct and must not be described as one path:
   shares). RBT is `chat override → scroll.budget.rebuild_turns → auto
   clamp(round(MCW/4000),4,32)`.
 - INSTRUCT is all fixed prompt text (card/scenario/promptbook/party cast/
-  post); state notes are folded into it and also reported as `hard.state`.
-  CT is the **primary payload** for the call: the measured current turn/exchange
+  post). CT is the **primary payload** for the call: the measured current turn/exchange
   (always present once the chat is running). The configured
   `current_turn_tokens`/percent is only a cache-build safety reserve used when
   the payload is built before it exists (chat start / lost cache). MRT is
@@ -821,7 +817,7 @@ response modes are distinct and must not be described as one path:
   summary-head totals, and tabs: **Settings** (per-chat max context window,
   rebuild turns, and the chat-level compression override), **Static** (static
   + scroll), and **Volatile** (transient + volatile), with source chips and
-  expandable block text. State notes, instruction-grouping delimiters, and
+  expandable block text. Instruction-grouping delimiters and
   lorebook references are identifiable by their `source`. The compact bar above
   the history panel is rendered by `chat-workspace` as its own row, not inside
   `chat-history`.
@@ -1183,7 +1179,7 @@ response modes are distinct and must not be described as one path:
   connections and emits `draft-change`/`save`/`cancel`/`reload-connections`.
   Sections are **General** (enabled, display, sort), **Party generation**
   (connection, method, chain limit, collapsed instruction sets), and
-  **Universe generation** (connection, method, pacing, volatile state notes,
+  **Universe generation** (connection, method, pacing,
   collapsed instruction sets). Each generation group has ONE connection: a
   party response exists either single or grouped, so the editor writes the same
   id to `party_response_connection` and `party_generation_connection` and keeps
@@ -1229,12 +1225,13 @@ response modes are distinct and must not be described as one path:
   image keys flattened out of `auto`). `state/search.ts` (`matchesSearch`) and
   `state/forms.ts` (`formValue`) are the shared list matcher and form reader
   used by every library/list/editor screen.
-- Chat Settings tabs: General, Images, History. State notes live in their own
-  overlay (`chat-state-panel`) opened from the **Notes** button beneath the
-  prompt bar menu button (the menu itself carries no State entry, and both sit
-  left of the composer); the overlay has its own header/close and a backdrop
-  click dismisses it, and **open in window** renders the same `chat-state-panel`
-  standalone at `?window=chat-state&chat=<id>`.
+- Chat Settings tabs: General, Images, History. Starred lore entries live in
+  their own overlay (`chat-starred-panel`) opened from the **Starred** button
+  beneath the prompt bar menu button (both sit left of the composer); the
+  overlay has its own header/close and a backdrop click dismisses it, and
+  **open in window** renders the same `chat-starred-panel` standalone at
+  `?window=chat-starred&chat=<id>`. The chat lorebook editor header can
+  star/unstar the selected entry.
 - Missing-connection guidance: `connection-guide` is an app-shell overlay with
   `need` (`chat`|`image`) and `reason` (`missing`|`unselected`). It opens from
   the reply/image send pre-check, the new-chat form, and the chat-connection
@@ -1243,7 +1240,7 @@ response modes are distinct and must not be described as one path:
   (multimodal counts as chat and, when flagged, image).
 - Child windows include Debug (`?window=debug`), chat lorebooks
   (`?window=chat-lorebook&chat=<id>`), global lorebooks (`?window=global-lorebook`),
-  and state notes (`?window=chat-state&chat=<id>`). Settings deep links:
+  and starred lore (`?window=chat-starred&chat=<id>`). Settings deep links:
   `?window=settings&tab=<tab>`. Popouts close their in-app overlay.
 
 ## Config and defaults

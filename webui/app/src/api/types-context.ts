@@ -53,10 +53,9 @@ export interface ContextBlock extends PayloadBlock {
   compressed?: boolean;
 }
 
-/** Measured hard-block usage (state is inside instruct). */
+/** Measured hard-block usage. */
 export interface BudgetHard {
   instruct: number;
-  state?: number;
   current_turn: number;
   recent: number;
   /** LB: actual lore usage, never the ceiling. */

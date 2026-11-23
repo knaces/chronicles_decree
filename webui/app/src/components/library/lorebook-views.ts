@@ -54,6 +54,8 @@ export interface LorebookHost {
   deleteEntry(name: string): Promise<void>;
   toggleEntry(name: string): Promise<void>;
   saveEntry(e: CustomEvent<{ name: string; spec: LorebookSpec }>): Promise<void>;
+  /** Optional star action for the selected entry (chat lorebook only). */
+  favoriteAction?: (name: string) => unknown;
   clearBook(): Promise<void>;
   exportBook(): Promise<void>;
   attachSelected(): Promise<void>;
@@ -263,6 +265,7 @@ export function renderEntryEditor(host: LorebookHost) {
       <h4>
         ${entry ? `Edit: ${selected}` : `New entry in ${bookLabel(book)}`}
         <span class="badge">${TYPE_LABEL[book.type]}</span>
+        ${entry && host.favoriteAction ? host.favoriteAction(selected ?? "") : null}
       </h4>
       <lorebook-entry-editor
         .spec=${entry ?? null}

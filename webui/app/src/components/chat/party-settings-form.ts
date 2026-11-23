@@ -319,11 +319,6 @@ export class PartySettingsForm extends LitElement {
               </select>
             </label>
           </div>
-          <ui-toggle
-            label="include volatile state notes in party reactions"
-            .checked=${d.universe_state_notes}
-            @change=${(e: CustomEvent<boolean>) => this.patchDraft({ universe_state_notes: e.detail })}
-          ></ui-toggle>
           <details class="sets">
             <summary>Instruction sets</summary>
             <details>

@@ -150,7 +150,7 @@ flowchart LR
 
 ## ScrollCache
 - Max Context Window (MCW): chat `context.settings.max_tokens` → connection `context_size` → 48000. There is no separate target window.
-- Hard requirements are reserved first in priority order: INSTRUCT (instructions, scenario, promptbook, party cast, state notes, post) → CT (current turn) → MRT (`recent_rounds` logical rounds, default 4, uncapped) → LB (actual lore usage). `AT = max(0, MCW − hard)`.
+- Hard requirements are reserved first in priority order: INSTRUCT (instructions, scenario, promptbook, party cast, post) → CT (current turn) → MRT (`recent_rounds` logical rounds, default 4, uncapped) → LB (actual lore usage). `AT = max(0, MCW − hard)`.
 - AT then splits into: R append headroom (`0.15 + 0.05s`), V verbatim (`0.55 − 0.10s`), C compression (`0.20 + 0.05s`), and S summary (the residual), where `s = clamp((MCW − 8192) / (65536 − 8192), 0, 1)`. `user.scroll.budget` selects Simple (formula), Traditional (verbatim only, compression/summary off), or Advanced (explicit shares; 0 disables a bucket).
 - RBT = chat `context.settings.rebuild_turns` → `scroll.budget.rebuild_turns` → auto `clamp(round(MCW/4000), 4, 32)`.
 - LORE_BUDGET (`lore_tokens` and/or `lore_percent` of MCW, smaller non-zero) is only a trimming ceiling shared by baked and transient sub-caps. LB is **actual** usage: underuse is not charged, and an allowed overage shrinks AT like any hard block. `ignore_budget` entries are always kept, and dropped names/warnings appear in the context payload. Living appends have their own `lore_append_tokens`/`lore_append_percent` budget bounded by the remaining ceiling; over-cap new references defer to the next rebuild (updates always append). Lore entries can carry a `compressed` rendering previewed and accepted in the editor; matching still uses the original text.
@@ -180,7 +180,7 @@ flowchart LR
 			- Transient-marked lorebook references
 			- Probability-triggered references (last-priority path)
 		- Volatile Block - Not Cached, Dynamic or Sacrificed to be closer to attention
-			- Dynamic Notes / chat state notes (manual today; trackers reuse the same entries)
+			- Dynamic notes / referenced appended lore (state-like tracker text is an ordinary lorebook entry)
 			- Latest Verbatim chat 4 turns
 			- Post Instructions & 
 	- Trigger
@@ -373,12 +373,12 @@ flowchart LR
 - Style bias is scenario-scoped: a universe card's active scenario carries `image_style`; switching scenarios switches the bias.
 - Settings precedence: built-in defaults -> `user.config.image` -> active scenario `image_style` -> image target connection -> chat override.
 
-## Chat State Notes
-- Named per-chat notes injected into the prompt: `{name, note, text, section, order, enabled}`.
-- Section placement: `volatile` (default, near the reply), `static` (cached prefix), `transient` (re-rolled every turn).
-- One `# State` block per placement, ordered by `order` then `name`; a chat-level toggle disables all notes.
-- Manual editor: the prompt-bar **Notes** button (overlay, or `?window=chat-state`); API `GET/PUT /chats/{id}/state`.
-- This is the shared substrate for future trackers (dice, inventory, goals, scene) instead of a new prompt path each time.
+## Starred Lore Entries
+- A per-chat shortlist of references to ordinary lorebook entries (chat, universe, or attached user book); the entry keeps its own trigger/placement/budget settings.
+- `chat_favorite` rows (`scope`, `book`, `name`, `position`) live in the chat DB; the list caps at 24 and unlisted order is stable.
+- **Starred** overlay from the prompt-bar button (or `?window=chat-starred`), plus star/unstar in the chat lorebook editor. **+ new note** creates a chat entry with transient + ignore-budget + every-turn + priority 10000 defaults.
+- Static entries are tinted and confirmed before starring (edits append an update directive every turn); transient entries reinsert their current text.
+- Deleting/renaming the owning entry leaves a dangling reference shown as missing, which can only be unstarred. API: `GET/POST /chats/{id}/favorites`, `POST .../reorder`, `DELETE .../{id}`.
 
 ## Identity & Naming
 - Universes and characters created through the app carry a UTC date-code prefix: `base36((YY*366)+dayOfYear)`, 3 chars, plus an optional duplicate slot from `[0-9@A-Z]`, then `_display` (`7L7_Mira`, `7L70_Mira`). The prefix is the storage identity (uniqueness, database row key, references, exports); every UI label and prompt renders the display name.
@@ -390,7 +390,7 @@ flowchart LR
 - Universe archive = primary universe card (`<name>.json` or legacy `universe.json`) + prebuilt `characters/` + `assets/` images (+ reserved `lorebooks/`); character archive = primary `character.json` + reserved `images/`.
 - Default archive names are prefixed by kind (`universe_<Name>.tar.zst`, `character_<Name>.tar.zst`); bulk exports use `_all`.
 - Import modes are `skip`, `overwrite`, and `copy`; copy allocates the next identity slot (`7L7_Mira` -> `7L70_Mira`), never a display suffix. Bundles never include secrets.
-- Chat sharing is bundle-dependent and deferred. Chats are duplicated internally by branching: `POST /chats/{id}/branch {turn_id, name}` copies the story through a turn (settings, turns, party, chat lorebook, state notes, images) into a new named chat.
+- Chat sharing is bundle-dependent and deferred. Chats are duplicated internally by branching: `POST /chats/{id}/branch {turn_id, name}` copies the story through a turn (settings, turns, party, chat lorebook, starred references, images) into a new named chat.
 
 ## Versioning
 - The build is pre-1.0 while the system is undeployed: `main.buildVersion` is stamped from `git describe --tags --always --dirty` (or `--version`), and the packaged `VERSION`/`-version` must match the tag.

@@ -62,8 +62,7 @@ func BlockGroup(source scroll.Source) string {
 		return regex.GroupScenario
 	case scroll.SourceLorebookBaked, scroll.SourceLorebookAppend,
 		scroll.SourceLorebookTransient, scroll.SourcePartyCast,
-		scroll.SourceState, scroll.SourceStateWriter, scroll.SourceActionWriter,
-		scroll.SourceDynamicNote, scroll.SourceCharacterInfo:
+		scroll.SourceActionWriter, scroll.SourceDynamicNote, scroll.SourceCharacterInfo:
 		return regex.GroupLore
 	case scroll.SourceChatTurn, scroll.SourceSummaryHead:
 		return regex.GroupHistory

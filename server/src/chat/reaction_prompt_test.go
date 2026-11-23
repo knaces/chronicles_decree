@@ -35,9 +35,8 @@ func sameStrings(a, b []string) bool {
 	return true
 }
 
-func reactionFixtures() (prefix, state, turns, lore, profile, posts []scroll.Block, active, member, example *scroll.Block) {
+func reactionFixtures() (prefix, turns, lore, profile, posts []scroll.Block, active, member, example *scroll.Block) {
 	prefix = []scroll.Block{{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Name: "prefix", Text: "P"}}
-	state = []scroll.Block{{Section: scroll.SectionVolatile, Source: scroll.SourceState, Name: "state", Text: "S"}}
 	turns = []scroll.Block{{Section: scroll.SectionVolatile, Source: scroll.SourceChatTurn, Name: "turn", Text: "T"}}
 	lore = []scroll.Block{{Section: scroll.SectionScroll, Source: scroll.SourceLorebookBaked, Name: "lore", Text: "L"}}
 	profile = []scroll.Block{{Section: scroll.SectionVolatile, Source: scroll.SourcePartyPrompt, Name: "profile", Text: "P2"}}
@@ -50,7 +49,7 @@ func reactionFixtures() (prefix, state, turns, lore, profile, posts []scroll.Blo
 
 func TestReactionPlanGoldenBlockOrder(t *testing.T) {
 	t.Parallel()
-	prefix, state, turns, lore, profile, posts, active, member, example := reactionFixtures()
+	prefix, turns, lore, profile, posts, active, member, example := reactionFixtures()
 
 	cases := []struct {
 		name string
@@ -61,13 +60,13 @@ func TestReactionPlanGoldenBlockOrder(t *testing.T) {
 			name: "universe user",
 			plan: reactionPlan{
 				layout: layoutUniverseUser,
-				prefix: prefix, state: state, activeInfo: active,
+				prefix: prefix, activeInfo: active,
 				wrappedTurns: turns, postInstructions: posts,
 				notice: "note", partyPost: "party post",
 				final: "fin", finalName: "final",
 			},
 			want: []string{
-				"card-instruction|prefix", "state|state", "character-info|active",
+				"card-instruction|prefix", "character-info|active",
 				"chat-turn|turn", "deferred-party|deferred-party",
 				"universe-prompt|party-post", "card-post-instruction|post",
 				"final-instruction|final",
@@ -77,13 +76,13 @@ func TestReactionPlanGoldenBlockOrder(t *testing.T) {
 			name: "universe party",
 			plan: reactionPlan{
 				layout: layoutUniverseParty,
-				prefix: prefix, state: state, turns: turns, memberInfo: member,
+				prefix: prefix, turns: turns, memberInfo: member,
 				mainReply: " main ", reactions: "react", reactionHeader: "<h>", reactionFooter: "</h>",
 				pacing: "pace", post: "post", postName: "party",
 				final: "fin", finalName: "party-final",
 			},
 			want: []string{
-				"card-instruction|prefix", "state|state", "character-info|member",
+				"card-instruction|prefix", "character-info|member",
 				"chat-turn|turn", "transient-turn|main", "party-reaction|party",
 				"universe-prompt|party-pacing", "universe-prompt|party",
 				"final-instruction|party-final",
@@ -93,13 +92,13 @@ func TestReactionPlanGoldenBlockOrder(t *testing.T) {
 			name: "universe short",
 			plan: reactionPlan{
 				layout: layoutUniverseShort,
-				lore:   lore, state: state, turns: turns, memberInfo: member,
+				lore:   lore, turns: turns, memberInfo: member,
 				mainReply: "main", reactions: "react", reactionHeader: "", reactionFooter: "",
 				pacing: "pace", post: "post", postName: "party",
 				final: "fin", finalName: "party-final",
 			},
 			want: []string{
-				"lorebook-baked|lore", "character-info|member", "state|state",
+				"lorebook-baked|lore", "character-info|member",
 				"chat-turn|turn", "transient-turn|main", "party-reaction|party",
 				"universe-prompt|party-pacing", "universe-prompt|party",
 				"final-instruction|party-final",
@@ -109,12 +108,12 @@ func TestReactionPlanGoldenBlockOrder(t *testing.T) {
 			name: "party piggyback",
 			plan: reactionPlan{
 				layout: layoutPartyPiggyback,
-				prefix: prefix, state: state, turns: turns, profile: profile,
+				prefix: prefix, turns: turns, profile: profile,
 				activeInfo: active, memberInfo: member, example: example,
 				mainReply: "main", pre: "pre", post: "post",
 			},
 			want: []string{
-				"card-instruction|prefix", "state|state", "character-info|active",
+				"card-instruction|prefix", "character-info|active",
 				"party-prompt|profile", "chat-turn|turn", "transient-turn|main",
 				"party-prompt|party-pre", "party-prompt|example",
 				"character-info|member", "party-prompt|party-post",
@@ -146,10 +145,10 @@ func TestReactionPlanGoldenBlockOrder(t *testing.T) {
 
 func TestReactionPlanSharedWrapping(t *testing.T) {
 	t.Parallel()
-	prefix, state, turns, lore, profile, _, active, member, example := reactionFixtures()
+	prefix, turns, lore, profile, _, active, member, example := reactionFixtures()
 	plan := reactionPlan{
 		layout: layoutUniverseParty,
-		prefix: prefix, state: state, turns: turns, memberInfo: member,
+		prefix: prefix, turns: turns, memberInfo: member,
 		mainReply: "  main reply  ", reactions: "r1\nr2", reactionHeader: "<h>", reactionFooter: "</h>",
 		pacing: "  pace  ", post: "  post  ", postName: "party", final: "  final  ", finalName: "party-final",
 	}

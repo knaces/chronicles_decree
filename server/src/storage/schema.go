@@ -322,19 +322,20 @@ var chatStatements = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_image_position ON image(position)`,
 	`CREATE INDEX IF NOT EXISTS idx_image_anchor ON image(anchor_turn_id)`,
-	// Named chat-state notes (the writing substrate for scene/dice/
-	// inventory trackers). `ord` avoids the SQL keyword.
-	`CREATE TABLE IF NOT EXISTS chat_state (
+	// Chat-scoped starred lorebook entries: a reference to an entry in the
+	// chat, universe, or an attached user book. The entry itself stays in its
+	// owning lorebook; deleting/renaming it leaves a dangling reference that
+	// the resolver skips.
+	`CREATE TABLE IF NOT EXISTS chat_favorite (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		scope TEXT NOT NULL,
+		book TEXT NOT NULL DEFAULT '',
 		name TEXT NOT NULL,
-		note TEXT NOT NULL DEFAULT '',
-		text TEXT NOT NULL DEFAULT '',
-		section TEXT NOT NULL DEFAULT 'volatile',
-		ord INTEGER NOT NULL DEFAULT 0,
-		enabled INTEGER NOT NULL DEFAULT 1,
-		writable INTEGER NOT NULL DEFAULT 0
+		position INTEGER NOT NULL DEFAULT 0,
+		created_at INTEGER NOT NULL DEFAULT 0,
+		UNIQUE(scope, book, name)
 	)`,
-	`CREATE UNIQUE INDEX IF NOT EXISTS chat_state_name ON chat_state(name)`,
+	`CREATE INDEX IF NOT EXISTS idx_chat_favorite_position ON chat_favorite(position, id)`,
 }
 
 // execSchema runs statements one at a time. Statements must not contain

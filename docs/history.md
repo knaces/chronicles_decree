@@ -3,6 +3,29 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-23 - Starred lore entries replace chat state notes (D-125)
+
+**Scope**
+- Deleted the chat state-note system: `chatsettings.StateEntry`/`ParseStateSections`,
+  `chat/state.go`, `storage/chat_state.go`, `httpapi/state_routes.go`, the
+  Scroll `SourceState`/`SourceStateWriter` contributors, the `<state>` action,
+  `SourceState` accounting, and `universe_response_state_notes`. Chat schema v8
+  drops `chat_state` (unreleased dev data).
+- New per-chat starred list: `chat_favorite` (`scope`, `book`, `name`,
+  `position`, unique triplet) plus `chat.Manager.ListFavorites/AddFavorite/
+  RemoveFavorite/ReorderFavorites` (max 24, missing-entry resolution) and routes
+  `GET/POST /chats/{id}/favorites`, `POST .../reorder`, `DELETE .../{id}`.
+  Branches copy the stars with settings/roster/lorebook/turns/images.
+- WebUI: `chat-starred-panel`/`chat-starred-window` replace the state panel and
+  window (`?window=chat-starred`), the prompt-bar **Starred** button opens the
+  overlay, and the chat lorebook editor header stars/unstars the selected entry.
+  New notes are chat-book entries with transient + ignore-budget + every-turn +
+  priority 10000; static entries are tinted and confirmed before starring.
+  Edits autosave and publish a `lorebook` change so the context meter refreshes.
+- Removed state from chat settings, party settings, context budget types,
+  `changes.ts` domains, and the `/state` routes; docs and generated references
+  were updated, D-120 is superseded, D-125 records the landed design.
+
 ## 2026-11-22 - Regex phases 4-8: reply commands, `/db`, `/lastreply`, COT migration
 
 **Scope**

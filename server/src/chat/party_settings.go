@@ -37,10 +37,6 @@ type PartySettings struct {
 	// prompts (defaults + profile/chat appends).
 	PartyGeneration    defaults.PartyGeneration    `json:"party_generation"`
 	UniverseGeneration defaults.UniverseGeneration `json:"universe_generation"`
-
-	// UniverseResponseStateNotes includes volatile state notes in party
-	// reactions (the main scene reply always includes them).
-	UniverseResponseStateNotes bool `json:"universe_response_state_notes"`
 }
 
 // PacingPatch overrides a pacing selection (nil = inherit).
@@ -94,8 +90,6 @@ type PartySettingsPatch struct {
 	PartyGeneration    *PartyGenerationPatch    `json:"party_generation,omitempty"`
 	UniverseGeneration *UniverseGenerationPatch `json:"universe_generation,omitempty"`
 
-	UniverseResponseStateNotes *bool `json:"universe_response_state_notes,omitempty"`
-
 	// Clear names override keys that should return to the inherited
 	// value. It is consumed while merging the stored patch and is never
 	// persisted as an override key.
@@ -107,14 +101,13 @@ type PartySettingsPatch struct {
 // profile/chat text appends to them.
 func DefaultPartySettings() PartySettings {
 	return PartySettings{
-		Enabled:                    true,
-		PartyResponse:              PartyResponseGrouped,
-		UniverseResponse:           UniverseResponseUser,
-		Sort:                       PartySortPosition,
-		GroupConnection:            PartyConnParty,
-		ChainLimit:                 4,
-		UniverseResponseStateNotes: true,
-		Display:                    PartyDisplayBoth,
+		Enabled:          true,
+		PartyResponse:    PartyResponseGrouped,
+		UniverseResponse: UniverseResponseUser,
+		Sort:             PartySortPosition,
+		GroupConnection:  PartyConnParty,
+		ChainLimit:       4,
+		Display:          PartyDisplayBoth,
 	}
 }
 
@@ -209,9 +202,6 @@ func (s PartySettings) Apply(p *PartySettingsPatch) PartySettings {
 	}
 	if p.PartyGenerationConnectionID != nil && *p.PartyGenerationConnectionID >= 0 {
 		s.PartyGenerationConnectionID = *p.PartyGenerationConnectionID
-	}
-	if p.UniverseResponseStateNotes != nil {
-		s.UniverseResponseStateNotes = *p.UniverseResponseStateNotes
 	}
 	if p.Display != nil && *p.Display != "" {
 		s.Display = *p.Display

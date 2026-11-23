@@ -10,7 +10,7 @@ import (
 )
 
 // TestCloneChatBranchCopiesRows pins the one-transaction branch copy:
-// settings, roster, state, remapped turns, chat lorebook, and image rows.
+// settings, roster, favorites, remapped turns, chat lorebook, and image rows.
 func TestCloneChatBranchCopiesRows(t *testing.T) {
 	t.Parallel()
 	store, err := storage.Open(t.TempDir())
@@ -46,15 +46,14 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("party: %v", err)
 	}
-	if err := store.ReplaceChatState(ctx, src, []storage.ChatStateRecord{
-		{Name: "scene", Text: "Rain.", Section: "volatile", Order: 1, Enabled: true},
-	}); err != nil {
-		t.Fatalf("state: %v", err)
-	}
 	if _, err := store.PutChatLorebook(ctx, src, storage.ChatLorebook{
 		Name: "gate", Config: `{"description":"sealed"}`, Enabled: true,
 	}); err != nil {
 		t.Fatalf("lorebook: %v", err)
+	}
+	favorite, err := store.AddChatFavorite(ctx, src, "chat", strconv.FormatInt(src, 10), "gate")
+	if err != nil {
+		t.Fatalf("favorite: %v", err)
 	}
 	anchor := first.ID
 	if _, err := store.CreateImage(ctx, src, storage.ImageRecord{
@@ -71,10 +70,10 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 		Party: []storage.PartyMember{
 			{ID: 0, Persona: 1}, {ID: 1, Persona: 2},
 		},
-		State: []storage.ChatStateRecord{
-			{Name: "scene", Text: "Rain.", Section: "volatile", Order: 1, Enabled: true},
-		},
 		Turns: []storage.ChatTurn{first, second},
+		Favorites: []storage.ChatFavoriteRecord{
+			favorite,
+		},
 		Images: []storage.ImageRecord{{
 			TS: 1, Position: 500, AnchorTurnID: &anchor, Status: "ready",
 			Origin: "manual", Path: "images/src/1.png", MIME: "image/png",
@@ -99,10 +98,6 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 	if err != nil || len(party) != 2 {
 		t.Fatalf("cloned party = %+v, err=%v", party, err)
 	}
-	state, err := store.ListChatState(ctx, dst)
-	if err != nil || len(state) != 1 || state[0].Name != "scene" {
-		t.Fatalf("cloned state = %+v, err=%v", state, err)
-	}
 	turns, err := store.ListChatTurns(ctx, dst)
 	if err != nil || len(turns) != 2 {
 		t.Fatalf("cloned turns = %+v, err=%v", turns, err)
@@ -113,6 +108,10 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 	book, err := store.ListChatLorebook(ctx, dst)
 	if err != nil || len(book) != 1 || book[0].Name != "gate" || !book[0].Enabled {
 		t.Fatalf("cloned lorebook = %+v, err=%v", book, err)
+	}
+	favorites, err := store.ListChatFavorites(ctx, dst)
+	if err != nil || len(favorites) != 1 || favorites[0].Name != "gate" {
+		t.Fatalf("cloned favorites = %+v, err=%v", favorites, err)
 	}
 	images, err := store.ListImages(ctx, dst, nil)
 	if err != nil || len(images) != 1 {
@@ -163,8 +162,8 @@ func TestCloneChatBranchRollsBack(t *testing.T) {
 	_, err = store.CloneChatBranch(ctx, src, dst, storage.BranchClone{
 		Settings: map[string]string{"chat.name": "Broken"},
 		Party:    []storage.PartyMember{{ID: 0, Persona: 1}},
-		State: []storage.ChatStateRecord{
-			{Name: "scene", Text: "Rain.", Section: "volatile", Order: 1, Enabled: true},
+		Favorites: []storage.ChatFavoriteRecord{
+			{Scope: "chat", Book: strconv.FormatInt(src, 10), Name: "gate", Position: 1000},
 		},
 		Turns: []storage.ChatTurn{turn},
 		Images: []storage.ImageRecord{{
@@ -187,10 +186,6 @@ func TestCloneChatBranchRollsBack(t *testing.T) {
 	if len(party) != 0 {
 		t.Fatalf("party survived rollback: %+v", party)
 	}
-	state, _ := store.ListChatState(ctx, dst)
-	if len(state) != 0 {
-		t.Fatalf("state survived rollback: %+v", state)
-	}
 	turns, _ := store.ListChatTurns(ctx, dst)
 	if len(turns) != 0 {
 		t.Fatalf("turns survived rollback: %+v", turns)
@@ -198,6 +193,10 @@ func TestCloneChatBranchRollsBack(t *testing.T) {
 	book, _ := store.ListChatLorebook(ctx, dst)
 	if len(book) != 0 {
 		t.Fatalf("lorebook survived rollback: %+v", book)
+	}
+	favorites, _ := store.ListChatFavorites(ctx, dst)
+	if len(favorites) != 0 {
+		t.Fatalf("favorites survived rollback: %+v", favorites)
 	}
 	images, _ := store.ListImages(ctx, dst, nil)
 	if len(images) != 0 {

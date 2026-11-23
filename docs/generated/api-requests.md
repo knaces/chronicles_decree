@@ -20,7 +20,6 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `chat.ImagePromptRequest` | POST /chats/{id}/images |
 | `chat.ImageRegenerateRequest` | POST /chats/{id}/images/{imageID}/regenerate |
 | `chat.SettingsPatch` | PATCH /chats/{id} |
-| `chat.StateEntry` | POST /chats/{id}/state, PUT /chats/{id}/state/{name} |
 | `copyUniverseCharacterRequest` | POST /universes/{name}/characters/{key}/copy |
 | `countTokensRequest` | POST /tokens |
 | `createChatRequest` | POST /chats |
@@ -29,6 +28,8 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `draftEditRequest` | PATCH /chats/{id}/drafts/{draftKey} |
 | `draftSelectRequest` | POST /chats/{id}/drafts/{draftKey}/select |
 | `editTurnRequest` | PATCH /chats/{id}/turns/{turnID} |
+| `favoriteReorderRequest` | POST /chats/{id}/favorites/reorder |
+| `favoriteRequest` | POST /chats/{id}/favorites |
 | `lorebooks.Spec` | POST /lorebook/entry, PUT /lorebook/entry |
 | `moveTurnRequest` | POST /chats/{id}/turns/{turnID}/move |
 | `previewCompressionRequest` | POST /lorebook/entry/compress/preview |
@@ -36,7 +37,6 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `putPromptbookRequest` | PUT /promptbook/{name} |
 | `putQuickReplyRequest` | PUT /quickreplies/{name} |
 | `putSecretRequest` | PUT /secrets/{name} |
-| `putStateRequest` | PUT /chats/{id}/state |
 | `scrollPreviewRequest` | POST /scroll/preview |
 | `turnEditingRequest` | POST /chats/{id}/turns/{turnID}/editing |
 | `universe.CharacterCard` | POST /universes/{name}/characters, PUT /universes/{name}/characters/{key} |
@@ -198,24 +198,9 @@ Defined in `server/src/chat/settings.go`.
 | `History` | `history` | `*HistorySettingsPatch` | History replaces the chat-level history override (nil = untouched). |
 | `Context` | `context` | `*ContextSettingsPatch` | Context replaces the chat-level window budget override. |
 | `Compressor` | `compressor` | `*CompressorSettingsPatch` | Compressor replaces the chat-level compression override. |
-| `State` | `state` | `*bool` | State is the chat-level state-note toggle (nil = untouched). |
 | `Actions` | `actions` | `map[string]bool` | Actions replaces the chat-level action toggles (nil = untouched). |
 | `RegexDisabled` | `regex_disabled` | `[]string` | RegexDisabled replaces the chat-scoped disabled rule ids (nil = untouched; an empty array re-enables every rule). |
 | `Name` | `name` | `*string` | Name renames the chat (trimmed; empty is rejected). |
-
-## `chat.StateEntry`
-
-Defined in `server/src/chatsettings/state.go`.
-
-| Field | JSON | Type | Notes |
-|---|---|---|---|
-| `Name` | `name` | `string` |  |
-| `Note` | `note` | `string` |  |
-| `Text` | `text` | `string` |  |
-| `Section` | `section` | `string` |  |
-| `Order` | `order` | `int` |  |
-| `Enabled` | `enabled` | `*bool` |  |
-| `Writable` | `writable` | `bool` | Writable lets the model rewrite this note from a <state> reply block. Off by default so manual notes stay put. |
 
 ## `copyUniverseCharacterRequest`
 
@@ -291,6 +276,24 @@ Defined in `server/src/httpapi/turn_routes.go`.
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `Text` | `text` | `string` |  |
+
+## `favoriteReorderRequest`
+
+Defined in `server/src/httpapi/favorite_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `IDs` | `ids` | `[]int64` |  |
+
+## `favoriteRequest`
+
+Defined in `server/src/httpapi/favorite_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Scope` | `scope` | `string` |  |
+| `Book` | `book` | `string` |  |
+| `Entry` | `entry` | `string` |  |
 
 ## `lorebooks.Spec`
 
@@ -371,14 +374,6 @@ Defined in `server/src/httpapi/secret_routes.go`.
 |---|---|---|---|
 | `Value` | `value` | `string` |  |
 | `Account` | `account` | `string` |  |
-
-## `putStateRequest`
-
-Defined in `server/src/httpapi/state_routes.go`.
-
-| Field | JSON | Type | Notes |
-|---|---|---|---|
-| `Entries` | `entries` | `[]chat.StateEntry` |  |
 
 ## `scrollPreviewRequest`
 

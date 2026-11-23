@@ -6,7 +6,7 @@ import { store } from "../../state/store";
 import { publishChange, subscribeChange } from "../../state/changes";
 import { toast } from "../../state/toast";
 import { downloadJson } from "../../state/download";
-import { confirmAction, promptText } from "../overlays/prompt-dialog";
+import { confirmAction, infoDialog, promptText } from "../overlays/prompt-dialog";
 import "../library/lorebook-entry-editor";
 import "../ui/pick-panel";
 import "../ui/ui-splitter";
@@ -18,7 +18,7 @@ import {
   renderEntryEditor,
   TYPE_LABEL,
 } from "../library/lorebook-views";
-import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../../api/types";
+import type { FavoriteView, LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../../api/types";
 import { errorMessage } from "../../api/errors";
 
 // Unified lorebook manager: books on the left, entries in the middle,
@@ -40,6 +40,7 @@ export class ChatLorebookScreen extends LitElement {
     _error: { state: true },
     _loadingBook: { state: true },
     _entryBusy: { state: true },
+    _favorites: { state: true },
   };
 
   static styles = [
@@ -244,6 +245,7 @@ export class ChatLorebookScreen extends LitElement {
   declare _error: string;
   declare _loadingBook: boolean;
   declare _entryBusy: boolean;
+  declare _favorites: FavoriteView[];
   private unsubscribeStore?: () => void;
   private detachChanges?: () => void;
   private lastChatId: number | null = null;
@@ -264,6 +266,7 @@ export class ChatLorebookScreen extends LitElement {
     this._error = "";
     this._loadingBook = false;
     this._entryBusy = false;
+    this._favorites = [];
   }
 
   connectedCallback(): void {
@@ -293,6 +296,52 @@ export class ChatLorebookScreen extends LitElement {
     super.disconnectedCallback();
   }
 
+  /** Star/unstar the selected entry in this chat. */
+  favoriteAction = (name: string) => {
+    const book = this._book;
+    if (!book || !name) return null;
+    const existing = this._favorites.find(
+      (fav) => fav.scope === book.type && fav.book === book.id && fav.name === name,
+    );
+    return html`<button
+      type="button"
+      class="favorite"
+      title=${existing ? "unstar this entry" : "star this entry"}
+      @click=${() => void this.toggleFavorite(name)}
+    >${existing ? "★ starred" : "☆ star"}</button>`;
+  };
+
+  private async toggleFavorite(name: string): Promise<void> {
+    const book = this._book;
+    const chat = store.activeChatId;
+    if (!book || !name || !chat) return;
+    const existing = this._favorites.find(
+      (fav) => fav.scope === book.type && fav.book === book.id && fav.name === name,
+    );
+    try {
+      if (existing) {
+        await api.chats.removeFavorite(chat, existing.id);
+      } else {
+        const spec = book.entries[name];
+        if (spec && spec.transient !== true) {
+          await infoDialog(
+            "Static entry",
+            "This entry is static: editing it appends an update every turn. Transient entries reinsert the current text each turn. Star it anyway?",
+          );
+        }
+        await api.chats.addFavorite(chat, {
+          scope: book.type,
+          book: book.id,
+          entry: name,
+        });
+      }
+      const res = await api.chats.favorites(chat);
+      this._favorites = res.favorites;
+    } catch (err) {
+      this._error = errorMessage(err);
+    }
+  }
+
   /** Publishes a lorebook write so other windows refresh the same book. */
   private notifyLorebook(book: Pick<LorebookBook, "type" | "id">, entry?: string): void {
     publishChange("lorebook", {
@@ -306,7 +355,7 @@ export class ChatLorebookScreen extends LitElement {
   private async loadBooks(initial = false): Promise<void> {
     try {
       const chat = this.global ? undefined : (store.activeChatId ?? undefined);
-      const [result, userBooks] = await Promise.all([
+      const [result, userBooks, favorites] = await Promise.all([
         api.lorebooks.list({
           return: "complete",
           chat,
@@ -314,7 +363,11 @@ export class ChatLorebookScreen extends LitElement {
         chat
           ? api.lorebooks.list({ scope: "user", return: "books" })
           : Promise.resolve({ books: [] as LorebookBook[] }),
+        chat
+          ? api.chats.favorites(chat)
+          : Promise.resolve({ favorites: [] as FavoriteView[] }),
       ]);
+      this._favorites = favorites.favorites;
       const books = result.books;
       this._attachOptions = userBooks.books;
       this._books = books;

@@ -13,33 +13,19 @@ import (
 	"chronicles-decree/server/src/scroll"
 )
 
-// buildPartyHistoryBlocks returns the cached Scroll prefix (static + scroll),
-// the volatile state notes, and the volatile chat turns for party generation.
-// Reusing the exact same leading blocks as the scene reply is what lets the
-// provider reuse its KV cache across the main reply and every party reaction;
-// party-specific instructions are appended after that shared prelude.
-func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (prefix, state, turns []scroll.Block, maxWindow int, err error) {
+// buildPartyHistoryBlocks returns the cached Scroll prefix (static + scroll)
+// and the volatile chat turns for party generation. Reusing the exact same
+// leading blocks as the scene reply is what lets the provider reuse its KV
+// cache across the main reply and every party reaction; party-specific
+// instructions are appended after that shared prelude. The action-writer
+// instruction is skipped (it targets main replies).
+func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (prefix, turns []scroll.Block, maxWindow int, err error) {
 	payload, err := m.ContextWindow(ctx, chatID)
 	if err != nil {
-		return nil, nil, nil, 0, err
+		return nil, nil, 0, err
 	}
-	prefix, state, turns, _ = splitUniversePayload(payload.Blocks)
-	// The <db> instruction targets universe responses (to_user_response /
-	// to_party_response), not party generation.
-	state = withoutBlockSource(state, scroll.SourceActionWriter)
-	return prefix, state, turns, payload.MaxWindow, nil
-}
-
-// withoutBlockSource drops blocks from one source (prompt shaping filters).
-func withoutBlockSource(blocks []scroll.Block, source scroll.Source) []scroll.Block {
-	out := blocks[:0]
-	for _, block := range blocks {
-		if block.Source == source {
-			continue
-		}
-		out = append(out, block)
-	}
-	return out
+	prefix, turns, _ = splitUniversePayload(payload.Blocks)
+	return prefix, turns, payload.MaxWindow, nil
 }
 
 // partyMessages builds the provider messages for one member or a group.
@@ -87,7 +73,7 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 // partyPiggybackMessages reuses the universe payload prefix and appends the
 // party-specific tail.
 func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, members []partyMember, grouped bool, mainReply, pre, post string, names []string) ([]api.Message, error) {
-	prefix, state, turns, maxWindow, err := m.buildPartyHistoryBlocks(ctx, chatID)
+	prefix, turns, maxWindow, err := m.buildPartyHistoryBlocks(ctx, chatID)
 	if err != nil {
 		return nil, err
 	}
@@ -95,13 +81,14 @@ func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, memb
 	activeInfo := characterInfoBlock(m.activeMembers(ctx, chatID))
 	profile := partyProfileBlocks(members)
 	memberInfo := characterInfoBlock(members)
-	prefixLen := len(prefix) + len(state) + len(profile)
+	prefixLen := len(prefix) + len(profile)
 	if activeInfo != nil {
 		prefixLen++
 	}
 	plan := reactionPlan{
-		layout: layoutPartyPiggyback,
-		prefix: prefix, state: state, turns: turns,
+		layout:     layoutPartyPiggyback,
+		prefix:     prefix,
+		turns:      turns,
 		activeInfo: activeInfo, profile: profile, memberInfo: memberInfo,
 		mainReply: mainReply, pre: pre,
 		example:   m.partyExampleBlock(ctx, chatID),

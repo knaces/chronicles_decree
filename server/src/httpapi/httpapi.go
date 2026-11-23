@@ -227,11 +227,10 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /chats/{id}/party", h.addPartyMember)
 	mux.HandleFunc("PUT /chats/{id}/party/{memberID}", h.putPartyMember)
 	mux.HandleFunc("DELETE /chats/{id}/party/{memberID}", h.deletePartyMember)
-	mux.HandleFunc("GET /chats/{id}/state", h.getState)
-	mux.HandleFunc("PUT /chats/{id}/state", h.putState)
-	mux.HandleFunc("POST /chats/{id}/state", h.postStateEntry)
-	mux.HandleFunc("PUT /chats/{id}/state/{name}", h.putStateEntry)
-	mux.HandleFunc("DELETE /chats/{id}/state/{name}", h.deleteStateEntry)
+	mux.HandleFunc("GET /chats/{id}/favorites", h.listFavorites)
+	mux.HandleFunc("POST /chats/{id}/favorites", h.addFavorite)
+	mux.HandleFunc("DELETE /chats/{id}/favorites/{favoriteID}", h.deleteFavorite)
+	mux.HandleFunc("POST /chats/{id}/favorites/reorder", h.reorderFavorites)
 
 	// Lorebook library: listing, whole-book, and single-entry routes.
 	mux.HandleFunc("GET /lorebooks", h.listLorebooks)

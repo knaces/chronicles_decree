@@ -33,8 +33,7 @@ window semantics beyond the MCW definition.
 |---|---|
 | **MCW** | Max Context Window: the effective prompt/input budget for this call. |
 | **RBT** | Rebuild Turns: logical turns between forced rebuilds. |
-| **INSTRUCT** | Tokens for all fixed prompt text: instructions, scenario, promptbook, party cast, static state notes, post instructions. |
-| **STATE** | Chat state notes (volatile lorebook-style entries). Counted inside INSTRUCT for the formula, reported separately in the payload. |
+| **INSTRUCT** | Tokens for all fixed prompt text: instructions, scenario, promptbook, party cast, post instructions. |
 | **CT** | Current Turn / primary payload: the measured current turn or exchange the call is built around. Always present once the chat is running; the configured buffer is only the cache-build safety allocation. |
 | **MRT** | Most Recent Turns: the last N logical rounds (user + main + party replies = one round). Configurable, **uncapped**. |
 | **LORE_BUDGET** | The configurable lore ceiling: `min(lore_tokens, lore_percent·MCW)`, split into baked and transient sub-caps. A ceiling used for trimming, never subtracted directly. |
@@ -53,7 +52,7 @@ while LB is the one that actually absorbs a deficit.
 ## 3. Priority order (subtraction order)
 
 ```
-1. INSTRUCT   fixed instructions + state + post
+1. INSTRUCT   fixed instructions + post
 2. CT         current turn
 3. MRT        recent rounds
 4. LB         lore (baked + transient)
@@ -229,21 +228,15 @@ pushes live lore over LORE_BUDGET, triggers an early rebuild; the rebuild
 re-plans the larger set. With `allow_lore_overage`, only the configured append
 cap applies (the already-full global room is not a second cap).
 
-## 6. State notes
+## 6. Lore entries (no separate state bucket)
 
-State notes are chat-scoped, lorebook-like entries kept separate for easy
-editing; they are **volatile prompt text, not lore**. Placement:
-
-- They render in the volatile area, either inside the transient block or as a
-  hard block immediately adjacent to it (implementation detail; order is
-  `... transient lore → state notes → volatile turns → post`).
-- They are the built-in **`ignore_budget` lore entries**: never trimmed, always
-  kept, and counted as actual usage. For the budget formula they remain folded
-  into **INSTRUCT** (they are fixed prompt text, equivalent to hard-insert
-  lore). The payload reports `state` separately so the bar can show it.
-- Writable notes (model-authored `<state>` block) count the same way; their
-  token count is part of INSTRUCT. The optional `<db>` action-writer
-  instruction shares the same volatile writer slot and accounting.
+There is no chat-state note system and no STATE bucket. Note-like text is an
+ordinary lorebook entry (chat, universe, or attached user book) and is budgeted
+like any other reference: `ignore_budget` entries are hard inserts pulled first
+and never trimmed, exactly like other ignore-budget lore. A chat's starred list
+is only a quick-edit shortlist of references; it does not change placement or
+accounting. The optional `<db>` action-writer instruction remains volatile
+prompt text counted in INSTRUCT.
 
 ## 7. Rebuild and append behavior
 
@@ -482,7 +475,7 @@ excess included in LB. `lore_baked`/`lore_transient` are the actual split.
      party/universe/image payloads; it is not the scroll planner and keeps its
      own tests.
 4. **Accounting + warnings**:
-   - INSTRUCT/STATE/CT/MRT/LB measured once per rebuild.
+   - INSTRUCT/CT/MRT/LB measured once per rebuild.
    - Rebuild predicate with live totals; lore append policy; deficit warnings.
 5. **Compression**:
    - Level → keep-rate; `off` disables the worker and `C`; worker targets the C
@@ -516,7 +509,8 @@ Tests: `scroll/budget_test.go`, `scroll/allocate_test.go`, `scroll/engine` integ
 - Append vs rebuild: appends absorbed by R; rebuild when R exhausted.
 - Lore: baked/transient split, transient sub-cap, overage flag, dropped names,
   underuse is not charged (LB ≠ budget), and overage is LB **above** the budget.
-- State notes: counted in INSTRUCT, rendered volatile, writable notes.
+- Starred lore: ordinary entries; `ignore_budget` keeps a note untrimmed, with
+  no separate STATE bucket.
 - Payload: exact budget keys; UI never recomputes.
 - MCW resolution: chat override > connection > default; no `min_window` anywhere.
 
@@ -531,9 +525,9 @@ Tests: `scroll/budget_test.go`, `scroll/allocate_test.go`, `scroll/engine` integ
    disables compression. Revisit as a single topic (D-081).
 4. **Ramp bounds:** 8k–64k linear. Larger models pin at s=1; revisit if 128k+
    needs further scaling.
-5. **No instruction cap.** Instructions and state notes are never silently
-   truncated. The protected-minimum error names the components when the prompt
-   cannot fit, so the user can trim deliberately.
+5. **No instruction cap.** Instructions and `ignore_budget` lore are never
+   silently truncated. The protected-minimum error names the components when the
+   prompt cannot fit, so the user can trim deliberately.
 6. **CT is the primary payload, measured.** There is always a primary payload
    once the chat is running (reply, regeneration, party, universe). Measure it
    and subtract it in full. The configured buffer is only a safety allocation

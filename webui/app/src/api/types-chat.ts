@@ -157,32 +157,11 @@ export interface ChatInfo {
   promptbook?: Record<string, boolean>;
   promptbook_refs?: string[];
   lorebook_refs?: string[];
-  state_enabled?: boolean;
   /** Chat-level action toggles (currently `db` = the model <db> block). */
   actions?: Record<string, boolean>;
   /** Per-chat disabled rule ids (JSON list). */
   regex_disabled?: string[];
 }
-// One named chat-state note (prompt-injected). Section defaults to
-// volatile; static/transient are opt-in placements.
-export interface StateEntry {
-  name: string;
-  note?: string;
-  text: string;
-  section?: "static" | "volatile" | "transient";
-  order?: number;
-  enabled?: boolean;
-  /** The model may rewrite this note from a <state> reply block. */
-  writable?: boolean;
-}
-
-export interface ChatState {
-  entries: StateEntry[];
-  enabled: boolean;
-  /** The chat-level <db> command-block toggle (off by default). */
-  db_action?: boolean;
-}
-
 /** One executed composer /db command. */
 export interface DBCommandResult {
   action: "get" | "set";

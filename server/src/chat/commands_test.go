@@ -358,7 +358,7 @@ func TestBlockCommandMacrosAndToggle(t *testing.T) {
 	}
 	replyCtx := action.ReplyContext{GroupID: groupID, OwnerKind: "universe", TargetKind: "user"}
 	blocks := action.Result{Blocks: map[string][]string{
-		chatsettings.DBActionTag: {"/lastreply field=summary text={{selfid}}"},
+		chatsettings.ActionDB: {"/lastreply field=summary text={{selfid}}"},
 	}}
 	// Default off: the block is stripped but its command does not run.
 	m.runGeneratedCommands(ctx, chatID, nil, replyCtx, regex.TargetToUserResponse, blocks, nil)

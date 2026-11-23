@@ -56,6 +56,33 @@ var chatMigrations = []migration{
 	{version: 5, name: "pending drafts", apply: chatPendingDraftMigration},
 	{version: 6, name: "image variants", apply: chatImageVariantsMigration},
 	{version: 7, name: "history search index", apply: chatSearchIndexMigration},
+	{version: 8, name: "chat favorites", apply: chatFavoritesMigration},
+}
+
+// chatFavoritesMigration removes the retired chat-state note table and adds
+// the per-chat starred lorebook reference table. The old table is unreleased
+// dev data.
+func chatFavoritesMigration(ctx context.Context, tx writeTx) error {
+	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS chat_state`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE TABLE IF NOT EXISTS chat_favorite (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			scope TEXT NOT NULL,
+			book TEXT NOT NULL DEFAULT '',
+			name TEXT NOT NULL,
+			position INTEGER NOT NULL DEFAULT 0,
+			created_at INTEGER NOT NULL DEFAULT 0,
+			UNIQUE(scope, book, name)
+		)`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE INDEX IF NOT EXISTS idx_chat_favorite_position ON chat_favorite(position, id)`); err != nil {
+		return err
+	}
+	return nil
 }
 
 var systemMigrations = []migration{

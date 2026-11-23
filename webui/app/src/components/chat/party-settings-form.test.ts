@@ -90,15 +90,6 @@ describe("party settings form", () => {
     });
   });
 
-  it("keeps the volatile state-notes switch in the universe group", async () => {
-    const el = await mount();
-    const universe = section(el, "Universe generation");
-    const toggle = universe.querySelector("ui-toggle") as HTMLElement & { label: string };
-    expect(toggle.label).toContain("include volatile state notes in party reactions");
-    const party = section(el, "Party generation");
-    expect(party.querySelector("ui-toggle")).toBeNull();
-  });
-
   it("does not render dead save/cancel buttons in profile mode", async () => {
     const chat = await mount();
     expect(chat.shadowRoot!.querySelector("button[type=submit]")).toBeTruthy();

@@ -52,7 +52,6 @@ export interface PartySettings {
   display: "panel" | "last-reply" | "both";
   party_generation: PartyGeneration;
   universe_generation: UniverseGeneration;
-  universe_response_state_notes: boolean;
 }
 
 /** Raw per-chat overrides (absent/0 = inherit profile/universe). */
@@ -68,7 +67,6 @@ export interface PartySettingsOverride {
   display?: "panel" | "last-reply" | "both";
   party_generation?: Partial<PartyGeneration>;
   universe_generation?: UniverseGenerationOverride;
-  universe_response_state_notes?: boolean;
   clear?: string[];
 }
 

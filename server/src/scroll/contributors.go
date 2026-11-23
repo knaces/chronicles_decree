@@ -2,8 +2,8 @@
 //
 // The block order IS the KV-cache contract (static → scroll → transient
 // → volatile), so contributors are a fixed, named, ordered slice —
-// never sorted at runtime. A new system (state notes, retrieval, ...)
-// adds one contributor instead of editing rebuild(); the order test in
+// never sorted at runtime. A new system (retrieval, ...) adds one
+// contributor instead of editing rebuild(); the order test in
 // scroll_test.go guards against accidental reordering.
 package scroll
 
@@ -59,7 +59,7 @@ var rebuildContributors = []contributor{
 	{"party-cast", contributePartyCast},
 	{"lorebook", contributeLorebook},
 	{"post-instructions", contributePostInstructions},
-	{"state", contributeState},
+	{"action-writer", contributeActionWriter},
 }
 
 // contributeCardInstructions adds the enabled instruction sets.
@@ -357,61 +357,15 @@ func contributePostInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 	return nil
 }
 
-// contributeState renders the chat's state notes. Static-placed entries
-// join the cached prefix; volatile/transient entries are cached on the
-// engine and re-rendered cheaply when notes change. The writer
-// instruction is volatile and only appears when a note is writable.
-func contributeState(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
-	entries, err := loadStateEntries(ctx, m, e.chatID, env.settings)
-	if err != nil {
-		return err
-	}
-	static, volatile, transient, writer := renderState(entries, env.counter)
-	e.static = append(e.static, static...)
-	e.stateStaticText = stateText(static)
-	e.stateStaticTokens = tokensOf(static)
-	e.stateVolatile = volatile
-	e.stateTransient = transient
-	e.stateWriter = append(writer, renderActionWriter(m.userDefaults.DB, env.settings, env.counter)...)
+// contributeActionWriter adds the optional model-facing instruction for an
+// enabled reply action block (the <db> command format).
+func contributeActionWriter(_ context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
+	e.actionWriter = renderActionWriter(m.userDefaults.DB, env.settings, env.counter)
 	return nil
 }
 
-// loadStateEntries reads the state table (nil when the chat toggle is off).
-func loadStateEntries(ctx context.Context, m *Manager, chatID int64, settings map[string]string) ([]chatsettings.StateEntry, error) {
-	if !chatsettings.StateEnabled(settings) {
-		return nil, nil
-	}
-	records, err := m.store.ListChatState(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	return chatsettings.FromRecords(records), nil
-}
-
-// renderState splits the chat's enabled notes into one block per
-// placement (nil slices when a placement has no entries) plus the
-// model-writer instruction block.
-func renderState(entries []chatsettings.StateEntry, counter tokenizer.Counter) (static, volatile, transient, writer []Block) {
-	return renderStateBlocks(chatsettings.RenderState(entries, chatsettings.StateSectionStatic), SectionStatic, counter),
-		renderStateBlocks(chatsettings.RenderState(entries, chatsettings.StateSectionVolatile), SectionVolatile, counter),
-		renderStateBlocks(chatsettings.RenderState(entries, chatsettings.StateSectionTransient), SectionTransient, counter),
-		renderStateWriter(chatsettings.StateWriteInstruction(entries), counter)
-}
-
-// renderStateWriter wraps the writer instruction in one volatile block.
-func renderStateWriter(text string, counter tokenizer.Counter) []Block {
-	if strings.TrimSpace(text) == "" {
-		return nil
-	}
-	return []Block{{
-		Section: SectionVolatile, Source: SourceStateWriter, Name: "state-writer",
-		Role: "system", Text: text, Tokens: count(counter, text),
-	}}
-}
-
 // renderActionWriter wraps an enabled action-block instruction (the <db>
-// command format) in one volatile block. It shares the state-writer slot so
-// token accounting and regeneration stay in one place.
+// command format) in one volatile block.
 func renderActionWriter(dbText string, settings map[string]string, counter tokenizer.Counter) []Block {
 	if !chatsettings.ActionEnabled(settings, chatsettings.ActionDB) {
 		return nil
@@ -424,25 +378,4 @@ func renderActionWriter(dbText string, settings map[string]string, counter token
 		Section: SectionVolatile, Source: SourceActionWriter, Name: "action-writer",
 		Role: "system", Text: text, Tokens: count(counter, text),
 	}}
-}
-
-// renderStateBlocks wraps rendered state text in one block (nil when
-// the section is empty).
-func renderStateBlocks(text string, section Section, counter tokenizer.Counter) []Block {
-	if strings.TrimSpace(text) == "" {
-		return nil
-	}
-	return []Block{{
-		Section: section, Source: SourceState, Name: "state",
-		Role: "system", Text: text, Tokens: count(counter, text),
-	}}
-}
-
-// stateText returns the rendered static state text ("" when no
-// static-placed notes exist).
-func stateText(static []Block) string {
-	if len(static) == 0 {
-		return ""
-	}
-	return static[0].Text
 }

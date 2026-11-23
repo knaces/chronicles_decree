@@ -11,6 +11,11 @@ Status labels:
 - **code-read** - confirmed from the implementation and call path, not run.
 - **needs-confirmation** - intent is unclear; ask before changing behavior.
 
+**2026-11-23 follow-up:** the chat state-note system this audit reviewed was
+removed (D-125). State-note routes, tables, prompt sources, and UI rows below
+are historical findings; the current shape is the per-chat starred lorebook
+shortlist. Reverify the remaining queue against current `main`.
+
 Baseline at audit time:
 
 | Check | Result |

@@ -63,7 +63,7 @@ import "./chat/media-rail";
 import "./chat/activity-panel";
 import "./settings/settings";
 import "./chat/chat-settings";
-import "./chat/chat-state-window";
+import "./chat/chat-starred-window";
 import "./settings/debug-screen";
 import "./chat/context-inspector";
 import "./overlays/toast-host";
@@ -293,7 +293,7 @@ export class AppShell extends LitElement {
     this.addEventListener("open-ui-kit", this.openUiKitWindow);
     window.addEventListener("chronicles:connection-needed", this.onConnectionNeeded);
     this.detachChanges = subscribeChange(
-      ["connections", "characters", "chat-settings", "state"],
+      ["connections", "characters", "chat-settings", "lorebook"],
       (change) => {
         if (change.domain === "connections") {
           void this.openActivityWhenNoConnections();
@@ -305,8 +305,8 @@ export class AppShell extends LitElement {
         }
         const chatId = Number(change.detail?.chatId ?? 0);
         if (!store.activeChatId || (chatId && chatId !== store.activeChatId)) return;
-        if (change.domain === "state") {
-          // Note text/placement changes the prompt; refresh the budget meter.
+        if (change.domain === "lorebook") {
+          // Edited lore text changes the prompt; refresh the budget meter.
           store.scheduleContextRefresh(100);
           return;
         }
@@ -724,7 +724,7 @@ export class AppShell extends LitElement {
     if (
       this._overlay?.kind === "chat-settings" ||
       this._overlay?.kind === "chat-lorebook" ||
-      this._overlay?.kind === "chat-state" ||
+      this._overlay?.kind === "chat-starred" ||
       this._overlay?.kind === "history"
     ) {
       this._overlay = null;
@@ -773,14 +773,14 @@ export class AppShell extends LitElement {
     this._overlay = { kind: "context" };
   };
 
-  openChatState = (): void => {
+  openStarred = (): void => {
     if (store.activeChatId === null) return;
-    this._overlay = { kind: "chat-state" };
+    this._overlay = { kind: "chat-starred" };
   };
 
-  openChatStateWindow = (): void => {
+  openStarredWindow = (): void => {
     this._overlay = null;
-    openWindowFor("chat-state", store.activeChatId);
+    openWindowFor("chat-starred", store.activeChatId);
   };
 
   openContextWindow = (): void => {

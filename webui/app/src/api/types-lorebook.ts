@@ -95,3 +95,15 @@ export interface LorebookEntry extends LorebookSpec {
   type: LorebookType;
   book: string;
 }
+
+/** One chat-scoped starred reference to a lorebook entry. */
+export interface FavoriteView {
+  id: number;
+  scope: LorebookType;
+  book: string;
+  name: string;
+  position: number;
+  /** The owning entry/book no longer exists; the panel can only unstar it. */
+  missing?: boolean;
+  spec?: LorebookSpec;
+}

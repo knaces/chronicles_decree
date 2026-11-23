@@ -83,7 +83,7 @@ boundary) lives in [versioning.md](versioning.md).
 |---|---|---|
 | System | 3 | `users`, `auth_session` (login families + device/UA/IP/risk), `auth_token` (hashed access/refresh, rotation state), `invitations`, `system_config` |
 | Profile | 11 | character lorebook fields → sharing metadata → tagged `images` gallery → `quick_reply` snippets → `universe_override` per-profile universe overrides → character `personality`/`example` text → drop legacy `api.type` (type is a connection column) → promptbook `created_by`/`version` metadata → `api.name` column (label moved out of the config blob) → lorebook book `created_by`/`version` metadata |
-| Chat | 7 | chatlog/swipe metadata → turn_group + turn_draft → `chat_state` notes → `turn_draft.pending` placeholders → image `variant_of`/`steps`/`cfg` → `chat_search` FTS5 index + sync triggers |
+| Chat | 8 | chatlog/swipe metadata → turn_group + turn_draft → `turn_draft.pending` placeholders → image `variant_of`/`steps`/`cfg` → `chat_search` FTS5 index + sync triggers → drop the retired `chat_state` table and add the `chat_favorite` shortlist |
 
 - Each DB has its own `schema_version`.
 - Migrations run one version per transaction.
@@ -117,6 +117,7 @@ boundary) lives in [versioning.md](versioning.md).
 | `turn_group`, `turn_draft` | Chat | `chat` |
 | `image` | Chat | `chat` / `image` |
 | `lorebook` | Chat | `lorebookmgr` / `storage` |
+| `chat_favorite` | Chat | `chat` / `storage` (starred lorebook references) |
 
 Universe templates live under `defaults/universe`; private universes live under
 `users/<id>/universes`. They are files, not database rows.

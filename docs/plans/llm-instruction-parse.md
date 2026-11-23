@@ -63,7 +63,7 @@ live (`actions.db`).
 
 Risor (or a comparable embedded script engine) can implement user-defined
 actions: the prompt instruction, parser, and handler are script functions with
-a small capability API (read/write state notes, select an expression image,
+a small capability API (select an expression image,
 append a log event). Keep the Go registry authoritative: scripts register
 actions, not replace the pipeline. This is deliberately deferred until the
 built-in action shape is stable.
@@ -79,5 +79,6 @@ built-in action shape is stable.
 
 - Expressions: [entity-images.md](entity-images.md) (tagged galleries + a
   selection hook) and D-056.
-- Model-written state notes: `chatsettings.ParseStateBlock` +
-  `chat.applyStateWrites` are the first built-in action candidate.
+- Lorebook entries: tracking text is an ordinary entry now (the former
+  model-written state-note `<state>` action was removed with D-125).
+- `<db>` is the only built-in action remaining.

@@ -302,14 +302,9 @@ type Engine struct {
 	loreTransientDropped []string
 	loreTransientWarning string
 
-	// Chat state notes: the rendered static prefix is compared to detect
-	// a rebuild, while volatile/transient notes refresh without one.
-	stateStaticText   string
-	stateStaticTokens int
-	stateVolatile     []Block
-	stateTransient    []Block
-	stateWriter       []Block
-	stateDirty        bool
+	// actionWriter is the optional model-facing instruction for an enabled
+	// reply action block (the <db> command format). It is volatile.
+	actionWriter []Block
 
 	// grouping is the effective paired-delimiter config for this chat.
 	grouping defaults.InstructGrouping
@@ -350,12 +345,6 @@ func (e *Engine) noteChange(change Change) {
 			}
 			e.lorePending[change.RefID] = true
 		}
-		return
-	}
-	if change.Kind == ChangeState {
-		// State notes re-render in place; a static-placement edit is
-		// detected on the next pull and rebuilds then.
-		e.stateDirty = true
 		return
 	}
 	if change.OldestTouched <= 0 {

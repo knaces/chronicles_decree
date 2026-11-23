@@ -413,7 +413,25 @@ Indexes:
 
 ## Chat_[ID].db
 
-`schema_version`: **7**
+`schema_version`: **8**
+
+### `chat_favorite`
+
+| # | Column | Type | Nullable | Default | PK |
+|---|---|---|---|---|---|
+| 0 | `id` | INTEGER | yes | — | yes |
+| 1 | `scope` | TEXT | no | — | no |
+| 2 | `book` | TEXT | no | `''` | no |
+| 3 | `name` | TEXT | no | — | no |
+| 4 | `position` | INTEGER | no | `0` | no |
+| 5 | `created_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `idx_chat_favorite_position` | no | position, id | c | no |
+| `sqlite_autoindex_chat_favorite_1` | yes | scope, book, name | u | no |
 
 ### `chat_search`
 
@@ -461,25 +479,6 @@ Indexes:
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
 | `sqlite_autoindex_chat_search_idx_1` | yes | segid, term | pk | no |
-
-### `chat_state`
-
-| # | Column | Type | Nullable | Default | PK |
-|---|---|---|---|---|---|
-| 0 | `id` | INTEGER | yes | — | yes |
-| 1 | `name` | TEXT | no | — | no |
-| 2 | `note` | TEXT | no | `''` | no |
-| 3 | `text` | TEXT | no | `''` | no |
-| 4 | `section` | TEXT | no | `'volatile'` | no |
-| 5 | `ord` | INTEGER | no | `0` | no |
-| 6 | `enabled` | INTEGER | no | `1` | no |
-| 7 | `writable` | INTEGER | no | `0` | no |
-
-Indexes:
-
-| Index | Unique | Columns | Origin | Partial |
-|---|---|---|---|---|
-| `chat_state_name` | yes | name | c | no |
 
 ### `chatlog`
 

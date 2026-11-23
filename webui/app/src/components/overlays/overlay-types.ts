@@ -17,5 +17,5 @@ export type Overlay =
   | { kind: "history"; focus?: number; search?: boolean; scope?: "chat" | "profile" }
   | { kind: "connection-guide"; need: ConnectionNeed; reason: ConnectionGuideReason }
   | { kind: "context" }
-  | { kind: "chat-state" }
+  | { kind: "chat-starred" }
   | { kind: "preview"; payload: PayloadPreview; text: string };

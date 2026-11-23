@@ -12,12 +12,10 @@ import (
 	"chronicles-decree/server/src/defaults"
 )
 
-// BudgetHard is the measured hard-block usage. Instruct includes state (the
-// State field is the informational subset), exactly as documented in
+// BudgetHard is the measured hard-block usage, exactly as documented in
 // docs/plans/scroll-budget.md.
 type BudgetHard struct {
 	Instruct      int `json:"instruct"`
-	State         int `json:"state,omitempty"`
 	CurrentTurn   int `json:"current_turn"`
 	Recent        int `json:"recent"`
 	Lore          int `json:"lore"`
@@ -256,7 +254,7 @@ func PlanBudget(mcw int, cfg defaults.Budget, hard BudgetHard, loreBudget, loreO
 	// prompt fit. Report the components so the user knows what to trim.
 	if hard.Instruct+hard.CurrentTurn > mcw {
 		report.HardError = fmt.Sprintf(
-			"prompt cannot fit: instructions and state notes use %d tokens, the current turn uses %d, and the context window is %d. Reduce instruction text, state notes, or the current turn (or raise the window)",
+			"prompt cannot fit: instructions use %d tokens, the current turn uses %d, and the context window is %d. Reduce instruction text or the current turn (or raise the window)",
 			hard.Instruct, hard.CurrentTurn, mcw)
 	}
 	if report.HardError == "" {

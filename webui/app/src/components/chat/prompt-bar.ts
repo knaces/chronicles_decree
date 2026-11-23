@@ -309,8 +309,8 @@ export class PromptBar extends LitElement {
     }));
   }
 
-  private openStateNotes = (): void => {
-    this.dispatchEvent(new CustomEvent("open-chat-state", { bubbles: true, composed: true }));
+  private openStarred = (): void => {
+    this.dispatchEvent(new CustomEvent("open-chat-starred", { bubbles: true, composed: true }));
   };
 
   private onMenuSelect = (event: CustomEvent<{ id?: string }>): void => {
@@ -536,11 +536,11 @@ export class PromptBar extends LitElement {
         <button
           type="button"
           class="notes-button"
-          title="Notes"
-          aria-label="Notes"
+          title="Starred lore"
+          aria-label="Starred lore"
           ?disabled=${!store.activeChatId}
-          @click=${this.openStateNotes}
-        >Notes</button>
+          @click=${this.openStarred}
+        >Starred</button>
       </div>
       <textarea
         placeholder=${this._selectionActive

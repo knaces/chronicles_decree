@@ -9,7 +9,7 @@ import "../settings/user-management";
 import "../chat/history-browser";
 import "./connection-guide";
 import "../chat/context-inspector";
-import "../chat/chat-state-panel";
+import "../chat/chat-starred-panel";
 import { store } from "../../state/store";
 
 // One active modal/overlay at a time. Child-window routing is handled by
@@ -32,7 +32,7 @@ export class AppOverlays extends LitElement {
         box-sizing: border-box;
       }
       .context-overlay,
-      .state-overlay {
+      .starred-overlay {
         position: fixed;
         inset: 0;
         z-index: 65;
@@ -45,7 +45,7 @@ export class AppOverlays extends LitElement {
       .context-overlay context-inspector {
         width: min(880px, 100%);
       }
-      .state-overlay .state-shell {
+      .starred-overlay .starred-shell {
         width: min(720px, 100%);
         max-height: min(86vh, calc(100dvh - 24px));
         overflow: auto;
@@ -57,10 +57,10 @@ export class AppOverlays extends LitElement {
       }
       @media (max-width: 640px) {
         .context-overlay,
-        .state-overlay {
+        .starred-overlay {
           padding: 0;
         }
-        .state-overlay .state-shell {
+        .starred-overlay .starred-shell {
           width: 100%;
           height: 100%;
           max-height: none;
@@ -76,18 +76,18 @@ export class AppOverlays extends LitElement {
           height: 100%;
         }
       }
-      .state-shell header {
+      .starred-shell header {
         display: flex;
         align-items: center;
         gap: var(--space-2);
         margin-bottom: 8px;
         flex-wrap: wrap;
       }
-      .state-shell header h3 {
+      .starred-shell header h3 {
         margin: 0;
         font-size: var(--font-body);
       }
-      .state-shell header .spacer {
+      .starred-shell header .spacer {
         flex: 1;
       }
     `,
@@ -175,23 +175,23 @@ export class AppOverlays extends LitElement {
           @open-chat-settings=${(e: CustomEvent) =>
             this.dispatchEvent(new CustomEvent("open-chat-settings", { detail: e.detail, bubbles: true, composed: true }))}
         ></connection-guide>`;
-      case "chat-state":
+      case "chat-starred":
         return html`<div
-          class="state-overlay"
+          class="starred-overlay"
           @click=${(e: Event) => {
             if (e.target === e.currentTarget) this.close();
           }}
         >
-          <div class="state-shell">
+          <div class="starred-shell">
             <header>
-              <h3>State notes</h3>
+              <h3>Starred lore</h3>
               <span class="spacer"></span>
-              <button type="button" @click=${() => this.emit("open-chat-state-window")}>
+              <button type="button" @click=${() => this.emit("open-starred-window")}>
                 open in window
               </button>
               <button type="button" @click=${this.close}>close</button>
             </header>
-            <chat-state-panel .chatId=${store.activeChatId ?? 0}></chat-state-panel>
+            <chat-starred-panel .chatId=${store.activeChatId ?? 0}></chat-starred-panel>
           </div>
         </div>`;
       case "context":

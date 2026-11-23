@@ -91,7 +91,7 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	members []partyMember, results []partyResult, mainReply string,
 	payload scroll.Payload, specialized bool, partyGen *generation,
 ) reactionPlan {
-	prefix, stateNotes, turns, postInstructions := splitUniversePayload(payload.Blocks)
+	prefix, turns, postInstructions := splitUniversePayload(payload.Blocks)
 	partyConfig := settings.UniverseGeneration.Party
 	partyName := partyLabel(members)
 	// {{party}} is builder context; {{user}} is expanded by prompt.Messages.
@@ -103,8 +103,8 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 		userGen := settings.UniverseGeneration.User
 		notice := m.deferredPartyNotice(ctx, chatID)
 		plan := reactionPlan{
-			layout: layoutUniverseUser,
-			prefix: prefix, state: stateNotes,
+			layout:           layoutUniverseUser,
+			prefix:           prefix,
 			activeInfo:       characterInfoBlock(m.activeMembers(ctx, chatID)),
 			wrappedTurns:     wrapUserTurns(turns, userGen.Header, userGen.Footer),
 			notice:           notice,
@@ -125,18 +125,14 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	if specialized {
 		lore, history := shortContext(payload.Blocks)
 		memberInfo := characterInfoBlock(members)
-		includeState := settings.UniverseResponseStateNotes
-		blocksState := []scroll.Block(nil)
-		if includeState {
-			blocksState = stateNotes
-		}
-		prefixLen := len(lore) + len(blocksState)
+		prefixLen := len(lore)
 		if memberInfo != nil {
 			prefixLen++
 		}
 		return reactionPlan{
-			layout: layoutUniverseShort,
-			lore:   lore, state: blocksState, turns: history,
+			layout:         layoutUniverseShort,
+			lore:           lore,
+			turns:          history,
 			memberInfo:     memberInfo,
 			mainReply:      mainReply,
 			reactions:      reactions,
@@ -147,13 +143,10 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 		}
 	}
 
-	blocksState := []scroll.Block(nil)
-	if settings.UniverseResponseStateNotes {
-		blocksState = stateNotes
-	}
 	return reactionPlan{
-		layout: layoutUniverseParty,
-		prefix: prefix, state: blocksState, turns: turns,
+		layout:         layoutUniverseParty,
+		prefix:         prefix,
+		turns:          turns,
 		memberInfo:     characterInfoBlock(members),
 		mainReply:      mainReply,
 		reactions:      reactions,
@@ -211,10 +204,10 @@ func wrapText(text, header, footer string) string {
 	return strings.Join(parts, "\n")
 }
 
-// splitUniversePayload partitions Scroll blocks into the cached prefix
-// and the three volatile pieces: state notes, last turns, and
-// card/scenario post instructions.
-func splitUniversePayload(blocks []scroll.Block) (prefix, state, turns, posts []scroll.Block) {
+// splitUniversePayload partitions Scroll blocks into the cached prefix,
+// the last turns, and card/scenario post instructions. The action-writer
+// instruction is for the main scene reply only; reactions never see it.
+func splitUniversePayload(blocks []scroll.Block) (prefix, turns, posts []scroll.Block) {
 	for _, b := range blocks {
 		if b.Section != scroll.SectionVolatile {
 			prefix = append(prefix, b)
@@ -225,14 +218,13 @@ func splitUniversePayload(blocks []scroll.Block) (prefix, state, turns, posts []
 			turns = append(turns, b)
 		case scroll.SourceCardPostInstruction, scroll.SourceScenarioPostInstruction:
 			posts = append(posts, b)
-		case scroll.SourceStateWriter:
-			// The writer instruction is for the main scene reply only;
-			// reactions must not be told to emit a <state> block.
+		case scroll.SourceActionWriter:
+			// Main scene replies only.
 		default:
-			state = append(state, b)
+			prefix = append(prefix, b)
 		}
 	}
-	return prefix, state, turns, posts
+	return prefix, turns, posts
 }
 
 // characterInfoBlock renders the reacting members' sheets.

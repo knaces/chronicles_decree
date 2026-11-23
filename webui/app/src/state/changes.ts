@@ -17,7 +17,6 @@ export type DataDomain =
   | "characters"
   | "universes"
   | "lorebook"
-  | "state"
   | "chat-settings"
   | "connections"
   | "quick-replies"

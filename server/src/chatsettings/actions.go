@@ -12,7 +12,8 @@ const (
 	// Actions is the universe_settings key holding a JSON map action -> bool.
 	Actions = "actions.toggles"
 
-	// ActionDB is the <db> reply block (composer/model /db commands).
+	// ActionDB is the <db> reply block (composer/model /db commands) and its
+	// action-toggle key in the stored map.
 	ActionDB = "db"
 )
 

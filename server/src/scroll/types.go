@@ -20,9 +20,6 @@ const (
 	ChangeLorebook  ChangeKind = "lorebook"
 	ChangeSettings  ChangeKind = "settings"
 	ChangeParty     ChangeKind = "party"
-	// ChangeState reports a chat-state note edit. Notes are cheap to
-	// re-render, so only a static-placement change forces a rebuild.
-	ChangeState ChangeKind = "state"
 )
 
 // ChangeAction describes the lorebook mutation (ChangeLorebook only).

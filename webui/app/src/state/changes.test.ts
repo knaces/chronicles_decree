@@ -58,14 +58,14 @@ describe("data change bus", () => {
 
   it("skips local echoes for remote-only subscribers but accepts other windows", () => {
     const seen: DataChange[] = [];
-    const off = subscribeChange("state", (change) => seen.push(change), {
+    const off = subscribeChange("chat-settings", (change) => seen.push(change), {
       remoteOnly: true,
     });
 
-    publishChange("state", { chatId: 2 });
+    publishChange("chat-settings", { chatId: 2 });
     expect(seen).toHaveLength(0);
 
-    deliver({ domain: "state", detail: { chatId: 2 }, source: "other-window" });
+    deliver({ domain: "chat-settings", detail: { chatId: 2 }, source: "other-window" });
     expect(seen).toHaveLength(1);
     expect(seen[0].detail?.chatId).toBe(2);
     off();

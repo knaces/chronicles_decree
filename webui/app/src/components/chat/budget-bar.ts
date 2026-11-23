@@ -115,7 +115,7 @@ export class BudgetBar extends LitElement {
         label: "INSTRUCT",
         tokens: hard.instruct,
         className: "instruct",
-        title: `Instructions + state ${formatTokens(hard.instruct)}${hard.state ? ` (state ${formatTokens(hard.state)})` : ""}`,
+        title: `Instructions ${formatTokens(hard.instruct)}`,
       },
       {
         key: "current",

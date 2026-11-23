@@ -5,6 +5,13 @@ and [README.md](README.md) indexes the documentation set; [auth.md](auth.md),
 [systems.md](systems.md), [database.md](database.md), and [routing.md](routing.md)
 are the working maps.
 
+## Release status
+
+This software is **unreleased**. Breaking changes, schema migrations, prompt
+reshapes, and large refactors are expected; do not preserve a legacy shape for
+compatibility unless the user asks. Ask when the design is ambiguous, not
+because the change is large.
+
 ## Environment
 
 - Go is **not on PATH** in non-interactive Windows shells:

@@ -11,8 +11,8 @@ import type {
   Character,
   CharacterTemplateReport,
   ChatInfo,
-  ChatState,
   DBCommandResult,
+  FavoriteView,
   ChatSummary,
   ChatTurn,
   ClientAddressInfo,
@@ -53,7 +53,6 @@ import type {
   SharedFile,
   DraftGroup,
   DraftState,
-  StateEntry,
   SystemInfo,
   TurnWindow,
   TurnWindowQuery,
@@ -414,11 +413,16 @@ export const api = {
       request<DraftState>("PATCH", `/chats/${id}/drafts/${encodeURIComponent(key)}`, { index, text }),
     commitGroup: (id: number, groupID: string, final: boolean) =>
       request<void>("POST", `/chats/${id}/groups/${encodeURIComponent(groupID)}/commit`, { final }),
-    state: (id: number) => request<ChatState>("GET", `/chats/${id}/state`),
     dbCommand: (id: number, command: string) =>
       request<DBCommandResult>("POST", `/chats/${id}/db`, { command }),
-    putState: (id: number, entries: StateEntry[]) =>
-      request<ChatState>("PUT", `/chats/${id}/state`, { entries }),
+    favorites: (id: number) =>
+      request<{ favorites: FavoriteView[] }>("GET", `/chats/${id}/favorites`),
+    addFavorite: (id: number, body: { scope: string; book: string; entry: string }) =>
+      request<FavoriteView>("POST", `/chats/${id}/favorites`, body),
+    removeFavorite: (id: number, favoriteID: number) =>
+      request<void>("DELETE", `/chats/${id}/favorites/${favoriteID}`),
+    reorderFavorites: (id: number, ids: number[]) =>
+      request<void>("POST", `/chats/${id}/favorites/reorder`, { ids }),
     startReply: (id: number, text: string, requestId: string) =>
       request<{ job: JobView }>("POST", `/chats/${id}/reply`, { text, request_id: requestId }),
     startRegenerate: (id: number, turnId: number, requestId: string) =>

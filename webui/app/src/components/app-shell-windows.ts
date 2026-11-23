@@ -37,8 +37,8 @@ export function renderShellWindow(
         @logout=${handlers.logout}
         @open-defaults-picker=${handlers.defaultsPicker}
       ></settings-screen></div>`;
-    case "chat-state":
-      return html`<div class="single"><chat-state-window @close=${handlers.close}></chat-state-window></div>`;
+    case "chat-starred":
+      return html`<div class="single"><chat-starred-window @close=${handlers.close}></chat-starred-window></div>`;
     case "chat-settings":
       return html`<div class="single"><chat-settings
         .initialTab=${route?.tab ?? ""}

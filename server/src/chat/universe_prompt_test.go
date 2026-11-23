@@ -15,14 +15,11 @@ import (
 	"chronicles-decree/server/src/user"
 )
 
-func boolPtr(v bool) *bool { return &v }
-
 func universePayload() scroll.Payload {
 	return scroll.Payload{
 		Blocks: []scroll.Block{
 			{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
 			{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "user", Text: "previous"},
-			{Section: scroll.SectionVolatile, Source: scroll.SourceState, Role: "system", Text: "state note"},
 			{Section: scroll.SectionVolatile, Source: scroll.SourceChatTurn, Role: "user", Text: "latest user"},
 			{Section: scroll.SectionVolatile, Source: scroll.SourceCardPostInstruction, Role: "system", Text: "card tail"},
 		},
@@ -62,42 +59,9 @@ func callMessages(tr *queueTransport, n int) []api.Message {
 	return tr.calls[n]
 }
 
-// TestUniverseReactionStateNotesToggle pins D-041: party reactions can
-// drop volatile state notes while the main scene reply keeps them.
-func TestUniverseReactionStateNotesToggle(t *testing.T) {
-	t.Parallel()
-	m, _, _, chatID := newPartyStack(t)
-	ctx := context.Background()
-
-	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
-		PartyResponse:              strPtr(chat.PartyResponseIndividual),
-		UniverseResponse:           strPtr(chat.UniverseResponseGrouped),
-		UniverseResponseStateNotes: boolPtr(false),
-	}}); err != nil {
-		t.Fatalf("settings: %v", err)
-	}
-	tr := &queueTransport{replies: []string{"Main reply.", "Mira reacts.", "Universe reacts."}}
-	m.SetReplyDeps(tr, fakeSecrets{})
-	if err := m.Reply(ctx, chatID, "go", func(chat.ReplyEvent) error { return nil }); err != nil {
-		t.Fatalf("Reply: %v", err)
-	}
-	if len(tr.calls) != 3 {
-		t.Fatalf("transport calls = %d", len(tr.calls))
-	}
-	universe := strings.Join(roleTexts(callMessages(tr, 2)), "\n")
-	if strings.Contains(universe, "state note") {
-		t.Fatalf("state notes leaked into the reaction: %s", universe)
-	}
-	// The main reply still sees them.
-	main := strings.Join(roleTexts(callMessages(tr, 0)), "\n")
-	if !strings.Contains(main, "state note") {
-		t.Fatalf("state notes missing from the main reply: %s", main)
-	}
-}
-
 // TestUniverseReactionPayloadDefault pins the cache-preserving tail:
-// cached prefix, state, character info, last turns, main reply draft,
-// pre, party replies, pacing, final user post.
+// cached prefix, character info, last turns, main reply draft, pre, party
+// replies, pacing, final user post.
 func TestUniverseReactionPayloadDefault(t *testing.T) {
 	t.Parallel()
 	m, _, _, chatID := newPartyStack(t)
@@ -131,9 +95,6 @@ func TestUniverseReactionPayloadDefault(t *testing.T) {
 	}
 	if strings.Contains(joined, "card tail") {
 		t.Fatalf("card post instructions leaked into reaction: %s", joined)
-	}
-	if !strings.Contains(joined, "state note") {
-		t.Fatalf("volatile state notes missing: %s", joined)
 	}
 	if !strings.Contains(joined, "Mira") || !strings.Contains(joined, "Scout.") {
 		t.Fatalf("character info missing: %s", joined)
@@ -236,7 +197,7 @@ func TestUniverseUserPayload(t *testing.T) {
 	}
 	main := callMessages(tr, 0)
 	joined := strings.Join(roleTexts(main), "\n")
-	if !strings.Contains(joined, "state note") || !strings.Contains(joined, "latest user") {
+	if !strings.Contains(joined, "latest user") {
 		t.Fatalf("user payload tail missing: %s", joined)
 	}
 	if !strings.Contains(joined, "USER HEADER") || !strings.Contains(joined, "USER FOOTER") {

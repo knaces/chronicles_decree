@@ -156,6 +156,7 @@
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageTextgen` | test |
 | `server/src/chat/entity_image_test.go` | `TestGenerateEntityImageFallback` | test |
 | `server/src/chat/entity_image_test.go` | `TestGenerateEntityImageRequiresConnection` | test |
+| `server/src/chat/favorites_test.go` | `TestFavorites` | test |
 | `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftCommit` | test |
 | `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftReseedsOnScenarioChange` | test |
 | `server/src/chat/image_internal_test.go` | `TestApplyPromptTemplate` | test |
@@ -276,11 +277,6 @@
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerIgnoresGarbage` | test |
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerOrder` | test |
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerResolveMissingChat` | test |
-| `server/src/chat/state_internal_test.go` | `TestApplyStateWrites` | test |
-| `server/src/chat/state_internal_test.go` | `TestExtractReplyBlocks` | test |
-| `server/src/chat/state_test.go` | `TestPutStateNormalizes` | test |
-| `server/src/chat/state_test.go` | `TestSetStateEnabled` | test |
-| `server/src/chat/state_test.go` | `TestStatePerRowAndLargeList` | test |
 | `server/src/chat/stream_slots_internal_test.go` | `TestStreamSlotsKeepUniverseAndGroupOffMain` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateBoundaryKeepsUnmatchedSpan` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateBoundaryReplacement` | test |
@@ -298,7 +294,6 @@
 | `server/src/chat/universe_prompt_test.go` | `TestPartyNamesStripPrefix` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniversePartyReactionWrappersAndFinal` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionPayloadDefault` | test |
-| `server/src/chat/universe_prompt_test.go` | `TestUniverseReactionStateNotesToggle` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniverseUserPayload` | test |
 | `server/src/chat/variants_test.go` | `TestWithReasoning` | test |
 | `server/src/chatsettings/actions_test.go` | `TestActionToggles` | test |
@@ -309,9 +304,6 @@
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeRejectsUnknownKeys` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeSparseKeepsEarlierFields` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeUnknownKeyPaths` | test |
-| `server/src/chatsettings/state_test.go` | `TestParseStateBlock` | test |
-| `server/src/chatsettings/state_test.go` | `TestParseStateSections` | test |
-| `server/src/chatsettings/state_test.go` | `TestWritableNamesAndInstruction` | test |
 | `server/src/companion/python_test.go` | `TestParsePythonVersion` | test |
 | `server/src/companion/python_test.go` | `TestResolvePythonExplicitOverride` | test |
 | `server/src/companion/python_test.go` | `TestResolvePythonFallsBackWithNote` | test |
@@ -409,6 +401,7 @@
 | `server/src/httpapi/entity_imagine_test.go` | `TestImagineRouteRequiresConnection` | test |
 | `server/src/httpapi/error_codes_test.go` | `TestErrorCodes` | test |
 | `server/src/httpapi/error_codes_test.go` | `TestJobErrorEventCarriesCode` | test |
+| `server/src/httpapi/favorite_routes_test.go` | `TestFavoriteRoutes` | test |
 | `server/src/httpapi/global_test.go` | `TestAccountSessions` | test |
 | `server/src/httpapi/global_test.go` | `TestAppPathMethodMismatchIsJSON405` | test |
 | `server/src/httpapi/global_test.go` | `TestAuthSetupLoginAndAdmin` | test |
@@ -440,7 +433,6 @@
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportCopySuffix` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportValidatesBeforeApplying` | test |
 | `server/src/httpapi/shared_routes_test.go` | `TestProfileSharedFolderIsIsolated` | test |
-| `server/src/httpapi/state_routes_test.go` | `TestStateRoutes` | test |
 | `server/src/httpapi/static_test.go` | `TestHealthz` | test |
 | `server/src/httpapi/static_test.go` | `TestStaticMount` | test |
 | `server/src/httpapi/token_routes_test.go` | `TestTokenCounts` | test |
@@ -631,12 +623,6 @@
 | `server/src/scroll/scroll_test.go` | `TestTurnCadenceCountsUniverseMainResponses` | test |
 | `server/src/scroll/scroll_test.go` | `TestUserChatDefineBlock` | test |
 | `server/src/scroll/scroll_test.go` | `TestWindowCutoff` | test |
-| `server/src/scroll/state_test.go` | `TestContributorOrderPinned` | test |
-| `server/src/scroll/state_test.go` | `TestStateOrderStable` | test |
-| `server/src/scroll/state_test.go` | `TestStateStaticEditRebuilds` | test |
-| `server/src/scroll/state_test.go` | `TestStateToggleDisablesAll` | test |
-| `server/src/scroll/state_test.go` | `TestStateVolatileEditDoesNotRebuild` | test |
-| `server/src/scroll/state_test.go` | `TestStateWriterBlock` | test |
 | `server/src/secrets/secrets_test.go` | `TestDeleteGuard` | test |
 | `server/src/secrets/secrets_test.go` | `TestSecretRoundTrip` | test |
 | `server/src/secrets/secrets_test.go` | `TestStrictReferencePolicy` | test |
@@ -656,8 +642,6 @@
 | `server/src/storage/branch_test.go` | `TestCloneChatBranchRollsBack` | test |
 | `server/src/storage/character_test.go` | `TestCharacterCRUD` | test |
 | `server/src/storage/character_test.go` | `TestCharacterSourceLookup` | test |
-| `server/src/storage/chat_state_migration_test.go` | `TestChatStateMigration` | test |
-| `server/src/storage/chat_state_test.go` | `TestChatStateRepo` | test |
 | `server/src/storage/chatlog_test.go` | `TestAppendAfterMove` | test |
 | `server/src/storage/chatlog_test.go` | `TestChatTurnPositions` | test |
 | `server/src/storage/chatlog_test.go` | `TestChatTurnRebalance` | test |
@@ -801,22 +785,11 @@
 | `webui/app/src/components/chat/chat-settings.test.ts` | attaches a promptbook entry to the chat |
 | `webui/app/src/components/chat/chat-settings.test.ts` | chat settings general |
 | `webui/app/src/components/chat/chat-settings.test.ts` | keeps attached promptbook entries out of the attach picker |
-| `webui/app/src/components/chat/chat-settings.test.ts` | keeps state notes out of the tab strip |
+| `webui/app/src/components/chat/chat-settings.test.ts` | keeps the tab strip to chat settings tabs |
 | `webui/app/src/components/chat/chat-settings.test.ts` | loads when the pinned chat appears after mount |
 | `webui/app/src/components/chat/chat-settings.test.ts` | reloads when promptbook entries change |
 | `webui/app/src/components/chat/chat-settings.test.ts` | resets the toggle overrides after confirmation |
 | `webui/app/src/components/chat/chat-settings.test.ts` | selects the chat |
-| `webui/app/src/components/chat/chat-state-panel.test.ts` | autosaves edits in display order |
-| `webui/app/src/components/chat/chat-state-panel.test.ts` | chat state panel |
-| `webui/app/src/components/chat/chat-state-panel.test.ts` | collapses a note to its header row |
-| `webui/app/src/components/chat/chat-state-panel.test.ts` | flushes a pending edit when the overlay closes |
-| `webui/app/src/components/chat/chat-state-panel.test.ts` | keeps newer edits when an earlier save is still in flight |
-| `webui/app/src/components/chat/chat-state-panel.test.ts` | puts the enable switch and name on one row and drops the order field |
-| `webui/app/src/components/chat/chat-state-panel.test.ts` | reorders with the arrow buttons and persists the new order |
-| `webui/app/src/components/chat/chat-state-window.test.ts` | asks for a chat when none is open |
-| `webui/app/src/components/chat/chat-state-window.test.ts` | chat-state-window |
-| `webui/app/src/components/chat/chat-state-window.test.ts` | emits close outside a child window |
-| `webui/app/src/components/chat/chat-state-window.test.ts` | renders the shared state panel for the active chat |
 | `webui/app/src/components/chat/chat-turn-row.test.ts` | chat turn row |
 | `webui/app/src/components/chat/chat-turn-row.test.ts` | emits branch, move, delete, and save events |
 | `webui/app/src/components/chat/chat-turn-row.test.ts` | exposes edit in the header and hides the inline action |
@@ -864,7 +837,6 @@
 | `webui/app/src/components/chat/party-settings-form.test.ts` | does not render dead save/cancel buttons in profile mode |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | groups the form into General, Party generation, and Universe generation |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | keeps instruction sets collapsed under one summary per group |
-| `webui/app/src/components/chat/party-settings-form.test.ts` | keeps the volatile state-notes switch in the universe group |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | party settings form |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | puts one connection and the method first in each generation group |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | writes one connection for both party call kinds |

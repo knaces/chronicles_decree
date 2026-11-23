@@ -12,15 +12,15 @@ import (
 // history, excluding the current turn (CT) and the most recent rounds (MRT),
 // which become the volatile tail.
 //
-// hardInstruct includes all fixed prompt text (including state); hardState is
-// the informational subset. hardLore is LB (actual baked + transient usage).
+// hardInstruct includes all fixed prompt text; hardLore is LB (actual baked +
+// transient usage).
 func allocateBudget(
 	turns []storage.ChatTurn,
 	counter tokenizer.Counter,
 	mcw int,
 	mode string,
 	cfg defaults.Budget,
-	hardInstruct, hardState, hardLore, loreBudget, loreOverage int,
+	hardInstruct, hardLore, loreBudget, loreOverage int,
 ) (scrollBlocks, volBlocks []Block, summaryText string, report BudgetReport) {
 	cfg = defaults.EnsureBudget(cfg)
 	groups := groupTurns(turns, mode)
@@ -67,8 +67,7 @@ func allocateBudget(
 	recent := groupListTokens(groups[mrtStart:mrtEnd], counter, false)
 
 	report = PlanBudget(mcw, cfg, BudgetHard{
-		Instruct: hardInstruct, State: hardState,
-		CurrentTurn: ct, Recent: recent, Lore: hardLore,
+		Instruct: hardInstruct, CurrentTurn: ct, Recent: recent, Lore: hardLore,
 	}, loreBudget, loreOverage)
 	if report.HardError != "" {
 		return nil, nil, "", report

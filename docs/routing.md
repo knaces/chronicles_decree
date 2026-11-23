@@ -44,7 +44,7 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 | Search | `GET /search?q=&scope=profile\|chat&chat=&role=&member=&origin=&before=&after=&limit=&offset=` (ranked FTS5 history search; empty `q` lists recent turns) |
 | Turns | `GET/POST /chats/{id}/turns`, patch/delete/move/compressed |
 | Party | `GET/POST /chats/{id}/party`, put/delete member, `POST /chats/{id}/party/generate` (out-of-turn reactions) |
-| State | `GET/PUT /chats/{id}/state` (named chat-state notes + the `db_action` flag) |
+| Starred lore | `GET/POST /chats/{id}/favorites`, `POST /chats/{id}/favorites/reorder`, `DELETE /chats/{id}/favorites/{favoriteID}` (per-chat references to lorebook entries) |
 | Reply commands | `POST /chats/{id}/db {command}` (composer `/db`; `/lastreply` is model/rule-only) |
 | Jobs/replies | `POST /chats/{id}/reply`, regenerate, continue (new message), jobs list/get/events/cancel/clear |
 | Turn drafts | `GET /chats/{id}/groups`, `GET /chats/{id}/drafts`, select/edit/regenerate draft, commit group |
@@ -179,7 +179,7 @@ Child windows use `?window=<kind>` and optionally `&chat=<id>`:
   opens the Generation workspace at that pane, and the old `tab=generation`
   still opens the queue)
 - `chat-settings` (optionally `&chat=<id>` and `&tab=general|images|history`; standalone layout, popped out from the Chat Settings overlay)
-- `chat-state` (named state notes; edits autosave)
+- `chat-starred` (per-chat starred lorebook entries; edits autosave)
 - `debug` (optionally `&tab=overview|capture|images|terminal`; Overview holds
   the payload preview + connection checks, Capture the bounded job request log,
   Images the image lab, Terminal the live client activity log)
@@ -201,7 +201,7 @@ Master-window overlays (not URL-routed except the settings window):
 - users
 - library (`universes`, `promptbook`, `characters`)
 - chat settings (tabbed: General, Images, History)
-- chat state (named volatile/static/transient notes)
+- chat starred (starred lorebook entries, quick edits)
 - chat lorebook (global or current chat)
 - history browser (older/filtered pull windows)
 - connection guide (missing/unselected chat or image connection; hands off to Settings → Connections or Chat Settings)

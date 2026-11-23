@@ -50,8 +50,6 @@ type SettingsPatch struct {
 	Context *ContextSettingsPatch `json:"context,omitempty"`
 	// Compressor replaces the chat-level compression override.
 	Compressor *CompressorSettingsPatch `json:"compressor,omitempty"`
-	// State is the chat-level state-note toggle (nil = untouched).
-	State *bool `json:"state,omitempty"`
 	// Actions replaces the chat-level action toggles (nil = untouched).
 	Actions map[string]bool `json:"actions,omitempty"`
 	// RegexDisabled replaces the chat-scoped disabled rule ids (nil =
@@ -250,9 +248,6 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 			return err
 		}
 		values[chatsettings.Compressor] = raw
-	}
-	if patch.State != nil {
-		values[chatsettings.StateToggle] = strconv.FormatBool(*patch.State)
 	}
 	if patch.Actions != nil {
 		raw, err := encodeToggles(patch.Actions)

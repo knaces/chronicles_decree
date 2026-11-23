@@ -72,7 +72,7 @@ func (m *Manager) runGeneratedCommands(ctx context.Context, chatID int64, anchor
 		// (the seeded preplan summary) are always independent of this toggle.
 		if settings, err := m.store.GetUniverseSettings(ctx, chatID); err == nil &&
 			chatsettings.ActionEnabled(settings, chatsettings.ActionDB) {
-			for _, body := range blocks.Blocks[chatsettings.DBActionTag] {
+			for _, body := range blocks.Blocks[chatsettings.ActionDB] {
 				if strings.TrimSpace(body) == "" {
 					continue
 				}

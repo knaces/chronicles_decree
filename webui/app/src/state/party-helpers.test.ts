@@ -131,7 +131,6 @@ describe("party settings draft", () => {
     expect(draft.single).toBe("APPEND");
     expect(draft.user_footer).toBe("TAIL");
     expect(draft.pacing_index).toBe(1);
-    expect(draft.universe_state_notes).toBe(true);
   });
 
   it("maps a draft to the per-chat patch", () => {
@@ -140,7 +139,6 @@ describe("party settings draft", () => {
       ...draft,
       party_response: "individual-turn",
       response_connection: 2,
-      universe_state_notes: false,
       user_header: "u-header",
       party_footer: "p-footer",
       party_post_instruct: "p-post",
@@ -149,7 +147,6 @@ describe("party settings draft", () => {
     expect(patch.party_response).toBe("individual-turn");
     expect(patch.party_response_connection).toBe(2);
     expect(patch.display).toBe("both");
-    expect(patch.universe_response_state_notes).toBe(false);
     expect(patch.universe_generation?.user?.header).toBe("u-header");
     expect(patch.universe_generation?.party?.footer).toBe("p-footer");
     expect(patch.universe_generation?.party?.post_instruct).toBe("p-post");

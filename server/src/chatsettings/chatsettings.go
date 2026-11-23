@@ -40,8 +40,6 @@ const (
 	// sparse object; the profile config is the base layer).
 	Compressor = "compressor.settings"
 
-	State       = "state.entries"
-	StateToggle = "state.enabled"
 	// RegexDisabled is the chat-scoped rule-id disable list (JSON array).
 	RegexDisabled = "regex.disabled"
 

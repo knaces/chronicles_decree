@@ -1,10 +1,10 @@
 // Atomic chat branch cloning (destination chat DB).
 //
 // Everything a branch copies into the new chat DB lands in one transaction:
-// settings, party roster, state notes, remapped turns, the chat lorebook
-// copied from the source DB, and image rows. Media files are filesystem
-// copies (not transactional), so the caller removes the destination chat
-// assets when this fails.
+// settings, party roster, starred lorebook references, remapped turns, the
+// chat lorebook copied from the source DB, and image rows. Media files are
+// filesystem copies (not transactional), so the caller removes the
+// destination chat assets when this fails.
 package storage
 
 import (
@@ -17,11 +17,11 @@ import (
 // ImageRecord.Path is the source asset path and AnchorTurnID is the source
 // turn id (remapped to the copied turn).
 type BranchClone struct {
-	Settings map[string]string
-	Party    []PartyMember
-	State    []ChatStateRecord
-	Turns    []ChatTurn
-	Images   []ImageRecord
+	Settings  map[string]string
+	Party     []PartyMember
+	Favorites []ChatFavoriteRecord
+	Turns     []ChatTurn
+	Images    []ImageRecord
 }
 
 // BranchCloneResult reports the rows written by CloneChatBranch.
@@ -60,19 +60,6 @@ func (m *Manager) CloneChatBranch(ctx context.Context, srcChatID, dstChatID int6
 			return BranchCloneResult{}, err
 		}
 	}
-	if _, err := tx.ExecContext(ctx, `DELETE FROM chat_state`); err != nil {
-		return BranchCloneResult{}, fmt.Errorf("storage: clone branch clear state: %w", err)
-	}
-	for _, rec := range in.State {
-		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO chat_state (name, note, text, section, ord, enabled, writable)
-			 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			rec.Name, rec.Note, rec.Text, rec.Section, rec.Order, rec.Enabled, rec.Writable,
-		); err != nil {
-			return BranchCloneResult{}, fmt.Errorf("storage: clone branch state %q: %w", rec.Name, err)
-		}
-	}
-
 	insert, err := tx.PrepareContext(ctx,
 		`INSERT INTO chatlog (ts, role, member, text, summary, compressed, compressed_text, position, origin, meta)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
@@ -114,6 +101,15 @@ func (m *Manager) CloneChatBranch(ctx context.Context, srcChatID, dstChatID int6
 			row.Name, row.Config, boolInt(row.Enabled),
 		); err != nil {
 			return BranchCloneResult{}, fmt.Errorf("storage: clone branch lorebook %q: %w", row.Name, err)
+		}
+	}
+	for _, fav := range in.Favorites {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO chat_favorite (scope, book, name, position, created_at)
+			 VALUES (?, ?, ?, ?, ?)`,
+			fav.Scope, fav.Book, fav.Name, fav.Position, fav.CreatedAt,
+		); err != nil {
+			return BranchCloneResult{}, fmt.Errorf("storage: clone branch favorite %q: %w", fav.Name, err)
 		}
 	}
 

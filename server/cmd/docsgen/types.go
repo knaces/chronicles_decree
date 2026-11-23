@@ -85,7 +85,7 @@ type structIndex struct {
 	byName      map[string][]*wireStruct
 	// aliases maps "pkgdir.Type" to the type it refers to ("other.Type" or a
 	// bare name in the same package), so a request type declared as an alias
-	// (`type StateEntry = chatsettings.StateEntry`) still documents its fields.
+	// (`type Timestamp = other.Timestamp`) still documents its fields.
 	aliases map[string]string
 	// pkgDirs maps a package name to its source directory (both usually match;
 	// the map keeps aliases honest when they do not).

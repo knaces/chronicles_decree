@@ -90,7 +90,7 @@ function pickers(el: ChatSettings): Array<
 }
 
 describe("chat settings general", () => {
-  it("keeps state notes out of the tab strip", async () => {
+  it("keeps the tab strip to chat settings tabs", async () => {
     const el = await mount();
     const tabs = el.shadowRoot!.querySelector("ui-tabs") as HTMLElement & {
       tabs: Array<{ id: string }>;

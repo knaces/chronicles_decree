@@ -57,11 +57,11 @@ export interface ShellViewHost {
   openActivityWindow(): void;
   toggleMediaRail(): void;
   generateParty(e: CustomEvent<{ member?: number }>): void;
-  openChatState(): void;
+  openStarred(): void;
   closeRails(): void;
   onJumpToTurn(e: CustomEvent<{ id: number }>): void;
   closeOverlay(): void;
-  openChatStateWindow(): void;
+  openStarredWindow(): void;
   openContextWindow(): void;
   confirmPreview(): void;
   cancelPreview(): void;
@@ -194,7 +194,7 @@ export function renderMasterShell(host: ShellViewHost): TemplateResult {
           @open-connection-guide=${host.openConnectionGuide}
           @generate-party=${host.generateParty}
           @open-context=${host.openContext}
-          @open-chat-state=${host.openChatState}
+          @open-chat-starred=${host.openStarred}
           @close-rails=${host.closeRails}
           @jump-to-turn=${host.onJumpToTurn}
         ></chat-workspace>`
@@ -215,7 +215,7 @@ export function renderMasterOverlays(host: ShellViewHost): TemplateResult | null
     <app-overlays
       .overlay=${host._overlay}
       @close-overlay=${host.closeOverlay}
-      @open-chat-state-window=${host.openChatStateWindow}
+      @open-starred-window=${host.openStarredWindow}
       @open-settings=${host.openSettings}
       @open-chat-settings=${host.openChatSettings}
       @open-context-window=${host.openContextWindow}
@@ -237,7 +237,7 @@ export function renderChildOverlays(host: ShellViewHost): TemplateResult | null 
     <app-overlays
       .overlay=${host._overlay}
       @close-overlay=${host.closeOverlay}
-      @open-chat-state-window=${host.openChatStateWindow}
+      @open-starred-window=${host.openStarredWindow}
       @compressor-config=${host.onCompressorConfig}
       @confirm-preview=${host.confirmPreview}
       @cancel-preview=${host.cancelPreview}

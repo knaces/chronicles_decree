@@ -30,7 +30,7 @@ func TestMessagesTransforms(t *testing.T) {
 		{Source: scroll.SourceChatTurn, Role: "user", Text: "hello"},
 		{Source: scroll.SourceChatTurn, Role: "user", Text: "   "},
 		{Source: scroll.SourceChatTurn, Role: "assistant", Text: "hi"},
-		{Source: scroll.SourceState, Role: "tool", Text: "gamma"},
+		{Source: scroll.SourceActionWriter, Role: "tool", Text: "gamma"},
 	}
 	msgs := prompt.Messages(blocks, prompt.Rules{
 		User:  "Knace",
@@ -201,7 +201,7 @@ func TestMessagesSpeakerTags(t *testing.T) {
 func TestMessagesFinalRole(t *testing.T) {
 	blocks := []scroll.Block{
 		{Source: scroll.SourceChatTurn, Role: "user", Text: "prompt"},
-		{Source: scroll.SourceState, Role: "system", Text: "rule"},
+		{Source: scroll.SourceActionWriter, Role: "system", Text: "rule"},
 		{Source: scroll.SourceUniversePrompt, Role: "user", Text: "instruct"},
 	}
 	msgs := prompt.Messages(blocks, prompt.Rules{FinalRole: "system"})

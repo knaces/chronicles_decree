@@ -95,11 +95,6 @@ func TestBranchSession(t *testing.T) {
 		t.Fatalf("SetChatTurnMeta: %v", err)
 	}
 
-	if _, err := m.PutState(ctx, chatID, []chat.StateEntry{
-		{Name: "scene", Text: "Rain over the harbor."},
-	}); err != nil {
-		t.Fatalf("PutState: %v", err)
-	}
 	if err := m.PutPartyMember(ctx, chatID, storage.PartyMember{ID: 1, Persona: 1}); err != nil {
 		t.Fatalf("PutPartyMember: %v", err)
 	}
@@ -109,6 +104,9 @@ func TestBranchSession(t *testing.T) {
 		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
 	}); err != nil {
 		t.Fatalf("CreateEntry: %v", err)
+	}
+	if _, err := m.AddFavorite(ctx, chatID, "chat", "1", "gate"); err != nil {
+		t.Fatalf("AddFavorite: %v", err)
 	}
 
 	// Two images: one anchored inside the branch, one after it.
@@ -167,8 +165,8 @@ func TestBranchSession(t *testing.T) {
 		t.Fatalf("meta provenance lost: %+v", branchMeta)
 	}
 
-	// Settings, state notes, party, the chat book, and only the image
-	// anchored within the branch travel.
+	// Settings, party, stars, the chat book, and only the image anchored
+	// within the branch travel.
 	if branchInfo, err := m.SessionInfo(ctx, info.ID); err != nil {
 		t.Fatalf("branch SessionInfo: %v", err)
 	} else if branchInfo.UniverseName != "CYOA" {
@@ -183,10 +181,6 @@ func TestBranchSession(t *testing.T) {
 	} else if _, err := os.Stat(abs); err != nil {
 		t.Fatalf("branch image file missing: %v", err)
 	}
-	state, err := m.ListState(ctx, info.ID)
-	if err != nil || len(state) != 1 || state[0].Name != "scene" {
-		t.Fatalf("branch state = %+v, err=%v", state, err)
-	}
 	party, err := m.ListParty(ctx, info.ID)
 	if err != nil || len(party) != 2 {
 		t.Fatalf("branch party = %+v, err=%v", party, err)
@@ -194,6 +188,10 @@ func TestBranchSession(t *testing.T) {
 	book, err := lorebookMgr.Book(ctx, lorebookmgr.Target{Type: lorebookmgr.TypeChat, ID: strconv.FormatInt(info.ID, 10)})
 	if err != nil || book.Entries["gate"].Description != "The gate is sealed." {
 		t.Fatalf("branch lorebook = %+v, err=%v", book, err)
+	}
+	favorites, err := m.ListFavorites(ctx, info.ID)
+	if err != nil || len(favorites) != 1 || favorites[0].Name != "gate" {
+		t.Fatalf("branch favorites = %+v, err=%v", favorites, err)
 	}
 
 	// The source chat is untouched.

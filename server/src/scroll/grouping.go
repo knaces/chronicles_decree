@@ -70,8 +70,8 @@ func groupingFor(base defaults.User, profileConfig map[string]any) defaults.Inst
 }
 
 // applyGrouping wraps the static instruction/scenario/reference runs.
-// Chat defines, party cast, state notes, and post instructions stay
-// unwrapped (they are not one of the four configured groups).
+// Chat defines, party cast, and post instructions stay unwrapped (they are
+// not one of the four configured groups).
 func (e *Engine) applyGrouping(counter tokenizer.Counter, g defaults.InstructGrouping) {
 	system := map[Source]bool{SourceCardInstruction: true, SourceCardExample: true, SourceUserSupplement: true}
 	scenario := map[Source]bool{SourceScenarioInstruction: true}

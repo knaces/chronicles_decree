@@ -28,7 +28,6 @@ type reactionPlan struct {
 	layout reactionLayout
 
 	prefix  []scroll.Block
-	state   []scroll.Block
 	turns   []scroll.Block
 	lore    []scroll.Block
 	profile []scroll.Block
@@ -80,11 +79,10 @@ func (p reactionPlan) requestTarget() string {
 // are appended through the same helpers so a change to the main-reply,
 // reaction, pacing, post, or final shape applies to every layout that uses it.
 func (p reactionPlan) blocks() []scroll.Block {
-	blocks := make([]scroll.Block, 0, len(p.prefix)+len(p.state)+len(p.turns)+len(p.lore)+len(p.profile)+12)
+	blocks := make([]scroll.Block, 0, len(p.prefix)+len(p.turns)+len(p.lore)+len(p.profile)+12)
 	switch p.layout {
 	case layoutUniverseUser:
 		blocks = append(blocks, p.prefix...)
-		blocks = append(blocks, p.state...)
 		blocks = appendOptional(blocks, p.activeInfo)
 		blocks = append(blocks, p.wrappedTurns...)
 		if p.notice != "" {
@@ -97,7 +95,6 @@ func (p reactionPlan) blocks() []scroll.Block {
 		blocks = appendFinal(blocks, p.final, p.finalName)
 	case layoutUniverseParty:
 		blocks = append(blocks, p.prefix...)
-		blocks = append(blocks, p.state...)
 		blocks = appendOptional(blocks, p.memberInfo)
 		blocks = append(blocks, p.turns...)
 		blocks = appendMainReply(blocks, p.mainReply)
@@ -108,7 +105,6 @@ func (p reactionPlan) blocks() []scroll.Block {
 	case layoutUniverseShort:
 		blocks = append(blocks, p.lore...)
 		blocks = appendOptional(blocks, p.memberInfo)
-		blocks = append(blocks, p.state...)
 		blocks = append(blocks, p.turns...)
 		blocks = appendMainReply(blocks, p.mainReply)
 		blocks = appendReactions(blocks, p)
@@ -117,7 +113,6 @@ func (p reactionPlan) blocks() []scroll.Block {
 		blocks = appendFinal(blocks, p.final, p.finalName)
 	case layoutPartyPiggyback:
 		blocks = append(blocks, p.prefix...)
-		blocks = append(blocks, p.state...)
 		blocks = appendOptional(blocks, p.activeInfo)
 		blocks = append(blocks, p.profile...)
 		blocks = append(blocks, p.turns...)

@@ -47,7 +47,7 @@ describe("parseRoute", () => {
   it("parses debug, context, and lorebook child windows", () => {
     expect(parseRoute("?window=debug&chat=4").windowKind).toBe("debug");
     expect(parseRoute("?window=context&chat=4").windowKind).toBe("context");
-    expect(parseRoute("?window=chat-state&chat=4").windowKind).toBe("chat-state");
+    expect(parseRoute("?window=chat-starred&chat=4").windowKind).toBe("chat-starred");
     expect(parseRoute("?window=turn-detail&chat=4&turn=12").windowKind).toBe("turn-detail");
     expect(parseRoute("?window=turn-detail&chat=4&turn=12").turnId).toBe(12);
     expect(parseRoute("?window=turn-detail&chat=4&turn=abc").turnId).toBeNull();

@@ -79,7 +79,7 @@ is built (`prompt.BlockGroup(block)`), so rules never enumerate sources.
 - `grouping` blocks are structural delimiters and are never matched.
 - "Party members are lore unless the block is an instruction": cast/sheets and
   party lore are `lore`; the party generation prompt text is `instruction`.
-- State notes, the state writer instruction, and dynamic notes are **lore**:
+- Lorebook entries (including starred notes) and dynamic notes are **lore**:
   they augment the world, they are not instruction rules.
 - `older_than` is enabled only with `history`.
 - Flags are OR'd; every combination of groups is valid (e.g. `lore` +

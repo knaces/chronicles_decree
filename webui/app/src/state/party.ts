@@ -135,7 +135,6 @@ export const DEFAULT_PARTY_SETTINGS: PartySettings = {
       connection_id: 0,
     },
   },
-  universe_response_state_notes: true,
 };
 
 /** Form values for the shared party-settings editor. */
@@ -161,7 +160,6 @@ export interface PartySettingsDraft {
   party_final: string;
   pacing_index: number;
   universe_party_connection: number;
-  universe_state_notes: boolean;
 }
 
 /** Layers a raw stored patch over the defaults into a full settings view. */
@@ -252,7 +250,6 @@ export function settingsDraft(
     pacing_index:
       pacing["index"] === undefined ? effective.universe_generation.party.pacing.index : Number(pacing["index"]) || 0,
     universe_party_connection: rawNumber(party, "connection_id"),
-    universe_state_notes: effective.universe_response_state_notes,
   };
 }
 
@@ -288,7 +285,6 @@ export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride
         connection_id: draft.universe_party_connection,
       },
     },
-    universe_response_state_notes: draft.universe_state_notes,
   };
   // -1 means "inherit the profile default": omit the keys and clear any stored
   // override. 0 is an explicit "use the chat connection".

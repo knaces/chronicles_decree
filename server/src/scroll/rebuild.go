@@ -98,11 +98,7 @@ func (e *Engine) resetCache() {
 	e.loreAppends = nil
 	e.loreTransient = nil
 	e.lorePending = nil
-	e.stateStaticText = ""
-	e.stateVolatile = nil
-	e.stateTransient = nil
-	e.stateWriter = nil
-	e.stateDirty = false
+	e.actionWriter = nil
 	e.dirtyFrom = -1
 	e.groupsAtRebuild = 0
 	e.turnsSinceRebuild = 0
@@ -190,7 +186,6 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 	e.loreAppendDeferred = nil
 	e.loreAppendWarning = ""
 	e.lorePending = nil
-	e.stateDirty = false
 	for _, c := range rebuildContributors {
 		if err := c.contribute(ctx, m, e, env); err != nil {
 			return err
@@ -212,7 +207,7 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 }
 
 // rollAppend pulls new rows, applies pending lorebook changes, appends
-// newly triggered references, re-renders state notes, and recomposes.
+// newly triggered references, and recomposes.
 func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 	turns, err := m.store.ListChatTurns(ctx, e.chatID)
 	if err != nil {
@@ -252,31 +247,6 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 		}
 	}
 
-	// State notes: a volatile-only edit re-renders in place; a
-	// static-placement edit changes the cached prefix and rebuilds.
-	if e.stateDirty {
-		e.stateDirty = false
-		settings, err := m.store.GetUniverseSettings(ctx, e.chatID)
-		if err != nil {
-			return err
-		}
-		entries, err := loadStateEntries(ctx, m, e.chatID, settings)
-		if err != nil {
-			return err
-		}
-		static, volatile, transient, writer := renderState(entries, e.counter)
-		if stateText(static) != e.stateStaticText {
-			activity, err := m.store.LastActivity(ctx, e.chatID)
-			if err != nil {
-				return err
-			}
-			return e.rebuild(ctx, m, activity)
-		}
-		e.stateVolatile = volatile
-		e.stateTransient = transient
-		e.stateWriter = append(writer, renderActionWriter(m.userDefaults.DB, settings, e.counter)...)
-	}
-
 	// Transient notes re-roll on every pull (regeneration rerolls).
 	if err := e.refreshTransient(ctx, m); err != nil {
 		return err
@@ -307,20 +277,17 @@ func (e *Engine) rollAppend(ctx context.Context, m *Manager) error {
 }
 
 // compose rebuilds the payload: static → scroll (summary head, middle,
-// verbatim base, lorebook appends) → transient references → state notes
-// → volatile (turns closest to the model) → post instructions.
+// verbatim base, lorebook appends) → transient references → volatile
+// (action instruction, turns closest to the model) → post instructions.
 func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 	maxWindow := e.maxWindow
 	if maxWindow <= 0 {
 		maxWindow = DefaultMaxWindow
 	}
-	// Hard blocks: fixed prompt text (instructions + state + post) and the
-	// actual lore usage. Static state is inside e.static; volatile/transient
-	// state and the writer instruction are separate blocks.
+	// Hard blocks: fixed prompt text (instructions + post + the optional
+	// action instruction) and the actual lore usage.
 	instruct := tokensOf(e.static) - e.loreBakedTokens + tokensOf(e.post) +
-		tokensOf(e.stateVolatile) + tokensOf(e.stateTransient) + tokensOf(e.stateWriter)
-	state := e.stateStaticTokens + tokensOf(e.stateVolatile) +
-		tokensOf(e.stateTransient) + tokensOf(e.stateWriter)
+		tokensOf(e.actionWriter)
 	lore := e.loreBakedTokens + tokensOf(e.loreTransient)
 	loreOverage := 0
 	if e.loreBudget > 0 && lore > e.loreBudget {
@@ -329,7 +296,7 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 
 	scrollBlocks, volatileTurnBlocks, summaryText, report := allocateBudget(
 		turns, e.counter, maxWindow, e.turnGrouping, e.budgetCfg,
-		instruct, state, lore, e.loreBudget, loreOverage)
+		instruct, lore, e.loreBudget, loreOverage)
 	if report.HardError != "" {
 		e.budget = report
 		return fmt.Errorf("%w: %s", apperr.ErrValidation, report.HardError)
@@ -348,7 +315,7 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 		if lore > available {
 			e.rerenderLore(available)
 			instruct = tokensOf(e.static) - e.loreBakedTokens + tokensOf(e.post) +
-				tokensOf(e.stateVolatile) + tokensOf(e.stateTransient) + tokensOf(e.stateWriter)
+				tokensOf(e.actionWriter)
 			lore = e.loreBakedTokens + tokensOf(e.loreTransient)
 			loreOverage = 0
 			if e.loreBudget > 0 && lore > e.loreBudget {
@@ -356,7 +323,7 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 			}
 			scrollBlocks, volatileTurnBlocks, summaryText, report = allocateBudget(
 				turns, e.counter, maxWindow, e.turnGrouping, e.budgetCfg,
-				instruct, state, lore, e.loreBudget, loreOverage)
+				instruct, lore, e.loreBudget, loreOverage)
 			report.Warnings = append(report.Warnings, fmt.Sprintf(
 				"lore trimmed to fit the window: %d of %d tokens available", lore, available))
 			if report.HardError != "" {
@@ -387,15 +354,13 @@ func (e *Engine) compose(turns []storage.ChatTurn, rb int) error {
 
 	e.blocks = make([]Block, 0,
 		len(e.static)+len(scrollBlocks)+len(e.loreAppends)+
-			len(e.loreTransient)+len(e.stateTransient)+len(e.stateWriter)+
-			len(e.stateVolatile)+len(volatileTurnBlocks)+len(e.post))
+			len(e.loreTransient)+len(e.actionWriter)+
+			len(volatileTurnBlocks)+len(e.post))
 	e.blocks = append(e.blocks, e.static...)
 	e.blocks = append(e.blocks, scrollBlocks...)
 	e.blocks = append(e.blocks, e.loreAppends...)
 	e.blocks = append(e.blocks, e.loreTransient...)
-	e.blocks = append(e.blocks, e.stateTransient...)
-	e.blocks = append(e.blocks, e.stateWriter...)
-	e.blocks = append(e.blocks, e.stateVolatile...)
+	e.blocks = append(e.blocks, e.actionWriter...)
 	e.blocks = append(e.blocks, volatileTurnBlocks...)
 	e.blocks = append(e.blocks, e.post...)
 	_ = summaryText // embedded in scrollBlocks

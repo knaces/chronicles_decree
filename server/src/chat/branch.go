@@ -24,11 +24,11 @@ type BranchSessionOpts struct {
 }
 
 // BranchSession copies a chat's story through one turn into a new chat:
-// settings (scenario/connection/toggles/party/image/history/state), the
-// turn rows, party roster, chat lorebook, and images anchored at or
-// before the branch turn. Everything in the destination chat DB lands in
-// one transaction; media files are compensating. The source chat is never
-// modified.
+// settings (scenario/connection/toggles/party/image/history), the turn rows,
+// party roster, starred lorebook references, the chat lorebook, and images
+// anchored at or before the branch turn. Everything in the destination chat
+// DB lands in one transaction; media files are compensating. The source chat
+// is never modified.
 func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts BranchSessionOpts) (SessionInfo, error) {
 	if opts.TurnID < 1 {
 		return SessionInfo{}, fmt.Errorf("%w: turn_id is required", apperr.ErrValidation)
@@ -41,6 +41,10 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 		return SessionInfo{}, err
 	}
 	party, err := m.store.ListPartyMembers(ctx, srcChatID)
+	if err != nil {
+		return SessionInfo{}, err
+	}
+	favorites, err := m.store.ListChatFavorites(ctx, srcChatID)
 	if err != nil {
 		return SessionInfo{}, err
 	}
@@ -78,10 +82,6 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 		return SessionInfo{}, fmt.Errorf("%w: chat name is too long", apperr.ErrValidation)
 	}
 
-	stateRecords, err := m.store.ListChatState(ctx, srcChatID)
-	if err != nil {
-		return SessionInfo{}, err
-	}
 	images, err := m.store.ListImages(ctx, srcChatID, nil)
 	if err != nil {
 		return SessionInfo{}, err
@@ -111,8 +111,7 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 		_ = m.media.DeleteChat("images", dstChatID)
 	}
 
-	// Settings are restamped with the branch identity/provenance; state
-	// notes move as table rows.
+	// Settings are restamped with the branch identity/provenance.
 	copied := make(map[string]string, len(settings)+5)
 	for key, value := range settings {
 		copied[key] = value
@@ -120,7 +119,6 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 	copied[chatsettings.Name] = name
 	copied[chatsettings.BranchOf] = strconv.FormatInt(srcChatID, 10)
 	copied[chatsettings.BranchTurn] = strconv.FormatInt(opts.TurnID, 10)
-	delete(copied, chatsettings.State)
 	copied[SettingCreated] = strconv.FormatInt(now, 10)
 	copied[storage.SettingLastActivity] = strconv.FormatInt(now, 10)
 
@@ -134,11 +132,11 @@ func (m *Manager) BranchSession(ctx context.Context, srcChatID int64, opts Branc
 		return rel, nil
 	}
 	if _, err := m.store.CloneChatBranch(ctx, srcChatID, dstChatID, storage.BranchClone{
-		Settings: copied,
-		Party:    party,
-		State:    stateRecords,
-		Turns:    selected,
-		Images:   branchImages,
+		Settings:  copied,
+		Party:     party,
+		Favorites: favorites,
+		Turns:     selected,
+		Images:    branchImages,
 	}, copyAsset); err != nil {
 		cleanup()
 		return SessionInfo{}, err

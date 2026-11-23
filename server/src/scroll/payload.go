@@ -32,10 +32,6 @@ const (
 	SourcePartyCast               Source = "party-cast"
 	SourceSummaryHead             Source = "summary-head"
 	SourceDynamicNote             Source = "dynamic-note"
-	SourceState                   Source = "state"
-	// SourceStateWriter is the model-facing instruction that teaches the
-	// <state> reply format for writable state notes.
-	SourceStateWriter Source = "state-writer"
 	// SourceActionWriter is the model-facing instruction for an enabled
 	// action block (the <db> command block today).
 	SourceActionWriter Source = "action-writer"
