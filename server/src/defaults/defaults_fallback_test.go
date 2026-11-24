@@ -20,6 +20,14 @@ func TestEnsureUserMatchesParse(t *testing.T) {
 }
 
 // TestEnsureUserPreservesValues pins that fallbacks only fill empty fields.
+func TestEnsureUserBackfillsGuidedScenario(t *testing.T) {
+	t.Parallel()
+	got := defaults.EnsureUser(defaults.User{})
+	if got.Guided.Scenario.System == "" || got.Guided.Scenario.Schema == "" || got.Guided.Scenario.User == "" {
+		t.Fatalf("scenario guided prompts missing: %+v", got.Guided.Scenario)
+	}
+}
+
 func TestEnsureUserPreservesValues(t *testing.T) {
 	in := defaults.User{PartyGeneration: defaults.PartyGeneration{Single: "custom pre"}}
 	got := defaults.EnsureUser(in)

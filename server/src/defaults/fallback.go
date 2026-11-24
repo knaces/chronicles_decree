@@ -95,6 +95,11 @@ var (
 				Schema: `Return only JSON with name, note, tags, persona, personality, example, description{content}, and notes{content}.`,
 				User:   "User brief:\n{{input}}\n\nCreate the complete character sheet now.",
 			},
+			Scenario: GuidedPrompt{
+				System: "You draft ONE scenario for an existing Chronicles Decree universe. A universe is a specialized JSON payload that configures an LLM chat environment and may be broad or narrow. Its instructions are the base prompt payload; lore and characters are optional reference context. A scenario is a single-select finetune layered onto that base. `name` and `note` are non-canon authoring metadata and are never sent to the chat model; `instruction` and `post_instruction` are the prompt text that shapes the chat, `first_messages` is the opening scene, and `image_style` only biases image prompts. Write behaviorally, never decide for {{user}}, and do not contradict the universe.",
+				Schema: `Return only JSON with name, note, instruction, post_instruction, image_style, and first_messages[]. One scenario; a unique name; at least one first message.`,
+				User:   "Draft exactly one scenario for the universe above. Return only the JSON object.",
+			},
 		},
 	}
 )

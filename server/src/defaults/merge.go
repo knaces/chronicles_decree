@@ -235,6 +235,15 @@ func applyFallbacks(d Defaults) Defaults {
 	if strings.TrimSpace(d.User.Guided.Character.User) == "" {
 		d.User.Guided.Character.User = fallbackUser.Guided.Character.User
 	}
+	if strings.TrimSpace(d.User.Guided.Scenario.System) == "" {
+		d.User.Guided.Scenario.System = fallbackUser.Guided.Scenario.System
+	}
+	if strings.TrimSpace(d.User.Guided.Scenario.Schema) == "" {
+		d.User.Guided.Scenario.Schema = fallbackUser.Guided.Scenario.Schema
+	}
+	if strings.TrimSpace(d.User.Guided.Scenario.User) == "" {
+		d.User.Guided.Scenario.User = fallbackUser.Guided.Scenario.User
+	}
 	// The user final instruction is intentionally not backfilled: an
 	// explicit empty value disables the <preplan> anchor.
 	if d.User.Scroll.TurnGrouping == "" {

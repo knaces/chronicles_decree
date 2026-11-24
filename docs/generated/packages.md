@@ -26,7 +26,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/defaults` | 6 | 4 | src/jsonc, src/regex |
 | `src/entitymedia` | 1 | 1 | src/apperr, src/imageasset, src/media, src/storage |
 | `src/fsutil` | 1 | 1 |  |
-| `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/universe |
+| `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/jsonc, src/lorebooks, src/universe |
 | `src/httpapi` | 38 | 37 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/quickreplies, src/scroll, src/secrets, src/space, src/storage, src/tokenizer, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 3 | 3 | src/api |
@@ -158,6 +158,8 @@ flowchart LR
   p20 --> p11
   p20 --> p17
   p20 --> p22
+  p20 --> p25
+  p20 --> p28
   p20 --> p45
   p20 --> p5
   p20 --> p6

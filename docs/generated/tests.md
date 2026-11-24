@@ -378,6 +378,7 @@
 | `server/src/compressor/compressor_test.go` | `TestProviderForCompanionHealth` | test |
 | `server/src/compressor/service_test.go` | `TestServiceScan` | test |
 | `server/src/compressor/service_test.go` | `TestServiceSkipsLeasedTurns` | test |
+| `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserBackfillsGuidedScenario` | test |
 | `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserMatchesParse` | test |
 | `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserPreservesValues` | test |
 | `server/src/defaults/defaults_test.go` | `TestCompanionDefaults` | test |
@@ -416,9 +417,12 @@
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeRejectsFilePath` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeSkipsSymlinks` | test |
 | `server/src/guided/guided_test.go` | `TestBuildIncludesPurposeStructureAndInput` | test |
+| `server/src/guided/guided_test.go` | `TestBuildScenarioOmitsEmptyOptionalSections` | test |
+| `server/src/guided/guided_test.go` | `TestBuildScenarioOrdersReferencesAndSchematic` | test |
 | `server/src/guided/guided_test.go` | `TestExtractJSONToleratesFencesAndProse` | test |
 | `server/src/guided/guided_test.go` | `TestParseCharacterDraft` | test |
 | `server/src/guided/guided_test.go` | `TestParseRejectsWrongShape` | test |
+| `server/src/guided/guided_test.go` | `TestParseScenarioSupportsTextBlocksAndRejectsCollisions` | test |
 | `server/src/guided/guided_test.go` | `TestParseUniverseDraft` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIConnectionRoutes` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIModelsAndConnectionTest` | test |
@@ -944,6 +948,12 @@
 | `webui/app/src/components/library/character-editor.test.ts` | reloads its draft when the editor key changes |
 | `webui/app/src/components/library/guided-card-form.test.ts` | guided-card-form |
 | `webui/app/src/components/library/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | closes from the top-right X and reports a close |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | disables Generate without a chat connection |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | drops lore from the payload when the toggle is off |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | goes back to the brief with input and settings preserved |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | guided-scenario-form |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | sends the selected references and adds the reviewed scenario |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |
@@ -964,8 +974,10 @@
 | `webui/app/src/components/library/universe-editor.test.ts` | keeps template universes read-only for cards |
 | `webui/app/src/components/library/universe-editor.test.ts` | lists universe character cards and offers an import |
 | `webui/app/src/components/library/universe-editor.test.ts` | maps folder cards to the sheet shape and back |
+| `webui/app/src/components/library/universe-editor.test.ts` | opens G.Add, adds the reviewed scenario, and closes from the X |
 | `webui/app/src/components/library/universe-editor.test.ts` | preserves hidden fields when saving from the Lorebook tab |
 | `webui/app/src/components/library/universe-editor.test.ts` | puts images and character cards on their own tabs |
+| `webui/app/src/components/library/universe-editor.test.ts` | rejects a guided scenario name that already exists |
 | `webui/app/src/components/library/universe-editor.test.ts` | renders compact rule headers and opens rules collapsed |
 | `webui/app/src/components/library/universe-editor.test.ts` | switches to JSON mode and back |
 | `webui/app/src/components/library/universe-editor.test.ts` | universe editor |
@@ -1386,6 +1398,11 @@
 | `webui/app/src/state/grouping.test.ts` | normalizes only string keys |
 | `webui/app/src/state/grouping.test.ts` | overrides defaults key by key and keeps explicit empties |
 | `webui/app/src/state/grouping.test.ts` | returns the defaults when nothing is stored |
+| `webui/app/src/state/guided-scenario.test.ts` | builds the source from the toggles and keeps all names for validation |
+| `webui/app/src/state/guided-scenario.test.ts` | collects names and rejects empty or duplicate scenario names |
+| `webui/app/src/state/guided-scenario.test.ts` | fits the payload plus the output reserve |
+| `webui/app/src/state/guided-scenario.test.ts` | guided scenario helpers |
+| `webui/app/src/state/guided-scenario.test.ts` | samples a bounded set of full scenarios |
 | `webui/app/src/state/health-monitor.test.ts` | does not poll when connection checks are disabled |
 | `webui/app/src/state/health-monitor.test.ts` | health monitor |
 | `webui/app/src/state/health-monitor.test.ts` | restarts timers when the active chat changes |

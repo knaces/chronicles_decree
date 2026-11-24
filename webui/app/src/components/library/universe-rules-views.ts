@@ -3,6 +3,7 @@
 // The element owns the draft; these functions render and call back into it.
 import { html } from "lit";
 import type { InstructionSet, UniverseScenario } from "../../api/types";
+import "./scenario-fields";
 
 export type InstructionKind = "instructions" | "post_instructions";
 /** Sections whose cards collapse to a header row (one index-keyed map). */
@@ -16,9 +17,7 @@ export interface UniverseRulesHost {
   addInstruction(kind: InstructionKind): void;
   patchScenario(index: number, patch: Partial<UniverseScenario>): void;
   addScenario(): void;
-  greeting(index: number, messageIndex: number, value: string): void;
-  addGreeting(index: number): void;
-  removeGreeting(index: number, messageIndex: number): void;
+  openGuidedScenario(): void;
   rowCollapsed(kind: CollapseKind, index: number): boolean;
   toggleRow(kind: CollapseKind, index: number): void;
   allRowsCollapsed(kind: CollapseKind, count: number): boolean;
@@ -159,6 +158,11 @@ export function renderScenarioSection(host: UniverseRulesHost) {
               @click=${() => host.setAllRows("scenarios", items.length, !allCollapsed)}
             >${allCollapsed ? "expand all" : "collapse all"}</button>`
           : null}
+        <button
+          type="button"
+          title="guided add — draft a scenario from a brief"
+          @click=${() => host.openGuidedScenario()}
+        >G.Add</button>
         <button type="button" @click=${() => host.addScenario()}>+ add</button>
       </div>
       ${items.length === 0 ? html`<span class="hint">none</span>` : null}
@@ -208,56 +212,12 @@ export function renderScenarioSection(host: UniverseRulesHost) {
             ${collapsed
               ? null
               : html`<div class="scenario-body">
-                  <label>instruction <ui-help
-                    label="scenario instruction"
-                    text="Placed after the card instructions and promptbook supplements while this scenario is active."
-                  ></ui-help>
-                    <textarea
-                      .value=${item.instruction ?? ""}
-                      @input=${(e: Event) =>
-                        host.patchScenario(index, { instruction: (e.target as HTMLTextAreaElement).value })}
-                    ></textarea>
-                  </label>
-                  <label>post instruction (scenario tail) <ui-help
-                    label="post instruction (scenario tail)"
-                    text="Appended near the end of the prompt (volatile block) while this scenario is active — good for tone or ending reminders."
-                  ></ui-help>
-                    <textarea
-                      .value=${item.post_instruction ?? ""}
-                      @input=${(e: Event) =>
-                        host.patchScenario(index, { post_instruction: (e.target as HTMLTextAreaElement).value })}
-                    ></textarea>
-                  </label>
-                  <label>image style (bias for image prompt generation) <ui-help
-                    label="image style"
-                    text="Appended to generated image prompts while this scenario is active. Leaves the text prompt untouched."
-                  ></ui-help>
-                    <textarea
-                      .value=${item.image_style ?? ""}
-                      @input=${(e: Event) =>
-                        host.patchScenario(index, { image_style: (e.target as HTMLTextAreaElement).value })}
-                    ></textarea>
-                  </label>
-                  <div class="messages">
-                    <span class="hint">first messages (greetings) <ui-help
-                      label="first messages"
-                      text="Entry greetings offered as swipeable variants when the chat opens. The selected one commits into history."
-                    ></ui-help></span>
-                    ${(item.first_messages ?? []).map(
-                      (message, messageIndex) => html`
-                        <div class="message">
-                          <textarea
-                            .value=${message}
-                            placeholder="greeting ${messageIndex + 1}"
-                            @input=${(e: Event) =>
-                              host.greeting(index, messageIndex, (e.target as HTMLTextAreaElement).value)}
-                          ></textarea>
-                          <button type="button" title="remove greeting" @click=${() => host.removeGreeting(index, messageIndex)}>×</button>
-                        </div>
-                      `,
-                    )}
-                    <button type="button" @click=${() => host.addGreeting(index)}>+ add greeting</button>
-                  </div>
+                  <scenario-fields
+                    .value=${item}
+                    hide-identity
+                    @scenario-change=${(e: CustomEvent<Partial<UniverseScenario>>) =>
+                      host.patchScenario(index, e.detail)}
+                  ></scenario-fields>
                 </div>`}
           </div>
         `;

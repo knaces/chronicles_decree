@@ -30,6 +30,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `editTurnRequest` | PATCH /chats/{id}/turns/{turnID} |
 | `favoriteReorderRequest` | POST /chats/{id}/favorites/reorder |
 | `favoriteRequest` | POST /chats/{id}/favorites |
+| `guidedCardRequest` | POST /guided/preview |
 | `lorebooks.Spec` | POST /lorebook/entry, PUT /lorebook/entry |
 | `moveTurnRequest` | POST /chats/{id}/turns/{turnID}/move |
 | `previewCompressionRequest` | POST /lorebook/entry/compress/preview |
@@ -294,6 +295,17 @@ Defined in `server/src/httpapi/favorite_routes.go`.
 | `Scope` | `scope` | `string` |  |
 | `Book` | `book` | `string` |  |
 | `Entry` | `entry` | `string` |  |
+
+## `guidedCardRequest`
+
+Defined in `server/src/httpapi/guided_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Kind` | `kind` | `string` |  |
+| `Input` | `input` | `string` |  |
+| `ConnectionID` | `connection_id` | `int64` |  |
+| `Scenario` | `scenario` | `*guided.ScenarioSource` |  |
 
 ## `lorebooks.Spec`
 

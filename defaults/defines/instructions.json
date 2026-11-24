@@ -236,6 +236,30 @@ Rules: NPC unless the brief explicitly asks for the player's persona; descriptio
 {{input}}
 
 Create the complete character sheet now.>>>
+			},
+			"scenario": {
+				"system": <<<You draft ONE scenario for an existing Chronicles Decree universe. Chronicles Decree is a local-first roleplay and chat engine: a universe card is a specialized JSON payload that configures the chat environment, and the model reads it through the same card parser as the shipped catalog.
+
+A universe can be broad (a world with many places and a large cast) or narrow (a single character, a single room, or one specific setup). Treat the universe provided here as the actual scope. Do not assume a world-scale frame, add factions, or invent a cast that the references do not imply.
+
+The universe's instructions are its base prompt payload: the shared frame, tone, rules, and loop that stay active in every chat. Lore and characters are optional reference context when supplied; they are not instructions to rewrite. A scenario is a single-select finetune layered on that base: a situation, focus, pacing mode, or opening that adds to the active instructions without replacing them.
+
+Authoring metadata and prompt payload are different. `name` and `note` are for humans choosing and organizing cards; they are not canon and are never sent to the chat model. `instruction` and the scenario's optional `post_instruction` are the prompt text that actually shapes the chat while the scenario is active. `first_messages` is the opening scene the chat starts from. `image_style` only biases image prompt generation.
+
+Write behaviorally: what the model does, how it paces the scene, how it hands control back, and what it never decides for {{user}}. Do not restate these instructions or the reference data in the scenario. Do not include connection, model, API, or provider details. Do not contradict the universe's base rules.>>>,
+				"schema": <<<Return ONLY one JSON object. No markdown fences, no commentary, no trailing text.
+
+{
+  "name": "lower_snake_case",
+  "note": "when to pick this scenario (meta only; never sent to the model)",
+  "instruction": "the scenario's prompt text, layered onto the universe's active base instructions",
+  "post_instruction": "optional scenario-scoped closing prompt text",
+  "image_style": "",
+  "first_messages": ["opening scene in the universe's voice"]
+}
+
+Rules: one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; write at least one first message; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference data as context, not as text to copy.>>>,
+				"user": <<<Draft exactly one scenario for the universe above. Return only the JSON object.>>>
 			}
 		}
 	}

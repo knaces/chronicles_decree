@@ -41,6 +41,9 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.guided.character.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
 | `user.guided.character.system` | `string` | `defines/instructions.json` | You design reusable character sheets for Chronicles Decree. A character is a specialized lorebook. `descriptio… |
 | `user.guided.character.user` | `string` | `defines/instructions.json` | User brief: {{input}} Create the complete character sheet now. |
+| `user.guided.scenario.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "lower_snake_case"… |
+| `user.guided.scenario.system` | `string` | `defines/instructions.json` | You draft ONE scenario for an existing Chronicles Decree universe. Chronicles Decree is a local-first roleplay… |
+| `user.guided.scenario.user` | `string` | `defines/instructions.json` | Draft exactly one scenario for the universe above. Return only the JSON object. |
 | `user.guided.universe.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
 | `user.guided.universe.system` | `string` | `defines/instructions.json` | You design universe cards for Chronicles Decree, a local-first roleplay and chat engine. A universe is the MAC… |
 | `user.guided.universe.user` | `string` | `defines/instructions.json` | User brief: {{input}} Design the complete universe card now. |

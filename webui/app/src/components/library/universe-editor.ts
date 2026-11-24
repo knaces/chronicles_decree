@@ -3,6 +3,7 @@ import { sharedStyles, uiStyles } from "../ui/styles";
 import { toast } from "../../state/toast";
 import { api } from "../../api/client";
 import { parseJsonArray } from "../../state/universe-form";
+import { scenarioNameError } from "../../state/guided-scenario";
 import {
   blankInstruction,
   blankScenario,
@@ -24,6 +25,7 @@ import { renderCharactersTab } from "./universe-characters-tab";
 import { renderInstructionSection, renderScenarioSection } from "./universe-rules-views";
 import type { CollapseKind, InstructionKind } from "./universe-rules-views";
 import "./universe-lorebook-tab";
+import "./guided-scenario-form";
 import "../ui/image-gallery";
 import "./character-editor";
 import "../ui/ui-tabs";
@@ -79,6 +81,7 @@ export class UniverseEditor extends LitElement {
     _tab: { state: true },
     _draft: { state: true },
     _collapsedRows: { state: true },
+    _guidedOpen: { state: true },
     _charKey: { state: true },
     _charEpoch: { state: true },
   };
@@ -343,6 +346,7 @@ export class UniverseEditor extends LitElement {
   declare _draft: UniverseCard | null;
   /** View-only rule collapse state, keyed `<kind>:<index>`. */
   declare _collapsedRows: Record<string, boolean>;
+  declare _guidedOpen: boolean;
   /** Selected character card: "" (none), "new", or the card key. */
   declare _charKey: string;
   /** Bumped to reset the embedded sheet editor. */
@@ -363,6 +367,7 @@ export class UniverseEditor extends LitElement {
     this._tab = "general";
     this._draft = null;
     this._collapsedRows = {};
+    this._guidedOpen = false;
     this._charKey = "";
     this._charEpoch = 0;
   }
@@ -403,6 +408,7 @@ export class UniverseEditor extends LitElement {
       this._draft = cloneCard(this.card);
       this._mode = "form";
       this._tab = "general";
+      this._guidedOpen = false;
       this._charKey = "";
       this._charEpoch += 1;
       // A freshly loaded card opens rules collapsed to their name/note headers.
@@ -546,27 +552,35 @@ export class UniverseEditor extends LitElement {
     this.setList("scenarios", list);
   }
 
-  greeting(index: number, messageIndex: number, value: string): void {
-    const list = [...this.list<UniverseScenario>("scenarios")];
-    const messages = [...(list[index].first_messages ?? [])];
-    messages[messageIndex] = value;
-    list[index] = { ...list[index], first_messages: messages };
-    this.setList("scenarios", list);
+  openGuidedScenario(): void {
+    if (!this._draft && !this.card) return;
+    this._guidedOpen = true;
   }
 
-  addGreeting(index: number): void {
-    const list = [...this.list<UniverseScenario>("scenarios")];
-    list[index] = { ...list[index], first_messages: [...(list[index].first_messages ?? []), ""] };
-    this.setList("scenarios", list);
-  }
+  private closeGuidedScenario = (): void => {
+    this._guidedOpen = false;
+  };
 
-  removeGreeting(index: number, messageIndex: number): void {
-    const list = [...this.list<UniverseScenario>("scenarios")];
-    const messages = [...(list[index].first_messages ?? [])];
-    messages.splice(messageIndex, 1);
-    list[index] = { ...list[index], first_messages: messages };
-    this.setList("scenarios", list);
-  }
+  private onGuidedScenarioAdd = (event: CustomEvent<UniverseScenario>): void => {
+    const card = this._draft ?? this.card;
+    const scenario = event.detail;
+    if (!card || !scenario) return;
+    const error = scenarioNameError(card, scenario.name);
+    if (error) {
+      toast(error, "error");
+      return;
+    }
+    const items = this.list<UniverseScenario>("scenarios");
+    const flags = this.rowCollapseFlags("scenarios", items.length);
+    flags.push(false);
+    this.setList("scenarios", [
+      ...items,
+      { ...scenario, first_messages: [...(scenario.first_messages ?? [])] },
+    ]);
+    this.setCollapseList("scenarios", flags);
+    this._guidedOpen = false;
+    toast(`scenario "${scenario.name}" added — save the universe to keep it.`, "success");
+  };
 
   private switchTab(tab: EditorTab): void {
     if (this._tab === tab || !this.card) return;
@@ -854,6 +868,13 @@ export class UniverseEditor extends LitElement {
           <button type="submit" class="primary">${this.existing ? "save universe" : "create universe"}</button>
         </div>
       </form>
+      ${this._guidedOpen
+        ? html`<guided-scenario-form
+            .card=${c}
+            @guided-close=${this.closeGuidedScenario}
+            @guided-scenario-add=${this.onGuidedScenarioAdd}
+          ></guided-scenario-form>`
+        : null}
     `;
   }
 }

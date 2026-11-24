@@ -101,7 +101,8 @@ primitives end to end:
 
 - lorebook entry editor: input/keyword/name/save/remove events and trigger
   groups; the universe and character editors: form/JSON switching, save
-  payloads, hidden-field preservation, rule/scenario collapse.
+  payloads, hidden-field preservation, rule/scenario collapse; guided scenario
+  G.Add (reference source, payload preview, Add/Back, close X).
 - shared primitives: `ui-toggle`, `ui-select`/`ui-multiselect`/ `combobox`
   menu geometry, `token-count`, `ui-help`, `ui-tabs`, the image gallery,
   `prompt-dialog`, and the `pick-panel` filter/list behavior.

@@ -3,6 +3,30 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-24 - Guided scenario creation (G.Add, D-142)
+
+**Scope**
+- The universe editor's Scenarios header gains **G.Add**, opening a guided
+  scenario draft. The brief step explains scenarios, takes a brief, shows a
+  random existing scenario, selects a chat connection, exposes **Include lore**
+  and **Include characters** toggles (default on when present), and samples up
+  to 3 random full scenarios.
+- The LLM payload is the specialized JSON/chat-structure purpose and
+  metadata-vs-instruction frame, then the full universe, optional lore/cast,
+  the sampled scenarios, the scenario schematic, the brief, and the closing
+  purpose. Generated JSON may use the existing `<<<` / `>>>` blocks;
+  `jsonc.Expand` handles them.
+- A live `POST /guided/preview` count shows payload tokens, encoding, and
+  connection context fit; Generate is disabled when the payload plus the
+  4,096-token output reserve exceeds the window.
+- Review reuses the shared `scenario-fields`; only **Add** and **Back** are
+  offered. Back preserves the brief/settings and reruns Generate. A top-right
+  **X** closes at any time (late responses are ignored). Add appends the
+  scenario to the unsaved card and expands its row; the normal save persists it.
+- Server: `kind=scenario` on the guided endpoint, `guided.BuildScenario`/
+  `ParseScenario`, `user.guided.scenario` defaults with fallback/backfill, and
+  `/guided/preview`. Reusable as the scenario step of D-103.
+
 ## 2026-11-24 - Generation leaves Settings; menu ordering (D-118)
 
 **Scope**

@@ -27,7 +27,7 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 |---|---|
 | Health/defaults | `GET /healthz`, `GET /defaults` (public) |
 | Tokens | `POST /tokens` (editor token counts with an optional connection tokenizer) |
-| Guided cards | `POST /guided/card` (one chat connection drafts a validated universe/character card from the shipped design brief + schema + user brief; returns the draft unsaved) |
+| Guided drafts | `POST /guided/card` (one chat connection drafts a validated universe, character, or scenario from the shipped design brief + schema + user brief; a scenario request carries the current card references; returns the draft unsaved) · `POST /guided/preview` (builds the same messages and returns their token count, encoding, sections, and connection context size; no provider call) |
 | Auth | `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh`, `POST /auth/step-up`, invite validation/acceptance |
 | Account | `/account/password`, `/account/sessions`, `/account/sessions/{id}`, `/account/sessions/revoke-others` |
 | Accounts | admin-only `GET/POST /users`, `POST /users/invite`, `PATCH/DELETE /users/{id}`, password/invite routes |

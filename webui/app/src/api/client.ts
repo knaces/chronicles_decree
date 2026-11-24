@@ -24,6 +24,9 @@ import type {
   DefaultsCatalog,
   DefaultsImportReport,
   GuidedCardResult,
+  GuidedDraftKind,
+  GuidedPreview,
+  GuidedScenarioSource,
   ImageView,
   ImageWindow,
   ImageWindowQuery,
@@ -687,13 +690,26 @@ export const api = {
     }) => request<DefaultsImportReport>("POST", "/profile/defaults/import", body),
   },
   guided: {
-    /** Drafts a universe/character with one chat connection; nothing is saved. */
-    card: (kind: "universe" | "character", input: string, connectionId: number) =>
+    /** Drafts a universe/character/scenario with one chat connection; nothing is saved. */
+    card: (
+      kind: GuidedDraftKind,
+      input: string,
+      connectionId: number,
+      scenario?: GuidedScenarioSource,
+    ) =>
       request<GuidedCardResult>("POST", "/guided/card", {
         kind,
         input,
         connection_id: connectionId,
+        scenario,
       }),
+    /** Counts the exact guided payload without calling the provider. */
+    preview: (body: {
+      kind: GuidedDraftKind;
+      input: string;
+      connection_id: number;
+      scenario?: GuidedScenarioSource;
+    }) => request<GuidedPreview>("POST", "/guided/preview", body),
   },
   promptbook: {
     list: () => request<{ entries: PromptbookEntry[] }>("GET", "/promptbook"),

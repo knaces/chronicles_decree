@@ -320,10 +320,11 @@ type PromptbookPreset struct {
 	DefaultRef bool `json:"default_ref,omitempty"`
 }
 
-// GuidedDefaults is the shipped guided card-generation text.
+// GuidedDefaults is the shipped guided draft-generation text.
 type GuidedDefaults struct {
 	Universe  GuidedPrompt `json:"universe,omitempty"`
 	Character GuidedPrompt `json:"character,omitempty"`
+	Scenario  GuidedPrompt `json:"scenario,omitempty"`
 }
 
 // GuidedPrompt is one guided-generation surface.

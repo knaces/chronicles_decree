@@ -1330,6 +1330,18 @@ response modes are distinct and must not be described as one path:
   heading prop is **`heading`** (not `title`), so the host element never gets a
   native whole-panel tooltip. The dead
   `_ok` status state was removed with it.
+- Guided drafts use `POST /guided/card` with `kind=universe|character|scenario`
+  and a read-only `POST /guided/preview` that builds the same messages and
+  counts them with the selected connection's tokenizer. `<guided-card-form>` is
+  the one-shot universe/character dialog; `<guided-scenario-form>` is the
+  universe editor's **G.Add** wizard. A scenario request carries the current
+  card (`ScenarioUniverse`), optional `lore`/`characters`, up to 3 sampled full
+  `examples`, and validation-only `taken_names`; `guided.BuildScenario` orders
+  purpose/frame, references, scenario schematic, brief, and closing purpose, and
+  `guided.ParseScenario` expands `<<<` text blocks through `jsonc.Expand` before
+  decoding. The dialog shows a debounced payload count/context fit, Include
+  Lore/Characters toggles, a top-right X, and an Add/Back review that reuses
+  `<scenario-fields>` with the normal scenario row.
 - `state/overrides.ts` is the one sparse chat-override controller: immutable
   (`withValue`/`withReset`), it tracks draft/inherited/stored-overrides/
   pending-patch/clear and produces the save payload (`payload()`,
@@ -1362,7 +1374,8 @@ response modes are distinct and must not be described as one path:
   directory (`-defaults`, default `<exe dir>/defaults`).
 - Shipped tree (`defaults/`), split by intent:
   - `defines/` — default inserts. `instructions.json` holds the party/universe
-    generation prompts, pacing, and image textgen templates;
+    generation prompts, pacing, image textgen templates, and the guided
+    universe/character/scenario draft prompts (`user.guided`);
     `formatting.json` holds the instruction-grouping delimiters and the party
     message wrap. The server pastes these into prompts; changing one changes
     model behavior, not server behavior.

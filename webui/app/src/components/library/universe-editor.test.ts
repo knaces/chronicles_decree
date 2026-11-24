@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { connections } from "../../state/connections";
 import "./universe-editor";
 import {
   RULE_TEXT_MAX_PX,
@@ -50,7 +51,14 @@ async function tabButton(el: UniverseEditor, label: string): Promise<HTMLButtonE
 
 afterEach(() => {
   document.body.innerHTML = "";
+  vi.restoreAllMocks();
 });
+
+function scenarioBlock(root: ShadowRoot): Element {
+  return [...root.querySelectorAll(".block")].find(
+    (candidate) => candidate.querySelector("h4")?.textContent?.trim() === "Scenarios",
+  )!;
+}
 
 describe("universe editor", () => {
   it("disables the name for an existing universe and switches tabs", async () => {
@@ -415,6 +423,79 @@ describe("universe editor", () => {
     expect(root.querySelectorAll(".scenario-body")).toHaveLength(2);
     expect(root.querySelectorAll(".rule")[0].querySelector(".scenario-body")).toBeNull();
     expect(root.querySelectorAll(".rule")[2].querySelector(".scenario-body")).not.toBeNull();
+  });
+
+  it("opens G.Add, adds the reviewed scenario, and closes from the X", async () => {
+    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
+    vi.spyOn(connections, "load").mockResolvedValue([]);
+    const el = await mount();
+    const root = el.shadowRoot!;
+    const block = scenarioBlock(root);
+    const gadd = [...block.querySelectorAll<HTMLButtonElement>(".block-head button")].find(
+      (button) => button.textContent?.trim() === "G.Add",
+    )!;
+    gadd.click();
+    await el.updateComplete;
+    const dialog = root.querySelector("guided-scenario-form") as HTMLElement;
+    expect(dialog).not.toBeNull();
+    (dialog.shadowRoot!.querySelector(".close") as HTMLButtonElement).click();
+    await el.updateComplete;
+    expect(root.querySelector("guided-scenario-form")).toBeNull();
+
+    gadd.click();
+    await el.updateComplete;
+    const reopened = root.querySelector("guided-scenario-form") as HTMLElement;
+    reopened.dispatchEvent(
+      new CustomEvent("guided-scenario-add", {
+        detail: {
+          name: "guided_scene",
+          note: "",
+          instruction: "Fog.",
+          post_instruction: "",
+          image_style: "",
+          first_messages: ["The bell rings."],
+        },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await el.updateComplete;
+    const rules = root.querySelectorAll(".rule");
+    expect(rules).toHaveLength(1);
+    expect(rules[0].querySelector<HTMLInputElement>(".rule-name input")!.value).toBe("guided_scene");
+    expect(rules[0].querySelector(".scenario-body")).not.toBeNull();
+    expect(root.querySelector("guided-scenario-form")).toBeNull();
+  });
+
+  it("rejects a guided scenario name that already exists", async () => {
+    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
+    vi.spyOn(connections, "load").mockResolvedValue([]);
+    const el = document.createElement("universe-editor") as UniverseEditor;
+    el.card = {
+      ...card(),
+      scenarios: [{ name: "existing", instruction: "Rain." }],
+    };
+    el.existing = true;
+    el.editorKey = "test#guided-collision";
+    document.body.appendChild(el);
+    await el.updateComplete;
+    const root = el.shadowRoot!;
+    const block = scenarioBlock(root);
+    [...block.querySelectorAll<HTMLButtonElement>(".block-head button")]
+      .find((button) => button.textContent?.trim() === "G.Add")!
+      .click();
+    await el.updateComplete;
+    const dialog = root.querySelector("guided-scenario-form") as HTMLElement;
+    dialog.dispatchEvent(
+      new CustomEvent("guided-scenario-add", {
+        detail: { name: "existing", instruction: "Fog.", first_messages: ["The bell rings."] },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await el.updateComplete;
+    expect(root.querySelectorAll(".rule")).toHaveLength(1);
+    expect(root.querySelector("guided-scenario-form")).not.toBeNull();
   });
 
   it("caps the auto-grown instruction height", () => {

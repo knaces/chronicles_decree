@@ -18,6 +18,15 @@ const guidedUniverseJSON = `{"name":"7L7_Glass Harbor","note":"n","tags":["myste
 const guidedCharacterJSON = `{"name":"7L7_Noor","note":"n","tags":["calm"],
 	"description":{"content":"A patient harbor pilot."},"notes":{"content":"Checks the tide twice."}}`
 
+const guidedScenarioJSON = `{"name":"fogbound_arrival","note":"n","instruction":"Fog crawls over the pier.","first_messages":["The bell rings."]}`
+
+const guidedScenarioRequest = `{"kind":"scenario","input":"a fogbound arrival","connection_id":1,"scenario":{
+	"universe":{"name":"7L7_Glass Harbor","instructions":[{"name":"core","instructions":"Keep the harbor moving."}],"post_instructions":[]},
+	"lore":{"bell":{"description":"The bell rings before storms."}},
+	"characters":[{"name":"Mira","description":{"content":"The harbor pilot."},"notes":{}}],
+	"examples":[{"name":"low_tide","instruction":"Fog.","first_messages":["The bell rings."]}],
+	"taken_names":["core","low_tide"]}}`
+
 // TestGuidedCardGeneration pins the prompt hand-off (design purpose +
 // structure + user brief), the validated draft response, and the 422 path for
 // unusable model output.
@@ -28,13 +37,18 @@ func TestGuidedCardGeneration(t *testing.T) {
 
 	var mu sync.Mutex
 	var lastRequest string
+	calls := 0
 	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		raw, _ := io.ReadAll(r.Body)
 		mu.Lock()
+		calls++
 		lastRequest = string(raw)
 		payload := guidedUniverseJSON
 		if strings.Contains(string(raw), "glass character") {
 			payload = guidedCharacterJSON
+		}
+		if strings.Contains(string(raw), "fogbound arrival") {
+			payload = guidedScenarioJSON
 		}
 		if strings.Contains(string(raw), "give me nonsense") {
 			payload = "I cannot do that."
@@ -57,7 +71,7 @@ func TestGuidedCardGeneration(t *testing.T) {
 		r.Body.Close()
 	}
 	if r := doJSON(t, http.MethodPost, ts.URL+"/connections",
-		`{"name":"guided","api_id":1,"config":{"model":"mock"}}`); r.StatusCode != http.StatusCreated {
+		`{"name":"guided","api_id":1,"config":{"model":"mock","params":{"chat":{"context_size":32000}}}}`); r.StatusCode != http.StatusCreated {
 		r.Body.Close()
 		t.Fatalf("create connection = %d", r.StatusCode)
 	} else {
@@ -101,6 +115,75 @@ func TestGuidedCardGeneration(t *testing.T) {
 	res.Body.Close()
 	if body["kind"] != "character" || body["name"] != "Noor" || body["character"] == nil {
 		t.Fatalf("guided character result = %v", body)
+	}
+
+	// Scenario draft: the request carries the references, schematic, brief,
+	// and closing purpose in order; the result is a validated scenario.
+	res = doJSON(t, http.MethodPost, ts.URL+"/guided/card", guidedScenarioRequest)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("guided scenario = %d", res.StatusCode)
+	}
+	body = decodeBody(t, res)
+	res.Body.Close()
+	if body["kind"] != "scenario" || body["name"] != "fogbound_arrival" || body["scenario"] == nil {
+		t.Fatalf("guided scenario result = %v", body)
+	}
+	mu.Lock()
+	request = lastRequest
+	mu.Unlock()
+	order := []string{
+		"You draft ONE scenario",
+		"Reference: Universe",
+		"Reference: Lore",
+		"Reference: Characters",
+		"Reference: Example scenarios",
+		"Scenario schematic",
+		"User brief",
+		"Draft exactly one scenario",
+	}
+	last := -1
+	for _, want := range order {
+		index := strings.Index(request, want)
+		if index < 0 {
+			t.Fatalf("scenario request missing %q: %s", want, request)
+		}
+		if index <= last {
+			t.Fatalf("scenario request out of order at %q: %s", want, request)
+		}
+		last = index
+	}
+	for _, want := range []string{"Keep the harbor moving.", "The bell rings before storms.", "The harbor pilot.", "a fogbound arrival"} {
+		if !strings.Contains(request, want) {
+			t.Fatalf("scenario request missing %q: %s", want, request)
+		}
+	}
+
+	// Preview counts the same payload without calling the provider.
+	mu.Lock()
+	before := calls
+	mu.Unlock()
+	res = doJSON(t, http.MethodPost, ts.URL+"/guided/preview", guidedScenarioRequest)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("guided preview = %d", res.StatusCode)
+	}
+	preview := decodeBody(t, res)
+	res.Body.Close()
+	if tokens, _ := preview["tokens"].(float64); tokens <= 0 {
+		t.Fatalf("preview tokens = %v", preview["tokens"])
+	}
+	if size, _ := preview["context_size"].(float64); size != 32000 {
+		t.Fatalf("preview context_size = %v", preview["context_size"])
+	}
+	if sections, _ := preview["sections"].([]any); len(sections) != 2 {
+		t.Fatalf("preview sections = %v", preview["sections"])
+	}
+	mu.Lock()
+	after := calls
+	mu.Unlock()
+	if after != before {
+		t.Fatalf("preview called the provider (%d -> %d)", before, after)
 	}
 
 	// Unusable output is a 422 with the raw text, never a half-valid draft.
