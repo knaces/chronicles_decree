@@ -128,3 +128,9 @@ until the normal editor save.
 - `npm test`, `npm run lint:unused`, `npm run build`,
   `scripts/docs.ps1 -Check`, `scripts/check.ps1 -SkipWebUI`.
 - Rebuild the packaged target after Phase 2; never ship the broken chain.
+- Live smoke 2026-11-24 (NanoGPT `deepseek/deepseek-v4.1-flash-1017`):
+  greeting generation returned valid JSON once the greeting completion reserve
+  moved from 1024 to 4096 tokens. The 1024 cap was truncating the fourth
+  multi-paragraph greeting mid-string, which surfaced as "the model returned
+  invalid JSON". Better diagnostics for that class of failure are recorded as
+  D-144.

@@ -430,6 +430,7 @@
 | `server/src/guided/guided_test.go` | `TestParseScenarioAcceptsOneItemEnvelope` | test |
 | `server/src/guided/guided_test.go` | `TestParseScenarioSupportsTextBlocksAndRejectsCollisions` | test |
 | `server/src/guided/guided_test.go` | `TestParseUniverseShellDropsLaterSteps` | test |
+| `server/src/guided/guided_test.go` | `TestReserveLeavesRoomForAllScopes` | test |
 | `server/src/guided/guided_test.go` | `TestShippedGuidedTemplatesRender` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIConnectionRoutes` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIModelsAndConnectionTest` | test |

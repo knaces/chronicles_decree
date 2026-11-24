@@ -104,11 +104,10 @@ func ParseKind(raw string) (Kind, error) {
 }
 
 // Reserve is the completion reserve for one scope, used by both the request and
-// the payload fit check.
+// the payload fit check. Greetings are 2-4 multi-paragraph openings, so they
+// need the same headroom as the other scopes; a 1024-token cap truncates the
+// JSON mid-string and looks like a parse failure.
 func Reserve(kind Kind) int {
-	if kind == KindGreeting {
-		return 1024
-	}
 	return 4096
 }
 
