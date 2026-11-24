@@ -234,6 +234,7 @@ export class GuidedScenarioForm extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    window.addEventListener("keydown", this.onKey);
     this.lastCard = this.card;
     this.resetForCard();
     this.unsubscribe = connections.subscribe((all) => this.useList(all));
@@ -245,6 +246,7 @@ export class GuidedScenarioForm extends LitElement {
 
   disconnectedCallback(): void {
     this.closed = true;
+    window.removeEventListener("keydown", this.onKey);
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     if (this.previewTimer) clearTimeout(this.previewTimer);
@@ -273,9 +275,12 @@ export class GuidedScenarioForm extends LitElement {
     this.schedulePreview();
   }
 
-  // This dialog holds a brief, reference settings, and a pending generation.
-  // Only the explicit X / Cancel / Add actions close it; an outside click or
-  // Escape must not discard that work.
+  private onKey = (e: KeyboardEvent): void => {
+    if (e.key !== "Escape" || e.defaultPrevented) return;
+    e.preventDefault();
+    this.close();
+  };
+
   private close(): void {
     if (this.closed) return;
     this.closed = true;
@@ -550,6 +555,7 @@ export class GuidedScenarioForm extends LitElement {
         role="dialog"
         aria-modal="true"
         aria-labelledby="guided-scenario-title"
+        @click=${(e: Event) => e.stopPropagation()}
       >
         <div class="dialog-head">
           <div>

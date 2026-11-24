@@ -948,7 +948,8 @@
 | `webui/app/src/components/library/character-editor.test.ts` | reloads its draft when the editor key changes |
 | `webui/app/src/components/library/guided-card-form.test.ts` | guided-card-form |
 | `webui/app/src/components/library/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
-| `webui/app/src/components/library/guided-scenario-form.test.ts` | closes only from the explicit X, not an outside click or Escape |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | closes from the top-right X but ignores an outside click |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | closes on Escape |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | disables Generate without a chat connection |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | drops lore from the payload when the toggle is off |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | goes back to the brief with input and settings preserved |

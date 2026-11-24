@@ -166,27 +166,27 @@ describe("guided-scenario-form", () => {
     expect(cardCall).toHaveBeenCalledTimes(2);
   });
 
-  it("closes only from the explicit X, not an outside click or Escape", async () => {
+  it("closes from the top-right X but ignores an outside click", async () => {
     vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
     vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
     const el = await mount();
     let closed = 0;
     el.addEventListener("guided-close", () => closed++);
-    const textarea = el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;
-    textarea.value = "keep this brief";
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    await el.updateComplete;
-
-    // Outside click and Escape are inert: they must not discard the brief.
-    el.click();
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    await el.updateComplete;
+    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
     expect(closed).toBe(0);
-    expect((el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement).value).toBe("keep this brief");
-
     const close = el.shadowRoot!.querySelector(".close") as HTMLButtonElement;
     expect(close.getAttribute("aria-label")).toBe("Close guided scenario");
     close.click();
+    expect(closed).toBe(1);
+  });
+
+  it("closes on Escape", async () => {
+    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
+    vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
+    const el = await mount();
+    let closed = 0;
+    el.addEventListener("guided-close", () => closed++);
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(closed).toBe(1);
   });
 

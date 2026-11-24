@@ -3,14 +3,6 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
-## 2026-11-24 - Guided scenario dialog keeps work on outside click
-
-**Scope**
-- The G.Add dialog no longer treats a backdrop click or Escape as cancel; both
-  are inert now. Only the explicit top-right **X** and footer **Cancel** close
-  it, so an accidental click cannot discard the brief, reference settings, or a
-  pending generation. A regression test pins the behavior.
-
 ## 2026-11-24 - Guided scenario creation (G.Add, D-142)
 
 **Scope**
@@ -29,8 +21,11 @@ phase; do not log every commit here.
   4,096-token output reserve exceeds the window.
 - Review reuses the shared `scenario-fields`; only **Add** and **Back** are
   offered. Back preserves the brief/settings and reruns Generate. A top-right
-  **X** closes at any time (late responses are ignored). Add appends the
-  scenario to the unsaved card and expands its row; the normal save persists it.
+  **X** closes at any time (late responses are ignored); an outside click does
+  not close the guide, so an accidental backdrop click cannot discard the brief,
+  settings, or draft. Escape remains the universal close, and the footer Cancel
+  is available in the brief step. Add appends the scenario to the unsaved card
+  and expands its row; the normal save persists it.
 - Server: `kind=scenario` on the guided endpoint, `guided.BuildScenario`/
   `ParseScenario`, `user.guided.scenario` defaults with fallback/backfill, and
   `/guided/preview`. Reusable as the scenario step of D-103.
