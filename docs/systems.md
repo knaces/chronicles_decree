@@ -1341,7 +1341,9 @@ response modes are distinct and must not be described as one path:
   `guided.ParseScenario` expands `<<<` text blocks through `jsonc.Expand` before
   decoding. The dialog shows a debounced payload count/context fit, Include
   Lore/Characters toggles, a top-right X, and an Add/Back review that reuses
-  `<scenario-fields>` with the normal scenario row.
+  `<scenario-fields>` with the normal scenario row. Only X/Cancel closes; outside
+  clicks and Escape are inert because the dialog owns a brief and pending
+  generation.
 - `state/overrides.ts` is the one sparse chat-override controller: immutable
   (`withValue`/`withReset`), it tracks draft/inherited/stored-overrides/
   pending-patch/clear and produces the save payload (`payload()`,

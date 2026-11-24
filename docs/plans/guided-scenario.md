@@ -242,8 +242,11 @@ New `components/library/guided-scenario-form.ts` (stateless one-draft dialog):
   sampled examples preserved, so the user can change the input or settings and
   Generate again. There is no separate Regenerate button.
 - A top-right **X** closes/cancels at any time, including while a draft is
-  generating (the late response is ignored). Cancel/Escape/backdrop discard the
-  draft and leave the card unchanged.
+  generating (the late response is ignored). The footer **Cancel** also closes.
+  Outside clicks and Escape are deliberately inert: this dialog owns a brief,
+  reference settings, and a pending generation, and an accidental backdrop
+  click must not discard them. X/Cancel discard the draft and leave the card
+  unchanged.
 
 ### Reuse and reuse-extraction
 

@@ -3,6 +3,14 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-24 - Guided scenario dialog keeps work on outside click
+
+**Scope**
+- The G.Add dialog no longer treats a backdrop click or Escape as cancel; both
+  are inert now. Only the explicit top-right **X** and footer **Cancel** close
+  it, so an accidental click cannot discard the brief, reference settings, or a
+  pending generation. A regression test pins the behavior.
+
 ## 2026-11-24 - Guided scenario creation (G.Add, D-142)
 
 **Scope**
