@@ -3,6 +3,31 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-23 - Image commands split and one focus slot
+
+**Scope**
+- `/image <prompt>` is now the direct text→image path (no text model); the
+  two-step prompt-writing path moved to `/img <focus|text>`. `raw`/`text`
+  remain hidden `/image` aliases for old regex rules, and the seeded
+  `image_tag` rule now emits `/image $1`.
+- Focus terms are `free|blank|env|user|npc|active`; longer names
+  (`freefocus`, `environment`, `participant`, `none`) and the legacy `target`
+  alias the short terms. A term must be the whole argument; any other argument
+  is custom focus text. Bare `/img` is `/img free`.
+- Two-step prompts build one subject-neutral slot, `Image focus: <reference or
+  text>`, between `image_textgen_pre` and `image_textgen_post`. There is no
+  subject wrapper or separate custom-instruction field; `blank` injects no
+  slot.
+- Focus reference strings live on the image target connection
+  (`image_focus_instructions`, per-key override over the shipped map) and in
+  `defaults/defines/instructions.json user.image`. The shipped pre/post use the
+  tag-style description contract.
+- `/img` is reserved for quick replies, appears in command help, and the
+  connection form exposes the focus map.
+- D-138 records the separate, deferred DEFINES materialization refactor
+  (shipped prompt text as visible editable defaults instead of read-time
+  fallbacks).
+
 ## 2026-11-23 - Promptbook post instructions and scoping (D-126)
 
 **Scope**

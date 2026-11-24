@@ -140,6 +140,12 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 - **New per-chat setting:** add the key + patch struct in `chatsettings`, reuse
   `MergeJSON` for the stored override, and expose the effective value through
   `SessionInfo` (or a dedicated GET) for the UI.
+- **Image command/focus behavior:** the composer parser, help text, and reserved
+  tokens live in `webui/app/src/state/commands.ts`; the server mirror for regex
+  rules is `server/src/chat/regex_commands.go`. Focus references, the
+  `Image focus: ` slot, and textgen pre/post composition live in
+  `server/src/chat/image_settings.go` + `image_prompt.go`, with shipped text and
+  the default focus map in `defaults/defines/instructions.json user.image`.
 - **New frontend screen:** add a component under `webui/app/src/components/`,
   register any child window in `router.ts`, and render it from `app-shell` or
   `app-overlays`. Update [routing.md](routing.md) if routing changes.

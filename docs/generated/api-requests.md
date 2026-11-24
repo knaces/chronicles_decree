@@ -158,7 +158,7 @@ Defined in `server/src/chat/image.go`.
 | `Focus` | `focus` | `string` |  |
 | `FocusText` | `focus_text` | `string` |  |
 | `Prompt` | `prompt` | `string` |  |
-| `Mode` | `mode` | `string` | Mode "raw" skips history + textgen and sends Prompt directly to the image driver. Empty/other values use the normal scene path. |
+| `Mode` | `mode` | `string` | Mode "raw" skips history + the prompt-writing model and sends Prompt directly to the image driver (`/image`). Empty uses the two-step path (`/img`), where the text model writes the description. |
 | `TurnID` | `turn_id` | `*int64` |  |
 | `RequestID` | `request_id` | `string` |  |
 

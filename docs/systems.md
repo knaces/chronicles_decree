@@ -156,7 +156,7 @@ JSON, and disallow unknown fields.
 - Profile-scoped snippets in `profile.db.quick_reply` (`name` unique, `text`,
   optional `shortcut` + `category`, `position`). Name/text are required;
   shortcuts auto-prefix `/`, are lowercased, cannot contain spaces, must be
-  unique case-insensitively, and every prompt-command token (`/image`,
+  unique case-insensitively, and every prompt-command token (`/image`, `/img`,
   `/search`, `/party`, `/db`, `/roll`) is reserved (the UI derives the set from
   `PROMPT_COMMANDS`; the server validates the same list).
 - `quickreplies.Manager` owns list/get/upsert/delete/reorder; PUT-by-name
@@ -305,7 +305,7 @@ surfaces agree.
 | `{{party}}` | party instruction text only | Individual call: the reacting member's name. Grouped call: the comma list. Never expanded in the main scene prompt. |
 | `{{allparty}}` | every prompt block with roster context | Every roster display name, **including the user row**, in roster-id order (0 first, then ascending). Disabled, offstage, and connectionless members are included. |
 | `{{allnotuser}}` | every prompt block with roster context | As above, but excludes the user row positionally (never by name). If the user row was deleted, all names expand. |
-| `{{image_model}}` | image generation text | The image target connection's model id (`rc.Model`), expanded in style, textgen pre/post, prompt template, negative, and focus text. Useful for model-specific phrasing. Falls back to "the configured image model" when unset. |
+| `{{image_model}}` | image generation text | The image target connection's model id (`rc.Model`), expanded in style, textgen pre/post, prompt template, negative, and the focus slot. Useful for model-specific phrasing. Falls back to "the configured image model" when unset. |
 
 - Names use `identity.DisplayName` (creation prefix stripped).
 - The user row (id 0) resolves to its persona character's display name when
@@ -317,11 +317,11 @@ surfaces agree.
   `{{allparty}}`/`{{allnotuser}}` → request-side regex. Response-side regex
   never sees macros; they are prompt-only.
 - Image textgen (chat scene prompts and entity **Imagine**) expands the same
-  macros in its pre/style/post/focus and entity metadata. Entity Imagine passes
+  macros in its pre/style/post/focus slot and entity metadata. Entity Imagine passes
   the card name (or a character's source universe) for `{{universe}}`.
 - `{{image_model}}` is image-only: it resolves to the image target's model id
   and can be used in the image style, textgen pre/post, prompt template,
-  negative prompt, and focus text.
+  negative prompt, and the focus slot.
 - The in-app reference lives in the prompt bar's **Commands & macros…** popup
   (`state/commands.ts` exports `PROMPT_MACROS`), so help text and behavior share
   one list.
@@ -942,9 +942,11 @@ response modes are distinct and must not be described as one path:
 - Prompt commands: `/image <prompt>` is the direct text→image path (no text
   model); `/img <focus|text>` is the two-step path. A focus term is
   `free|blank|env|user|npc|active` (long aliases `freefocus|environment|
-  participant` plus legacy `target` are accepted); any other argument is the
-  focus instruction itself. Bare `/img` uses the `free` focus. `/image raw`
-  and `/image text` remain hidden direct aliases for old regex rules.
+  participant` plus legacy `target`, and `none` for `blank`); any other
+  argument is the focus instruction itself. A term must be the whole argument.
+  Bare `/img` uses the `free` focus. `/image raw` and `/image text` remain
+  hidden direct aliases for old regex rules. `/img` is reserved for quick
+  replies.
 - `image_textgen` connections generate prompts for two-step providers.
 - **Prompt-generation wrappers:** `image_textgen_pre` is the system instruction
   for the text model that *writes the image description*; `image_textgen_post`
@@ -953,7 +955,9 @@ response modes are distinct and must not be described as one path:
 - **Focus slot:** the selected term’s `focus_instructions[term]` reference or
   the literal `/img` text is prefixed with `Image focus: ` and placed before
   `image_textgen_post`. The prefix is subject-neutral; `blank` injects no focus
-  slot. There is no separate subject/custom-instruction field.
+  slot. There is no separate subject/custom-instruction field. The connection
+  form exposes the map as one textarea per focus key with the shipped text as
+  the placeholder.
 - **Prompt template:** `image_prompt` wraps the generated description.
   `{{prompt}}` is replaced with it; a template without the macro is used as a
   prefix so the description is never dropped; an empty template passes it
@@ -1179,7 +1183,9 @@ response modes are distinct and must not be described as one path:
   `PROMPT_COMMANDS` (usage/insert/summary/examples for the popup and the `/`
   autocomplete) and `parseImageCommand` (used by `reply-runtime.submit`), so the
   help text cannot drift from behavior. `/image <prompt>` is direct;
-  `/img <focus|text>` is the two-step path (focus `free|blank|env|user|npc|active`; any other text is the focus instruction; bare `/img` uses the default focus). `components/overlays/command-help.ts`
+  `/img <focus|text>` is the two-step path (focus
+  `free|blank|env|user|npc|active`; any other text is the focus instruction;
+  bare `/img` is `/img free`). `components/overlays/command-help.ts`
   renders the popup from the registry (prompt bar menu → **Commands…**), and the
   composer autocomplete lists commands beside quick replies.
 - **Data-change bus (D-095):** `state/changes.ts` is the one editor/refresh

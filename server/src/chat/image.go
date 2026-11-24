@@ -60,8 +60,9 @@ type ImagePromptRequest struct {
 	Focus     string `json:"focus,omitempty"`
 	FocusText string `json:"focus_text,omitempty"`
 	Prompt    string `json:"prompt,omitempty"`
-	// Mode "raw" skips history + textgen and sends Prompt directly to the
-	// image driver. Empty/other values use the normal scene path.
+	// Mode "raw" skips history + the prompt-writing model and sends Prompt
+	// directly to the image driver (`/image`). Empty uses the two-step path
+	// (`/img`), where the text model writes the description.
 	Mode      string `json:"mode,omitempty"`
 	TurnID    *int64 `json:"turn_id,omitempty"`
 	RequestID string `json:"request_id,omitempty"`

@@ -75,7 +75,10 @@ run unless `--skip-coverage`/`-SkipCoverage` is passed.
 - Fresh DBs run the current baseline versions: system v3, profile v18, chat v8.
   Migrations are append-only; add a migration test when a version changes.
 - HTTP tests use `httptest` and shared fixtures in `httpapi_test.go`.
-- Chat/job/image tests use mock providers and temp stores.
+- Chat/job/image tests use mock providers and temp stores. Image tests cover
+  direct vs two-step jobs, the focus slot (terms, custom text, aliases), and
+  connection focus-map precedence; WebUI command tests cover `/image`/`/img`
+  parsing and the quick-reply contract.
 - Auth tests cover conditional autologin, password changes, sessions, invites,
   last-admin protection, and profile-data deletion.
 - API tests cover strict providers, endpoint modes, client-address fallback,

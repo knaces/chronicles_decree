@@ -93,7 +93,7 @@ export const PROMPT_COMMANDS: PromptCommand[] = [  {
     usage: "/img <focus|text>",
     insert: "/img ",
     summary: `Two-step image: the text model writes the prompt. Focus: ${IMAGE_FOCUS.join(", ")} or custom text.`,
-    examples: ["/img env a quiet harbor at night", "/img npc", "/img a low-angle shot of the courier in the rain"],
+    examples: ["/img env", "/img npc", "/img a low-angle shot of the courier in the rain"],
     keywords: ["img", "image", "textgen", "focus", ...IMAGE_FOCUS],
   },
   {
