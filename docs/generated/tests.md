@@ -998,11 +998,12 @@
 | `webui/app/src/components/menu/app-menu.test.ts` | restores focus to the root trigger when Escape closes the menu |
 | `webui/app/src/components/menu/app-menu.test.ts` | skips disabled items when arrowing |
 | `webui/app/src/components/menu/app-menu.test.ts` | wraps with arrows and jumps to the boundaries |
+| `webui/app/src/components/menu/builders.test.ts` | builds Generation as its own entry with the pane submenu |
 | `webui/app/src/components/menu/builders.test.ts` | builds Settings tabs plus Users for admins |
 | `webui/app/src/components/menu/builders.test.ts` | builds shared library items with typed commands |
 | `webui/app/src/components/menu/builders.test.ts` | creates separators |
+| `webui/app/src/components/menu/builders.test.ts` | keeps Generation out of the Settings tabs |
 | `webui/app/src/components/menu/builders.test.ts` | menu builders |
-| `webui/app/src/components/menu/builders.test.ts` | nests the Generation panes under one Settings entry |
 | `webui/app/src/components/menu/builders.test.ts` | omits Users and admin tabs for regular users |
 | `webui/app/src/components/menu/chat-menu.test.ts` | chat menu |
 | `webui/app/src/components/menu/chat-menu.test.ts` | disables chat-only actions in More when no chat is open |
@@ -1011,9 +1012,11 @@
 | `webui/app/src/components/menu/chat-menu.test.ts` | mirrors the action buttons in a More menu for narrow headers |
 | `webui/app/src/components/menu/chat-menu.test.ts` | nests Settings and Users inside the Global dropdown |
 | `webui/app/src/components/menu/chat-menu.test.ts` | opens Settings on a nested tab |
+| `webui/app/src/components/menu/chat-menu.test.ts` | opens a Generation pane from its top-level submenu |
 | `webui/app/src/components/menu/chat-menu.test.ts` | opens history search from the main menu bar |
 | `webui/app/src/components/menu/chat-menu.test.ts` | opens the context inspector from the main menu bar |
 | `webui/app/src/components/menu/chat-menu.test.ts` | opens the debug terminal from the Global submenu |
+| `webui/app/src/components/menu/chat-menu.test.ts` | orders Global as Generation, libraries, Settings, Debug, then Compress |
 | `webui/app/src/components/menu/chat-menu.test.ts` | runs the same commands from the More menu |
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
@@ -1028,10 +1031,13 @@
 | `webui/app/src/components/menu/controller.test.ts` | toggles the deepest open panel and opens otherwise |
 | `webui/app/src/components/menu/controller.test.ts` | tracks nested open paths and reports each change |
 | `webui/app/src/components/menu/landing-menu.test.ts` | dispatches library selections |
-| `webui/app/src/components/menu/landing-menu.test.ts` | keeps library actions at the top level and nests Users under Settings |
+| `webui/app/src/components/menu/landing-menu.test.ts` | keeps Generation out of Settings and nests Users there |
 | `webui/app/src/components/menu/landing-menu.test.ts` | landing menu |
-| `webui/app/src/components/menu/landing-menu.test.ts` | opens Settings on the selected tab |
+| `webui/app/src/components/menu/landing-menu.test.ts` | nests the Generation panes under its own top-level entry |
+| `webui/app/src/components/menu/landing-menu.test.ts` | opens Settings on the selected Generation pane |
+| `webui/app/src/components/menu/landing-menu.test.ts` | opens history search from the last menu item |
 | `webui/app/src/components/menu/landing-menu.test.ts` | opens user management from the Settings dropdown |
+| `webui/app/src/components/menu/landing-menu.test.ts` | puts Generation first and Search history last around the libraries and Settings |
 | `webui/app/src/components/menu/landing-menu.test.ts` | renders one compact accordion menu on narrow headers |
 | `webui/app/src/components/overlays/connection-guide.test.ts` | connection guide |
 | `webui/app/src/components/overlays/connection-guide.test.ts` | routes an unselected image connection to Chat Settings → Images |
@@ -1105,12 +1111,12 @@
 | `webui/app/src/components/settings/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
 | `webui/app/src/components/settings/settings-shared.test.ts` | shared folder |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | filters admin-only tabs |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | keeps Generation out of the Settings tabs while the workspace panes remain |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | maps legacy tab ids onto the workspace panes |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | offers the Scroll budget tab |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | offers the appearance tab to every user |
-| `webui/app/src/components/settings/settings-tabs.test.ts` | puts System first for admins and Generation first otherwise |
+| `webui/app/src/components/settings/settings-tabs.test.ts` | puts System first for admins and Compression first otherwise |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | registers the settings screen custom element |
-| `webui/app/src/components/settings/settings-tabs.test.ts` | replaces the connections/queue/images tabs with one Generation workspace |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | settings tab catalog |
 | `webui/app/src/components/settings/settings-users.test.ts` | shows the last-admin badge and protects last-admin actions |
 | `webui/app/src/components/settings/settings-users.test.ts` | user management |

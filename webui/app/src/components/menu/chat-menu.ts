@@ -4,7 +4,7 @@ import { store } from "../../state/store";
 import { auth } from "../../state/auth";
 import "./app-menu";
 import type { MenuItem, MenuItemAction } from "./types";
-import { divider, libraryMenuItems, settingsMenuItems } from "./builders";
+import { divider, generationMenuItems, libraryMenuItems, settingsMenuItems } from "./builders";
 import { dispatchMenuCommand } from "./commands";
 
 // Chat-page menu: chat actions plus a Global dropdown for app-wide items.
@@ -76,6 +76,10 @@ export class ChatMenu extends LitElement {
 
   private menuItems(): MenuItem[] {
     const children: MenuItem[] = [
+      ...generationMenuItems(),
+      divider(),
+      ...libraryMenuItems(),
+      { id: "settings", label: "Settings", children: settingsMenuItems(auth.isAdmin) },
       {
         id: "debug",
         label: "Debug",
@@ -86,9 +90,6 @@ export class ChatMenu extends LitElement {
           { id: "debug-terminal", label: "Terminal", command: { type: "open-debug", tab: "terminal" } },
         ],
       },
-      divider(),
-      ...libraryMenuItems(),
-      { id: "settings", label: "Settings", children: settingsMenuItems(auth.isAdmin) },
       divider(),
       {
         kind: "custom",

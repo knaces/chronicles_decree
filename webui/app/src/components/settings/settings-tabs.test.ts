@@ -28,18 +28,17 @@ describe("settings tab catalog", () => {
     expect(availableSettingsTabs(false).map((tab) => tab.id)).toContain("scroll");
   });
 
-  it("puts System first for admins and Generation first otherwise", () => {
+  it("puts System first for admins and Compression first otherwise", () => {
     expect(availableSettingsTabs(true)[0].id).toBe("system");
-    expect(availableSettingsTabs(false)[0].id).toBe("generation");
+    expect(availableSettingsTabs(false)[0].id).toBe("compression");
   });
 
-  it("replaces the connections/queue/images tabs with one Generation workspace", () => {
+  it("keeps Generation out of the Settings tabs while the workspace panes remain", () => {
     const ids = availableSettingsTabs(false).map((tab) => tab.id);
-    expect(ids).toContain("generation");
-    for (const legacy of ["connections", "queue", "images"]) {
-      expect(ids).not.toContain(legacy);
+    for (const id of ["generation", "connections", "queue", "images"]) {
+      expect(ids).not.toContain(id);
     }
-    expect(SETTINGS_TABS.find((tab) => tab.id === "generation")?.label).toBe("Generation");
+    expect(SETTINGS_TABS.some((tab) => tab.id === "generation")).toBe(false);
     expect(GENERATION_PANES.map((pane) => pane.id)).toEqual(["connections", "queue", "images"]);
     for (const pane of GENERATION_PANES) {
       expect(pane.label.length).toBeGreaterThan(0);

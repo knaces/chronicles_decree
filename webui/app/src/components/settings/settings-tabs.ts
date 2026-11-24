@@ -2,8 +2,9 @@
 //
 // Connections, the global queue, and image defaults are one **Generation**
 // workspace: they are the providers -> connections -> queue -> image-defaults
-// setup flow, edited as panes behind a shared sub-navigation. The legacy tab
-// ids stay valid deep links and map onto the workspace (see generationPane).
+// setup flow, edited as panes behind a shared sub-navigation. Generation is a
+// top-level menu entry (not a Settings tab); the pane ids stay valid deep links
+// and map onto the workspace (see generationPane).
 export type SettingsTab =
   | "profile"
   | "appearance"
@@ -74,7 +75,6 @@ export interface SettingsTabDef {
 export const SETTINGS_TABS: SettingsTabDef[] = [
   { id: "system", label: "System", admin: true },
   { id: "backup", label: "Backup", admin: true },
-  { id: "generation", label: "Generation" },
   { id: "compression", label: "Compression" },
   { id: "scroll", label: "Scroll" },
   { id: "profile", label: "Profile" },

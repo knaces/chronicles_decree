@@ -71,6 +71,30 @@ describe("chat menu", () => {
     expect(settingsPanel.textContent).toContain("History");
   });
 
+  it("orders Global as Generation, libraries, Settings, Debug, then Compress", async () => {
+    const el = await mount();
+    await openGlobal(el);
+    const labels = directGlobalLabels(el);
+    const index = (prefix: string) => labels.findIndex((label) => label.startsWith(prefix));
+    expect(labels[0].startsWith("Generation")).toBe(true);
+    expect(index("Universes")).toBeGreaterThan(0);
+    expect(index("Settings")).toBeGreaterThan(index("Universes"));
+    expect(index("Debug")).toBeGreaterThan(index("Settings"));
+    expect(labels[labels.length - 1].startsWith("Compress")).toBe(true);
+    expect(index("Generation")).toBeLessThan(index("Universes"));
+  });
+
+  it("opens a Generation pane from its top-level submenu", async () => {
+    const el = await mount();
+    const events: Array<{ tab?: string }> = [];
+    el.addEventListener("open-settings", (e) => events.push((e as CustomEvent).detail));
+    await openGlobal(el);
+    itemButton(el, "Generation").click();
+    await appMenu(el).updateComplete;
+    itemButton(el, "Global Queue").click();
+    expect(events).toEqual([{ tab: "queue" }]);
+  });
+
   it("opens the context inspector from the main menu bar", async () => {
     const el = await mount();
     let opened = 0;

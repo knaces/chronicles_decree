@@ -219,7 +219,7 @@ export class SettingsScreen extends LitElement {
   render() {
     return html`
       <header>
-        <strong>Settings</strong>
+        <strong>${this._tab === "generation" ? "Generation" : "Settings"}</strong>
         <nav class="tabs" aria-label="Settings sections">
           ${this.tabs().map(
             ([id, label]) => html`<button

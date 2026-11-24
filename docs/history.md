@@ -3,6 +3,21 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-24 - Generation leaves Settings; menu ordering (D-118)
+
+**Scope**
+- Generation is now its own top-level entry, first in both menus:
+  `Generation ▾` (Connections / Global Queue / Images), then the libraries,
+  then Settings. Landing moves Search history to the end (after Settings);
+  chat Global puts Debug below Settings and above the compressor control.
+- The Settings tab strip and submenu no longer list Generation. The entry opens
+  the same `settings-screen` Generation workspace (header reads Generation, no
+  Settings tab is highlighted), so the panes, components, and
+  `?window=settings&tab=connections|queue|images` deep links are unchanged.
+- `builders.ts` gained `generationMenuItems()`; the landing/chat menus and their
+  tests pin the new order. The UI smoke harness now opens the Generation entry
+  instead of Settings → Images.
+
 ## 2026-11-23 - Image commands split and one focus slot
 
 **Scope**

@@ -55,6 +55,10 @@ function activeStripTab(el: SettingsScreen): string {
   );
 }
 
+function headerTitle(el: SettingsScreen): string {
+  return el.shadowRoot!.querySelector("header strong")?.textContent?.trim() ?? "";
+}
+
 afterEach(() => {
   document.body.innerHTML = "";
 });
@@ -63,7 +67,8 @@ describe("settings generation workspace", () => {
   it("opens a legacy connections/image tab inside the workspace", async () => {
     const images = await mount("images");
     expect(paneTags(images)).toEqual(["settings-images"]);
-    expect(activeStripTab(images)).toBe("Generation");
+    expect(headerTitle(images)).toBe("Generation");
+    expect(activeStripTab(images)).toBe("");
     expect(workspaceButton(images, "Images").getAttribute("aria-selected")).toBe("true");
     expect(
       images.shadowRoot!.querySelector(".workspace-flow")?.textContent,
@@ -93,8 +98,9 @@ describe("settings generation workspace", () => {
     workspaceButton(el, "Images").click();
     await el.updateComplete;
     expect(paneTags(el)).toEqual(["settings-images"]);
-    // The strip tab remains Generation and the last pane is remembered.
-    expect(activeStripTab(el)).toBe("Generation");
+    // The workspace is its own page, so no Settings tab is highlighted.
+    expect(headerTitle(el)).toBe("Generation");
+    expect(activeStripTab(el)).toBe("");
     workspaceButton(el, "Connections").click();
     await el.updateComplete;
     expect(paneTags(el)).toEqual(["settings-connections"]);
@@ -105,7 +111,8 @@ describe("settings generation workspace", () => {
     const labels = [...el.shadowRoot!.querySelectorAll("header button.tab")].map(
       (button) => button.textContent?.trim() ?? "",
     );
-    expect(labels).toContain("Generation");
+    expect(headerTitle(el)).toBe("Settings");
+    expect(labels).not.toContain("Generation");
     expect(labels).not.toContain("Connections");
     expect(labels).not.toContain("Global Queue");
     expect(labels).not.toContain("Images");

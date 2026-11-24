@@ -111,10 +111,12 @@ async function main() {
       settings?.shadowRoot?.querySelector('header button:last-child')?.click();
     })()`);
 
-    // Settings dropdown opens the requested tab directly.
-    await openMenu(cdp, "settings");
+    // Generation is a top-level menu entry; its panes open the workspace.
+    const generationOpened = await openMenu(cdp, "generation");
+    if (generationOpened !== "clicked") throw new Error("open generation: " + generationOpened);
     await sleep(300);
-    await clickMenuItem(cdp, "settings", "settings:images");
+    const imagesPicked = await clickMenuItem(cdp, "generation", "settings:images");
+    if (imagesPicked !== "clicked") throw new Error("pick generation pane: " + imagesPicked);
     await sleep(600);
     const imagesTab = await cdp.evaluate(`(() => {
       const shell = document.querySelector('app-shell').shadowRoot;
@@ -125,10 +127,10 @@ async function main() {
         profile: !!settings.shadowRoot.querySelector('settings-profile'),
       };
     })()`);
-    console.log("landing-settings-tab", JSON.stringify(imagesTab));
+    console.log("landing-generation-pane", JSON.stringify(imagesTab));
     if (imagesTab.error) throw new Error(imagesTab.error);
     if (!imagesTab.images || imagesTab.profile) {
-      throw new Error("settings dropdown did not open the Images tab");
+      throw new Error("Generation menu did not open the Images pane");
     }
     await cdp.evaluate(`(() => {
       const shell = document.querySelector('app-shell').shadowRoot;

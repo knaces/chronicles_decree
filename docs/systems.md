@@ -1131,26 +1131,30 @@ response modes are distinct and must not be described as one path:
   - `types.ts` defines `MenuItem`/`MenuPath` and the typed `MenuCommand` union.
   - `commands.ts` maps commands to app events (`open-settings`, `open-library`,
     etc.) in one place.
-  - `builders.ts` provides pure `libraryMenuItems()` and
-    `settingsMenuItems(admin)` builders.
+  - `builders.ts` provides pure `generationMenuItems()`, `libraryMenuItems()`,
+    and `settingsMenuItems(admin)` builders.
   Both `landing-menu` and `chat-menu` render `app-menu`. Landing exposes
-  Universes, Promptbook, Characters, Lorebooks, and a Settings dropdown; chat
-  exposes Chat settings/Lorebooks/Party as buttons plus a Global dropdown.
+  Generation first, then Universes, Promptbook, Characters, Lorebooks, Settings,
+  and Search history; chat exposes Chat settings/Lorebooks/Party as buttons plus
+  a Global dropdown (Generation first, the libraries, Settings, Debug, Compress).
   The chat header collapses those five buttons into a **More ▾** menu below
   1120px (CSS, so the same items/commands stay in the DOM and tests can drive
-  them), keeping the toolbar on one line. Settings items include the shared
-  `settings-tabs` catalog plus Users for admins; the Generation workspace is one
-  entry with its Connections / Global Queue / Images panes nested. Selecting a
-  tab emits `open-settings { tab }`; the shell opens `settings-screen` at that
-  tab (pane ids are deep links into the workspace). Compressor controls stay in
-  chat Global as a custom item that does not close the menu.
-- **Generation workspace:** `settings-screen` renders Connections, Global Queue,
-  and Images as panes of one Generation tab with a shared sub-navigation
-  (Connections → Global Queue → Images) and a `providers → connections → queue →
-  image defaults` flow hint. The panes keep their own components and layouts
-  (Connections is master-detail and takes the full height); `settings-tabs.ts`
-  exports `GENERATION_PANES` plus `generationPane(tab)`, which maps the legacy
-  deep links (`connections`, `images`, and the old `generation` = Global Queue)
+  them), keeping the toolbar on one line. The Generation entry is its own
+  top-level item with its Connections / Global Queue / Images panes nested;
+  Settings items are the shared `settings-tabs` catalog plus Users for admins,
+  and no longer include Generation. Selecting a tab emits `open-settings { tab }`;
+  the shell opens `settings-screen` at that tab (pane ids are deep links into the
+  workspace). Compressor controls stay in chat Global as a custom item that does
+  not close the menu.
+- **Generation workspace:** the top-level Generation entry opens
+  `settings-screen` directly on the workspace, which renders Connections, Global
+  Queue, and Images as panes with a shared sub-navigation (Connections → Global
+  Queue → Images) and a `providers → connections → queue → image defaults` flow
+  hint; the header reads Generation instead of Settings and no Settings tab is
+  highlighted. The panes keep their own components and layouts (Connections is
+  master-detail and takes the full height); `settings-tabs.ts` exports
+  `GENERATION_PANES` plus `generationPane(tab)`, which maps the pane ids
+  (`connections`, `queue`, `images`, and the old `generation` = Global Queue)
   onto the workspace, so saved links and the connection guide keep working.
   All three panes are per-profile, so grouping adds no admin gate.
 - **Responsive and installable UI (D-086):** one bundle with no separate

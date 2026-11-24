@@ -7,7 +7,7 @@ import { isNarrowLayout, NARROW_LAYOUT_QUERY } from "../../state/viewport";
 import { auth } from "../../state/auth";
 import "./app-menu";
 import type { MenuItem, MenuItemAction } from "./types";
-import { libraryMenuItems, settingsMenuItems } from "./builders";
+import { generationMenuItems, libraryMenuItems, settingsMenuItems } from "./builders";
 import { dispatchMenuCommand } from "./commands";
 
 // Landing-page menu: global actions only (no chat/party/pop-out items).
@@ -136,9 +136,10 @@ export class LandingMenu extends LitElement {
 
   private menuItems(): MenuItem[] {
     return [
-      { id: "search", label: "Search history", command: { type: "open-search" } },
+      ...generationMenuItems(),
       ...libraryMenuItems(),
       { id: "settings", label: "Settings", children: settingsMenuItems(auth.isAdmin) },
+      { id: "search", label: "Search history", command: { type: "open-search" } },
     ];
   }
 

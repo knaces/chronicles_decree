@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { divider, libraryMenuItems, settingsMenuItems } from "./builders";
+import { divider, generationMenuItems, libraryMenuItems, settingsMenuItems } from "./builders";
 import type { MenuItemAction } from "./types";
 
 function actions(items: ReturnType<typeof settingsMenuItems>): MenuItemAction[] {
@@ -30,13 +30,20 @@ describe("menu builders", () => {
     expect(ids).not.toContain("settings:images");
   });
 
-  it("nests the Generation panes under one Settings entry", () => {
-    const generation = actions(settingsMenuItems(false)).find(
-      (item) => item.id === "settings:generation",
-    );
-    expect(generation?.label).toBe("Generation");
-    expect(generation?.command).toBeUndefined();
-    const panes = (generation?.children ?? []).filter(
+  it("keeps Generation out of the Settings tabs", () => {
+    const ids = actions(settingsMenuItems(false)).map((item) => item.id);
+    expect(ids).not.toContain("settings:generation");
+    expect(ids).not.toContain("settings:connections");
+  });
+
+  it("builds Generation as its own entry with the pane submenu", () => {
+    const items = generationMenuItems();
+    expect(items).toHaveLength(1);
+    const generation = items[0] as MenuItemAction;
+    expect(generation.id).toBe("generation");
+    expect(generation.label).toBe("Generation");
+    expect(generation.command).toBeUndefined();
+    const panes = (generation.children ?? []).filter(
       (item): item is MenuItemAction => item.kind !== "separator" && item.kind !== "custom",
     );
     expect(panes.map((pane) => pane.id)).toEqual([

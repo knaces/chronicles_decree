@@ -1,12 +1,17 @@
 # Chronicles Decree
-A narrative scenario chat system designed for more effective and efficient long form content. Server backend and webui frontend.
+A narrative scenario chat system designed for more effective and efficient long form content. Server backend and webui frontend for single or multiusers.
 
 ## Focus
 - Flexible: Universe (Defined environment scenario) focussed over character. This provides greater foundaiton flexibility while maintaining the ability to chat with individual characters or groups.
-- Effectiveness: Reduce need for larger context windows whiling maintaining the largest percentage of cache hits through a carefully structured payload design combined with the subsystems "ScrollCache", Compression, and COT Summary engine.
+- Effectiveness: Reduce need for larger context windows whiling maintaining the largest percentage of cache hits through a carefully structured payload design combined with the subsystems appending "ScrollCache", Compression (middle history), and COT Summary (old history) engine.
+- Asynchronous requests with multiple connection types support (main chat called universe, party members, and even image generation can all be on defined seperate connections)
 
-## Important Note: 2026-11-20
-This software is in a usable but early development stage.
+## Notes:
+- 8K max context window minimum. Best with model context at least 16k or higher. Personal recommendation of operating around 32k to 48k max context windows.
+- Design is focussed around a central chat. Party members are directly supported as second class in terms of flow. (May consider changes to offer real group equal class chat but not the primary focus of this application)
+
+## Important Note: 2026-11-23
+This software is in a usable but early development stage. There still may have some rough edges here and there until it is polished.
 
 ## Documentation
 - [docs/README.md](docs/README.md) — index of curated and generated docs.
@@ -150,9 +155,7 @@ flowchart LR
 - Automated reactive throttle system with a pool per unique combination ( baseurl, accountname, model, provider, requesttype ) - automatically scales back to accepted concurrent limits with a slow incremental recovery test system
 
 ## ScrollCache
-
 Authoritative description: [docs/scrollcache.md](docs/scrollcache.md). Summary:
-
 - One MCW per chat (`context.settings.max_tokens` -> connection `context_size` -> 48000); the emitted payload never exceeds it.
 - Hard blocks are subtracted first (INSTRUCT -> CT -> MRT -> LB) and `AT = max(0, MCW - hard)` splits into R (append headroom), V (verbatim), C (compressed), S (summary residual) from `user.scroll.budget` (Simple / Traditional / Advanced).
 - Lore is soft. When the hard blocks do not fit, non-`ignore_budget` lore is trimmed first, then up to half the recent rounds; only INSTRUCT+CT or untrimmable ignore-budget lore hard-fail. `AT = 0` warns (every turn rebuilds). `allow_lore_overage` relaxes the lore budget, never MCW.

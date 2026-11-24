@@ -8,8 +8,8 @@
 // Usage:
 //   import { installMenuHelpers, openMenu, clickMenuItem } from "./menu.mjs";
 //   await installMenuHelpers(cdp);
-//   const opened = await openMenu(cdp, "settings");
-//   const picked = await clickMenuItem(cdp, "settings", "settings:images");
+//   const opened = await openMenu(cdp, "generation");
+//   const picked = await clickMenuItem(cdp, "generation", "settings:images");
 
 /** Page-side helper installed as `window.__e2eMenu`. */
 export const MENU_HELPERS = `(() => {

@@ -16,27 +16,31 @@ export function libraryMenuItems(): MenuItem[] {
 }
 
 /**
- * Settings items. The Generation workspace is one entry with its three panes
- * nested, matching the Settings screen's shared sub-navigation.
+ * The Generation workspace is its own top-level entry, ahead of the libraries
+ * in both menus. Its three panes stay nested, matching the workspace's shared
+ * sub-navigation, and the pane ids remain Settings deep links.
  */
+export function generationMenuItems(): MenuItem[] {
+  return [
+    {
+      id: "generation",
+      label: "Generation",
+      children: GENERATION_PANES.map((pane) => ({
+        id: `settings:${pane.id}`,
+        label: pane.label,
+        command: { type: "open-settings", tab: pane.id },
+      })),
+    },
+  ];
+}
+
+/** Settings items (the Generation workspace lives outside this list). */
 export function settingsMenuItems(admin: boolean): MenuItem[] {
-  const items: MenuItem[] = availableSettingsTabs(admin).map((tab) =>
-    tab.id === "generation"
-      ? {
-          id: "settings:generation",
-          label: tab.label,
-          children: GENERATION_PANES.map((pane) => ({
-            id: `settings:${pane.id}`,
-            label: pane.label,
-            command: { type: "open-settings", tab: pane.id },
-          })),
-        }
-      : {
-          id: `settings:${tab.id}`,
-          label: tab.label,
-          command: { type: "open-settings", tab: tab.id },
-        },
-  );
+  const items: MenuItem[] = availableSettingsTabs(admin).map((tab) => ({
+    id: `settings:${tab.id}`,
+    label: tab.label,
+    command: { type: "open-settings", tab: tab.id },
+  }));
   if (admin) {
     items.push(divider(), { id: "users", label: "Users", command: { type: "open-users" } });
   }

@@ -152,17 +152,18 @@ viewport edges. Custom items render arbitrary content without closing the menu
 (used for the compressor controls). Menu buttons carry `data-menu-id` for
 stable UI/E2E targeting.
 
-- Landing: brand · **Search history → Universes → Promptbook → Characters → Lorebooks** ·
-  **Settings ▾** (tab list + Users for admins; **Generation ▸** nests
-  Connections, Global Queue, and Images) · Compress last.
+- Landing: brand · **Generation ▾** (Connections, Global Queue, Images) →
+  Universes → Promptbook → Characters → Lorebooks · **Settings ▾** (tab list +
+  Users for admins; no Generation row) · **Search history** last · Compress.
 - Chat: universe/scenario label · Chat settings · Context · Lorebooks (attached
-  view) · Party panel · Activity panel · **Global ▾** (the same libraries in the
-  same order, **Settings ▾**, **Debug ▾**, Compress). Global → Lorebooks opens
-  the all-books view. **Close chat** is a red header button left of the chat
-  label (not a menu item), and the action cluster collapses into **More ▾**
-  below 1120px.
-- Settings selections open the full Settings surface at the chosen tab via
-  `open-settings { tab }`; Users emits `open-users`; Debug emits
+  view) · Party panel · Activity panel · **Global ▾** (**Generation ▾** first,
+  the same libraries in the same order, **Settings ▾**, **Debug ▾**, Compress).
+  Global → Lorebooks opens the all-books view. **Close chat** is a red header
+  button left of the chat label (not a menu item), and the action cluster
+  collapses into **More ▾** below 1120px.
+- The Generation entry opens the workspace page directly (`open-settings { tab }`
+  at Connections/Global Queue/Images); Settings tabs open the Settings surface
+  at the chosen tab via the same command; Users emits `open-users`; Debug emits
   `open-debug-window { tab }`, which opens the `debug` child window.
 
 Below 900px the landing menu collapses into one compact `app-menu` accordion
@@ -176,8 +177,8 @@ Child windows use `?window=<kind>` and optionally `&chat=<id>`:
 - `media-rail`
 - `activity`
 - `settings` (optionally `&tab=<tab>` for a deep link; `tab=connections|queue|images`
-  opens the Generation workspace at that pane, and the old `tab=generation`
-  still opens the queue)
+  opens the Generation workspace page at that pane, the header reads Generation,
+  and the old `tab=generation` still opens the queue)
 - `chat-settings` (optionally `&chat=<id>` and `&tab=general|images|history`; standalone layout, popped out from the Chat Settings overlay)
 - `chat-starred` (per-chat starred lorebook entries; edits autosave)
 - `debug` (optionally `&tab=overview|capture|images|terminal`; Overview holds
