@@ -392,7 +392,7 @@ along with settings, roster, lorebook, turns, and images.
   `preplan_summary` from-provider rule strips `<preplan>` and writes the summary
   via `/lastreply field=summary text=$1`; disabling/deleting the rule leaves
   the block visible and the summary empty. The shipped `image_tag` rule is the
-  second consumer (`/image raw $1`).
+  second consumer (`/image $1`, direct).
 
 ## Lorebooks
 
@@ -932,23 +932,28 @@ response modes are distinct and must not be described as one path:
 
 ## Images
 
-- Image prompt-generation defaults (`textgen_pre`, `textgen_post`, `prompt`,
-  `negative`) live in `defaults/defines/instructions.json → user.image`; blank profile
-  fields follow the shipped text, so an update can change the default without
-  rewriting stored config. `GET /defaults` exposes them and the settings/forms
-  show them as placeholders.
+- Image prompt-generation defaults (`textgen_pre`, `textgen_post`,
+  `focus_instructions`, `prompt`, `negative`) live in
+  `defaults/defines/instructions.json → user.image`; blank profile fields follow
+  the shipped text. The focus map is also an image target connection field
+  (`image_focus_instructions`), so a model can override individual reference
+  strings; missing keys inherit the shipped map.
 - Image targets are `image` connections, or `multimodal` with image capability.
 - Prompt commands: `/image <prompt>` is the direct text→image path (no text
-  model); `/image scene [text]` and `/image <focus> [text]` use the scene/history
-  + textgen path (focus: `freefocus|environment|user|npc|target`); bare
-  `/image` uses scene mode. `/image raw <prompt>` / `/image text <prompt>` are
-  explicit direct aliases. Debug → Images runs the same paths with job/image
-  status.
+  model); `/img <focus|text>` is the two-step path. A focus term is
+  `free|blank|env|user|npc|active` (long aliases `freefocus|environment|
+  participant` plus legacy `target` are accepted); any other argument is the
+  focus instruction itself. Bare `/img` uses the default focus. `/image raw`
+  and `/image text` remain hidden direct aliases for old regex rules.
 - `image_textgen` connections generate prompts for two-step providers.
 - **Prompt-generation wrappers:** `image_textgen_pre` is the system instruction
   for the text model that *writes the image description*; `image_textgen_post`
-  is appended to that request before the focus line. Both default to the
-  shipped text in `defaults/defines/instructions.json user.image` (blank = inherit).
+  is the format tail after the focus slot. Both default to the shipped text in
+  `defaults/defines/instructions.json user.image` (blank = inherit).
+- **Focus slot:** the selected term’s `focus_instructions[term]` reference or
+  the literal `/img` text is prefixed with `Image focus: ` and placed before
+  `image_textgen_post`. The prefix is subject-neutral; `blank` injects no focus
+  slot. There is no separate subject/custom-instruction field.
 - **Prompt template:** `image_prompt` wraps the generated description.
   `{{prompt}}` is replaced with it; a template without the macro is used as a
   prefix so the description is never dropped; an empty template passes it
@@ -1174,7 +1179,7 @@ response modes are distinct and must not be described as one path:
   `PROMPT_COMMANDS` (usage/insert/summary/examples for the popup and the `/`
   autocomplete) and `parseImageCommand` (used by `reply-runtime.submit`), so the
   help text cannot drift from behavior. `/image <prompt>` is direct;
-  `/image scene`/focus and bare `/image` are scene mode. `components/overlays/command-help.ts`
+  `/img <focus|text>` is the two-step path (focus `free|blank|env|user|npc|active`; any other text is the focus instruction; bare `/img` uses the default focus). `components/overlays/command-help.ts`
   renders the popup from the registry (prompt bar menu → **Commands…**), and the
   composer autocomplete lists commands beside quick replies.
 - **Data-change bus (D-095):** `state/changes.ts` is the one editor/refresh

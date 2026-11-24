@@ -21,21 +21,22 @@ const (
 
 // ImageSettings is the effective image configuration.
 type ImageSettings struct {
-	ImageConnectionID   int64   `json:"image_connection"`
-	ImageTextConnection int64   `json:"image_text_connection"`
-	Style               string  `json:"image_style"`
-	Focus               string  `json:"focus"`
-	FocusText           string  `json:"focus_text"`
-	MaxTokens           int     `json:"max_tokens"`
-	MaxTurns            int     `json:"max_turns"`
-	TextgenPre          string  `json:"image_textgen_pre"`
-	TextgenPost         string  `json:"image_textgen_post"`
-	Width               int     `json:"image_width"`
-	Height              int     `json:"image_height"`
-	Steps               int     `json:"image_steps"`
-	CFG                 float64 `json:"image_cfg"`
-	Prompt              string  `json:"image_prompt"`
-	Negative            string  `json:"image_negativeprompt"`
+	ImageConnectionID   int64             `json:"image_connection"`
+	ImageTextConnection int64             `json:"image_text_connection"`
+	Style               string            `json:"image_style"`
+	Focus               string            `json:"focus"`
+	FocusText           string            `json:"focus_text"`
+	MaxTokens           int               `json:"max_tokens"`
+	MaxTurns            int               `json:"max_turns"`
+	TextgenPre          string            `json:"image_textgen_pre"`
+	TextgenPost         string            `json:"image_textgen_post"`
+	FocusInstructions   map[string]string `json:"image_focus_instructions"`
+	Width               int               `json:"image_width"`
+	Height              int               `json:"image_height"`
+	Steps               int               `json:"image_steps"`
+	CFG                 float64           `json:"image_cfg"`
+	Prompt              string            `json:"image_prompt"`
+	Negative            string            `json:"image_negativeprompt"`
 	// TrustProxy allows a provider-returned result URL to be fetched through
 	// the configured HTTP proxy (the proxy is trusted as the egress boundary).
 	// Default false bypasses proxies and validates every hop/IP.
@@ -68,14 +69,28 @@ type ImageSettingsPatch struct {
 
 func defaultImageSettings(base defaults.ImageDefaults) ImageSettings {
 	return ImageSettings{
-		Focus:      "freefocus",
+		Focus:      "free",
 		MaxTokens:  4000,
 		MaxTurns:   8,
 		TextgenPre: strings.TrimSpace(base.TextgenPre), TextgenPost: strings.TrimSpace(base.TextgenPost),
-		Width: 1024, Height: 1024, Steps: 28, CFG: 6.5,
+		FocusInstructions: cloneStringMap(base.FocusInstructions),
+		Width:             1024, Height: 1024, Steps: 28, CFG: 6.5,
 		Prompt:   strings.TrimSpace(base.Prompt),
 		Negative: strings.TrimSpace(base.Negative),
 	}
+}
+
+// cloneStringMap copies a string map so resolved settings cannot mutate the
+// profile defaults or a connection config.
+func cloneStringMap(src map[string]string) map[string]string {
+	if len(src) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(src))
+	for key, value := range src {
+		out[key] = value
+	}
+	return out
 }
 
 func (s ImageSettings) apply(p *ImageSettingsPatch) ImageSettings {
@@ -174,6 +189,12 @@ var imageSettingsLayer = settingsLayer[ImageSettings, ImageSettingsPatch]{
 				}
 				if strings.TrimSpace(conn.Config.ImageTextgenPost) != "" {
 					v.TextgenPost = conn.Config.ImageTextgenPost
+				}
+				for focus, instruction := range conn.Config.ImageFocusInstructions {
+					if v.FocusInstructions == nil {
+						v.FocusInstructions = map[string]string{}
+					}
+					v.FocusInstructions[focus] = instruction
 				}
 				if conn.Config.ImageWidth > 0 {
 					v.Width = conn.Config.ImageWidth

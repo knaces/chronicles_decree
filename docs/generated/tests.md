@@ -182,6 +182,7 @@
 | `server/src/chat/image_test.go` | `TestHistorySettingsLayers` | test |
 | `server/src/chat/image_test.go` | `TestImageConnectionOverrideUsesThatConnectionsDefaults` | test |
 | `server/src/chat/image_test.go` | `TestImageConnectionValidation` | test |
+| `server/src/chat/image_test.go` | `TestImageFocusSlot` | test |
 | `server/src/chat/image_test.go` | `TestImageHistoryMinimums` | test |
 | `server/src/chat/image_test.go` | `TestImageJobTwoStep` | test |
 | `server/src/chat/image_test.go` | `TestImageOverrideClearAndNone` | test |
@@ -381,6 +382,7 @@
 | `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserPreservesValues` | test |
 | `server/src/defaults/defaults_test.go` | `TestCompanionDefaults` | test |
 | `server/src/defaults/defaults_test.go` | `TestCompressionFallbackHasLLMLinguaKnobs` | test |
+| `server/src/defaults/defaults_test.go` | `TestEnsureUserBackfillsFocusInstructions` | test |
 | `server/src/defaults/defaults_test.go` | `TestInstructGroupingParseAndMerge` | test |
 | `server/src/defaults/defaults_test.go` | `TestLoadDirMergesDefinesThenConfigs` | test |
 | `server/src/defaults/defaults_test.go` | `TestLoadDirMissingSectionsFallBack` | test |
@@ -1268,7 +1270,7 @@
 | `webui/app/src/state/commands.test.ts` | is listed in the command registry |
 | `webui/app/src/state/commands.test.ts` | is listed in the command registry |
 | `webui/app/src/state/commands.test.ts` | is listed in the command registry |
-| `webui/app/src/state/commands.test.ts` | keeps raw/text as explicit direct aliases |
+| `webui/app/src/state/commands.test.ts` | keeps raw/text as hidden direct aliases |
 | `webui/app/src/state/commands.test.ts` | lists commands while the slash token is still being typed |
 | `webui/app/src/state/commands.test.ts` | matches the out-of-turn forms only |
 | `webui/app/src/state/commands.test.ts` | opens empty or carries the query |
@@ -1282,7 +1284,7 @@
 | `webui/app/src/state/commands.test.ts` | rolls deterministically with an injected RNG |
 | `webui/app/src/state/commands.test.ts` | search command |
 | `webui/app/src/state/commands.test.ts` | treats a plain prompt as direct text→image |
-| `webui/app/src/state/commands.test.ts` | uses scene mode for bare, scene, and focus forms |
+| `webui/app/src/state/commands.test.ts` | uses /img for two-step focus terms and custom text |
 | `webui/app/src/state/compressor-score.test.ts` | always keeps special tokens |
 | `webui/app/src/state/compressor-score.test.ts` | compressor token salience |
 | `webui/app/src/state/compressor-score.test.ts` | keeps the highest LLMLingua keep/drop probabilities |
@@ -1329,6 +1331,7 @@
 | `webui/app/src/state/compressor.test.ts` | uses one window when the text fits |
 | `webui/app/src/state/connection-forms.test.ts` | builds a chat connection payload from the structured editor |
 | `webui/app/src/state/connection-forms.test.ts` | builds an API row from the endpoint and account fields |
+| `webui/app/src/state/connection-forms.test.ts` | builds the image focus instruction map |
 | `webui/app/src/state/connection-forms.test.ts` | connection form payloads |
 | `webui/app/src/state/connection-forms.test.ts` | keeps the stored URL when a client/fixed endpoint mode is chosen |
 | `webui/app/src/state/connection-forms.test.ts` | rejects a non-object JSON field |
@@ -1484,7 +1487,7 @@
 | `webui/app/src/state/rails.test.ts` | rail state |
 | `webui/app/src/state/rails.test.ts` | restores the docked rail after a child window |
 | `webui/app/src/state/reply-runtime.test.ts` | appends deltas and records errors |
-| `webui/app/src/state/reply-runtime.test.ts` | parses raw and scene image commands |
+| `webui/app/src/state/reply-runtime.test.ts` | parses direct and two-step image commands |
 | `webui/app/src/state/reply-runtime.test.ts` | refreshes and pokes the compressor when a reply completes |
 | `webui/app/src/state/reply-runtime.test.ts` | reply runtime handlers |
 | `webui/app/src/state/reply-runtime.test.ts` | resolves /roll into the queued prompt text |

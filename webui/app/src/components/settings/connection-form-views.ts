@@ -6,6 +6,7 @@ import type { TemplateResult } from "lit";
 import { getClientIPHint } from "../../state/client-address";
 import { advancedFromChat, splitParams } from "../../state/chat-options";
 import type { ChatDraft } from "../../state/chat-options";
+import { IMAGE_FOCUS } from "../../state/commands";
 import type { SelectChangeDetail, SelectOption } from "../ui/ui-select";
 import "../ui/ui-select";
 import "../ui/ui-help";
@@ -564,6 +565,27 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 ></textarea>
                 <span class="hint">Blank inherits the profile / shipped default (placeholder).</span>
               </label>
+              <div class="full options">
+                <h4>Focus instructions</h4>
+                <div class="full hint">
+                  Reference text used for <code>/img &lt;focus&gt;</code>, inserted as
+                  <code>Image focus: …</code>. A <code>/img &lt;text&gt;</code> command replaces
+                  this with the typed text; blank uses the profile / shipped reference.
+                </div>
+                ${IMAGE_FOCUS.map(
+                  (focus) => html`
+                    <label class="full">
+                      ${focus}
+                      <span class="hint">inserted after “Image focus:”</span>
+                      <textarea
+                        name=${`image_focus_${focus}`}
+                        .value=${cfg.image_focus_instructions?.[focus] ?? ""}
+                        placeholder=${host._imageDefaults.focus_instructions?.[focus] ?? ""}
+                      ></textarea>
+                    </label>
+                  `,
+                )}
+              </div>
               <div class="grid full">
                 <label>width <ui-help label="width" text="Default generated width in pixels."></ui-help> <input name="image_width" type="number" min="0" .value=${String(cfg.image_width ?? 0)} /></label>
                 <label>height <ui-help label="height" text="Default generated height in pixels."></ui-help> <input name="image_height" type="number" min="0" .value=${String(cfg.image_height ?? 0)} /></label>

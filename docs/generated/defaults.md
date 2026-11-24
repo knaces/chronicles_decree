@@ -44,9 +44,10 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.guided.universe.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
 | `user.guided.universe.system` | `string` | `defines/instructions.json` | You design universe cards for Chronicles Decree, a local-first roleplay and chat engine. A universe is the MAC… |
 | `user.guided.universe.user` | `string` | `defines/instructions.json` | User brief: {{input}} Design the complete universe card now. |
+| `user.image.focus_instructions` | `object` | `defines/instructions.json` | {"active":"the most recent person or object interacting with {{user}}","blank":"","env":"the location and atmo… |
 | `user.image.prompt` | `string` | `defines/instructions.json` | {{prompt}} |
-| `user.image.textgen_post` | `string` | `defines/instructions.json` | Return only the image prompt, without explanations or markdown. |
-| `user.image.textgen_pre` | `string` | `defines/instructions.json` | Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composit… |
+| `user.image.textgen_post` | `string` | `defines/instructions.json` | Return only the comma-separated description, without explanations or markdown. |
+| `user.image.textgen_pre` | `string` | `defines/instructions.json` | Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in th… |
 | `user.instruct_grouping.instruct_scenario_footer` | `string` | `defines/formatting.json` | </scenario> |
 | `user.instruct_grouping.instruct_scenario_header` | `string` | `defines/formatting.json` | <scenario> |
 | `user.instruct_grouping.instruct_static_footer` | `string` | `defines/formatting.json` | </core_references> |

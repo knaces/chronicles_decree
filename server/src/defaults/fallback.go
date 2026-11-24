@@ -71,9 +71,17 @@ var (
 			},
 		},
 		Image: ImageDefaults{
-			TextgenPre:  "Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composition, and mood.",
-			TextgenPost: "Return only the image prompt, without explanations or markdown.",
-			Prompt:      "{{prompt}}",
+			TextgenPre:  "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography",
+			TextgenPost: "Return only the comma-separated description, without explanations or markdown.",
+			FocusInstructions: map[string]string{
+				"free":   "the most visually compelling subject in the current scene or the request",
+				"blank":  "",
+				"env":    "the location and atmosphere, as an establishing shot; keep people small or secondary",
+				"user":   "{{user}}, showing appearance, pose, and expression in the current scene",
+				"npc":    "the active NPC or party member, showing appearance, pose, and expression",
+				"active": "the most recent person or object interacting with {{user}}",
+			},
+			Prompt: "{{prompt}}",
 		},
 		DB: "You may update stored reply metadata with a <db> command block. Commands are /db get|set and /lastreply; field=summary is the only field.",
 		Guided: GuidedDefaults{

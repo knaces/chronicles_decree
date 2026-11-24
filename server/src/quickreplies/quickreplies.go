@@ -173,7 +173,7 @@ func validateShortcut(shortcut string) error {
 	switch shortcut {
 	// Mirror webui/app/src/state/commands.ts: a shortcut that dispatches a
 	// prompt command never expands, so storing one would be a dead entry.
-	case "/image", "/search", "/party", "/db", "/roll":
+	case "/image", "/img", "/search", "/party", "/db", "/roll":
 		return fmt.Errorf("shortcut %q is reserved", shortcut)
 	}
 	return nil

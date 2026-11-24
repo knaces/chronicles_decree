@@ -15,16 +15,21 @@ func TestParseImageCommand(t *testing.T) {
 		mode   string
 		prompt string
 		focus  string
+		text   string
 		ok     bool
 	}{
-		{"/image raw a red fox", "raw", "a red fox", "", true},
-		{"image raw a red fox", "raw", "a red fox", "", true},
-		{"/image a red fox", "raw", "a red fox", "", true},
-		{"/image scene the harbour", "", "", "the harbour", true},
-		{"/image npc Mira", "", "", "Mira", true},
-		{"/image", "", "", "", true},
-		{"/image raw", "", "", "", false},
-		{"/images foo", "", "", "", false},
+		{"/image raw a red fox", "raw", "a red fox", "", "", true},
+		{"image raw a red fox", "raw", "a red fox", "", "", true},
+		{"/image a red fox", "raw", "a red fox", "", "", true},
+		{"/image scene the harbour", "raw", "scene the harbour", "", "", true},
+		{"/image", "", "", "", "", false},
+		{"/image raw", "", "", "", "", false},
+		{"/images foo", "", "", "", "", false},
+		{"/img", "", "", "", "", true},
+		{"/img npc", "", "", "npc", "", true},
+		{"/img participant", "", "", "active", "", true},
+		{"/img a quiet harbor at night", "", "", "", "a quiet harbor at night", true},
+		{"/img env a quiet harbor", "", "", "", "env a quiet harbor", true},
 	}
 	for _, c := range cases {
 		req, ok := parseImageCommand(c.raw)
@@ -34,7 +39,7 @@ func TestParseImageCommand(t *testing.T) {
 		if !ok {
 			continue
 		}
-		if req.Mode != c.mode || req.Prompt != c.prompt || req.FocusText != c.focus {
+		if req.Mode != c.mode || req.Prompt != c.prompt || req.Focus != c.focus || req.FocusText != c.text {
 			t.Fatalf("%q request = %+v", c.raw, req)
 		}
 	}

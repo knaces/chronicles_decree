@@ -59,6 +59,7 @@ export interface ConnectionConfig {
   };
   image_textgen_pre?: string;
   image_textgen_post?: string;
+  image_focus_instructions?: Record<string, string>;
   image_width?: number;
   image_height?: number;
   image_steps?: number;

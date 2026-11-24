@@ -74,16 +74,30 @@ func TestImageSettingsPatch(t *testing.T) {
 
 func TestFocusDirective(t *testing.T) {
 	t.Parallel()
+	instructions := map[string]string{
+		"free":   "the free subject",
+		"blank":  "",
+		"env":    "the environment",
+		"user":   "the user",
+		"npc":    "the npc",
+		"active": "the active participant",
+	}
 	cases := []struct{ focus, text, want string }{
-		{"environment", "", "Focus on the environment and setting."},
-		{"user", "", "Focus on the user's character."},
-		{"npc", "", "Focus on the party member named in the scene."},
-		{"target", "", "Focus on the most important target or subject in the scene."},
-		{"freefocus", "", "Focus on the most visually interesting element of the current scene."},
-		{"", "the red door", "Focus: the red door"},
+		{"free", "", "Image focus: the free subject"},
+		{"freefocus", "", "Image focus: the free subject"},
+		{"environment", "", "Image focus: the environment"},
+		{"participant", "", "Image focus: the active participant"},
+		{"target", "", "Image focus: the active participant"},
+		{"user", "", "Image focus: the user"},
+		{"npc", "", "Image focus: the npc"},
+		{"blank", "", ""},
+		{"blank", "custom text", "Image focus: custom text"},
+		{"", "a quiet harbor", "Image focus: a quiet harbor"},
+		{"a low-angle shot of the courier", "", "Image focus: a low-angle shot of the courier"},
+		{"unknown", "", "Image focus: unknown"},
 	}
 	for _, c := range cases {
-		if got := focusDirective(c.focus, c.text); got != c.want {
+		if got := focusDirective(c.focus, c.text, instructions); got != c.want {
 			t.Fatalf("focusDirective(%q,%q) = %q, want %q", c.focus, c.text, got, c.want)
 		}
 	}

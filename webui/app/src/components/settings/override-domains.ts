@@ -13,6 +13,7 @@ import {
   COMPRESSOR_QUANTIZE_OPTIONS,
 } from "../../state/compressor";
 import { connectionOptions } from "../../state/connections";
+import { IMAGE_FOCUS } from "../../state/commands";
 import type {
   OverrideFieldSpec,
   OverrideGroup,
@@ -122,7 +123,7 @@ export function defaultImageSettings(): ImageSettings {
     image_connection: 0,
     image_text_connection: 0,
     image_style: "",
-    focus: "freefocus",
+    focus: "free",
     focus_text: "",
     max_tokens: 4000,
     max_turns: 8,
@@ -138,9 +139,18 @@ export function defaultImageSettings(): ImageSettings {
   };
 }
 
-const FOCUS_OPTIONS: OverrideOption[] = ["freefocus", "environment", "user", "npc", "target"].map(
-  (focus) => ({ value: focus, label: focus }),
-);
+const FOCUS_LABELS: Record<string, string> = {
+  free: "free",
+  blank: "blank (no focus text)",
+  env: "environment",
+  user: "user",
+  npc: "npc",
+  active: "active (current participant)",
+};
+const FOCUS_OPTIONS: OverrideOption[] = IMAGE_FOCUS.map((focus) => ({
+  value: focus,
+  label: FOCUS_LABELS[focus] ?? focus,
+}));
 
 function connectionLabel(id: number, zeroLabel: string, list: readonly Connection[]): string {
   if (!id) return zeroLabel;
@@ -246,8 +256,8 @@ export function imageGroups(
         },
         {
           key: "focus_text",
-          label: "focus text",
-          help: "Extra text appended to the focus line.",
+          label: "custom focus instruction",
+          help: "Replaces the selected focus term's reference text when set.",
           control: "text",
         },
         {

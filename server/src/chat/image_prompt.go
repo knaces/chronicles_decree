@@ -105,13 +105,23 @@ func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings 
 		msgs = append(msgs, api.Message{Role: "system", Content: scenario})
 	}
 	msgs = append(msgs, history...)
-	focus := focusDirective(settings.Focus, settings.FocusText)
+	focus := focusDirective(settings.Focus, settings.FocusText, settings.FocusInstructions)
 	if native {
-		focus = nativeImageDirective + "\n\n" + focus
+		if focus == "" {
+			focus = nativeImageDirective
+		} else {
+			focus = nativeImageDirective + "\n\n" + focus
+		}
 	} else if post := strings.TrimSpace(settings.TextgenPost); post != "" {
-		focus = post + "\n\n" + focus
+		if focus == "" {
+			focus = post
+		} else {
+			focus += "\n\n" + post
+		}
 	}
-	msgs = append(msgs, api.Message{Role: "user", Content: focus})
+	if focus != "" {
+		msgs = append(msgs, api.Message{Role: "user", Content: focus})
+	}
 	// The configured pre/style/post and focus text can use prompt macros too.
 	rules := m.promptRules(ctx, chatID)
 	for i := range msgs {
@@ -166,22 +176,55 @@ func (m *Manager) buildImageHistoryMessages(ctx context.Context, chatID int64, s
 	return m.renderMessages(ctx, chatID, filtered, 0, 0, regex.TargetUserMessage).Messages, nil
 }
 
-func focusDirective(focus, text string) string {
-	if strings.TrimSpace(text) != "" {
-		return "Focus: " + strings.TrimSpace(text)
+// imageFocusPrefix makes the focus slot unambiguous and subject-neutral. It
+// applies equally to a predefined focus reference and user-supplied /img text.
+const imageFocusPrefix = "Image focus: "
+
+// imageFocusAliases keeps the longer/legacy terms working while the short
+// command tokens stay compact.
+var imageFocusAliases = map[string]string{
+	"freefocus":   "free",
+	"environment": "env",
+	"participant": "active",
+	"target":      "active",
+	"none":        "blank",
+}
+
+// focusDirective builds the focus slot: a predefined instruction for a known
+// focus term, or the exact text supplied by /img. No subject wrapper, no extra
+// instruction layer.
+func focusDirective(focus, text string, instructions map[string]string) string {
+	text = strings.TrimSpace(text)
+	focus = strings.TrimSpace(focus)
+	instruction := ""
+	if text != "" {
+		// Explicit text is the custom focus instruction.
+		instruction = text
+	} else if term := canonicalFocus(focus); term != "" {
+		instruction = strings.TrimSpace(instructions[term])
+	} else {
+		// A non-term focus value is itself custom instruction text.
+		instruction = focus
+	}
+	instruction = strings.TrimSpace(instruction)
+	if instruction == "" {
+		return ""
+	}
+	return imageFocusPrefix + instruction
+}
+
+// canonicalFocus maps aliases to the short canonical term. Empty means the
+// value is custom text, not a focus term.
+func canonicalFocus(focus string) string {
+	focus = strings.ToLower(strings.TrimSpace(focus))
+	if alias, ok := imageFocusAliases[focus]; ok {
+		return alias
 	}
 	switch focus {
-	case "environment":
-		return "Focus on the environment and setting."
-	case "user":
-		return "Focus on the user's character."
-	case "npc":
-		return "Focus on the party member named in the scene."
-	case "target":
-		return "Focus on the most important target or subject in the scene."
-	default:
-		return "Focus on the most visually interesting element of the current scene."
+	case "free", "blank", "env", "user", "npc", "active":
+		return focus
 	}
+	return ""
 }
 
 // applyPromptTemplate inserts the generated description into the image

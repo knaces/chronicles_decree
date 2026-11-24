@@ -29,7 +29,7 @@
 					"find": "<image>(.*?)</image>",
 					"replace": "",
 					"flags": "s",
-					"command": "/image raw $1",
+					"command": "/image $1",
 					"capture_once": true,
 					"enabled": true
 				},
@@ -118,13 +118,24 @@
 		},
 
 		// Image prompt generation. textgen_pre/post wrap the text model call
-		// that WRITES the image description from the scene. prompt is the
+		// that WRITES the image description from the scene. focus_instructions
+		// holds one reference string per focus type (free|blank|env|user|npc|
+		// active); blank is intentionally empty. A user-supplied /img text is
+		// used in the same focus slot instead of the reference. prompt is the
 		// template applied to that description before the image driver runs;
 		// {{prompt}} is the generated description (a template without it is
 		// used as a prefix). negative is optional.
 		"image": {
-			"textgen_pre": "Describe the current scene as a concise visual image prompt. Focus on subject, environment, lighting, composition, and mood.",
-			"textgen_post": "Return only the image prompt, without explanations or markdown.",
+			"textgen_pre": "Reply with a description for image generation: 10 to 15 comma-separated concise visible physical details in this order: [main subject + key appearance], [action or state], [background/setting], [lighting, camera angle, art style]. Example: young slim woman with messy red bun, freckles, wearing oversized green sweater, reading book at wooden cafe table, rainy window, warm lamp light, medium shot, 35mm photography",
+			"textgen_post": "Return only the comma-separated description, without explanations or markdown.",
+			"focus_instructions": {
+				"free": "the most visually compelling subject in the current scene or the request",
+				"blank": "",
+				"env": "the location and atmosphere, as an establishing shot; keep people small or secondary",
+				"user": "{{user}}, showing appearance, pose, and expression in the current scene",
+				"npc": "the active NPC or party member, showing appearance, pose, and expression",
+				"active": "the most recent person or object interacting with {{user}}"
+			},
 			"prompt": "{{prompt}}",
 			"negative": ""
 		},

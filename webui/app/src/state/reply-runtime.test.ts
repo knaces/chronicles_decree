@@ -130,7 +130,7 @@ describe("reply runtime handlers", () => {
     vi.unstubAllGlobals();
   });
 
-  it("parses raw and scene image commands", async () => {
+  it("parses direct and two-step image commands", async () => {
     const start = vi.spyOn(api.chats, "startImage").mockResolvedValue({
       image: { id: 1, status: "queued" },
       job: job({ kind: "image" }),
@@ -151,17 +151,23 @@ describe("reply runtime handlers", () => {
       prompt: "Star Trek Diana Troi",
     });
 
-    // Bare `/image` stays scene mode (generate from the current context).
-    await runtime.submit("/image");
+    // `/img` is the two-step path; bare uses the default focus.
+    await runtime.submit("/img");
     expect(start).toHaveBeenLastCalledWith(1, {
       focus: undefined,
       focus_text: undefined,
     });
 
-    await runtime.submit("/image scene environment the harbour");
+    await runtime.submit("/img env");
     expect(start).toHaveBeenLastCalledWith(1, {
-      focus: "environment",
-      focus_text: "the harbour",
+      focus: "env",
+      focus_text: undefined,
+    });
+
+    await runtime.submit("/img a quiet harbor at night");
+    expect(start).toHaveBeenLastCalledWith(1, {
+      focus: undefined,
+      focus_text: "a quiet harbor at night",
     });
     expect(store.refreshImages).toHaveBeenCalled();
   });

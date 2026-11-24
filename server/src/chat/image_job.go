@@ -17,6 +17,12 @@ import (
 // imageSettingsWithOverrides applies a row's per-image generator overrides.
 // Zero values keep the resolved chat/connection defaults.
 func imageSettingsWithOverrides(settings ImageSettings, rec storage.ImageRecord) ImageSettings {
+	if rec.Focus != "" {
+		settings.Focus = rec.Focus
+	}
+	if rec.FocusText != "" {
+		settings.FocusText = rec.FocusText
+	}
 	if rec.Width > 0 {
 		settings.Width = rec.Width
 	}
@@ -82,7 +88,7 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 				m.failImage(job, err)
 				return err
 			}
-			prompt = expandImageModel(focusDirective(settings.Focus, settings.FocusText), imageModel)
+			prompt = expandImageModel(focusDirective(settings.Focus, settings.FocusText, settings.FocusInstructions), imageModel)
 		}
 		req = image.Request{
 			Prompt: prompt,

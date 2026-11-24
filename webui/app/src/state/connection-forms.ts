@@ -3,6 +3,7 @@
 // The Settings → Connections element owns selection and API calls; this module
 // owns the wire shape, so validation is testable without the element.
 import { formValue } from "./forms";
+import { IMAGE_FOCUS } from "./commands";
 import { mergeChat, validateChatDraft, type ChatDraft } from "./chat-options";
 import type { API, Connection, EndpointConfig } from "../api/types";
 
@@ -113,6 +114,11 @@ export function connectionPayload(
   } else {
     params = parseObject(formValue(form, "params"), "params");
   }
+  const focusInstructions = Object.fromEntries(
+    IMAGE_FOCUS.map((focus) => [focus, formValue(form, `image_focus_${focus}`).trim()]).filter(
+      ([, value]) => value,
+    ),
+  ) as Record<string, string>;
 
   return {
     type,
@@ -154,6 +160,7 @@ export function connectionPayload(
           : undefined,
       image_textgen_pre: formValue(form, "image_textgen_pre").trim() || undefined,
       image_textgen_post: formValue(form, "image_textgen_post").trim() || undefined,
+      image_focus_instructions: Object.keys(focusInstructions).length ? focusInstructions : undefined,
       image_width: Number(formValue(form, "image_width")) || undefined,
       image_height: Number(formValue(form, "image_height")) || undefined,
       image_steps: Number(formValue(form, "image_steps")) || undefined,

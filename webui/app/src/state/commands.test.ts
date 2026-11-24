@@ -19,9 +19,10 @@ describe("image command parsing", () => {
       mode: "raw",
       prompt: "Star Trek Diana Troi",
     });
+    expect(parseImageCommand("/image")).toBeNull();
   });
 
-  it("keeps raw/text as explicit direct aliases", () => {
+  it("keeps raw/text as hidden direct aliases", () => {
     expect(parseImageCommand("/image raw a red fox")).toEqual({ mode: "raw", prompt: "a red fox" });
     expect(parseImageCommand("/image text a blue heron")).toEqual({
       mode: "raw",
@@ -30,26 +31,22 @@ describe("image command parsing", () => {
     expect(parseImageCommand("/image raw")).toBeNull();
   });
 
-  it("uses scene mode for bare, scene, and focus forms", () => {
-    expect(parseImageCommand("/image")).toEqual({ mode: "scene" });
-    expect(parseImageCommand("/image scene the harbour")).toEqual({
+  it("uses /img for two-step focus terms and custom text", () => {
+    expect(parseImageCommand("/img")).toEqual({ mode: "scene" });
+    expect(parseImageCommand("/img free")).toEqual({ mode: "scene", focus: "free" });
+    expect(parseImageCommand("/img freefocus")).toEqual({ mode: "scene", focus: "free" });
+    expect(parseImageCommand("/img env")).toEqual({ mode: "scene", focus: "env" });
+    expect(parseImageCommand("/img environment")).toEqual({ mode: "scene", focus: "env" });
+    expect(parseImageCommand("/img participant")).toEqual({ mode: "scene", focus: "active" });
+    expect(parseImageCommand("/img blank")).toEqual({ mode: "scene", focus: "blank" });
+    expect(parseImageCommand("/img a low-angle shot of the courier in the rain")).toEqual({
       mode: "scene",
-      focusText: "the harbour",
+      focusText: "a low-angle shot of the courier in the rain",
     });
-    expect(parseImageCommand("/image scene environment the harbour")).toEqual({
+    // Focus terms are exact tokens; extra words make the whole argument custom.
+    expect(parseImageCommand("/img env a quiet harbor")).toEqual({
       mode: "scene",
-      focus: "environment",
-      focusText: "the harbour",
-    });
-    expect(parseImageCommand("/image npc Mira drawing her sword")).toEqual({
-      mode: "scene",
-      focus: "npc",
-      focusText: "Mira drawing her sword",
-    });
-    expect(parseImageCommand("/image freefocus")).toEqual({
-      mode: "scene",
-      focus: "freefocus",
-      focusText: undefined,
+      focusText: "env a quiet harbor",
     });
   });
 
@@ -155,7 +152,7 @@ describe("command suggestions", () => {
   it("lists commands while the slash token is still being typed", () => {
     const ids = commandSuggestions("/im").map((command) => command.id);
     expect(ids).toContain("image");
-    expect(ids).toContain("image-scene");
+    expect(ids).toContain("img");
   });
 
   it("hides commands once arguments start", () => {

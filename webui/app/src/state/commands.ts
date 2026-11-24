@@ -16,7 +16,15 @@ export interface PromptCommand {
   keywords?: string[];
 }
 
-export const IMAGE_FOCUS = ["freefocus", "environment", "user", "npc", "target"];
+export const IMAGE_FOCUS = ["free", "blank", "env", "user", "npc", "active"];
+/** Long/legacy focus names accepted as aliases for the short command tokens. */
+export const IMAGE_FOCUS_ALIASES: Record<string, string> = {
+  freefocus: "free",
+  environment: "env",
+  participant: "active",
+  target: "active",
+  none: "blank",
+};
 
 export interface MacroDoc {
   token: string;
@@ -81,28 +89,12 @@ export const PROMPT_COMMANDS: PromptCommand[] = [  {
     keywords: ["image", "direct"],
   },
   {
-    id: "image-scene",
-    usage: "/image scene [text]",
-    insert: "/image scene ",
-    summary: "Let the text model write the image prompt from the current scene.",
-    examples: ["/image scene the harbour at dusk"],
-    keywords: ["image", "scene"],
-  },
-  {
-    id: "image-focus",
-    usage: "/image <focus> [text]",
-    insert: "/image ",
-    summary: `Scene mode with a focus: ${IMAGE_FOCUS.join(", ")}.`,
-    examples: ["/image npc Mira drawing her sword"],
-    keywords: ["image", "focus", ...IMAGE_FOCUS],
-  },
-  {
-    id: "image-raw",
-    usage: "/image raw <prompt>",
-    insert: "/image raw ",
-    summary: "Explicit direct text→image alias (`text` also works).",
-    examples: ["/image raw cinematic portrait, 35mm film"],
-    keywords: ["image", "raw", "text", "direct"],
+    id: "img",
+    usage: "/img <focus|text>",
+    insert: "/img ",
+    summary: `Two-step image: the text model writes the prompt. Focus: ${IMAGE_FOCUS.join(", ")} or custom text.`,
+    examples: ["/img env a quiet harbor at night", "/img npc", "/img a low-angle shot of the courier in the rain"],
+    keywords: ["img", "image", "textgen", "focus", ...IMAGE_FOCUS],
   },
   {
     id: "search",
@@ -258,42 +250,38 @@ export function resolveRollCommand(text: string, random: () => number = Math.ran
   return parsed.prompt ? `${parsed.roll.line}\n${parsed.prompt}` : parsed.roll.line;
 }
 
-function sceneCommand(text: string, explicitFocus?: string): ImageCommand {
-  const trimmed = text.trim();
-  if (explicitFocus) {
-    return { mode: "scene", focus: explicitFocus, focusText: trimmed || undefined };
-  }
-  const parts = trimmed.split(/\s+/).filter(Boolean);
-  const first = parts[0] ?? "";
-  if (IMAGE_FOCUS.includes(first)) {
-    return { mode: "scene", focus: first, focusText: parts.slice(1).join(" ") || undefined };
-  }
-  return { mode: "scene", focusText: trimmed || undefined };
+function canonicalFocusTerm(value: string): string | null {
+  const token = value.trim().toLowerCase();
+  if (IMAGE_FOCUS.includes(token)) return token;
+  return IMAGE_FOCUS_ALIASES[token] ?? null;
 }
 
 /**
- * Parses the image command family. Returns null when the text is not an image
- * command or when a direct prompt is missing.
- *
- * `/image <prompt>` is direct; `/image scene`, a focus keyword, or bare
- * `/image` is scene mode; `raw`/`text` are explicit direct aliases.
+ * `/image <prompt>` is direct text→image.
+ * `/img <focus|text>` is two-step: a focus term uses the predefined reference
+ * instruction; any other text is the focus instruction itself.
  */
 export function parseImageCommand(text: string): ImageCommand | null {
   const trimmed = text.trim();
-  // The command token must be exactly `/image` (so `/images` is plain text).
-  const match = /^\/image(?:[ \t]+([\s\S]*))?$/.exec(trimmed);
-  if (!match) return null;
-  const rest = (match[1] ?? "").trim();
-  if (!rest) return { mode: "scene" };
-  const [first, ...tail] = rest.split(/\s+/);
-  const mode = first.toLowerCase();
-  if (mode === "raw" || mode === "text") {
-    const prompt = tail.join(" ").trim();
-    return prompt ? { mode: "raw", prompt } : null;
+  // The command token must be exact so `/images` stays plain text.
+  const image = /^\/image(?:[ \t]+([\s\S]*))?$/.exec(trimmed);
+  if (image) {
+    const rest = (image[1] ?? "").trim();
+    if (!rest) return null;
+    // Hidden direct aliases for old regex rules; not shown in help.
+    const [first, ...tail] = rest.split(/\s+/);
+    if (first === "raw" || first === "text") {
+      return tail.length ? { mode: "raw", prompt: tail.join(" ").trim() } : null;
+    }
+    return { mode: "raw", prompt: rest };
   }
-  if (mode === "scene") return sceneCommand(tail.join(" "));
-  if (IMAGE_FOCUS.includes(mode)) return sceneCommand(tail.join(" "), mode);
-  return { mode: "raw", prompt: rest };
+  const img = /^\/img(?:[ \t]+([\s\S]*))?$/.exec(trimmed);
+  if (!img) return null;
+  const rest = (img[1] ?? "").trim();
+  if (!rest) return { mode: "scene" };
+  const term = canonicalFocusTerm(rest);
+  if (term) return { mode: "scene", focus: term };
+  return { mode: "scene", focusText: rest };
 }
 
 /**

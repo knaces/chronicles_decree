@@ -203,6 +203,16 @@ func applyFallbacks(d Defaults) Defaults {
 	if strings.TrimSpace(d.User.Image.TextgenPost) == "" {
 		d.User.Image.TextgenPost = fallbackUser.Image.TextgenPost
 	}
+	// Focus instructions are keyed by type; a missing key inherits, while an
+	// explicitly empty value (for example "blank") stays empty.
+	if d.User.Image.FocusInstructions == nil {
+		d.User.Image.FocusInstructions = map[string]string{}
+	}
+	for focus, instruction := range fallbackUser.Image.FocusInstructions {
+		if _, ok := d.User.Image.FocusInstructions[focus]; !ok {
+			d.User.Image.FocusInstructions[focus] = instruction
+		}
+	}
 	if strings.TrimSpace(d.User.Image.Prompt) == "" {
 		d.User.Image.Prompt = fallbackUser.Image.Prompt
 	}

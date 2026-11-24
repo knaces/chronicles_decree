@@ -128,6 +128,10 @@ type ConnectionConfig struct {
 	// connection that generates image prompts for this image model.
 	ImageTextgenPre  string `json:"image_textgen_pre,omitempty"`
 	ImageTextgenPost string `json:"image_textgen_post,omitempty"`
+	// ImageFocusInstructions overrides the per-focus reference text for this
+	// image model (free|blank|env|user|npc|active). Present keys win; missing
+	// keys inherit the profile/shipped map.
+	ImageFocusInstructions map[string]string `json:"image_focus_instructions,omitempty"`
 	// Image generation model variables.
 	ImageWidth    int     `json:"image_width,omitempty"`
 	ImageHeight   int     `json:"image_height,omitempty"`

@@ -38,6 +38,7 @@ export interface CompressionDefaults {
 export interface ImageDefaults {
   textgen_pre?: string;
   textgen_post?: string;
+  focus_instructions?: Record<string, string>;
   prompt?: string;
   negative?: string;
 }

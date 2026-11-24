@@ -341,9 +341,11 @@ type ImageDefaults struct {
 	// TextgenPre is the system instruction for the model that writes the
 	// image description from the scene.
 	TextgenPre string `json:"textgen_pre,omitempty"`
-	// TextgenPost is appended to the user message asking for that
-	// description (before the focus line).
+	// TextgenPost is the format tail after the focus instruction.
 	TextgenPost string `json:"textgen_post,omitempty"`
+	// FocusInstructions holds one focus instruction per focus type
+	// (free|blank|env|user|npc|active). "blank" is intentionally empty.
+	FocusInstructions map[string]string `json:"focus_instructions,omitempty"`
 	// Prompt is the image prompt template. {{prompt}} is replaced with the
 	// generated description; a template without it is used as a prefix.
 	Prompt string `json:"prompt,omitempty"`

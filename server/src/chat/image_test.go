@@ -179,6 +179,7 @@ func TestEffectiveImageSettingsPrecedence(t *testing.T) {
 	conns[0].Config.ImageWidth = 832
 	conns[0].Config.ImageTextgenPre = "CONN PRE"
 	conns[0].Config.ImageTextgenPost = "CONN POST"
+	conns[0].Config.ImageFocusInstructions = map[string]string{"npc": "CONN NPC"}
 	if _, err := apis.UpdateConnection(ctx, imgID, conns[0]); err != nil {
 		t.Fatalf("UpdateConnection: %v", err)
 	}
@@ -210,6 +211,12 @@ func TestEffectiveImageSettingsPrecedence(t *testing.T) {
 	}
 	if eff.TextgenPost != "CONN POST" {
 		t.Fatalf("textgen post = %q", eff.TextgenPost)
+	}
+	if eff.FocusInstructions["npc"] != "CONN NPC" {
+		t.Fatalf("connection focus override = %+v", eff.FocusInstructions)
+	}
+	if eff.FocusInstructions["user"] == "" {
+		t.Fatalf("missing focus keys should inherit: %+v", eff.FocusInstructions)
 	}
 	if eff.ImageConnectionID != imgID {
 		t.Fatalf("image connection = %d, want %d", eff.ImageConnectionID, imgID)
@@ -464,12 +471,15 @@ func TestImageJobTwoStep(t *testing.T) {
 		t.Fatalf("provider request = %+v", req)
 	}
 
-	// Text generation received the pre instruction and the focus tail.
+	// Text generation received the pre instruction, the focus slot, and the
+	// format tail.
 	msgs := tr.call(0)
-	if len(msgs) < 2 || msgs[0].Role != "system" || !strings.Contains(msgs[0].Content, "Describe the current scene") {
+	if len(msgs) < 2 || msgs[0].Role != "system" || !strings.Contains(msgs[0].Content, "description for image generation") {
 		t.Fatalf("textgen messages = %+v", msgs)
 	}
-	if last := msgs[len(msgs)-1]; last.Role != "user" || !strings.Contains(last.Content, "Focus on") {
+	last := msgs[len(msgs)-1]
+	if last.Role != "user" || !strings.Contains(last.Content, "Image focus:") ||
+		!strings.Contains(last.Content, "Return only the comma-separated description") {
 		t.Fatalf("focus tail = %+v", last)
 	}
 
@@ -916,5 +926,52 @@ func TestHistorySettingsLayers(t *testing.T) {
 	}
 	if info.History == nil || info.HistoryInherited == nil || info.HistoryOverrides == nil {
 		t.Fatalf("history layers missing from session: %+v", info)
+	}
+}
+
+// TestImageFocusSlot pins the focus slot: a term uses its reference string and
+// explicit text replaces it, both prefixed and placed before the post tail.
+func TestImageFocusSlot(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "assistant", &member, "the scene", ""); err != nil {
+		t.Fatalf("append turn: %v", err)
+	}
+	tr := &lockedTransport{reply: "image prompt"}
+	m.SetReplyDeps(tr, fakeSecrets{})
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
+	}}
+
+	img, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{Focus: "npc"}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage npc: %v", err)
+	}
+	if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("npc job = %+v", view)
+	}
+	_ = img
+	msgs := tr.call(0)
+	last := msgs[len(msgs)-1]
+	if !strings.Contains(last.Content, "Image focus: the active NPC or party member") ||
+		!strings.Contains(last.Content, "Return only the comma-separated description") {
+		t.Fatalf("npc focus slot = %q", last.Content)
+	}
+	if strings.Index(last.Content, "Image focus:") > strings.Index(last.Content, "Return only") {
+		t.Fatalf("focus slot must precede the post tail: %q", last.Content)
+	}
+
+	if _, job, err = m.StartImage(ctx, chatID, chat.ImagePromptRequest{FocusText: "a quiet harbor at night"}, "manual"); err != nil {
+		t.Fatalf("StartImage custom: %v", err)
+	}
+	if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("custom job = %+v", view)
+	}
+	msgs = tr.call(1)
+	last = msgs[len(msgs)-1]
+	if !strings.Contains(last.Content, "Image focus: a quiet harbor at night") {
+		t.Fatalf("custom focus slot = %q", last.Content)
 	}
 }

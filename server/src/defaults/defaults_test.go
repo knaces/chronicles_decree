@@ -208,6 +208,35 @@ func TestShippedDefaultsParse(t *testing.T) {
 	if !strings.Contains(d.User.Image.Prompt, "{{prompt}}") {
 		t.Fatalf("shipped image prompt template must include {{prompt}}: %q", d.User.Image.Prompt)
 	}
+	for _, focus := range []string{"free", "blank", "env", "user", "npc", "active"} {
+		if _, ok := d.User.Image.FocusInstructions[focus]; !ok {
+			t.Fatalf("shipped image focus instructions missing %q: %+v", focus, d.User.Image.FocusInstructions)
+		}
+	}
+	if d.User.Image.FocusInstructions["blank"] != "" {
+		t.Fatalf("blank focus must be empty: %+v", d.User.Image.FocusInstructions)
+	}
+	if !strings.Contains(d.User.Image.TextgenPre, "10 to 15") {
+		t.Fatalf("shipped image textgen pre lost the tag instruction: %q", d.User.Image.TextgenPre)
+	}
+}
+
+// TestEnsureUserBackfillsFocusInstructions pins the profile-snapshot backfill:
+// stored keys win (including an explicit empty "blank"), missing keys inherit.
+func TestEnsureUserBackfillsFocusInstructions(t *testing.T) {
+	t.Parallel()
+	u := EnsureUser(User{Image: ImageDefaults{
+		FocusInstructions: map[string]string{"npc": "custom npc", "blank": ""},
+	}})
+	if u.Image.FocusInstructions["npc"] != "custom npc" {
+		t.Fatalf("npc override lost: %+v", u.Image.FocusInstructions)
+	}
+	if u.Image.FocusInstructions["blank"] != "" {
+		t.Fatalf("explicit blank was overwritten: %+v", u.Image.FocusInstructions)
+	}
+	if u.Image.FocusInstructions["active"] == "" {
+		t.Fatalf("missing focus instruction was not backfilled: %+v", u.Image.FocusInstructions)
+	}
 }
 
 func TestPacingDirective(t *testing.T) {

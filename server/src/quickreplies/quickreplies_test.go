@@ -59,6 +59,9 @@ func TestUpsertNormalizes(t *testing.T) {
 	if _, err := m.Upsert(ctx, quickreplies.QuickReply{Name: "img", Text: "x", Shortcut: "image"}); !errors.Is(err, apperr.ErrValidation) {
 		t.Fatalf("reserved shortcut = %v", err)
 	}
+	if _, err := m.Upsert(ctx, quickreplies.QuickReply{Name: "img2", Text: "x", Shortcut: "img"}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("reserved /img shortcut = %v", err)
+	}
 	if _, err := m.Upsert(ctx, quickreplies.QuickReply{Name: "spaced", Text: "x", Shortcut: "/two words"}); !errors.Is(err, apperr.ErrValidation) {
 		t.Fatalf("spaced shortcut = %v", err)
 	}

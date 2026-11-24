@@ -13,8 +13,52 @@ import (
 // Regex/action commands are the action half of a rule or <db> block: the match
 // is replaced in the text and the command is dispatched once per match.
 // Image generation is one command; db/lastreply share the same dispatcher.
-var imageFocusWords = map[string]bool{
-	"freefocus": true, "environment": true, "user": true, "npc": true, "target": true,
+var imageFocusTerms = map[string]string{
+	"free": "free", "freefocus": "free",
+	"blank": "blank", "none": "blank",
+	"env": "env", "environment": "env",
+	"user":   "user",
+	"npc":    "npc",
+	"active": "active", "participant": "active", "target": "active",
+}
+
+// parseImageCommand mirrors the composer:
+//
+//	/image <prompt>   direct (raw/text are hidden aliases)
+//	/img <term|text>  two-step; a known term uses its reference text, anything
+//	                  else is the focus instruction itself.
+func parseImageCommand(raw string) (ImagePromptRequest, bool) {
+	text := strings.TrimSpace(raw)
+	if text == "" {
+		return ImagePromptRequest{}, false
+	}
+	if strings.HasPrefix(text, "/") {
+		text = strings.TrimSpace(text[1:])
+	}
+	head, rest := splitCommand(text)
+	switch strings.ToLower(head) {
+	case "image":
+		if rest == "" {
+			return ImagePromptRequest{}, false
+		}
+		first, tail := splitCommand(rest)
+		if first == "raw" || first == "text" {
+			if tail == "" {
+				return ImagePromptRequest{}, false
+			}
+			return ImagePromptRequest{Mode: "raw", Prompt: tail}, true
+		}
+		return ImagePromptRequest{Mode: "raw", Prompt: rest}, true
+	case "img":
+		if rest == "" {
+			return ImagePromptRequest{}, true // default focus
+		}
+		if term, ok := imageFocusTerms[strings.ToLower(rest)]; ok {
+			return ImagePromptRequest{Focus: term}, true
+		}
+		return ImagePromptRequest{FocusText: rest}, true
+	}
+	return ImagePromptRequest{}, false
 }
 
 // runRegexCommands executes supported commands and returns how many image jobs
@@ -27,7 +71,7 @@ func (m *Manager) runRegexCommands(ctx context.Context, chatID int64, anchor *in
 		text := expandReplyCommand(command.Text, replyCtx)
 		head, _ := splitCommand(strings.TrimPrefix(strings.TrimSpace(text), "/"))
 		switch strings.ToLower(head) {
-		case "image":
+		case "image", "img":
 			req, ok := parseImageCommand(text)
 			if !ok {
 				continue
@@ -82,54 +126,6 @@ func (m *Manager) runGeneratedCommands(ctx context.Context, chatID int64, anchor
 		}
 	}
 	m.runRegexCommands(ctx, chatID, anchor, draftKey, commands, replyCtx)
-}
-
-// parseImageCommand mirrors the composer's /image family for regex commands:
-// a leading slash is optional, and `/image raw $1` is the usual trigger form.
-func parseImageCommand(raw string) (ImagePromptRequest, bool) {
-	text := strings.TrimSpace(raw)
-	if text == "" {
-		return ImagePromptRequest{}, false
-	}
-	if strings.HasPrefix(text, "/") {
-		text = strings.TrimSpace(text[1:])
-	}
-	head, rest := splitCommand(text)
-	if !strings.EqualFold(head, "image") {
-		return ImagePromptRequest{}, false
-	}
-	if rest == "" {
-		return ImagePromptRequest{}, true // scene mode with inherited focus
-	}
-	first, tail := splitCommand(rest)
-	switch strings.ToLower(first) {
-	case "raw", "text":
-		if tail == "" {
-			return ImagePromptRequest{}, false
-		}
-		return ImagePromptRequest{Mode: "raw", Prompt: tail}, true
-	case "scene":
-		return sceneImageRequest(tail, ""), true
-	}
-	if imageFocusWords[strings.ToLower(first)] {
-		return sceneImageRequest(tail, first), true
-	}
-	// A bare prompt is direct text-to-image, matching the composer.
-	return ImagePromptRequest{Mode: "raw", Prompt: rest}, true
-}
-
-// sceneImageRequest parses the scene mode's optional focus keyword.
-func sceneImageRequest(text, explicitFocus string) ImagePromptRequest {
-	rest := strings.TrimSpace(text)
-	focus := explicitFocus
-	if focus == "" {
-		first, tail := splitCommand(rest)
-		if imageFocusWords[strings.ToLower(first)] {
-			focus = first
-			rest = tail
-		}
-	}
-	return ImagePromptRequest{Focus: focus, FocusText: rest}
 }
 
 // splitCommand splits at the first whitespace run and trims both sides.

@@ -78,3 +78,22 @@ describe("connection form payloads", () => {
     expect(() => parseObject("{", "params")).toThrow("invalid JSON");
   });
 });
+
+  it("builds the image focus instruction map", () => {
+    const payload = connectionPayload(
+      form({
+        type: "image",
+        name: "Image",
+        api_id: "2",
+        model: "img",
+        image_focus_npc: "custom npc",
+        image_focus_env: "",
+        image_focus_active: "custom active",
+      }),
+      { providerKey: "openai", chatDraft: defaultChatDraft() },
+    );
+    expect(payload.config?.image_focus_instructions).toEqual({
+      npc: "custom npc",
+      active: "custom active",
+    });
+  });

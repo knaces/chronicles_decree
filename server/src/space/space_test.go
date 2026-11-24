@@ -109,7 +109,7 @@ func TestSpaceResetKeepsConnections(t *testing.T) {
 	rule := regex.Rule{
 		ID: "rx_image_tag", Name: "image_tag", Targets: []string{regex.TargetToUserResponse},
 		BoundaryBegin: `<image[^>]*>`, BoundaryEnd: `</image>`,
-		Find: `<image>(.*?)</image>`, Flags: "s", Command: "/image raw $1",
+		Find: `<image>(.*?)</image>`, Flags: "s", Command: "/image $1",
 	}
 	base := defaults.Defaults{User: defaults.User{
 		Regex:      regex.RuleSet{FromProvider: []regex.Rule{rule}},
@@ -257,7 +257,7 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	rule := regex.Rule{
 		ID: "rx_image_tag", Name: "image_tag", Targets: []string{regex.TargetToUserResponse},
 		BoundaryBegin: `<image[^>]*>`, BoundaryEnd: `</image>`,
-		Find: `<image>(.*?)</image>`, Flags: "s", Command: "/image raw $1",
+		Find: `<image>(.*?)</image>`, Flags: "s", Command: "/image $1",
 	}
 	preset := defaults.PromptbookPreset{
 		Name: "Image trigger", Text: "include one <image> block",
@@ -285,7 +285,7 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("marshal regex: %v", err)
 	}
-	if !strings.Contains(string(raw), `"image_tag"`) || !strings.Contains(string(raw), `"/image raw $1"`) {
+	if !strings.Contains(string(raw), `"image_tag"`) || !strings.Contains(string(raw), `"/image $1"`) {
 		t.Fatalf("seeded regex = %s", raw)
 	}
 	if profile.Config["defaults_seeded"] != true {
