@@ -50,24 +50,33 @@ type Config struct {
 	StartupGrace  time.Duration
 }
 
-// Path resolves compressor_server.py next to the executable or in the source
-// checkout layout. Empty means the companion is not installed.
-func Path() string {
+// Dir returns the directory holding compressor_server.py: the packaged
+// <exe>/companion folder first, then a source checkout's companion/. Setup,
+// interpreter discovery, and the supervisor share this resolution so a venv
+// is always written and read in the same place.
+func Dir() string {
 	var candidates []string
 	if exe, err := os.Executable(); err == nil {
-		candidates = append(candidates,
-			filepath.Join(filepath.Dir(exe), "companion", "compressor_server.py"))
+		candidates = append(candidates, filepath.Join(filepath.Dir(exe), "companion"))
 	}
 	candidates = append(candidates,
-		filepath.Join(".", "companion", "compressor_server.py"),
-		filepath.Join("..", "companion", "compressor_server.py"),
-		filepath.Join("..", "..", "companion", "compressor_server.py"),
-		filepath.Join("..", "..", "..", "companion", "compressor_server.py"),
+		filepath.Join(".", "companion"),
+		filepath.Join("..", "companion"),
+		filepath.Join("..", "..", "companion"),
+		filepath.Join("..", "..", "..", "companion"),
 	)
-	for _, candidate := range candidates {
-		if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-			return candidate
+	for _, dir := range candidates {
+		if info, err := os.Stat(filepath.Join(dir, "compressor_server.py")); err == nil && !info.IsDir() {
+			return dir
 		}
+	}
+	return ""
+}
+
+// Path returns the packaged or checkout compressor_server.py script.
+func Path() string {
+	if dir := Dir(); dir != "" {
+		return filepath.Join(dir, "compressor_server.py")
 	}
 	return ""
 }
@@ -78,7 +87,7 @@ func Path() string {
 // Deprecated: use ResolvePython, which also verifies that the interpreter can
 // import llmlingua and carries launcher arguments.
 func Python(script, override string) string {
-	return ResolvePython(script, override).Path
+	return ResolvePython(script, PythonConfig{Python: override}).Path
 }
 
 // Endpoint returns the loopback URL the Go workers should probe.

@@ -220,7 +220,9 @@ func TestShippedConfigGolden(t *testing.T) {
     "companion": {
       "autolaunch": true,
       "listen": "127.0.0.1",
-      "port": 8099
+      "port": 8099,
+      "python": "",
+      "venv": ""
     },
     "compression": {
       "enabled": true,

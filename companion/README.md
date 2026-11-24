@@ -36,6 +36,14 @@ chronicles-server.exe -companion-setup -companion-cuda
 chronicles-server.exe -companion-setup -companion-force
 ```
 
+A packaged build ships the companion **source** but no Python environment: run
+the installer once per install. It creates `companion/.venv` beside the script.
+If you put the venv somewhere else (`-companion-venv`, `setup-windows.ps1
+-VenvDir`, or a read-only install directory), either set `app.companion.venv`
+in `<data>/defaults/configs/app.json` so the server probes that directory, or
+set `app.companion.python` to an interpreter path. Startup logs the resolved
+script and interpreter, so a mismatch is visible without guessing.
+
 Because the logic is Go code in the signed binary, it does not need
 `Set-ExecutionPolicy`, an elevated shell, or a script host — which is what makes
 it the deployment path. Linux/macOS use the same flag:
@@ -76,11 +84,13 @@ covered yet). `setup-windows.ps1` handles all three:
 - `-Check` prints the interpreter table and exits 1 when the venv is not
   ready; `-Force` recreates it; `-VenvDir` moves it.
 
-The server also resolves the interpreter at startup the same way (venv first,
-then an importable Python), so a repaired environment is picked up on restart.
-If nothing is usable, it logs the exact remediation (install Python 3.10-3.12,
+The server also resolves the interpreter at startup the same way (configured
+`app.companion.python` or `app.companion.venv`, then `companion/.venv`, then an
+importable Python), so a repaired environment is picked up on restart. If
+nothing is usable, it logs the exact remediation (install Python 3.10-3.12,
 disable the Store alias) instead of a bare `exec` failure. Set
-`app.companion.python` only when you want to force a specific interpreter.
+`app.companion.python` only when you want to force a specific interpreter;
+`app.companion.venv` is the directory form.
 
 A bundled installer (embeddable Python + prebuilt venv) is deferred as D-087.
 

@@ -66,8 +66,11 @@ python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
 
-The supervisor prefers `companion/.venv` and then `python3`/`python` on PATH;
-set `app.companion.python` to pin an interpreter. With
+The supervisor prefers `app.companion.python`, then `app.companion.venv`, then
+`companion/.venv`, then `python3`/`python` on PATH; set `app.companion.python`
+to pin an interpreter or `app.companion.venv` when the venv lives outside the
+install directory. The startup log names the script and the interpreter it will
+launch. With
 `autolaunch: false`, run the companion yourself (`python3 compressor_server.py
 --host 127.0.0.1 --port 8099`) or point the profile's compressor endpoint at
 another instance. If the companion is absent the server worker falls back to
@@ -281,9 +284,12 @@ sudo bash /opt/chronicles-decree/packaging/uninstall.sh --purge  # delete data +
   `setup-companion.cmd` (packaged Windows build) or
   `chronicles-server -companion-setup` (`-companion-setup-check` to diagnose,
   `-companion-uv` to let uv download a managed Python). It picks a Python
-  3.10-3.12, builds an isolated venv, and verifies the import. The server log
-  names the interpreter it chose and any version mismatch (Python 3.13 without
-  wheels, for example). `companion/setup.sh` covers Linux/macOS checkouts.
+  3.10-3.12, builds an isolated venv, and verifies the import. A package ships
+  the companion source but no venv, so this is a one-time install step per
+  package. The startup log names the script and the interpreter it launched; if
+  the venv is outside `companion/.venv`, set `app.companion.venv` in
+  `<data>/defaults/configs/app.json` (or pin `app.companion.python`).
+  `companion/setup.sh` covers Linux/macOS checkouts.
 - `ERR_SSL_PROTOCOL_ERROR`, `ERR_EMPTY_RESPONSE`, or `code 400, message Bad
   request version` in the log: those come from opening the **companion port**
   (8099) in a browser. It is the loopback compression sidecar, plain HTTP, with

@@ -346,9 +346,12 @@
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeSparseKeepsEarlierFields` | test |
 | `server/src/chatsettings/chatsettings_test.go` | `TestMergeUnknownKeyPaths` | test |
 | `server/src/companion/python_test.go` | `TestParsePythonVersion` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonConfiguredVenvWins` | test |
 | `server/src/companion/python_test.go` | `TestResolvePythonExplicitOverride` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonExplicitPythonBeatsVenv` | test |
 | `server/src/companion/python_test.go` | `TestResolvePythonFallsBackWithNote` | test |
 | `server/src/companion/python_test.go` | `TestResolvePythonMissing` | test |
+| `server/src/companion/python_test.go` | `TestResolvePythonMissingVenvFallsThrough` | test |
 | `server/src/companion/python_test.go` | `TestResolvePythonPrefersImportable` | test |
 | `server/src/companion/python_test.go` | `TestResolvePythonRejectsUnsupportedOnly` | test |
 | `server/src/companion/python_test.go` | `TestResolvePythonSkipsDeadLauncherFlags` | test |

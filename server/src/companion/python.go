@@ -47,16 +47,23 @@ type pythonCandidate struct {
 	Args []string
 }
 
-// ResolvePython picks the companion interpreter: explicit config first, then a
-// companion venv, then a Python that can import llmlingua, then the newest
-// supported version (with a note), then a plain fallback.
-func ResolvePython(script, override string) PythonInterpreter {
-	return resolvePython(script, override, runtime.GOOS, exec.LookPath, runPython)
+// PythonConfig is the optional interpreter override pair. Python wins over
+// VEnv when both are set; VEnv wins over the companion's own .venv.
+type PythonConfig struct {
+	Python string
+	VEnv   string
+}
+
+// ResolvePython picks the companion interpreter: explicit python, an explicit
+// venv, the companion venv, then a Python that can import llmlingua, then the
+// newest supported version (with a note), then a plain fallback.
+func ResolvePython(script string, cfg PythonConfig) PythonInterpreter {
+	return resolvePython(script, cfg.Python, cfg.VEnv, runtime.GOOS, exec.LookPath, runPython)
 }
 
 // resolvePython is ResolvePython with injectable lookup/exec for tests.
 func resolvePython(
-	script, override, goos string,
+	script, override, venv, goos string,
 	look func(string) (string, error),
 	run func(string, ...string) ([]byte, error),
 ) PythonInterpreter {
@@ -64,7 +71,7 @@ func resolvePython(
 		path := strings.TrimSpace(override)
 		return PythonInterpreter{Path: path, Note: describe(path, nil, run)}
 	}
-	candidates := pythonCandidates(script, goos, look)
+	candidates := pythonCandidates(script, venv, goos, look)
 	if len(candidates) == 0 {
 		return PythonInterpreter{
 			Path: fallbackPythonName(goos),
@@ -124,8 +131,9 @@ func resolvePython(
 	return PythonInterpreter{Path: fallback.candidate.Path, Args: fallback.candidate.Args, Note: note}
 }
 
-// pythonCandidates lists interpreters to probe, venv first.
-func pythonCandidates(script, goos string, look func(string) (string, error)) []pythonCandidate {
+// pythonCandidates lists interpreters to probe: configured venv, companion
+// venv, Windows launcher versions, then PATH.
+func pythonCandidates(script, venv, goos string, look func(string) (string, error)) []pythonCandidate {
 	var candidates []pythonCandidate
 	seen := map[string]bool{}
 	add := func(path string, args ...string) {
@@ -136,13 +144,11 @@ func pythonCandidates(script, goos string, look func(string) (string, error)) []
 		seen[key] = true
 		candidates = append(candidates, pythonCandidate{Path: path, Args: args})
 	}
+	if venv != "" {
+		add(venvPython(venv, goos))
+	}
 	if script != "" {
-		dir := filepath.Dir(script)
-		if goos == "windows" {
-			add(filepath.Join(dir, ".venv", "Scripts", "python.exe"))
-		} else {
-			add(filepath.Join(dir, ".venv", "bin", "python"))
-		}
+		add(venvPython(filepath.Join(filepath.Dir(script), ".venv"), goos))
 	}
 	if goos == "windows" {
 		if py, err := look("py"); err == nil {
@@ -164,6 +170,14 @@ func fallbackPythonName(goos string) string {
 		return "python"
 	}
 	return "python3"
+}
+
+// venvPython is the interpreter inside a venv for the given platform.
+func venvPython(venv, goos string) string {
+	if goos == "windows" {
+		return filepath.Join(venv, "Scripts", "python.exe")
+	}
+	return filepath.Join(venv, "bin", "python")
 }
 
 // describe probes an explicit override once, for the log line.

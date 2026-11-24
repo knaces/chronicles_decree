@@ -87,7 +87,7 @@ func TestResolvePythonPrefersImportable(t *testing.T) {
 			`C:\Windows\py.exe -3.10 -c ` + pythonProbe: "3 10\nImportError: no llmlingua",
 			`C:\python\python.exe -c ` + pythonProbe:    "3 13\nImportError: no llmlingua",
 		})
-	got := resolvePython(`C:\app\companion\compressor_server.py`, "", "windows", look, run)
+	got := resolvePython(`C:\app\companion\compressor_server.py`, "", "", "windows", look, run)
 	if got.Path != `C:\Windows\py.exe` || strings.Join(got.Args, " ") != "-3.11" {
 		t.Fatalf("interpreter = %+v, want py -3.11", got)
 	}
@@ -105,7 +105,7 @@ func TestResolvePythonFallsBackWithNote(t *testing.T) {
 		map[string]string{
 			`C:\python\python.exe -c ` + pythonProbe: "3 12\nImportError: no llmlingua",
 		})
-	got := resolvePython("", "", "windows", look, run)
+	got := resolvePython("", "", "", "windows", look, run)
 	if got.Path != `C:\python\python.exe` || got.Note == "" {
 		t.Fatalf("interpreter = %+v, want the python path with a note", got)
 	}
@@ -123,7 +123,7 @@ func TestResolvePythonRejectsUnsupportedOnly(t *testing.T) {
 		map[string]string{
 			`C:\python\python.exe -c ` + pythonProbe: "3 13\nImportError: no llmlingua",
 		})
-	got := resolvePython("", "", "windows", look, run)
+	got := resolvePython("", "", "", "windows", look, run)
 	if !strings.Contains(got.Note, "3.13") || !strings.Contains(got.Note, "unsupported") {
 		t.Fatalf("note = %q, want the unsupported-version hint", got.Note)
 	}
@@ -141,7 +141,7 @@ func TestResolvePythonSkipsDeadLauncherFlags(t *testing.T) {
 			`C:\Windows\py.exe -3.10 -c ` + pythonProbe: "3 13\nImportError: no llmlingua",
 			`C:\python\python.exe -c ` + pythonProbe:    "3 13\nImportError: no llmlingua",
 		})
-	got := resolvePython("", "", "windows", look, run)
+	got := resolvePython("", "", "", "windows", look, run)
 	if got.Path != `C:\Windows\py.exe` || strings.Join(got.Args, " ") != "-3.10" {
 		t.Fatalf("interpreter = %+v, want the first interpreter that answered (py -3.10)", got)
 	}
@@ -160,7 +160,7 @@ func TestResolvePythonVenvFirst(t *testing.T) {
 			venv + ` -c ` + pythonProbe:              "3 12\n",
 			`C:\python\python.exe -c ` + pythonProbe: "3 13\nImportError: no llmlingua",
 		})
-	got := resolvePython(`C:\app\companion\compressor_server.py`, "", "windows", look, run)
+	got := resolvePython(`C:\app\companion\compressor_server.py`, "", "", "windows", look, run)
 	if got.Path != venv {
 		t.Fatalf("interpreter = %+v, want the venv python", got)
 	}
@@ -173,7 +173,7 @@ func TestResolvePythonExplicitOverride(t *testing.T) {
 	look, run := fakeEnv(t, nil, map[string]string{
 		`C:\custom\python.exe -c ` + pythonProbe: "3 12\nImportError: no llmlingua",
 	})
-	got := resolvePython("", `C:\custom\python.exe`, "windows", look, run)
+	got := resolvePython("", `C:\custom\python.exe`, "", "windows", look, run)
 	if got.Path != `C:\custom\python.exe` || len(got.Args) != 0 {
 		t.Fatalf("interpreter = %+v", got)
 	}
@@ -186,8 +186,54 @@ func TestResolvePythonExplicitOverride(t *testing.T) {
 func TestResolvePythonMissing(t *testing.T) {
 	t.Parallel()
 	look, run := fakeEnv(t, nil, nil)
-	got := resolvePython("", "", "windows", look, run)
+	got := resolvePython("", "", "", "windows", look, run)
 	if got.Path != "python" || !strings.Contains(got.Note, "setup-windows.ps1") {
 		t.Fatalf("interpreter = %+v", got)
+	}
+}
+
+// TestResolvePythonConfiguredVenvWins pins the override order: an explicit
+// app.companion.venv is probed before the companion .venv and PATH.
+func TestResolvePythonConfiguredVenvWins(t *testing.T) {
+	t.Parallel()
+	look, run := fakeEnv(t,
+		map[string]string{"python": `C:\python\python.exe`},
+		map[string]string{
+			`D:\venvs\llm\Scripts\python.exe -c ` + pythonProbe:           "3 12\n",
+			`C:\app\companion\.venv\Scripts\python.exe -c ` + pythonProbe: "3 12\nImportError: no llmlingua",
+			`C:\python\python.exe -c ` + pythonProbe:                      "3 11\nImportError: no llmlingua",
+		})
+	got := resolvePython(`C:\app\companion\compressor_server.py`, "", `D:\venvs\llm`, "windows", look, run)
+	if got.Path != `D:\venvs\llm\Scripts\python.exe` || len(got.Args) != 0 {
+		t.Fatalf("interpreter = %+v, want the configured venv", got)
+	}
+}
+
+// TestResolvePythonMissingVenvFallsThrough pins that an unusable configured
+// venv falls back to the companion venv instead of blocking discovery.
+func TestResolvePythonMissingVenvFallsThrough(t *testing.T) {
+	t.Parallel()
+	look, run := fakeEnv(t,
+		map[string]string{"python": `C:\python\python.exe`},
+		map[string]string{
+			`C:\app\companion\.venv\Scripts\python.exe -c ` + pythonProbe: "3 12\n",
+			`C:\python\python.exe -c ` + pythonProbe:                      "3 11\nImportError: no llmlingua",
+		})
+	got := resolvePython(`C:\app\companion\compressor_server.py`, "", `D:\missing`, "windows", look, run)
+	if got.Path != `C:\app\companion\.venv\Scripts\python.exe` {
+		t.Fatalf("interpreter = %+v, want the companion venv", got)
+	}
+}
+
+// TestResolvePythonExplicitPythonBeatsVenv pins that a configured interpreter
+// stays authoritative over a configured venv.
+func TestResolvePythonExplicitPythonBeatsVenv(t *testing.T) {
+	t.Parallel()
+	look, run := fakeEnv(t, nil, map[string]string{
+		`C:\custom\python.exe -c ` + pythonProbe: "3 12\n",
+	})
+	got := resolvePython("", `C:\custom\python.exe`, `D:\venvs\llm`, "windows", look, run)
+	if got.Path != `C:\custom\python.exe` || got.Note != "" {
+		t.Fatalf("interpreter = %+v, want the explicit python", got)
 	}
 }

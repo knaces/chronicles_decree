@@ -10,6 +10,8 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.companion.autolaunch` | `bool` | `configs/app.json` | true |
 | `app.companion.listen` | `string` | `configs/app.json` | 127.0.0.1 |
 | `app.companion.port` | `int` | `configs/app.json` | 8099 |
+| `app.companion.python` | `string` | `configs/app.json` | *(empty)* |
+| `app.companion.venv` | `string` | `configs/app.json` | *(empty)* |
 | `app.compression.chunk_overlap` | `int` | `configs/app.json` | 20 |
 | `app.compression.chunk_size` | `int` | `configs/app.json` | 256 |
 | `app.compression.enabled` | `bool` | `configs/app.json` | true |

@@ -396,6 +396,16 @@ export class SettingsCompression extends LitElement {
           (int8 is CPU dynamic quantization; fp16 prefers CUDA). Force tokens and
           drop-consecutive are passed to LLMLingua-2 on every request.
         </div>
+        <div class="muted">
+          The Python companion is not shipped as an installed venv. On a packaged
+          Windows build run <code>setup-companion.cmd</code> once (or
+          <code>chronicles-server -companion-setup -companion-uv</code>);
+          Linux/macOS use <code>companion/setup.sh</code>. If the venv lives
+          outside <code>companion/.venv</code> (custom path or a read-only install
+          directory), set <code>app.companion.venv</code> in
+          <code>&lt;data&gt;/defaults/configs/app.json</code>. Until the interpreter
+          can import llmlingua, the pure-Go heuristic is used.
+        </div>
       </fieldset>
 
       <div class="muted">

@@ -154,7 +154,20 @@ func main() {
 		// Pick an interpreter that can actually import llmlingua: on Windows the
 		// py launcher can point a version flag at another install, and newer
 		// Python releases often have no torch/llmlingua wheels yet.
-		interp := companion.ResolvePython(script, appDefaults.App.Companion.Python)
+		interp := companion.ResolvePython(script, companion.PythonConfig{
+			Python: appDefaults.App.Companion.Python,
+			VEnv:   appDefaults.App.Companion.Venv,
+		})
+		if script == "" {
+			log.Printf("companion: compressor_server.py not found; autolaunch cannot start")
+		} else {
+			log.Printf("companion: script %s", script)
+		}
+		args := ""
+		if len(interp.Args) > 0 {
+			args = " " + strings.Join(interp.Args, " ")
+		}
+		log.Printf("companion: interpreter %s%s", interp.Path, args)
 		if interp.Note != "" {
 			log.Printf("companion: %s", interp.Note)
 		}

@@ -1074,13 +1074,15 @@ response modes are distinct and must not be described as one path:
   An externally managed companion (no token) rejects `/shutdown` and is never
   stopped by the server.
 - **Autolaunch:** `defaults/configs/app.json` `app.companion {autolaunch, listen,
-  port}` controls a Go supervisor (`server/src/companion`) that launches the
-  script next to the exe (or the repo `companion/`) with `--host`/`--port`,
-  probes `/health` every few seconds, restarts after an exit or a >15s
-  unhealthy period, and pipes child stdout/stderr into the server log. `python`
-  may be overridden with `app.companion.python`; otherwise the `.venv` then
-  `python3`/`python` on PATH is used. `autolaunch: false` is for an externally
-  managed companion; the worker health probe still uses it when present.
+  port, python, venv}` controls a Go supervisor (`server/src/companion`) that
+  launches the script next to the exe (or the repo `companion/`) with
+  `--host`/`--port`, probes `/health` every few seconds, restarts after an exit
+  or a >15s unhealthy period, and pipes child stdout/stderr into the server log.
+  Interpreter resolution is `app.companion.python`, then `app.companion.venv`,
+  then `<companion>/.venv`, then `py -3.12/-3.11/-3.10` and `python3`/`python`
+  on PATH; startup logs the script and the chosen interpreter (plus a note when
+  it cannot import llmlingua). `autolaunch: false` is for an externally managed
+  companion; the worker health probe still uses it when present.
 - Both paths share `rate` / `keepTurns` / `minChars`; the browser and server
   model selects are separate lists because transformers.js and Python need
   different checkpoints.

@@ -76,12 +76,15 @@ func TestInstructGroupingParseAndMerge(t *testing.T) {
 
 func TestCompanionDefaults(t *testing.T) {
 	t.Parallel()
-	d, err := Parse([]byte(`{"app":{"companion":{"autolaunch":true,"listen":"127.0.0.1","port":8099}}}`))
+	d, err := Parse([]byte(`{"app":{"companion":{"autolaunch":true,"listen":"127.0.0.1","port":8099,"python":"/usr/bin/python3.12","venv":"/opt/llm"}}}`))
 	if err != nil {
 		t.Fatalf("Parse: %v", err)
 	}
 	if !d.App.Companion.AutoLaunch || d.App.Companion.Listen != "127.0.0.1" || d.App.Companion.Port != 8099 {
 		t.Fatalf("companion = %+v", d.App.Companion)
+	}
+	if d.App.Companion.Python != "/usr/bin/python3.12" || d.App.Companion.Venv != "/opt/llm" {
+		t.Fatalf("companion overrides = %+v", d.App.Companion)
 	}
 	empty, _ := Parse([]byte(`{}`))
 	if empty.App.Companion.Port != 8099 || empty.App.Companion.Listen != "127.0.0.1" ||

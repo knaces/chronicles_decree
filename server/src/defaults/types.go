@@ -12,7 +12,10 @@ type Companion struct {
 	Listen     string `json:"listen,omitempty"`
 	Port       int    `json:"port,omitempty"`
 	// Python overrides interpreter discovery (optional).
-	Python string `json:"python,omitempty"`
+	Python string `json:"python"`
+	// Venv points at a venv directory when it lives outside the companion dir
+	// (for example a read-only install or a custom -companion-venv path).
+	Venv string `json:"venv"`
 }
 
 // CompressionServer configures the server-side LLMLingua-2 worker.

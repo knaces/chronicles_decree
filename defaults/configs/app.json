@@ -25,7 +25,9 @@
 		"companion": {
 			"autolaunch": true,   //disable only if using seperate server
 			"listen": "127.0.0.1",
-			"port": 8099
+			"port": 8099,
+			"python": "",         //optional interpreter override
+			"venv": ""            //optional venv directory (default: companion/.venv)
 		},
 
 		// Compression defaults. Profiles may override any of these under

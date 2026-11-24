@@ -83,8 +83,11 @@ func RunSetup(ctx context.Context, script string, opts SetupOptions, out io.Writ
 
 	printf(out, "==> companion: %s\n", script)
 	printf(out, "==> venv: %s\n", opts.VEnv)
+	if filepath.Clean(opts.VEnv) != filepath.Clean(filepath.Join(dir, ".venv")) {
+		printf(out, "==> runtime: set app.companion.venv to %q so the server finds this venv\n", opts.VEnv)
+	}
 
-	infos := ProbeInterpreters(script)
+	infos := ProbeInterpreters(script, opts.VEnv)
 	uvPath := uvPath()
 	venvReady := false
 	if _, err := os.Stat(venvPython); err == nil {
@@ -247,8 +250,8 @@ func planSetup(infos []InterpreterStatus, uvPath string, venvReady bool, opts Se
 }
 
 // ProbeInterpreters lists candidate interpreters with their probe results.
-func ProbeInterpreters(script string) []InterpreterStatus {
-	candidates := pythonCandidates(script, runtime.GOOS, exec.LookPath)
+func ProbeInterpreters(script, venv string) []InterpreterStatus {
+	candidates := pythonCandidates(script, venv, runtime.GOOS, exec.LookPath)
 	out := make([]InterpreterStatus, 0, len(candidates))
 	ctx := context.Background()
 	for _, candidate := range candidates {
@@ -278,10 +281,7 @@ func usable(info InterpreterStatus) bool {
 
 // venvPythonPath is the interpreter inside a venv for this OS.
 func venvPythonPath(venv string) string {
-	if runtime.GOOS == "windows" {
-		return filepath.Join(venv, "Scripts", "python.exe")
-	}
-	return filepath.Join(venv, "bin", "python")
+	return venvPython(venv, runtime.GOOS)
 }
 
 func uvPath() string {
