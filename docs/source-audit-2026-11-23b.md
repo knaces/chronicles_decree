@@ -142,7 +142,6 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 
 | Claim | Code |
 |---|---|
-| `AGENTS.md`: menu order "Universes → Promptbook → Lorebooks → Characters" | builder order differs (U-11) |
 | `plans/scroll-budget.md`: MRT/LB overflow "keeps going with a hard warning" | engine returns 400 (S-02) |
 | `lorebooks/doc.go`: scope "and cooldown bound what is scanned" | no cooldown field (removed by D-124) |
 | `scrollcache-identity.md`: death TTL evicts, prefix mismatch rebuilds | both are write-only (S-10) |
@@ -187,6 +186,14 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | A-06 | Base64 and data-URL results are sniffed (`http.DetectContentType`) and non-images are rejected, so the stored MIME, extension, and served type match the bytes. |
 | A-07 | A provider result URL bypasses proxies, re-validates every redirect hop (at most 5), and dials only the vetted resolved IP unless the provider endpoint itself is local; `image.trust_proxy` (profile, default off) trusts the configured HTTP proxy as the egress boundary instead. |
 | A-09 | Native generation renders the negative template against the prompt (`renderNegativePrompt`), so `{{prompt}}` is expanded there as it is in the two-step path. |
+| A-10 | Connection create/update decode `params.chat`/`params.image` into `ChatOptions`/`ImageOptions` and run `Validate`, so out-of-range values, wrong types, and malformed `request_json` fail with 400 instead of at generation time. |
+| A-11 | `params.chat`/`params.image` must be JSON objects; a stringified section is rejected (and `TypeError` maps to `ErrValidation`), so the reader can never silently fall back to defaults for one. |
+| A-14 | Backup and inspect handles open through the standard storage opener, so they carry the busy timeout and pragmas instead of racing an idle sweep. |
+| A-15 | SQLite pragmas ride on the DSN (`_pragma=...`), so every pooled connection - including a replacement after `ErrBadConn` - has `foreign_keys`, `busy_timeout`, sync, cache, `temp_store`, and mmap. |
+| A-16 | `DeleteChat` removes the DB first (never stripping a live WAL), then attempts both sidecars and reports the first failure; a media-delete failure is returned after the in-memory cleanup instead of being discarded. |
+| A-17 | `space.Delete` reserves the profile with the same busy/closing gate as `CloseIfIdle` and answers `ErrBusy` instead of closing handles under a live request. |
+| A-18 | Staged restore rejects any DB whose `schema_version` is newer than this build's per-tier maximum (`storage.CurrentSchemaVersions`). |
+| U-11 | Docs now match the built menu: landing is Search history → Universes → Promptbook → Characters → Lorebooks, and the chat Global libraries use the same order. |
 
 Plan and decisions: [plans/stream-fault-handling.md](plans/stream-fault-handling.md).
 D-129 keeps the admission/pool half; D-133 keeps the remaining chat-pipeline items.

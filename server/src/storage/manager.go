@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -179,13 +180,19 @@ func (m *Manager) DeleteChat(ctx context.Context, id int64) error {
 		}
 		delete(m.chats, id)
 	}
-	for _, suffix := range []string{"", "-wal", "-shm"} {
-		err := os.Remove(path + suffix)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return fmt.Errorf("storage: delete chat %d%s: %w", id, suffix, err)
+	// The database goes first so a failed sidecar removal can never strip a
+	// live WAL. Both sidecars are attempted, and the first error is reported:
+	// leaving either behind is an orphan, not a reason to skip the other.
+	if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("storage: delete chat %d: %w", id, err)
+	}
+	var firstErr error
+	for _, suffix := range []string{"-wal", "-shm"} {
+		if err := os.Remove(path + suffix); err != nil && !errors.Is(err, fs.ErrNotExist) && firstErr == nil {
+			firstErr = fmt.Errorf("storage: delete chat %d%s: %w", id, suffix, err)
 		}
 	}
-	return nil
+	return firstErr
 }
 
 // Chat returns the open database handle for a chat, reopening it lazily
@@ -401,14 +408,44 @@ func normalizeOptions(opts Options) (Options, error) {
 	return opts, nil
 }
 
+// sqliteDSN attaches the project pragmas to every pooled connection. The
+// driver applies them on connect, so a replacement connection (after a
+// driver-level discard) still has foreign_keys and the busy timeout. Executing
+// them once on the first connection is not enough: database/sql can drop and
+// reopen connections at any time.
+func sqliteDSN(path string, opts Options) string {
+	mmap := int64(opts.MmapSizeMB) << 20
+	if opts.MmapSizeMB < 0 {
+		mmap = 0
+	}
+	pragmas := []string{
+		fmt.Sprintf("busy_timeout(%d)", opts.BusyTimeoutMS),
+		`synchronous(` + opts.Synchronous + `)`,
+		`foreign_keys(1)`,
+		fmt.Sprintf("cache_size(-%d)", opts.CacheSizeKiB),
+		`temp_store(` + opts.TempStore + `)`,
+		fmt.Sprintf("mmap_size(%d)", mmap),
+		`journal_mode(WAL)`,
+	}
+	q := url.Values{}
+	for _, pragma := range pragmas {
+		q.Add("_pragma", pragma)
+	}
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	return path + sep + q.Encode()
+}
+
 func openSQLite(path string, opts Options) (*sql.DB, error) {
-	db, err := sql.Open("sqlite", path)
+	db, err := sql.Open("sqlite", sqliteDSN(path, opts))
 	if err != nil {
 		return nil, err
 	}
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
-	db.SetConnMaxLifetime(0) // keep the one connection alive so per-connection PRAGMAs stick
+	db.SetConnMaxLifetime(0) // keep the one connection alive so per-connection state stays warm
 
 	var mode string
 	if err := db.QueryRow(`PRAGMA journal_mode=WAL`).Scan(&mode); err != nil {
@@ -418,24 +455,6 @@ func openSQLite(path string, opts Options) (*sql.DB, error) {
 	if !strings.EqualFold(mode, "wal") {
 		_ = db.Close()
 		return nil, fmt.Errorf("storage: %s journal_mode is %q, want WAL", path, mode)
-	}
-	mmap := int64(opts.MmapSizeMB) << 20
-	if opts.MmapSizeMB < 0 {
-		mmap = 0
-	}
-	pragmas := []string{
-		fmt.Sprintf(`PRAGMA busy_timeout=%d`, opts.BusyTimeoutMS),
-		`PRAGMA synchronous=` + opts.Synchronous,
-		`PRAGMA foreign_keys=ON`,
-		fmt.Sprintf(`PRAGMA cache_size=-%d`, opts.CacheSizeKiB),
-		`PRAGMA temp_store=` + opts.TempStore,
-		fmt.Sprintf(`PRAGMA mmap_size=%d`, mmap),
-	}
-	for _, p := range pragmas {
-		if _, err := db.Exec(p); err != nil {
-			_ = db.Close()
-			return nil, fmt.Errorf("storage: %s on %s: %w", p, path, err)
-		}
 	}
 	return db, nil
 }

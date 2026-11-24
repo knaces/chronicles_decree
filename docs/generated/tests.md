@@ -39,6 +39,7 @@
 | `server/src/api/manager_test.go` | `TestAPICRUD` | test |
 | `server/src/api/manager_test.go` | `TestAPIDeleteBlockedByConnections` | test |
 | `server/src/api/manager_test.go` | `TestConnectionCRUD` | test |
+| `server/src/api/manager_test.go` | `TestConnectionOptionValidation` | test |
 | `server/src/api/manager_test.go` | `TestResolveConnection` | test |
 | `server/src/api/models_test.go` | `TestCheckHealth` | test |
 | `server/src/api/models_test.go` | `TestFilterModelsIDOnlyCatalog` | test |
@@ -88,6 +89,7 @@
 | `server/src/backup/backup_test.go` | `TestApplyPendingRollsBackInterruptedSwap` | test |
 | `server/src/backup/backup_test.go` | `TestManagerCreateListDownloadRestore` | test |
 | `server/src/backup/backup_test.go` | `TestManagerRejectsPathNames` | test |
+| `server/src/backup/backup_test.go` | `TestStageRestoreRejectsNewerSchema` | test |
 | `server/src/backup/backup_test.go` | `TestZipRoundTripContent` | test |
 | `server/src/bootstrap/bootstrap_test.go` | `TestPrepareDeletesPreAuthData` | test |
 | `server/src/bootstrap/bootstrap_test.go` | `TestPrepareKeepsPreAuthDataWhenResetDisabled` | test |
@@ -697,6 +699,7 @@
 | `server/src/secrets/secrets_test.go` | `TestStrictReferencePolicy` | test |
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
+| `server/src/space/space_test.go` | `TestDeleteRefusesBusySpace` | test |
 | `server/src/space/space_test.go` | `TestIdleSpacesCloseAndReopen` | test |
 | `server/src/space/space_test.go` | `TestSpaceBackfillKeepsPromptbookShape` | test |
 | `server/src/space/space_test.go` | `TestSpaceBackfillsPartyInstructions` | test |
@@ -724,6 +727,7 @@
 | `server/src/storage/delete_test.go` | `TestDeleteChat` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteChatTurnReanchorsImages` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteTurnsFromPositionImages` | test |
+| `server/src/storage/dsn_internal_test.go` | `TestSQLiteDSNPragmas` | test |
 | `server/src/storage/image_test.go` | `TestCommitTurnGroupReanchorsDraftImages` | test |
 | `server/src/storage/image_test.go` | `TestImageCRUD` | test |
 | `server/src/storage/image_test.go` | `TestImagePositions` | test |

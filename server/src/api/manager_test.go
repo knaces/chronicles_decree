@@ -2,10 +2,12 @@ package api_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -314,5 +316,97 @@ func TestResolveConnection(t *testing.T) {
 	// Not-found path.
 	if _, err := m.ResolveConnection(ctx, 9999); !errors.Is(err, api.ErrNotFound) {
 		t.Fatalf("ResolveConnection(9999) err = %v, want ErrNotFound", err)
+	}
+}
+
+// TestConnectionOptionValidation pins A-10/A-11: the shared chat/image option
+// validators run at write time, and a stringified section is rejected instead
+// of being silently dropped at generation time.
+func TestConnectionOptionValidation(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	account := newTestAPI(t, m)
+
+	cases := []struct {
+		name string
+		conn api.Connection
+	}{
+		{
+			name: "chat temperature",
+			conn: api.Connection{Type: "chat", Config: &api.ConnectionConfig{
+				Params: map[string]any{api.SectionChat: map[string]any{"temperature": 3.0}},
+			}},
+		},
+		{
+			name: "chat top_p",
+			conn: api.Connection{Type: "chat", Config: &api.ConnectionConfig{
+				Params: map[string]any{api.SectionChat: map[string]any{"top_p": 1.5}},
+			}},
+		},
+		{
+			name: "chat max tokens",
+			conn: api.Connection{Type: "chat", Config: &api.ConnectionConfig{
+				Params: map[string]any{api.SectionChat: map[string]any{"max_tokens": -1}},
+			}},
+		},
+		{
+			name: "chat wrong type",
+			conn: api.Connection{Type: "chat", Config: &api.ConnectionConfig{
+				Params: map[string]any{api.SectionChat: map[string]any{"temperature": "hot"}},
+			}},
+		},
+		{
+			name: "chat malformed request_json",
+			conn: api.Connection{Type: "chat", Config: &api.ConnectionConfig{
+				Params: map[string]any{api.SectionChat: map[string]any{"request_json": json.RawMessage("{")}},
+			}},
+		},
+		{
+			name: "chat stringified section",
+			conn: api.Connection{Type: "chat", Config: &api.ConnectionConfig{
+				Params: map[string]any{api.SectionChat: `{"temperature":0.7}`},
+			}},
+		},
+		{
+			name: "image path",
+			conn: api.Connection{Type: "image", Config: &api.ConnectionConfig{
+				Params: map[string]any{api.SectionImage: map[string]any{"path": "images/generations"}},
+			}},
+		},
+		{
+			name: "image timeout",
+			conn: api.Connection{Type: "image", Config: &api.ConnectionConfig{
+				Params: map[string]any{api.SectionImage: map[string]any{"timeout_secs": -1}},
+			}},
+		},
+	}
+	for _, tc := range cases {
+		tc.conn.Name = tc.name
+		tc.conn.APIID = account.ID
+		if _, err := m.CreateConnection(ctx, tc.conn); !errors.Is(err, apperr.ErrValidation) {
+			t.Fatalf("%s: err = %v, want ErrValidation", tc.name, err)
+		}
+	}
+
+	valid, err := m.CreateConnection(ctx, api.Connection{
+		Type: "chat", Name: "valid", APIID: account.ID,
+		Config: &api.ConnectionConfig{Params: map[string]any{
+			api.SectionChat: map[string]any{
+				"temperature": 0.7, "top_p": 0.9, "max_tokens": 512,
+				"request_json": map[string]any{"service_tier": "auto"},
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("valid options: %v", err)
+	}
+	if _, err := m.UpdateConnection(ctx, valid.ID, api.Connection{
+		Type: "chat", Name: "valid", APIID: account.ID,
+		Config: &api.ConnectionConfig{Params: map[string]any{
+			api.SectionChat: map[string]any{"top_k": -2},
+		}},
+	}); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("update invalid options = %v, want ErrValidation", err)
 	}
 }

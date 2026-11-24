@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"fmt"
 
 	"chronicles-decree/server/src/scroll"
 )
@@ -93,7 +94,9 @@ func (m *Manager) DeleteSession(ctx context.Context, chatID int64) error {
 	if err := m.store.DeleteChat(ctx, chatID); err != nil {
 		return err
 	}
-	_ = m.media.DeleteChat("images", chatID)
+	// The chat row is gone at this point; report a media failure (orphaned
+	// files) without skipping the in-memory cleanup below.
+	mediaErr := m.media.DeleteChat("images", chatID)
 	if m.scroll != nil {
 		if f, ok := m.scroll.(scrollForgetter); ok {
 			f.Forget(chatID)
@@ -101,6 +104,9 @@ func (m *Manager) DeleteSession(ctx context.Context, chatID int64) error {
 	}
 	// CancelChat above awaited active work; drop the chat's registry state too.
 	m.jobs.forgetChat(chatID)
+	if mediaErr != nil {
+		return fmt.Errorf("chat: delete media for chat %d: %w", chatID, mediaErr)
+	}
 	return nil
 }
 

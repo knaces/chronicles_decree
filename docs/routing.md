@@ -152,7 +152,7 @@ viewport edges. Custom items render arbitrary content without closing the menu
 (used for the compressor controls). Menu buttons carry `data-menu-id` for
 stable UI/E2E targeting.
 
-- Landing: brand · **Universes → Promptbook → Lorebooks → Characters** ·
+- Landing: brand · **Search history → Universes → Promptbook → Characters → Lorebooks** ·
   **Settings ▾** (tab list + Users for admins; **Generation ▸** nests
   Connections, Global Queue, and Images) · Compress last.
 - Chat: universe/scenario label · Chat settings · Context · Lorebooks (attached

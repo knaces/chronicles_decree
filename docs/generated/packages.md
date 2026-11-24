@@ -45,9 +45,9 @@ Generated from `go list -json ./...` in `server/`.
 | `src/regex` | 1 | 1 | src/macros |
 | `src/scroll` | 13 | 19 | src/api, src/apperr, src/character, src/chatsettings, src/compressor, src/defaults, src/identity, src/lorebookmgr, src/lorebooks, src/macros, src/notify, src/promptbook, src/refs, src/storage, src/tokenizer, src/universe, src/user |
 | `src/secrets` | 1 | 1 | src/apperr, src/storage |
-| `src/space` | 1 | 1 | src/api, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/refs, src/regex, src/scroll, src/secrets, src/storage, src/universe, src/user |
+| `src/space` | 1 | 1 | src/api, src/apperr, src/character, src/chat, src/compressor, src/defaults, src/lorebookmgr, src/notify, src/promptbook, src/quickreplies, src/refs, src/regex, src/scroll, src/secrets, src/storage, src/universe, src/user |
 | `src/sparse` | 1 | 1 | src/apperr |
-| `src/storage` | 38 | 25 | src/fsutil |
+| `src/storage` | 38 | 26 | src/fsutil |
 | `src/textmatch` | 1 | 1 |  |
 | `src/tokenizer` | 1 | 1 | src/api |
 | `src/tts` | 1 | 0 | src/api |
@@ -259,6 +259,7 @@ flowchart LR
   p39 --> p45
   p39 --> p46
   p39 --> p5
+  p39 --> p6
   p40 --> p6
   p41 --> p19
   p43 --> p5

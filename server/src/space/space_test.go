@@ -3,6 +3,7 @@ package space
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -10,6 +11,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/identity"
@@ -611,5 +613,36 @@ func TestSpacesAreIsolated(t *testing.T) {
 	}
 	if one.Store.DataDir() == two.Store.DataDir() {
 		t.Fatal("chat stores share a directory")
+	}
+}
+
+// TestDeleteRefusesBusySpace pins A-17: account deletion takes the same
+// busy/closing reservation as the idle sweeper instead of closing a database
+// under a live request.
+func TestDeleteRefusesBusySpace(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	mgr := NewManager(data, t.TempDir(), t.TempDir(), defaults.Defaults{}, api.NewClient())
+	t.Cleanup(func() { mgr.Close(context.Background()) })
+	ctx := context.Background()
+	sp, err := mgr.Get(ctx, 7)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if !sp.BeginUse() {
+		t.Fatal("BeginUse on an idle space")
+	}
+	if err := mgr.Delete(ctx, 7); !errors.Is(err, apperr.ErrBusy) {
+		t.Fatalf("delete busy space = %v, want ErrBusy", err)
+	}
+	if _, err := os.Stat(filepath.Join(data, "users", "7", storage.ProfileFile)); err != nil {
+		t.Fatalf("busy delete removed the profile: %v", err)
+	}
+	sp.EndUse()
+	if err := mgr.Delete(ctx, 7); err != nil {
+		t.Fatalf("delete idle space: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(data, "users", "7")); !os.IsNotExist(err) {
+		t.Fatalf("profile survived delete: %v", err)
 	}
 }

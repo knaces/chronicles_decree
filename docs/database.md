@@ -17,13 +17,15 @@ produce `SQLITE_BUSY`; WAL still allows readers.
 Every handle uses WAL and opens with `_txlock` left at the driver default
 (deferred `BEGIN`). Multi-step writes call `beginWrite` (`BEGIN IMMEDIATE`) so
 they take the write lock up front; ordinary reads use autocommit SELECTs (or a
-deferred read transaction when a consistent snapshot is needed). Every handle
-also applies `foreign_keys=ON`, `busy_timeout` (default 5000 ms),
-`cache_size` (default 8 MiB per connection), `temp_store=MEMORY`, and a bounded
-`mmap_size` (default 16 MB; negative disables). These are app settings under
-`app.sqlite` in `defaults/configs/app.json`; the System page shows the effective
-values and the rough open-DB budget. `universe_character` cascades on its
-universe row; other cross-tier references are explicit.
+deferred read transaction when a consistent snapshot is needed). The project
+pragmas ride on the DSN (`_pragma=busy_timeout(...)&_pragma=foreign_keys(1)&...`),
+so every pooled connection - including a replacement after a driver-level
+discard - gets `foreign_keys=ON`, `busy_timeout` (default 5000 ms),
+`cache_size` (default 8 MiB per connection), `temp_store=MEMORY`, `synchronous`,
+and a bounded `mmap_size` (default 16 MB; negative disables). These are app
+settings under `app.sqlite` in `defaults/configs/app.json`; the System page shows
+the effective values and the rough open-DB budget. `universe_character` cascades
+on its universe row; other cross-tier references are explicit.
 
 Multi-statement reads use `storage.Manager.BeginRead`/`BeginChatRead`
 (`ReadTx`): a deferred `BEGIN` pins one WAL snapshot and `PRAGMA query_only=ON`
@@ -204,7 +206,9 @@ shared folders, and writes a manifest.
 
 The admin UI (Settings → Backup) uses the same `storage.BackupData` path:
 snapshots live under `<data>/backups`, download as zip, and a restore is staged
-under `<data>/.restore-staging` + `restore.pending.json`. `main` applies the
-staged copy before opening any database handle on the next start. Stop the
-server first if you want a guaranteed frozen CLI snapshot; online backups are
-transactionally consistent per DB.
+under `<data>/.restore-staging` + `restore.pending.json`. Staging checks
+integrity and each DB's `schema_version` against this binary's per-tier maximum,
+so a snapshot from a newer build is refused before it can replace live data.
+`main` applies the staged copy before opening any database handle on the next
+start. Stop the server first if you want a guaranteed frozen CLI snapshot; online
+backups are transactionally consistent per DB.

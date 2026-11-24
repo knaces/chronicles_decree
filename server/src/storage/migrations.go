@@ -93,6 +93,20 @@ var systemMigrations = []migration{
 	{version: 3, name: "rotating auth sessions", apply: systemAuthSessionMigration},
 }
 
+// CurrentSchemaVersions reports the newest schema version this binary
+// understands for each database tier. Restore uses it to refuse a snapshot
+// written by a newer build before it replaces live data.
+func CurrentSchemaVersions() (system, profile, chat int) {
+	return latestMigration(systemMigrations), latestMigration(profileMigrations), latestMigration(chatMigrations)
+}
+
+func latestMigration(list []migration) int {
+	if len(list) == 0 {
+		return 0
+	}
+	return list[len(list)-1].version
+}
+
 func baselineMigration(context.Context, writeTx) error { return nil }
 
 // systemSessionAttestationMigration adds the device/fingerprint binding to

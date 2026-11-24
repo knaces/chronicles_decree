@@ -464,8 +464,9 @@ func validAuthScheme(s string) bool {
 }
 
 // validateParamsSection checks that params[section] (if present) is a
-// JSON object — nothing more. Shape enforcement belongs to whichever
-// system consumes the section.
+// JSON object. A stringified section ("{\"temperature\":0.7}") is rejected:
+// the readers unmarshal the section straight into a typed option struct, so a
+// string would otherwise be dropped silently at generation time.
 func validateParamsSection(params map[string]any, section string) error {
 	if params == nil {
 		return nil
@@ -474,11 +475,33 @@ func validateParamsSection(params map[string]any, section string) error {
 	if !ok || v == nil {
 		return nil
 	}
-	switch v.(type) {
-	case map[string]any, string, []byte, json.RawMessage:
+	if _, ok := v.(map[string]any); !ok {
+		return &TypeError{Section: section, Got: fmt.Sprintf("%T", v)}
+	}
+	return nil
+}
+
+// validateSectionOptions marshals one params section and runs the typed
+// option validator over it, so an invalid value fails at write time instead of
+// at generation time. Shape enforcement still belongs to the consuming system;
+// this only covers the shared reference struct.
+func validateSectionOptions[T any](params map[string]any, section string, validate func(*T) error) error {
+	if params == nil {
 		return nil
 	}
-	return &TypeError{Section: section, Got: "non-object"}
+	raw, ok := params[section].(map[string]any)
+	if !ok || raw == nil {
+		return nil
+	}
+	b, err := json.Marshal(raw)
+	if err != nil {
+		return fmt.Errorf("%w: params.%s: %v", apperr.ErrValidation, section, err)
+	}
+	var opts T
+	if err := json.Unmarshal(b, &opts); err != nil {
+		return fmt.Errorf("%w: params.%s: %v", apperr.ErrValidation, section, err)
+	}
+	return validate(&opts)
 }
 
 // TypeError reports a params section that isn't a JSON object.
@@ -491,12 +514,15 @@ func (e *TypeError) Error() string {
 	return "api: params." + e.Section + " must be a JSON object, got " + e.Got
 }
 
-// validateConfig dispatches per connection type. The chat/image
-// option sets live in Params as JSON objects under the SectionChat /
-// SectionImage keys — deliberately untyped here: the chat system
-// (Scroll, payload builder) is a separate system that owns their
-// shape and types them when it lands. Here we only soft-validate
-// that the fragments are well-formed JSON.
+// Unwrap maps the type error onto the shared validation class so the HTTP
+// layer answers 400 instead of 500.
+func (e *TypeError) Unwrap() error { return apperr.ErrValidation }
+
+// validateConfig dispatches per connection type. The chat/image option sets
+// live in Params as JSON objects under the SectionChat / SectionImage keys;
+// this rejects non-object sections and runs the shared ChatOptions/ImageOptions
+// validators, so obvious garbage fails at write time. Provider-specific
+// consumer behavior still belongs to those systems.
 func validateConfig(connType string, cfg *ConnectionConfig) error {
 	if cfg == nil {
 		return nil
@@ -513,14 +539,26 @@ func validateConfig(connType string, cfg *ConnectionConfig) error {
 	}
 	switch connType {
 	case "chat", "image_textgen":
-		return validateParamsSection(cfg.Params, SectionChat)
+		if err := validateParamsSection(cfg.Params, SectionChat); err != nil {
+			return err
+		}
+		return validateSectionOptions(cfg.Params, SectionChat, (*ChatOptions).Validate)
 	case "multimodal":
 		if err := validateParamsSection(cfg.Params, SectionChat); err != nil {
 			return err
 		}
-		return validateParamsSection(cfg.Params, SectionImage)
+		if err := validateSectionOptions(cfg.Params, SectionChat, (*ChatOptions).Validate); err != nil {
+			return err
+		}
+		if err := validateParamsSection(cfg.Params, SectionImage); err != nil {
+			return err
+		}
+		return validateSectionOptions(cfg.Params, SectionImage, (*ImageOptions).Validate)
 	case "image":
-		return validateParamsSection(cfg.Params, SectionImage)
+		if err := validateParamsSection(cfg.Params, SectionImage); err != nil {
+			return err
+		}
+		return validateSectionOptions(cfg.Params, SectionImage, (*ImageOptions).Validate)
 	}
 	return nil
 }

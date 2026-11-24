@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/compressor"
@@ -113,6 +114,19 @@ func (sp *Space) CloseIfIdle(ttl time.Duration) bool {
 	sp.useMu.Lock()
 	defer sp.useMu.Unlock()
 	if sp.closing || sp.busy > 0 || time.Since(sp.lastUsed) < ttl {
+		return false
+	}
+	sp.closing = true
+	return true
+}
+
+// ReserveDelete reserves the space for removal when no request is active. It
+// is the delete counterpart of CloseIfIdle: closing the database handles under
+// a live request can leave a half-removed profile on Windows.
+func (sp *Space) ReserveDelete() bool {
+	sp.useMu.Lock()
+	defer sp.useMu.Unlock()
+	if sp.closing || sp.busy > 0 {
 		return false
 	}
 	sp.closing = true
@@ -500,6 +514,10 @@ func (m *Manager) Delete(ctx context.Context, userID int64) error {
 		return fmt.Errorf("space: manager closed")
 	}
 	if sp := m.spaces[userID]; sp != nil {
+		if !sp.ReserveDelete() {
+			return fmt.Errorf("space %d: %w", userID, apperr.ErrBusy)
+		}
+		delete(m.spaces, userID)
 		if sp.Compressor != nil {
 			sp.Compressor.Close()
 		}
@@ -507,7 +525,6 @@ func (m *Manager) Delete(ctx context.Context, userID int64) error {
 		if err := sp.Store.Close(); err != nil {
 			return fmt.Errorf("space %d close: %w", userID, err)
 		}
-		delete(m.spaces, userID)
 	}
 	if err := os.RemoveAll(m.UserDir(userID)); err != nil {
 		return fmt.Errorf("space %d delete: %w", userID, err)

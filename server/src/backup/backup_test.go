@@ -4,6 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
+	"database/sql"
+	"errors"
 	"io"
 	"os"
 	"path/filepath"
@@ -12,6 +14,8 @@ import (
 
 	"chronicles-decree/server/src/backup"
 	"chronicles-decree/server/src/storage"
+
+	_ "modernc.org/sqlite"
 )
 
 func seedData(t *testing.T) string {
@@ -211,5 +215,39 @@ func TestZipRoundTripContent(t *testing.T) {
 	}
 	if note != "original" {
 		t.Fatalf("zip note = %q", note)
+	}
+}
+
+// TestStageRestoreRejectsNewerSchema pins A-18: a snapshot written by a newer
+// build is refused before it replaces live data.
+func TestStageRestoreRejectsNewerSchema(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	dataDir := seedData(t)
+	m := backup.New(dataDir)
+	created, err := m.Create(ctx)
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	path := filepath.Join(m.Root(), created.Name, storage.SystemFile)
+	db, err := sql.Open("sqlite", path)
+	if err != nil {
+		t.Fatalf("open snapshot: %v", err)
+	}
+	if _, err := db.Exec(`INSERT INTO schema_version (version) VALUES (?)`, 999); err != nil {
+		_ = db.Close()
+		t.Fatalf("bump snapshot schema: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close snapshot: %v", err)
+	}
+	if _, err := m.StageRestore(ctx, created.Name); err == nil || !strings.Contains(err.Error(), "newer than this build") {
+		t.Fatalf("StageRestore = %v, want a newer-schema refusal", err)
+	}
+	if _, ok, err := m.Pending(); err != nil || ok {
+		t.Fatalf("pending after refusal = %v, %v", ok, err)
+	}
+	if _, err := os.Stat(filepath.Join(dataDir, ".restore-staging")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("staging survived refusal: %v", err)
 	}
 }

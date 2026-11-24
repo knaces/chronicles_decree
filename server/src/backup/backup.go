@@ -295,9 +295,24 @@ func validateData(ctx context.Context, dir string) error {
 	if len(rows) == 0 {
 		return fmt.Errorf("backup has no databases")
 	}
+	system, profile, chat := storage.CurrentSchemaVersions()
 	for _, row := range rows {
 		if row.Integrity != "ok" {
 			return fmt.Errorf("backup %s: integrity %s", row.Path, row.Integrity)
+		}
+		var current int
+		switch row.Kind {
+		case "system":
+			current = system
+		case "profile":
+			current = profile
+		case "chat":
+			current = chat
+		}
+		if current > 0 && row.Schema > current {
+			return fmt.Errorf(
+				"backup %s: schema version %d is newer than this build supports (%d); upgrade the server or restore an older snapshot",
+				row.Path, row.Schema, current)
 		}
 	}
 	return nil

@@ -2,7 +2,6 @@ package storage
 
 import (
 	"context"
-	"database/sql"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -85,9 +84,18 @@ func collectDBs(dataDir string) ([]DBInfo, error) {
 	return out, nil
 }
 
+func backupOpenOptions() Options {
+	// Empty options normalize to the app defaults (busy timeout, cache, sync).
+	opts, err := normalizeOptions(Options{})
+	if err != nil {
+		return Options{}
+	}
+	return opts
+}
+
 func inspectDB(path, kind string) (DBInfo, error) {
 	rel, _ := filepath.Rel(".", path)
-	db, err := sql.Open("sqlite", path)
+	db, err := openSQLite(path, backupOpenOptions())
 	if err != nil {
 		return DBInfo{}, err
 	}
@@ -117,7 +125,7 @@ func BackupData(ctx context.Context, dataDir, outDir string) (BackupManifest, er
 			return err
 		}
 		_ = os.Remove(dst)
-		db, err := sql.Open("sqlite", src)
+		db, err := openSQLite(src, backupOpenOptions())
 		if err != nil {
 			return err
 		}
