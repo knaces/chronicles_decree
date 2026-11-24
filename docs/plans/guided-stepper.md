@@ -128,9 +128,10 @@ until the normal editor save.
 - `npm test`, `npm run lint:unused`, `npm run build`,
   `scripts/docs.ps1 -Check`, `scripts/check.ps1 -SkipWebUI`.
 - Rebuild the packaged target after Phase 2; never ship the broken chain.
-- Live smoke 2026-11-24 (NanoGPT `deepseek/deepseek-v4.1-flash-1017`):
-  greeting generation returned valid JSON once the greeting completion reserve
-  moved from 1024 to 4096 tokens. The 1024 cap was truncating the fourth
-  multi-paragraph greeting mid-string, which surfaced as "the model returned
-  invalid JSON". Better diagnostics for that class of failure are recorded as
-  D-144.
+- Live smoke 2026-11-24 (NanoGPT `deepseek/deepseek-v4.1-flash-1017`,
+  connection `max_tokens: 2048`, `temperature: 0.2`, streaming default):
+  greeting generation returned 4 valid greetings. Guided generation inherits the
+  selected connection's `params.chat` options (cap, sampling, timeout, stream),
+  so the connection settings are the only place that cap lives; the preview
+  returns `context_size`/`output_cap` for the browser guard. Better diagnostics
+  for truncation are recorded as D-144.

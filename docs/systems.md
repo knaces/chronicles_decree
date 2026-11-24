@@ -1370,7 +1370,11 @@ response modes are distinct and must not be described as one path:
   and validation-only `taken_names`. The scenario scope is greeting-free: any
   `first_messages` the model returns are dropped, and the greeting scope is
   the only producer. Both the scenario and greeting steps can be skipped
-  (empty arrays are valid).
+  (empty arrays are valid). Generation uses the selected connection's own
+  `params.chat` options through `api.ChatOptionsFromParams` (cap, sampling,
+  timeout, stream, request overrides); there is no guided-specific reserve or
+  sampling override. `POST /guided/preview` returns the same `context_size` and
+  `output_cap` so the browser's fit guard uses the connection's numbers.
   `guided.ParseScenario` expands `<<<` text blocks through `jsonc.Expand`;
   `guided.ParseGreetings` accepts `first_messages`, `greetings`, or a bare
   array. Outside clicks are ignored so an accidental backdrop click cannot

@@ -191,19 +191,10 @@ func counterFor(rc *api.ResolvedConnection) tokenizer.Counter {
 
 // contextSizeOf reads ChatOptions.context_size (0 = unset/unlimited).
 func contextSizeOf(rc *api.ResolvedConnection) int {
-	raw, ok := rc.Params[api.SectionChat]
-	if !ok || raw == nil {
+	if rc == nil {
 		return 0
 	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return 0
-	}
-	var opts api.ChatOptions
-	if err := json.Unmarshal(b, &opts); err != nil {
-		return 0
-	}
-	return opts.ContextSize
+	return rc.ChatOptions().ContextSize
 }
 
 // parseToggles decodes a stored toggle map.

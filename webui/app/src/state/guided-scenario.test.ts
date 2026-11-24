@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { UniverseCard } from "../api/types";
 import {
   GUIDED_EXAMPLE_LIMIT,
-  GUIDED_OUTPUT_RESERVE,
   buildScenarioSource,
   fitsGuidedContext,
   guidedTakenNames,
@@ -82,10 +81,11 @@ describe("guided scenario helpers", () => {
     expect(scenarioNameError(base, "new_scene")).toBeNull();
   });
 
-  it("fits the payload plus the output reserve", () => {
+  it("fits the payload plus the connection's output cap", () => {
     expect(fitsGuidedContext(1000, 32000)).toBe(true);
-    expect(fitsGuidedContext(32000 - GUIDED_OUTPUT_RESERVE, 32000)).toBe(true);
-    expect(fitsGuidedContext(32000 - GUIDED_OUTPUT_RESERVE + 1, 32000)).toBe(false);
+    expect(fitsGuidedContext(32000 - 1536, 32000, 1536)).toBe(true);
+    expect(fitsGuidedContext(32000 - 1536 + 1, 32000, 1536)).toBe(false);
+    expect(fitsGuidedContext(32000, 32000)).toBe(false);
     expect(fitsGuidedContext(999999, 0)).toBe(true);
   });
 });

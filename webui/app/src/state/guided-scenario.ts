@@ -9,10 +9,6 @@ import type {
 
 /** Existing scenarios included as style references. */
 export const GUIDED_EXAMPLE_LIMIT = 3;
-/** Completion reserve used by the guided request. */
-export const GUIDED_OUTPUT_RESERVE = 4096;
-/** Greeting sets are small. */
-export const GUIDED_GREETING_RESERVE = 1024;
 
 export function cloneScenario(scenario: UniverseScenario): UniverseScenario {
   return {
@@ -144,11 +140,19 @@ export function scenarioNameError(card: UniverseCard, name: string): string | nu
   return null;
 }
 
-/** True when the payload plus the completion reserve fits the window. */
+/**
+ * True when the payload plus the selected connection's configured output cap
+ * fits the window. The cap comes from the preview response (the connection's
+ * `params.chat.max_tokens`/`max_completion_tokens`); 0 means the connection
+ * leaves the cap to the provider, so only a payload with no room at all is
+ * rejected.
+ */
 export function fitsGuidedContext(
   tokens: number,
   contextSize: number,
-  reserve = GUIDED_OUTPUT_RESERVE,
+  outputCap = 0,
 ): boolean {
-  return contextSize <= 0 || tokens + reserve <= contextSize;
+  if (contextSize <= 0) return true;
+  if (outputCap > 0) return tokens + outputCap <= contextSize;
+  return tokens < contextSize;
 }

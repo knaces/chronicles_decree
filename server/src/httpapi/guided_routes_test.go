@@ -75,7 +75,7 @@ func TestGuidedCardGeneration(t *testing.T) {
 		r.Body.Close()
 	}
 	if r := doJSON(t, http.MethodPost, ts.URL+"/connections",
-		`{"name":"guided","api_id":1,"config":{"model":"mock","params":{"chat":{"context_size":32000}}}}`); r.StatusCode != http.StatusCreated {
+		`{"name":"guided","api_id":1,"config":{"model":"mock","params":{"chat":{"context_size":32000,"temperature":0.31,"max_tokens":1536,"stream":false}}}}`); r.StatusCode != http.StatusCreated {
 		r.Body.Close()
 		t.Fatalf("create connection = %d", r.StatusCode)
 	} else {
@@ -106,6 +106,51 @@ func TestGuidedCardGeneration(t *testing.T) {
 		if !strings.Contains(strings.ToLower(request), strings.ToLower(want)) {
 			t.Fatalf("provider request missing %q: %s", want, request)
 		}
+	}
+	// Guided generation inherits the connection's chat options instead of
+	// inventing a cap or sampling override.
+	var sent map[string]any
+	if err := json.Unmarshal([]byte(request), &sent); err != nil {
+		t.Fatalf("decode provider request: %v", err)
+	}
+	if sent["max_tokens"] != float64(1536) {
+		t.Fatalf("provider max_tokens = %v, want 1536", sent["max_tokens"])
+	}
+	if sent["temperature"] != 0.31 {
+		t.Fatalf("provider temperature = %v, want 0.31", sent["temperature"])
+	}
+	if sent["stream"] != false {
+		t.Fatalf("provider stream = %v, want false", sent["stream"])
+	}
+
+	// A connection with no configured output cap sends no cap at all; guided
+	// must not inject a fixed reserve of its own.
+	if r := doJSON(t, http.MethodPost, ts.URL+"/connections",
+		`{"name":"guided-default","api_id":1,"config":{"model":"mock","params":{"chat":{"context_size":32000,"stream":false}}}}`); r.StatusCode != http.StatusCreated {
+		r.Body.Close()
+		t.Fatalf("create default connection = %d", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	res = doJSON(t, http.MethodPost, ts.URL+"/guided/card",
+		`{"kind":"greeting","input":"greeting test","connection_id":2,"greeting":{"universe":{"name":"7L7_Glass Harbor"},"scenario":{"name":"low_tide","instruction":"Fog."}}}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("guided greeting without cap = %d", res.StatusCode)
+	}
+	res.Body.Close()
+	mu.Lock()
+	request = lastRequest
+	mu.Unlock()
+	var bare map[string]any
+	if err := json.Unmarshal([]byte(request), &bare); err != nil {
+		t.Fatalf("decode default provider request: %v", err)
+	}
+	if _, ok := bare["max_tokens"]; ok {
+		t.Fatalf("guided injected max_tokens without a connection cap: %v", bare["max_tokens"])
+	}
+	if _, ok := bare["max_completion_tokens"]; ok {
+		t.Fatalf("guided injected max_completion_tokens without a connection cap: %v", bare["max_completion_tokens"])
 	}
 
 	// Character draft.
@@ -177,6 +222,9 @@ func TestGuidedCardGeneration(t *testing.T) {
 	}
 	if size, _ := preview["context_size"].(float64); size != 32000 {
 		t.Fatalf("preview context_size = %v", preview["context_size"])
+	}
+	if cap, _ := preview["output_cap"].(float64); cap != 1536 {
+		t.Fatalf("preview output_cap = %v, want 1536", preview["output_cap"])
 	}
 	if sections, _ := preview["sections"].([]any); len(sections) != 2 {
 		t.Fatalf("preview sections = %v", preview["sections"])

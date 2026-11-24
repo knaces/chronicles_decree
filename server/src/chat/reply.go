@@ -6,7 +6,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"strings"
 
@@ -233,30 +232,6 @@ func (m *Manager) AppendReplyMeta(ctx context.Context, chatID int64, member *int
 	}
 	m.notify(chatID, scroll.Change{OldestTouched: 0, Kind: scroll.ChangeAppended})
 	return turn, nil
-}
-
-// chatOptionsFrom reads params["chat"] into ChatOptions. Streaming is
-// the default unless the section explicitly sets "stream": false.
-func chatOptionsFrom(params map[string]any) api.ChatOptions {
-	opts := api.ChatOptions{Stream: true}
-	raw, ok := params[api.SectionChat]
-	if !ok || raw == nil {
-		return opts
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return opts
-	}
-	if err := json.Unmarshal(b, &opts); err != nil {
-		return api.ChatOptions{Stream: true}
-	}
-	// Explicit "stream": false in the section disables streaming.
-	if sec, ok := raw.(map[string]any); ok {
-		if v, ok := sec["stream"].(bool); ok {
-			opts.Stream = v
-		}
-	}
-	return opts
 }
 
 // parseInt64 parses a decimal string (settings storage).

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -32,10 +31,14 @@ type guidedPreviewSection struct {
 }
 
 type guidedPreviewResponse struct {
-	Tokens      int                    `json:"tokens"`
-	Encoding    string                 `json:"encoding"`
-	ContextSize int                    `json:"context_size,omitempty"`
-	Sections    []guidedPreviewSection `json:"sections"`
+	Tokens      int    `json:"tokens"`
+	Encoding    string `json:"encoding"`
+	ContextSize int    `json:"context_size,omitempty"`
+	// OutputCap mirrors the selected connection's chat max_tokens /
+	// max_completion_tokens so the pre-send fit guard uses the same cap as the
+	// provider request. 0 = the connection sets no cap.
+	OutputCap int                    `json:"output_cap,omitempty"`
+	Sections  []guidedPreviewSection `json:"sections"`
 }
 
 // guidedScopeView is one editable guide and whether the profile overrides the
@@ -176,17 +179,31 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
-	reserve := guided.Reserve(kind)
-	// Refuse a payload that cannot fit the connection's window with the
-	// output reserve. The UI warns before this point; this is the guard.
-	if size := chatContextSize(rc); size > 0 {
+	// Guided generation uses the selected connection's own chat options:
+	// completion cap, sampling, timeout, stream flag, and request overrides all
+	// live on the connection. This route validates one complete artifact, so it
+	// never invents a separate cap.
+	opts := rc.ChatOptions()
+	// Refuse a payload that cannot fit the connection's window with its
+	// configured output cap. Without a cap the provider owns the limit, so only
+	// a prompt that leaves no room at all is rejected.
+	if opts.ContextSize > 0 {
 		counter, countErr := tokenizer.ForConnection(rc)
 		if countErr == nil {
-			if tokens := countMessages(counter, messages); tokens+reserve > size {
+			tokens := countMessages(counter, messages)
+			cap := opts.MaxTokens
+			if opts.MaxCompletionTokens > cap {
+				cap = opts.MaxCompletionTokens
+			}
+			if tokens >= opts.ContextSize || (cap > 0 && tokens+cap > opts.ContextSize) {
+				detail := fmt.Sprintf("context %d", opts.ContextSize)
+				if cap > 0 {
+					detail += fmt.Sprintf(", output cap %d", cap)
+				}
 				writeJSON(w, http.StatusBadRequest, errorBody{
 					Error: fmt.Sprintf(
-						"guided payload is %d tokens; reduce the references or choose a larger connection (context %d, output reserve %d)",
-						tokens, size, reserve,
+						"guided payload is %d tokens and does not fit the connection (%s); reduce the references or choose a larger connection",
+						tokens, detail,
 					),
 					Code: "validation",
 				})
@@ -199,8 +216,7 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: err.Error(), Code: "not_configured"})
 		return
 	}
-	text, err := h.client().Stream(r.Context(), rc, secret, messages,
-		api.ChatOptions{MaxTokens: reserve, Temperature: 0.7, Stream: false, TimeoutSecs: 180},
+	text, err := h.client().Stream(r.Context(), rc, secret, messages, opts,
 		func(api.Delta) error { return nil })
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error(), Code: "provider_error"})
@@ -239,6 +255,7 @@ func (h *handlers) previewGuidedDraft(w http.ResponseWriter, r *http.Request) {
 		}
 		rc := api.ResolvedConnection{}
 		contextSize := 0
+		outputCap := 0
 		if req.ConnectionID > 0 {
 			conn, err := h.deps.APIs.GetConnection(ctx, req.ConnectionID)
 			if err != nil {
@@ -247,7 +264,12 @@ func (h *handlers) previewGuidedDraft(w http.ResponseWriter, r *http.Request) {
 			if conn.Config != nil {
 				rc.Model = conn.Config.Model
 				rc.Tokenizer = conn.Config.Tokenizer
-				contextSize = configContextSize(conn.Config)
+				opts := api.ChatOptionsFromParams(conn.Config.Params)
+				contextSize = opts.ContextSize
+				outputCap = opts.MaxTokens
+				if opts.MaxCompletionTokens > outputCap {
+					outputCap = opts.MaxCompletionTokens
+				}
 			}
 		}
 		counter, err := tokenizer.ForConnection(rc)
@@ -265,6 +287,7 @@ func (h *handlers) previewGuidedDraft(w http.ResponseWriter, r *http.Request) {
 			Tokens:      total,
 			Encoding:    counter.Encoding(),
 			ContextSize: contextSize,
+			OutputCap:   outputCap,
 			Sections:    sections,
 		}, nil
 	})
@@ -342,35 +365,6 @@ func isGuidedTemplateKind(kind guided.Kind) bool {
 		}
 	}
 	return false
-}
-
-// chatContextSize reads the connection's chat.context_size option.
-func chatContextSize(rc api.ResolvedConnection) int {
-	return contextSizeFromParams(rc.Params)
-}
-
-// configContextSize reads chat.context_size from a stored connection config.
-func configContextSize(cfg *api.ConnectionConfig) int {
-	if cfg == nil {
-		return 0
-	}
-	return contextSizeFromParams(cfg.Params)
-}
-
-func contextSizeFromParams(params map[string]any) int {
-	raw, ok := params[api.SectionChat]
-	if !ok {
-		return 0
-	}
-	body, err := json.Marshal(raw)
-	if err != nil {
-		return 0
-	}
-	var opts api.ChatOptions
-	if err := json.Unmarshal(body, &opts); err != nil {
-		return 0
-	}
-	return opts.ContextSize
 }
 
 func countMessages(counter tokenizer.Counter, messages []api.Message) int {

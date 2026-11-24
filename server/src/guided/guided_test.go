@@ -375,15 +375,6 @@ func TestParseGreetings(t *testing.T) {
 	}
 }
 
-func TestReserveLeavesRoomForAllScopes(t *testing.T) {
-	t.Parallel()
-	for _, kind := range []Kind{KindUniverse, KindCharacter, KindScenario, KindGreeting} {
-		if got := Reserve(kind); got < 4096 {
-			t.Fatalf("Reserve(%q) = %d; want at least 4096", kind, got)
-		}
-	}
-}
-
 func TestDocumentationCoversEveryScope(t *testing.T) {
 	t.Parallel()
 	doc := Documentation()

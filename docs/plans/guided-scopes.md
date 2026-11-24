@@ -76,9 +76,12 @@ the Settings editor and the wizard's advanced panel document it in place.
 
 `POST /guided/card` and `POST /guided/preview` accept
 `kind=universe|character|scenario|greeting`, plus `scenario` or `greeting`
-references and optional per-run `template`/`schema` overrides. The completion
-reserve is scope-specific (4096; greeting 1024), and the fit check uses the same
-number.
+references and optional per-run `template`/`schema` overrides. The provider call
+uses the selected connection's own `params.chat` options through
+`api.ChatOptionsFromParams` (completion cap, sampling, timeout, stream, request
+overrides); there is no scope-specific reserve. The preview returns the
+connection's `context_size` and effective `output_cap` so the browser's fit
+guard uses the same numbers.
 
 - `guided.Build` handles universe (template) and character (legacy
   System/Schema/User).
@@ -86,10 +89,10 @@ number.
   render the template.
 - `guided.Parse` parses the universe shell (drops later-step data) or a
   character sheet. `ParseScenario` accepts one object or a one-item
-  `{"scenarios":[...]}` envelope, trims/dedupes greetings, and can require at
-  least one greeting. `ParseGreetings` accepts
-  `{"first_messages":[...]}`, `{"greetings":[...]}`, or a bare array, and caps
-  the set.
+  `{"scenarios":[...]}` envelope, rejects name collisions, and always drops
+  `first_messages` (the greeting scope is the only producer). `ParseGreetings`
+  accepts `{"first_messages":[...]}`, `{"greetings":[...]}`, or a bare array,
+  and caps the set.
 - `GET /guided` returns the effective scopes and the documentation catalog;
   `PUT /guided/{kind}` saves, `DELETE /guided/{kind}` resets.
 

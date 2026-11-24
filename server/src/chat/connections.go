@@ -80,5 +80,5 @@ func (m *Manager) generationFor(ctx context.Context, rc api.ResolvedConnection) 
 		}
 		secret = fetched
 	}
-	return &generation{rc: rc, secret: secret, opts: chatOptionsFrom(rc.Params)}, nil
+	return &generation{rc: rc, secret: secret, opts: rc.ChatOptions()}, nil
 }

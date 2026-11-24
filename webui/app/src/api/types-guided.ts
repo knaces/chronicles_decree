@@ -69,6 +69,8 @@ export interface GuidedPreview {
   encoding: string;
   /** The selected connection's chat.context_size (0 = unknown/unlimited). */
   context_size?: number;
+  /** The selected connection's output cap from params.chat (0 = uncapped). */
+  output_cap?: number;
   sections: GuidedPreviewSection[];
 }
 

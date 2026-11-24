@@ -332,6 +332,33 @@ func (c *ChatOptions) Validate() error {
 	return nil
 }
 
+// ChatOptionsFromParams decodes the ChatOptions stored under
+// params[SectionChat]. Streaming defaults to true because chat connections
+// stream unless the section explicitly disables it; an absent section means
+// every other field is the provider default.
+func ChatOptionsFromParams(params map[string]any) ChatOptions {
+	opts := ChatOptions{Stream: true}
+	raw, ok := params[SectionChat]
+	if !ok || raw == nil {
+		return opts
+	}
+	body, err := json.Marshal(raw)
+	if err != nil {
+		return opts
+	}
+	if err := json.Unmarshal(body, &opts); err != nil {
+		return ChatOptions{Stream: true}
+	}
+	return opts
+}
+
+// ChatOptions returns the connection's stored chat options. One parser feeds
+// chat, guided generation, and context readers, so a connection's cap,
+// sampling, timeout, and request overrides cannot drift between call sites.
+func (rc ResolvedConnection) ChatOptions() ChatOptions {
+	return ChatOptionsFromParams(rc.Params)
+}
+
 // MultimodalCapabilities names what a multimodal model supports.
 type MultimodalCapabilities struct {
 	Image         bool `json:"image,omitempty"`

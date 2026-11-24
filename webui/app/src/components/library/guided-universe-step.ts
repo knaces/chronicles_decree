@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 import { displayName } from "../../api/naming";
 import type { GuidedCatalog, UniverseCard } from "../../api/types";
-import { fitsGuidedContext, GUIDED_OUTPUT_RESERVE } from "../../state/guided-scenario";
+import { fitsGuidedContext } from "../../state/guided-scenario";
 import "./guided-help";
 
 type Step = "brief" | "review";
@@ -27,6 +27,7 @@ export class GuidedUniverseStep extends LitElement {
     _tokens: { state: true },
     _encoding: { state: true },
     _contextSize: { state: true },
+    _outputCap: { state: true },
     _previewBusy: { state: true },
     _guideTemplate: { state: true },
     _guideSchema: { state: true },
@@ -141,6 +142,7 @@ export class GuidedUniverseStep extends LitElement {
   declare _tokens: number | null;
   declare _encoding: string;
   declare _contextSize: number;
+  declare _outputCap: number;
   declare _previewBusy: boolean;
   declare _guideTemplate: string;
   declare _guideSchema: string;
@@ -166,6 +168,7 @@ export class GuidedUniverseStep extends LitElement {
     this._tokens = null;
     this._encoding = "";
     this._contextSize = 0;
+    this._outputCap = 0;
     this._previewBusy = false;
     this._guideTemplate = "";
     this._guideSchema = "";
@@ -246,6 +249,7 @@ export class GuidedUniverseStep extends LitElement {
       this._tokens = result.tokens;
       this._encoding = result.encoding;
       this._contextSize = result.context_size ?? 0;
+      this._outputCap = result.output_cap ?? 0;
     } catch {
       if (seq === this.previewSeq) this._tokens = null;
     } finally {
@@ -254,7 +258,7 @@ export class GuidedUniverseStep extends LitElement {
   }
 
   private overContext(): boolean {
-    return this._tokens !== null && !fitsGuidedContext(this._tokens, this._contextSize, GUIDED_OUTPUT_RESERVE);
+    return this._tokens !== null && !fitsGuidedContext(this._tokens, this._contextSize, this._outputCap);
   }
 
   private async generate(): Promise<void> {

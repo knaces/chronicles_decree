@@ -47,6 +47,7 @@
 | `server/src/api/models_test.go` | `TestInferMode` | test |
 | `server/src/api/models_test.go` | `TestListModels` | test |
 | `server/src/api/models_test.go` | `TestResolvedModelsPathForPreset` | test |
+| `server/src/api/options_test.go` | `TestChatOptionsFromParams` | test |
 | `server/src/api/options_test.go` | `TestChatOptionsValidation` | test |
 | `server/src/api/options_test.go` | `TestImageOptionsValidation` | test |
 | `server/src/api/protocol_test.go` | `TestBuildBodyKobold` | test |
@@ -430,7 +431,6 @@
 | `server/src/guided/guided_test.go` | `TestParseScenarioAcceptsOneItemEnvelope` | test |
 | `server/src/guided/guided_test.go` | `TestParseScenarioSupportsTextBlocksAndRejectsCollisions` | test |
 | `server/src/guided/guided_test.go` | `TestParseUniverseShellDropsLaterSteps` | test |
-| `server/src/guided/guided_test.go` | `TestReserveLeavesRoomForAllScopes` | test |
 | `server/src/guided/guided_test.go` | `TestShippedGuidedTemplatesRender` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIConnectionRoutes` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIModelsAndConnectionTest` | test |
@@ -1427,7 +1427,7 @@
 | `webui/app/src/state/grouping.test.ts` | returns the defaults when nothing is stored |
 | `webui/app/src/state/guided-scenario.test.ts` | builds the source from the toggles and keeps all names for validation |
 | `webui/app/src/state/guided-scenario.test.ts` | collects names and rejects empty or duplicate scenario names |
-| `webui/app/src/state/guided-scenario.test.ts` | fits the payload plus the output reserve |
+| `webui/app/src/state/guided-scenario.test.ts` | fits the payload plus the connection |
 | `webui/app/src/state/guided-scenario.test.ts` | guided scenario helpers |
 | `webui/app/src/state/guided-scenario.test.ts` | samples a bounded set of full scenarios |
 | `webui/app/src/state/health-monitor.test.ts` | does not poll when connection checks are disabled |

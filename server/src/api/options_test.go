@@ -59,6 +59,37 @@ func TestChatOptionsValidation(t *testing.T) {
 	}
 }
 
+// TestChatOptionsFromParams pins the one connection-options parser used by
+// chat, guided generation, and context readers: streaming defaults on, the
+// section's explicit values (including "stream": false) win, and a missing
+// section leaves provider defaults.
+func TestChatOptionsFromParams(t *testing.T) {
+	t.Parallel()
+
+	params := map[string]any{api.SectionChat: map[string]any{
+		"temperature":  0.4,
+		"max_tokens":   1536,
+		"context_size": 32000,
+		"stream":       false,
+	}}
+	opts := api.ChatOptionsFromParams(params)
+	if opts.Temperature != 0.4 || opts.MaxTokens != 1536 || opts.ContextSize != 32000 {
+		t.Fatalf("options = %+v", opts)
+	}
+	if opts.Stream {
+		t.Fatal("explicit stream=false was lost")
+	}
+
+	rc := api.ResolvedConnection{Params: params}
+	if got := rc.ChatOptions(); got.MaxTokens != 1536 || got.Stream {
+		t.Fatalf("connection options = %+v", got)
+	}
+
+	if defaults := api.ChatOptionsFromParams(nil); !defaults.Stream || defaults.MaxTokens != 0 {
+		t.Fatalf("defaults = %+v", defaults)
+	}
+}
+
 // TestImageOptionsValidation pins ImageOptions validation.
 func TestImageOptionsValidation(t *testing.T) {
 	t.Parallel()

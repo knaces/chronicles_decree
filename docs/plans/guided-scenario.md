@@ -4,7 +4,10 @@
 [guided-scopes.md](guided-scopes.md). This page records the original G.Add
 slice; the current scenario scope uses the profile-editable
 `guided_scenario.txt` template, one scenario per request, 2–4 greetings, and the
-scope chain.
+scope chain. **Output-cap note (2026-11-24):** the fixed `MaxTokens: 4096` and
+the output-reserve fit check described below were replaced by the selected
+connection's own `params.chat` options; see
+[guided-scopes.md](guided-scopes.md).
 **Related:** D-053 (guided universe/character cards), D-103 (guided universe
 chain), D-142 (scenario G.Add), D-103 resolution in
 [guided-scopes.md](guided-scopes.md).
