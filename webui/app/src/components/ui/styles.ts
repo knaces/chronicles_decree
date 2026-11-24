@@ -46,6 +46,8 @@ export const sharedStyles = css`
     /* controls */
     --control-h: 28px;
     --control-h-sm: 22px;
+    /* Textareas size to their content up to this readable cap. */
+    --textarea-max-h: var(--ui-textarea-max-h, 420px);
     --ring: var(--ui-ring, 0 0 0 2px rgba(124, 156, 255, 0.35));
     --disabled: 0.45;
 
@@ -116,7 +118,13 @@ export const sharedStyles = css`
   }
   textarea {
     min-height: 3.2em;
+    max-height: var(--textarea-max-h);
+    overflow-y: auto;
     resize: vertical;
+    /* Modern browsers grow the field to its content; max-height keeps long
+       entries/JSON from taking over the screen. Components that own a fixed
+       height (prompt bar, inline editor) opt back into fixed sizing. */
+    field-sizing: content;
   }
   input:focus-visible,
   textarea:focus-visible,

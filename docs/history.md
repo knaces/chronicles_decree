@@ -3,6 +3,17 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-24 - Shared textarea content sizing
+
+**Scope**
+- `sharedStyles` textareas now use `field-sizing: content`: loaded, pasted, or
+  typed content expands to a readable size, capped by `--textarea-max-h`
+  (420px), then scrolls. This covers lorebook/character/promptbook/scenario and
+  JSON fields without per-field resize code.
+- The prompt bar and inline editor opt back into fixed sizing because they own
+  their height (splitter/JS growth). `resize: vertical` remains available on
+  content-sized fields.
+
 ## 2026-11-24 - Guided scenario creation (G.Add, D-142)
 
 **Scope**

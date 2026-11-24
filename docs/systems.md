@@ -1232,7 +1232,10 @@ response modes are distinct and must not be described as one path:
   dark-theme tokens (surface/border/text/accent/danger/success, spacing scale
   `--space-1..5`, radii, font sizes, control heights, focus ring) plus the base
   look and variants of native controls (`button` default/`primary`/`danger`/
-  `ghost`, inputs, textareas, selects, checkboxes). `uiStyles` adds layout and
+  `ghost`, inputs, textareas, selects, checkboxes). Textareas grow to their
+  content (`field-sizing: content`) up to `--textarea-max-h` (420px), then
+  scroll; the prompt bar and inline editor opt back into fixed sizing because
+  they own their height. `uiStyles` adds layout and
   field primitives (`.stack`, `.row`, `.grid-2/3`, `.field`, `.check-row`/
   `.check-grid`, `.section`/`.section-head`/`.section-body`, trigger `.group`,
   `.badge`, `.empty-state`, `.actions-bar`). `formStyles` (labelled controls,

@@ -111,7 +111,9 @@ export class PromptBar extends LitElement {
         flex: 1;
         min-width: 0;
         min-height: 40px;
+        max-height: none;
         resize: none;
+        field-sizing: fixed;
       }
       button {
         align-self: stretch;

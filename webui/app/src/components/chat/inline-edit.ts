@@ -46,6 +46,7 @@ export class InlineEdit extends LitElement {
         width: 100%;
         min-height: 72px;
         max-height: 60vh;
+        field-sizing: fixed;
         resize: none;
         overflow: auto;
         font: inherit;
