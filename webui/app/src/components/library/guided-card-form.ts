@@ -94,7 +94,6 @@ export class GuidedCardForm extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    this.addEventListener("click", this.onBackdrop);
     this.unsubscribe = connections.subscribe((all) => this.useList(all));
     void connections
       .load()
@@ -105,7 +104,6 @@ export class GuidedCardForm extends LitElement {
 
   disconnectedCallback(): void {
     window.removeEventListener("keydown", this.onKey);
-    this.removeEventListener("click", this.onBackdrop);
     this.unsubscribe?.();
     this.unsubscribe = undefined;
     super.disconnectedCallback();
@@ -123,10 +121,6 @@ export class GuidedCardForm extends LitElement {
       e.preventDefault();
       this.close();
     }
-  };
-
-  private onBackdrop = (e: MouseEvent): void => {
-    if (!this.busy && e.target === this) this.close();
   };
 
   private close(): void {
@@ -181,8 +175,9 @@ export class GuidedCardForm extends LitElement {
       >
         <h2 id="guided-title">Draft a ${noun}</h2>
         <p>
-          Describe the ${noun}. The model drafts instructions, scenarios, and voice;
-          you review everything in the editor before saving.
+          ${this.kind === "universe"
+            ? "Describe the universe shell. This step drafts the base instructions and post instructions; scenarios and greeting sets are separate steps. You review everything in the editor before saving."
+            : "Describe the character. The model drafts a reusable sheet; you review everything in the editor before saving."}
         </p>
         <label class="field">
           <span>Brief</span>

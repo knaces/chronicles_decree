@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, libraryStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
-import type { UniverseCard, UniverseSummary } from "../../api/types";
+import type { GuidedCardResult, UniverseCard, UniverseSummary } from "../../api/types";
 import { toast } from "../../state/toast";
 import { publishChange, subscribeChange } from "../../state/changes";
 import { confirmAction, promptText } from "../overlays/prompt-dialog";
@@ -12,7 +12,7 @@ import { universeImageURL } from "../../state/entity-images";
 import "../ui/pick-panel";
 import "./universe-editor";
 import "./library-shell";
-import "./guided-chain";
+import "./guided-card-form";
 import type { PickFilterOption, PickItem, PickSortOption } from "../ui/pick-panel";
 import { PICK_SORTS } from "../ui/pick-panel";
 import { errorMessage } from "../../api/errors";
@@ -179,18 +179,19 @@ export class SettingsUniverses extends LitElement {
     this._guidedOpen = false;
   }
 
-  /** Loads the assembled chain draft into the new-universe editor; saving stays manual. */
-  private onGuided(e: CustomEvent<UniverseCard>): void {
+  /** Loads a validated universe-shell draft into the editor; saving stays manual. */
+  private onGuided(e: CustomEvent<GuidedCardResult>): void {
     this._guidedOpen = false;
-    const card = e.detail;
-    if (!card || !card.name) return;
+    const result = e.detail;
+    if (result.kind !== "universe" || !result.universe) return;
+    const name = result.name ?? result.universe.name;
     this._selected = "";
     this._card = null;
     this._error = "";
     this.guidedNew = true;
-    this._editing = { ...blankUniverse(), ...card, name: card.name };
+    this._editing = { ...blankUniverse(), ...result.universe, name };
     this._editorKey = `guided:${++this.newCount}#${++this.editorEpoch}`;
-    toast(`drafted ${displayName(card.name)} — review and save`, "success");
+    toast(`drafted ${name} — review and save`, "success");
   }
 
   private async reload(): Promise<void> {
@@ -476,10 +477,11 @@ export class SettingsUniverses extends LitElement {
         </div>
       </library-shell>
       ${this._guidedOpen
-        ? html`<guided-chain
+        ? html`<guided-card-form
+            kind="universe"
             @guided-close=${this.closeGuided}
-            @guided-result=${this.onGuided}
-          ></guided-chain>`
+            @guided-generated=${this.onGuided}
+          ></guided-card-form>`
         : null}
     `;
   }

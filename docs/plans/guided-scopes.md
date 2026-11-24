@@ -1,6 +1,10 @@
 # Guided scopes and the universe chain
 
-**Status:** Implemented 2026-11-24.
+**Status:** Server/template work implemented 2026-11-24. **UI superseded by
+[guided-stepper.md](guided-stepper.md).** The `guided-chain` overlay was removed
+as a stopgap; the universe library uses the one-shot `guided-card-form` (shell
+only) until the stepper wizard lands. G.Add still generates greetings inline and
+will be split in Phase 2; the scenario scope becomes greeting-free everywhere.
 **Related:** D-103 (guided universe chain), D-142 (scenario G.Add), D-143
 (seed/update notifications), D-138 (defines materialization).
 

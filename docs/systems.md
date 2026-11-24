@@ -1325,6 +1325,17 @@ response modes are distinct and must not be described as one path:
   provider-endpoint/connection-profile forms from
   `components/settings/connection-form-views.ts`, over host interfaces
   (`ConnectionEditorHost`/`ConnectionFormHost`).
+- **UI component library and theming** are documented in
+  [ui-components.md](ui-components.md) and [theming.md](theming.md); read them
+  before adding UI. Reuse the shared controls instead of hand-rolling: `ui-tabs`
+  for view switching, `ui-stepper` for ordered multi-page creation, `ui-dialog`
+  for the one modal shell, `prompt-dialog` for confirm/prompt/info,
+  `ui-popover`/`ui-help` for anchored content/tooltips,
+  `ui-select`/`ui-multiselect`/`pick-panel` for listbox/dataview behavior,
+  `library-shell` for master-detail, `override-views` for sparse settings
+  fields, and native fieldsets + `uiStyles` for sections. `sharedStyles` owns
+  the token fallbacks, `state/ui.ts` writes document-level `--ui-*` overrides,
+  and `?window=ui-kit` is the living reference.
 - `components/library/library-shell.ts` (`<library-shell>`) owns the master-detail DOM
   for the three libraries: search + create head, `filters`/`list`/
   `detail-actions`/`detail` slots, and the count line. It emits
@@ -1347,12 +1358,13 @@ response modes are distinct and must not be described as one path:
   copy. Settings → Profile → Guided generation owns the editor
   (`<settings-guided>` + `<guided-help>`), and the wizard can override a
   template for one run. Character keeps the original System/Schema/User shape.
-  `<guided-card-form>` is the one-shot character dialog; `<guided-scenario-form>`
-  is the standalone **G.Add** (one scenario per request, 2–4 greetings, all up
-  to 3 same-universe examples shown with a reroll); `<guided-greeting-form>` is
-  the greeting set for one scenario; `<guided-chain>` replaces the one-shot
-  universe draft with universe shell → parallel scenarios → greetings in a
-  sidebar/detail overlay. A scenario request carries the current card
+  `<guided-card-form>` is the one-shot character/universe dialog (the universe
+  draft is the shell only); `<guided-scenario-form>` is the standalone **G.Add**
+  (one scenario per request; the planned two-step split moves greetings out of
+  the same call); `<guided-greeting-form>` is the greeting set for one scenario.
+  The multi-page universe wizard and two-step G.Add are planned in
+  [plans/guided-stepper.md](plans/guided-stepper.md) using `ui-stepper` and the
+  shared step bodies; the earlier `guided-chain` overlay was removed. A scenario request carries the current card
   (`ScenarioUniverse`), optional `lore`/`characters`, sampled full `examples`,
   validation-only `taken_names`, and `omit_greetings` for the chain.
   `guided.ParseScenario` expands `<<<` text blocks through `jsonc.Expand`;

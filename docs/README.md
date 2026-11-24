@@ -18,6 +18,8 @@ folder holds the working documentation set:
 | [sharing.md](sharing.md) | Export/import bundles and the shared folder |
 | [deploy.md](deploy.md) | Linux build, systemd install, configuration, backup/upgrade |
 | [versioning.md](versioning.md) | Build, schema, sharing-format, and API version rules; the pre-1.0 → 1.0 compatibility boundary |
+| [ui-components.md](ui-components.md) | The shared UI component catalog, decision table, reuse rules, and component authoring checklist |
+| [theming.md](theming.md) | Token pipeline, style layers, profile theme config, and shadow-DOM rules |
 | [systems.md](systems.md) | Conceptual subsystems, request/reply flows, prompt order |
 | [scrollcache.md](scrollcache.md) | Authoritative ScrollCache summary: rebuild vs append, budget + fit policy, lore/appends/transient, identity caches |
 | [../companion/README.md](../companion/README.md) | Python LLMLingua-2 compression companion: install, models, loopback protocol |
@@ -52,12 +54,13 @@ item.
 | [plans/image-history-editing.md](plans/image-history-editing.md) | Deferred (2026-11-22) | D-110 chat-image placement: insert at a point, move across turns, group delete, regenerate in place, and a single/gallery viewer using the real `position` scale. |
 | [plans/promptbook-post-instructions.md](plans/promptbook-post-instructions.md) | Implemented 2026-11-23 | D-126 promptbook post placement and per-surface scope (`user`/`party`/`universe`), with the shipped Image trigger and User agency as post/user presets. |
 | [plans/data-structure.md](plans/data-structure.md) | Phases 0-3 landed | Phase 4: remove the legacy single-file defaults loader; decide on `CHRONICLES_DEFAULTS_DIR`. |
+| [plans/guided-stepper.md](plans/guided-stepper.md) | Planned 2026-11-24 | Phase 2: greeting-free scenario scope everywhere, shared guided step bodies, G.Add two-step, and the full universe wizard on `ui-stepper`; removes `guided-chain`. |
 
 Other open items in [deferred.md](deferred.md) without a dedicated plan:
 D-031 retrieval/websearch, D-038 chat bundles (the only gap left in the sharing
 design), D-056 expressions, D-084 block party regeneration, D-087 Windows
-companion installer, D-103 guided universe chain, D-106 SillyTavern card import,
-and D-107 sharing repository naming.
+companion installer, D-106 SillyTavern card import, and D-107 sharing
+repository naming.
 
 ### Landed or implemented design records
 
@@ -71,7 +74,7 @@ and D-107 sharing repository naming.
 | [plans/scrollcache-identity.md](plans/scrollcache-identity.md) | Implemented | Per-chat+connection cache identity, TTL/death, cache hints, grouping, close staleness. Window arithmetic superseded by `scroll-budget.md`. |
 | [plans/party-generation.md](plans/party-generation.md) | Implemented (authoritative) | Party vs universe generation: connection identity, payload order, reaction modes, wrappers/pacing/post/final rules, entity personality/example. |
 | [plans/guided-scenario.md](plans/guided-scenario.md) | Implemented 2026-11-24 | D-142 scenario G.Add: purpose/frame + references (full universe, optional lore/cast, up to 3 random scenarios) + schematic + brief, connection picker, live payload count, Include toggles, review/Add/Back, top-right X. |
-| [plans/guided-scopes.md](plans/guided-scopes.md) | Implemented 2026-11-24 | D-103 guided chain: scope-based templates (universe/scenario/greeting), `{{NAME}}`/`{{IF FLAG:...}}`/`{{IF UR:...}}`, profile-editable guides, one artifact per request with parallel scenarios, `guided-chain` sidebar/detail overlay, and greeting generation. |
+| [plans/guided-scopes.md](plans/guided-scopes.md) | Server/template implemented; UI superseded | Scope templates (universe/scenario/greeting), `{{NAME}}`/`{{IF FLAG:...}}`/`{{IF UR:...}}`, profile-editable guides, one artifact per request. The first chain overlay was removed; the stepper wizard/two-step G.Add live in `guided-stepper.md`. |
 | [plans/history-search.md](plans/history-search.md) | Implemented 2026-11-22 | Per-chat FTS5 index, profile/chat `GET /search`, merged history-browser search (single this-chat/all-chats toggle), and an inline `/search` panel for quick in-chat hits. |
 | [plans/identity-and-sharing.md](plans/identity-and-sharing.md) | Implemented | Creation-time date-code prefixes, display stripping, slot allocation, version upgrades, the zstd group-folder contract, manifest integrity, and gallery assets. Chat bundles remain D-038. |
 | [plans/context-screen.md](plans/context-screen.md) | Landed 2026-11-17 | Context inspector tabs, per-chat window/RB budget, chat compression override, trigger-evaluation caching. |

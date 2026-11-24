@@ -4,6 +4,8 @@ import { turnStyles } from "../chat/turn-styles";
 import type { ChatTurn } from "../../api/types";
 import "./ui-tabs";
 import "./ui-popover";
+import "./ui-stepper";
+import "./ui-dialog";
 import "../chat/turn-view";
 
 const sampleTurn: ChatTurn = {
@@ -32,6 +34,8 @@ export class UiKit extends LitElement {
     _tab: { state: true },
     _popoverOpen: { state: true },
     _popoverAnchor: { attribute: false },
+    _step: { state: true },
+    _dialogOpen: { state: true },
   };
 
   static styles = [
@@ -93,12 +97,16 @@ export class UiKit extends LitElement {
   declare _tab: string;
   declare _popoverOpen: boolean;
   declare _popoverAnchor: HTMLElement | null;
+  declare _step: string;
+  declare _dialogOpen: boolean;
 
   constructor() {
     super();
     this._tab = "fields";
     this._popoverOpen = false;
     this._popoverAnchor = null;
+    this._step = "universe";
+    this._dialogOpen = false;
   }
 
   render() {
@@ -107,7 +115,7 @@ export class UiKit extends LitElement {
         <div class="kit-head">
           <h1>UI kit</h1>
           <p>
-            Shared tokens and primitives from <code>components/styles.ts</code>.
+            Shared tokens and primitives from <code>components/ui/styles.ts</code>.
             Controls inherit <code>sharedStyles</code>; layout composes
             <code>uiStyles</code>; message rows use <code>turn-view</code> +
             <code>turn-styles</code>. A screen with its own copies of this CSS
@@ -267,6 +275,67 @@ export class UiKit extends LitElement {
               @tab-change=${(e: CustomEvent<string>) => (this._tab = e.detail)}
             ></ui-tabs>
             <div class="hint">Selected tab: <code>${this._tab}</code></div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Stepper</h2>
+            <span class="hint">ordered multi-page progress; not tabs</span>
+          </div>
+          <div class="section-body">
+            <ui-stepper
+              .steps=${[
+                { id: "universe", label: "Universe", description: "Shell", status: "done" },
+                { id: "scenarios", label: "Scenarios", description: "One or more", status: "done" },
+                { id: "greetings", label: "Greetings", description: "Entry points", status: "error" },
+                { id: "review", label: "Review", status: "pending" },
+              ]}
+              .active=${this._step}
+              label="Guided creation"
+              @step-select=${(e: CustomEvent<string>) => (this._step = e.detail)}
+            ></ui-stepper>
+            <div class="hint">
+              Active step: <code>${this._step}</code>. The component owns status/progress only;
+              the host owns the page body and validation.
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Dialog</h2>
+            <span class="hint">one modal shell; controlled open state</span>
+          </div>
+          <div class="section-body">
+            <div class="row">
+              <button @click=${() => (this._dialogOpen = true)}>open dialog</button>
+              <span class="hint">
+                Focus is trapped and restored; Escape and the close button emit
+                <code>dialog-close</code>. Backdrop closing is opt-in.
+              </span>
+            </div>
+            <ui-dialog
+              .open=${this._dialogOpen}
+              heading="Dialog demo"
+              width="min(520px, 94vw)"
+              close-on-backdrop
+              @dialog-close=${() => (this._dialogOpen = false)}
+            >
+              <p class="hint">
+                Arbitrary body content goes in the default slot. Footer actions go in the
+                <code>footer</code> slot.
+              </p>
+              <label class="field">
+                <span>Example field</span>
+                <input placeholder="inside the dialog" />
+              </label>
+              <button
+                slot="footer"
+                class="primary"
+                @click=${() => (this._dialogOpen = false)}
+              >close</button>
+            </ui-dialog>
           </div>
         </section>
 

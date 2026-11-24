@@ -960,8 +960,6 @@
 | `webui/app/src/components/library/character-editor.test.ts` | reloads its draft when the editor key changes |
 | `webui/app/src/components/library/guided-card-form.test.ts` | guided-card-form |
 | `webui/app/src/components/library/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
-| `webui/app/src/components/library/guided-chain.test.ts` | drafts a shell, parallel scenarios, greetings, and emits the card |
-| `webui/app/src/components/library/guided-chain.test.ts` | guided-chain |
 | `webui/app/src/components/library/guided-greeting-form.test.ts` | drafts a greeting set and emits the edited list |
 | `webui/app/src/components/library/guided-greeting-form.test.ts` | guided-greeting-form |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | closes from the top-right X but ignores an outside click |
@@ -1191,6 +1189,11 @@
 | `webui/app/src/components/ui/token-count.test.ts` | skips the request for empty text |
 | `webui/app/src/components/ui/token-count.test.ts` | sums several texts for a book or prompt estimate |
 | `webui/app/src/components/ui/token-count.test.ts` | token-count |
+| `webui/app/src/components/ui/ui-dialog.test.ts` | does not close while busy |
+| `webui/app/src/components/ui/ui-dialog.test.ts` | renders an accessible modal with heading and slots |
+| `webui/app/src/components/ui/ui-dialog.test.ts` | requests close from the button, Escape, and optionally the backdrop |
+| `webui/app/src/components/ui/ui-dialog.test.ts` | restores focus to the opener after closing |
+| `webui/app/src/components/ui/ui-dialog.test.ts` | ui-dialog |
 | `webui/app/src/components/ui/ui-help.test.ts` | closes on Escape and outside click |
 | `webui/app/src/components/ui/ui-help.test.ts` | ignores clicks into the control itself |
 | `webui/app/src/components/ui/ui-help.test.ts` | opens on label hover and closes on leave |
@@ -1225,6 +1228,10 @@
 | `webui/app/src/components/ui/ui-splitter.test.ts` | resets to the default on double-click |
 | `webui/app/src/components/ui/ui-splitter.test.ts` | restores and persists a stored size |
 | `webui/app/src/components/ui/ui-splitter.test.ts` | ui splitter |
+| `webui/app/src/components/ui/ui-stepper.test.ts` | emits step-select and ignores the active or disabled step |
+| `webui/app/src/components/ui/ui-stepper.test.ts` | renders steps, the active step, and status markers |
+| `webui/app/src/components/ui/ui-stepper.test.ts` | ui-stepper |
+| `webui/app/src/components/ui/ui-stepper.test.ts` | uses a roving tab stop and skips disabled steps when the active is disabled |
 | `webui/app/src/components/ui/ui-tabs.test.ts` | exposes tab semantics and roving tabindex |
 | `webui/app/src/components/ui/ui-tabs.test.ts` | moves with arrows, Home, and End |
 | `webui/app/src/components/ui/ui-tabs.test.ts` | ui-tabs |

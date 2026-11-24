@@ -3,6 +3,22 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-24 - UI component library and theming
+
+**Scope**
+- Added `docs/ui-components.md` (component catalog, decision table, reuse rules,
+  accessibility/authorship checklist) and `docs/theming.md` (token pipeline,
+  style layers, profile theme config, shadow-DOM rules).
+- Added `ui-stepper` (ordered multi-page progress with status/disabled/roving
+  focus; not a tab strip) and `ui-dialog` (one controlled modal shell with
+  title, body/footer slots, focus trap/restore, Escape, and opt-in backdrop
+  close). Both are in `?window=ui-kit`.
+- The guided scenario plan is corrected: the scenario scope is greeting-free
+  everywhere, the greeting scope is the second step in G.Add, the universe
+  wizard, and standalone G.Greetings; see `docs/plans/guided-stepper.md`.
+  The `guided-chain` overlay was removed as a stopgap; the universe library
+  uses the one-shot `guided-card-form` until the stepper wizard lands.
+
 ## 2026-11-24 - Guided scopes and the universe chain (D-103, D-142, D-143)
 
 **Scope**
@@ -22,11 +38,12 @@ phase; do not log every commit here.
   one-item `scenarios` envelope and can defer greetings; `ParseGreetings`
   handles `first_messages`/`greetings`/a bare array. Reserves are scope-specific
   (1024 for greetings, 4096 otherwise).
-- The universe library's `guided draft` now opens `guided-chain`: a
+- The universe library's `guided draft` opened `guided-chain` in this slice: a
   sidebar/detail overlay for universe shell → parallel one-scenario requests →
-  per-scenario greetings, handing the assembled card to the normal editor.
-  G.Add shows all up to three same-universe examples with a reroll and asks for
-  2–4 distinct greetings; each scenario row adds G.Greetings.
+  per-scenario greetings. **Later removed as a stopgap** (see the UI entry
+  above); the one-shot `guided-card-form` and the planned stepper replace it.
+  G.Add showed all up to three same-universe examples with a reroll and asked
+  for 2–4 distinct greetings; each scenario row adds G.Greetings.
 - Deferred: D-143 seed/update notifications for shipped defaults.
 
 ## 2026-11-24 - Shared textarea content sizing
