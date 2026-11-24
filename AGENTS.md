@@ -23,6 +23,11 @@ decision is ambiguous, stop and ask; do not use implementation to discover the
 design. Small mechanical edits (a typo, a one-line fix) are exempt only when
 they change no behavior or shape.
 
+The plan must also include a **configuration-ownership audit** for anything that
+reads, writes, defaults, or overrides a runtime value: name the existing owner,
+the storage/read path, and the tests that prove inheritance and absence. If the
+value might already be configurable, find it or ask before adding anything.
+
 If the user says "planning only", record the plan and do not implement it.
 
 ## Working principle: reuse before adding
@@ -30,7 +35,9 @@ If the user says "planning only", record the plan and do not implement it.
 Do not design a new mechanism when an existing one can be adapted. Before
 adding a file, helper, route, component, setting key, or prompt block:
 
-1. Search for the existing owner by concept, not just by name.
+1. Search for the existing owner by concept, not just by name, and trace its
+   live path: editing surface → storage/config key → resolver/parser → request
+   body → consumer.
 2. Name the existing seam the change extends — a Scroll contributor, job runner,
    protocol/driver registry, `chatsettings` settings layer, gallery helper,
    `SparseOverrides`, `pick-panel`, `ui-tabs`, `library-shell`, or similar.
@@ -49,6 +56,48 @@ If you cannot name the existing mechanism, stop and record the gap in
 `docs/deferred.md` before writing new code. "It was easier to add a new one" is
 not a reason.
 
+## Working rule: configuration has one owner
+
+Every runtime value already has an owner. Before adding a constant, default,
+cap, timeout, reserve, request field, setting key, or UI control, trace the
+value end to end:
+
+```
+editing surface -> storage/config key -> resolver/parser -> request body -> consumer
+```
+
+Use the owner that already exists. A local value that duplicates a configurable
+setting is a second owner and is a bug, not a default. This applies even when
+the value seems obvious: completion caps, context sizes, sampling, stop
+strings, timeouts, stream flags, model ids, tokenizers, endpoints/auth,
+concurrency, image size/steps/CFG, prompt text, queue limits, and storage
+paths.
+
+- Never construct a provider option object (`ChatOptions`, `ImageOptions`, job
+  limits, prompt blocks) from scratch in a one-shot surface (guided, image
+  textgen, probe/test, reaction, maintenance task) when the connection/profile/
+  chat resolver already produces it. Consume the shared resolver/parser; list
+  any deliberate override in the plan, comment it at the call site, and pin it
+  with a test.
+- If a feature needs a value the existing owner does not expose, extend the
+  owner (or its resolver), not a parallel field/constant. If the owner is
+  genuinely missing, ask before creating it.
+- UI guards must use server-returned effective values (for example
+  `context_size` and `output_cap`). The browser must not recompute or invent a
+  cap/timeout/limit that the server owns.
+- A fallback is allowed only when the owner's value is absent, and it must be
+  named as a fallback. It is never allowed to override a present owner value.
+- Tests for a consumer must assert both inheritance (the owner's value reaches
+  the request) and absence (an unset owner value stays unset; no invented
+  default).
+
+The known owners are `api` rows (provider endpoint/auth/concurrency),
+connection `config`/`params` (`params.chat`, `params.image`, model, tokenizer),
+profile `user.config`, chat `universe_settings` plus `chatsettings` sparse
+overrides, universe card/scenario fields, shipped `defaults/`, and a small set
+of explicit job/scheduler constants. If a value could live in one of those, it
+does.
+
 ## Working style: ask before large ambiguous decisions
 
 Minor implementation details can be decided in place. Large or ambiguous
@@ -62,6 +111,9 @@ aspects must be raised before coding, not guessed:
 - If the user says "planning only", record the plan; do not implement it.
 - After reading the code, if the intended behavior is still unclear, ask rather
   than continuing on an assumption.
+- If a value might already live in a connection, profile, chat, universe, or
+  shipped default, find that owner before proposing a new field or constant. A
+  parallel setting is a design question, not an implementation detail.
 - Do not silently pick a direction for a large decision and then present it as
   settled; surface the ambiguity and wait.
 

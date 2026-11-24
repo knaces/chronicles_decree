@@ -54,7 +54,8 @@ item.
 | [plans/image-history-editing.md](plans/image-history-editing.md) | Deferred (2026-11-22) | D-110 chat-image placement: insert at a point, move across turns, group delete, regenerate in place, and a single/gallery viewer using the real `position` scale. |
 | [plans/promptbook-post-instructions.md](plans/promptbook-post-instructions.md) | Implemented 2026-11-23 | D-126 promptbook post placement and per-surface scope (`user`/`party`/`universe`), with the shipped Image trigger and User agency as post/user presets. |
 | [plans/data-structure.md](plans/data-structure.md) | Phases 0-3 landed | Phase 4: remove the legacy single-file defaults loader; decide on `CHRONICLES_DEFAULTS_DIR`. |
-| [plans/guided-stepper.md](plans/guided-stepper.md) | Planned 2026-11-24 | Phase 2: greeting-free scenario scope everywhere, shared guided step bodies, G.Add two-step, and the full universe wizard on `ui-stepper`; removes `guided-chain`. |
+| [plans/guided-stepper.md](plans/guided-stepper.md) | Implemented 2026-11-24 | Greeting-free scenario scope, shared guided step bodies, two-step G.Add, and the universe wizard on `ui-stepper`; `guided-chain` was removed. |
+| [plans/config-ownership.md](plans/config-ownership.md) | Deferred (large) 2026-11-24 | D-145: inventory and consolidate every duplicated/second-owner configuration value across connection, profile, chat, universe, defaults, image, Scroll, party, jobs, and the WebUI. |
 
 Other open items in [deferred.md](deferred.md) without a dedicated plan:
 D-031 retrieval/websearch, D-038 chat bundles (the only gap left in the sharing
