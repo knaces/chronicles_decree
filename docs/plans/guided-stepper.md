@@ -1,8 +1,9 @@
 # Guided stepper and the two-step scenario
 
-**Status:** Planned 2026-11-24. Supersedes the UI portion of
-[guided-scopes.md](guided-scopes.md); the server scope/template work there is
-retained.
+**Status:** Implemented 2026-11-24. The scenario scope is greeting-free
+everywhere; G.Add is a two-step stepper; the universe wizard is a four-step
+stepper. The greeting step is optional, and the universe wizard's scenario step
+is optional (a universe can be saved with no scenarios).
 **Related:** D-103, D-142, D-143, [ui-components.md](../ui-components.md),
 [theming.md](../theming.md).
 
@@ -26,8 +27,8 @@ independently in every surface.
   rules from `guided_scenario.txt`, and remove `first_messages` from the
   scenario schema. `ParseScenario` accepts an absent/empty list and always
   returns an empty list.
-- The **greeting scope** is the only producer of `first_messages`. It is
-  required after a scenario in the wizard/G.Add flows, and optional as a
+- The **greeting scope** is the only producer of `first_messages`. It is an
+  optional step after a scenario in the wizard/G.Add flows, and optional as a
   standalone addition on an existing scenario.
 - The universe scope remains the shell only.
 - No new server session state: the step state is in the browser; every request
@@ -52,15 +53,15 @@ independently in every surface.
 Split the current guided forms into reusable bodies so the dialogs and the
 wizard mount the same implementation:
 
-- `guided-universe-body` — brief, connection, payload count, advanced prompt,
+- `guided-universe-step` — brief, connection, payload count, advanced prompt,
   result summary (from `guided-card-form`).
-- `guided-scenario-body` — include toggles, same-universe examples + reroll,
+- `guided-scenario-step` — include toggles, same-universe examples + reroll,
   count/parallel, review with `scenario-fields` **without greetings** (from
   `guided-scenario-form`).
-- `guided-greeting-body` — brief, references, existing greetings, review list
+- `guided-greeting-step` — brief, references, existing greetings, review list
   (from `guided-greeting-form`).
-- Review — `universe-editor` bound to the assembled draft, with the normal save
-  path.
+- Review — a summary of the assembled draft, then **Use draft** hands it to the
+  normal `universe-editor`; the save path stays the editor's.
 
 `scenario-fields` keeps `hide-greetings` so the scenario body and the greeting
 body own their own fields without duplication.
@@ -72,8 +73,8 @@ Use `ui-stepper` inside the existing dialog (or a wider dialog) with two steps:
 1. **Scenario** — one scenario request, greeting-free; review/edit with
    `scenario-fields` (greetings hidden).
 2. **Greetings** — `guided-greeting-body` for the draft scenario; generate,
-   edit, add/remove; optional, but recommended. Then **Add scenario** appends
-   the scenario with its generated `first_messages`.
+   edit, add/remove; **optional**, with **Skip greetings & add** saving the
+   scenario with an empty `first_messages` array for later insertion.
 
 The same two-step surface is used for a new scenario in the universe wizard.
 Standalone G.Greetings runs the greeting body against an existing scenario.
@@ -82,17 +83,19 @@ Standalone G.Greetings runs the greeting body against an existing scenario.
 
 Full-page creation surface (settings-like), not a master-detail fork:
 
-1. **Universe shell** — `guided-universe-body`; result summary.
-2. **Scenarios** — `guided-scenario-body`; generate one or more in parallel,
+1. **Universe shell** — `guided-universe-step`; result summary.
+2. **Scenarios** — `guided-scenario-step`; generate one or more in parallel,
    edit/delete, generate more. Each accepted scenario is greeting-free.
-3. **Greetings** — for each accepted scenario, `guided-greeting-body`; status
+3. **Greetings** — for each accepted scenario, `guided-greeting-step`; status
    per scenario (none/draft/ready).
-4. **Review** — assembled card in `universe-editor`; save normally.
+4. **Review** — assembled card summary; **Use draft** loads it into
+   `universe-editor` where it saves normally.
 
-`ui-stepper` drives progress and status. Steps are revisitable; Next is gated
-on a valid universe for scenarios, and Review is available once a universe
-exists. Greetings may be skipped with a visible warning. The wizard owns
-in-memory step state; nothing saves until the normal editor save.
+`ui-stepper` drives progress and status. Steps are revisitable. The **scenario
+and greeting steps are optional**: a universe can be saved with no scenarios,
+and any scenario can keep an empty `first_messages` array. Review is available
+once a universe exists. The wizard owns in-memory step state; nothing saves
+until the normal editor save.
 
 ## Entry points and removal
 
@@ -100,10 +103,10 @@ in-memory step state; nothing saves until the normal editor save.
 - Universe editor `G.Add` opens the two-step scenario dialog.
 - Scenario row `G.Greetings` opens the greeting step standalone.
 - Remove the `guided-chain` overlay and its test (removed as a stopgap; the
-  universe library uses the one-shot `guided-card-form` until the wizard). The
-  server scope APIs, templates, profile guides, and `scenario-fields` stay.
-- The temporary one-shot universe form must not be presented as the final
-  multi-page creation flow.
+  universe library now opens `guided-wizard`). The server scope APIs,
+  templates, profile guides, and `scenario-fields` stay.
+- The one-shot `guided-card-form` remains the character-library draft, not the
+  universe creation flow.
 
 ## Phases
 

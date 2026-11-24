@@ -57,7 +57,6 @@ export function buildScenarioSource(
     includeLore: boolean;
     includeCharacters: boolean;
     examples: UniverseScenario[];
-    omitGreetings?: boolean;
   },
 ): GuidedScenarioSource {
   const universe: GuidedScenarioUniverse = {
@@ -75,7 +74,6 @@ export function buildScenarioSource(
     taken_names: guidedTakenNames(card),
     include_lore: options.includeLore,
     include_characters: options.includeCharacters,
-    omit_greetings: options.omitGreetings ?? false,
   };
   const lore = card.lorebook ?? {};
   if (options.includeLore && Object.keys(lore).length > 0) {

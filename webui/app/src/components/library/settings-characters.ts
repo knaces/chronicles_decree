@@ -482,7 +482,6 @@ export class SettingsCharacters extends LitElement {
       </library-shell>
       ${this._guidedOpen
         ? html`<guided-card-form
-            kind="character"
             @guided-close=${this.closeGuided}
             @guided-generated=${this.onGuided}
           ></guided-card-form>`

@@ -45,8 +45,6 @@ export interface GuidedScenarioSource {
   taken_names?: string[];
   include_lore?: boolean;
   include_characters?: boolean;
-  /** Ask for the scenario shape only; the greeting scope fills first_messages. */
-  omit_greetings?: boolean;
 }
 
 /** Context for one greeting set. */

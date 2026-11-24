@@ -4,6 +4,7 @@ import type { Connection, UniverseCard, UniverseScenario } from "../../api/types
 import { api } from "../../api/client";
 import { connections } from "../../state/connections";
 import { GuidedGreetingForm } from "./guided-greeting-form";
+import type { GuidedGreetingStep } from "./guided-greeting-step";
 import "./guided-greeting-form";
 
 function chatConnection(): Connection {
@@ -34,33 +35,12 @@ function scenario(): UniverseScenario {
   };
 }
 
-async function mount(): Promise<GuidedGreetingForm> {
-  vi.spyOn(api.guided, "get").mockResolvedValue({
-    catalog: { marker: "UR", macros: [], scopes: [] },
-    scopes: [],
-  });
-  vi.spyOn(api.guided, "preview").mockResolvedValue({
-    tokens: 100,
-    encoding: "cl100k_base",
-    context_size: 32000,
-    sections: [],
-  });
-  const el = document.createElement("guided-greeting-form") as GuidedGreetingForm;
-  el.card = card();
-  el.scenario = scenario();
-  document.body.appendChild(el);
-  await el.updateComplete;
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await el.updateComplete;
-  return el;
+function step(el: GuidedGreetingForm): GuidedGreetingStep {
+  return el.shadowRoot!.querySelector("guided-greeting-step") as GuidedGreetingStep;
 }
 
-function button(el: GuidedGreetingForm, label: string): HTMLButtonElement {
-  const found = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".actions button")].find(
-    (item) => item.textContent?.trim() === label,
-  );
-  if (!found) throw new Error(`button ${label} not found`);
-  return found;
+function primary(el: GuidedGreetingForm): HTMLButtonElement {
+  return step(el).shadowRoot!.querySelector<HTMLButtonElement>(".primary")!;
 }
 
 afterEach(() => {
@@ -69,18 +49,35 @@ afterEach(() => {
 });
 
 describe("guided-greeting-form", () => {
-  it("drafts a greeting set and emits the edited list", async () => {
+  it("drafts a greeting set through the shared step and emits the edited list", async () => {
     vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
     vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
+    vi.spyOn(api.guided, "get").mockResolvedValue({
+      catalog: { marker: "UR", macros: [], scopes: [] },
+      scopes: [],
+    });
+    vi.spyOn(api.guided, "preview").mockResolvedValue({
+      tokens: 100,
+      encoding: "cl100k_base",
+      context_size: 32000,
+      sections: [],
+    });
     const call = vi.spyOn(api.guided, "card").mockResolvedValue({
       kind: "greeting",
       greetings: ["The bell rings.", "The lamp is out."],
     });
 
-    const el = await mount();
-    button(el, "Generate greetings").click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    const el = document.createElement("guided-greeting-form") as GuidedGreetingForm;
+    el.card = card();
+    el.scenario = scenario();
+    document.body.appendChild(el);
     await el.updateComplete;
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await step(el).updateComplete;
+
+    primary(el).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await step(el).updateComplete;
 
     expect(call).toHaveBeenCalledTimes(1);
     const [_kind, _brief, connectionId, body] = call.mock.calls[0];
@@ -88,15 +85,15 @@ describe("guided-greeting-form", () => {
     expect(body?.greeting?.scenario.name).toBe("low_tide");
     expect(body?.greeting?.existing).toEqual(["The bell rings."]);
 
-    const boxes = [...el.shadowRoot!.querySelectorAll<HTMLTextAreaElement>(".greetings textarea")];
+    const boxes = [...step(el).shadowRoot!.querySelectorAll<HTMLTextAreaElement>(".greetings textarea")];
     expect(boxes).toHaveLength(2);
     boxes[1].value = "The lamp is out upstairs.";
     boxes[1].dispatchEvent(new Event("input", { bubbles: true }));
-    await el.updateComplete;
+    await step(el).updateComplete;
 
     const used: string[][] = [];
     el.addEventListener("guided-greetings", (e) => used.push((e as CustomEvent<string[]>).detail));
-    button(el, "Use greetings").click();
+    primary(el).click();
     expect(used).toEqual([["The bell rings.", "The lamp is out upstairs."]]);
   });
 });

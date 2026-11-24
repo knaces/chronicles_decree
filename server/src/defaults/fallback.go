@@ -104,7 +104,7 @@ Rules: 2-3 instruction sets (at least two required), exactly one required post i
 				User:   "User brief:\n{{input}}\n\nCreate the complete character sheet now.",
 			},
 			Scenario: GuidedPrompt{
-				Template: `You draft exactly ONE scenario for an existing Chronicles Decree universe. A scenario is a single-select finetune layered on the universe's base instructions: a situation, scope, pacing mode, and opening greetings. Return only the JSON object below.
+				Template: `You draft exactly ONE scenario for an existing Chronicles Decree universe. A scenario is a single-select finetune layered on the universe's base instructions: a situation, scope, pacing mode, and rules. Greetings are a separate step; do not write first_messages. Return only the JSON object below.
 
 {{METADATA}}
 
@@ -124,8 +124,8 @@ Rules: 2-3 instruction sets (at least two required), exactly one required post i
 {{scenario_schema}}
 
 {{IF UR:## User request}}`,
-				Schema: `{"name":"lower_snake_case","note":"when to pick this scenario","instruction":"the scenario prompt text","post_instruction":"optional scenario-scoped tail","image_style":"","first_messages":["opening 1","opening 2"]}
-Rules: exactly one scenario; a name unique within the universe; when greetings are requested write 2-4 distinct first messages, otherwise an empty array. Never decide for {{user}}.`,
+				Schema: `{"name":"lower_snake_case","note":"when to pick this scenario","instruction":"the scenario prompt text","post_instruction":"optional scenario-scoped tail","image_style":""}
+Rules: exactly one scenario; a name unique within the universe; do not include first_messages (greetings are a separate step). Never decide for {{user}}.`,
 			},
 			Greeting: GuidedPrompt{
 				Template: `You write 2-4 opening greetings for one scenario. Each greeting is a first assistant turn: an entry point into the scene, not a plot outline, and it never decides what {{user}} does or says. Return only the JSON object below.

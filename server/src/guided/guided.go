@@ -62,9 +62,6 @@ type ScenarioSource struct {
 	TakenNames        []string                  `json:"taken_names,omitempty"`
 	IncludeLore       bool                      `json:"include_lore,omitempty"`
 	IncludeCharacters bool                      `json:"include_characters,omitempty"`
-	// OmitGreetings asks for the scenario shape only; the greeting scope fills
-	// first_messages afterwards. Zero value includes them.
-	OmitGreetings bool `json:"omit_greetings,omitempty"`
 }
 
 // GreetingSource is the context for one greeting set.
@@ -213,11 +210,10 @@ func scenarioVariables(prompt defaults.GuidedPrompt, source ScenarioSource) (map
 		"schema":          prompt.Schema,
 	}
 	flags := map[string]bool{
-		"UR":        true,
-		"L":         false,
-		"C":         false,
-		"EXAMPLE":   false,
-		"GREETINGS": !source.OmitGreetings,
+		"UR":      true,
+		"L":       false,
+		"C":       false,
+		"EXAMPLE": false,
 	}
 	if source.IncludeLore {
 		if lore := formatLore(source.Lore); lore != "" {
@@ -250,11 +246,10 @@ func greetingVariables(prompt defaults.GuidedPrompt, source GreetingSource) (map
 		"schema":             prompt.Schema,
 	}
 	flags := map[string]bool{
-		"UR":        true,
-		"L":         false,
-		"C":         false,
-		"EXISTING":  len(source.Existing) > 0,
-		"GREETINGS": true,
+		"UR":       true,
+		"L":        false,
+		"C":        false,
+		"EXISTING": len(source.Existing) > 0,
 	}
 	if source.IncludeLore {
 		if lore := formatLore(source.Lore); lore != "" {
@@ -521,7 +516,7 @@ func Parse(kind Kind, text string) (Result, error) {
 		sheet.Images = nil
 		return Result{Kind: kind, Name: sheet.Name, Character: &sheet}, nil
 	case KindScenario:
-		return ParseScenario(text, nil, true)
+		return ParseScenario(text, nil)
 	case KindGreeting:
 		return ParseGreetings(text)
 	default:
@@ -531,9 +526,9 @@ func Parse(kind Kind, text string) (Result, error) {
 
 // ParseScenario validates one scenario draft. `takenNames` (from the current
 // card) is used only for collision checks and never enters the prompt.
-// `requireGreetings` is false when the chain defers first_messages to the
-// greeting scope.
-func ParseScenario(text string, takenNames []string, requireGreetings bool) (Result, error) {
+// Greetings are a separate insertion step and are never accepted here; any
+// first_messages the model returns are dropped.
+func ParseScenario(text string, takenNames []string) (Result, error) {
 	raw, err := ExtractJSON(text)
 	if err != nil {
 		return Result{}, err
@@ -577,10 +572,9 @@ func ParseScenario(text string, takenNames []string, requireGreetings bool) (Res
 	if taken[sc.Name] {
 		return Result{}, fmt.Errorf("%w: scenario name %q is already used in this universe", apperr.ErrValidation, sc.Name)
 	}
-	sc.FirstMessages = cleanList(sc.FirstMessages, 0)
-	if requireGreetings && len(sc.FirstMessages) == 0 {
-		return Result{}, fmt.Errorf("%w: scenario needs at least one first message", apperr.ErrValidation)
-	}
+	// Scenario scope is greeting-free by contract; the greeting step fills
+	// first_messages later and may be skipped.
+	sc.FirstMessages = nil
 	return Result{Kind: KindScenario, Name: sc.Name, Scenario: &sc}, nil
 }
 
@@ -798,7 +792,6 @@ func Documentation() Catalog {
 					{Name: "L", Description: "True when lore is included and non-empty."},
 					{Name: "C", Description: "True when the cast is included and non-empty."},
 					{Name: "EXAMPLE", Description: "True when existing scenarios are available as examples."},
-					{Name: "GREETINGS", Description: "True when this call should also write first_messages."},
 				},
 			},
 			{

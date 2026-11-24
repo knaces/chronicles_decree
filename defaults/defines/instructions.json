@@ -220,11 +220,10 @@ Create the complete character sheet now.>>>
   "note": "when to pick this scenario (meta only; never sent to the model)",
   "instruction": "the scenario's prompt text, layered onto the universe's active base instructions",
   "post_instruction": "optional scenario-scoped closing prompt text",
-  "image_style": "",
-  "first_messages": ["opening 1", "opening 2"]
+  "image_style": ""
 }
 
-Rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; when greetings are requested write 2-4 distinct first messages (each an entry point, not a plot rail), otherwise return an empty array; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference data as context, not as text to copy.>>>,
+Rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; do not include `first_messages` or any greeting prose—greetings are generated in a separate step; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference data as context, not as text to copy.>>>,
 			},
 			"greeting": {
 				"schema": <<<Return ONLY one JSON object. No markdown fences, no commentary, no trailing text.

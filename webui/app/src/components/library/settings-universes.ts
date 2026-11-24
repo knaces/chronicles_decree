@@ -12,7 +12,7 @@ import { universeImageURL } from "../../state/entity-images";
 import "../ui/pick-panel";
 import "./universe-editor";
 import "./library-shell";
-import "./guided-card-form";
+import "./guided-wizard";
 import type { PickFilterOption, PickItem, PickSortOption } from "../ui/pick-panel";
 import { PICK_SORTS } from "../ui/pick-panel";
 import { errorMessage } from "../../api/errors";
@@ -477,11 +477,10 @@ export class SettingsUniverses extends LitElement {
         </div>
       </library-shell>
       ${this._guidedOpen
-        ? html`<guided-card-form
-            kind="universe"
+        ? html`<guided-wizard
             @guided-close=${this.closeGuided}
             @guided-generated=${this.onGuided}
-          ></guided-card-form>`
+          ></guided-wizard>`
         : null}
     `;
   }

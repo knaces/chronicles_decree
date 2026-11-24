@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { api } from "../../api/client";
 import { connections } from "../../state/connections";
 import "./universe-editor";
 import {
@@ -428,6 +429,10 @@ describe("universe editor", () => {
   it("opens G.Add, adds the reviewed scenario, and closes from the X", async () => {
     vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
     vi.spyOn(connections, "load").mockResolvedValue([]);
+    vi.spyOn(api.guided, "get").mockResolvedValue({
+      catalog: { marker: "UR", macros: [], scopes: [] },
+      scopes: [],
+    });
     const el = await mount();
     const root = el.shadowRoot!;
     const block = scenarioBlock(root);
@@ -436,9 +441,16 @@ describe("universe editor", () => {
     )!;
     gadd.click();
     await el.updateComplete;
-    const dialog = root.querySelector("guided-scenario-form") as HTMLElement;
+    const dialog = root.querySelector("guided-scenario-form") as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
     expect(dialog).not.toBeNull();
-    (dialog.shadowRoot!.querySelector(".close") as HTMLButtonElement).click();
+    await dialog.updateComplete;
+    const shell = dialog.shadowRoot!.querySelector("ui-dialog") as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    await shell.updateComplete;
+    (shell.shadowRoot!.querySelector(".close") as HTMLButtonElement).click();
     await el.updateComplete;
     expect(root.querySelector("guided-scenario-form")).toBeNull();
 
@@ -470,6 +482,10 @@ describe("universe editor", () => {
   it("rejects a guided scenario name that already exists", async () => {
     vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
     vi.spyOn(connections, "load").mockResolvedValue([]);
+    vi.spyOn(api.guided, "get").mockResolvedValue({
+      catalog: { marker: "UR", macros: [], scopes: [] },
+      scopes: [],
+    });
     const el = document.createElement("universe-editor") as UniverseEditor;
     el.card = {
       ...card(),

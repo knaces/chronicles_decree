@@ -4,6 +4,8 @@ import type { Connection, UniverseCard, UniverseScenario } from "../../api/types
 import { api } from "../../api/client";
 import { connections } from "../../state/connections";
 import { GuidedScenarioForm } from "./guided-scenario-form";
+import type { GuidedScenarioStep } from "./guided-scenario-step";
+import type { GuidedGreetingStep } from "./guided-greeting-step";
 import "./guided-scenario-form";
 
 function chatConnection(): Connection {
@@ -37,200 +39,145 @@ function card(): UniverseCard {
   };
 }
 
-function draft(): UniverseScenario {
-  return {
-    name: "fogbound_arrival",
-    note: "a quiet arrival",
-    instruction: "Fog crawls over the pier.",
-    post_instruction: "End on the bell.",
-    image_style: "",
-    first_messages: ["The bell rings."],
-  };
+function scenario(): UniverseScenario {
+  return { name: "fogbound_arrival", instruction: "Fog crawls over the pier." };
 }
 
-async function mount(): Promise<GuidedScenarioForm> {
+function shell(el: GuidedScenarioForm): HTMLElement {
+  return el.shadowRoot!.querySelector("ui-dialog") as HTMLElement;
+}
+
+function scenarioStep(el: GuidedScenarioForm): GuidedScenarioStep {
+  return el.shadowRoot!.querySelector("guided-scenario-step") as GuidedScenarioStep;
+}
+
+function greetingStep(el: GuidedScenarioForm): GuidedGreetingStep {
+  return el.shadowRoot!.querySelector("guided-greeting-step") as GuidedGreetingStep;
+}
+
+function primary(step: GuidedScenarioStep | GuidedGreetingStep): HTMLButtonElement {
+  return step.shadowRoot!.querySelector<HTMLButtonElement>(".primary")!;
+}
+
+async function tick(): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+async function mount(list: Connection[] = [chatConnection()]): Promise<GuidedScenarioForm> {
+  vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
+  vi.spyOn(connections, "load").mockResolvedValue(list);
   vi.spyOn(api.guided, "get").mockResolvedValue({
     catalog: { marker: "UR", macros: [], scopes: [] },
     scopes: [],
+  });
+  vi.spyOn(api.guided, "preview").mockResolvedValue({
+    tokens: 100,
+    encoding: "cl100k_base",
+    context_size: 32000,
+    sections: [],
   });
   const el = document.createElement("guided-scenario-form") as GuidedScenarioForm;
   el.card = card();
   document.body.appendChild(el);
   await el.updateComplete;
-  await new Promise((resolve) => setTimeout(resolve, 0));
+  await tick();
   await el.updateComplete;
+  await scenarioStep(el)?.updateComplete;
   return el;
 }
 
-function generateButton(el: GuidedScenarioForm): HTMLButtonElement {
-  return [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".actions button")].find(
-    (button) => button.textContent?.trim() === "Generate" || button.textContent?.trim() === "Drafting…",
-  )!;
-}
-
-function actionButton(el: GuidedScenarioForm, label: string): HTMLButtonElement {
-  const found = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".actions button")].find(
-    (button) => button.textContent?.trim() === label,
-  );
-  if (!found) throw new Error(`button ${label} not found`);
-  return found;
+async function enterScenarioBrief(el: GuidedScenarioForm, brief = "a fogbound arrival"): Promise<void> {
+  const step = scenarioStep(el);
+  await step.updateComplete;
+  const textarea = step.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;
+  textarea.value = brief;
+  textarea.dispatchEvent(new Event("input", { bubbles: true }));
+  await step.updateComplete;
 }
 
 afterEach(() => {
   document.body.innerHTML = "";
   vi.restoreAllMocks();
-  vi.useRealTimers();
 });
 
 describe("guided-scenario-form", () => {
-  it("sends the selected references and adds the reviewed scenario", async () => {
-    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
-    vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
-    const preview = vi.spyOn(api.guided, "preview").mockResolvedValue({
-      tokens: 1234,
-      encoding: "cl100k_base",
-      context_size: 32000,
-      sections: [],
-    });
-    const cardCall = vi.spyOn(api.guided, "card").mockResolvedValue({
-      kind: "scenario",
-      name: "fogbound_arrival",
-      scenario: draft(),
+  it("runs scenario -> greetings and emits the scenario", async () => {
+    const call = vi.spyOn(api.guided, "card").mockImplementation(async (kind) => {
+      if (kind === "scenario") {
+        return { kind: "scenario", name: "fogbound_arrival", scenario: scenario() };
+      }
+      return { kind: "greeting", greetings: ["The bell rings.", "The lamp is out."] };
     });
 
     const el = await mount();
-    const textarea = el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;
-    textarea.value = "a fogbound arrival";
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    await el.updateComplete;
-    await new Promise((resolve) => setTimeout(resolve, 420));
-    await el.updateComplete;
-    expect(preview).toHaveBeenCalled();
-    expect(el.shadowRoot!.querySelector(".payload")!.textContent).toContain("1,234");
+    await enterScenarioBrief(el);
+    primary(scenarioStep(el)).click();
+    await tick();
+    await scenarioStep(el).updateComplete;
 
-    generateButton(el).click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await el.updateComplete;
-
-    expect(cardCall).toHaveBeenCalledTimes(1);
-    const [kind, brief, connectionId, options] = cardCall.mock.calls[0];
-    expect(kind).toBe("scenario");
-    expect(brief).toBe("a fogbound arrival");
+    expect(call).toHaveBeenCalledTimes(1);
+    const [_kind, _brief, connectionId, body] = call.mock.calls[0];
     expect(connectionId).toBe(7);
-    if (!options?.scenario) throw new Error("scenario source was not sent");
-    const source = options.scenario;
-    expect(source.lore).toEqual(card().lorebook);
-    expect(source.characters).toHaveLength(1);
-    expect(source.examples).toHaveLength(2);
-    expect(source.taken_names).toEqual(["core", "low_tide", "high_tide"]);
-    expect(el.shadowRoot!.querySelector("scenario-fields")).not.toBeNull();
+    expect(body?.scenario?.lore).toEqual(card().lorebook);
+    expect(body?.scenario?.characters).toHaveLength(1);
+    expect(body?.scenario?.examples).toHaveLength(2);
+    expect(body?.scenario?.taken_names).toEqual(["core", "low_tide", "high_tide"]);
+
+    primary(scenarioStep(el)).click();
+    await tick();
+    await el.updateComplete;
+    await greetingStep(el).updateComplete;
+    expect(greetingStep(el)).not.toBeNull();
+
+    primary(greetingStep(el)).click();
+    await tick();
+    await greetingStep(el).updateComplete;
 
     const added: UniverseScenario[] = [];
-    el.addEventListener("guided-scenario-add", (e) => added.push((e as CustomEvent<UniverseScenario>).detail));
-    actionButton(el, "Add scenario").click();
+    el.addEventListener("guided-scenario-add", (e) =>
+      added.push((e as CustomEvent<UniverseScenario>).detail),
+    );
+    primary(greetingStep(el)).click();
     expect(added).toHaveLength(1);
     expect(added[0].name).toBe("fogbound_arrival");
-    expect(added[0].first_messages).toEqual(["The bell rings."]);
+    expect(added[0].first_messages).toEqual(["The bell rings.", "The lamp is out."]);
   });
 
-  it("goes back to the brief with input and settings preserved", async () => {
-    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
-    vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
-    vi.spyOn(api.guided, "preview").mockResolvedValue({
-      tokens: 100,
-      encoding: "cl100k_base",
-      context_size: 32000,
-      sections: [],
-    });
-    const cardCall = vi.spyOn(api.guided, "card").mockResolvedValue({
+  it("allows saving a scenario with no greetings", async () => {
+    vi.spyOn(api.guided, "card").mockResolvedValue({
       kind: "scenario",
       name: "fogbound_arrival",
-      scenario: draft(),
+      scenario: scenario(),
     });
-
     const el = await mount();
-    const textarea = el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;
-    textarea.value = "a fogbound arrival";
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
+    await enterScenarioBrief(el);
+    primary(scenarioStep(el)).click();
+    await tick();
+    await scenarioStep(el).updateComplete;
+    primary(scenarioStep(el)).click();
+    await tick();
     await el.updateComplete;
-    generateButton(el).click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await el.updateComplete;
-    expect(el.shadowRoot!.querySelector("scenario-fields")).not.toBeNull();
 
-    actionButton(el, "Back").click();
-    await el.updateComplete;
-    expect(el.shadowRoot!.querySelector("scenario-fields")).toBeNull();
-    const again = el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;
-    expect(again.value).toBe("a fogbound arrival");
-    expect(el.shadowRoot!.querySelector("select")).not.toBeNull();
-
-    generateButton(el).click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await el.updateComplete;
-    expect(cardCall).toHaveBeenCalledTimes(2);
+    const added: UniverseScenario[] = [];
+    el.addEventListener("guided-scenario-add", (e) =>
+      added.push((e as CustomEvent<UniverseScenario>).detail),
+    );
+    (el.shadowRoot!.querySelector(".footer .primary") as HTMLButtonElement).click();
+    expect(added).toHaveLength(1);
+    expect(added[0].first_messages).toEqual([]);
   });
 
-  it("closes from the top-right X but ignores an outside click", async () => {
-    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
-    vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
+  it("closes from the dialog X, ignores the backdrop, and disables generate without a connection", async () => {
     const el = await mount();
     let closed = 0;
     el.addEventListener("guided-close", () => closed++);
-    el.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    (shell(el).shadowRoot!.querySelector(".backdrop") as HTMLElement).click();
     expect(closed).toBe(0);
-    const close = el.shadowRoot!.querySelector(".close") as HTMLButtonElement;
-    expect(close.getAttribute("aria-label")).toBe("Close guided scenario");
-    close.click();
+    (shell(el).shadowRoot!.querySelector(".close") as HTMLButtonElement).click();
     expect(closed).toBe(1);
-  });
 
-  it("closes on Escape", async () => {
-    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
-    vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
-    const el = await mount();
-    let closed = 0;
-    el.addEventListener("guided-close", () => closed++);
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-    expect(closed).toBe(1);
-  });
-
-  it("disables Generate without a chat connection", async () => {
-    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
-    vi.spyOn(connections, "load").mockResolvedValue([]);
-    const el = await mount();
-    const textarea = el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;
-    textarea.value = "a fogbound arrival";
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    await el.updateComplete;
-    expect(generateButton(el).disabled).toBe(true);
-  });
-
-  it("drops lore from the payload when the toggle is off", async () => {
-    vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
-    vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
-    vi.spyOn(api.guided, "preview").mockResolvedValue({
-      tokens: 100,
-      encoding: "cl100k_base",
-      context_size: 32000,
-      sections: [],
-    });
-    const cardCall = vi.spyOn(api.guided, "card").mockResolvedValue({
-      kind: "scenario",
-      name: "fogbound_arrival",
-      scenario: draft(),
-    });
-
-    const el = await mount();
-    const toggles = [...el.shadowRoot!.querySelectorAll("ui-toggle")] as HTMLElement[];
-    toggles[0].dispatchEvent(new CustomEvent("change", { detail: false }));
-    const textarea = el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;
-    textarea.value = "a fogbound arrival";
-    textarea.dispatchEvent(new Event("input", { bubbles: true }));
-    await el.updateComplete;
-    generateButton(el).click();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    await el.updateComplete;
-    expect(cardCall.mock.calls[0][3]?.scenario?.lore).toBeUndefined();
+    const empty = await mount([]);
+    await enterScenarioBrief(empty);
+    expect(primary(scenarioStep(empty)).disabled).toBe(true);
   });
 });

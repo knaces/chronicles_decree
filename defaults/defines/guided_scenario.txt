@@ -28,9 +28,8 @@ Read the Universe's `instructions` and `post_instructions` to identify its base 
 - **Keep fields distinct and non-repetitive:**
   - `instruction` covers the bullet points above: setup, stance, lore anchors, active rules, and subject bias.
   - `post_instruction` is a brief late-prompt reminder enforcing active tension, franchise-rule adherence, or a tone/bias check—distinct from `instruction`.
-- **`first_messages` are entry points:** each entry is the first assistant turn committed into chat history. It opens a scene or event from a distinct angle without railroading {{user}}'s next action. It is not a plot outline and it never writes {{user}}'s response.
-{{IF GREETINGS:- **Greeting count:** write 2-4 distinct `first_messages`, varying the entry angle (time of day, location, who is present, relationship already in motion, arriving versus already inside). Each must work on its own as the chat's opening.}}
-- **Formatting & macros:** use `{{user}}` (and `{{universe}}` / `{{allparty}}` / `{{allnotuser}}` when relevant), hidden `<!-- ... -->` HTML comments within `first_messages` sparingly when helpful for silent starting state, scene context, or instructions (hidden from the UI but read by the model), and `<<< ... >>>` delimiters matching the target schema.
+- **Greetings are a separate step:** do not write `first_messages`, greeting prose, or an opening scene in this scenario. The scenario describes the situation, scope, and rules; a later greeting step generates the selectable entry points and inserts them into the scenario.
+- **Formatting & macros:** use `{{user}}` (and `{{universe}}` / `{{allparty}}` / `{{allnotuser}}` when relevant) and `<<< ... >>>` delimiters matching the target schema. Do not use HTML comments or write greeting text here.
 - Do not include connection, model, API, or provider details. Do not mention these design instructions in the card text.
 
 ---

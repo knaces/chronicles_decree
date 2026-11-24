@@ -319,11 +319,11 @@ func TestParseScenarioSupportsTextBlocksAndRejectsCollisions(t *testing.T) {
 	t.Parallel()
 	text := `{"name":"fogbound","instruction":<<<Fog {and} "quotes" crawl over {{user}}'s pier.>>>,
 		"first_messages":[<<<The bell rings.>>>]}`
-	res, err := ParseScenario(text, []string{"core", "fogbound"}, true)
+	res, err := ParseScenario(text, []string{"core", "fogbound"})
 	if err == nil {
 		t.Fatalf("collision accepted: %+v", res)
 	}
-	res, err = ParseScenario(text, []string{"core"}, true)
+	res, err = ParseScenario(text, []string{"core"})
 	if err != nil {
 		t.Fatalf("ParseScenario: %v", err)
 	}
@@ -333,24 +333,27 @@ func TestParseScenarioSupportsTextBlocksAndRejectsCollisions(t *testing.T) {
 	if res.Scenario.Instruction != `Fog {and} "quotes" crawl over {{user}}'s pier.` {
 		t.Fatalf("instruction = %q", res.Scenario.Instruction)
 	}
-	if _, err := ParseScenario(`{"name":"x","first_messages":[" "]}`, nil, true); err == nil {
-		t.Fatal("scenario without a greeting should fail")
+	if len(res.Scenario.FirstMessages) != 0 {
+		t.Fatalf("scenario scope must be greeting-free: %+v", res.Scenario.FirstMessages)
 	}
-	if res, err := ParseScenario(`{"name":"x","first_messages":[" "]}`, nil, false); err != nil || res.Scenario == nil {
-		t.Fatalf("greeting-less scenario should pass: %v", err)
+	if _, err := ParseScenario(`{"name":"x"}`, nil); err != nil {
+		t.Fatalf("greeting-free scenario should pass: %v", err)
 	}
-	if _, err := ParseScenario(`{"name":"","first_messages":["hi"]}`, nil, true); err == nil {
+	if _, err := ParseScenario(`{"name":"","first_messages":["hi"]}`, nil); err == nil {
 		t.Fatal("scenario without a name should fail")
 	}
 }
 
 func TestParseScenarioAcceptsOneItemEnvelope(t *testing.T) {
 	t.Parallel()
-	res, err := ParseScenario(`{"scenarios":[{"name":"one","first_messages":["hi"]}]}`, nil, true)
+	res, err := ParseScenario(`{"scenarios":[{"name":"one","first_messages":["hi"]}]}`, nil)
 	if err != nil || res.Scenario == nil || res.Name != "one" {
 		t.Fatalf("result = %+v, %v", res, err)
 	}
-	if _, err := ParseScenario(`{"scenarios":[{"name":"one"},{"name":"two"}]}`, nil, true); err == nil {
+	if len(res.Scenario.FirstMessages) != 0 {
+		t.Fatalf("envelope greetings leaked: %+v", res.Scenario.FirstMessages)
+	}
+	if _, err := ParseScenario(`{"scenarios":[{"name":"one"},{"name":"two"}]}`, nil); err == nil {
 		t.Fatal("multi-scenario envelope should fail")
 	}
 }

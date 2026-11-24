@@ -960,15 +960,15 @@
 | `webui/app/src/components/library/character-editor.test.ts` | reloads its draft when the editor key changes |
 | `webui/app/src/components/library/guided-card-form.test.ts` | guided-card-form |
 | `webui/app/src/components/library/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
-| `webui/app/src/components/library/guided-greeting-form.test.ts` | drafts a greeting set and emits the edited list |
+| `webui/app/src/components/library/guided-greeting-form.test.ts` | drafts a greeting set through the shared step and emits the edited list |
 | `webui/app/src/components/library/guided-greeting-form.test.ts` | guided-greeting-form |
-| `webui/app/src/components/library/guided-scenario-form.test.ts` | closes from the top-right X but ignores an outside click |
-| `webui/app/src/components/library/guided-scenario-form.test.ts` | closes on Escape |
-| `webui/app/src/components/library/guided-scenario-form.test.ts` | disables Generate without a chat connection |
-| `webui/app/src/components/library/guided-scenario-form.test.ts` | drops lore from the payload when the toggle is off |
-| `webui/app/src/components/library/guided-scenario-form.test.ts` | goes back to the brief with input and settings preserved |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | allows saving a scenario with no greetings |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | closes from the dialog X, ignores the backdrop, and disables generate without a connection |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | guided-scenario-form |
-| `webui/app/src/components/library/guided-scenario-form.test.ts` | sends the selected references and adds the reviewed scenario |
+| `webui/app/src/components/library/guided-scenario-form.test.ts` | runs scenario -> greetings and emits the scenario |
+| `webui/app/src/components/library/guided-wizard.test.ts` | allows skipping scenarios and greetings |
+| `webui/app/src/components/library/guided-wizard.test.ts` | assembles universe, scenario, and greeting and emits the card |
+| `webui/app/src/components/library/guided-wizard.test.ts` | guided-wizard |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |

@@ -29,7 +29,7 @@ A screen may own layout and state, but not a new control vocabulary.
 |---|---|---|---|---|
 | `ui-tabs` | `ui/ui-tabs.ts` | Tabbed panels (settings, chat settings) | `tabs`, `active`, `panel-prefix`; emits `tab-select`; ARIA `tablist`/`tab`, roving tabindex | Chat Settings, UI kit |
 | `ui-stepper` | `ui/ui-stepper.ts` | Multi-page creation with next/back and completion | `steps`, `active`, `orientation`, `label`; emits `step-select`; `aria-current="step"` | Guided wizard, G.Add two-step flow |
-| `ui-dialog` | `ui/ui-dialog.ts` | Generic modal shell | `open`, `heading`, `label`, `width`, `busy`, `close-on-backdrop`; slots `default`/`footer`; emits `dialog-close`; focus trap/restore | Guided forms (planned), UI kit |
+| `ui-dialog` | `ui/ui-dialog.ts` | Generic modal shell | `open`, `heading`, `label`, `width`, `busy`, `close-on-backdrop`; slots `default`/`footer`; emits `dialog-close`; focus trap/restore | Guided forms (character draft, G.Add, greetings), UI kit |
 | `prompt-dialog` | `overlays/prompt-dialog.ts` | Confirm / text / secret / info singleton | `confirmAction`, `promptText`, `promptSecret`, `infoDialog` | Everywhere |
 | `ui-popover` | `ui/ui-popover.ts` | Anchored dismissible panel (non-modal) | `open`, `anchor`, `placement`, `panelRole`; emits `popover-close` | Party committed-turn reader, UI kit |
 | `ui-help` | `ui/ui-help.ts` | The one label/heading tooltip | `label`, `text`; `role="tooltip"` | Editors and settings |
@@ -56,7 +56,7 @@ A screen may own layout and state, but not a new control vocabulary.
 
 | Need | Use | Do not |
 |---|---|---|
-| Modal with arbitrary content | `ui-dialog` (planned refactor of the guided forms) | Hand-rolled `position: fixed` overlay |
+| Modal with arbitrary content | `ui-dialog` | Hand-rolled `position: fixed` overlay |
 | Confirm/text/secret | `prompt-dialog` | A second modal implementation |
 | Anchored non-modal panel | `ui-popover` | `position: absolute` inside scrollers |
 | Label tooltip | `ui-help` | Native `title` for explainer copy |
@@ -89,6 +89,14 @@ A screen may own layout and state, but not a new control vocabulary.
   behavior.
 - **Tabs vs stepper:** tabs switch views; a stepper represents ordered progress
   with completion/disabled/validation. Do not use one for the other.
+- **Guided flows:** `ui-stepper` is the progress control and `ui-dialog` (or
+  the full-screen `guided-wizard`) is the shell. The step bodies
+  (`guided-universe-step`, `guided-scenario-step`, `guided-greeting-step`) are
+  feature components under `components/library/`, not a second UI layer: the
+  wizard and the dialogs host the same bodies so a step cannot drift between
+  surfaces. The scenario body is greeting-free; the greeting body is the only
+  producer of `first_messages`; both are optional and can accept an empty
+  batch.
 - **Tokens:** use `--space-*`, `--radius*`, `--font-*`, and semantic colors.
   Off-scale pixels are allowed only where the scale has no step.
 - **No local theme:** never hardcode a palette or a second spacing scale; add a

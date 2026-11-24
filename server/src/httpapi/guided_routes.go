@@ -209,7 +209,7 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 	var result guided.Result
 	switch kind {
 	case guided.KindScenario:
-		result, err = guided.ParseScenario(text, req.Scenario.TakenNames, !req.Scenario.OmitGreetings)
+		result, err = guided.ParseScenario(text, req.Scenario.TakenNames)
 	case guided.KindGreeting:
 		result, err = guided.ParseGreetings(text)
 	default:

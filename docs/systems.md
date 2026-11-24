@@ -1358,15 +1358,19 @@ response modes are distinct and must not be described as one path:
   copy. Settings → Profile → Guided generation owns the editor
   (`<settings-guided>` + `<guided-help>`), and the wizard can override a
   template for one run. Character keeps the original System/Schema/User shape.
-  `<guided-card-form>` is the one-shot character/universe dialog (the universe
-  draft is the shell only); `<guided-scenario-form>` is the standalone **G.Add**
-  (one scenario per request; the planned two-step split moves greetings out of
-  the same call); `<guided-greeting-form>` is the greeting set for one scenario.
-  The multi-page universe wizard and two-step G.Add are planned in
-  [plans/guided-stepper.md](plans/guided-stepper.md) using `ui-stepper` and the
-  shared step bodies; the earlier `guided-chain` overlay was removed. A scenario request carries the current card
+  `<guided-card-form>` is the one-shot character draft (the shared
+  `guided-universe-step` is the universe shell wizard's first page);
+  `<guided-scenario-form>` is the standalone **G.Add** two-step flow
+  (Scenario → optional Greetings → Add); `<guided-greeting-form>` is the
+  greeting set for one scenario. The multi-page universe wizard
+  (`<guided-wizard>`) and two-step G.Add share the step bodies
+  (`guided-universe-step`/`guided-scenario-step`/`guided-greeting-step`) and
+  use `ui-stepper`; a scenario request carries the current card
   (`ScenarioUniverse`), optional `lore`/`characters`, sampled full `examples`,
-  validation-only `taken_names`, and `omit_greetings` for the chain.
+  and validation-only `taken_names`. The scenario scope is greeting-free: any
+  `first_messages` the model returns are dropped, and the greeting scope is
+  the only producer. Both the scenario and greeting steps can be skipped
+  (empty arrays are valid).
   `guided.ParseScenario` expands `<<<` text blocks through `jsonc.Expand`;
   `guided.ParseGreetings` accepts `first_messages`, `greetings`, or a bare
   array. Outside clicks are ignored so an accidental backdrop click cannot

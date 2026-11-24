@@ -25,9 +25,9 @@ describe("guided-card-form", () => {
     vi.spyOn(connections, "subscribe").mockReturnValue(() => {});
     vi.spyOn(connections, "load").mockResolvedValue([chatConnection()]);
     const draft = vi.spyOn(api.guided, "card").mockResolvedValue({
-      kind: "universe",
+      kind: "character",
       name: "Glass Harbor",
-      universe: { name: "Glass Harbor" } as never,
+      character: { name: "Glass Harbor" } as never,
     });
 
     const el = document.createElement("guided-card-form") as GuidedCardForm;
@@ -45,7 +45,7 @@ describe("guided-card-form", () => {
     (el.shadowRoot?.querySelector(".primary") as HTMLButtonElement).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
 
-    expect(draft).toHaveBeenCalledWith("universe", "a fog-bound harbor", 1);
+    expect(draft).toHaveBeenCalledWith("character", "a fog-bound harbor", 1);
     expect(captured.name).toBe("Glass Harbor");
     el.remove();
   });
