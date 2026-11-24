@@ -1,9 +1,10 @@
 // Package guided builds and validates the LLM card-generation prompts.
 //
-// Two consumers share it: universe drafts and character drafts. The shipped
-// design brief and JSON schema live in defaults (user.guided); this package
-// only composes the messages and parses/validates the model's JSON through
-// the same contracts the editors save through.
+// Each guided scope (universe, scenario, greeting) is a separate artifact: a
+// template document rendered from source data, plus an output schema. The
+// template text and schema live in defaults and are profile-editable; this
+// package only resolves the variables/flags, renders the messages, and parses
+// the model's JSON through the same contracts the editors save through.
 package guided
 
 import (
@@ -19,6 +20,7 @@ import (
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/lorebooks"
+	"chronicles-decree/server/src/texttemplate"
 	"chronicles-decree/server/src/universe"
 )
 
@@ -29,16 +31,23 @@ const (
 	KindUniverse  Kind = "universe"
 	KindCharacter Kind = "character"
 	KindScenario  Kind = "scenario"
+	KindGreeting  Kind = "greeting"
 )
 
-// Result is one validated draft. Exactly one of Universe/Character/Scenario
-// is set.
+// runtimeMacros are roleplay macros that may appear literally in template prose
+// and reference text. The renderer leaves them untouched.
+var runtimeMacros = []string{
+	"user", "self", "party", "universe", "allparty", "allnotuser", "firstnotuser", "image_model",
+}
+
+// Result is one validated draft. Exactly one payload field is set.
 type Result struct {
 	Kind      Kind                 `json:"kind"`
-	Name      string               `json:"name"`
+	Name      string               `json:"name,omitempty"`
 	Universe  *universe.Universe   `json:"universe,omitempty"`
 	Character *character.Character `json:"character,omitempty"`
 	Scenario  *universe.Scenario   `json:"scenario,omitempty"`
+	Greetings []string             `json:"greetings,omitempty"`
 }
 
 // ScenarioSource is the current card context for a scenario draft. The client
@@ -53,9 +62,24 @@ type ScenarioSource struct {
 	TakenNames        []string                  `json:"taken_names,omitempty"`
 	IncludeLore       bool                      `json:"include_lore,omitempty"`
 	IncludeCharacters bool                      `json:"include_characters,omitempty"`
+	// OmitGreetings asks for the scenario shape only; the greeting scope fills
+	// first_messages afterwards. Zero value includes them.
+	OmitGreetings bool `json:"omit_greetings,omitempty"`
 }
 
-// ScenarioUniverse is the card-level context sent to the scenario prompt.
+// GreetingSource is the context for one greeting set.
+type GreetingSource struct {
+	Universe          ScenarioUniverse          `json:"universe"`
+	Scenario          *universe.Scenario        `json:"scenario"`
+	Lore              map[string]lorebooks.Spec `json:"lore,omitempty"`
+	Characters        []universe.CharacterCard  `json:"characters,omitempty"`
+	Existing          []string                  `json:"existing,omitempty"`
+	IncludeLore       bool                      `json:"include_lore,omitempty"`
+	IncludeCharacters bool                      `json:"include_characters,omitempty"`
+}
+
+// ScenarioUniverse is the card-level context sent to the scenario and greeting
+// templates.
 type ScenarioUniverse struct {
 	Name             string                    `json:"name"`
 	Note             string                    `json:"note,omitempty"`
@@ -75,15 +99,58 @@ func ParseKind(raw string) (Kind, error) {
 		return KindCharacter, nil
 	case KindScenario:
 		return KindScenario, nil
+	case KindGreeting:
+		return KindGreeting, nil
 	default:
-		return "", fmt.Errorf("%w: kind must be universe, character, or scenario", apperr.ErrValidation)
+		return "", fmt.Errorf("%w: kind must be universe, character, scenario, or greeting", apperr.ErrValidation)
 	}
 }
 
-// Build composes the system and user messages for one generation. The design
-// brief (System) and output schema travel together so behavior and shape
-// cannot drift.
+// Reserve is the completion reserve for one scope, used by both the request and
+// the payload fit check.
+func Reserve(kind Kind) int {
+	if kind == KindGreeting {
+		return 1024
+	}
+	return 4096
+}
+
+// Build composes the system and user messages for a scope that needs no card
+// references. Character keeps the older System/Schema/User shape.
 func Build(kind Kind, input string, prompt defaults.GuidedPrompt) ([]api.Message, error) {
+	switch kind {
+	case KindUniverse:
+		vars := map[string]string{
+			"universe_schema": prompt.Schema,
+			"schema":          prompt.Schema,
+		}
+		return render(input, prompt, vars, map[string]bool{})
+	case KindCharacter:
+		return buildLegacy(input, prompt)
+	default:
+		return nil, fmt.Errorf("%w: %s drafts need their scope references", apperr.ErrValidation, kind)
+	}
+}
+
+// BuildScenario composes the messages for one scenario draft.
+func BuildScenario(input string, prompt defaults.GuidedPrompt, source ScenarioSource) ([]api.Message, error) {
+	vars, flags := scenarioVariables(prompt, source)
+	return render(input, prompt, vars, flags)
+}
+
+// BuildGreeting composes the messages for one greeting set. An empty request is
+// allowed; the opening set is self-contained.
+func BuildGreeting(input string, prompt defaults.GuidedPrompt, source GreetingSource) ([]api.Message, error) {
+	if strings.TrimSpace(input) == "" {
+		input = "Write the opening greetings for this scenario."
+	}
+	vars, flags := greetingVariables(prompt, source)
+	return render(input, prompt, vars, flags)
+}
+
+// buildLegacy keeps the character surface on the original System + Schema /
+// User split.
+func buildLegacy(input string, prompt defaults.GuidedPrompt) ([]api.Message, error) {
 	input = strings.TrimSpace(input)
 	if input == "" {
 		return nil, fmt.Errorf("%w: describe what you want to create", apperr.ErrValidation)
@@ -105,51 +172,111 @@ func Build(kind Kind, input string, prompt defaults.GuidedPrompt) ([]api.Message
 	}, nil
 }
 
-// BuildScenario composes the system and user messages for one scenario draft.
-// The order is deliberate: purpose/frame, reference data, schematic, brief,
-// closing purpose.
-func BuildScenario(input string, prompt defaults.GuidedPrompt, source ScenarioSource) ([]api.Message, error) {
+// render applies one template. The schema must be present so a stale profile
+// copy cannot silently generate without an output shape.
+func render(input string, prompt defaults.GuidedPrompt, vars map[string]string, flags map[string]bool) ([]api.Message, error) {
 	input = strings.TrimSpace(input)
 	if input == "" {
-		return nil, fmt.Errorf("%w: describe the scenario you want", apperr.ErrValidation)
+		return nil, fmt.Errorf("%w: describe what you want to create", apperr.ErrValidation)
 	}
-	if strings.TrimSpace(prompt.System) == "" || strings.TrimSpace(prompt.Schema) == "" {
-		return nil, fmt.Errorf("%w: guided scenario prompts are not configured", apperr.ErrNotConfigured)
+	if strings.TrimSpace(prompt.Template) == "" || strings.TrimSpace(prompt.Schema) == "" {
+		return nil, fmt.Errorf("%w: guided prompts are not configured", apperr.ErrNotConfigured)
 	}
-	var b strings.Builder
-	b.WriteString("## Reference: Universe\n\n")
-	writeScenarioUniverse(&b, source.Universe)
-	if len(source.Lore) > 0 {
-		b.WriteString("\n## Reference: Lore\n\n")
-		writeScenarioLore(&b, source.Lore)
+	system, user, err := texttemplate.Render(prompt.Template, texttemplate.Options{
+		Vars:         vars,
+		Flags:        flags,
+		Passthrough:  runtimeMacros,
+		Request:      input,
+		RequireSplit: true,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%w: guided template: %v", apperr.ErrValidation, err)
 	}
-	if len(source.Characters) > 0 {
-		b.WriteString("\n## Reference: Characters\n\n")
-		writeScenarioCharacters(&b, source.Characters)
+	messages := make([]api.Message, 0, 2)
+	if system != "" {
+		messages = append(messages, api.Message{Role: "system", Content: system})
 	}
-	if len(source.Examples) > 0 {
-		b.WriteString("\n## Reference: Example scenarios\n\n")
-		writeScenarioExamples(&b, source.Examples)
+	if user != "" {
+		messages = append(messages, api.Message{Role: "user", Content: user})
 	}
-	b.WriteString("\n## Scenario schematic\n\n")
-	b.WriteString(strings.TrimSpace(prompt.Schema))
-	b.WriteString("\n\n## User brief\n\n")
-	b.WriteString(input)
-	closing := strings.TrimSpace(prompt.User)
-	if strings.Contains(closing, "{{input}}") {
-		closing = strings.ReplaceAll(closing, "{{input}}", input)
-	}
-	if closing != "" {
-		b.WriteString("\n\n")
-		b.WriteString(closing)
-	}
-	return []api.Message{
-		{Role: "system", Content: strings.TrimSpace(prompt.System)},
-		{Role: "user", Content: strings.TrimSpace(b.String())},
-	}, nil
+	return messages, nil
 }
 
-func writeScenarioUniverse(b *strings.Builder, u ScenarioUniverse) {
+func scenarioVariables(prompt defaults.GuidedPrompt, source ScenarioSource) (map[string]string, map[string]bool) {
+	vars := map[string]string{
+		"METADATA":        formatMetadata(source.Universe),
+		"INSTRUCTIONS":    formatInstructions(source.Universe),
+		"LORE":            "",
+		"CHARACTERS":      "",
+		"EXAMPLES":        "",
+		"scenario_schema": prompt.Schema,
+		"schema":          prompt.Schema,
+	}
+	flags := map[string]bool{
+		"UR":        true,
+		"L":         false,
+		"C":         false,
+		"EXAMPLE":   false,
+		"GREETINGS": !source.OmitGreetings,
+	}
+	if source.IncludeLore {
+		if lore := formatLore(source.Lore); lore != "" {
+			vars["LORE"] = lore
+			flags["L"] = true
+		}
+	}
+	if source.IncludeCharacters {
+		if cast := formatCharacters(source.Characters); cast != "" {
+			vars["CHARACTERS"] = cast
+			flags["C"] = true
+		}
+	}
+	if examples := formatExamples(source.Examples); examples != "" {
+		vars["EXAMPLES"] = examples
+		flags["EXAMPLE"] = true
+	}
+	return vars, flags
+}
+
+func greetingVariables(prompt defaults.GuidedPrompt, source GreetingSource) (map[string]string, map[string]bool) {
+	vars := map[string]string{
+		"METADATA":           formatMetadata(source.Universe),
+		"INSTRUCTIONS":       formatInstructions(source.Universe),
+		"LORE":               "",
+		"CHARACTERS":         "",
+		"SCENARIO":           formatScenario(source.Scenario),
+		"EXISTING_GREETINGS": "",
+		"greeting_schema":    prompt.Schema,
+		"schema":             prompt.Schema,
+	}
+	flags := map[string]bool{
+		"UR":        true,
+		"L":         false,
+		"C":         false,
+		"EXISTING":  len(source.Existing) > 0,
+		"GREETINGS": true,
+	}
+	if source.IncludeLore {
+		if lore := formatLore(source.Lore); lore != "" {
+			vars["LORE"] = lore
+			flags["L"] = true
+		}
+	}
+	if source.IncludeCharacters {
+		if cast := formatCharacters(source.Characters); cast != "" {
+			vars["CHARACTERS"] = cast
+			flags["C"] = true
+		}
+	}
+	if len(source.Existing) > 0 {
+		if existing := formatGreetings(source.Existing); existing != "" {
+			vars["EXISTING_GREETINGS"] = existing
+		}
+	}
+	return vars, flags
+}
+
+func formatMetadata(u ScenarioUniverse) string {
 	name := strings.TrimSpace(identity.DisplayName(u.Name))
 	if name == "" {
 		name = strings.TrimSpace(u.Name)
@@ -157,30 +284,30 @@ func writeScenarioUniverse(b *strings.Builder, u ScenarioUniverse) {
 	if name == "" {
 		name = "(unnamed universe)"
 	}
-	fmt.Fprintf(b, "Name: %s\n", name)
+	var b strings.Builder
+	fmt.Fprintf(&b, "Name: %s\n", name)
 	if note := strings.TrimSpace(u.Note); note != "" {
-		fmt.Fprintf(b, "Note (authoring metadata): %s\n", note)
+		fmt.Fprintf(&b, "Note (authoring metadata): %s\n", note)
 	}
 	if len(u.Tags) > 0 {
-		fmt.Fprintf(b, "Tags: %s\n", strings.Join(u.Tags, ", "))
+		fmt.Fprintf(&b, "Tags: %s\n", strings.Join(u.Tags, ", "))
 	}
-	if example := strings.TrimSpace(u.Example); example != "" {
-		fmt.Fprintf(b, "\n### Universe example\n%s\n", example)
-	}
-	if party := strings.TrimSpace(u.PartyExample); party != "" {
-		fmt.Fprintf(b, "\n### Party example\n%s\n", party)
-	}
-	b.WriteString("\n### Base instruction sets\n")
+	return strings.TrimSpace(b.String())
+}
+
+func formatInstructions(u ScenarioUniverse) string {
+	var b strings.Builder
+	b.WriteString("### Base instruction sets\n")
 	if len(u.Instructions) == 0 {
 		b.WriteString("(none provided)\n")
 	}
 	for _, set := range u.Instructions {
-		fmt.Fprintf(b, "\n#### %s\n", strings.TrimSpace(set.Name))
+		fmt.Fprintf(&b, "\n#### %s\n", strings.TrimSpace(set.Name))
 		if note := strings.TrimSpace(set.Note); note != "" {
-			fmt.Fprintf(b, "Metadata: %s\n", note)
+			fmt.Fprintf(&b, "Metadata: %s\n", note)
 		}
 		if text := strings.TrimSpace(set.Instructions); text != "" {
-			fmt.Fprintf(b, "%s\n", text)
+			fmt.Fprintf(&b, "%s\n", text)
 		}
 	}
 	b.WriteString("\n### Post instructions\n")
@@ -188,22 +315,30 @@ func writeScenarioUniverse(b *strings.Builder, u ScenarioUniverse) {
 		b.WriteString("(none provided)\n")
 	}
 	for _, set := range u.PostInstructions {
-		fmt.Fprintf(b, "\n#### %s\n", strings.TrimSpace(set.Name))
+		fmt.Fprintf(&b, "\n#### %s\n", strings.TrimSpace(set.Name))
 		if note := strings.TrimSpace(set.Note); note != "" {
-			fmt.Fprintf(b, "Metadata: %s\n", note)
+			fmt.Fprintf(&b, "Metadata: %s\n", note)
 		}
 		if text := strings.TrimSpace(set.Instructions); text != "" {
-			fmt.Fprintf(b, "%s\n", text)
+			fmt.Fprintf(&b, "%s\n", text)
 		}
 	}
+	if example := strings.TrimSpace(u.Example); example != "" {
+		fmt.Fprintf(&b, "\n### Universe example\n%s\n", example)
+	}
+	if party := strings.TrimSpace(u.PartyExample); party != "" {
+		fmt.Fprintf(&b, "\n### Party example\n%s\n", party)
+	}
+	return strings.TrimSpace(b.String())
 }
 
-func writeScenarioLore(b *strings.Builder, lore map[string]lorebooks.Spec) {
+func formatLore(lore map[string]lorebooks.Spec) string {
 	names := make([]string, 0, len(lore))
 	for name := range lore {
 		names = append(names, name)
 	}
 	sort.Strings(names)
+	var b strings.Builder
 	for _, name := range names {
 		spec := lore[name]
 		if spec.Enabled != nil && !*spec.Enabled {
@@ -213,15 +348,17 @@ func writeScenarioLore(b *strings.Builder, lore map[string]lorebooks.Spec) {
 		if desc == "" {
 			continue
 		}
-		fmt.Fprintf(b, "\n### %s\n%s\n", name, desc)
+		fmt.Fprintf(&b, "\n### %s\n%s\n", name, desc)
 		_, _, keyword, _ := spec.MatchParts()
 		if keyword != nil && len(keyword.List) > 0 {
-			fmt.Fprintf(b, "Keywords: %s\n", strings.Join(keyword.List, ", "))
+			fmt.Fprintf(&b, "Keywords: %s\n", strings.Join(keyword.List, ", "))
 		}
 	}
+	return strings.TrimSpace(b.String())
 }
 
-func writeScenarioCharacters(b *strings.Builder, characters []universe.CharacterCard) {
+func formatCharacters(characters []universe.CharacterCard) string {
+	var b strings.Builder
 	for _, c := range characters {
 		name := strings.TrimSpace(identity.DisplayName(c.Name))
 		if name == "" {
@@ -230,21 +367,21 @@ func writeScenarioCharacters(b *strings.Builder, characters []universe.Character
 		if name == "" {
 			continue
 		}
-		fmt.Fprintf(b, "\n### %s\n", name)
+		fmt.Fprintf(&b, "\n### %s\n", name)
 		if note := strings.TrimSpace(c.Note); note != "" {
-			fmt.Fprintf(b, "Metadata: %s\n", note)
+			fmt.Fprintf(&b, "Metadata: %s\n", note)
 		}
 		if personality := strings.TrimSpace(c.Personality); personality != "" {
-			fmt.Fprintf(b, "Personality: %s\n", personality)
+			fmt.Fprintf(&b, "Personality: %s\n", personality)
 		}
 		if example := strings.TrimSpace(c.Example); example != "" {
-			fmt.Fprintf(b, "Example: %s\n", example)
+			fmt.Fprintf(&b, "Example: %s\n", example)
 		}
 		if desc := strings.TrimSpace(c.Description.Content); desc != "" {
-			fmt.Fprintf(b, "Description:\n%s\n", desc)
+			fmt.Fprintf(&b, "Description:\n%s\n", desc)
 		}
 		if notes := strings.TrimSpace(c.Notes.Content); notes != "" {
-			fmt.Fprintf(b, "Notes:\n%s\n", notes)
+			fmt.Fprintf(&b, "Notes:\n%s\n", notes)
 		}
 		if len(c.Entries) > 0 {
 			names := make([]string, 0, len(c.Entries))
@@ -258,42 +395,78 @@ func writeScenarioCharacters(b *strings.Builder, characters []universe.Character
 					continue
 				}
 				if desc := strings.TrimSpace(spec.Description); desc != "" {
-					fmt.Fprintf(b, "\nEntry %s: %s\n", entry, desc)
+					fmt.Fprintf(&b, "\nEntry %s: %s\n", entry, desc)
 				}
 			}
 		}
 	}
+	return strings.TrimSpace(b.String())
 }
 
-func writeScenarioExamples(b *strings.Builder, examples []universe.Scenario) {
+func formatExamples(examples []universe.Scenario) string {
 	if len(examples) > 3 {
 		examples = examples[:3]
 	}
+	var b strings.Builder
 	for _, sc := range examples {
 		name := strings.TrimSpace(sc.Name)
 		if name == "" {
 			name = "(unnamed scenario)"
 		}
-		fmt.Fprintf(b, "\n### %s\n", name)
+		fmt.Fprintf(&b, "\n### %s\n", name)
 		if note := strings.TrimSpace(sc.Note); note != "" {
-			fmt.Fprintf(b, "Note (authoring metadata): %s\n", note)
+			fmt.Fprintf(&b, "Note (authoring metadata): %s\n", note)
 		}
 		if text := strings.TrimSpace(sc.Instruction); text != "" {
-			fmt.Fprintf(b, "Instruction:\n%s\n", text)
+			fmt.Fprintf(&b, "Instruction:\n%s\n", text)
 		}
 		if text := strings.TrimSpace(sc.PostInstruction); text != "" {
-			fmt.Fprintf(b, "Post instruction:\n%s\n", text)
+			fmt.Fprintf(&b, "Post instruction:\n%s\n", text)
 		}
 		if style := strings.TrimSpace(sc.ImageStyle); style != "" {
-			fmt.Fprintf(b, "Image style: %s\n", style)
+			fmt.Fprintf(&b, "Image style: %s\n", style)
 		}
 		if len(sc.FirstMessages) > 0 {
 			b.WriteString("First messages:\n")
 			for i, message := range sc.FirstMessages {
-				fmt.Fprintf(b, "%d. %s\n", i+1, strings.TrimSpace(message))
+				fmt.Fprintf(&b, "%d. %s\n", i+1, strings.TrimSpace(message))
 			}
 		}
 	}
+	return strings.TrimSpace(b.String())
+}
+
+func formatScenario(sc *universe.Scenario) string {
+	if sc == nil {
+		return "(no scenario)"
+	}
+	var b strings.Builder
+	name := strings.TrimSpace(sc.Name)
+	if name == "" {
+		name = "(unnamed scenario)"
+	}
+	fmt.Fprintf(&b, "Name: %s\n", name)
+	if note := strings.TrimSpace(sc.Note); note != "" {
+		fmt.Fprintf(&b, "Note (authoring metadata): %s\n", note)
+	}
+	if text := strings.TrimSpace(sc.Instruction); text != "" {
+		fmt.Fprintf(&b, "\nInstruction:\n%s\n", text)
+	}
+	if text := strings.TrimSpace(sc.PostInstruction); text != "" {
+		fmt.Fprintf(&b, "\nPost instruction:\n%s\n", text)
+	}
+	if style := strings.TrimSpace(sc.ImageStyle); style != "" {
+		fmt.Fprintf(&b, "\nImage style: %s\n", style)
+	}
+	return strings.TrimSpace(b.String())
+}
+
+func formatGreetings(greetings []string) string {
+	var b strings.Builder
+	for i, greeting := range greetings {
+		fmt.Fprintf(&b, "%d. %s\n", i+1, strings.TrimSpace(greeting))
+	}
+	return strings.TrimSpace(b.String())
 }
 
 // Parse validates the model's text into a draft. A parse failure is a
@@ -305,17 +478,30 @@ func Parse(kind Kind, text string) (Result, error) {
 	}
 	switch kind {
 	case KindUniverse:
-		card, err := universe.ParseUniverse(raw)
+		expanded, err := jsonc.Expand(raw)
 		if err != nil {
-			return Result{}, err
+			return Result{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+		}
+		var card universe.Universe
+		if err := json.Unmarshal(expanded, &card); err != nil {
+			return Result{}, fmt.Errorf("%w: invalid universe JSON: %v", apperr.ErrValidation, err)
 		}
 		card.Name = identity.DisplayName(strings.TrimSpace(card.Name))
 		if card.Name == "" {
 			return Result{}, fmt.Errorf("%w: card name is empty", apperr.ErrValidation)
 		}
+		// The universe scope is the shell only: later steps own the cast,
+		// lore, scenarios, regex, and gallery. Drop them before validation so a
+		// stray later-step field cannot reject an otherwise valid shell.
 		card.Images = nil
 		card.Characters = nil
-		return Result{Kind: kind, Name: card.Name, Universe: card}, nil
+		card.Scenarios = nil
+		card.Lorebook = nil
+		card.Regex = universe.Universe{}.Regex
+		if err := card.Validate(); err != nil {
+			return Result{}, err
+		}
+		return Result{Kind: kind, Name: card.Name, Universe: &card}, nil
 	case KindCharacter:
 		sheet, err := character.ParseSheet(raw)
 		if err != nil {
@@ -335,7 +521,9 @@ func Parse(kind Kind, text string) (Result, error) {
 		sheet.Images = nil
 		return Result{Kind: kind, Name: sheet.Name, Character: &sheet}, nil
 	case KindScenario:
-		return ParseScenario(text, nil)
+		return ParseScenario(text, nil, true)
+	case KindGreeting:
+		return ParseGreetings(text)
 	default:
 		return Result{}, fmt.Errorf("%w: unknown kind %q", apperr.ErrValidation, kind)
 	}
@@ -343,7 +531,9 @@ func Parse(kind Kind, text string) (Result, error) {
 
 // ParseScenario validates one scenario draft. `takenNames` (from the current
 // card) is used only for collision checks and never enters the prompt.
-func ParseScenario(text string, takenNames []string) (Result, error) {
+// `requireGreetings` is false when the chain defers first_messages to the
+// greeting scope.
+func ParseScenario(text string, takenNames []string, requireGreetings bool) (Result, error) {
 	raw, err := ExtractJSON(text)
 	if err != nil {
 		return Result{}, err
@@ -351,6 +541,24 @@ func ParseScenario(text string, takenNames []string) (Result, error) {
 	expanded, err := jsonc.Expand(raw)
 	if err != nil {
 		return Result{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
+	// The scope is one scenario. Accept a single object or a one-item
+	// {"scenarios":[...]} envelope from a model that still uses the old shape.
+	var envelope struct {
+		Scenarios []json.RawMessage `json:"scenarios"`
+	}
+	if err := json.Unmarshal(expanded, &envelope); err != nil {
+		return Result{}, fmt.Errorf("%w: invalid scenario JSON: %v", apperr.ErrValidation, err)
+	}
+	if envelope.Scenarios != nil {
+		switch len(envelope.Scenarios) {
+		case 0:
+			return Result{}, fmt.Errorf("%w: the model returned no scenarios", apperr.ErrValidation)
+		case 1:
+			expanded = envelope.Scenarios[0]
+		default:
+			return Result{}, fmt.Errorf("%w: the model returned %d scenarios; one is expected", apperr.ErrValidation, len(envelope.Scenarios))
+		}
 	}
 	var sc universe.Scenario
 	if err := json.Unmarshal(expanded, &sc); err != nil {
@@ -369,35 +577,91 @@ func ParseScenario(text string, takenNames []string) (Result, error) {
 	if taken[sc.Name] {
 		return Result{}, fmt.Errorf("%w: scenario name %q is already used in this universe", apperr.ErrValidation, sc.Name)
 	}
-	messages := sc.FirstMessages[:0]
-	for _, message := range sc.FirstMessages {
-		if message = strings.TrimSpace(message); message != "" {
-			messages = append(messages, message)
-		}
-	}
-	sc.FirstMessages = messages
-	if len(sc.FirstMessages) == 0 {
+	sc.FirstMessages = cleanList(sc.FirstMessages, 0)
+	if requireGreetings && len(sc.FirstMessages) == 0 {
 		return Result{}, fmt.Errorf("%w: scenario needs at least one first message", apperr.ErrValidation)
 	}
 	return Result{Kind: KindScenario, Name: sc.Name, Scenario: &sc}, nil
 }
 
-// ExtractJSON returns the first balanced JSON object in text, ignoring
-// markdown fences, preambles, and trailing commentary. A preamble that
-// contains braces is skipped until a balanced object actually parses.
+// ParseGreetings validates one greeting set. The model may return
+// {"first_messages":[...]}, {"greetings":[...]}, or a bare array.
+func ParseGreetings(text string) (Result, error) {
+	raw, err := ExtractJSON(text)
+	if err != nil {
+		// A bare JSON array is also accepted.
+		if start := strings.IndexByte(strings.TrimSpace(text), '['); start == 0 {
+			raw = []byte(strings.TrimSpace(text))
+		} else {
+			return Result{}, err
+		}
+	}
+	expanded, err := jsonc.Expand(raw)
+	if err != nil {
+		return Result{}, fmt.Errorf("%w: %v", apperr.ErrValidation, err)
+	}
+	var list []string
+	trimmed := strings.TrimSpace(string(expanded))
+	if strings.HasPrefix(trimmed, "[") {
+		if err := json.Unmarshal(expanded, &list); err != nil {
+			return Result{}, fmt.Errorf("%w: invalid greeting JSON: %v", apperr.ErrValidation, err)
+		}
+	} else {
+		var envelope struct {
+			FirstMessages []string `json:"first_messages"`
+			Greetings     []string `json:"greetings"`
+		}
+		if err := json.Unmarshal(expanded, &envelope); err != nil {
+			return Result{}, fmt.Errorf("%w: invalid greeting JSON: %v", apperr.ErrValidation, err)
+		}
+		list = envelope.FirstMessages
+		if list == nil {
+			list = envelope.Greetings
+		}
+	}
+	list = cleanList(list, 6)
+	if len(list) == 0 {
+		return Result{}, fmt.Errorf("%w: the model returned no greetings", apperr.ErrValidation)
+	}
+	return Result{Kind: KindGreeting, Greetings: list}, nil
+}
+
+// cleanList trims entries, drops empties, removes exact duplicates, and caps the
+// result when max > 0.
+func cleanList(values []string, max int) []string {
+	out := make([]string, 0, len(values))
+	seen := make(map[string]bool, len(values))
+	for _, value := range values {
+		value = strings.TrimSpace(value)
+		if value == "" || seen[value] {
+			continue
+		}
+		seen[value] = true
+		out = append(out, value)
+		if max > 0 && len(out) == max {
+			break
+		}
+	}
+	return out
+}
+
+// ExtractJSON returns the first balanced JSON object (or array) in text,
+// ignoring markdown fences, preambles, and trailing commentary. A preamble that
+// contains braces is skipped until a balanced value actually parses.
 func ExtractJSON(text string) ([]byte, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, fmt.Errorf("%w: the model returned no text", apperr.ErrValidation)
 	}
 	for offset := 0; offset < len(text); {
-		i := strings.IndexByte(text[offset:], '{')
-		if i < 0 {
+		open := strings.IndexAny(text[offset:], "{[")
+		if open < 0 {
 			break
 		}
-		offset += i
-		if end, ok := matchingBrace(text[offset:]); ok {
-			raw := []byte(text[offset : offset+end+1])
+		offset += open
+		close, ok := matchingDelimiter(text[offset:])
+		if ok {
+			raw := []byte(text[offset : offset+close+1])
 			if json.Valid(raw) {
 				return raw, nil
 			}
@@ -408,15 +672,25 @@ func ExtractJSON(text string) ([]byte, error) {
 		}
 		offset++
 	}
-	if strings.IndexByte(text, '{') < 0 {
-		return nil, fmt.Errorf("%w: the model returned no JSON object", apperr.ErrValidation)
+	if !strings.ContainsAny(text, "{[") {
+		return nil, fmt.Errorf("%w: the model returned no JSON value", apperr.ErrValidation)
 	}
 	return nil, fmt.Errorf("%w: the model returned invalid JSON", apperr.ErrValidation)
 }
 
-// matchingBrace returns the index of the closing brace for the object at
-// s[0], tracking strings and escapes so braces in prose cannot unbalance it.
-func matchingBrace(s string) (int, bool) {
+// matchingDelimiter returns the index of the closing brace/bracket for the value
+// at s[0], tracking strings and escapes so prose cannot unbalance it.
+func matchingDelimiter(s string) (int, bool) {
+	if len(s) == 0 || (s[0] != '{' && s[0] != '[') {
+		return 0, false
+	}
+	open := s[0]
+	var close byte
+	if open == '{' {
+		close = '}'
+	} else {
+		close = ']'
+	}
 	depth := 0
 	inString := false
 	escaped := false
@@ -434,7 +708,7 @@ func matchingBrace(s string) (int, bool) {
 			continue
 		}
 		// A shipped <<< text block may contain braces, quotes, or prose.
-		// Skip it while locating the object; jsonc.Expand handles it later.
+		// Skip it while locating the value; jsonc.Expand handles it later.
 		if strings.HasPrefix(s[i:], "<<<") {
 			end := strings.Index(s[i+3:], ">>>")
 			if end < 0 {
@@ -446,9 +720,9 @@ func matchingBrace(s string) (int, bool) {
 		switch c {
 		case '"':
 			inString = true
-		case '{':
+		case open:
 			depth++
-		case '}':
+		case close:
 			depth--
 			if depth == 0 {
 				return i, true
@@ -456,4 +730,95 @@ func matchingBrace(s string) (int, bool) {
 		}
 	}
 	return 0, false
+}
+
+// VariableDoc describes one template variable for the editor's help panel.
+type VariableDoc struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// ScopeDoc documents one guided scope.
+type ScopeDoc struct {
+	Kind      Kind          `json:"kind"`
+	Variables []VariableDoc `json:"variables"`
+	Flags     []VariableDoc `json:"flags"`
+}
+
+// MacroDoc describes a runtime macro that passes through templates.
+type MacroDoc struct {
+	Name        string `json:"name"`
+	Description string `json:"description"`
+}
+
+// Catalog is the editor-facing guide reference (variables, flags, macros, and
+// the split marker), owned here so it cannot drift from the renderer.
+type Catalog struct {
+	Marker string     `json:"marker"`
+	Macros []MacroDoc `json:"macros"`
+	Scopes []ScopeDoc `json:"scopes"`
+}
+
+// Documentation returns the template reference shown while editing guides.
+func Documentation() Catalog {
+	return Catalog{
+		Marker: texttemplate.DefaultSplit,
+		Macros: []MacroDoc{
+			{Name: "{{user}}", Description: "The chat's user persona name (or the profile name)."},
+			{Name: "{{self}}", Description: "The owning card or character name."},
+			{Name: "{{party}}", Description: "Party member names in party-generation text."},
+			{Name: "{{universe}}", Description: "The active universe display name."},
+			{Name: "{{allparty}}", Description: "Every roster name, including the user row."},
+			{Name: "{{allnotuser}}", Description: "Every roster name except the user row."},
+			{Name: "{{firstnotuser}}", Description: "The first non-user roster name."},
+			{Name: "{{image_model}}", Description: "The image target model id (image surfaces only)."},
+		},
+		Scopes: []ScopeDoc{
+			{
+				Kind: KindUniverse,
+				Variables: []VariableDoc{
+					{Name: "{{universe_schema}}", Description: "The JSON output schema (injected from the scope's schema field)."},
+				},
+				Flags: []VariableDoc{
+					{Name: "UR", Description: "The user-message marker; required once. The brief is inserted there."},
+				},
+			},
+			{
+				Kind: KindScenario,
+				Variables: []VariableDoc{
+					{Name: "{{METADATA}}", Description: "Universe display name, note, and tags."},
+					{Name: "{{INSTRUCTIONS}}", Description: "Universe base instruction sets and post instructions."},
+					{Name: "{{LORE}}", Description: "Included lorebook entries (only when L is true)."},
+					{Name: "{{CHARACTERS}}", Description: "Included cast cards (only when C is true)."},
+					{Name: "{{EXAMPLES}}", Description: "Up to three existing scenarios from the same universe."},
+					{Name: "{{scenario_schema}}", Description: "The scenario JSON output schema."},
+				},
+				Flags: []VariableDoc{
+					{Name: "UR", Description: "The user-message marker; required once. The brief is inserted there."},
+					{Name: "L", Description: "True when lore is included and non-empty."},
+					{Name: "C", Description: "True when the cast is included and non-empty."},
+					{Name: "EXAMPLE", Description: "True when existing scenarios are available as examples."},
+					{Name: "GREETINGS", Description: "True when this call should also write first_messages."},
+				},
+			},
+			{
+				Kind: KindGreeting,
+				Variables: []VariableDoc{
+					{Name: "{{METADATA}}", Description: "Universe display name, note, and tags."},
+					{Name: "{{INSTRUCTIONS}}", Description: "Universe base instruction sets and post instructions."},
+					{Name: "{{SCENARIO}}", Description: "The scenario the greetings belong to."},
+					{Name: "{{LORE}}", Description: "Included lorebook entries (only when L is true)."},
+					{Name: "{{CHARACTERS}}", Description: "Included cast cards (only when C is true)."},
+					{Name: "{{EXISTING_GREETINGS}}", Description: "Current first messages to avoid repeating."},
+					{Name: "{{greeting_schema}}", Description: "The greeting JSON output schema."},
+				},
+				Flags: []VariableDoc{
+					{Name: "UR", Description: "The user-message marker; required once. The brief is inserted there."},
+					{Name: "L", Description: "True when lore is included and non-empty."},
+					{Name: "C", Description: "True when the cast is included and non-empty."},
+					{Name: "EXISTING", Description: "True when the scenario already has greetings."},
+				},
+			},
+		},
+	}
 }

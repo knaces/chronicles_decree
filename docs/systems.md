@@ -1333,20 +1333,32 @@ response modes are distinct and must not be described as one path:
   heading prop is **`heading`** (not `title`), so the host element never gets a
   native whole-panel tooltip. The dead
   `_ok` status state was removed with it.
-- Guided drafts use `POST /guided/card` with `kind=universe|character|scenario`
-  and a read-only `POST /guided/preview` that builds the same messages and
-  counts them with the selected connection's tokenizer. `<guided-card-form>` is
-  the one-shot universe/character dialog; `<guided-scenario-form>` is the
-  universe editor's **G.Add** wizard. A scenario request carries the current
-  card (`ScenarioUniverse`), optional `lore`/`characters`, up to 3 sampled full
-  `examples`, and validation-only `taken_names`; `guided.BuildScenario` orders
-  purpose/frame, references, scenario schematic, brief, and closing purpose, and
-  `guided.ParseScenario` expands `<<<` text blocks through `jsonc.Expand` before
-  decoding. The dialog shows a debounced payload count/context fit, Include
-  Lore/Characters toggles, a top-right X, and an Add/Back review that reuses
-  `<scenario-fields>` with the normal scenario row. Outside clicks are ignored
-  so an accidental backdrop click cannot discard the brief or draft; Escape and
-  the explicit X/Cancel controls close it.
+- Guided drafts are **scope-based**. `POST /guided/card` accepts
+  `kind=universe|character|scenario|greeting` and a read-only
+  `POST /guided/preview` builds the same messages and counts them with the
+  selected connection's tokenizer. Universe, scenario, and greeting use
+  profile-editable templates from `defaults/defines/guided_<scope>.txt`
+  (`{{NAME}}`, `{{IF FLAG:...}}`, and one `{{IF UR:...}}` user-message marker;
+  the schema is injected as `{{*_schema}}`). Single-pass rendering leaves
+  runtime macros (`{{user}}`, `{{self}}`, `{{party}}`, ...) untouched in
+  reference prose; other unresolved tags fail validation. `GET /guided` returns
+  the effective template/schema per scope plus the variable/flag/macro catalog;
+  `PUT /guided/{kind}` saves the profile copy and `DELETE` restores the seeded
+  copy. Settings → Profile → Guided generation owns the editor
+  (`<settings-guided>` + `<guided-help>`), and the wizard can override a
+  template for one run. Character keeps the original System/Schema/User shape.
+  `<guided-card-form>` is the one-shot character dialog; `<guided-scenario-form>`
+  is the standalone **G.Add** (one scenario per request, 2–4 greetings, all up
+  to 3 same-universe examples shown with a reroll); `<guided-greeting-form>` is
+  the greeting set for one scenario; `<guided-chain>` replaces the one-shot
+  universe draft with universe shell → parallel scenarios → greetings in a
+  sidebar/detail overlay. A scenario request carries the current card
+  (`ScenarioUniverse`), optional `lore`/`characters`, sampled full `examples`,
+  validation-only `taken_names`, and `omit_greetings` for the chain.
+  `guided.ParseScenario` expands `<<<` text blocks through `jsonc.Expand`;
+  `guided.ParseGreetings` accepts `first_messages`, `greetings`, or a bare
+  array. Outside clicks are ignored so an accidental backdrop click cannot
+  discard work; explicit X/Cancel controls close dialogs.
 - `state/overrides.ts` is the one sparse chat-override controller: immutable
   (`withValue`/`withReset`), it tracks draft/inherited/stored-overrides/
   pending-patch/clear and produces the save payload (`payload()`,
@@ -1379,18 +1391,21 @@ response modes are distinct and must not be described as one path:
   directory (`-defaults`, default `<exe dir>/defaults`).
 - Shipped tree (`defaults/`), split by intent:
   - `defines/` — default inserts. `instructions.json` holds the party/universe
-    generation prompts, pacing, image textgen templates, and the guided
-    universe/character/scenario draft prompts (`user.guided`);
-    `formatting.json` holds the instruction-grouping delimiters and the party
-    message wrap. The server pastes these into prompts; changing one changes
-    model behavior, not server behavior.
+    generation prompts, pacing, image textgen templates, and the guided output
+    schemas (`user.guided`); `guided_universe.txt`/`guided_scenario.txt`/
+    `guided_greeting.txt` hold the scope templates (`{{NAME}}`,
+    `{{IF FLAG:...}}`, one `{{IF UR:...}}`); `formatting.json` holds the
+    instruction-grouping delimiters and the party message wrap. The server
+    pastes these into prompts; changing one changes model behavior, not server
+    behavior.
   - `configs/` — active settings. `app.json` (listen/port, companion,
     compression) and `scroll.json` (grouping, cache lifecycle, budget).
   - `universe/` and `character/` — scanned template assets, unchanged rules.
   - `defaults.Load` accepts the directory: it deep-merges `defines/*.json`
-    then `configs/*.json` (alphabetical inside each) into one `Defaults`
-    document, so the lifetime of a value is a folder, not a loader branch.
-    A single JSONC file is still accepted for fixtures/tests.
+    then `configs/*.json` (alphabetical inside each) and maps
+    `guided_<scope>.txt` by filename into `user.guided.<scope>.template`, so
+    the lifetime of a value is a folder, not a loader branch. A single JSONC
+    file is still accepted for fixtures/tests.
 - Global auth/system config lives in `App_Core.system_config`; per-profile
   settings live in `users/<id>/profile.db` (`user.config`).
 - Per-chat overrides live in `universe_settings`; the key names and the sparse

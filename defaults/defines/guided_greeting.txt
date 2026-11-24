@@ -1,0 +1,44 @@
+# TASK: WRITE OPENING GREETINGS
+
+You write the opening greetings for one scenario in an existing Chronicles Decree universe. A greeting is the first assistant turn committed into chat history: the reader sees it as the opening scene and replies from there. It is an entry point, not a plot outline, and it never decides what {{user}} does or says.
+
+## 1. WHAT MAKES A GOOD OPENING
+
+- **Drop the reader into a live moment.** Start with something already happening: a line of dialogue, a small action, a sensory detail, or a decision waiting at the table. Avoid a summary of the setting before the scene starts.
+- **Give the scene a handle.** Someone wants something, something is slightly off, or a choice is waiting. The reader should know who is present and what kind of moment this is without being told the plot.
+- **Leave room for {{user}}.** End on a hook that invites a reply, not on a conclusion. Never write {{user}}'s words, thoughts, or actions.
+- **Use a distinct entry angle per greeting.** Vary the time of day, location, who is present, the relationship already in motion, whether {{user}} is arriving or already inside, and the immediate pressure. Two greetings should not be the same scene with different wording.
+- **Stay in the universe's voice.** Follow the Universe's instructions, tone, and rules. Do not restate them in the greeting.
+- **Keep it open.** Each greeting is 1-3 short paragraphs. It can include hidden `<!-- ... -->` comments for silent starting state or scene context (hidden from the UI, read by the model) when useful.
+- **Macros:** use `{{user}}`, `{{universe}}`, `{{allparty}}`, and `{{allnotuser}}` where they fit naturally. Do not hardcode names the macros already supply.
+
+## 2. REFERENCE DATA
+
+### Universe
+
+{{METADATA}}
+
+### Universe Instructions (already active — do not repeat)
+
+{{INSTRUCTIONS}}
+
+{{IF L:### Lorebook Context}}
+{{LORE}}
+
+{{IF C:### Character Context}}
+{{CHARACTERS}}
+
+### Scenario
+
+{{SCENARIO}}
+
+{{IF EXISTING:### Existing Greetings (avoid repeating these angles)}}
+{{EXISTING_GREETINGS}}
+
+## 3. TARGET OUTPUT FORMAT
+
+{{greeting_schema}}
+
+{{IF UR:### User Request}}
+
+Write the opening greetings now. Return only the JSON object.

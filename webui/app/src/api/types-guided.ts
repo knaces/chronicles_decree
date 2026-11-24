@@ -7,19 +7,20 @@ import type {
   UniverseScenario,
 } from "./types-universe";
 
-export type GuidedDraftKind = "universe" | "character" | "scenario";
+export type GuidedDraftKind = "universe" | "character" | "scenario" | "greeting";
 
-/** One validated guided draft. Exactly one of the payload fields is set. */
+/** One validated guided draft. Exactly one payload field is set. */
 export interface GuidedCardResult {
   kind: GuidedDraftKind;
-  /** Display name (the server strips any identity code). */
-  name: string;
+  /** Display name (the server strips any identity code); absent for greeting sets. */
+  name?: string;
   universe?: UniverseCard;
   character?: Character;
   scenario?: UniverseScenario;
+  greetings?: string[];
 }
 
-/** Card-level context for a scenario draft. */
+/** Card-level context for a scenario or greeting draft. */
 export interface GuidedScenarioUniverse {
   name: string;
   note?: string;
@@ -44,6 +45,19 @@ export interface GuidedScenarioSource {
   taken_names?: string[];
   include_lore?: boolean;
   include_characters?: boolean;
+  /** Ask for the scenario shape only; the greeting scope fills first_messages. */
+  omit_greetings?: boolean;
+}
+
+/** Context for one greeting set. */
+export interface GuidedGreetingSource {
+  universe: GuidedScenarioUniverse;
+  scenario: UniverseScenario;
+  lore?: Record<string, LorebookSpec>;
+  characters?: UniverseCharacterCard[];
+  existing?: string[];
+  include_lore?: boolean;
+  include_characters?: boolean;
 }
 
 export interface GuidedPreviewSection {
@@ -58,4 +72,47 @@ export interface GuidedPreview {
   /** The selected connection's chat.context_size (0 = unknown/unlimited). */
   context_size?: number;
   sections: GuidedPreviewSection[];
+}
+
+/** One editable guide. `custom` marks a profile override of the seeded copy. */
+export interface GuidedScopeGuide {
+  kind: "universe" | "scenario" | "greeting";
+  template: string;
+  schema: string;
+  custom: boolean;
+}
+
+export interface GuidedDocEntry {
+  name: string;
+  description: string;
+}
+
+export interface GuidedScopeDoc {
+  kind: GuidedDraftKind;
+  variables: GuidedDocEntry[];
+  flags: GuidedDocEntry[];
+}
+
+/** Server-owned template reference shown while editing a guide. */
+export interface GuidedCatalog {
+  marker: string;
+  macros: GuidedDocEntry[];
+  scopes: GuidedScopeDoc[];
+}
+
+export interface GuidedView {
+  catalog: GuidedCatalog;
+  scopes: GuidedScopeGuide[];
+}
+
+/** One guided request. Per-run template/schema overrides are optional. */
+export interface GuidedRequest {
+  kind: GuidedDraftKind;
+  input: string;
+  connection_id: number;
+  scenario?: GuidedScenarioSource;
+  greeting?: GuidedGreetingSource;
+  /** Unsaved wizard edits; the profile guide is used when omitted. */
+  template?: string;
+  schema?: string;
 }

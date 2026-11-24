@@ -1,5 +1,6 @@
 // Pure helpers for the guided scenario draft (G.Add).
 import type {
+  GuidedGreetingSource,
   GuidedScenarioSource,
   GuidedScenarioUniverse,
   UniverseCard,
@@ -10,6 +11,8 @@ import type {
 export const GUIDED_EXAMPLE_LIMIT = 3;
 /** Completion reserve used by the guided request. */
 export const GUIDED_OUTPUT_RESERVE = 4096;
+/** Greeting sets are small. */
+export const GUIDED_GREETING_RESERVE = 1024;
 
 export function cloneScenario(scenario: UniverseScenario): UniverseScenario {
   return {
@@ -54,6 +57,7 @@ export function buildScenarioSource(
     includeLore: boolean;
     includeCharacters: boolean;
     examples: UniverseScenario[];
+    omitGreetings?: boolean;
   },
 ): GuidedScenarioSource {
   const universe: GuidedScenarioUniverse = {
@@ -69,6 +73,49 @@ export function buildScenarioSource(
     universe,
     examples: options.examples.slice(0, GUIDED_EXAMPLE_LIMIT).map(cloneScenario),
     taken_names: guidedTakenNames(card),
+    include_lore: options.includeLore,
+    include_characters: options.includeCharacters,
+    omit_greetings: options.omitGreetings ?? false,
+  };
+  const lore = card.lorebook ?? {};
+  if (options.includeLore && Object.keys(lore).length > 0) {
+    source.lore = { ...lore };
+  }
+  if (options.includeCharacters && (card.characters?.length ?? 0) > 0) {
+    source.characters = (card.characters ?? []).map((character) => ({
+      ...character,
+      tags: [...(character.tags ?? [])],
+      description: { ...character.description },
+      notes: { ...character.notes },
+      entries: { ...(character.entries ?? {}) },
+      config: { ...(character.config ?? {}) },
+    }));
+  }
+  return source;
+}
+
+/** Builds the exact reference block sent for one greeting set. */
+export function buildGreetingSource(
+  card: UniverseCard,
+  scenario: UniverseScenario,
+  options: {
+    includeLore: boolean;
+    includeCharacters: boolean;
+    existing?: string[];
+  },
+): GuidedGreetingSource {
+  const source: GuidedGreetingSource = {
+    universe: {
+      name: card.name ?? "",
+      note: card.note ?? "",
+      tags: [...(card.tags ?? [])],
+      example: card.example ?? "",
+      party_example: card.party_example ?? "",
+      instructions: (card.instructions ?? []).map((item) => ({ ...item })),
+      post_instructions: (card.post_instructions ?? []).map((item) => ({ ...item })),
+    },
+    scenario: cloneScenario(scenario),
+    existing: [...(options.existing ?? scenario.first_messages ?? [])],
     include_lore: options.includeLore,
     include_characters: options.includeCharacters,
   };

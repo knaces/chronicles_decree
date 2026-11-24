@@ -12,6 +12,7 @@ export class ScenarioFields extends LitElement {
   static properties = {
     value: { attribute: false },
     hideIdentity: { type: Boolean, attribute: "hide-identity" },
+    hideGreetings: { type: Boolean, attribute: "hide-greetings" },
   };
 
   static styles = [
@@ -25,6 +26,9 @@ export class ScenarioFields extends LitElement {
       .messages {
         display: grid;
         gap: 6px;
+      }
+      .messages[hidden] {
+        display: none;
       }
       .message {
         display: flex;
@@ -40,11 +44,13 @@ export class ScenarioFields extends LitElement {
 
   declare value: UniverseScenario;
   declare hideIdentity: boolean;
+  declare hideGreetings: boolean;
 
   constructor() {
     super();
     this.value = { name: "" };
     this.hideIdentity = false;
+    this.hideGreetings = false;
   }
 
   private patch(patch: Partial<UniverseScenario>): void {
@@ -137,7 +143,7 @@ export class ScenarioFields extends LitElement {
             this.patch({ image_style: (e.target as HTMLTextAreaElement).value })}
         ></textarea>
       </label>
-      <div class="messages">
+      <div class="messages" ?hidden=${this.hideGreetings}>
         <span class="hint">first messages (greetings) <ui-help
           label="first messages"
           text="Entry greetings offered as swipeable variants when the chat opens. The selected one commits into history."

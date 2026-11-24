@@ -41,12 +41,12 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.guided.character.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
 | `user.guided.character.system` | `string` | `defines/instructions.json` | You design reusable character sheets for Chronicles Decree. A character is a specialized lorebook. `descriptio… |
 | `user.guided.character.user` | `string` | `defines/instructions.json` | User brief: {{input}} Create the complete character sheet now. |
+| `user.guided.greeting.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "first_messages": ["openin… |
+| `user.guided.greeting.template` | `string` | `defines/guided_greeting.txt` | # TASK: WRITE OPENING GREETINGS You write the opening greetings for one scenario in an existing Chronicles Dec… |
 | `user.guided.scenario.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "lower_snake_case"… |
-| `user.guided.scenario.system` | `string` | `defines/instructions.json` | You draft ONE scenario for an existing Chronicles Decree universe. Chronicles Decree is a local-first roleplay… |
-| `user.guided.scenario.user` | `string` | `defines/instructions.json` | Draft exactly one scenario for the universe above. Return only the JSON object. |
+| `user.guided.scenario.template` | `string` | `defines/guided_scenario.txt` | # TASK: GENERATE ONE SCENARIO You generate exactly one `scenario` object for an existing Chronicles Decree uni… |
 | `user.guided.universe.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
-| `user.guided.universe.system` | `string` | `defines/instructions.json` | You design universe cards for Chronicles Decree, a local-first roleplay and chat engine. A universe is the MAC… |
-| `user.guided.universe.user` | `string` | `defines/instructions.json` | User brief: {{input}} Design the complete universe card now. |
+| `user.guided.universe.template` | `string` | `defines/guided_universe.txt` | # TASK: DESIGN THE UNIVERSE SHELL You design the shell of one Chronicles Decree universe. A universe is the ma… |
 | `user.image.focus_instructions` | `object` | `defines/instructions.json` | {"active":"the most recent person or object interacting with {{user}}","blank":"","env":"the location and atmo… |
 | `user.image.prompt` | `string` | `defines/instructions.json` | {{prompt}} |
 | `user.image.textgen_post` | `string` | `defines/instructions.json` | Return only the comma-separated description, without explanations or markdown. |

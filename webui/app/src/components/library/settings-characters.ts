@@ -270,9 +270,10 @@ export class SettingsCharacters extends LitElement {
     if (result.kind !== "character" || !result.character) return;
     this._error = "";
     this._selected = null;
-    this._draft = { ...result.character, name: result.name };
+    const name = result.name ?? result.character.name;
+    this._draft = { ...result.character, name };
     this._editorKey = `guided:${++this.editorEpoch}`;
-    toast(`drafted ${result.name} — review and save`, "success");
+    toast(`drafted ${name} — review and save`, "success");
   }
 
   private async saveCharacter(

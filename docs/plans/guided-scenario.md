@@ -1,8 +1,13 @@
 # Guided scenario creation (G.Add)
 
-**Status:** Implemented 2026-11-24.
+**Status:** Implemented 2026-11-24; extended 2026-11-24 by
+[guided-scopes.md](guided-scopes.md). This page records the original G.Add
+slice; the current scenario scope uses the profile-editable
+`guided_scenario.txt` template, one scenario per request, 2–4 greetings, and the
+scope chain.
 **Related:** D-053 (guided universe/character cards), D-103 (guided universe
-chain), D-139/D-140/D-141 (connection-editor follow-ups).
+chain), D-142 (scenario G.Add), D-103 resolution in
+[guided-scopes.md](guided-scopes.md).
 
 ## Goal
 

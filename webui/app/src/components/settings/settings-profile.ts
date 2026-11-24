@@ -10,6 +10,7 @@ import type { PartySettingsDraft } from "../../state/party";
 import { effectiveInstructGrouping } from "../../state/grouping";
 import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry } from "../../api/types";
 import "./settings-account";
+import "./settings-guided";
 import "../chat/party-settings-form";
 import "../ui/ui-help";
 import { errorMessage } from "../../api/errors";
@@ -266,8 +267,8 @@ export class SettingsProfile extends LitElement {
     const confirmed = await confirmAction(
       "Reset profile",
       clearConnections
-        ? "This deletes every chat, universe, character, promptbook entry, lorebook, quick reply, prompt override, and image in this profile, including API connections and secrets. Account and sessions stay."
-        : "This deletes every chat, universe, character, promptbook entry, lorebook, quick reply, prompt override, and image in this profile. API connections, secrets, and your account stay.",
+        ? "This deletes every chat, universe, character, promptbook entry, lorebook, quick reply, prompt override, guided guide, and image in this profile, including API connections and secrets. Account and sessions stay."
+        : "This deletes every chat, universe, character, promptbook entry, lorebook, quick reply, prompt override, guided guide, and image in this profile. API connections, secrets, and your account stay.",
       true,
       "Reset profile",
     );
@@ -475,6 +476,11 @@ export class SettingsProfile extends LitElement {
               @draft-change=${(e: CustomEvent<PartySettingsDraft>) => (this._partyDraft = e.detail)}
             ></party-settings-form>`
           : null}
+      </fieldset>
+
+      <fieldset>
+        <legend>Guided generation</legend>
+        <settings-guided></settings-guided>
       </fieldset>
 
       <fieldset>

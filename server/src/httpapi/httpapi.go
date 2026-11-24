@@ -125,6 +125,9 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("POST /scroll/preview", h.previewScrollBudget)
 	mux.HandleFunc("POST /guided/card", h.generateGuidedCard)
 	mux.HandleFunc("POST /guided/preview", h.previewGuidedDraft)
+	mux.HandleFunc("GET /guided", h.getGuided)
+	mux.HandleFunc("PUT /guided/{kind}", h.putGuided)
+	mux.HandleFunc("DELETE /guided/{kind}", h.deleteGuided)
 
 	// Promptbook: private instruction supplements (name-keyed).
 	mux.HandleFunc("GET /promptbook", h.listPromptbook)

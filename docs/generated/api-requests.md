@@ -31,6 +31,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `favoriteReorderRequest` | POST /chats/{id}/favorites/reorder |
 | `favoriteRequest` | POST /chats/{id}/favorites |
 | `guidedCardRequest` | POST /guided/preview |
+| `guidedSaveRequest` | PUT /guided/{kind} |
 | `lorebooks.Spec` | POST /lorebook/entry, PUT /lorebook/entry |
 | `moveTurnRequest` | POST /chats/{id}/turns/{turnID}/move |
 | `previewCompressionRequest` | POST /lorebook/entry/compress/preview |
@@ -306,6 +307,18 @@ Defined in `server/src/httpapi/guided_routes.go`.
 | `Input` | `input` | `string` |  |
 | `ConnectionID` | `connection_id` | `int64` |  |
 | `Scenario` | `scenario` | `*guided.ScenarioSource` |  |
+| `Greeting` | `greeting` | `*guided.GreetingSource` |  |
+| `Template` | `template` | `string` | Template/Schema are per-run unsaved overrides from the wizard. They win over the profile guide for this request only. |
+| `Schema` | `schema` | `string` |  |
+
+## `guidedSaveRequest`
+
+Defined in `server/src/httpapi/guided_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `Template` | `template` | `string` |  |
+| `Schema` | `schema` | `string` |  |
 
 ## `lorebooks.Spec`
 

@@ -86,9 +86,17 @@ var (
 		DB: "You may update stored reply metadata with a <db> command block. Commands are /db get|set and /lastreply; field=summary is the only field.",
 		Guided: GuidedDefaults{
 			Universe: GuidedPrompt{
-				System: "You design universe cards: 2-3 behavioral base instruction sets, one post instruction, and 1-4 scenarios that finetune the base without contradicting it. Never speak for {{user}}.",
-				Schema: `Return only JSON with name, note, tags, instructions[{name,note,instructions,required}], post_instructions[...], and scenarios[{name,note,instruction,first_messages}].`,
-				User:   "User brief:\n{{input}}\n\nDesign the complete universe card now.",
+				Template: `You design the shell of one Chronicles Decree universe: 2-3 behavioral base instruction sets (at least two required), exactly one required post instruction, and optional example prose. Scenarios, lore, and the cast are separate later steps; do not include them. Return only the JSON object below.
+
+## Output shape
+
+{{universe_schema}}
+
+Never speak or decide for {{user}}.
+
+{{IF UR:## User request}}`,
+				Schema: `{"name":"Display Name","note":"one-line meta","created_by":"Guided","version":"1.0.0","tags":["3-6 lowercase tags"],"example":"optional scene prose","party_example":"optional party example","instructions":[{"name":"lower_snake_case","note":"what this set does","instructions":"full behavior text","default_toggle":true,"required":true}],"post_instructions":[{"name":"lower_snake_case","note":"what this closing rule does","instructions":"full behavior text","default_toggle":true,"required":true}]}
+Rules: 2-3 instruction sets (at least two required), exactly one required post instruction, no scenarios, no lorebook, no character map. Instruction and post-instruction names are unique lower_snake_case.`,
 			},
 			Character: GuidedPrompt{
 				System: "You design self-contained character sheets: an always-on description (identity, voice, history, boundaries, hooks), transient notes, and short personality/example text. Never speak for {{user}}.",
@@ -96,9 +104,52 @@ var (
 				User:   "User brief:\n{{input}}\n\nCreate the complete character sheet now.",
 			},
 			Scenario: GuidedPrompt{
-				System: "You draft ONE scenario for an existing Chronicles Decree universe. A universe is a specialized JSON payload that configures an LLM chat environment and may be broad or narrow. Its instructions are the base prompt payload; lore and characters are optional reference context. A scenario is a single-select finetune layered onto that base. `name` and `note` are non-canon authoring metadata and are never sent to the chat model; `instruction` and `post_instruction` are the prompt text that shapes the chat, `first_messages` is the opening scene, and `image_style` only biases image prompts. Write behaviorally, never decide for {{user}}, and do not contradict the universe.",
-				Schema: `Return only JSON with name, note, instruction, post_instruction, image_style, and first_messages[]. One scenario; a unique name; at least one first message.`,
-				User:   "Draft exactly one scenario for the universe above. Return only the JSON object.",
+				Template: `You draft exactly ONE scenario for an existing Chronicles Decree universe. A scenario is a single-select finetune layered on the universe's base instructions: a situation, scope, pacing mode, and opening greetings. Return only the JSON object below.
+
+{{METADATA}}
+
+{{INSTRUCTIONS}}
+
+{{IF L:### Lore}}
+{{LORE}}
+
+{{IF C:### Cast}}
+{{CHARACTERS}}
+
+{{IF EXAMPLE:### Existing scenarios}}
+{{EXAMPLES}}
+
+## Output shape
+
+{{scenario_schema}}
+
+{{IF UR:## User request}}`,
+				Schema: `{"name":"lower_snake_case","note":"when to pick this scenario","instruction":"the scenario prompt text","post_instruction":"optional scenario-scoped tail","image_style":"","first_messages":["opening 1","opening 2"]}
+Rules: exactly one scenario; a name unique within the universe; when greetings are requested write 2-4 distinct first messages, otherwise an empty array. Never decide for {{user}}.`,
+			},
+			Greeting: GuidedPrompt{
+				Template: `You write 2-4 opening greetings for one scenario. Each greeting is a first assistant turn: an entry point into the scene, not a plot outline, and it never decides what {{user}} does or says. Return only the JSON object below.
+
+{{IF L:### Lore}}
+{{LORE}}
+
+{{IF C:### Cast}}
+{{CHARACTERS}}
+
+## Scenario
+
+{{SCENARIO}}
+
+{{IF EXISTING:## Existing greetings}}
+{{EXISTING_GREETINGS}}
+
+## Output shape
+
+{{greeting_schema}}
+
+{{IF UR:## User request}}`,
+				Schema: `{"first_messages":["opening 1","opening 2"]}
+Rules: 2-4 openings, each at a distinct entry angle, in the universe's voice. Do not decide for {{user}}.`,
 			},
 		},
 	}

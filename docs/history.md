@@ -3,6 +3,32 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-24 - Guided scopes and the universe chain (D-103, D-142, D-143)
+
+**Scope**
+- Guided generation is scope-based: `universe` (card shell), `scenario` (one
+  scenario per request), and `greeting` (the `first_messages` entry-point set),
+  with optional lore/character scopes later. `character` keeps the one-shot
+  dialog.
+- Templates moved to `defaults/defines/guided_<scope>.txt` with `{{NAME}}`,
+  `{{IF FLAG:...}}`, and one `{{IF UR:...}}` user-message marker. The schema
+  stays separate and injects as `{{*_schema}}`. `server/src/texttemplate` owns
+  the single-pass renderer and preserves runtime macros in reference prose.
+- Guides seed the profile prompt snapshot and are edited per profile through
+  `user.config.guided.<scope>` (`GET /guided`, `PUT/DELETE /guided/{kind}`),
+  with Settings → Profile → Guided generation and a per-run advanced override in
+  the wizard.
+- `POST /guided/card` adds `kind=greeting`; `ParseScenario` accepts a
+  one-item `scenarios` envelope and can defer greetings; `ParseGreetings`
+  handles `first_messages`/`greetings`/a bare array. Reserves are scope-specific
+  (1024 for greetings, 4096 otherwise).
+- The universe library's `guided draft` now opens `guided-chain`: a
+  sidebar/detail overlay for universe shell → parallel one-scenario requests →
+  per-scenario greetings, handing the assembled card to the normal editor.
+  G.Add shows all up to three same-universe examples with a reroll and asks for
+  2–4 distinct greetings; each scenario row adds G.Greetings.
+- Deferred: D-143 seed/update notifications for shipped defaults.
+
 ## 2026-11-24 - Shared textarea content sizing
 
 **Scope**

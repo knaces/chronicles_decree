@@ -582,6 +582,23 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 			if strings.TrimSpace(stored.PartyGeneration.PostInstructPiggyback) == "" {
 				stored.PartyGeneration.PostInstructPiggyback = m.defaults.User.PartyGeneration.PostInstructPiggyback
 			}
+			// Guided template scopes predate the .txt seeds: an older profile
+			// snapshot has no Template and no greeting scope. Backfill the
+			// shipped template and schema once so the new guides are usable
+			// without a reset. A profile that already has a template keeps its
+			// stored schema (it may have been edited).
+			if strings.TrimSpace(stored.Guided.Universe.Template) == "" {
+				stored.Guided.Universe.Template = m.defaults.User.Guided.Universe.Template
+				stored.Guided.Universe.Schema = m.defaults.User.Guided.Universe.Schema
+			}
+			if strings.TrimSpace(stored.Guided.Scenario.Template) == "" {
+				stored.Guided.Scenario.Template = m.defaults.User.Guided.Scenario.Template
+				stored.Guided.Scenario.Schema = m.defaults.User.Guided.Scenario.Schema
+			}
+			if strings.TrimSpace(stored.Guided.Greeting.Template) == "" {
+				stored.Guided.Greeting.Template = m.defaults.User.Guided.Greeting.Template
+				stored.Guided.Greeting.Schema = m.defaults.User.Guided.Greeting.Schema
+			}
 			snapshot = defaults.EnsureUser(stored)
 		}
 	case errors.Is(err, storage.ErrNotFound):

@@ -140,22 +140,11 @@
 			"negative": ""
 		},
 
-		// Guided card generation. The server sends System + Schema as the
-		// system prompt and User (with {{input}} replaced) as the request,
-		// then validates the returned JSON before the editor sees it.
+		// Guided card generation. Each template scope (universe, scenario,
+		// greeting) loads its prose from defines/guided_<scope>.txt and keeps
+		// only the output schema here; character still uses System/Schema/User.
 		"guided": {
 			"universe": {
-				"system": <<<You design universe cards for Chronicles Decree, a local-first roleplay and chat engine.
-
-A universe is the MACRO frame. Its base instruction sets (usually 2-3, at least two required) define the shared world, tone, rules, and core loop. Scenarios are single-select MICRO finetunes: a situation, point of view, pacing mode, or opening greeting that adds to the base instructions without contradicting them. Post instructions are closing guardrails. `party_example` is an optional example of how NPCs react when the party acts; `example` is optional ordinary scene prose for the whole universe.
-
-Design from the user's brief:
-- Common patterns you can adapt: a **social sandbox** (a Tavern-like venue where the universe runs the room and an ensemble, and NPCs may approach, continue a thread, join or leave, merge or split conversations) and a **one-to-one frame** (a Direct Chat where one reusable character sheet owns the voice and the scenario only supplies the meeting context).
-- Give the universe one strong central activity and a clear social, dramatic, investigative, or procedural loop. Prefer behavior the model can perform over a list of setting facts.
-- Write instructions behaviorally: what the model does, how it paces, how it hands the scene back, and what it never decides for {{user}}.
-- Keep each scenario a finetune, not a second universe. Each scenario opens with a first message in the universe's voice.
-- Use the macros {{user}}, {{self}}, and {{party}} where they belong. Never speak, think, or act for {{user}}.
-- Never put connection, model, API, or provider details in a card. Do not mention these design instructions in the card text.>>>,
 				"schema": <<<Return ONLY one JSON object. No markdown fences, no commentary, no trailing text.
 
 {
@@ -183,24 +172,10 @@ Design from the user's brief:
       "default_toggle": true,
       "required": true
     }
-  ],
-  "scenarios": [
-    {
-      "name": "lower_snake_case",
-      "note": "when to pick this",
-      "instruction": "overlay text",
-      "post_instruction": "optional closing overlay",
-      "image_style": "",
-      "first_messages": ["opening message in the universe's voice"]
-    }
   ]
 }
 
-Rules: 2-3 instruction sets (at least two required), exactly one required post instruction, 1-4 scenarios, every scenario has at least one first message. Instruction and scenario names are unique lower_snake_case. Do not include a lorebook or character map unless the brief asks for one.>>>, 
-				"user": <<<User brief:
-{{input}}
-
-Design the complete universe card now.>>>
+Rules: 2-3 instruction sets (at least two required), exactly one required post instruction, no scenarios, no lorebook, and no character map. Instruction and post-instruction names are unique lower_snake_case.>>>,
 			},
 			"character": {
 				"system": <<<You design reusable character sheets for Chronicles Decree.
@@ -238,15 +213,6 @@ Rules: NPC unless the brief explicitly asks for the player's persona; descriptio
 Create the complete character sheet now.>>>
 			},
 			"scenario": {
-				"system": <<<You draft ONE scenario for an existing Chronicles Decree universe. Chronicles Decree is a local-first roleplay and chat engine: a universe card is a specialized JSON payload that configures the chat environment, and the model reads it through the same card parser as the shipped catalog.
-
-A universe can be broad (a world with many places and a large cast) or narrow (a single character, a single room, or one specific setup). Treat the universe provided here as the actual scope. Do not assume a world-scale frame, add factions, or invent a cast that the references do not imply.
-
-The universe's instructions are its base prompt payload: the shared frame, tone, rules, and loop that stay active in every chat. Lore and characters are optional reference context when supplied; they are not instructions to rewrite. A scenario is a single-select finetune layered on that base: a situation, focus, pacing mode, or opening that adds to the active instructions without replacing them.
-
-Authoring metadata and prompt payload are different. `name` and `note` are for humans choosing and organizing cards; they are not canon and are never sent to the chat model. `instruction` and the scenario's optional `post_instruction` are the prompt text that actually shapes the chat while the scenario is active. `first_messages` is the opening scene the chat starts from. `image_style` only biases image prompt generation.
-
-Write behaviorally: what the model does, how it paces the scene, how it hands control back, and what it never decides for {{user}}. Do not restate these instructions or the reference data in the scenario. Do not include connection, model, API, or provider details. Do not contradict the universe's base rules.>>>,
 				"schema": <<<Return ONLY one JSON object. No markdown fences, no commentary, no trailing text.
 
 {
@@ -255,11 +221,19 @@ Write behaviorally: what the model does, how it paces the scene, how it hands co
   "instruction": "the scenario's prompt text, layered onto the universe's active base instructions",
   "post_instruction": "optional scenario-scoped closing prompt text",
   "image_style": "",
-  "first_messages": ["opening scene in the universe's voice"]
+  "first_messages": ["opening 1", "opening 2"]
 }
 
-Rules: one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; write at least one first message; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference data as context, not as text to copy.>>>,
-				"user": <<<Draft exactly one scenario for the universe above. Return only the JSON object.>>>
+Rules: exactly one scenario; the name must be unique within the universe and must not collide with an instruction or post-instruction name; when greetings are requested write 2-4 distinct first messages (each an entry point, not a plot rail), otherwise return an empty array; do not repeat or contradict the universe's base instructions; do not speak or decide for {{user}}. Use the reference data as context, not as text to copy.>>>,
+			},
+			"greeting": {
+				"schema": <<<Return ONLY one JSON object. No markdown fences, no commentary, no trailing text.
+
+{
+  "first_messages": ["opening 1", "opening 2"]
+}
+
+Rules: 2-4 openings, each at a distinct entry angle (time, place, who is present, relationship already in motion, arriving vs already inside), in the universe's voice. Each is a first assistant turn committed into history; do not write a plot outline and do not decide for {{user}}.>>>
 			}
 		}
 	}

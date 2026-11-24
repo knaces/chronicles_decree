@@ -378,7 +378,7 @@
 | `server/src/compressor/compressor_test.go` | `TestProviderForCompanionHealth` | test |
 | `server/src/compressor/service_test.go` | `TestServiceScan` | test |
 | `server/src/compressor/service_test.go` | `TestServiceSkipsLeasedTurns` | test |
-| `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserBackfillsGuidedScenario` | test |
+| `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserBackfillsGuidedTemplates` | test |
 | `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserMatchesParse` | test |
 | `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserPreservesValues` | test |
 | `server/src/defaults/defaults_test.go` | `TestCompanionDefaults` | test |
@@ -387,6 +387,8 @@
 | `server/src/defaults/defaults_test.go` | `TestInstructGroupingParseAndMerge` | test |
 | `server/src/defaults/defaults_test.go` | `TestLoadDirMergesDefinesThenConfigs` | test |
 | `server/src/defaults/defaults_test.go` | `TestLoadDirMissingSectionsFallBack` | test |
+| `server/src/defaults/defaults_test.go` | `TestLoadRejectsUnknownGuidedTemplate` | test |
+| `server/src/defaults/defaults_test.go` | `TestLoadShippedGuidedTemplates` | test |
 | `server/src/defaults/defaults_test.go` | `TestMergeScrollExplicitBudgetZeros` | test |
 | `server/src/defaults/defaults_test.go` | `TestPacingDirective` | test |
 | `server/src/defaults/defaults_test.go` | `TestParseAppliesFallbacks` | test |
@@ -416,14 +418,19 @@
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeMissingSource` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeRejectsFilePath` | test |
 | `server/src/fsutil/copy_test.go` | `TestCopyTreeSkipsSymlinks` | test |
-| `server/src/guided/guided_test.go` | `TestBuildIncludesPurposeStructureAndInput` | test |
+| `server/src/guided/guided_test.go` | `TestBuildCharacterKeepsLegacyShape` | test |
+| `server/src/guided/guided_test.go` | `TestBuildGreeting` | test |
 | `server/src/guided/guided_test.go` | `TestBuildScenarioOmitsEmptyOptionalSections` | test |
-| `server/src/guided/guided_test.go` | `TestBuildScenarioOrdersReferencesAndSchematic` | test |
+| `server/src/guided/guided_test.go` | `TestBuildScenarioVariablesAndOrder` | test |
+| `server/src/guided/guided_test.go` | `TestBuildUniverseTemplate` | test |
+| `server/src/guided/guided_test.go` | `TestDocumentationCoversEveryScope` | test |
 | `server/src/guided/guided_test.go` | `TestExtractJSONToleratesFencesAndProse` | test |
 | `server/src/guided/guided_test.go` | `TestParseCharacterDraft` | test |
-| `server/src/guided/guided_test.go` | `TestParseRejectsWrongShape` | test |
+| `server/src/guided/guided_test.go` | `TestParseGreetings` | test |
+| `server/src/guided/guided_test.go` | `TestParseScenarioAcceptsOneItemEnvelope` | test |
 | `server/src/guided/guided_test.go` | `TestParseScenarioSupportsTextBlocksAndRejectsCollisions` | test |
-| `server/src/guided/guided_test.go` | `TestParseUniverseDraft` | test |
+| `server/src/guided/guided_test.go` | `TestParseUniverseShellDropsLaterSteps` | test |
+| `server/src/guided/guided_test.go` | `TestShippedGuidedTemplatesRender` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIConnectionRoutes` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIModelsAndConnectionTest` | test |
 | `server/src/httpapi/auth_refresh_test.go` | `TestRefreshCookieFlow` | test |
@@ -778,6 +785,11 @@
 | `server/src/textmatch/textmatch_test.go` | `TestKeywords` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestKeywordsFuzzy` | test |
 | `server/src/textmatch/textmatch_test.go` | `TestPreparedMatchesSimpleAPI` | test |
+| `server/src/texttemplate/texttemplate_test.go` | `TestRenderConditionalLines` | test |
+| `server/src/texttemplate/texttemplate_test.go` | `TestRenderNoRescanOfValues` | test |
+| `server/src/texttemplate/texttemplate_test.go` | `TestRenderRejectsUnknownTagsAndMissingSplit` | test |
+| `server/src/texttemplate/texttemplate_test.go` | `TestRenderSplitMarker` | test |
+| `server/src/texttemplate/texttemplate_test.go` | `TestRenderVariablesAndPassthrough` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestCountKnownEncodings` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestEndToEndViaStorage` | test |
 | `server/src/tokenizer/tokenizer_test.go` | `TestModelInference` | test |
@@ -948,6 +960,10 @@
 | `webui/app/src/components/library/character-editor.test.ts` | reloads its draft when the editor key changes |
 | `webui/app/src/components/library/guided-card-form.test.ts` | guided-card-form |
 | `webui/app/src/components/library/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
+| `webui/app/src/components/library/guided-chain.test.ts` | drafts a shell, parallel scenarios, greetings, and emits the card |
+| `webui/app/src/components/library/guided-chain.test.ts` | guided-chain |
+| `webui/app/src/components/library/guided-greeting-form.test.ts` | drafts a greeting set and emits the edited list |
+| `webui/app/src/components/library/guided-greeting-form.test.ts` | guided-greeting-form |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | closes from the top-right X but ignores an outside click |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | closes on Escape |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | disables Generate without a chat connection |
@@ -1117,6 +1133,8 @@
 | `webui/app/src/components/settings/settings-debug.test.ts` | hides the popout row when the screen is already standalone |
 | `webui/app/src/components/settings/settings-debug.test.ts` | offers both popout targets and tags the terminal one |
 | `webui/app/src/components/settings/settings-debug.test.ts` | settings debug |
+| `webui/app/src/components/settings/settings-guided.test.ts` | loads the active scope and saves the edited template |
+| `webui/app/src/components/settings/settings-guided.test.ts` | settings-guided |
 | `webui/app/src/components/settings/settings-profile.test.ts` | documents shipped scroll values and lets a profile override win |
 | `webui/app/src/components/settings/settings-profile.test.ts` | groups identity, chat defaults, prompts, party/connections, scroll, and account |
 | `webui/app/src/components/settings/settings-profile.test.ts` | settings profile groups |

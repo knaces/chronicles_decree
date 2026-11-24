@@ -27,7 +27,7 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 |---|---|
 | Health/defaults | `GET /healthz`, `GET /defaults` (public) |
 | Tokens | `POST /tokens` (editor token counts with an optional connection tokenizer) |
-| Guided drafts | `POST /guided/card` (one chat connection drafts a validated universe, character, or scenario from the shipped design brief + schema + user brief; a scenario request carries the current card references; returns the draft unsaved) · `POST /guided/preview` (builds the same messages and returns their token count, encoding, sections, and connection context size; no provider call) |
+| Guided drafts | `POST /guided/card` (one chat connection drafts a validated universe shell, character, scenario, or greeting set from the profile-editable template + schema; a scenario/greeting request carries the current card references; returns the draft unsaved) · `POST /guided/preview` (builds the same messages and returns their token count, encoding, sections, and connection context size; no provider call) · `GET /guided` (effective template/schema per scope + the variable/flag/macro catalog) · `PUT /guided/{kind}` (save one profile guide) · `DELETE /guided/{kind}` (restore the seeded copy) |
 | Auth | `GET /auth/status`, `POST /auth/setup`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh`, `POST /auth/step-up`, invite validation/acceptance |
 | Account | `/account/password`, `/account/sessions`, `/account/sessions/{id}`, `/account/sessions/revoke-others` |
 | Accounts | admin-only `GET/POST /users`, `POST /users/invite`, `PATCH/DELETE /users/{id}`, password/invite routes |

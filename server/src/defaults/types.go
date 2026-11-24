@@ -325,10 +325,18 @@ type GuidedDefaults struct {
 	Universe  GuidedPrompt `json:"universe,omitempty"`
 	Character GuidedPrompt `json:"character,omitempty"`
 	Scenario  GuidedPrompt `json:"scenario,omitempty"`
+	Greeting  GuidedPrompt `json:"greeting,omitempty"`
 }
 
 // GuidedPrompt is one guided-generation surface.
+//
+// Template is the profile-editable instruction document rendered by
+// texttemplate ({{NAME}}, {{IF FLAG:...}}, {{IF UR:...}}). A template scope
+// keeps its JSON schema separate so it can change without touching the
+// template. Character still uses the older System/Schema/User split.
 type GuidedPrompt struct {
+	// Template is the full prompt document, loaded from guided_<scope>.txt.
+	Template string `json:"template,omitempty"`
 	// System is the role, design purpose, and behavioral rules.
 	System string `json:"system,omitempty"`
 	// Schema is the exact output shape the model must return.

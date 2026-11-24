@@ -39,6 +39,51 @@ func TestParseDefaultsOnEmpty(t *testing.T) {
 	}
 }
 
+func TestLoadShippedGuidedTemplates(t *testing.T) {
+	t.Parallel()
+	d, err := Load(filepath.Join("..", "..", "..", "defaults"))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, scope := range []struct {
+		name     string
+		template string
+		schema   string
+	}{
+		{"universe", d.User.Guided.Universe.Template, d.User.Guided.Universe.Schema},
+		{"scenario", d.User.Guided.Scenario.Template, d.User.Guided.Scenario.Schema},
+		{"greeting", d.User.Guided.Greeting.Template, d.User.Guided.Greeting.Schema},
+	} {
+		if !strings.Contains(scope.template, "{{IF UR:") {
+			t.Fatalf("%s template missing the UR marker", scope.name)
+		}
+		if strings.TrimSpace(scope.schema) == "" {
+			t.Fatalf("%s schema missing", scope.name)
+		}
+		if got := d.Sources["user.guided."+scope.name+".template"]; got != "defines/guided_"+scope.name+".txt" {
+			t.Fatalf("%s template source = %q", scope.name, got)
+		}
+	}
+	if strings.Contains(d.User.Guided.Scenario.Template, "{{USER_REQUEST}}") {
+		t.Fatal("scenario template still uses the retired USER_REQUEST variable")
+	}
+}
+
+func TestLoadRejectsUnknownGuidedTemplate(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	defines := filepath.Join(root, "defines")
+	if err := os.MkdirAll(defines, 0o755); err != nil {
+		t.Fatalf("mkdir: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(defines, "guided_typo.txt"), []byte("{{IF UR:x}}"), 0o644); err != nil {
+		t.Fatalf("write: %v", err)
+	}
+	if _, err := Load(root); err == nil {
+		t.Fatal("unknown guided template should fail startup")
+	}
+}
+
 func TestInstructGroupingParseAndMerge(t *testing.T) {
 	t.Parallel()
 	d, err := Parse([]byte(`{

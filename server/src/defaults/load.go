@@ -20,6 +20,8 @@ type loadSection struct {
 	label string // provenance prefix: defines | configs | override
 	// strict fails startup on an unknown key, with the file and key.
 	strict bool
+	// defines marks the section whose guided_<scope>.txt templates are loaded.
+	defines bool
 	// configsOnly rejects defines groups (deployment overrides only).
 	configsOnly bool
 }
@@ -86,7 +88,7 @@ func LoadWithOverride(shippedDir, overrideDir string) (Defaults, error) {
 		return Defaults{}, fmt.Errorf("defaults: stat %q: %w", shippedDir, err)
 	}
 	sections := []loadSection{
-		{dir: filepath.Join(shippedDir, "defines"), label: "defines", strict: true},
+		{dir: filepath.Join(shippedDir, "defines"), label: "defines", strict: true, defines: true},
 		{dir: filepath.Join(shippedDir, "configs"), label: "configs", strict: true},
 	}
 	if strings.TrimSpace(overrideDir) != "" {
@@ -127,6 +129,13 @@ func loadSections(sections []loadSection) (Defaults, error) {
 			mergeMap(merged, part)
 			noteSources(sources, part, label, "")
 			found = true
+		}
+		if section.defines {
+			loaded, err := loadGuidedTemplates(section, merged, sources)
+			if err != nil {
+				return Defaults{}, err
+			}
+			found = found || loaded
 		}
 	}
 	if !found {
@@ -196,6 +205,71 @@ func readFile(path string) (map[string]any, error) {
 		return nil, fmt.Errorf("defaults: %q: %w", path, err)
 	}
 	return part, nil
+}
+
+// guidedTemplateScopes maps the shipped template file stem to its
+// user.guided.<scope> field. A guided_*.txt with any other stem fails startup
+// so a typo cannot silently do nothing.
+var guidedTemplateScopes = map[string]string{
+	"guided_universe": "universe",
+	"guided_scenario": "scenario",
+	"guided_greeting": "greeting",
+}
+
+// loadGuidedTemplates reads defaults/defines/guided_<scope>.txt into the merged
+// document as user.guided.<scope>.template. The JSON schema stays in
+// instructions.json so it can change without editing the prose template.
+func loadGuidedTemplates(section loadSection, merged map[string]any, sources map[string]string) (bool, error) {
+	entries, err := os.ReadDir(section.dir)
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return false, nil
+		}
+		return false, fmt.Errorf("defaults: read %q: %w", section.dir, err)
+	}
+	loaded := false
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		name := entry.Name()
+		if !strings.HasPrefix(name, "guided_") || !strings.EqualFold(filepath.Ext(name), ".txt") {
+			continue
+		}
+		stem := strings.TrimSuffix(name, filepath.Ext(name))
+		scope, ok := guidedTemplateScopes[stem]
+		if !ok {
+			return false, fmt.Errorf("defaults: %s/%s: unknown guided template scope", section.label, name)
+		}
+		raw, err := os.ReadFile(filepath.Join(section.dir, name))
+		if err != nil {
+			return false, fmt.Errorf("defaults: read %q: %w", name, err)
+		}
+		text := strings.TrimPrefix(string(raw), "\uFEFF")
+		text = strings.ReplaceAll(text, "\r\n", "\n")
+		if strings.TrimSpace(text) == "" {
+			return false, fmt.Errorf("defaults: %s/%s: guided template is empty", section.label, name)
+		}
+		user, _ := merged["user"].(map[string]any)
+		if user == nil {
+			user = map[string]any{}
+			merged["user"] = user
+		}
+		guided, _ := user["guided"].(map[string]any)
+		if guided == nil {
+			guided = map[string]any{}
+			user["guided"] = guided
+		}
+		block, _ := guided[scope].(map[string]any)
+		if block == nil {
+			block = map[string]any{}
+			guided[scope] = block
+		}
+		block["template"] = text
+		sources["user.guided."+scope+".template"] = section.label + "/" + name
+		loaded = true
+	}
+	return loaded, nil
 }
 
 // mergeMap deep-merges src into dst: objects merge recursively, everything else

@@ -25,6 +25,7 @@ const guidedScenarioRequest = `{"kind":"scenario","input":"a fogbound arrival","
 	"lore":{"bell":{"description":"The bell rings before storms."}},
 	"characters":[{"name":"Mira","description":{"content":"The harbor pilot."},"notes":{}}],
 	"examples":[{"name":"low_tide","instruction":"Fog.","first_messages":["The bell rings."]}],
+	"include_lore":true,"include_characters":true,
 	"taken_names":["core","low_tide"]}}`
 
 // TestGuidedCardGeneration pins the prompt hand-off (design purpose +
@@ -49,6 +50,9 @@ func TestGuidedCardGeneration(t *testing.T) {
 		}
 		if strings.Contains(string(raw), "fogbound arrival") {
 			payload = guidedScenarioJSON
+		}
+		if strings.Contains(string(raw), "greeting test") {
+			payload = `{"first_messages":["The bell rings.","The lamp is out."]}`
 		}
 		if strings.Contains(string(raw), "give me nonsense") {
 			payload = "I cannot do that."
@@ -97,7 +101,7 @@ func TestGuidedCardGeneration(t *testing.T) {
 	request := lastRequest
 	mu.Unlock()
 	for _, want := range []string{
-		"design universe cards", "Output shape", "glass harbor",
+		"design the shell", "output shape", "glass harbor",
 	} {
 		if !strings.Contains(strings.ToLower(request), strings.ToLower(want)) {
 			t.Fatalf("provider request missing %q: %s", want, request)
@@ -133,14 +137,12 @@ func TestGuidedCardGeneration(t *testing.T) {
 	request = lastRequest
 	mu.Unlock()
 	order := []string{
-		"You draft ONE scenario",
-		"Reference: Universe",
-		"Reference: Lore",
-		"Reference: Characters",
-		"Reference: Example scenarios",
-		"Scenario schematic",
-		"User brief",
-		"Draft exactly one scenario",
+		"You draft exactly ONE scenario",
+		"### Lore",
+		"### Cast",
+		"### Existing scenarios",
+		"## Output shape",
+		"## User request",
 	}
 	last := -1
 	for _, want := range order {
@@ -184,6 +186,60 @@ func TestGuidedCardGeneration(t *testing.T) {
 	mu.Unlock()
 	if after != before {
 		t.Fatalf("preview called the provider (%d -> %d)", before, after)
+	}
+
+	// Greeting scope: one compact artifact, no scenario parse.
+	res = doJSON(t, http.MethodPost, ts.URL+"/guided/card",
+		`{"kind":"greeting","input":"greeting test","connection_id":1,"greeting":{"universe":{"name":"7L7_Glass Harbor"},"scenario":{"name":"low_tide","instruction":"Fog."},"existing":["The bell rings."]}}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("guided greeting = %d", res.StatusCode)
+	}
+	body = decodeBody(t, res)
+	res.Body.Close()
+	if body["kind"] != "greeting" {
+		t.Fatalf("greeting result = %v", body)
+	}
+	if greetings, _ := body["greetings"].([]any); len(greetings) != 2 {
+		t.Fatalf("greeting list = %v", body["greetings"])
+	}
+
+	// Guides are profile-editable: the shipped seed is the base, a PUT saves
+	// one scope, and a DELETE restores the seed.
+	res = doJSON(t, http.MethodGet, ts.URL+"/guided", "")
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("get guided = %d", res.StatusCode)
+	}
+	guideBody := decodeBody(t, res)
+	res.Body.Close()
+	if guideBody["catalog"] == nil {
+		t.Fatalf("guided catalog missing: %v", guideBody)
+	}
+	scopes, _ := guideBody["scopes"].([]any)
+	if len(scopes) != 3 {
+		t.Fatalf("guided scopes = %v", scopes)
+	}
+	res = doJSON(t, http.MethodPut, ts.URL+"/guided/scenario",
+		`{"template":"CUSTOM\n{{scenario_schema}}\n{{IF UR:## Ask}}","schema":"{\"name\":\"x\"}"}`)
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("put guided = %d", res.StatusCode)
+	}
+	putBody := decodeBody(t, res)
+	res.Body.Close()
+	if putBody["custom"] != true || !strings.Contains(putBody["template"].(string), "CUSTOM") {
+		t.Fatalf("saved guide = %v", putBody)
+	}
+	res = doJSON(t, http.MethodDelete, ts.URL+"/guided/scenario", "")
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("delete guided = %d", res.StatusCode)
+	}
+	resetBody := decodeBody(t, res)
+	res.Body.Close()
+	if resetBody["custom"] == true {
+		t.Fatalf("reset guide still custom: %v", resetBody)
 	}
 
 	// Unusable output is a 422 with the raw text, never a half-valid draft.

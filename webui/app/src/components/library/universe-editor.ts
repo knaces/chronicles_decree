@@ -26,6 +26,7 @@ import { renderInstructionSection, renderScenarioSection } from "./universe-rule
 import type { CollapseKind, InstructionKind } from "./universe-rules-views";
 import "./universe-lorebook-tab";
 import "./guided-scenario-form";
+import "./guided-greeting-form";
 import "../ui/image-gallery";
 import "./character-editor";
 import "../ui/ui-tabs";
@@ -82,6 +83,7 @@ export class UniverseEditor extends LitElement {
     _draft: { state: true },
     _collapsedRows: { state: true },
     _guidedOpen: { state: true },
+    _guidedGreetingIndex: { state: true },
     _charKey: { state: true },
     _charEpoch: { state: true },
   };
@@ -347,6 +349,7 @@ export class UniverseEditor extends LitElement {
   /** View-only rule collapse state, keyed `<kind>:<index>`. */
   declare _collapsedRows: Record<string, boolean>;
   declare _guidedOpen: boolean;
+  declare _guidedGreetingIndex: number;
   /** Selected character card: "" (none), "new", or the card key. */
   declare _charKey: string;
   /** Bumped to reset the embedded sheet editor. */
@@ -368,6 +371,7 @@ export class UniverseEditor extends LitElement {
     this._draft = null;
     this._collapsedRows = {};
     this._guidedOpen = false;
+    this._guidedGreetingIndex = -1;
     this._charKey = "";
     this._charEpoch = 0;
   }
@@ -519,6 +523,10 @@ export class UniverseEditor extends LitElement {
   }
 
   removeAt(key: CollapseKind, index: number): void {
+    if (key === "scenarios") {
+      if (index === this._guidedGreetingIndex) this._guidedGreetingIndex = -1;
+      else if (index < this._guidedGreetingIndex) this._guidedGreetingIndex -= 1;
+    }
     const list = [...this.list<unknown>(key)];
     const flags = this.rowCollapseFlags(key, list.length);
     list.splice(index, 1);
@@ -531,6 +539,10 @@ export class UniverseEditor extends LitElement {
     const list = [...this.list<unknown>(key)];
     const target = index + delta;
     if (target < 0 || target >= list.length) return;
+    if (key === "scenarios") {
+      if (this._guidedGreetingIndex === index) this._guidedGreetingIndex = target;
+      else if (this._guidedGreetingIndex === target) this._guidedGreetingIndex = index;
+    }
     const flags = this.rowCollapseFlags(key, list.length);
     [list[index], list[target]] = [list[target], list[index]];
     this.setList(key, list);
@@ -556,6 +568,33 @@ export class UniverseEditor extends LitElement {
     if (!this._draft && !this.card) return;
     this._guidedOpen = true;
   }
+
+  openGuidedGreetings(index: number): void {
+    const items = this.list<UniverseScenario>("scenarios");
+    if (index < 0 || index >= items.length) return;
+    this._guidedGreetingIndex = index;
+  }
+
+  private closeGuidedGreetings = (): void => {
+    this._guidedGreetingIndex = -1;
+  };
+
+  private guidedGreetingScenario(): UniverseScenario | null {
+    const items = this.list<UniverseScenario>("scenarios");
+    if (this._guidedGreetingIndex < 0 || this._guidedGreetingIndex >= items.length) return null;
+    return items[this._guidedGreetingIndex];
+  }
+
+  private onGuidedGreetings = (event: CustomEvent<string[]>): void => {
+    const index = this._guidedGreetingIndex;
+    const items = this.list<UniverseScenario>("scenarios");
+    if (index < 0 || index >= items.length) return;
+    const greetings = (event.detail ?? []).map((text) => text.trim()).filter(Boolean);
+    items[index] = { ...items[index], first_messages: greetings };
+    this.setList("scenarios", [...items]);
+    this._guidedGreetingIndex = -1;
+    toast(`greetings updated — save the universe to keep them.`, "success");
+  };
 
   private closeGuidedScenario = (): void => {
     this._guidedOpen = false;
@@ -874,6 +913,14 @@ export class UniverseEditor extends LitElement {
             @guided-close=${this.closeGuidedScenario}
             @guided-scenario-add=${this.onGuidedScenarioAdd}
           ></guided-scenario-form>`
+        : null}
+      ${this._guidedGreetingIndex >= 0 && this.guidedGreetingScenario()
+        ? html`<guided-greeting-form
+            .card=${c}
+            .scenario=${this.guidedGreetingScenario()}
+            @guided-close=${this.closeGuidedGreetings}
+            @guided-greetings=${this.onGuidedGreetings}
+          ></guided-greeting-form>`
         : null}
     `;
   }

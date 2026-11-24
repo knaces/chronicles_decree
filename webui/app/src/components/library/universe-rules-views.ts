@@ -18,6 +18,7 @@ export interface UniverseRulesHost {
   patchScenario(index: number, patch: Partial<UniverseScenario>): void;
   addScenario(): void;
   openGuidedScenario(): void;
+  openGuidedGreetings(index: number): void;
   rowCollapsed(kind: CollapseKind, index: number): boolean;
   toggleRow(kind: CollapseKind, index: number): void;
   allRowsCollapsed(kind: CollapseKind, count: number): boolean;
@@ -218,6 +219,14 @@ export function renderScenarioSection(host: UniverseRulesHost) {
                     @scenario-change=${(e: CustomEvent<Partial<UniverseScenario>>) =>
                       host.patchScenario(index, e.detail)}
                   ></scenario-fields>
+                  <div class="ref-row">
+                    <button
+                      type="button"
+                      title="draft the opening greetings for this scenario"
+                      @click=${() => host.openGuidedGreetings(index)}
+                    >G.Greetings</button>
+                    <span class="hint">${item.first_messages?.length ?? 0} greeting(s)</span>
+                  </div>
                 </div>`}
           </div>
         `;

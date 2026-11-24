@@ -149,6 +149,7 @@ var configDomains = map[string]bool{
 	"defaults_imported":   true,
 	"defaults_seeded":     true,
 	"generation":          true,
+	"guided":              true,
 	"history":             true,
 	"image":               true,
 	"instruct_grouping":   true,
@@ -190,6 +191,64 @@ func (m *Manager) Patch(ctx context.Context, patch ProfilePatch) (Profile, error
 			return storage.UserRecord{}, err
 		}
 		current.Config = cfg
+		next, err := encodeProfile(current)
+		if err != nil {
+			return storage.UserRecord{}, err
+		}
+		merged = current
+		return next, nil
+	})
+	if err != nil {
+		return Profile{}, err
+	}
+	m.Emit(notify.Change{Kind: notify.KindProfile})
+	return merged, nil
+}
+
+// PatchGuided stores one profile-owned guided template override. The
+// read/merge/write runs in one transaction so a scope save cannot drop another
+// scope's guide. Empty fields mean "inherit the profile base".
+func (m *Manager) PatchGuided(ctx context.Context, scope, template, schema string) (Profile, error) {
+	var merged Profile
+	_, err := m.store.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+		current := decodeProfile(rec)
+		if current.Config == nil {
+			current.Config = map[string]any{}
+		}
+		guided, _ := current.Config["guided"].(map[string]any)
+		if guided == nil {
+			guided = map[string]any{}
+		}
+		guided[scope] = map[string]any{"template": template, "schema": schema}
+		current.Config["guided"] = guided
+		next, err := encodeProfile(current)
+		if err != nil {
+			return storage.UserRecord{}, err
+		}
+		merged = current
+		return next, nil
+	})
+	if err != nil {
+		return Profile{}, err
+	}
+	m.Emit(notify.Change{Kind: notify.KindProfile})
+	return merged, nil
+}
+
+// ClearGuided removes one guided override so the scope falls back to the
+// profile's seeded guide.
+func (m *Manager) ClearGuided(ctx context.Context, scope string) (Profile, error) {
+	var merged Profile
+	_, err := m.store.UpdateUserTx(ctx, func(rec storage.UserRecord) (storage.UserRecord, error) {
+		current := decodeProfile(rec)
+		if guided, _ := current.Config["guided"].(map[string]any); guided != nil {
+			delete(guided, scope)
+			if len(guided) == 0 {
+				delete(current.Config, "guided")
+			} else {
+				current.Config["guided"] = guided
+			}
+		}
 		next, err := encodeProfile(current)
 		if err != nil {
 			return storage.UserRecord{}, err

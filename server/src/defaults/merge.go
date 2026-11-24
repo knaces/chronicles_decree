@@ -217,33 +217,10 @@ func applyFallbacks(d Defaults) Defaults {
 		d.User.Image.Prompt = fallbackUser.Image.Prompt
 	}
 	// Guided card generation: a blank surface means "use the shipped text".
-	if strings.TrimSpace(d.User.Guided.Universe.System) == "" {
-		d.User.Guided.Universe.System = fallbackUser.Guided.Universe.System
-	}
-	if strings.TrimSpace(d.User.Guided.Universe.Schema) == "" {
-		d.User.Guided.Universe.Schema = fallbackUser.Guided.Universe.Schema
-	}
-	if strings.TrimSpace(d.User.Guided.Universe.User) == "" {
-		d.User.Guided.Universe.User = fallbackUser.Guided.Universe.User
-	}
-	if strings.TrimSpace(d.User.Guided.Character.System) == "" {
-		d.User.Guided.Character.System = fallbackUser.Guided.Character.System
-	}
-	if strings.TrimSpace(d.User.Guided.Character.Schema) == "" {
-		d.User.Guided.Character.Schema = fallbackUser.Guided.Character.Schema
-	}
-	if strings.TrimSpace(d.User.Guided.Character.User) == "" {
-		d.User.Guided.Character.User = fallbackUser.Guided.Character.User
-	}
-	if strings.TrimSpace(d.User.Guided.Scenario.System) == "" {
-		d.User.Guided.Scenario.System = fallbackUser.Guided.Scenario.System
-	}
-	if strings.TrimSpace(d.User.Guided.Scenario.Schema) == "" {
-		d.User.Guided.Scenario.Schema = fallbackUser.Guided.Scenario.Schema
-	}
-	if strings.TrimSpace(d.User.Guided.Scenario.User) == "" {
-		d.User.Guided.Scenario.User = fallbackUser.Guided.Scenario.User
-	}
+	backfillGuide(&d.User.Guided.Universe, fallbackUser.Guided.Universe)
+	backfillGuide(&d.User.Guided.Character, fallbackUser.Guided.Character)
+	backfillGuide(&d.User.Guided.Scenario, fallbackUser.Guided.Scenario)
+	backfillGuide(&d.User.Guided.Greeting, fallbackUser.Guided.Greeting)
 	// The user final instruction is intentionally not backfilled: an
 	// explicit empty value disables the <preplan> anchor.
 	if d.User.Scroll.TurnGrouping == "" {
@@ -272,6 +249,24 @@ func applyFallbacks(d Defaults) Defaults {
 	}
 	d.User.Scroll.Budget = EnsureBudget(d.User.Scroll.Budget)
 	return d
+}
+
+// backfillGuide fills blank guided fields from the shipped fallback. A blank
+// schema still falls back per field; a template scope's prose lives in the
+// .txt file and only the fallback binary needs the inline text.
+func backfillGuide(dst *GuidedPrompt, def GuidedPrompt) {
+	if strings.TrimSpace(dst.Template) == "" {
+		dst.Template = def.Template
+	}
+	if strings.TrimSpace(dst.Schema) == "" {
+		dst.Schema = def.Schema
+	}
+	if strings.TrimSpace(dst.System) == "" {
+		dst.System = def.System
+	}
+	if strings.TrimSpace(dst.User) == "" {
+		dst.User = def.User
+	}
 }
 
 // EnsureBudget applies the shipped budget defaults to a bare block.

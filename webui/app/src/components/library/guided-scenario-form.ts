@@ -5,6 +5,7 @@ import { errorMessage } from "../../api/errors";
 import { displayName } from "../../api/naming";
 import type {
   Connection,
+  GuidedCatalog,
   GuidedScenarioSource,
   UniverseCard,
   UniverseScenario,
@@ -23,6 +24,7 @@ import {
   scenarioNameError,
 } from "../../state/guided-scenario";
 import "./scenario-fields";
+import "./guided-help";
 import "../ui/ui-toggle";
 
 type Step = "brief" | "review";
@@ -32,8 +34,7 @@ function exampleText(scenario: UniverseScenario): string {
   if (scenario.note) parts.push(scenario.note);
   if (scenario.instruction) parts.push(scenario.instruction);
   if (scenario.post_instruction) parts.push(scenario.post_instruction);
-  const first = scenario.first_messages?.[0];
-  if (first) parts.push(first);
+  if (scenario.first_messages?.length) parts.push(scenario.first_messages.join("\n\n"));
   return parts.join("\n\n");
 }
 
@@ -58,6 +59,9 @@ export class GuidedScenarioForm extends LitElement {
     _encoding: { state: true },
     _contextSize: { state: true },
     _previewBusy: { state: true },
+    _guideTemplate: { state: true },
+    _guideSchema: { state: true },
+    _catalog: { state: true },
   };
 
   static styles = [
@@ -146,6 +150,38 @@ export class GuidedScenarioForm extends LitElement {
         color: var(--muted);
         font-size: var(--font-label);
       }
+      .examples {
+        display: grid;
+        gap: 6px;
+      }
+      .prompt {
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        padding: 6px 8px;
+      }
+      .prompt summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: var(--font-label);
+      }
+      .prompt textarea {
+        min-height: 180px;
+        max-height: 420px;
+        font-family: var(--font-mono, monospace);
+        font-size: var(--font-hint);
+      }
+      .prompt textarea.schema {
+        min-height: 100px;
+      }
+      details.help {
+        border-top: 1px solid var(--border);
+        padding-top: 6px;
+      }
+      details.help summary {
+        cursor: pointer;
+        color: var(--muted);
+        font-size: var(--font-label);
+      }
       .example pre {
         margin: 6px 0 0;
         white-space: pre-wrap;
@@ -197,6 +233,9 @@ export class GuidedScenarioForm extends LitElement {
   declare _encoding: string;
   declare _contextSize: number;
   declare _previewBusy: boolean;
+  declare _guideTemplate: string;
+  declare _guideSchema: string;
+  declare _catalog: GuidedCatalog | null;
 
   private unsubscribe?: () => void;
   private previewTimer?: ReturnType<typeof setTimeout>;
@@ -204,6 +243,8 @@ export class GuidedScenarioForm extends LitElement {
   private requestSeq = 0;
   private closed = false;
   private lastCard: UniverseCard | null = null;
+  private baseTemplate = "";
+  private baseSchema = "";
 
   constructor() {
     super();
@@ -222,6 +263,9 @@ export class GuidedScenarioForm extends LitElement {
     this._encoding = "";
     this._contextSize = 0;
     this._previewBusy = false;
+    this._guideTemplate = "";
+    this._guideSchema = "";
+    this._catalog = null;
   }
 
   protected willUpdate(changed: Map<string, unknown>): void {
@@ -242,6 +286,19 @@ export class GuidedScenarioForm extends LitElement {
       .load()
       .then((all) => this.useList(all))
       .catch((err) => (this._error = errorMessage(err)));
+    void api.guided
+      .get()
+      .then((view) => {
+        this._catalog = view.catalog;
+        const guide = view.scopes.find((scope) => scope.kind === "scenario");
+        if (!guide) return;
+        this.baseTemplate = guide.template;
+        this.baseSchema = guide.schema;
+        this._guideTemplate = guide.template;
+        this._guideSchema = guide.schema;
+        this.schedulePreview();
+      })
+      .catch(() => undefined);
   }
 
   disconnectedCallback(): void {
@@ -298,6 +355,39 @@ export class GuidedScenarioForm extends LitElement {
     });
   }
 
+  /** Per-run unsaved edits, sent only when they differ from the profile guide. */
+  private promptOverrides(): { template?: string; schema?: string } {
+    const body: { template?: string; schema?: string } = {};
+    if (this._guideTemplate !== this.baseTemplate && this._guideTemplate.trim()) {
+      body.template = this._guideTemplate;
+    }
+    if (this._guideSchema !== this.baseSchema && this._guideSchema.trim()) {
+      body.schema = this._guideSchema;
+    }
+    return body;
+  }
+
+  private reroll = (): void => {
+    this._examples = sampleScenarios(this.card?.scenarios ?? [], GUIDED_EXAMPLE_LIMIT);
+    this.schedulePreview();
+  };
+
+  private revertPrompt = (): void => {
+    this._guideTemplate = this.baseTemplate;
+    this._guideSchema = this.baseSchema;
+    this.schedulePreview();
+  };
+
+  private onTemplate = (e: Event): void => {
+    this._guideTemplate = (e.target as HTMLTextAreaElement).value;
+    this.schedulePreview();
+  };
+
+  private onSchema = (e: Event): void => {
+    this._guideSchema = (e.target as HTMLTextAreaElement).value;
+    this.schedulePreview();
+  };
+
   private schedulePreview(): void {
     if (this._step !== "brief" || this.closed) return;
     if (this.previewTimer) clearTimeout(this.previewTimer);
@@ -321,6 +411,7 @@ export class GuidedScenarioForm extends LitElement {
         input: this._brief,
         connection_id: Number(this._connection) || 0,
         scenario: this.source(),
+        ...this.promptOverrides(),
       });
       if (this.closed || seq !== this.previewSeq) return;
       this._tokens = result.tokens;
@@ -377,7 +468,7 @@ export class GuidedScenarioForm extends LitElement {
         "scenario",
         this._brief,
         connectionId,
-        this.source(),
+        { scenario: this.source(), ...this.promptOverrides() },
       );
       if (this.closed || seq !== this.requestSeq) return;
       if (!result.scenario) {
@@ -429,7 +520,6 @@ export class GuidedScenarioForm extends LitElement {
   private renderBrief() {
     const loreCount = Object.keys(this.card?.lorebook ?? {}).length;
     const castCount = this.card?.characters?.length ?? 0;
-    const example = this._examples[0];
     const options = connectionSelectOptions(
       this._list,
       Number(this._connection),
@@ -452,11 +542,19 @@ export class GuidedScenarioForm extends LitElement {
           @input=${this.onBrief}
         ></textarea>
       </label>
-      ${example
-        ? html`<details class="example">
-            <summary>Example scenario: ${example.name}</summary>
-            <pre>${exampleText(example)}</pre>
-          </details>`
+      ${this._examples.length
+        ? html`<div class="examples">
+            <div class="ref-row">
+              <span class="hint">Examples from this universe (up to 3):</span>
+              <button type="button" @click=${this.reroll}>reroll</button>
+            </div>
+            ${this._examples.map(
+              (item) => html`<details class="example">
+                <summary>${item.name}</summary>
+                <pre>${exampleText(item)}</pre>
+              </details>`,
+            )}
+          </div>`
         : null}
       <div class="refs">
         <label class="field">
@@ -504,10 +602,41 @@ export class GuidedScenarioForm extends LitElement {
         </div>
         ${this._examples.length
           ? html`<span class="hint">
-              Examples included: ${this._examples.map((item) => item.name).join(", ")}
+              Also sent as references: ${this._examples.map((item) => item.name).join(", ")}
             </span>`
           : null}
       </div>
+      <details class="prompt">
+        <summary>Prompt template (advanced)</summary>
+        <p class="hint">
+          Loaded from your profile guide. Edits here apply to this run only and are not
+          saved; change the profile copy in Settings → Profile.
+        </p>
+        <label class="field">
+          <span>Template</span>
+          <textarea
+            .value=${this._guideTemplate}
+            spellcheck="false"
+            @input=${this.onTemplate}
+          ></textarea>
+        </label>
+        <label class="field">
+          <span>Schema</span>
+          <textarea
+            class="schema"
+            .value=${this._guideSchema}
+            spellcheck="false"
+            @input=${this.onSchema}
+          ></textarea>
+        </label>
+        <div class="actions">
+          <button type="button" @click=${this.revertPrompt}>revert to profile</button>
+        </div>
+        <details class="help">
+          <summary>Template reference</summary>
+          <guided-help .catalog=${this._catalog} .kind=${"scenario"}></guided-help>
+        </details>
+      </details>
       ${this._error ? html`<div class="error">${this._error}</div>` : null}
       <div class="actions">
         <button type="button" @click=${this.close}>Cancel</button>

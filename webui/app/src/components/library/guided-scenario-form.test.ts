@@ -49,6 +49,10 @@ function draft(): UniverseScenario {
 }
 
 async function mount(): Promise<GuidedScenarioForm> {
+  vi.spyOn(api.guided, "get").mockResolvedValue({
+    catalog: { marker: "UR", macros: [], scopes: [] },
+    scopes: [],
+  });
   const el = document.createElement("guided-scenario-form") as GuidedScenarioForm;
   el.card = card();
   document.body.appendChild(el);
@@ -109,11 +113,12 @@ describe("guided-scenario-form", () => {
     await el.updateComplete;
 
     expect(cardCall).toHaveBeenCalledTimes(1);
-    const [kind, brief, connectionId, source] = cardCall.mock.calls[0];
+    const [kind, brief, connectionId, options] = cardCall.mock.calls[0];
     expect(kind).toBe("scenario");
     expect(brief).toBe("a fogbound arrival");
     expect(connectionId).toBe(7);
-    if (!source) throw new Error("scenario source was not sent");
+    if (!options?.scenario) throw new Error("scenario source was not sent");
+    const source = options.scenario;
     expect(source.lore).toEqual(card().lorebook);
     expect(source.characters).toHaveLength(1);
     expect(source.examples).toHaveLength(2);
@@ -226,6 +231,6 @@ describe("guided-scenario-form", () => {
     generateButton(el).click();
     await new Promise((resolve) => setTimeout(resolve, 0));
     await el.updateComplete;
-    expect(cardCall.mock.calls[0][3]?.lore).toBeUndefined();
+    expect(cardCall.mock.calls[0][3]?.scenario?.lore).toBeUndefined();
   });
 });

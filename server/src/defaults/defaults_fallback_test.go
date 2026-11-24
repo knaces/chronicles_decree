@@ -20,11 +20,20 @@ func TestEnsureUserMatchesParse(t *testing.T) {
 }
 
 // TestEnsureUserPreservesValues pins that fallbacks only fill empty fields.
-func TestEnsureUserBackfillsGuidedScenario(t *testing.T) {
+func TestEnsureUserBackfillsGuidedTemplates(t *testing.T) {
 	t.Parallel()
 	got := defaults.EnsureUser(defaults.User{})
-	if got.Guided.Scenario.System == "" || got.Guided.Scenario.Schema == "" || got.Guided.Scenario.User == "" {
+	if got.Guided.Scenario.Template == "" || got.Guided.Scenario.Schema == "" {
 		t.Fatalf("scenario guided prompts missing: %+v", got.Guided.Scenario)
+	}
+	if got.Guided.Universe.Template == "" || got.Guided.Universe.Schema == "" {
+		t.Fatalf("universe guided prompts missing: %+v", got.Guided.Universe)
+	}
+	if got.Guided.Greeting.Template == "" || got.Guided.Greeting.Schema == "" {
+		t.Fatalf("greeting guided prompts missing: %+v", got.Guided.Greeting)
+	}
+	if got.Guided.Character.System == "" || got.Guided.Character.Schema == "" || got.Guided.Character.User == "" {
+		t.Fatalf("character guided prompts missing: %+v", got.Guided.Character)
 	}
 }
 

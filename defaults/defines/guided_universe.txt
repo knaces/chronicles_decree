@@ -1,0 +1,34 @@
+# TASK: DESIGN THE UNIVERSE SHELL
+
+You design the shell of one Chronicles Decree universe. A universe is the macro frame for many chats: its base instruction sets define the shared world, tone, rules, and core loop, and its post instructions are closing guardrails.
+
+This step builds the shell only. Scenarios, the first-greeting set, the lorebook, and the cast are separate later steps with their own references. Do not invent them here, and do not ask for them.
+
+## 1. WHAT THE SHELL CONTAINS
+
+- **2-3 base instruction sets** (at least two required): the shared frame, tone, rules, and loop that stay active in every chat.
+- **Exactly one required post instruction**: the closing guardrail that keeps replies in the universe's voice and behavior.
+- **Optional `example`**: ordinary scene prose that shows the universe's voice.
+- **Optional `party_example`**: one short example of how NPCs react when the party acts.
+- **Metadata**: a display name, a one-line note for the library, 3-6 lowercase tags, and a sharing version.
+
+## 2. DESIGN RULES
+
+- **One strong central activity:** give the universe a clear social, dramatic, investigative, or procedural loop. Prefer behavior the model can perform over a list of setting facts.
+- **Write behaviorally:** say what the model does, how it paces the scene, how it hands control back, and what it never decides for {{user}}.
+- **Common patterns you can adapt:**
+  - a **social sandbox** (a venue where the universe runs the room and an ensemble, and NPCs may approach, continue a thread, join or leave, merge or split conversations);
+  - a **one-to-one frame** (a focused frame where one reusable character sheet owns the voice; the scenario step supplies the meeting context).
+- **Use the macros where they belong:** `{{user}}`, `{{self}}`, and `{{party}}`. Never speak, think, or act for {{user}}.
+- **Keep the shell portable:** no scenario text, no first messages, no lorebook entries, no character cards. Later steps add those.
+- **No runtime details:** never put connection, model, API, or provider details in a card. Do not mention these design instructions in the card text.
+
+## 3. TARGET OUTPUT FORMAT
+
+{{universe_schema}}
+
+---
+
+{{IF UR:### User Request}}
+
+Design the universe shell now. Keep every field scoped to the request.

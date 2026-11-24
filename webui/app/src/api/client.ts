@@ -25,8 +25,12 @@ import type {
   DefaultsImportReport,
   GuidedCardResult,
   GuidedDraftKind,
+  GuidedGreetingSource,
   GuidedPreview,
+  GuidedRequest,
   GuidedScenarioSource,
+  GuidedScopeGuide,
+  GuidedView,
   ImageView,
   ImageWindow,
   ImageWindowQuery,
@@ -690,26 +694,35 @@ export const api = {
     }) => request<DefaultsImportReport>("POST", "/profile/defaults/import", body),
   },
   guided: {
-    /** Drafts a universe/character/scenario with one chat connection; nothing is saved. */
+    /** Drafts one scope with one chat connection; nothing is saved. */
     card: (
       kind: GuidedDraftKind,
       input: string,
       connectionId: number,
-      scenario?: GuidedScenarioSource,
+      body: {
+        scenario?: GuidedScenarioSource;
+        greeting?: GuidedGreetingSource;
+        template?: string;
+        schema?: string;
+      } = {},
     ) =>
       request<GuidedCardResult>("POST", "/guided/card", {
         kind,
         input,
         connection_id: connectionId,
-        scenario,
+        ...body,
       }),
     /** Counts the exact guided payload without calling the provider. */
-    preview: (body: {
-      kind: GuidedDraftKind;
-      input: string;
-      connection_id: number;
-      scenario?: GuidedScenarioSource;
-    }) => request<GuidedPreview>("POST", "/guided/preview", body),
+    preview: (body: GuidedRequest) =>
+      request<GuidedPreview>("POST", "/guided/preview", body),
+    /** The effective guides plus the editor's variable/flag/macro reference. */
+    get: () => request<GuidedView>("GET", "/guided"),
+    /** Saves one profile-owned guide (template + schema). */
+    save: (kind: GuidedDraftKind, body: { template: string; schema: string }) =>
+      request<GuidedScopeGuide>("PUT", `/guided/${kind}`, body),
+    /** Clears one profile override, restoring the seeded guide. */
+    reset: (kind: GuidedDraftKind) =>
+      request<GuidedScopeGuide>("DELETE", `/guided/${kind}`),
   },
   promptbook: {
     list: () => request<{ entries: PromptbookEntry[] }>("GET", "/promptbook"),

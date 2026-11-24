@@ -5,22 +5,25 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/guided"
 	"chronicles-decree/server/src/tokenizer"
 )
-
-// guidedOutputTokens is the completion reserve used by guided drafts and by
-// the payload-fit check.
-const guidedOutputTokens = 4096
 
 type guidedCardRequest struct {
 	Kind         string                 `json:"kind"`
 	Input        string                 `json:"input"`
 	ConnectionID int64                  `json:"connection_id"`
 	Scenario     *guided.ScenarioSource `json:"scenario,omitempty"`
+	Greeting     *guided.GreetingSource `json:"greeting,omitempty"`
+	// Template/Schema are per-run unsaved overrides from the wizard. They win
+	// over the profile guide for this request only.
+	Template string `json:"template,omitempty"`
+	Schema   string `json:"schema,omitempty"`
 }
 
 type guidedPreviewSection struct {
@@ -35,27 +38,112 @@ type guidedPreviewResponse struct {
 	Sections    []guidedPreviewSection `json:"sections"`
 }
 
-// guidedMessages resolves the prompt surface and builds the exact messages
-// used by both generation and the read-only preview.
-func (h *handlers) guidedMessages(kind guided.Kind, req guidedCardRequest) ([]api.Message, error) {
+// guidedScopeView is one editable guide and whether the profile overrides the
+// seeded base.
+type guidedScopeView struct {
+	Kind     guided.Kind `json:"kind"`
+	Template string      `json:"template"`
+	Schema   string      `json:"schema"`
+	Custom   bool        `json:"custom"`
+}
+
+type guidedView struct {
+	Catalog guided.Catalog    `json:"catalog"`
+	Scopes  []guidedScopeView `json:"scopes"`
+}
+
+type guidedSaveRequest struct {
+	Template string `json:"template"`
+	Schema   string `json:"schema"`
+}
+
+// guidedTemplateKinds are the scopes with an editable prose template.
+var guidedTemplateKinds = []guided.Kind{guided.KindUniverse, guided.KindScenario, guided.KindGreeting}
+
+// guideFor returns the seeded scope from the profile prompt snapshot.
+func guideFor(base defaults.GuidedDefaults, kind guided.Kind) defaults.GuidedPrompt {
 	switch kind {
 	case guided.KindUniverse:
-		return guided.Build(kind, req.Input, h.deps.Defaults.User.Guided.Universe)
+		return base.Universe
+	case guided.KindScenario:
+		return base.Scenario
+	case guided.KindGreeting:
+		return base.Greeting
 	case guided.KindCharacter:
-		return guided.Build(kind, req.Input, h.deps.Defaults.User.Guided.Character)
+		return base.Character
+	default:
+		return defaults.GuidedPrompt{}
+	}
+}
+
+// effectiveGuide overlays user.config.guided.<scope> on the seeded base. A
+// blank override field inherits the base value.
+func (h *handlers) effectiveGuide(ctx context.Context, kind guided.Kind) (defaults.GuidedPrompt, bool, error) {
+	guide := guideFor(h.deps.Defaults.User.Guided, kind)
+	if h.deps.Users == nil {
+		return guide, false, nil
+	}
+	profile, err := h.deps.Users.Get(ctx)
+	if err != nil {
+		return guide, false, err
+	}
+	overrides, _ := profile.Config["guided"].(map[string]any)
+	raw, _ := overrides[string(kind)].(map[string]any)
+	if raw == nil {
+		return guide, false, nil
+	}
+	custom := false
+	if template, _ := raw["template"].(string); strings.TrimSpace(template) != "" {
+		guide.Template = template
+		custom = true
+	}
+	if schema, _ := raw["schema"].(string); strings.TrimSpace(schema) != "" {
+		guide.Schema = schema
+		custom = true
+	}
+	return guide, custom, nil
+}
+
+// applyOverride applies a per-run wizard edit.
+func applyOverride(guide defaults.GuidedPrompt, req guidedCardRequest) defaults.GuidedPrompt {
+	if strings.TrimSpace(req.Template) != "" {
+		guide.Template = req.Template
+	}
+	if strings.TrimSpace(req.Schema) != "" {
+		guide.Schema = req.Schema
+	}
+	return guide
+}
+
+// guidedMessages resolves the prompt surface and builds the exact messages
+// used by both generation and the read-only preview.
+func (h *handlers) guidedMessages(ctx context.Context, kind guided.Kind, req guidedCardRequest) ([]api.Message, error) {
+	guide, _, err := h.effectiveGuide(ctx, kind)
+	if err != nil {
+		return nil, err
+	}
+	guide = applyOverride(guide, req)
+	switch kind {
+	case guided.KindUniverse, guided.KindCharacter:
+		return guided.Build(kind, req.Input, guide)
 	case guided.KindScenario:
 		if req.Scenario == nil {
 			return nil, fmt.Errorf("%w: scenario context is required", apperr.ErrValidation)
 		}
-		return guided.BuildScenario(req.Input, h.deps.Defaults.User.Guided.Scenario, *req.Scenario)
+		return guided.BuildScenario(req.Input, guide, *req.Scenario)
+	case guided.KindGreeting:
+		if req.Greeting == nil {
+			return nil, fmt.Errorf("%w: greeting context is required", apperr.ErrValidation)
+		}
+		return guided.BuildGreeting(req.Input, guide, *req.Greeting)
 	default:
 		return nil, fmt.Errorf("%w: unknown kind %q", apperr.ErrValidation, kind)
 	}
 }
 
 // generateGuidedCard asks one chat connection for a draft universe, character,
-// or scenario, validates it through the normal save contracts, and returns it
-// for review in the editor. Nothing is persisted here.
+// scenario, or greeting set, validates it through the normal save contracts,
+// and returns it for review in the editor. Nothing is persisted here.
 func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 	var req guidedCardRequest
 	if !decodeBody(w, r, &req) {
@@ -66,7 +154,7 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	messages, err := h.guidedMessages(kind, req)
+	messages, err := h.guidedMessages(r.Context(), kind, req)
 	if err != nil {
 		writeError(w, err)
 		return
@@ -88,16 +176,17 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 		})
 		return
 	}
+	reserve := guided.Reserve(kind)
 	// Refuse a payload that cannot fit the connection's window with the
 	// output reserve. The UI warns before this point; this is the guard.
 	if size := chatContextSize(rc); size > 0 {
 		counter, countErr := tokenizer.ForConnection(rc)
 		if countErr == nil {
-			if tokens := countMessages(counter, messages); tokens+guidedOutputTokens > size {
+			if tokens := countMessages(counter, messages); tokens+reserve > size {
 				writeJSON(w, http.StatusBadRequest, errorBody{
 					Error: fmt.Sprintf(
 						"guided payload is %d tokens; reduce the references or choose a larger connection (context %d, output reserve %d)",
-						tokens, size, guidedOutputTokens,
+						tokens, size, reserve,
 					),
 					Code: "validation",
 				})
@@ -111,16 +200,19 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	text, err := h.client().Stream(r.Context(), rc, secret, messages,
-		api.ChatOptions{MaxTokens: guidedOutputTokens, Temperature: 0.7, Stream: false, TimeoutSecs: 120},
+		api.ChatOptions{MaxTokens: reserve, Temperature: 0.7, Stream: false, TimeoutSecs: 180},
 		func(api.Delta) error { return nil })
 	if err != nil {
 		writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error(), Code: "provider_error"})
 		return
 	}
 	var result guided.Result
-	if kind == guided.KindScenario {
-		result, err = guided.ParseScenario(text, req.Scenario.TakenNames)
-	} else {
+	switch kind {
+	case guided.KindScenario:
+		result, err = guided.ParseScenario(text, req.Scenario.TakenNames, !req.Scenario.OmitGreetings)
+	case guided.KindGreeting:
+		result, err = guided.ParseGreetings(text)
+	default:
 		result, err = guided.Parse(kind, text)
 	}
 	if err != nil {
@@ -141,7 +233,7 @@ func (h *handlers) previewGuidedDraft(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return nil, err
 		}
-		messages, err := h.guidedMessages(kind, req)
+		messages, err := h.guidedMessages(ctx, kind, req)
 		if err != nil {
 			return nil, err
 		}
@@ -176,6 +268,80 @@ func (h *handlers) previewGuidedDraft(w http.ResponseWriter, r *http.Request) {
 			Sections:    sections,
 		}, nil
 	})
+}
+
+// getGuided returns the effective guides plus the template reference shown in
+// the editor.
+func (h *handlers) getGuided(w http.ResponseWriter, r *http.Request) {
+	out := guidedView{Catalog: guided.Documentation()}
+	for _, kind := range guidedTemplateKinds {
+		view, err := h.guidedScope(r.Context(), kind)
+		if handleErr(w, err) {
+			return
+		}
+		out.Scopes = append(out.Scopes, view)
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// putGuided saves one profile-owned guide (template and schema).
+func (h *handlers) putGuided(w http.ResponseWriter, r *http.Request) {
+	kind, err := guided.ParseKind(r.PathValue("kind"))
+	if handleErr(w, err) {
+		return
+	}
+	if !isGuidedTemplateKind(kind) {
+		writeError(w, fmt.Errorf("%w: %s is not an editable guide", apperr.ErrValidation, kind))
+		return
+	}
+	route(w, r, http.StatusOK, func(ctx context.Context, req guidedSaveRequest) (any, error) {
+		if _, err := h.deps.Users.PatchGuided(ctx, string(kind), req.Template, req.Schema); err != nil {
+			return nil, err
+		}
+		return h.guidedScope(ctx, kind)
+	})
+}
+
+// deleteGuided clears one profile override, restoring the seeded guide.
+func (h *handlers) deleteGuided(w http.ResponseWriter, r *http.Request) {
+	kind, err := guided.ParseKind(r.PathValue("kind"))
+	if handleErr(w, err) {
+		return
+	}
+	if !isGuidedTemplateKind(kind) {
+		writeError(w, fmt.Errorf("%w: %s is not an editable guide", apperr.ErrValidation, kind))
+		return
+	}
+	if _, err := h.deps.Users.ClearGuided(r.Context(), string(kind)); handleErr(w, err) {
+		return
+	}
+	view, err := h.guidedScope(r.Context(), kind)
+	if handleErr(w, err) {
+		return
+	}
+	writeJSON(w, http.StatusOK, view)
+}
+
+func (h *handlers) guidedScope(ctx context.Context, kind guided.Kind) (guidedScopeView, error) {
+	guide, custom, err := h.effectiveGuide(ctx, kind)
+	if err != nil {
+		return guidedScopeView{}, err
+	}
+	return guidedScopeView{
+		Kind:     kind,
+		Template: guide.Template,
+		Schema:   guide.Schema,
+		Custom:   custom,
+	}, nil
+}
+
+func isGuidedTemplateKind(kind guided.Kind) bool {
+	for _, candidate := range guidedTemplateKinds {
+		if kind == candidate {
+			return true
+		}
+	}
+	return false
 }
 
 // chatContextSize reads the connection's chat.context_size option.
