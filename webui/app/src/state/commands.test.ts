@@ -32,7 +32,7 @@ describe("image command parsing", () => {
   });
 
   it("uses /img for two-step focus terms and custom text", () => {
-    expect(parseImageCommand("/img")).toEqual({ mode: "scene" });
+    expect(parseImageCommand("/img")).toEqual({ mode: "scene", focus: "free" });
     expect(parseImageCommand("/img free")).toEqual({ mode: "scene", focus: "free" });
     expect(parseImageCommand("/img freefocus")).toEqual({ mode: "scene", focus: "free" });
     expect(parseImageCommand("/img env")).toEqual({ mode: "scene", focus: "env" });

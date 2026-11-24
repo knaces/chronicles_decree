@@ -151,10 +151,10 @@ describe("reply runtime handlers", () => {
       prompt: "Star Trek Diana Troi",
     });
 
-    // `/img` is the two-step path; bare uses the default focus.
+    // `/img` is the two-step path; bare uses the default free focus.
     await runtime.submit("/img");
     expect(start).toHaveBeenLastCalledWith(1, {
-      focus: undefined,
+      focus: "free",
       focus_text: undefined,
     });
 

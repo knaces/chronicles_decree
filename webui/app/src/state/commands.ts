@@ -278,7 +278,7 @@ export function parseImageCommand(text: string): ImageCommand | null {
   const img = /^\/img(?:[ \t]+([\s\S]*))?$/.exec(trimmed);
   if (!img) return null;
   const rest = (img[1] ?? "").trim();
-  if (!rest) return { mode: "scene" };
+  if (!rest) return { mode: "scene", focus: "free" };
   const term = canonicalFocusTerm(rest);
   if (term) return { mode: "scene", focus: term };
   return { mode: "scene", focusText: rest };

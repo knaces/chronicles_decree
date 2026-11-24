@@ -25,7 +25,7 @@ func TestParseImageCommand(t *testing.T) {
 		{"/image", "", "", "", "", false},
 		{"/image raw", "", "", "", "", false},
 		{"/images foo", "", "", "", "", false},
-		{"/img", "", "", "", "", true},
+		{"/img", "", "", "free", "", true},
 		{"/img npc", "", "", "npc", "", true},
 		{"/img participant", "", "", "active", "", true},
 		{"/img a quiet harbor at night", "", "", "", "a quiet harbor at night", true},

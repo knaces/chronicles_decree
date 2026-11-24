@@ -943,7 +943,7 @@ response modes are distinct and must not be described as one path:
   model); `/img <focus|text>` is the two-step path. A focus term is
   `free|blank|env|user|npc|active` (long aliases `freefocus|environment|
   participant` plus legacy `target` are accepted); any other argument is the
-  focus instruction itself. Bare `/img` uses the default focus. `/image raw`
+  focus instruction itself. Bare `/img` uses the `free` focus. `/image raw`
   and `/image text` remain hidden direct aliases for old regex rules.
 - `image_textgen` connections generate prompts for two-step providers.
 - **Prompt-generation wrappers:** `image_textgen_pre` is the system instruction

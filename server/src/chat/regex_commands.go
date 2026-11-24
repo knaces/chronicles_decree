@@ -51,7 +51,7 @@ func parseImageCommand(raw string) (ImagePromptRequest, bool) {
 		return ImagePromptRequest{Mode: "raw", Prompt: rest}, true
 	case "img":
 		if rest == "" {
-			return ImagePromptRequest{}, true // default focus
+			return ImagePromptRequest{Focus: "free"}, true
 		}
 		if term, ok := imageFocusTerms[strings.ToLower(rest)]; ok {
 			return ImagePromptRequest{Focus: term}, true

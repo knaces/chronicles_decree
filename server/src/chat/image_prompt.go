@@ -217,6 +217,9 @@ func focusDirective(focus, text string, instructions map[string]string) string {
 // value is custom text, not a focus term.
 func canonicalFocus(focus string) string {
 	focus = strings.ToLower(strings.TrimSpace(focus))
+	if focus == "" {
+		return "free"
+	}
 	if alias, ok := imageFocusAliases[focus]; ok {
 		return alias
 	}

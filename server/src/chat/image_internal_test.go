@@ -84,6 +84,7 @@ func TestFocusDirective(t *testing.T) {
 	}
 	cases := []struct{ focus, text, want string }{
 		{"free", "", "Image focus: the free subject"},
+		{"", "", "Image focus: the free subject"},
 		{"freefocus", "", "Image focus: the free subject"},
 		{"environment", "", "Image focus: the environment"},
 		{"participant", "", "Image focus: the active participant"},
