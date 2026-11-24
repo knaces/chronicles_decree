@@ -169,6 +169,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
   recovery live in `httpapi.Wrap`.
 - Served asset paths must resolve under the data directory.
 - `readme.md` is canonical; generated docs are derived.
+- Runtime configuration has one owner: API rows, connection `config`/`params`
+  (`params.chat`/`params.image`), profile `user.config`, chat settings, universe
+  cards, or shipped defaults. Read connection chat options through
+  `api.ChatOptionsFromParams` / `ResolvedConnection.ChatOptions()`; never build
+  a parallel provider-option object or a local cap/timeout that shadows an
+  existing setting. A second owner is a bug; see [plans/config-ownership.md](plans/config-ownership.md)
+  and D-145.
 
 ## Working style
 

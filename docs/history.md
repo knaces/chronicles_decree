@@ -3,6 +3,47 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-24 - Guided stepper, connection-owned generation options, and the ownership rule
+
+**Scope**
+- Guided creation is a stepper: the universe library opens `<guided-wizard>`
+  (universe shell → optional scenarios → optional greetings → review), G.Add is
+  a two-step scenario → optional greetings → add flow, and G.Greetings is the
+  standalone greeting step. The step bodies
+  (`guided-universe-step`/`guided-scenario-step`/`guided-greeting-step`) are
+  shared by the dialogs and the wizard on `ui-stepper`/`ui-dialog`.
+- The scenario scope is greeting-free everywhere; `ParseScenario` always drops
+  `first_messages`, and the greeting scope is the only producer. The scenario
+  and greeting steps can be skipped, so a universe may have no scenarios and a
+  scenario may keep an empty greeting list.
+- Guided generation now consumes the selected connection's own
+  `params.chat` options through `api.ChatOptionsFromParams` /
+  `ResolvedConnection.ChatOptions()`. The route no longer builds a fresh
+  `ChatOptions`, forces a temperature/timeout/stream, or uses a fixed completion
+  reserve. `POST /guided/preview` returns the connection's `context_size` and
+  `output_cap`, and the WebUI fit guard uses those server values; the old
+  `GUIDED_OUTPUT_RESERVE`/`GUIDED_GREETING_RESERVE` constants are gone.
+- Chat and Scroll context reading share the same options parser, removing three
+  duplicate `params.chat` readers.
+- `AGENTS.md` gains a hard **configuration has one owner** rule. D-145 records
+  the large follow-up audit (owner matrix, second-parser search, UI guards,
+  sparse/default layers, guardrails) in `docs/plans/config-ownership.md`.
+
+**Decisions**
+- A local constant/default/cap that shadows a configurable value is a second
+  owner and is a bug, not a fallback. Fallbacks apply only when the owner is
+  absent.
+- UI guards use server-returned effective values; the browser does not invent a
+  cap or timeout the server owns.
+- Consumer tests must pin inheritance (the owner value reaches the request) and
+  absence (an unset value stays unset).
+
+**Verification**
+- Live smoke with NanoGPT `deepseek/deepseek-v4.1-flash-1017` and a connection
+  `max_tokens: 2048`, `temperature: 0.2`, streaming default: greeting
+  generation returned four greetings. The earlier 1024-token truncation is
+  gone because the connection now owns the cap.
+
 ## 2026-11-24 - UI component library and theming
 
 **Scope**
@@ -16,8 +57,8 @@ phase; do not log every commit here.
 - The guided scenario plan is corrected: the scenario scope is greeting-free
   everywhere, the greeting scope is the second step in G.Add, the universe
   wizard, and standalone G.Greetings; see `docs/plans/guided-stepper.md`.
-  The `guided-chain` overlay was removed as a stopgap; the universe library
-  uses the one-shot `guided-card-form` until the stepper wizard lands.
+  The `guided-chain` overlay was removed as a stopgap; the stepper wizard and
+  two-step G.Add landed later the same day (see the guided stepper entry above).
 
 ## 2026-11-24 - Guided scopes and the universe chain (D-103, D-142, D-143)
 
@@ -36,8 +77,9 @@ phase; do not log every commit here.
   the wizard.
 - `POST /guided/card` adds `kind=greeting`; `ParseScenario` accepts a
   one-item `scenarios` envelope and can defer greetings; `ParseGreetings`
-  handles `first_messages`/`greetings`/a bare array. Reserves are scope-specific
-  (1024 for greetings, 4096 otherwise).
+  handles `first_messages`/`greetings`/a bare array. Reserves were
+  scope-specific at this point (1024 for greetings, 4096 otherwise); that
+  duplication was later removed in favor of the connection's `params.chat`.
 - The universe library's `guided draft` opened `guided-chain` in this slice: a
   sidebar/detail overlay for universe shell → parallel one-scenario requests →
   per-scenario greetings. **Later removed as a stopgap** (see the UI entry
@@ -71,8 +113,9 @@ phase; do not log every commit here.
   purpose. Generated JSON may use the existing `<<<` / `>>>` blocks;
   `jsonc.Expand` handles them.
 - A live `POST /guided/preview` count shows payload tokens, encoding, and
-  connection context fit; Generate is disabled when the payload plus the
-  4,096-token output reserve exceeds the window.
+  connection context fit; at this point Generate was disabled when the payload
+  plus the 4,096-token output reserve exceeded the window (the reserve was later
+  replaced by the connection's configured cap).
 - Review reuses the shared `scenario-fields`; only **Add** and **Back** are
   offered. Back preserves the brief/settings and reruns Generate. A top-right
   **X** closes at any time (late responses are ignored); an outside click does
