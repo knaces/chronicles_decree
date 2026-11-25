@@ -213,47 +213,59 @@ func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int
 	return nil, false, fmt.Errorf("%w: party member %d not found", apperr.ErrValidation, member)
 }
 
-// partyMemberConnectionID resolves the single-member connection id without
-// fetching its secret (used by the debug preview).
-func (m *Manager) partyMemberConnectionID(ctx context.Context, chatID int64, pm partyMember) (int64, error) {
-	if pm.Cfg.ConnectionID > 0 {
-		return pm.Cfg.ConnectionID, nil
+// partyConnectionChoice is the single party connection precedence: a member
+// card's own connection, else the chat party-response override, else the chat
+// connection (0). A nil member selects the grouped-party connection instead.
+func partyConnectionChoice(settings PartySettings, pm *partyMember) int64 {
+	if pm != nil {
+		if pm.Cfg.ConnectionID > 0 {
+			return pm.Cfg.ConnectionID
+		}
+		return settings.PartyResponseConnectionID
 	}
-	settings, err := m.EffectivePartySettings(ctx, chatID)
-	if err != nil {
-		return 0, err
-	}
-	return settings.PartyResponseConnectionID, nil
-}
-
-// partyGroupConnectionID mirrors the grouped-party connection choice.
-func (m *Manager) partyGroupConnectionID(settings PartySettings) int64 {
 	if settings.GroupConnection == PartyConnParty {
 		return settings.PartyGenerationConnectionID
 	}
 	return 0
 }
 
-// preparePartyMemberGeneration resolves the single-member connection:
-// member card > chat party-response override > user default > chat.
-func (m *Manager) preparePartyMemberGeneration(ctx context.Context, chatID int64, pm partyMember) (*generation, error) {
-	if pm.Cfg.ConnectionID > 0 {
-		return m.prepareGenerationFor(ctx, chatID, pm.Cfg.ConnectionID)
-	}
-	settings, err := m.EffectivePartySettings(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	connID := settings.PartyResponseConnectionID
+// resolvePartyGeneration prepares the chosen party connection. An inherited
+// default may be stale after a connection delete, so a failed positive id
+// falls back to the chat connection (0) at generation time.
+func (m *Manager) resolvePartyGeneration(ctx context.Context, chatID, connID int64) (*generation, error) {
 	gen, err := m.prepareGenerationFor(ctx, chatID, connID)
 	if err != nil && connID > 0 {
-		// An inherited default may be stale after a connection delete;
-		// fall back to the chat connection at generation time.
 		if fallback, ferr := m.prepareGenerationFor(ctx, chatID, 0); ferr == nil {
 			return fallback, nil
 		}
 	}
 	return gen, err
+}
+
+// partyConnectionID resolves the effective connection id without fetching its
+// secret, so the debug preview describes the prompt generation will run. It
+// applies the same stale-id fallback as resolvePartyGeneration.
+func (m *Manager) partyConnectionID(ctx context.Context, connID int64) int64 {
+	if connID > 0 {
+		if err := m.validateConnection(ctx, connID, useChat); err != nil {
+			return 0
+		}
+	}
+	return connID
+}
+
+// preparePartyMemberGeneration resolves the single-member connection:
+// member card > chat party-response override > user default > chat.
+func (m *Manager) preparePartyMemberGeneration(ctx context.Context, chatID int64, pm partyMember) (*generation, error) {
+	var settings PartySettings
+	if pm.Cfg.ConnectionID < 1 {
+		var err error
+		settings, err = m.EffectivePartySettings(ctx, chatID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return m.resolvePartyGeneration(ctx, chatID, partyConnectionChoice(settings, &pm))
 }
 
 // preparePartyGeneration resolves a member's connection for regeneration.
@@ -274,17 +286,7 @@ func (m *Manager) preparePartyGeneration(ctx context.Context, chatID, member int
 // group_connection=chat uses the chat connection; party uses the chat
 // override > user party-generation default > chat connection.
 func (m *Manager) partyGroupGeneration(ctx context.Context, chatID int64, settings PartySettings) (*generation, error) {
-	connID := int64(0)
-	if settings.GroupConnection == PartyConnParty {
-		connID = settings.PartyGenerationConnectionID
-	}
-	gen, err := m.prepareGenerationFor(ctx, chatID, connID)
-	if err != nil && connID > 0 {
-		if fallback, ferr := m.prepareGenerationFor(ctx, chatID, 0); ferr == nil {
-			return fallback, nil
-		}
-	}
-	return gen, err
+	return m.resolvePartyGeneration(ctx, chatID, partyConnectionChoice(settings, nil))
 }
 
 // groupSection is one parsed <turn character="Name"> block.

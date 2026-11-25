@@ -1,7 +1,7 @@
 # Server seams: one parser/resolver per concept
 
-Status: Design complete 2026-11-25; implementation not started. Scope: `D-153`,
-`R-212`, `R-213`, `R-211`, `R-214`/`CO-01`, `CO-03`, `CO-12`, `CO-26`,
+Status: Implementation in progress 2026-11-25; P1–P6 landed, P7–P8 pending.
+Scope: `D-153`, `R-212`, `R-213`, `R-214`/`CO-01`, `CO-03`, `CO-12`, `CO-26`,
 `CO-27`, `CO-28`.
 
 ## Goal
@@ -194,16 +194,14 @@ before the final slice.
   (localhost, `.local`, private IP, public IP, empty).
 - Docs: update `configuration.md` CO-27 row.
 
-### P6 — party connection chain (`R-213`/`CO-12`)
+### P6 — party connection chain (`R-213`/`CO-12`) — landed
 
-- `chat/party_prompt.go`: add `partyConnectionChoice` +
-  `resolvePartyGeneration`; rewrite the member/group/regenerate/preview callers.
-- `chat/party_universe.go`: universe party phase uses the same resolver (see
-  Open questions).
-- Test: table-driven precedence for member/group/preview (member card, chat
-  override, profile default, chat, stale positive id → chat fallback), plus an
-  existing party generation test to prove event output is unchanged.
-- Docs: `generation.md` and `configuration.md` CO-12 row.
+- `chat/party_prompt.go`: `partyConnectionChoice` + `resolvePartyGeneration`
+  own the precedence and stale-id fallback; member/group/regenerate/preview
+  callers use them, and the old connection-id wrappers are deleted.
+- `chat/party_universe.go`: universe party phase uses the same resolver.
+- Tests: `TestPartyConnectionChoice` and
+  `TestResolvePartyGenerationFallsBackToChat`.
 
 ### P7 — stream helper (`R-212`)
 

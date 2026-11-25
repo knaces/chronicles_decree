@@ -30,6 +30,7 @@
 | `server/src/api/local_test.go` | `TestFilterModelsUnknownCatalog` | test |
 | `server/src/api/local_test.go` | `TestGenericProviderInfersPresetPaths` | test |
 | `server/src/api/local_test.go` | `TestGenericProviderKeepsOpenAIPaths` | test |
+| `server/src/api/local_test.go` | `TestIsLocalHost` | test |
 | `server/src/api/local_test.go` | `TestKoboldNativeTransport` | test |
 | `server/src/api/local_test.go` | `TestListModelsReadsProviderMetadata` | test |
 | `server/src/api/local_test.go` | `TestOpenAIAndOpenRouterModelShapes` | test |
@@ -47,9 +48,12 @@
 | `server/src/api/models_test.go` | `TestInferMode` | test |
 | `server/src/api/models_test.go` | `TestListModels` | test |
 | `server/src/api/models_test.go` | `TestResolvedModelsPathForPreset` | test |
+| `server/src/api/options_test.go` | `TestCacheIdentity` | test |
 | `server/src/api/options_test.go` | `TestChatOptionsFromParams` | test |
 | `server/src/api/options_test.go` | `TestChatOptionsValidation` | test |
+| `server/src/api/options_test.go` | `TestImageOptionsFromParams` | test |
 | `server/src/api/options_test.go` | `TestImageOptionsValidation` | test |
+| `server/src/api/options_test.go` | `TestOutputCap` | test |
 | `server/src/api/protocol_test.go` | `TestBuildBodyKobold` | test |
 | `server/src/api/protocol_test.go` | `TestBuildBodyOpenAI` | test |
 | `server/src/api/protocol_test.go` | `TestUnknownProtocolFallsBackToOpenAI` | test |
@@ -218,6 +222,8 @@
 | `server/src/chat/p0_test.go` | `TestImageAssetContainment` | test |
 | `server/src/chat/p0_test.go` | `TestRecoverInterruptedImages` | test |
 | `server/src/chat/p0_test.go` | `TestSettingsPatchAtomic` | test |
+| `server/src/chat/party_connection_choice_internal_test.go` | `TestPartyConnectionChoice` | test |
+| `server/src/chat/party_connection_choice_internal_test.go` | `TestResolvePartyGenerationFallsBackToChat` | test |
 | `server/src/chat/party_connection_test.go` | `TestPartyConnectionZeroClearsOverride` | test |
 | `server/src/chat/party_connection_test.go` | `TestPartyGenerationStickyAndPiggybackAppends` | test |
 | `server/src/chat/party_display_test.go` | `TestPartyDisplaySetting` | test |
@@ -293,6 +299,7 @@
 | `server/src/chat/reaction_cache_test.go` | `TestSpecializedReactionLeavesMainResponseID` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanGoldenBlockOrder` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanSharedWrapping` | test |
+| `server/src/chat/regex_commands_internal_test.go` | `TestImageFocusTable` | test |
 | `server/src/chat/regex_commands_internal_test.go` | `TestParseImageCommand` | test |
 | `server/src/chat/regex_commands_internal_test.go` | `TestResponseTargetMapping` | test |
 | `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandInbound` | test |
@@ -576,6 +583,7 @@
 | `server/src/lorebooks/lorebooks_test.go` | `TestScoreMatchBM25AndVector` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestScoreMatchEnabledGate` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestScoreMatchIsNotUsedInRecursion` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestSelectorCostMatchesRender` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestSpecCompressedRoundTrip` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestTag` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestTransientProbabilityRollsFirst` | test |

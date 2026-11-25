@@ -125,9 +125,9 @@ to approved.
 | ID | Finding | Verify | Fix/test |
 |---|---|---|---|
 | `R-212` | Three copies of the stream-generation loop. | Compare retry/reasoning/gate behavior. | One `streamGeneration` helper with per-surface hooks; tests for main/party/reaction. |
-| `R-213` | Four party connection resolvers. | Compare preview and generation paths. | One resolver with optional secret fetch; keep preview behavior. |
+| `R-213` | Four party connection resolvers. | ~~Compare preview and generation paths.~~ **Fixed 2026-11-25 (P6):** `partyConnectionChoice` owns precedence and `resolvePartyGeneration` owns the stale-id fallback; preview and the universe phase share them. | One resolver with optional secret fetch; keep preview behavior. **Done:** `TestPartyConnectionChoice`, `TestResolvePartyGenerationFallsBackToChat`. |
 | `R-211` | Chat/entity image pipelines duplicate the native/two-step branch. | Confirm negative-prompt and snapshot differences are intentional. | One image stage with explicit request hooks; keep both prompt builders. |
-| `CO-12`, `CO-03` | Party chain and output-cap derivations. | Plan 1 C0 matrix. | Move to shared helpers as part of Plan 1 slices. **CO-03 fixed 2026-11-25 (P4):** `ChatOptions.OutputCap()`. |
+| `CO-12`, `CO-03` | Party chain and output-cap derivations. | Plan 1 C0 matrix. | Move to shared helpers as part of Plan 1 slices. **CO-03 fixed 2026-11-25 (P4):** `ChatOptions.OutputCap()`. **CO-12 fixed (P6):** `partyConnectionChoice` + `resolvePartyGeneration`. |
 | `R-214`, `CO-01` | `imageOptionsFrom` lives in `chat`, not `api`. | **Fixed 2026-11-25 (P3):** `api.ImageOptionsFromParams`/`rc.ImageOptions()` own the decode; the chat parser is deleted. | One parser feeds driver selection.
 
 ### H4. Chat, scroll, and settings correctness

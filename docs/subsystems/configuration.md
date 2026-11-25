@@ -408,7 +408,7 @@ audit line reference was checked.
 | CO-09 | history pull windows | `chat/history_settings.go` 200/100/50/50 vs `storage/chatlog_read.go` 200/500 and `storage/image.go` 100/200 | confirmed |
 | CO-10 | default concurrency | `jobs_config.go` API 2 / connection 1; `pools.go` uses the same fallbacks | confirmed |
 | CO-11 | image/stream timeouts | `image/image.go` 120s, `image/native.go` 180s, `api.DefaultStreamIdle` 180s; entity Imagine no longer has a route wait | confirmed |
-| CO-12 | party connection chain | `party_prompt.go` member -> chat -> profile -> chat, stale-id fallback repeated | unverified |
+| CO-12 | party connection chain | `partyConnectionChoice` owns precedence and `resolvePartyGeneration` the stale-id fallback; preview and the universe phase share them | **resolved 2026-11-25** (P6) |
 | CO-13 | effective image settings | `EffectiveImageSettings` and `ProfileImageSettings` are two entry points to one layer | confirmed |
 | CO-14 | image baseline 1024/28/6.5/4000/8 | `chat/image_settings.go` owns it; the WebUI reads `effective.image` | **resolved (C5/C6)**: `defaultImageSettings()` deleted; the chat images panel uses the cached effective layer |
 | CO-15 | party structural defaults | `chat/party_settings.go` owns it; the profile editor merges over `effective.party` | **resolved for editors (C5)** |

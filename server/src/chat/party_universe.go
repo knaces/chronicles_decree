@@ -30,7 +30,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 	case UniverseResponseUser:
 		return nil
 	case UniverseResponseGrouped:
-		gen, err := m.prepareGenerationFor(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
+		gen, err := m.resolvePartyGeneration(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
 		if err != nil {
 			return err
 		}
@@ -41,7 +41,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 		// A specialized reaction does not share the main payload prefix, so it
 		// neither reads nor stores the main cache chain.
 		if !specialized {
-			m.applyCacheHints(ctx, chatID, gen, settings.UniverseGeneration.Party.ConnectionID)
+			m.applyCacheHints(ctx, chatID, gen, gen.rc.ID)
 		}
 		meta := storage.TurnMeta{
 			GroupID: groupID, Slot: "universe:1", Phase: "universe_reaction",
@@ -68,7 +68,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 			if i >= limit {
 				break
 			}
-			gen, err := m.prepareGenerationFor(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
+			gen, err := m.resolvePartyGeneration(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
 			if err != nil {
 				return err
 			}
@@ -77,7 +77,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 				return err
 			}
 			if !specialized {
-				m.applyCacheHints(ctx, chatID, gen, settings.UniverseGeneration.Party.ConnectionID)
+				m.applyCacheHints(ctx, chatID, gen, gen.rc.ID)
 			}
 			slot := fmt.Sprintf("universe:%d", i+1)
 			meta := storage.TurnMeta{
