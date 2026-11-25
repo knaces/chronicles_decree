@@ -145,4 +145,30 @@ func TestImageOptionsValidation(t *testing.T) {
 	}
 }
 
+// TestImageOptionsFromParams pins the one image-section parser: a missing or
+// malformed section leaves provider defaults, and a valid section round-trips.
+func TestImageOptionsFromParams(t *testing.T) {
+	t.Parallel()
+
+	if got := api.ImageOptionsFromParams(nil); got.Provider != "" || got.Path != "" {
+		t.Fatalf("missing section = %+v", got)
+	}
+	if got := api.ImageOptionsFromParams(map[string]any{api.SectionImage: "garbage"}); got.Provider != "" || got.Path != "" || got.TimeoutSecs != 0 {
+		t.Fatalf("malformed section = %+v", got)
+	}
+
+	params := map[string]any{api.SectionImage: map[string]any{
+		"provider":     "openai",
+		"path":         "/v1/images/generations",
+		"timeout_secs": 45.0,
+	}}
+	opts := api.ImageOptionsFromParams(params)
+	if opts.Provider != "openai" || opts.Path != "/v1/images/generations" || opts.TimeoutSecs != 45 {
+		t.Fatalf("options = %+v", opts)
+	}
+	if got := (api.ResolvedConnection{Params: params}).ImageOptions(); got.Provider != opts.Provider || got.Path != opts.Path || got.TimeoutSecs != opts.TimeoutSecs {
+		t.Fatalf("connection options = %+v, want %+v", got, opts)
+	}
+}
+
 func ptrInt64(v int64) *int64 { return &v }

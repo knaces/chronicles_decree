@@ -416,6 +416,32 @@ func (i *ImageOptions) Validate() error {
 	return nil
 }
 
+// ImageOptionsFromParams decodes the ImageOptions stored under
+// params[SectionImage]. An absent or malformed section falls back to the
+// provider defaults so image generation still runs.
+func ImageOptionsFromParams(params map[string]any) ImageOptions {
+	var opts ImageOptions
+	raw, ok := params[SectionImage]
+	if !ok || raw == nil {
+		return opts
+	}
+	body, err := json.Marshal(raw)
+	if err != nil {
+		return opts
+	}
+	if err := json.Unmarshal(body, &opts); err != nil {
+		return ImageOptions{}
+	}
+	return opts
+}
+
+// ImageOptions returns the connection's stored image options. One parser feeds
+// driver selection and request overrides, so the image pipeline cannot drift
+// from the validated shape.
+func (rc ResolvedConnection) ImageOptions() ImageOptions {
+	return ImageOptionsFromParams(rc.Params)
+}
+
 // ResolvedConnection is a connection with inheritance applied: the
 // definitional layer (model, params, tokenizer) merged onto the
 // defined api (base URL, auth, headers). The transport (in this

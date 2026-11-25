@@ -3,7 +3,6 @@ package chat
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -257,18 +256,4 @@ func renderNegativePrompt(tmpl, prompt string) string {
 		return ""
 	}
 	return strings.ReplaceAll(tmpl, "{{prompt}}", strings.TrimSpace(prompt))
-}
-
-func imageOptionsFrom(params map[string]any) api.ImageOptions {
-	var opts api.ImageOptions
-	raw, ok := params[api.SectionImage]
-	if !ok || raw == nil {
-		return opts
-	}
-	b, err := json.Marshal(raw)
-	if err != nil {
-		return opts
-	}
-	_ = json.Unmarshal(b, &opts)
-	return opts
 }

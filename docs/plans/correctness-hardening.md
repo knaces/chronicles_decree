@@ -128,7 +128,7 @@ to approved.
 | `R-213` | Four party connection resolvers. | Compare preview and generation paths. | One resolver with optional secret fetch; keep preview behavior. |
 | `R-211` | Chat/entity image pipelines duplicate the native/two-step branch. | Confirm negative-prompt and snapshot differences are intentional. | One image stage with explicit request hooks; keep both prompt builders. |
 | `CO-12`, `CO-03` | Party chain and output-cap derivations. | Plan 1 C0 matrix. | Move to shared helpers as part of Plan 1 slices. |
-| `R-214`, `CO-01` | `imageOptionsFrom` lives in `chat`, not `api`. | Confirm only one consumer. | Add `api.ImageOptionsFromParams`/`rc.ImageOptions()`; delete the private parser. |
+| `R-214`, `CO-01` | `imageOptionsFrom` lives in `chat`, not `api`. | **Fixed 2026-11-25 (P3):** `api.ImageOptionsFromParams`/`rc.ImageOptions()` own the decode; the chat parser is deleted. | One parser feeds driver selection.
 
 ### H4. Chat, scroll, and settings correctness
 

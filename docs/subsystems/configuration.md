@@ -397,7 +397,7 @@ audit line reference was checked.
 
 | ID | Value | Second owner(s) found | Verdict |
 |---|---|---|---|
-| CO-01 | `params.image` decode | `chat/image_prompt.go imageOptionsFrom` instead of an `api` parser | confirmed |
+| CO-01 | `params.image` decode | `api.ResolvedConnection.ImageOptions` is the one parser | **resolved 2026-11-25** (P3) |
 | CO-02 | tokenizer resolution | `guided_routes.go` builds `api.ResolvedConnection{Model,Tokenizer}` by hand | confirmed |
 | CO-03 | effective output cap | `MaxTokens` vs `MaxCompletionTokens` precedence written in `guided_routes.go` twice (+ Kobold path) | confirmed |
 | CO-04 | default request path | `/chat/completions` and image/native paths repeated as literals | confirmed (cosmetic) |
