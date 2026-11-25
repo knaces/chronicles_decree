@@ -142,11 +142,8 @@ func koboldRequestBody(rc ResolvedConnection, msgs []Message, opts ChatOptions) 
 	if cfg.MaxContextLength > 0 {
 		body["max_context_length"] = cfg.MaxContextLength
 	}
-	if opts.MaxTokens > 0 {
-		body["max_length"] = opts.MaxTokens
-	}
-	if opts.MaxCompletionTokens > opts.MaxTokens {
-		body["max_length"] = opts.MaxCompletionTokens
+	if cap := opts.OutputCap(); cap > 0 {
+		body["max_length"] = cap
 	}
 	if opts.Temperature != 0 {
 		body["temperature"] = opts.Temperature

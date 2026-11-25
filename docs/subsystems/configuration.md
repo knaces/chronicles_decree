@@ -399,7 +399,7 @@ audit line reference was checked.
 |---|---|---|---|
 | CO-01 | `params.image` decode | `api.ResolvedConnection.ImageOptions` is the one parser | **resolved 2026-11-25** (P3) |
 | CO-02 | tokenizer resolution | `guided_routes.go` builds `api.ResolvedConnection{Model,Tokenizer}` by hand | confirmed |
-| CO-03 | effective output cap | `MaxTokens` vs `MaxCompletionTokens` precedence written in `guided_routes.go` twice (+ Kobold path) | confirmed |
+| CO-03 | effective output cap | `ChatOptions.OutputCap()` is the only precedence (`max` of both spellings) | **resolved 2026-11-25** (P4) |
 | CO-04 | default request path | `/chat/completions` and image/native paths repeated as literals | confirmed (cosmetic) |
 | CO-05 | shipped prompt text | `defaults/fallback.go` was a shorter second copy, applied on every `Parse` | **removed (C4)** |
 | CO-06 | Scroll budget constants | `scroll/budget.go DefaultRampMin/Max` (8192/65536) + lore clamps | confirmed |

@@ -191,10 +191,7 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 		counter, countErr := tokenizer.ForConnection(rc)
 		if countErr == nil {
 			tokens := countMessages(counter, messages)
-			cap := opts.MaxTokens
-			if opts.MaxCompletionTokens > cap {
-				cap = opts.MaxCompletionTokens
-			}
+			cap := opts.OutputCap()
 			if tokens >= opts.ContextSize || (cap > 0 && tokens+cap > opts.ContextSize) {
 				detail := fmt.Sprintf("context %d", opts.ContextSize)
 				if cap > 0 {
@@ -266,10 +263,7 @@ func (h *handlers) previewGuidedDraft(w http.ResponseWriter, r *http.Request) {
 				rc.Tokenizer = conn.Config.Tokenizer
 				opts := api.ChatOptionsFromParams(conn.Config.Params)
 				contextSize = opts.ContextSize
-				outputCap = opts.MaxTokens
-				if opts.MaxCompletionTokens > outputCap {
-					outputCap = opts.MaxCompletionTokens
-				}
+				outputCap = opts.OutputCap()
 			}
 		}
 		counter, err := tokenizer.ForConnection(rc)

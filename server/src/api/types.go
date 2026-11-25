@@ -354,6 +354,17 @@ func (rc ResolvedConnection) ChatOptions() ChatOptions {
 	return ChatOptionsFromParams(rc.Params)
 }
 
+// OutputCap is the configured completion-token ceiling: the larger of the
+// classic max_tokens and the newer max_completion_tokens spelling. 0 means the
+// provider owns the limit. Guided fit/preview and the Kobold max_length mapping
+// all read this one value.
+func (c ChatOptions) OutputCap() int {
+	if c.MaxCompletionTokens > c.MaxTokens {
+		return c.MaxCompletionTokens
+	}
+	return c.MaxTokens
+}
+
 // CacheIdentity is the provider cache identity: base URL, secret account, and
 // model joined by NUL. Connection row ids do not matter. The caller resolves
 // the account (only the secrets owner can); party/short-format callers append

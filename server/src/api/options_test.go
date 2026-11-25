@@ -118,6 +118,27 @@ func TestChatOptionsFromParams(t *testing.T) {
 	}
 }
 
+// TestOutputCap pins the one completion-cap definition shared by guided fit,
+// guided preview, and the Kobold max_length mapping.
+func TestOutputCap(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		max, completion, want int
+	}{
+		{0, 0, 0},
+		{512, 0, 512},
+		{0, 768, 768},
+		{512, 768, 768},
+		{768, 512, 768},
+	}
+	for _, c := range cases {
+		opts := api.ChatOptions{MaxTokens: c.max, MaxCompletionTokens: c.completion}
+		if got := opts.OutputCap(); got != c.want {
+			t.Errorf("OutputCap(max=%d, completion=%d) = %d, want %d", c.max, c.completion, got, c.want)
+		}
+	}
+}
+
 // TestImageOptionsValidation pins ImageOptions validation.
 func TestImageOptionsValidation(t *testing.T) {
 	t.Parallel()
