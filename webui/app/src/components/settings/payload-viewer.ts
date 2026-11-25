@@ -4,8 +4,16 @@ import { toast } from "../../state/toast";
 import { downloadJson } from "../../state/download";
 import { describeDiff, diffPrompts } from "../../state/prompt-diff";
 import type { PayloadPreview } from "../../api/types";
+import "../ui/ui-tabs";
 
 type Tab = "body" | "messages" | "blocks" | "party";
+
+const PAYLOAD_TABS = [
+  { id: "body", label: "Request body" },
+  { id: "messages", label: "Messages" },
+  { id: "blocks", label: "Blocks" },
+  { id: "party", label: "Party" },
+];
 
 // Read-only payload inspector used by the debug tab and the pre-send modal.
 export class PayloadViewer extends LitElement {
@@ -31,14 +39,10 @@ export class PayloadViewer extends LitElement {
         font-size: var(--font-hint);
         color: var(--muted);
       }
-      .tabs {
+      .tab-strip {
         display: flex;
         gap: var(--space-1);
         align-items: center;
-      }
-      .tabs button.active {
-        border-color: var(--accent);
-        color: var(--accent);
       }
       .spacer {
         flex: 1;
@@ -158,11 +162,13 @@ export class PayloadViewer extends LitElement {
       ${p.budget_over
         ? html`<div class="warning">prompt exceeds the context window even after trimming history</div>`
         : null}
-      <div class="tabs">
-        <button class=${this._tab === "body" ? "active" : ""} @click=${() => (this._tab = "body")}>Request body</button>
-        <button class=${this._tab === "messages" ? "active" : ""} @click=${() => (this._tab = "messages")}>Messages</button>
-        <button class=${this._tab === "blocks" ? "active" : ""} @click=${() => (this._tab = "blocks")}>Blocks</button>
-        <button class=${this._tab === "party" ? "active" : ""} @click=${() => (this._tab = "party")}>Party</button>
+      <div class="tab-strip">
+        <ui-tabs
+          .tabs=${PAYLOAD_TABS}
+          .active=${this._tab}
+          panel-prefix="payload-"
+          @tab-change=${(event: CustomEvent<string>) => (this._tab = event.detail as Tab)}
+        ></ui-tabs>
       </div>
       ${this._tab === "party" && this.partyDiffs().length
         ? html`<div class="diffs">

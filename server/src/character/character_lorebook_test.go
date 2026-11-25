@@ -23,7 +23,7 @@ func TestCharacterLorebookFields(t *testing.T) {
 		Entries: map[string]lorebooks.Spec{
 			"scar": {
 				Description: "The scar is a map of the northern pass.",
-				Keyword:     &lorebooks.Keyword{List: []string{"scar"}},
+				Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"scar"}}},
 			},
 		},
 	})
@@ -99,7 +99,7 @@ func TestNormalizeEntries(t *testing.T) {
 		t.Fatalf("NormalizeEntries: %v", err)
 	}
 	spec, ok := entries["scar"]
-	if !ok || spec.Keyword == nil || spec.Description != "The scar is a map." {
+	if !ok || spec.Match == nil || spec.Match.Keyword == nil || spec.Description != "The scar is a map." {
 		t.Fatalf("entries = %+v", entries)
 	}
 	if _, stale := entries["  scar  "]; stale {

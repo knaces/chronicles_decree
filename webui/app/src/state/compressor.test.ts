@@ -97,7 +97,7 @@ interface Harness {
 function harness(turns: ChatTurn[], config = cfg()): Harness {
   const worker = new FakeWorker();
   const statuses: [CompressorStatus, number][] = [];
-  const puts: { chatId: number; turnId: number; text: string }[] = [];
+  const puts: { chatId: number; turnId: number; source: string; text: string }[] = [];
   const lockNames: string[] = [];
   let fetched = 0;
   const controller = new CompressorController({
@@ -109,8 +109,8 @@ function harness(turns: ChatTurn[], config = cfg()): Harness {
       fetched++;
       return turns;
     },
-    putCompressed: async (chatId, turnId, text) => {
-      puts.push({ chatId, turnId, text });
+    putCompressed: async (chatId, turnId, source, text) => {
+      puts.push({ chatId, turnId, source, text });
     },
     onStatus: (status, backlog) => statuses.push([status, backlog]),
   });
@@ -390,7 +390,7 @@ describe("CompressorController fallback", () => {
     const fallbacks: (CompressorFallback | null)[] = [];
     const errors: string[] = [];
     const statuses: [CompressorStatus, number][] = [];
-    const puts: { chatId: number; turnId: number; text: string }[] = [];
+    const puts: { chatId: number; turnId: number; source: string; text: string }[] = [];
     const controller = new CompressorController({
       createWorker: () => {
         const worker = new LadderWorker(failures[workers.length] ?? false);
@@ -399,8 +399,8 @@ describe("CompressorController fallback", () => {
       },
       requestLock: async (_name, run) => run(),
       fetchTurns: async () => [turn(1, "x".repeat(100))],
-      putCompressed: async (chatId, turnId, text) => {
-        puts.push({ chatId, turnId, text });
+      putCompressed: async (chatId, turnId, source, text) => {
+        puts.push({ chatId, turnId, source, text });
       },
       onStatus: (status, backlog) => statuses.push([status, backlog]),
       onError: (message) => errors.push(message),
@@ -434,7 +434,7 @@ describe("CompressorController fallback", () => {
     expect(h.errors).toEqual([]);
     // The saved choice is untouched: a later save still writes the configured model.
     expect(h.config.model).toBe("Xenova/distilroberta-base");
-    expect(h.puts).toEqual([{ chatId: 3, turnId: 1, text: "c:100" }]);
+    expect(h.puts).toEqual([{ chatId: 3, turnId: 1, source: "x".repeat(100), text: "c:100" }]);
     h.controller.dispose();
   });
 
@@ -498,9 +498,9 @@ describe("CompressorController", () => {
 
     expect(done).toBe(3);
     expect(h.puts).toEqual([
-      { chatId: 99, turnId: 1, text: "c:100" },
-      { chatId: 99, turnId: 2, text: "c:200" },
-      { chatId: 99, turnId: 3, text: "c:100" },
+      { chatId: 99, turnId: 1, source: "a".repeat(100), text: "c:100" },
+      { chatId: 99, turnId: 2, source: "b".repeat(200), text: "c:200" },
+      { chatId: 99, turnId: 3, source: "c".repeat(100), text: "c:100" },
     ]);
     // Rate and chunking ride along with each compress job.
     expect(h.worker.compressMessages().map((m) => m.rate)).toEqual([0.65, 0.65, 0.65]);

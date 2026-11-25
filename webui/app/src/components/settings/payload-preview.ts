@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import type { PayloadPreview } from "../../api/types";
 import "./payload-viewer";
+import "../ui/ui-dialog";
 
 // Pre-send confirmation for the debug payload preview toggle.
 export class PayloadPreviewModal extends LitElement {
@@ -14,35 +15,7 @@ export class PayloadPreviewModal extends LitElement {
     uiStyles,
     css`
       :host {
-        position: fixed;
-        inset: 0;
-        z-index: 90;
-        display: grid;
-        place-items: center;
-        background: rgba(0, 0, 0, 0.55);
-      }
-      .box {
-        width: min(900px, 96vw);
-        max-height: 92vh;
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-2);
-        padding: 10px 12px;
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-      }
-      header {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-      }
-      header h3 {
-        margin: 0;
-        font-size: var(--font-title);
-      }
-      header .spacer {
-        flex: 1;
+        display: contents;
       }
       .actions { justify-content: flex-end; }
     `,
@@ -57,18 +30,19 @@ export class PayloadPreviewModal extends LitElement {
 
   render() {
     return html`
-      <div class="box">
-        <header>
-          <h3>Payload preview</h3>
-          <span class="muted">approximate preview — the final request is rebuilt after your turn is committed</span>
-          <span class="spacer"></span>
-        </header>
+      <ui-dialog
+        .open=${true}
+        heading="Payload preview"
+        width="min(900px, 96vw)"
+        @dialog-close=${() => this.dispatchEvent(new CustomEvent("cancel-send"))}
+      >
+        <span class="muted">approximate preview — the final request is rebuilt after your turn is committed</span>
         <payload-viewer .payload=${this.payload}></payload-viewer>
-        <div class="actions">
+        <div slot="footer" class="actions">
           <button @click=${() => this.dispatchEvent(new CustomEvent("cancel-send"))}>cancel</button>
           <button @click=${() => this.dispatchEvent(new CustomEvent("confirm-send"))}>send</button>
         </div>
-      </div>
+      </ui-dialog>
     `;
   }
 }

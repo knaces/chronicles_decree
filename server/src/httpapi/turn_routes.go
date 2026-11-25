@@ -23,7 +23,10 @@ type editTurnRequest struct {
 }
 
 type compressedRequest struct {
-	Text string `json:"text"`
+	// Source is the exact text the browser worker compressed. The write is
+	// refused when the turn text changed while compression was in flight.
+	Source string `json:"source"`
+	Text   string `json:"text"`
 }
 
 type moveTurnRequest struct {
@@ -262,8 +265,25 @@ func (h *handlers) putCompressed(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, http.StatusBadRequest, errorBody{Error: "text is required"})
 		return
 	}
-	if handleErr(w, h.deps.Store.SetCompressedText(r.Context(), chatID, turnID, req.Text)) {
+	if strings.TrimSpace(req.Source) == "" {
+		writeJSON(w, http.StatusBadRequest, errorBody{Error: "source is required"})
 		return
+	}
+	// Only write when the source text and the uncompressed state still match.
+	// A stale result (the turn was edited while the worker ran) is a no-op, not
+	// an error: the edit already cleared the work queue and the next pass will
+	// recompress the new text.
+	updated, err := h.deps.Store.SetCompressedTextIfUnchanged(
+		r.Context(), chatID, turnID, req.Source, req.Text)
+	if handleErr(w, err) {
+		return
+	}
+	if !updated {
+		// Distinguish an unknown turn from a stale result: the guard's UPDATE
+		// matches no row in either case.
+		if _, err := h.deps.Store.ChatTurnByID(r.Context(), chatID, turnID); handleErr(w, err) {
+			return
+		}
 	}
 	w.WriteHeader(http.StatusNoContent)
 }

@@ -151,3 +151,63 @@ func TestConcurrentPatchKeepsAllDomains(t *testing.T) {
 		}
 	}
 }
+
+// TestPatchMergesDomainLeaves pins the profile write contract: a partial domain
+// patch keeps its siblings (materialized seeds must survive one-field writes),
+// a dotted clear removes one leaf, and a null deletes a leaf.
+func TestPatchMergesDomainLeaves(t *testing.T) {
+	t.Parallel()
+	m, _ := newStack(t)
+	ctx := context.Background()
+	if _, err := m.Update(ctx, user.Profile{
+		Name: "User",
+		Config: map[string]any{
+			"image": map[string]any{
+				"image_width": float64(1024), "image_height": float64(1024),
+				"image_steps": float64(28),
+			},
+		},
+	}); err != nil {
+		t.Fatalf("Update: %v", err)
+	}
+
+	got, err := m.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"image": map[string]any{"image_steps": float64(40)},
+	}})
+	if err != nil {
+		t.Fatalf("Patch: %v", err)
+	}
+	image := got.Config["image"].(map[string]any)
+	if image["image_width"] != float64(1024) || image["image_height"] != float64(1024) {
+		t.Fatalf("siblings dropped: %#v", image)
+	}
+	if image["image_steps"] != float64(40) {
+		t.Fatalf("leaf not written: %#v", image)
+	}
+
+	got, err = m.Patch(ctx, user.ProfilePatch{Clear: []string{"image.image_steps"}})
+	if err != nil {
+		t.Fatalf("Patch clear leaf: %v", err)
+	}
+	image = got.Config["image"].(map[string]any)
+	if _, ok := image["image_steps"]; ok {
+		t.Fatalf("dotted clear failed: %#v", image)
+	}
+	if image["image_width"] != float64(1024) {
+		t.Fatalf("clear dropped siblings: %#v", image)
+	}
+
+	got, err = m.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"image": map[string]any{"image_height": nil},
+	}})
+	if err != nil {
+		t.Fatalf("Patch null: %v", err)
+	}
+	image = got.Config["image"].(map[string]any)
+	if _, ok := image["image_height"]; ok {
+		t.Fatalf("null did not delete: %#v", image)
+	}
+	if _, ok := got.Config["image"]; !ok {
+		t.Fatalf("domain dropped: %#v", got.Config)
+	}
+}

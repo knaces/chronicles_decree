@@ -3,6 +3,7 @@ package storage_test
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"path/filepath"
 	"testing"
 
@@ -47,8 +48,8 @@ func TestFreshProfileBaseline(t *testing.T) {
 		t.Fatalf("storage.Open: %v", err)
 	}
 	t.Cleanup(func() { _ = store.Close() })
-	if got := schemaVersion(t, store.Core()); got != 18 {
-		t.Fatalf("schema version = %d, want 18", got)
+	if got := schemaVersion(t, store.Core()); got != 20 {
+		t.Fatalf("schema version = %d, want 20", got)
 	}
 	if !column(t, store.Core(), "api", "name") {
 		t.Fatal("api.name missing")
@@ -224,5 +225,72 @@ func TestFreshChatBaseline(t *testing.T) {
 	}
 	if column(t, db, "swipe", "member") {
 		t.Fatal("legacy swipe table should be removed")
+	}
+}
+
+// TestProfilePromptSnapshotMigration pins the one-store move: the legacy
+// profile_defaults JSON lands under user.config.legacy_prompt_snapshot (keeping
+// existing config), and the table is dropped.
+func TestProfilePromptSnapshotMigration(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	db, err := sql.Open("sqlite", filepath.Join(dir, storage.ProfileFile))
+	if err != nil {
+		t.Fatalf("open raw: %v", err)
+	}
+	statements := []string{
+		`CREATE TABLE schema_version (version INTEGER NOT NULL)`,
+		`INSERT INTO schema_version (version) VALUES (19)`,
+		`CREATE TABLE user (id INTEGER PRIMARY KEY, name TEXT NOT NULL, note TEXT, config TEXT)`,
+		`INSERT INTO user (id, name, config) VALUES (1, 'User', '{"ui":{"font":"serif"}}')`,
+		`CREATE TABLE profile_defaults (
+			id INTEGER PRIMARY KEY,
+			config TEXT NOT NULL,
+			origin_version TEXT NOT NULL DEFAULT '',
+			imported_at INTEGER NOT NULL DEFAULT 0,
+			updated_at INTEGER NOT NULL DEFAULT 0)`,
+		`INSERT INTO profile_defaults (id, config) VALUES (1, '{"party_generation":{"single":"LEGACY"},"db":"legacy db"}')`,
+	}
+	for _, stmt := range statements {
+		if _, err := db.Exec(stmt); err != nil {
+			t.Fatalf("seed raw db: %v", err)
+		}
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close raw: %v", err)
+	}
+
+	store, err := storage.Open(dir)
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	var legacy int
+	if err := store.Core().QueryRow(
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='profile_defaults'`).Scan(&legacy); err != nil {
+		t.Fatalf("profile_defaults lookup: %v", err)
+	}
+	if legacy != 0 {
+		t.Fatal("profile_defaults should be dropped")
+	}
+	ctx := context.Background()
+	rec, err := store.GetUser(ctx)
+	if err != nil {
+		t.Fatalf("GetUser: %v", err)
+	}
+	var config map[string]any
+	if err := json.Unmarshal([]byte(rec.Config), &config); err != nil {
+		t.Fatalf("config decode: %v", err)
+	}
+	if _, ok := config["ui"]; !ok {
+		t.Fatalf("existing config dropped: %#v", config)
+	}
+	snapshot, ok := config["legacy_prompt_snapshot"].(map[string]any)
+	if !ok {
+		t.Fatalf("legacy snapshot missing: %#v", config)
+	}
+	prompt, _ := snapshot["party_generation"].(map[string]any)
+	if prompt["single"] != "LEGACY" {
+		t.Fatalf("snapshot = %#v", snapshot)
 	}
 }

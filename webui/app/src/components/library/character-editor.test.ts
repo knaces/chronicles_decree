@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import "./character-editor";
 import type { CharacterEditor } from "./character-editor";
-import type { Character } from "../../api/types";
+import type { Character, LorebookSpec } from "../../api/types";
 
 function character(overrides: Partial<Character> = {}): Character {
   return {
@@ -91,6 +91,47 @@ describe("character editor", () => {
     const editor = section.querySelector("lorebook-entry-editor")!;
     await (editor as unknown as { updateComplete: Promise<unknown> }).updateComplete;
     expect(editor.shadowRoot!.querySelector(".entry-head")).toBeNull();
+  });
+
+  it("maps a flat sheet trigger to the nested editor spec and back", async () => {
+    const el = await mount({
+      character: character({
+        notes: {
+          content: "Carries a lantern.",
+          enabled: true,
+          transient: true,
+          match_turns: 3,
+          keyword: { list: ["lantern"], fuzzy: true },
+          score_match: { k: 1.2, b: 0.4, tk: 5 },
+        },
+      }),
+      existing: true,
+      editorKey: "3",
+    });
+    const root = el.shadowRoot!;
+    const notesSection = [...root.querySelectorAll("section.section")].find((node) =>
+      node.querySelector(".section-title")?.textContent?.includes("Notes"),
+    )!;
+    const editor = notesSection.querySelector("lorebook-entry-editor") as HTMLElement & {
+      spec: LorebookSpec;
+    };
+    expect(editor.spec.match?.keyword?.list).toEqual(["lantern"]);
+    expect(editor.spec.match?.match_turns).toBe(3);
+    expect(editor.spec.match?.score_match?.BM25).toEqual({ k: 1.2, b: 0.4, tk: 5 });
+    expect(editor.spec).not.toHaveProperty("keyword");
+
+    const saves: Array<Partial<Character> & { name: string }> = [];
+    el.addEventListener("save", (e) => {
+      saves.push((e as CustomEvent<Partial<Character> & { name: string }>).detail);
+    });
+    root.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+    expect(saves[0].notes).toMatchObject({
+      content: "Carries a lantern.",
+      match_turns: 3,
+      keyword: { list: ["lantern"], fuzzy: true },
+      score_match: { k: 1.2, b: 0.4, tk: 5 },
+    });
+    expect(saves[0].notes).not.toHaveProperty("match");
   });
 
   it("hides the gallery and overrides the heading for folder cards", async () => {

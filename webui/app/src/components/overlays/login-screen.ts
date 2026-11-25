@@ -1,5 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
+import "../ui/ui-field";
+import "../ui/ui-help";
 import type { InviteInfo } from "../../api/types";
 
 // Login / first-run setup / invitation acceptance surface.
@@ -168,7 +170,7 @@ export class LoginScreen extends LitElement {
       <form class="card" @submit=${this.submit}>
         <h1>Chronicles Decree</h1>
         <p>${this.description()}</p>
-        <label>username
+        <ui-field variant="boxed" label="Username">
           <input
             name="username"
             autocomplete="username"
@@ -177,8 +179,14 @@ export class LoginScreen extends LitElement {
             ?disabled=${this.busy || accepting}
             required
           />
-        </label>
-        <label>password
+        </ui-field>
+        <ui-field
+          variant="boxed"
+          label="Password"
+          .hint=${this.setup && this.mode === "single" && !accepting
+            ? "Optional. Leave blank to enable single-user autologin."
+            : ""}
+        >
           <input
             name="password"
             type="password"
@@ -188,10 +196,7 @@ export class LoginScreen extends LitElement {
             ?disabled=${this.busy}
             ?required=${passwordRequired}
           />
-          ${this.setup && this.mode === "single" && !accepting
-            ? html`<span class="hint">Optional. Leave blank to enable single-user autologin.</span>`
-            : null}
-        </label>
+        </ui-field>
         ${this.setup && !accepting
           ? html`<div class="modes">
               <label><input type="radio" name="mode" value="single" .checked=${this.mode === "single"}

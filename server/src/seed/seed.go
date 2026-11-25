@@ -1,0 +1,616 @@
+// Package seed materializes the shipped profile catalog into user.config and
+// records provenance in profile_seed.
+//
+// Scope rule (Plan 1 C1): user.config is the single profile store. This package
+// writes the origin values into it at profile creation and on a scoped
+// reimport; it never reads the shipped file at request time, and it never
+// duplicates a value in profile_seed (that table holds provenance only).
+//
+// Units are shape-driven: an object value merges key by key, a scalar value
+// replaces. That keeps a new prompt or numeric field out of the merge code.
+package seed
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
+	"sort"
+	"strings"
+	"time"
+
+	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/user"
+)
+
+// Mode selects how Apply treats an existing profile value.
+type Mode int
+
+const (
+	// Missing writes only leaves the profile does not have yet. Used on open
+	// so an upgrade never overwrites an edited value.
+	Missing Mode = iota
+	// All overwrites every leaf with the catalog value. Used on profile reset.
+	All
+)
+
+// Unit is one seed unit: a config domain and its catalog value.
+//
+// Value is a struct/map for an object domain, or a scalar for a domain that
+// holds one value (`db`, `party_prefix`, ...). Source points at the shipped
+// origin for diff/display.
+type Unit struct {
+	ID      string
+	Domain  string
+	Source  string
+	Value   any
+	Version string
+}
+
+// Status is one unit's provenance as computed against the current profile.
+type Status struct {
+	ID            string   `json:"id"`
+	Status        string   `json:"status"` // seeded | edited | missing | migrated
+	Source        string   `json:"source"`
+	SourceVersion string   `json:"source_version"`
+	Outdated      bool     `json:"outdated"`
+	EditedFields  []string `json:"edited_fields,omitempty"`
+}
+
+// Report is the outcome of a scoped reimport.
+type Report struct {
+	Updated   []string `json:"updated"`
+	Unchanged []string `json:"unchanged"`
+	Skipped   []string `json:"skipped"`
+}
+
+// Service applies and reports the seed catalog for one profile.
+type Service struct {
+	defaults defaults.Defaults
+	store    *storage.Manager
+	users    *user.Manager
+}
+
+// New builds the service for an open profile.
+func New(catalog defaults.Defaults, store *storage.Manager, users *user.Manager) *Service {
+	return &Service{defaults: catalog, store: store, users: users}
+}
+
+// Units returns the catalog in stable id order.
+func (s *Service) Units() []Unit {
+	var units []Unit
+	add := func(id, domain, source string, value any) {
+		value = normalizeValue(value)
+		units = append(units, Unit{
+			ID:      id,
+			Domain:  domain,
+			Source:  source,
+			Value:   value,
+			Version: hashValue(unitLeaves(value)),
+		})
+	}
+	catalogSource := func(id string) string { return "configs/profile.json#profile." + id }
+	// A zero family means the catalog was not shipped (tests, a bare binary);
+	// production startup rejects that. Prompt units are always present because
+	// an empty prompt value is a legitimate "disabled" seed.
+	if s.defaults.Profile.Generation.GlobalQueueMax != 0 {
+		add("generation", "generation", catalogSource("generation"), s.defaults.Profile.Generation)
+	}
+	if s.defaults.Profile.History.MainTurns != 0 {
+		add("history", "history", catalogSource("history"), s.defaults.Profile.History)
+	}
+	if s.defaults.Profile.Image.Width != 0 || s.defaults.Profile.Image.Height != 0 {
+		add("image", "image", catalogSource("image"), s.defaults.Profile.Image)
+	}
+	if s.defaults.Profile.Party.ChainLimit != 0 {
+		add("party", "party", catalogSource("party"), s.defaults.Profile.Party)
+	}
+	// Scroll is materialized so the engine reads one layer; a zero/absent
+	// shipped block means the catalog was not loaded and the unit is skipped.
+	if s.defaults.User.Scroll.TurnGrouping != "" {
+		add("scroll", "scroll", "configs/scroll.json#user.scroll", s.defaults.User.Scroll)
+	}
+	// Browser compression knobs are a profile preference seeded from the app
+	// file. The server-side block stays application config and is not seeded.
+	if c := s.defaults.App.Compression; c.Model != "" {
+		add("compressor", "compressor", "configs/app.json#app.compression", map[string]any{
+			"enabled":       c.Enabled,
+			"rate":          c.Rate,
+			"keep_turns":    c.KeepTurns,
+			"min_chars":     c.MinChars,
+			"chunk_size":    c.ChunkSize,
+			"chunk_overlap": c.ChunkOverlap,
+			"model":         c.Model,
+			"quantize":      c.Quantize,
+		})
+	}
+	units = append(units, promptUnits(s.defaults.User)...)
+	sort.Slice(units, func(i, j int) bool { return units[i].ID < units[j].ID })
+	return units
+}
+
+// ApplyMissing seeds leaves the profile does not already have. It is safe to
+// run on every open: a second run is a no-op.
+func (s *Service) ApplyMissing(ctx context.Context) error {
+	return s.apply(ctx, s.Units(), Missing, true)
+}
+
+// Reset re-seeds every leaf with the catalog value (profile reset).
+func (s *Service) Reset(ctx context.Context) error {
+	return s.apply(ctx, s.Units(), All, true)
+}
+
+// MigrateLegacySnapshot consumes the one-time `legacy_prompt_snapshot` key that
+// the profile v20 migration moves out of the removed profile_defaults table.
+// It fills only leaves the profile does not already have, then deletes the key.
+func (s *Service) MigrateLegacySnapshot(ctx context.Context) error {
+	profile, err := s.users.Get(ctx)
+	if err != nil {
+		return err
+	}
+	raw, ok := profile.Config["legacy_prompt_snapshot"]
+	if !ok {
+		return nil
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return nil
+	}
+	var legacy defaults.User
+	if err := json.Unmarshal(encoded, &legacy); err != nil {
+		// A malformed snapshot is not worth failing the profile over: drop it.
+		delete(profile.Config, "legacy_prompt_snapshot")
+		_, err := s.users.Update(ctx, profile)
+		return err
+	}
+	if err := s.applyUnits(ctx, profile, promptUnits(legacy), Missing, false); err != nil {
+		return err
+	}
+	// Re-read: applyUnits patched the profile.
+	profile, err = s.users.Get(ctx)
+	if err != nil {
+		return err
+	}
+	delete(profile.Config, "legacy_prompt_snapshot")
+	if strings.TrimSpace(profile.Name) == "" {
+		profile.Name = "User"
+	}
+	_, err = s.users.Update(ctx, profile)
+	return err
+}
+
+// List reports every unit's provenance. A unit with no row is reported as
+// missing rather than invented.
+func (s *Service) List(ctx context.Context) ([]Status, error) {
+	profile, err := s.users.Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.store.ListProfileSeeds(ctx)
+	if err != nil {
+		return nil, err
+	}
+	byID := make(map[string]storage.ProfileSeedRecord, len(rows))
+	for _, row := range rows {
+		byID[row.SeedID] = row
+	}
+	units := s.Units()
+	out := make([]Status, 0, len(units))
+	for _, unit := range units {
+		row, ok := byID[unit.ID]
+		st := Status{
+			ID:            unit.ID,
+			Source:        unit.Source,
+			SourceVersion: unit.Version,
+			Status:        "missing",
+		}
+		if ok {
+			st.SourceVersion = row.SourceVersion
+			st.Outdated = row.SourceVersion != unit.Version
+			current, _ := domainValue(profile, unit.Domain)
+			st.EditedFields = editedFields(unit, current, row.Fields)
+			if len(st.EditedFields) == 0 {
+				st.Status = "seeded"
+			} else {
+				st.Status = "edited"
+			}
+			if row.Status == "migrated" && st.Status == "seeded" {
+				st.Status = "migrated"
+			}
+		}
+		out = append(out, st)
+	}
+	return out, nil
+}
+
+// Reimport applies the catalog to the selected units only. ids empty means
+// every unit. accept=false reports what would change without writing.
+func (s *Service) Reimport(ctx context.Context, ids []string, accept bool) (Report, error) {
+	units := s.Units()
+	known := make(map[string]bool, len(units))
+	for _, unit := range units {
+		known[unit.ID] = true
+	}
+	selected := units
+	if len(ids) > 0 {
+		selected = nil
+		for _, id := range ids {
+			if !known[id] {
+				return Report{}, fmt.Errorf("%w: unknown seed id %q", apperr.ErrValidation, id)
+			}
+			for _, unit := range units {
+				if unit.ID == id {
+					selected = append(selected, unit)
+				}
+			}
+		}
+	}
+	profile, err := s.users.Get(ctx)
+	if err != nil {
+		return Report{}, err
+	}
+	rows, err := s.store.ListProfileSeeds(ctx)
+	if err != nil {
+		return Report{}, err
+	}
+	byID := make(map[string]storage.ProfileSeedRecord, len(rows))
+	for _, row := range rows {
+		byID[row.SeedID] = row
+	}
+	var report Report
+	patch := map[string]any{}
+	now := time.Now().Unix()
+	for _, unit := range selected {
+		current, has := domainValue(profile, unit.Domain)
+		row, seeded := byID[unit.ID]
+		if seeded && row.SourceVersion == unit.Version &&
+			len(editedFields(unit, current, row.Fields)) == 0 {
+			report.Unchanged = append(report.Unchanged, unit.ID)
+			continue
+		}
+		if !accept {
+			report.Skipped = append(report.Skipped, unit.ID)
+			continue
+		}
+		next := mergeUnit(current, has, unit.Value, false)
+		patch[unit.Domain] = next
+		if err := s.store.PutProfileSeed(ctx, recordFor(unit, "seeded", now)); err != nil {
+			return report, err
+		}
+		report.Updated = append(report.Updated, unit.ID)
+	}
+	if len(patch) > 0 {
+		if _, err := s.users.Patch(ctx, user.ProfilePatch{Config: patch}); err != nil {
+			return report, err
+		}
+	}
+	return report, nil
+}
+
+// apply writes the catalog into user.config and records provenance.
+func (s *Service) apply(ctx context.Context, units []Unit, mode Mode, record bool) error {
+	profile, err := s.users.Get(ctx)
+	if err != nil {
+		return err
+	}
+	return s.applyUnits(ctx, profile, units, mode, record)
+}
+
+// applyUnits is apply over an explicit profile and unit list, used by the
+// legacy-snapshot conversion (no provenance rows for a migration).
+func (s *Service) applyUnits(ctx context.Context, profile user.Profile, units []Unit, mode Mode, record bool) error {
+	rows, err := s.store.ListProfileSeeds(ctx)
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]storage.ProfileSeedRecord, len(rows))
+	for _, row := range rows {
+		byID[row.SeedID] = row
+	}
+	// Several units can share one domain (numeric image + image text). Pending
+	// holds the value built so far so a later unit never drops an earlier one.
+	pending := map[string]any{}
+	patch := map[string]any{}
+	now := time.Now().Unix()
+	for _, unit := range units {
+		row, hasRow := byID[unit.ID]
+		if mode == Missing && hasRow && row.SourceVersion == unit.Version {
+			// Nothing new shipped for this unit: an ordinary open is a no-op.
+			continue
+		}
+		current, has := domainValue(profile, unit.Domain)
+		originalHas := has
+		if built, ok := pending[unit.Domain]; ok {
+			current, has = built, true
+		}
+		next := mergeUnit(current, has, unit.Value, mode == Missing)
+		pending[unit.Domain] = next
+		if !sameValue(next, current) || !has {
+			patch[unit.Domain] = next
+		}
+		if !record {
+			continue
+		}
+		status := "seeded"
+		if mode == Missing {
+			if hasRow && row.Status != "" {
+				// Keep the recorded state; a shipped-version bump must not
+				// relabel an edited unit as freshly seeded.
+				status = row.Status
+			} else if originalHas && len(editedFields(unit, current, nil)) > 0 {
+				// Keep-existing seeding on an upgrade: the profile already had
+				// a value, so record it as migrated instead of claiming the
+				// shipped text was written.
+				status = "migrated"
+			}
+		}
+		if err := s.store.PutProfileSeed(ctx, recordFor(unit, status, now)); err != nil {
+			return err
+		}
+	}
+	if len(patch) == 0 {
+		return nil
+	}
+	_, err = s.users.Patch(ctx, user.ProfilePatch{Config: patch})
+	return err
+}
+
+func recordFor(unit Unit, status string, now int64) storage.ProfileSeedRecord {
+	return storage.ProfileSeedRecord{
+		SeedID:        unit.ID,
+		Kind:          "config",
+		Source:        unit.Source,
+		SourceVersion: unit.Version,
+		SeededHash:    unit.Version,
+		Fields:        leafHashes(unitLeaves(unit.Value)),
+		Status:        status,
+		SeededAt:      now,
+		UpdatedAt:     now,
+	}
+}
+
+// promptUnits maps the shipped prompt/behaviour values onto their config
+// domains. The image text fields use the config names, not the file tags.
+func promptUnits(u defaults.User) []Unit {
+	return []Unit{
+		promptUnit("party_generation", "party_generation", u.PartyGeneration),
+		promptUnit("universe_generation", "universe_generation", u.UniverseGeneration),
+		promptUnit("db", "db", u.DB),
+		promptUnit("guided", "guided", u.Guided),
+		promptUnit("instruct_grouping", "instruct_grouping", u.InstructGrouping),
+		promptUnit("party_prefix", "party_prefix", u.PartyPrefix),
+		promptUnit("party_suffix", "party_suffix", u.PartySuffix),
+		promptUnit("image_text", "image", map[string]any{
+			"image_textgen_pre":        u.Image.TextgenPre,
+			"image_textgen_post":       u.Image.TextgenPost,
+			"image_focus_instructions": focusMap(u.Image.FocusInstructions),
+			"image_prompt":             u.Image.Prompt,
+			"image_negativeprompt":     u.Image.Negative,
+		}),
+	}
+}
+
+func focusMap(in map[string]string) map[string]any {
+	out := make(map[string]any, len(in))
+	for key, value := range in {
+		out[key] = value
+	}
+	return out
+}
+
+func promptUnit(id, domain string, value any) Unit {
+	values := normalizeValue(value)
+	return Unit{
+		ID:      id,
+		Domain:  domain,
+		Source:  "defines#user." + id,
+		Value:   values,
+		Version: hashValue(unitLeaves(values)),
+	}
+}
+
+// normalizeValue converts a struct to a generic map so merging and hashing use
+// one representation.
+func normalizeValue(value any) any {
+	switch v := value.(type) {
+	case string, bool, float64, int, nil:
+		return v
+	}
+	raw, err := json.Marshal(value)
+	if err != nil {
+		return value
+	}
+	var out any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		return value
+	}
+	return out
+}
+
+// domainValue returns the stored value for one config domain.
+func domainValue(profile user.Profile, domain string) (any, bool) {
+	value, ok := profile.Config[domain]
+	return value, ok
+}
+
+// mergeUnit overlays a seed value. Objects merge key by key; a scalar replaces
+// (or is skipped by onlyMissing when the domain already exists).
+func mergeUnit(current any, has bool, seed any, onlyMissing bool) any {
+	if onlyMissing && has {
+		if currentMap, ok := current.(map[string]any); ok {
+			if seedMap, ok := seed.(map[string]any); ok {
+				return mergeObjects(currentMap, seedMap, true)
+			}
+		}
+		return current
+	}
+	if currentMap, ok := current.(map[string]any); ok {
+		if seedMap, ok := seed.(map[string]any); ok {
+			return mergeObjects(currentMap, seedMap, false)
+		}
+	}
+	return seed
+}
+
+// mergeObjects overlays seed onto current. Nested objects merge; arrays and
+// scalars replace. onlyMissing keeps a present current leaf.
+func mergeObjects(current, seed map[string]any, onlyMissing bool) map[string]any {
+	out := make(map[string]any, len(current)+len(seed))
+	for key, value := range current {
+		out[key] = value
+	}
+	for key, value := range seed {
+		if seedMap, ok := value.(map[string]any); ok {
+			if currentMap, ok := out[key].(map[string]any); ok {
+				out[key] = mergeObjects(currentMap, seedMap, onlyMissing)
+				continue
+			}
+		}
+		if onlyMissing {
+			if _, exists := out[key]; exists {
+				continue
+			}
+		}
+		out[key] = value
+	}
+	return out
+}
+
+// unitLeaves flattens an object to dotted leaves; a scalar is one `self` leaf.
+func unitLeaves(value any) map[string]any {
+	if m, ok := value.(map[string]any); ok {
+		return flatten(m, "")
+	}
+	return map[string]any{"self": value}
+}
+
+// editedFields lists the leaves whose current value hash differs from the
+// seeded one. A missing leaf counts as edited (a clear returns to inheritance).
+func editedFields(unit Unit, current any, seeded map[string]string) []string {
+	leaves := leafHashes(unitLeaves(unit.Value))
+	if seeded == nil {
+		seeded = leaves
+	}
+	flat := map[string]any{}
+	if m, ok := current.(map[string]any); ok {
+		flat = flatten(m, "")
+	} else if current != nil {
+		flat = map[string]any{"self": current}
+	}
+	var edited []string
+	for leaf, seededHash := range leaves {
+		want, ok := seeded[leaf]
+		if !ok {
+			want = seededHash
+		}
+		got, ok := flat[leaf]
+		if !ok || hashValue(got) != want {
+			key := leaf
+			if leaf == "self" {
+				key = unit.Domain
+			}
+			edited = append(edited, key)
+		}
+	}
+	sort.Strings(edited)
+	return edited
+}
+
+// sameValue compares two domains by canonical leaf hash.
+func sameValue(a, b any) bool {
+	fa, fb := unitLeaves(a), unitLeaves(b)
+	if len(fa) != len(fb) {
+		return false
+	}
+	for leaf, av := range fa {
+		bv, ok := fb[leaf]
+		if !ok || hashValue(av) != hashValue(bv) {
+			return false
+		}
+	}
+	return true
+}
+
+// flatten collects every scalar/array leaf under a dotted path.
+func flatten(value map[string]any, prefix string) map[string]any {
+	out := map[string]any{}
+	for key, v := range value {
+		path := key
+		if prefix != "" {
+			path = prefix + "." + key
+		}
+		if nested, ok := v.(map[string]any); ok {
+			for k, nv := range flatten(nested, path) {
+				out[k] = nv
+			}
+			continue
+		}
+		out[path] = v
+	}
+	return out
+}
+
+func leafHashes(values map[string]any) map[string]string {
+	out := map[string]string{}
+	for path, value := range flatten(values, "") {
+		out[path] = hashValue(value)
+	}
+	return out
+}
+
+// hashValue hashes one leaf or a whole leaf map. Strings are normalized
+// (trimmed per line, CRLF -> LF) so formatting-only churn does not raise an
+// update.
+func hashValue(value any) string {
+	if m, ok := value.(map[string]any); ok {
+		leaves := leafHashes(m)
+		keys := make([]string, 0, len(leaves))
+		for key := range leaves {
+			keys = append(keys, key)
+		}
+		sort.Strings(keys)
+		h := sha256.New()
+		for _, key := range keys {
+			h.Write([]byte(key))
+			h.Write([]byte{0})
+			h.Write([]byte(leaves[key]))
+			h.Write([]byte{0})
+		}
+		return hex.EncodeToString(h.Sum(nil))
+	}
+	normalized := normalizeScalar(value)
+	raw, err := json.Marshal(normalized)
+	if err != nil {
+		raw = []byte(fmt.Sprint(value))
+	}
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:])
+}
+
+func normalizeScalar(value any) any {
+	switch v := value.(type) {
+	case string:
+		lines := strings.Split(strings.ReplaceAll(v, "\r\n", "\n"), "\n")
+		for i := range lines {
+			lines[i] = strings.TrimRight(lines[i], " \t")
+		}
+		return strings.Join(lines, "\n")
+	case map[string]any:
+		out := make(map[string]any, len(v))
+		for key, item := range v {
+			out[key] = normalizeScalar(item)
+		}
+		return out
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = normalizeScalar(item)
+		}
+		return out
+	default:
+		return value
+	}
+}

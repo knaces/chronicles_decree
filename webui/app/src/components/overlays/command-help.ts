@@ -4,6 +4,7 @@ import { PROMPT_COMMANDS, PROMPT_MACROS } from "../../state/commands";
 import { APP_SHORTCUTS, formatShortcut } from "../../state/shortcuts";
 import { loadQuickReplies, subscribeQuickReplies, quickRepliesSnapshot } from "../../state/quick-replies";
 import type { QuickReply } from "../../api/types";
+import "../ui/ui-dialog";
 
 // Prompt command help popup. Rendered by the prompt bar; lists the registry
 // so the documentation cannot drift from the parser.
@@ -13,33 +14,7 @@ export class CommandHelp extends LitElement {
     uiStyles,
     css`
       :host {
-        position: fixed;
-        inset: 0;
-        z-index: 120;
-        display: grid;
-        place-items: center;
-        background: rgba(0, 0, 0, 0.55);
-      }
-      .dialog {
-        width: min(720px, calc(100vw - 32px));
-        max-height: min(80vh, 720px);
-        overflow: auto;
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.5);
-        padding: 14px 16px;
-        display: grid;
-        gap: 10px;
-      }
-      header {
-        display: flex;
-        align-items: baseline;
-        gap: var(--space-2);
-      }
-      h3 {
-        margin: 0;
-        font-size: var(--font-body);
+        display: contents;
       }
       .section-title {
         margin-top: 6px;
@@ -75,10 +50,6 @@ export class CommandHelp extends LitElement {
         padding: 1px 5px;
         font-size: var(--font-hint);
       }
-      footer {
-        display: flex;
-        justify-content: flex-end;
-      }
     `,
   ];
 
@@ -89,48 +60,30 @@ export class CommandHelp extends LitElement {
   private replies: QuickReply[] = [];
   private unsubscribeReplies?: () => void;
 
-  private onKey = (event: KeyboardEvent): void => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      this.close();
-    }
-  };
-
   connectedCallback(): void {
     super.connectedCallback();
-    window.addEventListener("keydown", this.onKey);
     this.unsubscribeReplies = subscribeQuickReplies((items) => {
       this.replies = items;
       this.requestUpdate();
     });
     this.replies = quickRepliesSnapshot();
     void loadQuickReplies();
-    void this.updateComplete.then(() => {
-      this.renderRoot.querySelector<HTMLButtonElement>(".dialog footer button")?.focus();
-    });
   }
 
   disconnectedCallback(): void {
-    window.removeEventListener("keydown", this.onKey);
     this.unsubscribeReplies?.();
     super.disconnectedCallback();
   }
 
   render() {
     return html`
-      <div
-        class="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="command-help-title"
-        @click=${(e: Event) => {
-          if (e.target === e.currentTarget) this.close();
-        }}
+      <ui-dialog
+        .open=${true}
+        heading="Commands &amp; macros"
+        width="min(720px, 94vw)"
+        @dialog-close=${() => this.close()}
       >
-        <header>
-          <h3 id="command-help-title">Commands &amp; macros</h3>
-          <span class="hint">Type / in the composer to autocomplete.</span>
-        </header>
+        <span class="hint">Type / in the composer to autocomplete.</span>
         ${PROMPT_COMMANDS.map(
           (command) => html`
             <div class="command">
@@ -179,8 +132,10 @@ export class CommandHelp extends LitElement {
             </div>
           `,
         )}
-        <footer><button type="button" @click=${() => this.close()}>close</button></footer>
-      </div>
+        <div slot="footer" class="actions">
+          <button type="button" @click=${() => this.close()}>close</button>
+        </div>
+      </ui-dialog>
     `;
   }
 }

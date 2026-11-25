@@ -8,7 +8,9 @@ import { connections, connectionsFor } from "../../state/connections";
 import { effectiveParty, profileGenerationPatch, profilePartyPatch, settingsDraft } from "../../state/party";
 import type { PartySettingsDraft } from "../../state/party";
 import { effectiveInstructGrouping } from "../../state/grouping";
-import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry } from "../../api/types";
+import { loadSeeds, reimportSeeds, seedLabel, seedStatusText, seedSummary } from "../../state/seeds";
+import { loadEffectiveConfig } from "../../state/effective";
+import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry, SeedStatus } from "../../api/types";
 import "./settings-account";
 import "./settings-guided";
 import "../chat/party-settings-form";
@@ -36,11 +38,16 @@ export class SettingsProfile extends LitElement {
     _scroll: { state: true },
     _connections: { state: true },
     _connDefaults: { state: true },
+    _seeds: { state: true },
+    _seedBusy: { state: true },
     _error: { state: true },
     _saved: { state: true },
     _resetConnections: { state: true },
     _resetting: { state: true },
   };
+
+  private _seeds: SeedStatus[] = [];
+  private _seedBusy = false;
 
   static styles = [
     sharedStyles,
@@ -93,6 +100,24 @@ export class SettingsProfile extends LitElement {
       }
       .ok {
         color: #6fbf73;
+      }
+      .seed-list {
+        display: grid;
+        gap: var(--space-2);
+        margin-top: var(--space-2);
+      }
+      .seed-row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: var(--space-2);
+      }
+      .seed-name {
+        min-width: 10rem;
+        font-size: var(--font-label);
+      }
+      .seed-meta {
+        flex: 1;
       }
 
       fieldset {
@@ -186,14 +211,17 @@ export class SettingsProfile extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [profile, chars, books, conns, defaults] = await Promise.all([
+      const [profile, chars, books, conns, defaults, seeds, effective] = await Promise.all([
         loadProfile(),
         api.characters.list(),
         api.promptbook.list(),
         connections.load().then((list) => connectionsFor(list, "chat")),
         loadDefaults(),
+        loadSeeds(),
+        loadEffectiveConfig(),
       ]);
       this._base = defaults;
+      this._seeds = seeds;
       this._name = profile.name || DEFAULT_NAME;
       this._note = profile.note || DEFAULT_NOTE;
       this._chars = chars.characters;
@@ -210,7 +238,7 @@ export class SettingsProfile extends LitElement {
         universe_generation: config.universe_generation,
       };
       this._party = party;
-      this._partyDraft = settingsDraft(party, effectiveParty(party, generation), generation);
+      this._partyDraft = settingsDraft(party, effectiveParty(party, generation, effective.party), generation);
       this._connDefaults = { ...((config.connections as Record<string, unknown>) ?? {}) };
       this._scroll = { ...((config.scroll as Record<string, unknown>) ?? {}) };
       // Profile party connection defaults live in config.connections; the
@@ -227,6 +255,30 @@ export class SettingsProfile extends LitElement {
       );
     } catch (err) {
       this._error = errorMessage(err);
+    }
+  }
+
+  /**
+   * Scoped reimport: resets exactly the selected seed units. Other values and
+   * all content are untouched, and the profile cache reloads because the
+   * server wrote new values.
+   */
+  private async reimportSeedUnits(ids: string[]): Promise<void> {
+    if (this._seedBusy) return;
+    this._seedBusy = true;
+    try {
+      const { report, seeds } = await reimportSeeds(ids);
+      this._seeds = seeds;
+      await loadProfile(true);
+      const count = report.updated.length;
+      toast(
+        count > 0 ? `Reimported ${count} default${count === 1 ? "" : "s"}.` : "Nothing to reimport.",
+        "success",
+      );
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      this._seedBusy = false;
     }
   }
 
@@ -377,6 +429,53 @@ export class SettingsProfile extends LitElement {
           text="Meta only: shown in the UI, never sent to the model."
         ></ui-help> <textarea .value=${this._note} @change=${(e: Event) => (this._note = (e.target as HTMLTextAreaElement).value)}></textarea>
         </label>
+      </fieldset>
+
+      <fieldset>
+        <legend>Shipped defaults</legend>
+        <div class="hint">
+          Values materialized into this profile from the shipped catalog. Editing one marks it
+          edited and a shipped update never overwrites it. Reimport resets only the unit you pick.
+        </div>
+        ${this._seeds.length === 0
+          ? html`<div class="hint">No seeded defaults reported for this profile.</div>`
+          : html`
+              <div class="seed-list">
+                ${this._seeds.map(
+                  (seed) => html`
+                    <div class="seed-row">
+                      <span class="seed-name">${seedLabel(seed.id)}</span>
+                      <span class="badge">${seedStatusText(seed)}</span>
+                      <span class="hint seed-meta"
+                        >${seed.outdated ? "shipped value changed" : ""}</span
+                      >
+                      <button
+                        type="button"
+                        ?disabled=${this._seedBusy ||
+                        (seed.status === "seeded" && !seed.outdated)}
+                        @click=${() => this.reimportSeedUnits([seed.id])}
+                      >
+                        reimport
+                      </button>
+                    </div>
+                  `,
+                )}
+              </div>
+              ${seedSummary(this._seeds).outdated > 0
+                ? html`<div class="actions">
+                    <button
+                      type="button"
+                      ?disabled=${this._seedBusy}
+                      @click=${() =>
+                        this.reimportSeedUnits(
+                          this._seeds.filter((seed) => seed.outdated).map((seed) => seed.id),
+                        )}
+                    >
+                      reimport outdated (${seedSummary(this._seeds).outdated})
+                    </button>
+                  </div>`
+                : null}
+            `}
       </fieldset>
 
       <fieldset>

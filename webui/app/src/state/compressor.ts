@@ -416,7 +416,7 @@ export interface CompressorDeps {
   /** Runs `run` while holding the cross-window lock for this chat. */
   requestLock: (name: string, run: () => Promise<void>) => Promise<void>;
   fetchTurns: (chatId: number) => Promise<ChatTurn[]>;
-  putCompressed: (chatId: number, turnId: number, text: string) => Promise<void>;
+  putCompressed: (chatId: number, turnId: number, source: string, text: string) => Promise<void>;
   onStatus: (status: CompressorStatus, backlog: number) => void;
   /** Detailed failure reason for the settings/status UI (optional). */
   onError?: (message: string) => void;
@@ -510,7 +510,7 @@ export class CompressorController {
       this.deps.onStatus("working", batch.length - done);
       const text = await this.compress(turn.text);
       if (text && text !== turn.text) {
-        await this.deps.putCompressed(chatId, turn.id, text);
+        await this.deps.putCompressed(chatId, turn.id, turn.text, text);
       }
       done++;
     }

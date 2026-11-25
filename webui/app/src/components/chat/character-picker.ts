@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { api } from "../../api/client";
-import { displayName } from "../../api/naming";
+import { characterSourceKey, characterSourceLabel, displayName } from "../../api/naming";
 import { characterAvatarURL } from "../../state/entity-images";
 import { formList } from "../../state/forms";
 import { publishChange } from "../../state/changes";
@@ -163,7 +163,7 @@ export class CharacterPicker extends LitElement {
         icon: characterAvatarURL(c.id, c.images),
         avatar: true,
         tags: [
-          `source:${c.source || "user"}`,
+          characterSourceKey(c.source),
           ...(c.tags ?? []).map((tag) => `tag:${tag}`),
         ],
         keywords: [c.name, c.description?.content ?? "", c.notes?.content ?? ""],
@@ -179,9 +179,9 @@ export class CharacterPicker extends LitElement {
     for (const c of this._characters) if (!c.persona) sources.add(c.source || "user");
     for (const source of [...sources].sort()) {
       filters.push({
-        key: `source:${source}`,
+        key: characterSourceKey(source === "user" ? "" : source),
         label: this.sourceLabel(source === "user" ? "" : source),
-        count: count(`source:${source}`),
+        count: count(characterSourceKey(source === "user" ? "" : source)),
         group: "source",
       });
     }
@@ -214,8 +214,7 @@ export class CharacterPicker extends LitElement {
   };
 
   private sourceLabel(source?: string): string {
-    if (!source) return "user";
-    return source.startsWith("universe:") ? "universe" : source;
+    return characterSourceLabel(source);
   }
 
   private async loadCards(name: string): Promise<void> {

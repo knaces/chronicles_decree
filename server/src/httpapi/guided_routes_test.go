@@ -44,6 +44,11 @@ func TestGuidedCardGeneration(t *testing.T) {
 		mu.Lock()
 		calls++
 		lastRequest = string(raw)
+		if strings.Contains(string(raw), "provider fail") {
+			mu.Unlock()
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		payload := guidedUniverseJSON
 		if strings.Contains(string(raw), "glass character") {
 			payload = guidedCharacterJSON
@@ -101,7 +106,7 @@ func TestGuidedCardGeneration(t *testing.T) {
 	request := lastRequest
 	mu.Unlock()
 	for _, want := range []string{
-		"design the shell", "output shape", "glass harbor",
+		"design the shell", "target output format", "glass harbor",
 	} {
 		if !strings.Contains(strings.ToLower(request), strings.ToLower(want)) {
 			t.Fatalf("provider request missing %q: %s", want, request)
@@ -182,12 +187,13 @@ func TestGuidedCardGeneration(t *testing.T) {
 	request = lastRequest
 	mu.Unlock()
 	order := []string{
-		"You draft exactly ONE scenario",
-		"### Lore",
-		"### Cast",
-		"### Existing scenarios",
-		"## Output shape",
-		"## User request",
+		"# TASK: GENERATE ONE SCENARIO",
+		"## 3. TARGET OUTPUT FORMAT",
+		"### Universe Name",
+		"### Lorebook Context",
+		"### Character Context",
+		"## 5. EXAMPLES",
+		"### User Request",
 	}
 	last := -1
 	for _, want := range order {
@@ -301,5 +307,18 @@ func TestGuidedCardGeneration(t *testing.T) {
 	res.Body.Close()
 	if body["code"] != "guided_invalid" || body["raw"] == "" {
 		t.Fatalf("invalid output body = %v", body)
+	}
+
+	// A provider failure is the standard upstream code, not a feature-local one.
+	res = doJSON(t, http.MethodPost, ts.URL+"/guided/card",
+		`{"kind":"universe","input":"provider fail","connection_id":1}`)
+	if res.StatusCode != http.StatusBadGateway {
+		res.Body.Close()
+		t.Fatalf("provider failure = %d, want 502", res.StatusCode)
+	}
+	body = decodeBody(t, res)
+	res.Body.Close()
+	if body["code"] != "upstream" {
+		t.Fatalf("provider failure code = %v, want upstream", body["code"])
 	}
 }

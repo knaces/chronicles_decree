@@ -12,6 +12,7 @@ import {
   buildScenarioSource,
   cloneScenario,
   fitsGuidedContext,
+  guidedFitWarning,
   GUIDED_EXAMPLE_LIMIT,
   sampleScenarios,
   scenarioNameError,
@@ -567,7 +568,7 @@ export class GuidedScenarioStep extends LitElement {
             ? html`<span>of ${this._contextSize.toLocaleString()} ctx</span>`
             : null}
           ${this.overContext()
-            ? html`<span class="warn">payload + 4,096 output exceeds the window</span>`
+            ? html`<span class="warn">${guidedFitWarning(this._outputCap)}</span>`
             : null}
         </div>
       </div>

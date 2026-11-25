@@ -2,6 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import type { ChatDraft, ReasoningEffort } from "../../state/chat-options";
 import { clampTo } from "../../state/numbers";
+import "../ui/ui-slider";
 import "../ui/ui-help";
 
 type NumericKey = Exclude<
@@ -89,10 +90,6 @@ export class ChatOptionsEditor extends LitElement {
       .state {
         font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
-      }
-      input[type="range"] {
-        width: 100%;
-        accent-color: var(--accent);
       }
       input[type="number"],
       select {
@@ -251,18 +248,17 @@ export class ChatOptionsEditor extends LitElement {
             : null}
           <span class="state">${value === null ? "default" : ""}</span>
         </span>
-        <input
-          type="range"
+        <ui-slider
+          .value=${shown}
           min=${def.min}
           max=${def.max}
           step=${def.step}
-          .value=${String(shown)}
           aria-label=${def.label}
-          @input=${(e: Event) => {
-            const parsed = Number((e.target as HTMLInputElement).value);
+          @input=${(e: CustomEvent<number>) => {
+            const parsed = Number(e.detail);
             this.set(def.key, def.integer ? Math.round(parsed) : parsed);
           }}
-        />
+        ></ui-slider>
         <input
           type="number"
           min=${def.min}

@@ -7,6 +7,7 @@ import type { ConnectionSummary, UniverseCard } from "../../api/types";
 import type { SelectChangeDetail } from "../ui/ui-select";
 import type { PickItem } from "../ui/pick-panel";
 import { PICK_SORTS } from "../ui/pick-panel";
+import "../ui/ui-toggle-button";
 
 /** State and actions the General tab reads from `chat-settings`. */
 export interface GeneralHost {
@@ -137,10 +138,13 @@ export function renderGeneralTab(host: GeneralHost) {
               ${ins.name}
             </span>`
           : html`<span class="check">
-              <button
-                class="toggle ${checked ? "on" : ""}"
-                @click=${() => host.toggleInstruction("instructions", ins.name, !checked)}
-              >${checked ? "on" : "off"}</button>
+              <ui-toggle-button
+                .checked=${checked}
+                .onLabel=${"on"}
+                .offLabel=${"off"}
+                @change=${(e: CustomEvent<boolean>) =>
+                  host.toggleInstruction("instructions", ins.name, e.detail)}
+              ></ui-toggle-button>
               ${ins.name}
             </span>`;
       })}
@@ -153,10 +157,13 @@ export function renderGeneralTab(host: GeneralHost) {
               ${ins.name} (post)
             </span>`
           : html`<span class="check">
-              <button
-                class="toggle ${checked ? "on" : ""}"
-                @click=${() => host.toggleInstruction("post_instructions", ins.name, !checked)}
-              >${checked ? "on" : "off"}</button>
+              <ui-toggle-button
+                .checked=${checked}
+                .onLabel=${"on"}
+                .offLabel=${"off"}
+                @change=${(e: CustomEvent<boolean>) =>
+                  host.toggleInstruction("post_instructions", ins.name, e.detail)}
+              ></ui-toggle-button>
               ${ins.name} (post)
             </span>`;
       })}
@@ -184,11 +191,14 @@ export function renderGeneralTab(host: GeneralHost) {
                       ${entryNote ? html`<span class="prompt-note">${entryNote}</span>` : null}
                     </div>
                     <div class="prompt-actions">
-                      <button
-                        class="toggle ${checked ? "on" : ""}"
+                      <ui-toggle-button
+                        .checked=${checked}
+                        .onLabel=${"on"}
+                        .offLabel=${"off"}
                         title="Per-chat toggle"
-                        @click=${() => host.toggleInstruction("promptbook", name, !checked)}
-                      >${checked ? "on" : "off"}</button>
+                        @change=${(e: CustomEvent<boolean>) =>
+                          host.toggleInstruction("promptbook", name, e.detail)}
+                      ></ui-toggle-button>
                       <span class="badge">${profileRef ? "profile" : "chat"}</span>
                       <span class="badge">${placement}</span>
                       <span class="badge">${scope}</span>

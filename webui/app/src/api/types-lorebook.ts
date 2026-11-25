@@ -25,12 +25,6 @@ export interface LorebookScoreMatch {
   enabled?: boolean;
   BM25?: LorebookBM25;
   vector?: LorebookVector;
-  /** @deprecated flat BM25 knobs; read fallback only. */
-  k?: number;
-  /** @deprecated flat BM25 knobs; read fallback only. */
-  b?: number;
-  /** @deprecated flat BM25 knobs; read fallback only. */
-  tk?: number;
 }
 
 /** Matcher configuration nested under `match` (canonical shape). */
@@ -55,15 +49,8 @@ export interface LorebookSpec {
   turn_type?: "user" | "universe" | "any";
   on_turn_count?: number;
   probability?: number;
+  /** The only matcher block; there are no flat duplicates. */
   match?: LorebookMatch;
-  /** @deprecated flat matcher fields; read fallback only. */
-  match_turns?: number;
-  /** @deprecated flat matcher fields; read fallback only. */
-  match_token_window?: number;
-  /** @deprecated flat matcher fields; read fallback only. */
-  keyword?: { list: string[]; fuzzy?: boolean };
-  /** @deprecated flat matcher fields; read fallback only. */
-  score_match?: LorebookScoreMatch;
 }
 
 export type LorebookType = "user" | "universe" | "chat";

@@ -6,6 +6,11 @@ import "./ui-tabs";
 import "./ui-popover";
 import "./ui-stepper";
 import "./ui-dialog";
+import "./ui-field";
+import "./ui-icon";
+import "./ui-select";
+import "./ui-slider";
+import "./ui-toggle-button";
 import "../chat/turn-view";
 
 const sampleTurn: ChatTurn = {
@@ -36,6 +41,9 @@ export class UiKit extends LitElement {
     _popoverAnchor: { attribute: false },
     _step: { state: true },
     _dialogOpen: { state: true },
+    _slider: { state: true },
+    _toggleButton: { state: true },
+    _picker: { state: true },
   };
 
   static styles = [
@@ -99,6 +107,9 @@ export class UiKit extends LitElement {
   declare _popoverAnchor: HTMLElement | null;
   declare _step: string;
   declare _dialogOpen: boolean;
+  declare _slider: number;
+  declare _toggleButton: boolean;
+  declare _picker: string;
 
   constructor() {
     super();
@@ -107,6 +118,9 @@ export class UiKit extends LitElement {
     this._popoverAnchor = null;
     this._step = "universe";
     this._dialogOpen = false;
+    this._slider = 40;
+    this._toggleButton = true;
+    this._picker = "gpt-4o";
   }
 
   render() {
@@ -203,6 +217,104 @@ export class UiKit extends LitElement {
                 <span class="field-error">That value is not allowed.</span>
               </div>
             </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Boxed field, icons, slider, toggle button</h2>
+            <span class="hint">IftaLabel wrapper and the control primitives</span>
+          </div>
+          <div class="section-body">
+            <div class="grid-2">
+              <ui-field
+                variant="boxed"
+                label="Username"
+                help="The label sits inside the field border."
+                hint="Boxed is the requested label-wrapper shape."
+              >
+                <input placeholder="Mira" />
+              </ui-field>
+              <div class="field">
+                <span>Icons</span>
+                <div class="row">
+                  <ui-icon name="chevron-down" label="chevron"></ui-icon>
+                  <ui-icon name="check" label="check"></ui-icon>
+                  <ui-icon name="search" label="search"></ui-icon>
+                  <ui-icon name="edit" label="edit"></ui-icon>
+                  <ui-icon name="trash" label="trash"></ui-icon>
+                  <ui-icon name="info" label="info"></ui-icon>
+                  <ui-icon name="warning" label="warning"></ui-icon>
+                </div>
+                <span class="field-hint">Inline SVG; inherits currentColor.</span>
+              </div>
+              <div class="field">
+                <span>Slider</span>
+                <ui-slider
+                  .value=${this._slider}
+                  min="0"
+                  max="100"
+                  step="5"
+                  show-value
+                  label="keep rate"
+                  @input=${(e: CustomEvent<number>) => (this._slider = e.detail)}
+                ></ui-slider>
+              </div>
+              <div class="field">
+                <span>Toggle button</span>
+                <div class="row">
+                  <ui-toggle-button
+                    .checked=${this._toggleButton}
+                    .onLabel=${"on"}
+                    .offLabel=${"off"}
+                    label="demo toggle"
+                    @change=${(e: CustomEvent<boolean>) => (this._toggleButton = e.detail)}
+                  ></ui-toggle-button>
+                  <span class="hint">${this._toggleButton ? "pressed" : "not pressed"}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Picker / editable select</h2>
+            <span class="hint">search, custom id, per-row meta/tooltip/action</span>
+          </div>
+          <div class="section-body">
+            <ui-field label="Model" help="Pick a catalog entry or type a custom id.">
+              <ui-select
+                editable
+                .value=${this._picker}
+                .items=${[
+                  {
+                    key: "gpt-4o",
+                    label: "gpt-4o",
+                    meta: "OpenAI · 128k ctx",
+                    tooltip: "OpenAI flagship multimodal model.",
+                    actions: [{ label: "copy", title: "copy the model id" }],
+                  },
+                  {
+                    key: "claude-sonnet",
+                    label: "claude-sonnet",
+                    meta: "Anthropic · 200k ctx",
+                    actions: [{ label: "copy", title: "copy the model id" }],
+                  },
+                  {
+                    key: "local",
+                    label: "local model",
+                    meta: "KoboldCpp",
+                    disabled: true,
+                  },
+                ]}
+                placeholder="choose or type a model id…"
+                no-results-text="No matching models."
+                @change=${(e: CustomEvent<{ key: string | number }>) =>
+                  (this._picker = String(e.detail.key))}
+              ></ui-select>
+            </ui-field>
+            <div class="hint">Value: <code>${this._picker}</code></div>
           </div>
         </section>
 

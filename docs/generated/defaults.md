@@ -37,6 +37,36 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `app.sqlite.mmap_size_mb` | `int` | `configs/app.json` | 16 |
 | `app.sqlite.synchronous` | `string` | `configs/app.json` | normal |
 | `app.sqlite.temp_store` | `string` | `configs/app.json` | memory |
+| `app.starter.universes` | `[]string` | `configs/app.json` | ["LIES","Tavern","Direct Chat"] |
+| `profile.generation.adaptive.enabled` | `bool` | `configs/profile.json` | true |
+| `profile.generation.adaptive.increment_timer_secs` | `int` | `configs/profile.json` | 60 |
+| `profile.generation.adaptive.initial_cooldown_secs` | `int` | `configs/profile.json` | 5 |
+| `profile.generation.adaptive.max_attempts` | `int` | `configs/profile.json` | 5 |
+| `profile.generation.adaptive.max_cooldown_secs` | `int` | `configs/profile.json` | 60 |
+| `profile.generation.adaptive.max_retry_wait_secs` | `int` | `configs/profile.json` | 60 |
+| `profile.generation.adaptive.min_concurrency` | `int` | `configs/profile.json` | 1 |
+| `profile.generation.adaptive.pool_max` | `int` | `configs/profile.json` | 32 |
+| `profile.generation.global_queue_max` | `int` | `configs/profile.json` | 32 |
+| `profile.generation.per_chat_queue_max` | `int` | `configs/profile.json` | 32 |
+| `profile.history.default_filter` | `string` | `configs/profile.json` | all |
+| `profile.history.main_images` | `int` | `configs/profile.json` | 50 |
+| `profile.history.main_turns` | `int` | `configs/profile.json` | 200 |
+| `profile.history.older_images` | `int` | `configs/profile.json` | 50 |
+| `profile.history.older_turns` | `int` | `configs/profile.json` | 100 |
+| `profile.image.focus` | `string` | `configs/profile.json` | free |
+| `profile.image.image_cfg` | `float` | `configs/profile.json` | 6.5 |
+| `profile.image.image_height` | `int` | `configs/profile.json` | 1024 |
+| `profile.image.image_steps` | `int` | `configs/profile.json` | 28 |
+| `profile.image.image_width` | `int` | `configs/profile.json` | 1024 |
+| `profile.image.max_tokens` | `int` | `configs/profile.json` | 4000 |
+| `profile.image.max_turns` | `int` | `configs/profile.json` | 8 |
+| `profile.party.chain_limit` | `int` | `configs/profile.json` | 4 |
+| `profile.party.display` | `string` | `configs/profile.json` | both |
+| `profile.party.enabled` | `bool` | `configs/profile.json` | true |
+| `profile.party.group_connection` | `string` | `configs/profile.json` | party |
+| `profile.party.party_response` | `string` | `configs/profile.json` | grouped |
+| `profile.party.sort` | `string` | `configs/profile.json` | position |
+| `profile.party.universe_response` | `string` | `configs/profile.json` | user |
 | `user.db` | `string` | `defines/instructions.json` | You may update stored reply metadata with command blocks. Emit one command per block, and use several blocks o… |
 | `user.guided.character.schema` | `string` | `defines/instructions.json` | Return ONLY one JSON object. No markdown fences, no commentary, no trailing text. { "name": "Display Name", "n… |
 | `user.guided.character.system` | `string` | `defines/instructions.json` | You design reusable character sheets for Chronicles Decree. A character is a specialized lorebook. `descriptio… |
@@ -82,7 +112,6 @@ Source: `defaults/defines/*.json` and `defaults/configs/*.json`.
 | `user.scroll.cache.previous_response_id` | `string` | `configs/scroll.json` | auto |
 | `user.scroll.cache.prompt_cache_key` | `string` | `configs/scroll.json` | auto |
 | `user.scroll.cache.ttl_secs` | `int` | `configs/scroll.json` | 86400 |
-| `user.scroll.lore.compress_rate` | `float` | `configs/scroll.json` | 0.65 |
 | `user.scroll.lore.max_percent` | `int` | `configs/scroll.json` | 25 |
 | `user.scroll.lore.max_tokens` | `int` | `configs/scroll.json` | 12000 |
 | `user.scroll.party_turn_grouping` | `string` | `configs/scroll.json` | party_rows |

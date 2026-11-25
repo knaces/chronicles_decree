@@ -20,12 +20,19 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
+function guideHeading(el: ConnectionGuide): string {
+  const dialog = el.shadowRoot!.querySelector("ui-dialog") as
+    | (HTMLElement & { heading: string })
+    | null;
+  return dialog?.heading ?? "";
+}
+
 describe("connection guide", () => {
   it("tells the user to create a missing chat connection", async () => {
     const el = mount("chat", "missing");
     await el.updateComplete;
+    expect(guideHeading(el)).toBe("No chat connection yet");
     const text = el.shadowRoot!.textContent ?? "";
-    expect(text).toContain("No chat connection yet");
     expect(text).toContain("Settings → Connections");
     expect(text).toContain("Add an API account");
 
@@ -41,8 +48,8 @@ describe("connection guide", () => {
   it("routes an unselected image connection to Chat Settings → Images", async () => {
     const el = mount("image", "unselected");
     await el.updateComplete;
+    expect(guideHeading(el)).toBe("No image connection selected");
     const text = el.shadowRoot!.textContent ?? "";
-    expect(text).toContain("No image connection selected");
     expect(text).toContain("Chat Settings → Images");
 
     const events: unknown[] = [];

@@ -268,6 +268,27 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 		Regex:           regex.RuleSet{FromProvider: []regex.Rule{rule}},
 		Promptbook:      []defaults.PromptbookPreset{preset},
 		PartyGeneration: defaults.PartyGeneration{Single: "PROFILE BASE"},
+	}, Profile: defaults.ProfileSeeds{
+		Party: defaults.PartySeed{
+			Enabled: true, PartyResponse: "grouped", UniverseResponse: "user",
+			Sort: "position", GroupConnection: "party", ChainLimit: 4, Display: "both",
+		},
+		Image: defaults.ImageSeed{
+			Focus: "free", MaxTokens: 4000, MaxTurns: 8,
+			Width: 1024, Height: 1024, Steps: 28, CFG: 6.5,
+		},
+		History: defaults.HistorySeed{
+			MainTurns: 200, OlderTurns: 100, MainImages: 50, OlderImages: 50,
+			DefaultFilter: "all",
+		},
+		Generation: defaults.GenerationSeed{
+			GlobalQueueMax: 32, PerChatQueueMax: 32,
+			Adaptive: defaults.AdaptiveSeed{
+				Enabled: true, MinConcurrency: 1, PoolMax: 32,
+				IncrementTimerSecs: 60, InitialCooldownSecs: 5,
+				MaxCooldownSecs: 60, MaxRetryWaitSecs: 60, MaxAttempts: 5,
+			},
+		},
 	}}
 	mgr := NewManager(data, templates, filepath.Join(templates, "character"), base, api.NewClient())
 	defer mgr.Close(context.Background())
@@ -292,10 +313,25 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 		t.Fatalf("promptbook seed marker = %#v", profile.Config["defaults_seeded"])
 	}
 	if sp.Defaults.User.PartyGeneration.Single != "PROFILE BASE" {
-		t.Fatalf("profile prompt snapshot = %+v", sp.Defaults.User)
+		t.Fatalf("profile prompt defaults = %+v", sp.Defaults.User)
 	}
-	if _, err := sp.Store.GetProfileDefaults(ctx); err != nil {
-		t.Fatalf("profile prompt snapshot row: %v", err)
+	// Prompt text is materialized into user.config (one store), not a snapshot
+	// table.
+	prompt, ok := profile.Config["party_generation"].(map[string]any)
+	if !ok || prompt["single"] != "PROFILE BASE" {
+		t.Fatalf("prompt seed = %#v", profile.Config["party_generation"])
+	}
+	// The numeric seed catalog materializes into user.config on open.
+	image, ok := profile.Config["image"].(map[string]any)
+	if !ok || image["image_width"] != float64(1024) {
+		t.Fatalf("image seed = %#v", profile.Config["image"])
+	}
+	seeds, err := sp.Store.ListProfileSeeds(ctx)
+	if err != nil {
+		t.Fatalf("seed rows: %v", err)
+	}
+	if len(seeds) != 12 {
+		t.Fatalf("seed rows = %d, want 12", len(seeds))
 	}
 	entries, err := sp.Promptbooks.List(ctx)
 	if err != nil {
@@ -320,9 +356,13 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 		t.Fatalf("delete preset: %v", err)
 	}
 
-	// The profile now owns both seeds: editing regex to an empty list and
-	// deleting the preset must not resurrect either on the next open.
-	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{"regex": map[string]any{}}}); err != nil {
+	// The profile now owns both seeds: editing regex to an empty rule set and
+	// deleting the preset must not resurrect either on the next open. (An empty
+	// object is a no-op under the deep merge, so the empty list is expressed as
+	// empty rule arrays rather than a missing key, which would reseed.)
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"regex": map[string]any{"to_provider": []any{}, "from_provider": []any{}},
+	}}); err != nil {
 		t.Fatalf("clear regex: %v", err)
 	}
 	mgr.Close(ctx)
@@ -336,8 +376,12 @@ func TestSpaceSeedsProfileDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("profile 2: %v", err)
 	}
-	if rules, ok := profile2.Config["regex"].(map[string]any); !ok || len(rules) != 0 {
-		t.Fatalf("regex reseeded after clear: %#v", profile2.Config["regex"])
+	rules, ok := profile2.Config["regex"].(map[string]any)
+	if !ok {
+		t.Fatalf("regex key missing (would reseed): %#v", profile2.Config["regex"])
+	}
+	if list, _ := rules["from_provider"].([]any); len(list) != 0 {
+		t.Fatalf("regex reseeded after clear: %#v", rules)
 	}
 	entries2, err := sp2.Promptbooks.List(ctx)
 	if err != nil {
@@ -492,48 +536,49 @@ func TestSpaceBackfillKeepsPromptbookShape(t *testing.T) {
 	}
 }
 
-// TestSpaceBackfillsPartyInstructions pins that an existing prompt snapshot
-// without the new sticky/piggyback instruction fields picks up the current
-// shipped text instead of the bare fallback.
-func TestSpaceBackfillsPartyInstructions(t *testing.T) {
+// TestSpaceAddsNewPartyInstructionFields pins the upgrade path: a shipped unit
+// version bump fills a leaf the profile lacks, while an edited sibling stays.
+func TestSpaceAddsNewPartyInstructionFields(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
 	base := defaults.Defaults{User: defaults.User{PartyGeneration: defaults.PartyGeneration{
-		SingleSticky:          "SHIPPED SINGLE STICKY",
-		GroupSticky:           "SHIPPED GROUP STICKY",
-		PostInstructPiggyback: "SHIPPED PIGGYBACK POST",
+		Single:       "SHIPPED SINGLE",
+		SingleSticky: "SHIPPED SINGLE STICKY",
 	}}}
-	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
-	defer mgr.Close(context.Background())
 	ctx := context.Background()
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
 	sp, err := mgr.Get(ctx, 1)
 	if err != nil {
 		t.Fatalf("space: %v", err)
 	}
-	raw, err := json.Marshal(defaults.User{PartyGeneration: defaults.PartyGeneration{Single: "OLD"}})
-	if err != nil {
-		t.Fatalf("marshal snapshot: %v", err)
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"party_generation": map[string]any{
+			"single":        "MY SINGLE",
+			"single_sticky": nil,
+		},
+	}}); err != nil {
+		t.Fatalf("edit prompt: %v", err)
 	}
-	if err := sp.Store.PutProfileDefaults(ctx, storage.ProfileDefaultsRecord{
-		Config: raw, OriginVersion: "old", ImportedAt: 1, UpdatedAt: 1,
-	}); err != nil {
-		t.Fatalf("put snapshot: %v", err)
-	}
-
 	mgr.Close(ctx)
-	mgr2 := NewManager(data, t.TempDir(), "", base, api.NewClient())
+
+	// The next build ships a changed unit; the missing leaf is filled from the
+	// new catalog and the edited sibling is kept.
+	next := base
+	next.User.PartyGeneration.SingleSticky = "SHIPPED SINGLE STICKY v2"
+	mgr2 := NewManager(data, t.TempDir(), "", next, api.NewClient())
 	defer mgr2.Close(ctx)
 	sp2, err := mgr2.Get(ctx, 1)
 	if err != nil {
 		t.Fatalf("space 2: %v", err)
 	}
 	pg := sp2.Defaults.User.PartyGeneration
-	if pg.SingleSticky != "SHIPPED SINGLE STICKY" || pg.GroupSticky != "SHIPPED GROUP STICKY" ||
-		pg.PostInstructPiggyback != "SHIPPED PIGGYBACK POST" {
-		t.Fatalf("backfilled party generation = %+v", pg)
+	if pg.Single != "MY SINGLE" {
+		t.Fatalf("edited leaf overwritten: %+v", pg)
+	}
+	if pg.SingleSticky != "SHIPPED SINGLE STICKY v2" {
+		t.Fatalf("new leaf not filled: %+v", pg)
 	}
 }
-
 func TestSpacesAreIsolated(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()
@@ -644,5 +689,103 @@ func TestDeleteRefusesBusySpace(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(data, "users", "7")); !os.IsNotExist(err) {
 		t.Fatalf("profile survived delete: %v", err)
+	}
+}
+
+// TestSpaceConsumesLegacyPromptSnapshot pins the one-time conversion: the key
+// relocated by the profile v20 migration becomes the prompt domains, and the key
+// is removed.
+func TestSpaceConsumesLegacyPromptSnapshot(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	base := defaults.Defaults{User: defaults.User{
+		PartyGeneration: defaults.PartyGeneration{Single: "SHIPPED SINGLE"},
+		Image:           defaults.ImageDefaults{TextgenPre: "SHIPPED IMAGE"},
+	}}
+	ctx := context.Background()
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{
+		Config: map[string]any{"legacy_prompt_snapshot": map[string]any{
+			"party_generation": map[string]any{"single": "LEGACY SINGLE"},
+			"image":            map[string]any{"textgen_pre": "LEGACY IMAGE"},
+		}},
+		Clear: []string{"party_generation", "image"},
+	}); err != nil {
+		t.Fatalf("seed legacy key: %v", err)
+	}
+	mgr.Close(ctx)
+
+	mgr2 := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr2.Close(ctx)
+	sp2, err := mgr2.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space 2: %v", err)
+	}
+	if got := sp2.Defaults.User.PartyGeneration.Single; got != "LEGACY SINGLE" {
+		t.Fatalf("party prompt = %q", got)
+	}
+	if got := sp2.Defaults.User.Image.TextgenPre; got != "LEGACY IMAGE" {
+		t.Fatalf("image text = %q", got)
+	}
+	profile, err := sp2.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if _, ok := profile.Config["legacy_prompt_snapshot"]; ok {
+		t.Fatalf("legacy key survived: %#v", profile.Config["legacy_prompt_snapshot"])
+	}
+}
+
+// TestSpaceMaterializesScroll pins C3 slice 2: Scroll and the browser
+// compression knobs are seeded into user.config, and the effective Scroll
+// settings come from that profile value (an edit survives a reopen).
+func TestSpaceMaterializesScroll(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	base := defaults.Defaults{
+		App: defaults.App{Compression: defaults.Compression{
+			Enabled: true, Rate: 0.65, KeepTurns: 8, MinChars: 80,
+			ChunkSize: 256, ChunkOverlap: 20, Model: "Xenova/distilroberta-base",
+		}},
+		User: defaults.User{Scroll: defaults.Scroll{
+			TurnGrouping:      "full_round",
+			PartyTurnGrouping: "party_rows",
+		}},
+	}
+	ctx := context.Background()
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	if got := sp.Defaults.User.Scroll.TurnGrouping; got != "full_round" {
+		t.Fatalf("seeded scroll grouping = %q", got)
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if _, ok := profile.Config["compressor"].(map[string]any); !ok {
+		t.Fatalf("compressor seed missing: %#v", profile.Config["compressor"])
+	}
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"scroll": map[string]any{"turn_grouping": "party_rows"},
+	}}); err != nil {
+		t.Fatalf("edit scroll: %v", err)
+	}
+	mgr.Close(ctx)
+
+	mgr2 := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr2.Close(ctx)
+	sp2, err := mgr2.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space 2: %v", err)
+	}
+	if got := sp2.Defaults.User.Scroll.TurnGrouping; got != "party_rows" {
+		t.Fatalf("edited scroll grouping = %q", got)
 	}
 }

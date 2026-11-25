@@ -303,9 +303,8 @@ var partySettingsLayer = settingsLayer[PartySettings, PartySettingsPatch]{
 	chatKey:    chatsettings.Party,
 	defaults: func(m *Manager) PartySettings {
 		s := DefaultPartySettings()
-		base := defaults.EnsureUser(m.defaults)
-		s.PartyGeneration = base.PartyGeneration
-		s.UniverseGeneration = base.UniverseGeneration
+		s.PartyGeneration = m.defaults.PartyGeneration
+		s.UniverseGeneration = m.defaults.UniverseGeneration
 		return s
 	},
 	apply: func(s PartySettings, p *PartySettingsPatch) PartySettings { return s.Apply(p) },
@@ -347,6 +346,13 @@ var partySettingsLayer = settingsLayer[PartySettings, PartySettingsPatch]{
 }
 
 // EffectivePartySettings returns the resolved party configuration.
+// ProfilePartySettings resolves the party layer without a chat override: the
+// structural and generation values the Profile editor shows.
+func (m *Manager) ProfilePartySettings(ctx context.Context) PartySettings {
+	inherited, _ := partySettingsLayer.layers(ctx, m, nil)
+	return inherited
+}
+
 func (m *Manager) EffectivePartySettings(ctx context.Context, chatID int64) (PartySettings, error) {
 	_, effective, err := partySettingsLayer.resolve(ctx, m, chatID)
 	return effective, err

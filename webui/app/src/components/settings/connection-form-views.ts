@@ -9,6 +9,7 @@ import type { ChatDraft } from "../../state/chat-options";
 import { IMAGE_FOCUS } from "../../state/commands";
 import type { SelectChangeDetail, SelectOption } from "../ui/ui-select";
 import "../ui/ui-select";
+import "../ui/ui-field";
 import "../ui/ui-help";
 import type {
   API,
@@ -439,15 +440,18 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
             ${typeOptions.map((option) => html`<option value=${option} ?selected=${option === type}>${option.replace("_", " ")}</option>`)}
           </select>
         </label>
-        <label>model <ui-help label="model" text="Provider model id. Limits, pricing, and capabilities come from the provider catalog or the cached LiteLLM metadata."></ui-help>
+        <ui-field
+          label="model"
+          help="Provider model id. Limits, pricing, and capabilities come from the provider catalog or the cached LiteLLM metadata. Type a custom id or pick one."
+        >
           <div class="row-actions">
             <ui-select
               .items=${modelOptions}
               .value=${modelValue}
-              ?searchable=${true}
+              editable
               ?virtual=${true}
               row-height="38"
-              placeholder="choose a model…"
+              placeholder="choose or type a model id…"
               search-placeholder="search models…"
               action-label=${host._modelsLoading ? "loading…" : "models"}
               action-title="fetch models for this connection type"
@@ -463,13 +467,8 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               }}
             ></ui-select>
           </div>
-          <input
-            name="model"
-            .value=${modelValue}
-            placeholder="model id (custom override)"
-            @input=${(e: Event) => host.onConnectionModel((e.target as HTMLInputElement).value)}
-          />
-        </label>
+        </ui-field>
+        <input type="hidden" name="model" .value=${modelValue} />
         ${modelMeta && (modelSummary(modelMeta) || modelMeta.metadata_source)
           ? html`<div class="full hint">
               ${[modelSummary(modelMeta), modelMeta.metadata_source].filter(Boolean).join(" · ")}

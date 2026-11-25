@@ -7,6 +7,7 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
@@ -70,6 +71,7 @@ func newStack(t *testing.T) (*chat.Manager, *fakeScroll, *storage.Manager) {
 
 	fs := &fakeScroll{}
 	m := chat.New(store, universes, api.New(store), fs)
+	m.SetDefaults(testUserDefaults(t))
 	t.Cleanup(func() { m.Close(context.Background()) })
 	return m, fs, store
 }
@@ -490,5 +492,49 @@ func TestActivityStamps(t *testing.T) {
 	}
 	if after <= before {
 		t.Fatalf("last_activity not bumped: before=%d after=%d", before, after)
+	}
+}
+
+// testUserDefaults is the compact prompt fixture these unit tests were written
+// against: the composition tests assert structure (order, roles, wrappers), not
+// the shipped wording. The shipped text is covered by the defaults tests, and
+// production supplies it through the seeded profile.
+func testUserDefaults(t *testing.T) defaults.User {
+	t.Helper()
+	return defaults.User{
+		PartyGeneration: defaults.PartyGeneration{
+			Single:                `You are {{party}}. Respond in character to the current scene inside a <turn character="{{party}}">...</turn> block; an empty block means silent or offstage.`,
+			SingleSticky:          `You are {{party}}. Respond in character inside a <turn character="{{party}}">...</turn> block; use an empty block when onstage and silent, or OFFSTAGE inside the block when offstage.`,
+			Group:                 `You portray {{party}}. Wrap each character's reaction in its own <turn character="Name">...</turn> block; an empty block means silent or offstage.`,
+			GroupSticky:           `You portray {{party}}. Wrap each reaction in a <turn character="Name">...</turn> block; use an empty block when onstage and silent, or OFFSTAGE inside the block when offstage.`,
+			PostInstruct:          `Generate a reply for {{user}} without blurring characters into one voice.`,
+			PostInstructPiggyback: `Generate a turn for {{party}} without blurring characters into one voice. Wrap each character's response in a <turn character="Name">...</turn> block.`,
+		},
+		UniverseGeneration: defaults.UniverseGeneration{
+			Party: defaults.UniversePartyGeneration{
+				Pacing: defaults.Pacing{Select: []string{
+					"Never advance the scene while responding.",
+					"Allowed to advance the scene in a microbeat.",
+					"Allowed to advance the scene in a beat.",
+					"Allowed to advance the scene as a full turn.",
+				}},
+				PostInstruct:  `Respond to the actions/dialog of {{party}}.`,
+				FinalInstruct: `Before the response, emit a <preplan> block summarizing {{party}}'s present-tense actions and dialogue as ACTORS / ACTION / DIALOGUE / CHANGES, or NO CHANGE, under 30 words, then the reply.`,
+			},
+		},
+		Image: defaults.ImageDefaults{
+			TextgenPre:  `Reply with a description for image generation.`,
+			TextgenPost: `Return only the comma-separated description.`,
+			FocusInstructions: map[string]string{
+				"free":   "the most visually compelling subject in the current scene or the request",
+				"blank":  "",
+				"env":    "the location and atmosphere, as an establishing shot; keep people small or secondary",
+				"user":   "{{user}}, showing appearance, pose, and expression in the current scene",
+				"npc":    "the active NPC or party member, showing appearance, pose, and expression",
+				"active": "the most recent person or object interacting with {{user}}",
+			},
+			Prompt: `{{prompt}}`,
+		},
+		DB: `You may update stored reply metadata with a <db> command block.`,
 	}
 }

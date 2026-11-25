@@ -41,18 +41,25 @@ function paneTags(el: SettingsScreen): string[] {
   );
 }
 
+function tabsHost(el: SettingsScreen, id: string): HTMLElement {
+  const host = el.shadowRoot!.querySelector<HTMLElement>(`#${id}`);
+  if (!host) throw new Error(`${id} tabs not found`);
+  return host;
+}
+
 function workspaceButton(el: SettingsScreen, label: string): HTMLButtonElement {
-  const buttons = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>(".workspace-nav button")];
+  const host = tabsHost(el, "workspace-tabs");
+  const buttons = [
+    ...host.shadowRoot!.querySelectorAll<HTMLButtonElement>("button[role='tab']"),
+  ];
   const found = buttons.find((button) => button.textContent?.trim() === label);
   if (!found) throw new Error(`workspace button ${label} not found`);
   return found;
 }
 
 function activeStripTab(el: SettingsScreen): string {
-  return (
-    [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>("header button.tab.active")]
-      .map((button) => button.textContent?.trim() ?? "")[0] ?? ""
-  );
+  const host = tabsHost(el, "settings-tabs");
+  return host.shadowRoot!.querySelector<HTMLButtonElement>("button.active")?.textContent?.trim() ?? "";
 }
 
 function headerTitle(el: SettingsScreen): string {
@@ -108,9 +115,11 @@ describe("settings generation workspace", () => {
 
   it("does not put a pane id in the top-level strip", async () => {
     const el = await mount("profile");
-    const labels = [...el.shadowRoot!.querySelectorAll("header button.tab")].map(
-      (button) => button.textContent?.trim() ?? "",
-    );
+    const labels = [
+      ...tabsHost(el, "settings-tabs").shadowRoot!.querySelectorAll<HTMLButtonElement>(
+        "button[role='tab']",
+      ),
+    ].map((button) => button.textContent?.trim() ?? "");
     expect(headerTitle(el)).toBe("Settings");
     expect(labels).not.toContain("Generation");
     expect(labels).not.toContain("Connections");

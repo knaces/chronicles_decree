@@ -17,28 +17,19 @@ import { errorMessage } from "../../api/errors";
 
 /** Applies a matcher patch and rewrites the canonical nested shape. */
 function withMatch(spec: LorebookSpec, patch: Partial<LorebookMatch>): LorebookSpec {
-  const next: LorebookSpec = { ...spec, match: { ...lorebookMatch(spec), ...patch } };
-  delete next.match_turns;
-  delete next.match_token_window;
-  delete next.keyword;
-  delete next.score_match;
-  return next;
+  return { ...spec, match: { ...lorebookMatch(spec), ...patch } };
 }
 
-/** Canonical score block: nested BM25 knobs, flat fields dropped. */
+/** Canonical score block: nested BM25 knobs only. */
 function canonicalScore(score: LorebookScoreMatch): LorebookScoreMatch {
-  const next: LorebookScoreMatch = {
+  return {
     ...score,
     BM25: {
-      k: score.BM25?.k ?? score.k,
-      b: score.BM25?.b ?? score.b,
-      tk: score.BM25?.tk ?? score.tk,
+      k: score.BM25?.k,
+      b: score.BM25?.b,
+      tk: score.BM25?.tk,
     },
   };
-  delete next.k;
-  delete next.b;
-  delete next.tk;
-  return next;
 }
 
 function blankSpec(): LorebookSpec {
@@ -336,7 +327,7 @@ export class LorebookEntryEditor extends LitElement {
     const match = lorebookMatch(spec);
     const keyword = match.keyword ?? { list: [] as string[] };
     const score = match.score_match ?? {};
-    const bm25 = score.BM25 ?? { k: score.k, b: score.b, tk: score.tk };
+    const bm25 = score.BM25 ?? {};
     const vector = score.vector ?? {};
     const cadence = cadenceMode(spec);
     const summary = lorebookTriggerSummary(spec);

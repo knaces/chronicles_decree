@@ -3,6 +3,56 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-24 - Software analysis: defects, reimplementation, and design seams
+
+**Scope**
+- Read-only audit of the current tree after the guided-stepper wave:
+  build/vet/lint/tests/docs green; no product code changed.
+- Recorded `B-201..B-212` bugs, `R-201..R-216` reimplementation/shared-foundation
+  findings, `D-201..D-208` design issues, and `CO-01..CO-29` configuration
+  ownership seeds in
+  [source-audit-2026-11-24.md](source-audit-2026-11-24.md).
+- Highest-risk findings: entity Imagine re-resolves its connection at execution
+  and blocks on the lowest-priority queue; the browser compressor's PUT has no
+  stale-write guard; guided step bodies triplicate ~140 lines and print fixed
+  4,096/1,024 reserves; production `GET /defaults` always serves the app file,
+  not the profile snapshot; prompt defaults have three owners and a drifted Go
+  fallback.
+
+**Decisions**
+- The audit records findings only; implementation is organized into
+  [scoped-configuration.md](plans/scoped-configuration.md),
+  [ui-system.md](plans/ui-system.md),
+  [correctness-hardening.md](plans/correctness-hardening.md), and
+  [documentation-refactor.md](plans/documentation-refactor.md), with D-146..D-154
+  tracking the deferred slices.
+- All findings are marked re-review required before implementation; code facts
+  are high confidence, design intent is not.
+- The UI component-library documentation remains the target: hand-rolled
+  modals/tabs/splitters and copied utility CSS are debt, not a second system.
+- Configuration findings feed D-145; shipped defaults stay the only base for
+  prompt text.
+
+**Verification**
+- `go build/vet/test`, `golangci-lint`, WebUI tests/`lint:unused`, and
+  `scripts/docs -Check` all green. No live provider run was needed for these
+  code-level findings.
+- UI foundation (Plan 2 U1 + picker base): added `ui-field` (boxed/IftaLabel
+  variant), `ui-icon`, `ui-slider`, `ui-toggle-button`; `ui-select` gained
+  editable/custom-text mode and per-row tooltip/actions; the model field is one
+  editable selector (D-139), login uses boxed fields, Chat Settings uses toggle
+  buttons, and chat options uses the slider.
+- UI adoption (Plan 2 U2/targeted U3): all audit-listed modals plus
+  `connection-guide` use `ui-dialog`; Settings/workspace/payload tabs use
+  `ui-tabs`; chat rails/prompt use `ui-splitter`; guided/party/trigger/character
+  import pickers use `ui-select`. Native selects now remain mainly as small
+  immutable enums (63 occurrences). WebUI **657 tests** pass.
+- Low-churn follow-up landed: B-204 (compression stale-write guard), B-206
+  (image response position), B-207 (greeting filter option), B-208 (action-writer
+  regex group), B-209 (guided `upstream` code), B-210 (source label), B-211
+  (canonical focus), B-203 (server-owned guided fit text). Entity Imagine
+  async/snapshot and the config/UI migrations remain deferred.
+
 ## 2026-11-24 - Guided stepper, connection-owned generation options, and the ownership rule
 
 **Scope**

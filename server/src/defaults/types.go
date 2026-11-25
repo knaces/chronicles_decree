@@ -49,11 +49,40 @@ type Compression struct {
 type App struct {
 	Port        int         `json:"port"`
 	Listen      string      `json:"listen"`
+	Starter     Starter     `json:"starter,omitempty"`
 	SQLite      SQLite      `json:"sqlite,omitempty"`
 	Spaces      Spaces      `json:"spaces,omitempty"`
 	Debug       Debug       `json:"debug,omitempty"`
 	Companion   Companion   `json:"companion,omitempty"`
 	Compression Compression `json:"compression,omitempty"`
+}
+
+// Starter is the shipped first-load selection: content names the startup
+// picker preselects. Names match a card's name or display name,
+// case-insensitively; an empty list selects nothing (never everything).
+// This is application policy, not a profile seed.
+type Starter struct {
+	Universes  []string `json:"universes,omitempty"`
+	Characters []string `json:"characters,omitempty"`
+}
+
+// Includes reports whether a shipped item is in the starter set.
+func (s Starter) Includes(universes bool, name, display string) bool {
+	list := s.Universes
+	if !universes {
+		list = s.Characters
+	}
+	for _, want := range list {
+		want = strings.TrimSpace(want)
+		if want == "" {
+			continue
+		}
+		if strings.EqualFold(want, strings.TrimSpace(name)) ||
+			strings.EqualFold(want, strings.TrimSpace(display)) {
+			return true
+		}
+	}
+	return false
 }
 
 // Debug holds development-only switches. None of them belong in a release
@@ -168,9 +197,8 @@ type ScrollCache struct {
 // default compression rate used by the lore preview action. Pre-budget
 // profiles used these as the cap; they are migrated into Budget on merge.
 type ScrollLore struct {
-	MaxTokens    int     `json:"max_tokens,omitempty"`
-	MaxPercent   int     `json:"max_percent,omitempty"`
-	CompressRate float64 `json:"compress_rate,omitempty"`
+	MaxTokens  int `json:"max_tokens,omitempty"`
+	MaxPercent int `json:"max_percent,omitempty"`
 }
 
 // Scroll holds the profile-level ScrollCache settings.
@@ -367,6 +395,9 @@ type ImageDefaults struct {
 type Defaults struct {
 	App  App  `json:"app"`
 	User User `json:"user"`
+	// Profile is the numeric/operational seed catalog materialized into
+	// user.config (see ProfileSeeds). Prompt text stays in User.
+	Profile ProfileSeeds `json:"profile,omitempty"`
 	// Sources is loader metadata, not a config value: it records the file
 	// that last set each config group (dotted path -> defines|configs|override
 	// file). GET /defaults exposes it so the UI can label fields.

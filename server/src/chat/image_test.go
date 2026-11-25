@@ -429,6 +429,9 @@ func TestImageJobTwoStep(t *testing.T) {
 	if img.AnchorTurn == nil {
 		t.Fatal("manual image should anchor to the latest assistant turn")
 	}
+	if img.Position <= 0 {
+		t.Fatalf("start image response position = %v, want the allocated position", img.Position)
+	}
 
 	view := waitJob(t, m, chatID, job.ID)
 	if view.State != chat.JobDone {

@@ -14,7 +14,7 @@ import "../ui/image-gallery";
 import "../ui/ui-multiselect";
 import "../ui/ui-help";
 import "../ui/token-count";
-import { lorebookTriggerSummary } from "../../state/lorebook-summary";
+import { lorebookMatch, lorebookTriggerSummary } from "../../state/lorebook-summary";
 import { errorMessage } from "../../api/errors";
 
 type EditorTab = "content" | "general" | "entries" | "advanced";
@@ -24,7 +24,7 @@ function blankDescription(): LorebookSpec {
     enabled: true,
     description: "",
     on_turn_count: 1,
-    keyword: { list: [], fuzzy: false },
+    match: { keyword: { list: [], fuzzy: false } },
     scope: { chat: true, active_party: true },
   };
 }
@@ -34,25 +34,43 @@ function blankNotes(_name = ""): LorebookSpec {
     enabled: true,
     description: "",
     transient: true,
-    keyword: { list: ["{{self}}"], fuzzy: true },
+    match: { keyword: { list: ["{{self}}"], fuzzy: true } },
     scope: { chat: true, active_party: false },
   };
 }
 
-/** Editor shape (LorebookSpec) -> sheet entry (content + trigger fields). */
+/** Editor shape (LorebookSpec) -> sheet entry (content + flat trigger fields). */
 function specToEntry(spec: LorebookSpec): CharacterEntry {
-  const { description, ...trigger } = spec;
-  return { ...trigger, content: description ?? "" };
+  const { description, match, ...rest } = spec;
+  const score = match?.score_match?.BM25;
+  return {
+    ...rest,
+    content: description ?? "",
+    match_turns: match?.match_turns,
+    match_token_window: match?.match_token_window,
+    keyword: match?.keyword,
+    score_match:
+      score && (score.k !== undefined || score.b !== undefined || score.tk !== undefined)
+        ? { k: score.k, b: score.b, tk: score.tk }
+        : undefined,
+  };
 }
 
 /** Sheet entry -> editor shape; null when the entry is absent. */
 function entryToSpec(entry: CharacterEntry | null | undefined): LorebookSpec | null {
   if (!entry) return null;
-  const { content, ...trigger } = entry;
+  const { content, match_turns, match_token_window, keyword, score_match, ...rest } = entry;
   return {
-    ...trigger,
+    ...rest,
     description: content ?? "",
-    keyword: trigger.keyword ?? { list: [] },
+    match: {
+      match_turns,
+      match_token_window,
+      keyword: keyword ?? { list: [] },
+      score_match: score_match
+        ? { BM25: { k: score_match.k, b: score_match.b, tk: score_match.tk } }
+        : undefined,
+    },
   };
 }
 
@@ -183,7 +201,8 @@ export class CharacterEditor extends LitElement {
     if (raw.trim()) config = JSON.parse(raw) as Record<string, unknown>;
     const name = formValue(form, "name").trim();
     const notes: LorebookSpec = { ...this._notes };
-    const keywordList = notes.keyword?.list ?? [];
+    const notesMatch = lorebookMatch(notes);
+    const keywordList = notesMatch.keyword?.list ?? [];
     const currentDefault = this._notesNameDefault.toLowerCase();
     const usesDefaultKeyword =
       keywordList.length === 0 ||
@@ -191,7 +210,10 @@ export class CharacterEditor extends LitElement {
         (keywordList[0] === "{{self}}" ||
           keywordList[0].toLowerCase() === currentDefault));
     if (usesDefaultKeyword) {
-      notes.keyword = { ...notes.keyword, list: ["{{self}}"], fuzzy: notes.keyword?.fuzzy ?? true };
+      notes.match = {
+        ...notesMatch,
+        keyword: { ...notesMatch.keyword, list: ["{{self}}"], fuzzy: notesMatch.keyword?.fuzzy ?? true },
+      };
     }
     return {
       name,

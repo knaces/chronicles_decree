@@ -146,8 +146,7 @@ func (m *Manager) storePayloadEnabled(ctx context.Context) bool {
 	if enabled, _ := debug["store_payload"].(bool); enabled {
 		return true
 	}
-	enabled, _ := debug["storePayload"].(bool)
-	return enabled
+	return false
 }
 
 // prepareGeneration resolves the chat connection.

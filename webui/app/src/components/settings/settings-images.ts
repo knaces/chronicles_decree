@@ -2,9 +2,10 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import { overrideStyles, renderOverrideGroups, renderOverridePanel } from "./override-views";
 import type { OverrideSource } from "./override-views";
-import { defaultImageSettings, imageGroups } from "./override-domains";
+import { imageGroups } from "./override-domains";
 import type { ImageKey } from "./override-domains";
 import { configObject, loadProfile, saveUserConfig } from "../../state/profile";
+import { loadEffectiveConfig } from "../../state/effective";
 import { connections, connectionsFor } from "../../state/connections";
 import type { Connection } from "../../api/types";
 import { errorMessage } from "../../api/errors";
@@ -49,10 +50,14 @@ export class SettingsImages extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [profile, conns] = await Promise.all([loadProfile(), connections.load()]);
+      const [profile, conns, effective] = await Promise.all([
+        loadProfile(),
+        connections.load(),
+        loadEffectiveConfig(),
+      ]);
       this._connections = conns;
       const raw = configObject(profile, "image");
-      const fallback = defaultImageSettings();
+      const fallback = effective.image;
       this._f = {
         image_connection: raw["image_connection"] ?? fallback.image_connection,
         image_text_connection: raw["image_text_connection"] ?? fallback.image_text_connection,
@@ -99,9 +104,9 @@ export class SettingsImages extends LitElement {
           image_connection: Number(this._f["image_connection"]) || 0,
           image_text_connection: Number(this._f["image_text_connection"]) || 0,
           image_style: this._f["image_style"] || "",
-          focus: this._f["focus"] || "freefocus",
-          max_tokens: Number(this._f["max_tokens"]) || 4000,
-          max_turns: Number(this._f["max_turns"]) || 8,
+          focus: this._f["focus"] || "",
+          max_tokens: Number(this._f["max_tokens"]) || 0,
+          max_turns: Number(this._f["max_turns"]) || 0,
           image_textgen_pre: this._f["image_textgen_pre"] || "",
           image_textgen_post: this._f["image_textgen_post"] || "",
           image_width: Number(this._f["image_width"]) || 0,

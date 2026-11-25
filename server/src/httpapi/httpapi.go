@@ -29,6 +29,7 @@ import (
 	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/quickreplies"
 	"chronicles-decree/server/src/secrets"
+	"chronicles-decree/server/src/seed"
 	"chronicles-decree/server/src/space"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
@@ -62,6 +63,9 @@ type Deps struct {
 	// ResetProfile clears profile-owned content (wired from the space). A nil
 	// hook fails the route; tests that do not exercise it leave it unset.
 	ResetProfile func(context.Context, bool) (any, error)
+	// Seeds is the profile seed catalog service (provenance + scoped
+	// reimport). A nil service fails only the seed routes.
+	Seeds *seed.Service
 }
 
 // Validate reports missing required managers so startup fails fast.
@@ -119,6 +123,9 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /profile/defaults/catalog", h.getDefaultsCatalog)
 	mux.HandleFunc("POST /profile/defaults/import", h.importDefaults)
 	mux.HandleFunc("POST /profile/reset", h.resetProfile)
+	mux.HandleFunc("GET /profile/seeds", h.getProfileSeeds)
+	mux.HandleFunc("GET /profile/effective", h.getEffectiveConfig)
+	mux.HandleFunc("POST /profile/seeds/reimport", h.reimportProfileSeeds)
 
 	// Editor token counts (read-only; optional connection tokenizer).
 	mux.HandleFunc("POST /tokens", h.countTokens)
@@ -292,7 +299,7 @@ func DepsFromSpace(sp *space.Space) Deps {
 		APIs: sp.APIs, Secrets: sp.Secrets, Users: sp.Profile,
 		Promptbook: sp.Promptbooks, Characters: sp.Characters,
 		Lorebooks: sp.Lorebooks, QuickReplies: sp.QuickReplies, Client: sp.Client, Defaults: sp.Defaults,
-		SharedDir: sp.SharedDir, ProfileSharedDir: sp.ProfileSharedDir,
+		SharedDir: sp.SharedDir, ProfileSharedDir: sp.ProfileSharedDir, Seeds: sp.Seeds,
 	}
 	if sp.Reset != nil {
 		deps.ResetProfile = func(ctx context.Context, clearConnections bool) (any, error) {

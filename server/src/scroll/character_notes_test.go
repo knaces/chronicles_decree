@@ -27,7 +27,7 @@ func TestCharacterNotesPipeline(t *testing.T) {
 		Entries: map[string]lorebooks.Spec{
 			"scar": {
 				Description: "The scar is a map of the northern pass.",
-				Keyword:     &lorebooks.Keyword{List: []string{"scar"}},
+				Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"scar"}}},
 			},
 		},
 	})

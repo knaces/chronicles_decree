@@ -5,7 +5,8 @@ justified only by two real consumers or a distinct behavior that cannot be
 expressed by an existing control. No screen should hand-roll a modal, listbox,
 theme token, or panel chrome.
 
-**See also:** [theming.md](theming.md) for tokens and the style layers.
+**See also:** [theming.md](theming.md) for tokens and the style layers,
+[plans/ui-system.md](plans/ui-system.md) for the component-library roadmap.
 Open `?window=ui-kit` for the living reference.
 
 ## Layers
@@ -27,21 +28,25 @@ A screen may own layout and state, but not a new control vocabulary.
 
 | Component | Path | Use | Key API / events | Consumers |
 |---|---|---|---|---|
-| `ui-tabs` | `ui/ui-tabs.ts` | Tabbed panels (settings, chat settings) | `tabs`, `active`, `panel-prefix`; emits `tab-select`; ARIA `tablist`/`tab`, roving tabindex | Chat Settings, UI kit |
+| `ui-tabs` | `ui/ui-tabs.ts` | Tabbed panels (settings, chat settings) | `tabs`, `active`, `panel-prefix`, `scrollable`; emits `tab-change`; ARIA `tablist`/`tab`, roving tabindex | Settings header/workspace, Chat Settings, payload viewer, UI kit |
 | `ui-stepper` | `ui/ui-stepper.ts` | Multi-page creation with next/back and completion | `steps`, `active`, `orientation`, `label`; emits `step-select`; `aria-current="step"` | Guided wizard, G.Add two-step flow |
-| `ui-dialog` | `ui/ui-dialog.ts` | Generic modal shell | `open`, `heading`, `label`, `width`, `busy`, `close-on-backdrop`; slots `default`/`footer`; emits `dialog-close`; focus trap/restore | Guided forms (character draft, G.Add, greetings), UI kit |
+| `ui-dialog` | `ui/ui-dialog.ts` | Generic modal shell | `open`, `heading`, `label`, `width`, `busy`, `close-on-backdrop`; slots `default`/`footer`; emits `dialog-close`; focus trap/restore | Guided forms, defaults picker, image inspector, party triggers, command help, payload preview, connection guide, UI kit |
 | `prompt-dialog` | `overlays/prompt-dialog.ts` | Confirm / text / secret / info singleton | `confirmAction`, `promptText`, `promptSecret`, `infoDialog` | Everywhere |
 | `ui-popover` | `ui/ui-popover.ts` | Anchored dismissible panel (non-modal) | `open`, `anchor`, `placement`, `panelRole`; emits `popover-close` | Party committed-turn reader, UI kit |
 | `ui-help` | `ui/ui-help.ts` | The one label/heading tooltip | `label`, `text`; `role="tooltip"` | Editors and settings |
-| `ui-select` | `ui/ui-select.ts` | Single-choice selectable list (combobox/listbox) | `options`, `value`, `searchable`, `virtual`; emits `change`; rows via `ui-select-option` | Connections, scenarios, personas |
+| `ui-select` | `ui/ui-select.ts` | Single-choice selectable list (combobox/listbox) | `items`, `value`, `searchable`, `virtual`, `editable`; emits `change`/`select-action`/`option-action`; rows via `ui-select-option` | Connections, models, scenarios, personas, guided/party/trigger pickers |
 | `ui-multiselect` | `ui/ui-multiselect.ts` | Multi-value chip input with suggestion listbox | `values`, `options`, `placeholder`; emits `change` | Tags, keywords, filters |
 | `pick-panel` | `ui/pick-panel.ts` | Large searchable selection list/dataview | `items`, `selectedKey`, `sorts`, `filters`, `rowActions`, `activate`; emits `select`/`toggle`/`visible-change` | Libraries, chat list, universe picker, party picker |
 | `virtual-list` | `ui/virtual-list.ts` | Fixed-row virtual list | `items`, `rowHeight`, `renderItem`, `selectedKey` | `pick-panel`, lorebook lists |
 | `virtual-scroller` | `ui/virtual-scroller.ts` | Variable-height virtual scroller | measured rows | Chat history |
 | `library-shell` | `library/library-shell.ts` | Master-detail shell for libraries | `heading`, `listTitle`, `count`, `total`, `unit`, `ownSearch`; slots `filters`/`list`/`detail-actions`/`detail`; emits `library-search`/`library-create` | Promptbook, characters, universes |
 | `override-views` | `settings/override-views.ts` | Sparse settings field/panel shell | `renderOverrideField`, `renderOverrideGroups`, `renderOverridePanel` | History, images, compression, context |
-| `ui-splitter` | `ui/ui-splitter.ts` | Resizable divider | `axis`, `value`, `min`, `max`, `storage-key`; emits `resize` | Libraries, lorebook panes, guided layout |
+| `ui-splitter` | `ui/ui-splitter.ts` | Resizable divider | `axis`, `value`, `min`, `max`, `storage-key`; emits `resize` | Libraries, lorebook panes, chat workspace rails/prompt, UI kit |
 | `ui-toggle` | `ui/ui-toggle.ts` | Accessible on/off switch | `checked`, `label`, `disabled`; emits `change`; `role="switch"` | Party settings, debug |
+| `ui-toggle-button` | `ui/ui-toggle-button.ts` | Pressed-button toggle | `checked`, `on-label`, `off-label`, `label`; emits `change`; `aria-pressed` | Chat Settings instruction/promptbook toggles, UI kit |
+| `ui-field` | `ui/ui-field.ts` | Label/help/hint/error wrapper | `label`, `help`, `hint`, `error`, `required`, `variant="boxed"` (IftaLabel) | Login, model field, UI kit |
+| `ui-icon` | `ui/ui-icon.ts` | Inline SVG icon primitive | `name`, `size`, `label`, `spin` | Select chevron/actions, UI kit |
+| `ui-slider` | `ui/ui-slider.ts` | Range control | `value`, `min`, `max`, `step`, `label`, `show-value`; emits `input`/`change` | Chat options, UI kit |
 | `token-count` | `ui/token-count.ts` | Debounced server-backed token count | `text`/`texts`, `connection`, `label` | Lorebook/character/favorites editors |
 | `image-gallery` | `ui/image-gallery.ts` | Tagged entity gallery | `images`, `editable`; emits `images-change` | Character/universe editors |
 | `entity-avatar` | `ui/entity-avatar.ts` | Default gallery image with initials fallback | `name`, `image` | Library rows, pickers, party |
@@ -51,6 +56,54 @@ A screen may own layout and state, but not a new control vocabulary.
 | `app-menu` | `menu/app-menu.ts` | Accessible menubar/dropdown | typed `MenuCommand`, top-layer panels | Landing/chat menus |
 | `toast-host` | `overlays/toast-host.ts` | Bottom-right notification stack | `toast(message, kind)` | Actions everywhere |
 | `connection-guide` | `overlays/connection-guide.ts` | Missing/unselected connection handoff | `need`, `reason` | Send/new-chat/selector |
+
+## Base component map (target catalog)
+
+This is the **discovery index**. Read it before any UI work. `exists` means the
+component is available today; `planned` means the shape is agreed but not built;
+`internal` means it is owned by another component and not a screen-level API.
+Adding a base component means adding it here first (name, status, purpose,
+consumers, API), then to the UI kit.
+
+| Status | Component | Purpose / use | Key notes |
+|---|---|---|---|
+| exists | `ui-field` | Label wrapper + help/hint/error around one control | **IftaLabel** is the boxed/label-wrapper variant; implemented and used by login/model field |
+| exists | `ui-icon` | Shared icon/name/size/aria/tooltip | Inline SVG; select chevron/row actions |
+| planned | `ui-picker` (text select) | Searchable single/multi/editable/tag picker | Editable mode + per-row tooltip/actions shipped on `ui-select`; a separate multi-mode wrapper remains planned |
+| exists | `ui-select` | Single-choice listbox | Rows via `ui-select-option`; search/virtual/icons/actions/tooltips; editable mode; model + connection pickers |
+| exists | `ui-multiselect` | Multi-value chip input | Suggestion list; free text; dedupe |
+| exists | `pick-panel` | Large searchable/sortable dataview | Filters/sorts/row actions/`visible-change` |
+| exists | `virtual-list` / `virtual-scroller` | Fixed-row and variable-height virtualization | Used by `pick-panel` and history |
+| exists | `library-shell` | Master-detail library shell | Promptbook/characters/universes |
+| exists | `override-views` | Sparse settings field/panel shell | History/images/compression/context |
+| exists | `ui-tabs` | Accessible tab strip | Roving tabindex; `scrollable` narrow headers; Settings/payload/chat settings |
+| planned | `ui-panel` | Collapsible panel/accordion | Only if two screens need the same header/actions shell |
+| exists | `ui-stepper` | Ordered multi-page progress | Optionally extend validation/skip states |
+| exists | `ui-dialog` | One modal shell | Variants/focus trap/restore; all hand-rolled modals migrated |
+| exists | `prompt-dialog` | Confirm/text/secret singleton | No second modal |
+| exists | `ui-popover` | Anchored non-modal panel | Shared positioning/focus with menus/selects |
+| exists | `ui-help` | Label/heading tooltip | The one tooltip |
+| exists | `ui-toggle` | Accessible switch (slide) | Optional label |
+| exists | `ui-toggle-button` | Pressed button toggle | `aria-pressed`; Chat Settings instruction/promptbook toggles |
+| planned | `ui-segmented` | Single/multi segmented choice | Only with two real consumers |
+| planned | `reorderable` | Drag/keyboard reorder controller | Not a component; handle + live announcements; consumers: promptbook/lorebook/starred/party/history/images |
+| planned | `ui-list` / display list | Small semantic label/value/actions rows | Distinct from `pick-panel`/`virtual-list` |
+| exists | `ui-slider` | Range/slider with label/value/reset | Implemented; chat options + UI kit; appearance migration still open |
+| exists | `toast-host` | Notification stack | Extend actions/queue rather than a second toast |
+| exists | `token-count` | Debounced server token count | One text or `texts` sum |
+| exists | `image-gallery` | Tagged entity gallery | Upload/tags/note/default/Imagine |
+| exists | `entity-avatar` | Default entity image with initials | Library/picker/party rows |
+| exists | `draft-carousel` | Draft variant carousel | Tail/party |
+| exists | `inline-edit` | Inline text editor | History/tail |
+| exists | `rich-text` | Safe markdown renderer | History/tail/browser |
+| exists | `app-menu` | Accessible menubar/dropdown | Typed `MenuCommand` |
+| internal | `ui-select-option` | Option row inside `ui-select` | Own shadow styles for virtualization |
+| internal | `combobox` | Shared filtering/active-index/menu geometry | Base for picker/select/multiselect |
+
+**Rules:** a screen may own layout/state but not a new control; `planned` does
+not mean “available”; native `<select>` is a rare catalogued exception for small
+immutable enums, not the default; no component without a catalog row and a UI-kit
+example.
 
 ## Decision table
 
@@ -101,6 +154,11 @@ A screen may own layout and state, but not a new control vocabulary.
   Off-scale pixels are allowed only where the scale has no step.
 - **No local theme:** never hardcode a palette or a second spacing scale; add a
   token in `sharedStyles` and, if configurable, in `state/ui.ts`.
+- **Known conformance debt (2026-11-24):** utility classes and label wrappers
+  are still copied in older screens, data-driven native selects remain in a few
+  places, and the multi-mode picker wrapper is still planned. Settings tabs,
+  hand-rolled modals, and chat splitters now use the shared primitives. See
+  [source-audit-2026-11-24.md](source-audit-2026-11-24.md) and D-146.
 
 ## Component authoring checklist
 

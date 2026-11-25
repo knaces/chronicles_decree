@@ -28,8 +28,8 @@ func TestServiceScan(t *testing.T) {
 		}
 	}
 
-	svc := New(store, func(context.Context) Config { return DefaultConfig() }, nil)
-	cfg := DefaultConfig()
+	svc := New(store, func(context.Context) Config { return testConfig() }, nil)
+	cfg := testConfig()
 	cfg.KeepTurns = 2
 	cfg.MinChars = 20
 	cfg.MaxPerScan = 20
@@ -94,11 +94,11 @@ func TestServiceSkipsLeasedTurns(t *testing.T) {
 		t.Fatalf("turns = %+v, err=%v", turns, err)
 	}
 
-	svc := New(store, func(context.Context) Config { return DefaultConfig() }, nil)
+	svc := New(store, func(context.Context) Config { return testConfig() }, nil)
 	leased := map[int64]bool{turns[0].ID: true, turns[1].ID: true}
 	svc.SetLeaseChecker(func(_ int64, turnID int64) bool { return leased[turnID] })
 
-	cfg := DefaultConfig()
+	cfg := testConfig()
 	cfg.KeepTurns = 0
 	cfg.MinChars = 20
 	cfg.MaxPerScan = 10

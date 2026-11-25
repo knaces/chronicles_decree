@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"testing"
 
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
 	"chronicles-decree/server/src/universe"
 )
@@ -33,6 +34,10 @@ func TestDefaultsCatalogAndImport(t *testing.T) {
 	universeMgr := universe.New(deps.Store, universeRoot)
 	universeMgr.SetClock(fixedClock())
 	deps.Universes = universeMgr
+	// The shipped starter policy is application config; the fixture only ships
+	// CYOA, so the catalog must flag it and leave the character out. Matching
+	// is case-insensitive against the display name.
+	deps.Defaults.App.Starter = defaults.Starter{Universes: []string{"cyoa"}}
 	mux := http.NewServeMux()
 	httpapi.Mount(mux, deps)
 	ts := httptest.NewServer(mux)
@@ -53,6 +58,12 @@ func TestDefaultsCatalogAndImport(t *testing.T) {
 	}
 	if characters[0].(map[string]any)["key"] != "Hero" {
 		t.Fatalf("character = %+v", characters[0])
+	}
+	if universes[0].(map[string]any)["starter"] != true {
+		t.Fatalf("starter universe not flagged: %+v", universes[0])
+	}
+	if characters[0].(map[string]any)["starter"] != false {
+		t.Fatalf("character should not be a starter: %+v", characters[0])
 	}
 
 	res = doJSON(t, http.MethodPost, ts.URL+"/profile/defaults/import",

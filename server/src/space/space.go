@@ -4,8 +4,6 @@ package space
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -31,6 +29,7 @@ import (
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/secrets"
+	"chronicles-decree/server/src/seed"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
 	"chronicles-decree/server/src/user"
@@ -52,6 +51,9 @@ type Space struct {
 	Chats        *chat.Manager
 	Profile      *user.Manager
 	Compressor   *compressor.Service
+	// Seeds owns the shipped numeric/operational seed catalog for this
+	// profile (profile_seed provenance + user.config values).
+	Seeds *seed.Service
 
 	Defaults  defaults.Defaults
 	Client    *api.Client
@@ -328,7 +330,15 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	if err := promptbooks.MigrateLegacyNames(ctx); err != nil {
 		log.Printf("space %d: promptbook name migration: %v", userID, err)
 	}
-	profileUser := m.seedProfileDefaults(ctx, userID, store, profile, promptbooks)
+	m.seedProfilePresets(ctx, userID, profile, promptbooks)
+	seeds := seed.New(m.defaults, store, profile)
+	if err := seeds.MigrateLegacySnapshot(ctx); err != nil {
+		log.Printf("space %d: legacy prompt snapshot: %v", userID, err)
+	}
+	if err := seeds.ApplyMissing(ctx); err != nil {
+		log.Printf("space %d: profile seeds: %v", userID, err)
+	}
+	profileUser := m.profileUserConfig(ctx, profile)
 	if record, err := profile.Get(ctx); err != nil {
 		log.Printf("space %d: profile read: %v", userID, err)
 	} else if record.Config["universe_folders_migrated"] != true {
@@ -422,6 +432,7 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 		Lorebooks: lorebooks, Chats: chats, Profile: profile,
 		QuickReplies: replies,
 		Compressor:   compressorSvc,
+		Seeds:        seeds,
 		Defaults: defaults.Defaults{
 			App: m.defaults.App, User: profileUser, Sources: m.defaults.Sources,
 		},
@@ -480,7 +491,15 @@ func (m *Manager) resetSpace(ctx context.Context, sp *Space, clearConnections bo
 	if _, err := sp.Profile.Update(ctx, profile); err != nil {
 		return report, err
 	}
-	userDefaults := m.seedProfileDefaults(ctx, sp.ID, sp.Store, sp.Profile, sp.Promptbooks)
+	m.seedProfilePresets(ctx, sp.ID, sp.Profile, sp.Promptbooks)
+	if sp.Seeds != nil {
+		// Reset keeps ui/layout/history/debug; ApplyMissing fills the cleared
+		// domains without overwriting the kept preference values.
+		if err := sp.Seeds.ApplyMissing(ctx); err != nil {
+			log.Printf("space %d: reseed profile values: %v", sp.ID, err)
+		}
+	}
+	userDefaults := m.profileUserConfig(ctx, sp.Profile)
 	sp.Defaults.User = userDefaults
 	if sp.ApplyPromptDefaults != nil {
 		sp.ApplyPromptDefaults(userDefaults)
@@ -558,75 +577,12 @@ func (m *Manager) Close(ctx context.Context) {
 	}
 }
 
-// seedProfileDefaults installs the shipped profile-owned defaults once and
-// returns the prompt snapshot the profile stack should use. The snapshot lives
-// in profile_defaults; regex and promptbook presets live in their own domains.
-func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *storage.Manager, profile *user.Manager, promptbooks *promptbook.Manager) defaults.User {
-	snapshot := defaults.EnsureUser(m.defaults.User)
-	rec, err := store.GetProfileDefaults(ctx)
-	switch {
-	case err == nil:
-		var stored defaults.User
-		if jsonErr := json.Unmarshal(rec.Config, &stored); jsonErr != nil {
-			log.Printf("space %d: profile prompt snapshot: %v", userID, jsonErr)
-		} else {
-			// New instruction variants have no stored value in an older
-			// snapshot. Prefer the current shipped text over the bare
-			// fallback; an empty shipped value still means "disabled".
-			if strings.TrimSpace(stored.PartyGeneration.SingleSticky) == "" {
-				stored.PartyGeneration.SingleSticky = m.defaults.User.PartyGeneration.SingleSticky
-			}
-			if strings.TrimSpace(stored.PartyGeneration.GroupSticky) == "" {
-				stored.PartyGeneration.GroupSticky = m.defaults.User.PartyGeneration.GroupSticky
-			}
-			if strings.TrimSpace(stored.PartyGeneration.PostInstructPiggyback) == "" {
-				stored.PartyGeneration.PostInstructPiggyback = m.defaults.User.PartyGeneration.PostInstructPiggyback
-			}
-			// Guided template scopes predate the .txt seeds: an older profile
-			// snapshot has no Template and no greeting scope. Backfill the
-			// shipped template and schema once so the new guides are usable
-			// without a reset. A profile that already has a template keeps its
-			// stored schema (it may have been edited).
-			if strings.TrimSpace(stored.Guided.Universe.Template) == "" {
-				stored.Guided.Universe.Template = m.defaults.User.Guided.Universe.Template
-				stored.Guided.Universe.Schema = m.defaults.User.Guided.Universe.Schema
-			}
-			if strings.TrimSpace(stored.Guided.Scenario.Template) == "" {
-				stored.Guided.Scenario.Template = m.defaults.User.Guided.Scenario.Template
-				stored.Guided.Scenario.Schema = m.defaults.User.Guided.Scenario.Schema
-			}
-			if strings.TrimSpace(stored.Guided.Greeting.Template) == "" {
-				stored.Guided.Greeting.Template = m.defaults.User.Guided.Greeting.Template
-				stored.Guided.Greeting.Schema = m.defaults.User.Guided.Greeting.Schema
-			}
-			snapshot = defaults.EnsureUser(stored)
-		}
-	case errors.Is(err, storage.ErrNotFound):
-		// Regex/promptbook presets are seeded into their own tables; keep the
-		// prompt snapshot to prompt text and grouping.
-		seed := snapshot
-		seed.Regex.ToProvider = nil
-		seed.Regex.FromProvider = nil
-		seed.Promptbook = nil
-		raw, marshalErr := json.Marshal(seed)
-		if marshalErr != nil {
-			log.Printf("space %d: encode prompt snapshot: %v", userID, marshalErr)
-		} else {
-			now := time.Now().Unix()
-			if putErr := store.PutProfileDefaults(ctx, storage.ProfileDefaultsRecord{
-				Config: raw, OriginVersion: promptSnapshotVersion(raw),
-				ImportedAt: now, UpdatedAt: now,
-			}); putErr != nil {
-				log.Printf("space %d: seed prompt snapshot: %v", userID, putErr)
-			}
-		}
-	default:
-		log.Printf("space %d: read prompt snapshot: %v", userID, err)
-	}
-
+// seedProfilePresets installs the shipped regex and promptbook presets once.
+// Prompt text is a user.config seed (seed.Service), not a snapshot table.
+func (m *Manager) seedProfilePresets(ctx context.Context, userID int64, profile *user.Manager, promptbooks *promptbook.Manager) {
 	p, err := profile.Get(ctx)
 	if err != nil {
-		return snapshot
+		return
 	}
 	if p.Config == nil {
 		p.Config = map[string]any{}
@@ -717,15 +673,14 @@ func (m *Manager) seedProfileDefaults(ctx context.Context, userID int64, store *
 		}
 	}
 	if !changed {
-		return snapshot
+		return
 	}
 	if strings.TrimSpace(p.Name) == "" {
 		p.Name = "User"
 	}
 	if _, err := profile.Update(ctx, p); err != nil {
-		log.Printf("space %d: seed profile defaults: %v", userID, err)
+		log.Printf("space %d: seed profile presets: %v", userID, err)
 	}
-	return snapshot
 }
 
 // addPromptbookRefs merges shipped default entries into the profile's
@@ -748,8 +703,78 @@ func addPromptbookRefs(config map[string]any, add []string) {
 	config["promptbook"] = refs.Merge(existing, add)
 }
 
-// promptSnapshotVersion is a short content hash used to tell reloads apart.
-func promptSnapshotVersion(raw []byte) string {
-	sum := sha256.Sum256(raw)
-	return hex.EncodeToString(sum[:8])
+// profileUserConfig decodes the prompt/behaviour domains that seed.Service
+// materialized into user.config.
+func (m *Manager) profileUserConfig(ctx context.Context, profile *user.Manager) defaults.User {
+	out := defaults.User{Scroll: m.defaults.User.Scroll}
+	p, err := profile.Get(ctx)
+	if err != nil {
+		return out
+	}
+	decodeDomain(p.Config["party_generation"], &out.PartyGeneration)
+	decodeDomain(p.Config["universe_generation"], &out.UniverseGeneration)
+	decodeDomain(p.Config["guided"], &out.Guided)
+	decodeDomain(p.Config["instruct_grouping"], &out.InstructGrouping)
+	if v, ok := p.Config["db"].(string); ok {
+		out.DB = v
+	}
+	if v, ok := p.Config["party_prefix"].(string); ok {
+		out.PartyPrefix = v
+	}
+	if v, ok := p.Config["party_suffix"].(string); ok {
+		out.PartySuffix = v
+	}
+	if raw, ok := p.Config["image"].(map[string]any); ok {
+		out.Image = imageDefaultsFromConfig(raw)
+	}
+	// Scroll is materialized by the seed service (C3), so the profile object is
+	// the whole value. The shipped block is only the fallback for a profile
+	// that has not been seeded yet.
+	if raw, ok := p.Config["scroll"]; ok && raw != nil {
+		var stored defaults.Scroll
+		decodeDomain(raw, &stored)
+		out.Scroll = stored
+	}
+	return out
+}
+
+// decodeDomain copies one stored config domain into its typed value. A
+// malformed domain leaves the zero value in place rather than failing the
+// profile.
+func decodeDomain(raw any, dst any) {
+	if raw == nil {
+		return
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return
+	}
+	_ = json.Unmarshal(encoded, dst)
+}
+
+// imageDefaultsFromConfig maps the config image domain (which uses the chat
+// settings names) onto the shipped ImageDefaults shape.
+func imageDefaultsFromConfig(raw map[string]any) defaults.ImageDefaults {
+	out := defaults.ImageDefaults{}
+	if v, ok := raw["image_textgen_pre"].(string); ok {
+		out.TextgenPre = v
+	}
+	if v, ok := raw["image_textgen_post"].(string); ok {
+		out.TextgenPost = v
+	}
+	if v, ok := raw["image_prompt"].(string); ok {
+		out.Prompt = v
+	}
+	if v, ok := raw["image_negativeprompt"].(string); ok {
+		out.Negative = v
+	}
+	if v, ok := raw["image_focus_instructions"].(map[string]any); ok {
+		out.FocusInstructions = make(map[string]string, len(v))
+		for key, item := range v {
+			if text, ok := item.(string); ok {
+				out.FocusInstructions[key] = text
+			}
+		}
+	}
+	return out
 }

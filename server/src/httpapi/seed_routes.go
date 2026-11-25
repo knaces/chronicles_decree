@@ -1,0 +1,163 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+
+	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/compressor"
+	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/seed"
+)
+
+// seedList is the profile seed provenance view: one entry per unit with its
+// status and whether the shipped origin moved since it was seeded.
+type seedList struct {
+	Seeds []seed.Status `json:"seeds"`
+}
+
+// seedReimportRequest selects the units to reset. An empty ids list means every
+// unit; mode is "accept" (write) or "skip" (report only).
+type seedReimportRequest struct {
+	IDs  []string `json:"ids"`
+	Mode string   `json:"mode"`
+}
+
+type seedReimportResult struct {
+	// Report lists which units were updated, unchanged, or skipped.
+	Report seed.Report `json:"report"`
+	// Seeds is the post-write provenance view, so a caller needs one request.
+	Seeds []seed.Status `json:"seeds"`
+}
+
+// getProfileSeeds returns the seed provenance for the open profile.
+func (h *handlers) getProfileSeeds(w http.ResponseWriter, r *http.Request) {
+	if h.deps.Seeds == nil {
+		writeError(w, fmt.Errorf("%w: profile seeds not wired", apperr.ErrNotConfigured))
+		return
+	}
+	list, err := h.deps.Seeds.List(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	if list == nil {
+		list = []seed.Status{}
+	}
+	writeJSON(w, http.StatusOK, seedList{Seeds: list})
+}
+
+// reimportProfileSeeds is the scoped reset: it applies the shipped origin to
+// exactly the selected units (never the whole profile, never content).
+func (h *handlers) reimportProfileSeeds(w http.ResponseWriter, r *http.Request) {
+	if h.deps.Seeds == nil {
+		writeError(w, fmt.Errorf("%w: profile seeds not wired", apperr.ErrNotConfigured))
+		return
+	}
+	route(w, r, http.StatusOK, func(ctx context.Context, req seedReimportRequest) (any, error) {
+		accept := false
+		switch req.Mode {
+		case "", "skip":
+			accept = false
+		case "accept":
+			accept = true
+		default:
+			return nil, fmt.Errorf("%w: mode must be accept or skip", apperr.ErrValidation)
+		}
+		report, err := h.deps.Seeds.Reimport(ctx, req.IDs, accept)
+		if err != nil {
+			return nil, err
+		}
+		list, err := h.deps.Seeds.List(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if list == nil {
+			list = []seed.Status{}
+		}
+		return seedReimportResult{Report: report, Seeds: list}, nil
+	})
+}
+
+// effectiveCompression is the derived compression topic: the Scroll level and
+// the keep rate it maps to. The UI renders these instead of mirroring
+// compressor.KeepForLevel.
+type effectiveCompression struct {
+	Level    string  `json:"level"`
+	KeepRate float64 `json:"keep_rate"`
+}
+
+// effectiveConfig is the profile-level effective value for every family whose
+// editor used to mirror shipped defaults. Values come from the same resolvers
+// the request path uses; Seeds carries the provenance.
+type effectiveConfig struct {
+	Image       chat.ImageSettings   `json:"image"`
+	History     chat.HistorySettings `json:"history"`
+	Party       chat.PartySettings   `json:"party"`
+	Scroll      defaults.Scroll      `json:"scroll"`
+	Compression effectiveCompression `json:"compression"`
+	Seeds       []seed.Status        `json:"seeds"`
+}
+
+// getEffectiveConfig returns the profile-effective values plus seed provenance.
+// This is the server source for editor defaults and per-field inheritance; the
+// browser must not recompute them.
+func (h *handlers) getEffectiveConfig(w http.ResponseWriter, r *http.Request) {
+	if h.deps.Chats == nil {
+		writeError(w, fmt.Errorf("%w: chat manager not wired", apperr.ErrNotConfigured))
+		return
+	}
+	ctx := r.Context()
+	out := effectiveConfig{
+		Image:   h.deps.Chats.ProfileImageSettings(ctx),
+		History: h.deps.Chats.ProfileHistorySettings(ctx),
+		Party:   h.deps.Chats.ProfilePartySettings(ctx),
+		Scroll:  h.effectiveScroll(ctx),
+	}
+	out.Compression = effectiveCompression{
+		Level:    out.Scroll.Budget.Compression,
+		KeepRate: compressor.KeepForLevel(out.Scroll.Budget.Compression),
+	}
+	out.Seeds = []seed.Status{}
+	if h.deps.Seeds != nil {
+		list, err := h.deps.Seeds.List(ctx)
+		if err != nil {
+			writeError(w, err)
+			return
+		}
+		if list != nil {
+			out.Seeds = list
+		}
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// effectiveScroll returns the materialized profile Scroll object, mirroring the
+// engine's read rule (present value wins; absent falls back to the shipped
+// block).
+func (h *handlers) effectiveScroll(ctx context.Context) defaults.Scroll {
+	fallback := h.deps.Defaults.User.Scroll
+	if h.deps.Users == nil {
+		return fallback
+	}
+	profile, err := h.deps.Users.Get(ctx)
+	if err != nil || profile.Config == nil {
+		return fallback
+	}
+	raw, ok := profile.Config["scroll"]
+	if !ok || raw == nil {
+		return fallback
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return fallback
+	}
+	var stored defaults.Scroll
+	if err := json.Unmarshal(encoded, &stored); err != nil {
+		return fallback
+	}
+	return stored
+}

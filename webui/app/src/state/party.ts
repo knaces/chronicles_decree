@@ -186,21 +186,22 @@ export interface PartySettingsDraft {
 export function effectiveParty(
   raw: Record<string, unknown> = {},
   generation: Record<string, unknown> = {},
+  base: PartySettings = DEFAULT_PARTY_SETTINGS,
 ): PartySettings {
   const merged: PartySettings = {
-    ...DEFAULT_PARTY_SETTINGS,
+    ...base,
     ...(raw as Partial<PartySettings>),
   };
   const pg = (generation["party_generation"] ?? raw["party_generation"] ?? {}) as Partial<PartyGeneration>;
   const ug = (generation["universe_generation"] ?? raw["universe_generation"] ?? {}) as Partial<UniverseGeneration>;
-  merged.party_generation = { ...DEFAULT_PARTY_SETTINGS.party_generation, ...pg };
+  merged.party_generation = { ...base.party_generation, ...pg };
   merged.universe_generation = {
-    user: { ...DEFAULT_PARTY_SETTINGS.universe_generation.user, ...(ug.user ?? {}) },
+    user: { ...base.universe_generation.user, ...(ug.user ?? {}) },
     party: {
-      ...DEFAULT_PARTY_SETTINGS.universe_generation.party,
+      ...base.universe_generation.party,
       ...(ug.party ?? {}),
       pacing: {
-        ...DEFAULT_PARTY_SETTINGS.universe_generation.party.pacing,
+        ...base.universe_generation.party.pacing,
         ...(ug.party?.pacing ?? {}),
       },
     },

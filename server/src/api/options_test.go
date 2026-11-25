@@ -107,8 +107,7 @@ func TestImageOptionsValidation(t *testing.T) {
 
 	good := []api.ImageOptions{
 		{},
-		{Prompt: "hero portrait", NegativePrompt: "blurry", Prefix: "fantasy oil painting,",
-			CurrentScene: "tavern", User: "Knace", FocusNPC: "Mira", Path: "/images/generations"},
+		{Path: "/images/generations", Provider: "openai", TimeoutSecs: 30},
 		{RequestJSON: json.RawMessage(`{"size":"1024x1024"}`)},
 	}
 	for i, opts := range good {

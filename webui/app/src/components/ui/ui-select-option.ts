@@ -1,4 +1,13 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, css, html, nothing } from "lit";
+import "./ui-icon";
+
+export interface SelectOptionAction {
+  label: string;
+  title?: string;
+  /** Optional `ui-icon` name shown before the label. */
+  icon?: string;
+  disabled?: boolean;
+}
 
 /**
  * One dropdown row for `ui-select`.
@@ -19,6 +28,8 @@ export class UISelectOption extends LitElement {
     icon: { type: String },
     iconAlt: { type: String, attribute: "icon-alt" },
     badge: { type: String },
+    tooltip: { type: String },
+    actions: { attribute: false },
     selected: { type: Boolean, reflect: true },
     active: { type: Boolean, reflect: true },
     disabled: { type: Boolean, reflect: true },
@@ -102,6 +113,26 @@ export class UISelectOption extends LitElement {
       border-radius: var(--radius-pill);
       padding: 0 5px;
     }
+    .actions {
+      display: inline-flex;
+      gap: 2px;
+      flex: 0 0 auto;
+    }
+    .action {
+      padding: 0 4px;
+      line-height: 17px;
+      font-size: var(--font-hint);
+      color: var(--muted);
+      background: transparent;
+      border-color: transparent;
+    }
+    .action:hover:not(:disabled) {
+      color: var(--accent);
+      border-color: var(--border);
+    }
+    .action ui-icon {
+      vertical-align: -0.15em;
+    }
   `;
 
   declare label: string;
@@ -109,6 +140,8 @@ export class UISelectOption extends LitElement {
   declare icon: string;
   declare iconAlt: string;
   declare badge: string;
+  declare tooltip: string;
+  declare actions: SelectOptionAction[];
   declare selected: boolean;
   declare active: boolean;
   declare disabled: boolean;
@@ -120,6 +153,8 @@ export class UISelectOption extends LitElement {
     this.icon = "";
     this.iconAlt = "";
     this.badge = "";
+    this.tooltip = "";
+    this.actions = [];
     this.selected = false;
     this.active = false;
     this.disabled = false;
@@ -127,12 +162,10 @@ export class UISelectOption extends LitElement {
 
   render() {
     return html`
-      <button
-        type="button"
+      <div
         class="row"
-        tabindex="-1"
         role="presentation"
-        ?disabled=${this.disabled}
+        title=${this.tooltip || nothing}
       >
         ${this.icon
           ? html`<img
@@ -150,7 +183,31 @@ export class UISelectOption extends LitElement {
           ${this.meta ? html`<span class="meta">${this.meta}</span>` : null}
         </span>
         ${this.badge ? html`<span class="badge">${this.badge}</span>` : null}
-      </button>
+        ${this.actions?.length
+          ? html`<span class="actions">
+              ${this.actions.map(
+                (action, index) => html`<button
+                  type="button"
+                  class="action"
+                  title=${action.title || action.label}
+                  ?disabled=${action.disabled}
+                  @click=${(event: Event) => {
+                    event.stopPropagation();
+                    this.dispatchEvent(
+                      new CustomEvent<number>("option-action", {
+                        detail: index,
+                        bubbles: true,
+                        composed: true,
+                      }),
+                    );
+                  }}
+                >${action.icon
+                  ? html`<ui-icon name=${action.icon} size="12"></ui-icon>`
+                  : action.label}</button>`,
+              )}
+            </span>`
+          : null}
+      </div>
     `;
   }
 }

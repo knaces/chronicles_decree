@@ -9,7 +9,7 @@ import {
 import type { CompressionDefaults } from "../api/types";
 import { api } from "../api/client";
 import { loadProfile, saveUserConfig } from "./profile";
-import { compressionKeep } from "./scroll";
+import { loadEffectiveConfig } from "./effective";
 
 const LS_KEY = "chronicles.compressor";
 
@@ -31,19 +31,20 @@ function loadCompressionDefaults(): Promise<CompressionDefaults | undefined> {
 
 export async function loadCompressorConfig(): Promise<CompressorConfig> {
   try {
-    const [profile, fileDefaults] = await Promise.all([loadProfile(), loadCompressionDefaults()]);
+    const [profile, fileDefaults, effective] = await Promise.all([
+      loadProfile(),
+      loadCompressionDefaults(),
+      loadEffectiveConfig(),
+    ]);
     const base = compressorConfigFromDefaults(fileDefaults);
     const cfg = normalizeCompressorConfig(profile.config["compressor"], base);
     // The Scroll budget level is the single compression topic: Off disables
-    // the worker, and High/Middle/Low set the keep rate.
-    const scroll = profile.config["scroll"] as
-      | { budget?: { compression?: string } }
-      | undefined;
-    const level = scroll?.budget?.compression;
+    // the worker, and High/Middle/Low set the keep rate. The server resolves
+    // that mapping; the browser only applies the effective values.
+    const level = effective.compression.level;
     if (level) {
-      const keep = compressionKeep(level);
-      if (keep <= 0) cfg.enabled = false;
-      else cfg.rate = keep;
+      if (effective.compression.keep_rate <= 0) cfg.enabled = false;
+      else cfg.rate = effective.compression.keep_rate;
     }
     localStorage.setItem(LS_KEY, JSON.stringify(cfg));
     return cfg;

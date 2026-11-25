@@ -40,6 +40,7 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `putQuickReplyRequest` | PUT /quickreplies/{name} |
 | `putSecretRequest` | PUT /secrets/{name} |
 | `scrollPreviewRequest` | POST /scroll/preview |
+| `seedReimportRequest` | POST /profile/seeds/reimport |
 | `turnEditingRequest` | POST /chats/{id}/turns/{turnID}/editing |
 | `universe.CharacterCard` | POST /universes/{name}/characters, PUT /universes/{name}/characters/{key} |
 | `universe.Universe` | PUT /universes/{name} |
@@ -339,10 +340,6 @@ Defined in `server/src/lorebooks/spec.go`.
 | `OnTurnCount` | `on_turn_count` | `*int` |  |
 | `Probability` | `probability` | `*float64` | 0..100 |
 | `Match` | `match` | `*MatchSpec` |  |
-| `MatchTurns` | `match_turns` | `*int` | Deprecated flat matcher fields (nested `match` wins when present). |
-| `MatchTokenWindow` | `match_token_window` | `*int` |  |
-| `Keyword` | `keyword` | `*Keyword` |  |
-| `ScoreMatch` | `score_match` | `*ScoreMatch` |  |
 
 ## `moveTurnRequest`
 
@@ -413,6 +410,15 @@ Defined in `server/src/httpapi/scroll_routes.go`.
 | `Hard` | `hard` | `scroll.BudgetHard` |  |
 | `LoreBudget` | `lore_budget` | `int` |  |
 | `LoreOverage` | `lore_overage` | `int` |  |
+
+## `seedReimportRequest`
+
+Defined in `server/src/httpapi/seed_routes.go`.
+
+| Field | JSON | Type | Notes |
+|---|---|---|---|
+| `IDs` | `ids` | `[]string` |  |
+| `Mode` | `mode` | `string` |  |
 
 ## `turnEditingRequest`
 

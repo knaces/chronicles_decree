@@ -201,7 +201,7 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 		APIs: apis, Secrets: secretsMgr, Users: users,
 		Promptbook: promptbooks, Characters: characters, Lorebooks: lorebooks,
 		QuickReplies: replies,
-		Defaults:     defaults.Defaults{User: defaults.EnsureUser(defaults.User{})},
+		Defaults:     testDefaults(t),
 		ResetProfile: func(_ context.Context, clearConnections bool) (any, error) {
 			return map[string]any{"chats": 0, "connections_cleared": clearConnections}, nil
 		},
@@ -250,3 +250,14 @@ func doJSON(t *testing.T, method, url, body string) *http.Response {
 
 // itoa converts an id for URL paths.
 func itoa(id int64) string { return strconv.FormatInt(id, 10) }
+
+// testDefaults loads the real shipped catalog so prompt and guided fixtures match
+// the files the binary ships (C4 removed the built-in prompt fallbacks).
+func testDefaults(t *testing.T) defaults.Defaults {
+	t.Helper()
+	d, err := defaults.Load(filepath.Join("..", "..", "..", "defaults"))
+	if err != nil {
+		t.Fatalf("defaults.Load: %v", err)
+	}
+	return d
+}

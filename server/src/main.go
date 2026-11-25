@@ -120,6 +120,12 @@ func main() {
 	if err != nil {
 		log.Fatalf("defaults: %v", err)
 	}
+	// The profile seed catalog is required: profiles materialize these values
+	// at creation and there is no silent Go fallback (Plan 1 C1).
+	if !appDefaults.Profile.HasAny() {
+		log.Fatalf("defaults: missing profile seed catalog (expected %s)",
+			filepath.Join(dPath, "configs", "profile.json"))
+	}
 	step("defaults loaded from %s", dPath)
 	compressor.SetCompanionEndpoint(
 		appDefaults.App.Companion.Listen, appDefaults.App.Companion.Port)

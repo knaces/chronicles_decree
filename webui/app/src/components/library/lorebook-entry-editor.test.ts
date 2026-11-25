@@ -65,16 +65,14 @@ describe("lorebook entry editor", () => {
     expect(specs.at(-1)?.match?.keyword?.list).toEqual(["forest", "fog"]);
   });
 
-  it("migrates the flat matcher fields into the nested match block", async () => {
+  it("keeps the matcher config inside the nested match block", async () => {
     const el = await mount();
     el.spec = {
-      description: "legacy",
-      keyword: { list: ["gate"], fuzzy: false },
-      match_turns: 6,
-      score_match: { k: 2 },
+      description: "canonical",
+      match: { keyword: { list: ["gate"], fuzzy: false }, match_turns: 6 },
       scope: { chat: true },
     };
-    el.entryKey = "legacy";
+    el.entryKey = "canonical";
     await el.updateComplete;
     const specs: LorebookSpec[] = [];
     el.addEventListener("spec-change", (e) => specs.push((e as CustomEvent<LorebookSpec>).detail));
@@ -98,16 +96,15 @@ describe("lorebook entry editor", () => {
     const next = specs.at(-1)!;
     expect(next.match?.keyword?.list).toEqual(["gate", "seal"]);
     expect(next.match?.match_turns).toBe(6);
-    expect(next.keyword).toBeUndefined();
-    expect(next.match_turns).toBeUndefined();
+    expect(next).not.toHaveProperty("keyword");
+    expect(next).not.toHaveProperty("match_turns");
   });
 
-  it("writes nested BM25 and vector settings, migrating flat knobs", async () => {
+  it("writes nested BM25 and vector settings", async () => {
     const el = await mount();
     el.spec = {
       description: "scored",
-      score_match: { k: 2, b: 0.10, tk: 4 },
-      match: { keyword: { list: ["gate"] } },
+      match: { keyword: { list: ["gate"] }, score_match: { BM25: { k: 2, b: 0.1, tk: 4 } } },
       scope: { chat: true },
     };
     el.entryKey = "scored";
@@ -125,8 +122,8 @@ describe("lorebook entry editor", () => {
     topK.dispatchEvent(new Event("change", { bubbles: true }));
     let score = specs.at(-1)?.match?.score_match;
     expect(score?.BM25).toEqual({ k: 2, b: 0.1, tk: 6 });
-    expect(score?.k).toBeUndefined();
-    expect(score?.tk).toBeUndefined();
+    expect(score as unknown as Record<string, unknown>).not.toHaveProperty("k");
+    expect(score as unknown as Record<string, unknown>).not.toHaveProperty("tk");
 
     const sim = field("similarity threshold")!;
     sim.value = "0.8";

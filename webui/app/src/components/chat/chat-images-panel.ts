@@ -1,7 +1,7 @@
 import { css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { overrideStyles, renderOverrideGroups, renderOverridePanel } from "../settings/override-views";
-import { IMAGE_KEYS, defaultImageSettings, imageGroups } from "../settings/override-domains";
+import { IMAGE_KEYS, imageGroups } from "../settings/override-domains";
 import type { ImageKey } from "../settings/override-domains";
 import { api } from "../../api/client";
 import { store } from "../../state/store";
@@ -12,6 +12,7 @@ import { SparseOverrides } from "../../state/overrides";
 import { subscribeProfile } from "../../state/profile";
 import type { FieldAccess } from "../../state/overrides";
 import { connections, connectionsFor } from "../../state/connections";
+import { cachedEffectiveConfig, loadEffectiveConfig } from "../../state/effective";
 import type {
   ChatInfo,
   Connection,
@@ -53,17 +54,13 @@ export class ChatImagesPanel extends ChatScopeElement {
   declare _error: string;
   declare _busy: boolean;
   private _unsubscribeProfile: (() => void) | null = null;
+  /** Server-resolved profile image layer (never a client-side copy). */
+  private _fallback: ImageSettings = cachedEffectiveConfig()?.image ?? ({} as ImageSettings);
 
   constructor() {
     super();
     this.chatId = 0;
-    this._o = SparseOverrides.from(
-      imageAccess,
-      IMAGE_KEYS,
-      defaultImageSettings(),
-      defaultImageSettings(),
-      {},
-    );
+    this._o = SparseOverrides.from(imageAccess, IMAGE_KEYS, this._fallback, this._fallback, {});
     this._connections = [];
     this._error = "";
     this._busy = false;
@@ -95,11 +92,13 @@ export class ChatImagesPanel extends ChatScopeElement {
   protected async loadChat(): Promise<void> {
     if (!this.chatId) return;
     try {
-      const [info, conns] = await Promise.all([
+      const [info, conns, effective] = await Promise.all([
         api.chats.get(this.chatId),
         connections.load(),
+        loadEffectiveConfig(),
       ]);
       if (this._o.dirty) return; // a save started while we were loading
+      this._fallback = effective.image;
       this.applyInfo(info, conns);
     } catch (err) {
       this._error = errorMessage(err);
@@ -110,8 +109,8 @@ export class ChatImagesPanel extends ChatScopeElement {
     this._o = SparseOverrides.from(
       imageAccess,
       IMAGE_KEYS,
-      info.image ?? defaultImageSettings(),
-      info.image_inherited ?? info.image ?? defaultImageSettings(),
+      this._fallback,
+      info.image_inherited ?? info.image ?? this._fallback,
       info.image_overrides,
     );
     this._connections = connections;

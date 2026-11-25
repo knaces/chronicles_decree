@@ -18,9 +18,8 @@
 				"prompt_cache_key": "auto"
 			},
 			// Legacy consolidated lore cap. Pre-budget profiles are migrated
-			// into scroll.budget on load; compress_rate is the default preview
-			// rate.
-			"lore": { "max_tokens": 12000, "max_percent": 25, "compress_rate": 0.65 },
+			// into scroll.budget on load.
+			"lore": { "max_tokens": 12000, "max_percent": 25 },
 
 			// Budget model (see docs/plans/scroll-budget.md). Simple mode uses
 			// the formula; Advanced can override every value. A chat override

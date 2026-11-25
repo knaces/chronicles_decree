@@ -1,9 +1,11 @@
 import { LitElement, html, css, type PropertyValues } from "lit";
+import "../ui/ui-dialog";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import type { Connection, PartyTurnBasis } from "../../api/types";
 import type { TriggerDraft } from "../../state/party";
-import { connectionSelectOptions } from "../../state/connections";
+import { connectionOptions } from "../../state/connections";
 import "../ui/ui-help";
+import "../ui/ui-select";
 
 /** Per-member party trigger editor (concurrent trigger set).
  *
@@ -17,6 +19,7 @@ export class PartyTriggerModal extends LitElement {
     connections: { attribute: false },
     mode: { type: String },
     _always: { state: true },
+    _connectionId: { state: true },
   };
 
   static styles = [
@@ -25,37 +28,6 @@ export class PartyTriggerModal extends LitElement {
     css`
       :host {
         display: contents;
-      }
-      .modal-overlay {
-        position: fixed;
-        inset: 0;
-        z-index: 80;
-        display: grid;
-        place-items: center;
-        background: rgba(0, 0, 0, 0.5);
-        padding: var(--space-3);
-      }
-      .modal-box {
-        width: min(620px, 96vw);
-        max-height: 90vh;
-        overflow: auto;
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        padding: var(--space-3);
-        display: grid;
-        gap: var(--space-2);
-      }
-      .head {
-        display: flex;
-        align-items: center;
-        gap: var(--space-2);
-        flex-wrap: wrap;
-      }
-      .head h3 {
-        flex: 1;
-        margin: 0;
-        font-size: calc(var(--font-label) + 1px);
       }
       form {
         display: grid;
@@ -135,6 +107,7 @@ export class PartyTriggerModal extends LitElement {
   declare connections: Connection[];
   declare mode: "normal" | "sticky";
   declare _always: boolean;
+  declare _connectionId: string;
 
   constructor() {
     super();
@@ -143,10 +116,14 @@ export class PartyTriggerModal extends LitElement {
     this.connections = [];
     this.mode = "normal";
     this._always = false;
+    this._connectionId = "0";
   }
 
   protected willUpdate(changed: PropertyValues): void {
-    if (changed.has("draft")) this._always = this.draft?.always ?? false;
+    if (changed.has("draft")) {
+      this._always = this.draft?.always ?? false;
+      this._connectionId = String(this.draft?.connectionId ?? 0);
+    }
   }
 
   private close = (): void => {
@@ -175,39 +152,30 @@ export class PartyTriggerModal extends LitElement {
     this.dispatchEvent(new CustomEvent<TriggerDraft>("save", { detail: next, bubbles: true, composed: true }));
   };
 
-  private connectionOptions(current: number) {
-    return connectionSelectOptions(
-      this.connections,
-      current,
-      "chat connection (default)",
-    ).map(
-      (option) =>
-        html`<option value=${option.value} ?selected=${option.selected}>${option.label}</option>`,
-    );
+  private connectionItems() {
+    return connectionOptions(this.connections, {
+      head: [{ key: "0", label: "chat connection (default)" }],
+      meta: ["type", "model"],
+    });
   }
 
   render() {
     const draft = this.draft;
     if (!draft) return null;
     return html`
-      <div
-        class="modal-overlay"
-        @click=${(e: Event) => {
-          if (e.target === e.currentTarget) this.close();
-        }}
+      <ui-dialog
+        .open=${true}
+        heading=${`${this.name} · triggers`}
+        width="min(720px, 96vw)"
+        @dialog-close=${this.close}
       >
-        <div class="modal-box" role="dialog" aria-label="Party member triggers">
-          <div class="head">
-            <h3>${this.name} · triggers</h3>
-            <button @click=${this.close}>close</button>
-          </div>
-          ${this.mode === "sticky"
-            ? html`<div class="hint">
-                Sticky mode: keywords bring this member onstage, and the turn counter or probability only
-                fire while onstage. Offstage this member manually or with an OFFSTAGE reply.
-              </div>`
-            : null}
-          <form @submit=${this.save}>
+        ${this.mode === "sticky"
+          ? html`<div class="hint">
+              Sticky mode: keywords bring this member onstage, and the turn counter or probability only
+              fire while onstage. Offstage this member manually or with an OFFSTAGE reply.
+            </div>`
+          : null}
+        <form @submit=${this.save}>
             <section>
               <label class="check">
                 <input
@@ -297,9 +265,14 @@ export class PartyTriggerModal extends LitElement {
                 label="response connection"
                 text="Connection used for this member's reactions. Blank inherits the chat party connection."
               ></ui-help>
-                <select name="connectionId">
-                  ${this.connectionOptions(draft.connectionId)}
-                </select>
+                <ui-select
+                  .items=${this.connectionItems()}
+                  .value=${this._connectionId}
+                  searchable
+                  @change=${(event: CustomEvent<{ key: string | number }>) =>
+                    (this._connectionId = String(event.detail.key))}
+                ></ui-select>
+                <input type="hidden" name="connectionId" .value=${this._connectionId} />
               </label>
               <button type="button" @click=${this.reloadConnections}>↻ reload connections</button>
             </section>
@@ -309,8 +282,7 @@ export class PartyTriggerModal extends LitElement {
               <button type="button" @click=${this.close}>cancel</button>
             </div>
           </form>
-        </div>
-      </div>
+      </ui-dialog>
     `;
   }
 }

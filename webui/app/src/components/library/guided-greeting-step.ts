@@ -8,7 +8,7 @@ import type {
   UniverseCard,
   UniverseScenario,
 } from "../../api/types";
-import { buildGreetingSource, fitsGuidedContext } from "../../state/guided-scenario";
+import { buildGreetingSource, fitsGuidedContext, guidedFitWarning } from "../../state/guided-scenario";
 import "./guided-help";
 import "../ui/ui-toggle";
 
@@ -431,7 +431,7 @@ export class GuidedGreetingStep extends LitElement {
             ? html`<span>of ${this._contextSize.toLocaleString()} ctx</span>`
             : null}
           ${this.overContext()
-            ? html`<span class="warn">payload + 1,024 output exceeds the window</span>`
+            ? html`<span class="warn">${guidedFitWarning(this._outputCap)}</span>`
             : null}
         </div>
       </div>

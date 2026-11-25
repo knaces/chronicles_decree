@@ -573,6 +573,7 @@ export class HistoryBrowser extends LitElement {
             <option value="normal">normal</option>
             <option value="party">party</option>
             <option value="universe">universe</option>
+            <option value="greeting">greeting</option>
           </select>
         </label>
         <label class="q">Search

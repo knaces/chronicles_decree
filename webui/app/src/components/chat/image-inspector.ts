@@ -4,6 +4,7 @@ import { api } from "../../api/client";
 import { toast } from "../../state/toast";
 import { confirmAction } from "../overlays/prompt-dialog";
 import "../ui/ui-help";
+import "../ui/ui-dialog";
 import type { ImageView } from "../../api/types";
 import { errorMessage } from "../../api/errors";
 
@@ -29,36 +30,6 @@ export class ImageInspector extends LitElement {
     css`
       :host {
         display: contents;
-      }
-      .overlay {
-        position: fixed;
-        inset: 0;
-        z-index: 80;
-        display: grid;
-        place-items: center;
-        background: rgba(0, 0, 0, 0.55);
-        padding: var(--space-3);
-      }
-      .box {
-        width: min(680px, 96vw);
-        max-height: 90vh;
-        overflow: auto;
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        padding: var(--space-3);
-        display: grid;
-        gap: 10px;
-      }
-      header {
-        display: flex;
-        gap: var(--space-2);
-        align-items: center;
-      }
-      header h3 {
-        margin: 0;
-        font-size: var(--font-body);
-        flex: 1;
       }
       img {
         max-width: 100%;
@@ -197,12 +168,13 @@ export class ImageInspector extends LitElement {
     const image = this.image;
     if (!image) return null;
     return html`
-      <div class="overlay" @click=${(e: Event) => (e.target === e.currentTarget ? this.close() : null)}>
-        <div class="box" role="dialog" aria-modal="true" aria-label="Image details">
-          <header>
-            <h3>Image #${image.id}${image.variant_of ? ` · variant of #${image.variant_of}` : ""}</h3>
-            <button @click=${this.close}>close</button>
-          </header>
+      <ui-dialog
+        .open=${true}
+        heading="Image #${image.id}${image.variant_of ? ` · variant of #${image.variant_of}` : ""}"
+        width="min(680px, 96vw)"
+        .busy=${this._busy}
+        @dialog-close=${this.close}
+      >
           ${image.status === "ready"
             ? html`<img src=${image.url} alt=${image.prompt || "generated image"} />`
             : html`<div class="hint">Status: ${image.status}${image.error ? ` · ${image.error}` : ""}</div>`}
@@ -264,7 +236,7 @@ export class ImageInspector extends LitElement {
             Blank fields keep the source values; a blank seed lets the provider pick one. Regenerate
             queues a new variant and leaves this image untouched.
           </div>
-          <div class="actions">
+          <div slot="footer" class="actions">
             <button ?disabled=${this._busy} @click=${this.regenerate}>
               ${this._busy ? "queueing…" : image.status === "error" ? "retry" : "regenerate"}
             </button>
@@ -272,8 +244,7 @@ export class ImageInspector extends LitElement {
             <span class="spacer"></span>
             <button class="danger" @click=${this.removeImage}>delete</button>
           </div>
-        </div>
-      </div>
+      </ui-dialog>
     `;
   }
 }

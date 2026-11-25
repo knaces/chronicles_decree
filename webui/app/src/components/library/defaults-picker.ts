@@ -5,14 +5,16 @@ import { errorMessage } from "../../api/errors";
 import { publishChange } from "../../state/changes";
 import { toast } from "../../state/toast";
 import { sharedStyles, uiStyles } from "../ui/styles";
+import "../ui/ui-dialog";
 
 export type DefaultsPickerMode = "starter" | "reload";
 
 /**
- * First-load / reload picker for shipped universes and characters. All entries
- * start selected; clear-all plus the Skipping action make an empty import
- * explicit. Importing marks the profile so the starter prompt does not
- * reappear.
+ * First-load / reload picker for shipped universes and characters. The
+ * starter mode preselects the shipped `app.starter` set (not everything);
+ * reload preselects only the entries the profile is missing. Clear-all plus
+ * the Skipping action make an empty import explicit, and importing marks the
+ * profile so the starter prompt does not reappear.
  */
 export class DefaultsPicker extends LitElement {
   static properties = {
@@ -31,32 +33,7 @@ export class DefaultsPicker extends LitElement {
     uiStyles,
     css`
       :host {
-        position: fixed;
-        inset: 0;
-        z-index: 300;
-        display: grid;
-        place-items: center;
-        background: rgba(0, 0, 0, 0.6);
-        padding: 12px;
-      }
-      :host([hidden]) {
-        display: none;
-      }
-      .box {
-        width: min(680px, 96vw);
-        max-height: min(88vh, 760px);
-        display: grid;
-        grid-template-rows: auto minmax(0, 1fr) auto;
-        gap: 10px;
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: var(--radius-lg);
-        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.5);
-        padding: 14px;
-      }
-      h3 {
-        margin: 0;
-        font-size: var(--font-title);
+        display: contents;
       }
       .hint {
         color: var(--muted);
@@ -161,13 +138,18 @@ export class DefaultsPicker extends LitElement {
     try {
       const catalog = await api.defaults.catalog();
       this._catalog = catalog;
-      // Starter selects everything; reload preselects only what is missing.
+      // Starter preselects the shipped starter set; reload preselects only
+      // what the profile is missing.
       const missingOnly = this.mode === "reload";
       this._universes = new Set(
-        catalog.universes.filter((item) => !missingOnly || !item.imported).map((item) => item.name),
+        catalog.universes
+          .filter((item) => (missingOnly ? !item.imported : item.starter))
+          .map((item) => item.name),
       );
       this._characters = new Set(
-        catalog.characters.filter((item) => !missingOnly || !item.imported).map((item) => item.key),
+        catalog.characters
+          .filter((item) => (missingOnly ? !item.imported : item.starter))
+          .map((item) => item.key),
       );
     } catch (err) {
       this._error = errorMessage(err);
@@ -263,14 +245,17 @@ export class DefaultsPicker extends LitElement {
     if (!this.open) return null;
     const starter = this.mode === "starter";
     return html`
-      <div class="box" role="dialog" aria-modal="true" aria-labelledby="defaults-title">
-        <div>
-          <h3 id="defaults-title">${starter ? "Choose starter content" : "Reload defaults"}</h3>
-          <div class="hint">
-            ${starter
-              ? "Pick the shipped universes and characters this profile should start with. Everything is selected by default; skip to start empty."
-              : "Add any shipped universes or characters missing from this profile. Existing entries stay untouched."}
-          </div>
+      <ui-dialog
+        .open=${true}
+        heading=${starter ? "Choose starter content" : "Reload defaults"}
+        width="min(680px, 96vw)"
+        .busy=${this._busy}
+        @dialog-close=${() => this.close()}
+      >
+        <div class="hint">
+          ${starter
+            ? "Pick the shipped universes and characters this profile should start with. The starter set is preselected; use all or skip."
+            : "Add any shipped universes or characters missing from this profile. Existing entries stay untouched."}
         </div>
         <div class="scroll">
           ${this._error ? html`<div class="error">${this._error}</div>` : null}
@@ -301,7 +286,7 @@ export class DefaultsPicker extends LitElement {
               `
             : html`<div class="hint">Loading…</div>`}
         </div>
-        <div class="actions">
+        <div slot="footer" class="actions">
           <button type="button" @click=${this.selectAll} ?disabled=${!this._catalog || this._busy}>all</button>
           <button type="button" @click=${this.clearAll} ?disabled=${!this._catalog || this._busy}>clear</button>
           ${starter
@@ -329,7 +314,7 @@ export class DefaultsPicker extends LitElement {
             ${this._busy ? "importing…" : starter ? "import selected" : "add missing"}
           </button>
         </div>
-      </div>
+      </ui-dialog>
     `;
   }
 }

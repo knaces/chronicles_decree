@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { displayName, scenarioLabel } from "./naming";
+import {
+  characterSourceKey,
+  characterSourceLabel,
+  displayName,
+  scenarioLabel,
+} from "./naming";
 
 describe("scenarioLabel", () => {
   it("turns stored ids into human labels", () => {
@@ -12,5 +17,12 @@ describe("scenarioLabel", () => {
 
   it("leans on displayName for entity prefixes", () => {
     expect(displayName("7L7_Tavern")).toBe("Tavern");
+  });
+
+  it("labels a character source consistently", () => {
+    expect(characterSourceLabel(undefined)).toBe("user");
+    expect(characterSourceLabel("universe:7L7_Harbor")).toBe("Harbor");
+    expect(characterSourceLabel("manual")).toBe("manual");
+    expect(characterSourceKey("universe:7L7_Harbor")).toBe("source:universe:7L7_Harbor");
   });
 });

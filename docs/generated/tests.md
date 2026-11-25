@@ -258,6 +258,7 @@
 | `server/src/chat/pools_internal_test.go` | `TestPoolKeySharing` | test |
 | `server/src/chat/pools_internal_test.go` | `TestPoolKeyURLIdentity` | test |
 | `server/src/chat/pools_internal_test.go` | `TestPoolProviderSelectorSplit` | test |
+| `server/src/chat/prompt/prompt_test.go` | `TestBlockGroupActionWriterIsInstruction` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetKeepsNewestTurn` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetNeverTrimsInstructions` | test |
 | `server/src/chat/prompt/prompt_test.go` | `TestBudgetTrimsOldestHistory` | test |
@@ -278,6 +279,7 @@
 | `server/src/chat/prompt_golden_test.go` | `TestPromptGoldenPreviewWithDraft` | test |
 | `server/src/chat/prompt_golden_test.go` | `TestPromptGoldenScene` | test |
 | `server/src/chat/prompt_golden_test.go` | `TestPromptGoldenUniverseReaction` | test |
+| `server/src/chat/prompt_identity_test.go` | `TestPartySpecializedWindowZeroMeansUnset` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestFinalMessageRoleSetting` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPartyPromptHonorsInboundRegex` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPartyPromptTagsHistoricalSpeakers` | test |
@@ -379,31 +381,21 @@
 | `server/src/compressor/compressor_test.go` | `TestProviderForCompanionHealth` | test |
 | `server/src/compressor/service_test.go` | `TestServiceScan` | test |
 | `server/src/compressor/service_test.go` | `TestServiceSkipsLeasedTurns` | test |
-| `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserBackfillsGuidedTemplates` | test |
-| `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserMatchesParse` | test |
-| `server/src/defaults/defaults_fallback_test.go` | `TestEnsureUserPreservesValues` | test |
-| `server/src/defaults/defaults_test.go` | `TestCompanionDefaults` | test |
-| `server/src/defaults/defaults_test.go` | `TestCompressionFallbackHasLLMLinguaKnobs` | test |
-| `server/src/defaults/defaults_test.go` | `TestEnsureUserBackfillsFocusInstructions` | test |
 | `server/src/defaults/defaults_test.go` | `TestInstructGroupingParseAndMerge` | test |
 | `server/src/defaults/defaults_test.go` | `TestLoadDirMergesDefinesThenConfigs` | test |
-| `server/src/defaults/defaults_test.go` | `TestLoadDirMissingSectionsFallBack` | test |
+| `server/src/defaults/defaults_test.go` | `TestLoadMissingDirFails` | test |
 | `server/src/defaults/defaults_test.go` | `TestLoadRejectsUnknownGuidedTemplate` | test |
 | `server/src/defaults/defaults_test.go` | `TestLoadShippedGuidedTemplates` | test |
-| `server/src/defaults/defaults_test.go` | `TestMergeScrollExplicitBudgetZeros` | test |
 | `server/src/defaults/defaults_test.go` | `TestPacingDirective` | test |
-| `server/src/defaults/defaults_test.go` | `TestParseAppliesFallbacks` | test |
 | `server/src/defaults/defaults_test.go` | `TestParseCompressionDefaults` | test |
-| `server/src/defaults/defaults_test.go` | `TestParseDefaultsOnEmpty` | test |
+| `server/src/defaults/defaults_test.go` | `TestParseKeepsPartialValues` | test |
 | `server/src/defaults/defaults_test.go` | `TestParsePartyWrap` | test |
-| `server/src/defaults/defaults_test.go` | `TestSQLiteDefaults` | test |
 | `server/src/defaults/defaults_test.go` | `TestShippedDefaultsParse` | test |
-| `server/src/defaults/merge_budget_test.go` | `TestMergeScrollBudgetInheritsMergedBase` | test |
-| `server/src/defaults/merge_budget_test.go` | `TestMergeScrollBudgetPresentZeroWins` | test |
+| `server/src/defaults/starter_test.go` | `TestStarterIncludes` | test |
 | `server/src/defaults/strict_test.go` | `TestLoadOverrideConfigs` | test |
-| `server/src/defaults/strict_test.go` | `TestLoadOverrideWithoutShippedTree` | test |
+| `server/src/defaults/strict_test.go` | `TestLoadOverrideRequiresShippedTree` | test |
 | `server/src/defaults/strict_test.go` | `TestMergeOrderAndProvenance` | test |
-| `server/src/defaults/strict_test.go` | `TestMissingSectionsFallBack` | test |
+| `server/src/defaults/strict_test.go` | `TestMissingSectionsStayEmpty` | test |
 | `server/src/defaults/strict_test.go` | `TestShippedConfigGolden` | test |
 | `server/src/defaults/strict_test.go` | `TestShippedDefaultsProvenance` | test |
 | `server/src/defaults/strict_test.go` | `TestStrictTypeMismatchNamesFile` | test |
@@ -491,6 +483,8 @@
 | `server/src/httpapi/scroll_routes_test.go` | `TestScrollPreview` | test |
 | `server/src/httpapi/search_routes_test.go` | `TestSearchRoute` | test |
 | `server/src/httpapi/secret_routes_test.go` | `TestSecretsRoutes` | test |
+| `server/src/httpapi/seed_routes_test.go` | `TestEffectiveConfig` | test |
+| `server/src/httpapi/seed_routes_test.go` | `TestProfileSeedRoutes` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportCopySuffix` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportValidatesBeforeApplying` | test |
 | `server/src/httpapi/shared_routes_test.go` | `TestProfileSharedFolderIsIsolated` | test |
@@ -561,6 +555,7 @@
 | `server/src/lorebookmgr/migrate_test.go` | `TestMigrateLegacyBookNames` | test |
 | `server/src/lorebookmgr/migrate_test.go` | `TestMigrateLegacyBookNamesLeavesCanonical` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestEvaluatePlacements` | test |
+| `server/src/lorebooks/lorebooks_test.go` | `TestFlatMatcherKeysIgnored` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestMatchWindowOnlyForMatchers` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestNestedMatchSpec` | test |
 | `server/src/lorebooks/lorebooks_test.go` | `TestNormalizeDefaults` | test |
@@ -716,16 +711,29 @@
 | `server/src/secrets/secrets_test.go` | `TestStrictReferencePolicy` | test |
 | `server/src/secrets/secrets_test.go` | `TestTamperedBlobFails` | test |
 | `server/src/secrets/secrets_test.go` | `TestWrongKeyFails` | test |
+| `server/src/seed/seed_test.go` | `TestApplyMissingKeepsEditedValue` | test |
+| `server/src/seed/seed_test.go` | `TestApplyMissingSeedsCatalog` | test |
+| `server/src/seed/seed_test.go` | `TestApplyMissingSeedsScrollAndCompressor` | test |
+| `server/src/seed/seed_test.go` | `TestListFlagsOutdatedShipment` | test |
+| `server/src/seed/seed_test.go` | `TestListReportsEdited` | test |
+| `server/src/seed/seed_test.go` | `TestReimportIsScoped` | test |
+| `server/src/seed/seed_test.go` | `TestReimportRejectsUnknownID` | test |
+| `server/src/seed/seed_test.go` | `TestSeedLifecycleResetAndReimport` | test |
 | `server/src/space/space_test.go` | `TestDeleteRefusesBusySpace` | test |
 | `server/src/space/space_test.go` | `TestIdleSpacesCloseAndReopen` | test |
+| `server/src/space/space_test.go` | `TestSpaceAddsNewPartyInstructionFields` | test |
 | `server/src/space/space_test.go` | `TestSpaceBackfillKeepsPromptbookShape` | test |
-| `server/src/space/space_test.go` | `TestSpaceBackfillsPartyInstructions` | test |
+| `server/src/space/space_test.go` | `TestSpaceConsumesLegacyPromptSnapshot` | test |
 | `server/src/space/space_test.go` | `TestSpaceImportsCharacterTemplatesExplicitly` | test |
+| `server/src/space/space_test.go` | `TestSpaceMaterializesScroll` | test |
 | `server/src/space/space_test.go` | `TestSpaceResetKeepsConnections` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsDefaultPromptbookRefs` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsProfileDefaults` | test |
 | `server/src/space/space_test.go` | `TestSpacesAreIsolated` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeClearWinsOverValue` | test |
+| `server/src/sparse/sparse_test.go` | `TestMergeDeepClear` | test |
+| `server/src/sparse/sparse_test.go` | `TestMergeDeepObjectsMerge` | test |
+| `server/src/sparse/sparse_test.go` | `TestMergeDeepReplaceAndDelete` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeTyped` | test |
 | `server/src/sparse/sparse_test.go` | `TestMergeUntyped` | test |
 | `server/src/storage/api_type_migration_test.go` | `TestProfileAPITypeMigration` | test |
@@ -762,9 +770,10 @@
 | `server/src/storage/migrations_test.go` | `TestFreshChatBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshProfileBaseline` | test |
 | `server/src/storage/migrations_test.go` | `TestFreshSystemAuthSchema` | test |
+| `server/src/storage/migrations_test.go` | `TestProfilePromptSnapshotMigration` | test |
 | `server/src/storage/migrations_test.go` | `TestSystemSessionMigration` | test |
 | `server/src/storage/payloads_test.go` | `TestClearPromptRequests` | test |
-| `server/src/storage/profile_defaults_test.go` | `TestProfileDefaultsRoundTrip` | test |
+| `server/src/storage/profile_seed_test.go` | `TestProfileSeedRoundTrip` | test |
 | `server/src/storage/promptbook_test.go` | `TestPromptbookCRUD` | test |
 | `server/src/storage/provider_migration_test.go` | `TestConnectionProviderMigration` | test |
 | `server/src/storage/quickreply_test.go` | `TestQuickReplyCRUD` | test |
@@ -833,6 +842,7 @@
 | `server/src/universe/rename_copy_test.go` | `TestRenameKeepsCardAndCharacters` | test |
 | `server/src/universe/templates_test.go` | `TestShippedUniversesLoad` | test |
 | `server/src/user/user_test.go` | `TestConcurrentPatchKeepsAllDomains` | test |
+| `server/src/user/user_test.go` | `TestPatchMergesDomainLeaves` | test |
 | `server/src/user/user_test.go` | `TestPatchSparse` | test |
 | `server/src/user/user_test.go` | `TestProfileRoundTrip` | test |
 | `server/src/user/user_test.go` | `TestUpdateValidation` | test |
@@ -847,6 +857,7 @@
 | `webui/app/src/api/client.test.ts` | request refresh retry |
 | `webui/app/src/api/client.test.ts` | rotates the session once and retries the original request |
 | `webui/app/src/api/client.test.ts` | unwrapError |
+| `webui/app/src/api/naming.test.ts` | labels a character source consistently |
 | `webui/app/src/api/naming.test.ts` | leans on displayName for entity prefixes |
 | `webui/app/src/api/naming.test.ts` | scenarioLabel |
 | `webui/app/src/api/naming.test.ts` | turns stored ids into human labels |
@@ -956,9 +967,13 @@
 | `webui/app/src/components/library/character-editor.test.ts` | character editor |
 | `webui/app/src/components/library/character-editor.test.ts` | emits the current sheet as a save payload |
 | `webui/app/src/components/library/character-editor.test.ts` | hides the gallery and overrides the heading for folder cards |
+| `webui/app/src/components/library/character-editor.test.ts` | maps a flat sheet trigger to the nested editor spec and back |
 | `webui/app/src/components/library/character-editor.test.ts` | opens an existing sheet on Content and a new sheet on General |
 | `webui/app/src/components/library/character-editor.test.ts` | puts trigger badges on the Content section headers |
 | `webui/app/src/components/library/character-editor.test.ts` | reloads its draft when the editor key changes |
+| `webui/app/src/components/library/defaults-picker.test.ts` | defaults picker |
+| `webui/app/src/components/library/defaults-picker.test.ts` | preselects only missing entries on reload |
+| `webui/app/src/components/library/defaults-picker.test.ts` | preselects only the shipped starter set on first load |
 | `webui/app/src/components/library/guided-card-form.test.ts` | guided-card-form |
 | `webui/app/src/components/library/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
 | `webui/app/src/components/library/guided-greeting-form.test.ts` | drafts a greeting set through the shared step and emits the edited list |
@@ -973,12 +988,12 @@
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | keeps the matcher config inside the nested match block |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | leaves the enabled gate to the entry-row switch |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | lorebook entry editor |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | maps the cadence control onto on_turn_count |
-| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | migrates the flat matcher fields into the nested match block |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | summarizes the configured trigger methods in priority order |
-| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings, migrating flat knobs |
+| `webui/app/src/components/library/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings |
 | `webui/app/src/components/library/lorebook-views.test.ts` | lorebook entry rows |
 | `webui/app/src/components/library/lorebook-views.test.ts` | uses a leading toggle for the enabled gate and keeps transient on the right |
 | `webui/app/src/components/library/universe-editor.test.ts` | adds a new rule expanded while the loaded rules stay collapsed |
@@ -1195,12 +1210,19 @@
 | `webui/app/src/components/ui/ui-dialog.test.ts` | requests close from the button, Escape, and optionally the backdrop |
 | `webui/app/src/components/ui/ui-dialog.test.ts` | restores focus to the opener after closing |
 | `webui/app/src/components/ui/ui-dialog.test.ts` | ui-dialog |
+| `webui/app/src/components/ui/ui-field.test.ts` | renders a label, help, hint, and slotted control |
+| `webui/app/src/components/ui/ui-field.test.ts` | renders the boxed label-wrapper variant and an error |
+| `webui/app/src/components/ui/ui-field.test.ts` | ui-field |
 | `webui/app/src/components/ui/ui-help.test.ts` | closes on Escape and outside click |
 | `webui/app/src/components/ui/ui-help.test.ts` | ignores clicks into the control itself |
 | `webui/app/src/components/ui/ui-help.test.ts` | opens on label hover and closes on leave |
 | `webui/app/src/components/ui/ui-help.test.ts` | renders no visible affordance and no tooltip while closed |
 | `webui/app/src/components/ui/ui-help.test.ts` | toggles on a caption click and hides immediately on leave |
 | `webui/app/src/components/ui/ui-help.test.ts` | ui-help |
+| `webui/app/src/components/ui/ui-icon.test.ts` | labels a meaningful icon |
+| `webui/app/src/components/ui/ui-icon.test.ts` | renders a known icon and marks decorative icons hidden |
+| `webui/app/src/components/ui/ui-icon.test.ts` | renders nothing for an unknown name |
+| `webui/app/src/components/ui/ui-icon.test.ts` | ui-icon |
 | `webui/app/src/components/ui/ui-multiselect.test.ts` | adds the active suggestion with the arrow keys |
 | `webui/app/src/components/ui/ui-multiselect.test.ts` | adds typed values on Enter and emits change |
 | `webui/app/src/components/ui/ui-multiselect.test.ts` | anchors the suggestion menu with fixed coordinates |
@@ -1218,6 +1240,8 @@
 | `webui/app/src/components/ui/ui-popover.test.ts` | renders an anchored dialog with slotted content when open |
 | `webui/app/src/components/ui/ui-popover.test.ts` | renders nothing while closed |
 | `webui/app/src/components/ui/ui-popover.test.ts` | ui popover |
+| `webui/app/src/components/ui/ui-select.test.ts` | editable mode emits a custom value and still picks catalog options |
+| `webui/app/src/components/ui/ui-select.test.ts` | emits a per-option action without selecting the row |
 | `webui/app/src/components/ui/ui-select.test.ts` | emits select-action from the right button without opening |
 | `webui/app/src/components/ui/ui-select.test.ts` | filters options through the search box |
 | `webui/app/src/components/ui/ui-select.test.ts` | navigates with the keyboard and skips disabled options |
@@ -1225,6 +1249,9 @@
 | `webui/app/src/components/ui/ui-select.test.ts` | shows the placeholder and then the selected label |
 | `webui/app/src/components/ui/ui-select.test.ts` | ui-select |
 | `webui/app/src/components/ui/ui-select.test.ts` | virtualizes long option lists |
+| `webui/app/src/components/ui/ui-slider.test.ts` | emits input and change values |
+| `webui/app/src/components/ui/ui-slider.test.ts` | renders a label/value and respects disabled |
+| `webui/app/src/components/ui/ui-slider.test.ts` | ui-slider |
 | `webui/app/src/components/ui/ui-splitter.test.ts` | emits resize on arrow keys and clamps to the bounds |
 | `webui/app/src/components/ui/ui-splitter.test.ts` | resets to the default on double-click |
 | `webui/app/src/components/ui/ui-splitter.test.ts` | restores and persists a stored size |
@@ -1235,7 +1262,11 @@
 | `webui/app/src/components/ui/ui-stepper.test.ts` | uses a roving tab stop and skips disabled steps when the active is disabled |
 | `webui/app/src/components/ui/ui-tabs.test.ts` | exposes tab semantics and roving tabindex |
 | `webui/app/src/components/ui/ui-tabs.test.ts` | moves with arrows, Home, and End |
+| `webui/app/src/components/ui/ui-tabs.test.ts` | reflects the scrollable option for narrow headers |
 | `webui/app/src/components/ui/ui-tabs.test.ts` | ui-tabs |
+| `webui/app/src/components/ui/ui-toggle-button.test.ts` | does not toggle when disabled |
+| `webui/app/src/components/ui/ui-toggle-button.test.ts` | toggles and emits the next value |
+| `webui/app/src/components/ui/ui-toggle-button.test.ts` | ui-toggle-button |
 | `webui/app/src/components/ui/ui-toggle.test.ts` | ignores clicks while disabled |
 | `webui/app/src/components/ui/ui-toggle.test.ts` | renders a switch with the label and aria state |
 | `webui/app/src/components/ui/ui-toggle.test.ts` | toggles and emits the next value |
@@ -1374,6 +1405,10 @@
 | `webui/app/src/state/compressor.test.ts` | splits with the configured overlap |
 | `webui/app/src/state/compressor.test.ts` | starts from the configured checkpoint and appends smaller exports |
 | `webui/app/src/state/compressor.test.ts` | uses one window when the text fits |
+| `webui/app/src/state/config.test.ts` | disables the worker when the level resolves to a zero keep rate |
+| `webui/app/src/state/config.test.ts` | keeps the stored rate when no level is present |
+| `webui/app/src/state/config.test.ts` | loadCompressorConfig |
+| `webui/app/src/state/config.test.ts` | takes the keep rate from the server |
 | `webui/app/src/state/connection-forms.test.ts` | builds a chat connection payload from the structured editor |
 | `webui/app/src/state/connection-forms.test.ts` | builds an API row from the endpoint and account fields |
 | `webui/app/src/state/connection-forms.test.ts` | builds the image focus instruction map |
@@ -1384,7 +1419,6 @@
 | `webui/app/src/state/connections-reactor.test.ts` | notifies subscribers on load and stops when they leave |
 | `webui/app/src/state/connections-reactor.test.ts` | serves the cached list until invalidated |
 | `webui/app/src/state/connections-reactor.test.ts` | shares one request between concurrent loads |
-| `webui/app/src/state/connections.test.ts` | builds native options with a zero sentinel and an unknown fallback |
 | `webui/app/src/state/connections.test.ts` | builds select options with a configurable meta line |
 | `webui/app/src/state/connections.test.ts` | connection capability helpers |
 | `webui/app/src/state/connections.test.ts` | connection option builder |
@@ -1401,8 +1435,10 @@
 | `webui/app/src/state/context.test.ts` | splits groups by inspector tab |
 | `webui/app/src/state/debug.test.ts` | accepts snake_case payloads from stored config |
 | `webui/app/src/state/debug.test.ts` | accepts the camelCase round-trip written by the UI |
+| `webui/app/src/state/debug.test.ts` | debug write shape |
 | `webui/app/src/state/debug.test.ts` | defaults payload preview/storage off and connection checks on |
 | `webui/app/src/state/debug.test.ts` | normalizeDebugConfig |
+| `webui/app/src/state/debug.test.ts` | writes snake_case wire keys |
 | `webui/app/src/state/defaults.test.ts` | defaultsSource |
 | `webui/app/src/state/defaults.test.ts` | finds the exact key first |
 | `webui/app/src/state/defaults.test.ts` | returns an empty label without provenance |
@@ -1411,6 +1447,10 @@
 | `webui/app/src/state/diagnostics.test.ts` | maps the chat and trims the terminal tail |
 | `webui/app/src/state/diagnostics.test.ts` | names the download from the timestamp |
 | `webui/app/src/state/diagnostics.test.ts` | omits the chat block on the landing page |
+| `webui/app/src/state/effective.test.ts` | fetches once and serves the cache |
+| `webui/app/src/state/effective.test.ts` | loadEffectiveConfig |
+| `webui/app/src/state/effective.test.ts` | refetches after invalidation and on force |
+| `webui/app/src/state/effective.test.ts` | shares one in-flight request |
 | `webui/app/src/state/entity-images.test.ts` | builds encoded character and universe URLs |
 | `webui/app/src/state/entity-images.test.ts` | derives fallback initials |
 | `webui/app/src/state/entity-images.test.ts` | entity images |
@@ -1429,6 +1469,7 @@
 | `webui/app/src/state/guided-scenario.test.ts` | collects names and rejects empty or duplicate scenario names |
 | `webui/app/src/state/guided-scenario.test.ts` | fits the payload plus the connection |
 | `webui/app/src/state/guided-scenario.test.ts` | guided scenario helpers |
+| `webui/app/src/state/guided-scenario.test.ts` | renders the guard label from the server cap |
 | `webui/app/src/state/guided-scenario.test.ts` | samples a bounded set of full scenarios |
 | `webui/app/src/state/health-monitor.test.ts` | does not poll when connection checks are disabled |
 | `webui/app/src/state/health-monitor.test.ts` | health monitor |
@@ -1488,6 +1529,8 @@
 | `webui/app/src/state/party-helpers.test.ts` | carries the party display mode through the draft and patch |
 | `webui/app/src/state/party-helpers.test.ts` | carries the trigger mode through the draft and patch |
 | `webui/app/src/state/party-helpers.test.ts` | distinguishes inherit-profile from the chat connection |
+| `webui/app/src/state/party-helpers.test.ts` | effectiveParty base layer |
+| `webui/app/src/state/party-helpers.test.ts` | inherits profile values and lets a raw patch win |
 | `webui/app/src/state/party-helpers.test.ts` | keeps a positive connection and clamps the counter |
 | `webui/app/src/state/party-helpers.test.ts` | keeps profile-only keys and splits generation from party |
 | `webui/app/src/state/party-helpers.test.ts` | maps a draft to the per-chat patch |
@@ -1507,10 +1550,14 @@
 | `webui/app/src/state/preference-store.test.ts` | keeps the local value but rejects when asked |
 | `webui/app/src/state/preference-store.test.ts` | preference store |
 | `webui/app/src/state/profile.test.ts` | defaults a fresh profile to an empty config object |
+| `webui/app/src/state/profile.test.ts` | deletes a leaf with null and clear supports dotted paths |
+| `webui/app/src/state/profile.test.ts` | does not alias the existing config |
 | `webui/app/src/state/profile.test.ts` | handles a missing config |
 | `webui/app/src/state/profile.test.ts` | keeps object config and ignores junk |
 | `webui/app/src/state/profile.test.ts` | lets the patch win on key collisions |
 | `webui/app/src/state/profile.test.ts` | mergeConfig |
+| `webui/app/src/state/profile.test.ts` | merges a partial domain and keeps its siblings |
+| `webui/app/src/state/profile.test.ts` | merges nested objects and replaces arrays |
 | `webui/app/src/state/profile.test.ts` | normalizeProfile |
 | `webui/app/src/state/profile.test.ts` | preserves unrelated keys |
 | `webui/app/src/state/profile.test.ts` | removes cleared keys before applying the patch |
@@ -1567,6 +1614,14 @@
 | `webui/app/src/state/search.test.ts` | matches every row for an empty or whitespace query |
 | `webui/app/src/state/search.test.ts` | matches numbers by their string form |
 | `webui/app/src/state/search.test.ts` | matchesSearch |
+| `webui/app/src/state/seeds.test.ts` | counts edited and outdated units |
+| `webui/app/src/state/seeds.test.ts` | handles an empty catalog |
+| `webui/app/src/state/seeds.test.ts` | lets an outdated origin win over edited |
+| `webui/app/src/state/seeds.test.ts` | names known units and falls back to the id |
+| `webui/app/src/state/seeds.test.ts` | reports edited, missing, and seeded |
+| `webui/app/src/state/seeds.test.ts` | seedLabel |
+| `webui/app/src/state/seeds.test.ts` | seedStatusText |
+| `webui/app/src/state/seeds.test.ts` | seedSummary |
 | `webui/app/src/state/selection.test.ts` | counts nothing before an anchor is picked |
 | `webui/app/src/state/selection.test.ts` | includes open draft groups in the count |
 | `webui/app/src/state/selection.test.ts` | notifies subscribers on begin, change, and cancel |

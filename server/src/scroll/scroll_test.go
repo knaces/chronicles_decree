@@ -3,12 +3,14 @@ package scroll_test
 import (
 	"context"
 	"encoding/json"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/character"
+	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/promptbook"
@@ -67,8 +69,23 @@ func newStackCard(t *testing.T, cardBody string) (*scroll.Manager, *storage.Mana
 	}
 	universes := universe.New(store, "")
 
-	m := scroll.New(store, universes, api.New(store), user.New(store), promptbook.New(store), character.New(store))
+	defaultsUser := testUserDefaults(t)
+	users := user.New(store)
+	// Seed only the Scroll config, with no profile name: the fixture keeps the
+	// chat-define block absent (TestNoUserChatDefineBlock) while a later partial
+	// scroll patch still deep-merges into this object.
+	rawConfig, err := json.Marshal(map[string]any{"scroll": scrollConfigMap(t, defaultsUser)})
+	if err != nil {
+		t.Fatalf("encode profile config: %v", err)
+	}
+	if err := store.UpdateUser(context.Background(), storage.UserRecord{
+		ID: 1, Config: string(rawConfig),
+	}); err != nil {
+		t.Fatalf("seed profile scroll: %v", err)
+	}
+	m := scroll.New(store, universes, api.New(store), users, promptbook.New(store), character.New(store))
 	m.SetLorebooks(lorebookmgr.New(store, universes))
+	m.SetDefaults(defaultsUser)
 	ctx := context.Background()
 	chatID, err := store.CreateChat(ctx)
 	if err != nil {
@@ -671,8 +688,11 @@ func intPtr(v int) *int      { return &v }
 
 func addLore(t *testing.T, store *storage.Manager, chatID int64, name string, spec lorebooks.Spec) storage.ChatLorebook {
 	t.Helper()
-	if spec.Keyword == nil {
-		spec.Keyword = &lorebooks.Keyword{List: []string{}}
+	if spec.Match == nil {
+		spec.Match = &lorebooks.MatchSpec{}
+	}
+	if spec.Match.Keyword == nil {
+		spec.Match.Keyword = &lorebooks.Keyword{List: []string{}}
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {
@@ -689,8 +709,11 @@ func addLore(t *testing.T, store *storage.Manager, chatID int64, name string, sp
 
 func updateLore(t *testing.T, store *storage.Manager, chatID, id int64, name string, spec lorebooks.Spec) {
 	t.Helper()
-	if spec.Keyword == nil {
-		spec.Keyword = &lorebooks.Keyword{List: []string{}}
+	if spec.Match == nil {
+		spec.Match = &lorebooks.MatchSpec{}
+	}
+	if spec.Match.Keyword == nil {
+		spec.Match.Keyword = &lorebooks.Keyword{List: []string{}}
 	}
 	raw, err := json.Marshal(spec)
 	if err != nil {
@@ -723,7 +746,7 @@ func TestLorebookBakedOnRebuild(t *testing.T) {
 	addTurns(t, store, chatID, 2)
 	addLore(t, store, chatID, "Gate", lorebooks.Spec{
 		Description: "The gate is sealed at dusk.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	addLore(t, store, chatID, "World", lorebooks.Spec{Description: "Magic is rare.", OnTurnCount: intPtr(1)})
 	addLore(t, store, chatID, "Off", lorebooks.Spec{
@@ -794,7 +817,7 @@ func TestLorebookAppendLifecycle(t *testing.T) {
 
 	entry := addLore(t, store, chatID, "Gate", lorebooks.Spec{
 		Description: "The gate is sealed.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	sync := func() scroll.Payload {
 		t.Helper()
@@ -831,7 +854,7 @@ func TestLorebookAppendLifecycle(t *testing.T) {
 	// the static block is NOT rebuilt.
 	updateLore(t, store, chatID, entry.ID, "Gate", lorebooks.Spec{
 		Description: "The gate is open now.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	m.Notify(chatID, scroll.Change{
 		Kind: scroll.ChangeLorebook, RefID: entry.ID, Action: scroll.LorebookUpdated,
@@ -926,7 +949,7 @@ func TestRequiredInstructionScope(t *testing.T) {
 	addTurns(t, store, chatID, 1)
 	addLore(t, store, chatID, "Ley", lorebooks.Spec{
 		Description: "Ley lines hum.",
-		Keyword:     &lorebooks.Keyword{List: []string{"magic is common"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"magic is common"}}},
 		Scope:       lorebooks.ScopeSpec{Instructions: boolPtr(true)},
 	})
 	payload := mustContext(t, m, chatID)
@@ -1011,11 +1034,11 @@ func TestChatLoreAppendOrderStable(t *testing.T) {
 
 	first := addLore(t, store, chatID, "Alpha", lorebooks.Spec{
 		Description: "Alpha reply.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	second := addLore(t, store, chatID, "Beta", lorebooks.Spec{
 		Description: "Beta reply.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	member := int64(0)
 	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate opens", ""); err != nil {
@@ -1025,11 +1048,11 @@ func TestChatLoreAppendOrderStable(t *testing.T) {
 
 	updateLore(t, store, chatID, first.ID, "Alpha", lorebooks.Spec{
 		Description: "Alpha changed.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	updateLore(t, store, chatID, second.ID, "Beta", lorebooks.Spec{
 		Description: "Beta changed.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	// Two edits land in one pull; ascending ids must order the updates.
 	m.Notify(chatID, scroll.Change{Kind: scroll.ChangeLorebook, RefID: second.ID, Action: scroll.LorebookUpdated})
@@ -1105,7 +1128,7 @@ func TestLorebookAppendCapDefersUntilRebuild(t *testing.T) {
 	}
 	addLore(t, store, chatID, "Huge", lorebooks.Spec{
 		Description: strings.Repeat("lore ", 2000),
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	member := int64(0)
 	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate opens", ""); err != nil {
@@ -1158,7 +1181,7 @@ func TestLorebookAppendOnlyOnce(t *testing.T) {
 	addTurns(t, store, chatID, 2)
 	addLore(t, store, chatID, "Gate", lorebooks.Spec{
 		Description: "The gate is sealed.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	if got := blocksBySource(mustContext(t, m, chatID), scroll.SourceLorebookBaked); len(got) != 0 {
 		t.Fatalf("nothing should bake before the keyword appears: %+v", got)
@@ -1204,9 +1227,11 @@ func TestLorebookProbabilityDoesNotDuplicateBaked(t *testing.T) {
 	addTurns(t, store, chatID, 1)
 	addLore(t, store, chatID, "Gate", lorebooks.Spec{
 		Description: "The gate hums.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match: &lorebooks.MatchSpec{
+			Keyword:    &lorebooks.Keyword{List: []string{"gate"}},
+			MatchTurns: intPtr(1),
+		},
 		Probability: f64(50),
-		MatchTurns:  intPtr(1),
 	})
 	member := int64(0)
 	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate stands", ""); err != nil {
@@ -1468,4 +1493,33 @@ func mustContext(t *testing.T, m *scroll.Manager, chatID int64) scroll.Payload {
 		t.Fatalf("ContextWindow: %v", err)
 	}
 	return p
+}
+
+// testUserDefaults loads the shipped catalog so the engine sees the same
+// seeded values a real profile has (C4 removed the built-in fallbacks).
+func testUserDefaults(t *testing.T) defaults.User {
+	t.Helper()
+	d, err := defaults.Load(filepath.Join("..", "..", "..", "defaults"))
+	if err != nil {
+		t.Fatalf("defaults.Load: %v", err)
+	}
+	u := d.User
+	// Layout tests count content blocks; grouping wrappers have separate tests.
+	u.InstructGrouping = defaults.InstructGrouping{}
+	return u
+}
+
+// scrollConfigMap projects the shipped Scroll block into the user.config shape
+// so a test can patch one group and exercise the deep merge.
+func scrollConfigMap(t *testing.T, u defaults.User) map[string]any {
+	t.Helper()
+	raw, err := json.Marshal(u.Scroll)
+	if err != nil {
+		t.Fatalf("marshal scroll: %v", err)
+	}
+	out := map[string]any{}
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode scroll: %v", err)
+	}
+	return out
 }

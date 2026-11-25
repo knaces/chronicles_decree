@@ -57,3 +57,104 @@ func TestMergeClearWinsOverValue(t *testing.T) {
 		t.Fatalf("clear should win: %+v", got)
 	}
 }
+
+// TestMergeDeepObjectsMerge pins the profile write rule: a partial domain patch
+// keeps every sibling, including nested objects, so a materialized seed value
+// is never erased by a one-field write.
+func TestMergeDeepObjectsMerge(t *testing.T) {
+	t.Parallel()
+	stored := map[string]any{
+		"image": map[string]any{"image_width": 1024, "image_height": 1024, "image_steps": 28},
+		"generation": map[string]any{
+			"global_queue_max": 32,
+			"adaptive":         map[string]any{"enabled": true, "pool_max": 32},
+		},
+	}
+	got, err := sparse.MergeDeep(stored, map[string]any{
+		"image":      map[string]any{"image_steps": 40},
+		"generation": map[string]any{"adaptive": map[string]any{"pool_max": 16}},
+	}, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("MergeDeep: %v", err)
+	}
+	image := got["image"].(map[string]any)
+	if image["image_width"] != 1024 || image["image_height"] != 1024 || image["image_steps"] != 40 {
+		t.Fatalf("image = %#v", image)
+	}
+	adaptive := got["generation"].(map[string]any)["adaptive"].(map[string]any)
+	if adaptive["enabled"] != true || adaptive["pool_max"] != 16 {
+		t.Fatalf("adaptive = %#v", adaptive)
+	}
+	// The stored map must not alias the result.
+	stored["image"].(map[string]any)["image_width"] = 1
+	if image["image_width"] != 1024 {
+		t.Fatalf("result aliases stored: %#v", image)
+	}
+}
+
+// TestMergeDeepReplaceAndDelete pins null-deletes and array/scalar replacement.
+func TestMergeDeepReplaceAndDelete(t *testing.T) {
+	t.Parallel()
+	stored := map[string]any{
+		"characters": []any{"a", "b"},
+		"image":      map[string]any{"image_width": 1024, "focus": "free"},
+	}
+	got, err := sparse.MergeDeep(stored, map[string]any{
+		"characters": []any{"c"},
+		"image":      map[string]any{"image_width": nil},
+	}, nil, nil, nil)
+	if err != nil {
+		t.Fatalf("MergeDeep: %v", err)
+	}
+	if list, ok := got["characters"].([]any); !ok || len(list) != 1 || list[0] != "c" {
+		t.Fatalf("characters = %#v", got["characters"])
+	}
+	image := got["image"].(map[string]any)
+	if _, ok := image["image_width"]; ok {
+		t.Fatalf("null did not delete: %#v", image)
+	}
+	if image["focus"] != "free" {
+		t.Fatalf("sibling dropped: %#v", image)
+	}
+}
+
+// TestMergeDeepClear pins top-level and dotted clear, including clear-wins.
+func TestMergeDeepClear(t *testing.T) {
+	t.Parallel()
+	known := map[string]bool{"image": true}
+	stored := map[string]any{
+		"image": map[string]any{"image_width": 1024, "image_steps": 28},
+		"party": map[string]any{"chain_limit": 4},
+	}
+	got, err := sparse.MergeDeep(stored, map[string]any{
+		"image": map[string]any{"image_steps": 40},
+	}, []string{"image.image_steps"}, nil, known)
+	if err != nil {
+		t.Fatalf("MergeDeep: %v", err)
+	}
+	image := got["image"].(map[string]any)
+	if _, ok := image["image_steps"]; ok {
+		t.Fatalf("dotted clear lost to value patch: %#v", image)
+	}
+	if image["image_width"] != 1024 {
+		t.Fatalf("sibling dropped: %#v", image)
+	}
+	if _, ok := got["party"]; !ok {
+		t.Fatalf("top-level sibling dropped: %#v", got)
+	}
+
+	got, err = sparse.MergeDeep(stored, nil, []string{"image"}, nil, known)
+	if err != nil {
+		t.Fatalf("top-level clear: %v", err)
+	}
+	if _, ok := got["image"]; ok {
+		t.Fatalf("top-level clear failed: %#v", got)
+	}
+
+	if _, err := sparse.MergeDeep(stored, nil, []string{"nope"}, nil, known); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("unknown clear = %v", err)
+	}
+	if _, err := sparse.MergeDeep(stored, nil, []string{"nope.leaf"}, nil, known); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("unknown dotted clear = %v", err)
+	}
+}

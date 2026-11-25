@@ -8,7 +8,7 @@ import type {
   UniverseScenario,
 } from "../../api/types";
 import {
-  connectionSelectOptions,
+  connectionOptions,
   connections,
   connectionsFor,
 } from "../../state/connections";
@@ -17,6 +17,7 @@ import { confirmAction } from "../overlays/prompt-dialog";
 import "./guided-universe-step";
 import "./guided-scenario-step";
 import "./guided-greeting-step";
+import "../ui/ui-select";
 import "../ui/ui-stepper";
 
 type Step = "universe" | "scenarios" | "greetings" | "review";
@@ -70,8 +71,8 @@ export class GuidedWizard extends LitElement {
         align-items: center;
         min-width: 240px;
       }
-      .head .connection select {
-        min-width: 200px;
+      .head .connection ui-select {
+        min-width: 220px;
       }
       .head .close {
         width: 30px;
@@ -463,13 +464,17 @@ export class GuidedWizard extends LitElement {
   }
 
   render() {
-    const options = connectionSelectOptions(
-      this._list,
-      Number(this._connection),
-      this._list.length
-        ? "Choose a chat connection…"
-        : "No chat connections — add one in Settings → Connections",
-    );
+    const options = connectionOptions(this._list, {
+      head: [
+        {
+          key: "0",
+          label: this._list.length
+            ? "Choose a chat connection…"
+            : "No chat connections — add one in Settings → Connections",
+        },
+      ],
+      meta: ["type", "model"],
+    });
     return html`
       <div class="head">
         <h1>Guided universe</h1>
@@ -477,16 +482,13 @@ export class GuidedWizard extends LitElement {
         <span class="spacer"></span>
         <label class="connection">
           <span class="hint">connection</span>
-          <select
+          <ui-select
+            .items=${options}
             .value=${this._connection}
-            @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}
-          >
-            ${options.map(
-              (option) => html`<option value=${option.value} ?selected=${option.selected}>
-                ${option.label}
-              </option>`,
-            )}
-          </select>
+            searchable
+            @change=${(e: CustomEvent<{ key: string | number }>) =>
+              (this._connection = String(e.detail.key))}
+          ></ui-select>
         </label>
         <button type="button" class="close" title="close" @click=${this.close}>×</button>
       </div>

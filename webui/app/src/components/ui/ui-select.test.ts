@@ -113,4 +113,44 @@ describe("ui-select", () => {
     expect(rows.length).toBeGreaterThan(0);
     expect(rows.length).toBeLessThan(200);
   });
+
+  it("editable mode emits a custom value and still picks catalog options", async () => {
+    const el = await mount({ editable: true });
+    const changes: SelectChangeDetail[] = [];
+    el.addEventListener("change", (event) => changes.push((event as CustomEvent<SelectChangeDetail>).detail));
+
+    const input = el.shadowRoot!.querySelector<HTMLInputElement>(".trigger-input")!;
+    input.value = "custom-model";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(el);
+    expect(changes.at(-1)).toEqual({ key: "custom-model", custom: true });
+
+    el.close();
+    await settle(el);
+    await el.open();
+    await settle(el);
+    optionRows(el)[1].click();
+    await settle(el);
+    expect(el.value).toBe(1);
+    expect(changes.at(-1)).toEqual({ key: 1, option: items[1] });
+    expect(el.shadowRoot!.querySelector<HTMLInputElement>(".trigger-input")!.value).toBe("Mira");
+  });
+
+  it("emits a per-option action without selecting the row", async () => {
+    const withAction: SelectOption[] = [
+      { key: "a", label: "A", tooltip: "first", actions: [{ label: "copy" }] },
+    ];
+    const el = await mount({ items: withAction });
+    let actions = 0;
+    el.addEventListener("option-action", () => actions++);
+    await el.open();
+    await settle(el);
+    const row = optionRows(el)[0];
+    expect(row.getAttribute("title")).toBeNull();
+    const action = row.shadowRoot!.querySelector<HTMLButtonElement>(".action")!;
+    action.click();
+    await settle(el);
+    expect(actions).toBe(1);
+    expect(el.value).toBeNull();
+  });
 });

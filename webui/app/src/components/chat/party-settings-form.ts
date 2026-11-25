@@ -2,9 +2,10 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, formStyles, uiStyles } from "../ui/styles";
 import type { Connection, PartySettings } from "../../api/types";
 import type { PartySettingsDraft } from "../../state/party";
-import { connectionSelectOptions } from "../../state/connections";
+import { connectionOptions } from "../../state/connections";
 import "../ui/ui-toggle";
 import "../ui/ui-help";
+import "../ui/ui-select";
 
 // Shared party-settings editor for the profile defaults and the per-chat
 // override panel. The owner supplies the draft + effective settings and
@@ -124,17 +125,23 @@ export class PartySettingsForm extends LitElement {
     zeroLabel: string,
     inheritProfile = false,
   ) {
-    const options = connectionSelectOptions(this.connections, Math.max(value, 0), zeroLabel);
-    if (inheritProfile) {
-      options.unshift({ value: "-1", label: "inherit profile", selected: value < 0 });
-    }
+    const head = inheritProfile
+      ? [
+          { key: "-1", label: "inherit profile" },
+          { key: "0", label: zeroLabel },
+        ]
+      : [{ key: "0", label: zeroLabel }];
+    const options = connectionOptions(this.connections, { head, meta: ["type", "model"] });
     return html`
-      <select @change=${(e: Event) => onChange(Number((e.target as HTMLSelectElement).value) || 0)}>
-        ${options.map(
-          (option) =>
-            html`<option value=${option.value} ?selected=${option.selected}>${option.label}</option>`,
-        )}
-      </select>
+      <ui-select
+        .items=${options}
+        .value=${String(value)}
+        searchable
+        virtual
+        menu-height="260"
+        @change=${(e: CustomEvent<{ key: string | number }>) =>
+          onChange(Number(e.detail.key) || 0)}
+      ></ui-select>
     `;
   }
 

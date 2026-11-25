@@ -121,8 +121,14 @@ func (m *Manager) StartImage(ctx context.Context, chatID int64, req ImagePromptR
 	if err != nil {
 		return ImageView{}, nil, err
 	}
-	rec.ID = id
-	view := imageView(chatID, rec)
+	// Read the inserted row back: position, status, and timestamps are assigned
+	// inside the INSERT, so the local record still has position 0.
+	stored, err := m.store.GetImage(ctx, chatID, id)
+	if err != nil {
+		_ = m.store.DeleteImage(ctx, chatID, id)
+		return ImageView{}, nil, err
+	}
+	view := imageView(chatID, stored)
 	job, err := m.jobs.submitImage(ctx, chatID, id, req.RequestID)
 	if err != nil {
 		_ = m.store.DeleteImage(ctx, chatID, id)
@@ -228,8 +234,14 @@ func (m *Manager) RegenerateImage(ctx context.Context, chatID, imageID int64, re
 	if err != nil {
 		return ImageView{}, nil, err
 	}
-	rec.ID = id
-	view := imageView(chatID, rec)
+	// Read the inserted row back: position, status, and timestamps are assigned
+	// inside the INSERT, so the local record still has position 0.
+	stored, err := m.store.GetImage(ctx, chatID, id)
+	if err != nil {
+		_ = m.store.DeleteImage(ctx, chatID, id)
+		return ImageView{}, nil, err
+	}
+	view := imageView(chatID, stored)
 	job, err := m.jobs.submitImage(ctx, chatID, id, req.RequestID)
 	if err != nil {
 		_ = m.store.DeleteImage(ctx, chatID, id)

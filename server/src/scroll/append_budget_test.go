@@ -32,7 +32,7 @@ func TestAppendCapFiniteWithUncappedLore(t *testing.T) {
 
 	addLore(t, store, chatID, "Huge", lorebooks.Spec{
 		Description: strings.Repeat("lore ", 10000),
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	member := int64(0)
 	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate opens", ""); err != nil {
@@ -65,18 +65,18 @@ func TestAppendOrderIgnoreFirstThenPriority(t *testing.T) {
 	mustContext(t, m, chatID)
 	addLore(t, store, chatID, "ignore", lorebooks.Spec{
 		Description:  "IGNORE marker.",
-		Keyword:      &lorebooks.Keyword{List: []string{"gate"}},
+		Match:        &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 		IgnoreBudget: true,
 		Priority:     intPtr(5000),
 	})
 	addLore(t, store, chatID, "high", lorebooks.Spec{
 		Description: "HIGH marker.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 		Priority:    intPtr(10),
 	})
 	addLore(t, store, chatID, "low", lorebooks.Spec{
 		Description: "LOW marker.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 		Priority:    intPtr(1000),
 	})
 	member := int64(0)

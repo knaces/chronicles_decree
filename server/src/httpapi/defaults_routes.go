@@ -9,15 +9,30 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/library"
-	"chronicles-decree/server/src/universe"
 	"chronicles-decree/server/src/user"
 )
 
 // defaultsCatalog is the starter/reload picker's available shipped content.
+// `starter` mirrors the shipped app.starter policy (which rows the first-load
+// picker preselects); it is not profile state.
 type defaultsCatalog struct {
-	Universes  []universe.TemplateUniverse `json:"universes"`
-	Characters []character.TemplateInfo    `json:"characters"`
-	Warnings   []string                    `json:"warnings,omitempty"`
+	Universes  []catalogUniverse  `json:"universes"`
+	Characters []catalogCharacter `json:"characters"`
+	Warnings   []string           `json:"warnings,omitempty"`
+}
+
+type catalogUniverse struct {
+	Name        string `json:"name"`
+	DisplayName string `json:"display_name"`
+	Imported    bool   `json:"imported"`
+	Starter     bool   `json:"starter"`
+}
+
+type catalogCharacter struct {
+	Key      string `json:"key"`
+	Name     string `json:"name"`
+	Imported bool   `json:"imported"`
+	Starter  bool   `json:"starter"`
 }
 
 // defaultsImportRequest selects the shipped content to install. "*" selects
@@ -48,13 +63,21 @@ type defaultsImportResult struct {
 // current imported state. It scans the shipped character files; universes are
 // already loaded as the template set.
 func (h *handlers) getDefaultsCatalog(w http.ResponseWriter, r *http.Request) {
+	starter := h.deps.Defaults.App.Starter
 	out := defaultsCatalog{}
 	if h.deps.Universes != nil {
 		universes, warnings, err := h.deps.Universes.TemplateUniverses()
 		if handleErr(w, err) {
 			return
 		}
-		out.Universes = universes
+		for _, item := range universes {
+			out.Universes = append(out.Universes, catalogUniverse{
+				Name:        item.Name,
+				DisplayName: item.DisplayName,
+				Imported:    item.Imported,
+				Starter:     starter.Includes(true, item.Name, item.DisplayName),
+			})
+		}
 		out.Warnings = append(out.Warnings, warnings...)
 	}
 	if h.deps.Characters != nil {
@@ -62,14 +85,21 @@ func (h *handlers) getDefaultsCatalog(w http.ResponseWriter, r *http.Request) {
 		if handleErr(w, err) {
 			return
 		}
-		out.Characters = chars
+		for _, item := range chars {
+			out.Characters = append(out.Characters, catalogCharacter{
+				Key:      item.Key,
+				Name:     item.Name,
+				Imported: item.Imported,
+				Starter:  starter.Includes(false, item.Key, item.Name),
+			})
+		}
 		out.Warnings = append(out.Warnings, warnings...)
 	}
 	if out.Universes == nil {
-		out.Universes = []universe.TemplateUniverse{}
+		out.Universes = []catalogUniverse{}
 	}
 	if out.Characters == nil {
-		out.Characters = []character.TemplateInfo{}
+		out.Characters = []catalogCharacter{}
 	}
 	writeJSON(w, http.StatusOK, out)
 }

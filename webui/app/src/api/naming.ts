@@ -8,6 +8,19 @@ export function displayName(name: string | null | undefined): string {
   return name.replace(PREFIX, "");
 }
 
+/** Human label for a character's source (`universe:7L7_Harbor` -> "Harbor"). */
+export function characterSourceLabel(source?: string | null): string {
+  if (!source) return "user";
+  return source.startsWith("universe:")
+    ? displayName(source.slice("universe:".length))
+    : source;
+}
+
+/** Stable filter/sort key for a character source. */
+export function characterSourceKey(source?: string | null): string {
+  return `source:${source || "user"}`;
+}
+
 /**
  * Human display label for a stored scenario id (`late_shift_slow_burn` ->
  * "Late Shift Slow Burn"). Stored ids are never changed.

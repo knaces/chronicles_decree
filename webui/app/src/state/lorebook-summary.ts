@@ -2,15 +2,9 @@
 // the character Content sheet (which lifts the badges into its section head).
 import type { LorebookMatch, LorebookSpec } from "../api/types";
 
-/** Canonical matcher view: nested `match` first, flat fields as fallback. */
+/** Canonical matcher view: matcher config lives only under `match`. */
 export function lorebookMatch(spec: LorebookSpec): LorebookMatch {
-  const match = spec.match ?? {};
-  return {
-    match_turns: match.match_turns ?? spec.match_turns,
-    match_token_window: match.match_token_window ?? spec.match_token_window,
-    keyword: match.keyword ?? spec.keyword,
-    score_match: match.score_match ?? spec.score_match,
-  };
+  return spec.match ?? {};
 }
 
 /** Human summary of the configured trigger methods, in engine priority order. */

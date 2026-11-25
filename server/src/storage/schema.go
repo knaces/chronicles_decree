@@ -111,14 +111,19 @@ var profileStatements = []string{
 	)`,
 	`CREATE UNIQUE INDEX IF NOT EXISTS lorebook_scope_book_name
 		ON lorebook (scope, book, name)`,
-	// Imported base prompt snapshot (defaults.User JSON): party/universe
-	// generation text, grouping delimiters, image textgen, guided prompts,
-	// and party wrappers. One row per profile (id = 1).
-	`CREATE TABLE IF NOT EXISTS profile_defaults (
-		id INTEGER PRIMARY KEY,
-		config TEXT NOT NULL,
-		origin_version TEXT NOT NULL DEFAULT '',
-		imported_at INTEGER NOT NULL DEFAULT 0,
+	// Seed provenance for the values materialized into user.config. One row
+	// per seed unit (party, image, history, generation, ...). `fields` is a
+	// JSON {leaf: seeded_hash} map so a per-field "edited" badge can be
+	// computed without a per-leaf row.
+	`CREATE TABLE IF NOT EXISTS profile_seed (
+		seed_id TEXT PRIMARY KEY,
+		kind TEXT NOT NULL DEFAULT 'config',
+		source TEXT NOT NULL DEFAULT '',
+		source_version TEXT NOT NULL DEFAULT '',
+		seeded_hash TEXT NOT NULL DEFAULT '',
+		fields TEXT NOT NULL DEFAULT '{}',
+		status TEXT NOT NULL DEFAULT 'seeded',
+		seeded_at INTEGER NOT NULL DEFAULT 0,
 		updated_at INTEGER NOT NULL DEFAULT 0
 	)`,
 	// Universe cards. `config` is the card JSON without characters (images

@@ -219,7 +219,7 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 	text, err := h.client().Stream(r.Context(), rc, secret, messages, opts,
 		func(api.Delta) error { return nil })
 	if err != nil {
-		writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error(), Code: "provider_error"})
+		writeJSON(w, http.StatusBadGateway, errorBody{Error: err.Error(), Code: apperr.CodeUpstream})
 		return
 	}
 	var result guided.Result

@@ -46,8 +46,8 @@ func Path() string {
 }
 
 // Load reads a defaults directory (defines + configs) or, for tests and
-// one-off fixtures, a single JSONC file. Missing paths are not an error: the
-// built-in fallbacks are returned so the server still boots.
+// one-off fixtures, a single JSONC file. A missing path is an error: there is
+// no built-in fallback copy of the shipped files (Plan 1 C1).
 func Load(path string) (Defaults, error) {
 	info, err := os.Stat(path)
 	switch {
@@ -56,7 +56,7 @@ func Load(path string) (Defaults, error) {
 	case err == nil:
 		return loadFile(path)
 	case errors.Is(err, fs.ErrNotExist):
-		return fallbacks(), nil
+		return Defaults{}, fmt.Errorf("defaults: %q: %w", path, fs.ErrNotExist)
 	default:
 		return Defaults{}, fmt.Errorf("defaults: stat %q: %w", path, err)
 	}
@@ -82,8 +82,7 @@ func LoadWithOverride(shippedDir, overrideDir string) (Defaults, error) {
 	case err == nil:
 		// Directory: use the section chain below.
 	case errors.Is(err, fs.ErrNotExist):
-		// Missing tree: fall through; the section scan finds nothing and
-		// returns the built-in fallbacks (plus any deployment override).
+		return Defaults{}, fmt.Errorf("defaults: %q: %w", shippedDir, fs.ErrNotExist)
 	default:
 		return Defaults{}, fmt.Errorf("defaults: stat %q: %w", shippedDir, err)
 	}
@@ -139,7 +138,7 @@ func loadSections(sections []loadSection) (Defaults, error) {
 		}
 	}
 	if !found {
-		return fallbacks(), nil
+		return Defaults{}, fmt.Errorf("defaults: no defines/ or configs/ files found under %q", sections[len(sections)-1].dir)
 	}
 	raw, err := json.Marshal(merged)
 	if err != nil {
@@ -290,12 +289,9 @@ func mergeMap(dst, src map[string]any) {
 	}
 }
 
-// fallbacks is the built-in defaults used when no shipped directory exists.
-func fallbacks() Defaults {
-	return applyFallbacks(Defaults{App: fallbackApp, User: fallbackUser})
-}
-
-// Parse decodes JSONC bytes and applies fallbacks for omitted values.
+// Parse decodes JSONC bytes. It never invents values: a partial document keeps
+// its zero values for omitted keys (the shipped files are complete; strict
+// loading rejects unknown keys but does not require every key).
 func Parse(raw []byte) (Defaults, error) {
 	expanded, err := jsonc.Expand(raw)
 	if err != nil {
@@ -305,33 +301,5 @@ func Parse(raw []byte) (Defaults, error) {
 	if err := json.Unmarshal(expanded, &d); err != nil {
 		return Defaults{}, fmt.Errorf("parse: %w", err)
 	}
-	d = applyFallbacks(d)
-	// idle_minutes is the one setting where an explicit 0 is meaningful
-	// (disabled). An omitted key still inherits the shipped 30, so detect
-	// presence instead of letting the zero value win.
-	var probe map[string]any
-	if err := json.Unmarshal(expanded, &probe); err == nil && !keyPresent(probe, "app", "spaces", "idle_minutes") {
-		d.App.Spaces.IdleMinutes = fallbackApp.Spaces.IdleMinutes
-	}
 	return d, nil
-}
-
-// keyPresent reports whether every dotted step exists in the decoded object.
-func keyPresent(root map[string]any, path ...string) bool {
-	current := root
-	for i, key := range path {
-		value, ok := current[key]
-		if !ok {
-			return false
-		}
-		if i == len(path)-1 {
-			return true
-		}
-		next, ok := value.(map[string]any)
-		if !ok {
-			return false
-		}
-		current = next
-	}
-	return false
 }

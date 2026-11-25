@@ -335,9 +335,8 @@ func formatLore(lore map[string]lorebooks.Spec) string {
 			continue
 		}
 		fmt.Fprintf(&b, "\n### %s\n%s\n", name, desc)
-		_, _, keyword, _ := spec.MatchParts()
-		if keyword != nil && len(keyword.List) > 0 {
-			fmt.Fprintf(&b, "Keywords: %s\n", strings.Join(keyword.List, ", "))
+		if spec.Match != nil && spec.Match.Keyword != nil && len(spec.Match.Keyword.List) > 0 {
+			fmt.Fprintf(&b, "Keywords: %s\n", strings.Join(spec.Match.Keyword.List, ", "))
 		}
 	}
 	return strings.TrimSpace(b.String())

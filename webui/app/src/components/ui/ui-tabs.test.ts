@@ -48,4 +48,11 @@ describe("ui-tabs", () => {
     tablist.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
     expect(changes).toEqual(["b", "c", "b"]);
   });
+
+  it("reflects the scrollable option for narrow headers", async () => {
+    const el = mount("a");
+    el.scrollable = true;
+    await el.updateComplete;
+    expect(el.hasAttribute("scrollable")).toBe(true);
+  });
 });

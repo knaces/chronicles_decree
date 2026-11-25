@@ -7,8 +7,10 @@ import (
 	"chronicles-decree/server/src/defaults"
 )
 
+// imageDefaultsForTest returns the shipped image prompt text as a fixture. The
+// numeric baseline is defaultImageSettings; the tests only exercise the patch.
 func imageDefaultsForTest() defaults.ImageDefaults {
-	return defaults.EnsureUser(defaults.User{}).Image
+	return defaults.ImageDefaults{}
 }
 
 // TestImageSettingsDefaults pins the model-variable defaults.

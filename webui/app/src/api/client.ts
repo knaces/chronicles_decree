@@ -23,6 +23,7 @@ import type {
   Defaults,
   DefaultsCatalog,
   DefaultsImportReport,
+  EffectiveConfig,
   GuidedCardResult,
   GuidedDraftKind,
   GuidedGreetingSource,
@@ -43,6 +44,8 @@ import type {
   LorebookEntry,
   LorebookReturn,
   LorebookSpec,
+  SeedReport,
+  SeedStatus,
   LorebookType,
   ModelInfo,
   PartyConfig,
@@ -410,8 +413,8 @@ export const api = {
       }),
     moveTurn: (id: number, turnId: number, before: number) =>
       request<void>("POST", `/chats/${id}/turns/${turnId}/move`, { before }),
-    putCompressed: (id: number, turnId: number, text: string) =>
-      request<void>("PUT", `/chats/${id}/turns/${turnId}/compressed`, { text }),
+    putCompressed: (id: number, turnId: number, source: string, text: string) =>
+      request<void>("PUT", `/chats/${id}/turns/${turnId}/compressed`, { source, text }),
     groups: (id: number) =>
       request<{ groups: DraftGroup[] }>("GET", `/chats/${id}/groups`),
     selectDraft: (id: number, key: string, index: number) =>
@@ -660,9 +663,22 @@ export const api = {
       request<{ name: string; note?: string; config?: unknown }>("PATCH", "/user", patch),
   },
   profile: {
+    /** Inherited (pre-chat) settings the server owns; one read per screen mount. */
+    effective: () => request<EffectiveConfig>("GET", "/profile/effective"),
     reset: (clearConnections = false) =>
       request<{ chats: number; connections_cleared: boolean }>("POST", "/profile/reset", {
         clear_connections: clearConnections,
+      }),
+    /** Seed provenance for the materialized profile defaults. */
+    seeds: () => request<{ seeds: SeedStatus[] }>("GET", "/profile/seeds"),
+    /**
+     * Scoped reimport: applies the shipped origin to exactly these units.
+     * mode "skip" previews without writing.
+     */
+    reimportSeeds: (ids: string[], mode: "accept" | "skip" = "accept") =>
+      request<{ report: SeedReport; seeds: SeedStatus[] }>("POST", "/profile/seeds/reimport", {
+        ids,
+        mode,
       }),
   },
   tokens: {

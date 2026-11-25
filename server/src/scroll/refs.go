@@ -42,18 +42,36 @@ func (m *Manager) requestRulesRevision(ctx context.Context, chatID int64) string
 	return hex.EncodeToString(h.Sum(nil))
 }
 
-// scrollSettings resolves the profile ScrollCache settings over the
-// shipped defaults (user.config.scroll).
+// scrollSettings returns the materialized profile ScrollCache settings.
+//
+// C3 moved the values into user.config (one store), so there is no second layer
+// to merge: an explicit 0 keeps its documented meaning (auto / disabled) and
+// absent keys were filled by the seed service. The shipped block is only the
+// fallback when a profile has no seeded object yet.
 func (m *Manager) scrollSettings(ctx context.Context) defaults.Scroll {
-	s := defaults.EnsureScroll(m.userDefaults.Scroll)
+	fallback := m.userDefaults.Scroll
 	if m.users == nil {
-		return s
+		return fallback
 	}
 	profile, err := m.users.Get(ctx)
 	if err != nil || profile.Config == nil {
-		return s
+		return fallback
 	}
-	return defaults.MergeScroll(s, profile.Config["scroll"])
+	raw, ok := profile.Config["scroll"]
+	if !ok || raw == nil {
+		return fallback
+	}
+	encoded, err := json.Marshal(raw)
+	if err != nil {
+		return fallback
+	}
+	var stored defaults.Scroll
+	if err := json.Unmarshal(encoded, &stored); err != nil {
+		return fallback
+	}
+	// Materialized profile value: present keys are the whole value, and an
+	// explicit 0 keeps its documented meaning (auto / disabled).
+	return stored
 }
 
 func (m *Manager) turnGrouping(ctx context.Context) string {

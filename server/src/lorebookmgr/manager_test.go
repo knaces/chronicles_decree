@@ -29,7 +29,7 @@ func (fakeCompressor) Compress(_ context.Context, text string, _ float64) (strin
 func spec(desc string, keywords ...string) lorebooks.Spec {
 	return lorebooks.Spec{
 		Description: desc,
-		Keyword:     &lorebooks.Keyword{List: keywords},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: keywords}},
 	}
 }
 

@@ -4,10 +4,11 @@ import { api } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 import type { Connection, GuidedCardResult } from "../../api/types";
 import {
-  connectionSelectOptions,
+  connectionOptions,
   connections,
   connectionsFor,
 } from "../../state/connections";
+import "../ui/ui-select";
 import "../ui/ui-dialog";
 
 /**
@@ -127,13 +128,17 @@ export class GuidedCardForm extends LitElement {
   }
 
   render() {
-    const options = connectionSelectOptions(
-      this.list,
-      Number(this.connection),
-      this.list.length
-        ? "Choose a chat connection…"
-        : "No chat connections — add one in Settings → Connections",
-    );
+    const options = connectionOptions(this.list, {
+      head: [
+        {
+          key: "0",
+          label: this.list.length
+            ? "Choose a chat connection…"
+            : "No chat connections — add one in Settings → Connections",
+        },
+      ],
+      meta: ["type", "model"],
+    });
     return html`
       <ui-dialog
         .open=${true}
@@ -156,14 +161,13 @@ export class GuidedCardForm extends LitElement {
         </label>
         <label class="field">
           <span>Chat connection</span>
-          <select
+          <ui-select
+            .items=${options}
             .value=${this.connection}
-            @change=${(e: Event) => (this.connection = (e.target as HTMLSelectElement).value)}
-          >
-            ${options.map(
-              (o) => html`<option value=${o.value} ?selected=${o.selected}>${o.label}</option>`,
-            )}
-          </select>
+            searchable
+            @change=${(e: CustomEvent<{ key: string | number }>) =>
+              (this.connection = String(e.detail.key))}
+          ></ui-select>
         </label>
         ${this.error ? html`<div class="error">${this.error}</div>` : null}
         <div slot="footer" class="actions">

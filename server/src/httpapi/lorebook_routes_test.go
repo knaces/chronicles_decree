@@ -18,7 +18,7 @@ func TestLorebookRoutes(t *testing.T) {
 		res.Body.Close()
 	}
 
-	spec := `{"description":"The gate is sealed.","keyword":{"list":["gate"]}}`
+	spec := `{"description":"The gate is sealed.","match":{"keyword":{"list":["gate"]}}}`
 	for _, tc := range []struct {
 		query string
 		name  string
@@ -168,7 +168,7 @@ func TestLorebookRoutes(t *testing.T) {
 	}
 	// Bulk replace.
 	if r := doJSON(t, http.MethodPut, ts.URL+"/lorebook?scope=chat&chat=1",
-		`{"entries":{"only":{"description":"Only.","keyword":{"list":[]}}}}`); r.StatusCode != http.StatusOK {
+		`{"entries":{"only":{"description":"Only.","match":{"keyword":{"list":[]}}}}}`); r.StatusCode != http.StatusOK {
 		r.Body.Close()
 		t.Fatalf("bulk put = %d, want 200", r.StatusCode)
 	} else {

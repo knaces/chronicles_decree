@@ -1,5 +1,31 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("../../state/profile", () => ({
+  loadProfile: async () => ({ name: "User", note: "", config: {} }),
+  patchProfile: async () => ({ name: "User", note: "", config: {} }),
+}));
+vi.mock("../../state/effective", () => ({
+  loadEffectiveConfig: async () => ({
+    party: {
+      party_generation: {},
+      universe_generation: { user: {}, party: { pacing: {} } },
+    },
+  }),
+}));
+vi.mock("../../state/seeds", () => ({
+  loadSeeds: async () => [],
+  reimportSeeds: async () => ({ report: { updated: [], unchanged: [], skipped: [] }, seeds: [] }),
+  seedLabel: (id: string) => id,
+  seedStatusText: (seed: { status: string }) => seed.status,
+  seedSummary: () => ({ total: 0, edited: 0, outdated: 0 }),
+}));
+vi.mock("../../state/defaults", () => ({ loadDefaults: async () => ({}) }));
+vi.mock("../../state/connections", () => ({
+  connections: { load: async () => [] },
+  connectionsFor: () => [],
+}));
+
 import "./settings-profile";
 import type { SettingsProfile } from "./settings-profile";
 import type { Defaults } from "../../api/types";

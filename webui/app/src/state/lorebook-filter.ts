@@ -6,8 +6,8 @@ export function entryTags(spec: LorebookSpec): string[] {
   const tags: string[] = [];
   if ((spec.on_turn_count ?? 0) > 0) tags.push("turn");
   const match = spec.match ?? {};
-  const keyword = match.keyword ?? spec.keyword;
-  const score = match.score_match ?? spec.score_match;
+  const keyword = match.keyword;
+  const score = match.score_match;
   if ((keyword?.list?.length ?? 0) > 0 || score?.enabled === true) tags.push("keyword");
   if ((spec.probability ?? 0) > 0) tags.push("probability");
   return tags;
@@ -20,8 +20,8 @@ export function entryMeta(spec: LorebookSpec): string {
   if (cadence === 1) parts.push("every turn");
   else if (cadence > 1) parts.push(`every ${cadence} turns`);
   const match = spec.match ?? {};
-  const keyword = match.keyword ?? spec.keyword;
-  const score = match.score_match ?? spec.score_match;
+  const keyword = match.keyword;
+  const score = match.score_match;
   const words = keyword?.list?.length ?? 0;
   if (words > 0) parts.push(`${words} keyword${words === 1 ? "" : "s"}`);
   if (score?.enabled === true) parts.push("BM25");

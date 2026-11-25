@@ -7,6 +7,7 @@
 // one cache + one in-tab write queue so reads and writes stay ordered.
 import { api } from "../api/client";
 import { publishChange, subscribeChange } from "./changes";
+import { invalidateEffectiveConfig } from "./effective";
 
 export interface UserProfile {
   name: string;
@@ -39,18 +40,63 @@ export function normalizeProfile(raw: {
 }
 
 /**
- * Shallow-merges a config patch over the existing config. Nested domains are
- * owned whole by their writer, so the merge stays at the top level; `clear`
- * removes keys (the same semantics as the server's PATCH).
+ * Mirrors the server's profile write rule (`sparse.MergeDeep`): objects merge
+ * recursively, `null` deletes a leaf, arrays/scalars replace, and `clear`
+ * removes a top-level key or a dotted leaf (`image.image_steps`) after the
+ * patch. Keeping this in sync matters because the cache is updated before the
+ * server response arrives.
  */
 export function mergeConfig(
   existing: Record<string, unknown> | undefined,
   patch: Record<string, unknown>,
   clear?: string[],
 ): Record<string, unknown> {
-  const merged = { ...(existing ?? {}) };
-  for (const key of clear ?? []) delete merged[key];
-  return { ...merged, ...patch };
+  const merged = mergeObjects(existing ?? {}, patch);
+  for (const path of clear ?? []) deletePath(merged, path);
+  return merged;
+}
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function copyValue(value: unknown): unknown {
+  if (isPlainObject(value)) return mergeObjects(value, {});
+  if (Array.isArray(value)) return [...value];
+  return value;
+}
+
+function mergeObjects(
+  base: Record<string, unknown>,
+  patch: Record<string, unknown>,
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(base)) out[key] = copyValue(value);
+  for (const [key, value] of Object.entries(patch)) {
+    if (value === null) {
+      delete out[key];
+      continue;
+    }
+    out[key] = isPlainObject(value) && isPlainObject(out[key])
+      ? mergeObjects(out[key] as Record<string, unknown>, value)
+      : copyValue(value);
+  }
+  return out;
+}
+
+function deletePath(root: Record<string, unknown>, path: string): void {
+  const parts = path.split(".");
+  let current: Record<string, unknown> = root;
+  for (let i = 0; i < parts.length; i++) {
+    const part = parts[i];
+    if (i === parts.length - 1) {
+      delete current[part];
+      return;
+    }
+    const next = current[part];
+    if (!isPlainObject(next)) return;
+    current = next;
+  }
 }
 
 /** The cached profile, or null before the first load. */
@@ -107,6 +153,7 @@ export function patchProfile(patch: ProfilePatch): Promise<UserProfile> {
     const saved = await api.user.patch(patch);
     current = normalizeProfile(saved);
     emit();
+    invalidateEffectiveConfig();
     publishChange("profile", {
       name: current.name,
       keys: Object.keys(patch.config ?? {}),
@@ -136,6 +183,7 @@ export function saveUserConfig(
       const saved = await api.user.patch(body);
       current = normalizeProfile(saved);
       emit();
+      invalidateEffectiveConfig();
       publishChange("profile", { keys: Object.keys(patch), clear: clear ?? [] });
       return current.config;
     } catch (err) {

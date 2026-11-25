@@ -4,6 +4,13 @@
 	"app": {
 		"listen": "127.0.0.1",   // bind host or host:port; 0.0.0.0 / :: binds all
 		"port": 8080,             // used when listen names no port (no CIDR ranges)
+		"starter": {
+			// Shipped content the first-load picker preselects. Names match a
+			// card's name or display name, case-insensitively. An empty list
+			// selects nothing (never "everything").
+			"universes": ["LIES", "Tavern", "Direct Chat"],
+			"characters": []
+		},
 		"sqlite": {
 			"synchronous": "normal",  // full | normal | off (app-wide DB durability)
 			"busy_timeout_ms": 5000,  // wait for a competing writer

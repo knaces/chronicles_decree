@@ -100,6 +100,13 @@ var historySettingsLayer = settingsLayer[HistorySettings, HistorySettingsPatch]{
 	apply:      func(s HistorySettings, p *HistorySettingsPatch) HistorySettings { return s.apply(p) },
 }
 
+// ProfileHistorySettings resolves the history layer without a chat override:
+// the value the Profile editor shows before a chat exists.
+func (m *Manager) ProfileHistorySettings(ctx context.Context) HistorySettings {
+	inherited, _ := historySettingsLayer.layers(ctx, m, nil)
+	return inherited
+}
+
 // historySettingsLayers returns inherited profile settings and the
 // effective settings after the chat override.
 func (m *Manager) historySettingsLayers(ctx context.Context, settings map[string]string) (HistorySettings, HistorySettings) {

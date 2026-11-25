@@ -12,6 +12,18 @@ import (
 func member(id int64) *int64 { return &id }
 func intPtr(v int) *int      { return &v }
 
+// The action-writer block is an instruction tail, not lore: instruction-scoped
+// request rules must be able to patch it.
+func TestBlockGroupActionWriterIsInstruction(t *testing.T) {
+	t.Parallel()
+	if got := prompt.BlockGroup(scroll.SourceActionWriter); got != regex.GroupInstruction {
+		t.Fatalf("action writer group = %q, want %q", got, regex.GroupInstruction)
+	}
+	if got := prompt.BlockGroup(scroll.SourceLorebookAppend); got != regex.GroupLore {
+		t.Fatalf("lore append group = %q, want %q", got, regex.GroupLore)
+	}
+}
+
 func inbound(t *testing.T, rules ...regex.Rule) *regex.Engine {
 	t.Helper()
 	engine, errs := regex.CompileUser(rules, "User")

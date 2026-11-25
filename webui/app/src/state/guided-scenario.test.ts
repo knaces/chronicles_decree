@@ -4,6 +4,7 @@ import {
   GUIDED_EXAMPLE_LIMIT,
   buildScenarioSource,
   fitsGuidedContext,
+  guidedFitWarning,
   guidedTakenNames,
   sampleScenarios,
   scenarioNameError,
@@ -87,5 +88,11 @@ describe("guided scenario helpers", () => {
     expect(fitsGuidedContext(32000 - 1536 + 1, 32000, 1536)).toBe(false);
     expect(fitsGuidedContext(32000, 32000)).toBe(false);
     expect(fitsGuidedContext(999999, 0)).toBe(true);
+  });
+
+  it("renders the guard label from the server cap", () => {
+    expect(guidedFitWarning(1536)).toContain("1,536");
+    expect(guidedFitWarning(0)).not.toContain("4,096");
+    expect(guidedFitWarning(0)).toContain("provider");
   });
 });

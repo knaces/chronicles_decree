@@ -7,38 +7,6 @@ import (
 	"testing"
 )
 
-func TestParseAppliesFallbacks(t *testing.T) {
-	t.Parallel()
-	d, err := Parse([]byte(`{
-		// annotated template
-		"app": {"port": 9000, "listen": "0.0.0.0"},
-		"user": {"party_generation": {"group": "GROUP"}}
-	}`))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if d.App.Port != 9000 || d.App.Listen != "0.0.0.0" {
-		t.Fatalf("app = %+v", d.App)
-	}
-	if d.User.PartyGeneration.Group != "GROUP" {
-		t.Fatalf("group pre = %q", d.User.PartyGeneration.Group)
-	}
-	if d.User.PartyGeneration.Single == "" {
-		t.Fatal("single pre fallback missing")
-	}
-}
-
-func TestParseDefaultsOnEmpty(t *testing.T) {
-	t.Parallel()
-	d, err := Parse([]byte(`{}`))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if d.App.Port != 8080 || d.App.Listen != "127.0.0.1" {
-		t.Fatalf("app defaults = %+v", d.App)
-	}
-}
-
 func TestLoadShippedGuidedTemplates(t *testing.T) {
 	t.Parallel()
 	d, err := Load(filepath.Join("..", "..", "..", "defaults"))
@@ -119,46 +87,6 @@ func TestInstructGroupingParseAndMerge(t *testing.T) {
 	}
 }
 
-func TestCompanionDefaults(t *testing.T) {
-	t.Parallel()
-	d, err := Parse([]byte(`{"app":{"companion":{"autolaunch":true,"listen":"127.0.0.1","port":8099,"python":"/usr/bin/python3.12","venv":"/opt/llm"}}}`))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if !d.App.Companion.AutoLaunch || d.App.Companion.Listen != "127.0.0.1" || d.App.Companion.Port != 8099 {
-		t.Fatalf("companion = %+v", d.App.Companion)
-	}
-	if d.App.Companion.Python != "/usr/bin/python3.12" || d.App.Companion.Venv != "/opt/llm" {
-		t.Fatalf("companion overrides = %+v", d.App.Companion)
-	}
-	empty, _ := Parse([]byte(`{}`))
-	if empty.App.Companion.Port != 8099 || empty.App.Companion.Listen != "127.0.0.1" ||
-		empty.App.Companion.AutoLaunch {
-		t.Fatalf("companion fallback = %+v", empty.App.Companion)
-	}
-}
-
-func TestSQLiteDefaults(t *testing.T) {
-	t.Parallel()
-	d, err := Parse([]byte(`{}`))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if d.App.SQLite.BusyTimeoutMS != 5000 || d.App.SQLite.CacheSizeKiB != 8000 ||
-		d.App.SQLite.TempStore != "memory" || d.App.SQLite.MmapSizeMB != 16 ||
-		d.App.Spaces.IdleMinutes != 30 {
-		t.Fatalf("sqlite/spaces defaults = %+v / %+v", d.App.SQLite, d.App.Spaces)
-	}
-	custom, err := Parse([]byte(`{"app":{"sqlite":{"cache_size_kib":4000,"mmap_size_mb":-1},"spaces":{"idle_minutes":5}}}`))
-	if err != nil {
-		t.Fatalf("Parse custom: %v", err)
-	}
-	if custom.App.SQLite.CacheSizeKiB != 4000 || custom.App.SQLite.MmapSizeMB != -1 ||
-		custom.App.Spaces.IdleMinutes != 5 {
-		t.Fatalf("custom = %+v / %+v", custom.App.SQLite, custom.App.Spaces)
-	}
-}
-
 func TestLoadDirMergesDefinesThenConfigs(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
@@ -186,17 +114,6 @@ func TestLoadDirMergesDefinesThenConfigs(t *testing.T) {
 	}
 	if d.User.PartyPrefix != "B" || d.User.Scroll.TurnGrouping != "party_rows" {
 		t.Fatalf("user = %+v", d.User)
-	}
-}
-
-func TestLoadDirMissingSectionsFallBack(t *testing.T) {
-	t.Parallel()
-	d, err := Load(filepath.Join(t.TempDir(), "absent"))
-	if err != nil {
-		t.Fatalf("missing defaults dir: %v", err)
-	}
-	if d.App.Port == 0 && d.User.PartyPrefix == "" {
-		t.Fatalf("fallbacks missing: %+v", d)
 	}
 }
 
@@ -266,24 +183,6 @@ func TestShippedDefaultsParse(t *testing.T) {
 	}
 }
 
-// TestEnsureUserBackfillsFocusInstructions pins the profile-snapshot backfill:
-// stored keys win (including an explicit empty "blank"), missing keys inherit.
-func TestEnsureUserBackfillsFocusInstructions(t *testing.T) {
-	t.Parallel()
-	u := EnsureUser(User{Image: ImageDefaults{
-		FocusInstructions: map[string]string{"npc": "custom npc", "blank": ""},
-	}})
-	if u.Image.FocusInstructions["npc"] != "custom npc" {
-		t.Fatalf("npc override lost: %+v", u.Image.FocusInstructions)
-	}
-	if u.Image.FocusInstructions["blank"] != "" {
-		t.Fatalf("explicit blank was overwritten: %+v", u.Image.FocusInstructions)
-	}
-	if u.Image.FocusInstructions["active"] == "" {
-		t.Fatalf("missing focus instruction was not backfilled: %+v", u.Image.FocusInstructions)
-	}
-}
-
 func TestPacingDirective(t *testing.T) {
 	t.Parallel()
 	p := Pacing{Select: []string{"a", "b"}}
@@ -323,19 +222,6 @@ func TestParseCompressionDefaults(t *testing.T) {
 	}
 }
 
-func TestCompressionFallbackHasLLMLinguaKnobs(t *testing.T) {
-	t.Parallel()
-	d, err := Parse([]byte(`{}`))
-	if err != nil {
-		t.Fatalf("Parse: %v", err)
-	}
-	if len(d.App.Compression.Server.ForceTokens) != len(defaultForceTokens) ||
-		!d.App.Compression.Server.DropConsecutive ||
-		d.App.Compression.Model == "" {
-		t.Fatalf("fallback compression = %+v", d.App.Compression)
-	}
-}
-
 func TestParsePartyWrap(t *testing.T) {
 	t.Parallel()
 	d, err := Parse([]byte(`{"user":{"party_prefix":"### {{self}}","party_suffix":"END"}}`))
@@ -347,35 +233,35 @@ func TestParsePartyWrap(t *testing.T) {
 	}
 }
 
-// TestMergeScrollExplicitBudgetZeros pins new-style budget ownership: an
-// explicit mode makes lore caps literal, so 0 disables a side instead of
-// inheriting the shipped default.
-func TestMergeScrollExplicitBudgetZeros(t *testing.T) {
+// TestParseKeepsPartialValues pins that Parse never invents shipped text: a
+// partial document keeps its zero values, and the shipped files are the only
+// source of prompt defaults.
+func TestParseKeepsPartialValues(t *testing.T) {
 	t.Parallel()
-	base := EnsureUser(User{}).Scroll
-	stored := map[string]any{
-		"lore": map[string]any{"max_tokens": 12000, "max_percent": 25},
-		"budget": map[string]any{
-			"mode": "advanced", "lore_tokens": 0, "lore_percent": 0,
-			"allow_lore_overage": false,
-			"recent_rounds":      4,
-		},
+	d, err := Parse([]byte(`{
+		// annotated template
+		"app": {"port": 9000, "listen": "0.0.0.0"},
+		"user": {"party_generation": {"group": "GROUP"}}
+	}`))
+	if err != nil {
+		t.Fatalf("Parse: %v", err)
 	}
-	merged := MergeScroll(base, stored)
-	if merged.Budget.LoreTokens != 0 || merged.Budget.LorePercent != 0 {
-		t.Fatalf("lore caps = %d/%d, want explicit 0/0", merged.Budget.LoreTokens, merged.Budget.LorePercent)
+	if d.App.Port != 9000 || d.App.Listen != "0.0.0.0" {
+		t.Fatalf("app = %+v", d.App)
 	}
-	if merged.Budget.AllowLoreOverage {
-		t.Fatal("allow_lore_overage should be explicit false")
+	if d.User.PartyGeneration.Group != "GROUP" {
+		t.Fatalf("group = %q", d.User.PartyGeneration.Group)
 	}
-	if merged.Budget.RecentRounds != 4 {
-		t.Fatalf("recent rounds = %d", merged.Budget.RecentRounds)
+	if d.User.PartyGeneration.Single != "" {
+		t.Fatalf("Parse invented prompt text: %q", d.User.PartyGeneration.Single)
 	}
-	// Legacy-only profiles still migrate their lore caps.
-	legacy := MergeScroll(base, map[string]any{
-		"lore": map[string]any{"max_tokens": 5000, "max_percent": 20},
-	})
-	if legacy.Budget.LoreTokens != 5000 || legacy.Budget.LorePercent != 20 {
-		t.Fatalf("legacy lore migration = %d/%d", legacy.Budget.LoreTokens, legacy.Budget.LorePercent)
+}
+
+// TestLoadMissingDirFails pins the C1 decision: a missing defaults tree is a
+// startup error instead of a silent built-in fallback.
+func TestLoadMissingDirFails(t *testing.T) {
+	t.Parallel()
+	if _, err := Load(filepath.Join(t.TempDir(), "absent")); err == nil {
+		t.Fatal("missing defaults directory should fail")
 	}
 }

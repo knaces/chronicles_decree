@@ -8,11 +8,12 @@ import {
   PARTY_MIN,
   PROMPT_MAX,
   PROMPT_MIN,
+  LAYOUT_DEFAULTS,
   layoutConfig,
   loadLayout,
-  railKeyWidth,
   saveLayout,
 } from "../../state/layout";
+import "../ui/ui-splitter";
 import "./chat-history";
 import "./chat-search-panel";
 import "./budget-bar";
@@ -113,64 +114,9 @@ export class ChatWorkspace extends LitElement {
         padding-left: 0;
         padding-right: 0;
       }
-      .splitter {
+      ui-splitter {
         flex: 0 0 6px;
-        cursor: ns-resize;
-        touch-action: none;
-        user-select: none;
-        border: 1px solid #333;
-        background: transparent;
-      }
-      .splitter:hover {
-        border-color: var(--accent);
-      }
-      .rail-splitter {
-        position: relative;
-        cursor: ew-resize;
-        touch-action: none;
-        user-select: none;
-        background: transparent;
         align-self: stretch;
-        min-height: 0;
-        transition: background 0.15s;
-      }
-      .rail-splitter:hover {
-        background: rgba(124, 156, 255, 0.07);
-      }
-      .rail-splitter::before {
-        content: "";
-        position: absolute;
-        top: 0;
-        bottom: 0;
-        left: 3px;
-        width: 2px;
-        border-radius: 1px;
-        background: var(--border-strong);
-      }
-      .rail-splitter::after {
-        content: "";
-        position: absolute;
-        top: 50%;
-        left: 2px;
-        width: 4px;
-        height: 24px;
-        transform: translateY(-50%);
-        border-radius: 2px;
-        opacity: 0.85;
-        background-image: radial-gradient(var(--muted) 1px, transparent 1px);
-        background-size: 4px 4px;
-      }
-      .rail-splitter:hover::before,
-      .rail-splitter:focus-visible::before {
-        background: var(--accent);
-      }
-      .rail-splitter:hover::after,
-      .rail-splitter:focus-visible::after {
-        opacity: 1;
-        background-image: radial-gradient(var(--accent) 1px, transparent 1px);
-      }
-      .rail-splitter:focus-visible {
-        outline: none;
       }
       @media (max-width: 1100px) {
         main.party-open.activity-open {
@@ -186,6 +132,9 @@ export class ChatWorkspace extends LitElement {
           grid-template-columns: 1fr;
         }
         .rail-splitter {
+          display: none;
+        }
+        ui-splitter {
           display: none;
         }
         /* Rails become drawers instead of disappearing: the toolbar toggles
@@ -266,8 +215,6 @@ export class ChatWorkspace extends LitElement {
   private saveTimer?: number;
   private unsubscribeStore?: () => void;
   private lastBudget: unknown = null;
-  /** Active splitter drag cleanup (listeners + body selection). */
-  private dragCleanup: (() => void) | null = null;
 
   constructor() {
     super();
@@ -299,8 +246,6 @@ export class ChatWorkspace extends LitElement {
   }
 
   disconnectedCallback(): void {
-    this.dragCleanup?.();
-    this.dragCleanup = null;
     if (this.saveTimer) window.clearTimeout(this.saveTimer);
     this.unsubscribeStore?.();
     this.unsubscribeStore = undefined;
@@ -324,41 +269,20 @@ export class ChatWorkspace extends LitElement {
     }
   }
 
-  private startRailResize(event: PointerEvent, side: "party" | "activity"): void {
-    event.preventDefault();
-    this.layoutTouched = true;
-    this.dragCleanup?.();
-    const startX = event.clientX;
-    const startWidth = side === "party" ? this._partyWidth : this._activityWidth;
-    const previousSelect = document.body.style.userSelect;
-    document.body.style.userSelect = "none";
-    const onMove = (move: PointerEvent) => {
-      const delta = move.clientX - startX;
-      this.setRailWidth(side, side === "party" ? startWidth + delta : startWidth - delta);
-    };
-    const stop = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      document.body.style.userSelect = previousSelect;
-      if (this.dragCleanup === stop) this.dragCleanup = null;
-    };
-    const onUp = () => {
-      stop();
-      this.saveRailWidths();
-    };
-    this.dragCleanup = stop;
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-  }
-
-  /** Arrow keys move the divider; Home/End jump to the bounds. */
-  private onRailKey(event: KeyboardEvent, side: "party" | "activity"): void {
+  private resizeRail(side: "party" | "activity", width: number): void {
     const current = side === "party" ? this._partyWidth : this._activityWidth;
-    const next = railKeyWidth(side, event.key, current);
-    if (next === null) return;
-    event.preventDefault();
+    const next = Math.round(width);
+    if (next === current) return;
     this.layoutTouched = true;
     this.setRailWidth(side, next);
+    this.scheduleSave();
+  }
+
+  private resizePrompt(height: number): void {
+    const next = Math.max(PROMPT_MIN, Math.min(PROMPT_MAX, Math.round(height)));
+    if (next === this._promptHeight) return;
+    this.layoutTouched = true;
+    this._promptHeight = next;
     this.scheduleSave();
   }
 
@@ -380,33 +304,6 @@ export class ChatWorkspace extends LitElement {
       activityWidth: this._activityWidth,
       promptHeight: this._promptHeight,
     });
-  }
-
-  private startPromptResize(event: PointerEvent): void {
-    event.preventDefault();
-    this.layoutTouched = true;
-    this.dragCleanup?.();
-    const startY = event.clientY;
-    const startHeight = this._promptHeight;
-    const previousSelect = document.body.style.userSelect;
-    document.body.style.userSelect = "none";
-    const onMove = (move: PointerEvent) => {
-      const next = startHeight - (move.clientY - startY);
-      this._promptHeight = Math.max(PROMPT_MIN, Math.min(PROMPT_MAX, Math.round(next)));
-    };
-    const stop = () => {
-      window.removeEventListener("pointermove", onMove);
-      window.removeEventListener("pointerup", onUp);
-      document.body.style.userSelect = previousSelect;
-      if (this.dragCleanup === stop) this.dragCleanup = null;
-    };
-    const onUp = () => {
-      stop();
-      this.saveRailWidths();
-    };
-    this.dragCleanup = stop;
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
   }
 
   /** Opens the inline search strip, optionally running a query. */
@@ -442,19 +339,16 @@ export class ChatWorkspace extends LitElement {
                 >×</button>
                 <party-manager></party-manager>
               </aside>
-              <div
-                class="rail-splitter"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize the party rail"
-                aria-valuemin=${PARTY_MIN}
-                aria-valuemax=${PARTY_MAX}
-                aria-valuenow=${this._partyWidth}
-                tabindex="0"
-                title="drag or use arrow keys to resize the party rail"
-                @pointerdown=${(e: PointerEvent) => this.startRailResize(e, "party")}
-                @keydown=${(e: KeyboardEvent) => this.onRailKey(e, "party")}
-              ></div>
+              <ui-splitter
+                axis="x"
+                .value=${this._partyWidth}
+                .min=${PARTY_MIN}
+                .max=${PARTY_MAX}
+                .defaultValue=${LAYOUT_DEFAULTS.partyWidth}
+                label="Resize the party rail"
+                @resize=${(event: CustomEvent<number>) =>
+                  this.resizeRail("party", event.detail)}
+              ></ui-splitter>
             `
           : null}
         <div class="left">
@@ -466,24 +360,31 @@ export class ChatWorkspace extends LitElement {
           <chat-search-panel></chat-search-panel>
           <chat-history></chat-history>
           <media-rail ?collapsed=${this.mediaCollapsed}></media-rail>
-          <div class="splitter" title="drag to resize prompt" @pointerdown=${this.startPromptResize}></div>
+          <ui-splitter
+            axis="y"
+            invert
+            .value=${this._promptHeight}
+            .min=${PROMPT_MIN}
+            .max=${PROMPT_MAX}
+            .defaultValue=${LAYOUT_DEFAULTS.promptHeight}
+            label="Resize the prompt"
+            @resize=${(event: CustomEvent<number>) => this.resizePrompt(event.detail)}
+          ></ui-splitter>
           <prompt-bar style=${`--prompt-h:${this._promptHeight}px`}></prompt-bar>
         </div>
         ${this.activityOpen
           ? html`
-              <div
-                class="rail-splitter"
-                role="separator"
-                aria-orientation="vertical"
-                aria-label="Resize the activity rail"
-                aria-valuemin=${ACTIVITY_MIN}
-                aria-valuemax=${ACTIVITY_MAX}
-                aria-valuenow=${this._activityWidth}
-                tabindex="0"
-                title="drag or use arrow keys to resize the activity rail"
-                @pointerdown=${(e: PointerEvent) => this.startRailResize(e, "activity")}
-                @keydown=${(e: KeyboardEvent) => this.onRailKey(e, "activity")}
-              ></div>
+              <ui-splitter
+                axis="x"
+                invert
+                .value=${this._activityWidth}
+                .min=${ACTIVITY_MIN}
+                .max=${ACTIVITY_MAX}
+                .defaultValue=${LAYOUT_DEFAULTS.activityWidth}
+                label="Resize the activity rail"
+                @resize=${(event: CustomEvent<number>) =>
+                  this.resizeRail("activity", event.detail)}
+              ></ui-splitter>
               <aside
                 class="activity"
                 @pointerdown=${(e: PointerEvent) => this.startDrawerSwipe(e, "right")}

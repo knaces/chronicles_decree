@@ -220,3 +220,38 @@ describe("party settings draft", () => {
     expect(chatPatch.clear).toBeUndefined();
   });
 });
+
+describe("effectiveParty base layer", () => {
+  it("inherits profile values and lets a raw patch win", () => {
+    const base: PartySettings = {
+      ...DEFAULT_PARTY_SETTINGS,
+      display: "panel",
+      party_generation: {
+        ...DEFAULT_PARTY_SETTINGS.party_generation,
+        single: "profile single",
+        post_instruct: "profile post",
+      },
+      universe_generation: {
+        ...DEFAULT_PARTY_SETTINGS.universe_generation,
+        party: {
+          ...DEFAULT_PARTY_SETTINGS.universe_generation.party,
+          final_instruct: "profile final",
+        },
+      },
+    };
+    const inherited = effectiveParty({}, {}, base);
+    expect(inherited.display).toBe("panel");
+    expect(inherited.party_generation.single).toBe("profile single");
+    expect(inherited.universe_generation.party.final_instruct).toBe("profile final");
+
+    const edited = effectiveParty(
+      { display: "both", party_generation: { single: "chat single" } },
+      {},
+      base,
+    );
+    expect(edited.display).toBe("both");
+    expect(edited.party_generation.single).toBe("chat single");
+    expect(edited.party_generation.post_instruct).toBe("profile post");
+    expect(edited.universe_generation.party.final_instruct).toBe("profile final");
+  });
+});

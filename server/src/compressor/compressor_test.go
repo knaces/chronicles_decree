@@ -13,7 +13,7 @@ import (
 
 func TestConfigFromProfile(t *testing.T) {
 	t.Parallel()
-	base := DefaultConfig()
+	base := testConfig()
 	cfg := ConfigFromProfile(nil, base)
 	if !cfg.Enabled || cfg.Provider != "auto" || cfg.Model != DefaultModel || cfg.Rate != 0.65 ||
 		cfg.Endpoint != "http://127.0.0.1:8099/compress" ||
@@ -59,7 +59,7 @@ func TestKeepForLevel(t *testing.T) {
 // fallback for profiles without a level.
 func TestConfigFromProfileScrollLevel(t *testing.T) {
 	t.Parallel()
-	base := DefaultConfig()
+	base := testConfig()
 	level := func(value string) map[string]any {
 		return map[string]any{
 			"compressor": map[string]any{"rate": 0.9},
@@ -98,22 +98,22 @@ func TestConfigFromProfileScrollLevel(t *testing.T) {
 
 func TestProviderForCompanionHealth(t *testing.T) {
 	t.Parallel()
-	svc := New(nil, func(context.Context) Config { return DefaultConfig() }, nil)
+	svc := New(nil, func(context.Context) Config { return testConfig() }, nil)
 	svc.healthCheck = func(context.Context, string) bool { return false }
-	if got := svc.providerFor(DefaultConfig()).Name(); got != "heuristic" {
+	if got := svc.providerFor(testConfig()).Name(); got != "heuristic" {
 		t.Fatalf("down companion provider = %q", got)
 	}
-	svc = New(nil, func(context.Context) Config { return DefaultConfig() }, nil)
+	svc = New(nil, func(context.Context) Config { return testConfig() }, nil)
 	svc.healthCheck = func(context.Context, string) bool { return true }
-	if got := svc.providerFor(DefaultConfig()).Name(); got != "llmlingua2" {
+	if got := svc.providerFor(testConfig()).Name(); got != "llmlingua2" {
 		t.Fatalf("up companion provider = %q", got)
 	}
-	cfg := DefaultConfig()
+	cfg := testConfig()
 	cfg.Provider = "heuristic"
 	if got := svc.providerFor(cfg).Name(); got != "heuristic" {
 		t.Fatalf("explicit heuristic = %q", got)
 	}
-	cfg = DefaultConfig()
+	cfg = testConfig()
 	cfg.Endpoint = ""
 	if got := svc.providerFor(cfg).Name(); got != "heuristic" {
 		t.Fatalf("no endpoint provider = %q", got)
@@ -178,7 +178,7 @@ func TestConfigFromProfileServerQuantize(t *testing.T) {
 		"compressor": map[string]any{
 			"server": map[string]any{"quantize": "int8"},
 		},
-	}, DefaultConfig())
+	}, testConfig())
 	if cfg.Quantize != "int8" {
 		t.Fatalf("quantize = %q", cfg.Quantize)
 	}
@@ -186,7 +186,7 @@ func TestConfigFromProfileServerQuantize(t *testing.T) {
 		"compressor": map[string]any{
 			"server": map[string]any{"quantize": "q4"},
 		},
-	}, DefaultConfig())
+	}, testConfig())
 	if cfg.Quantize != "auto" {
 		t.Fatalf("invalid quantize = %q", cfg.Quantize)
 	}

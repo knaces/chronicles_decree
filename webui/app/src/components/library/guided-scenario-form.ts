@@ -2,13 +2,14 @@ import { LitElement, css, html } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import type { Connection, UniverseCard, UniverseScenario } from "../../api/types";
 import {
-  connectionSelectOptions,
+  connectionOptions,
   connections,
   connectionsFor,
 } from "../../state/connections";
 import "./guided-scenario-step";
 import "./guided-greeting-step";
 import "../ui/ui-dialog";
+import "../ui/ui-select";
 import "../ui/ui-stepper";
 
 type Step = "scenario" | "greetings";
@@ -153,13 +154,17 @@ export class GuidedScenarioForm extends LitElement {
   };
 
   render() {
-    const options = connectionSelectOptions(
-      this._list,
-      Number(this._connection),
-      this._list.length
-        ? "Choose a chat connection…"
-        : "No chat connections — add one in Settings → Connections",
-    );
+    const options = connectionOptions(this._list, {
+      head: [
+        {
+          key: "0",
+          label: this._list.length
+            ? "Choose a chat connection…"
+            : "No chat connections — add one in Settings → Connections",
+        },
+      ],
+      meta: ["type", "model"],
+    });
     const steps = [
       { id: "scenario", label: "Scenario", description: "Situation and rules" },
       {
@@ -180,16 +185,13 @@ export class GuidedScenarioForm extends LitElement {
           <div class="connection-row">
             <label class="field">
               <span>Chat connection</span>
-              <select
+              <ui-select
+                .items=${options}
                 .value=${this._connection}
-                @change=${(e: Event) => (this._connection = (e.target as HTMLSelectElement).value)}
-              >
-                ${options.map(
-                  (option) => html`<option value=${option.value} ?selected=${option.selected}>
-                    ${option.label}
-                  </option>`,
-                )}
-              </select>
+                searchable
+                @change=${(e: CustomEvent<{ key: string | number }>) =>
+                  (this._connection = String(e.detail.key))}
+              ></ui-select>
             </label>
             ${this._list.length === 0
               ? html`<span class="hint">Add a chat connection in Settings → Connections.</span>`

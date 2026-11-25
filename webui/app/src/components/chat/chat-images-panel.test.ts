@@ -8,10 +8,18 @@ const apiMock = vi.hoisted(() => ({
 }));
 const syncMock = vi.hoisted(() => ({ post: vi.fn(), on: vi.fn(() => () => {}) }));
 const toastMock = vi.hoisted(() => vi.fn());
+const effectiveMock = vi.hoisted(() => ({ load: vi.fn() }));
 
 vi.mock("../../api/client", () => ({ api: apiMock }));
 vi.mock("../../state/sync", () => ({ sync: syncMock }));
 vi.mock("../../state/toast", () => ({ toast: toastMock }));
+// The panel inherits the server-resolved profile image layer; there is no
+// client-side baseline any more, so the cache starts empty and the loader is
+// the only source.
+vi.mock("../../state/effective", () => ({
+  cachedEffectiveConfig: () => undefined,
+  loadEffectiveConfig: effectiveMock.load,
+}));
 
 import "./chat-images-panel";
 import type { ChatImagesPanel } from "./chat-images-panel";
@@ -100,6 +108,8 @@ beforeEach(() => {
   apiMock.connections.list.mockReset();
   syncMock.post.mockReset();
   toastMock.mockReset();
+  effectiveMock.load.mockReset();
+  effectiveMock.load.mockResolvedValue({ image: {} });
 });
 
 afterEach(() => {

@@ -139,8 +139,8 @@ export function connectionPayload(
         ?.checked
         ? {
             enabled: true,
-            min_window: Number(formValue(form, "party_specialized_min")) || 24000,
-            max_window: Number(formValue(form, "party_specialized_max")) || 48000,
+            min_window: Number(formValue(form, "party_specialized_min")) || 0,
+            max_window: Number(formValue(form, "party_specialized_max")) || 0,
           }
         : undefined,
       multimodal:

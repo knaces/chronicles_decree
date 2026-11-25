@@ -10,4 +10,4 @@ Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../temporary
 |---|---|
 | `server/src/api/endpoint.go:42` | return fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
 | `server/src/api/endpoint.go:146` | return "", "bridge", "", fmt.Errorf("%w: browser inference bridge is not implemented yet", apperr.ErrValidation) |
-| `server/src/defaults/types.go:67` | // TODO(release): set app.debug.reset_pre_auth=false in |
+| `server/src/defaults/types.go:96` | // TODO(release): set app.debug.reset_pre_auth=false in |

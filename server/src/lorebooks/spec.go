@@ -84,24 +84,10 @@ type VectorSpec struct {
 
 // ScoreSpec configures the score matcher. Enabled gates the whole score
 // block; BM25 holds the scorer knobs and vector the future RRF settings.
-// The flat k/b/tk fields are read fallbacks for pre-nested cards.
 type ScoreSpec struct {
 	Enabled *bool       `json:"enabled,omitempty"`
 	BM25    *BM25Spec   `json:"BM25,omitempty"`
 	Vector  *VectorSpec `json:"vector,omitempty"`
-
-	K    *float64 `json:"k,omitempty"`
-	B    *float64 `json:"b,omitempty"`
-	TopK *int     `json:"tk,omitempty"`
-}
-
-// score converts the wire block to the matcher's knob struct (nested
-// BM25 first, flat knobs as the fallback).
-func (s ScoreSpec) score() ScoreMatch {
-	if s.BM25 != nil {
-		return ScoreMatch{K: s.BM25.K, B: s.BM25.B, TopK: s.BM25.TopK}
-	}
-	return ScoreMatch{K: s.K, B: s.B, TopK: s.TopK}
 }
 
 // MatchSpec groups the matching configuration. The match window only
@@ -118,8 +104,7 @@ type MatchSpec struct {
 type ScoreMatch = textmatch.Score
 
 // Spec is the on-disk/HTTP shape. Nil fields take documented defaults.
-// `match` is the canonical matcher block; the flat fields below it are
-// read-only fallbacks for pre-`match` cards and character trigger JSON.
+// `match` is the only matcher block; there are no flat duplicates.
 type Spec struct {
 	Enabled *bool `json:"enabled,omitempty"`
 	// Description is the reference text injected into the prompt.
@@ -137,33 +122,6 @@ type Spec struct {
 	OnTurnCount     *int       `json:"on_turn_count,omitempty"`
 	Probability     *float64   `json:"probability,omitempty"` // 0..100
 	Match           *MatchSpec `json:"match,omitempty"`
-
-	// Deprecated flat matcher fields (nested `match` wins when present).
-	MatchTurns       *int        `json:"match_turns,omitempty"`
-	MatchTokenWindow *int        `json:"match_token_window,omitempty"`
-	Keyword          *Keyword    `json:"keyword,omitempty"`
-	ScoreMatch       *ScoreMatch `json:"score_match,omitempty"`
-}
-
-// MatchParts resolves the effective matcher configuration: the nested
-// block wins over the deprecated flat fields, key by key.
-func (s Spec) MatchParts() (matchTurns, matchTokens int, keyword *Keyword, score *ScoreSpec) {
-	keyword = s.Keyword
-	if s.ScoreMatch != nil {
-		score = &ScoreSpec{K: s.ScoreMatch.K, B: s.ScoreMatch.B, TopK: s.ScoreMatch.TopK}
-	}
-	if s.Match == nil {
-		return intValue(s.MatchTurns, 0), intValue(s.MatchTokenWindow, 0), keyword, score
-	}
-	matchTurns = intValue(s.Match.MatchTurns, intValue(s.MatchTurns, 0))
-	matchTokens = intValue(s.Match.MatchTokenWindow, intValue(s.MatchTokenWindow, 0))
-	if s.Match.Keyword != nil {
-		keyword = s.Match.Keyword
-	}
-	if s.Match.ScoreMatch != nil {
-		score = s.Match.ScoreMatch
-	}
-	return matchTurns, matchTokens, keyword, score
 }
 
 // Entry is the normalized engine view of a Spec.
@@ -291,30 +249,22 @@ func (s Spec) Normalize(name string) (Entry, error) {
 	if strings.TrimSpace(s.Description) == "" {
 		return Entry{}, fmt.Errorf("lorebook %q: description is required", name)
 	}
-	matchTurns, matchTokens, keyword, score := s.MatchParts()
+	matchTurns, matchTokens := DefaultMatchTurns, DefaultMatchTokenWindow
 	// A missing keyword block is an empty list (no keyword condition); an
 	// entry with no turn count and no probability setting is therefore
 	// always-on. An explicit probability (including 0) is a configured
 	// method, so it disables that fallback.
-	if keyword == nil {
-		keyword = &Keyword{}
-	}
+	keyword := &Keyword{}
+	var score *ScoreSpec
 	if s.Match != nil {
-		// Nested values win; a knob absent from both layers takes the
-		// documented default (an explicit 0 stays 0).
-		if s.Match.MatchTurns == nil && s.MatchTurns == nil {
-			matchTurns = DefaultMatchTurns
+		// An explicit value (including 0) stays; only an omitted knob takes
+		// the documented default.
+		matchTurns = intValue(s.Match.MatchTurns, matchTurns)
+		matchTokens = intValue(s.Match.MatchTokenWindow, matchTokens)
+		if s.Match.Keyword != nil {
+			keyword = s.Match.Keyword
 		}
-		if s.Match.MatchTokenWindow == nil && s.MatchTokenWindow == nil {
-			matchTokens = DefaultMatchTokenWindow
-		}
-	} else {
-		if s.MatchTurns == nil {
-			matchTurns = DefaultMatchTurns
-		}
-		if s.MatchTokenWindow == nil {
-			matchTokens = DefaultMatchTokenWindow
-		}
+		score = s.Match.ScoreMatch
 	}
 	turnType := strings.TrimSpace(s.TurnType)
 	if turnType == "" {
@@ -376,7 +326,9 @@ func (s Spec) Normalize(name string) (Entry, error) {
 	bm25Enabled := true
 	var vector *VectorSpec
 	if score != nil {
-		bm25 = score.score()
+		if score.BM25 != nil {
+			bm25 = ScoreMatch{K: score.BM25.K, B: score.BM25.B, TopK: score.BM25.TopK}
+		}
 		bm25Enabled = boolValue(score.Enabled, true)
 		vector = score.Vector
 		if vector != nil {

@@ -1,9 +1,12 @@
 # Agent Reference
 
-Start here when working in this repository. `readme.md` is canonical for design
-and [README.md](README.md) indexes the documentation set; [auth.md](auth.md),
-[systems.md](systems.md), [database.md](database.md), and [routing.md](routing.md)
-are the working maps.
+Start here when working in this repository. Current behavior is canonical in
+[../ARCHITECTURE.md](../ARCHITECTURE.md) and
+[subsystems/](subsystems/README.md); [README.md](README.md) indexes the whole
+documentation set, and `readme.md` at the repo root is the conceptual overview.
+Operational detail lives in [systems.md](systems.md), [database.md](database.md),
+and [routing.md](routing.md) until their material finishes migrating into
+`subsystems/`.
 
 ## Release status
 
@@ -174,8 +177,9 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
   cards, or shipped defaults. Read connection chat options through
   `api.ChatOptionsFromParams` / `ResolvedConnection.ChatOptions()`; never build
   a parallel provider-option object or a local cap/timeout that shadows an
-  existing setting. A second owner is a bug; see [plans/config-ownership.md](plans/config-ownership.md)
-  and D-145.
+  existing setting. A second owner is a bug; see [plans/scoped-configuration.md](plans/scoped-configuration.md)
+  (execution) and [plans/config-ownership.md](plans/config-ownership.md) (the
+  `CO-*` audit appendix), D-145.
 
 ## Working style
 

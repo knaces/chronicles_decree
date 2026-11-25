@@ -137,10 +137,15 @@ type ProfilePatch struct {
 	Clear  []string       `json:"clear,omitempty"`
 }
 
-// configDomains are the known `user.config` top-level domains. Values are
-// still open (the config is an escape hatch), but a clear name typo is
-// rejected instead of silently doing nothing.
-var configDomains = map[string]bool{
+// ConfigDomains is the known `user.config` top-level domain set. It exists only
+// to reject a clear-name typo; the merge policy itself is shape-driven
+// (`sparse.MergeDeep`), so a new domain needs no code change here to be written
+// or merged. Values are still open (the config is an escape hatch).
+//
+// Internal lifecycle markers (defaults_*, *_migrated) are deliberately absent:
+// clearing one would re-run a one-time migration or re-add a shipped preset the
+// user deleted, so a clear naming them is rejected.
+var ConfigDomains = map[string]bool{
 	"characters":          true,
 	"chat":                true,
 	"compressor":          true,
@@ -154,14 +159,13 @@ var configDomains = map[string]bool{
 	"image":               true,
 	"instruct_grouping":   true,
 	"layout":              true,
-	"lorebook":            true,
 	"party":               true,
 	"party_generation":    true,
+	"party_prefix":        true,
+	"party_suffix":        true,
 	"promptbook":          true,
 	"regex":               true,
 	"scroll":              true,
-	"state":               true,
-	"tokens":              true,
 	"ui":                  true,
 	"universe_generation": true,
 }
@@ -186,7 +190,7 @@ func (m *Manager) Patch(ctx context.Context, patch ProfilePatch) (Profile, error
 		if current.Config == nil {
 			current.Config = map[string]any{}
 		}
-		cfg, err := sparse.Merge(current.Config, patch.Config, patch.Clear, nil, configDomains)
+		cfg, err := sparse.MergeDeep(current.Config, patch.Config, patch.Clear, nil, ConfigDomains)
 		if err != nil {
 			return storage.UserRecord{}, err
 		}

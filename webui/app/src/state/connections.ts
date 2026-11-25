@@ -104,39 +104,6 @@ export function connectionOptions(
   return options;
 }
 
-export interface ConnectionSelectOption {
-  value: string;
-  label: string;
-  selected: boolean;
-}
-
-/**
- * Native `<option>` data for a connection picker with a zero sentinel and the
- * "not loaded" fallback for a saved id that is no longer in the list.
- */
-export function connectionSelectOptions(
-  list: readonly ConnectionLike[],
-  current: number,
-  zeroLabel: string,
-): ConnectionSelectOption[] {
-  const options: ConnectionSelectOption[] = [
-    { value: "0", label: zeroLabel, selected: current === 0 },
-    ...list.map((connection) => ({
-      value: String(connection.id),
-      label: connection.name,
-      selected: connection.id === current,
-    })),
-  ];
-  if (current > 0 && !list.some((connection) => connection.id === current)) {
-    options.push({
-      value: String(current),
-      label: `connection #${current} (not loaded — reload)`,
-      selected: true,
-    });
-  }
-  return options;
-}
-
 const POLL_MS = 30_000;
 
 type Listener = (connections: Connection[]) => void;

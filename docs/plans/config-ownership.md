@@ -1,11 +1,41 @@
 # Configuration ownership audit
 
-**Status:** Deferred (large) 2026-11-24.
+**Status:** Absorbed (2026-11-24) by
+[scoped-configuration.md](scoped-configuration.md). Keep this page as the
+detailed `CO-*` audit appendix; scope decisions and execution live in the
+umbrella plan.
 **Related:** D-145, [systems.md](../systems.md), [agent-reference.md](../agent-reference.md), [deferred.md](../deferred.md).
 **Evidence:** guided generation built a fresh `api.ChatOptions` and its own
 fixed completion reserve while the selected connection's `params.chat` already
 owned the cap, sampling, timeout, and stream flag. The duplicate compiled and
 "worked", so nothing pointed at the second owner until a greeting was truncated.
+
+## Seeded findings (2026-11-24)
+
+[source-audit-2026-11-24.md](../source-audit-2026-11-24.md) contains the first
+candidate `CO-01..CO-29` set from a read-only sweep. Do not re-audit these from
+scratch; verify them into the matrix and close them in slices. The highest-value
+seeds:
+
+- `CO-05`: `defaults/fallback.go` is a full second copy of shipped prompt text
+  and values, applied on every parse; it has already drifted, and an older
+  profile snapshot backfills only a hand-listed subset from the shipped file.
+- `CO-01` / `CO-03`: add `api.ImageOptionsFromParams`/`rc.ImageOptions()` and
+  `ChatOptions.OutputCap()`; remove the `chat`-private image parser and the two
+  guided cap derivations.
+- `CO-16`: the connection form writes `party_specialized` min/max
+  `24000/48000` when blank, overriding the server's "max 0 inherits the
+  connection context size" rule.
+- `CO-07`/`CO-08`: compression keep `0.65` is re-hardcoded in the lorebook
+  preview, while `scroll.lore.compress_rate` is dead; route the preview through
+  the effective Scroll level.
+- `CO-09`/`CO-10`/`CO-11`: history pull windows, default concurrency, and image
+  timeouts each have several unnamed defaults in different layers.
+- `CO-19`: `GET /defaults` has two handlers/caches; production serves only the
+  app file, while docs disagree (see also B-205/D-206).
+- `CO-22..CO-25`: dead config (`IgnoreTypedKeys`, `ImageOptions` reserved
+  fields, unused `user.config` domains, flat lorebook matcher fields) can be
+  deleted because the software is unreleased.
 
 ## Why
 
@@ -96,11 +126,13 @@ recorded in the owner map, and pinned by tests.
 
 ## Method
 
-**Phase 0 - Inventory harness (read-only).** Build
-`docs/config-ownership.md`: value, owner, producer/UI, storage, parser,
-consumer(s), tests, and status (`canonical`, `duplicate`, `second-parser`,
-`intentional`, `dead`). Record findings as stable `CO-###` IDs. Add the grep
-commands used. Do not change runtime code in this phase.
+**Phase 0 - Inventory harness (read-only).** Build the owner matrix
+(`docs/plans/scoped-configuration.md` C0; now
+`docs/subsystems/configuration.md`):
+value, owner, producer/UI, storage, parser, consumer(s), tests, and status
+(`canonical`, `duplicate`, `second-parser`, `intentional`, `dead`). Record
+findings as stable `CO-###` IDs. Add the grep commands used. Do not change
+runtime code in this phase.
 
 **Phase 1 - Server path audit.** Trace each generation entry point end to end
 and record the exact options source. Find duplicate `params.chat`/
@@ -122,12 +154,12 @@ mirrors and guards → sparse/default layers. Each slice deletes the duplicate,
 routes through the owner, adds the inheritance/absence test, and updates docs.
 No slice mixes feature changes with config cleanup.
 
-**Phase 5 - Guardrails.** Document the canonical map in
-`docs/config-ownership.md` and reference it from `docs/systems.md`. Consider a
-grep/test check that rejects non-test `api.ChatOptions{...}` construction
-outside the resolver layer, and a test that every connection-driven entry point
-uses `rc.ChatOptions()`/`api.ChatOptionsFromParams`. Keep the AGENTS ownership
-rule as the review checklist.
+**Phase 5 - Guardrails.** Keep the canonical map in the scoped-configuration
+plan/C0 matrix and reference it from `docs/systems.md`. Consider a grep/test
+check that rejects non-test `api.ChatOptions{...}` construction outside the
+resolver layer, and a test that every connection-driven entry point uses
+`rc.ChatOptions()`/`api.ChatOptionsFromParams`. Keep the AGENTS ownership rule
+as the review checklist.
 
 ## Known seeds
 
@@ -152,8 +184,8 @@ rule as the review checklist.
 
 ## Deliverables
 
-- `docs/config-ownership.md` with the owner map, the matrix, and `CO-###`
-  findings, kept current.
+- The owner matrix and `CO-###` findings, kept current (appendix here; execution
+  in `scoped-configuration.md`).
 - One consolidation slice per duplicate owner, each with inheritance/absence
   tests.
 - A list of intentional overrides with call-site comments and tests.
@@ -170,8 +202,7 @@ rule as the review checklist.
   caps or timeouts.
 - A missing owner value stays missing: no hidden fallback overrides it.
 - Intentional overrides are few, named, commented, and tested.
-- `docs/config-ownership.md` has no unresolved duplicate-owner or
-  second-parser rows.
+- The owner matrix has no unresolved duplicate-owner or second-parser rows.
 - `scripts/check.ps1` and live smokes across chat, party, universe, guided, and
   image generation pass.
 

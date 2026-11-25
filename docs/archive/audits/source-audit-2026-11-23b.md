@@ -195,7 +195,7 @@ These were driven through the real HTTP API and the real browser UI, not mocks.
 | A-18 | Staged restore rejects any DB whose `schema_version` is newer than this build's per-tier maximum (`storage.CurrentSchemaVersions`). |
 | U-11 | Docs now match the built menu: landing is Search history → Universes → Promptbook → Characters → Lorebooks, and the chat Global libraries use the same order. |
 
-Plan and decisions: [plans/stream-fault-handling.md](plans/stream-fault-handling.md).
+Plan and decisions: [plans/stream-fault-handling.md](../../plans/stream-fault-handling.md).
 D-129 keeps the admission/pool half; D-133 keeps the remaining chat-pipeline items.
 
 ## Recommended fix order

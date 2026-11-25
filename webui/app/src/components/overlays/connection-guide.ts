@@ -1,6 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import type { ConnectionNeed } from "../../state/connections";
+import "../ui/ui-dialog";
 
 export type ConnectionGuideReason = "missing" | "unselected";
 
@@ -18,26 +19,7 @@ export class ConnectionGuide extends LitElement {
     uiStyles,
     css`
       :host {
-        position: fixed;
-        inset: 0;
-        z-index: 70;
-        display: grid;
-        place-items: center;
-        background: rgba(0, 0, 0, 0.5);
-      }
-      .box {
-        width: min(480px, 92vw);
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-        padding: 14px;
-        display: grid;
-        gap: 10px;
-      }
-      h3 {
-        margin: 0;
-        font-size: var(--font-title);
+        display: contents;
       }
       p {
         margin: 0;
@@ -54,10 +36,6 @@ export class ConnectionGuide extends LitElement {
       }
       .actions {
         justify-content: flex-end;
-      }
-      .primary {
-        border-color: var(--accent);
-        color: var(--accent);
       }
     `,
   ];
@@ -108,8 +86,12 @@ export class ConnectionGuide extends LitElement {
   render() {
     const missing = this.reason === "missing";
     return html`
-      <div class="box">
-        <h3>${this.heading()}</h3>
+      <ui-dialog
+        .open=${true}
+        heading=${this.heading()}
+        width="min(480px, 92vw)"
+        @dialog-close=${() => this.close()}
+      >
         <p>${this.body()}</p>
         ${missing
           ? html`<ol>
@@ -119,7 +101,7 @@ export class ConnectionGuide extends LitElement {
               <li>Return here and pick it${this.need === "image" ? " in Chat Settings → Images" : ""}.</li>
             </ol>`
           : null}
-        <div class="actions">
+        <div slot="footer" class="actions">
           <button @click=${this.close}>not now</button>
           ${missing
             ? null
@@ -130,7 +112,7 @@ export class ConnectionGuide extends LitElement {
                 open ${this.need === "image" ? "image settings" : "chat settings"}
               </button>`}
         </div>
-      </div>
+      </ui-dialog>
     `;
   }
 }

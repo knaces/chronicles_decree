@@ -35,7 +35,8 @@ export class CompressorRuntime {
         return run(); // no Web Locks: assume this window is the only one
       },
       fetchTurns: async (chatId) => (await api.chats.turns(chatId)).turns,
-      putCompressed: (chatId, turnId, text) => api.chats.putCompressed(chatId, turnId, text),
+      putCompressed: (chatId, turnId, source, text) =>
+        api.chats.putCompressed(chatId, turnId, source, text),
       onStatus: (status, backlog) => store.setCompressor(status, backlog),
       onError: (message) => store.setCompressorError(message),
       onProgress: (progress, file) => store.setCompressorProgress(progress, file),

@@ -23,6 +23,7 @@ import "./settings-about";
 import "./settings-system";
 import "./settings-backup";
 import "./settings-shared";
+import "../ui/ui-tabs";
 
 // Full settings surface: tabbed overlay and ?window=settings route.
 export class SettingsScreen extends LitElement {
@@ -55,10 +56,7 @@ export class SettingsScreen extends LitElement {
       header .spacer {
         flex: 1;
       }
-      header .tabs {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
+      header ui-tabs {
         min-width: 0;
       }
       @media (max-width: 700px) {
@@ -69,15 +67,6 @@ export class SettingsScreen extends LitElement {
         }
         header strong {
           display: none;
-        }
-        header .tabs {
-          flex-wrap: nowrap;
-          overflow-x: auto;
-          -webkit-overflow-scrolling: touch;
-        }
-        header .tabs button {
-          white-space: nowrap;
-          flex: 0 0 auto;
         }
         header > button {
           margin-left: 4px;
@@ -90,10 +79,6 @@ export class SettingsScreen extends LitElement {
         .workspace-flow {
           display: none;
         }
-      }
-      button.tab.active {
-        border-color: var(--accent);
-        color: var(--accent);
       }
       main {
         flex: 1;
@@ -179,11 +164,11 @@ export class SettingsScreen extends LitElement {
       this._pane = pane;
       return;
     }
-    if (this.tabs().some(([id]) => id === tab)) this._tab = tab;
+    if (this.tabs().some((candidate) => candidate.id === tab)) this._tab = tab;
   }
 
-  private tabs(): [SettingsTab, string][] {
-    return availableSettingsTabs(auth.isAdmin).map((tab) => [tab.id, tab.label]);
+  private tabs(): { id: SettingsTab; label: string }[] {
+    return availableSettingsTabs(auth.isAdmin).map((tab) => ({ id: tab.id, label: tab.label }));
   }
 
   /** The connections pane is a master-detail layout and owns the height. */
@@ -195,15 +180,17 @@ export class SettingsScreen extends LitElement {
     const pane = GENERATION_PANES.find((candidate) => candidate.id === this._pane) ?? GENERATION_PANES[0];
     return html`
       <section class="workspace">
-        <div class="workspace-nav" role="tablist" aria-label="Generation setup">
-          ${GENERATION_PANES.map(
-            (candidate) => html`<button
-              class="tab ${this._pane === candidate.id ? "active" : ""}"
-              role="tab"
-              aria-selected=${this._pane === candidate.id ? "true" : "false"}
-              @click=${() => (this._pane = candidate.id)}
-            >${candidate.label}</button>`,
-          )}
+        <div class="workspace-nav">
+          <ui-tabs
+            id="workspace-tabs"
+            .tabs=${GENERATION_PANES.map((candidate) => ({
+              id: candidate.id,
+              label: candidate.label,
+            }))}
+            .active=${this._pane}
+            @tab-change=${(event: CustomEvent<string>) =>
+              (this._pane = event.detail as GenerationPane)}
+          ></ui-tabs>
           <span class="workspace-flow">providers → connections → queue → image defaults</span>
         </div>
         <div class="workspace-hint">${pane.hint}</div>
@@ -220,14 +207,14 @@ export class SettingsScreen extends LitElement {
     return html`
       <header>
         <strong>${this._tab === "generation" ? "Generation" : "Settings"}</strong>
-        <nav class="tabs" aria-label="Settings sections">
-          ${this.tabs().map(
-            ([id, label]) => html`<button
-              class="tab ${this._tab === id ? "active" : ""}"
-              @click=${() => (this._tab = id)}
-            >${label}</button>`,
-          )}
-        </nav>
+        <ui-tabs
+          id="settings-tabs"
+          .tabs=${this.tabs()}
+          .active=${this._tab}
+          scrollable
+          @tab-change=${(event: CustomEvent<string>) =>
+            (this._tab = event.detail as SettingsTab)}
+        ></ui-tabs>
         <span class="spacer"></span>
         <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
       </header>

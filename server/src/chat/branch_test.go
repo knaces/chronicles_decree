@@ -101,7 +101,7 @@ func TestBranchSession(t *testing.T) {
 	target := lorebookmgr.Target{Type: lorebookmgr.TypeChat, ID: "1"}
 	if _, err := lorebookMgr.CreateEntry(ctx, target, "gate", lorebooks.Spec{
 		Description: "The gate is sealed.",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	}); err != nil {
 		t.Fatalf("CreateEntry: %v", err)
 	}

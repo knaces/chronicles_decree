@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 import { displayName } from "../../api/naming";
 import type { GuidedCatalog, UniverseCard } from "../../api/types";
-import { fitsGuidedContext } from "../../state/guided-scenario";
+import { fitsGuidedContext, guidedFitWarning } from "../../state/guided-scenario";
 import "./guided-help";
 
 type Step = "brief" | "review";
@@ -346,7 +346,7 @@ export class GuidedUniverseStep extends LitElement {
           ? html`<span>of ${this._contextSize.toLocaleString()} ctx</span>`
           : null}
         ${this.overContext()
-          ? html`<span class="warn">payload + 4,096 output exceeds the window</span>`
+          ? html`<span class="warn">${guidedFitWarning(this._outputCap)}</span>`
           : null}
       </div>
       <details class="prompt">

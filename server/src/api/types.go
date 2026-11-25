@@ -259,11 +259,6 @@ type ChatOptions struct {
 	// supplies verbatim. It is merged last (wins over typed fields),
 	// for anything the typed knobs above don't cover yet.
 	RequestJSON json.RawMessage `json:"request_json,omitempty"`
-
-	// IgnoreTypedKeys lists typed-knob JSON names to drop when
-	// RequestJSON supplies them (e.g. ["temperature","top_k"]).
-	// Without it a typed field would fight the raw fragment.
-	IgnoreTypedKeys []string `json:"ignore_typed_keys,omitempty"`
 }
 
 // Validate rejects values no OpenAI-compatible endpoint will accept.
@@ -381,31 +376,6 @@ type MultimodalCapabilities struct {
 // and per-chat image settings. The remaining fields are reserved for
 // provider-specific adapters.
 type ImageOptions struct {
-	// Prompt is the positive prompt template (or final string) for
-	// generation. Empty = no prompt, caller composes.
-	Prompt string `json:"prompt,omitempty"`
-	// NegativePrompt lists what to avoid; OpenAI-style providers
-	// ignore it, SD/ComfyUI-style backends honor it.
-	NegativePrompt string `json:"negative_prompt,omitempty"`
-
-	// Prefix is prepended to every prompt (style/quality anchor).
-	Prefix string `json:"prefix,omitempty"`
-	// NegativePrefix is prepended to every negative prompt.
-	NegativePrefix string `json:"negative_prefix,omitempty"`
-
-	// TemplateFuncPrompt describes the template functions available
-	// for prompt composition (exposed to the UI / LLM prompt-picker).
-	TemplateFuncPrompt string `json:"template_func_prompt,omitempty"`
-
-	// Scene focus selectors (spec §5/§6 vocabulary): which slice of
-	// the universe the image should depict.
-	CurrentScene string `json:"current_scene,omitempty"` // active scene name/id
-	User         string `json:"user,omitempty"`          // user persona focus
-	FocusNPC     string `json:"focus_npc,omitempty"`     // single NPC focus
-	FocusParty   string `json:"focus_party,omitempty"`   // party/group focus
-	MainFocus    string `json:"main_focus,omitempty"`    // primary subject
-	FreeFocus    string `json:"free_focus,omitempty"`    // unconstrained extra
-
 	// Path is appended to the base URL (e.g. "/images/generations").
 	Path string `json:"path,omitempty"`
 	// Provider names an explicit image driver (params.image.provider).

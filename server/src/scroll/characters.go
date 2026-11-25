@@ -184,10 +184,10 @@ func (m *Manager) characterNoteEntries(ctx context.Context, chatID int64) ([]lor
 		if c := strings.TrimSpace(spec.Compressed); c != "" {
 			spec.Compressed = prefix + macros.ExpandSelf(c, self)
 		}
-		if spec.Keyword == nil {
-			spec.Keyword = &lorebooks.Keyword{}
+		if spec.Match == nil {
+			spec.Match = &lorebooks.MatchSpec{}
 		}
-		spec.Keyword = expandKeywordList(spec.Keyword, self)
+		spec.Match.Keyword = expandKeywordList(spec.Match.Keyword, self)
 		entry, err := spec.Normalize(name)
 		if err != nil {
 			return // bad stored data must not break a prompt

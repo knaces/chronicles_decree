@@ -1,7 +1,7 @@
 # Stream fault handling + empty replies (plan)
 
 Status: **implemented 2026-11-23.** Implements fix-order item 1 from
-[source-audit-2026-11-23b.md](../source-audit-2026-11-23b.md): A-01 (no bound on
+[source-audit-2026-11-23b.md](../archive/audits/source-audit-2026-11-23b.md): A-01 (no bound on
 a stalled stream), A-02 (mid-stream error frames and non-SSE 200 bodies are
 swallowed), C-07 (an empty visible reply is committed as a blank turn). A-12's
 kobold `finish_reason` token truncation was fixed in the same pass because it

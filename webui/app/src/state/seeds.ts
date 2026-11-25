@@ -1,0 +1,64 @@
+import { api } from "../api/client";
+import type { SeedReport, SeedStatus } from "../api/types";
+
+/** Human labels for the seed units the server reports. */
+export const SEED_LABELS: Record<string, string> = {
+  party: "Party structure",
+  image: "Image defaults",
+  history: "History window",
+  generation: "Generation queue",
+  party_generation: "Party instructions",
+  universe_generation: "Universe instructions",
+  image_text: "Image prompt text",
+  db: "Reply metadata instruction",
+  guided: "Guided guides",
+  instruct_grouping: "Instruction grouping",
+  party_prefix: "Party message prefix",
+  party_suffix: "Party message suffix",
+  scroll: "Scroll cache",
+  compressor: "Compression",
+};
+
+/** Display label for one seed unit (unknown ids stay readable). */
+export function seedLabel(id: string): string {
+  return SEED_LABELS[id] ?? id;
+}
+
+export interface SeedSummary {
+  total: number;
+  edited: number;
+  outdated: number;
+}
+
+/** Counts used for the section line and the "reimport outdated" action. */
+export function seedSummary(seeds: SeedStatus[]): SeedSummary {
+  let edited = 0;
+  let outdated = 0;
+  for (const seed of seeds) {
+    if (seed.status === "edited") edited += 1;
+    if (seed.outdated) outdated += 1;
+  }
+  return { total: seeds.length, edited, outdated };
+}
+
+/** One badge word; an outdated origin wins over the edited state. */
+export function seedStatusText(seed: SeedStatus): string {
+  if (seed.outdated) return "update available";
+  if (seed.status === "edited") return "edited";
+  if (seed.status === "missing") return "not seeded";
+  return "seeded";
+}
+
+/** Loads the profile seed provenance view. */
+export async function loadSeeds(): Promise<SeedStatus[]> {
+  const { seeds } = await api.profile.seeds();
+  return seeds;
+}
+
+/** Scoped reimport: resets exactly these units, never the profile. */
+export async function reimportSeeds(
+  ids: string[],
+  accept = true,
+): Promise<{ report: SeedReport; seeds: SeedStatus[] }> {
+  return api.profile.reimportSeeds(ids, accept ? "accept" : "skip");
+}

@@ -22,8 +22,8 @@ explicit instead of discovering it during a deployment.
 |---|---|---|---|
 | Build / release | `v0.1.0` (first tag, 2026-11-21) | `main.buildVersion`, `-version`, `builds/<target>/VERSION` | SemVer from the first tag; build stamps `git describe --tags --always --dirty` or an explicit `--version` / `-Version`. |
 | System schema | 3 | `server/src/storage/migrations.go` | Append-only migrations; one transaction per version. |
-| Profile schema | 11 | same | Same rule; profile DBs are per user. |
-| Chat schema | 6 | same | Same rule; chat DBs are per chat. |
+| Profile schema | 20 | same | Same rule; profile DBs are per user. |
+| Chat schema | 9 | same | Same rule; chat DBs are per chat. |
 | Bundle format | 3 | `server/src/bundle/bundle.go` | Incompatible archive layout changes bump `Version`; the importer accepts v2 archives (no integrity list) and rejects unknown newer formats with a clear error. |
 | Entity revision | free-form dotted numeric | `created_by` + `version` on universe/character cards | Content revision, not the app version; only a same-creator, strictly higher version upgrades in place. |
 | HTTP API | unversioned | `server/src/httpapi` routes | Server and UI ship together. No `/v1` prefix until an external API client exists. |

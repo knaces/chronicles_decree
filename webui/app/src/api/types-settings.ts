@@ -64,12 +64,16 @@ export interface DefaultsUniverseInfo {
   name: string;
   display_name: string;
   imported: boolean;
+  /** In the shipped starter set (`app.starter`), preselected on first load. */
+  starter: boolean;
 }
 
 export interface DefaultsCharacterInfo {
   key: string;
   name: string;
   imported: boolean;
+  /** In the shipped starter set (`app.starter`), preselected on first load. */
+  starter: boolean;
 }
 
 export interface DefaultsCatalog {
@@ -125,7 +129,6 @@ export interface ScrollCacheSettings {
 export interface ScrollLoreSettings {
   max_tokens?: number;
   max_percent?: number;
-  compress_rate?: number;
 }
 
 /** AT shares. An absent key uses the formula; an explicit 0 disables it. */
@@ -218,4 +221,23 @@ export interface RegexRule {
 export interface RegexRuleSet {
   to_provider?: RegexRule[];
   from_provider?: RegexRule[];
+}
+
+/** One profile seed unit's provenance (GET /profile/seeds). */
+export interface SeedStatus {
+  id: string;
+  /** seeded | edited | missing */
+  status: string;
+  source: string;
+  source_version: string;
+  /** The shipped origin changed after this unit was seeded. */
+  outdated: boolean;
+  edited_fields?: string[];
+}
+
+/** Per-unit outcome of a scoped reimport. */
+export interface SeedReport {
+  updated: string[];
+  unchanged: string[];
+  skipped: string[];
 }

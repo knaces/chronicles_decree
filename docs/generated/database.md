@@ -124,7 +124,7 @@ Indexes:
 
 ## profile.db
 
-`schema_version`: **18**
+`schema_version`: **20**
 
 ### `api`
 
@@ -272,15 +272,25 @@ Indexes:
 | `sqlite_autoindex_media_1` | yes | kind, owner_id, name | u | no |
 | `sqlite_autoindex_media_2` | yes | file | u | no |
 
-### `profile_defaults`
+### `profile_seed`
 
 | # | Column | Type | Nullable | Default | PK |
 |---|---|---|---|---|---|
-| 0 | `id` | INTEGER | yes | — | yes |
-| 1 | `config` | TEXT | no | — | no |
-| 2 | `origin_version` | TEXT | no | `''` | no |
-| 3 | `imported_at` | INTEGER | no | `0` | no |
-| 4 | `updated_at` | INTEGER | no | `0` | no |
+| 0 | `seed_id` | TEXT | yes | — | yes |
+| 1 | `kind` | TEXT | no | `'config'` | no |
+| 2 | `source` | TEXT | no | `''` | no |
+| 3 | `source_version` | TEXT | no | `''` | no |
+| 4 | `seeded_hash` | TEXT | no | `''` | no |
+| 5 | `fields` | TEXT | no | `'{}'` | no |
+| 6 | `status` | TEXT | no | `'seeded'` | no |
+| 7 | `seeded_at` | INTEGER | no | `0` | no |
+| 8 | `updated_at` | INTEGER | no | `0` | no |
+
+Indexes:
+
+| Index | Unique | Columns | Origin | Partial |
+|---|---|---|---|---|
+| `sqlite_autoindex_profile_seed_1` | yes | seed_id | pk | no |
 
 ### `promptbook`
 

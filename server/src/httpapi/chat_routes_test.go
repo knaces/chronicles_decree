@@ -475,18 +475,34 @@ func TestCompressedRoute(t *testing.T) {
 		res.Body.Close()
 	}
 
+	// A stale source (the turn changed while the worker ran) is a no-op.
 	res := doJSON(t, http.MethodPut, ts.URL+"/chats/1/turns/1/compressed",
-		`{"text":"short compressed"}`)
+		`{"source":"edited text","text":"stale compressed"}`)
+	res.Body.Close()
+	if res.StatusCode != http.StatusNoContent {
+		t.Fatalf("stale compressed status = %d, want 204", res.StatusCode)
+	}
+	res2 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
+	var listed struct {
+		Turns []map[string]any `json:"turns"`
+	}
+	if err := json.NewDecoder(res2.Body).Decode(&listed); err != nil {
+		t.Fatalf("decode turns: %v", err)
+	}
+	res2.Body.Close()
+	if len(listed.Turns) != 1 || listed.Turns[0]["compressed"] == true {
+		t.Fatalf("stale compression was written: %v", listed.Turns)
+	}
+
+	res = doJSON(t, http.MethodPut, ts.URL+"/chats/1/turns/1/compressed",
+		`{"source":"a long original message","text":"short compressed"}`)
 	res.Body.Close()
 	if res.StatusCode != http.StatusNoContent {
 		t.Fatalf("put compressed status = %d, want 204", res.StatusCode)
 	}
 
 	// The turn now reports compressed state and text.
-	res2 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
-	var listed struct {
-		Turns []map[string]any `json:"turns"`
-	}
+	res2 = doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
 	if err := json.NewDecoder(res2.Body).Decode(&listed); err != nil {
 		t.Fatalf("decode turns: %v", err)
 	}
@@ -498,14 +514,20 @@ func TestCompressedRoute(t *testing.T) {
 		t.Fatalf("compressed text missing: %v", listed.Turns[0]["compressed_text"])
 	}
 
-	// Empty text -> 400; unknown turn -> 404.
-	if r := doJSON(t, http.MethodPut, ts.URL+"/chats/1/turns/1/compressed", `{"text":"  "}`); r.StatusCode != http.StatusBadRequest {
+	// Empty text/source -> 400; unknown turn -> 404.
+	if r := doJSON(t, http.MethodPut, ts.URL+"/chats/1/turns/1/compressed", `{"source":"a long original message","text":"  "}`); r.StatusCode != http.StatusBadRequest {
 		r.Body.Close()
 		t.Fatalf("empty text status = %d, want 400", r.StatusCode)
 	} else {
 		r.Body.Close()
 	}
-	if r := doJSON(t, http.MethodPut, ts.URL+"/chats/1/turns/999/compressed", `{"text":"x"}`); r.StatusCode != http.StatusNotFound {
+	if r := doJSON(t, http.MethodPut, ts.URL+"/chats/1/turns/1/compressed", `{"text":"x"}`); r.StatusCode != http.StatusBadRequest {
+		r.Body.Close()
+		t.Fatalf("missing source status = %d, want 400", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	if r := doJSON(t, http.MethodPut, ts.URL+"/chats/1/turns/999/compressed", `{"source":"x","text":"x"}`); r.StatusCode != http.StatusNotFound {
 		r.Body.Close()
 		t.Fatalf("unknown turn status = %d, want 404", r.StatusCode)
 	} else {

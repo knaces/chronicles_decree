@@ -1,6 +1,11 @@
 # Chronicles Decree
 A narrative scenario chat system designed for more effective and efficient long form content. Server backend and webui frontend for single or multiusers.
 
+> **Scope:** conceptual, forward-facing overview. It describes intent and broad
+> architecture and is allowed to lag. Current behavior lives in
+> [ARCHITECTURE.md](ARCHITECTURE.md) and [docs/subsystems/](docs/subsystems/);
+> machine facts in [docs/generated/](docs/generated/).
+
 ## Focus
 - Flexible: Universe (Defined environment scenario) focussed over character. This provides greater foundaiton flexibility while maintaining the ability to chat with individual characters or groups.
 - Effectiveness: Reduce need for larger context windows whiling maintaining the largest percentage of cache hits through a carefully structured payload design combined with the subsystems appending "ScrollCache", Compression (middle history), and COT Summary (old history) engine.

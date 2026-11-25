@@ -69,13 +69,6 @@ type Config struct {
 	DropConsecutive bool
 }
 
-// DefaultConfig enables the Python companion provider by default. The
-// companion listens on loopback; when it is not running the worker falls back
-// to the built-in heuristic without blocking turns.
-func DefaultConfig() Config {
-	return ConfigFromDefaults(defaults.DefaultCompression())
-}
-
 // ConfigFromDefaults maps the shipped defaults/ (defines + configs) compression
 // block onto the worker config. Profiles override this base through
 // ConfigFromProfile.

@@ -1,0 +1,468 @@
+package seed_test
+
+import (
+	"context"
+	"errors"
+	"testing"
+
+	"chronicles-decree/server/src/apperr"
+	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/seed"
+	"chronicles-decree/server/src/storage"
+	"chronicles-decree/server/src/user"
+)
+
+func catalog() defaults.Defaults {
+	return defaults.Defaults{User: defaults.User{
+		PartyGeneration: defaults.PartyGeneration{Single: "PARTY SINGLE"},
+		UniverseGeneration: defaults.UniverseGeneration{
+			User: defaults.UniverseUserGeneration{FinalInstruct: "UNIVERSE TAIL"},
+		},
+		Image: defaults.ImageDefaults{
+			TextgenPre: "IMAGE PRE", TextgenPost: "IMAGE POST",
+			FocusInstructions: map[string]string{"free": "subject"},
+			Prompt:            "{{prompt}}",
+		},
+		DB: "DB INSTRUCTION",
+		Guided: defaults.GuidedDefaults{
+			Universe: defaults.GuidedPrompt{Template: "GUIDED", Schema: "{}"},
+		},
+		InstructGrouping: defaults.InstructGrouping{SystemHeader: "<instructions>"},
+		PartyPrefix:      "### {{self}}",
+	}, Profile: defaults.ProfileSeeds{
+		Party: defaults.PartySeed{
+			Enabled: true, PartyResponse: "grouped", UniverseResponse: "user",
+			Sort: "position", GroupConnection: "party", ChainLimit: 4, Display: "both",
+		},
+		Image: defaults.ImageSeed{
+			Focus: "free", MaxTokens: 4000, MaxTurns: 8,
+			Width: 1024, Height: 1024, Steps: 28, CFG: 6.5,
+		},
+		History: defaults.HistorySeed{
+			MainTurns: 200, OlderTurns: 100, MainImages: 50, OlderImages: 50,
+			DefaultFilter: "all",
+		},
+		Generation: defaults.GenerationSeed{
+			GlobalQueueMax: 32, PerChatQueueMax: 32,
+			Adaptive: defaults.AdaptiveSeed{
+				Enabled: true, MinConcurrency: 1, PoolMax: 32,
+				IncrementTimerSecs: 60, InitialCooldownSecs: 5,
+				MaxCooldownSecs: 60, MaxRetryWaitSecs: 60, MaxAttempts: 5,
+			},
+		},
+	}}
+}
+
+func newStack(t *testing.T) (*seed.Service, *user.Manager, *storage.Manager) {
+	t.Helper()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	users := user.New(store)
+	if _, err := users.Update(context.Background(), user.Profile{Name: "User"}); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	return seed.New(catalog(), store, users), users, store
+}
+
+// TestApplyMissingSeedsCatalog pins fresh-profile seeding: every family lands
+// in user.config, provenance is recorded, and a second open is a no-op.
+func TestApplyMissingSeedsCatalog(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, store := newStack(t)
+
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	profile, err := users.Get(ctx)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	image, _ := profile.Config["image"].(map[string]any)
+	if image["image_width"] != float64(1024) {
+		t.Fatalf("image_width = %#v", image["image_width"])
+	}
+	party, _ := profile.Config["party"].(map[string]any)
+	if party["party_response"] != "grouped" {
+		t.Fatalf("party_response = %#v", party["party_response"])
+	}
+	if _, ok := profile.Config["generation"].(map[string]any)["adaptive"]; !ok {
+		t.Fatalf("generation adaptive missing: %#v", profile.Config["generation"])
+	}
+
+	rows, err := store.ListProfileSeeds(ctx)
+	if err != nil {
+		t.Fatalf("ListProfileSeeds: %v", err)
+	}
+	if len(rows) != 12 {
+		t.Fatalf("seed rows = %d, want 12", len(rows))
+	}
+	for _, row := range rows {
+		if row.Status != "seeded" {
+			t.Fatalf("%s status = %q", row.SeedID, row.Status)
+		}
+	}
+
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("second ApplyMissing: %v", err)
+	}
+	again, _ := users.Get(ctx)
+	if again.Config["image"].(map[string]any)["image_width"] != float64(1024) {
+		t.Fatalf("second apply changed the value: %#v", again.Config["image"])
+	}
+}
+
+// TestApplyMissingKeepsEditedValue pins the upgrade rule: an existing profile
+// keeps its own value and is recorded as migrated, never silently reset.
+func TestApplyMissingKeepsEditedValue(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, store := newStack(t)
+
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"image": map[string]any{"image_width": 768},
+	}}); err != nil {
+		t.Fatalf("pre-seed edit: %v", err)
+	}
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	image := profile.Config["image"].(map[string]any)
+	if image["image_width"] != float64(768) {
+		t.Fatalf("edited width overwritten: %#v", image["image_width"])
+	}
+	if image["image_height"] != float64(1024) {
+		t.Fatalf("missing leaf not seeded: %#v", image["image_height"])
+	}
+	rows, _ := store.ListProfileSeeds(ctx)
+	for _, row := range rows {
+		if row.SeedID == "image" && row.Status != "migrated" {
+			t.Fatalf("image status = %q, want migrated", row.Status)
+		}
+	}
+}
+
+// TestListReportsEdited pins status computation from the live profile.
+func TestListReportsEdited(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, _ := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	// Edit the full family the way the profile settings screen does; a partial
+	// PATCH replaces a top-level config domain, so seeding siblings relies on
+	// the form sending the whole object.
+	profile, err := users.Get(ctx)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	image := map[string]any{}
+	for key, value := range profile.Config["image"].(map[string]any) {
+		image[key] = value
+	}
+	image["image_steps"] = 40
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{"image": image}}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	list, err := svc.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var status *seed.Status
+	for i := range list {
+		if list[i].ID == "image" {
+			status = &list[i]
+		}
+	}
+	if status == nil {
+		t.Fatal("image status missing")
+	}
+	if status.Status != "edited" {
+		t.Fatalf("status = %q, want edited", status.Status)
+	}
+	if len(status.EditedFields) != 1 || status.EditedFields[0] != "image_steps" {
+		t.Fatalf("edited fields = %v", status.EditedFields)
+	}
+}
+
+// TestReimportIsScoped pins the scoped reset: only the selected unit is
+// written, preview does not write, and a repeat reports unchanged.
+func TestReimportIsScoped(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, _ := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"image": map[string]any{"image_steps": 40},
+		"party": map[string]any{"chain_limit": 9},
+	}}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+
+	preview, err := svc.Reimport(ctx, []string{"image"}, false)
+	if err != nil {
+		t.Fatalf("preview: %v", err)
+	}
+	if len(preview.Skipped) != 1 || preview.Skipped[0] != "image" {
+		t.Fatalf("preview = %+v", preview)
+	}
+	profile, _ := users.Get(ctx)
+	if profile.Config["image"].(map[string]any)["image_steps"] != float64(40) {
+		t.Fatalf("preview wrote: %#v", profile.Config["image"])
+	}
+
+	report, err := svc.Reimport(ctx, []string{"image"}, true)
+	if err != nil {
+		t.Fatalf("reimport: %v", err)
+	}
+	if len(report.Updated) != 1 || report.Updated[0] != "image" {
+		t.Fatalf("report = %+v", report)
+	}
+	profile, _ = users.Get(ctx)
+	if profile.Config["image"].(map[string]any)["image_steps"] != float64(28) {
+		t.Fatalf("image not reset: %#v", profile.Config["image"])
+	}
+	if profile.Config["party"].(map[string]any)["chain_limit"] != float64(9) {
+		t.Fatalf("unselected unit changed: %#v", profile.Config["party"])
+	}
+
+	again, err := svc.Reimport(ctx, []string{"image"}, true)
+	if err != nil {
+		t.Fatalf("second reimport: %v", err)
+	}
+	if len(again.Unchanged) != 1 {
+		t.Fatalf("idempotent report = %+v", again)
+	}
+}
+
+// TestSeedLifecycleResetAndReimport pins the full provenance lifecycle a
+// profile goes through: seed -> edit -> reset (whole) -> edit -> scoped
+// reimport (one unit) -> unchanged.
+func TestSeedLifecycleResetAndReimport(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, _ := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	edit := func() {
+		t.Helper()
+		if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+			"image": map[string]any{"image_steps": 40},
+			"party": map[string]any{"chain_limit": 9},
+		}}); err != nil {
+			t.Fatalf("edit: %v", err)
+		}
+	}
+	statusOf := func(list []seed.Status, id string) *seed.Status {
+		for i := range list {
+			if list[i].ID == id {
+				return &list[i]
+			}
+		}
+		return nil
+	}
+
+	edit()
+	list, err := svc.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if got := statusOf(list, "image"); got == nil || got.Status != "edited" {
+		t.Fatalf("image status = %+v", got)
+	}
+	if got := statusOf(list, "party"); got == nil || got.Status != "edited" {
+		t.Fatalf("party status = %+v", got)
+	}
+
+	// Reset is the whole-profile re-seed: every edited family returns to the
+	// catalog value and provenance goes back to seeded.
+	if err := svc.Reset(ctx); err != nil {
+		t.Fatalf("Reset: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	if profile.Config["image"].(map[string]any)["image_steps"] != float64(28) {
+		t.Fatalf("reset image = %#v", profile.Config["image"])
+	}
+	if profile.Config["party"].(map[string]any)["chain_limit"] != float64(4) {
+		t.Fatalf("reset party = %#v", profile.Config["party"])
+	}
+	list, _ = svc.List(ctx)
+	for _, id := range []string{"image", "party"} {
+		if got := statusOf(list, id); got == nil || got.Status != "seeded" || len(got.EditedFields) != 0 {
+			t.Fatalf("%s after reset = %+v", id, got)
+		}
+	}
+
+	// Scoped reimport leaves siblings alone and is idempotent.
+	edit()
+	if _, err := svc.Reimport(ctx, []string{"image"}, true); err != nil {
+		t.Fatalf("scoped reimport: %v", err)
+	}
+	profile, _ = users.Get(ctx)
+	if profile.Config["image"].(map[string]any)["image_steps"] != float64(28) {
+		t.Fatalf("reimport image = %#v", profile.Config["image"])
+	}
+	if profile.Config["party"].(map[string]any)["chain_limit"] != float64(9) {
+		t.Fatalf("reimport touched party: %#v", profile.Config["party"])
+	}
+	again, err := svc.Reimport(ctx, []string{"image"}, true)
+	if err != nil {
+		t.Fatalf("second reimport: %v", err)
+	}
+	if len(again.Updated) != 0 || len(again.Unchanged) != 1 {
+		t.Fatalf("second reimport = %+v", again)
+	}
+}
+
+// TestListFlagsOutdatedShipment pins the update-notice contract: a newer
+// shipped catalog is reported as outdated, is never applied silently, and only
+// an explicit reimport writes it.
+func TestListFlagsOutdatedShipment(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, store := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	before, _ := store.ListProfileSeeds(ctx)
+	recorded := ""
+	for _, row := range before {
+		if row.SeedID == "image" {
+			recorded = row.SourceVersion
+		}
+	}
+	if recorded == "" {
+		t.Fatal("image provenance row missing")
+	}
+
+	newer := catalog()
+	newer.Profile.Image.Steps = 30
+	next := seed.New(newer, store, users)
+
+	list, err := next.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var image *seed.Status
+	for i := range list {
+		if list[i].ID == "image" {
+			image = &list[i]
+		}
+	}
+	if image == nil {
+		t.Fatal("image status missing")
+	}
+	if !image.Outdated {
+		t.Fatalf("image not flagged outdated: %+v", image)
+	}
+	if image.SourceVersion != recorded || image.SourceVersion == "" {
+		t.Fatalf("source version = %q, want recorded %q", image.SourceVersion, recorded)
+	}
+
+	// Opening the profile again must not silently overwrite the edited value.
+	if err := next.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing newer: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	if profile.Config["image"].(map[string]any)["image_steps"] != float64(28) {
+		t.Fatalf("silent overwrite: %#v", profile.Config["image"])
+	}
+
+	if _, err := next.Reimport(ctx, []string{"image"}, true); err != nil {
+		t.Fatalf("reimport: %v", err)
+	}
+	profile, _ = users.Get(ctx)
+	if profile.Config["image"].(map[string]any)["image_steps"] != float64(30) {
+		t.Fatalf("reimport did not apply newer shipment: %#v", profile.Config["image"])
+	}
+	list, _ = next.List(ctx)
+	for i := range list {
+		if list[i].ID == "image" && list[i].Outdated {
+			t.Fatalf("image still outdated after reimport: %+v", list[i])
+		}
+	}
+}
+
+// TestReimportRejectsUnknownID pins the boundary validation.
+func TestReimportRejectsUnknownID(t *testing.T) {
+	t.Parallel()
+	svc, _, _ := newStack(t)
+	_, err := svc.Reimport(context.Background(), []string{"nope"}, true)
+	if !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("err = %v, want validation", err)
+	}
+}
+
+// TestApplyMissingSeedsScrollAndCompressor pins the C3 slice-2 units: Scroll is
+// materialized whole and the browser compression knobs become a profile value.
+func TestApplyMissingSeedsScrollAndCompressor(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	cat := catalog()
+	cat.User.Scroll = defaults.Scroll{
+		TurnGrouping:      "full_round",
+		PartyTurnGrouping: "party_rows",
+		Cache: defaults.ScrollCache{
+			TTLSecs: 86400, DeathSecs: 604800,
+			PreviousResponseID: "auto", PromptCacheKey: "auto",
+		},
+		Lore: defaults.ScrollLore{MaxTokens: 12000, MaxPercent: 25},
+		Budget: defaults.Budget{
+			Mode: "simple", Preset: "balanced", Compression: "middle",
+			CurrentTurnPercent: 5, RecentRounds: 4,
+			LorePercent: 25, LoreTransientPercent: 40, LoreAppendPercent: 10,
+			RampMin: 8192, RampMax: 65536,
+		},
+	}
+	cat.App.Compression = defaults.Compression{
+		Enabled: true, Rate: 0.65, KeepTurns: 8, MinChars: 80,
+		ChunkSize: 256, ChunkOverlap: 20,
+		Model: "Xenova/distilroberta-base", Quantize: "auto",
+	}
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	users := user.New(store)
+	if _, err := users.Update(ctx, user.Profile{Name: "User"}); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	svc := seed.New(cat, store, users)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	scroll, _ := profile.Config["scroll"].(map[string]any)
+	if scroll["turn_grouping"] != "full_round" {
+		t.Fatalf("scroll = %#v", scroll)
+	}
+	// 0 = auto survives materialization: the zero-valued budget leaves are
+	// omitted, so the runtime reads 0 with its documented meaning.
+	budget, _ := scroll["budget"].(map[string]any)
+	if _, present := budget["rebuild_turns"]; present {
+		t.Fatalf("zero budget leaf should stay absent: %#v", budget)
+	}
+	compressor, _ := profile.Config["compressor"].(map[string]any)
+	if compressor["model"] != "Xenova/distilroberta-base" {
+		t.Fatalf("compressor = %#v", compressor)
+	}
+	if _, ok := compressor["server"]; ok {
+		t.Fatalf("server block must stay application config: %#v", compressor)
+	}
+	list, err := svc.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	if len(list) != 14 {
+		t.Fatalf("units = %d, want 14", len(list))
+	}
+}

@@ -2,11 +2,7 @@
 // A domain lists its fields once; both scopes render the same labels, help
 // text, controls, and bounds through `override-views`.
 import { html } from "lit";
-import type {
-  Connection,
-  HistoryConfig,
-  ImageSettings,
-} from "../../api/types";
+import type { Connection, HistoryConfig } from "../../api/types";
 import type { CompressorConfig } from "../../state/compressor";
 import {
   COMPRESSOR_CHUNK_SIZES,
@@ -116,28 +112,6 @@ export const IMAGE_KEYS = [
 ] as const;
 
 export type ImageKey = (typeof IMAGE_KEYS)[number];
-
-/** Shipped defaults; also the pre-load placeholder config. */
-export function defaultImageSettings(): ImageSettings {
-  return {
-    image_connection: 0,
-    image_text_connection: 0,
-    image_style: "",
-    focus: "free",
-    focus_text: "",
-    max_tokens: 4000,
-    max_turns: 8,
-    image_textgen_pre: "",
-    image_textgen_post: "",
-    image_width: 1024,
-    image_height: 1024,
-    image_steps: 28,
-    image_cfg: 6.5,
-    image_prompt: "{{prompt}}",
-    image_negativeprompt: "",
-    trust_proxy: false,
-  };
-}
 
 const FOCUS_LABELS: Record<string, string> = {
   free: "free",

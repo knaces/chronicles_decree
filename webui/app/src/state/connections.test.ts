@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   connectionOptions,
-  connectionSelectOptions,
   connectionsFor,
   isChatCapable,
   isImageCapable,
@@ -68,19 +67,5 @@ describe("connection option builder", () => {
     expect(typed[0]).toEqual({ key: "0", label: "none" });
     expect(typed[1]).toEqual({ key: "1", label: "chat-a", meta: "chat" });
     expect(typed[1].keywords).toBeUndefined();
-  });
-
-  it("builds native options with a zero sentinel and an unknown fallback", () => {
-    const list = [conn({ id: 2, name: "chat-a" })];
-    const zero = connectionSelectOptions(list, 0, "default");
-    expect(zero[0]).toEqual({ value: "0", label: "default", selected: true });
-    expect(zero[1]).toEqual({ value: "2", label: "chat-a", selected: false });
-
-    const missing = connectionSelectOptions(list, 9, "default");
-    expect(missing[missing.length - 1]).toEqual({
-      value: "9",
-      label: "connection #9 (not loaded — reload)",
-      selected: true,
-    });
   });
 });

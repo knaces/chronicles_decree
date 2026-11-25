@@ -1,6 +1,7 @@
-import { LitElement, html, css } from "lit";
+import { LitElement, css, html } from "lit";
 import type { TemplateResult } from "lit";
 import { sharedStyles } from "./styles";
+import type { SelectOptionAction } from "./ui-select-option";
 import {
   filterCombobox,
   firstEnabledIndex,
@@ -12,7 +13,12 @@ import {
   type MenuPosition,
 } from "./combobox";
 import "./virtual-scroller";
+import "./ui-icon";
 import "./ui-select-option";
+
+export type { SelectOptionAction };
+
+let selectSeq = 0;
 
 export interface SelectOption {
   key: string | number;
@@ -26,12 +32,18 @@ export interface SelectOption {
   iconAlt?: string;
   /** Small right-aligned tag (e.g. a count). */
   badge?: string;
+  /** Per-row tooltip (falls back to no tooltip). */
+  tooltip?: string;
+  /** Per-row actions; their clicks do not select the row. */
+  actions?: SelectOptionAction[];
   disabled?: boolean;
 }
 
 export interface SelectChangeDetail {
   key: string | number;
-  option: SelectOption;
+  option?: SelectOption;
+  /** True when the key came from the editable input, not a catalog option. */
+  custom?: boolean;
 }
 
 function sameKey(a: unknown, b: unknown): boolean {
@@ -66,8 +78,12 @@ export class UISelect extends LitElement {
     emptyText: { type: String, attribute: "empty-text" },
     noResultsText: { type: String, attribute: "no-results-text" },
     disabled: { type: Boolean },
+    /** Editable input: type an arbitrary value or pick a catalog option. */
+    editable: { type: Boolean },
     _open: { state: true },
     _query: { state: true },
+    _custom: { state: true },
+    _navigated: { state: true },
     _active: { state: true },
     _pos: { state: true },
   };
@@ -124,9 +140,25 @@ export class UISelect extends LitElement {
       .value.placeholder {
         color: var(--muted);
       }
+      .trigger-input {
+        flex: 1;
+        min-width: 0;
+        padding: 4px 8px;
+        line-height: 18px;
+      }
+      .chevron-button {
+        flex: 0 0 auto;
+        padding: 3px 6px;
+        line-height: 16px;
+        color: var(--muted);
+        background: transparent;
+        border-color: transparent;
+      }
+      .chevron-button:hover:not(:disabled) {
+        color: var(--accent);
+      }
       .chevron {
         flex: 0 0 auto;
-        font-size: calc(var(--font-hint) - 1px);
         color: var(--muted);
       }
       .action {
@@ -195,10 +227,16 @@ export class UISelect extends LitElement {
   declare emptyText: string;
   declare noResultsText: string;
   declare disabled: boolean;
+  declare editable: boolean;
   declare _open: boolean;
   declare _query: string;
+  declare _custom: string;
+  declare _navigated: boolean;
   declare _active: number;
   declare _pos: MenuPosition;
+
+  private readonly listId = `ui-select-list-${++selectSeq}`;
+
   constructor() {
     super();
     this.items = [];
@@ -217,8 +255,11 @@ export class UISelect extends LitElement {
     this.emptyText = "No options";
     this.noResultsText = "No matches";
     this.disabled = false;
+    this.editable = false;
     this._open = false;
     this._query = "";
+    this._custom = "";
+    this._navigated = false;
     this._active = -1;
     this._pos = { left: 0, width: 0, top: null, bottom: null, maxHeight: 300 };
   }
@@ -226,6 +267,17 @@ export class UISelect extends LitElement {
   disconnectedCallback(): void {
     this.detachMenuListeners();
     super.disconnectedCallback();
+  }
+
+  protected willUpdate(changed: Map<string, unknown>): void {
+    if (!changed.has("value") && !changed.has("items")) return;
+    const selected = this.selectedOption();
+    const next = selected
+      ? selected.label
+      : this.value === null || this.value === undefined
+        ? ""
+        : String(this.value);
+    if (next !== this._custom) this._custom = next;
   }
 
   protected updated(changed: Map<string, unknown>): void {
@@ -275,9 +327,10 @@ export class UISelect extends LitElement {
     this._pos = next;
   }
 
-  private async openMenu(): Promise<void> {
+  private async openMenu(preserveQuery = false): Promise<void> {
     if (this._open || this.disabled) return;
-    this._query = "";
+    if (!preserveQuery) this._query = "";
+    this._navigated = false;
     const options = this.filtered();
     const selected = options.findIndex((option) => sameKey(option.key, this.value));
     this._active = selected >= 0 ? selected : firstEnabledIndex(options);
@@ -287,7 +340,7 @@ export class UISelect extends LitElement {
     window.addEventListener("resize", this.onViewportChange);
     window.addEventListener("scroll", this.onViewportChange, true);
     await this.updateComplete;
-    if (this.searchable) {
+    if (this.searchable && !this.editable) {
       this.renderRoot.querySelector<HTMLInputElement>("#select-search")?.focus();
     }
   }
@@ -300,7 +353,9 @@ export class UISelect extends LitElement {
     this.detachMenuListeners();
     if (restoreFocus) {
       void this.updateComplete.then(() => {
-        this.renderRoot.querySelector<HTMLButtonElement>(".trigger")?.focus();
+        this.renderRoot
+          .querySelector<HTMLButtonElement>(".trigger, .trigger-input")
+          ?.focus();
       });
     }
   }
@@ -323,10 +378,22 @@ export class UISelect extends LitElement {
   private choose(option: SelectOption): void {
     if (option.disabled) return;
     this.value = option.key;
-    this.closeMenu(true);
+    this._custom = option.label;
+    this.closeMenu(!this.editable);
     this.dispatchEvent(
       new CustomEvent<SelectChangeDetail>("change", {
         detail: { key: option.key, option },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
+  private emitCustom(text: string): void {
+    this._custom = text;
+    this.dispatchEvent(
+      new CustomEvent<SelectChangeDetail>("change", {
+        detail: { key: text, custom: true },
         bubbles: true,
         composed: true,
       }),
@@ -344,11 +411,28 @@ export class UISelect extends LitElement {
     );
   }
 
+  private activateOptionAction(option: SelectOption, index: number): void {
+    const action = option.actions?.[index];
+    if (!action || action.disabled) return;
+    this.dispatchEvent(
+      new CustomEvent<{
+        key: string | number;
+        option: SelectOption;
+        action: SelectOptionAction;
+      }>("option-action", {
+        detail: { key: option.key, option, action },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  }
+
   private moveActive(delta: number): void {
     const options = this.filtered();
     const index = moveComboboxActive(options, this._active, delta);
     if (index < 0) return;
     this._active = index;
+    this._navigated = true;
     if (this.virtual) {
       const scroller = this.renderRoot.querySelector("virtual-scroller") as
         | (HTMLElement & { scrollToIndex?: (index: number) => void })
@@ -371,7 +455,7 @@ export class UISelect extends LitElement {
     if (event.key === "Escape") {
       event.preventDefault();
       event.stopPropagation();
-      this.closeMenu(true);
+      this.closeMenu(!this.editable);
       return;
     }
     if (event.key === "ArrowDown") {
@@ -386,10 +470,19 @@ export class UISelect extends LitElement {
     }
     if (event.key === "Enter") {
       event.preventDefault();
+      if (this.editable && this._query.trim() && !this._navigated) {
+        // The custom value was already emitted on input; Enter just closes.
+        this.closeMenu();
+        return;
+      }
       const options = this.filtered();
       const index = this._active >= 0 ? this._active : firstEnabledIndex(options);
       const option = options[index];
       if (option) this.choose(option);
+      return;
+    }
+    if (event.key === "Tab" && this.editable) {
+      this.closeMenu();
       return;
     }
     if (event.key === "Home") {
@@ -397,17 +490,40 @@ export class UISelect extends LitElement {
       event.preventDefault();
       const options = this.filtered();
       this._active = firstEnabledIndex(options);
+      this._navigated = true;
       return;
     }
     if (event.key === "End") {
       if (fromSearch) return;
       event.preventDefault();
       this._active = lastEnabledIndex(this.filtered());
+      this._navigated = true;
     }
+  }
+
+  private onEditableInput(event: Event): void {
+    const text = (event.target as HTMLInputElement).value;
+    this._custom = text;
+    this.emitCustom(text);
+    void this.openMenu(true);
+    this._query = text;
+    this._navigated = false;
+    this._active = firstEnabledIndex(this.filtered());
+  }
+
+  private onEditableFocus(): void {
+    void this.openMenu();
+  }
+
+  private onFocusOut(event: FocusEvent): void {
+    const next = event.relatedTarget as Node | null;
+    if (next && (this.contains(next) || this.renderRoot.contains(next))) return;
+    this.closeMenu();
   }
 
   private onQueryInput(event: Event): void {
     this._query = (event.target as HTMLInputElement).value;
+    this._navigated = false;
     this._active = firstEnabledIndex(this.filtered());
   }
 
@@ -433,6 +549,7 @@ export class UISelect extends LitElement {
       <ui-select-option
         class="option"
         role="option"
+        id=${`${this.listId}-opt-${index}`}
         aria-selected=${selected ? "true" : "false"}
         data-index=${index}
         style=${this.virtual ? `height:${this.rowHeight}px` : ""}
@@ -441,10 +558,16 @@ export class UISelect extends LitElement {
         .icon=${option.icon ?? ""}
         .iconAlt=${option.iconAlt ?? ""}
         .badge=${option.badge ?? ""}
+        .tooltip=${option.tooltip ?? ""}
+        .actions=${option.actions ?? []}
         ?selected=${selected}
         ?active=${active}
         ?disabled=${option.disabled}
         @click=${() => this.choose(option)}
+        @option-action=${(event: CustomEvent<number>) => {
+          event.stopPropagation();
+          this.activateOptionAction(option, event.detail);
+        }}
       ></ui-select-option>
     `;
   }
@@ -484,22 +607,49 @@ export class UISelect extends LitElement {
     const options = this.filtered();
     const hasAction = !!this.actionLabel || !!this.actionIcon;
     return html`
-      <div class="select" @keydown=${this.onKeydown}>
+      <div
+        class="select"
+        @keydown=${this.onKeydown}
+        @focusout=${this.onFocusOut}
+      >
         <div class="control">
-          <button
-            type="button"
-            class="trigger"
-            role="combobox"
-            aria-haspopup="listbox"
-            aria-expanded=${this._open ? "true" : "false"}
-            title=${selected?.label ?? this.placeholder}
-            ?disabled=${this.disabled}
-            @click=${() => (this._open ? this.closeMenu() : void this.openMenu())}
-          >
-            ${this.renderIcon(selected)}
-            <span class="value ${selected ? "" : "placeholder"}">${selected?.label ?? this.placeholder}</span>
-            <span class="chevron">▾</span>
-          </button>
+          ${this.editable
+            ? html`<input
+                class="trigger-input"
+                .value=${this._custom}
+                placeholder=${this.placeholder}
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-autocomplete="list"
+                aria-expanded=${this._open ? "true" : "false"}
+                aria-controls=${this.listId}
+                ?disabled=${this.disabled}
+                @input=${this.onEditableInput}
+                @focus=${this.onEditableFocus}
+              />`
+            : html`<button
+                type="button"
+                class="trigger"
+                role="combobox"
+                aria-haspopup="listbox"
+                aria-expanded=${this._open ? "true" : "false"}
+                aria-controls=${this.listId}
+                title=${selected?.label ?? this.placeholder}
+                ?disabled=${this.disabled}
+                @click=${() => (this._open ? this.closeMenu() : void this.openMenu())}
+              >
+                ${this.renderIcon(selected)}
+                <span class="value ${selected ? "" : "placeholder"}">${selected?.label ?? this.placeholder}</span>
+                <ui-icon class="chevron" name="chevron-down" size="13"></ui-icon>
+              </button>`}
+          ${this.editable
+            ? html`<button
+                type="button"
+                class="chevron-button"
+                aria-label="Open options"
+                @click=${() => (this._open ? this.closeMenu() : void this.openMenu())}
+              ><ui-icon name="chevron-down" size="13"></ui-icon></button>`
+            : null}
           ${hasAction
             ? html`<button
                 type="button"
@@ -507,19 +657,25 @@ export class UISelect extends LitElement {
                 title=${this.actionTitle || this.actionLabel}
                 ?disabled=${this.actionDisabled}
                 @click=${this.activateAction}
-              >${this.actionIcon || this.actionLabel}</button>`
+              >${this.actionIcon
+                ? html`<ui-icon name=${this.actionIcon} size="13" label=${this.actionTitle || this.actionLabel}></ui-icon>`
+                : this.actionLabel}</button>`
             : null}
         </div>
         ${this._open
           ? html`
               <div
+                id=${this.listId}
                 class="dropdown"
                 role="listbox"
+                @mousedown=${this.editable
+                  ? (event: Event) => event.preventDefault()
+                  : () => undefined}
                 style="left:${this._pos.left}px;width:${this._pos.width}px;${
                   this._pos.top !== null ? `top:${this._pos.top}px;` : `bottom:${this._pos.bottom}px;`
                 }"
               >
-                ${this.searchable
+                ${this.searchable && !this.editable
                   ? html`<input
                       id="select-search"
                       class="search"

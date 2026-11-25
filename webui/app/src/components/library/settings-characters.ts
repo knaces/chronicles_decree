@@ -1,7 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles, libraryStyles } from "../ui/styles";
 import { api } from "../../api/client";
-import { displayName } from "../../api/naming";
+import { characterSourceKey, characterSourceLabel, displayName } from "../../api/naming";
 import type { Character, GuidedCardResult, ImageAsset, UniverseCard, UniverseSummary } from "../../api/types";
 import { toast } from "../../state/toast";
 import { store } from "../../state/store";
@@ -13,6 +13,7 @@ import "../ui/pick-panel";
 import "./library-shell";
 import "./character-editor";
 import "./guided-card-form";
+import "../ui/ui-select";
 import type { PickFilterOption, PickItem, PickSortOption } from "../ui/pick-panel";
 import { PICK_SORTS } from "../ui/pick-panel";
 import { errorMessage } from "../../api/errors";
@@ -36,6 +37,7 @@ export class SettingsCharacters extends LitElement {
     _characters: { state: true },
     _universes: { state: true },
     _universe: { state: true },
+    _importCardKey: { state: true },
     _card: { state: true },
     _selected: { state: true },
     _visible: { state: true },
@@ -68,6 +70,10 @@ export class SettingsCharacters extends LitElement {
         padding: 6px 0;
         cursor: default;
       }
+      .import ui-select {
+        flex: 1 1 180px;
+        min-width: 0;
+      }
       .editor-actions {
         max-width: 900px;
         margin-top: 10px;
@@ -80,6 +86,7 @@ export class SettingsCharacters extends LitElement {
   declare _characters: Character[];
   declare _universes: UniverseSummary[];
   declare _universe: string;
+  declare _importCardKey: string;
   declare _card: UniverseCard | null;
   declare _selected: number | null;
   declare _visible: number;
@@ -94,6 +101,7 @@ export class SettingsCharacters extends LitElement {
     this._characters = [];
     this._universes = [];
     this._universe = "";
+    this._importCardKey = "";
     this._card = null;
     this._selected = null;
     this._visible = 0;
@@ -156,14 +164,11 @@ export class SettingsCharacters extends LitElement {
   }
 
   private sourceLabel(source?: string): string {
-    if (!source) return "user";
-    return source.startsWith("universe:")
-      ? displayName(source.slice("universe:".length))
-      : source;
+    return characterSourceLabel(source);
   }
 
   private sourceKey(source?: string): string {
-    return `source:${source || "user"}`;
+    return characterSourceKey(source);
   }
 
   private characterItems(): PickItem[] {
@@ -358,16 +363,18 @@ export class SettingsCharacters extends LitElement {
   private async chooseUniverse(name: string): Promise<void> {
     this._universe = name;
     this._card = null;
+    this._importCardKey = "";
     if (!name) return;
     try {
       this._card = await api.universes.get(name);
+      this._importCardKey = this._card.characters?.[0]?.key ?? "";
     } catch (err) {
       this._error = errorMessage(err);
     }
   }
 
   private async importCard(): Promise<void> {
-    const key = (this.renderRoot.querySelector("#charKey") as HTMLSelectElement | null)?.value ?? "";
+    const key = this._importCardKey;
     if (!this._universe || !key) return;
     try {
       const imported = await api.characters.import(this._universe, key);
@@ -388,13 +395,29 @@ export class SettingsCharacters extends LitElement {
       <details class="import">
         <summary>Import from universe</summary>
         <div class="row">
-          <select @change=${(e: Event) => this.chooseUniverse((e.target as HTMLSelectElement).value)}>
-            <option value="">select universe…</option>
-            ${this._universes.map((u) => html`<option value=${u.name}>${displayName(u.name)}</option>`)}
-          </select>
-          <select id="charKey" ?disabled=${!(this._card?.characters?.length)}>
-            ${(this._card?.characters ?? []).map((c) => html`<option value=${c.key}>${c.name}</option>`)}
-          </select>
+          <ui-select
+            .items=${this._universes.map((u) => ({
+              key: u.name,
+              label: displayName(u.name),
+            }))}
+            .value=${this._universe}
+            searchable
+            placeholder="select universe…"
+            @change=${(event: CustomEvent<{ key: string | number }>) =>
+              void this.chooseUniverse(String(event.detail.key))}
+          ></ui-select>
+          <ui-select
+            .items=${(this._card?.characters ?? []).map((c) => ({
+              key: c.key,
+              label: c.name,
+            }))}
+            .value=${this._importCardKey}
+            searchable
+            placeholder="select character…"
+            ?disabled=${!(this._card?.characters?.length)}
+            @change=${(event: CustomEvent<{ key: string | number }>) =>
+              (this._importCardKey = String(event.detail.key))}
+          ></ui-select>
           <button ?disabled=${!(this._card?.characters?.length)} @click=${this.importCard}>import</button>
         </div>
       </details>

@@ -79,20 +79,23 @@ type Entry struct {
 }
 
 // Spec renders the entry in the shared lorebook shape (content becomes
-// the reference description).
+// the reference description). The sheet's flat trigger fields are the
+// authoring surface; the stored/engine shape is the canonical `match` block.
 func (e Entry) Spec() lorebooks.Spec {
 	spec := lorebooks.Spec{
-		Enabled:          e.Enabled,
-		Description:      e.Content,
-		Priority:         e.Priority,
-		IgnoreBudget:     e.IgnoreBudget,
-		TurnType:         e.TurnType,
-		MatchTurns:       e.MatchTurns,
-		MatchTokenWindow: e.MatchTokenWindow,
-		OnTurnCount:      e.OnTurnCount,
-		Keyword:          e.Keyword,
-		ScoreMatch:       e.ScoreMatch,
-		Probability:      e.Probability,
+		Enabled:      e.Enabled,
+		Description:  e.Content,
+		Priority:     e.Priority,
+		IgnoreBudget: e.IgnoreBudget,
+		TurnType:     e.TurnType,
+		OnTurnCount:  e.OnTurnCount,
+		Probability:  e.Probability,
+		Match: &lorebooks.MatchSpec{
+			MatchTurns:       e.MatchTurns,
+			MatchTokenWindow: e.MatchTokenWindow,
+			Keyword:          e.Keyword,
+			ScoreMatch:       scoreSpec(e.ScoreMatch),
+		},
 	}
 	if e.Transient != nil {
 		spec.Transient = *e.Transient
@@ -103,28 +106,39 @@ func (e Entry) Spec() lorebooks.Spec {
 	return spec
 }
 
+// scoreSpec folds the sheet's flat BM25 knobs into the nested score block.
+func scoreSpec(score *lorebooks.ScoreMatch) *lorebooks.ScoreSpec {
+	if score == nil {
+		return nil
+	}
+	return &lorebooks.ScoreSpec{BM25: &lorebooks.BM25Spec{K: score.K, B: score.B, TopK: score.TopK}}
+}
+
 // entryFromSpec rebuilds an entry from the stored trigger spec plus the
 // plain-text column (the trigger's description is never persisted).
 // transient is the stored three-state value: nil means "not set".
 func entryFromSpec(content string, spec lorebooks.Spec, transient *bool) Entry {
 	entry := Entry{
-		Content:          content,
-		Enabled:          spec.Enabled,
-		Transient:        transient,
-		Priority:         spec.Priority,
-		IgnoreBudget:     spec.IgnoreBudget,
-		TurnType:         spec.TurnType,
-		MatchTurns:       spec.MatchTurns,
-		MatchTokenWindow: spec.MatchTokenWindow,
-		OnTurnCount:      spec.OnTurnCount,
-		Keyword:          spec.Keyword,
-		Probability:      spec.Probability,
+		Content:      content,
+		Enabled:      spec.Enabled,
+		Transient:    transient,
+		Priority:     spec.Priority,
+		IgnoreBudget: spec.IgnoreBudget,
+		TurnType:     spec.TurnType,
+		OnTurnCount:  spec.OnTurnCount,
+		Probability:  spec.Probability,
 	}
 	scope := spec.Scope
 	entry.Scope = &scope
-	if spec.ScoreMatch != nil {
-		score := *spec.ScoreMatch
-		entry.ScoreMatch = &score
+	if match := spec.Match; match != nil {
+		entry.MatchTurns = match.MatchTurns
+		entry.MatchTokenWindow = match.MatchTokenWindow
+		entry.Keyword = match.Keyword
+		if match.ScoreMatch != nil && match.ScoreMatch.BM25 != nil {
+			entry.ScoreMatch = &lorebooks.ScoreMatch{
+				K: match.ScoreMatch.BM25.K, B: match.ScoreMatch.BM25.B, TopK: match.ScoreMatch.BM25.TopK,
+			}
+		}
 	}
 	return entry
 }
@@ -223,8 +237,11 @@ func validateSheetEntry(entry Entry, name string) error {
 	if strings.TrimSpace(spec.Description) == "" {
 		spec.Description = name
 	}
-	if spec.Keyword == nil {
-		spec.Keyword = &lorebooks.Keyword{}
+	if spec.Match == nil {
+		spec.Match = &lorebooks.MatchSpec{}
+	}
+	if spec.Match.Keyword == nil {
+		spec.Match.Keyword = &lorebooks.Keyword{}
 	}
 	_, err := spec.Normalize(name)
 	return err
@@ -257,8 +274,11 @@ func NormalizeEntries(entries map[string]lorebooks.Spec) error {
 		if key == "" {
 			return fmt.Errorf("%w: character entry name is required", apperr.ErrValidation)
 		}
-		if spec.Keyword == nil {
-			spec.Keyword = &lorebooks.Keyword{}
+		if spec.Match == nil {
+			spec.Match = &lorebooks.MatchSpec{}
+		}
+		if spec.Match.Keyword == nil {
+			spec.Match.Keyword = &lorebooks.Keyword{}
 		}
 		if strings.TrimSpace(spec.Description) == "" {
 			return fmt.Errorf("%w: entry %q: description is required", apperr.ErrValidation, key)

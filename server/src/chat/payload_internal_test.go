@@ -22,7 +22,7 @@ func TestPromptMetaStoresRequest(t *testing.T) {
 	if _, err := users.Update(ctx, user.Profile{
 		Name: "Tester",
 		Config: map[string]any{
-			"debug": map[string]any{"storePayload": true},
+			"debug": map[string]any{"store_payload": true},
 		},
 	}); err != nil {
 		t.Fatalf("profile: %v", err)

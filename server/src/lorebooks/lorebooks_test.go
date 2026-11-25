@@ -16,8 +16,11 @@ func fixed(v float64) func() float64 { return func() float64 { return v } }
 
 func mustEntry(t *testing.T, name string, spec lorebooks.Spec) lorebooks.Entry {
 	t.Helper()
-	if spec.Keyword == nil {
-		spec.Keyword = &lorebooks.Keyword{List: []string{"gate"}}
+	if spec.Match == nil || spec.Match.Keyword == nil {
+		if spec.Match == nil {
+			spec.Match = &lorebooks.MatchSpec{}
+		}
+		spec.Match.Keyword = &lorebooks.Keyword{List: []string{"gate"}}
 	}
 	e, err := spec.Normalize(name)
 	if err != nil {
@@ -54,7 +57,7 @@ func TestNormalizeDefaults(t *testing.T) {
 	if !e.Scope.Chat || !e.Scope.ActiveParty || e.Scope.Instructions || e.Scope.Lorebooks {
 		t.Fatalf("scope defaults wrong: %+v", e.Scope)
 	}
-	if _, err := (lorebooks.Spec{Keyword: &lorebooks.Keyword{}}).Normalize("no-desc"); err == nil {
+	if _, err := (lorebooks.Spec{Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{}}}).Normalize("no-desc"); err == nil {
 		t.Fatal("description should be required")
 	}
 	// A missing keyword block is just "no keyword method"; probability is
@@ -66,10 +69,10 @@ func TestNormalizeDefaults(t *testing.T) {
 	if len(probOnly.Keywords) != 0 || probOnly.Probability != 40 {
 		t.Fatalf("probability-only entry = %+v", probOnly)
 	}
-	if _, err := (lorebooks.Spec{Description: "x", Keyword: &lorebooks.Keyword{}}).Normalize(""); err == nil {
+	if _, err := (lorebooks.Spec{Description: "x", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{}}}).Normalize(""); err == nil {
 		t.Fatal("name should be required")
 	}
-	if _, err := (lorebooks.Spec{Description: "x", Keyword: &lorebooks.Keyword{}, Probability: ptrFloat(101)}).Normalize("p"); err == nil {
+	if _, err := (lorebooks.Spec{Description: "x", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{}}, Probability: ptrFloat(101)}).Normalize("p"); err == nil {
 		t.Fatal("probability above 100 should fail")
 	}
 }
@@ -79,7 +82,7 @@ func TestTriggeredKeywordFuzzyAndDisabled(t *testing.T) {
 	t.Parallel()
 	turns := []lorebooks.Turn{{ID: 1, Text: "The Northern Gate is sealed.", Role: "user", Tokens: 10}}
 	ctx := lorebooks.Context{Chat: turns, CurrentTurn: 1}
-	gate := mustEntry(t, "Gate", lorebooks.Spec{Description: "sealed", Keyword: &lorebooks.Keyword{List: []string{"northern gate"}}})
+	gate := mustEntry(t, "Gate", lorebooks.Spec{Description: "sealed", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"northern gate"}}}})
 	if !gate.Triggered(ctx, "") {
 		t.Fatal("keyword should match case-insensitively")
 	}
@@ -116,7 +119,7 @@ func TestTurnTypeWindowAndCadence(t *testing.T) {
 	}
 	ctx := lorebooks.Context{Chat: turns, CurrentTurn: 3}
 	spec := lorebooks.Spec{
-		Description: "x", Keyword: &lorebooks.Keyword{List: []string{"gate"}},
+		Description: "x", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 		TurnType: lorebooks.TurnUser,
 	}
 	gate := mustEntry(t, "Gate", spec)
@@ -135,7 +138,7 @@ func TestTurnTypeWindowAndCadence(t *testing.T) {
 	// Conditions are OR'd: a keyword match triggers even when the
 	// turn-count cadence misses.
 	orGate := mustEntry(t, "OrGate", lorebooks.Spec{
-		Description: "x", Keyword: &lorebooks.Keyword{List: []string{"gate"}},
+		Description: "x", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 		TurnType: lorebooks.TurnAny, OnTurnCount: ptrInt(2),
 	})
 	ctx.CurrentTurn = 3
@@ -149,7 +152,7 @@ func TestTurnTypeWindowAndCadence(t *testing.T) {
 
 	// Cadence alone fires on its slot; a non-matching keyword does not.
 	cadence := mustEntry(t, "Cadence", lorebooks.Spec{
-		Description: "x", Keyword: &lorebooks.Keyword{List: []string{"portal"}},
+		Description: "x", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"portal"}}},
 		TurnType: lorebooks.TurnAny, OnTurnCount: ptrInt(2),
 	})
 	ctx.CurrentTurn = 3
@@ -169,16 +172,16 @@ func TestEvaluatePlacements(t *testing.T) {
 	turns := []lorebooks.Turn{{ID: 1, Text: "the gate opens", Role: "user", Tokens: 5}}
 	ctx := lorebooks.Context{Chat: turns, CurrentTurn: 1}
 	entries := []lorebooks.Entry{
-		mustEntry(t, "always", lorebooks.Spec{Description: "A", Keyword: &lorebooks.Keyword{}, OnTurnCount: ptrInt(1)}),
-		mustEntry(t, "kw", lorebooks.Spec{Description: "B", Keyword: &lorebooks.Keyword{List: []string{"gate"}}}),
-		mustEntry(t, "transient", lorebooks.Spec{Description: "C", Transient: true, Keyword: &lorebooks.Keyword{List: []string{"gate"}}}),
+		mustEntry(t, "always", lorebooks.Spec{Description: "A", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{}}, OnTurnCount: ptrInt(1)}),
+		mustEntry(t, "kw", lorebooks.Spec{Description: "B", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}}}),
+		mustEntry(t, "transient", lorebooks.Spec{Description: "C", Transient: true, Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}}}),
 		// Probability-only: no keyword condition, roll decides.
-		mustEntry(t, "maybe", lorebooks.Spec{Description: "D", Probability: ptrFloat(50), Keyword: &lorebooks.Keyword{}}),
+		mustEntry(t, "maybe", lorebooks.Spec{Description: "D", Probability: ptrFloat(50), Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{}}}),
 		// Keyword + probability: the keyword path wins and no roll runs,
 		// so a terrible probability does not suppress a keyword match.
-		mustEntry(t, "kw-prob", lorebooks.Spec{Description: "E", Probability: ptrFloat(1), Keyword: &lorebooks.Keyword{List: []string{"gate"}}}),
+		mustEntry(t, "kw-prob", lorebooks.Spec{Description: "E", Probability: ptrFloat(1), Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}}}),
 		// No configured method: always-on (the deliberate default).
-		mustEntry(t, "blank", lorebooks.Spec{Description: "F", Keyword: &lorebooks.Keyword{}}),
+		mustEntry(t, "blank", lorebooks.Spec{Description: "F", Match: &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{}}}),
 	}
 	for i := range entries {
 		entries[i].ID = int64(i + 1)
@@ -286,12 +289,12 @@ func TestRecursion(t *testing.T) {
 	}
 	root := mustEntry(t, "cave", lorebooks.Spec{
 		Description: "The cave holds a sealed gate.",
-		Keyword:     &lorebooks.Keyword{List: []string{"cave"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"cave"}}},
 	})
 	root.ID = 1
 	child := mustEntry(t, "gate", lorebooks.Spec{
 		Description: "The gate answers to the old oath.",
-		Keyword:     &lorebooks.Keyword{List: []string{"sealed gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"sealed gate"}}},
 		Scope:       lorebooks.ScopeSpec{Lorebooks: ptrBool(true), RecursionOnly: ptrInt(1), RecursionMax: ptrInt(1)},
 	})
 	child.ID = 2
@@ -465,7 +468,7 @@ func TestNestedMatchSpec(t *testing.T) {
 			"match_turns": 7,
 			"match_token_window": 999,
 			"keyword": {"list": [" gate ", ""], "fuzzy": false},
-			"score_match": {"enabled": false, "k": 2, "b": 0.1, "tk": 2}
+			"score_match": {"enabled": false, "BM25": {"k": 2, "b": 0.1, "tk": 2}}
 		}
 	}`
 	var spec lorebooks.Spec
@@ -522,6 +525,40 @@ func TestNestedMatchSpec(t *testing.T) {
 	}
 }
 
+// TestFlatMatcherKeysIgnored pins the CO-25 hard cut: matcher config lives
+// only under `match`, so a stored pre-nested blob loses its flat trigger
+// fields and falls back to the documented defaults instead of being read.
+func TestFlatMatcherKeysIgnored(t *testing.T) {
+	t.Parallel()
+	raw := `{
+		"description": "legacy",
+		"match_turns": 9,
+		"match_token_window": 5,
+		"keyword": {"list": ["gate"], "fuzzy": false},
+		"score_match": {"enabled": true, "k": 3, "b": 0.4, "tk": 7}
+	}`
+	var spec lorebooks.Spec
+	if err := json.Unmarshal([]byte(raw), &spec); err != nil {
+		t.Fatalf("unmarshal: %v", err)
+	}
+	if spec.Match != nil {
+		t.Fatalf("flat keys decoded into match: %+v", spec.Match)
+	}
+	e, err := spec.Normalize("legacy")
+	if err != nil {
+		t.Fatalf("normalize: %v", err)
+	}
+	if len(e.Keywords) != 0 || !e.Fuzzy {
+		t.Fatalf("keyword block read from flat keys: keywords=%v fuzzy=%v", e.Keywords, e.Fuzzy)
+	}
+	if e.MatchTurns != lorebooks.DefaultMatchTurns || e.MatchTokenWindow != lorebooks.DefaultMatchTokenWindow {
+		t.Fatalf("flat window read: %d/%d", e.MatchTurns, e.MatchTokenWindow)
+	}
+	if e.BM25.K != nil || e.BM25.TopK != nil {
+		t.Fatalf("flat BM25 read: %+v", e.BM25)
+	}
+}
+
 // TestMatchWindowOnlyForMatchers pins that the match window and scope
 // text are only consulted when a keyword/score matcher runs; a turn-count
 // always-on entry fires without any scannable text.
@@ -529,7 +566,7 @@ func TestMatchWindowOnlyForMatchers(t *testing.T) {
 	t.Parallel()
 	alwaysOn := mustEntry(t, "Always", lorebooks.Spec{
 		Description: "world rule",
-		Keyword:     &lorebooks.Keyword{List: nil},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: nil}},
 		OnTurnCount: ptrInt(1),
 	})
 	if !alwaysOn.Triggered(lorebooks.Context{}, "") {
@@ -543,7 +580,7 @@ func TestMatchWindowOnlyForMatchers(t *testing.T) {
 
 	keyword := mustEntry(t, "Gate", lorebooks.Spec{
 		Description: "sealed",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	if keyword.Triggered(lorebooks.Context{}, "") {
 		t.Fatal("keyword entry matched an empty scope")
@@ -558,17 +595,14 @@ func TestScoreMatchEnabledGate(t *testing.T) {
 	ctx := lorebooks.Context{Chat: turns, CurrentTurn: 1}
 	spec := lorebooks.Spec{
 		Description: "bm25 only",
-		Keyword:     &lorebooks.Keyword{List: []string{"dark forest"}, Fuzzy: ptrBool(false)},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"dark forest"}, Fuzzy: ptrBool(false)}},
 	}
 	entry := mustEntry(t, "Phrase", spec)
 	if !entry.Triggered(ctx, "") {
 		t.Fatal("BM25 should match reordered terms by default")
 	}
 	disabled := ptrBool(false)
-	spec.Match = &lorebooks.MatchSpec{
-		Keyword:    spec.Keyword,
-		ScoreMatch: &lorebooks.ScoreSpec{Enabled: disabled},
-	}
+	spec.Match.ScoreMatch = &lorebooks.ScoreSpec{Enabled: disabled}
 	entry = mustEntry(t, "Phrase", spec)
 	if entry.Triggered(ctx, "") {
 		t.Fatal("score_match.enabled=false still ran BM25")
@@ -634,20 +668,19 @@ func TestScoreMatchBM25AndVector(t *testing.T) {
 		t.Fatalf("wire score still carries flat k: %s", encoded)
 	}
 
-	// Flat knobs from older cards remain readable.
-	flat := lorebooks.Spec{
-		Description: "flat",
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+	// A keyword list with no score block uses the keyword matcher only.
+	keywordOnly := lorebooks.Spec{
+		Description: "kw only",
 		Match: &lorebooks.MatchSpec{
-			ScoreMatch: &lorebooks.ScoreSpec{K: ptrFloat(2)},
+			Keyword: &lorebooks.Keyword{List: []string{"gate"}},
 		},
 	}
-	fe, err := flat.Normalize("flat")
+	ke, err := keywordOnly.Normalize("kw only")
 	if err != nil {
-		t.Fatalf("flat normalize: %v", err)
+		t.Fatalf("keyword normalize: %v", err)
 	}
-	if fe.BM25.K == nil || *fe.BM25.K != 2 || !fe.BM25Enabled {
-		t.Fatalf("flat fallback = %+v enabled=%v", fe.BM25, fe.BM25Enabled)
+	if ke.BM25.K != nil || len(ke.Keywords) != 1 {
+		t.Fatalf("keyword-only spec = %+v", ke)
 	}
 
 	for _, bad := range []*lorebooks.VectorSpec{
@@ -657,8 +690,8 @@ func TestScoreMatchBM25AndVector(t *testing.T) {
 	} {
 		badSpec := lorebooks.Spec{
 			Description: "bad",
-			Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
 			Match: &lorebooks.MatchSpec{
+				Keyword:    &lorebooks.Keyword{List: []string{"gate"}},
 				ScoreMatch: &lorebooks.ScoreSpec{Vector: bad},
 			},
 		}
@@ -679,7 +712,7 @@ func TestProbabilityRollsOncePerPull(t *testing.T) {
 	}
 	root := mustEntry(t, "cave", lorebooks.Spec{
 		Description: "The cave holds a sealed gate.",
-		Keyword:     &lorebooks.Keyword{List: []string{"cave"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"cave"}}},
 	})
 	root.ID = 1
 	rumor, err := (lorebooks.Spec{Description: "A rumor surfaces.", Probability: ptrFloat(50)}).Normalize("rumor")
@@ -710,12 +743,12 @@ func TestProbabilityFailThenSuccessDoesNotTrigger(t *testing.T) {
 	}
 	root := mustEntry(t, "cave", lorebooks.Spec{
 		Description: "The cave holds a sealed gate.",
-		Keyword:     &lorebooks.Keyword{List: []string{"cave"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"cave"}}},
 	})
 	root.ID = 1
 	rumor := mustEntry(t, "rumor", lorebooks.Spec{
 		Description: "A rumor surfaces.",
-		Keyword:     &lorebooks.Keyword{List: []string{"absent phrase"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"absent phrase"}}},
 		Probability: ptrFloat(50),
 	})
 	rumor.ID = 2
@@ -750,7 +783,7 @@ func TestTransientProbabilityRollsFirst(t *testing.T) {
 	}
 	entry := mustEntry(t, "whisper", lorebooks.Spec{
 		Description: "A whisper in the dark.",
-		Keyword:     &lorebooks.Keyword{List: []string{"absent phrase"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"absent phrase"}}},
 		Probability: ptrFloat(80),
 		Transient:   true,
 	})
@@ -776,20 +809,20 @@ func TestScoreMatchIsNotUsedInRecursion(t *testing.T) {
 	}
 	root := mustEntry(t, "scales", lorebooks.Spec{
 		Description: "The cave holds the red and the dragon.",
-		Keyword:     &lorebooks.Keyword{List: []string{"scales"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"scales"}}},
 	})
 	root.ID = 1
 	// Level 0: substring "red dragon" is absent, BM25 sees both terms.
 	level0 := mustEntry(t, "score-level0", lorebooks.Spec{
 		Description: "A red wyrm.",
-		Keyword:     &lorebooks.Keyword{List: []string{"red dragon"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"red dragon"}}},
 		Scope:       lorebooks.ScopeSpec{Lorebooks: ptrBool(true)},
 	})
 	level0.ID = 2
 	// Level 1: same phrase, but score matching is not a recursion method.
 	level1 := mustEntry(t, "score-level1", lorebooks.Spec{
 		Description: "A drake.",
-		Keyword:     &lorebooks.Keyword{List: []string{"red dragon"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"red dragon"}}},
 		Scope: lorebooks.ScopeSpec{
 			Lorebooks: ptrBool(true), RecursionOnly: ptrInt(1), RecursionMax: ptrInt(1),
 		},
@@ -819,12 +852,12 @@ func TestRecursionMaxZeroDisables(t *testing.T) {
 	}
 	root := mustEntry(t, "cave", lorebooks.Spec{
 		Description: "A hidden sigil marks the wall.",
-		Keyword:     &lorebooks.Keyword{List: []string{"cave"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"cave"}}},
 	})
 	root.ID = 1
 	off := mustEntry(t, "sigil-off", lorebooks.Spec{
 		Description: "The sigil stays dark.",
-		Keyword:     &lorebooks.Keyword{List: []string{"hidden sigil"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"hidden sigil"}}},
 		Scope: lorebooks.ScopeSpec{
 			Lorebooks: ptrBool(true), RecursionMax: ptrInt(0),
 		},
@@ -832,7 +865,7 @@ func TestRecursionMaxZeroDisables(t *testing.T) {
 	off.ID = 2
 	on := mustEntry(t, "sigil-on", lorebooks.Spec{
 		Description: "The sigil glows.",
-		Keyword:     &lorebooks.Keyword{List: []string{"hidden sigil"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"hidden sigil"}}},
 		Scope: lorebooks.ScopeSpec{
 			Lorebooks: ptrBool(true), RecursionMax: ptrInt(1),
 		},
@@ -859,7 +892,7 @@ func TestRecursionValidation(t *testing.T) {
 	t.Parallel()
 	zero, err := (lorebooks.Spec{
 		Description: "A sigil.",
-		Keyword:     &lorebooks.Keyword{List: []string{"sigil"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"sigil"}}},
 		Scope:       lorebooks.ScopeSpec{RecursionMax: ptrInt(0)},
 	}).Normalize("zero")
 	if err != nil {
@@ -874,7 +907,7 @@ func TestRecursionValidation(t *testing.T) {
 
 	_, err = (lorebooks.Spec{
 		Description: "A sigil.",
-		Keyword:     &lorebooks.Keyword{List: []string{"sigil"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"sigil"}}},
 		Scope:       lorebooks.ScopeSpec{RecursionOnly: ptrInt(2), RecursionMax: ptrInt(1)},
 	}).Normalize("too-deep")
 	if err == nil {
@@ -891,7 +924,7 @@ func TestRecursionValidation(t *testing.T) {
 
 	_, err = (lorebooks.Spec{
 		Description: "A sigil.",
-		Keyword:     &lorebooks.Keyword{List: []string{"sigil"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"sigil"}}},
 		Probability: ptrFloat(50),
 		Scope:       lorebooks.ScopeSpec{RecursionOnly: ptrInt(1)},
 	}).Normalize("prob")
@@ -901,7 +934,7 @@ func TestRecursionValidation(t *testing.T) {
 
 	_, err = (lorebooks.Spec{
 		Description: "A sigil.",
-		Keyword:     &lorebooks.Keyword{List: []string{"sigil"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"sigil"}}},
 		OnTurnCount: ptrInt(2),
 		Scope:       lorebooks.ScopeSpec{RecursionOnly: ptrInt(1)},
 	}).Normalize("cadence")

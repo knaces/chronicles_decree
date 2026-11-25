@@ -346,7 +346,7 @@ func TestOverageAppendIgnoresGlobalRoom(t *testing.T) {
 	}
 	addLore(t, store, chatID, "Gate", lorebooks.Spec{
 		Description: strings.Repeat("gate ", 1000),
-		Keyword:     &lorebooks.Keyword{List: []string{"gate"}},
+		Match:       &lorebooks.MatchSpec{Keyword: &lorebooks.Keyword{List: []string{"gate"}}},
 	})
 	member := int64(0)
 	if _, err := store.AppendChatTurn(ctx, chatID, "user", &member, "the gate opens", ""); err != nil {

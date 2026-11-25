@@ -36,6 +36,8 @@ var profileMigrations = []migration{
 	{version: 16, name: "connection provider selector", apply: profileConnectionProviderMigration},
 	{version: 17, name: "universe override second timestamps", apply: profileUniverseOverrideTimestampMigration},
 	{version: 18, name: "promptbook placement and scope", apply: profilePromptbookPlacementScopeMigration},
+	{version: 19, name: "profile seed provenance", apply: profileSeedMigration},
+	{version: 20, name: "prompt text into user config", apply: profilePromptSnapshotMigration},
 }
 
 // profileUniverseOverrideTimestampMigration converts legacy millisecond
@@ -425,6 +427,80 @@ func profilePromptDefaultsMigration(ctx context.Context, tx writeTx) error {
 		updated_at INTEGER NOT NULL DEFAULT 0
 	)`)
 	return err
+}
+
+// profileSeedMigration adds the seed provenance table for values materialized
+// into user.config. Existing profiles get no rows: the seed service treats a
+// missing row as "not seeded yet" and applies the catalog in keep-existing
+// mode, so an upgrade never overwrites a value the user has edited.
+func profileSeedMigration(ctx context.Context, tx writeTx) error {
+	_, err := tx.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS profile_seed (
+		seed_id TEXT PRIMARY KEY,
+		kind TEXT NOT NULL DEFAULT 'config',
+		source TEXT NOT NULL DEFAULT '',
+		source_version TEXT NOT NULL DEFAULT '',
+		seeded_hash TEXT NOT NULL DEFAULT '',
+		fields TEXT NOT NULL DEFAULT '{}',
+		status TEXT NOT NULL DEFAULT 'seeded',
+		seeded_at INTEGER NOT NULL DEFAULT 0,
+		updated_at INTEGER NOT NULL DEFAULT 0
+	)`)
+	return err
+}
+
+// profilePromptSnapshotMigration ends the two-store prompt snapshot. The legacy
+// `profile_defaults` JSON is moved into user.config under the one-time
+// `legacy_prompt_snapshot` key, which seed.Service converts into the prompt
+// domains on the next profile open and then deletes. The table is dropped so
+// there is no second runtime owner.
+func profilePromptSnapshotMigration(ctx context.Context, tx writeTx) error {
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='profile_defaults'`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists > 0 {
+		var snapshot sql.NullString
+		err := tx.QueryRowContext(ctx,
+			`SELECT config FROM profile_defaults WHERE id = 1`).Scan(&snapshot)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			// Empty table: nothing to move.
+		case err != nil:
+			return err
+		case strings.TrimSpace(snapshot.String) != "":
+			config := map[string]any{}
+			var raw sql.NullString
+			if err := tx.QueryRowContext(ctx, `SELECT config FROM user WHERE id = 1`).Scan(&raw); err != nil &&
+				!errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			if raw.Valid && strings.TrimSpace(raw.String) != "" {
+				if err := json.Unmarshal([]byte(raw.String), &config); err != nil {
+					// A corrupt config is replaced, not merged into.
+					config = map[string]any{}
+				}
+			}
+			if _, taken := config["legacy_prompt_snapshot"]; !taken {
+				var legacy map[string]any
+				if err := json.Unmarshal([]byte(snapshot.String), &legacy); err == nil {
+					config["legacy_prompt_snapshot"] = legacy
+					encoded, err := json.Marshal(config)
+					if err != nil {
+						return err
+					}
+					if _, err := tx.ExecContext(ctx,
+						`UPDATE user SET config = ? WHERE id = 1`, string(encoded)); err != nil {
+						return err
+					}
+				}
+			}
+		}
+	}
+	if _, err := tx.ExecContext(ctx, `DROP TABLE IF EXISTS profile_defaults`); err != nil {
+		return err
+	}
+	return nil
 }
 
 // profileUniverseMigration adds the DB-authoritative universe cards and their

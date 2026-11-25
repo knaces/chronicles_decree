@@ -12,7 +12,7 @@ function blankEntry(): LorebookSpec {
   return {
     description: "",
     enabled: true,
-    keyword: { list: [], fuzzy: true },
+    match: { keyword: { list: [], fuzzy: true } },
     scope: { chat: true, active_party: true },
   };
 }

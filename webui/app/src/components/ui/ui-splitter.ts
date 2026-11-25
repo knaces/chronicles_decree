@@ -75,6 +75,7 @@ export class UISplitter extends LitElement {
   declare storageKey: string;
   declare label: string;
   declare _value: number;
+  private dragging = false;
 
   constructor() {
     super();
@@ -92,8 +93,17 @@ export class UISplitter extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     this._value = this.clamp(this.restore() ?? this.value);
+    // Keep the controlled `value` in sync with a restored storage size so the
+    // first update does not overwrite it with the component default.
+    this.value = this._value;
     // Let the parent apply the restored size after its first render.
     queueMicrotask(() => this.emit());
+  }
+
+  protected willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has("value") && !this.dragging) {
+      this._value = this.clamp(this.value);
+    }
   }
 
   private clamp(next: number): number {
@@ -148,6 +158,7 @@ export class UISplitter extends LitElement {
   private start(event: PointerEvent): void {
     if (event.button !== 0) return;
     event.preventDefault();
+    this.dragging = true;
     const axis = this.axis === "y" ? "y" : "x";
     const origin = axis === "x" ? event.clientX : event.clientY;
     const startValue = this._value;
@@ -161,6 +172,7 @@ export class UISplitter extends LitElement {
       window.removeEventListener("pointermove", move);
       window.removeEventListener("pointerup", up);
       document.body.style.userSelect = previousSelect;
+      this.dragging = false;
       this.persist();
     };
     window.addEventListener("pointermove", move);

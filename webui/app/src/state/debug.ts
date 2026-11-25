@@ -30,6 +30,14 @@ const store = createPreferenceStore<DebugConfig>({
   domain: "debug",
   defaults: DEFAULTS,
   normalize: normalizeDebugConfig,
+  // Wire keys are snake_case (one spelling across profile config), while the
+  // UI keeps its camelCase object. normalizeDebugConfig accepts both so old
+  // profiles still load.
+  encode: (cfg) => ({
+    show_payload_before_send: cfg.showPayloadBeforeSend,
+    store_payload: cfg.storePayload,
+    connection_checks: cfg.connectionChecks,
+  }),
   applyWhenEmpty: true,
 });
 

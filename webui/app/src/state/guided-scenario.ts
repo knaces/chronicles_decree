@@ -156,3 +156,11 @@ export function fitsGuidedContext(
   if (outputCap > 0) return tokens + outputCap <= contextSize;
   return tokens < contextSize;
 }
+
+/** One guard label; the cap comes from the server, never a local reserve. */
+export function guidedFitWarning(outputCap: number): string {
+  if (outputCap > 0) {
+    return `payload + ${outputCap.toLocaleString()} output exceeds the window`;
+  }
+  return "payload leaves no room for the provider-owned output cap in this window";
+}

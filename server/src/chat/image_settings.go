@@ -157,7 +157,7 @@ var imageSettingsLayer = settingsLayer[ImageSettings, ImageSettingsPatch]{
 	profileKey: "image",
 	chatKey:    chatsettings.Image,
 	defaults: func(m *Manager) ImageSettings {
-		return defaultImageSettings(defaults.EnsureUser(m.defaults).Image)
+		return defaultImageSettings(m.defaults.Image)
 	},
 	apply: func(s ImageSettings, p *ImageSettingsPatch) ImageSettings { return s.apply(p) },
 	customize: func(ctx context.Context, m *Manager, settings map[string]string, _ *user.Profile, v ImageSettings) ImageSettings {

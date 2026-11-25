@@ -63,8 +63,8 @@ JSON, and disallow unknown fields.
 - Loading is layered: shipped `defines` (alphabetical), shipped `configs`
   (alphabetical), then an optional deployment override
   `<data>/defaults/configs/` (alphabetical). Scalars and arrays replace,
-  objects merge; missing groups fall back to built-in values so a bare binary
-  still boots.
+  objects merge; a missing shipped tree is a startup error (there is no
+  built-in fallback copy since C4).
 - Shipped and override files are strict: unknown keys and type mismatches fail
   startup with the file and dotted key. Profile/chat overrides stay lenient.
   Override files may only set `app.*` and `user.scroll.*`; defines are
@@ -418,9 +418,11 @@ along with settings, roster, lorebook, turns, and images.
   empty list (no keyword condition), and an entry with no turn count or
   probability is therefore always-on (so a probability-only entry also works). The vector block is parsed, validated, and
   persisted for the future
-  BM25 + vector RRF retrieval (D-031) but is not evaluated yet. The flat
-  fields are a read-only fallback for older cards and character trigger JSON,
-  and `Spec()` always emits the nested form.
+  BM25 + vector RRF retrieval (D-031) but is not evaluated yet. `match` is the
+  only matcher block (CO-25): the old top-level flat keys are ignored on read
+  and rejected by strict write decoding, and the character sheet's flat
+  `description`/`notes` trigger object is an authoring shape mapped to `match`
+  at the boundary.
 - Keyword/fuzzy/BM25 scoring is `server/src/textmatch`: case-insensitive
   substring, fuzzy (single-word edit ratio and multi-word token-set Jaccard at
   0.85), and BM25 with `Score{k,b,tk}` (nil = defaults, explicit zero honored).
@@ -546,7 +548,7 @@ Image, history, and party settings share one engine
 (`server/src/chat/sparse_settings.go`):
 
 1. built-in defaults (the shipped `defaults/defines/instructions.json` prompts,
-   seeded via `defaults.EnsureUser`),
+   materialized into `user.config` by the seed service),
 2. the profile patch (`user.config.image` / `.history` / `.party`),
 3. domain layers (`customize`: scenario `image_style`, image target
    connection defaults, `user.config.connections` party defaults),

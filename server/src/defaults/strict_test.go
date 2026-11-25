@@ -146,26 +146,20 @@ func TestLoadOverrideConfigs(t *testing.T) {
 	}
 }
 
-// TestLoadOverrideWithoutShippedTree keeps a bare data directory bootable: the
-// fallbacks fill the omitted groups and the override still applies.
-func TestLoadOverrideWithoutShippedTree(t *testing.T) {
+// TestLoadOverrideRequiresShippedTree pins that a deployment override cannot
+// replace the shipped tree: without it there is no prompt or app baseline.
+func TestLoadOverrideRequiresShippedTree(t *testing.T) {
 	t.Parallel()
 	override := t.TempDir()
 	writeDefaults(t, override, "app.json", `{"app":{"port":9191}}`)
-	d, err := LoadWithOverride(filepath.Join(t.TempDir(), "absent"), override)
-	if err != nil {
-		t.Fatalf("LoadWithOverride: %v", err)
-	}
-	if d.App.Port != 9191 {
-		t.Fatalf("port = %d, want the override", d.App.Port)
-	}
-	if d.User.PartyGeneration.Single == "" {
-		t.Fatal("fallback prompts missing")
+	if _, err := LoadWithOverride(filepath.Join(t.TempDir(), "absent"), override); err == nil {
+		t.Fatal("missing shipped tree should fail even with an override")
 	}
 }
 
-// TestMissingSectionsFallBack pins that a partial tree never zeroes a group.
-func TestMissingSectionsFallBack(t *testing.T) {
+// TestMissingSectionsStayEmpty pins that a partial tree no longer invents the
+// omitted groups; the shipped files are the only source of prompt defaults.
+func TestMissingSectionsStayEmpty(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
 	writeDefaults(t, dir, "configs/app.json", `{"app":{"port":7000}}`)
@@ -176,9 +170,8 @@ func TestMissingSectionsFallBack(t *testing.T) {
 	if d.App.Port != 7000 {
 		t.Fatalf("port = %d", d.App.Port)
 	}
-	if d.User.PartyGeneration.Single == "" || d.User.Image.TextgenPre == "" ||
-		d.User.Scroll.Cache.TTLSecs <= 0 {
-		t.Fatalf("fallbacks missing for omitted defines: %+v", d.User)
+	if d.User.PartyGeneration.Single != "" || d.User.Image.TextgenPre != "" {
+		t.Fatalf("partial tree invented prompt text: %+v", d.User)
 	}
 }
 
@@ -204,6 +197,13 @@ func TestShippedConfigGolden(t *testing.T) {
   "app": {
     "port": 8080,
     "listen": "127.0.0.1",
+    "starter": {
+      "universes": [
+        "LIES",
+        "Tavern",
+        "Direct Chat"
+      ]
+    },
     "sqlite": {
       "synchronous": "normal",
       "busy_timeout_ms": 5000,
@@ -267,8 +267,7 @@ func TestShippedConfigGolden(t *testing.T) {
     },
     "lore": {
       "max_tokens": 12000,
-      "max_percent": 25,
-      "compress_rate": 0.65
+      "max_percent": 25
     },
     "budget": {
       "mode": "simple",

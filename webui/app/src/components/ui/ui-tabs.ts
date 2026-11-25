@@ -12,6 +12,7 @@ export class UITabs extends LitElement {
     tabs: { attribute: false },
     active: { type: String },
     panelPrefix: { type: String, attribute: "panel-prefix" },
+    scrollable: { type: Boolean, reflect: true },
   };
 
   static styles = [
@@ -19,11 +20,23 @@ export class UITabs extends LitElement {
     css`
       :host {
         display: block;
+        min-width: 0;
       }
       .tabs {
         display: flex;
         gap: var(--space-1);
         flex-wrap: wrap;
+      }
+      @media (max-width: 700px) {
+        :host([scrollable]) .tabs {
+          flex-wrap: nowrap;
+          overflow-x: auto;
+          -webkit-overflow-scrolling: touch;
+        }
+        :host([scrollable]) button {
+          flex: 0 0 auto;
+          white-space: nowrap;
+        }
       }
       button.active {
         border-color: var(--accent);
@@ -35,12 +48,14 @@ export class UITabs extends LitElement {
   declare tabs: TabItem[];
   declare active: string;
   declare panelPrefix: string;
+  declare scrollable: boolean;
 
   constructor() {
     super();
     this.tabs = [];
     this.active = "";
     this.panelPrefix = "";
+    this.scrollable = false;
   }
 
   private select(id: string): void {
