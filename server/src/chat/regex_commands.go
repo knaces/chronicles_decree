@@ -13,14 +13,7 @@ import (
 // Regex/action commands are the action half of a rule or <db> block: the match
 // is replaced in the text and the command is dispatched once per match.
 // Image generation is one command; db/lastreply share the same dispatcher.
-var imageFocusTerms = map[string]string{
-	"free": "free", "freefocus": "free",
-	"blank": "blank", "none": "blank",
-	"env": "env", "environment": "env",
-	"user":   "user",
-	"npc":    "npc",
-	"active": "active", "participant": "active", "target": "active",
-}
+// Focus terms resolve through canonicalFocus (the single table).
 
 // parseImageCommand mirrors the composer:
 //
@@ -53,7 +46,7 @@ func parseImageCommand(raw string) (ImagePromptRequest, bool) {
 		if rest == "" {
 			return ImagePromptRequest{Focus: "free"}, true
 		}
-		if term, ok := imageFocusTerms[strings.ToLower(rest)]; ok {
+		if term := canonicalFocus(rest); term != "" {
 			return ImagePromptRequest{Focus: term}, true
 		}
 		return ImagePromptRequest{FocusText: rest}, true

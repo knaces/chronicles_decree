@@ -1,11 +1,41 @@
 package chat
 
 import (
+	"strings"
 	"testing"
 
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
 )
+
+// TestImageFocusTable pins the one focus table: every base term and alias,
+// however cased, resolves to the same canonical term in both the command
+// parser and the prompt focus slot.
+func TestImageFocusTable(t *testing.T) {
+	t.Parallel()
+	want := map[string]string{
+		"free": "free", "freefocus": "free", " FREE ": "free",
+		"blank": "blank", "none": "blank",
+		"env": "env", "environment": "env",
+		"user": "user", "npc": "npc",
+		"active": "active", "participant": "active", "target": "active",
+	}
+	for raw, term := range want {
+		if got := canonicalFocus(raw); got != term {
+			t.Errorf("canonicalFocus(%q) = %q, want %q", raw, got, term)
+		}
+		req, ok := parseImageCommand("/img " + strings.TrimSpace(raw))
+		if !ok || req.Focus != term || req.FocusText != "" {
+			t.Errorf("parseImageCommand(/img %s) = %+v ok=%v, want focus %q", raw, req, ok, term)
+		}
+	}
+	if canonicalFocus("") != "free" {
+		t.Fatal("empty focus must stay free")
+	}
+	if canonicalFocus("a quiet harbor") != "" {
+		t.Fatal("custom text must not resolve to a focus term")
+	}
+}
 
 // TestParseImageCommand pins the server-side mirror of the composer grammar.
 func TestParseImageCommand(t *testing.T) {

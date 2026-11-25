@@ -423,7 +423,7 @@ audit line reference was checked.
 | CO-24 | `user.config.{tokens,state,lorebook}` | allowed clear names, no reader/writer | **removed (C4)** |
 | CO-25 | flat lorebook matcher fields | top-level `match_turns`/`match_token_window`/`keyword`/`score_match` were parsed as a fallback | **removed 2026-11-25**: `match` is the only block; old flat keys are ignored on read and rejected by strict write decode (no migration, unreleased) |
 | CO-26 | cache identity string | `api.ResolvedConnection.CacheIdentity` is the one formula (`scroll`/`chat` delegate) | **resolved 2026-11-25** (P1) |
-| CO-27 | "is this endpoint local" | `api.IsLocalAddress`, `image.isLocalIP`, `chat.isLocalProviderBase` (three, not four) | confirmed |
+| CO-27 | "is this endpoint local" | `api.IsLocalHost`/`api.IsLocalAddress` are the owners; `chat` delegates, `image` adds the unspecified-address guard | **resolved 2026-11-25** (P5) |
 | CO-28 | lore section headers | `lorebooks.BakedHeader`/`TransientHeader` are the only strings; renderer, selectors, and `scroll` budget math share them | **resolved 2026-11-25** (P2) |
 | CO-29 | number/JSON coercion | each package coerces `any` differently (`compressor`, `party*`, `lorebooks`) | unverified |
 

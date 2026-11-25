@@ -13,6 +13,23 @@ import (
 	"chronicles-decree/server/src/api"
 )
 
+// TestIsLocalHost pins the shared local-host predicate: empty and localhost
+// names, .local, and loopback/private/link-local literals are local; public
+// names and addresses are not.
+func TestIsLocalHost(t *testing.T) {
+	t.Parallel()
+	for _, host := range []string{"", "localhost", "LOCALHOST", "printer.local", "127.0.0.1", "::1", "10.1.2.3", "192.168.1.9", "fd00::10", "169.254.1.1", "[::1]"} {
+		if !api.IsLocalHost(host) {
+			t.Errorf("IsLocalHost(%q) = false, want true", host)
+		}
+	}
+	for _, host := range []string{"example.com", "8.8.8.8", "2001:4860:4860::8888", "not.local.example.com"} {
+		if api.IsLocalHost(host) {
+			t.Errorf("IsLocalHost(%q) = true, want false", host)
+		}
+	}
+}
+
 func TestProviderCatalogIsStrict(t *testing.T) {
 	t.Parallel()
 	if _, ok := api.Provider("openai"); !ok {

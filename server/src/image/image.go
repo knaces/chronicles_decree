@@ -288,9 +288,10 @@ func guardedImageClient(ctx context.Context, base *http.Client, allowLocal, trus
 	return &clone
 }
 
-// isLocalIP reports a loopback, private, link-local, or unspecified address.
+// isLocalIP reports api.IsLocalAddress plus the unspecified address
+// (0.0.0.0/::): a provider-resolved result must never reach either.
 func isLocalIP(ip net.IP) bool {
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast() || ip.IsUnspecified()
+	return ip.IsUnspecified() || api.IsLocalAddress(ip.String())
 }
 
 // rejectLocalResultHost refuses literal or resolved local addresses.

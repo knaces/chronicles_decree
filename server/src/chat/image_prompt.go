@@ -4,7 +4,6 @@ package chat
 import (
 	"context"
 	"fmt"
-	"net"
 	"net/url"
 	"strings"
 
@@ -48,14 +47,7 @@ func isLocalProviderBase(raw string) bool {
 	if err != nil {
 		return false
 	}
-	host := parsed.Hostname()
-	if host == "" || strings.EqualFold(host, "localhost") {
-		return true
-	}
-	if ip := net.ParseIP(host); ip != nil {
-		return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
-	}
-	return strings.HasSuffix(strings.ToLower(host), ".local")
+	return api.IsLocalHost(parsed.Hostname())
 }
 
 func quoteName(name string) string {
@@ -179,14 +171,16 @@ func (m *Manager) buildImageHistoryMessages(ctx context.Context, chatID int64, s
 // applies equally to a predefined focus reference and user-supplied /img text.
 const imageFocusPrefix = "Image focus: "
 
-// imageFocusAliases keeps the longer/legacy terms working while the short
-// command tokens stay compact.
+// imageFocusAliases is the single focus table: base terms and legacy aliases
+// all map to the short canonical term. Prompt focus slots, /img, and regex
+// image commands resolve through canonicalFocus.
 var imageFocusAliases = map[string]string{
-	"freefocus":   "free",
-	"environment": "env",
-	"participant": "active",
-	"target":      "active",
-	"none":        "blank",
+	"free": "free", "freefocus": "free",
+	"blank": "blank", "none": "blank",
+	"env": "env", "environment": "env",
+	"user":   "user",
+	"npc":    "npc",
+	"active": "active", "participant": "active", "target": "active",
 }
 
 // focusDirective builds the focus slot: a predefined instruction for a known
@@ -212,21 +206,14 @@ func focusDirective(focus, text string, instructions map[string]string) string {
 	return imageFocusPrefix + instruction
 }
 
-// canonicalFocus maps aliases to the short canonical term. Empty means the
-// value is custom text, not a focus term.
+// canonicalFocus maps aliases to the short canonical term. Empty focus means
+// free; any other unmatched value is custom text, not a focus term.
 func canonicalFocus(focus string) string {
 	focus = strings.ToLower(strings.TrimSpace(focus))
 	if focus == "" {
 		return "free"
 	}
-	if alias, ok := imageFocusAliases[focus]; ok {
-		return alias
-	}
-	switch focus {
-	case "free", "blank", "env", "user", "npc", "active":
-		return focus
-	}
-	return ""
+	return imageFocusAliases[focus]
 }
 
 // applyPromptTemplate inserts the generated description into the image

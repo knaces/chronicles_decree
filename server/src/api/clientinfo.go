@@ -61,6 +61,21 @@ func IsLocalAddress(raw string) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
 }
 
+// IsLocalHost reports whether a hostname names the local machine or a local
+// network: empty, localhost, a .local name, or a loopback/private/link-local
+// IP. Callers with full URLs pass the parsed hostname.
+func IsLocalHost(host string) bool {
+	host = strings.TrimSpace(host)
+	host = strings.Trim(host, "[]")
+	if host == "" || strings.EqualFold(host, "localhost") {
+		return true
+	}
+	if net.ParseIP(host) != nil {
+		return IsLocalAddress(host)
+	}
+	return strings.HasSuffix(strings.ToLower(host), ".local")
+}
+
 // ResolveClientAddress picks the effective address for a client-mode
 // connection.
 //
