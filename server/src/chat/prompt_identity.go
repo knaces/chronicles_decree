@@ -50,7 +50,7 @@ func (m *Manager) generationIdentity(ctx context.Context, gen *generation) strin
 			account = a
 		}
 	}
-	return gen.rc.Connection + "\x00" + account + "\x00" + gen.rc.Model
+	return gen.rc.CacheIdentity(account)
 }
 
 // sameIdentity reports whether two generations share the provider cache.

@@ -422,7 +422,7 @@ audit line reference was checked.
 | CO-23 | `ImageOptions` reserved fields | prompt/negative/prefix/scene/focus fields have no reader | **removed (C4)** |
 | CO-24 | `user.config.{tokens,state,lorebook}` | allowed clear names, no reader/writer | **removed (C4)** |
 | CO-25 | flat lorebook matcher fields | top-level `match_turns`/`match_token_window`/`keyword`/`score_match` were parsed as a fallback | **removed 2026-11-25**: `match` is the only block; old flat keys are ignored on read and rejected by strict write decode (no migration, unreleased) |
-| CO-26 | cache identity string | `scroll/engine.go` and `chat/prompt_identity.go` build it separately | unverified |
+| CO-26 | cache identity string | `api.ResolvedConnection.CacheIdentity` is the one formula (`scroll`/`chat` delegate) | **resolved 2026-11-25** (P1) |
 | CO-27 | "is this endpoint local" | `api.IsLocalAddress`, `image.isLocalIP`, `chat.isLocalProviderBase` (three, not four) | confirmed |
 | CO-28 | lore section headers | `lorebooks/render.go` literals repeated for budget accounting in `scroll/contributors.go` | confirmed |
 | CO-29 | number/JSON coercion | each package coerces `any` differently (`compressor`, `party*`, `lorebooks`) | unverified |

@@ -354,6 +354,14 @@ func (rc ResolvedConnection) ChatOptions() ChatOptions {
 	return ChatOptionsFromParams(rc.Params)
 }
 
+// CacheIdentity is the provider cache identity: base URL, secret account, and
+// model joined by NUL. Connection row ids do not matter. The caller resolves
+// the account (only the secrets owner can); party/short-format callers append
+// their own suffix to the result.
+func (rc ResolvedConnection) CacheIdentity(secretAccount string) string {
+	return rc.Connection + "\x00" + secretAccount + "\x00" + rc.Model
+}
+
 // MultimodalCapabilities names what a multimodal model supports.
 type MultimodalCapabilities struct {
 	Image         bool `json:"image,omitempty"`

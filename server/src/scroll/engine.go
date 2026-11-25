@@ -126,7 +126,7 @@ func (m *Manager) identityFor(ctx context.Context, chatID, connID int64) connect
 		}
 	}
 	return connectionIdentity{
-		key:    rc.Connection + "\x00" + account + "\x00" + rc.Model,
+		key:    rc.CacheIdentity(account),
 		connID: connID,
 	}
 }

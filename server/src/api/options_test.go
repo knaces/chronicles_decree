@@ -59,6 +59,34 @@ func TestChatOptionsValidation(t *testing.T) {
 	}
 }
 
+// TestCacheIdentity pins the one provider cache-identity formula: base URL,
+// secret account, and model are all identity-bearing, and row ids never are.
+func TestCacheIdentity(t *testing.T) {
+	t.Parallel()
+
+	base := api.ResolvedConnection{ID: 7, Connection: "http://host/v1", Model: "m"}
+	id := base.CacheIdentity("alice")
+	if id != "http://host/v1\x00alice\x00m" {
+		t.Fatalf("identity = %q", id)
+	}
+	if base.CacheIdentity("") != "http://host/v1\x00\x00m" {
+		t.Fatalf("empty account identity = %q", base.CacheIdentity(""))
+	}
+	other := api.ResolvedConnection{ID: 99, Connection: "http://host/v1", Model: "m"}
+	if other.CacheIdentity("alice") != id {
+		t.Fatal("row id changed the identity")
+	}
+	if (api.ResolvedConnection{Connection: "http://host/v1", Model: "other"}).CacheIdentity("alice") == id {
+		t.Fatal("model did not change the identity")
+	}
+	if (api.ResolvedConnection{Connection: "http://other/v1", Model: "m"}).CacheIdentity("alice") == id {
+		t.Fatal("connection did not change the identity")
+	}
+	if (api.ResolvedConnection{Connection: "http://host/v1", Model: "m"}).CacheIdentity("bob") == id {
+		t.Fatal("account did not change the identity")
+	}
+}
+
 // TestChatOptionsFromParams pins the one connection-options parser used by
 // chat, guided generation, and context readers: streaming defaults on, the
 // section's explicit values (including "stream": false) win, and a missing
