@@ -246,7 +246,7 @@ name is a 400 instead of a silent no-op.
 | Guided generation | per-run `template`/`schema` | `POST /guided/card`, `/guided/preview` |
 | Chat image | focus, focus text, prompt, width/height/steps/CFG/seed | reply job request / `/image`, `/img` |
 | Image regenerate | size/steps/CFG/seed/prompt override | `POST /chats/{id}/images/{id}/regenerate` |
-| Entity Imagine | prompt override captured at admission | `entity_image` job snapshot |
+| Entity Imagine | prompt override captured at admission | `entity_image` job snapshot + `job.gen` |
 | Connection test / health | tiny completion, no persisted options | `POST /connections/{id}/test` |
 | Payload preview | none (dry run of the real resolver) | `POST /chats/{id}/payload` |
 
@@ -406,7 +406,7 @@ audit line reference was checked.
 | CO-08 | `scroll.lore.compress_rate` | parsed and merged, no Go reader | **removed (C4)** |
 | CO-09 | history pull windows | `chat/history_settings.go` 200/100/50/50 vs `storage/chatlog_read.go` 200/500 and `storage/image.go` 100/200 | confirmed |
 | CO-10 | default concurrency | `jobs_config.go` API 2 / connection 1; `pools.go` uses the same fallbacks | confirmed |
-| CO-11 | image/stream timeouts | `image/image.go` 120s, `image/native.go` 180s, entity route 180s, `api.DefaultStreamIdle` 180s | confirmed |
+| CO-11 | image/stream timeouts | `image/image.go` 120s, `image/native.go` 180s, `api.DefaultStreamIdle` 180s; entity Imagine no longer has a route wait | confirmed |
 | CO-12 | party connection chain | `party_prompt.go` member -> chat -> profile -> chat, stale-id fallback repeated | unverified |
 | CO-13 | effective image settings | `EffectiveImageSettings` and `ProfileImageSettings` are two entry points to one layer | confirmed |
 | CO-14 | image baseline 1024/28/6.5/4000/8 | `chat/image_settings.go` owns it; the WebUI reads `effective.image` | **resolved (C5/C6)**: `defaultImageSettings()` deleted; the chat images panel uses the cached effective layer |
@@ -459,7 +459,8 @@ document it here rather than moving it into a seed:
 | Finished job retention | 50 per chat | `chat` job manager |
 | Request dedupe TTL | 10 min | `chat/jobs.go` |
 | Stream idle / header timeout | 180s / transport default | `api` |
-| Image timeouts | two-step 120s, native 180s, entity 180s | `image`, `httpapi` |
+| Image timeouts | two-step 120s, native 180s | `image` |
+| Entity Imagine route wait | none (returns `202` + job) | `httpapi`, WebUI |
 | Native image instruction | two prompt strings | `chat/image_settings.go` |
 | Final message role | `user` | `chat/prompt_rules.go` |
 | Party/history/image/scroll numeric baselines | see [Second owners](#second-owners) | `chat`, `scroll`, WebUI |

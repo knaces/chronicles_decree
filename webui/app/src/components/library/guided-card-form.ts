@@ -8,7 +8,7 @@ import {
   connections,
   connectionsFor,
 } from "../../state/connections";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 import "../ui/ui-dialog";
 
 /**
@@ -49,7 +49,6 @@ export class GuidedCardForm extends LitElement {
         width: 100%;
       }
       .error {
-        color: var(--danger);
         font-size: var(--font-label);
         white-space: pre-wrap;
       }
@@ -161,13 +160,13 @@ export class GuidedCardForm extends LitElement {
         </label>
         <label class="field">
           <span>Chat connection</span>
-          <ui-select
+          <ui-picker
             .items=${options}
             .value=${this.connection}
             searchable
             @change=${(e: CustomEvent<{ key: string | number }>) =>
               (this.connection = String(e.detail.key))}
-          ></ui-select>
+          ></ui-picker>
         </label>
         ${this.error ? html`<div class="error">${this.error}</div>` : null}
         <div slot="footer" class="actions">

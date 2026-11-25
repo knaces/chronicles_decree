@@ -13,7 +13,9 @@ Open `?window=ui-kit` for the living reference.
 
 1. **Tokens and base controls** — `components/ui/styles.ts` `sharedStyles`
    (document-level `--ui-*` overrides, colors, spacing, radii, type, focus
-   rings, native control skin).
+   rings, native control skin). It also owns the only utility trio: `.muted`,
+   `.error`, `.spacer`; screens add size/padding variants but never copy the
+   muted/danger colors or the flex spacer rule.
 2. **Layout and field primitives** — `uiStyles` (`.stack`, `.grid`, `.field`,
    `.check`, `.section`, `.badge`, `.actions`, `.hint`), `libraryStyles`
    (master-detail), `formStyles` (legacy labelled forms).
@@ -34,8 +36,7 @@ A screen may own layout and state, but not a new control vocabulary.
 | `prompt-dialog` | `overlays/prompt-dialog.ts` | Confirm / text / secret / info singleton | `confirmAction`, `promptText`, `promptSecret`, `infoDialog` | Everywhere |
 | `ui-popover` | `ui/ui-popover.ts` | Anchored dismissible panel (non-modal) | `open`, `anchor`, `placement`, `panelRole`; emits `popover-close` | Party committed-turn reader, UI kit |
 | `ui-help` | `ui/ui-help.ts` | The one label/heading tooltip | `label`, `text`; `role="tooltip"` | Editors and settings |
-| `ui-select` | `ui/ui-select.ts` | Single-choice selectable list (combobox/listbox) | `items`, `value`, `searchable`, `virtual`, `editable`; emits `change`/`select-action`/`option-action`; rows via `ui-select-option` | Connections, models, scenarios, personas, guided/party/trigger pickers |
-| `ui-multiselect` | `ui/ui-multiselect.ts` | Multi-value chip input with suggestion listbox | `values`, `options`, `placeholder`; emits `change` | Tags, keywords, filters |
+| `ui-picker` | `ui/ui-picker.ts` | One picker with four modes: single, editable single, multi, tags | `items`, `value`, `values`, `multiple`, `create`, `name`, `searchable`, `virtual`; emits `change`/`select-action`/`option-action`; rows via `ui-picker-option`; multi `values` is a seed, live chips via `currentValues` | Connections, models, scenarios, personas, guided/party/trigger pickers, tags, keywords, filter multiselects |
 | `pick-panel` | `ui/pick-panel.ts` | Large searchable selection list/dataview | `items`, `selectedKey`, `sorts`, `filters`, `rowActions`, `activate`; emits `select`/`toggle`/`visible-change` | Libraries, chat list, universe picker, party picker |
 | `virtual-list` | `ui/virtual-list.ts` | Fixed-row virtual list | `items`, `rowHeight`, `renderItem`, `selectedKey` | `pick-panel`, lorebook lists |
 | `virtual-scroller` | `ui/virtual-scroller.ts` | Variable-height virtual scroller | measured rows | Chat history |
@@ -69,9 +70,7 @@ consumers, API), then to the UI kit.
 |---|---|---|---|
 | exists | `ui-field` | Label wrapper + help/hint/error around one control | **IftaLabel** is the boxed/label-wrapper variant; implemented and used by login/model field |
 | exists | `ui-icon` | Shared icon/name/size/aria/tooltip | Inline SVG; select chevron/row actions |
-| planned | `ui-picker` (text select) | Searchable single/multi/editable/tag picker | Editable mode + per-row tooltip/actions shipped on `ui-select`; a separate multi-mode wrapper remains planned |
-| exists | `ui-select` | Single-choice listbox | Rows via `ui-select-option`; search/virtual/icons/actions/tooltips; editable mode; model + connection pickers |
-| exists | `ui-multiselect` | Multi-value chip input | Suggestion list; free text; dedupe |
+| exists | `ui-picker` | Searchable single/multi/editable/tag picker | Four modes from `multiple` + `create`; rows via `ui-picker-option`; search/virtual/icons/actions/tooltips |
 | exists | `pick-panel` | Large searchable/sortable dataview | Filters/sorts/row actions/`visible-change` |
 | exists | `virtual-list` / `virtual-scroller` | Fixed-row and variable-height virtualization | Used by `pick-panel` and history |
 | exists | `library-shell` | Master-detail library shell | Promptbook/characters/universes |
@@ -91,14 +90,14 @@ consumers, API), then to the UI kit.
 | exists | `ui-slider` | Range/slider with label/value/reset | Implemented; chat options + UI kit; appearance migration still open |
 | exists | `toast-host` | Notification stack | Extend actions/queue rather than a second toast |
 | exists | `token-count` | Debounced server token count | One text or `texts` sum |
-| exists | `image-gallery` | Tagged entity gallery | Upload/tags/note/default/Imagine |
+| exists | `image-gallery` | Tagged entity gallery | Upload/tags/note/default/Imagine (async job + poll) |
 | exists | `entity-avatar` | Default entity image with initials | Library/picker/party rows |
 | exists | `draft-carousel` | Draft variant carousel | Tail/party |
 | exists | `inline-edit` | Inline text editor | History/tail |
 | exists | `rich-text` | Safe markdown renderer | History/tail/browser |
 | exists | `app-menu` | Accessible menubar/dropdown | Typed `MenuCommand` |
-| internal | `ui-select-option` | Option row inside `ui-select` | Own shadow styles for virtualization |
-| internal | `combobox` | Shared filtering/active-index/menu geometry | Base for picker/select/multiselect |
+| internal | `ui-picker-option` | Option row inside `ui-picker` | Own shadow styles for virtualization |
+| internal | `combobox` | Shared filtering/active-index/menu geometry | Base for picker modes |
 
 **Rules:** a screen may own layout/state but not a new control; `planned` does
 not mean “available”; native `<select>` is a rare catalogued exception for small
@@ -113,8 +112,8 @@ example.
 | Confirm/text/secret | `prompt-dialog` | A second modal implementation |
 | Anchored non-modal panel | `ui-popover` | `position: absolute` inside scrollers |
 | Label tooltip | `ui-help` | Native `title` for explainer copy |
-| Single-choice list | `ui-select` | A new listbox |
-| Multi-choice list | `ui-multiselect` | Checkboxes in a scroll box when the list is large |
+| Single-choice list | `ui-picker` | A new listbox |
+| Multi-choice list | `ui-picker multiple` (`create` for free values) | Checkboxes in a scroll box when the list is large |
 | Large searchable/sortable list | `pick-panel` + `virtual-list` | Manually writing rows per screen |
 | Variable-height virtual list | `virtual-scroller` | Reimplementing measurement |
 | Multi-page creation | `ui-stepper` + a step body | `ui-tabs` (tabs are not steps) |
@@ -131,7 +130,7 @@ example.
 - **Overlays:** one top-layer dialog implementation (`ui-dialog`), one popover
   (`ui-popover`), one menu (`app-menu`), one toast (`toast-host`), one
   confirm/prompt (`prompt-dialog`). A new overlay needs an explicit question.
-- **Lists:** `ui-select`/`ui-multiselect` own combobox/listbox semantics. If
+- **Lists:** `ui-picker` owns combobox/listbox semantics for single and multi modes. If
   `pick-panel` needs listbox ARIA/keyboard, extend `pick-panel` itself; do not
   add a parallel list component.
 - **Panels:** `library-shell` is the master-detail shell; `override-views` is
@@ -155,9 +154,9 @@ example.
 - **No local theme:** never hardcode a palette or a second spacing scale; add a
   token in `sharedStyles` and, if configurable, in `state/ui.ts`.
 - **Known conformance debt (2026-11-24):** utility classes and label wrappers
-  are still copied in older screens, data-driven native selects remain in a few
-  places, and the multi-mode picker wrapper is still planned. Settings tabs,
-  hand-rolled modals, and chat splitters now use the shared primitives. See
+  are still copied in older screens, and data-driven native selects remain in a
+  few places. Settings tabs, hand-rolled modals, chat splitters, and the
+  unified `ui-picker` now use the shared primitives. See
   [source-audit-2026-11-24.md](source-audit-2026-11-24.md) and D-146.
 
 ## Component authoring checklist

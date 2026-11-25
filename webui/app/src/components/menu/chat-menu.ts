@@ -1,4 +1,4 @@
-﻿import { LitElement, html, css } from "lit";
+import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { auth } from "../../state/auth";
@@ -27,9 +27,6 @@ export class ChatMenu extends LitElement {
       .brand {
         font-weight: 600;
         margin-right: 4px;
-      }
-      .spacer {
-        flex: 1;
       }
       .actions {
         display: flex;

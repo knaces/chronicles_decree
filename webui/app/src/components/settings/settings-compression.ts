@@ -74,11 +74,7 @@ export class SettingsCompression extends LitElement {
         gap: 6px;
         align-items: center;
       }
-      .muted {
-        color: var(--muted);
-      }
       .error {
-        color: var(--danger);
         font-size: var(--font-label);
         overflow-wrap: anywhere;
       }

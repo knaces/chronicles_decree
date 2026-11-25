@@ -43,9 +43,6 @@ export class SettingsUsers extends LitElement {
         color: var(--muted);
         font-size: var(--font-hint);
       }
-      .spacer {
-        flex: 1;
-      }
       .badge {
         font-size: calc(var(--font-hint) - 1px);
         border: 1px solid var(--border);
@@ -74,9 +71,6 @@ export class SettingsUsers extends LitElement {
       .invite-link input {
         flex: 1;
         min-width: 0;
-      }
-      .error {
-        color: var(--danger);
       }
     `,
   ];

@@ -79,12 +79,6 @@ export class DefaultsPicker extends LitElement {
         color: var(--muted);
         font-size: var(--font-hint);
       }
-      .spacer {
-        flex: 1;
-      }
-      .error {
-        color: var(--danger);
-      }
       .empty {
         color: var(--muted);
         padding: 6px 4px;

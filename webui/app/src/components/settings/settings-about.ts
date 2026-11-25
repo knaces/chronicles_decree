@@ -64,7 +64,6 @@ export class SettingsAbout extends LitElement {
       }
 
       .error {
-        color: var(--danger);
         font-size: var(--font-label);
       }
     `,

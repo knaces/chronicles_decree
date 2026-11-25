@@ -35,15 +35,9 @@ export class SettingsShared extends LitElement {
         gap: 6px;
       }
 
-      .spacer {
-        flex: 1;
-      }
       .meta {
         color: var(--muted);
         font-size: var(--font-hint);
-      }
-      .error {
-        color: var(--danger);
       }
     `,
   ];

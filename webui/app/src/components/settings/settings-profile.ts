@@ -95,11 +95,8 @@ export class SettingsProfile extends LitElement {
         align-items: center;
         font-size: var(--font-label);
       }
-      .error {
-        color: var(--danger);
-      }
       .ok {
-        color: #6fbf73;
+        color: var(--success);
       }
       .seed-list {
         display: grid;

@@ -164,8 +164,16 @@ export const sharedStyles = css`
     border: 1px solid var(--border);
     border-radius: var(--radius-lg);
   }
+  /* The one utility trio; screens must not copy these colors/flex into local CSS. */
   .muted {
     color: var(--muted);
+  }
+  .error {
+    color: var(--danger);
+  }
+  .spacer {
+    flex: 1;
+    min-width: 0;
   }
 `;
 
@@ -189,10 +197,6 @@ export const uiStyles = css`
   }
   .row.tight {
     gap: var(--space-1);
-  }
-  .spacer {
-    flex: 1;
-    min-width: 0;
   }
   .grid-2,
   .grid-3 {
@@ -366,11 +370,6 @@ export const uiStyles = css`
     align-items: center;
     flex-wrap: wrap;
   }
-  .actions .spacer,
-  .actions-bar .spacer {
-    flex: 1;
-  }
-
   @media (max-width: 640px) {
     .grid-2,
     .grid-3 {
@@ -447,7 +446,7 @@ export const formStyles = css`
     font-size: var(--font-label);
   }
   .status-ok {
-    color: #6fbf73;
+    color: var(--success);
     font-size: var(--font-label);
   }
   @media (max-width: 780px) {
@@ -540,9 +539,6 @@ export const libraryStyles = css`
     text-overflow: ellipsis;
     white-space: nowrap;
   }
-  .detail-head .spacer {
-    flex: 1;
-  }
   .detail-body {
     flex: 1;
     min-height: 0;
@@ -630,7 +626,7 @@ export const libraryStyles = css`
     padding: 0 0 6px;
   }
   .status-ok {
-    color: #6fbf73;
+    color: var(--success);
     font-size: var(--font-label);
     padding: 0 0 6px;
   }

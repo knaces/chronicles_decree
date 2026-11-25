@@ -118,7 +118,7 @@ export class UiHelp extends LitElement {
     if (!this.text) return;
     // Hovering a control should not pop help; the caption text should.
     const target = event.target as Element | null;
-    if (target?.closest("input, textarea, select, ui-select, ui-multiselect, button")) return;
+    if (target?.closest("input, textarea, select, ui-picker, button")) return;
     this.clearTimers();
     if (this._open) return;
     this.showTimer = setTimeout(() => this.show(), 100);
@@ -132,7 +132,7 @@ export class UiHelp extends LitElement {
   private onAnchorClick = (event: MouseEvent): void => {
     if (!this.text) return;
     const target = event.target as Element | null;
-    if (target?.closest("input, textarea, select, ui-select, ui-multiselect, button")) return;
+    if (target?.closest("input, textarea, select, ui-picker, button")) return;
     if (this._open) this.hide();
     else this.show();
   };

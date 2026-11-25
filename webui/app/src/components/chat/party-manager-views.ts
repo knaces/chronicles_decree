@@ -17,7 +17,7 @@ import type {
   PartyMember,
   PartySettings,
 } from "../../api/types";
-import type { SelectChangeDetail, SelectOption } from "../ui/ui-select";
+import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
 import type { TabItem } from "../ui/ui-tabs";
 import "./draft-carousel";
 import "./party-settings-form";
@@ -25,7 +25,7 @@ import "./party-trigger-modal";
 import "./character-picker";
 import "../ui/rich-text";
 import "../ui/ui-popover";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 import "../ui/ui-tabs";
 import "../ui/entity-avatar";
 
@@ -43,7 +43,7 @@ export interface PartyManagerHost {
   triggerMode(): "normal" | "sticky";
   triggerSummaryLabel(member: PartyMember): string;
   jobState(memberId: number): string;
-  personaOptions(personas: Character[]): SelectOption[];
+  personaOptions(personas: Character[]): PickerOption[];
   partyDraft(memberId: number): DraftState | null;
   selectSwipe(draft: DraftState, index: number): Promise<void>;
   commit(draft: DraftState): Promise<void>;
@@ -114,7 +114,7 @@ function renderMember(host: PartyManagerHost, member: PartyMember) {
       ${isUserSlot
         ? html`<div class="persona">
             <label>user persona
-              <ui-select
+              <ui-picker
                 .items=${host.personaOptions(personas)}
                 .value=${member.persona}
                 placeholder="original user (no persona)"
@@ -123,9 +123,9 @@ function renderMember(host: PartyManagerHost, member: PartyMember) {
                 row-height="30"
                 menu-height="260"
                 empty-text="Original user only"
-                @change=${(e: CustomEvent<SelectChangeDetail>) =>
+                @change=${(e: CustomEvent<PickerChangeDetail>) =>
                   host.setPersona(member, Number(e.detail.key) || 0)}
-              ></ui-select>
+              ></ui-picker>
               ${personas.some((c) => c.persona)
                 ? null
                 : html`<span class="muted">No self personas. Mark a character as self persona in the library.</span>`}

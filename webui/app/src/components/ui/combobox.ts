@@ -1,6 +1,6 @@
 import { matchesSearch, type SearchField } from "../../state/search";
 
-// Shared combobox mechanics for ui-select and ui-multiselect. The views keep
+// Shared combobox mechanics for ui-picker. The views keep
 // their own trigger/input; filtering, active-index movement, and the anchored
 // menu geometry live here.
 

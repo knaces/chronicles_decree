@@ -38,9 +38,6 @@ export class MediaRail extends LitElement {
         font-size: var(--font-hint);
         color: var(--muted);
       }
-      .head .spacer {
-        flex: 1;
-      }
       .head button {
         padding: 0 6px;
         line-height: 18px;

@@ -55,7 +55,7 @@ the shipped route tests and the current components.
 |---|---|---|
 | 1 | **R-201** guided step bodies are three ~140-line copies | The copies have already diverged in user-visible text; every guided change is triple-maintained |
 | 2 | **D-201 + CO-05** prompt defaults have three owners and a Go fallback that has drifted | A profile can silently run different prompt text than the shipped files; adding a prompt field touches four places |
-| 3 | **B-201 + D-202** entity Imagine re-resolves its connection and blocks on the lowest-priority queue | Admission accounting, model, and secret can drift; a 504 can still produce an image later |
+| 3 | **B-201 + D-202** entity Imagine re-resolves its connection and blocks on the lowest-priority queue | **Fixed 2026-11-25:** the job carries its admitted generation, the routes return `202 {job}`, and the gallery polls `GET /jobs/{jobID}` |
 | 4 | **R-202/R-203/R-204 + R-205** UI foundation bypasses | Five hand-rolled modals, two hand-rolled tab strips, three hand-rolled splitters, and ~40 copies of `.spacer` defeat the documented design system |
 | 5 | **B-204** the browser compressor's PUT has no stale-write guard | An edit during compression can resurrect compressed text for the old content |
 | 6 | **B-205** the `/defaults` contract is ambiguous | **Reclassified by decision:** `/defaults` is the original/seed-values endpoint for reset/diff; normal reads must use the profile. The UI keeps two caches and the docs disagree, so the contract still needs one test and one documented path. |
@@ -66,8 +66,8 @@ the shipped route tests and the current components.
 
 | ID | Finding | Evidence | Impact / fix |
 |---|---|---|---|
-| **B-201** | **Entity Imagine re-resolves the image connection at execution instead of using the generation admitted with the job.** Chat images pass `job.gen`; entity images call `resolveImageBackend` with a fresh resolution. | `server/src/chat/entity_image.go:86,149-167,172-180`; contrast `server/src/chat/image_job.go:53` | A queued Imagine can execute on a different model/secret/pool than the one charged at admission; the scheduler still holds the admission slot. Pass the job generation through `generateEntityImage` (or store it on `Job`). This is the entity half of prior L-22/C-11. |
-| **B-202** | **Entity Imagine blocks one HTTP request for 180 s on the lowest-priority queue.** Images sort behind text; on timeout the job keeps running and can still store an asset. | `server/src/httpapi/entity_image_routes.go:268,277-287`; `server/src/chat/jobs_views.go:64-68`; `server/src/chat/jobs_schedule.go:27-30` | A client sees 504 but the gallery later gains the image; sustained text generation can starve the request. Return the job (like chat images) and poll/stream, or cancel the job on request timeout. |
+| **B-201** | **Entity Imagine re-resolves the image connection at execution instead of using the generation admitted with the job.** Chat images pass `job.gen`; entity images call `resolveImageBackend` with a fresh resolution. | `server/src/chat/entity_image.go:86,149-167,172-180`; contrast `server/src/chat/image_job.go:53` | **Fixed 2026-11-25.** `generateEntityImage` takes the job generation; the runner passes `job.gen` and `resolveImageBackendFrom` uses it, so a mid-queue profile/connection change does not retarget (`TestEntityImageUsesAdmittedGeneration`). |
+| **B-202** | **Entity Imagine blocks one HTTP request for 180 s on the lowest-priority queue.** Images sort behind text; on timeout the job keeps running and can still store an asset. | `server/src/httpapi/entity_image_routes.go:268,277-287`; `server/src/chat/jobs_views.go:64-68`; `server/src/chat/jobs_schedule.go:27-30` | **Fixed 2026-11-25.** Both routes return `202 {job}` immediately; the gallery polls profile-scoped `GET /jobs/{jobID}` and re-reads the entity on completion. Removed the 180 s wait/504. |
 | **B-203** | **Guided UI prints fixed output reserves that no longer exist.** Universe/scenario say `payload + 4,096`, greetings say `+ 1,024`, while the guard uses the preview's `output_cap`. | `webui/.../guided-universe-step.ts:349`; `guided-scenario-step.ts:570`; `guided-greeting-step.ts:434`; `state/guided-scenario.ts:150-157`; contradiction: `docs/history.md` 2026-11-24 ("old reserves are gone") | Misleading for any cap other than 4096/1024 and for cap 0. Render the server cap (or "provider-owned cap") from `output_cap`. |
 | **B-204** | **Browser-worker compression writes are unguarded.** The PUT stores `text` only; an edit that clears `compressed=0` during processing can be overwritten by a stale result. The server compressor already uses the source-text guard. | `server/src/httpapi/turn_routes.go:25-27,257-267`; `server/src/storage/chatlog_compressed.go:15-32` vs `:34-53`; `webui/app/src/api/client.ts:413-414`; `state/compressor.ts:419,513` | Scroll can rebuild from a compression of the pre-edit text. Send the source text (or a version/hash) and use `SetCompressedTextIfUnchanged`; reject when the row changed. |
 | **B-205** | **`GET /defaults` is the original/seed-values endpoint, not the runtime config source.** Production serves the app file, which is intended for reset/diff; the defect is that normal rendering/resolution did not have a single profile contract and two docs disagreed. | `server/src/httpapi/dispatch.go:78,177-179`; `server/src/httpapi/httpapi.go:97-106` (`Mount` only); `DepsFromSpace:294`; `docs/routing.md:28` vs `plans/profile-definitions.md:14` | **Reclassified 2026-11-24:** keep `/defaults` as originals for reset/diff; document and test that normal reads use the profile, chats store overrides only, and the WebUI uses one cache. See Plan 1. |
@@ -283,7 +283,7 @@ sources of truth.
 | ID | Design issue | Why it matters | Direction |
 |---|---|---|---|
 | **D-201** | **Prompt defaults have three owners**: shipped `defaults/defines`, the profile `profile_defaults` snapshot, and `user.config` appends — plus a Go fallback copy. `space.seedProfileDefaults` backfills only a hand-listed set (`space/space.go:565-602`), so a newly added prompt field is filled from `defaults/fallback.go`, not from the shipped file. | A profile can silently run shorter/different prompts; adding a field requires touching the shipped file, fallback, backfill list, and every resolver. `defaults/merge.go:199` even documents "blank = shipped text" while the fallback supplies different text. | Make the shipped file the only base, materialize/seed it explicitly (D-138), and replace the manual backfill with a provenance-aware seed/update (D-143). Delete the prompt strings from Go. |
-| **D-202** | **Entity Imagine is the only synchronous generation surface.** Every other generation is a job with SSE; Imagine queues a job and blocks the HTTP request. | Request lifetime, queue priority, and result delivery disagree; a timeout leaves invisible background work (B-202). | Adopt the chat-image model: return the job, stream `image_done`, refresh the gallery. Keep a synchronous wrapper only for tests. |
+| **D-202** | **Entity Imagine is the only synchronous generation surface.** Every other generation is a job with SSE; Imagine queues a job and blocks the HTTP request. | Request lifetime, queue priority, and result delivery disagree; a timeout leaves invisible background work (B-202). | **Resolved 2026-11-25.** Imagine returns the job like chat images and the gallery polls `GET /jobs/{jobID}`; the synchronous `GenerateEntityImage` wrapper remains for tests. |
 | **D-203** | **`ImageOptions` is a "reference shape" with reserved fields** while the real image config lives on connection + layered image settings + `params.image.request_json`. | Two types with overlapping names (`prompt`, `negative`, focus selectors) invite a second owner and dead code. | Trim `ImageOptions` to the consumed fields (`path`, `provider`, `timeout_secs`, `request_json`) or rename it to request options; move prompt/size to the settings layer explicitly. |
 | **D-204** | **Capability is split between connection `type` and `multimodal` flags**, with no exported contract. | `isChatConnectionType`, model filtering, guided inline checks, and WebUI predicates already disagree in shape; a new flag needs four edits. | One server capability struct/predicate set returned to the UI; delete the inline checks. |
 | **D-205** | **Two write paths for chat image settings.** The prompt-bar/rail selector patches `image_connection`/`image_text_connection` directly (`chat/chat-connection.ts:174-190`), while Chat Settings uses the sparse override controller. | Field lists, `clear` semantics, and inherited hints can drift; a quick switch can bypass validation added to the panel. | Make the quick selector a thin view over the same `SparseOverrides`/image-settings helpers. |
@@ -400,9 +400,8 @@ plans:
 - **B-203** — guided fit text renders the server `output_cap` (including the
   provider-owned case) instead of 4,096/1,024.
 
-Not implemented: entity Imagine snapshot/async (`B-201`/`B-202`), party-specialized
-inheritance (`CO-16`), compression preview ownership (`CO-07`/`CO-08`), and the
-larger Plan 1/2/4 work.
+Not implemented: party-specialized inheritance (`CO-16`), compression preview
+ownership (`CO-07`/`CO-08`), and the larger Plan 1/2/4 work.
 
 ## UI adoption observations (2026-11-24)
 
@@ -435,9 +434,9 @@ While migrating U2/U3:
 - **Utility duplication remains:** 73 files still contain local `.spacer`/
   `.error`/`.muted`-style rules. This pass removed modal/splitter/tab copies but
   did not attempt the full utility sweep.
-- **Picker scope:** editable single-select is now shared as `ui-select`;
-  multi-value remains `ui-multiselect`. A unified `ui-picker` wrapper is still
-  a design decision, not implemented.
+- **Picker scope:** resolved 2026-11-25 — one `ui-picker` (`multiple` +
+  `create`) replaced `ui-select`/`ui-multiselect` and their row element across
+  all 27 consumers; see [plans/ui-picker.md](plans/ui-picker.md).
 
 
 ## What holds up (do not rewrite)
@@ -448,7 +447,7 @@ The foundation is not the problem; the drift is at the edges.
   (`scroll.PlanBudget`/`LoreBudgetFor`), one sparse-merge engine
   (`chatsettings`/`sparse`), one settings-layer resolver, one connection
   resolver, one request-body builder, one job runner table, one notify bus, one
-  command bus, one `errorMessage`, one `pick-panel`/`ui-select`/`library-shell`
+  command bus, one `errorMessage`, one `pick-panel`/`ui-picker`/`library-shell`
   family, and one overrides controller for the adopted screens.
 - The guided server contracts (scope templates, schema validation, one artifact
   per request) are sound; the issue is the client-side repetition, not the
@@ -465,8 +464,8 @@ The foundation is not the problem; the drift is at the edges.
 2. **Config seeds with behavior risk (CO-05, CO-16, CO-17, B-204):** fallback
    prompt text, party-specialized inheritance, compression keep normalization,
    and the compression write guard. Each needs an inheritance/absence test.
-3. **Entity Imagine (B-201, B-202, D-202):** carry the admission generation and
-   return a job; remove the synchronous wait.
+3. **Entity Imagine (B-201, B-202, D-202):** ~~carry the admission generation
+   and return a job; remove the synchronous wait.~~ **Done 2026-11-25.**
 4. **`/defaults` ownership (B-205, D-206, CO-19):** choose app file vs profile
    snapshot, delete the dead handler/cache, add a `MountGlobal` test.
 5. **UI conformance sweep (R-202..R-205, R-209, D-207):** modals → `ui-dialog`,
@@ -488,7 +487,8 @@ The foundation is not the problem; the drift is at the edges.
   feeds D-138/D-143).
 - **D-149** WebUI derived-state/helper consolidation (R-206..R-208, R-215,
   R-216, CO-14/CO-15/CO-18/CO-19).
-- **D-150** entity Imagine execution model (B-201, B-202, D-202).
+- **D-150** entity Imagine execution model (B-201, B-202, D-202) — implemented
+  2026-11-25 ([plan](plans/entity-imagine-async.md)).
 - **D-151** `/defaults` route ownership and profile snapshot delivery (B-205,
   D-206, CO-19).
 - **D-152** browser compression stale-write guard (B-204) — implemented
@@ -510,7 +510,7 @@ The foundation is not the problem; the drift is at the edges.
 - Guided changes need one test that renders the fit text from a non-4096
   `output_cap` and one with `output_cap: 0`.
 - The `/defaults` fix needs a routing test through `MountGlobal`, not `Mount`.
-- The entity Imagine fix needs a test that changes the connection between
-  submit and run and asserts the admitted generation is used.
+- The entity Imagine fix test changes the connection between submit and run and
+  asserts the admitted generation is used (`TestEntityImageUsesAdmittedGeneration`).
 - The compression fix needs an edit-during-compression test that asserts the
   stale PUT is refused.

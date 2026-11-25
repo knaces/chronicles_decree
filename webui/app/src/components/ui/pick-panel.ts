@@ -3,9 +3,9 @@ import type { TemplateResult } from "lit";
 import { matchesSearch } from "../../state/search";
 import "./virtual-list";
 import "./entity-avatar";
-import "./ui-multiselect";
+import "./ui-picker";
 import "./ui-splitter";
-import type { MultiSelectOption } from "./ui-multiselect";
+import type { PickerKey, PickerOption } from "./ui-picker";
 
 // One selectable item in a pick panel. `tags` drive the filter chips,
 // `priority` and `values` drive numeric sorts, and `note` renders as a second
@@ -414,9 +414,9 @@ export class PickPanel extends LitElement {
     return this.filters.length > Math.max(0, this.filterThreshold);
   }
 
-  private filterOptions(): MultiSelectOption[] {
+  private filterOptions(): PickerOption[] {
     return this.filters.map((filter) => ({
-      value: filter.key,
+      key: filter.key,
       label: filter.label,
       meta: filter.count === undefined ? undefined : `(${filter.count})`,
     }));
@@ -491,13 +491,13 @@ export class PickPanel extends LitElement {
       ${this.filters.length > 0
         ? this.usesMultiselectFilters()
           ? html`<div class="filter-select">
-              <ui-multiselect
+              <ui-picker
+                multiple
                 .values=${[...this._active]}
-                .options=${this.filterOptions()}
-                .allowCreate=${false}
+                .items=${this.filterOptions()}
                 placeholder="filter…"
-                @change=${(e: CustomEvent<string[]>) => this.setFilters(e.detail)}
-              ></ui-multiselect>
+                @change=${(e: CustomEvent<PickerKey[]>) => this.setFilters(e.detail.map(String))}
+              ></ui-picker>
             </div>`
           : html`<div class="chips" @keydown=${this.onFilterKeydown}>
               ${this.filters.map(

@@ -75,9 +75,6 @@ export class ChatHistory extends LitElement {
         font-size: var(--font-hint);
         color: var(--muted);
       }
-      .head .spacer {
-        flex: 1;
-      }
       .select-bar {
         display: flex;
         gap: var(--space-2);

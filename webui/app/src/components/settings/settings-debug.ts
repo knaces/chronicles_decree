@@ -71,7 +71,6 @@ export class SettingsDebug extends LitElement {
       }
 
       .error {
-        color: var(--danger);
         font-size: var(--font-label);
       }
       .health {
@@ -88,7 +87,7 @@ export class SettingsDebug extends LitElement {
         color: var(--muted);
       }
       .pill.ok {
-        color: #6fbf73;
+        color: var(--success);
         border-color: #3f6b45;
       }
       .pill.warn {

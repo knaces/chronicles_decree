@@ -101,11 +101,10 @@ export const overrideStyles = css`
     grid-column: 1 / -1;
   }
   .error {
-    color: var(--danger);
     font-size: var(--font-label);
   }
   .ok {
-    color: #6fbf73;
+    color: var(--success);
     font-size: var(--font-label);
   }
 `;

@@ -37,7 +37,7 @@ export class ToastHost extends LitElement {
         animation: slide-in 0.16s ease-out;
       }
       .toast.success {
-        border-left-color: #6fbf73;
+        border-left-color: var(--success);
       }
       .toast.error {
         border-left-color: var(--danger);

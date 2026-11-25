@@ -51,7 +51,7 @@ Default listen: `127.0.0.1:8080` (`-listen`, `CHRONICLES_LISTEN`, or
 | Party | `GET/POST /chats/{id}/party`, put/delete member, `POST /chats/{id}/party/generate` (out-of-turn reactions) |
 | Starred lore | `GET/POST /chats/{id}/favorites`, `POST /chats/{id}/favorites/reorder`, `DELETE /chats/{id}/favorites/{favoriteID}` (per-chat references to lorebook entries) |
 | Reply commands | `POST /chats/{id}/db {command}` (composer `/db`; `/lastreply` is model/rule-only) |
-| Jobs/replies | `POST /chats/{id}/reply`, regenerate, continue (new message), jobs list/get/events/cancel/clear |
+| Jobs/replies | `POST /chats/{id}/reply`, regenerate, continue (new message), jobs list/get/events/cancel/clear, and `GET /jobs/{jobID}` (any job by id, used by entity Imagine polling) |
 | Turn drafts | `GET /chats/{id}/groups`, `GET /chats/{id}/drafts`, select/edit/regenerate draft, commit group |
 | Images | list/start/get asset/delete under `/chats/{id}/images` |
 | Lorebooks | `/lorebooks` listing only (`return`/filters); `/lorebook` whole-book GET/POST/PUT/DELETE; `/lorebook/entry` single-entry CRUD (`entry` required) |

@@ -42,9 +42,6 @@ export class GenerationQueue extends LitElement {
       .done {
         color: var(--accent);
       }
-      .error {
-        color: var(--danger);
-      }
       .party {
         padding-left: 12px;
       }

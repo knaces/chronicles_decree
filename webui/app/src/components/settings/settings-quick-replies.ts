@@ -65,9 +65,6 @@ export class SettingsQuickReplies extends LitElement {
         flex-wrap: wrap;
         margin-bottom: 8px;
       }
-      .head .spacer {
-        flex: 1;
-      }
       .head .search {
         width: min(260px, 45vw);
       }

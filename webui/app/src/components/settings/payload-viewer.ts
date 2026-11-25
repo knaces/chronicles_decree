@@ -44,9 +44,6 @@ export class PayloadViewer extends LitElement {
         gap: var(--space-1);
         align-items: center;
       }
-      .spacer {
-        flex: 1;
-      }
       pre {
         flex: 1;
         min-height: 160px;

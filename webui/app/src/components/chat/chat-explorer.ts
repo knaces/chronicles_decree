@@ -13,7 +13,7 @@ import type {
 } from "../../api/types";
 import { confirmAction } from "../overlays/prompt-dialog";
 import { subscribeChange } from "../../state/changes";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 import "../ui/entity-avatar";
 import "../ui/pick-panel";
 import { renderChatList, renderLastChat, renderNewChat } from "./chat-explorer-views";
@@ -182,9 +182,6 @@ export class ChatExplorer extends LitElement {
         cursor: pointer;
         text-decoration: underline;
       }
-      .spacer {
-        flex: 1;
-      }
       input,
       select,
       textarea {
@@ -194,12 +191,6 @@ export class ChatExplorer extends LitElement {
         border: 1px solid var(--border);
         border-radius: var(--radius-sm);
         padding: 3px 5px;
-      }
-      .error {
-        color: var(--danger);
-      }
-      .muted {
-        color: var(--muted);
       }
       .close {
         position: absolute;

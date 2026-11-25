@@ -84,9 +84,12 @@ export class GuidedGreetingStep extends LitElement {
         color: var(--fg);
         font-weight: 600;
       }
-      .payload .warn,
-      .error {
+      .payload .warn {
         color: var(--danger);
+        font-size: var(--font-label);
+        white-space: pre-wrap;
+      }
+      .error {
         font-size: var(--font-label);
         white-space: pre-wrap;
       }

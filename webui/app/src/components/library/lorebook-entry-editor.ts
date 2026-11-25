@@ -1,9 +1,10 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
-import "../ui/ui-multiselect";
+import "../ui/ui-picker";
 import "../ui/ui-help";
 import "../ui/token-count";
+import type { PickerKey } from "../ui/ui-picker";
 import type {
   LorebookBM25,
   LorebookMatch,
@@ -489,12 +490,14 @@ export class LorebookEntryEditor extends LitElement {
             label="keywords"
             text="Terms scanned in the scoped window. Matching is case-insensitive; fuzzy matching also accepts close forms."
           ></ui-help>
-            <ui-multiselect
+            <ui-picker
+              multiple
+              create
               .values=${keyword.list ?? []}
               placeholder="add a keyword…"
-              @change=${(e: CustomEvent<string[]>) =>
-                this.setKeyword({ list: e.detail })}
-            ></ui-multiselect>
+              @change=${(e: CustomEvent<PickerKey[]>) =>
+                this.setKeyword({ list: e.detail.map(String) })}
+            ></ui-picker>
           </label>
           <div class="check-grid">
             <label class="check-row">

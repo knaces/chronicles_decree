@@ -5,7 +5,7 @@ import type { Connection, PartyTurnBasis } from "../../api/types";
 import type { TriggerDraft } from "../../state/party";
 import { connectionOptions } from "../../state/connections";
 import "../ui/ui-help";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 
 /** Per-member party trigger editor (concurrent trigger set).
  *
@@ -265,13 +265,13 @@ export class PartyTriggerModal extends LitElement {
                 label="response connection"
                 text="Connection used for this member's reactions. Blank inherits the chat party connection."
               ></ui-help>
-                <ui-select
+                <ui-picker
                   .items=${this.connectionItems()}
                   .value=${this._connectionId}
                   searchable
                   @change=${(event: CustomEvent<{ key: string | number }>) =>
                     (this._connectionId = String(event.detail.key))}
-                ></ui-select>
+                ></ui-picker>
                 <input type="hidden" name="connectionId" .value=${this._connectionId} />
               </label>
               <button type="button" @click=${this.reloadConnections}>↻ reload connections</button>

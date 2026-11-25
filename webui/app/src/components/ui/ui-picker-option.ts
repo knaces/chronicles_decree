@@ -1,7 +1,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import "./ui-icon";
 
-export interface SelectOptionAction {
+export interface PickerOptionAction {
   label: string;
   title?: string;
   /** Optional `ui-icon` name shown before the label. */
@@ -10,9 +10,9 @@ export interface SelectOptionAction {
 }
 
 /**
- * One dropdown row for `ui-select`.
+ * One picker row, shared by the single and multiple modes.
  *
- * This is a component rather than markup inside `ui-select` because virtualized
+ * This is a component rather than markup inside `ui-picker` because virtualized
  * option lists render through `virtual-scroller`'s shadow root: a consumer's
  * CSS cannot reach those rows, which left them as native content-width buttons
  * (white boxes that overflowed the menu). The row owns its presentation here,
@@ -21,7 +21,7 @@ export interface SelectOptionAction {
  * The host carries `role="option"`/`aria-selected` so the listbox relationship
  * survives the shadow boundary; the inner button is presentation only.
  */
-export class UISelectOption extends LitElement {
+export class UIPickerOption extends LitElement {
   static properties = {
     label: { type: String },
     meta: { type: String },
@@ -141,7 +141,7 @@ export class UISelectOption extends LitElement {
   declare iconAlt: string;
   declare badge: string;
   declare tooltip: string;
-  declare actions: SelectOptionAction[];
+  declare actions: PickerOptionAction[];
   declare selected: boolean;
   declare active: boolean;
   declare disabled: boolean;
@@ -212,4 +212,4 @@ export class UISelectOption extends LitElement {
   }
 }
 
-customElements.define("ui-select-option", UISelectOption);
+customElements.define("ui-picker-option", UIPickerOption);

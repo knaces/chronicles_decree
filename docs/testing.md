@@ -103,7 +103,7 @@ primitives end to end:
   groups; the universe and character editors: form/JSON switching, save
   payloads, hidden-field preservation, rule/scenario collapse; guided scenario
   G.Add (reference source, payload preview, Add/Back, close X).
-- shared primitives: `ui-toggle`, `ui-select`/`ui-multiselect`/ `combobox`
+- shared primitives: `ui-toggle`, `ui-picker`/`combobox`
   menu geometry, `token-count`, `ui-help`, `ui-tabs`, the image gallery,
   `prompt-dialog`, and the `pick-panel` filter/list behavior.
 - screens: settings tabs/catalog (including the Generation workspace routing),

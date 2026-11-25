@@ -40,7 +40,7 @@ independently in every surface.
 |---|---|
 | Stepper | Add `ui-stepper` (Phase 1). Two consumers: G.Add two-step and the universe wizard. |
 | Modal shell | Add `ui-dialog` (Phase 1) and refactor the guided forms onto it. Four consumers. |
-| Listbox | No new component. `ui-select`/`ui-multiselect`; `pick-panel` for large searchable lists. Extend `pick-panel` ARIA/keyboard if needed. |
+| Listbox | No new component. `ui-picker`; `pick-panel` for large searchable lists. Extend `pick-panel` ARIA/keyboard if needed. |
 | Panel | No generic panel yet. Use `uiStyles` sections/fieldsets, `override-views`, or `library-shell` depending on the page. |
 | Fieldset | No component. Native `<fieldset>/<legend>` + `uiStyles`. |
 | Dataview | No generic component. `pick-panel` + `virtual-list`. |

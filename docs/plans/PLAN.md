@@ -4,8 +4,9 @@
 
 - [x] Plan 1 scoped configuration C0-C6 (seed store, provenance, effective values, UI provenance, verification/cleanup).
 - [x] Plan 1 follow-ups: `CO-25` single lorebook matcher shape (`match` only), `D-155` reduced starter import (`app.starter`).
-- [ ] UI Plan 2 remaining adoption: unified multi-mode `ui-picker` (`ui-select` + `ui-multiselect`); utility-CSS sweep (~73 files with local `.spacer`/`.error`/`.muted` duplicates).
-- [ ] Correctness: `B-201`/`B-202` entity Imagine snapshot + async job response (decision needed).
+- [x] UI Plan 2 picker adoption: unified multi-mode `ui-picker` replaced `ui-select` + `ui-multiselect` — plan: [ui-picker.md](ui-picker.md) (landed 2026-11-25).
+- [x] UI Plan 2 utility-CSS sweep: `.muted`/`.error`/`.spacer` moved to `sharedStyles`, `#6fbf73` replaced with `var(--success)` (landed 2026-11-25).
+- [x] Correctness: `B-201`/`B-202` entity Imagine snapshot + async job response — plan: [entity-imagine-async.md](entity-imagine-async.md) (landed 2026-11-25).
 
 ## Deferred
 

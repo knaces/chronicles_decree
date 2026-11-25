@@ -34,11 +34,8 @@ export class SettingsSystem extends LitElement {
         font-size: var(--font-label);
       }
 
-      .error {
-        color: var(--danger);
-      }
       .ok {
-        color: #6fbf73;
+        color: var(--success);
       }
 
     `,

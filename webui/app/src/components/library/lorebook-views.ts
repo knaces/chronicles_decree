@@ -5,7 +5,7 @@ import { displayName } from "../../api/naming";
 import { store } from "../../state/store";
 import { entryMeta, entryTags } from "../../state/lorebook-filter";
 import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../../api/types";
-import type { SelectOption } from "../ui/ui-select";
+import type { PickerOption } from "../ui/ui-picker";
 import { PICK_PRIORITY_SORTS, PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "../ui/pick-panel";
 import "../ui/ui-help";
 import "../ui/token-count";
@@ -117,7 +117,7 @@ export function entryFilters(book: LorebookBookDetail | null): PickFilterOption[
   ].filter((filter) => (filter.count ?? 0) > 0);
 }
 
-export function attachOptions(options: LorebookBook[]): SelectOption[] {
+export function attachOptions(options: LorebookBook[]): PickerOption[] {
   return options.map((book) => ({
     key: book.name,
     label: bookLabel(book),
@@ -138,7 +138,7 @@ export function renderAttachments(host: LorebookHost) {
   return html`
     <div class="filters">
       <div class="row">
-        <ui-select
+        <ui-picker
           .items=${attachOptions(options)}
           .value=${host._attachName}
           placeholder="attach user book…"
@@ -151,7 +151,7 @@ export function renderAttachments(host: LorebookHost) {
           action-title="Attach the selected user book to this chat"
           @change=${(e: CustomEvent<{ key: string }>) => host.setAttachName(String(e.detail.key))}
           @select-action=${() => void host.attachSelected()}
-        ></ui-select>
+        ></ui-picker>
       </div>
       ${attached.size
         ? html`<div class="row">

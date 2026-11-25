@@ -90,7 +90,7 @@ export class DebugCapture extends LitElement {
         border-color: #7a642f;
       }
       .pill.done {
-        color: #6fbf73;
+        color: var(--success);
         border-color: #3f6b45;
       }
       .pill.error,
@@ -126,9 +126,6 @@ export class DebugCapture extends LitElement {
         border-bottom: 1px solid var(--border);
       }
       .row .spacer,
-      .head .spacer {
-        flex: 1;
-      }
       .meta {
         color: var(--muted);
         font-size: var(--font-hint);
@@ -186,7 +183,6 @@ export class DebugCapture extends LitElement {
         padding: 10px;
       }
       .error {
-        color: var(--danger);
         font-size: var(--font-label);
       }
     `,

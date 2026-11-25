@@ -35,9 +35,6 @@ export class LibraryScreen extends LitElement {
       header strong {
         text-transform: capitalize;
       }
-      .spacer {
-        flex: 1;
-      }
       main {
         flex: 1;
         overflow: hidden;

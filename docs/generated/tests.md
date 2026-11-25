@@ -180,6 +180,7 @@
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateVariant` | test |
 | `server/src/chat/image_test.go` | `TestEffectiveImageSettingsPrecedence` | test |
 | `server/src/chat/image_test.go` | `TestEntityImageCapturesAdmissionSettings` | test |
+| `server/src/chat/image_test.go` | `TestEntityImageUsesAdmittedGeneration` | test |
 | `server/src/chat/image_test.go` | `TestHistorySettingsLayers` | test |
 | `server/src/chat/image_test.go` | `TestImageConnectionOverrideUsesThatConnectionsDefaults` | test |
 | `server/src/chat/image_test.go` | `TestImageConnectionValidation` | test |
@@ -1175,6 +1176,10 @@
 | `webui/app/src/components/ui/combobox.test.ts` | filters by the supplied fields |
 | `webui/app/src/components/ui/combobox.test.ts` | finds and moves around disabled items |
 | `webui/app/src/components/ui/combobox.test.ts` | recognizes the keys that open a closed combobox |
+| `webui/app/src/components/ui/image-gallery.test.ts` | image-gallery Imagine |
+| `webui/app/src/components/ui/image-gallery.test.ts` | keeps the request fields when the job fails |
+| `webui/app/src/components/ui/image-gallery.test.ts` | polls to completion, refreshes, emits, and clears fields |
+| `webui/app/src/components/ui/image-gallery.test.ts` | stops polling when the gallery disconnects |
 | `webui/app/src/components/ui/pick-panel.test.ts` | ORs filters inside a group and ANDs across groups |
 | `webui/app/src/components/ui/pick-panel.test.ts` | applies external active filters and clears them on reset |
 | `webui/app/src/components/ui/pick-panel.test.ts` | changes the sort through the select |
@@ -1223,32 +1228,38 @@
 | `webui/app/src/components/ui/ui-icon.test.ts` | renders a known icon and marks decorative icons hidden |
 | `webui/app/src/components/ui/ui-icon.test.ts` | renders nothing for an unknown name |
 | `webui/app/src/components/ui/ui-icon.test.ts` | ui-icon |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | adds the active suggestion with the arrow keys |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | adds typed values on Enter and emits change |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | anchors the suggestion menu with fixed coordinates |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | backspace removes the last value when the query is empty |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | dedupes case-insensitively and splits comma input |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | jumps to the first/last suggestion with Home/End |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | matches option meta text |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | removes a chip and clears on demand |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | renders option labels and meta while emitting values |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | shows the selected value |
-| `webui/app/src/components/ui/ui-multiselect.test.ts` | ui multiselect |
+| `webui/app/src/components/ui/ui-picker.test.ts` | adds the active suggestion with the arrow keys |
+| `webui/app/src/components/ui/ui-picker.test.ts` | adds typed values on Enter and emits change |
+| `webui/app/src/components/ui/ui-picker.test.ts` | anchors the suggestion menu with fixed coordinates |
+| `webui/app/src/components/ui/ui-picker.test.ts` | backspace removes the last value when the query is empty |
+| `webui/app/src/components/ui/ui-picker.test.ts` | create mode emits a custom value and still picks catalog options |
+| `webui/app/src/components/ui/ui-picker.test.ts` | dedupes case-insensitively and splits comma input |
+| `webui/app/src/components/ui/ui-picker.test.ts` | does not render an editable trigger unless create is set |
+| `webui/app/src/components/ui/ui-picker.test.ts` | emits a per-option action without selecting the row |
+| `webui/app/src/components/ui/ui-picker.test.ts` | emits select-action from the right button without opening |
+| `webui/app/src/components/ui/ui-picker.test.ts` | exposes multiselect listbox relationships |
+| `webui/app/src/components/ui/ui-picker.test.ts` | exposes the active option through aria-activedescendant |
+| `webui/app/src/components/ui/ui-picker.test.ts` | filters options through the search box |
+| `webui/app/src/components/ui/ui-picker.test.ts` | jumps to the first/last suggestion with Home/End |
+| `webui/app/src/components/ui/ui-picker.test.ts` | matches option meta text |
+| `webui/app/src/components/ui/ui-picker.test.ts` | navigates with the keyboard and skips disabled options |
+| `webui/app/src/components/ui/ui-picker.test.ts` | opens the dropdown and selects an option |
+| `webui/app/src/components/ui/ui-picker.test.ts` | re-seeds only when the values prop actually changes |
+| `webui/app/src/components/ui/ui-picker.test.ts` | refuses unknown values when create is off |
+| `webui/app/src/components/ui/ui-picker.test.ts` | removes a chip and clears on demand without emitting on clear |
+| `webui/app/src/components/ui/ui-picker.test.ts` | renders option labels and meta while emitting keys |
+| `webui/app/src/components/ui/ui-picker.test.ts` | shows the placeholder and then the selected label |
+| `webui/app/src/components/ui/ui-picker.test.ts` | shows the selected value |
+| `webui/app/src/components/ui/ui-picker.test.ts` | skips disabled suggestions and refuses their exact key |
+| `webui/app/src/components/ui/ui-picker.test.ts` | ui-picker multiple |
+| `webui/app/src/components/ui/ui-picker.test.ts` | ui-picker single |
+| `webui/app/src/components/ui/ui-picker.test.ts` | virtualizes long option lists |
 | `webui/app/src/components/ui/ui-popover.test.ts` | asks the owner to close on Escape and leaves open to the owner |
 | `webui/app/src/components/ui/ui-popover.test.ts` | closes on an outside pointerdown but not one inside the anchor |
 | `webui/app/src/components/ui/ui-popover.test.ts` | focuses the panel so keyboard dismissal works without a tab stop |
 | `webui/app/src/components/ui/ui-popover.test.ts` | renders an anchored dialog with slotted content when open |
 | `webui/app/src/components/ui/ui-popover.test.ts` | renders nothing while closed |
 | `webui/app/src/components/ui/ui-popover.test.ts` | ui popover |
-| `webui/app/src/components/ui/ui-select.test.ts` | editable mode emits a custom value and still picks catalog options |
-| `webui/app/src/components/ui/ui-select.test.ts` | emits a per-option action without selecting the row |
-| `webui/app/src/components/ui/ui-select.test.ts` | emits select-action from the right button without opening |
-| `webui/app/src/components/ui/ui-select.test.ts` | filters options through the search box |
-| `webui/app/src/components/ui/ui-select.test.ts` | navigates with the keyboard and skips disabled options |
-| `webui/app/src/components/ui/ui-select.test.ts` | opens the dropdown and selects an option |
-| `webui/app/src/components/ui/ui-select.test.ts` | shows the placeholder and then the selected label |
-| `webui/app/src/components/ui/ui-select.test.ts` | ui-select |
-| `webui/app/src/components/ui/ui-select.test.ts` | virtualizes long option lists |
 | `webui/app/src/components/ui/ui-slider.test.ts` | emits input and change values |
 | `webui/app/src/components/ui/ui-slider.test.ts` | renders a label/value and respects disabled |
 | `webui/app/src/components/ui/ui-slider.test.ts` | ui-slider |

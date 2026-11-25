@@ -225,7 +225,7 @@ export function renderNewChat(host: ExplorerHost) {
               />
             </label>
             <label class="meta">Scenario <ui-help label="scenario" text="Scenario for the new chat. Its first greeting seeds the tail; instruction and image style follow it."></ui-help>
-              <ui-select
+              <ui-picker
                 .items=${[
                   { key: "", label: "No scenario", meta: "custom setup; a blank greeting is provided" },
                   ...(card.scenarios ?? []).map((s) => ({
@@ -243,11 +243,11 @@ export function renderNewChat(host: ExplorerHost) {
                 empty-text="No scenarios."
                 no-results-text="No scenarios match."
                 @change=${(e: CustomEvent<{ key: string }>) => host.chooseScenario(e.detail.key)}
-              ></ui-select>
+              ></ui-picker>
             </label>
             ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
             <label class="meta">Connection <ui-help label="connection" text="Chat connection for replies. You can change it later in Chat Settings."></ui-help>
-              <ui-select
+              <ui-picker
                 .items=${connectionOptions(host._connections)}
                 .value=${host._connection}
                 placeholder=${host._connections.length ? "select a connection…" : "no connections"}
@@ -261,7 +261,7 @@ export function renderNewChat(host: ExplorerHost) {
                 action-title="Create a connection in Settings → Connections"
                 @change=${(e: CustomEvent<{ key: string }>) => host.setConnection(String(e.detail.key))}
                 @select-action=${host.openConnections}
-              ></ui-select>
+              ></ui-picker>
             </label>
             ${host._connections.length === 0
               ? html`<div class="meta">

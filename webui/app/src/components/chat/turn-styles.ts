@@ -36,7 +36,7 @@ export const turnStyles = css`
     border-left-color: var(--accent);
   }
   .turn.assistant {
-    border-left-color: #6fbf73;
+    border-left-color: var(--success);
   }
   .turn.greeting {
     border-left-color: #9a7bd0;

@@ -29,9 +29,6 @@ export class SettingsBackup extends LitElement {
         max-width: 860px;
       }
 
-      .error {
-        color: var(--danger);
-      }
       .banner {
         padding: 8px 10px;
         border: 1px solid var(--danger);

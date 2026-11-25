@@ -9,7 +9,7 @@ import {
 import "./guided-scenario-step";
 import "./guided-greeting-step";
 import "../ui/ui-dialog";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 import "../ui/ui-stepper";
 
 type Step = "scenario" | "greetings";
@@ -59,9 +59,6 @@ export class GuidedScenarioForm extends LitElement {
         justify-content: flex-end;
         flex-wrap: wrap;
         width: 100%;
-      }
-      .footer .spacer {
-        flex: 1;
       }
     `,
   ];
@@ -185,13 +182,13 @@ export class GuidedScenarioForm extends LitElement {
           <div class="connection-row">
             <label class="field">
               <span>Chat connection</span>
-              <ui-select
+              <ui-picker
                 .items=${options}
                 .value=${this._connection}
                 searchable
                 @change=${(e: CustomEvent<{ key: string | number }>) =>
                   (this._connection = String(e.detail.key))}
-              ></ui-select>
+              ></ui-picker>
             </label>
             ${this._list.length === 0
               ? html`<span class="hint">Add a chat connection in Settings → Connections.</span>`

@@ -118,9 +118,6 @@ export class AppShell extends LitElement {
         color: var(--muted);
         font-size: var(--font-hint);
       }
-      .fault .spacer {
-        flex: 1;
-      }
       .step-up-banner {
         display: flex;
         align-items: center;
@@ -138,9 +135,6 @@ export class AppShell extends LitElement {
         overflow: hidden;
         text-overflow: ellipsis;
         white-space: nowrap;
-      }
-      .step-up-banner .spacer {
-        flex: 1;
       }
       header {
         display: flex;
@@ -163,10 +157,6 @@ export class AppShell extends LitElement {
         font-size: var(--font-label);
         color: var(--muted);
         flex: 0 1 auto;
-      }
-      header .spacer {
-        flex: 1;
-        min-width: 0;
       }
       header .close-chat {
         flex: 0 0 auto;

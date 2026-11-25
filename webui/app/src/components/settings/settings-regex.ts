@@ -31,11 +31,8 @@ export class SettingsRegex extends LitElement {
         gap: var(--space-2);
         max-width: 1180px;
       }
-      .error {
-        color: var(--danger);
-      }
       .ok {
-        color: #6fbf73;
+        color: var(--success);
       }
       .row {
         display: flex;

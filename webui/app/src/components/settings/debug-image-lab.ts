@@ -56,7 +56,6 @@ export class DebugImageLab extends LitElement {
       }
 
       .error {
-        color: var(--danger);
         font-size: var(--font-label);
       }
       .result {

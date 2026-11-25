@@ -1,6 +1,6 @@
 # UI system: component library and shared design foundation
 
-**Status:** Active (planning) 2026-11-24. Absorbs
+**Status:** Active (planning) 2026-11-24; U2 picker family landed 2026-11-25. Absorbs
 [ui-components.md](../ui-components.md), [theming.md](../theming.md), the
 component rules from [refactors.md](refactors.md), D-139, D-146, D-147, and the
 UI portions of the audit (`R-201..R-210`, `D-204`, `D-205`, `D-207`, `B-203`,
@@ -13,7 +13,7 @@ inspiration, not a build order.
 ## Why
 
 The UI already has a real design system — tokens, `sharedStyles`/`uiStyles`,
-`ui-select`, `ui-multiselect`, `pick-panel`, `virtual-list/scroller`,
+`ui-picker`, `pick-panel`, `virtual-list/scroller`,
 `ui-dialog`, `prompt-dialog`, `ui-popover`, `ui-help`, `ui-tabs`, `ui-stepper`,
 `ui-toggle`, `ui-splitter`, `token-count`, `library-shell`, `override-views`,
 `image-gallery`, `entity-avatar`, `app-menu`, `toast-host` — but adoption is
@@ -56,9 +56,8 @@ options, reorder).
 | Foundation | What it owns | Action |
 |---|---|---|
 | `sharedStyles` / `uiStyles` / `formStyles` / `libraryStyles` | tokens, base controls, field/hint/badge/row/actions primitives | complete missing tokens; migrate copied utilities |
-| `combobox.ts` | filtering, active index, open keys, fixed menu geometry | become the base for the text-select family |
-| `ui-select` / `ui-select-option` | single-choice listbox, virtual rows, icons, row actions | extend, keep API compatible |
-| `ui-multiselect` | chip multi-value + suggestion list | converge on the same picker core |
+| `combobox.ts` | filtering, active index, open keys, fixed menu geometry | base for every picker mode |
+| `ui-picker` / `ui-picker-option` | single/multi/editable/tag picker, virtual single rows, icons, row actions | landed; replaces the old select + multiselect pair |
 | `pick-panel` + `virtual-list` / `virtual-scroller` | large dataview/list | reuse for libraries and long lists |
 | `ui-dialog` / `prompt-dialog` | one modal shell and one confirm/prompt | migrate the five holdouts |
 | `ui-popover` | anchored non-modal panel | share positioning/focus with select/menu/help |
@@ -73,11 +72,11 @@ options, reorder).
 
 ## Proposed component family (from the reference list, mapped to need)
 
-### 1. Text select / picker input (`ui-picker` or `ui-text-select`)
+### 1. Text select / picker input (`ui-picker`) — landed 2026-11-25
 
-This is the largest gap and the natural evolution of `ui-select` +
-`ui-multiselect` + `combobox`. It should support, as modes rather than separate
-components:
+This closed the largest gap by replacing the old `ui-select` +
+`ui-multiselect` + `combobox` split with one component. It supports, as modes
+rather than separate components:
 
 - **Single select** (current `ui-select`), **multiple select** (current
   `ui-multiselect`), **editable/free text** (type an arbitrary value), and
@@ -223,9 +222,23 @@ U1, U2, and targeted U3 are partly landed:
 - Tests: field/icon/slider/toggle-button, editable select/per-row actions,
   splitter controlled-value sync, settings tabs, connection guide.
 
-Still U2/U3/U5: remaining label-wrapper adoption, the last data-driven native
-selects if they become searchable, appearance sliders, the unified multi-mode
-picker wrapper, and the utility-CSS sweep.
+## Landed (2026-11-25)
+
+- `ui-picker` (`multiple` + `create`) replaced `ui-select`, `ui-multiselect`,
+  `ui-select-option`, and their tests; `ui-picker-option` owns the rows.
+- Migrated all 27 picker sites across guided forms, settings, connections,
+  chat/party views, libraries, tags/keywords, regex rules, and `pick-panel`
+  filters; `state/forms.ts` and the character-tag reset now query `ui-picker`.
+- UI kit shows all four modes (single, editable single, multi, tags); catalog and
+  subsystem docs name only `ui-picker`.
+- Utility sweep: `.muted`, `.error`, and `.spacer` now live only in
+  `sharedStyles`; screen-local copies (including scoped `.spacer` flex rules) and
+  hardcoded `#6fbf73` success colors were removed. Size/padding-only `.error` /
+  `.muted` rules stay where a screen needs them, and semantic compound selectors
+  (`.toast.error`, `.pill.error`, virtual-list's internal `.spacer`) are intact.
+
+Still U3/U5: remaining label-wrapper adoption, the last data-driven native
+selects if they become searchable, and appearance sliders.
 
 ## Migration phases
 
@@ -250,12 +263,15 @@ picker wrapper, and the utility-CSS sweep.
 - Replace local `label {}`, `.error`, `.muted`, `#6fbf73`, backdrop/shadow CSS
   in the highest-traffic family (settings first).
 
-### U2. Picker family
+### U2. Picker family — landed 2026-11-25
 
-- Extend `combobox`/`ui-select`/`ui-multiselect` into the text-select family.
-- Migrate the model selector (`D-139`), provider selector (`D-140`), long
-  connection/scenario/persona lists, and `pick-panel` filters.
-- Remove the select-plus-textbox pair and search-disabled native lists.
+- One `ui-picker` core covers single, editable single, multi, and tags.
+- Migrated the model selector (`D-139`), long connection/scenario/persona
+  lists, tags/keywords, regex targets/flags, and `pick-panel` filters.
+- Removed the select-plus-textbox pair and the old select/multiselect modules.
+- Detailed seam and migration: [ui-picker.md](ui-picker.md) (verified
+  2026-11-25: replace both components with one `ui-picker`, modes
+  `multiple` + `create`).
 
 ### U3. Dialog/tabs/panels
 
@@ -303,9 +319,8 @@ picker wrapper, and the utility-CSS sweep.
 
 **Remaining:**
 
-1. Does the text-select family replace `ui-select` + `ui-multiselect` or wrap
-   them? Prefer one core with modes; verify the API can keep existing consumers
-   working.
+1. Resolved 2026-11-25: the text-select family **replaces** `ui-select` and
+   `ui-multiselect` with one `ui-picker` core; see [ui-picker.md](ui-picker.md).
 2. Which proposed components have two real consumers today (panel, display list,
    segmented, alert)?
 3. Does drag-and-drop reorder need pointer DnD, keyboard-only, or both? Start

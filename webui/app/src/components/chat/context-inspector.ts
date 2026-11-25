@@ -76,9 +76,6 @@ export class ContextInspector extends LitElement {
         margin: 0;
         font-size: var(--font-title);
       }
-      .spacer {
-        flex: 1;
-      }
       .meter {
         display: grid;
         gap: var(--space-1);

@@ -53,9 +53,6 @@ export class SettingsScreen extends LitElement {
         background: var(--panel);
         flex-wrap: wrap;
       }
-      header .spacer {
-        flex: 1;
-      }
       header ui-tabs {
         min-width: 0;
       }

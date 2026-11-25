@@ -96,7 +96,6 @@ export class LastReply extends LitElement {
         padding: 0 2px 4px;
       }
       .error {
-        color: var(--danger);
         font-size: var(--font-label);
       }
       .empty {

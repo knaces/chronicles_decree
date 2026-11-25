@@ -105,13 +105,8 @@ export class ChatSearchPanel extends LitElement {
         border-radius: 2px;
         padding: 0 1px;
       }
-      .hint,
       .error {
         font-size: var(--font-hint);
-        color: var(--muted);
-      }
-      .error {
-        color: var(--danger);
       }
     `,
   ];

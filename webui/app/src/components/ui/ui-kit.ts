@@ -8,7 +8,8 @@ import "./ui-stepper";
 import "./ui-dialog";
 import "./ui-field";
 import "./ui-icon";
-import "./ui-select";
+import "./ui-picker";
+import type { PickerKey } from "./ui-picker";
 import "./ui-slider";
 import "./ui-toggle-button";
 import "../chat/turn-view";
@@ -44,6 +45,8 @@ export class UiKit extends LitElement {
     _slider: { state: true },
     _toggleButton: { state: true },
     _picker: { state: true },
+    _pickerMulti: { state: true },
+    _pickerTags: { state: true },
   };
 
   static styles = [
@@ -110,6 +113,8 @@ export class UiKit extends LitElement {
   declare _slider: number;
   declare _toggleButton: boolean;
   declare _picker: string;
+  declare _pickerMulti: string[];
+  declare _pickerTags: string[];
 
   constructor() {
     super();
@@ -121,6 +126,8 @@ export class UiKit extends LitElement {
     this._slider = 40;
     this._toggleButton = true;
     this._picker = "gpt-4o";
+    this._pickerMulti = ["turn", "keyword"];
+    this._pickerTags = ["openai", "vision"];
   }
 
   render() {
@@ -279,41 +286,80 @@ export class UiKit extends LitElement {
 
         <section class="section">
           <div class="section-head">
-            <h2 class="section-title">Picker / editable select</h2>
-            <span class="hint">search, custom id, per-row meta/tooltip/action</span>
+            <h2 class="section-title">Picker modes</h2>
+            <span class="hint">one core: single, editable single, multi, tags</span>
           </div>
           <div class="section-body">
-            <ui-field label="Model" help="Pick a catalog entry or type a custom id.">
-              <ui-select
-                editable
-                .value=${this._picker}
-                .items=${[
-                  {
-                    key: "gpt-4o",
-                    label: "gpt-4o",
-                    meta: "OpenAI · 128k ctx",
-                    tooltip: "OpenAI flagship multimodal model.",
-                    actions: [{ label: "copy", title: "copy the model id" }],
-                  },
-                  {
-                    key: "claude-sonnet",
-                    label: "claude-sonnet",
-                    meta: "Anthropic · 200k ctx",
-                    actions: [{ label: "copy", title: "copy the model id" }],
-                  },
-                  {
-                    key: "local",
-                    label: "local model",
-                    meta: "KoboldCpp",
-                    disabled: true,
-                  },
-                ]}
-                placeholder="choose or type a model id…"
-                no-results-text="No matching models."
-                @change=${(e: CustomEvent<{ key: string | number }>) =>
-                  (this._picker = String(e.detail.key))}
-              ></ui-select>
-            </ui-field>
+            <div class="grid">
+              <ui-field label="Single" help="Pick one catalog entry; search filters the menu.">
+                <ui-picker
+                  searchable
+                  .value=${this._pickerMulti[0] ?? ""}
+                  .items=${[
+                    { key: "turn", label: "turn", meta: "scene turns" },
+                    { key: "keyword", label: "keyword", meta: "BM25 matches" },
+                    { key: "probability", label: "probability", meta: "weighted sample" },
+                  ]}
+                  placeholder="choose a mode…"
+                ></ui-picker>
+              </ui-field>
+              <ui-field label="Editable single" help="Pick a catalog entry or type a custom id.">
+                <ui-picker
+                  create
+                  .value=${this._picker}
+                  .items=${[
+                    {
+                      key: "gpt-4o",
+                      label: "gpt-4o",
+                      meta: "OpenAI · 128k ctx",
+                      tooltip: "OpenAI flagship multimodal model.",
+                      actions: [{ label: "copy", title: "copy the model id" }],
+                    },
+                    {
+                      key: "claude-sonnet",
+                      label: "claude-sonnet",
+                      meta: "Anthropic · 200k ctx",
+                      actions: [{ label: "copy", title: "copy the model id" }],
+                    },
+                    {
+                      key: "local",
+                      label: "local model",
+                      meta: "KoboldCpp",
+                      disabled: true,
+                    },
+                  ]}
+                  placeholder="choose or type a model id…"
+                  no-results-text="No matching models."
+                  @change=${(e: CustomEvent<{ key: string | number }>) =>
+                    (this._picker = String(e.detail.key))}
+                ></ui-picker>
+              </ui-field>
+              <ui-field label="Multi" help="Fixed option set; values are chips.">
+                <ui-picker
+                  multiple
+                  .values=${this._pickerMulti}
+                  .items=${[
+                    { key: "turn", label: "turn" },
+                    { key: "keyword", label: "keyword" },
+                    { key: "probability", label: "probability" },
+                  ]}
+                  placeholder="add a filter…"
+                  @change=${(e: CustomEvent<PickerKey[]>) =>
+                    (this._pickerMulti = e.detail.map(String))}
+                ></ui-picker>
+              </ui-field>
+              <ui-field label="Tags" help="Multi plus free-form creation.">
+                <ui-picker
+                  multiple
+                  create
+                  .values=${this._pickerTags}
+                  .items=${["openai", "anthropic", "vision", "local"]}
+                  placeholder="add a tag…"
+                  @change=${(e: CustomEvent<PickerKey[]>) =>
+                    (this._pickerTags = e.detail.map(String))}
+                ></ui-picker>
+              </ui-field>
+            </div>
             <div class="hint">Value: <code>${this._picker}</code></div>
           </div>
         </section>

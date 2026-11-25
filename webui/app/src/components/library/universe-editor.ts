@@ -30,7 +30,7 @@ import "./guided-greeting-form";
 import "../ui/image-gallery";
 import "./character-editor";
 import "../ui/ui-tabs";
-import "../ui/ui-multiselect";
+import "../ui/ui-picker";
 import "../ui/ui-help";
 import "../settings/regex-rules-editor";
 import { errorMessage } from "../../api/errors";
@@ -131,9 +131,6 @@ export class UniverseEditor extends LitElement {
       .block-head h4 {
         margin: 0;
         font-size: calc(var(--font-label) + 1px);
-      }
-      .block-head .spacer {
-        flex: 1;
       }
       .rule {
         border: 1px solid var(--border);
@@ -733,7 +730,11 @@ export class UniverseEditor extends LitElement {
         (await api.universes.updateImage(name, file, tags, note)).images ?? [],
       remove: async (file) => (await api.universes.removeImage(name, file)).images ?? [],
       primary: async (file) => (await api.universes.primaryImage(name, file)).images ?? [],
-      generate: async (req) => (await api.universes.generateImage(name, req)).images ?? [],
+      generate: {
+        start: async (req) => (await api.universes.generateImage(name, req)).job,
+        poll: async (jobId) => (await api.jobs.get(jobId)).job,
+        refresh: async () => (await api.universes.get(name)).images ?? [],
+      },
     };
   }
 
@@ -893,12 +894,14 @@ export class UniverseEditor extends LitElement {
           label="tags"
           text="Library filter labels. Tags do not reach the prompt."
         ></ui-help>
-          <ui-multiselect
+          <ui-picker
+            multiple
+            create
             name="tags"
             .values=${c.tags ?? []}
-            .options=${this.tagOptions}
+            .items=${this.tagOptions}
             placeholder="add a tag…"
-          ></ui-multiselect>
+          ></ui-picker>
         </label>
 
         ${this._mode === "form" ? this.renderFormMode(c) : this.renderJsonMode(c)}

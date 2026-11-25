@@ -64,9 +64,6 @@ export class ImageInspector extends LitElement {
         grid-column: 1 / -1;
       }
 
-      .spacer {
-        flex: 1;
-      }
     `,
   ];
 

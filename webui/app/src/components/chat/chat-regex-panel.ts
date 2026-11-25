@@ -71,11 +71,7 @@ export class ChatRegexPanel extends ChatScopeElement {
         color: var(--danger);
         border-color: var(--danger);
       }
-      .error {
-        color: var(--danger);
-      }
       .muted {
-        color: var(--muted);
         font-size: var(--font-label);
       }
     `,

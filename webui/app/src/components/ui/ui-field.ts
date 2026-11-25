@@ -77,7 +77,6 @@ export class UiField extends LitElement {
     }
     .error {
       font-size: var(--font-label);
-      color: var(--danger);
     }
     :host([variant="boxed"]) .label {
       color: var(--text);

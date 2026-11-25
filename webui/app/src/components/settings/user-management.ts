@@ -23,9 +23,6 @@ export class UserManagement extends LitElement {
         border-bottom: 1px solid var(--border);
         background: var(--panel);
       }
-      .spacer {
-        flex: 1;
-      }
       main {
         flex: 1;
         overflow: auto;

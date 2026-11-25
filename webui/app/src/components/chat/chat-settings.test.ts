@@ -86,7 +86,7 @@ async function mount(): Promise<ChatSettings> {
 function pickers(el: ChatSettings): Array<
   HTMLElement & { items: { key: string | number }[]; value: string | number | null }
 > {
-  return [...el.shadowRoot!.querySelectorAll<HTMLElement & { items: { key: string | number }[]; value: string | number | null }>("ui-select")];
+  return [...el.shadowRoot!.querySelectorAll<HTMLElement & { items: { key: string | number }[]; value: string | number | null }>("ui-picker")];
 }
 
 describe("chat settings general", () => {

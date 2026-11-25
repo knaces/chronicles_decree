@@ -64,12 +64,6 @@ export class ChatImageRow extends LitElement {
         color: var(--muted);
         padding: 4px 6px;
       }
-      .spacer {
-        flex: 1;
-      }
-      .muted {
-        color: var(--muted);
-      }
       .variants {
         display: flex;
         gap: 2px;

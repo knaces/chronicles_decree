@@ -45,9 +45,6 @@ export class DebugScreen extends LitElement {
         background: var(--panel);
         flex-wrap: wrap;
       }
-      header .spacer {
-        flex: 1;
-      }
       header .chat {
         font-size: var(--font-hint);
         color: var(--muted);

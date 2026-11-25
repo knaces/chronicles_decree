@@ -4,7 +4,7 @@ import { html } from "lit";
 import { displayName, scenarioLabel } from "../../api/naming";
 import { connectionOptions } from "../../state/connections";
 import type { ConnectionSummary, UniverseCard } from "../../api/types";
-import type { SelectChangeDetail } from "../ui/ui-select";
+import type { PickerChangeDetail } from "../ui/ui-picker";
 import type { PickItem } from "../ui/pick-panel";
 import { PICK_SORTS } from "../ui/pick-panel";
 import "../ui/ui-toggle-button";
@@ -86,7 +86,7 @@ export function renderGeneralTab(host: GeneralHost) {
         label="scenario"
         text="Switches the active scenario: instruction, greeting set, and image style. Changing it finalizes pending drafts and appends the new scenario's greeting at the end of the chat (an empty chat seeds it as the opening)."
       ></ui-help>
-        <ui-select
+        <ui-picker
           .items=${[
             { key: "", label: "No scenario", meta: "custom setup; a blank greeting is provided" },
             ...(card?.scenarios ?? []).map((s) => ({
@@ -103,14 +103,14 @@ export function renderGeneralTab(host: GeneralHost) {
           menu-height="300"
           empty-text="No scenarios."
           no-results-text="No scenarios match."
-          @change=${(e: CustomEvent<SelectChangeDetail>) => host.changeScenario(String(e.detail.key))}
-        ></ui-select>
+          @change=${(e: CustomEvent<PickerChangeDetail>) => host.changeScenario(String(e.detail.key))}
+        ></ui-picker>
       </label>
       <label>Connection <ui-help
         label="connection"
         text="Chat connection used for scene and party replies. Put the model, context window, and generation settings on the connection; the API row owns the endpoint and secret."
       ></ui-help>
-        <ui-select
+        <ui-picker
           .items=${connectionOptions(host._connections, {
             head: [{ key: "0", label: "none" }],
             meta: ["type"],
@@ -121,8 +121,8 @@ export function renderGeneralTab(host: GeneralHost) {
           virtual
           row-height="30"
           menu-height="280"
-          @change=${(e: CustomEvent<SelectChangeDetail>) => host.setConnection(String(e.detail.key))}
-        ></ui-select>
+          @change=${(e: CustomEvent<PickerChangeDetail>) => host.setConnection(String(e.detail.key))}
+        ></ui-picker>
       </label>
     </div>
     ${note ? html`<div class="muted">${note}</div>` : null}

@@ -66,9 +66,6 @@ export class UiDialog extends LitElement {
         font-size: var(--font-title);
         min-width: 0;
       }
-      .head .spacer {
-        flex: 1;
-      }
       .close {
         flex: 0 0 auto;
         width: 30px;

@@ -13,7 +13,7 @@ import "../ui/pick-panel";
 import "./library-shell";
 import "./character-editor";
 import "./guided-card-form";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 import type { PickFilterOption, PickItem, PickSortOption } from "../ui/pick-panel";
 import { PICK_SORTS } from "../ui/pick-panel";
 import { errorMessage } from "../../api/errors";
@@ -70,7 +70,7 @@ export class SettingsCharacters extends LitElement {
         padding: 6px 0;
         cursor: default;
       }
-      .import ui-select {
+      .import ui-picker {
         flex: 1 1 180px;
         min-width: 0;
       }
@@ -395,7 +395,7 @@ export class SettingsCharacters extends LitElement {
       <details class="import">
         <summary>Import from universe</summary>
         <div class="row">
-          <ui-select
+          <ui-picker
             .items=${this._universes.map((u) => ({
               key: u.name,
               label: displayName(u.name),
@@ -405,8 +405,8 @@ export class SettingsCharacters extends LitElement {
             placeholder="select universe…"
             @change=${(event: CustomEvent<{ key: string | number }>) =>
               void this.chooseUniverse(String(event.detail.key))}
-          ></ui-select>
-          <ui-select
+          ></ui-picker>
+          <ui-picker
             .items=${(this._card?.characters ?? []).map((c) => ({
               key: c.key,
               label: c.name,
@@ -417,7 +417,7 @@ export class SettingsCharacters extends LitElement {
             ?disabled=${!(this._card?.characters?.length)}
             @change=${(event: CustomEvent<{ key: string | number }>) =>
               (this._importCardKey = String(event.detail.key))}
-          ></ui-select>
+          ></ui-picker>
           <button ?disabled=${!(this._card?.characters?.length)} @click=${this.importCard}>import</button>
         </div>
       </details>

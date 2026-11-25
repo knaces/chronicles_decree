@@ -7,8 +7,8 @@ import { getClientIPHint } from "../../state/client-address";
 import { advancedFromChat, splitParams } from "../../state/chat-options";
 import type { ChatDraft } from "../../state/chat-options";
 import { IMAGE_FOCUS } from "../../state/commands";
-import type { SelectChangeDetail, SelectOption } from "../ui/ui-select";
-import "../ui/ui-select";
+import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
+import "../ui/ui-picker";
 import "../ui/ui-field";
 import "../ui/ui-help";
 import type {
@@ -382,7 +382,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
     const providerConfig = (cfg.provider_config ?? {}) as Record<string, unknown>;
     const modelValue = host._connectionModel || cfg.model || "";
     const modelMeta = host._models.find((m) => m.id === modelValue);
-    const modelOptions: SelectOption[] = host._models.map((m) => ({
+    const modelOptions: PickerOption[] = host._models.map((m) => ({
       key: m.id,
       label: m.id,
       meta: modelSummary(m) || undefined,
@@ -445,10 +445,10 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
           help="Provider model id. Limits, pricing, and capabilities come from the provider catalog or the cached LiteLLM metadata. Type a custom id or pick one."
         >
           <div class="row-actions">
-            <ui-select
+            <ui-picker
               .items=${modelOptions}
               .value=${modelValue}
-              editable
+              create
               ?virtual=${true}
               row-height="38"
               placeholder="choose or type a model id…"
@@ -460,12 +460,12 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 ? "No models match this type — use show all or type an id."
                 : "No models loaded — press models or type an id."}
               no-results-text="No matching models."
-              @change=${(e: CustomEvent<SelectChangeDetail>) => host.onConnectionModel(String(e.detail.key))}
+              @change=${(e: CustomEvent<PickerChangeDetail>) => host.onConnectionModel(String(e.detail.key))}
               @select-action=${() => {
                 if (c?.id) void host.loadConnectionModels(c.id, true, host._connectionType);
                 else void host.loadModels(Number(apiId), true, host._connectionType);
               }}
-            ></ui-select>
+            ></ui-picker>
           </div>
         </ui-field>
         <input type="hidden" name="model" .value=${modelValue} />

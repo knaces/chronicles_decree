@@ -28,9 +28,9 @@ import type { TriggerDraft, PartySettingsDraft } from "../../state/party";
 import "../ui/rich-text";
 import "../ui/ui-popover";
 import "../ui/virtual-list";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 import "../ui/entity-avatar";
-import type { SelectOption } from "../ui/ui-select";
+import type { PickerOption } from "../ui/ui-picker";
 import { confirmAction } from "../overlays/prompt-dialog";
 import { renderPartyPanel, type PartyTab } from "./party-manager-views";
 import { errorMessage } from "../../api/errors";
@@ -150,16 +150,10 @@ export class PartyManager extends LitElement {
         display: inline-block;
       }
       .dot.on {
-        background: #6fbf73;
+        background: var(--success);
       }
       .dot.off {
         background: var(--muted);
-      }
-      .muted {
-        color: var(--muted);
-      }
-      .error {
-        color: var(--danger);
       }
       .row {
         display: flex;
@@ -272,9 +266,6 @@ export class PartyManager extends LitElement {
       }
       .read-head strong {
         font-size: var(--font-label);
-      }
-      .read-head .spacer {
-        flex: 1;
       }
       .read-body {
         max-height: 50vh;
@@ -441,7 +432,7 @@ export class PartyManager extends LitElement {
     await store.refreshParty();
   }
 
-  personaOptions(personas: Character[]): SelectOption[] {
+  personaOptions(personas: Character[]): PickerOption[] {
     return [
       { key: 0, label: "original user (no persona)", keywords: ["user", "none"] },
       ...personas.map((character) => ({

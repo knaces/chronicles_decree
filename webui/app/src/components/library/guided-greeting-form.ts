@@ -8,7 +8,7 @@ import {
 } from "../../state/connections";
 import "./guided-greeting-step";
 import "../ui/ui-dialog";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 
 /**
  * G.Greetings: one greeting set for an existing scenario. This is the same
@@ -134,13 +134,13 @@ export class GuidedGreetingForm extends LitElement {
           <div class="connection-row">
             <label class="field">
               <span>Chat connection</span>
-              <ui-select
+              <ui-picker
                 .items=${options}
                 .value=${this._connection}
                 searchable
                 @change=${(e: CustomEvent<{ key: string | number }>) =>
                   (this._connection = String(e.detail.key))}
-              ></ui-select>
+              ></ui-picker>
             </label>
             ${this._list.length === 0
               ? html`<span class="hint">Add a chat connection in Settings → Connections.</span>`

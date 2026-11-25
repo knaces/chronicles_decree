@@ -51,9 +51,6 @@ export class TurnDetail extends LitElement {
         color: var(--muted);
         font-size: var(--font-hint);
       }
-      .spacer {
-        flex: 1;
-      }
       ui-tabs {
         flex: 0 0 auto;
       }

@@ -10,7 +10,7 @@ import {
 } from "./pick-panel";
 import "./pick-panel";
 import type { PickPanel } from "./pick-panel";
-import type { UIMultiSelect } from "./ui-multiselect";
+import type { UIPicker } from "./ui-picker";
 
 const items: PickItem[] = [
   { key: "b", label: "Beta", tags: ["keyword"], priority: 5 },
@@ -226,12 +226,12 @@ describe("pick panel", () => {
   it("keeps chips at 20 filters and switches to a multiselect above 20", async () => {
     const chips = await mountFilters(20);
     expect(chips.shadowRoot!.querySelectorAll(".chip")).toHaveLength(20);
-    expect(chips.shadowRoot!.querySelector("ui-multiselect")).toBeNull();
+    expect(chips.shadowRoot!.querySelector("ui-picker")).toBeNull();
 
     document.body.innerHTML = "";
     const select = await mountFilters(21);
     expect(select.shadowRoot!.querySelector(".chips")).toBeNull();
-    expect(select.shadowRoot!.querySelector("ui-multiselect")).not.toBeNull();
+    expect(select.shadowRoot!.querySelector("ui-picker")).not.toBeNull();
   });
 
   it("honors forced filter display modes", async () => {
@@ -239,19 +239,19 @@ describe("pick panel", () => {
     chips.filterDisplay = "chips";
     await chips.updateComplete;
     expect(chips.shadowRoot!.querySelectorAll(".chip")).toHaveLength(21);
-    expect(chips.shadowRoot!.querySelector("ui-multiselect")).toBeNull();
+    expect(chips.shadowRoot!.querySelector("ui-picker")).toBeNull();
 
     document.body.innerHTML = "";
     const select = await mountFilters(1);
     select.filterDisplay = "multiselect";
     await select.updateComplete;
     expect(select.shadowRoot!.querySelector(".chips")).toBeNull();
-    expect(select.shadowRoot!.querySelector("ui-multiselect")).not.toBeNull();
+    expect(select.shadowRoot!.querySelector("ui-picker")).not.toBeNull();
   });
 
   it("maps multiselect values back to filter keys", async () => {
     const el = await mountFilters(21);
-    const select = el.shadowRoot!.querySelector("ui-multiselect") as UIMultiSelect;
+    const select = el.shadowRoot!.querySelector("ui-picker") as UIPicker;
     await select.updateComplete;
     let changed: string[] = [];
     el.addEventListener("filter-change", (e) => {
@@ -263,7 +263,7 @@ describe("pick panel", () => {
     field.dispatchEvent(new Event("input", { bubbles: true }));
     await select.updateComplete;
     const option = select.shadowRoot!.querySelector(".option") as HTMLElement;
-    expect(option.textContent).toContain("Tag 2");
+    expect(option.shadowRoot!.textContent).toContain("Tag 2");
     option.click();
     await select.updateComplete;
     await el.updateComplete;
@@ -274,7 +274,7 @@ describe("pick panel", () => {
 
   it("applies external active filters and clears them on reset", async () => {
     const el = await mountFilters(21);
-    const select = el.shadowRoot!.querySelector("ui-multiselect") as UIMultiSelect;
+    const select = el.shadowRoot!.querySelector("ui-picker") as UIPicker;
     el.activeFilters = ["tag-3"];
     await el.updateComplete;
     await select.updateComplete;

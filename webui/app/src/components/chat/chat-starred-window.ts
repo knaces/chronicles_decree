@@ -24,7 +24,6 @@ export class ChatStarredWindow extends LitElement {
         gap: var(--space-2);
         align-items: center;
       }
-      .spacer { flex: 1; }
     `,
   ];
 

@@ -56,7 +56,6 @@ export class DraftCarousel extends LitElement {
         border-color: var(--accent);
       }
       .muted {
-        color: var(--muted);
         font-size: var(--font-hint);
       }
       .dot {

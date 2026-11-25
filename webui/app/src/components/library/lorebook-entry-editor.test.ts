@@ -54,7 +54,7 @@ describe("lorebook entry editor", () => {
     const keywordLabel = [...root.querySelectorAll("label")].find((l) =>
       l.textContent?.includes("keywords"),
     );
-    const keywords = keywordLabel?.querySelector("ui-multiselect") as HTMLElement;
+    const keywords = keywordLabel?.querySelector("ui-picker") as HTMLElement;
     keywords.dispatchEvent(
       new CustomEvent("change", {
         detail: ["forest", "fog"],
@@ -80,7 +80,7 @@ describe("lorebook entry editor", () => {
     const keywordLabel = [...el.shadowRoot!.querySelectorAll("label")].find((l) =>
       l.textContent?.includes("keywords"),
     );
-    const keywords = keywordLabel?.querySelector("ui-multiselect") as HTMLElement & {
+    const keywords = keywordLabel?.querySelector("ui-picker") as HTMLElement & {
       values: string[];
       currentValues?: string[];
     };

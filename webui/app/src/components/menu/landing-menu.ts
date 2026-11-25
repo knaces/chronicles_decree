@@ -1,4 +1,4 @@
-﻿import { LitElement, html, css } from "lit";
+import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { loadProfile } from "../../state/profile";
@@ -33,9 +33,6 @@ export class LandingMenu extends LitElement {
         font-weight: 600;
         margin-right: 8px;
         min-width: 0;
-      }
-      .spacer {
-        flex: 1;
       }
       .rate {
         display: flex;

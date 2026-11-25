@@ -5,7 +5,7 @@ import type { PartySettingsDraft } from "../../state/party";
 import { connectionOptions } from "../../state/connections";
 import "../ui/ui-toggle";
 import "../ui/ui-help";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 
 // Shared party-settings editor for the profile defaults and the per-chat
 // override panel. The owner supplies the draft + effective settings and
@@ -133,7 +133,7 @@ export class PartySettingsForm extends LitElement {
       : [{ key: "0", label: zeroLabel }];
     const options = connectionOptions(this.connections, { head, meta: ["type", "model"] });
     return html`
-      <ui-select
+      <ui-picker
         .items=${options}
         .value=${String(value)}
         searchable
@@ -141,7 +141,7 @@ export class PartySettingsForm extends LitElement {
         menu-height="260"
         @change=${(e: CustomEvent<{ key: string | number }>) =>
           onChange(Number(e.detail.key) || 0)}
-      ></ui-select>
+      ></ui-picker>
     `;
   }
 

@@ -3,34 +3,35 @@ import type { RegexRule, RegexRuleSet, RegexTarget } from "../../api/types";
 import { errorMessage } from "../../api/errors";
 import { sharedStyles } from "../ui/styles";
 import "../ui/ui-help";
-import "../ui/ui-multiselect";
+import "../ui/ui-picker";
+import type { PickerKey } from "../ui/ui-picker";
 
 /** Regex flags offered by the multiselect; unknown saved flags still render. */
 const FLAG_OPTIONS = [
-  { value: "i", label: "i", meta: "ignore case" },
-  { value: "m", label: "m", meta: "multiline" },
-  { value: "s", label: "s", meta: "dotall" },
-  { value: "U", label: "U", meta: "ungreedy" },
+  { key: "i", label: "i", meta: "ignore case" },
+  { key: "m", label: "m", meta: "multiline" },
+  { key: "s", label: "s", meta: "dotall" },
+  { key: "U", label: "U", meta: "ungreedy" },
 ];
 
-export const FROM_TARGETS: { value: RegexTarget; label: string; meta: string }[] = [
-  { value: "to_user_response", label: "ToUserResponse", meta: "universe reply to the user" },
-  { value: "to_party_response", label: "ToPartyResponse", meta: "universe reply to a party message" },
-  { value: "to_party_generation", label: "ToPartyGeneration", meta: "party generated turn" },
+export const FROM_TARGETS: { key: RegexTarget; label: string; meta: string }[] = [
+  { key: "to_user_response", label: "ToUserResponse", meta: "universe reply to the user" },
+  { key: "to_party_response", label: "ToPartyResponse", meta: "universe reply to a party message" },
+  { key: "to_party_generation", label: "ToPartyGeneration", meta: "party generated turn" },
 ];
 
-export const TO_TARGETS: { value: RegexTarget; label: string; meta: string }[] = [
-  { value: "user_message", label: "UserMessage", meta: "request to the universe for a user message" },
-  { value: "party_message", label: "PartyMessage", meta: "request to the universe for a party message" },
+export const TO_TARGETS: { key: RegexTarget; label: string; meta: string }[] = [
+  { key: "user_message", label: "UserMessage", meta: "request to the universe for a user message" },
+  { key: "party_message", label: "PartyMessage", meta: "request to the universe for a party message" },
   {
-    value: "party_generation_request",
+    key: "party_generation_request",
     label: "PartyGenerationRequest",
     meta: "request for a party LLM turn",
   },
 ];
 
-const FROM_VALUES = new Set(FROM_TARGETS.map((option) => option.value));
-const TO_VALUES = new Set(TO_TARGETS.map((option) => option.value));
+const FROM_VALUES = new Set(FROM_TARGETS.map((option) => option.key));
+const TO_VALUES = new Set(TO_TARGETS.map((option) => option.key));
 
 export type RegexSide = "from_provider" | "to_provider";
 
@@ -103,7 +104,8 @@ export function validateRegexRules(set: RegexRuleSet): string {
         if (older !== -1 && !rule.history) {
           return `${side} ${label}: older_than requires the history group`;
         }
-      } else {
+      }
+      else {
         const begin = (rule.boundary_begin ?? "").trim();
         const end = (rule.boundary_end ?? "").trim();
         if (!!begin !== !!end) return `${side} ${label}: set both boundaries or neither`;
@@ -111,7 +113,8 @@ export function validateRegexRules(set: RegexRuleSet): string {
       try {
         // U is a Go-only flag; JS just needs a compilable pattern.
         new RegExp(rule.find, (rule.flags ?? "").replace(/U/g, ""));
-      } catch (err) {
+      }
+      catch (err) {
         return `${side} ${label}: ${errorMessage(err)}`;
       }
     }
@@ -153,9 +156,6 @@ export class RegexRulesEditor extends LitElement {
       }
       .group-head strong {
         font-size: var(--font-label);
-      }
-      .group-head .spacer {
-        flex: 1;
       }
       .rule {
         border: 1px solid var(--border);
@@ -261,7 +261,6 @@ export class RegexRulesEditor extends LitElement {
         flex-wrap: wrap;
       }
       .muted {
-        color: var(--muted);
         font-size: var(--font-label);
       }
       button {
@@ -388,7 +387,8 @@ export class RegexRulesEditor extends LitElement {
       copy.scenario = false;
       copy.history = false;
       copy.older_than = -1;
-    } else {
+    }
+    else {
       delete copy.instruction;
       delete copy.lore;
       delete copy.scenario;
@@ -506,14 +506,14 @@ export class RegexRulesEditor extends LitElement {
   private targetsField(side: RegexSide, rule: RegexRule, index: number) {
     return html`
       <label>targets
-        <ui-multiselect
+        <ui-picker
+          multiple
           .values=${rule.targets ?? []}
-          .options=${this.targetOptions(side)}
-          .allowCreate=${false}
+          .items=${this.targetOptions(side)}
           placeholder="targets"
-          @change=${(e: CustomEvent<string[]>) =>
-            this.patch(side, index, { targets: e.detail as RegexTarget[] })}
-        ></ui-multiselect>
+          @change=${(e: CustomEvent<PickerKey[]>) =>
+            this.patch(side, index, { targets: e.detail.map(String) as RegexTarget[] })}
+        ></ui-picker>
       </label>
     `;
   }
@@ -534,14 +534,14 @@ export class RegexRulesEditor extends LitElement {
             this.patch("from_provider", index, { find: (e.target as HTMLInputElement).value })} />
         </label>
         <label>flags
-          <ui-multiselect
+          <ui-picker
+            multiple
             .values=${Array.from(rule.flags ?? "")}
-            .options=${FLAG_OPTIONS}
-            .allowCreate=${false}
+            .items=${FLAG_OPTIONS}
             placeholder="flags"
-            @change=${(e: CustomEvent<string[]>) =>
-              this.patch("from_provider", index, { flags: e.detail.join("") })}
-          ></ui-multiselect>
+            @change=${(e: CustomEvent<PickerKey[]>) =>
+              this.patch("from_provider", index, { flags: e.detail.map(String).join("") })}
+          ></ui-picker>
         </label>
       </div>
       <div class="grid2">
@@ -572,14 +572,14 @@ export class RegexRulesEditor extends LitElement {
             this.patch("to_provider", index, { find: (e.target as HTMLInputElement).value })} />
         </label>
         <label>flags
-          <ui-multiselect
+          <ui-picker
+            multiple
             .values=${Array.from(rule.flags ?? "")}
-            .options=${FLAG_OPTIONS}
-            .allowCreate=${false}
+            .items=${FLAG_OPTIONS}
             placeholder="flags"
-            @change=${(e: CustomEvent<string[]>) =>
-              this.patch("to_provider", index, { flags: e.detail.join("") })}
-          ></ui-multiselect>
+            @change=${(e: CustomEvent<PickerKey[]>) =>
+              this.patch("to_provider", index, { flags: e.detail.map(String).join("") })}
+          ></ui-picker>
         </label>
       </div>
       <div class="grid2">

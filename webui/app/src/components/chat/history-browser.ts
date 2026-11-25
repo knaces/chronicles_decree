@@ -56,9 +56,6 @@ export class HistoryBrowser extends LitElement {
         border-bottom: 1px solid var(--border);
         background: var(--panel);
       }
-      header .spacer {
-        flex: 1;
-      }
       .filters {
         display: flex;
         flex-wrap: wrap;
@@ -114,16 +111,12 @@ export class HistoryBrowser extends LitElement {
         font-size: var(--font-hint);
         color: var(--muted);
       }
-      .meta .spacer {
-        flex: 1;
-      }
       .empty {
         padding: 18px;
         color: var(--muted);
         font-size: var(--font-label);
       }
       .error {
-        color: var(--danger);
         padding: 6px 8px;
         font-size: var(--font-label);
       }

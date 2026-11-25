@@ -9,10 +9,9 @@ import { publishChange } from "../../state/changes";
 import { toast } from "../../state/toast";
 import type { Character, UniverseSummary } from "../../api/types";
 import "../ui/pick-panel";
-import "../ui/ui-select";
-import "../ui/ui-multiselect";
+import "../ui/ui-picker";
 import type { PickFilterOption, PickItem } from "../ui/pick-panel";
-import type { SelectChangeDetail, SelectOption } from "../ui/ui-select";
+import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
 import { errorMessage } from "../../api/errors";
 
 export class CharacterPicker extends LitElement {
@@ -52,12 +51,6 @@ export class CharacterPicker extends LitElement {
         border: 1px solid var(--border);
         border-radius: var(--radius-sm);
         overflow: hidden;
-      }
-      .muted {
-        color: var(--muted);
-      }
-      .error {
-        color: var(--danger);
       }
       input,
       select,
@@ -231,7 +224,7 @@ export class CharacterPicker extends LitElement {
     }
   }
 
-  private universeOptions(): SelectOption[] {
+  private universeOptions(): PickerOption[] {
     return this._universes.map((universe) => ({
       key: universe.name,
       label: displayName(universe.name),
@@ -240,7 +233,7 @@ export class CharacterPicker extends LitElement {
     }));
   }
 
-  private cardOptions(): SelectOption[] {
+  private cardOptions(): PickerOption[] {
     return this._cards.map((card) => ({ key: card.key, label: card.name }));
   }
 
@@ -280,7 +273,7 @@ export class CharacterPicker extends LitElement {
         tags: formList(form, "tags"),
       });
       form.reset();
-      (form.querySelector('ui-multiselect[name="tags"]') as
+      (form.querySelector('ui-picker[name="tags"]') as
         | (HTMLElement & { clear?: () => void })
         | null)?.clear?.();
       await store.refreshCharacters();
@@ -335,11 +328,13 @@ export class CharacterPicker extends LitElement {
           <div class="section-title">create character</div>
           <div class="fields">
             <input name="name" placeholder="name (required)" />
-            <ui-multiselect
+            <ui-picker
+              multiple
+              create
               name="tags"
-              .options=${this.tagPool()}
+              .items=${this.tagPool()}
               placeholder="tags…"
-            ></ui-multiselect>
+            ></ui-picker>
             <textarea name="note" rows="2" placeholder="note (meta only)"></textarea>
             <textarea name="description" rows="3" placeholder="description (prompt text)"></textarea>
           </div>
@@ -347,7 +342,7 @@ export class CharacterPicker extends LitElement {
         </form>
         <div class="section-title">import from a universe</div>
         <div class="row">
-          <ui-select
+          <ui-picker
             .items=${this.universeOptions()}
             .value=${this._universe}
             placeholder="import from universe…"
@@ -356,9 +351,9 @@ export class CharacterPicker extends LitElement {
             row-height="30"
             menu-height="260"
             empty-text="No universes"
-            @change=${(e: CustomEvent<SelectChangeDetail>) => void this.loadCards(String(e.detail.key))}
-          ></ui-select>
-          <ui-select
+            @change=${(e: CustomEvent<PickerChangeDetail>) => void this.loadCards(String(e.detail.key))}
+          ></ui-picker>
+          <ui-picker
             .items=${this.cardOptions()}
             .value=${this._cardKey}
             placeholder="character card…"
@@ -369,9 +364,9 @@ export class CharacterPicker extends LitElement {
             empty-text="No characters in this universe"
             action-label="import"
             action-title="Import the selected character card into the party"
-            @change=${(e: CustomEvent<SelectChangeDetail>) => (this._cardKey = String(e.detail.key))}
+            @change=${(e: CustomEvent<PickerChangeDetail>) => (this._cardKey = String(e.detail.key))}
             @select-action=${() => void this.importCard()}
-          ></ui-select>
+          ></ui-picker>
         </div>
       </div>
     `;

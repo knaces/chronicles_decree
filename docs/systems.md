@@ -150,12 +150,15 @@ JSON, and disallow unknown fields.
   Imagine resolves only the profile image layer (`user.config.image` plus
   image-target defaults), writes a textgen prompt when
   `image_text_connection` is set (otherwise a deterministic metadata prompt),
-  calls the image driver, and stores the result as a `generated` gallery
-  asset with the final prompt as its note; failures write nothing. The UI uses
-  the shared `image-gallery` editor (including an **Imagine** section) and
-  `entity-avatar` (initials fallback) in library rows, the character picker,
-  and the party roster. Tags such as `expression:*`/`state:*` are the
-  hook for the future LLM expression system.
+  queues an `entity_image` job, and returns `202 {job}` immediately. The runner
+  uses the generation admitted with the job (model/endpoint/secret/pool), calls
+  the image driver, and stores the result as a `generated` gallery asset with
+  the final prompt as its note; failures write nothing. The shared
+  `image-gallery` editor polls `GET /jobs/{jobID}` and re-reads the entity on
+  completion, so a queued Imagine never holds the request or blocks chat
+  generation. `entity-avatar` (initials fallback) is used in library rows, the
+  character picker, and the party roster. Tags such as
+  `expression:*`/`state:*` are the hook for the future LLM expression system.
 
 ## Quick replies
 
@@ -1224,18 +1227,19 @@ response modes are distinct and must not be described as one path:
   universe editor Form/JSON + General/Lorebook/Images/Characters, character
   editor tabs); its buttons are `type="button"`, so a strip embedded in a form
   never submits it.
-- `components/ui/ui-select.ts` is the shared dropdown select: optional search
-  filter on the first dropdown line, optional lazy `virtual-scroller` rendering
-  for long lists, optional per-option image icon, and an optional trigger-level
-  action button. Emits `change` (`{ key, option }`) and `select-action`
-  (`{ key }`). Used by the party persona picker, universe/card import, the
-  activity connection selector, the lorebook attach-book picker, and the landing
-  new-chat connection selector.
-- `components/ui/combobox.ts` is the shared query/navigation core for `ui-select`
-  and `ui-multiselect`: search filtering, first/last/move enabled index, open
+- `components/ui/ui-picker.ts` is the shared dropdown select/chip input: optional
+  search filter, optional lazy `virtual-scroller` rendering for long single
+  lists, per-option image icon/badge/tooltip/actions, and an optional
+  trigger-level action button. Modes come from `multiple` + `create`: single,
+  editable single, multi, and tags. Emits `change`, `select-action`, and
+  `option-action`. Used by the party persona picker, universe/card import, the
+  activity connection selector, the lorebook attach-book picker, landing
+  new-chat connection selector, tags, keywords, and filter multiselects.
+- `components/ui/combobox.ts` is the shared query/navigation core for `ui-picker`:
+  search filtering, first/last/move enabled index, open
   keys, and fixed anchored menu geometry (`measureComboboxMenu`,
-  `sameMenuPosition`). Both keep their own trigger/chip views and now share the
-  menu placement, so long lists and filter chips cannot be clipped by a panel.
+  `sameMenuPosition`). Single and multi keep their own trigger/chip views and
+  share the menu placement, so long lists and filter chips cannot be clipped by a panel.
 - `components/ui/styles.ts` is the design-system layer. `sharedStyles` owns the
   dark-theme tokens (surface/border/text/accent/danger/success, spacing scale
   `--space-1..5`, radii, font sizes, control heights, focus ring) plus the base
@@ -1339,7 +1343,7 @@ response modes are distinct and must not be described as one path:
   for view switching, `ui-stepper` for ordered multi-page creation, `ui-dialog`
   for the one modal shell, `prompt-dialog` for confirm/prompt/info,
   `ui-popover`/`ui-help` for anchored content/tooltips,
-  `ui-select`/`ui-multiselect`/`pick-panel` for listbox/dataview behavior,
+  `ui-picker`/`pick-panel` for listbox/dataview behavior,
   `library-shell` for master-detail, `override-views` for sparse settings
   fields, and native fieldsets + `uiStyles` for sections. `sharedStyles` owns
   the token fallbacks, `state/ui.ts` writes document-level `--ui-*` overrides,

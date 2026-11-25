@@ -9,7 +9,7 @@ import { toast } from "../../state/toast";
 import { confirmAction } from "../overlays/prompt-dialog";
 import type { ChatInfo, ConnectionSummary, UniverseCard } from "../../api/types";
 import "../ui/ui-tabs";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 import "./chat-images-panel";
 import "./chat-history-panel";
 import "./chat-regex-panel";
@@ -169,12 +169,6 @@ export class ChatSettings extends LitElement {
         border-color: var(--border);
       }
 
-      .error {
-        color: var(--danger);
-      }
-      .muted {
-        color: var(--muted);
-      }
       .head {
         display: flex;
         justify-content: space-between;

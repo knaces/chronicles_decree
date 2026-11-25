@@ -39,7 +39,6 @@ export class ChatStarredPanel extends ChatScopeElement {
         align-items: center;
         flex-wrap: wrap;
       }
-      .spacer { flex: 1; }
       .row {
         display: grid;
         gap: 4px;
@@ -93,7 +92,6 @@ export class ChatStarredPanel extends ChatScopeElement {
         align-items: center;
         flex-wrap: wrap;
       }
-      .after .spacer { flex: 1; }
       .warn-text {
         color: var(--warning, #d9a441);
         font-size: var(--font-hint);
@@ -102,11 +100,13 @@ export class ChatStarredPanel extends ChatScopeElement {
         border-top: 1px solid var(--border);
         padding-top: var(--space-1);
       }
-      .empty, .hint, .muted {
+      .empty {
         color: var(--muted);
         font-size: var(--font-label);
       }
-      .error { color: var(--danger); }
+      .muted {
+        font-size: var(--font-label);
+      }
     `,
   ];
 

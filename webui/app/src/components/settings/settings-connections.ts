@@ -269,14 +269,8 @@ export class SettingsConnections extends LitElement {
         align-items: center;
         flex-wrap: wrap;
       }
-      .error {
-        color: var(--danger);
-      }
       .ok {
-        color: #6fbf73;
-      }
-      .muted {
-        color: var(--muted);
+        color: var(--success);
       }
 
       .endpoint-box {

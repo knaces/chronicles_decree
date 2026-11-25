@@ -10,7 +10,7 @@ import { confirmAction, infoDialog, promptText } from "../overlays/prompt-dialog
 import "../library/lorebook-entry-editor";
 import "../ui/pick-panel";
 import "../ui/ui-splitter";
-import "../ui/ui-select";
+import "../ui/ui-picker";
 import {
   bookKey,
   renderBooksPane,
@@ -87,9 +87,6 @@ export class ChatLorebookScreen extends LitElement {
       header h3 {
         margin: 0;
         font-size: var(--font-title);
-      }
-      header .spacer {
-        flex: 1;
       }
       .body {
         flex: 1;
@@ -179,7 +176,7 @@ export class ChatLorebookScreen extends LitElement {
       }
       .filters input,
       .filters select,
-      .filters ui-select {
+      .filters ui-picker {
         flex: 1;
         min-width: 0;
       }
@@ -209,15 +206,12 @@ export class ChatLorebookScreen extends LitElement {
       }
 
       .error {
-        color: var(--danger);
         font-size: var(--font-label);
         padding: 4px 8px;
       }
       .muted {
-        color: var(--muted);
         font-size: var(--font-label);
       }
-
       @media (max-width: 900px) {
         .body {
           grid-template-columns: 1fr;

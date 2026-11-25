@@ -11,7 +11,7 @@ import "../ui/ui-tabs";
 import "./lorebook-entry-editor";
 import "./universe-lorebook-tab";
 import "../ui/image-gallery";
-import "../ui/ui-multiselect";
+import "../ui/ui-picker";
 import "../ui/ui-help";
 import "../ui/token-count";
 import { lorebookMatch, lorebookTriggerSummary } from "../../state/lorebook-summary";
@@ -281,7 +281,11 @@ export class CharacterEditor extends LitElement {
         (await api.characters.updateImage(c.id, file, tags, note)).images ?? [],
       remove: async (file) => (await api.characters.removeImage(c.id, file)).images ?? [],
       primary: async (file) => (await api.characters.primaryImage(c.id, file)).images ?? [],
-      generate: async (req) => (await api.characters.generateImage(c.id, req)).images ?? [],
+      generate: {
+        start: async (req) => (await api.characters.generateImage(c.id, req)).job,
+        poll: async (jobId) => (await api.jobs.get(jobId)).job,
+        refresh: async () => (await api.characters.get(c.id)).images ?? [],
+      },
     };
   }
 
@@ -335,12 +339,14 @@ export class CharacterEditor extends LitElement {
               label="tags"
               text="Library filter labels; they never reach the prompt."
             ></ui-help></span>
-            <ui-multiselect
+            <ui-picker
+              multiple
+              create
               name="tags"
               .values=${c?.tags ?? []}
-              .options=${this.tagOptions}
+              .items=${this.tagOptions}
               placeholder="add a tag…"
-            ></ui-multiselect>
+            ></ui-picker>
           </label>
           </div>
           ${this.existing && c?.created

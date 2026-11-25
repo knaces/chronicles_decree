@@ -103,7 +103,7 @@ CSS may read tokens but must not define a parallel token set.
 - Adding a second `.field`/`.actions`/`.hint` block in a screen.
 - A fixed textarea height where `field-sizing` + `--textarea-max-h` works.
 - A modal `position: fixed` overlay outside `ui-dialog`.
-- A new listbox instead of `ui-select`/`ui-multiselect`/`pick-panel`.
+- A new listbox instead of `ui-picker`/`pick-panel`.
 - A per-screen spacing scale or palette.
 - Styling a virtualized row template from the owner's CSS; the row component
   must own its styles because it renders inside the virtual list's shadow root.

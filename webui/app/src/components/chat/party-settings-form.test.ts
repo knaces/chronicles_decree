@@ -58,7 +58,7 @@ describe("party settings form", () => {
     expect(labels(universe).slice(0, 2)).toEqual(["connection", "method"]);
     expect(labels(universe)).toContain("pacing");
     // No legacy split: there is exactly one connection picker per group.
-    expect(party.querySelectorAll("ui-select")).toHaveLength(1);
+    expect(party.querySelectorAll("ui-picker")).toHaveLength(1);
     expect(party.querySelectorAll("select")).toHaveLength(1); // method
     expect(party.textContent).not.toContain("single response connection");
     expect(party.textContent).not.toContain("group connection");
@@ -81,7 +81,7 @@ describe("party settings form", () => {
       draft = (event as CustomEvent<PartySettingsDraft>).detail;
     });
     const party = section(el, "Party generation");
-    const connection = party.querySelector("ui-select")!;
+    const connection = party.querySelector("ui-picker")!;
     connection.dispatchEvent(
       new CustomEvent("change", { detail: { key: "7" }, bubbles: true, composed: true }),
     );
@@ -101,7 +101,7 @@ describe("party settings form", () => {
     expect(profile.shadowRoot!.textContent).toContain("profile defaults");
     // Profile connections default to the chat connection, not "inherit profile".
     const party = section(profile, "Party generation");
-    const picker = party.querySelector("ui-select") as HTMLElement & {
+    const picker = party.querySelector("ui-picker") as HTMLElement & {
       items: Array<{ label: string }>;
     };
     expect(picker.items.some((item) => item.label.includes("chat connection"))).toBe(true);

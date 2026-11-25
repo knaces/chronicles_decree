@@ -6,8 +6,8 @@ import { toast } from "../../state/toast";
 import { connections, connectionOptions, connectionsFor } from "../../state/connections";
 import type { ConnectionOption } from "../../state/connections";
 import type { Connection } from "../../api/types";
-import "../ui/ui-select";
-import type { SelectChangeDetail } from "../ui/ui-select";
+import "../ui/ui-picker";
+import type { PickerChangeDetail } from "../ui/ui-picker";
 import { errorMessage } from "../../api/errors";
 
 type ImageKey = "image_connection" | "image_text_connection";
@@ -52,7 +52,7 @@ export class ChatConnection extends LitElement {
         letter-spacing: 0;
         opacity: 0.8;
       }
-      ui-select {
+      ui-picker {
         display: block;
         width: 100%;
         font-size: var(--font-label);
@@ -238,7 +238,7 @@ export class ChatConnection extends LitElement {
     return html`
       <div class="row">
         <span class="row-label">${label}<span class="kind">${kind}</span></span>
-        <ui-select
+        <ui-picker
           .items=${options}
           .value=${value}
           placeholder=${options[0]?.label ?? "none"}
@@ -248,8 +248,8 @@ export class ChatConnection extends LitElement {
           row-height="42"
           menu-height="300"
           ?disabled=${!store.activeChatId}
-          @change=${(e: CustomEvent<SelectChangeDetail>) => change(e.detail.key)}
-        ></ui-select>
+          @change=${(e: CustomEvent<PickerChangeDetail>) => change(e.detail.key)}
+        ></ui-picker>
       </div>
     `;
   }

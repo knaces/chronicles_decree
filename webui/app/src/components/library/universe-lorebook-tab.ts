@@ -87,12 +87,6 @@ export class UniverseLorebookTab extends LitElement {
         margin: 0;
         font-size: calc(var(--font-label) + 1px);
       }
-      .block-head .spacer {
-        flex: 1;
-      }
-      .muted {
-        color: var(--muted);
-      }
     `,
   ];
 
