@@ -282,7 +282,7 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 	}
 	bakedCap := staticShare
 	if bakedCap >= 0 {
-		bakedCap -= bakedIgnoreUsed - countFn("# References\n")
+		bakedCap -= bakedIgnoreUsed - countFn(lorebooks.BakedHeader)
 		if bakedCap < 0 {
 			bakedCap = 0
 		}
@@ -298,7 +298,7 @@ func contributeLorebook(ctx context.Context, m *Manager, e *Engine, env *rebuild
 		if transientCap < 0 {
 			transientCap = 0
 		}
-		transientCap -= transientIgnoreUsed - countFn("# Transient References\n")
+		transientCap -= transientIgnoreUsed - countFn(lorebooks.TransientHeader)
 		if transientCap < 0 {
 			transientCap = 0
 		}

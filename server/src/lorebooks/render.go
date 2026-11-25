@@ -6,6 +6,41 @@ import (
 	"strings"
 )
 
+// BakedHeader heads the consolidated references block. Budget accounting in
+// scroll subtracts it, so the renderer and the selector share this constant.
+const BakedHeader = "# References\n"
+
+// TransientHeader heads the late transient references block.
+const TransientHeader = "# Transient References\n"
+
+// appendBakedEntry writes one baked entry (and its group heading when it
+// changes) and returns the active group. A group heading is not repeated for
+// consecutive entries from the same group.
+func appendBakedEntry(b *strings.Builder, e Entry, group string) string {
+	if g := GroupID(e.Home); g != group {
+		group = g
+		b.WriteString("\n## ")
+		b.WriteString(g)
+		b.WriteString("\n")
+	}
+	b.WriteString("\n### R")
+	fmt.Fprintf(b, "%d", e.ID)
+	b.WriteString("\n")
+	b.WriteString(strings.TrimSpace(e.EffectiveText()))
+	b.WriteString("\n")
+	return group
+}
+
+// appendTransientEntry writes one transient entry; every entry leads with a
+// blank line so the condition selector can count it directly.
+func appendTransientEntry(b *strings.Builder, e Entry) {
+	b.WriteString("\n")
+	b.WriteString(e.Tag())
+	b.WriteString("\n")
+	b.WriteString(strings.TrimSpace(e.EffectiveText()))
+	b.WriteString("\n")
+}
+
 // RenderBaked renders the single consolidated references block used in
 // the static section after a rebuild. Empty when nothing triggered.
 func RenderBaked(entries []Entry) string {
@@ -15,21 +50,10 @@ func RenderBaked(entries []Entry) string {
 	ordered := sortBaked(entries)
 
 	var b strings.Builder
-	b.WriteString("# References\n")
+	b.WriteString(BakedHeader)
 	group := ""
 	for _, e := range ordered {
-		g := GroupID(e.Home)
-		if g != group {
-			group = g
-			b.WriteString("\n## ")
-			b.WriteString(g)
-			b.WriteString("\n")
-		}
-		b.WriteString("\n### R")
-		fmt.Fprintf(&b, "%d", e.ID)
-		b.WriteString("\n")
-		b.WriteString(strings.TrimSpace(e.EffectiveText()))
-		b.WriteString("\n")
+		group = appendBakedEntry(&b, e, group)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -45,23 +69,13 @@ func SelectBaked(entries []Entry, count func(string) int, maxTokens int) ([]Entr
 		count = runeCount
 	}
 	ordered := sortBaked(entries)
-	used := count("# References\n")
+	used := count(BakedHeader)
 	group := ""
 	var selected []Entry
 	var dropped []string
 	for _, e := range ordered {
-		g := GroupID(e.Home)
 		var entry strings.Builder
-		if g != group {
-			entry.WriteString("\n## ")
-			entry.WriteString(g)
-			entry.WriteString("\n")
-		}
-		entry.WriteString("\n### R")
-		fmt.Fprintf(&entry, "%d", e.ID)
-		entry.WriteString("\n")
-		entry.WriteString(strings.TrimSpace(e.EffectiveText()))
-		entry.WriteString("\n")
+		chunkGroup := appendBakedEntry(&entry, e, group)
 
 		cost := count(entry.String())
 		if maxTokens >= 0 && used+cost > maxTokens {
@@ -70,7 +84,7 @@ func SelectBaked(entries []Entry, count func(string) int, maxTokens int) ([]Entr
 		}
 		selected = append(selected, e)
 		used += cost
-		group = g
+		group = chunkGroup
 	}
 	if len(selected) == 0 {
 		return nil, 0, dropped
@@ -89,7 +103,7 @@ func RenderBakedLimit(entries []Entry, count func(string) int, maxTokens int) (s
 	if regularCap >= 0 && len(ignoreSel) > 0 {
 		// The ignore selection already paid for the shared header; the regular
 		// selector will count it again.
-		regularCap -= ignoreUsed - count("# References\n")
+		regularCap -= ignoreUsed - count(BakedHeader)
 		if regularCap < 0 {
 			regularCap = 0
 		}
@@ -124,13 +138,9 @@ func RenderTransient(entries []Entry) string {
 	}
 	ordered := sortTransient(entries)
 	var b strings.Builder
-	b.WriteString("# Transient References\n")
+	b.WriteString(TransientHeader)
 	for _, e := range ordered {
-		b.WriteString("\n")
-		b.WriteString(e.Tag())
-		b.WriteString("\n")
-		b.WriteString(strings.TrimSpace(e.EffectiveText()))
-		b.WriteString("\n")
+		appendTransientEntry(&b, e)
 	}
 	return strings.TrimRight(b.String(), "\n")
 }
@@ -145,11 +155,13 @@ func SelectTransient(entries []Entry, count func(string) int, maxTokens int) ([]
 		count = runeCount
 	}
 	ordered := sortTransient(entries)
-	used := count("# Transient References\n")
+	used := count(TransientHeader)
 	var selected []Entry
 	var dropped []string
 	for _, e := range ordered {
-		cost := count("\n" + e.Tag() + "\n" + strings.TrimSpace(e.EffectiveText()) + "\n")
+		var entry strings.Builder
+		appendTransientEntry(&entry, e)
+		cost := count(entry.String())
 		if maxTokens >= 0 && used+cost > maxTokens {
 			dropped = append(dropped, e.Name)
 			continue
@@ -171,7 +183,7 @@ func RenderTransientLimit(entries []Entry, count func(string) int, maxTokens int
 	ignoreSel, ignoreUsed, _ := SelectTransient(ignore, count, -1)
 	regularCap := maxTokens
 	if regularCap >= 0 && len(ignoreSel) > 0 {
-		regularCap -= ignoreUsed - count("# Transient References\n")
+		regularCap -= ignoreUsed - count(TransientHeader)
 		if regularCap < 0 {
 			regularCap = 0
 		}

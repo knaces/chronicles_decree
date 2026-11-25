@@ -368,6 +368,40 @@ func TestRenderBaked(t *testing.T) {
 	}
 }
 
+// TestSelectorCostMatchesRender pins the writer/selector seam: the selectors
+// charge the exported header plus every line the renderer writes (the renderer
+// trims only the final newline), so budget math and output cannot drift.
+func TestSelectorCostMatchesRender(t *testing.T) {
+	t.Parallel()
+	count := func(s string) int { return len([]rune(s)) }
+	if lorebooks.BakedHeader != "# References\n" ||
+		lorebooks.TransientHeader != "# Transient References\n" {
+		t.Fatalf("headers = %q, %q", lorebooks.BakedHeader, lorebooks.TransientHeader)
+	}
+
+	baked := []lorebooks.Entry{
+		{Home: lorebooks.HomeChat, ID: 1, Name: "a", Description: "One."},
+		{Home: lorebooks.HomeChat, ID: 2, Name: "b", Description: "Two."},
+		{Home: lorebooks.HomeUniverse, ID: 3, Name: "c", Description: "Three."},
+	}
+	selected, used, _ := lorebooks.SelectBaked(baked, count, -1)
+	if len(selected) != len(baked) {
+		t.Fatalf("selected %d/%d", len(selected), len(baked))
+	}
+	if rendered := count(lorebooks.RenderBaked(selected)); used != rendered+1 {
+		t.Fatalf("baked used = %d, rendered = %d; want used = rendered+1", used, rendered)
+	}
+
+	transient := []lorebooks.Entry{
+		{Home: lorebooks.HomeChat, ID: 4, Name: "t1", Description: "Alpha."},
+		{Home: lorebooks.HomeChat, ID: 5, Name: "t2", Description: "Beta."},
+	}
+	selected, used, _ = lorebooks.SelectTransient(transient, count, -1)
+	if rendered := count(lorebooks.RenderTransient(selected)); used != rendered+1 {
+		t.Fatalf("transient used = %d, rendered = %d; want used = rendered+1", used, rendered)
+	}
+}
+
 // TestRenderBakedLimit pins priority-based inclusion and compressed text.
 func TestRenderBakedLimit(t *testing.T) {
 	t.Parallel()
