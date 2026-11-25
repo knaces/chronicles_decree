@@ -13,7 +13,7 @@ export type GenerationState = {
   networkIssue?: boolean;
 };
 
-export type JobKind = "reply" | "regenerate" | "image";
+export type JobKind = "reply" | "regenerate" | "image" | "entity_image";
 
 export interface JobView {
   id: string;

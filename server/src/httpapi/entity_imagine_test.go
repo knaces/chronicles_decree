@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/httpapi"
@@ -78,11 +79,24 @@ func TestCharacterImagineRoute(t *testing.T) {
 
 	res = doJSON(t, http.MethodPost,
 		ts.URL+"/characters/"+strconv.FormatInt(id, 10)+"/images/generate", `{"prompt":"looking left","tags":["art"]}`)
-	if res.StatusCode != http.StatusCreated {
+	if res.StatusCode != http.StatusAccepted {
 		res.Body.Close()
 		t.Fatalf("generate = %d", res.StatusCode)
 	}
 	body := decodeBody(t, res)
+	res.Body.Close()
+	job := body["job"].(map[string]any)
+	if job["kind"] != "entity_image" {
+		t.Fatalf("job = %v", job)
+	}
+	waitJobDone(t, ts.URL, job["id"].(string))
+
+	res = doJSON(t, http.MethodGet, ts.URL+"/characters/"+strconv.FormatInt(id, 10), "")
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("get character = %d", res.StatusCode)
+	}
+	body = decodeBody(t, res)
 	res.Body.Close()
 	images, _ := body["images"].([]any)
 	if len(images) != 1 {
@@ -97,6 +111,28 @@ func TestCharacterImagineRoute(t *testing.T) {
 	if len(tags) != 2 || tags[0] != "generated" || tags[1] != "art" {
 		t.Fatalf("tags = %v", tags)
 	}
+}
+
+// waitJobDone polls the generic job route until the job reaches a terminal
+// state; execution errors are reported with the job's message.
+func waitJobDone(t *testing.T, baseURL, jobID string) map[string]any {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		res := doJSON(t, http.MethodGet, baseURL+"/jobs/"+jobID, "")
+		body := decodeBody(t, res)
+		res.Body.Close()
+		job, _ := body["job"].(map[string]any)
+		switch job["state"] {
+		case "done":
+			return job
+		case "error", "cancelled":
+			t.Fatalf("job %s = %v (%v)", jobID, job["state"], job["error"])
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("job %s did not finish", jobID)
+	return nil
 }
 
 // TestImagineRouteRequiresConnection pins the not-configured error before

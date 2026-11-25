@@ -70,7 +70,7 @@ type ImageAsset struct {
 - Universe editor **Images** tab + universe library rows show the default
   cover (fallback: initials/icon). New-chat universe/scenario pickers use it
   where space allows.
-- `ui-select` already supports a per-option icon; it receives the default
+- `ui-picker` already supports a per-option icon; it receives the default
   image URL. An image with no `default`/first entry falls back to initials.
 
 ### Bundles

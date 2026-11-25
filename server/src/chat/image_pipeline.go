@@ -22,12 +22,6 @@ type imageBackend struct {
 	opts   api.ImageOptions
 }
 
-// resolveImageBackend resolves the image connection, its endpoint/model, the
-// native-vs-two-step mode, and the registered driver.
-func (m *Manager) resolveImageBackend(ctx context.Context, connID int64) (*imageBackend, error) {
-	return m.resolveImageBackendFrom(ctx, connID, nil)
-}
-
 // resolveImageBackendFrom uses an already-resolved generation (the job's
 // admission snapshot) when present, so execution cannot drift from the pool
 // and caps chosen at submit time.

@@ -2,11 +2,18 @@
 // The first asset is the default avatar/cover; tags are free-form
 // (`expression:*`, `state:*`, `scene`, `alt`).
 import { LitElement, html, css } from "lit";
-import type { ImageAsset, ImagineRequest } from "../../api/types";
+import type { ImageAsset, ImagineRequest, JobView } from "../../api/types";
 import { formStyles } from "./styles";
 import { toast } from "../../state/toast";
 import "./ui-help";
 import { errorMessage } from "../../api/errors";
+
+/** Async entity Imagine: start a job, poll it, then refresh the entity's list. */
+export interface GalleryGenerateOps {
+  start: (req: ImagineRequest) => Promise<JobView>;
+  poll: (jobId: string) => Promise<JobView>;
+  refresh: () => Promise<ImageAsset[]>;
+}
 
 /** Per-entity gallery operations; each returns the updated asset list. */
 export interface GalleryOps {
@@ -15,7 +22,7 @@ export interface GalleryOps {
   remove: (file: string) => Promise<ImageAsset[]>;
   primary: (file: string) => Promise<ImageAsset[]>;
   /** Optional "Imagine" generation (profile image connection). */
-  generate?: (req: ImagineRequest) => Promise<ImageAsset[]>;
+  generate?: GalleryGenerateOps;
 }
 
 export class ImageGallery extends LitElement {
@@ -25,6 +32,7 @@ export class ImageGallery extends LitElement {
     ops: { attribute: false },
     disabledHint: { type: String },
     _busy: { state: true },
+    _generating: { state: true },
     _error: { state: true },
     _tags: { state: true },
     _note: { state: true },
@@ -40,6 +48,7 @@ export class ImageGallery extends LitElement {
   declare ops: GalleryOps | null;
   declare disabledHint: string;
   declare _busy: boolean;
+  declare _generating: JobView | null;
   declare _error: string;
   declare _tags: string;
   declare _note: string;
@@ -48,6 +57,9 @@ export class ImageGallery extends LitElement {
   declare _imagineNegative: string;
   declare _imagineTags: string;
 
+  private _pollTimer?: number;
+  private _generationToken = 0;
+
   constructor() {
     super();
     this.images = [];
@@ -55,6 +67,7 @@ export class ImageGallery extends LitElement {
     this.ops = null;
     this.disabledHint = "Save the entity first to add images.";
     this._busy = false;
+    this._generating = null;
     this._error = "";
     this._tags = "";
     this._note = "";
@@ -218,19 +231,107 @@ export class ImageGallery extends LitElement {
   }
 
   private async generate(): Promise<void> {
-    if (!this.ops?.generate) return;
+    const generate = this.ops?.generate;
+    if (!generate || this._generating || this._busy) return;
     const req: ImagineRequest = {
       prompt: this._imaginePrompt.trim(),
       negative: this._imagineNegative.trim(),
       style: this._imagineStyle.trim(),
       tags: parseTags(this._imagineTags),
     };
-    // Keep the user's direction when the request fails.
-    if (!(await this.run(() => this.ops!.generate!(req)))) return;
+    this._error = "";
+    try {
+      const job = await generate.start(req);
+      this._generating = job;
+      this._generationToken++;
+      const token = this._generationToken;
+      this.clearPollTimer();
+      void this.pollGeneration(job.id, generate, token);
+    } catch (err) {
+      // Keep the user's direction when the request fails.
+      this._error = errorMessage(err);
+      toast(this._error, "error");
+    }
+  }
+
+  private async pollGeneration(
+    jobId: string,
+    generate: GalleryGenerateOps,
+    token: number,
+  ): Promise<void> {
+    let job: JobView;
+    try {
+      job = await generate.poll(jobId);
+    } catch (err) {
+      if (token !== this._generationToken) return;
+      this._generating = null;
+      this._error = errorMessage(err);
+      toast(this._error, "error");
+      return;
+    }
+    if (token !== this._generationToken) return;
+    this._generating = job;
+    if (job.state === "done") {
+      this._generating = null;
+      this.clearImagineFields();
+      try {
+        const images = await generate.refresh();
+        if (token !== this._generationToken) return;
+        this.images = images ?? [];
+        this.dispatchEvent(
+          new CustomEvent<ImageAsset[]>("gallery-change", { detail: this.images }),
+        );
+      } catch (err) {
+        if (token !== this._generationToken) return;
+        this._error = errorMessage(err);
+        toast(this._error, "error");
+      }
+      return;
+    }
+    if (job.state === "error" || job.state === "cancelled") {
+      this._generating = null;
+      this._error =
+        job.error ||
+        (job.state === "cancelled" ? "Image generation was cancelled." : "Image generation failed.");
+      toast(this._error, "error");
+      return;
+    }
+    this._pollTimer = window.setTimeout(
+      () => void this.pollGeneration(jobId, generate, token),
+      1000,
+    );
+  }
+
+  private clearPollTimer(): void {
+    if (this._pollTimer !== undefined) {
+      window.clearTimeout(this._pollTimer);
+      this._pollTimer = undefined;
+    }
+  }
+
+  private clearImagineFields(): void {
     this._imaginePrompt = "";
     this._imagineStyle = "";
     this._imagineNegative = "";
     this._imagineTags = "";
+  }
+
+  private generationStatus(job: JobView): string {
+    if (job.state === "queued") {
+      return job.queue_position
+        ? `queued (position ${job.queue_position})…`
+        : "queued…";
+    }
+    if (job.state === "running") {
+      return job.phase ? `${job.phase}…` : "generating…";
+    }
+    return "generating…";
+  }
+
+  override disconnectedCallback(): void {
+    this._generationToken++;
+    this.clearPollTimer();
+    super.disconnectedCallback();
   }
 
   private card(asset: ImageAsset, index: number) {
@@ -286,6 +387,7 @@ export class ImageGallery extends LitElement {
 
   render() {
     const editable = this.ops !== null;
+    const generating = this._generating !== null;
     return html`
       <div class="gallery">
         ${this.images.length
@@ -321,20 +423,20 @@ export class ImageGallery extends LitElement {
                     <summary>Imagine (generate with the profile image connection)</summary>
                     <div class="imagine-form">
                       <label>prompt / direction <ui-help label="imagine prompt" text="Subject and direction for the generated image; the profile image layer and active scenario style refine it."></ui-help>
-                        <textarea .value=${this._imaginePrompt} ?disabled=${this._busy}
+                        <textarea .value=${this._imaginePrompt} ?disabled=${this._busy || generating}
                           placeholder="optional extra direction (subject, pose, mood…)"
                           @input=${(e: Event) =>
                             (this._imaginePrompt = (e.target as HTMLTextAreaElement).value)}></textarea>
                       </label>
                       <div class="row">
                         <label>style <ui-help label="imagine style" text="Style bias for this generation; empty uses the profile/scenario style."></ui-help>
-                          <input .value=${this._imagineStyle} ?disabled=${this._busy}
+                          <input .value=${this._imagineStyle} ?disabled=${this._busy || generating}
                             placeholder="inherits the profile/image-target style"
                             @input=${(e: Event) =>
                               (this._imagineStyle = (e.target as HTMLInputElement).value)} />
                         </label>
                         <label>negative <ui-help label="imagine negative" text="Optional exclusions for this generation."></ui-help>
-                          <input .value=${this._imagineNegative} ?disabled=${this._busy}
+                          <input .value=${this._imagineNegative} ?disabled=${this._busy || generating}
                             placeholder="inherits the image negative prompt"
                             @input=${(e: Event) =>
                               (this._imagineNegative = (e.target as HTMLInputElement).value)} />
@@ -342,16 +444,20 @@ export class ImageGallery extends LitElement {
                       </div>
                       <div class="row">
                         <label>tags (comma) <ui-help label="image tags" text="Tags drive the filter and the future expression system: expression:*, state:*, scene, alt."></ui-help>
-                          <input .value=${this._imagineTags} ?disabled=${this._busy}
+                          <input .value=${this._imagineTags} ?disabled=${this._busy || generating}
                             placeholder="generated + these tags"
                             @input=${(e: Event) =>
                               (this._imagineTags = (e.target as HTMLInputElement).value)} />
                         </label>
                         <div class="actions">
-                          <button type="button" ?disabled=${this._busy} @click=${() => this.generate()}>
-                            ${this._busy ? "working…" : "generate"}
+                          <button type="button" ?disabled=${this._busy || generating} @click=${() => this.generate()}>
+                            ${generating ? "generating…" : "generate"}
                           </button>
-                          <span class="hint">No textgen connection? A metadata prompt is used.</span>
+                          <span class="hint">
+                            ${this._generating
+                              ? this.generationStatus(this._generating)
+                              : "No textgen connection? A metadata prompt is used."}
+                          </span>
                         </div>
                       </div>
                     </div>

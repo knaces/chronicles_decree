@@ -67,6 +67,7 @@ type mockImageProvider struct {
 	requests []map[string]any
 	payload  []byte
 	status   int
+	gate     chan struct{}
 }
 
 func newMockImageProvider(t *testing.T) *mockImageProvider {
@@ -85,8 +86,12 @@ func newMockImageProvider(t *testing.T) *mockImageProvider {
 		p.requests = append(p.requests, decoded)
 		status := p.status
 		payload := p.payload
+		gate := p.gate
 		p.mu.Unlock()
 
+		if gate != nil {
+			<-gate
+		}
 		if status != 0 {
 			w.WriteHeader(status)
 			_, _ = io.WriteString(w, `{"error":"denied"}`)
@@ -114,6 +119,15 @@ func (p *mockImageProvider) requestCount() int {
 	p.mu.Lock()
 	defer p.mu.Unlock()
 	return len(p.requests)
+}
+
+// setGate blocks provider responses until the returned channel is closed.
+func (p *mockImageProvider) setGate() chan struct{} {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	gate := make(chan struct{})
+	p.gate = gate
+	return gate
 }
 
 // newImageStack builds a chat with an image target connection and a
@@ -355,6 +369,92 @@ func TestEntityImageCapturesAdmissionSettings(t *testing.T) {
 	}
 	if jobA.EntitySettings.ImageConnectionID != first.ID {
 		t.Fatal("job A's admission snapshot changed with the profile")
+	}
+}
+
+// TestEntityImageUsesAdmittedGeneration pins B-201: a queued entity job keeps
+// the connection admitted at submission even when the profile switches before
+// the runner starts. The job must not retarget to the new provider.
+func TestEntityImageUsesAdmittedGeneration(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID, providerA := newImageStack(t)
+	ctx := context.Background()
+	apis := api.New(store)
+	conns, err := apis.ListConnections(ctx, "image")
+	if err != nil || len(conns) == 0 {
+		t.Fatalf("image connections = %+v, err=%v", conns, err)
+	}
+	first := conns[0]
+
+	providerB := newMockImageProvider(t)
+	apiB, err := apis.CreateAPI(ctx, api.API{
+		Name: "mock-b", Connection: providerB.srv.URL, Protocol: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI B: %v", err)
+	}
+	second, err := apis.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "image-b", APIID: apiB.ID, Provider: "mock",
+		Config: &api.ConnectionConfig{
+			Model: "img-2",
+			Params: map[string]any{
+				api.SectionImage: map[string]any{"path": "/images/generations"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection B: %v", err)
+	}
+
+	users := user.New(store)
+	m.SetCharacterDeps(nil, users)
+	setProfile := func(id int64) {
+		if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
+			"image": map[string]any{"image_connection": float64(id)},
+		}}); err != nil {
+			t.Fatalf("profile image connection %d: %v", id, err)
+		}
+	}
+	setProfile(first.ID)
+
+	// Occupy the connection's single image slot so the entity job queues.
+	gate := providerA.setGate()
+	_, blocker, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{
+		Mode: "raw", Prompt: "blocker",
+	}, "manual")
+	if err != nil {
+		t.Fatalf("StartImage: %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for providerA.requestCount() == 0 {
+		if time.Now().After(deadline) {
+			t.Fatal("blocker never reached provider A")
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	entityJob, err := m.StartEntityImage(ctx, "character", 1, "Mira",
+		chat.EntityImageRequest{Name: "Mira"}, nil)
+	if err != nil {
+		t.Fatalf("StartEntityImage: %v", err)
+	}
+
+	// The profile now points at B, but the queued entity job was admitted on A.
+	setProfile(second.ID)
+	close(gate)
+
+	if view := waitJob(t, m, chatID, blocker.ID); view.State != chat.JobDone {
+		t.Fatalf("blocker job = %+v", view)
+	}
+	entityView := waitJob(t, m, 0, entityJob.ID)
+	if entityView.State != chat.JobDone && entityView.State != chat.JobError {
+		t.Fatalf("entity job = %+v", entityView)
+	}
+	if providerA.requestCount() != 2 {
+		t.Fatalf("provider A requests = %d, want 2", providerA.requestCount())
+	}
+	if providerB.requestCount() != 0 {
+		t.Fatalf("entity job retargeted to provider B (%d requests)", providerB.requestCount())
 	}
 }
 

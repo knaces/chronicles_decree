@@ -7,13 +7,11 @@ import (
 	"mime"
 	"net/http"
 	"strings"
-	"time"
 
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/imageasset"
 	"chronicles-decree/server/src/media"
-	"chronicles-decree/server/src/universe"
 )
 
 // galleryUpload is one parsed image upload.
@@ -264,51 +262,18 @@ type generateEntityImageRequest struct {
 	Seed     int64    `json:"seed"`
 }
 
-// entityGenerationTimeout bounds one textgen + image round trip.
-const entityGenerationTimeout = 180 * time.Second
-
-// awaitEntityImage queues one entity-gallery generation and waits for that
-// job only. Generation still obeys the shared image priority, queue caps,
-// target locks, and connection pools; chat generation is never blocked by it.
-func (h *handlers) awaitEntityImage(w http.ResponseWriter, r *http.Request,
+// queueEntityImage queues one entity-gallery generation and returns its job.
+// Generation obeys the shared image priority, queue caps, target locks, and
+// connection pools; chat generation is never blocked by it.
+func (h *handlers) queueEntityImage(w http.ResponseWriter, r *http.Request,
 	kind string, id int64, name string, spec chat.EntityImageRequest, tags []string,
-	fetch func(context.Context) (any, error),
 ) {
-	ctx, cancel := context.WithTimeout(r.Context(), entityGenerationTimeout)
-	defer cancel()
-	job, err := h.deps.Chats.StartEntityImage(ctx, kind, id, name, spec, tags)
+	job, err := h.deps.Chats.StartEntityImage(r.Context(), kind, id, name, spec, tags)
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	view, err := h.deps.Chats.WaitJob(ctx, job.ID)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	if view.State != chat.JobDone {
-		status := http.StatusBadGateway
-		switch view.Code {
-		case "not_configured", "validation":
-			status = http.StatusBadRequest
-		case "timeout":
-			status = http.StatusGatewayTimeout
-		case "rate_limited":
-			status = http.StatusTooManyRequests
-		}
-		message := view.Error
-		if strings.TrimSpace(message) == "" {
-			message = "image generation failed"
-		}
-		writeJSON(w, status, errorBody{Error: message, Code: view.Code})
-		return
-	}
-	saved, err := fetch(ctx)
-	if err != nil {
-		writeError(w, err)
-		return
-	}
-	writeJSON(w, http.StatusCreated, saved)
+	writeJSON(w, http.StatusAccepted, map[string]any{"job": h.deps.Chats.JobView(job)})
 }
 
 func (h *handlers) generateCharacterImage(w http.ResponseWriter, r *http.Request) {
@@ -329,16 +294,13 @@ func (h *handlers) generateCharacterImage(w http.ResponseWriter, r *http.Request
 	if strings.HasPrefix(sheet.Source, "universe:") {
 		universeName = identity.DisplayName(strings.TrimPrefix(sheet.Source, "universe:"))
 	}
-	h.awaitEntityImage(w, r, "character", id, "",
+	h.queueEntityImage(w, r, "character", id, "",
 		chat.EntityImageRequest{
 			Kind: "character", Name: identity.DisplayName(sheet.Name), Universe: universeName,
 			Note: sheet.Note, Description: sheet.Description.Content, Tags: sheet.Tags,
 			Prompt: req.Prompt, Negative: req.Negative, Style: req.Style, Seed: req.Seed,
 		},
 		req.Tags,
-		func(ctx context.Context) (any, error) {
-			return h.deps.Characters.Get(ctx, id)
-		},
 	)
 }
 
@@ -353,20 +315,13 @@ func (h *handlers) generateUniverseImage(w http.ResponseWriter, r *http.Request)
 		writeJSON(w, http.StatusNotFound, errorBody{Error: "universe not found"})
 		return
 	}
-	h.awaitEntityImage(w, r, "universe", 0, name,
+	h.queueEntityImage(w, r, "universe", 0, name,
 		chat.EntityImageRequest{
 			Kind: "universe", Name: identity.DisplayName(card.Name), Universe: identity.DisplayName(card.Name),
 			Note: card.Note, Tags: card.Tags,
 			Prompt: req.Prompt, Negative: req.Negative, Style: req.Style, Seed: req.Seed,
 		},
 		req.Tags,
-		func(ctx context.Context) (any, error) {
-			saved, ok := h.deps.Universes.Get(name)
-			if !ok {
-				return nil, universe.ErrNotFound
-			}
-			return saved, nil
-		},
 	)
 }
 

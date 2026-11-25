@@ -278,6 +278,15 @@ func (h *handlers) getJob(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"job": view})
 }
 
+func (h *handlers) getJobByID(w http.ResponseWriter, r *http.Request) {
+	view, found := h.deps.Chats.GetJobByID(r.PathValue("jobID"))
+	if !found {
+		writeJSON(w, http.StatusNotFound, errorBody{Error: "job not found"})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"job": view})
+}
+
 func (h *handlers) jobEvents(w http.ResponseWriter, r *http.Request) {
 	chatID, ok := pathID(w, r, "id")
 	if !ok {

@@ -215,6 +215,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /generation/limits", h.generationLimits)
 	mux.HandleFunc("GET /chats/{id}/jobs", h.listJobs)
 	mux.HandleFunc("GET /chats/{id}/jobs/{jobID}", h.getJob)
+	mux.HandleFunc("GET /jobs/{jobID}", h.getJobByID)
 	mux.HandleFunc("GET /chats/{id}/jobs/{jobID}/events", h.jobEvents)
 	mux.HandleFunc("POST /chats/{id}/jobs/{jobID}/cancel", h.cancelJob)
 	mux.HandleFunc("POST /chats/{id}/jobs/clear", h.clearJobs)

@@ -56,8 +56,7 @@ no cross-window state rewrite, and no new owner.
 
 **Park until later:** Plan 1 seed migration, Plan 2 picker/component build,
 `R-201` guided consolidation, `R-202..R-205` UI sweep, Plan 4 full docs rewrite,
-`B-201`/`B-202` entity async, and the `R-212`/`R-213` refactors. These are
-high-churn or need a design pass.
+and the `R-212`/`R-213` refactors. These are high-churn or need a design pass.
 
 If only one thing is done: **B-204**. If two: **B-204 + B-206**.
 
@@ -68,12 +67,16 @@ If only one thing is done: **B-204**. If two: **B-204 + B-206**.
   `B-208` action-writer group, `B-209` provider code (H2).
 - `B-203` guided fit labels, `B-210` source label, `B-211` canonical focus
   (H5).
+- `B-201`/`B-202` entity Imagine uses the admitted generation and returns
+  `202 {job}`; the gallery polls `GET /jobs/{jobID}` and refreshes the entity
+  (plan: [entity-imagine-async.md](entity-imagine-async.md)).
 - Tests: compressed route/stale write, compressor payload, image start
   position, action-writer group, guided provider code, guided fit helper,
-  character source label.
+  character source label; entity admission-generation and async-route/job-poll
+  tests.
 
-Still open: `B-201`/`B-202` (entity Imagine), `B-205` contract/test work,
-`B-212`, `CO-16`, `CO-07`/`CO-08`, and the refactor/dead-code slices.
+Still open: `B-205` contract/test work, `B-212`, `CO-16`, `CO-07`/`CO-08`, and
+the refactor/dead-code slices.
 
 ## Re-review gate (H0)
 
@@ -97,8 +100,8 @@ to approved.
 | ID | Finding | Verify | Fix/test |
 |---|---|---|---|
 | `B-204` | Browser compression PUT can overwrite an edited turn with stale compression. | Confirm the browser worker's read/write window and the server clear-on-edit rule. | Add a source/version guard to the request, use `SetCompressedTextIfUnchanged`, add edit-during-compression test. |
-| `B-201` | Entity Imagine re-resolves its connection at execution instead of using the admitted generation. | Confirm the job admission snapshot and chat-image comparison. | Carry the job generation into `generateEntityImage`; assert a mid-queue connection change does not retarget. |
-| `B-202` | Entity Imagine blocks 180 s on the lowest-priority queue; timeout leaves the job running. | Confirm scheduler priority and wait semantics. | Return a job and stream/poll, or cancel on request timeout; test 504 + delayed asset behavior. |
+| `B-201` | Entity Imagine re-resolves its connection at execution instead of using the admitted generation. | ~~Confirm the job admission snapshot and chat-image comparison.~~ **Fixed 2026-11-25:** `generateEntityImage` takes the job generation and `resolveImageBackendFrom` uses it. | Carry the job generation into `generateEntityImage`; assert a mid-queue connection change does not retarget. **Done:** `TestEntityImageUsesAdmittedGeneration`. |
+| `B-202` | Entity Imagine blocks 180 s on the lowest-priority queue; timeout leaves the job running. | ~~Confirm scheduler priority and wait semantics.~~ **Fixed 2026-11-25:** both routes return `202 {job}`; `GET /jobs/{jobID}` serves any profile job. | Return a job and stream/poll, or cancel on request timeout; test 504 + delayed asset behavior. **Done:** async route + poll test; the 504 path is gone. |
 | `B-206` | Image POST returns `position: 0` before allocation. | Confirm the WebUI ignores the view today; other clients may not. | Re-read the row or return the allocated position; test the POST response. |
 
 ### H2. Contract/semantics defects
@@ -168,7 +171,7 @@ to approved.
 
 1. **H0 re-review** — confirm the B list; correct false positives; classify
    intentional overrides.
-2. **H1 data/asset defects** — B-204, B-201, B-202, B-206.
+2. **H1 data/asset defects** — B-204, B-206 (B-201/B-202 landed 2026-11-25).
 3. **H2 contracts** — B-205 (after Plan 1 C1), B-207, B-208, B-209, B-212.
 4. **H3 server seams** — R-212, R-213, R-211, R-214/CO-01.
 5. **H4 chat/scroll/settings** — R-206, CO-06..11, CO-26/28.

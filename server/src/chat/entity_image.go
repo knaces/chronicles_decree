@@ -54,13 +54,13 @@ func (m *Manager) ProfileImageSettings(ctx context.Context) ImageSettings {
 // Nothing is written to disk here; the caller stores the result in the
 // entity gallery.
 func (m *Manager) GenerateEntityImage(ctx context.Context, req EntityImageRequest) (EntityImageResult, error) {
-	return m.generateEntityImage(ctx, req, m.ProfileImageSettings(ctx))
+	return m.generateEntityImage(ctx, req, m.ProfileImageSettings(ctx), nil)
 }
 
-// generateEntityImage runs the pipeline with the settings captured at
-// admission. The job runner passes its snapshot; direct callers resolve the
-// current profile settings first.
-func (m *Manager) generateEntityImage(ctx context.Context, req EntityImageRequest, settings ImageSettings) (EntityImageResult, error) {
+// generateEntityImage runs the pipeline with the settings and generation
+// captured at admission. The job runner passes both; direct callers resolve
+// the current profile settings and connection first.
+func (m *Manager) generateEntityImage(ctx context.Context, req EntityImageRequest, settings ImageSettings, gen *generation) (EntityImageResult, error) {
 	if settings.ImageConnectionID < 1 {
 		return EntityImageResult{}, fmt.Errorf("%w: image_connection is not configured", apperr.ErrNotConfigured)
 	}
@@ -83,7 +83,7 @@ func (m *Manager) generateEntityImage(ctx context.Context, req EntityImageReques
 		settings.CFG = req.CFG
 	}
 
-	backend, err := m.resolveImageBackend(ctx, settings.ImageConnectionID)
+	backend, err := m.resolveImageBackendFrom(ctx, settings.ImageConnectionID, gen)
 	if err != nil {
 		return EntityImageResult{}, err
 	}
@@ -177,7 +177,7 @@ func (m *Manager) runEntityImageJob(ctx context.Context, job *Job) error {
 	if job.EntitySettings != nil {
 		settings = *job.EntitySettings
 	}
-	result, err := m.generateEntityImage(ctx, *job.EntityRequest, settings)
+	result, err := m.generateEntityImage(ctx, *job.EntityRequest, settings, job.gen)
 	if err != nil {
 		return err
 	}

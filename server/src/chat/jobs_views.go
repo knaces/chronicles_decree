@@ -124,6 +124,18 @@ func (m *Manager) GetJob(chatID int64, jobID string) (JobView, bool) {
 	return m.jobs.get(chatID, jobID)
 }
 
+// GetJobByID returns one job view without requiring a chat ID. Entity jobs
+// use ChatID 0 and are read through the generic job route.
+func (m *Manager) GetJobByID(jobID string) (JobView, bool) {
+	m.jobs.mu.Lock()
+	defer m.jobs.mu.Unlock()
+	job := m.jobs.jobs[jobID]
+	if job == nil {
+		return JobView{}, false
+	}
+	return m.jobs.viewLocked(job), true
+}
+
 func (jm *JobManager) get(chatID int64, jobID string) (JobView, bool) {
 	jm.mu.Lock()
 	defer jm.mu.Unlock()

@@ -373,6 +373,10 @@ export const api = {
   },
   search: (query: SearchQuery) =>
     request<SearchResponse>("GET", `/search${queryString({ ...query })}`),
+  jobs: {
+    get: (jobId: string) =>
+      request<{ job: JobView }>("GET", `/jobs/${encodeURIComponent(jobId)}`),
+  },
   chats: {
     list: () => request<{ chats: ChatSummary[] }>("GET", "/chats"),
     get: (id: number) => request<ChatInfo>("GET", `/chats/${id}`),
@@ -519,6 +523,7 @@ export const api = {
   },
   characters: {
     list: () => request<{ characters: Character[] }>("GET", "/characters"),
+    get: (id: number) => request<Character>("GET", `/characters/${id}`),
     create: (c: Partial<Character> & { name: string }) =>
       request<Character>("POST", "/characters", c),
     update: (id: number, c: Partial<Character> & { name: string }) =>
@@ -530,7 +535,7 @@ export const api = {
     uploadImage: (id: number, file: Blob, tags: string[], note = "") =>
       uploadImageAsset<Character>(`/characters/${id}/images`, file, tags, note),
     generateImage: (id: number, req: ImagineRequest) =>
-      request<Character>("POST", `/characters/${id}/images/generate`, req),
+      request<{ job: JobView }>("POST", `/characters/${id}/images/generate`, req),
     updateImage: (id: number, file: string, tags: string[], note = "") =>
       request<Character>("PATCH", `/characters/${id}/images/${encodeURIComponent(file)}`, {
         tags,
@@ -594,7 +599,7 @@ export const api = {
         note,
       ),
     generateImage: (name: string, req: ImagineRequest) =>
-      request<UniverseCard>(
+      request<{ job: JobView }>(
         "POST",
         `/universes/${encodeURIComponent(name)}/images/generate`,
         req,
