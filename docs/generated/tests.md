@@ -330,6 +330,7 @@
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerIgnoresGarbage` | test |
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerOrder` | test |
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerResolveMissingChat` | test |
+| `server/src/chat/stream_once_internal_test.go` | `TestStreamOnceReasoningAndRawFinal` | test |
 | `server/src/chat/stream_slots_internal_test.go` | `TestStreamSlotsKeepUniverseAndGroupOffMain` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateBoundaryKeepsUnmatchedSpan` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateBoundaryReplacement` | test |

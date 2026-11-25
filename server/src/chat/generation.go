@@ -178,23 +178,33 @@ func (m *Manager) buildMessagesForGeneration(ctx context.Context, chatID int64) 
 	return msgs, err
 }
 
-// streamGeneration calls the transport and forwards main deltas.
-func (m *Manager) streamGeneration(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, emit func(ReplyEvent) error) (string, error) {
-	return m.streamMember(ctx, chatID, gen, msgs, 0, emit)
+// streamSpec carries the per-surface choices for one stream call. The helper
+// owns transport/job dispatch, begin/end, gate close, reasoning capture, and
+// the empty-final raw fallback; callers own their start/done/error events.
+type streamSpec struct {
+	// Member is the event target (0 = main/grouped, negative = universe).
+	Member int64
+	// Party selects party reasoning/delta event kinds.
+	Party bool
+	// GateTarget applies response gates for that regex target; empty forwards
+	// deltas directly.
+	GateTarget string
+	// TargetMembers lists the party members whose queued jobs this call
+	// reserves; empty for main/universe calls.
+	TargetMembers []int64
 }
 
-// streamMember streams with member-aware events. Each stream owns a gate so
-// withheld/retracted text is tied to this member's buffer only.
-func (m *Manager) streamMember(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, member int64, emit func(ReplyEvent) error) (string, error) {
-	target := regex.TargetToUserResponse
-	if member > 0 {
-		target = regex.TargetToPartyGeneration
+// streamOnce runs one streamed generation. Each stream owns a gate so
+// withheld/retracted text is tied to this buffer only.
+func (m *Manager) streamOnce(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, spec streamSpec, emit func(ReplyEvent) error) (string, error) {
+	var gate *streamGate
+	if spec.GateTarget != "" {
+		gate = newStreamGate(
+			replyGateSink{emit: emit, member: spec.Member, party: spec.Party},
+			m.streamActionTags(),
+			m.regexEngine(ctx, chatID).ResponseGates(spec.GateTarget),
+		)
 	}
-	gate := newStreamGate(
-		replyGateSink{emit: emit, member: member, party: member > 0},
-		m.streamActionTags(),
-		m.regexEngine(ctx, chatID).ResponseGates(target),
-	)
 	var raw, thinking strings.Builder
 	onDelta := func(d api.Delta) error {
 		if gen.noteDelta(d) {
@@ -203,33 +213,37 @@ func (m *Manager) streamMember(ctx context.Context, chatID int64, gen *generatio
 		if d.Reasoning != "" {
 			thinking.WriteString(d.Reasoning)
 			kind := ReplyEventReasoning
-			if member > 0 {
+			if spec.Party {
 				kind = ReplyEventPartyReasoning
 			}
-			return emit(ReplyEvent{Kind: kind, Text: d.Reasoning, Member: member})
+			return emit(ReplyEvent{Kind: kind, Text: d.Reasoning, Member: spec.Member})
 		}
 		if d.Text == "" {
 			return nil
 		}
 		raw.WriteString(d.Text)
-		return gate.Write(d.Text)
+		if gate != nil {
+			return gate.Write(d.Text)
+		}
+		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Member: spec.Member, Text: d.Text})
 	}
 	gen.reasoning = ""
 	gen.beginStream()
 	var final string
 	var err error
-	if jobFromContext(ctx) != nil {
-		var targets []targetKey
-		if member > 0 {
-			job := jobFromContext(ctx)
-			targets = []targetKey{{ChatID: job.ChatID, Member: member, Type: OpChat}}
+	if job := jobFromContext(ctx); job != nil {
+		targets := make([]targetKey, 0, len(spec.TargetMembers))
+		for _, member := range spec.TargetMembers {
+			targets = append(targets, targetKey{ChatID: job.ChatID, Member: member, Type: OpChat})
 		}
-		final, err = m.jobs.call(ctx, gen, msgs, member, targets, onDelta)
+		final, err = m.jobs.call(ctx, gen, msgs, spec.Member, targets, onDelta)
 	} else {
 		final, err = m.transport.Stream(ctx, gen.rc, gen.secret, msgs, gen.opts, onDelta)
 	}
-	if closeErr := gate.Close(); err == nil {
-		err = closeErr
+	if gate != nil {
+		if closeErr := gate.Close(); err == nil {
+			err = closeErr
+		}
 	}
 	gen.endStream()
 	if err != nil {
@@ -240,6 +254,24 @@ func (m *Manager) streamMember(ctx context.Context, chatID int64, gen *generatio
 		final = raw.String()
 	}
 	return final, nil
+}
+
+// streamGeneration calls the transport and forwards main deltas.
+func (m *Manager) streamGeneration(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, emit func(ReplyEvent) error) (string, error) {
+	return m.streamOnce(ctx, chatID, gen, msgs, streamSpec{GateTarget: regex.TargetToUserResponse}, emit)
+}
+
+// streamMember streams with member-aware events.
+func (m *Manager) streamMember(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, member int64, emit func(ReplyEvent) error) (string, error) {
+	spec := streamSpec{GateTarget: regex.TargetToUserResponse}
+	if member > 0 {
+		spec = streamSpec{
+			Member: member, Party: true,
+			GateTarget:    regex.TargetToPartyGeneration,
+			TargetMembers: []int64{member},
+		}
+	}
+	return m.streamOnce(ctx, chatID, gen, msgs, spec, emit)
 }
 
 // streamActionTags lists the registered reply-block tags the gate should hide

@@ -118,39 +118,10 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 		_ = m.DeleteDraft(ctx, chatID, key)
 		return err
 	}
-	var raw, thinking strings.Builder
-	gate := newStreamGate(
-		replyGateSink{emit: emit, member: StreamUniverseReaction, party: true},
-		m.streamActionTags(),
-		m.regexEngine(ctx, chatID).ResponseGates(regex.TargetToPartyResponse),
-	)
-	onDelta := func(delta api.Delta) error {
-		if gen.noteDelta(delta) {
-			return nil
-		}
-		if delta.Reasoning != "" {
-			thinking.WriteString(delta.Reasoning)
-			return emit(ReplyEvent{Kind: ReplyEventPartyReasoning, Member: StreamUniverseReaction, Text: delta.Reasoning})
-		}
-		if delta.Text == "" {
-			return nil
-		}
-		raw.WriteString(delta.Text)
-		return gate.Write(delta.Text)
-	}
-	gen.reasoning = ""
-	gen.beginStream()
-	var final string
-	var err error
-	if jobFromContext(ctx) != nil {
-		final, err = m.jobs.call(ctx, gen, msgs, 0, nil, onDelta)
-	} else {
-		final, err = m.transport.Stream(ctx, gen.rc, gen.secret, msgs, gen.opts, onDelta)
-	}
-	if closeErr := gate.Close(); err == nil {
-		err = closeErr
-	}
-	gen.endStream()
+	final, err := m.streamOnce(ctx, chatID, gen, msgs, streamSpec{
+		Member: StreamUniverseReaction, Party: true,
+		GateTarget: regex.TargetToPartyResponse,
+	}, emit)
 	if err != nil {
 		_ = m.DeleteDraft(ctx, chatID, key)
 		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
@@ -158,10 +129,6 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 	}
 	if rememberID {
 		m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, false)
-	}
-	gen.reasoning = thinking.String()
-	if final == "" {
-		final = raw.String()
 	}
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 	replyCtx := replyContextFromMeta(groupID, meta)
@@ -195,42 +162,15 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 // streamPartyRaw streams a grouped party generation as party events
 // (member 0 = the group).
 func (m *Manager) streamPartyRaw(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, members []partyMember, emit func(ReplyEvent) error) (string, *storage.PromptMeta, error) {
-	var raw, thinking strings.Builder
-	onDelta := func(delta api.Delta) error {
-		if gen.noteDelta(delta) {
-			return nil
-		}
-		if delta.Reasoning != "" {
-			thinking.WriteString(delta.Reasoning)
-			return emit(ReplyEvent{Kind: ReplyEventPartyReasoning, Member: StreamPartyGroup, Text: delta.Reasoning})
-		}
-		if delta.Text == "" {
-			return nil
-		}
-		raw.WriteString(delta.Text)
-		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Member: StreamPartyGroup, Text: delta.Text})
+	targets := make([]int64, 0, len(members))
+	for _, pm := range members {
+		targets = append(targets, pm.Row.ID)
 	}
-	gen.reasoning = ""
-	gen.beginStream()
-	var final string
-	var err error
-	if jobFromContext(ctx) != nil {
-		job := jobFromContext(ctx)
-		targets := make([]targetKey, 0, len(members))
-		for _, pm := range members {
-			targets = append(targets, targetKey{ChatID: job.ChatID, Member: pm.Row.ID, Type: OpChat})
-		}
-		final, err = m.jobs.call(ctx, gen, msgs, 0, targets, onDelta)
-	} else {
-		final, err = m.transport.Stream(ctx, gen.rc, gen.secret, msgs, gen.opts, onDelta)
-	}
-	gen.endStream()
+	final, err := m.streamOnce(ctx, chatID, gen, msgs, streamSpec{
+		Member: StreamPartyGroup, Party: true, TargetMembers: targets,
+	}, emit)
 	if err != nil {
 		return "", nil, err
-	}
-	gen.reasoning = thinking.String()
-	if final == "" {
-		final = raw.String()
 	}
 	return final, m.promptMetaFor(ctx, chatID, gen, msgs, final), nil
 }

@@ -8,7 +8,7 @@
 - [x] UI Plan 2 utility-CSS sweep: `.muted`/`.error`/`.spacer` moved to `sharedStyles`, `#6fbf73` replaced with `var(--success)` (landed 2026-11-25).
 - [x] Correctness: `B-201`/`B-202` entity Imagine snapshot + async job response — plan: [entity-imagine-async.md](entity-imagine-async.md) (landed 2026-11-25).
 - [x] Correctness: `B-205` `/defaults` contract, `B-212` dead Imagine fields, `CO-07`/`CO-08` compression preview (landed 2026-11-25).
-- [ ] Server seams `D-153`/H3: P1–P6 landed 2026-11-25; P7 (stream helper) and P8 (capability predicates) pending — plan: [server-seams.md](server-seams.md).
+- [ ] Server seams `D-153`/H3: P1–P7 landed 2026-11-25; P8 (capability predicates) pending — plan: [server-seams.md](server-seams.md).
 
 ## Deferred
 

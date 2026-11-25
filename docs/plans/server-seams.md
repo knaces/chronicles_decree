@@ -1,6 +1,6 @@
 # Server seams: one parser/resolver per concept
 
-Status: Implementation in progress 2026-11-25; P1–P6 landed, P7–P8 pending.
+Status: Implementation in progress 2026-11-25; P1–P7 landed, P8 pending.
 Scope: `D-153`, `R-212`, `R-213`, `R-214`/`CO-01`, `CO-03`, `CO-12`, `CO-26`,
 `CO-27`, `CO-28`.
 
@@ -203,14 +203,15 @@ before the final slice.
 - Tests: `TestPartyConnectionChoice` and
   `TestResolvePartyGenerationFallsBackToChat`.
 
-### P7 — stream helper (`R-212`)
+### P7 — stream helper (`R-212`) — landed
 
-- `chat/generation.go`: add `streamOnce` + `streamSpec`; `streamMember`
-  becomes a thin caller.
+- `chat/generation.go`: `streamOnce` + `streamSpec` own dispatch, begin/end,
+  gate close, reasoning capture, and the empty-final raw fallback;
+  `streamGeneration`/`streamMember` are thin callers.
 - `chat/party_universe.go`: `streamUniverse` and `streamPartyRaw` use it and
   keep their own start/done/error events and draft cleanup.
-- Test: existing reply/party/universe tests must pass unchanged; add a helper
-  test for reasoning capture and the empty-final raw fallback.
+- Test: `TestStreamOnceReasoningAndRawFinal`; existing reply/party/universe
+  tests unchanged.
 
 ### P8 — capability predicates (`CO-27` remainder)
 
