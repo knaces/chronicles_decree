@@ -15,8 +15,10 @@ This folder holds four kinds of material:
   copy of them.
 - **Generated facts** — `generated/`: extracted from code and the live schema.
   Do not edit; regenerate with `scripts/docs.ps1` / `scripts/docs.sh`.
-- **History** — `plans/` (active work), `deferred.md`, `history.md`, and
-  `archive/` ([policy](archive/README.md); never read unless explicitly asked).
+- **History** — `plans/` (active work), `deferred.md` (open items only),
+  `history.md` (recent milestones), and `archive/` ([policy](archive/README.md);
+  never read unless explicitly asked). Resolved deferred rows and history
+  entries before 2026-11-22 live under `archive/`.
 
 ## Start here
 
@@ -24,24 +26,34 @@ This folder holds four kinds of material:
 |---|---|
 | [../ARCHITECTURE.md](../ARCHITECTURE.md) | Tier 1: packages, dependency rules, storage tiers, request lifecycle, prompt order |
 | [subsystems/README.md](subsystems/README.md) | Tier 2 index: storage, providers, chat, prompting, generation, libraries, HTTP, security, UI, configuration |
-| [agent-reference.md](agent-reference.md) | Repo map, commands, environment quirks, where to change things |
-| [auth.md](auth.md) | Modes, accounts, sessions, per-profile spaces, LAN |
+| [scrollcache.md](scrollcache.md) | Detailed ScrollCache summary: rebuild vs append, budget + fit policy, lore/appends/transient, identity caches |
 | [sharing.md](sharing.md) | Export/import bundles and the shared folder |
 | [deploy.md](deploy.md) | Linux build, systemd install, configuration, backup/upgrade |
 | [versioning.md](versioning.md) | Build, schema, sharing-format, and API version rules; the pre-1.0 → 1.0 compatibility boundary |
 | [ui-components.md](ui-components.md) | The shared UI component catalog, decision table, reuse rules, and component authoring checklist |
 | [theming.md](theming.md) | Token pipeline, style layers, profile theme config, and shadow-DOM rules |
-| [systems.md](systems.md) | Older cross-subsystem narrative; unique parts are migrating into `subsystems/` |
-| [scrollcache.md](scrollcache.md) | Authoritative ScrollCache summary: rebuild vs append, budget + fit policy, lore/appends/transient, identity caches |
 | [../companion/README.md](../companion/README.md) | Python LLMLingua-2 compression companion: install, models, loopback protocol |
-| [database.md](database.md) | SQLite tiers, lifecycle, migrations, table ownership |
-| [routing.md](routing.md) | HTTP/SSE/static routing and frontend URL/window routing |
 | [performance.md](performance.md) | Pull windows, virtual scroller, benchmarks |
 | [testing.md](testing.md) | Test layers, commands, coverage, E2E harness |
 | [history.md](history.md) | Phase milestones and key decisions; chronology, never a spec |
 | [deferred.md](deferred.md) | Deferred work with stable IDs and triggers |
 | [temporary-code.md](temporary-code.md) | TODOs, stubs, shims, and removal criteria |
 | [scratchpad.md](scratchpad.md) | Ephemeral working notes; never authoritative |
+
+### Legacy pages (fold pending)
+
+Older narratives that predate the Tier 2 split. They are unverified, are not the
+answer to "what does the code do now", and carry a banner naming their canonical
+owner. Consult the subsystem page first; use a legacy page only for detail the
+subsystem page does not yet cover.
+
+| Doc | Canonical owner |
+|---|---|
+| [systems.md](systems.md) | `ARCHITECTURE.md` + `subsystems/*` (per section) |
+| [agent-reference.md](agent-reference.md) | `AGENTS.md` + `ARCHITECTURE.md` |
+| [database.md](database.md) | `subsystems/data.md` + `generated/database.md` |
+| [auth.md](auth.md) | `subsystems/security.md` |
+| [routing.md](routing.md) | `subsystems/http.md` |
 
 ## Plans and remaining work
 
@@ -69,7 +81,7 @@ item.
 | [plans/scoped-configuration.md](plans/scoped-configuration.md) | Complete 2026-11-25 | C0 inventory, C1 contract, C2 seed machinery/UI, C3 prompt + Scroll + compression materialization (profile v20 removed `profile_defaults`), C4 duplicate removal, C5 `GET /profile/effective` + editor provenance (CO-16/CO-19 resolved), C6 seed lifecycle/outdated-notice tests + per-family effective/absence tests + last client baselines removed (`defaultImageSettings`, `connectionSelectOptions`). `CO-25` resolved 2026-11-25 (flat lorebook matcher fields deleted; `match` is the only block), D-155 resolved 2026-11-25 (`app.starter`; guided content scopes moved to D-158). Absorbs D-145, D-148, D-151, D-155, D-156. |
 | [plans/ui-system.md](plans/ui-system.md) | Active (planning) 2026-11-24 | One component vocabulary: text select/picker, field/label, tabs/panels, dynamic dialog, toast, toggle variants, reorder, display list, slider, and shared overlay positioning/focus. Absorbs D-139, D-146, D-147. |
 | [plans/correctness-hardening.md](plans/correctness-hardening.md) | Active (planning) 2026-11-24 | Re-review and fix the audit's behavior defects (entity Imagine admission, compression stale write, image position, regex scope, codes) and consolidate the duplicated server seams. Absorbs D-150, D-152, D-153. |
-| [plans/documentation-refactor.md](plans/documentation-refactor.md) | Partially landed 2026-11-24 | Done: `ARCHITECTURE.md`, `subsystems/` skeleton + index, archive no-read policy, `AGENTS.md` split (~182 KB → ~18 KB, subsystem prose moved out unverified). Left: `subsystems/configuration.md` from Plan 1 C0, per-page verification passes, guide/reference consolidation, docs QA checks. New D-154. |
+| [plans/documentation-refactor.md](plans/documentation-refactor.md) | Partially landed 2026-11-24; archive hygiene 2026-11-25 | Done: `ARCHITECTURE.md`, `subsystems/` skeleton + index, archive no-read policy, `AGENTS.md` split (~182 KB → ~18 KB), `subsystems/configuration.md`, resolved-row + history archive split, legacy banners. Left: per-page verification passes, folding the legacy narratives, guide/reference consolidation, docs QA checks. New D-154. |
 | [plans/config-ownership.md](plans/config-ownership.md) | Absorbed 2026-11-24 | D-145 detail: the `CO-*` inventory, owner map, and consolidation slices. Keep as the audit appendix for [plans/scoped-configuration.md](plans/scoped-configuration.md). |
 
 Other open items in [deferred.md](deferred.md) without a dedicated plan:
@@ -134,6 +146,8 @@ it moves to `archive/audits/` and is not edited again.
 4. `scratchpad.md` is pruned at phase boundaries; promoted notes move into a
    curated doc or the deferred list.
 5. Update `history.md` and `deferred.md` at the end of a phase, not per commit.
+   Keep `deferred.md` open-only: resolved `D-###` rows move to
+   `archive/deferred-resolved.md`.
 6. Mark temporary code with a removal condition. The generated registry finds
    `TODO`, `FIXME`, `XXX`, `HACK`, and known stub markers.
 7. Current behavior is canonical in `ARCHITECTURE.md` + `docs/subsystems/`.
@@ -172,10 +186,13 @@ powershell -ExecutionPolicy Bypass -File .\scripts\check.ps1
 
 [`archive/`](archive/README.md) is Tier 3: historical evidence only, never
 current behavior, and it is not read or searched unless the user explicitly asks
-for history. It currently holds
-[foundation-consolidation](archive/foundation-consolidation.md) (Phases 18-21),
-[priority-audit](archive/priority-audit.md) (2026-11-17 audit),
-[wave-1](archive/wave-1.md) (Wave 1 execution), and
-[scroll-context-profiles](archive/scroll-context-profiles.md) (allocator
-superseded by `plans/scroll-budget.md`). Landed plans and closed audits move
-there once their invariants are extracted into `subsystems/`.
+for history. It holds closed execution records
+([foundation-consolidation](archive/foundation-consolidation.md),
+[wave-1](archive/wave-1.md)), retired audits, superseded designs
+([priority-audit](archive/priority-audit.md),
+[scroll-context-profiles](archive/scroll-context-profiles.md)), the resolved
+deferred rows ([deferred-resolved.md](archive/deferred-resolved.md)), and history
+entries before 2026-11-22
+([logs/2026-11-foundation.md](archive/logs/2026-11-foundation.md)). Landed plans
+and closed audits move there once their invariants are extracted into
+`subsystems/`.

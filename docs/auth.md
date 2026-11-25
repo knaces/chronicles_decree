@@ -1,5 +1,9 @@
 # Auth and Profiles
 
+> **Legacy narrative (fold pending).** The canonical page is
+> [subsystems/security.md](subsystems/security.md). Fold this page into it at
+> its verification pass (D-154).
+
 The server is local-first with an optional multiuser login layer. Profiles are
 fully separated spaces; users cannot read another profile's libraries or chats.
 

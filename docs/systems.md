@@ -1,5 +1,11 @@
 # Systems
 
+> **Legacy narrative (fold pending).** Current state lives in
+> [ARCHITECTURE.md](../ARCHITECTURE.md) and [subsystems/](subsystems/README.md).
+> This page is broader but unverified; its unique detail moves into the owning
+> subsystem page at that page's verification pass (D-154). Do not cite it as
+> current behavior.
+
 Package graph and inventory: [generated/packages.md](generated/packages.md).
 Database details: [database.md](database.md). Routing: [routing.md](routing.md).
 

@@ -1,16 +1,23 @@
 # Documentation restructure
 
-**Status:** Partially landed 2026-11-24. New workstream (D-154); absorbs the
-doc-drift section of
+**Status:** Partially landed 2026-11-24; archive hygiene 2026-11-25. New
+workstream (D-154); absorbs the doc-drift section of
 [source-audit-2026-11-24.md](../source-audit-2026-11-24.md) and the index gaps
 in `docs/README.md`.
 Landed: Tier 1 `ARCHITECTURE.md`, the `docs/subsystems/` skeleton + index, the
 `docs/archive/` read/write policy, and the `AGENTS.md` split (246 lines but
 ~182 KB of single-bullet subsystem prose → ~18 KB of rules, commands, and
 links). Migrated pages carry `status: unverified extraction` until their
-verification pass.
-Remaining: `subsystems/configuration.md` (after Plan 1 C0), per-page
-verification, guide/reference consolidation, docs QA.
+verification pass. `subsystems/configuration.md` is current after Plan 1 C0-C6.
+2026-11-25 archive hygiene: resolved `D-###` rows moved to
+`archive/deferred-resolved.md` (deferred.md is open-only, 42 rows), history
+before 2026-11-22 moved to `archive/logs/2026-11-foundation.md`, the
+`import-export-and-naming` stub deleted, and the legacy narratives
+(`systems`, `database`, `auth`, `routing`, `agent-reference`, `scrollcache`)
+bannered with their canonical owner.
+Remaining: per-page verification (9 pages `unverified extraction`) and folding
+the legacy narratives into their owners, guide/reference consolidation, docs QA
+(link/index checks), and archiving landed plans after their link rewrites.
 **Related:** [scoped-configuration.md](scoped-configuration.md) (config matrix),
 [ui-system.md](ui-system.md) (component catalog),
 [correctness-hardening.md](correctness-hardening.md).

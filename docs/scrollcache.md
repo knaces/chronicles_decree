@@ -1,6 +1,8 @@
 # ScrollCache engine
 
 **Status: implemented; this is the authoritative current description (2026-11-23).**
+Detailed companion to [subsystems/prompting.md](subsystems/prompting.md); it
+folds into that page at its verification pass (D-154).
 Design records: [plans/scroll-budget.md](plans/scroll-budget.md) (budget
 arithmetic), [plans/scrollcache-identity.md](plans/scrollcache-identity.md)
 (cache identities), [plans/party-generation.md](plans/party-generation.md)

@@ -1,5 +1,10 @@
 # Database
 
+> **Legacy narrative (fold pending).** The canonical page is
+> [subsystems/data.md](subsystems/data.md); machine facts are
+> [generated/database.md](generated/database.md). Fold this page into `data.md`
+> at its verification pass (D-154).
+
 Full generated schema: [generated/database.md](generated/database.md).
 
 ## Tiers

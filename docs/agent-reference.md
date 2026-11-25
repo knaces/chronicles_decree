@@ -1,5 +1,10 @@
 # Agent Reference
 
+> **Legacy (fold pending).** Working rules, commands, and environment quirks
+> live in [../AGENTS.md](../AGENTS.md); architecture lives in
+> [../ARCHITECTURE.md](../ARCHITECTURE.md). This page predates that split and
+> duplicates parts of both; fold the remaining detail into `AGENTS.md` (D-154).
+
 Start here when working in this repository. Current behavior is canonical in
 [../ARCHITECTURE.md](../ARCHITECTURE.md) and
 [subsystems/](subsystems/README.md); [README.md](README.md) indexes the whole

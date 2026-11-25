@@ -1,5 +1,10 @@
 # Routing
 
+> **Legacy narrative (fold pending).** The canonical page is
+> [subsystems/http.md](subsystems/http.md); machine facts are
+> [generated/routes.md](generated/routes.md). Fold this page into `http.md` at
+> its verification pass (D-154).
+
 Full generated tables: [generated/routes.md](generated/routes.md).
 
 ## HTTP

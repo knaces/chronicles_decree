@@ -29,6 +29,8 @@ answer is missing, fix the owning page under `../subsystems/` or
 | Path | What it is |
 |---|---|
 | [audits/](audits/) | Retired source audits (2026-11-22, 2026-11-23, 2026-11-23b). Evidence only; open work lives in `docs/deferred.md` and the plans. |
+| [deferred-resolved.md](deferred-resolved.md) | Closed `D-###` rows moved out of `docs/deferred.md` (2026-11-25) |
+| [logs/2026-11-foundation.md](logs/2026-11-foundation.md) | History entries for 2026-11-21 and earlier |
 | [foundation-consolidation.md](foundation-consolidation.md) | Closed execution record, Phases 18-21 |
 | [priority-audit.md](priority-audit.md) | 2026-11-17 audit |
 | [wave-1.md](wave-1.md) | Closed Wave 1 execution record |
