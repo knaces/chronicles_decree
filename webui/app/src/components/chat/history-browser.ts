@@ -557,7 +557,7 @@ export class HistoryBrowser extends LitElement {
               </select>
             </label>`
           : null}
-        <label>Origin <ui-help label="origin filter" text="Filter by turn origin: normal, party, universe, greeting."></ui-help>
+        <label>Origin <ui-help label="origin filter" text="Filter by turn origin: normal, party, universe, greeting, continue."></ui-help>
           <select .value=${this._origin} @change=${(e: Event) => {
             this._origin = (e.target as HTMLSelectElement).value;
             this.onFilterChange();
@@ -567,6 +567,7 @@ export class HistoryBrowser extends LitElement {
             <option value="party">party</option>
             <option value="universe">universe</option>
             <option value="greeting">greeting</option>
+            <option value="continue">continue</option>
           </select>
         </label>
         <label class="q">Search

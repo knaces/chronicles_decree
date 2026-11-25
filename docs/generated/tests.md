@@ -1550,11 +1550,15 @@
 | `webui/app/src/state/navigation.test.ts` | restores the remembered chat on bootstrap |
 | `webui/app/src/state/overrides.test.ts` | SparseOverrides |
 | `webui/app/src/state/overrides.test.ts` | carries patch and clear together |
+| `webui/app/src/state/overrides.test.ts` | clear fields lists every key and patches nothing |
+| `webui/app/src/state/overrides.test.ts` | encodes set fields and clears blank ones from one list |
 | `webui/app/src/state/overrides.test.ts` | falls back to the effective config when no inherited layer exists |
+| `webui/app/src/state/overrides.test.ts` | honors a custom blank predicate |
 | `webui/app/src/state/overrides.test.ts` | re-adding a value drops a pending clear |
 | `webui/app/src/state/overrides.test.ts` | records the normalized value in the pending patch |
 | `webui/app/src/state/overrides.test.ts` | reset all lists every overridable key |
 | `webui/app/src/state/overrides.test.ts` | reset reverts to the inherited layer and clears the field |
+| `webui/app/src/state/overrides.test.ts` | sparse field payloads |
 | `webui/app/src/state/overrides.test.ts` | starts clean and reads the effective config |
 | `webui/app/src/state/party-draft.test.ts` | ignores pending placeholders and non-party drafts |
 | `webui/app/src/state/party-draft.test.ts` | party draft selection |

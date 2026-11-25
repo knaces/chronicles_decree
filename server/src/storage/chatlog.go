@@ -46,8 +46,9 @@ type ChatTurn struct {
 	Compressed     bool    `json:"compressed"`
 	CompressedText *string `json:"compressed_text,omitempty"`
 	// Origin marks derived turns: '' normal, 'greeting' the scenario
-	// opening message, 'party' party reaction, 'universe' universe
-	// reaction. Attribution lives on Member.
+	// opening message, 'continue' a continuation of the tail, 'party'
+	// party reaction, 'universe' universe reaction. Attribution lives on
+	// Member.
 	Origin string `json:"origin,omitempty"`
 	// Meta records ownership and reply targeting. Legacy rows decode to
 	// an empty value.

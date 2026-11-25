@@ -132,7 +132,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slo
 	}
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 	replyCtx := replyContextFromMeta(groupID, meta)
-	blocks := m.extractReplyBlocks(ctx, chatID, final, false, replyCtx)
+	blocks := m.runReplyActions(ctx, chatID, final, false, replyCtx)
 	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyResponse)
 	if strings.TrimSpace(text) == "" {
 		// No reaction text (empty provider reply or a rule that removed it):

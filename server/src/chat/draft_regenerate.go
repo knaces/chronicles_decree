@@ -82,7 +82,7 @@ func (m *Manager) RegenerateDraft(ctx context.Context, chatID int64, key string,
 	// State writes stay main-reply only; a universe reaction regenerates
 	// without rewriting notes.
 	main := snapshot.Kind == "reply"
-	blocks := m.extractReplyBlocks(ctx, chatID, final, main, replyCtx)
+	blocks := m.runReplyActions(ctx, chatID, final, main, replyCtx)
 	channel := draftResponseTarget(snapshot.Kind)
 	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, channel)
 	state, err := m.addDraftVariant(ctx, chatID, key, Variant{
@@ -259,7 +259,7 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	replyCtx := replyContextFromMeta(groupID, target.Meta)
 	channel := targetResponseTarget(target)
 	main := channel == regex.TargetToUserResponse
-	blocks := m.extractReplyBlocks(ctx, chatID, final, main, replyCtx)
+	blocks := m.runReplyActions(ctx, chatID, final, main, replyCtx)
 	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, channel)
 	state, err := m.addDraftVariant(ctx, chatID, targetKey, Variant{
 		Text: visible, Reasoning: gen.reasoning,

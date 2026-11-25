@@ -107,6 +107,8 @@ type generationConfig struct {
 	MaxAttempts     int
 }
 
+// defaultGenerationConfig is the single owner of adaptive/pool defaults; the
+// profile's generation block overrides only the keys it sets.
 func defaultGenerationConfig() generationConfig {
 	return generationConfig{
 		GlobalQueueMax: 32, PerChatQueueMax: 32,

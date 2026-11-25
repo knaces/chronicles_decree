@@ -6,8 +6,7 @@ import { store } from "../../state/store";
 import { toast } from "../../state/toast";
 import type { ImageView, JobView } from "../../api/types";
 import { errorMessage } from "../../api/errors";
-
-const FOCUS = ["freefocus", "environment", "user", "npc", "target"];
+import { IMAGE_FOCUS } from "../../state/commands";
 
 // Debug image lab: run the same manual image paths as the composer commands
 // without hiding failures behind the chat tail.
@@ -85,7 +84,7 @@ export class DebugImageLab extends LitElement {
     super();
     this._mode = "scene";
     this._prompt = "";
-    this._focus = "freefocus";
+    this._focus = "free";
     this._focusText = "";
     this._busy = false;
     this._error = "";
@@ -150,7 +149,7 @@ export class DebugImageLab extends LitElement {
           : html`
               <label>focus <ui-help label="focus" text="What the written description should focus on."></ui-help>
                 <select .value=${this._focus} @change=${(e: Event) => (this._focus = (e.target as HTMLSelectElement).value)}>
-                  ${FOCUS.map((focus) => html`<option value=${focus}>${focus}</option>`)}
+                  ${IMAGE_FOCUS.map((focus) => html`<option value=${focus}>${focus}</option>`)}
                 </select>
               </label>
               <label>focus <ui-help label="focus" text="What the written description should focus on."></ui-help> text (optional)

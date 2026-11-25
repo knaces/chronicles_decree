@@ -162,7 +162,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
 	}
 	replyCtx := replyContextFromMeta(groupID, mainMeta)
-	blocks := m.extractReplyBlocks(ctx, chatID, final, true, replyCtx)
+	blocks := m.runReplyActions(ctx, chatID, final, true, replyCtx)
 	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToUserResponse)
 
 	// An empty provider reply is a failure, not a silent success: a blank

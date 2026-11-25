@@ -9,6 +9,7 @@
 - [x] `D-147` guided step consolidation: `GuidedStepBase` reactive base class owns the shared guide/preview/fit/error shell; the three step bodies are markup and hooks (landed 2026-11-25).
 - [x] Correctness: `B-201`/`B-202` entity Imagine snapshot + async job response — plan: [entity-imagine-async.md](entity-imagine-async.md) (landed 2026-11-25).
 - [x] Correctness: `B-205` `/defaults` contract, `B-212` dead Imagine fields, `CO-07`/`CO-08` compression preview (landed 2026-11-25).
+- [x] Correctness: close out [correctness-hardening.md](correctness-hardening.md) H2/H4/H6 (status corrections, continue origin + filter, canonical image focus, dead-code removal, sparse context patch) (landed 2026-11-25).
 - [x] Server seams `D-153`/H3: P1–P8 landed 2026-11-25; `R-211` image stage deferred — plan: [server-seams.md](server-seams.md).
 
 ## Deferred

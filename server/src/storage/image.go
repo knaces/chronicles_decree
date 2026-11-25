@@ -286,28 +286,6 @@ func (m *Manager) MarkInterruptedImages(ctx context.Context, chatID int64, reaso
 	return n, nil
 }
 
-// NextImagePosition places a new image after all existing turns/images.
-func (m *Manager) NextImagePosition(ctx context.Context, chatID int64) (float64, error) {
-	db, err := m.Chat(ctx, chatID)
-	if err != nil {
-		return 0, err
-	}
-	var pos float64
-	err = db.QueryRowContext(ctx,
-		`SELECT COALESCE(MAX(p), 0) + 1000 FROM (
-		   SELECT MAX(position) AS p FROM chatlog
-		   UNION ALL
-		   SELECT MAX(position) AS p FROM image
-		 )`).Scan(&pos)
-	if err != nil {
-		return 0, fmt.Errorf("storage: next image position %d: %w", chatID, err)
-	}
-	if pos == 0 {
-		pos = 1000
-	}
-	return pos, nil
-}
-
 func scanImage(scan func(...any) error) (ImageRecord, error) {
 	var r ImageRecord
 	var anchor sql.NullInt64

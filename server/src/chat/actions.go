@@ -25,9 +25,3 @@ func (m *Manager) replyActions() []action.Action {
 func (m *Manager) runReplyActions(ctx context.Context, chatID int64, final string, main bool, replyCtx action.ReplyContext) action.Result {
 	return action.Run(ctx, final, m.replyActions(), action.Request{ChatID: chatID, Main: main, Context: replyCtx})
 }
-
-// extractReplyBlocks strips the model's registered reply blocks from a final
-// reply. <db> bodies are returned for execution after draft creation.
-func (m *Manager) extractReplyBlocks(ctx context.Context, chatID int64, final string, main bool, replyCtx action.ReplyContext) action.Result {
-	return m.runReplyActions(ctx, chatID, final, main, replyCtx)
-}

@@ -50,22 +50,25 @@ no cross-window state rewrite, and no new owner.
 | Slice | Items | Why first | Rough files |
 |---|---|---|---|
 | **1** | `B-204` compression stale-write guard — **landed 2026-11-24** | Silent data correctness; isolated server/client/test path | `turn_routes.go`, `chatlog_compressed.go`, `api/client.ts`, `compressor.ts` + test |
-| **2** | Micro-batch `B-206` (**landed 2026-11-24**), `B-208`, `B-209`, `B-210`, `B-211` | One-line/one-file fixes with clear tests; reduces contract/cosmetic debt cheaply | image response, prompt group, guided code, two label/alias spots |
-| **3** | `B-203` guided fit labels, `B-207` greeting option | Small UI text/filter fixes; no component refactor | 3 guided steps + history filter |
+| **2** | Micro-batch `B-206` (**landed 2026-11-24**), `B-208`, `B-209`, `B-210`, `B-211` (**landed 2026-11-24/25**) | One-line/one-file fixes with clear tests; reduces contract/cosmetic debt cheaply | image response, prompt group, guided code, two label/alias spots |
+| **3** | `B-203` guided fit labels, `B-207` greeting option (**landed 2026-11-25**) | Small UI text/filter fixes; no component refactor | 3 guided steps + history filter |
 | **4** | `CO-16` party-specialized defaults; `CO-07`/`CO-08` compression preview — **landed 2026-11-25** (CO-16 in C5, CO-08 in C4, CO-07 preview derives from `KeepForLevel`) | Small config-drift fixes | connection form, lorebook preview/defaults |
-| **5** | `R-215` shared `lastChatConnection` helper; `CO-22`/`CO-24` dead-key removal | Mechanical, one at a time | state helper + few call sites |
+| **5** | `CO-22`/`CO-24` dead-key removal (**landed 2026-11-25**); `R-215` shared `lastChatConnection` helper (deferred) | Mechanical, one at a time | state helper + few call sites |
 
 **Park until later:** Plan 1 seed migration, Plan 2 picker/component build,
 `R-201` guided consolidation, `R-202..R-205` UI sweep, Plan 4 full docs rewrite,
 and the `R-212`/`R-213` refactors. These are high-churn or need a design pass.
 
 If only one thing is done: **B-204**. If two: **B-204 + B-206**. Both landed
-2026-11-24; the remaining low-churn items are the dead-code/refactor slices.
+2026-11-24. The low-churn queue is now empty; `R-208`, `R-215`/`R-216`, and the
+H3 refactors are recorded as deferred in
+[Out of scope / known deferred](#out-of-scope--known-deferred).
 
-## Implemented in this pass (2026-11-24)
+## Implemented in this pass (2026-11-24, closed out 2026-11-25)
 
 - `B-204` compression guard (H1), `B-206` image response position (H1).
-- `B-207` greeting filter option (H2; continue-origin remains open),
+- `B-207` greeting filter option, and the continue-origin option the filter
+  was missing (2026-11-25; the server already stamped `origin: "continue"`),
   `B-208` action-writer group, `B-209` provider code (H2).
 - `B-203` guided fit labels, `B-210` source label, `B-211` canonical focus
   (H5).
@@ -83,7 +86,21 @@ If only one thing is done: **B-204**. If two: **B-204 + B-206**. Both landed
   preview derives an omitted rate from the effective Scroll level.
 - `CO-16` and `CO-08` had already landed in scoped-configuration C5/C4.
 
-Still open: the refactor/dead-code slices.
+Close-out on 2026-11-25 corrected the status table above against the code and
+finished the remaining small slices:
+
+- H2/H4 status rows now cite the landing commit/date instead of re-listing
+  already-shipped items as open.
+- `B-211`: the debug image lab was the last legacy focus writer; it now uses
+  canonical `IMAGE_FOCUS` and defaults to `free`.
+- H6: `storage.NextImagePosition` and the `chat.extractReplyBlocks` wrapper are
+  deleted; callers use `runReplyActions`.
+- Context inspector builds its override patch through `sparseFields`/
+  `clearFields`, so a blank field clears instead of being omitted.
+- Tests: sparse-override payloads, continue filter, canonical debug focus.
+
+Still open: the H3 refactors (parked as high-churn) and `R-208`,
+`R-215`/`R-216`, deferred below.
 
 ## Re-review gate (H0)
 
@@ -116,9 +133,9 @@ to approved.
 | ID | Finding | Verify | Fix/test |
 |---|---|---|---|
 | `B-205` | `/defaults` contract is ambiguous; production serves originals while docs imply profile copy. | ~~Ambiguity confirmed.~~ **Decided 2026-11-24:** `/defaults` = original/seed values for reset/diff; normal reads use the profile; chats store overrides only. | **Fixed 2026-11-25:** contract documented on the handler and in `configuration.md`; the second client cache collapsed onto `loadDefaults`; `TestDefaultsStaysShippedAfterProfileEdit` pins that a profile patch shows in `/profile/effective` but not `/defaults`. |
-| `B-207` | History origin filter promises `greeting` but omits it; `/continue` is unmarked. | Decide whether continue needs a persistent origin. | Add the greeting option; persist/undistinguish continue deliberately. |
-| `B-208` | `SourceActionWriter` is classified as `lore` for regex scope. | Confirm the action-writer instruction is an instruction surface. | Move to `GroupInstruction` or document/test the exception. |
-| `B-209` | Guided provider failure uses `code: provider_error` instead of `upstream`. | Confirm WebUI branching on codes. | Use `apperr.ErrUpstream`; keep `guided_invalid` documented. |
+| `B-207` | History origin filter promises `greeting` but omits it; `/continue` is unmarked. | ~~Confirmed.~~ **Fixed 2026-11-25:** the greeting option landed 2026-11-24; `/continue` already writes `origin: "continue"`, and the filter now exposes it (help text and the storage comment were updated too). | Greeting filter + continue option; no schema change. |
+| `B-208` | `SourceActionWriter` is classified as `lore` for regex scope. | ~~Confirmed.~~ **Fixed 2026-11-24:** `prompt.BlockGroup(SourceActionWriter)` returns `regex.GroupInstruction` and `TestBlockGroup` pins it. | Moved to the instruction group. |
+| `B-209` | Guided provider failure uses `code: provider_error` instead of `upstream`. | ~~Confirmed.~~ **Fixed 2026-11-24:** provider failures return `apperr.CodeUpstream`; only parse failures keep `guided_invalid`. | Use `apperr.ErrUpstream`; `guided_invalid` stays for unparsable output. |
 | `B-212` | Entity Imagine request fields exist but the route cannot accept them. | ~~Confirmed dead.~~ **Fixed 2026-11-25:** per-request `width`/`height`/`steps`/`cfg` removed from `chat.EntityImageRequest`; profile image settings own them, and only `seed` stays per-request. | Removed the dead fields; the gallery/inspector parity decision is deferred until an entity-side control exists. |
 
 ### H3. Shared server seams and job refactors
@@ -135,33 +152,33 @@ to approved.
 
 | ID | Finding | Verify | Fix/test |
 |---|---|---|---|
-| `R-206` | Context inspector hand-builds the sparse patch/clear list. | Confirm fields and save semantics. | Derive patch/clear from the shared override descriptors. |
-| `CO-06` | Budget constants re-declared in `scroll` and defaults. | Plan 1 C0. | One budget-default source; preview/engine share it. |
+| `R-206` | Context inspector hand-builds the sparse patch/clear list. | ~~Confirmed.~~ **Fixed 2026-11-25:** the inspector derives patch and clear from `contextFields()`/`compressorFields()` through `sparseFields`/`clearFields` in `state/overrides.ts`. | One descriptor list per section; `overrides.test.ts` covers blank/encode/reset. |
+| `CO-06` | Budget constants re-declared in `scroll` and defaults. | ~~Confirmed.~~ **Fixed in Plan 1 C0:** `defaults.EnsureBudget` is the single source; `allocateBudget` and `PreviewBudget` both apply it. | One budget-default source; preview/engine share it. |
 | `CO-07`, `CO-08` | Compression keep `0.65` hardcoded; `compress_rate` dead. | ~~Effective Scroll level confirmed as owner.~~ **Fixed 2026-11-25:** the lorebook preview derives an omitted rate via `KeepForLevel` and rejects `off`; `compress_rate` was removed in C4. | `TestPreviewCompressionUsesEffectiveLevel` covers shipped/high/off. |
-| `CO-09` | History pull defaults duplicated between chat and storage. | Confirm the client sends effective limits. | One default owner; test omitted `limit` behavior. |
-| `CO-10`, `CO-11` | Default concurrency and timeouts are unnamed literals. | List each layer's intended default. | Name the owner and document intentional overrides. |
-| `CO-26`, `CO-28` | Cache identity string and lore headers duplicated. | Compare formulas. | One identity helper; export lore headers. |
+| `CO-09` | History pull defaults duplicated between chat and storage. | ~~Confirmed.~~ **Fixed 2026-11-25:** the client sends `store.effectiveHistoryConfig().older_turns`; `DefaultTurnWindow`/`MaxTurnWindow` are the named fallback when `limit` is omitted. | One client owner; named server bounds remain for other clients. |
+| `CO-10`, `CO-11` | Default concurrency and timeouts are unnamed literals. | ~~Confirmed.~~ **Fixed 2026-11-25:** `defaultGenerationConfig` owns the adaptive/pool defaults, and `apiCap`/`connCap` document their intentional 2/1 fallbacks. | Named owner + comments; no behavior change. |
+| `CO-26`, `CO-28` | Cache identity string and lore headers duplicated. | ~~Confirmed.~~ **Fixed 2026-11-25:** `api.CacheIdentity` is the one provider identity formula (`TestCacheIdentity`), and `lorebooks.BakedHeader`/`TransientHeader` are exported constants used by the contributors. | Shared helper + exported headers. |
 
 ### H5. Local UI correctness
 
 | ID | Finding | Verify | Fix/test |
 |---|---|---|---|
-| `B-203` | Guided reserve labels hardcoded 4,096/1,024. | Confirm `output_cap` is always the intended guard. | Render the server cap (or provider-owned state); test non-4096 and 0. |
-| `B-210` | Character source label differs between picker and library. | Confirm the desired label. | One shared `sourceLabel`/`sourceKey`. |
-| `B-211` | Cleared image focus saves legacy `freefocus`. | Confirm aliases are accepted indefinitely. | Save canonical `free`. |
-| `R-208` | Three token formatters and nine ad-hoc timestamp formats. | Confirm desired rounding per surface. | One token formatter and one turn time helper. |
-| `R-215`, `R-216` | `lastChatConnection` four owners; two `/defaults` caches; panel-local `SessionInfo`/list caches. | Confirm store/bus coverage. | Shared key helper, one defaults cache, store-backed panels (coordinate Plan 2). |
+| `B-203` | Guided reserve labels hardcoded 4,096/1,024. | ~~Confirmed.~~ **Fixed 2026-11-24:** the fit warning renders the server `output_cap` and falls back to provider text when it is 0; `GuidedStepBase` owns the payload. | `guidedFitWarning` tests cover 1,536 and 0. |
+| `B-210` | Character source label differs between picker and library. | ~~Confirmed.~~ **Fixed 2026-11-24:** `api/naming.ts` owns `characterSourceLabel`/`characterSourceKey`; both screens call them. | One shared label/key pair. |
+| `B-211` | Cleared image focus saves legacy `freefocus`. | ~~Confirmed.~~ **Fixed 2026-11-25:** commands canonicalize aliases to `free`, and the debug image lab now starts from `IMAGE_FOCUS`/`free` instead of its own legacy list. | Canonical write surfaces; server aliases still accept old rows. |
+| `R-208` | Three token formatters and nine ad-hoc timestamp formats. | **Deferred:** desired rounding differs per surface and the unification is a wide, test-heavy refactor. | One token formatter and one turn time helper. |
+| `R-215`, `R-216` | `lastChatConnection` four owners; two `/defaults` caches; panel-local `SessionInfo`/list caches. | **Deferred:** needs store/bus coverage plus the Plan 2 component work. | Shared key helper, one defaults cache, store-backed panels (coordinate Plan 2). |
 
 ### H6. Dead code and config cleanup
 
 | ID | Finding | Verify | Fix |
 |---|---|---|---|
-| `CO-22` | `IgnoreTypedKeys` declared and never read. | Confirm no external caller. | Remove or implement in `requestBody`. |
-| `CO-23`, `D-203` | `ImageOptions` reserved prompt/scene fields are dead. | Confirm no consumer. | Trim/rename; Plan 1 records the owner. |
-| `CO-24` | `user.config` allows unread `tokens`/`state`/`lorebook`. | Confirm no reader/writer. | Remove from the allowed set. |
+| `CO-22` | `IgnoreTypedKeys` declared and never read. | ~~Confirmed no caller.~~ **Fixed:** the field is gone; `requestBody` never read it. | Removed. |
+| `CO-23`, `D-203` | `ImageOptions` reserved prompt/scene fields are dead. | ~~Confirmed no consumer.~~ **Fixed 2026-11-25:** only `Path`/`Provider`/`TimeoutSecs`/`RequestJSON` remain; prompt/size/steps live on the target connection. | Trimmed; Plan 1 records the owner. |
+| `CO-24` | `user.config` allows unread `tokens`/`state`/`lorebook`. | ~~Confirmed.~~ **Moot:** profile patches merge config generically; there is no allowlist left to prune, and shipped seeds do not write those keys. | No allowlist remains. |
 | `CO-25` | Flat lorebook matcher fields were parsed/re-emitted. | **Done 2026-11-25**: removed from `Spec`/`ScoreSpec`/WebUI types; `character.Entry` maps its flat authoring object to `match`; no migration (unreleased). | — |
 | `CO-08` | `scroll.lore.compress_rate` dead. | ~~Confirmed.~~ **Removed in C4** (scoped-configuration). | — |
-| — | `storage.NextImagePosition` dead; `chat.runReplyActions` duplicate body. | Confirm callers. | Delete. |
+| — | `storage.NextImagePosition` dead; `chat.runReplyActions` duplicate body. | ~~Confirmed.~~ **Fixed 2026-11-25:** `NextImagePosition` and its test assertions are gone; `extractReplyBlocks` was a pure wrapper and is removed (callers use `runReplyActions`). | Deleted. |
 | `B-203`, `B-210`, `B-211` | UI text/labels. | See H5. | Coordinate with Plan 2. |
 
 ### H7. Verification and rollout
@@ -199,21 +216,30 @@ component work owns the shared helpers, this plan owns the behavior.
   extension, D-112 view macros, D-113 image hosting.
 - D-116 same-group continuation.
 - The full scope/seed migration is Plan 1; component extraction is Plan 2.
+- `R-208` (token/timestamp formatter unification) is deferred until the desired
+  rounding per surface is decided; it is a wide, test-heavy refactor.
+- `R-215`/`R-216` (`lastChatConnection`, `/defaults` caches, panel-local session
+  caches) wait on store/bus coverage and Plan 2, per the rows in H5.
+- `R-211` remains deferred with P9 (confirm negative-prompt and snapshot
+  differences before extracting); `R-212`/`R-213` stay parked as high-churn.
 
-## Re-review questions
+## Re-review questions (resolved by close-out)
 
-1. Is the entity Imagine synchronous wait intentional (editor convenience) or a
-   bug? If intentional, the timeout/ghost-asset behavior still needs a fix.
-2. Is the action-writer instruction deliberately in the lore regex group?
-3. Should `/continue` persist an origin, or stay indistinguishable by design?
-4. Is the image POST `position: 0` only a client-rendering issue, or does any
-   consumer rely on the response?
-5. Are the `CO-09` history pull constants intended as storage caps separate from
-   UI pull defaults? If so, document the two roles instead of merging.
-6. Are the image/compression timeouts deliberately different per driver? If yes,
-   name them as intentional overrides.
-7. Does the browser compressor need a full version column, or is the source text
-   enough for the guard?
+1. Entity Imagine: the async `202 {job}` route plus gallery polling is
+   intentional; the sync wait is gone (B-201/B-202).
+2. Action-writer: intentionally styles the instruction group, pinned by
+   `TestBlockGroup` (B-208).
+3. `/continue` persists `origin: "continue"`; the history filter now exposes it
+   (B-207).
+4. Image POST response: consumers read the inserted row back, so the response
+   position is real, not a client-only fix (B-206).
+5. `CO-09`: one client owner (`effectiveHistoryConfig().older_turns`); the
+   storage constants remain named bounds for other clients.
+6. Concurrency/timeout literals: `defaultGenerationConfig` owns the generation
+   defaults; `apiCap`/`connCap` document the intentional 2/1 fallbacks
+   (CO-10/CO-11).
+7. Browser compressor guard: the source text plus
+   `SetCompressedTextIfUnchanged` is enough; no version column (B-204).
 
 ## Acceptance criteria
 

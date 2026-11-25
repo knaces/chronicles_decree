@@ -37,6 +37,8 @@ func (jm *JobManager) secretAccount(ctx context.Context, name string) string {
 	return ""
 }
 
+// apiCap is the per-API concurrency cap; an unset config intentionally falls
+// back to 2.
 func (jm *JobManager) apiCap(ctx context.Context, apiID int64) int {
 	if jm.m.apis != nil {
 		if a, err := jm.m.apis.GetAPI(ctx, apiID); err == nil && a.Config != nil && a.Config.MaxConcurrency > 0 {
@@ -46,6 +48,8 @@ func (jm *JobManager) apiCap(ctx context.Context, apiID int64) int {
 	return 2
 }
 
+// connCap is the per-connection concurrency cap; an unset config intentionally
+// falls back to 1.
 func (jm *JobManager) connCap(ctx context.Context, connID int64) int {
 	if jm.m.apis != nil {
 		if c, err := jm.m.apis.GetConnection(ctx, connID); err == nil && c.Config != nil && c.Config.MaxConcurrency > 0 {

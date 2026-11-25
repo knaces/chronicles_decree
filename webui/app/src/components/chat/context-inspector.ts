@@ -18,6 +18,7 @@ import {
 } from "./context-views";
 import { overrideStyles } from "../settings/override-views";
 import { errorMessage } from "../../api/errors";
+import { clearFields, sparseFields, type SparseField } from "../../state/overrides";
 
 // Context surface: what is baked, what is compressed, what is volatile,
 // how close the next rebuild is, and the per-chat budget/compression
@@ -325,35 +326,34 @@ export class ContextInspector extends LitElement {
     this.dispatchEvent(new CustomEvent("close", { bubbles: true, composed: true }));
   }
 
+  /** Field descriptor for the context section: blank text clears, numbers parse. */
+  private contextFields(): SparseField[] {
+    return [
+      { key: "max_tokens", value: this._maxTokens, blank: textBlank, encode: (value) => Number(value) },
+      { key: "rebuild_turns", value: this._rebuildTurns, blank: textBlank, encode: (value) => Number(value) },
+    ];
+  }
+
+  /** Field descriptor for the compressor section. */
+  private compressorFields(): SparseField[] {
+    return [
+      { key: "enabled", value: this._compEnabled, encode: (value) => value === "true" },
+      { key: "rate", value: this._rate, blank: textBlank, encode: (value) => Number(value) },
+      { key: "keep_turns", value: this._keepTurns, blank: textBlank, encode: (value) => Number(value) },
+      { key: "min_chars", value: this._minChars, blank: textBlank, encode: (value) => Number(value) },
+      { key: "chunk_size", value: this._chunkSize, blank: textBlank, encode: (value) => Number(value) },
+      { key: "chunk_overlap", value: this._chunkOverlap, blank: textBlank, encode: (value) => Number(value) },
+      { key: "model", value: this._model, blank: textBlank, encode: (value) => String(value).trim() },
+      { key: "quantize", value: this._quantize, blank: textBlank, encode: (value) => String(value).trim() },
+    ];
+  }
+
   /** Builds the sparse settings patch; blank fields clear the override. */
   private settingsPatch(): Record<string, unknown> {
-    const context: Record<string, unknown> = { clear: [] };
-    const clearContext = context.clear as string[];
-    if (this._maxTokens.trim() === "") clearContext.push("max_tokens");
-    else context.max_tokens = Number(this._maxTokens);
-    if (this._rebuildTurns.trim() === "") clearContext.push("rebuild_turns");
-    else context.rebuild_turns = Number(this._rebuildTurns);
-
-    const compressor: Record<string, unknown> = { clear: [] };
-    const clearCompressor = compressor.clear as string[];
-    if (this._compEnabled === "") clearCompressor.push("enabled");
-    else compressor.enabled = this._compEnabled === "true";
-    if (this._rate.trim() === "") clearCompressor.push("rate");
-    else compressor.rate = Number(this._rate);
-    if (this._keepTurns.trim() === "") clearCompressor.push("keep_turns");
-    else compressor.keep_turns = Number(this._keepTurns);
-    if (this._minChars.trim() === "") clearCompressor.push("min_chars");
-    else compressor.min_chars = Number(this._minChars);
-    if (this._chunkSize.trim() === "") clearCompressor.push("chunk_size");
-    else compressor.chunk_size = Number(this._chunkSize);
-    if (this._chunkOverlap.trim() === "") clearCompressor.push("chunk_overlap");
-    else compressor.chunk_overlap = Number(this._chunkOverlap);
-    if (this._model.trim() === "") clearCompressor.push("model");
-    else compressor.model = this._model.trim();
-    if (this._quantize.trim() === "") clearCompressor.push("quantize");
-    else compressor.quantize = this._quantize.trim();
-
-    return { context, compressor };
+    return {
+      context: sparseFields(this.contextFields()),
+      compressor: sparseFields(this.compressorFields()),
+    };
   }
 
   async save(): Promise<void> {
@@ -379,8 +379,8 @@ export class ContextInspector extends LitElement {
     this._saving = true;
     try {
       const info = await api.chats.updateSettings(chatId, {
-        context: { clear: ["max_tokens", "rebuild_turns"] },
-        compressor: { clear: ["enabled", "rate", "keep_turns", "min_chars", "chunk_size", "chunk_overlap", "model", "quantize"] },
+        context: clearFields(this.contextFields()),
+        compressor: clearFields(this.compressorFields()),
       });
       store.setChatInfo(info);
       this.syncSettings();
@@ -410,6 +410,10 @@ export class ContextInspector extends LitElement {
 
 function numberText(value: unknown): string {
   return typeof value === "number" && Number.isFinite(value) ? String(value) : "";
+}
+
+function textBlank(value: unknown): boolean {
+  return String(value).trim() === "";
 }
 
 customElements.define("context-inspector", ContextInspector);

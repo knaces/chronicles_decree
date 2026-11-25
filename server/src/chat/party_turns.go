@@ -416,7 +416,7 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 		AnchorTurnID:     mainTurnID, Source: "llm",
 	}
 	replyCtx := replyContextFromMeta(groupID, meta)
-	blocks := m.extractReplyBlocks(ctx, chatID, body, false, replyCtx)
+	blocks := m.runReplyActions(ctx, chatID, body, false, replyCtx)
 	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyGeneration)
 	if strings.TrimSpace(text) == "" {
 		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Skip: true}, nil

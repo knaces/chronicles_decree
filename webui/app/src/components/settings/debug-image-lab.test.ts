@@ -78,7 +78,7 @@ describe("debug image lab", () => {
     button!.click();
     await vi.waitFor(() => expect(apiMock.chats.startImage).toHaveBeenCalled());
     expect(apiMock.chats.startImage).toHaveBeenCalledWith(4, {
-      focus: "freefocus",
+      focus: "free",
       focus_text: "the harbour at dusk",
     });
   });

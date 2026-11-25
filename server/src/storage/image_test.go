@@ -9,7 +9,7 @@ import (
 )
 
 // TestImagePositions pins display ordering across chatlog and image
-// rows: every new image lands after the current maximum.
+// rows: images list by their stored position and never mutate the log.
 func TestImagePositions(t *testing.T) {
 	t.Parallel()
 	store := newManager(t)
@@ -19,16 +19,7 @@ func TestImagePositions(t *testing.T) {
 		t.Fatalf("CreateChat: %v", err)
 	}
 
-	pos, err := store.NextImagePosition(ctx, chatID)
-	if err != nil || pos != 1000 {
-		t.Fatalf("empty next position = %v, err=%v", pos, err)
-	}
-
 	turn := appendTurn(t, store, chatID, "one")
-	pos, err = store.NextImagePosition(ctx, chatID)
-	if err != nil || pos != turn.Position+1000 {
-		t.Fatalf("after turn next position = %v, err=%v", pos, err)
-	}
 
 	anchor := turn.ID
 	first, err := store.CreateImage(ctx, chatID, storage.ImageRecord{

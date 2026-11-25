@@ -98,3 +98,37 @@ export class SparseOverrides<T, P extends object, K extends keyof P & string> {
     return { clear: [...this.keys] } as unknown as Partial<P>;
   }
 }
+
+/** One text-backed override field. A blank value clears the key. */
+export interface SparseField {
+  key: string;
+  value: unknown;
+  blank?: (value: unknown) => boolean;
+  encode?: (value: unknown) => unknown;
+}
+
+/** One settings-section save payload built from a field list. */
+export interface SparseSection {
+  [key: string]: unknown;
+  clear: string[];
+}
+
+/** Builds a section save payload from one field list, so patch and clear
+ * cannot drift apart. Blank fields clear; the rest are encoded. */
+export function sparseFields(fields: readonly SparseField[]): SparseSection {
+  const out: SparseSection = { clear: [] };
+  for (const field of fields) {
+    const blank = field.blank ? field.blank(field.value) : field.value === "";
+    if (blank) {
+      out.clear.push(field.key);
+      continue;
+    }
+    out[field.key] = field.encode ? field.encode(field.value) : field.value;
+  }
+  return out;
+}
+
+/** Reset payload for the same field list: every key cleared, nothing patched. */
+export function clearFields(fields: readonly Pick<SparseField, "key">[]): { clear: string[] } {
+  return { clear: fields.map((field) => field.key) };
+}

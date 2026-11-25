@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SparseOverrides } from "./overrides";
+import { clearFields, SparseOverrides, sparseFields } from "./overrides";
 import type { FieldAccess } from "./overrides";
 import type { HistoryConfig, HistorySettingsPatch } from "../api/types";
 
@@ -89,5 +89,33 @@ describe("SparseOverrides", () => {
 
   it("reset all lists every overridable key", () => {
     expect(fromStore().resetAllPayload()).toEqual({ clear: [...KEYS] });
+  });
+});
+
+describe("sparse field payloads", () => {
+  it("encodes set fields and clears blank ones from one list", () => {
+    const section = sparseFields([
+      { key: "max_tokens", value: "4096", encode: Number },
+      { key: "model", value: "" },
+      { key: "enabled", value: "false", encode: (v) => v === "true" },
+    ]);
+    expect(section).toEqual({
+      max_tokens: 4096,
+      enabled: false,
+      clear: ["model"],
+    });
+  });
+
+  it("honors a custom blank predicate", () => {
+    const section = sparseFields([
+      { key: "rate", value: "0", blank: (v) => Number(v) <= 0, encode: Number },
+    ]);
+    expect(section).toEqual({ clear: ["rate"] });
+  });
+
+  it("clear fields lists every key and patches nothing", () => {
+    expect(clearFields([{ key: "max_tokens" }, { key: "model" }])).toEqual({
+      clear: ["max_tokens", "model"],
+    });
   });
 });
