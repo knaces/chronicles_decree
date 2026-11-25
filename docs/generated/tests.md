@@ -995,6 +995,17 @@
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | closes from the dialog X, ignores the backdrop, and disables generate without a connection |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | guided-scenario-form |
 | `webui/app/src/components/library/guided-scenario-form.test.ts` | runs scenario -> greetings and emits the scenario |
+| `webui/app/src/components/library/guided-step-base.test.ts` | greeting: renders existing greetings as angles to avoid |
+| `webui/app/src/components/library/guided-step-base.test.ts` | guided step contract |
+| `webui/app/src/components/library/guided-step-base.test.ts` | guided step markup |
+| `webui/app/src/components/library/guided-step-base.test.ts` | ignores a stale preview response |
+| `webui/app/src/components/library/guided-step-base.test.ts` | keeps the greeting step requestable without a brief |
+| `webui/app/src/components/library/guided-step-base.test.ts` | prefills the guide from the profile and sends overrides only when edited |
+| `webui/app/src/components/library/guided-step-base.test.ts` | renders the server-owned fit text and gates generation |
+| `webui/app/src/components/library/guided-step-base.test.ts` | returns to the brief step with cleared state |
+| `webui/app/src/components/library/guided-step-base.test.ts` | scenario: renders the brief references and the optional count |
+| `webui/app/src/components/library/guided-step-base.test.ts` | scenario: renders the review draft through scenario-fields |
+| `webui/app/src/components/library/guided-step-base.test.ts` | shows the generation error on the brief step and retries |
 | `webui/app/src/components/library/guided-wizard.test.ts` | allows skipping scenarios and greetings |
 | `webui/app/src/components/library/guided-wizard.test.ts` | assembles universe, scenario, and greeting and emits the card |
 | `webui/app/src/components/library/guided-wizard.test.ts` | guided-wizard |

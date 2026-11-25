@@ -1,27 +1,18 @@
-import { LitElement, css, html } from "lit";
-import { sharedStyles, uiStyles } from "../ui/styles";
-import { api } from "../../api/client";
+import { css, html } from "lit";
 import { errorMessage } from "../../api/errors";
-import type {
-  GuidedCatalog,
-  GuidedScenarioSource,
-  UniverseCard,
-  UniverseScenario,
-} from "../../api/types";
+import { api } from "../../api/client";
+import type { UniverseCard, UniverseScenario } from "../../api/types";
 import {
   buildScenarioSource,
   cloneScenario,
-  fitsGuidedContext,
-  guidedFitWarning,
   GUIDED_EXAMPLE_LIMIT,
   sampleScenarios,
   scenarioNameError,
 } from "../../state/guided-scenario";
+import { GuidedStepBase } from "./guided-step-base";
+import type { GuidedOutcome } from "./guided-step-base";
 import "./scenario-fields";
-import "./guided-help";
 import "../ui/ui-toggle";
-
-type Step = "brief" | "review";
 
 function exampleText(scenario: UniverseScenario): string {
   const parts: string[] = [];
@@ -32,6 +23,10 @@ function exampleText(scenario: UniverseScenario): string {
   return parts.join("\n\n");
 }
 
+function scenarioCount(value: number): number {
+  return Math.max(1, Math.min(4, Math.round(value) || 1));
+}
+
 /**
  * One scenario step body: brief + references + review. The host owns the
  * connection and the step navigation; this component generates greeting-free
@@ -40,47 +35,21 @@ function exampleText(scenario: UniverseScenario): string {
  * Greetings are a separate step. Any first_messages that arrive are dropped by
  * the server; this body never asks for them.
  */
-export class GuidedScenarioStep extends LitElement {
+export class GuidedScenarioStep extends GuidedStepBase<UniverseScenario> {
   static properties = {
     card: { attribute: false },
-    connectionId: { attribute: false },
     value: { attribute: false },
     showCount: { type: Boolean, attribute: "show-count" },
-    acceptLabel: { type: String, attribute: "accept-label" },
-    _brief: { state: true },
     _includeLore: { state: true },
     _includeCharacters: { state: true },
     _examples: { state: true },
-    _step: { state: true },
-    _drafts: { state: true },
     _selected: { state: true },
-    _busy: { state: true },
-    _error: { state: true },
-    _tokens: { state: true },
-    _encoding: { state: true },
-    _contextSize: { state: true },
-    _outputCap: { state: true },
-    _previewBusy: { state: true },
-    _guideTemplate: { state: true },
-    _guideSchema: { state: true },
-    _catalog: { state: true },
     _count: { state: true },
   };
 
   static styles = [
-    sharedStyles,
-    uiStyles,
+    GuidedStepBase.styles,
     css`
-      :host {
-        display: grid;
-        gap: var(--space-3);
-        min-width: 0;
-      }
-      .lead {
-        margin: 0;
-        color: var(--muted);
-        font-size: var(--font-label);
-      }
       .refs {
         display: grid;
         gap: var(--space-2);
@@ -126,27 +95,6 @@ export class GuidedScenarioStep extends LitElement {
         max-height: 220px;
         overflow: auto;
       }
-      .payload {
-        display: flex;
-        gap: var(--space-2);
-        align-items: baseline;
-        flex-wrap: wrap;
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
-      .payload .tokens {
-        color: var(--fg);
-        font-weight: 600;
-      }
-      .payload .warn {
-        color: var(--danger);
-        font-size: var(--font-label);
-        white-space: pre-wrap;
-      }
-      .error {
-        font-size: var(--font-label);
-        white-space: pre-wrap;
-      }
       .drafts {
         display: grid;
         gap: 4px;
@@ -174,150 +122,110 @@ export class GuidedScenarioStep extends LitElement {
       .draft-row button {
         padding: 2px 6px;
       }
-      .actions {
-        display: flex;
-        justify-content: flex-end;
-        gap: var(--space-2);
-        align-items: center;
-        flex-wrap: wrap;
-      }
-      .prompt {
-        border: 1px solid var(--border);
-        border-radius: var(--radius);
-        padding: 6px 8px;
-      }
-      .prompt summary,
-      details.help summary {
-        cursor: pointer;
-        color: var(--muted);
-        font-size: var(--font-label);
-      }
-      .prompt textarea {
-        min-height: 160px;
-        max-height: 420px;
-        font-family: var(--font-mono, monospace);
-        font-size: var(--font-hint);
-      }
-      .prompt textarea.schema {
-        min-height: 90px;
-      }
-      details.help {
-        border-top: 1px solid var(--border);
-        padding-top: 6px;
-      }
     `,
   ];
 
   declare card: UniverseCard | null;
-  declare connectionId: number;
   declare value: UniverseScenario | null;
   declare showCount: boolean;
-  declare acceptLabel: string;
-  declare _brief: string;
   declare _includeLore: boolean;
   declare _includeCharacters: boolean;
   declare _examples: UniverseScenario[];
-  declare _step: Step;
-  declare _drafts: UniverseScenario[];
   declare _selected: number;
-  declare _busy: boolean;
-  declare _error: string;
-  declare _tokens: number | null;
-  declare _encoding: string;
-  declare _contextSize: number;
-  declare _outputCap: number;
-  declare _previewBusy: boolean;
-  declare _guideTemplate: string;
-  declare _guideSchema: string;
-  declare _catalog: GuidedCatalog | null;
   declare _count: number;
 
-  private previewTimer?: ReturnType<typeof setTimeout>;
-  private previewSeq = 0;
-  private requestSeq = 0;
-  private baseTemplate = "";
-  private baseSchema = "";
+  protected readonly guideKind = "scenario" as const;
+
   private lastCard: UniverseCard | null = null;
   private lastValue: UniverseScenario | null = null;
 
   constructor() {
     super();
     this.card = null;
-    this.connectionId = 0;
     this.value = null;
     this.showCount = false;
     this.acceptLabel = "Accept scenario";
-    this._brief = "";
     this._includeLore = false;
     this._includeCharacters = false;
     this._examples = [];
-    this._step = "brief";
-    this._drafts = [];
     this._selected = 0;
-    this._busy = false;
-    this._error = "";
-    this._tokens = null;
-    this._encoding = "";
-    this._contextSize = 0;
-    this._outputCap = 0;
-    this._previewBusy = false;
-    this._guideTemplate = "";
-    this._guideSchema = "";
-    this._catalog = null;
     this._count = 1;
   }
 
-  connectedCallback(): void {
-    super.connectedCallback();
+  protected onConnected(): void {
     this.lastCard = this.card;
     this.lastValue = this.value;
-    this._examples = sampleScenarios(this.card?.scenarios ?? [], GUIDED_EXAMPLE_LIMIT);
-    this._includeLore = Object.keys(this.card?.lorebook ?? {}).length > 0;
-    this._includeCharacters = (this.card?.characters?.length ?? 0) > 0;
+    this.seedFromCard();
     if (this.value) {
       this._drafts = [cloneScenario(this.value)];
       this._step = "review";
     }
-    void api.guided
-      .get()
-      .then((view) => {
-        this._catalog = view.catalog;
-        const guide = view.scopes.find((scope) => scope.kind === "scenario");
-        if (!guide) return;
-        this.baseTemplate = guide.template;
-        this.baseSchema = guide.schema;
-        this._guideTemplate = guide.template;
-        this._guideSchema = guide.schema;
-        this.schedulePreview();
-      })
-      .catch(() => undefined);
   }
 
-  disconnectedCallback(): void {
-    if (this.previewTimer) clearTimeout(this.previewTimer);
-    super.disconnectedCallback();
-  }
-
-  willUpdate(changed: Map<string, unknown>): void {
-    if (changed.has("value")) {
-      if (this.value && this.value !== this.lastValue) {
-        this.lastValue = this.value;
-        this._drafts = [cloneScenario(this.value)];
-        this._selected = 0;
-        this._step = "review";
-      }
+  protected onInputChanged(changed: Map<PropertyKey, unknown>): void {
+    if (changed.has("value") && this.value && this.value !== this.lastValue) {
+      this.lastValue = this.value;
+      this._drafts = [cloneScenario(this.value)];
+      this._selected = 0;
+      this._step = "review";
     }
     if (changed.has("card") && this.card !== this.lastCard) {
       this.lastCard = this.card;
-      this._examples = sampleScenarios(this.card?.scenarios ?? [], GUIDED_EXAMPLE_LIMIT);
-      this._includeLore = Object.keys(this.card?.lorebook ?? {}).length > 0;
-      this._includeCharacters = (this.card?.characters?.length ?? 0) > 0;
+      this.seedFromCard();
       if (this._step === "brief") this.schedulePreview();
     }
-    if (changed.has("connectionId")) this.schedulePreview();
   }
 
-  private source(): GuidedScenarioSource {
+  protected emptyBriefError(): string {
+    return "Describe the scenario you want.";
+  }
+
+  protected previewExtras() {
+    return { scenario: this.source() };
+  }
+
+  protected async requestDrafts(
+    brief: string,
+    connectionId: number,
+    overrides: { template?: string; schema?: string },
+  ): Promise<GuidedOutcome<UniverseScenario>> {
+    const count = this.showCount ? scenarioCount(this._count) : 1;
+    const source = this.source();
+    const results = await Promise.allSettled(
+      Array.from({ length: count }, () =>
+        api.guided.card("scenario", brief, connectionId, {
+          scenario: source,
+          ...overrides,
+        }),
+      ),
+    );
+    const drafts: UniverseScenario[] = [];
+    const failures: string[] = [];
+    for (const result of results) {
+      if (result.status === "fulfilled" && result.value.scenario) {
+        drafts.push(cloneScenario(result.value.scenario));
+      } else if (result.status === "fulfilled") {
+        failures.push("The model returned no scenario.");
+      } else {
+        failures.push(errorMessage(result.reason));
+      }
+    }
+    const warning = failures.length
+      ? failures[0] + (failures.length > 1 ? ` (+${failures.length - 1} more)` : "")
+      : undefined;
+    if (!drafts.length) {
+      return { drafts: [], error: warning ?? "The model returned no scenario." };
+    }
+    return { drafts, error: warning };
+  }
+
+  private seedFromCard(): void {
+    this._examples = sampleScenarios(this.card?.scenarios ?? [], GUIDED_EXAMPLE_LIMIT);
+    this._includeLore = Object.keys(this.card?.lorebook ?? {}).length > 0;
+    this._includeCharacters = (this.card?.characters?.length ?? 0) > 0;
+  }
+
+  private source() {
     return buildScenarioSource(this.card ?? { name: "" }, {
       includeLore: this._includeLore,
       includeCharacters: this._includeCharacters,
@@ -325,125 +233,12 @@ export class GuidedScenarioStep extends LitElement {
     });
   }
 
-  private promptOverrides(): { template?: string; schema?: string } {
-    const body: { template?: string; schema?: string } = {};
-    if (this._guideTemplate !== this.baseTemplate && this._guideTemplate.trim()) {
-      body.template = this._guideTemplate;
-    }
-    if (this._guideSchema !== this.baseSchema && this._guideSchema.trim()) {
-      body.schema = this._guideSchema;
-    }
-    return body;
-  }
-
-  private schedulePreview(): void {
-    if (this._step !== "brief") return;
-    if (this.previewTimer) clearTimeout(this.previewTimer);
-    this._previewBusy = this._brief.trim().length > 0;
-    this.previewTimer = setTimeout(() => void this.refreshPreview(), 350);
-  }
-
-  private async refreshPreview(): Promise<void> {
-    if (this._step !== "brief") return;
-    if (!this._brief.trim() || !this.connectionId) {
-      this._tokens = null;
-      this._previewBusy = false;
-      return;
-    }
-    const seq = ++this.previewSeq;
-    this._previewBusy = true;
-    try {
-      const result = await api.guided.preview({
-        kind: "scenario",
-        input: this._brief,
-        connection_id: this.connectionId,
-        scenario: this.source(),
-        ...this.promptOverrides(),
-      });
-      if (seq !== this.previewSeq) return;
-      this._tokens = result.tokens;
-      this._encoding = result.encoding;
-      this._contextSize = result.context_size ?? 0;
-      this._outputCap = result.output_cap ?? 0;
-    } catch {
-      if (seq === this.previewSeq) this._tokens = null;
-    } finally {
-      if (seq === this.previewSeq) this._previewBusy = false;
-    }
-  }
-
-  private overContext(): boolean {
-    return this._tokens !== null && !fitsGuidedContext(this._tokens, this._contextSize, this._outputCap);
-  }
-
   private reroll = (): void => {
     this._examples = sampleScenarios(this.card?.scenarios ?? [], GUIDED_EXAMPLE_LIMIT);
     this.schedulePreview();
   };
 
-  private async generate(): Promise<void> {
-    if (this._busy) return;
-    if (!this._brief.trim()) {
-      this._error = "Describe the scenario you want.";
-      return;
-    }
-    if (!this.connectionId) {
-      this._error = "Choose a chat connection.";
-      return;
-    }
-    const seq = ++this.requestSeq;
-    this._busy = true;
-    this._error = "";
-    const count = this.showCount ? Math.max(1, Math.min(4, Math.round(this._count) || 1)) : 1;
-    const source = this.source();
-    const overrides = this.promptOverrides();
-    try {
-      const results = await Promise.allSettled(
-        Array.from({ length: count }, () =>
-          api.guided.card("scenario", this._brief, this.connectionId, {
-            scenario: source,
-            ...overrides,
-          }),
-        ),
-      );
-      if (seq !== this.requestSeq) return;
-      const added: UniverseScenario[] = [];
-      const failures: string[] = [];
-      for (const result of results) {
-        if (result.status === "fulfilled" && result.value.scenario) {
-          added.push(cloneScenario(result.value.scenario));
-        } else if (result.status === "fulfilled") {
-          failures.push("The model returned no scenario.");
-        } else {
-          failures.push(errorMessage(result.reason));
-        }
-      }
-      if (!added.length) {
-        this._error = failures[0] ?? "The model returned no scenario.";
-        return;
-      }
-      this._drafts = added;
-      this._selected = 0;
-      this._step = "review";
-      if (failures.length) {
-        this._error = failures[0] + (failures.length > 1 ? ` (+${failures.length - 1} more)` : "");
-      }
-    } catch (err) {
-      if (seq === this.requestSeq) this._error = errorMessage(err);
-    } finally {
-      if (seq === this.requestSeq) this._busy = false;
-    }
-  }
-
-  private back = (): void => {
-    this.requestSeq += 1;
-    this._busy = false;
-    this._step = "brief";
-    this._error = "";
-    this.schedulePreview();
-  };
-
-  private accept = (): void => {
+  protected accept = (): void => {
     if (!this._drafts.length) return;
     const names = new Set<string>();
     for (const draft of this._drafts) {
@@ -489,7 +284,7 @@ export class GuidedScenarioStep extends LitElement {
     this._selected = Math.min(this._selected, next.length - 1);
   }
 
-  private renderBrief() {
+  protected renderBrief() {
     const loreCount = Object.keys(this.card?.lorebook ?? {}).length;
     const castCount = this.card?.characters?.length ?? 0;
     return html`
@@ -498,17 +293,9 @@ export class GuidedScenarioStep extends LitElement {
         scenario only; greetings are a separate insertion step, so you can save the scenario with an
         empty greeting list.
       </p>
-      <label class="field">
-        <span>Brief</span>
-        <textarea
-          .value=${this._brief}
-          placeholder="A quiet late-night arrival: the harbor is fogged in, the keeper is missing, and the regulars are deciding whether to open the doors."
-          @input=${(e: Event) => {
-            this._brief = (e.target as HTMLTextAreaElement).value;
-            this.schedulePreview();
-          }}
-        ></textarea>
-      </label>
+      ${this.renderBriefField(
+        "A quiet late-night arrival: the harbor is fogged in, the keeper is missing, and the regulars are deciding whether to open the doors.",
+      )}
       <div class="refs">
         <div class="ref-row">
           <ui-toggle
@@ -557,81 +344,15 @@ export class GuidedScenarioStep extends LitElement {
               )}
             </div>`
           : null}
-        <div class="payload">
-          <span>Payload:</span>
-          <span class="tokens">
-            ${this._tokens === null
-              ? this._previewBusy
-                ? "counting…"
-                : "—"
-              : `${this._tokens.toLocaleString()} tok`}
-          </span>
-          ${this._encoding ? html`<span>${this._encoding}</span>` : null}
-          ${this._contextSize > 0
-            ? html`<span>of ${this._contextSize.toLocaleString()} ctx</span>`
-            : null}
-          ${this.overContext()
-            ? html`<span class="warn">${guidedFitWarning(this._outputCap)}</span>`
-            : null}
-        </div>
+        ${this.renderPayload()}
       </div>
-      <details class="prompt">
-        <summary>Prompt template (advanced)</summary>
-        <p class="hint">
-          Loaded from your profile guide. Edits here apply to this run only and are not saved;
-          change the profile copy in Settings → Profile.
-        </p>
-        <label class="field">
-          <span>Template</span>
-          <textarea
-            .value=${this._guideTemplate}
-            spellcheck="false"
-            @input=${(e: Event) => {
-              this._guideTemplate = (e.target as HTMLTextAreaElement).value;
-              this.schedulePreview();
-            }}
-          ></textarea>
-        </label>
-        <label class="field">
-          <span>Schema</span>
-          <textarea
-            class="schema"
-            .value=${this._guideSchema}
-            spellcheck="false"
-            @input=${(e: Event) => {
-              this._guideSchema = (e.target as HTMLTextAreaElement).value;
-              this.schedulePreview();
-            }}
-          ></textarea>
-        </label>
-        <div class="actions">
-          <button
-            type="button"
-            @click=${() => {
-              this._guideTemplate = this.baseTemplate;
-              this._guideSchema = this.baseSchema;
-              this.schedulePreview();
-            }}
-          >revert to profile</button>
-        </div>
-        <details class="help">
-          <summary>Template reference</summary>
-          <guided-help .catalog=${this._catalog} .kind=${"scenario"}></guided-help>
-        </details>
-      </details>
-      ${this._error ? html`<div class="error">${this._error}</div>` : null}
-      <div class="actions">
-        <button
-          type="button"
-          class="primary"
-          ?disabled=${this._busy || !this.connectionId || this.overContext()}
-          @click=${this.generate}
-        >${this._busy ? "Drafting…" : "Generate scenario"}</button>
-      </div>
+      ${this.renderPrompt()}
+      ${this.renderError()}
+      ${this.renderGenerate("Generate scenario")}
     `;
   }
 
-  private renderReview() {
+  protected renderReview() {
     const draft = this._drafts[this._selected];
     return html`
       <p class="lead">
@@ -666,13 +387,8 @@ export class GuidedScenarioStep extends LitElement {
               this.editDraft(e.detail)}
           ></scenario-fields>`
         : null}
-      ${this._error ? html`<div class="error">${this._error}</div>` : null}
-      <div class="actions">
-        <button type="button" ?disabled=${this._busy} @click=${this.back}>Back</button>
-        <button type="button" class="primary" ?disabled=${!this._drafts.length} @click=${this.accept}>
-          ${this.acceptLabel}
-        </button>
-      </div>
+      ${this.renderError()}
+      ${this.renderReviewActions(this._drafts.length > 0)}
     `;
   }
 

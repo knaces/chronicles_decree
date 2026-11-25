@@ -49,8 +49,8 @@ no cross-window state rewrite, and no new owner.
 
 | Slice | Items | Why first | Rough files |
 |---|---|---|---|
-| **1** | `B-204` compression stale-write guard | Silent data correctness; isolated server/client/test path | `turn_routes.go`, `chatlog_compressed.go`, `api/client.ts`, `compressor.ts` + test |
-| **2** | Micro-batch `B-206`, `B-208`, `B-209`, `B-210`, `B-211` | One-line/one-file fixes with clear tests; reduces contract/cosmetic debt cheaply | image response, prompt group, guided code, two label/alias spots |
+| **1** | `B-204` compression stale-write guard — **landed 2026-11-24** | Silent data correctness; isolated server/client/test path | `turn_routes.go`, `chatlog_compressed.go`, `api/client.ts`, `compressor.ts` + test |
+| **2** | Micro-batch `B-206` (**landed 2026-11-24**), `B-208`, `B-209`, `B-210`, `B-211` | One-line/one-file fixes with clear tests; reduces contract/cosmetic debt cheaply | image response, prompt group, guided code, two label/alias spots |
 | **3** | `B-203` guided fit labels, `B-207` greeting option | Small UI text/filter fixes; no component refactor | 3 guided steps + history filter |
 | **4** | `CO-16` party-specialized defaults; `CO-07`/`CO-08` compression preview — **landed 2026-11-25** (CO-16 in C5, CO-08 in C4, CO-07 preview derives from `KeepForLevel`) | Small config-drift fixes | connection form, lorebook preview/defaults |
 | **5** | `R-215` shared `lastChatConnection` helper; `CO-22`/`CO-24` dead-key removal | Mechanical, one at a time | state helper + few call sites |
@@ -59,7 +59,8 @@ no cross-window state rewrite, and no new owner.
 `R-201` guided consolidation, `R-202..R-205` UI sweep, Plan 4 full docs rewrite,
 and the `R-212`/`R-213` refactors. These are high-churn or need a design pass.
 
-If only one thing is done: **B-204**. If two: **B-204 + B-206**.
+If only one thing is done: **B-204**. If two: **B-204 + B-206**. Both landed
+2026-11-24; the remaining low-churn items are the dead-code/refactor slices.
 
 ## Implemented in this pass (2026-11-24)
 
@@ -105,10 +106,10 @@ to approved.
 
 | ID | Finding | Verify | Fix/test |
 |---|---|---|---|
-| `B-204` | Browser compression PUT can overwrite an edited turn with stale compression. | Confirm the browser worker's read/write window and the server clear-on-edit rule. | Add a source/version guard to the request, use `SetCompressedTextIfUnchanged`, add edit-during-compression test. |
+| `B-204` | Browser compression PUT can overwrite an edited turn with stale compression. | ~~Confirm the browser worker's read/write window and the server clear-on-edit rule.~~ **Fixed 2026-11-24:** the request carries a source guard and the server writes with `SetCompressedTextIfUnchanged`. | Add a source/version guard to the request, use `SetCompressedTextIfUnchanged`, add edit-during-compression test. **Done:** compressed route/stale-write test. |
 | `B-201` | Entity Imagine re-resolves its connection at execution instead of using the admitted generation. | ~~Confirm the job admission snapshot and chat-image comparison.~~ **Fixed 2026-11-25:** `generateEntityImage` takes the job generation and `resolveImageBackendFrom` uses it. | Carry the job generation into `generateEntityImage`; assert a mid-queue connection change does not retarget. **Done:** `TestEntityImageUsesAdmittedGeneration`. |
 | `B-202` | Entity Imagine blocks 180 s on the lowest-priority queue; timeout leaves the job running. | ~~Confirm scheduler priority and wait semantics.~~ **Fixed 2026-11-25:** both routes return `202 {job}`; `GET /jobs/{jobID}` serves any profile job. | Return a job and stream/poll, or cancel on request timeout; test 504 + delayed asset behavior. **Done:** async route + poll test; the 504 path is gone. |
-| `B-206` | Image POST returns `position: 0` before allocation. | Confirm the WebUI ignores the view today; other clients may not. | Re-read the row or return the allocated position; test the POST response. |
+| `B-206` | Image POST returns `position: 0` before allocation. | ~~Confirm the WebUI ignores the view today; other clients may not.~~ **Fixed 2026-11-24:** the insert reads the row back so the response carries the allocated position. | Re-read the row or return the allocated position; test the POST response. **Done:** image start-position test. |
 
 ### H2. Contract/semantics defects
 

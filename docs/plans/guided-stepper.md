@@ -51,7 +51,10 @@ independently in every surface.
 ## Shared step bodies
 
 Split the current guided forms into reusable bodies so the dialogs and the
-wizard mount the same implementation:
+wizard mount the same implementation. Since 2026-11-25 all three share
+`GuidedStepBase` (`guided-step-base.ts`): guide load, override diff, debounced
+preview, fit text, brief/review state, and error/retry live in the base; each
+body keeps only its properties, request hooks, accept event, and markup.
 
 - `guided-universe-step` — brief, connection, payload count, advanced prompt,
   result summary (from `guided-card-form`).

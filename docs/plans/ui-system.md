@@ -183,10 +183,19 @@ Data-driven, refreshable, searchable, or icon-bearing lists use the picker.
 
 ### 10. Composed flow kit (not a new control)
 
-- Extract the shared guided step controller/base from the three copied guided
-  bodies (`R-201`/D-147): guide load, override diff, debounced preview,
-  server-owned fit text, request sequencing, review/error state. The step
-  bodies become markup only.
+- Landed 2026-11-25: `GuidedStepBase` (`guided-step-base.ts`), a reactive
+  `LitElement` base class, owns the shared guided step shell from the three
+  copied bodies (`R-201`/D-147): guide load, override diff, debounced preview
+  with request sequencing, server-owned fit text, brief/review phase, and
+  error/retry. The step bodies are markup plus their own draft/accept hooks.
+- Decision: a base class, not a controller/mixin. The three steps are the only
+  consumers, all are `LitElement`, and the shared state is reactive
+  (`_brief`, `_step`, `_drafts`, `_tokens`, `_outputCap`, `_guideTemplate`,
+  `_guideSchema`). A controller would force every leaf to redeclare or forward
+  those fields and add `requestUpdate` plumbing; the base keeps one lifecycle
+  and one host contract. Keep pure helpers (`buildScenarioSource`,
+  `buildGreetingSource`, `fitsGuidedContext`, `guidedFitWarning`) as functions
+  so isolation stays possible without a DOM.
 - This is the test case for “compose, don't fork”: the same step body is used by
   the wizard and the standalone dialogs.
 
@@ -237,6 +246,14 @@ U1, U2, and targeted U3 are partly landed:
   `.muted` rules stay where a screen needs them, and semantic compound selectors
   (`.toast.error`, `.pill.error`, virtual-list's internal `.spacer`) are intact.
 
+- `GuidedStepBase` (`guided-step-base.ts`) replaced the three copied guided
+  step controllers (`R-201`/D-147): one guide load, override diff, debounced
+  preview with sequencing, fit text, brief/review state, and error/retry. The
+  universe/scenario/greeting steps keep only their properties, hooks, and
+  markup; the wizard and standalone dialog hosts are unchanged. Contract tests
+  cover the base (override set/absent, stale preview, fit text, retry) plus one
+  markup smoke test per step.
+
 Still U3/U5: remaining label-wrapper adoption, the last data-driven native
 selects if they become searchable, and appearance sliders.
 
@@ -281,9 +298,10 @@ selects if they become searchable, and appearance sliders.
 
 ### U4. Reorder, display list, composed flows
 
+- `GuidedStepBase` landed 2026-11-25; the three step controllers are now thin
+  markup/hook subclasses.
 - Extract `reorderable`; migrate the reorder screens.
 - Add `ui-list` only after two consumers are confirmed.
-- Extract the guided step base; delete the three duplicated step controllers.
 
 ### U5. Enforcement and cleanup
 
