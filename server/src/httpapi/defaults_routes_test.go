@@ -11,7 +11,46 @@ import (
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
 	"chronicles-decree/server/src/universe"
+	"chronicles-decree/server/src/user"
 )
+
+// TestDefaultsStaysShippedAfterProfileEdit pins the /defaults contract: it is
+// the original/seed view for reset, diff, and guided schema, never a copy of
+// profile overrides. Normal reads resolve through /profile/effective.
+func TestDefaultsStaysShippedAfterProfileEdit(t *testing.T) {
+	t.Parallel()
+	deps := newTestDeps(t, writeFixtureTree(t))
+	if _, err := deps.Users.Update(context.Background(), user.Profile{Name: "User"}); err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	mux := http.NewServeMux()
+	httpapi.Mount(mux, deps)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	if res := doJSON(t, http.MethodPatch, ts.URL+"/user",
+		`{"config":{"scroll":{"budget":{"compression":"high"}}}}`); res.StatusCode != http.StatusOK {
+		t.Fatalf("patch = %d", res.StatusCode)
+	}
+
+	res := doJSON(t, http.MethodGet, ts.URL+"/defaults", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("defaults = %d", res.StatusCode)
+	}
+	body := decodeBody(t, res)
+	scroll, _ := body["user"].(map[string]any)["scroll"].(map[string]any)
+	budget, _ := scroll["budget"].(map[string]any)
+	if budget["compression"] != "middle" {
+		t.Fatalf("defaults served profile value: %#v", budget["compression"])
+	}
+
+	res = doJSON(t, http.MethodGet, ts.URL+"/profile/effective", "")
+	body = decodeBody(t, res)
+	compression, _ := body["compression"].(map[string]any)
+	if compression["level"] != "high" {
+		t.Fatalf("effective compression = %#v", compression)
+	}
+}
 
 // TestDefaultsCatalogAndImport pins the shared starter/reload API: the catalog
 // lists shipped universes/characters, and the selection payload imports only

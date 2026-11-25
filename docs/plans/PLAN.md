@@ -7,6 +7,7 @@
 - [x] UI Plan 2 picker adoption: unified multi-mode `ui-picker` replaced `ui-select` + `ui-multiselect` — plan: [ui-picker.md](ui-picker.md) (landed 2026-11-25).
 - [x] UI Plan 2 utility-CSS sweep: `.muted`/`.error`/`.spacer` moved to `sharedStyles`, `#6fbf73` replaced with `var(--success)` (landed 2026-11-25).
 - [x] Correctness: `B-201`/`B-202` entity Imagine snapshot + async job response — plan: [entity-imagine-async.md](entity-imagine-async.md) (landed 2026-11-25).
+- [x] Correctness: `B-205` `/defaults` contract, `B-212` dead Imagine fields, `CO-07`/`CO-08` compression preview (landed 2026-11-25).
 
 ## Deferred
 

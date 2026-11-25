@@ -7,26 +7,18 @@ import {
   normalizeCompressorConfig,
 } from "./compressor";
 import type { CompressionDefaults } from "../api/types";
-import { api } from "../api/client";
+import { loadDefaults } from "./defaults";
 import { loadProfile, saveUserConfig } from "./profile";
 import { loadEffectiveConfig } from "./effective";
 
 const LS_KEY = "chronicles.compressor";
 
-let defaultsTask: Promise<CompressionDefaults | undefined> | null = null;
-
-/** One cached GET /defaults; the file is the shipped compression default. */
+/** The shipped compression block from the one shared /defaults cache. */
 function loadCompressionDefaults(): Promise<CompressionDefaults | undefined> {
-  if (!defaultsTask) {
-    defaultsTask = api.defaults
-      .get()
-      .then((defaults) => defaults.app?.compression)
-      .catch(() => {
-        defaultsTask = null;
-        return undefined;
-      });
-  }
-  return defaultsTask;
+  return loadDefaults().then(
+    (defaults) => defaults.app?.compression,
+    () => undefined,
+  );
 }
 
 export async function loadCompressorConfig(): Promise<CompressorConfig> {

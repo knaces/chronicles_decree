@@ -265,8 +265,9 @@ name is a 400 instead of a silent no-op.
 `GET /defaults` returns the merged app-level document plus a `sources` map. It
 is the original/seed-values view for reset/diff and the guided schema source,
 not the runtime owner for inherited settings. Editors read the resolved values
-from `GET /profile/effective` instead; only `state/defaults.ts` (guided and
-origin/diff display) still reads `/defaults`.
+from `GET /profile/effective` instead; the single shared cache
+`state/defaults.ts` (`loadDefaults`) serves guided/origin display and the
+compressor's shipped seed, and no other client code calls the route directly.
 
 ### Seed provenance (`profile_seed`, profile v19)
 
@@ -414,7 +415,7 @@ audit line reference was checked.
 | CO-16 | party-specialized window | `connection-forms.ts` wrote `min 24000` when blank | **fixed (C5)**: blank stores `0`, runtime treats `0` as unset |
 | CO-17 | compression level -> keep | `state/scroll.ts` mirrors `KeepForLevel` without normalizing case/space | **labelled (C6)**: display-only pending-draft hint; runtime reads the server value |
 | CO-18 | SQLite cache summary | `settings-system.ts` invents a 1 GiB reserve and repeats 8000/30/5000/16 | confirmed |
-| CO-19 | `/defaults` payload | two UI caches (`state/defaults.ts`, `state/config.ts`) | **resolved (C5)**: editors use `/profile/effective`; `/defaults` stays the origin/guided source |
+| CO-19 | `/defaults` payload | two UI caches (`state/defaults.ts`, `state/config.ts`) | **resolved 2026-11-25**: editors use `/profile/effective`; `/defaults` stays the origin/guided/compressor-seed source through the one `loadDefaults` cache |
 | CO-20 | debug switch spelling | server accepts `store_payload` and `storePayload`; UI writes camelCase | **removed (C4)**: snake only, UI encodes snake |
 | CO-21 | guided output reserve labels | no literal 4096/1024 labels found in the WebUI | **already fixed** (B-203) |
 | CO-22 | `ChatOptions.IgnoreTypedKeys` | declared, documented, never read | **removed (C4)** |

@@ -21,15 +21,13 @@ type EntityImageRequest struct {
 	Note        string   `json:"note,omitempty"`
 	Description string   `json:"description,omitempty"`
 	Tags        []string `json:"tags,omitempty"`
-	// Prompt is extra direction appended to the metadata prompt.
-	Prompt   string  `json:"prompt,omitempty"`
-	Negative string  `json:"negative,omitempty"`
-	Style    string  `json:"style,omitempty"`
-	Width    int     `json:"width,omitempty"`
-	Height   int     `json:"height,omitempty"`
-	Steps    int     `json:"steps,omitempty"`
-	CFG      float64 `json:"cfg,omitempty"`
-	Seed     int64   `json:"seed,omitempty"`
+	// Prompt is extra direction appended to the metadata prompt. Size, steps,
+	// CFG, and sampling defaults come from the profile image settings; only the
+	// seed is per-request so "Imagine" stays a one-shot action.
+	Prompt   string `json:"prompt,omitempty"`
+	Negative string `json:"negative,omitempty"`
+	Style    string `json:"style,omitempty"`
+	Seed     int64  `json:"seed,omitempty"`
 }
 
 // EntityImageResult is one generated image plus the final prompt text.
@@ -69,18 +67,6 @@ func (m *Manager) generateEntityImage(ctx context.Context, req EntityImageReques
 	}
 	if style := strings.TrimSpace(req.Style); style != "" {
 		settings.Style = style
-	}
-	if req.Width > 0 {
-		settings.Width = req.Width
-	}
-	if req.Height > 0 {
-		settings.Height = req.Height
-	}
-	if req.Steps > 0 {
-		settings.Steps = req.Steps
-	}
-	if req.CFG > 0 {
-		settings.CFG = req.CFG
 	}
 
 	backend, err := m.resolveImageBackendFrom(ctx, settings.ImageConnectionID, gen)

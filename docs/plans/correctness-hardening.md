@@ -51,7 +51,7 @@ no cross-window state rewrite, and no new owner.
 | **1** | `B-204` compression stale-write guard | Silent data correctness; isolated server/client/test path | `turn_routes.go`, `chatlog_compressed.go`, `api/client.ts`, `compressor.ts` + test |
 | **2** | Micro-batch `B-206`, `B-208`, `B-209`, `B-210`, `B-211` | One-line/one-file fixes with clear tests; reduces contract/cosmetic debt cheaply | image response, prompt group, guided code, two label/alias spots |
 | **3** | `B-203` guided fit labels, `B-207` greeting option | Small UI text/filter fixes; no component refactor | 3 guided steps + history filter |
-| **4** | `CO-16` party-specialized defaults; `CO-07`/`CO-08` compression preview | Small config-drift fixes; verify against Plan 1 C0 | connection form, lorebook preview/defaults |
+| **4** | `CO-16` party-specialized defaults; `CO-07`/`CO-08` compression preview — **landed 2026-11-25** (CO-16 in C5, CO-08 in C4, CO-07 preview derives from `KeepForLevel`) | Small config-drift fixes | connection form, lorebook preview/defaults |
 | **5** | `R-215` shared `lastChatConnection` helper; `CO-22`/`CO-24` dead-key removal | Mechanical, one at a time | state helper + few call sites |
 
 **Park until later:** Plan 1 seed migration, Plan 2 picker/component build,
@@ -75,8 +75,13 @@ If only one thing is done: **B-204**. If two: **B-204 + B-206**.
   character source label; entity admission-generation and async-route/job-poll
   tests.
 
-Still open: `B-205` contract/test work, `B-212`, `CO-16`, `CO-07`/`CO-08`, and
-the refactor/dead-code slices.
+- `B-205`, `B-212`, `CO-07`: `/defaults` contract pinned (one `loadDefaults`
+  cache; shipped values never follow profile edits), entity Imagine dead
+  width/height/steps/CFG removed (profile settings own them), and the lorebook
+  preview derives an omitted rate from the effective Scroll level.
+- `CO-16` and `CO-08` had already landed in scoped-configuration C5/C4.
+
+Still open: the refactor/dead-code slices.
 
 ## Re-review gate (H0)
 
@@ -108,11 +113,11 @@ to approved.
 
 | ID | Finding | Verify | Fix/test |
 |---|---|---|---|
-| `B-205` | `/defaults` contract is ambiguous; production serves originals while docs imply profile copy. | **Decided 2026-11-24:** `/defaults` = original/seed values for reset/diff; normal reads use the profile; chats store overrides only. No need to make `/defaults` the runtime owner. | Document/test the contract; collapse the duplicate UI cache; verify normal reads do not call `/defaults`; reclassify the bug as contract clarity. |
+| `B-205` | `/defaults` contract is ambiguous; production serves originals while docs imply profile copy. | ~~Ambiguity confirmed.~~ **Decided 2026-11-24:** `/defaults` = original/seed values for reset/diff; normal reads use the profile; chats store overrides only. | **Fixed 2026-11-25:** contract documented on the handler and in `configuration.md`; the second client cache collapsed onto `loadDefaults`; `TestDefaultsStaysShippedAfterProfileEdit` pins that a profile patch shows in `/profile/effective` but not `/defaults`. |
 | `B-207` | History origin filter promises `greeting` but omits it; `/continue` is unmarked. | Decide whether continue needs a persistent origin. | Add the greeting option; persist/undistinguish continue deliberately. |
 | `B-208` | `SourceActionWriter` is classified as `lore` for regex scope. | Confirm the action-writer instruction is an instruction surface. | Move to `GroupInstruction` or document/test the exception. |
 | `B-209` | Guided provider failure uses `code: provider_error` instead of `upstream`. | Confirm WebUI branching on codes. | Use `apperr.ErrUpstream`; keep `guided_invalid` documented. |
-| `B-212` | Entity Imagine request fields exist but the route cannot accept them. | Decide gallery/inspector parity. | Expose size/steps/CFG or remove the dead fields. |
+| `B-212` | Entity Imagine request fields exist but the route cannot accept them. | ~~Confirmed dead.~~ **Fixed 2026-11-25:** per-request `width`/`height`/`steps`/`cfg` removed from `chat.EntityImageRequest`; profile image settings own them, and only `seed` stays per-request. | Removed the dead fields; the gallery/inspector parity decision is deferred until an entity-side control exists. |
 
 ### H3. Shared server seams and job refactors
 
@@ -130,7 +135,7 @@ to approved.
 |---|---|---|---|
 | `R-206` | Context inspector hand-builds the sparse patch/clear list. | Confirm fields and save semantics. | Derive patch/clear from the shared override descriptors. |
 | `CO-06` | Budget constants re-declared in `scroll` and defaults. | Plan 1 C0. | One budget-default source; preview/engine share it. |
-| `CO-07`, `CO-08` | Compression keep `0.65` hardcoded; `compress_rate` dead. | Confirm the effective Scroll level is the intended owner. | Route lorebook preview and compression through `KeepForLevel`; delete `compress_rate`. |
+| `CO-07`, `CO-08` | Compression keep `0.65` hardcoded; `compress_rate` dead. | ~~Effective Scroll level confirmed as owner.~~ **Fixed 2026-11-25:** the lorebook preview derives an omitted rate via `KeepForLevel` and rejects `off`; `compress_rate` was removed in C4. | `TestPreviewCompressionUsesEffectiveLevel` covers shipped/high/off. |
 | `CO-09` | History pull defaults duplicated between chat and storage. | Confirm the client sends effective limits. | One default owner; test omitted `limit` behavior. |
 | `CO-10`, `CO-11` | Default concurrency and timeouts are unnamed literals. | List each layer's intended default. | Name the owner and document intentional overrides. |
 | `CO-26`, `CO-28` | Cache identity string and lore headers duplicated. | Compare formulas. | One identity helper; export lore headers. |
@@ -153,7 +158,7 @@ to approved.
 | `CO-23`, `D-203` | `ImageOptions` reserved prompt/scene fields are dead. | Confirm no consumer. | Trim/rename; Plan 1 records the owner. |
 | `CO-24` | `user.config` allows unread `tokens`/`state`/`lorebook`. | Confirm no reader/writer. | Remove from the allowed set. |
 | `CO-25` | Flat lorebook matcher fields were parsed/re-emitted. | **Done 2026-11-25**: removed from `Spec`/`ScoreSpec`/WebUI types; `character.Entry` maps its flat authoring object to `match`; no migration (unreleased). | — |
-| `CO-08` | `scroll.lore.compress_rate` dead. | Confirm. | Remove with the compression slice. |
+| `CO-08` | `scroll.lore.compress_rate` dead. | ~~Confirmed.~~ **Removed in C4** (scoped-configuration). | — |
 | — | `storage.NextImagePosition` dead; `chat.runReplyActions` duplicate body. | Confirm callers. | Delete. |
 | `B-203`, `B-210`, `B-211` | UI text/labels. | See H5. | Coordinate with Plan 2. |
 

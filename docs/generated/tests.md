@@ -448,7 +448,9 @@
 | `server/src/httpapi/chat_routes_test.go` | `TestPatchChatSettings` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestReplyRoute` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestSwipeRoutes` | test |
+| `server/src/httpapi/compression_preview_test.go` | `TestPreviewCompressionUsesEffectiveLevel` | test |
 | `server/src/httpapi/defaults_routes_test.go` | `TestDefaultsCatalogAndImport` | test |
+| `server/src/httpapi/defaults_routes_test.go` | `TestDefaultsStaysShippedAfterProfileEdit` | test |
 | `server/src/httpapi/entity_image_routes_test.go` | `TestCharacterImageRoutes` | test |
 | `server/src/httpapi/entity_image_routes_test.go` | `TestUniverseImageRoutes` | test |
 | `server/src/httpapi/entity_imagine_test.go` | `TestCharacterImagineRoute` | test |
