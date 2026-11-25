@@ -1,6 +1,7 @@
 # Correctness and system refactors
 
-**Status:** Active (planning) 2026-11-24. Absorbs the bug/refactor portions of
+**Status:** Active 2026-11-24; H3 seam design recorded 2026-11-25 in
+[server-seams.md](server-seams.md) (slices P1-P8, R-211 optional). Absorbs the bug/refactor portions of
 [source-audit-2026-11-24.md](../source-audit-2026-11-24.md), D-150, D-152,
 D-153, and the remaining actionable items from the earlier audits that are
 still open.
