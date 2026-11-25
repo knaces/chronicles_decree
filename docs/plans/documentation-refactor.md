@@ -14,10 +14,13 @@ verification pass. `subsystems/configuration.md` is current after Plan 1 C0-C6.
 before 2026-11-22 moved to `archive/logs/2026-11-foundation.md`, the
 `import-export-and-naming` stub deleted, and the legacy narratives
 (`systems`, `database`, `auth`, `routing`, `agent-reference`, `scrollcache`)
-bannered with their canonical owner.
-Remaining: per-page verification (9 pages `unverified extraction`) and folding
-the legacy narratives into their owners, guide/reference consolidation, docs QA
-(link/index checks), and archiving landed plans after their link rewrites.
+bannered with their canonical owner. Docs QA pass 2026-11-25: relative links
+check clean and the index gained the landed `ui-picker`,
+`entity-imagine-async`, and `server-seams` plans.
+Remaining: per-page verification (9 pages `unverified extraction`), folding
+the legacy narratives into their owners, guide/reference consolidation, an
+automated link/index check, and archiving landed plans after their link
+rewrites.
 **Related:** [scoped-configuration.md](scoped-configuration.md) (config matrix),
 [ui-system.md](ui-system.md) (component catalog),
 [correctness-hardening.md](correctness-hardening.md).

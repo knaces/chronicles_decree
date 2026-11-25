@@ -1,6 +1,6 @@
 # UI system: component library and shared design foundation
 
-**Status:** Active (planning) 2026-11-24; U2 picker family landed 2026-11-25. Absorbs
+**Status:** Active; U2 picker family and D-147 landed 2026-11-25. Absorbs
 [ui-components.md](../ui-components.md), [theming.md](../theming.md), the
 component rules from [refactors.md](refactors.md), D-139, D-146, D-147, and the
 UI portions of the audit (`R-201..R-210`, `D-204`, `D-205`, `D-207`, `B-203`,

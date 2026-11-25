@@ -18,3 +18,6 @@
 - [ ] `D-154` documentation Tier 1/Tier 2 verification passes (pages carry `unverified extraction` until then).
 - [ ] `D-157` connection-panel quick set for profile connection-type defaults.
 - [ ] `D-158` guided content scopes (chained character generation, guided lorebook scope).
+- [ ] `R-208` token/timestamp formatter unification (decide per-surface rounding first).
+- [ ] `R-215`/`R-216` shared `lastChatConnection` and store-backed panels (with Plan 2).
+- [ ] `R-211` image stage with P9 (confirm negative-prompt/snapshot differences first); `R-212`/`R-213` stay parked as high-churn.

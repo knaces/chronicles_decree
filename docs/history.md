@@ -3,6 +3,30 @@
 Phase-level log of milestones and decisions. Add an entry at the end of each
 phase; do not log every commit here.
 
+## 2026-11-25 - Guided step base and correctness close-out
+
+**Scope**
+- Added `GuidedStepBase`, a reactive LitElement base (chosen over a
+  controller/mixin) that owns guide load, override diff, debounced
+  request-sequenced preview, server `output_cap` fit text, brief/review state,
+  and error/retry. The universe/scenario/greeting steps are now markup plus
+  hooks; the wizard and standalone dialog hosts are unchanged (D-147).
+- Closed the behavior/cleanup slices in `correctness-hardening.md`: continue
+  origin exposed in the history filter, debug image lab canonicalized on
+  `IMAGE_FOCUS`/`free`, dead `storage.NextImagePosition` and
+  `chat.extractReplyBlocks` removed, and context-inspector overrides routed
+  through `sparseFields`/`clearFields`.
+- Docs QA: `docs/README.md` gained the landed `ui-picker`,
+  `entity-imagine-async`, and `server-seams` plans, `D-147` moved to
+  `archive/deferred-resolved.md`, and stale `NextImagePosition` references in
+  the image-history plan were corrected.
+
+**Open**
+- The nine subsystem pages still need their per-page verification passes
+  (D-154).
+- `R-208`, `R-215`/`R-216`, `R-211`, and the parked H3 refactors are deferred;
+  product queue is `D-143`, `D-157`, `D-158`.
+
 ## 2026-11-25 - Tier 1 architecture trimmed
 
 **Scope**

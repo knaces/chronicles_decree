@@ -15,12 +15,13 @@ already exists for turns; images should use it instead of always appending.
 - `image` rows carry `position REAL`, `anchor_turn_id`, `variant_of`, `status`,
   `origin`, prompt/generation metadata, and the media path. Display is ordered by
   `position, id`; images are never chatlog rows and never enter the Scroll.
-- `storage.NextImagePosition` places every new image after the newest turn/image
-  (`max(chatlog.position, image.position) + 1000`).
-- `chat.StartImage` always uses `NextImagePosition`; it anchors to the latest
+- `storage.CreateImage` assigns a zero `Position` inside the INSERT: it appends
+  after `max(chatlog.position, image.position) + 1000`, so concurrent jobs
+  cannot share a position. A positive `Position` is honored.
+- `chat.StartImage` appends through `CreateImage`; it anchors to the latest
   assistant turn unless `turn_id` is supplied.
 - `chat.RegenerateImage` copies the source prompt/anchor/negative/focus and
-  `variant_of` root, but also calls `NextImagePosition`; the UI collapses the
+  `variant_of` root, and appends through `CreateImage`; the UI collapses the
   variant group into one card, so group order can drift from the original card.
 - Routes: `GET/POST /chats/{id}/images`, `GET /chats/{id}/images/{imageID}`,
   `POST .../regenerate`, `DELETE .../{imageID}`. There is no move, insert-at, or
@@ -46,7 +47,8 @@ already exists for turns; images should use it instead of always appending.
 - `/image` and the Image lab keep the tail-insert default.
 - Add "generate here" to a turn/card/inspector and an explicit insert target:
   `before_turn_id`, `after_image_id`, or a raw `position` (validated against
-  existing rows). The new row gets the computed midpoint, not `NextImagePosition`.
+  existing rows). The new row gets an explicit midpoint position instead of the
+  append default.
 - Default anchor: the nearest turn before the insertion point; an explicit
   `turn_id` still wins.
 - Raw prompts and scene/textgen prompts use the same insertion contract.

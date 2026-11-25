@@ -1,16 +1,16 @@
 # Correctness and system refactors
 
-**Status:** Active 2026-11-24; H3 seam design recorded 2026-11-25 in
-[server-seams.md](server-seams.md) (slices P1-P8, R-211 optional). Absorbs the bug/refactor portions of
+**Status:** Landed 2026-11-25; H3 refactors deferred (recorded in
+[server-seams.md](server-seams.md); P1-P8 landed, `R-211` optional). Absorbs the bug/refactor portions of
 [source-audit-2026-11-24.md](../source-audit-2026-11-24.md), D-150, D-152,
 D-153, and the remaining actionable items from the earlier audits that are
 still open.
 **Related:** [scoped-configuration.md](scoped-configuration.md) (ownership and
 seeds), [ui-system.md](ui-system.md) (UI foundation),
 [documentation-refactor.md](documentation-refactor.md).
-**Re-review:** every finding is provisional. Several are likely intentional
-layering or design choices; do not code until the workstream's review gate
-confirms the behavior and the chosen fix.
+**Re-review:** closed by the 2026-11-25 close-out; the status tables below are
+the record. `R-208`, `R-215`/`R-216`, and the H3 refactors remain deferred and
+should be re-reviewed again before implementation.
 
 ## Why
 
@@ -167,7 +167,7 @@ to approved.
 | `B-210` | Character source label differs between picker and library. | ~~Confirmed.~~ **Fixed 2026-11-24:** `api/naming.ts` owns `characterSourceLabel`/`characterSourceKey`; both screens call them. | One shared label/key pair. |
 | `B-211` | Cleared image focus saves legacy `freefocus`. | ~~Confirmed.~~ **Fixed 2026-11-25:** commands canonicalize aliases to `free`, and the debug image lab now starts from `IMAGE_FOCUS`/`free` instead of its own legacy list. | Canonical write surfaces; server aliases still accept old rows. |
 | `R-208` | Three token formatters and nine ad-hoc timestamp formats. | **Deferred:** desired rounding differs per surface and the unification is a wide, test-heavy refactor. | One token formatter and one turn time helper. |
-| `R-215`, `R-216` | `lastChatConnection` four owners; two `/defaults` caches; panel-local `SessionInfo`/list caches. | **Deferred:** needs store/bus coverage plus the Plan 2 component work. | Shared key helper, one defaults cache, store-backed panels (coordinate Plan 2). |
+| `R-215`, `R-216` | `lastChatConnection` four owners; panel-local `SessionInfo`/list caches. | **Deferred:** needs store/bus coverage plus the Plan 2 component work. The two `/defaults` caches were consolidated in B-205. | Shared key helper, store-backed panels (coordinate Plan 2). |
 
 ### H6. Dead code and config cleanup
 

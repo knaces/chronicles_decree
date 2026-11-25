@@ -30,11 +30,11 @@ changes, edit the owning page in place; do not append an update section.
 | [http.md](http.md) | unverified extraction | Mount/deps, route families, decode/write shape, error codes, middleware, SSE transports | `server/src/httpapi`, `server/src/apperr` |
 | [security.md](security.md) | unverified extraction | Auth modes, accounts, session families/rotation, attestation/step-up, spaces, admin, keys in backups | `server/src/auth`, `server/src/bootstrap`, `server/src/space` |
 | [ui.md](ui.md) | unverified extraction | Shell, state modules, API client, component catalog, tokens/theming, menus, mobile, prompt commands, PWA | `webui/app/src` |
-| [configuration.md](configuration.md) | current (C0-C3) | Scope model, owner matrix, resolution chains, materialized seeds, second owners, dead keys | `server/src/defaults`, `server/src/user`, `server/src/chatsettings`, `server/src/space`, `defaults/` |
+| [configuration.md](configuration.md) | current (C0-C6) | Scope model, owner matrix, resolution chains, materialized seeds, second owners, dead keys | `server/src/defaults`, `server/src/user`, `server/src/chatsettings`, `server/src/space`, `defaults/` |
 
-`configuration.md` is the Plan 1 C0 inventory; the C1 seed contract is decided
-but not implemented, so the seed rows describe the target and the rest describes
-today's code.
+`configuration.md` reflects the completed Plan 1 C0-C6: the seed store,
+provenance/outdated state, effective values, and UI provenance are live, and the
+page describes shipped behavior rather than a target contract.
 
 ## Existing curated docs
 

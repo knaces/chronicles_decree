@@ -16,6 +16,12 @@ IDs; promotion to `D-###` is recorded at the end.
 workstream review confirms the code path and the intended design. Code facts
 are high confidence; design intent is medium; ownership choices are open. Do
 not implement from this document alone. `R2` is a review marker, not a plan ID.
+The workstreams have since executed: fix status and remaining deferrals live in
+[plans/correctness-hardening.md](plans/correctness-hardening.md),
+[plans/scoped-configuration.md](plans/scoped-configuration.md),
+[plans/server-seams.md](plans/server-seams.md), and
+[plans/ui-system.md](plans/ui-system.md); the rows below are the original
+evidence, not the current status.
 
 ## Workstream map
 
@@ -336,10 +342,11 @@ These are the first `CO-###` candidates for
   (CO-22), `ImageOptions` reserved fields (CO-23), `user.config.tokens/state/lorebook`
   (CO-24), top-level lorebook matcher fields (CO-25), and vector-retrieval
   fields (D-119/deferred) are stored and partially validated but unread.
-- `storage.NextImagePosition` is dead: `CreateImage` now allocates inside the
-  INSERT (`storage/image.go:50-85,289-309`). Remove the second position owner.
-- `chat/actions.go:24-33` defines `runReplyActions` and `extractReplyBlocks`
-  with identical bodies; only the latter has callers.
+- `storage.NextImagePosition` was dead (removed 2026-11-25): `CreateImage`
+  allocates inside the INSERT (`storage/image.go:50-85`).
+- `chat/actions.go` defined `runReplyActions` and `extractReplyBlocks` with
+  identical bodies; `extractReplyBlocks` was removed 2026-11-25 (callers use
+  `runReplyActions`).
 
 ## Doc / code drift (to fix with the findings)
 
