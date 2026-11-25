@@ -27,7 +27,7 @@ markers.
 
 - Implement or delete the temporary behavior.
 - Remove the marker and any compatibility shim.
-- Update [deferred.md](deferred.md) if it tracked the item.
+- Update [PLAN.md](plans/PLAN.md) if it tracked the item.
 - Regenerate docs and run `scripts/check`.
 
 ## Known intentional temporary areas

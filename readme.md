@@ -19,7 +19,7 @@ A narrative scenario chat system designed for more effective and efficient long 
 This software is in a usable but early development stage. There still may have some rough edges here and there until it is polished.
 
 ## Documentation
-- [docs/README.md](docs/README.md) — index of curated and generated docs.
+- [docs/subsystems/README.md](docs/subsystems/README.md) — subsystem and curated-guide index.
 - [docs/agent-reference.md](docs/agent-reference.md) — repo map, commands, and change guide.
 - [docs/auth.md](docs/auth.md) — accounts, sessions, profile spaces, LAN setup.
 - [docs/sharing.md](docs/sharing.md) — export/import bundles and the shared folder.

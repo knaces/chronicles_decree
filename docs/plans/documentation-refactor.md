@@ -1,22 +1,27 @@
 # Documentation restructure
 
-**Status:** Partially landed 2026-11-24; archive hygiene 2026-11-25. New
-workstream (D-154); absorbs the doc-drift section of
-[source-audit-2026-11-24.md](../source-audit-2026-11-24.md) and the index gaps
-in `docs/README.md`.
+**Status:** Partially landed 2026-11-24; archive hygiene, history retirement, and
+index pruning 2026-11-25. New workstream (D-154); absorbs the doc-drift section
+of [the archived source audit](../archive/audits/source-audit-2026-11-24.md)
+and the former docs index.
 Landed: Tier 1 `ARCHITECTURE.md`, the `docs/subsystems/` skeleton + index, the
 `docs/archive/` read/write policy, and the `AGENTS.md` split (246 lines but
 ~182 KB of single-bullet subsystem prose → ~18 KB of rules, commands, and
 links). Migrated pages carry `status: unverified extraction` until their
 verification pass. `subsystems/configuration.md` is current after Plan 1 C0-C6.
 2026-11-25 archive hygiene: resolved `D-###` rows moved to
-`archive/deferred-resolved.md` (deferred.md is open-only, 42 rows), history
-before 2026-11-22 moved to `archive/logs/2026-11-foundation.md`, the
-`import-export-and-naming` stub deleted, and the legacy narratives
-(`systems`, `database`, `auth`, `routing`, `agent-reference`, `scrollcache`)
-bannered with their canonical owner. Docs QA pass 2026-11-25: relative links
-check clean and the index gained the landed `ui-picker`,
-`entity-imagine-async`, and `server-seams` plans.
+`archive/deferred-resolved.md`; history before 2026-11-22 moved to
+`archive/logs/2026-11-foundation.md`; the `import-export-and-naming` stub
+deleted; and the legacy narratives (`systems`, `database`, `auth`, `routing`,
+`agent-reference`, `scrollcache`) bannered with their canonical owner. History
+retirement 2026-11-25: the active `docs/history.md` was closed and deleted;
+checkpoints now go only to `archive/logs/YYYY-MM-DD.md`. A bounded LLM reference
+history (maximum 20 entries, pruned at every checkpoint) is allowed only if
+later needed. The nested `docs/plans/archive/` folder was removed and its record
+moved to `archive/plans/2026-11-25.md`. Index pruning 2026-11-25: `docs/README.md`
+was removed as duplicate/stale, the old 40-row deferred list was merged into
+[PLAN.md](PLAN.md) under Unverified / old, and the 2026-11-24 source audit moved
+to `archive/audits/`.
 Remaining: per-page verification (9 pages `unverified extraction`), folding
 the legacy narratives into their owners, guide/reference consolidation, an
 automated link/index check, and archiving landed plans after their link
@@ -26,7 +31,9 @@ rewrites.
 [correctness-hardening.md](correctness-hardening.md).
 **Re-review:** every existing doc claim is unverified until its inventory row is
 reviewed against code. Do not treat an append-only history entry or a landed
-plan as current behavior.
+plan as current behavior. The status header and newest dated landed entry
+outrank older body tables and "remaining" lists; only an active `PLAN.md` item
+authorizes work, and a stale note is corrected or archived rather than followed.
 
 ## Why
 
@@ -34,8 +41,9 @@ The docs are extensive but not reliably referenceable:
 
 - `AGENTS.md` and `readme.md` carry subsystem prose that is restated in
   `docs/systems.md`, plans, deferred items, and history; the copies drift.
-- `docs/history.md` is an append log used as a spec. A latest entry claims
-  guided fixed reserves were removed while the UI still prints 4,096/1,024.
+- `docs/history.md` was an append log used as a spec. A latest entry claimed
+  guided fixed reserves were removed while the UI still printed 4,096/1,024.
+  It is retired; checkpoints now live in `archive/logs/` and are never specs.
 - Plans are left open after landing and keep being edited as if current.
 - The same fact appears in a curated doc, a generated doc, and a plan with
   different wording; readers grep to decide which is true.
@@ -60,9 +68,10 @@ row.
 1. **Targeted canonical updates:** when a system/plan is touched, update its
    canonical page and fix the specific stale claim instead of appending another
    “update” section.
-2. **Keep the index current:** new audits/plans go into `docs/README.md`
-   immediately; stale plans are marked absorbed/archived when their successor
-   lands.
+2. **Keep the index current:** new current pages and active plans go into
+   `docs/subsystems/README.md` and `docs/plans/PLAN.md` immediately; audits are
+   archived after promotion, and stale plans are marked absorbed/archived when
+   their successor lands.
 
 This plan is the target, not a request to rewrite every page now.
 
@@ -195,8 +204,9 @@ Then:
 - **Tests** — which tests pin the invariants (link generated tests).
 - **Change checklist** — what else must change when this invariant moves.
 
-Keep append-only “update 2026-…” sections out of current pages; put them in
-`history.md` or a decision record.
+Keep append-only “update 2026-…” sections out of current pages; put transient
+checkpoints in `archive/logs/YYYY-MM-DD.md` and durable decisions in the owning
+subsystem page.
 
 ## Archive policy (Tier 3)
 
@@ -322,7 +332,7 @@ and links. Anything an agent needs *only when touching that subsystem* moves out
   commands and one canonical command table.
 - Replace hand-written route/schema/default/test lists with links to
   `docs/generated/*`; keep curated caveats only.
-- Add a “start here” task map to `docs/README.md`:
+- Add a "start here" task map to `docs/subsystems/README.md`:
   “change a prompt” → prompting; “add a setting” → config; “add a component” →
   ui; “debug a reply” → generation/chat; “add a route” → routes/generated.
 
@@ -337,14 +347,14 @@ and links. Anything an agent needs *only when touching that subsystem* moves out
   for current work.
 - Remove superseded pages and duplicate append sections. Prefer deletion over a
   “legacy” page; git history keeps it.
-- Keep `history.md` chronological and explicitly non-authoritative for current
-  behavior.
+- Keep chronology out of the active docs: compact checkpoints go to
+  `docs/archive/logs/YYYY-MM-DD.md`; current behavior stays in Tier 2.
 
 ### D5. Docs QA
 
 - Link checker for relative links and anchors.
-- Index check: every curated doc is listed in `docs/README.md`; every active
-  plan is in the plan table.
+- Index check: every curated doc is listed in `docs/subsystems/README.md`;
+  every active plan is in `docs/plans/PLAN.md`.
 - Component check: every `components/ui/*` component is in
   `docs/ui-components.md` and the UI kit (or explicitly internal).
 - Config check: every config key in the owner matrix has a scope/owner (Plan 1
@@ -372,14 +382,15 @@ D0 inventory will confirm:
 
 - `readme.md` + `AGENTS.md` + `docs/systems.md` + `docs/agent-reference.md`
   overlap on packages, flows, commands, and conventions.
-- `docs/history.md` is the largest append log and contains claims that are no
-  longer true (guided reserves, menu order, state notes).
+- `docs/history.md` was the largest append log and contained claims that were no
+  longer true (guided reserves, menu order, state notes). It was deleted on
+  2026-11-25; git history keeps it.
 - `docs/plans/` contains landed plans still read as current
   (`foundation-replan`, `foundation-hardening`, `refactors`,
   `profile-definitions`, `guided-*`, `scroll-*`).
-- `docs/deferred.md` is a 150-row table mixing resolved history, active work,
-  and future ideas; resolved rows should move to history/archive or be deleted
-  after the audit closes.
+- The former `docs/deferred.md` mixed resolved history, active work, and future
+  ideas; on 2026-11-25 its 40 open rows moved into the Unverified / old section
+  of `docs/plans/PLAN.md` and the file was deleted.
 - `docs/source-audit-*` are useful evidence but not current behavior; link them
   from plans, do not treat them as specs.
 - `docs/generated/*` is trustworthy; curated copies of its facts are not.
@@ -398,12 +409,15 @@ D0 inventory will confirm:
 
 1. Is `docs/systems.md` split into the proposed system pages, or kept as one
    page with anchors? Splitting is cleaner but creates migration churn.
-2. Do we keep `history.md` as a single chronological log? Yes — behavior
-   invariants live in Tier 2, superseded decisions go to
-   `docs/archive/legacy-patches.md`, and history stays a milestone chronology.
+2. Do we keep `history.md` as a single chronological log? No — retired and
+   deleted 2026-11-25. Behavior invariants live in Tier 2, superseded decisions
+   go to `docs/archive/legacy-patches.md`, and checkpoints go to daily
+   `docs/archive/logs/YYYY-MM-DD.md` entries. A bounded LLM reference history is
+   allowed only if needed: last 20 entries maximum, pruned every checkpoint.
 3. Which landed plans are still cited as current and must be archived first?
-4. Should `deferred.md` keep resolved rows for audit history, or move them to
-   an archive table? It is already hard to scan.
+4. The deferred list no longer keeps resolved rows: open/unverified rows live
+   in `PLAN.md`, and resolved rows already moved to
+   `docs/archive/deferred-resolved.md`.
 5. What counts as “useless” documentation: superseded designs, file
    inventories, duplicate prose, or anything not linked from the index? Define
    the deletion rule in D1.
@@ -414,7 +428,8 @@ D0 inventory will confirm:
 
 ## Acceptance criteria
 
-- `docs/README.md` is a task map and every curated doc has one canonical home.
+- `docs/subsystems/README.md` is the curated-doc index and every curated doc
+  has one canonical home; the former `docs/README.md` is gone.
 - `AGENTS.md`/`readme.md` are slim and link to canonical pages instead of
   restating subsystem detail.
 - Every active plan is listed; landed plans are archived after extraction.

@@ -28,7 +28,16 @@ explicit instead of discovering it during a deployment.
 | Entity revision | free-form dotted numeric | `created_by` + `version` on universe/character cards | Content revision, not the app version; only a same-creator, strictly higher version upgrades in place. |
 | HTTP API | unversioned | `server/src/httpapi` routes | Server and UI ship together. No `/v1` prefix until an external API client exists. |
 | Defaults / config | additive keys | `defaults/configs/app.json`, `user.config` | Never reuse or repurpose a key; normalize old spellings in one reader; remove a spelling only on a major. |
-| Prompt text | not versioned | `defaults/defines/*.json` + profile overrides | Text changes are behavior changes: record them in `history.md`, do not encode them in a schema version. |
+| Prompt text | not versioned | `defaults/defines/*.json` + profile overrides | Text changes are behavior changes: record them in the day's `docs/archive/logs/YYYY-MM-DD.md` entry, do not encode them in a schema version. |
+
+## Changelog
+
+There is no `CHANGELOG.md` yet; do not add one speculatively. If release-level
+history gets a real consumer (human or LLM), add a root-level `CHANGELOG.md` with
+one section per released version/tag. It is an application file: not part of
+the docs index, not an agent read target, and never used for current behavior.
+When it grows, move closed major-version sections to
+`docs/archive/notes/changelog/`.
 
 ## Rules
 
@@ -73,8 +82,9 @@ explicit instead of discovering it during a deployment.
       semantics change (usually they do not).
 - [ ] Release: annotated SemVer tag, clean tree, package `VERSION`, and
       `chronicles-server -version` verified against the tag.
-- [ ] Docs: this page, `database.md`, `sharing.md`, `deploy.md`, and
-      `history.md` updated where the change is user-visible.
+- [ ] Docs: this page, `database.md`, `sharing.md`, `deploy.md`, and the
+      `docs/archive/logs/YYYY-MM-DD.md` entry updated where the change is
+      user-visible.
 
 ## Recommended sequence
 

@@ -2,7 +2,7 @@
 
 **Status:** Landed 2026-11-25; H3 refactors deferred (recorded in
 [server-seams.md](server-seams.md); P1-P8 landed, `R-211` optional). Absorbs the bug/refactor portions of
-[source-audit-2026-11-24.md](../source-audit-2026-11-24.md), D-150, D-152,
+[the archived source audit](../archive/audits/source-audit-2026-11-24.md), D-150, D-152,
 D-153, and the remaining actionable items from the earlier audits that are
 still open.
 **Related:** [scoped-configuration.md](scoped-configuration.md) (ownership and

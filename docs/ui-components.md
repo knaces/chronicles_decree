@@ -156,8 +156,8 @@ example.
 - **Known conformance debt (2026-11-24):** utility classes and label wrappers
   are still copied in older screens, and data-driven native selects remain in a
   few places. Settings tabs, hand-rolled modals, chat splitters, and the
-  unified `ui-picker` now use the shared primitives. See
-  [source-audit-2026-11-24.md](source-audit-2026-11-24.md) and D-146.
+  unified `ui-picker` now use the shared primitives. See D-146 in
+  [plans/PLAN.md](plans/PLAN.md).
 
 ## Component authoring checklist
 

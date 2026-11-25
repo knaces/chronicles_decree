@@ -2,8 +2,8 @@
 
 > **Status:** closed 2026-11-22. The foundation sequence (A/B/C/D packets,
 > FR-00..FR-26, D-105 storage ownership, and R1-R4 refactors) is complete; the
-> open deferrals are tracked in [deferred.md](../deferred.md) and the remaining
-> feature plans are indexed in [docs/README.md](../README.md). This file is the
+> open deferrals are tracked in [PLAN.md](PLAN.md) (Unverified / old) and the
+> remaining feature plans are indexed in [subsystems/README.md](../subsystems/README.md). This file is the
 > execution record and stops being edited.
 >
 > It superseded the **sequencing** of
@@ -336,7 +336,7 @@ Verified drift to fix in FR-00 (no behavior change):
 
 | Doc | Claim | Reality |
 |---|---|---|
-| `docs/README.md:34-49` | `foundation-hardening.md` is the active plan | Landed; this plan is active |
+| Former docs index | `foundation-hardening.md` is the active plan | Landed; this plan is active |
 | `AGENTS.md:78` | "new sequencing lives in `docs/plans/roadmap.md`" | Sequencing lives in the active plan (now `foundation-replan.md`) |
 | `AGENTS.md` party paragraph | `chat/party.go` = types/settings/validation | Split into `party_triggers.go` / `party_settings.go` / `party_roster.go` |
 | `AGENTS.md:73` | "below 560px the workspace drops the prompt splitter" | The splitter/height rule is 720px; 560px is the composer tools row |
@@ -373,7 +373,7 @@ them.
 Measured 2026-11-21. Since then D-012 (component directories), D-053 (guided
 cards), QUAL-09 (WebUI coverage), the frontend error boundary, and the
 `v0.1.0` tag landed, and D-096/D-097 were resolved. The live open set is
-[deferred.md](../deferred.md); this table is the snapshot that drove the
+[PLAN.md](PLAN.md) (Unverified / old); this table is the snapshot that drove the
 replan.
 
 These are the real remaining gaps. "Feature" ones are the optional track.
@@ -802,7 +802,7 @@ the existing owner it extends. "It was easier to add a new one" is not a reason.
 
 **FR-00 — Docs reconciliation (S) — landed 2026-11-21.** Every row in §C was
 applied; `foundation-hardening.md` is marked landed with a successor pointer;
-`docs/README.md`, `roadmap.md`, `versioning.md`, and the `AGENTS.md` sequencing
+the docs index, `roadmap.md`, `versioning.md`, and the `AGENTS.md` sequencing
 pointer are re-indexed; stale Go comments report the shipped defaults tree. No
 code behavior changed.
 
@@ -816,7 +816,8 @@ now use the shared `downloadJson`; `party-config.test.ts` is
 build are green.
 
 **FR-02 — Release hygiene (S).** After R0/R1 is committed: clean tree, annotated
-`v0.1.0`, verify `-version`, and record the decision in `history.md`. Do not
+`v0.1.0`, verify `-version`, and record the decision in the archive checkpoint
+log. Do not
 declare 1.0.
 
 ### Wave R1 — Integrity and lifecycle (do before any new consumer)
@@ -1117,7 +1118,7 @@ name the one existing mechanism it extends (job runner, action registry,
 gallery helper, contributor, driver) and
 must not add a new prompt/route/settings path.
 
-Also carried by `deferred.md` without new sequencing: D-026/D-028 (command
+Also carried by `PLAN.md` without new sequencing: D-026/D-028 (command
 bus / `MenuController`, trigger-based), D-073 (Connections IA redesign), D-084
 (block party regeneration), and D-008/D-010/D-015 (local race run, blocking
 E2E job, response-shape docs).
@@ -1153,7 +1154,7 @@ the next audit does not reopen them:
 0. **Reuse before adding (standing instruction).** Do not design a new
    mechanism when an existing one can be adapted. Every packet names the
    existing owner/seam it extends; if there is no seam, record the gap in
-   `deferred.md` before writing new code. See `AGENTS.md` → "Working principle".
+   `PLAN.md` before writing new code. See `AGENTS.md` → "Working principle".
 1. **Golden test first.** Prompt arrays, wire bodies, gallery mutations, budget
    trimming, import actions, and the job/SSE event sequence are load-bearing.
 2. **One mechanism, one implementation.** Two consumers before a shared module;
@@ -1169,8 +1170,8 @@ the next audit does not reopen them:
    `scripts/check` at each wave boundary.
 6. **Schema:** dev rebuilds are allowed while undeployed, but a released shape
    follows `versioning.md` (append a migration, bump the version, regenerate).
-7. **Wave close:** one `history.md` entry, update `deferred.md` for slips, prune
-   `scratchpad.md`.
+7. **Wave close:** one `docs/archive/logs/YYYY-MM-DD.md` entry, update
+   `PLAN.md` for slips, prune `scratchpad.md`.
 
 ## Dependencies
 

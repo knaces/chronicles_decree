@@ -294,7 +294,8 @@ New `components/library/guided-scenario-form.ts` (stateless one-draft dialog):
   `universe-editor.test.ts` — G.Add, append/expand, collision handling.
 - `state/guided-scenario.ts` + test.
 - `docs/plans/guided-scenario.md`, `docs/routing.md`, `docs/systems.md`,
-  `AGENTS.md`, `docs/deferred.md`, `docs/history.md`.
+  `AGENTS.md`, `docs/plans/PLAN.md`, and the day's
+  `docs/archive/logs/YYYY-MM-DD.md` entry.
 
 **Verification**
 - `go test ./src/guided ./src/defaults ./src/httpapi`

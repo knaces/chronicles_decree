@@ -51,6 +51,7 @@ These stay alongside the subsystem pages and are linked, not duplicated:
 | [../auth.md](../auth.md) | Auth design narrative; `security.md` links here |
 | [../testing.md](../testing.md), [../performance.md](../performance.md) | Operational detail, outside the tiers |
 | [../sharing.md](../sharing.md), [../deploy.md](../deploy.md) | Guides |
+| [../versioning.md](../versioning.md) | Build, schema, sharing-format, and API version rules |
 
 ## Verification pass (one page at a time)
 
@@ -61,4 +62,4 @@ These stay alongside the subsystem pages and are linked, not duplicated:
    that only describes file layout.
 3. Replace the banner with `**Status:** current (verified <date>)`.
 4. Fix the cross-links in [../../ARCHITECTURE.md](../../ARCHITECTURE.md) and
-   [../README.md](../README.md).
+   this index.

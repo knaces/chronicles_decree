@@ -96,8 +96,9 @@ Grouping is assembled in the Scroll, not in the UI, so every consumer
 - `webui/app/src/api/types.ts` — `InstructGrouping` on `Defaults.user`
   and `Config`.
 - `webui/app/src/components/settings/settings-profile.ts` — editor.
-- Docs: `AGENTS.md` (Scroll static order note), `docs/systems.md`,
-  `docs/history.md`, `docs/archive/priority-audit.md` sequencing note.
+- Docs: `AGENTS.md` (Scroll static order note), `docs/systems.md`, the day's
+  `docs/archive/logs/` entry, and the `docs/archive/priority-audit.md`
+  sequencing note.
 
 ## Tests
 

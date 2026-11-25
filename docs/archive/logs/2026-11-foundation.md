@@ -1,6 +1,6 @@
 # History: 2026-11-21 and earlier
 
-Archived 2026-11-25 from [../../history.md](../../history.md). Historical
+Archived 2026-11-25 from `docs/history.md`. Historical
 chronology only; never current behavior.
 
 ## 2026-11-21 - Foundation replan (analysis, no behavior change)

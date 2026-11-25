@@ -277,9 +277,9 @@ The universe editor uses the same shape with `api.universes.get(name)`.
   the async response and generic job route.
 - `docs/ui-components.md`: correct the `image-gallery` row (`images`,
   `imageUrl`, `ops`, `disabledHint`; `gallery-change`; async Imagine ops).
-- `docs/deferred.md` D-150: mark resolved; `docs/plans/correctness-hardening.md`
-  H1/status: `B-201`/`B-202` fixed; `docs/source-audit-2026-11-24.md`: update
-  the two findings and the "not implemented" note.
+- D-150 in `docs/plans/PLAN.md` (Unverified / old): mark resolved;
+  `docs/plans/correctness-hardening.md` H1/status: `B-201`/`B-202` fixed; the
+  archived source audit keeps the original findings as evidence.
 - `docs/plans/PLAN.md`: link this plan from the active item.
 - Regenerate `docs/generated` with `scripts/docs.ps1`.
 

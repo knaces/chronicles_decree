@@ -13,7 +13,7 @@ Absorbs [config-ownership.md](config-ownership.md) as its audit appendix (D-145)
 the materialization/seed work in D-138, the seed-update notification project
 D-143, and D-148/D-151; D-155 (starter selection) and `CO-25` landed after the
 plan closed, and D-158 records the remaining guided content scopes.
-**Audit source:** [source-audit-2026-11-24.md](../source-audit-2026-11-24.md)
+**Audit source:** [archived source audit](../archive/audits/source-audit-2026-11-24.md)
 `CO-*`, `D-201`, `D-206`, `B-205`, `R-207`, `R-215`.
 **Re-review:** every item in this plan is provisional until the inventory phase
 below confirms the current code and the intended ownership. Do not refactor

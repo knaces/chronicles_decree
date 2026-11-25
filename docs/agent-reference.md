@@ -7,8 +7,8 @@
 
 Start here when working in this repository. Current behavior is canonical in
 [../ARCHITECTURE.md](../ARCHITECTURE.md) and
-[subsystems/](subsystems/README.md); [README.md](README.md) indexes the whole
-documentation set, and `readme.md` at the repo root is the conceptual overview.
+[subsystems/](subsystems/README.md); the subsystem index also maps the curated
+guides, and `readme.md` at the repo root is the conceptual overview.
 Operational detail lives in [systems.md](systems.md), [database.md](database.md),
 and [routing.md](routing.md) until their material finishes migrating into
 `subsystems/`.
@@ -192,8 +192,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
   behavior across subsystems, or has several plausible directions. Use the
   question tool and state the options; minor local details can proceed.
 - "Planning only" means record the plan, not implement it.
-- Reuse the existing seam; record a gap in [deferred.md](deferred.md) before
-  inventing a parallel mechanism.
+- Reuse the existing seam; record a gap in the Unverified / old section of
+  [PLAN.md](plans/PLAN.md) before inventing a parallel mechanism.
 
 ## Documentation workflow
 
@@ -201,7 +201,8 @@ powershell -ExecutionPolicy Bypass -File .\scripts\e2e\run.ps1
 2. Run `scripts/docs` to regenerate `docs/generated/`.
 3. If behavior or ownership changed, update the relevant curated doc.
 4. If something is intentionally postponed, add or update a `D-###` entry in
-   [deferred.md](deferred.md).
-5. At phase end, add a [history.md](history.md) entry and prune
+   the Unverified / old section of [PLAN.md](plans/PLAN.md).
+5. At a checkpoint, update [plans/PLAN.md](plans/PLAN.md), append one compact
+   entry to `docs/archive/logs/YYYY-MM-DD.md`, and prune
    [scratchpad.md](scratchpad.md).
 6. Run `scripts/check` before committing.

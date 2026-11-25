@@ -4,7 +4,7 @@
 > [foundation-replan.md](foundation-replan.md) (2026-11-21), which closed
 > 2026-11-22; there is no active sequence now. This file remains the track
 > inventory and the verified baseline (refreshed 2026-11-20 by FH-16); put new
-> sequencing in [deferred.md](../deferred.md) or a feature plan, not here.
+> sequencing in [PLAN.md](PLAN.md) or a feature plan, not here.
 >
 > **Premise:** the system is undeployed. Breaking changes are allowed. Prefer
 > one implementation with several consumers over two paths kept in sync. Every
@@ -35,7 +35,7 @@ Rules:
    `scripts/check`; `npm test` + `npm run build` for UI packets; `scripts/docs`
    after route/schema/package changes.
 5. Deferred IDs (`D-###`) are the durable record. A roadmap packet that is not
-   picked up in the current wave moves to [deferred.md](../deferred.md) instead
+   picked up in the current wave moves to [PLAN.md](PLAN.md) instead
    of lingering here.
 
 ## Baseline (refreshed 2026-11-20)
@@ -224,5 +224,5 @@ bundles stay lowest.
 | CMP-01…CMP-10 | continuation of P-16…P-22; no new `D-*` |
 
 Resolved entries stay closed; do not renumber them. New durable deferrals go to
-[deferred.md](../deferred.md) with the next free `D-###`.
+[PLAN.md](PLAN.md) with the next free `D-###`.
 

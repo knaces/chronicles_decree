@@ -68,5 +68,5 @@
 
 ## Docs
 
-Landed in `docs/systems.md` (Macros), `docs/history.md`, `AGENTS.md`, and the
-universe/character templates' inline macro hints.
+Landed in `docs/systems.md` (Macros), the archive checkpoint log, `AGENTS.md`,
+and the universe/character templates' inline macro hints.

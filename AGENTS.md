@@ -37,11 +37,23 @@ Read the owning page before grepping.
 | Auth, sessions, spaces, admin | [docs/subsystems/security.md](docs/subsystems/security.md) |
 | WebUI shell, state, components, theming | [docs/subsystems/ui.md](docs/subsystems/ui.md) |
 | Configuration scopes, seeds, owner matrix | [docs/subsystems/configuration.md](docs/subsystems/configuration.md) |
+| Documentation index, curated guides, legacy map | [docs/subsystems/README.md](docs/subsystems/README.md) |
+| Active/deferred queue, stable `D-###` IDs | [docs/plans/PLAN.md](docs/plans/PLAN.md) |
 | Routes, schema, defaults, tests, packages | [docs/generated/](docs/generated/) |
 
-## Subsystem documentation
+## Document authority
+- Current behavior lives only in `ARCHITECTURE.md`, subsystem pages marked `current`, and `docs/generated/` (regenerate, never hand-edit). `readme.md` is conceptual; `unverified extraction` is a lead; bannered legacy pages and `docs/archive/` are history.
+- Plans and audits are proposals and records, not specs. Only an `## Active` item in [docs/plans/PLAN.md](docs/plans/PLAN.md) authorizes work; `Deferred` and `Unverified / old` are leads that need re-checking, never a queue. Do not promote or start one without user approval.
+- Before acting on a plan or audit note, read its status header and newest dated `Landed`/`Implemented` entry. That entry and the code outrank older tables, checklists, and "remaining" prose in the same file; fix the stale text in place when you touch it.
+- Never carry old notes forward as current. Extract the invariant or decision into the owning current page and link archived evidence; do not copy history/checkpoint text into specs or rules.
+- On conflict, resolve with the code first, then active `PLAN.md` state and the owning subsystem page, and record the correction instead of following the stale note.
 
-The docs refactor is staged: `docs/subsystems/` is the target owner, but coverage is still partial and some pages (or sections) remain `unverified extraction`. Legacy pages such as `systems.md` stay in place until their content is folded into the owning subsystem page.
+## History and changelog
+- No general history file. Checkpoints go to `docs/archive/logs/YYYY-MM-DD.md`; if an LLM reference history is ever needed, cap it at the last 20 entries and prune it at every checkpoint.
+- `CHANGELOG.md` is release-level only, not an agent read target, and does not exist yet. See [docs/versioning.md](docs/versioning.md).
+
+## Subsystem documentation
+The docs refactor is staged: `docs/subsystems/` is the target owner, but coverage is still partial and some pages (or sections) remain `unverified extraction`. Legacy pages such as `systems.md` stay in place until their content is folded into the owning subsystem page. `docs/generated/` is never hand-edited; regenerate it with `scripts/docs.ps1` / `scripts/docs.sh`.
 - When changing code, open the owning `docs/subsystems/` page if one exists and correct whatever your change—or your read of the code—proves stale: interfaces, data flow, paths, and ownership.
 - Where a subsystem is only partly migrated, say what is current versus legacy instead of presenting an unfinished abstraction as complete; link the legacy page rather than duplicating it.
 - Fix documentation in passing. Do not create new subsystem pages for untouched subsystems or start a broad rewrite unless asked.

@@ -2,7 +2,7 @@
 
 > **Status:** landed (2026-11-21). The primary sequence is closed; the rows
 > marked partial/first-slice (D-026, D-028, D-073 remainder, D-083, and the
-> deferred features) are tracked in [deferred.md](../deferred.md). The successor
+> deferred features) are tracked in [PLAN.md](PLAN.md) (Unverified / old). The successor
 > [foundation-replan.md](foundation-replan.md) also closed 2026-11-22. This file
 > is kept as the execution record and stops being edited.
 >
@@ -83,7 +83,7 @@ re-checked in the 2026-11-20 cleanup pass.
 
 The ordering rule: **truth → integrity → generalization → compartmentalization
 → deletion → shipped-gap UX → deferred features/tooling.** Items already
-resolved are not listed; `deferred.md` remains the durable ID record.
+resolved are not listed; `PLAN.md` remains the durable ID record.
 
 ### Tier 0 — Truth and guardrails
 
@@ -103,7 +103,7 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 | 1.3 | Bundle manifest v3 integrity (`files: path,size,sha256`) — **landed 2026-11-20** | FH-05 / identity-and-sharing Part B | `bundle.Version = 3`; `Write` records every entry, `Read` validates v3 and accepts v2 | M |
 | 1.4 | One copy-tree helper with containment and limits — **landed 2026-11-20** | FH-06 (new) | `fsutil.CopyTree/CopyFile` used by universe copy/import, backup staging, and storage snapshots; one implementation, bounded | S–M |
 | 1.5 | Finish typed route adoption + one error shape — **landed 2026-11-20** | GEN-05 / FH-07 | Character, universe PUT, API/connection CRUD, backup, and shared handlers converted; `writeError` owns universe/backup mappings; 18 `route[T]` sites | M |
-| 1.6 | Exercise the 1.0 release gate (migration on real copy, cross-version bundle, backup restore) — **landed 2026-11-20** | QUAL-01 / FH-08 | Migration, bundle v2→v3, backup/restore, HTTP bundle, and dbtool check/backup all passed; recorded in `history.md` | S–M |
+| 1.6 | Exercise the 1.0 release gate (migration on real copy, cross-version bundle, backup restore) — **landed 2026-11-20** | QUAL-01 / FH-08 | Migration, bundle v2→v3, backup/restore, HTTP bundle, and dbtool check/backup all passed; recorded in the archive checkpoint log | S–M |
 
 ### Tier 2 — Generalization
 
@@ -139,7 +139,7 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 | 4.1 | Archive/completion-mark retired plans — **landed 2026-11-19** | FH-00 | `foundation-consolidation.md`, `priority-audit.md`, `scroll-context-profiles.md` carry historical/superseded status; `README.md` indexes them as historical | S |
 | 4.2 | Empty `templates/config/` and `templates/defines/` — **landed 2026-11-19** | FH-00 | Both were empty and untracked; removed | S |
 | 4.3 | Remove dead scroll seams and stale comments — **landed 2026-11-19** | FH-02 | `scroll/seams.go` deleted, `engine.go` fields removed, stale TODOs replaced | S |
-| 4.4 | Absorb/retire archived architectural spec — **landed 2026-11-20** | D-007 / FH-16 | Audited against `readme.md`/`systems.md`; live content covered, stale export deleted; `readme`/`AGENTS`/`docs/README` references removed | S |
+| 4.4 | Absorb/retire archived architectural spec — **landed 2026-11-20** | D-007 / FH-16 | Audited against `readme.md`/`systems.md`; live content covered, stale export deleted; `readme`/`AGENTS`/docs-index references removed | S |
 | 4.5 | Fix stale `scratchpad` open questions — **landed 2026-11-19** | FH-00 | D-013 was resolved and is no longer listed | S |
 
 ### Tier 5 — Incomplete shipped behavior and observability
@@ -192,7 +192,7 @@ resolved are not listed; `deferred.md` remains the durable ID record.
 ### Wave F1 — Truth, guardrails, integrity (do first)
 
 **FH-00 — Reconcile the plan (S) — landed 2026-11-19.**
-Update `deferred.md` (D-075 partially landed; FEAT-04 split; D-076 partial),
+Update the deferred list, now `PLAN.md` (D-075 partially landed; FEAT-04 split; D-076 partial),
 `roadmap.md` (statuses + baseline), `temporary-code.md` (out-of-turn split),
 `testing.md` (schema versions), `debugging-improvements.md` (phase statuses),
 and `scratchpad.md` (drop D-013). Mark historical plans clearly. No code.
@@ -280,7 +280,7 @@ paths stay hand-written on purpose. Typed `route[T]` call sites: 11 → 18.
 Migration (v7→v8 profile, v3→v4 chat), bundle v2→v3 compatibility and v3
 integrity rejection, storage backup, manager restore, HTTP bundle import, and
 the `dbtool` check/backup CLI were exercised on a seeded real data layout.
-Results are recorded in `docs/history.md`; no code or schema changed.
+Results are recorded in `docs/archive/logs/`; no code or schema changed.
 
 ### Wave F2 — Generalization
 
@@ -373,10 +373,10 @@ The archived architectural spec was audited section by section against
 window math, payload buckets, compression, lorebook triggers, party, jobs,
 images) is covered there, while the export still described removed code
 (`swipe.go`, `App_Core.db` ownership, old allocation). It was deleted, its
-references removed from `readme.md`, `AGENTS.md`, and `docs/README.md`, and
-D-007 closed. `docs/README.md` now states the plan status vocabulary and the
-retirement rule (git history keeps removed text). `docs/scratchpad.md` is pruned
-to verification notes — open work lives only in `deferred.md` and the active
+references removed from `readme.md`, `AGENTS.md`, and the docs index, and
+D-007 closed. The docs index at the time stated the plan status vocabulary and
+the retirement rule (git history keeps removed text). `docs/scratchpad.md` is
+pruned to verification notes; open work lives only in `PLAN.md` and the active
 plan. The empty `templates/config` / `templates/defines` folders were already
 removed in FH-00, and `archive/wave-1.md` already carried its landed status. The
 roadmap baseline snapshot was re-measured (see `plans/roadmap.md`).
@@ -546,8 +546,8 @@ Order by user value, not architecture:
 7. **Schema:** prefer a dev-schema rebuild while undeployed, but any released
    shape follows `versioning.md` (append a migration, bump the version, update
    generated docs).
-8. **Wave close:** one `history.md` entry, update `deferred.md` for slips, and
-   prune `scratchpad.md`.
+8. **Wave close:** one `docs/archive/logs/YYYY-MM-DD.md` entry, update
+   `PLAN.md` for slips, and prune `scratchpad.md`.
 
 ## Dependency notes
 
@@ -575,7 +575,7 @@ Order by user value, not architecture:
 
 ## Definition of done for this plan
 
-- Every landed item is marked landed in `deferred.md` / `roadmap.md`; no pending
+- Every landed item is marked landed in `PLAN.md` / `roadmap.md`; no pending
   item is contradicted by the code.
 - No known duplicate implementation of gallery mutation, prompt tail assembly,
   route decode/error shape, or combobox navigation.

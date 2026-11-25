@@ -5,7 +5,7 @@
 component rules from [refactors.md](refactors.md), D-139, D-146, D-147, and the
 UI portions of the audit (`R-201..R-210`, `D-204`, `D-205`, `D-207`, `B-203`,
 `B-210`, `B-211`).
-**Audit source:** [source-audit-2026-11-24.md](../source-audit-2026-11-24.md).
+**Audit source:** [archived source audit](../archive/audits/source-audit-2026-11-24.md).
 **Re-review:** every proposed component/API is provisional until Phase U0
 confirms actual consumers and current primitive overlap. The reference list is
 inspiration, not a build order.

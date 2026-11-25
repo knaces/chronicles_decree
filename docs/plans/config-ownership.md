@@ -4,7 +4,7 @@
 [scoped-configuration.md](scoped-configuration.md). Keep this page as the
 detailed `CO-*` audit appendix; scope decisions and execution live in the
 umbrella plan.
-**Related:** D-145, [systems.md](../systems.md), [agent-reference.md](../agent-reference.md), [deferred.md](../deferred.md).
+**Related:** D-145, [systems.md](../systems.md), [agent-reference.md](../agent-reference.md), [PLAN.md](PLAN.md).
 **Evidence:** guided generation built a fresh `api.ChatOptions` and its own
 fixed completion reserve while the selected connection's `params.chat` already
 owned the cap, sampling, timeout, and stream flag. The duplicate compiled and
@@ -12,8 +12,8 @@ owned the cap, sampling, timeout, and stream flag. The duplicate compiled and
 
 ## Seeded findings (2026-11-24)
 
-[source-audit-2026-11-24.md](../source-audit-2026-11-24.md) contains the first
-candidate `CO-01..CO-29` set from a read-only sweep. Do not re-audit these from
+[The archived source audit](../archive/audits/source-audit-2026-11-24.md)
+contains the first candidate `CO-01..CO-29` set from a read-only sweep. Do not re-audit these from
 scratch; verify them into the matrix and close them in slices. The highest-value
 seeds:
 
