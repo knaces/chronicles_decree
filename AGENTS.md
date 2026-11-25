@@ -38,3 +38,11 @@ Read the owning page before grepping.
 | WebUI shell, state, components, theming | [docs/subsystems/ui.md](docs/subsystems/ui.md) |
 | Configuration scopes, seeds, owner matrix | [docs/subsystems/configuration.md](docs/subsystems/configuration.md) |
 | Routes, schema, defaults, tests, packages | [docs/generated/](docs/generated/) |
+
+## Subsystem documentation
+
+The docs refactor is staged: `docs/subsystems/` is the target owner, but coverage is still partial and some pages (or sections) remain `unverified extraction`. Legacy pages such as `systems.md` stay in place until their content is folded into the owning subsystem page.
+- When changing code, open the owning `docs/subsystems/` page if one exists and correct whatever your change—or your read of the code—proves stale: interfaces, data flow, paths, and ownership.
+- Where a subsystem is only partly migrated, say what is current versus legacy instead of presenting an unfinished abstraction as complete; link the legacy page rather than duplicating it.
+- Fix documentation in passing. Do not create new subsystem pages for untouched subsystems or start a broad rewrite unless asked.
+- Keep plans, active gaps, and deferred work in `docs/plans/`, not in subsystem pages.
