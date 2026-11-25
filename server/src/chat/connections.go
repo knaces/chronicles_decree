@@ -39,7 +39,7 @@ func (m *Manager) validateConnection(ctx context.Context, connID int64, use conn
 		if !isImageConnectionType(conn.Type) {
 			return fmt.Errorf("%w: connection %d is not an image connection", apperr.ErrNotConfigured, connID)
 		}
-		if conn.Type == "multimodal" && (conn.Config == nil || !conn.Config.Multimodal.Image) {
+		if conn.Type == "multimodal" && !api.IsNativeImageConnection(conn) {
 			return fmt.Errorf("%w: multimodal connection %d has no image capability", apperr.ErrNotConfigured, connID)
 		}
 	case useImageText:

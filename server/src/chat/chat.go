@@ -162,11 +162,11 @@ func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager,
 }
 
 // isChatConnectionType reports whether a connection can carry normal
-// chat text. image_textgen is deliberately excluded from chat selection.
-func isChatConnectionType(t string) bool { return t == "chat" || t == "multimodal" }
+// chat text; the capability table lives in api.
+func isChatConnectionType(t string) bool { return api.IsChatConnectionType(t) }
 
 // isImageConnectionType reports whether a connection can be an image target.
-func isImageConnectionType(t string) bool { return t == "image" || t == "multimodal" }
+func isImageConnectionType(t string) bool { return api.IsImageConnectionType(t) }
 
 // chatConnectionAllowed validates a chat-use connection through the one
 // capability table and returns the row for the caller's stamp.

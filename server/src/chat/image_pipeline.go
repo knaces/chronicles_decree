@@ -40,7 +40,7 @@ func (m *Manager) resolveImageBackendFrom(ctx context.Context, connID int64, tar
 	if err != nil {
 		return nil, err
 	}
-	native := conn.Type == "multimodal" && conn.Config != nil && conn.Config.Multimodal.Image
+	native := api.IsNativeImageConnection(conn)
 	opts := target.rc.ImageOptions()
 	driver, err := image.Select(opts.Provider, native)
 	if err != nil {

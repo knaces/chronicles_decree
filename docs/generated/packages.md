@@ -11,7 +11,7 @@ Generated from `go list -json ./...` in `server/`.
 | `cmd/docsgen` | 4 | 1 | src/defaults, src/storage |
 | `src` | 1 | 1 | src/api, src/auth, src/backup, src/bootstrap, src/character, src/companion, src/compressor, src/defaults, src/httpapi, src/modelinfo, src/space, src/storage, src/universe |
 | `src/action` | 1 | 1 |  |
-| `src/api` | 11 | 8 | src/apperr, src/storage |
+| `src/api` | 11 | 9 | src/apperr, src/storage |
 | `src/apperr` | 1 | 1 | src/storage |
 | `src/auth` | 5 | 3 | src/apperr, src/storage |
 | `src/backup` | 2 | 1 | src/fsutil, src/storage |

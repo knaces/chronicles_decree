@@ -21,6 +21,7 @@
 | `server/src/action/action_test.go` | `TestExtract` | test |
 | `server/src/action/action_test.go` | `TestRun` | test |
 | `server/src/action/action_test.go` | `TestRunCollectsErrors` | test |
+| `server/src/api/connection_types_test.go` | `TestConnectionTypePredicates` | test |
 | `server/src/api/http_test.go` | `TestDoJSONStatus` | test |
 | `server/src/api/http_test.go` | `TestDoRequest` | test |
 | `server/src/api/http_test.go` | `TestDoRequestRequiresBaseURL` | test |

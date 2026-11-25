@@ -173,7 +173,7 @@ func (h *handlers) generateGuidedCard(w http.ResponseWriter, r *http.Request) {
 		writeError(w, err)
 		return
 	}
-	if rc.Type != "chat" && rc.Type != "multimodal" {
+	if !api.IsChatConnectionType(rc.Type) {
 		writeJSON(w, http.StatusBadRequest, errorBody{
 			Error: "connection cannot generate text", Code: "validation",
 		})

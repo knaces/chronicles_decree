@@ -495,9 +495,22 @@ type ResolvedConnection struct {
 	ProviderConfig json.RawMessage `json:"provider_config,omitempty"`
 }
 
+// IsChatConnectionType reports whether a connection can carry chat text.
+// image_textgen is a textgen-only image stage, not a chat connection.
+func IsChatConnectionType(t string) bool { return t == "chat" || t == "multimodal" }
+
+// IsImageConnectionType reports whether a connection can be an image target.
+func IsImageConnectionType(t string) bool { return t == "image" || t == "multimodal" }
+
+// IsNativeImageConnection reports whether the connection generates the image
+// in the same call as text (a multimodal connection with image capability).
+func IsNativeImageConnection(conn Connection) bool {
+	return conn.Type == "multimodal" && conn.Config != nil && conn.Config.Multimodal.Image
+}
+
 // Validate the type field shared by both rows.
 func validType(t string) bool {
-	return t == "chat" || t == "image" || t == "multimodal" || t == "image_textgen"
+	return IsChatConnectionType(t) || IsImageConnectionType(t) || t == "image_textgen"
 }
 
 // Validate auth scheme values (see APIConfig.AuthScheme).

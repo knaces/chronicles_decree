@@ -1,6 +1,6 @@
 # Server seams: one parser/resolver per concept
 
-Status: Implementation in progress 2026-11-25; P1–P7 landed, P8 pending.
+Status: Landed 2026-11-25 (P1–P8); P9 (`R-211` image stage) deferred.
 Scope: `D-153`, `R-212`, `R-213`, `R-214`/`CO-01`, `CO-03`, `CO-12`, `CO-26`,
 `CO-27`, `CO-28`.
 
@@ -213,7 +213,7 @@ before the final slice.
 - Test: `TestStreamOnceReasoningAndRawFinal`; existing reply/party/universe
   tests unchanged.
 
-### P8 — capability predicates (`CO-27` remainder)
+### P8 — capability predicates (`CO-27` remainder) — landed 2026-11-25
 
 - `api`: add `IsChatConnectionType`/`IsImageConnectionType`/
   `IsNativeImageConnection`; `chat` delegates; guided and the image pipeline
