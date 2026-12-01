@@ -19,17 +19,13 @@ func (m *Manager) AppendTurn(ctx context.Context, chatID int64, role string, mem
 	unlock := m.lockChat(chatID)
 	defer unlock()
 
-	// A new human prompt commits any pending swipe first.
+	// A new human prompt is the turn boundary: stop prior party/regenerate
+	// work and commit any text already streamed for the previous turn.
 	if role == "user" {
-		if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
+		m.cancelPriorTurnJobs(ctx, chatID)
+		if err := m.consumeActiveTurnLocked(ctx, chatID); err != nil {
 			return storage.ChatTurn{}, err
 		}
-	}
-	// Greeting materialization: first prompt on an empty log with a
-	// selected greeting prepends the greeting as an assistant turn.
-	greeting, err := m.greetingFor(ctx, chatID)
-	if err != nil {
-		return storage.ChatTurn{}, err
 	}
 	turnMeta := storage.TurnMeta{
 		OwnerKind: "system", TargetKind: "universe", Source: "manual",
@@ -37,12 +33,16 @@ func (m *Manager) AppendTurn(ctx context.Context, chatID int64, role string, mem
 	if role == "user" {
 		turnMeta = storage.TurnMeta{OwnerKind: "user", TargetKind: "universe", Source: "manual"}
 	}
-	greetingMeta := storage.TurnMeta{
-		OwnerKind: "greeting", TargetKind: "user", Source: "injected", System: true,
-	}
-	turn, err := m.store.AppendTurnWithGreetingMeta(ctx, chatID, role, member, text, greeting, greetingMeta, turnMeta)
+	turn, err := m.store.AppendChatTurnMeta(ctx, chatID, role, member, text, "", "", turnMeta)
 	if err != nil {
 		return storage.ChatTurn{}, err
+	}
+	if err := m.store.TouchActivity(ctx, chatID); err != nil {
+		return storage.ChatTurn{}, err
+	}
+	if role == "user" {
+		// Snapshots now derive the new frontier from the appended prompt.
+		m.turns.DropTurn(chatID)
 	}
 	m.notify(chatID, scroll.Change{OldestTouched: 0, Kind: scroll.ChangeAppended})
 	return turn, nil
@@ -57,73 +57,38 @@ func validRole(role string) bool {
 	return false
 }
 
-// greetingFor returns the greeting text to materialize when the log is
-// empty, or nil when there is nothing to do. The caller holds the chat
-// mutation lock; the storage transaction re-checks emptiness.
-func (m *Manager) greetingFor(ctx context.Context, chatID int64) (*string, error) {
-	turns, err := m.store.ListChatTurns(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	if len(turns) > 0 {
-		return nil, nil
-	}
-	settings, err := m.store.GetUniverseSettings(ctx, chatID)
-	if err != nil {
-		return nil, err
-	}
-	scenarioName := settings[SettingScenario]
-	if scenarioName == "" {
-		return nil, nil
-	}
-	idx, err := strconv.Atoi(settings[SettingGreeting])
-	if err != nil || idx < 0 {
-		return nil, nil
-	}
-	card, ok := m.universes.Get(settings[SettingUniverse])
-	if !ok {
-		return nil, nil
-	}
-	sc, ok := card.Scenario(scenarioName)
-	if !ok || idx >= len(sc.FirstMessages) {
-		return nil, nil
-	}
-	text := m.greetingVariants(ctx, chatID, card.Name, sc.FirstMessages)[idx].Text
-	return &text, nil
-}
-
 // syncGreetingTurnLocked rewrites the newest committed greeting when the
 // selected scenario greeting changes (the tail arrows). Only a turn committed
-// from a greeting draft is eligible: a normal reply is never rewritten, and a
+// from the committed greeting is eligible: a normal reply is never rewritten, and a
 // scenario switch appends instead of calling this. The caller holds the chat
 // mutation lock.
-func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) error {
+func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) (storage.ChatTurn, bool, error) {
 	settings, err := m.store.GetUniverseSettings(ctx, chatID)
 	if err != nil {
-		return err
+		return storage.ChatTurn{}, false, err
 	}
 	scenarioName := settings[SettingScenario]
 	if scenarioName == "" {
-		return nil
+		return storage.ChatTurn{}, false, nil
 	}
 	idx, err := strconv.Atoi(settings[SettingGreeting])
 	if err != nil || idx < 0 {
-		return nil
+		return storage.ChatTurn{}, false, nil
 	}
 	if m.universes == nil {
-		return nil
+		return storage.ChatTurn{}, false, nil
 	}
 	card, ok := m.universes.Get(settings[SettingUniverse])
 	if !ok {
-		return nil
+		return storage.ChatTurn{}, false, nil
 	}
 	sc, ok := card.Scenario(scenarioName)
 	if !ok || len(sc.FirstMessages) == 0 || idx >= len(sc.FirstMessages) {
-		return nil
+		return storage.ChatTurn{}, false, nil
 	}
 	turns, err := m.store.ListChatTurns(ctx, chatID)
 	if err != nil {
-		return err
+		return storage.ChatTurn{}, false, err
 	}
 	var target *storage.ChatTurn
 	for i := len(turns) - 1; i >= 0; i-- {
@@ -133,13 +98,20 @@ func (m *Manager) syncGreetingTurnLocked(ctx context.Context, chatID int64) erro
 		}
 	}
 	if target == nil || target.Role != "assistant" || target.Member != nil {
-		return nil
+		return storage.ChatTurn{}, false, nil
 	}
 	text := m.greetingVariants(ctx, chatID, card.Name, sc.FirstMessages)[idx].Text
 	if target.Text == text {
-		return nil
+		return *target, false, nil
 	}
-	return m.store.EditChatTurnText(ctx, chatID, target.ID, text)
+	if err := m.store.EditChatTurnText(ctx, chatID, target.ID, text); err != nil {
+		return storage.ChatTurn{}, false, err
+	}
+	updated, err := m.store.ChatTurnByID(ctx, chatID, target.ID)
+	if err != nil {
+		return storage.ChatTurn{}, false, err
+	}
+	return updated, true, nil
 }
 
 // GetTurn returns one committed turn fresh from the store (turn inspector).
@@ -153,9 +125,6 @@ func (m *Manager) GetTurn(ctx context.Context, chatID, turnID int64) (storage.Ch
 func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text string) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
-		return err
-	}
 	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
 	if err != nil {
 		return err
@@ -172,8 +141,25 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
 		return err
 	}
+	updated, err := m.store.ChatTurnByID(ctx, chatID, turnID)
+	if err != nil {
+		return err
+	}
+	// A current-turn row updates its in-panel candidate; an older row only
+	// needs the history patch. Neither path drops the frontier.
+	m.turns.UpdateCommittedText(chatID, slotLegacyKey(updated), updated.ID, updated.Text,
+		summaryText(updated.Summary), updated.Meta, updated.Meta.Prompt)
+	m.turns.PublishHistoryPatch(chatID, updated)
 	m.notify(chatID, scroll.Change{OldestTouched: turnID, Kind: scroll.ChangeEdited})
 	return nil
+}
+
+// summaryText unwraps the optional stored summary.
+func summaryText(summary *string) string {
+	if summary == nil {
+		return ""
+	}
+	return *summary
 }
 
 // DeleteTurn removes a turn and notifies the engine with the turn id
@@ -181,9 +167,6 @@ func (m *Manager) EditTurn(ctx context.Context, chatID, turnID int64, text strin
 func (m *Manager) DeleteTurn(ctx context.Context, chatID, turnID int64) error {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
-		return err
-	}
 	turn, err := m.store.ChatTurnByID(ctx, chatID, turnID)
 	if err != nil {
 		return err
@@ -197,6 +180,10 @@ func (m *Manager) DeleteTurn(ctx context.Context, chatID, turnID int64) error {
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
 		return err
 	}
+	m.turns.PublishHistoryDelete(chatID, turnID)
+	// The anchor or a reply in the frontier may have disappeared; let the
+	// next snapshot derive the new current turn from the surviving rows.
+	m.turns.DropTurn(chatID)
 	m.notify(chatID, scroll.Change{OldestTouched: turnID, Kind: scroll.ChangeDeleted})
 	return nil
 }
@@ -209,9 +196,6 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	}
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
-		return err
-	}
 	if err := m.store.MoveChatTurn(ctx, chatID, turnID, beforeTurnID); err != nil {
 		return err
 	}
@@ -220,18 +204,14 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	if err := m.store.MarkAllPromptsStale(ctx, chatID); err != nil {
 		return err
 	}
-	// Moving a turn to the end makes it the tail: drop its regeneration
-	// lineage so a later swipe only reopens this turn instead of deleting
-	// group siblings that now sit elsewhere in history.
+	// Moving a turn to the end makes it the tail: drop its reply lineage so
+	// a later swipe targets only this row, not its old siblings.
 	if beforeTurnID == 0 {
 		if turn, err := m.store.ChatTurnByID(ctx, chatID, turnID); err == nil {
 			meta := turn.Meta
-			if meta.GroupID != "" || meta.ReplyToTurnID != 0 || len(meta.ReplyToTurnIDs) > 0 ||
-				meta.AnchorTurnID != 0 || len(meta.ReplyToDraftKeys) > 0 {
-				meta.GroupID = ""
+			if meta.ReplyToTurnID != 0 || len(meta.ReplyToTurnIDs) > 0 || meta.AnchorTurnID != 0 {
 				meta.ReplyToTurnID = 0
 				meta.ReplyToTurnIDs = nil
-				meta.ReplyToDraftKeys = nil
 				meta.AnchorTurnID = 0
 				if err := m.store.SetChatTurnMeta(ctx, chatID, turnID, meta); err != nil {
 					return err
@@ -242,6 +222,7 @@ func (m *Manager) MoveTurn(ctx context.Context, chatID, turnID, beforeTurnID int
 	if err := m.store.TouchActivity(ctx, chatID); err != nil {
 		return err
 	}
+	m.turns.DropTurn(chatID)
 	oldest := turnID
 	if beforeTurnID > 0 && beforeTurnID < oldest {
 		oldest = beforeTurnID

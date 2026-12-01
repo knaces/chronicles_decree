@@ -146,18 +146,19 @@ func TestPartyConfigAndNotifications(t *testing.T) {
 	}
 }
 
-// TestPartyMutationValidationKeepsDrafts pins C-09: a rejected roster mutation
-// must not finalize pending drafts (or cancel queued work) before validating.
-func TestPartyMutationValidationKeepsDrafts(t *testing.T) {
+// TestPartyMutationValidationKeepsHistory pins C-09: a rejected roster
+// mutation leaves committed history untouched.
+func TestPartyMutationValidationKeepsHistory(t *testing.T) {
 	t.Parallel()
-	m, _, _, chatID := newReplyStack(t)
+	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
-	m.SetReplyDeps(&scriptedTransport{replies: []string{"pending reply"}}, fakeSecrets{})
+	m.SetReplyDeps(&scriptedTransport{replies: []string{"committed reply"}}, fakeSecrets{})
 	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-	if groups, err := m.ListDraftGroups(ctx, chatID); err != nil || len(groups) == 0 {
-		t.Fatalf("fixture has no open group: %+v, %v", groups, err)
+	before, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
 	}
 
 	if _, err := m.AddPartyMember(ctx, chatID, 0, ""); !errors.Is(err, apperr.ErrValidation) {
@@ -170,34 +171,36 @@ func TestPartyMutationValidationKeepsDrafts(t *testing.T) {
 		t.Fatalf("unknown member = %v", err)
 	}
 
-	if groups, err := m.ListDraftGroups(ctx, chatID); err != nil || len(groups) == 0 {
-		t.Fatalf("rejected roster mutation committed the open group: %+v, %v", groups, err)
+	after, err := store.ListChatTurns(ctx, chatID)
+	if err != nil || len(after) != len(before) {
+		t.Fatalf("rejected roster mutation changed history: before=%d after=%d err=%v", len(before), len(after), err)
 	}
 }
 
-// TestGeneratePartyErrorFinalizesGroup pins C-10: a party-phase error must
-// still finalize the group (transient + autosave), so the tail cannot stay
-// "generating" forever.
-func TestGeneratePartyErrorFinalizesGroup(t *testing.T) {
+// TestGeneratePartyErrorLeavesNoGroup pins C-10 in the commit-on-completion
+// model: a failed out-of-turn party phase writes no rows and leaves no group
+// stuck "generating".
+func TestGeneratePartyErrorLeavesNoGroup(t *testing.T) {
 	t.Parallel()
-	m, _, _, chatID := newReplyStack(t)
+	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
 	m.SetReplyDeps(&scriptedTransport{replies: []string{"reply"}}, fakeSecrets{})
 	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
 	commitDrafts(t, m, chatID)
+	before, err := store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns: %v", err)
+	}
 	if err := m.GenerateParty(ctx, chatID, 999, noopEmit); err == nil {
 		t.Fatal("unknown party member should fail")
 	}
-	groups, err := m.ListDraftGroups(ctx, chatID)
+	after, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
-		t.Fatalf("ListDraftGroups: %v", err)
+		t.Fatalf("ListChatTurns after: %v", err)
 	}
-	if len(groups) != 1 {
-		t.Fatalf("groups after failed party phase = %+v", groups)
-	}
-	if groups[0].State != "transient" {
-		t.Fatalf("group state = %q, want transient (timer armed)", groups[0].State)
+	if len(after) != len(before) {
+		t.Fatalf("failed party phase wrote rows: before=%d after=%d", len(before), len(after))
 	}
 }

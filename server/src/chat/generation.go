@@ -23,7 +23,7 @@ type generation struct {
 	// call on this generation; it is reset before each call.
 	reasoning string
 	// The most recent stream call's timing and usage. Calls are sequential
-	// within one generation, so the draft created immediately after a call
+	// within one generation, so the row written immediately after a call
 	// can read these values.
 	streamStarted  time.Time
 	streamFirst    time.Time
@@ -189,19 +189,25 @@ type streamSpec struct {
 	// GateTarget applies response gates for that regex target; empty forwards
 	// deltas directly.
 	GateTarget string
+	// ExtraTags adds literal reply-block tags to the gate for this call
+	// ("turn" hides the grouped-party wrapper while keeping its body).
+	ExtraTags []string
 	// TargetMembers lists the party members whose queued jobs this call
 	// reserves; empty for main/universe calls.
 	TargetMembers []int64
+	// Slot names the current-turn slot for chat sync events.
+	Slot string
 }
 
 // streamOnce runs one streamed generation. Each stream owns a gate so
 // withheld/retracted text is tied to this buffer only.
 func (m *Manager) streamOnce(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, spec streamSpec, emit func(ReplyEvent) error) (string, error) {
 	var gate *streamGate
-	if spec.GateTarget != "" {
+	if spec.GateTarget != "" || len(spec.ExtraTags) > 0 {
+		tags := append(m.streamActionTags(), spec.ExtraTags...)
 		gate = newStreamGate(
-			replyGateSink{emit: emit, member: spec.Member, party: spec.Party},
-			m.streamActionTags(),
+			replyGateSink{emit: emit, member: spec.Member, party: spec.Party, slot: spec.Slot},
+			tags,
 			m.regexEngine(ctx, chatID).ResponseGates(spec.GateTarget),
 		)
 	}
@@ -216,7 +222,7 @@ func (m *Manager) streamOnce(ctx context.Context, chatID int64, gen *generation,
 			if spec.Party {
 				kind = ReplyEventPartyReasoning
 			}
-			return emit(ReplyEvent{Kind: kind, Text: d.Reasoning, Member: spec.Member})
+			return emit(ReplyEvent{Kind: kind, Text: d.Reasoning, Member: spec.Member, Slot: spec.Slot})
 		}
 		if d.Text == "" {
 			return nil
@@ -225,7 +231,7 @@ func (m *Manager) streamOnce(ctx context.Context, chatID int64, gen *generation,
 		if gate != nil {
 			return gate.Write(d.Text)
 		}
-		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Member: spec.Member, Text: d.Text})
+		return emit(ReplyEvent{Kind: ReplyEventPartyDelta, Member: spec.Member, Text: d.Text, Slot: spec.Slot})
 	}
 	gen.reasoning = ""
 	gen.beginStream()
@@ -258,17 +264,19 @@ func (m *Manager) streamOnce(ctx context.Context, chatID int64, gen *generation,
 
 // streamGeneration calls the transport and forwards main deltas.
 func (m *Manager) streamGeneration(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, emit func(ReplyEvent) error) (string, error) {
-	return m.streamOnce(ctx, chatID, gen, msgs, streamSpec{GateTarget: regex.TargetToUserResponse}, emit)
+	return m.streamOnce(ctx, chatID, gen, msgs, streamSpec{GateTarget: regex.TargetToUserResponse, Slot: "main"}, emit)
 }
 
 // streamMember streams with member-aware events.
 func (m *Manager) streamMember(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, member int64, emit func(ReplyEvent) error) (string, error) {
-	spec := streamSpec{GateTarget: regex.TargetToUserResponse}
+	spec := streamSpec{GateTarget: regex.TargetToUserResponse, Slot: "main"}
 	if member > 0 {
 		spec = streamSpec{
 			Member: member, Party: true,
 			GateTarget:    regex.TargetToPartyGeneration,
+			ExtraTags:     []string{"turn"},
 			TargetMembers: []int64{member},
+			Slot:          fmt.Sprintf("party:%d", member),
 		}
 	}
 	return m.streamOnce(ctx, chatID, gen, msgs, spec, emit)

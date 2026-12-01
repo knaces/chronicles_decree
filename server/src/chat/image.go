@@ -66,10 +66,6 @@ type ImagePromptRequest struct {
 	Mode      string `json:"mode,omitempty"`
 	TurnID    *int64 `json:"turn_id,omitempty"`
 	RequestID string `json:"request_id,omitempty"`
-	// DraftKey is internal: a reply's regex image command records the draft
-	// that produced it, and group commit re-anchors the image to the committed
-	// turn. Never accepted from HTTP.
-	DraftKey string `json:"-"`
 }
 
 // StartImage creates an image row and enqueues an image job.
@@ -114,7 +110,7 @@ func (m *Manager) StartImage(ctx context.Context, chatID int64, req ImagePromptR
 	rec := storage.ImageRecord{
 		TS: now, AnchorTurnID: anchor, Member: 0,
 		Status: "queued", Origin: origin, Prompt: strings.TrimSpace(req.Prompt),
-		Focus: focus, FocusText: focusText, DraftKey: strings.TrimSpace(req.DraftKey),
+		Focus: focus, FocusText: focusText,
 		PromptOverride: mode == "raw", CreatedAt: now, UpdatedAt: now,
 	}
 	id, err := m.store.CreateImage(ctx, chatID, rec)

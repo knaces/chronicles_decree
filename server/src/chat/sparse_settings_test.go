@@ -4,8 +4,25 @@ import (
 	"context"
 	"testing"
 
+	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/user"
 )
+
+func newT0Stack(t *testing.T) (*Manager, *storage.Manager, int64) {
+	t.Helper()
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	m := New(store, nil, nil, nil)
+	t.Cleanup(func() { m.Close(context.Background()) })
+	chatID, err := store.CreateChat(context.Background())
+	if err != nil {
+		t.Fatalf("CreateChat: %v", err)
+	}
+	return m, store, chatID
+}
 
 // testSettings/testPatch are a minimal sparse setting used to pin the
 // generic layering contract without depending on a real domain type.

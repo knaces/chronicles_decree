@@ -35,7 +35,7 @@ App patterns win over the static catch-all; a method mismatch on an app path ret
 | Decode | `decodeBody` / `route` | strict JSON, unknown fields, trailing data, body cap |
 | Errors | `writeError`, `apperr` | sentinel to status and stable machine code |
 | Static | `globalHandlers.static` | one built-WebUI `FileServer` |
-| SSE | `sseHeaders` / `writeSSE` | job events with `id`, `event`, `data` |
+| SSE | `sseHeaders` / `writeSSE` | chat sync and job events with `id`, `event`, `data` |
 
 ## Invariants
 
@@ -44,14 +44,16 @@ App patterns win over the static catch-all; a method mismatch on an app path ret
 - JSON write bodies require `application/json` when a type is present, reject unknown fields and trailing data, and cap at 64 MiB (`413`).
 - Every error body is `{error, code}`; hand-written bodies get a status-derived code and `writeError` supplies explicit codes where ambiguous.
 - Error mapping: validation/not-configured -> `400`, unauthorized -> `401`, forbidden/step-up -> `403`, missing -> `404`, in-use/conflict/busy -> `409`, too large -> `413`, unsupported media type -> `415`, queue full -> `429`, canceled -> `408`, deadline -> `504`, upstream -> `502`, unknown -> `500`.
-- SSE uses `id`, `event`, and single-line JSON `data`; a job stream starts at `after` or `Last-Event-ID`, emits a snapshot, replays buffered events, then goes live and ends with `job_done`.
+- SSE uses `id`, `event`, and single-line JSON `data`; the chat sync stream opens with `sync_snapshot` or replay, assigns one monotonic `seq` per chat, and goes live without blocking publishers.
+- Per-job SSE remains replayable for debug/status only; chat sync is the display authority, and its `after`/`Last-Event-ID` replay behavior is unchanged.
+- `POST /chats/{id}/sync/slots/{slot}/select` updates one committed current row; it never appends a new turn.
 - `Deps.Validate` guards test wiring only; `MountGlobal` uses a route-only matcher and builds the real deps from the resolved space.
 
 ## Interface
 
 - `MountGlobal`, `MountApp`, `Mount`, `MountStatic`, `Wrap`, `Deps.Validate`, and `DepsFromSpace`.
 - Default listen is `127.0.0.1:8080`; `-listen`/`-port` or `CHRONICLES_*` override it, and HTTPS requires both `-tls-cert` and `-tls-key`.
-- Route families: auth/account/admin, profile/defaults/seeds, providers/apis/connections/secrets, characters/universes/lorebooks, chats/turns/drafts/jobs/images, sharing/import/export.
+- Route families: auth/account/admin, profile/defaults/seeds, providers/apis/connections/secrets, characters/universes/lorebooks, chats/turns/jobs/sync/images, sharing/import/export.
 - Server timeouts: read header 10s, read 30s, idle 120s, max header 1 MiB; no write timeout so SSE can stream; shutdown grace 15s.
 
 ## Failure modes

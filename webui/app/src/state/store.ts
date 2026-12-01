@@ -15,8 +15,6 @@ import type {
   PartyMember,
   PartySettings,
   QueueItem,
-  DraftGroup,
-  DraftState,
 } from "../api/types";
 import {
   type CompressorConfig,
@@ -31,10 +29,6 @@ import {
 } from "./history";
 
 type Listener = () => void;
-
-function draftsToMap(list: DraftState[]): Record<string, DraftState> {
-  return Object.fromEntries(list.map((d) => [d.draft_key, d]));
-}
 
 /** Merges turn windows by id, preserving display order. */
 export function mergeTurns(existing: ChatTurn[], incoming: ChatTurn[]): ChatTurn[] {
@@ -52,23 +46,6 @@ export function mergeImages(existing: ImageView[], incoming: ImageView[]): Image
   return [...byId.values()].sort((a, b) => a.position - b.position || a.id - b.id);
 }
 
-/**
- * Committed turns to keep visible while a swipe regenerates their group.
- * Falls back to the clicked turn when the group id is missing or the pull
- * window no longer holds the siblings.
- */
-export function swipeOriginalsForGroup(
-  turns: ChatTurn[],
-  groupId: string,
-  fallback?: ChatTurn,
-): ChatTurn[] {
-  if (groupId) {
-    const siblings = turns.filter((turn) => (turn.meta?.group_id ?? "") === groupId);
-    if (siblings.length > 0) return siblings;
-  }
-  return fallback ? [fallback] : [];
-}
-
 export class Store {
   activeChatId: number | null = null;
   chatInfo: ChatInfo | null = null;
@@ -81,14 +58,6 @@ export class Store {
   /** Older turn the main history is currently focused on (jump-to-turn). */
   focusedTurnId: number | null = null;
   historyConfig: HistoryConfig = { ...defaultHistoryConfig };
-  /** Active transient draft groups and their messages. */
-  groups: DraftGroup[] = [];
-  drafts: Record<string, DraftState> = {};
-  /**
-   * Committed turns captured before a swipe reopens their group, keyed by
-   * group id. They render as a read-only "original" until the variant lands.
-   */
-  swipeOriginals: Record<string, ChatTurn[]> = {};
   generation: GenerationState = { streaming: false, buffer: "", reasoning: "", error: "" };
   /** Active server-side jobs for the current chat (queue rows). */
   activeJobs: JobView[] = [];
@@ -131,7 +100,6 @@ export class Store {
   // newer snapshot (the activeChatId check alone cannot order same-chat loads).
   private turnsSeq = 0;
   private imagesSeq = 0;
-  private draftsSeq = 0;
   private partySeq = 0;
   private contextSeq = 0;
   private historyLoaded = false;
@@ -182,7 +150,6 @@ export class Store {
     // Invalidate in-flight refreshes for the previous view.
     this.turnsSeq++;
     this.imagesSeq++;
-    this.draftsSeq++;
     this.partySeq++;
     this.contextSeq++;
     this.activeChatId = chatId;
@@ -190,9 +157,8 @@ export class Store {
     const info = await api.chats.get(chatId);
     if (seq !== this.loadSeq) return false;
     const cfg = info.history ?? this.historyConfig;
-    const [turns, groups, party, images] = await Promise.all([
+    const [turns, party, images] = await Promise.all([
       api.chats.turns(chatId, { limit: cfg.main_turns }),
-      api.chats.groups(chatId),
       api.chats.party(chatId),
       api.chats.images(chatId, { limit: cfg.main_images }),
     ]);
@@ -202,9 +168,6 @@ export class Store {
     this.images = images.images;
     this.imagesHasMore = images.has_more;
     this.focusedTurnId = null;
-    this.groups = groups.groups;
-    this.drafts = draftsToMap(groups.groups.flatMap((g) => g.drafts));
-    this.swipeOriginals = {};
     this.partyRoster = party.party;
     this.partySettings = info.party ?? null;
     this.chatInfo = info;
@@ -322,6 +285,16 @@ export class Store {
     this.scheduleContextRefresh();
   }
 
+  /**
+   * Replaces the visible history from the chat sync view. The sync window is
+   * authoritative while the stream is connected; older pulled pages are
+   * discarded and can be pulled again on demand.
+   */
+  applySyncHistory(turns: ChatTurn[]): void {
+    this.turns = turns;
+    this.emit();
+  }
+
   /** Pulls one older window and merges it before the loaded main window. */
   async pullOlder(): Promise<boolean> {
     const chatId = this.activeChatId;
@@ -424,57 +397,6 @@ export class Store {
     this.imagesHasMore = res.has_more;
     this.emit();
     return res.images.length > 0;
-  }
-
-  /** Bulk resync of transient groups and drafts. */
-  async refreshDrafts(): Promise<void> {
-    const chatId = this.activeChatId;
-    if (chatId === null) return;
-    const seq = ++this.draftsSeq;
-    const res = await api.chats.groups(chatId);
-    if (seq !== this.draftsSeq || this.activeChatId !== chatId) return;
-    this.groups = res.groups;
-    this.drafts = draftsToMap(res.groups.flatMap((g) => g.drafts));
-    // A committed/deleted group drops its captured original.
-    this.pruneSwipeOriginals(new Set(res.groups.map((group) => group.group_id)));
-    this.emit();
-  }
-
-  /** Keeps the committed original visible while its group is swiped. */
-  captureSwipeOriginal(groupId: string, turns: ChatTurn[]): void {
-    if (!groupId || turns.length === 0) return;
-    this.swipeOriginals = {
-      ...this.swipeOriginals,
-      [groupId]: turns.map((turn) => ({ ...turn })),
-    };
-    this.emit();
-  }
-
-  /** Drops every captured original (the swipe finished or failed). */
-  clearSwipeOriginals(): void {
-    if (Object.keys(this.swipeOriginals).length === 0) return;
-    this.swipeOriginals = {};
-    this.emit();
-  }
-
-  /** Drops captures whose group is no longer open. Callers emit. */
-  pruneSwipeOriginals(groupIds: Set<string>): void {
-    const kept = Object.entries(this.swipeOriginals).filter(([groupId]) =>
-      groupIds.has(groupId),
-    );
-    if (kept.length === Object.keys(this.swipeOriginals).length) return;
-    this.swipeOriginals = Object.fromEntries(kept);
-  }
-
-  /** Replace one draft in the cache after select/edit. */
-  setDraft(state: DraftState): void {
-    this.drafts = { ...this.drafts, [state.draft_key]: state };
-    this.groups = this.groups.map((g) =>
-      g.group_id === state.group_id
-        ? { ...g, drafts: g.drafts.map((d) => (d.draft_key === state.draft_key ? state : d)) }
-        : g,
-    );
-    this.emit();
   }
 
   async refreshParty(): Promise<void> {
@@ -624,9 +546,6 @@ export class Store {
     this.turnsHasMore = false;
     this.imagesHasMore = false;
     this.focusedTurnId = null;
-    this.groups = [];
-    this.drafts = {};
-    this.swipeOriginals = {};
     this.generation = { streaming: false, buffer: "", reasoning: "", error: "" };
     this.activeJobs = [];
     this.partyRoster = [];

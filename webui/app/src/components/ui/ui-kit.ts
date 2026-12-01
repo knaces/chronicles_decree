@@ -24,7 +24,6 @@ const sampleTurn: ChatTurn = {
   origin: "universe",
   compressed: false,
   meta: {
-    group_id: "ui-kit",
     owner_kind: "universe",
     target_kind: "user",
     source: "llm",

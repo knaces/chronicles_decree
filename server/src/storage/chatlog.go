@@ -13,6 +13,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -55,6 +56,13 @@ type ChatTurn struct {
 	Meta TurnMeta `json:"meta,omitempty"`
 	// Position is the display order (REAL; midpoint insert + rebalance).
 	Position float64 `json:"position"`
+	// ParentID is the primary reply target (0 = root). The column is
+	// authoritative; meta.reply_to_turn_id is a legacy read fallback only.
+	ParentID int64 `json:"parent_id,omitempty"`
+	// ParentIDs is the complete ordered parent set for grouped reactions.
+	// The primary parent is first, so ParentID always equals ParentIDs[0]
+	// when the list is non-empty. Normal rows keep it empty.
+	ParentIDs []int64 `json:"parent_ids,omitempty"`
 }
 
 // AppendChatTurn inserts one chatlog row. summary may be empty (NULL);
@@ -81,10 +89,15 @@ func (m *Manager) AppendChatTurnAtMeta(ctx context.Context, chatID int64, role s
 	if summary != "" {
 		summaryArg = summary
 	}
+	parentID, parentIDsJSON, err := deriveTurnParents(ctx, db, origin, meta)
+	if err != nil {
+		return ChatTurn{}, err
+	}
 	res, err := db.ExecContext(ctx,
-		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		role, memberArg, text, summaryArg, position, origin, EncodeTurnMeta(meta))
+		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta, parent_id, parent_ids)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		role, memberArg, text, summaryArg, position, origin, EncodeTurnMeta(meta),
+		parentArg(parentID), parentIDsJSON)
 	if err != nil {
 		return ChatTurn{}, fmt.Errorf("storage: append chat turn at position: %w", err)
 	}
@@ -116,6 +129,7 @@ func (m *Manager) InsertChatTurns(ctx context.Context, chatID int64, turns []Cha
 	}
 	defer func() { _ = stmt.Close() }()
 	ids := make([]int64, 0, len(turns))
+	idMap := make(map[int64]int64, len(turns))
 	for _, turn := range turns {
 		res, err := stmt.ExecContext(ctx, insertTurnArgs(turn)...)
 		if err != nil {
@@ -128,6 +142,23 @@ func (m *Manager) InsertChatTurns(ctx context.Context, chatID int64, turns []Cha
 			return nil, fmt.Errorf("storage: insert turn id: %w", err)
 		}
 		ids = append(ids, id)
+		if turn.ID > 0 {
+			idMap[turn.ID] = id
+		}
+	}
+	parentStmt, err := tx.PrepareContext(ctx,
+		`UPDATE chatlog SET parent_id = ?, parent_ids = ? WHERE id = ?`)
+	if err != nil {
+		_ = tx.Rollback()
+		return nil, fmt.Errorf("storage: insert turns parent prepare: %w", err)
+	}
+	defer func() { _ = parentStmt.Close() }()
+	for i, turn := range turns {
+		parentID, parentIDsJSON := remapParentColumns(turn, idMap)
+		if _, err := parentStmt.ExecContext(ctx, parentArg(parentID), parentIDsJSON, ids[i]); err != nil {
+			_ = tx.Rollback()
+			return nil, fmt.Errorf("storage: insert turns parent: %w", err)
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, fmt.Errorf("storage: insert turns commit: %w", err)
@@ -141,6 +172,34 @@ func (m *Manager) InsertChatTurns(ctx context.Context, chatID int64, turns []Cha
 		out = append(out, turn)
 	}
 	return out, nil
+}
+
+// remapParentColumns maps copied parent references through idMap. An unmapped
+// primary reference becomes the root; parent_ids keeps only mapped ids.
+func remapParentColumns(turn ChatTurn, idMap map[int64]int64) (int64, string) {
+	parent := int64(0)
+	if mapped, ok := idMap[turn.ParentID]; ok {
+		parent = mapped
+	}
+	parents := make([]int64, 0, len(turn.ParentIDs)+1)
+	if parent != 0 {
+		parents = append(parents, parent)
+	}
+	for _, id := range turn.ParentIDs {
+		mapped, ok := idMap[id]
+		if !ok || mapped == 0 || containsParentID(parents, mapped) {
+			continue
+		}
+		parents = append(parents, mapped)
+	}
+	if parent == 0 && len(parents) > 0 {
+		parent = parents[0]
+	}
+	if len(parents) < 2 {
+		return parent, "[]"
+	}
+	raw, _ := json.Marshal(parents)
+	return parent, string(raw)
 }
 
 // insertTurnArgs builds the bound values for one chatlog insert. Shared by
@@ -179,10 +238,14 @@ func (m *Manager) AppendChatTurnMeta(ctx context.Context, chatID int64, role str
 	if summary != "" {
 		summaryArg = summary
 	}
+	parentID, parentIDsJSON, err := deriveTurnParents(ctx, db, origin, meta)
+	if err != nil {
+		return ChatTurn{}, err
+	}
 	res, err := db.ExecContext(ctx,
-		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta)
-		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000.0 FROM chatlog), ?, ?)`,
-		role, memberArg, text, summaryArg, origin, EncodeTurnMeta(meta),
+		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta, parent_id, parent_ids)
+		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000.0 FROM chatlog), ?, ?, ?, ?)`,
+		role, memberArg, text, summaryArg, origin, EncodeTurnMeta(meta), parentArg(parentID), parentIDsJSON,
 	)
 	if err != nil {
 		return ChatTurn{}, fmt.Errorf("storage: append chat turn: %w", err)
@@ -192,55 +255,6 @@ func (m *Manager) AppendChatTurnMeta(ctx context.Context, chatID int64, role str
 		return ChatTurn{}, fmt.Errorf("storage: append chat turn id: %w", err)
 	}
 	return m.ChatTurnByID(ctx, chatID, id)
-}
-
-// AppendTurnWithGreeting inserts a turn and, when the log is still empty,
-// materializes the selected greeting first. The check and both inserts
-// share one transaction, so concurrent first prompts cannot duplicate
-// the greeting.
-func (m *Manager) AppendTurnWithGreeting(ctx context.Context, chatID int64, role string, member *int64, text string, greeting *string) (ChatTurn, error) {
-	return m.AppendTurnWithGreetingMeta(ctx, chatID, role, member, text, greeting, TurnMeta{}, TurnMeta{})
-}
-
-// AppendTurnWithGreetingMeta is AppendTurnWithGreeting with metadata for
-// the greeting row and the appended turn.
-func (m *Manager) AppendTurnWithGreetingMeta(ctx context.Context, chatID int64, role string, member *int64, text string, greeting *string, greetingMeta, turnMeta TurnMeta) (ChatTurn, error) {
-	db, err := m.Chat(ctx, chatID)
-	if err != nil {
-		return ChatTurn{}, err
-	}
-	tx, err := beginWrite(ctx, db)
-	if err != nil {
-		return ChatTurn{}, fmt.Errorf("storage: append turn begin: %w", err)
-	}
-	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
-
-	if greeting != nil {
-		var count int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM chatlog`).Scan(&count); err != nil {
-			return ChatTurn{}, fmt.Errorf("storage: count chat turns: %w", err)
-		}
-		if count == 0 {
-			if _, err := insertChatTurnTx(ctx, tx, "assistant", nil, *greeting, "", "greeting", greetingMeta); err != nil {
-				return ChatTurn{}, fmt.Errorf("storage: append greeting: %w", err)
-			}
-		}
-	}
-	id, err := insertChatTurnTx(ctx, tx, role, member, text, "", "", turnMeta)
-	if err != nil {
-		return ChatTurn{}, err
-	}
-	if err := touchActivityTx(ctx, tx); err != nil {
-		return ChatTurn{}, err
-	}
-	turn, err := chatTurnByIDTx(ctx, tx, id)
-	if err != nil {
-		return ChatTurn{}, err
-	}
-	if err := tx.Commit(); err != nil {
-		return ChatTurn{}, fmt.Errorf("storage: append turn commit: %w", err)
-	}
-	return turn, nil
 }
 
 // AppendReplyTx inserts an assistant turn and stamps activity in one
@@ -286,10 +300,14 @@ func insertChatTurnTx(ctx context.Context, tx writeTx, role string, member *int6
 	if summary != "" {
 		summaryArg = summary
 	}
+	parentID, parentIDsJSON, err := deriveTurnParents(ctx, tx, origin, meta)
+	if err != nil {
+		return 0, err
+	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta)
-		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000.0 FROM chatlog), ?, ?)`,
-		role, memberArg, text, summaryArg, origin, EncodeTurnMeta(meta),
+		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta, parent_id, parent_ids)
+		 VALUES (?, ?, ?, ?, (SELECT COALESCE(MAX(position), 0) + 1000.0 FROM chatlog), ?, ?, ?, ?)`,
+		role, memberArg, text, summaryArg, origin, EncodeTurnMeta(meta), parentArg(parentID), parentIDsJSON,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("storage: append chat turn: %w", err)
@@ -310,10 +328,14 @@ func insertChatTurnAtTx(ctx context.Context, tx writeTx, role string, member *in
 	if summary != "" {
 		summaryArg = summary
 	}
+	parentID, parentIDsJSON, err := deriveTurnParents(ctx, tx, origin, meta)
+	if err != nil {
+		return 0, err
+	}
 	res, err := tx.ExecContext(ctx,
-		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta)
-		 VALUES (?, ?, ?, ?, ?, ?, ?)`,
-		role, memberArg, text, summaryArg, position, origin, EncodeTurnMeta(meta),
+		`INSERT INTO chatlog (role, member, text, summary, position, origin, meta, parent_id, parent_ids)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		role, memberArg, text, summaryArg, position, origin, EncodeTurnMeta(meta), parentArg(parentID), parentIDsJSON,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("storage: append chat turn at position: %w", err)
@@ -325,9 +347,92 @@ func insertChatTurnAtTx(ctx context.Context, tx writeTx, role string, member *in
 	return id, nil
 }
 
+// deriveTurnParents resolves the authoritative parent columns for a new row.
+// Explicit meta reply/anchor ids win; otherwise the previous committed row is
+// the parent (greetings stay at the root). Dangling references are cleared so
+// the self-FK can never reject a legacy caller.
+func deriveTurnParents(ctx context.Context, q rowQuerier, origin string, meta TurnMeta) (int64, string, error) {
+	if origin == "greeting" {
+		return 0, "[]", nil
+	}
+	parent := meta.ReplyToTurnID
+	if parent == 0 {
+		parent = meta.AnchorTurnID
+	}
+	if parent == 0 {
+		var prev sql.NullInt64
+		err := q.QueryRowContext(ctx,
+			`SELECT id FROM chatlog ORDER BY position DESC, id DESC LIMIT 1`).Scan(&prev)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+		case err != nil:
+			return 0, "", fmt.Errorf("storage: derive turn parent: %w", err)
+		case prev.Valid:
+			parent = prev.Int64
+		}
+	}
+	exists := func(id int64) bool {
+		if id <= 0 {
+			return false
+		}
+		var n int
+		err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM chatlog WHERE id = ?`, id).Scan(&n)
+		return err == nil && n > 0
+	}
+	if parent != 0 && !exists(parent) {
+		parent = 0
+	}
+	parents := make([]int64, 0, len(meta.ReplyToTurnIDs)+1)
+	if parent != 0 {
+		parents = append(parents, parent)
+	}
+	for _, id := range meta.ReplyToTurnIDs {
+		if id == 0 || containsParentID(parents, id) || !exists(id) {
+			continue
+		}
+		parents = append(parents, id)
+	}
+	if len(parents) < 2 {
+		return parent, "[]", nil
+	}
+	raw, err := json.Marshal(parents)
+	if err != nil {
+		return 0, "", fmt.Errorf("storage: encode turn parents: %w", err)
+	}
+	return parent, string(raw), nil
+}
+
+func containsParentID(ids []int64, id int64) bool {
+	for _, existing := range ids {
+		if existing == id {
+			return true
+		}
+	}
+	return false
+}
+
+// parentArg binds 0 as SQL NULL so the self-FK never references a root.
+func parentArg(id int64) any {
+	if id == 0 {
+		return nil
+	}
+	return id
+}
+
+func decodeParentIDs(raw string) []int64 {
+	if raw == "" || raw == "[]" {
+		return nil
+	}
+	var ids []int64
+	if err := json.Unmarshal([]byte(raw), &ids); err != nil {
+		return nil
+	}
+	return ids
+}
+
 func chatTurnByIDTx(ctx context.Context, tx writeTx, id int64) (ChatTurn, error) {
 	row := tx.QueryRowContext(ctx,
-		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
+		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta, parent_id, parent_ids
 		 FROM chatlog WHERE id = ?`, id)
 	t, err := scanChatTurn(row)
 	if errors.Is(err, sql.ErrNoRows) {

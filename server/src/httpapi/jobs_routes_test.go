@@ -94,7 +94,6 @@ func TestJobRoutes(t *testing.T) {
 		}
 	}
 
-	commitAllGroups(t, ts.URL, "/chats/1")
 	turns := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
 	var listed struct {
 		Turns []map[string]any `json:"turns"`

@@ -13,7 +13,7 @@ import (
 
 // replyActions is the ordered block pipeline for one reply.
 //
-// <db> is strip-only here: its command bodies run after the draft exists, so
+// <db> is strip-only here: its command bodies run after the row exists, so
 // /lastreply can address the pending reply.
 func (m *Manager) replyActions() []action.Action {
 	return []action.Action{

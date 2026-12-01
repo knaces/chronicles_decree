@@ -31,7 +31,7 @@ Idle spaces close after `app.spaces.idle_minutes` (0 disables); idle chat handle
 |---|---|---|
 | System tier | `storage.SystemStore` | accounts, auth sessions/tokens, invites, `system_config` |
 | Profile tier | `storage.Manager` | APIs/connections/secrets, libraries, universes, characters, media index, `user.config` |
-| Chat tier | `storage.Manager.Chat` | settings, chatlog, drafts/groups, lorebook, party, images, favorites, FTS |
+| Chat tier | `storage.Manager.Chat` | settings, chatlog, lorebook, party, images, favorites, FTS |
 | Space lifecycle | `space.Manager` | one `Space` per account; open, reuse, reap, delete |
 | Snapshots | `backup.Manager` | `<data>/backups/<timestamp>/` and staged restore |
 

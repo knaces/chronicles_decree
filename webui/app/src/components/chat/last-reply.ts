@@ -2,27 +2,13 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { turnStyles } from "./turn-styles";
 import { store } from "../../state/store";
-import { commitGroup, editDraft, selectDraft } from "../../state/drafts";
-import { regenerateDraft } from "../../state/regenerate";
-import { openWindowFor } from "../../router";
 import { api } from "../../api/client";
-import type { ChatTurn, DraftState, PartyJob } from "../../api/types";
-import {
-  draftBoxes,
-  originalBoxes,
-  pendingBoxes,
-} from "./last-reply-boxes";
-import {
-  renderDraftBoxes,
-  renderPendingBoxes,
-  renderSwipeOriginals,
-  renderTailTurns,
-} from "./last-reply-views";
+import type { ChatTurn, PartyJob } from "../../api/types";
+import { pendingBoxes } from "./last-reply-boxes";
+import { renderPendingBoxes, renderTailTurns } from "./last-reply-views";
 
-// Tail surface: the newest committed assistant group, then any open draft
-// groups, then live streaming/party boxes. Committed turns are rendered before
-// drafts/pending rather than being replaced by them, so a post never vanishes
-// while the next refresh is in flight.
+// Tail surface: the newest committed turn set plus live streaming/party
+// boxes. Completed replies are committed immediately; drafts no longer exist.
 export class LastReply extends LitElement {
   static properties = {
     turns: { attribute: false },
@@ -30,15 +16,12 @@ export class LastReply extends LitElement {
     compact: { type: Boolean, reflect: true },
     selectionMode: { type: Boolean },
     selectedIds: { attribute: false },
-    _drafts: { state: true },
-    _groups: { state: true },
     _jobs: { state: true },
     _streaming: { state: true },
     _buffer: { state: true },
     _error: { state: true },
     _greetings: { state: true },
     _greetingIndex: { state: true },
-    _swipeOriginals: { state: true },
   };
 
   static styles = [
@@ -89,12 +72,6 @@ export class LastReply extends LitElement {
         font-size: var(--font-hint);
         color: var(--muted);
       }
-      .empty-hint {
-        color: var(--muted);
-        font-size: var(--font-label);
-        font-style: italic;
-        padding: 0 2px 4px;
-      }
       .error {
         font-size: var(--font-label);
       }
@@ -141,15 +118,12 @@ export class LastReply extends LitElement {
   declare compact: boolean;
   declare selectionMode: boolean;
   declare selectedIds: number[];
-  declare _drafts: Record<string, DraftState>;
-  declare _groups: typeof store.groups;
   declare _jobs: Record<number, PartyJob>;
   declare _streaming: boolean;
   declare _buffer: string;
   declare _error: string;
   declare _greetings: string[];
   declare _greetingIndex: number;
-  declare _swipeOriginals: Record<string, ChatTurn[]>;
   private unsubscribe?: () => void;
 
   constructor() {
@@ -159,15 +133,12 @@ export class LastReply extends LitElement {
     this.compact = false;
     this.selectionMode = false;
     this.selectedIds = [];
-    this._drafts = {};
-    this._groups = [];
     this._jobs = {};
     this._streaming = false;
     this._buffer = "";
     this._error = "";
     this._greetings = [];
     this._greetingIndex = 0;
-    this._swipeOriginals = {};
   }
 
   private readonly onTurnEditing = (e: Event): void => {
@@ -193,15 +164,12 @@ export class LastReply extends LitElement {
   }
 
   private sync(): void {
-    this._drafts = store.drafts;
-    this._groups = store.groups;
     this._jobs = store.partyJobs;
     this._streaming = store.generation.streaming;
     this._buffer = store.generation.buffer;
     this._error = store.generation.error;
     this._greetings = store.chatInfo?.greetings ?? [];
     this._greetingIndex = store.chatInfo?.greeting_index ?? 0;
-    this._swipeOriginals = store.swipeOriginals ?? {};
   }
 
   /** Party text renders in the tail unless the chat reads it in the panel. */
@@ -224,37 +192,6 @@ export class LastReply extends LitElement {
     );
   }
 
-  async select(draft: DraftState, index: number): Promise<void> {
-    const chatId = store.activeChatId;
-    if (!chatId) return;
-    await selectDraft(chatId, draft.draft_key, index);
-  }
-
-  async edit(draft: DraftState, text: string): Promise<void> {
-    const chatId = store.activeChatId;
-    if (!chatId) return;
-    await editDraft(chatId, draft.draft_key, draft.index, text);
-  }
-
-  async commit(draft: DraftState): Promise<void> {
-    const chatId = store.activeChatId;
-    if (!chatId) return;
-    await commitGroup(chatId, draft.group_id, true);
-  }
-
-  async regenerate(draft: DraftState): Promise<void> {
-    const chatId = store.activeChatId;
-    if (!chatId || !draft.can_regenerate) return;
-    await regenerateDraft(chatId, draft.draft_key);
-  }
-
-  /** Opens the detail inspector for a transient draft (prompt metadata). */
-  openDraftDetail(draft: DraftState): void {
-    const chatId = store.activeChatId;
-    if (!chatId) return;
-    openWindowFor("turn-detail", chatId, null, { draft: draft.draft_key });
-  }
-
   emit(name: string, turn: ChatTurn): void {
     this.dispatchEvent(
       new CustomEvent<ChatTurn>(name, { detail: turn, bubbles: true, composed: true }),
@@ -268,30 +205,18 @@ export class LastReply extends LitElement {
     );
   }
 
-  /** Starts editing the committed turn or draft hosted by the clicked action. */
+  /** Starts editing the committed turn hosted by the clicked action. */
   beginEdit(event: Event): void {
     const el = event.currentTarget as HTMLElement | null;
     if (!el) return;
     const view = el.closest("turn-view") as
       | (HTMLElement & { beginEdit?: () => void })
       | null;
-    if (view) {
-      view.beginEdit?.();
-      return;
-    }
-    const box = el.closest(".turn");
-    const carousel = box?.querySelector("draft-carousel") as
-      | (HTMLElement & { beginEdit?: () => void })
-      | null;
-    carousel?.beginEdit?.();
+    view?.beginEdit?.();
   }
 
   render() {
-    const drafts = draftBoxes(this._drafts, this._groups, this.partyTextVisible(), (id) =>
-      store.memberName(id),
-    );
     const pending = pendingBoxes({
-      drafts: this._drafts,
       jobs: this._jobs,
       streaming: this._streaming,
       buffer: this._buffer,
@@ -299,22 +224,15 @@ export class LastReply extends LitElement {
       partyVisible: this.partyTextVisible(),
       memberName: (id) => store.memberName(id),
     });
-    const originals = originalBoxes(this.turns ?? [], this._groups, this._swipeOriginals ?? {});
-    // Drafts replace committed turns only for the same group (regeneration);
-    // everything else stays visible, including while the next reply streams.
-    const draftGroups = new Set(drafts.map((box) => box.draft.group_id).filter(Boolean));
-    const tail = (this.turns ?? []).filter(
-      (turn) => !(turn.meta?.group_id && draftGroups.has(turn.meta.group_id)),
-    );
-    if (drafts.length === 0 && pending.length === 0 && tail.length === 0 && originals.length === 0) {
+    const tail = this.turns ?? [];
+    if (pending.length === 0 && tail.length === 0) {
       return this.hideEmpty
         ? html``
         : html`<div class="empty">No current turn generation.</div>`;
     }
     return html`
       <div class="boxes">
-        ${renderTailTurns(this, tail)} ${renderSwipeOriginals(originals)}
-        ${renderDraftBoxes(this, drafts)} ${renderPendingBoxes(pending)}
+        ${renderTailTurns(this, tail)} ${renderPendingBoxes(pending)}
       </div>
     `;
   }

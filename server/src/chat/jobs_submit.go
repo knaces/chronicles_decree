@@ -16,7 +16,7 @@ import (
 func (m *Manager) JobView(job *Job) JobView { return m.jobs.view(job) }
 
 func (m *Manager) StartReply(ctx context.Context, chatID int64, text, requestID string) (*Job, error) {
-	return m.jobs.submit(ctx, chatID, JobKindReply, 0, 0, "", text, requestID)
+	return m.jobs.submit(ctx, chatID, JobKindReply, 0, 0, text, requestID)
 }
 
 // StartRegenerate enqueues a regenerate job for a committed turn.
@@ -29,7 +29,7 @@ func (m *Manager) StartRegenerate(ctx context.Context, chatID, turnID int64, req
 	if turn.Meta.OwnerKind == "party" {
 		member = turn.Meta.OwnerMember
 	}
-	return m.jobs.submit(ctx, chatID, JobKindRegenerate, member, turnID, "", "", requestID)
+	return m.jobs.submit(ctx, chatID, JobKindRegenerate, member, turnID, "", requestID)
 }
 
 // StartContinue enqueues a continue job (new message after the tail).
@@ -44,7 +44,7 @@ func (m *Manager) StartContinue(ctx context.Context, chatID, turnID int64, reque
 	if turnID > 0 && tail.ID != turnID {
 		return nil, fmt.Errorf("%w: only the newest turn can be continued", apperr.ErrValidation)
 	}
-	return m.jobs.submit(ctx, chatID, JobKindContinue, 0, tail.ID, "", "", requestID)
+	return m.jobs.submit(ctx, chatID, JobKindContinue, 0, tail.ID, "", requestID)
 }
 
 // StartParty enqueues an out-of-turn party reaction: party members respond to
@@ -79,29 +79,16 @@ func (m *Manager) StartParty(ctx context.Context, chatID, member int64, requestI
 			return nil, fmt.Errorf("%w: party member %d is not in this chat", apperr.ErrValidation, member)
 		}
 	}
-	return m.jobs.submit(ctx, chatID, JobKindParty, member, tail.ID, "", "", requestID)
+	return m.jobs.submit(ctx, chatID, JobKindParty, member, tail.ID, "", requestID)
 }
 
-// StartRegenerateDraft enqueues a regenerate job for an active draft.
-func (m *Manager) StartRegenerateDraft(ctx context.Context, chatID int64, key, requestID string) (*Job, error) {
-	draft, ok := m.DraftView(ctx, chatID, key)
-	if !ok {
-		return nil, fmt.Errorf("chat: draft not found")
-	}
-	member := int64(0)
-	if draft.OwnerKind == "party" {
-		member = draft.OwnerMember
-	}
-	return m.jobs.submit(ctx, chatID, JobKindRegenerateDraft, member, 0, key, "", requestID)
-}
-
-func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, member, turnID int64, draftKey, text, requestID string) (*Job, error) {
+func (jm *JobManager) submit(ctx context.Context, chatID int64, kind string, member, turnID int64, text, requestID string) (*Job, error) {
 	if member < 0 {
 		return nil, fmt.Errorf("%w: member must be >= 0", apperr.ErrValidation)
 	}
 	return jm.enqueue(ctx, jobSpec{
 		chatID: chatID, kind: kind, op: OpChat, priority: PriorityText,
-		member: member, turnID: turnID, draftKey: draftKey, text: text,
+		member: member, turnID: turnID, text: text,
 		requestID: requestID, dedupe: true,
 	}, func() (*generation, error) {
 		if member > 0 {
@@ -120,7 +107,6 @@ type jobSpec struct {
 	priority  int
 	member    int64
 	turnID    int64
-	draftKey  string
 	text      string
 	requestID string
 	imageID   int64
@@ -194,14 +180,14 @@ func (jm *JobManager) enqueue(ctx context.Context, spec jobSpec, prepare func() 
 	}
 	job := &Job{
 		ID: newJobID(), RequestID: requestID, ChatID: spec.chatID, Member: spec.member,
-		TurnID: spec.turnID, DraftKey: spec.draftKey,
-		Kind: spec.kind, Operation: spec.op, Priority: spec.priority, Prompt: spec.text,
+		TurnID: spec.turnID,
+		Kind:   spec.kind, Operation: spec.op, Priority: spec.priority, Prompt: spec.text,
 		State: JobQueued, Phase: "queued", CreatedAt: now,
 		ctx: jobCtx, cancel: cancel, done: make(chan struct{}),
 		gen: gen, pool: aux.pool, apiID: aux.apiID, connID: aux.connID,
 		apiCap: aux.apiCap, connCap: aux.connCap,
 		target: targetKey{ChatID: spec.chatID, Member: spec.member,
-			TurnID: spec.turnID, DraftKey: spec.draftKey, Type: targetType},
+			TurnID: spec.turnID, Type: targetType},
 		buffers:    map[int64]string{},
 		reasoning:  map[int64]string{},
 		ImageID:    spec.imageID,

@@ -106,7 +106,7 @@ func TestGuidedCardGeneration(t *testing.T) {
 	request := lastRequest
 	mu.Unlock()
 	for _, want := range []string{
-		"design the shell", "target output format", "glass harbor",
+		"chronicles decree universe", "target output format", "glass harbor",
 	} {
 		if !strings.Contains(strings.ToLower(request), strings.ToLower(want)) {
 			t.Fatalf("provider request missing %q: %s", want, request)

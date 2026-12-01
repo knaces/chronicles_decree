@@ -2,7 +2,6 @@ package storage_test
 
 import (
 	"context"
-	"errors"
 	"testing"
 
 	"chronicles-decree/server/src/storage"
@@ -298,82 +297,5 @@ func TestMarkPromptStaleFrom(t *testing.T) {
 	}
 	if byID[third.ID].Meta.Prompt == nil || !byID[third.ID].Meta.Prompt.Stale {
 		t.Fatalf("third prompt stale = %+v", byID[third.ID].Meta.Prompt)
-	}
-}
-
-// TestCommitTurnGroupAtomic pins the group commit transaction: a mid-batch
-// failure leaves no partial history and keeps the group open, so a retry
-// cannot duplicate replies. Reply-to-draft keys resolve inside the batch.
-func TestCommitTurnGroupAtomic(t *testing.T) {
-	t.Parallel()
-	m := newManager(t)
-	ctx := context.Background()
-	chatID, err := m.CreateChat(ctx)
-	if err != nil {
-		t.Fatalf("CreateChat: %v", err)
-	}
-	const groupID = "g-atomic"
-	if err := m.CreateTurnGroup(ctx, chatID, storage.TurnGroupRecord{GroupID: groupID, State: "generating"}); err != nil {
-		t.Fatalf("CreateTurnGroup: %v", err)
-	}
-	if err := m.PutTurnDraft(ctx, chatID, storage.TurnDraftRecord{
-		DraftKey: groupID + ":main", GroupID: groupID, Slot: "main",
-		Variants: `[{"text":"hi"}]`, Selected: 0, Meta: storage.TurnMeta{},
-	}); err != nil {
-		t.Fatalf("PutTurnDraft: %v", err)
-	}
-	db, err := m.Chat(ctx, chatID)
-	if err != nil {
-		t.Fatalf("Chat: %v", err)
-	}
-	if _, err := db.ExecContext(ctx, `CREATE TRIGGER commit_guard BEFORE INSERT ON chatlog
-		WHEN NEW.text = 'boom' BEGIN SELECT RAISE(ABORT, 'boom'); END;`); err != nil {
-		t.Fatalf("create trigger: %v", err)
-	}
-
-	_, err = m.CommitTurnGroup(ctx, chatID, groupID, []storage.CommittedTurn{
-		{DraftKey: "a", Role: "assistant", Text: "ok", Position: 1000},
-		{DraftKey: "b", Role: "assistant", Text: "boom", Position: 2000},
-	})
-	if err == nil {
-		t.Fatal("guarded insert should fail the commit")
-	}
-	if turns, err := m.ListChatTurns(ctx, chatID); err != nil || len(turns) != 0 {
-		t.Fatalf("partial history survived: %+v, %v", turns, err)
-	}
-	if _, err := m.GetTurnGroup(ctx, chatID, groupID); err != nil {
-		t.Fatalf("group dropped on failure: %v", err)
-	}
-	if drafts, err := m.ListTurnDraftsByGroup(ctx, chatID, groupID); err != nil || len(drafts) != 1 {
-		t.Fatalf("drafts after failure = %+v, %v", drafts, err)
-	}
-
-	if _, err := db.ExecContext(ctx, `DROP TRIGGER commit_guard`); err != nil {
-		t.Fatalf("drop trigger: %v", err)
-	}
-	main := storage.CommittedTurn{DraftKey: "main", Role: "assistant", Text: "reply", Position: 3000}
-	follow := storage.CommittedTurn{
-		DraftKey: "party", Role: "assistant", Text: "party reply", Position: 4000,
-		Meta: storage.TurnMeta{ReplyToDraftKeys: []string{"main"}},
-	}
-	turns, err := m.CommitTurnGroup(ctx, chatID, groupID, []storage.CommittedTurn{main, follow})
-	if err != nil {
-		t.Fatalf("retry commit: %v", err)
-	}
-	if len(turns) != 2 {
-		t.Fatalf("committed turns = %+v", turns)
-	}
-	if len(turns[1].Meta.ReplyToTurnIDs) != 1 || turns[1].Meta.ReplyToTurnIDs[0] != turns[0].ID {
-		t.Fatalf("reply-to ids = %+v, want %d", turns[1].Meta.ReplyToTurnIDs, turns[0].ID)
-	}
-	if len(turns[1].Meta.ReplyToDraftKeys) != 0 {
-		t.Fatalf("draft keys survived commit: %+v", turns[1].Meta.ReplyToDraftKeys)
-	}
-	all, err := m.ListChatTurns(ctx, chatID)
-	if err != nil || len(all) != 2 {
-		t.Fatalf("history after retry = %+v, %v", all, err)
-	}
-	if _, err := m.GetTurnGroup(ctx, chatID, groupID); !errors.Is(err, storage.ErrNotFound) {
-		t.Fatalf("group after commit = %v, want ErrNotFound", err)
 	}
 }

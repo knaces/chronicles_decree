@@ -1,6 +1,6 @@
 // SSE helpers: the reply stream is a POST (fetch + ReadableStream);
 // replay/catch-up is a plain GET (EventSource).
-import type { JobView } from "./types";
+import type { ChatSyncEvent, JobView } from "./types";
 import { ApiError, unwrapError } from "./client";
 import { logLine } from "../state/log";
 import {
@@ -195,25 +195,6 @@ export async function streamReply(
   });
 }
 
-/** Starts a draft regeneration job and attaches to its stream. */
-export async function streamDraftRegenerate(
-  chatId: number,
-  draftKey: string,
-  handlers: ReplyHandlers,
-  signal?: AbortSignal,
-): Promise<void> {
-  const id = requestId();
-  logLine("info", "sse", `regenerate draft ${draftKey} requested (chat ${chatId})`, chatId);
-  await startJob({
-    chatId,
-    path: `/chats/${chatId}/drafts/${encodeURIComponent(draftKey)}/regenerate`,
-    body: { request_id: id },
-    label: "regenerate draft",
-    handlers,
-    signal,
-  });
-}
-
 /** Mirrors one job frame into the client activity log. */
 function logSSEEvent(
   chatId: number,
@@ -303,6 +284,32 @@ export async function streamParty(
     label: member > 0 ? `party · member ${member}` : "party",
     handlers,
     signal,
+  });
+}
+
+/**
+ * Attaches to the chat-wide sync stream. The server sends a full
+ * `sync_snapshot` when the cursor/epoch cannot be replayed, so the caller can
+ * always treat every frame as an ordered event and resync on a gap.
+ */
+export async function streamChatSyncEvents(
+  chatId: number,
+  after: number,
+  epoch: number,
+  onEvent: (ev: ChatSyncEvent) => void,
+  signal?: AbortSignal,
+): Promise<void> {
+  const res = await fetch(
+    `/chats/${chatId}/sync/events?after=${after}&epoch=${epoch}`,
+    { headers: { Accept: "text/event-stream" }, signal },
+  );
+  if (!res.ok || !res.body) {
+    const { message, code } = await unwrapError(res, `sync: ${res.status}`);
+    throw new ApiError(res.status, message, code);
+  }
+  await streamSSE(res.body, (ev) => {
+    const data = ev.data ? (JSON.parse(ev.data) as ChatSyncEvent["data"]) : {};
+    onEvent({ seq: ev.id, name: ev.event, data });
   });
 }
 

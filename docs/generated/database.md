@@ -425,7 +425,7 @@ Indexes:
 
 ## Chat_[ID].db
 
-`schema_version`: **9**
+`schema_version`: **11**
 
 ### `chat_favorite`
 
@@ -507,12 +507,21 @@ Indexes:
 | 8 | `position` | REAL | no | `0` | no |
 | 9 | `origin` | TEXT | no | `''` | no |
 | 10 | `meta` | TEXT | no | `'{}'` | no |
+| 11 | `parent_id` | INTEGER | yes | — | no |
+| 12 | `parent_ids` | TEXT | no | `'[]'` | no |
 
 Indexes:
 
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
+| `idx_chatlog_parent` | no | parent_id | c | no |
 | `idx_chatlog_position` | no | position | c | no |
+
+Foreign keys:
+
+| From | To | On update | On delete |
+|---|---|---|---|
+| `parent_id` | `chatlog.id` | NO ACTION | SET NULL |
 
 ### `image`
 
@@ -537,20 +546,18 @@ Indexes:
 | 16 | `steps` | INTEGER | no | `0` | no |
 | 17 | `cfg` | REAL | no | `0` | no |
 | 18 | `variant_of` | INTEGER | no | `0` | no |
-| 19 | `draft_key` | TEXT | no | `''` | no |
-| 20 | `prompt_override` | INTEGER | no | `0` | no |
-| 21 | `provider` | TEXT | yes | — | no |
-| 22 | `model` | TEXT | yes | — | no |
-| 23 | `error` | TEXT | yes | — | no |
-| 24 | `created_at` | INTEGER | no | `0` | no |
-| 25 | `updated_at` | INTEGER | no | `0` | no |
+| 19 | `prompt_override` | INTEGER | no | `0` | no |
+| 20 | `provider` | TEXT | yes | — | no |
+| 21 | `model` | TEXT | yes | — | no |
+| 22 | `error` | TEXT | yes | — | no |
+| 23 | `created_at` | INTEGER | no | `0` | no |
+| 24 | `updated_at` | INTEGER | no | `0` | no |
 
 Indexes:
 
 | Index | Unique | Columns | Origin | Partial |
 |---|---|---|---|---|
 | `idx_image_anchor` | no | anchor_turn_id | c | no |
-| `idx_image_draft` | no | draft_key | c | no |
 | `idx_image_position` | no | position | c | no |
 
 ### `lorebook`
@@ -581,50 +588,6 @@ Indexes:
 | # | Column | Type | Nullable | Default | PK |
 |---|---|---|---|---|---|
 | 0 | `version` | INTEGER | no | — | no |
-
-### `turn_draft`
-
-| # | Column | Type | Nullable | Default | PK |
-|---|---|---|---|---|---|
-| 0 | `draft_key` | TEXT | yes | — | yes |
-| 1 | `group_id` | TEXT | no | — | no |
-| 2 | `slot` | TEXT | no | — | no |
-| 3 | `target_turn_id` | INTEGER | no | `0` | no |
-| 4 | `position` | REAL | no | `0` | no |
-| 5 | `anchor_turn_id` | INTEGER | no | `0` | no |
-| 6 | `variants` | TEXT | no | `'[]'` | no |
-| 7 | `selected` | INTEGER | no | `0` | no |
-| 8 | `dirty` | INTEGER | no | `1` | no |
-| 9 | `stale` | INTEGER | no | `0` | no |
-| 10 | `can_regenerate` | INTEGER | no | `1` | no |
-| 11 | `auto_commit_at` | INTEGER | no | `0` | no |
-| 12 | `meta` | TEXT | no | `'{}'` | no |
-| 13 | `updated_at` | INTEGER | no | `0` | no |
-| 14 | `pending` | INTEGER | no | `0` | no |
-
-Indexes:
-
-| Index | Unique | Columns | Origin | Partial |
-|---|---|---|---|---|
-| `idx_turn_draft_group` | no | group_id, position | c | no |
-| `sqlite_autoindex_turn_draft_1` | yes | draft_key | pk | no |
-
-### `turn_group`
-
-| # | Column | Type | Nullable | Default | PK |
-|---|---|---|---|---|---|
-| 0 | `group_id` | TEXT | yes | — | yes |
-| 1 | `anchor_turn_id` | INTEGER | no | `0` | no |
-| 2 | `state` | TEXT | no | `'transient'` | no |
-| 3 | `auto_commit_at` | INTEGER | no | `0` | no |
-| 4 | `created_at` | INTEGER | no | `0` | no |
-| 5 | `updated_at` | INTEGER | no | `0` | no |
-
-Indexes:
-
-| Index | Unique | Columns | Origin | Partial |
-|---|---|---|---|---|
-| `sqlite_autoindex_turn_group_1` | yes | group_id | pk | no |
 
 ### `universe_settings`
 

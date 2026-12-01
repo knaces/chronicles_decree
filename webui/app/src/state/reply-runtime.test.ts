@@ -21,11 +21,8 @@ describe("reply runtime handlers", () => {
     store.generation = { streaming: false, buffer: "", error: "" };
     store.partyJobs = {};
     store.partyOrder = [];
-    store.drafts = {};
-    store.groups = [];
     vi.restoreAllMocks();
     vi.spyOn(store, "refreshTurns").mockResolvedValue();
-    vi.spyOn(store, "refreshDrafts").mockResolvedValue();
     vi.spyOn(store, "refreshParty").mockResolvedValue();
     vi.spyOn(store, "refreshImages").mockResolvedValue();
   });
@@ -80,7 +77,6 @@ describe("reply runtime handlers", () => {
     await handlers.onDone?.("done", undefined, 0);
     expect(store.generation).toMatchObject({ streaming: false, buffer: "done" });
     expect(store.refreshTurns).toHaveBeenCalled();
-    expect(store.refreshDrafts).toHaveBeenCalled();
     expect(poke).toHaveBeenCalled();
   });
 

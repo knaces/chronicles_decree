@@ -202,8 +202,8 @@ func TestFreshChatBaseline(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Chat: %v", err)
 	}
-	if got := schemaVersion(t, db); got != 9 {
-		t.Fatalf("chat schema version = %d, want 9", got)
+	if got := schemaVersion(t, db); got != 11 {
+		t.Fatalf("chat schema version = %d, want 11", got)
 	}
 	if !column(t, db, "lorebook", "config") {
 		t.Fatal("chat lorebook.config missing")
@@ -214,8 +214,14 @@ func TestFreshChatBaseline(t *testing.T) {
 	if !column(t, db, "chatlog", "meta") {
 		t.Fatal("turn metadata column missing")
 	}
-	if !column(t, db, "turn_group", "group_id") || !column(t, db, "turn_draft", "draft_key") {
-		t.Fatal("turn draft tables missing")
+	if !column(t, db, "chatlog", "parent_id") || !column(t, db, "chatlog", "parent_ids") {
+		t.Fatal("turn parent columns missing")
+	}
+	if column(t, db, "turn_group", "group_id") || column(t, db, "turn_draft", "draft_key") {
+		t.Fatal("retired turn draft tables should be removed")
+	}
+	if column(t, db, "image", "draft_key") {
+		t.Fatal("retired image draft key should be removed")
 	}
 	if !column(t, db, "chat_favorite", "scope") {
 		t.Fatal("chat favorite table missing")

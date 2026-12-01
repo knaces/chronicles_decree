@@ -80,8 +80,6 @@ export class StatusBar extends LitElement {
     if (generating) lines.push(`party: generating ${generating}`);
     else if (jobs.length) lines.push("party: done");
     if (failed) lines.push(`party: ${failed} error`);
-    const dirty = Object.values(store.drafts).filter((d) => d.dirty && d.total > 0).length;
-    if (dirty) lines.push(`${dirty} swipe(s) unsaved`);
     lines.push(store.networkOnline ? "net: online" : "net: offline");
     if (!store.connectionChecks) lines.push("checks: off");
     else {

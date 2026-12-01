@@ -13,7 +13,13 @@ export type GenerationState = {
   networkIssue?: boolean;
 };
 
-export type JobKind = "reply" | "regenerate" | "image" | "entity_image";
+export type JobKind =
+  | "reply"
+  | "regenerate"
+  | "continue"
+  | "party"
+  | "image"
+  | "entity_image";
 
 export interface JobView {
   id: string;
@@ -21,8 +27,6 @@ export interface JobView {
   member: number;
   /** Turn the job regenerated or produced (absent for new replies). */
   turn_id?: number;
-  /** Draft slot the job fills, when it is a draft job. */
-  draft_key?: string;
   kind: JobKind;
   operation: string;
   state: "queued" | "running" | "done" | "error" | "cancelled";

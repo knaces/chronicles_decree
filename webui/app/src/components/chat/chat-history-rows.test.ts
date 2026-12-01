@@ -1,8 +1,8 @@
-import { describe, expect, it } from "vitest";
+﻿import { describe, expect, it } from "vitest";
 import { buildRows, imageGroups, rowKey, tailTurns } from "./chat-history-rows";
 import type { ChatTurn, ImageView } from "../../api/types";
 
-const idle = { hasDrafts: false, streaming: false, partyBusy: false };
+const idle = { streaming: false, partyBusy: false };
 
 function turn(patch: Partial<ChatTurn>): ChatTurn {
   return { id: 1, role: "assistant", text: "t", position: 1000, ...patch } as ChatTurn;
@@ -24,14 +24,13 @@ function image(patch: Partial<ImageView>): ImageView {
 }
 
 describe("chat history row builders", () => {
-  it("reserves the newest assistant group for the tail", () => {
+  it("reserves the newest assistant turn for the tail", () => {
     const turns = [
-      turn({ id: 1, position: 1000, meta: { group_id: "g1" } as never }),
-      turn({ id: 2, position: 2000, meta: { group_id: "g2" } as never }),
-      turn({ id: 3, position: 3000, meta: { group_id: "g2" } as never }),
+      turn({ id: 1, position: 1000 }),
+      turn({ id: 2, position: 2000 }),
+      turn({ id: 3, position: 3000 }),
     ];
-    expect(tailTurns(turns, idle).map((t) => t.id)).toEqual([2, 3]);
-    expect(tailTurns(turns, { ...idle, hasDrafts: true })).toEqual([]);
+    expect(tailTurns(turns, idle).map((t) => t.id)).toEqual([3]);
   });
 
   it("keeps a trailing prompt as the tail only while idle", () => {
@@ -42,8 +41,8 @@ describe("chat history row builders", () => {
 
   it("interleaves history turns and image groups by position", () => {
     const turns = [
-      turn({ id: 1, position: 1000, meta: { group_id: "g1" } as never }),
-      turn({ id: 2, position: 2000, meta: { group_id: "g2" } as never }),
+      turn({ id: 1, position: 1000 }),
+      turn({ id: 2, position: 2000 }),
     ];
     const rows = buildRows({
       turns,
@@ -54,8 +53,23 @@ describe("chat history row builders", () => {
     expect(rows.map((row) => row.kind)).toEqual(["turn", "image", "tail"]);
   });
 
+  it("suppresses the reserved tail while the sync panel owns the frontier", () => {
+    const turns = [
+      turn({ id: 1, position: 1000 }),
+      turn({ id: 2, position: 2000 }),
+    ];
+    const rows = buildRows({
+      turns,
+      images: [],
+      variantPick: {},
+      ...idle,
+      suppressTail: true,
+    });
+    expect(rows.map((row) => row.kind)).toEqual(["turn", "turn"]);
+  });
+
   it("renders images anchored to the tail inside the tail row", () => {
-    const turns = [turn({ id: 1, position: 1000, meta: { group_id: "g1" } as never })];
+    const turns = [turn({ id: 1, position: 1000 })];
     const rows = buildRows({
       turns,
       images: [image({ id: 5, position: 1500, anchor_turn_id: 1 })],

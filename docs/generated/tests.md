@@ -159,37 +159,27 @@
 | `server/src/chat/chat_test.go` | `TestGreetingAutofill` | test |
 | `server/src/chat/chat_test.go` | `TestGreetingMacrosExpand` | test |
 | `server/src/chat/chat_test.go` | `TestMutationNotifications` | test |
-| `server/src/chat/commands_test.go` | `TestBlockCommandMacrosAndToggle` | test |
-| `server/src/chat/commands_test.go` | `TestDBCommands` | test |
-| `server/src/chat/commands_test.go` | `TestExpandReplyCommand` | test |
-| `server/src/chat/commands_test.go` | `TestHeldSummaryIsGroupScoped` | test |
-| `server/src/chat/commands_test.go` | `TestLastReplyAmbiguousPartyPending` | test |
-| `server/src/chat/commands_test.go` | `TestLastReplyOwnerUniverseDefaultsMain` | test |
-| `server/src/chat/commands_test.go` | `TestLastReplyResolution` | test |
-| `server/src/chat/commands_test.go` | `TestParseReplyCommand` | test |
+| `server/src/chat/chatsync_gate_test.go` | `TestGroupedPartyHidesTurnTags` | test |
+| `server/src/chat/chatsync_pins_test.go` | `TestChatSyncPinCommittedSwipeKeepsRowID` | test |
+| `server/src/chat/chatsync_test.go` | `TestBlankPromptRegenerationNoDuplicate` | test |
+| `server/src/chat/chatsync_test.go` | `TestCompletionCommitsImmediately` | test |
+| `server/src/chat/chatsync_test.go` | `TestGreetingEditUpdatesOneRow` | test |
+| `server/src/chat/chatsync_test.go` | `TestHistoryEventsOnEditAndDelete` | test |
+| `server/src/chat/chatsync_test.go` | `TestLateCompletionStaysBeforeNewPrompt` | test |
+| `server/src/chat/chatsync_test.go` | `TestSelectCurrentCandidateUpdatesSameRow` | test |
+| `server/src/chat/chatsync_test.go` | `TestSyncEventsMonotonicAndTMPToDB` | test |
+| `server/src/chat/chatsync_test.go` | `TestSyncSnapshotBlankPrompt` | test |
+| `server/src/chat/chatsync_test.go` | `TestSyncSnapshotDerivesLastTurn` | test |
+| `server/src/chat/chatsync_test.go` | `TestSyncSnapshotGreetingOnly` | test |
+| `server/src/chat/chatsync_test.go` | `TestSyncSnapshotOnReconnect` | test |
 | `server/src/chat/connections_test.go` | `TestResolveConnectionFetchesSecret` | test |
 | `server/src/chat/connections_test.go` | `TestValidateConnectionUses` | test |
-| `server/src/chat/continue_test.go` | `TestContinueAppendsAfterTail` | test |
-| `server/src/chat/continue_test.go` | `TestContinueFromUserTail` | test |
-| `server/src/chat/continue_test.go` | `TestContinueReanchorsAfterCommittedGroup` | test |
-| `server/src/chat/continue_test.go` | `TestContinueUsesSharedMainReplyPipeline` | test |
-| `server/src/chat/continue_test.go` | `TestMoveToBottomClearsRegenerationLineage` | test |
-| `server/src/chat/continue_test.go` | `TestRegenerateRejectsNonTail` | test |
-| `server/src/chat/continue_test.go` | `TestStartContinueFromUserTail` | test |
-| `server/src/chat/delete_test.go` | `TestDeleteSession` | test |
-| `server/src/chat/delete_test.go` | `TestDeleteTurnsFromAssistantLeavesPrompt` | test |
-| `server/src/chat/delete_test.go` | `TestDeleteTurnsFromLeavesOlderBarePrompts` | test |
-| `server/src/chat/delete_test.go` | `TestDeleteTurnsFromRange` | test |
-| `server/src/chat/draft_group_guard_test.go` | `TestCreateDraftRejectsMissingGroup` | test |
-| `server/src/chat/draft_group_guard_test.go` | `TestRegenerateFailureRearmsAutosave` | test |
 | `server/src/chat/edit_lease_test.go` | `TestTurnEditingLease` | test |
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageNative` | test |
 | `server/src/chat/entity_image_pipeline_test.go` | `TestGenerateEntityImageTextgen` | test |
 | `server/src/chat/entity_image_test.go` | `TestGenerateEntityImageFallback` | test |
 | `server/src/chat/entity_image_test.go` | `TestGenerateEntityImageRequiresConnection` | test |
 | `server/src/chat/favorites_test.go` | `TestFavorites` | test |
-| `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftCommit` | test |
-| `server/src/chat/greeting_draft_test.go` | `TestGreetingDraftReseedsOnScenarioChange` | test |
 | `server/src/chat/image_internal_test.go` | `TestApplyPromptTemplate` | test |
 | `server/src/chat/image_internal_test.go` | `TestFocusDirective` | test |
 | `server/src/chat/image_internal_test.go` | `TestImageAuthGuard` | test |
@@ -230,15 +220,9 @@
 | `server/src/chat/jobs_test.go` | `TestQueueFull` | test |
 | `server/src/chat/macros_test.go` | `TestPromptRulesUserPersona` | test |
 | `server/src/chat/macros_test.go` | `TestRosterDisplayNames` | test |
-| `server/src/chat/metadata_test.go` | `TestDraftRegenerationMetadataRoundTrip` | test |
-| `server/src/chat/metadata_test.go` | `TestReplyDraftMetadata` | test |
+| `server/src/chat/metadata_test.go` | `TestRegenerationMetadataRoundTrip` | test |
+| `server/src/chat/metadata_test.go` | `TestReplyMetadata` | test |
 | `server/src/chat/overrides_test.go` | `TestPartyOverrideMerges` | test |
-| `server/src/chat/p0_test.go` | `TestConcurrentFirstPromptsSingleGreeting` | test |
-| `server/src/chat/p0_test.go` | `TestDeleteSessionRemovesImageAssets` | test |
-| `server/src/chat/p0_test.go` | `TestDraftGroupCommitAppendsOnce` | test |
-| `server/src/chat/p0_test.go` | `TestImageAssetContainment` | test |
-| `server/src/chat/p0_test.go` | `TestRecoverInterruptedImages` | test |
-| `server/src/chat/p0_test.go` | `TestSettingsPatchAtomic` | test |
 | `server/src/chat/party_connection_choice_internal_test.go` | `TestPartyConnectionChoice` | test |
 | `server/src/chat/party_connection_choice_internal_test.go` | `TestResolvePartyGenerationFallsBackToChat` | test |
 | `server/src/chat/party_connection_test.go` | `TestPartyConnectionZeroClearsOverride` | test |
@@ -268,9 +252,9 @@
 | `server/src/chat/party_parse_test.go` | `TestParseGroupSections` | test |
 | `server/src/chat/party_placeholder_test.go` | `TestPartyGroupedDropsUnmatchedPlaceholder` | test |
 | `server/src/chat/party_placeholder_test.go` | `TestPartyPlaceholdersReserveSlots` | test |
-| `server/src/chat/party_test.go` | `TestGeneratePartyErrorFinalizesGroup` | test |
+| `server/src/chat/party_test.go` | `TestGeneratePartyErrorLeavesNoGroup` | test |
 | `server/src/chat/party_test.go` | `TestPartyConfigAndNotifications` | test |
-| `server/src/chat/party_test.go` | `TestPartyMutationValidationKeepsDrafts` | test |
+| `server/src/chat/party_test.go` | `TestPartyMutationValidationKeepsHistory` | test |
 | `server/src/chat/party_test.go` | `TestPartySeedFromProfile` | test |
 | `server/src/chat/party_triggers_config_test.go` | `TestPartyTriggerConfig` | test |
 | `server/src/chat/party_triggers_internal_test.go` | `TestPartyEntersSceneModes` | test |
@@ -322,7 +306,6 @@
 | `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandInbound` | test |
 | `server/src/chat/regex_commands_test.go` | `TestRegexImageCommandOutbound` | test |
 | `server/src/chat/regex_test.go` | `TestRegexTransforms` | test |
-| `server/src/chat/reply_test.go` | `TestCommitSkipsBlankVariant` | test |
 | `server/src/chat/reply_test.go` | `TestRegenerateRejectsEmptyVariant` | test |
 | `server/src/chat/reply_test.go` | `TestReplyEmptyProviderReplyFails` | test |
 | `server/src/chat/reply_test.go` | `TestReplyGenerationGuard` | test |
@@ -335,7 +318,6 @@
 | `server/src/chat/search_test.go` | `TestSearchFanOut` | test |
 | `server/src/chat/settings_test.go` | `TestGreetingSwipeRewritesNewestGreeting` | test |
 | `server/src/chat/settings_test.go` | `TestGreetingTurnFollowsSelection` | test |
-| `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsGreetingDraft` | test |
 | `server/src/chat/settings_test.go` | `TestInvalidSettingsPatchKeepsQueuedJobs` | test |
 | `server/src/chat/settings_test.go` | `TestScenarioSwitchAppendsGreeting` | test |
 | `server/src/chat/settings_test.go` | `TestScenarioSwitchReplacesTailGreeting` | test |
@@ -349,18 +331,22 @@
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerResolveMissingChat` | test |
 | `server/src/chat/stream_once_internal_test.go` | `TestStreamOnceReasoningAndRawFinal` | test |
 | `server/src/chat/stream_slots_internal_test.go` | `TestStreamSlotsKeepUniverseAndGroupOffMain` | test |
-| `server/src/chat/streamgate_test.go` | `TestGateBoundaryKeepsUnmatchedSpan` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateBoundaryHidesUnmatchedSpan` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateBoundaryReplacement` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateCaptureOnceStopsAfterFirstBlock` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateCloseFlushesPartial` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateGroupedTurnKeepsBodyHidesWrapper` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateHidesSplitTag` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateKeepsCapturingAfterTimedOutRule` | test |
+| `server/src/chat/streamgate_test.go` | `TestGatePerRuleCaptureCap` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateProsePassesThrough` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateReleasesOversizedBlock` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateRetractsFlushedBoundary` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateRetractsFlushedRegexBoundary` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateRetractsLateTagCompletion` | test |
+| `server/src/chat/streamgate_test.go` | `TestGateRetractsReleasedNestedOpener` | test |
 | `server/src/chat/streamgate_test.go` | `TestGateStreamsAreIndependent` | test |
 | `server/src/chat/streamgate_test.go` | `TestTrimTrailingRunes` | test |
-| `server/src/chat/t0_test.go` | `TestPartyConfigMutationKeepsConcurrentWrites` | test |
-| `server/src/chat/t0_test.go` | `TestReopenGroupIsAtomic` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestFinalUniverseInstruction` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestPartyNamesStripPrefix` | test |
 | `server/src/chat/universe_prompt_test.go` | `TestUniversePartyReactionWrappersAndFinal` | test |
@@ -473,6 +459,11 @@
 | `server/src/httpapi/chat_routes_test.go` | `TestPatchChatSettings` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestReplyRoute` | test |
 | `server/src/httpapi/chat_routes_test.go` | `TestSwipeRoutes` | test |
+| `server/src/httpapi/chatsync_test.go` | `TestSyncCapabilitiesAndHealth` | test |
+| `server/src/httpapi/chatsync_test.go` | `TestSyncEventsSSE` | test |
+| `server/src/httpapi/chatsync_test.go` | `TestSyncSSESnapshotOnReconnect` | test |
+| `server/src/httpapi/chatsync_test.go` | `TestSyncSnapshotMidStream` | test |
+| `server/src/httpapi/chatsync_test.go` | `TestSyncSnapshotSeparatesCurrentTurn` | test |
 | `server/src/httpapi/compression_preview_test.go` | `TestPreviewCompressionUsesEffectiveLevel` | test |
 | `server/src/httpapi/defaults_routes_test.go` | `TestDefaultsCatalogAndImport` | test |
 | `server/src/httpapi/defaults_routes_test.go` | `TestDefaultsStaysShippedAfterProfileEdit` | test |
@@ -772,20 +763,20 @@
 | `server/src/storage/branch_test.go` | `TestCloneChatBranchRollsBack` | test |
 | `server/src/storage/character_test.go` | `TestCharacterCRUD` | test |
 | `server/src/storage/character_test.go` | `TestCharacterSourceLookup` | test |
+| `server/src/storage/chatlog_parents_internal_test.go` | `TestChatTurnParentsMigrationBackfills` | test |
+| `server/src/storage/chatlog_parents_test.go` | `TestAppendTurnParentsDerive` | test |
+| `server/src/storage/chatlog_parents_test.go` | `TestCloneChatBranchRemapsParents` | test |
 | `server/src/storage/chatlog_test.go` | `TestAppendAfterMove` | test |
 | `server/src/storage/chatlog_test.go` | `TestChatTurnPositions` | test |
 | `server/src/storage/chatlog_test.go` | `TestChatTurnRebalance` | test |
-| `server/src/storage/chatlog_test.go` | `TestCommitTurnGroupAtomic` | test |
 | `server/src/storage/chatlog_test.go` | `TestMarkPromptStaleFrom` | test |
 | `server/src/storage/chatlog_test.go` | `TestSetCompressedText` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteChat` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteChatTurnReanchorsImages` | test |
 | `server/src/storage/delete_test.go` | `TestDeleteTurnsFromPositionImages` | test |
 | `server/src/storage/dsn_internal_test.go` | `TestSQLiteDSNPragmas` | test |
-| `server/src/storage/image_test.go` | `TestCommitTurnGroupReanchorsDraftImages` | test |
 | `server/src/storage/image_test.go` | `TestImageCRUD` | test |
 | `server/src/storage/image_test.go` | `TestImagePositions` | test |
-| `server/src/storage/image_test.go` | `TestReopenGroupReanchorsImages` | test |
 | `server/src/storage/lorebook_test.go` | `TestRenameLorebookBook` | test |
 | `server/src/storage/manager_test.go` | `TestChatNotFound` | test |
 | `server/src/storage/manager_test.go` | `TestChatReopenAfterSweep` | test |
@@ -801,7 +792,6 @@
 | `server/src/storage/migrations_test.go` | `TestFreshSystemAuthSchema` | test |
 | `server/src/storage/migrations_test.go` | `TestProfilePromptSnapshotMigration` | test |
 | `server/src/storage/migrations_test.go` | `TestSystemSessionMigration` | test |
-| `server/src/storage/payloads_test.go` | `TestClearPromptRequests` | test |
 | `server/src/storage/profile_seed_test.go` | `TestProfileSeedRoundTrip` | test |
 | `server/src/storage/promptbook_test.go` | `TestPromptbookCRUD` | test |
 | `server/src/storage/provider_migration_test.go` | `TestConnectionProviderMigration` | test |
@@ -905,12 +895,14 @@
 | `webui/app/src/components/chat/chat-history-rows.test.ts` | keeps a trailing prompt as the tail only while idle |
 | `webui/app/src/components/chat/chat-history-rows.test.ts` | picks the newest ready variant by default |
 | `webui/app/src/components/chat/chat-history-rows.test.ts` | renders images anchored to the tail inside the tail row |
-| `webui/app/src/components/chat/chat-history-rows.test.ts` | reserves the newest assistant group for the tail |
+| `webui/app/src/components/chat/chat-history-rows.test.ts` | reserves the newest assistant turn for the tail |
+| `webui/app/src/components/chat/chat-history-rows.test.ts` | suppresses the reserved tail while the sync panel owns the frontier |
 | `webui/app/src/components/chat/chat-history.test.ts` | chat history virtualization |
 | `webui/app/src/components/chat/chat-history.test.ts` | collapses regenerated variants into one image row |
 | `webui/app/src/components/chat/chat-history.test.ts` | keeps streaming output out of history |
 | `webui/app/src/components/chat/chat-history.test.ts` | keeps the committed tail visible while the next reply streams |
 | `webui/app/src/components/chat/chat-history.test.ts` | moves a trailing prompt into history while its reply generates |
+| `webui/app/src/components/chat/chat-history.test.ts` | never renders a preplan opener in history while the panel streams |
 | `webui/app/src/components/chat/chat-history.test.ts` | opens chat settings on the History tab |
 | `webui/app/src/components/chat/chat-history.test.ts` | renders a header with turn number, owner, time, and inline editing |
 | `webui/app/src/components/chat/chat-history.test.ts` | renders images anchored to the tail after the reserved reply |
@@ -944,6 +936,12 @@
 | `webui/app/src/components/chat/context-inspector.test.ts` | emits close and pop-out events |
 | `webui/app/src/components/chat/context-inspector.test.ts` | pulls a context when none is cached |
 | `webui/app/src/components/chat/context-inspector.test.ts` | renders budget metrics and section groups with compressed and summary markers |
+| `webui/app/src/components/chat/current-turn-panel.test.ts` | current turn panel |
+| `webui/app/src/components/chat/current-turn-panel.test.ts` | hides when the frontier closes |
+| `webui/app/src/components/chat/current-turn-panel.test.ts` | preserves slot DOM when another slot is reserved |
+| `webui/app/src/components/chat/current-turn-panel.test.ts` | re-renders only the slot whose text changed |
+| `webui/app/src/components/chat/current-turn-panel.test.ts` | renders a committed greeting-only turn |
+| `webui/app/src/components/chat/current-turn-panel.test.ts` | renders the ordered slots and keeps the current anchor out of history |
 | `webui/app/src/components/chat/history-browser.test.ts` | defaults to this chat and searches only the active chat |
 | `webui/app/src/components/chat/history-browser.test.ts` | hands a cross-chat hit to the shell |
 | `webui/app/src/components/chat/history-browser.test.ts` | history browser |
@@ -957,21 +955,9 @@
 | `webui/app/src/components/chat/inline-edit.test.ts` | hides the edit button when not editable |
 | `webui/app/src/components/chat/inline-edit.test.ts` | inline edit |
 | `webui/app/src/components/chat/inline-edit.test.ts` | saves edited text |
-| `webui/app/src/components/chat/last-reply-boxes.test.ts` | classifies swipes, greetings, and draft identity |
-| `webui/app/src/components/chat/last-reply-boxes.test.ts` | hides party drafts when the panel is the reading surface |
-| `webui/app/src/components/chat/last-reply-boxes.test.ts` | keeps captured swipe originals that are no longer in the tail |
+| `webui/app/src/components/chat/last-reply-boxes.test.ts` | classifies swipes and greetings |
 | `webui/app/src/components/chat/last-reply-boxes.test.ts` | last-reply box builders |
-| `webui/app/src/components/chat/last-reply-boxes.test.ts` | orders drafts by group then position and names their owner |
-| `webui/app/src/components/chat/last-reply-boxes.test.ts` | reserves pending party slots and borrows the live job text |
-| `webui/app/src/components/chat/last-reply.test.ts` | hides party text in the tail when the panel is the reading surface |
-| `webui/app/src/components/chat/last-reply.test.ts` | keeps the committed tail visible while the next reply streams |
-| `webui/app/src/components/chat/last-reply.test.ts` | keeps the swiped original visible above its draft |
-| `webui/app/src/components/chat/last-reply.test.ts` | last reply transient drafts |
-| `webui/app/src/components/chat/last-reply.test.ts` | moves edit into the header and supports compact mode |
-| `webui/app/src/components/chat/last-reply.test.ts` | renders a pending party placeholder with live job text |
-| `webui/app/src/components/chat/last-reply.test.ts` | renders an anchor identifier and regen for a reply draft |
-| `webui/app/src/components/chat/last-reply.test.ts` | renders the greeting draft without regeneration |
-| `webui/app/src/components/chat/last-reply.test.ts` | renders the main draft before live party pending boxes |
+| `webui/app/src/components/chat/last-reply-boxes.test.ts` | renders the live main buffer and party jobs |
 | `webui/app/src/components/chat/media-rail.test.ts` | disables the row action that is already applied |
 | `webui/app/src/components/chat/media-rail.test.ts` | keeps expand-all, collapse-all, and pop-out in collapsed mode |
 | `webui/app/src/components/chat/media-rail.test.ts` | media rail controls |
@@ -989,6 +975,8 @@
 | `webui/app/src/components/chat/prompt-bar.test.ts` | prompt bar mobile composer |
 | `webui/app/src/components/chat/prompt-bar.test.ts` | renders a dedicated send button and a newline Enter-key hint |
 | `webui/app/src/components/chat/prompt-bar.test.ts` | sends on Enter for a fine pointer |
+| `webui/app/src/components/chat/prompt-bar.test.ts` | shows Stop & Send while active and sends after cancelling |
+| `webui/app/src/components/chat/prompt-bar.test.ts` | shows Stop with an empty composer and does not send |
 | `webui/app/src/components/chat/status-bar.test.ts` | reflects live state changes |
 | `webui/app/src/components/chat/status-bar.test.ts` | renders one metric per line |
 | `webui/app/src/components/chat/status-bar.test.ts` | status bar |
@@ -1023,9 +1011,9 @@
 | `webui/app/src/components/library/guided-step-base.test.ts` | scenario: renders the brief references and the optional count |
 | `webui/app/src/components/library/guided-step-base.test.ts` | scenario: renders the review draft through scenario-fields |
 | `webui/app/src/components/library/guided-step-base.test.ts` | shows the generation error on the brief step and retries |
-| `webui/app/src/components/library/guided-wizard.test.ts` | allows skipping scenarios and greetings |
-| `webui/app/src/components/library/guided-wizard.test.ts` | assembles universe, scenario, and greeting and emits the card |
+| `webui/app/src/components/library/guided-wizard.test.ts` | accepts a completed draft while another request is still running |
 | `webui/app/src/components/library/guided-wizard.test.ts` | guided-wizard |
+| `webui/app/src/components/library/guided-wizard.test.ts` | renders a dual-panel workspace and saves the assembled universe |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |
@@ -1384,6 +1372,24 @@
 | `webui/app/src/state/chat-options.test.ts` | splits params.chat from other sections |
 | `webui/app/src/state/chat-options.test.ts` | switches the max-token key and never keeps both |
 | `webui/app/src/state/chat-options.test.ts` | validates the hard ranges |
+| `webui/app/src/state/chat-sync.test.ts` | accepts a snapshot event and discards the previous epoch |
+| `webui/app/src/state/chat-sync.test.ts` | applies a snapshot and filters committed current rows from history |
+| `webui/app/src/state/chat-sync.test.ts` | chat sync store |
+| `webui/app/src/state/chat-sync.test.ts` | closes the frontier so its committed rows render in history |
+| `webui/app/src/state/chat-sync.test.ts` | coalesces delta notifications and retracts the exact tail |
+| `webui/app/src/state/chat-sync.test.ts` | ignores duplicate chat seq values and throws on a gap |
+| `webui/app/src/state/chat-sync.test.ts` | keeps a mid-stream snapshot after reload |
+| `webui/app/src/state/chat-sync.test.ts` | keeps two windows identical from the same event stream |
+| `webui/app/src/state/chat-sync.test.ts` | maps a pending TMP slot to a committed row and keeps history order |
+| `webui/app/src/state/chat-sync.test.ts` | never puts streamed preplan text into the history view |
+| `webui/app/src/state/chat-sync.test.ts` | patches and deletes committed history rows |
+| `webui/app/src/state/chat-sync.test.ts` | re-renders only the slot that received a delta |
+| `webui/app/src/state/chat-sync.test.ts` | rejects a per-candidate stream gap |
+| `webui/app/src/state/chat-sync.test.ts` | rejects a retraction that does not match the held tail |
+| `webui/app/src/state/chat-sync.test.ts` | resets the view when the client stops |
+| `webui/app/src/state/chat-sync.test.ts` | shows a committed greeting-only turn |
+| `webui/app/src/state/chat-sync.test.ts` | switches chats and returns to the same snapshot |
+| `webui/app/src/state/chat-sync.test.ts` | updates an existing candidate instead of appending a duplicate |
 | `webui/app/src/state/client-address.test.ts` | client address hint |
 | `webui/app/src/state/client-address.test.ts` | stores and clears a manual hint |
 | `webui/app/src/state/command-bus.test.ts` | command bus |
@@ -1523,6 +1529,10 @@
 | `webui/app/src/state/grouping.test.ts` | normalizes only string keys |
 | `webui/app/src/state/grouping.test.ts` | overrides defaults key by key and keeps explicit empties |
 | `webui/app/src/state/grouping.test.ts` | returns the defaults when nothing is stored |
+| `webui/app/src/state/guided-drafts.test.ts` | dismisses and clears requests |
+| `webui/app/src/state/guided-drafts.test.ts` | guided draft store |
+| `webui/app/src/state/guided-drafts.test.ts` | records request errors without blocking another request |
+| `webui/app/src/state/guided-drafts.test.ts` | runs independent requests and accepts one while another is pending |
 | `webui/app/src/state/guided-scenario.test.ts` | builds the source from the toggles and keeps all names for validation |
 | `webui/app/src/state/guided-scenario.test.ts` | collects names and rejects empty or duplicate scenario names |
 | `webui/app/src/state/guided-scenario.test.ts` | fits the payload plus the connection |
@@ -1587,9 +1597,6 @@
 | `webui/app/src/state/overrides.test.ts` | reset reverts to the inherited layer and clears the field |
 | `webui/app/src/state/overrides.test.ts` | sparse field payloads |
 | `webui/app/src/state/overrides.test.ts` | starts clean and reads the effective config |
-| `webui/app/src/state/party-draft.test.ts` | ignores pending placeholders and non-party drafts |
-| `webui/app/src/state/party-draft.test.ts` | party draft selection |
-| `webui/app/src/state/party-draft.test.ts` | returns the live draft for the member |
 | `webui/app/src/state/party-helpers.test.ts` | carries sticky and piggyback instruction appends |
 | `webui/app/src/state/party-helpers.test.ts` | carries the party display mode through the draft and patch |
 | `webui/app/src/state/party-helpers.test.ts` | carries the trigger mode through the draft and patch |
@@ -1691,12 +1698,11 @@
 | `webui/app/src/state/seeds.test.ts` | seedStatusText |
 | `webui/app/src/state/seeds.test.ts` | seedSummary |
 | `webui/app/src/state/selection.test.ts` | counts nothing before an anchor is picked |
-| `webui/app/src/state/selection.test.ts` | includes open draft groups in the count |
 | `webui/app/src/state/selection.test.ts` | notifies subscribers on begin, change, and cancel |
 | `webui/app/src/state/selection.test.ts` | post selection |
 | `webui/app/src/state/selection.test.ts` | selects a post through the newest reply |
 | `webui/app/src/state/selection.test.ts` | selects from the clicked post without pulling in the prompt above it |
-| `webui/app/src/state/selection.test.ts` | selects only the newest group for the tail anchor |
+| `webui/app/src/state/selection.test.ts` | selects only the newest turn for the tail anchor |
 | `webui/app/src/state/shortcuts.test.ts` | does not steal plain keys from a text field |
 | `webui/app/src/state/shortcuts.test.ts` | finds global and chat shortcuts |
 | `webui/app/src/state/shortcuts.test.ts` | formats labels for help |
@@ -1704,7 +1710,6 @@
 | `webui/app/src/state/shortcuts.test.ts` | maps modifiers to canonical combos |
 | `webui/app/src/state/shortcuts.test.ts` | shortcut registry |
 | `webui/app/src/state/store.test.ts` | appends a local user turn after the current tail |
-| `webui/app/src/state/store.test.ts` | captures, prunes and clears |
 | `webui/app/src/state/store.test.ts` | ignores blank prompts |
 | `webui/app/src/state/store.test.ts` | ignores the user row and keeps NPC jobs |
 | `webui/app/src/state/store.test.ts` | merges older images by id in display order |
@@ -1712,8 +1717,6 @@
 | `webui/app/src/state/store.test.ts` | optimistic user post |
 | `webui/app/src/state/store.test.ts` | party job attribution |
 | `webui/app/src/state/store.test.ts` | pull-window merge |
-| `webui/app/src/state/store.test.ts` | selects the committed turns of one group |
-| `webui/app/src/state/store.test.ts` | swipe originals |
 | `webui/app/src/state/toast.test.ts` | adds toasts and auto-dismisses them |
 | `webui/app/src/state/toast.test.ts` | caps the queue at four entries |
 | `webui/app/src/state/toast.test.ts` | dismisses manually |

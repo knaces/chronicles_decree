@@ -61,6 +61,33 @@ var chatMigrations = []migration{
 	{version: 7, name: "history search index", apply: chatSearchIndexMigration},
 	{version: 8, name: "chat favorites", apply: chatFavoritesMigration},
 	{version: 9, name: "image draft and prompt override", apply: chatImageDraftMigration},
+	{version: 10, name: "turn parents", apply: chatTurnParentsMigration},
+	{version: 11, name: "retire turn drafts", apply: chatRetireDraftsMigration},
+}
+
+// chatRetireDraftsMigration removes the transient draft tables and the image
+// draft link. Completed replies and greeting rows are the only turn state.
+func chatRetireDraftsMigration(ctx context.Context, tx writeTx) error {
+	for _, statement := range []string{
+		`DROP INDEX IF EXISTS idx_turn_draft_group`,
+		`DROP TABLE IF EXISTS turn_draft`,
+		`DROP TABLE IF EXISTS turn_group`,
+		`DROP INDEX IF EXISTS idx_image_draft`,
+	} {
+		if _, err := tx.ExecContext(ctx, statement); err != nil {
+			return err
+		}
+	}
+	var exists int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM pragma_table_info('image') WHERE name = 'draft_key'`).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return nil
+	}
+	_, err := tx.ExecContext(ctx, `ALTER TABLE image DROP COLUMN draft_key`)
+	return err
 }
 
 // chatFavoritesMigration removes the retired chat-state note table and adds
@@ -845,6 +872,108 @@ func chatImageDraftMigration(ctx context.Context, tx writeTx) error {
 	if _, err := tx.ExecContext(ctx,
 		`CREATE INDEX IF NOT EXISTS idx_image_draft ON image(draft_key)`); err != nil {
 		return err
+	}
+	return nil
+}
+
+// chatTurnParentsMigration makes parent flow first-class: parent_id is the
+// primary reply target and parent_ids is the ordered grouped-reaction set.
+// Backfill prefers meta.reply_to_turn_id, then meta.anchor_turn_id, then the
+// previous row at the same display order. Greetings and roots stay at 0.
+func chatTurnParentsMigration(ctx context.Context, tx writeTx) error {
+	columns := []struct {
+		name string
+		ddl  string
+	}{
+		{"parent_id", `ALTER TABLE chatlog ADD COLUMN parent_id INTEGER REFERENCES chatlog(id) ON DELETE SET NULL`},
+		{"parent_ids", `ALTER TABLE chatlog ADD COLUMN parent_ids TEXT NOT NULL DEFAULT '[]'`},
+	}
+	for _, column := range columns {
+		var exists int
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COUNT(*) FROM pragma_table_info('chatlog') WHERE name = ?`, column.name).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		if _, err := tx.ExecContext(ctx, column.ddl); err != nil {
+			return err
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`CREATE INDEX IF NOT EXISTS idx_chatlog_parent ON chatlog(parent_id)`); err != nil {
+		return err
+	}
+	type row struct {
+		id     int64
+		origin string
+		meta   string
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, origin, meta FROM chatlog ORDER BY position, id`)
+	if err != nil {
+		return err
+	}
+	items := []row{}
+	for rows.Next() {
+		var item row
+		if err := rows.Scan(&item.id, &item.origin, &item.meta); err != nil {
+			_ = rows.Close()
+			return err
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	_ = rows.Close()
+	known := make(map[int64]bool, len(items))
+	for _, item := range items {
+		known[item.id] = true
+	}
+	prev := int64(0)
+	stmt, err := tx.PrepareContext(ctx,
+		`UPDATE chatlog SET parent_id = ?, parent_ids = ? WHERE id = ?`)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = stmt.Close() }()
+	for _, item := range items {
+		meta := DecodeTurnMeta(item.meta)
+		var parent int64
+		if item.origin != "greeting" {
+			switch {
+			case meta.ReplyToTurnID != 0 && known[meta.ReplyToTurnID]:
+				parent = meta.ReplyToTurnID
+			case meta.AnchorTurnID != 0 && known[meta.AnchorTurnID]:
+				parent = meta.AnchorTurnID
+			default:
+				parent = prev
+			}
+		}
+		parents := make([]int64, 0, len(meta.ReplyToTurnIDs)+1)
+		if parent != 0 {
+			parents = append(parents, parent)
+		}
+		for _, id := range meta.ReplyToTurnIDs {
+			if id == 0 || !known[id] || containsParentID(parents, id) {
+				continue
+			}
+			parents = append(parents, id)
+		}
+		parentIDsJSON := "[]"
+		if len(parents) > 1 {
+			raw, err := json.Marshal(parents)
+			if err != nil {
+				return err
+			}
+			parentIDsJSON = string(raw)
+		}
+		if _, err := stmt.ExecContext(ctx, parentArg(parent), parentIDsJSON, item.id); err != nil {
+			return err
+		}
+		prev = item.id
 	}
 	return nil
 }

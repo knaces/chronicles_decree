@@ -16,18 +16,15 @@ export type ChatRow =
   | { kind: "tail"; turns: ChatTurn[]; images: ImageGroup[] };
 
 export interface TailState {
-  hasDrafts: boolean;
   streaming: boolean;
   partyBusy: boolean;
+  /** The current-turn panel owns the live frontier; keep history a plain list. */
+  suppressTail?: boolean;
 }
 
-/** Newest assistant group, reserved for the tail row when nothing is open. */
+/** Newest assistant turn, reserved for the tail row when nothing is open. */
 export function tailTurns(turns: ChatTurn[], state: TailState): ChatTurn[] {
-  // Committed turns are never hidden while drafts/pending refresh: when any
-  // draft exists the tail returns empty, so those rows stay in history, and
-  // last-reply always renders a reserved tail group before drafts/pending.
   if (turns.length === 0) return [];
-  if (state.hasDrafts) return [];
   const last = turns[turns.length - 1];
   // A trailing user prompt is the tail only while idle. Once a reply is being
   // generated for it, the prompt belongs to history immediately and the
@@ -37,19 +34,9 @@ export function tailTurns(turns: ChatTurn[], state: TailState): ChatTurn[] {
   }
   if (last.role !== "assistant") return [];
   const meta = last.meta;
-  // A committed greeting is the tail too (it is the only assistant left after
-  // rewinding to the start); last-reply swipes its scenario greetings.
   if (meta?.owner_kind === "greeting" || meta?.source === "injected") return [last];
   if (meta?.system) return [];
-  const groupId = meta?.group_id ?? "";
-  if (!groupId) return [last];
-  const out: ChatTurn[] = [];
-  for (let i = turns.length - 1; i >= 0; i--) {
-    const turn = turns[i];
-    if (turn.role !== "assistant" || (turn.meta?.group_id ?? "") !== groupId) break;
-    out.unshift(turn);
-  }
-  return out;
+  return [last];
 }
 
 /** Collapses regenerated variants into one group per original image. */
@@ -94,7 +81,8 @@ export interface BuildRowsInput extends TailState {
 
 export function buildRows(input: BuildRowsInput): ChatRow[] {
   const turns = input.turns;
-  const tail = tailTurns(turns, input);
+  // The sync panel renders the current turn; the fallback keeps a tail row.
+  const tail = input.suppressTail ? [] : tailTurns(turns, input);
   const tailIds = new Set(tail.map((turn) => turn.id));
   const historyTurns = turns.filter((turn) => !tailIds.has(turn.id));
   const minPosition = turns.length ? turns[0].position : Number.NEGATIVE_INFINITY;
@@ -123,7 +111,7 @@ export function buildRows(input: BuildRowsInput): ChatRow[] {
       ii++;
     }
   }
-  if (tail.length > 0 || input.hasDrafts || input.streaming || input.partyBusy) {
+  if (tail.length > 0 || (!input.suppressTail && (input.streaming || input.partyBusy))) {
     rows.push({ kind: "tail", turns: tail, images: tailImages });
   }
   return rows;

@@ -77,36 +77,6 @@ func TestUpdateSettings(t *testing.T) {
 	}
 }
 
-// TestInvalidSettingsPatchKeepsGreetingDraft pins B-02: a rejected patch must
-// not delete the greeting draft or commit/cancel work before validation.
-func TestInvalidSettingsPatchKeepsGreetingDraft(t *testing.T) {
-	t.Parallel()
-	m, _, _, chatID := newReplyStack(t)
-	ctx := context.Background()
-	if err := m.EnsureGreetingGroup(ctx, chatID); err != nil {
-		t.Fatalf("EnsureGreetingGroup: %v", err)
-	}
-	before, err := m.ListDraftGroups(ctx, chatID)
-	if err != nil {
-		t.Fatalf("ListDraftGroups: %v", err)
-	}
-	if len(before) == 0 {
-		t.Fatal("expected a seeded greeting group")
-	}
-
-	bad := "missing"
-	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &bad}); err == nil {
-		t.Fatal("invalid scenario accepted")
-	}
-	after, err := m.ListDraftGroups(ctx, chatID)
-	if err != nil {
-		t.Fatalf("ListDraftGroups after: %v", err)
-	}
-	if len(after) != len(before) {
-		t.Fatalf("invalid patch changed drafts: before=%d after=%d", len(before), len(after))
-	}
-}
-
 // TestInvalidSettingsPatchKeepsQueuedJobs pins the same rule for generation
 // work: a rejected PATCH must not cancel the running/queued jobs.
 func TestInvalidSettingsPatchKeepsQueuedJobs(t *testing.T) {
@@ -313,19 +283,20 @@ func TestUpdateSettingsClearsSwipes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
-	if err := m.RegenerateTurn(ctx, chatID, turns[len(turns)-1].ID, noopEmit); err != nil {
+	targetID := turns[len(turns)-1].ID
+	if err := m.RegenerateTurn(ctx, chatID, targetID, noopEmit); err != nil {
 		t.Fatalf("RegenerateTurn: %v", err)
 	}
-	draft := draftBySlot(t, m, chatID, "main")
-	if draft.Total != 2 {
-		t.Fatalf("draft state = %+v", draft)
+	turns, err = store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after swipe: %v", err)
+	}
+	if turns[len(turns)-1].ID != targetID || turns[len(turns)-1].Text != "reply two" {
+		t.Fatalf("swipe did not update in place: %+v", turns)
 	}
 	scenario := "pokemon"
 	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &scenario}); err != nil {
 		t.Fatalf("UpdateSettings: %v", err)
-	}
-	if groups, err := m.ListDraftGroups(ctx, chatID); err != nil || len(groups) > 1 {
-		t.Fatalf("drafts after settings change = %+v, %v", groups, err)
 	}
 	// The selected variant was committed, not dropped, and the new scenario's
 	// opener was appended at the tail.

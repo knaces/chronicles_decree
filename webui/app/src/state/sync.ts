@@ -5,8 +5,6 @@ import { logLine } from "./log";
 export interface SyncMessage {
   type:
     | "TURN_UPDATE"
-    | "DRAFT_UPDATE"
-    | "DRAFT_COMMIT"
     | "UI_CHANGED"
     | "DATA_CHANGED"
     | "PARTY_WINDOW_CLOSED"

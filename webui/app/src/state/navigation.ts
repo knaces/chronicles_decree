@@ -1,6 +1,5 @@
 // Chat open/close navigation on top of the store and URL history.
 import { store } from "./store";
-import { commitIfDirty } from "./drafts";
 import { logLine } from "./log";
 import { routeForChat, routeForLanding } from "../router";
 import { errorMessage } from "../api/errors";
@@ -39,14 +38,6 @@ export class ChatNavigator {
   }
 
   async open(id: number, navigate: boolean): Promise<void> {
-    const previous = store.activeChatId;
-    if (previous && previous !== id) {
-      try {
-        await commitIfDirty(previous);
-      } catch {
-        // Switching is still allowed; the server autosave timer is the fallback.
-      }
-    }
     try {
       const started = Date.now();
       const loaded = await store.load(id);

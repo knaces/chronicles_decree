@@ -28,6 +28,8 @@ import "../menu/app-menu";
 import type { MenuItem } from "../menu/types";
 import { enterSendsPrompt } from "../../state/viewport";
 import { errorMessage } from "../../api/errors";
+import { composerPrefs } from "../../state/composer";
+import { cancelActiveGeneration } from "../../state/generation-control";
 
 type Suggestion =
   | { kind: "command"; command: PromptCommand }
@@ -45,6 +47,7 @@ export class PromptBar extends LitElement {
     _suggestions: { state: true },
     _suggestIndex: { state: true },
     _helpOpen: { state: true },
+    _confirmCancel: { state: true },
   };
 
   static styles = [
@@ -137,6 +140,10 @@ export class PromptBar extends LitElement {
       .send {
         align-self: stretch;
       }
+      .send.stop {
+        border-color: var(--danger);
+        color: var(--danger);
+      }
       /* Phone composer: tools on their own row, a full-width field, and the
          send button beside it. The workspace drives the desktop height. */
       @media (max-width: 560px) {
@@ -188,20 +195,29 @@ export class PromptBar extends LitElement {
   declare _suggestions: Suggestion[];
   declare _suggestIndex: number;
   declare _helpOpen: boolean;
+  declare _confirmCancel: boolean;
   private unsubscribe?: () => void;
   private unsubscribeSelection?: () => void;
   private unsubscribeReplies?: () => void;
+  private unsubscribeComposer?: () => void;
 
   connectedCallback(): void {
     super.connectedCallback();
     this._text = "";
-    this._busy = false;
+    this._busy =
+      store.generation.streaming ||
+      store.queue.some((q) => q.state === "pending" || q.state === "running");
     this._selectionActive = false;
     this._selectedCount = 0;
     this._quickReplies = quickRepliesSnapshot();
     this._suggestions = [];
     this._suggestIndex = 0;
     this._helpOpen = false;
+    this._confirmCancel = composerPrefs.get().confirm_cancel;
+    this.unsubscribeComposer = composerPrefs.subscribe((prefs) => {
+      this._confirmCancel = prefs.confirm_cancel;
+    });
+    void composerPrefs.load();
     this.unsubscribeReplies = subscribeQuickReplies((items) => {
       this._quickReplies = items;
       this.refreshSuggestions();
@@ -226,6 +242,7 @@ export class PromptBar extends LitElement {
     this.unsubscribe?.();
     this.unsubscribeSelection?.();
     this.unsubscribeReplies?.();
+    this.unsubscribeComposer?.();
     window.removeEventListener("keydown", this.onEscape);
     super.disconnectedCallback();
   }
@@ -234,18 +251,8 @@ export class PromptBar extends LitElement {
     const state = selectionState();
     this._selectionActive = state.active;
     this._selectedCount = state.active && state.fromTurnId !== null
-      ? selectedCount(store.turns, this.draftGroupCount())
+      ? selectedCount(store.turns)
       : 0;
-  }
-
-  /** Open draft groups the delete removes along with the committed range. */
-  private draftGroupCount(): number {
-    const groups = new Set(
-      Object.values(store.drafts)
-        .filter((draft) => draft.total > 0)
-        .map((draft) => draft.group_id),
-    );
-    return groups.size;
   }
 
   private onEscape = (e: KeyboardEvent): void => {
@@ -276,6 +283,13 @@ export class PromptBar extends LitElement {
             id: "cancel-selection",
             label: "Cancel selection",
             disabled: !active,
+          },
+          { kind: "separator", id: "stop-sep" },
+          {
+            id: "toggle-cancel-confirm",
+            label: this._confirmCancel
+              ? "✓ Confirm before stopping"
+              : "Confirm before stopping",
           },
           { kind: "separator", id: "posts-sep" },
           {
@@ -341,6 +355,9 @@ export class PromptBar extends LitElement {
       case "cancel-selection":
         cancelSelection();
         break;
+      case "toggle-cancel-confirm":
+        void composerPrefs.save({ confirm_cancel: !this._confirmCancel });
+        break;
     }
   };
 
@@ -386,7 +403,6 @@ export class PromptBar extends LitElement {
       store.focusedTurnId = null;
       await Promise.all([
         store.refreshTurns(),
-        store.refreshDrafts(),
         store.refreshImages(),
         store.refreshChatSettings(),
       ]);
@@ -400,18 +416,53 @@ export class PromptBar extends LitElement {
 
   private send(): void {
     this.closeSuggestions();
+    if (this._busy && !this._text.trim()) {
+      void this.stopGeneration(false);
+      return;
+    }
     this.sendText(this._text);
   }
 
   private sendText(raw: string): void {
     const text = raw.trim();
-    const chatId = store.activeChatId;
-    if (!text || this._busy || !chatId) return;
+    if (!text || !store.activeChatId) return;
+    if (this._busy) {
+      void this.stopGeneration(true, text);
+      return;
+    }
+    this.dispatchSend(text);
+  }
+
+  private dispatchSend(text: string): void {
     this._text = "";
     this.closeSuggestions();
     this.dispatchEvent(
       new CustomEvent("send-prompt", { detail: text, bubbles: true, composed: true }),
     );
+  }
+
+  /** Confirms (when preferred), cancels the active job, then may send. */
+  private async stopGeneration(sendAfter: boolean, text = ""): Promise<void> {
+    const chatId = store.activeChatId;
+    if (!chatId) return;
+    if (this._confirmCancel) {
+      const ok = await confirmAction(
+        sendAfter ? "Stop & send" : "Stop generation",
+        sendAfter
+          ? "Stop the current generation and send this prompt?"
+          : "Stop the current generation?",
+        true,
+        sendAfter ? "Stop & Send" : "Stop",
+      );
+      if (!ok) return;
+    }
+    try {
+      await cancelActiveGeneration(chatId);
+    } catch (err) {
+      toast(errorMessage(err), "error");
+      return;
+    }
+    if (sendAfter && text) this.dispatchSend(text);
   }
 
   /** Recomputes the slash popup: prompt commands plus quick replies. */
@@ -557,10 +608,10 @@ export class PromptBar extends LitElement {
         ?disabled=${!store.activeChatId}
       ></textarea>
       <button
-        class="send"
-        ?disabled=${this._busy || !store.activeChatId}
+        class="send ${this._busy ? "stop" : ""}"
+        ?disabled=${!store.activeChatId}
         @click=${this.send}
-      >Send</button>
+      >${this._busy ? (this._text.trim() ? "Stop & Send" : "Stop") : "Send"}</button>
     `;
   }
 }

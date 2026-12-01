@@ -25,8 +25,6 @@ Generated from the `route(...)` handlers in `server/src/httpapi`: each write rou
 | `createChatRequest` | POST /chats |
 | `defaultsImportRequest` | POST /profile/defaults/import |
 | `deleteTurnsRequest` | POST /chats/{id}/turns/delete |
-| `draftEditRequest` | PATCH /chats/{id}/drafts/{draftKey} |
-| `draftSelectRequest` | POST /chats/{id}/drafts/{draftKey}/select |
 | `editTurnRequest` | PATCH /chats/{id}/turns/{turnID} |
 | `favoriteReorderRequest` | POST /chats/{id}/favorites/reorder |
 | `favoriteRequest` | POST /chats/{id}/favorites |
@@ -254,23 +252,6 @@ Defined in `server/src/httpapi/turn_routes.go`.
 |---|---|---|---|
 | `FromTurnID` | `from_turn_id` | `int64` |  |
 | `Images` | `images` | `*bool` |  |
-
-## `draftEditRequest`
-
-Defined in `server/src/httpapi/draft_routes.go`.
-
-| Field | JSON | Type | Notes |
-|---|---|---|---|
-| `Index` | `index` | `int` |  |
-| `Text` | `text` | `string` |  |
-
-## `draftSelectRequest`
-
-Defined in `server/src/httpapi/draft_routes.go`.
-
-| Field | JSON | Type | Notes |
-|---|---|---|---|
-| `Index` | `index` | `int` |  |
 
 ## `editTurnRequest`
 

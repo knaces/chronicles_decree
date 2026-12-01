@@ -2,7 +2,7 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, libraryStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
-import type { GuidedCardResult, UniverseCard, UniverseSummary } from "../../api/types";
+import type { UniverseCard, UniverseSummary } from "../../api/types";
 import { toast } from "../../state/toast";
 import { publishChange, subscribeChange } from "../../state/changes";
 import { confirmAction, promptText } from "../overlays/prompt-dialog";
@@ -74,7 +74,7 @@ export class SettingsUniverses extends LitElement {
   declare _error: string;
   declare _visible: number;
   declare _guidedOpen: boolean;
-  private guidedNew = false;
+
   private newCount = 0;
   private editorEpoch = 0;
   private selectSeq = 0;
@@ -160,7 +160,6 @@ export class SettingsUniverses extends LitElement {
     this._selected = "";
     this._card = null;
     this._error = "";
-    this.guidedNew = false;
     this._editing = blankUniverse();
     this._editorKey = `new:${++this.newCount}#${++this.editorEpoch}`;
     requestAnimationFrame(() => {
@@ -179,19 +178,14 @@ export class SettingsUniverses extends LitElement {
     this._guidedOpen = false;
   }
 
-  /** Loads a validated universe-shell draft into the editor; saving stays manual. */
-  private onGuided(e: CustomEvent<GuidedCardResult>): void {
+  /** The guided workspace saved its own universe; reload and select it. */
+  private async onGuidedSaved(e: CustomEvent<UniverseCard>): Promise<void> {
     this._guidedOpen = false;
-    const result = e.detail;
-    if (result.kind !== "universe" || !result.universe) return;
-    const name = result.name ?? result.universe.name;
-    this._selected = "";
-    this._card = null;
-    this._error = "";
-    this.guidedNew = true;
-    this._editing = { ...blankUniverse(), ...result.universe, name };
-    this._editorKey = `guided:${++this.newCount}#${++this.editorEpoch}`;
-    toast(`drafted ${name} — review and save`, "success");
+    const saved = e.detail;
+    if (!saved?.name) return;
+    await this.load();
+    await this.select(saved.name);
+    publishChange("universes", { name: saved.name, action: "save" });
   }
 
   private async reload(): Promise<void> {
@@ -300,10 +294,9 @@ export class SettingsUniverses extends LitElement {
     }
     this._error = "";
     try {
-      const exists = editing ? true : (!this.guidedNew && this._universes.some((u) => u.name === name));
+      const exists = editing ? true : this._universes.some((u) => u.name === name);
       const saved = await api.universes.save(name, card, exists);
       toast(`saved ${displayName(saved.name)}`, "success");
-      this.guidedNew = false;
       await this.load();
       await this.select(saved.name);
       publishChange("universes", { name: saved.name, action: "save" });
@@ -479,7 +472,7 @@ export class SettingsUniverses extends LitElement {
       ${this._guidedOpen
         ? html`<guided-wizard
             @guided-close=${this.closeGuided}
-            @guided-generated=${this.onGuided}
+            @guided-saved=${this.onGuidedSaved}
           ></guided-wizard>`
         : null}
     `;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeImages, mergeTurns, store, swipeOriginalsForGroup } from "./store";
+import { mergeImages, mergeTurns, store } from "./store";
 import type { ChatTurn, ImageView } from "../api/types";
 
 function turn(id: number, position: number): ChatTurn {
@@ -57,28 +57,6 @@ describe("optimistic user post", () => {
     store.turns = [];
     store.addOptimisticTurn("   ");
     expect(store.turns).toHaveLength(0);
-  });
-});
-
-describe("swipe originals", () => {
-  it("selects the committed turns of one group", () => {
-    const first = { ...turn(1, 1000), meta: { group_id: "g1" } };
-    const second = { ...turn(2, 2000), meta: { group_id: "g1" } };
-    const other = { ...turn(3, 3000), meta: { group_id: "g2" } };
-    expect(swipeOriginalsForGroup([first, second, other], "g1")).toEqual([first, second]);
-    expect(swipeOriginalsForGroup([first, second, other], "missing", other)).toEqual([other]);
-    expect(swipeOriginalsForGroup([], "", first)).toEqual([first]);
-  });
-
-  it("captures, prunes and clears", () => {
-    store.swipeOriginals = {};
-    store.captureSwipeOriginal("g1", [turn(1, 1000)]);
-    store.captureSwipeOriginal("g2", [turn(2, 2000)]);
-    expect(Object.keys(store.swipeOriginals).sort()).toEqual(["g1", "g2"]);
-    store.pruneSwipeOriginals(new Set(["g2"]));
-    expect(Object.keys(store.swipeOriginals)).toEqual(["g2"]);
-    store.clearSwipeOriginals();
-    expect(store.swipeOriginals).toEqual({});
   });
 });
 

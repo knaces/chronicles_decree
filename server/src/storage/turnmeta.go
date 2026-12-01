@@ -1,4 +1,4 @@
-// Turn metadata shared by committed chatlog rows and pending swipe drafts.
+// Turn metadata shared by committed chatlog rows.
 package storage
 
 import (
@@ -6,12 +6,11 @@ import (
 	"strings"
 )
 
-// TurnMeta records message ownership and the reply target for one turn or
-// pending variant group. Unknown future fields can ride in Extra.
-// PromptMeta records one provider generation. It rides on TurnMeta for
-// committed turns and on each draft variant, so the inspector can show what
-// was sent, how long it took, cache behavior, and whether the stored prompt
-// still matches the current transcript.
+// TurnMeta records message ownership and the reply target for one turn.
+// Unknown future fields can ride in Extra.
+// PromptMeta records one provider generation. It rides on TurnMeta so the
+// inspector can show what was sent, how long it took, cache behavior, and
+// whether the stored prompt still matches the current transcript.
 type PromptMeta struct {
 	// Token accounting. Usage-sourced values are exact; when the provider
 	// reports nothing the chat layer falls back to the local tokenizer and
@@ -50,21 +49,19 @@ type PromptMeta struct {
 }
 
 type TurnMeta struct {
-	GroupID          string   `json:"group_id,omitempty"`
-	Slot             string   `json:"slot,omitempty"`
-	Phase            string   `json:"phase,omitempty"`
-	GroupMode        string   `json:"group_mode,omitempty"`
-	OwnerKind        string   `json:"owner_kind,omitempty"`
-	OwnerMember      int64    `json:"owner_member,omitempty"`
-	TargetKind       string   `json:"target_kind,omitempty"`
-	TargetMember     int64    `json:"target_member,omitempty"`
-	TargetMembers    []int64  `json:"target_members,omitempty"`
-	ReplyToTurnID    int64    `json:"reply_to_turn_id,omitempty"`
-	ReplyToTurnIDs   []int64  `json:"reply_to_turn_ids,omitempty"`
-	ReplyToDraftKeys []string `json:"reply_to_draft_keys,omitempty"`
-	AnchorTurnID     int64    `json:"anchor_turn_id,omitempty"`
-	// JobID is the generation job that produced this draft/turn, so a turn
-	// can be followed into the debug capture and job views.
+	Slot           string  `json:"slot,omitempty"`
+	Phase          string  `json:"phase,omitempty"`
+	GroupMode      string  `json:"group_mode,omitempty"`
+	OwnerKind      string  `json:"owner_kind,omitempty"`
+	OwnerMember    int64   `json:"owner_member,omitempty"`
+	TargetKind     string  `json:"target_kind,omitempty"`
+	TargetMember   int64   `json:"target_member,omitempty"`
+	TargetMembers  []int64 `json:"target_members,omitempty"`
+	ReplyToTurnID  int64   `json:"reply_to_turn_id,omitempty"`
+	ReplyToTurnIDs []int64 `json:"reply_to_turn_ids,omitempty"`
+	AnchorTurnID   int64   `json:"anchor_turn_id,omitempty"`
+	// JobID is the generation job that produced this turn, so a turn can be
+	// followed into the debug capture and job views.
 	JobID  string         `json:"job_id,omitempty"`
 	Source string         `json:"source,omitempty"`
 	System bool           `json:"system,omitempty"`
@@ -85,8 +82,7 @@ func DecodeTurnMeta(raw string) TurnMeta {
 	return m
 }
 
-// RemapTurnMeta rewrites turn references through a source→new id map and
-// drops reply-to-draft keys (drafts are never copied between chats).
+// RemapTurnMeta rewrites turn references through a source→new id map.
 // Unmapped references are cleared rather than left dangling.
 func RemapTurnMeta(meta TurnMeta, idMap map[int64]int64) TurnMeta {
 	if meta.ReplyToTurnID != 0 {
@@ -110,7 +106,6 @@ func RemapTurnMeta(meta TurnMeta, idMap map[int64]int64) TurnMeta {
 			meta.AnchorTurnID = 0
 		}
 	}
-	meta.ReplyToDraftKeys = nil
 	return meta
 }
 

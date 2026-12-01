@@ -6,6 +6,7 @@ package storage
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -27,6 +28,9 @@ func (m *Manager) DeleteChatTurn(ctx context.Context, chatID, turnID int64) erro
 	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
 
 	if err := reanchorImagesForTurnsTx(ctx, tx, []int64{turnID}); err != nil {
+		return err
+	}
+	if err := cleanParentIDsForTurnsTx(ctx, tx, []int64{turnID}); err != nil {
 		return err
 	}
 	res, err := tx.ExecContext(ctx, `DELETE FROM chatlog WHERE id = ?`, turnID)
@@ -88,6 +92,67 @@ func reanchorImagesForTurnsTx(ctx context.Context, tx writeTx, turnIDs []int64) 
 			`UPDATE image SET anchor_turn_id = ? WHERE anchor_turn_id = ?`,
 			replacement, turn.id); err != nil {
 			return fmt.Errorf("storage: re-anchor images for turn %d: %w", turn.id, err)
+		}
+	}
+	return nil
+}
+
+// cleanParentIDsForTurnsTx removes about-to-be-deleted ids from every
+// surviving row's parent_ids. parent_id is cleared by the self-FK
+// (ON DELETE SET NULL); the JSON set has no FK and needs this sweep.
+func cleanParentIDsForTurnsTx(ctx context.Context, tx writeTx, turnIDs []int64) error {
+	if len(turnIDs) == 0 {
+		return nil
+	}
+	dead := make(map[int64]bool, len(turnIDs))
+	for _, id := range turnIDs {
+		dead[id] = true
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, parent_ids FROM chatlog WHERE parent_ids <> '[]'`)
+	if err != nil {
+		return fmt.Errorf("storage: clean turn parents list: %w", err)
+	}
+	type update struct {
+		id  int64
+		raw string
+	}
+	var updates []update
+	for rows.Next() {
+		var id int64
+		var raw string
+		if err := rows.Scan(&id, &raw); err != nil {
+			_ = rows.Close()
+			return fmt.Errorf("storage: clean turn parents scan: %w", err)
+		}
+		ids := decodeParentIDs(raw)
+		kept := ids[:0]
+		for _, parent := range ids {
+			if !dead[parent] {
+				kept = append(kept, parent)
+			}
+		}
+		if len(kept) == len(ids) {
+			continue
+		}
+		encoded := "[]"
+		if len(kept) > 0 {
+			b, err := json.Marshal(kept)
+			if err != nil {
+				_ = rows.Close()
+				return err
+			}
+			encoded = string(b)
+		}
+		updates = append(updates, update{id: id, raw: encoded})
+	}
+	if err := rows.Err(); err != nil {
+		_ = rows.Close()
+		return err
+	}
+	_ = rows.Close()
+	for _, item := range updates {
+		if _, err := tx.ExecContext(ctx, `UPDATE chatlog SET parent_ids = ? WHERE id = ?`, item.raw, item.id); err != nil {
+			return fmt.Errorf("storage: clean turn parents update %d: %w", item.id, err)
 		}
 	}
 	return nil
@@ -155,6 +220,9 @@ func (m *Manager) deleteChatTurnsFromPosition(ctx context.Context, chatID int64,
 			position, position); err != nil {
 			return nil, nil, fmt.Errorf("storage: delete turns re-anchor images: %w", err)
 		}
+	}
+	if err := cleanParentIDsForTurnsTx(ctx, tx, ids); err != nil {
+		return nil, nil, err
 	}
 	if _, err := tx.ExecContext(ctx, `DELETE FROM chatlog WHERE position >= ?`, position); err != nil {
 		return nil, nil, fmt.Errorf("storage: delete turns: %w", err)

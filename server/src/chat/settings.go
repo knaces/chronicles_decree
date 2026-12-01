@@ -69,6 +69,17 @@ func (m *Manager) UpdateSettings(ctx context.Context, chatID int64, patch Settin
 	if err != nil {
 		return SessionInfo{}, err
 	}
+	// Settings can append or rewrite the greeting tail; derive the next
+	// snapshot from history instead of a stale live frontier.
+	m.turns.DropTurn(chatID)
+	if turns, err := m.store.ListChatTurns(ctx, chatID); err == nil && len(turns) > 0 {
+		last := turns[len(turns)-1]
+		if last.Origin == "greeting" {
+			m.turns.UpdateCommittedText(chatID, "greeting", last.ID, last.Text,
+				summaryText(last.Summary), last.Meta, last.Meta.Prompt)
+		}
+		m.turns.PublishHistoryPatch(chatID, last)
+	}
 	m.notify(chatID, scroll.Change{Kind: scroll.ChangeSettings})
 	return m.SessionInfo(ctx, chatID)
 }
@@ -77,8 +88,7 @@ func (m *Manager) UpdateSettings(ctx context.Context, chatID int64, patch Settin
 // holds the chat mutation lock.
 func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch SettingsPatch) error {
 	// Validate the whole patch before any destructive preparation. A rejected
-	// PATCH must not commit groups, delete the greeting draft, or cancel
-	// queued work.
+	// PATCH must not rewrite the greeting or cancel queued work.
 	settings, err := m.store.GetUniverseSettings(ctx, chatID)
 	if err != nil {
 		return err
@@ -108,7 +118,7 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		// A scenario switch invalidates the old greeting selection. Pick
 		// the new scenario's first greeting (or none) unless the caller
 		// also supplies an explicit index below. A same-value save keeps
-		// the selection and the draft untouched.
+		// the selection and the greeting untouched.
 		if scenarioChanged && patch.GreetingIndex == nil {
 			reset := -1
 			if name != "" {
@@ -287,18 +297,8 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		values[chatsettings.Name] = name
 	}
 
-	// Validation is complete. Only now perform the destructive preparation:
-	// a scenario switch discards the greeting draft instead of committing it,
-	// every transient group is committed, and queued work for the old
-	// settings context is cancelled.
-	if scenarioChanged {
-		if err := m.deleteGreetingDraftLocked(ctx, chatID); err != nil {
-			return err
-		}
-	}
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
-		return err
-	}
+	// Validation is complete. Only now cancel queued work for the old
+	// settings context.
 	m.ClearQueued(chatID)
 
 	// Everything validated; commit all keys together.
@@ -306,24 +306,23 @@ func (m *Manager) applySettingsLocked(ctx context.Context, chatID int64, patch S
 		return err
 	}
 	if scenarioChanged {
-		// Empty history keeps the greeting as an editable draft (the first
-		// post). A story already in progress gets the new scenario's opener
-		// appended at the tail; no existing turn is ever rewritten.
-		turns, err := m.store.ListChatTurns(ctx, chatID)
-		if err != nil {
-			return err
-		}
-		if len(turns) == 0 {
-			if err := m.ensureGreetingGroupLocked(ctx, chatID); err != nil {
-				return err
-			}
-		} else if err := m.appendScenarioGreetingLocked(ctx, chatID); err != nil {
+		// A new scenario rewrites an empty/tail opening or appends its opener
+		// to a story already in progress; existing story turns are untouched.
+		if err := m.appendScenarioGreetingLocked(ctx, chatID); err != nil {
 			return err
 		}
 	}
 	if !scenarioChanged && patch.GreetingIndex != nil {
-		if err := m.syncGreetingTurnLocked(ctx, chatID); err != nil {
+		updated, changed, err := m.syncGreetingTurnLocked(ctx, chatID)
+		if err != nil {
 			return err
+		}
+		if changed {
+			// The greeting row keeps its id/position; publish the new text so
+			// an open current-turn panel updates without a full snapshot.
+			m.turns.UpdateCommittedText(chatID, "greeting", updated.ID, updated.Text,
+				summaryText(updated.Summary), updated.Meta, updated.Meta.Prompt)
+			m.turns.PublishHistoryPatch(chatID, updated)
 		}
 	}
 	return nil

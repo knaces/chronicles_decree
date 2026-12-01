@@ -2,7 +2,6 @@
 // settings screen, and the trigger modal. Keeping the parsing/migration and
 // payload building here means both editors produce the same shape.
 import type {
-  DraftState,
   PartyConfig,
   PartyGeneration,
   PartySettings,
@@ -295,15 +294,6 @@ export function chatPartyPatch(draft: PartySettingsDraft): PartySettingsOverride
     patch.party_generation_connection = draft.generation_connection;
   }
   return patch;
-}
-
-/** The live party draft for one member (committed turns live in history). */
-export function partyDraftFor(drafts: Record<string, DraftState>, memberId: number): DraftState | null {
-  return (
-    Object.values(drafts).find(
-      (draft) => draft.kind === "party" && draft.owner_member === memberId && draft.total > 0,
-    ) ?? null
-  );
 }
 
 /** Draft -> profile `config.party` patch (structural settings only). */

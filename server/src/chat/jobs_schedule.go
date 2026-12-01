@@ -161,38 +161,50 @@ func (jm *JobManager) emitReply(job *Job, ev ReplyEvent) {
 	}
 	jm.mu.Unlock()
 
+	meta := func(e *JobEvent) {
+		e.TurnID = ev.TurnID
+		e.TmpID = ev.TmpID
+		e.Slot = ev.Slot
+		e.TargetID = ev.TargetID
+		e.CandidateID = ev.CandidateID
+		e.StreamSeq = ev.StreamSeq
+		e.Final = ev.Final
+	}
 	switch ev.Kind {
 	case ReplyEventStart:
-		jm.publish(job, "start", func(e *JobEvent) { e.Member = ev.Member })
+		jm.publish(job, "start", func(e *JobEvent) { meta(e); e.Member = ev.Member })
 	case ReplyEventDelta:
-		jm.publish(job, "delta", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
+		jm.publish(job, "delta", func(e *JobEvent) { meta(e); e.Member = ev.Member; e.Text = ev.Text })
 	case ReplyEventReasoning:
-		jm.publish(job, "reasoning", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
+		jm.publish(job, "reasoning", func(e *JobEvent) { meta(e); e.Member = ev.Member; e.Text = ev.Text })
 	case ReplyEventDone:
 		jm.publish(job, "done", func(e *JobEvent) {
+			meta(e)
 			e.Member = ev.Member
 			e.Text = ev.Text
 			e.Turn = ev.Turn
 			e.Swipe = ev.Swipe
 		})
 	case ReplyEventPartyStart:
-		jm.publish(job, "party_start", func(e *JobEvent) { e.Member = ev.Member })
+		jm.publish(job, "party_start", func(e *JobEvent) { meta(e); e.Member = ev.Member })
 	case ReplyEventPartyDelta:
-		jm.publish(job, "party_delta", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
+		jm.publish(job, "party_delta", func(e *JobEvent) { meta(e); e.Member = ev.Member; e.Text = ev.Text })
 	case ReplyEventRetract:
-		jm.publish(job, "retract", func(e *JobEvent) { e.Member = ev.Member; e.Chars = ev.Chars })
+		jm.publish(job, "retract", func(e *JobEvent) { meta(e); e.Member = ev.Member; e.Chars = ev.Chars })
 	case ReplyEventPartyRetract:
-		jm.publish(job, "party_retract", func(e *JobEvent) { e.Member = ev.Member; e.Chars = ev.Chars })
+		jm.publish(job, "party_retract", func(e *JobEvent) { meta(e); e.Member = ev.Member; e.Chars = ev.Chars })
 	case ReplyEventPartyReasoning:
-		jm.publish(job, "party_reasoning", func(e *JobEvent) { e.Member = ev.Member; e.Text = ev.Text })
+		jm.publish(job, "party_reasoning", func(e *JobEvent) { meta(e); e.Member = ev.Member; e.Text = ev.Text })
 	case ReplyEventPartyDone:
 		jm.publish(job, "party_done", func(e *JobEvent) {
+			meta(e)
 			e.Member = ev.Member
 			e.Text = ev.Text
 			e.Turn = ev.Turn
 		})
 	case ReplyEventPartyError:
 		jm.publish(job, "party_error", func(e *JobEvent) {
+			meta(e)
 			e.Member = ev.Member
 			if ev.Err != nil {
 				e.Err = ev.Err.Error()

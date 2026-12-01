@@ -28,15 +28,7 @@ func (m *Manager) Continue(ctx context.Context, chatID, turnID int64, emit func(
 	}
 	return m.generateMainReply(ctx, chatID, mainReplyPlan{
 		origin: "continue",
-		// Moving on means the tail is now history: commit any open group,
-		// then re-read the tail so the new reply anchors after what was
-		// actually committed (the pre-commit tail may now be inside the
-		// group). Same-group continuation is a separate design (see the
-		// source audit B-03 note).
 		setup: func(ctx context.Context) (storage.ChatTurn, error) {
-			if err := m.CommitAllDraftGroups(ctx, chatID); err != nil {
-				return storage.ChatTurn{}, err
-			}
 			return m.tailTurn(ctx, chatID)
 		},
 	}, emit)
@@ -52,18 +44,4 @@ func (m *Manager) tailTurn(ctx context.Context, chatID int64) (storage.ChatTurn,
 		return storage.ChatTurn{}, fmt.Errorf("%w: chat has no turns", apperr.ErrValidation)
 	}
 	return turns[len(turns)-1], nil
-}
-
-// inTailGroup reports whether a turn can be regenerated: only the newest
-// group is swipeable. A turn without a group qualifies only when it is the
-// very last turn.
-func inTailGroup(turns []storage.ChatTurn, target storage.ChatTurn) bool {
-	if len(turns) == 0 {
-		return false
-	}
-	last := turns[len(turns)-1]
-	if target.Meta.GroupID == "" {
-		return target.ID == last.ID
-	}
-	return last.Meta.GroupID == target.Meta.GroupID
 }

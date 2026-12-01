@@ -18,7 +18,7 @@ func (m *Manager) ListChatTurns(ctx context.Context, chatID int64) ([]ChatTurn, 
 		return nil, err
 	}
 	rows, err := db.QueryContext(ctx,
-		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
+		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta, parent_id, parent_ids
 		 FROM chatlog ORDER BY position, id`)
 	if err != nil {
 		return nil, fmt.Errorf("storage: list chat turns: %w", err)
@@ -121,7 +121,7 @@ func (m *Manager) ListChatTurnsWindow(ctx context.Context, chatID int64, q TurnW
 	}
 	args = append(args, limit+1)
 	rows, err := query.QueryContext(ctx,
-		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
+		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta, parent_id, parent_ids
 		 FROM chatlog WHERE `+strings.Join(where, " AND ")+`
 		 ORDER BY position DESC, id DESC LIMIT ?`, args...)
 	if err != nil {
@@ -199,7 +199,7 @@ type rowQuerier interface {
 // read-only snapshot for window reads).
 func (m *Manager) chatTurnByIDWith(ctx context.Context, q rowQuerier, chatID, turnID int64) (ChatTurn, error) {
 	row := q.QueryRowContext(ctx,
-		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta
+		`SELECT id, ts, role, member, text, summary, compressed, compressed_text, position, origin, meta, parent_id, parent_ids
 		 FROM chatlog WHERE id = ?`, turnID)
 	t, err := scanChatTurn(row)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -217,13 +217,21 @@ func (m *Manager) chatTurnByIDWith(ctx context.Context, q rowQuerier, chatID, tu
 func scanChatTurn(sc interface{ Scan(dest ...any) error }) (ChatTurn, error) {
 	var t ChatTurn
 	var member any
-	var summary, compressedText, meta sql.NullString
+	var summary, compressedText, meta, parentIDs sql.NullString
+	var parentID sql.NullInt64
 	if err := sc.Scan(&t.ID, &t.TS, &t.Role, &member, &t.Text,
-		&summary, &t.Compressed, &compressedText, &t.Position, &t.Origin, &meta); err != nil {
+		&summary, &t.Compressed, &compressedText, &t.Position, &t.Origin, &meta,
+		&parentID, &parentIDs); err != nil {
 		return ChatTurn{}, err
 	}
 	if meta.Valid {
 		t.Meta = DecodeTurnMeta(meta.String)
+	}
+	if parentID.Valid {
+		t.ParentID = parentID.Int64
+	}
+	if parentIDs.Valid {
+		t.ParentIDs = decodeParentIDs(parentIDs.String)
 	}
 	switch v := member.(type) {
 	case int64:

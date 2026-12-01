@@ -1,6 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { api } from "../../api/client";
-import type { ChatTurn, DraftState, PromptMeta } from "../../api/types";
+import type { ChatTurn, PromptMeta } from "../../api/types";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import { ownerLabel, formatTurnTime } from "../../state/turn-format";
 import { formatCount, formatDateTime } from "../../state/format";
@@ -17,9 +17,7 @@ import { errorMessage } from "../../api/errors";
 export class TurnDetail extends LitElement {
   static properties = {
     turnId: { attribute: false },
-    draftKey: { attribute: false },
     _turn: { state: true },
-    _draft: { state: true },
     _tab: { state: true },
     _error: { state: true },
     _loading: { state: true },
@@ -145,9 +143,7 @@ export class TurnDetail extends LitElement {
   ];
 
   declare turnId: number;
-  declare draftKey: string;
   declare _turn: ChatTurn | null;
-  declare _draft: DraftState | null;
   declare _tab: string;
   declare _error: string;
   declare _loading: boolean;
@@ -156,9 +152,7 @@ export class TurnDetail extends LitElement {
   constructor() {
     super();
     this.turnId = 0;
-    this.draftKey = "";
     this._turn = null;
-    this._draft = null;
     this._tab = "original";
     this._error = "";
     this._loading = false;
@@ -167,8 +161,7 @@ export class TurnDetail extends LitElement {
   connectedCallback(): void {
     super.connectedCallback();
     if (this.route.turnId && !this.turnId) this.turnId = this.route.turnId;
-    if (this.route.draftKey && !this.draftKey) this.draftKey = this.route.draftKey;
-    document.title = this.draftKey ? "Draft details" : "Turn details";
+    document.title = "Turn details";
     window.addEventListener("focus", this.onFocus);
     void this.load();
   }
@@ -192,51 +185,14 @@ export class TurnDetail extends LitElement {
       this._error = "No chat selected.";
       return;
     }
-    if (!this.draftKey && !this.turnId) {
+    if (!this.turnId) {
       this._error = "No turn selected.";
       return;
     }
     this._loading = true;
     this._error = "";
     try {
-      if (this.draftKey) {
-        const groups = await api.chats.groups(chatId);
-        const draft = groups.groups
-          .flatMap((group) => group.drafts)
-          .find((item) => item.draft_key === this.draftKey);
-        if (!draft) throw new Error("draft is no longer open");
-        this._draft = draft;
-        const text = draft.variants[draft.index] ?? draft.variants[0] ?? "";
-        const reasoning = (draft.reasons?.[draft.index] ?? "").trim();
-        const meta = {
-          ...(draft.meta ?? {}),
-          prompt: draft.prompts?.[draft.index] ?? draft.meta?.prompt,
-          extra: {
-            ...(draft.meta?.extra ?? {}),
-            ...(reasoning ? { reasoning } : {}),
-          },
-        };
-        this._turn = {
-          id: 0,
-          ts: Math.floor(Date.now() / 1000),
-          role: "assistant",
-          member: draft.owner_member ?? null,
-          text,
-          compressed: false,
-          position: draft.position,
-          origin:
-            draft.kind === "greeting"
-              ? "greeting"
-              : draft.owner_kind === "party"
-                ? "party"
-                : "universe",
-          meta,
-        };
-      } else {
-        const turn = await api.chats.turn(chatId, this.turnId);
-        this._turn = turn;
-        this._draft = null;
-      }
+      this._turn = await api.chats.turn(chatId, this.turnId);
     } catch (err) {
       this._error = errorMessage(err);
     } finally {
@@ -424,12 +380,11 @@ export class TurnDetail extends LitElement {
 
   render() {
     const turn = this._turn;
-    const draft = this._draft;
     return html`
       <header>
-        <h3>${draft ? "Draft details" : `Turn details${turn && this.turnId ? ` #${this.turnId}` : ""}`}</h3>
+        <h3>${`Turn details${turn && this.turnId ? ` #${this.turnId}` : ""}`}</h3>
         ${turn
-          ? html`<span class="meta">${ownerLabel(turn)} · ${turn.role}${turn.origin ? ` · ${turn.origin}` : ""}${draft ? ` · variant ${draft.index + 1}/${draft.total}` : ` · ${formatTurnTime(turn.ts)}`}</span>`
+          ? html`<span class="meta">${ownerLabel(turn)} · ${turn.role}${turn.origin ? ` · ${turn.origin}` : ""} · ${formatTurnTime(turn.ts)}</span>`
           : null}
         ${turn?.meta?.prompt?.stale
           ? html`<span class="badge danger">prompt stale</span>`

@@ -17,7 +17,6 @@ import (
 // ReplyContext carries the generated message's owner/target for command
 // macros and scoped writes. The user row is party id 0.
 type ReplyContext struct {
-	GroupID       string
 	OwnerKind     string
 	OwnerMember   int64
 	TargetKind    string

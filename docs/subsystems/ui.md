@@ -27,11 +27,14 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 
 | Concern | Owner | Contract |
 |---|---|---|
-| Routing | `router.ts` | window kinds, tab/turn/draft params, route builders, window sizes |
+| Routing | `router.ts` | window kinds, tab/turn params, route builders, window sizes |
 | Child windows | `components/app-shell-windows.ts` | one element per `?window=` kind |
-| Active chat state | `state/store.ts` | singleton turns/images/drafts/jobs; stale-load guard |
+| Active chat state | `state/store.ts` | session metadata, images, jobs; stale-load guard |
+| Chat sync view | `state/chat-sync.ts` | `epoch`/`seq`, normalized history + current turn, slot selectors |
 | Chat navigation | `state/navigation.ts` | one open path; master-only history |
-| Reply stream | `state/reply-runtime.ts`, `api/sse.ts` | queue, one live callback, replay from `after` |
+| Reply stream | `state/reply-runtime.ts`, `api/sse.ts` | queue, one live callback, job-stream fallback |
+| Composer controls | `components/chat/prompt-bar.ts`, `state/composer.ts` | Send / Stop & Send / Stop, cancel-confirm preference |
+| Current-turn actions | `components/chat/current-turn-slot.ts` | in-panel swipe, candidate select, inline edit |
 | Cross-window sync | `state/sync.ts`, `state/changes.ts` | message schema, `DATA_CHANGED` bus, local-echo filter |
 | API client | `api/client.ts` | same-origin JSON, 401 refresh retry, `{error, code}` |
 | Defaults cache | `state/defaults.ts` | one cached `GET /defaults` for every editor |
@@ -40,20 +43,24 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 ## Invariants
 
 - One bundle; no second mobile or window bundle. Every child window renders the same shell bundle.
-- `state/store.ts` is the only active-chat authority; state modules own their domain and views hold no global state.
+- `state/store.ts` owns session metadata, images, and jobs; `state/chat-sync.ts` owns the active chat's ordered history and current-turn view.
 - Writers update local state before publishing; `subscribeChange(..., { remoteOnly: true })` prevents self-clobber.
 - `user.config` is authoritative; where a preference mirrors to localStorage, the mirror is offline-only.
 - The server owns effective values and caps; the UI renders them and never recomputes defaults.
-- Job SSE is the only streaming path; `after=N` replays; render deltas incrementally and keep history to one virtualized pull window at a time.
+- The chat sync stream renders the current turn and applies `history_patch`/`history_delete`; a sequence/epoch gap pulls `GET /chats/{id}/sync` instead of patching text.
+- Job SSE is status/debug only while chat sync is available; the fallback keeps the job stream for display when `chat_sync` is absent.
+- History stays one virtualized pull window; the current-turn panel sits outside it, uses keyed slots, and subscribes per slot.
+- The prompt bar shows Send when idle, Stop & Send when active with text, and Stop when active with an empty composer; `user.config.composer.confirm_cancel` chooses confirm vs silent cancel.
+- No draft poll: completed rows and history patch/delete arrive over the sync stream; a capability-less server keeps the REST refresh fallback.
 - Shared controls only: one picker, one dialog family, one popover, one menu, one toast, one splitter, one tab strip.
 - `?window=ui-kit` is the living component reference; a new shared control needs a catalog row and a test.
 
 ## Interface
 
 - `WINDOW_KINDS`, `parseRoute`, `routeForChat`, `routeForWindow`, `openWindowFor`.
-- `api` namespaces in `api/client.ts`; `streamReply`, `attachJob`, `parseFrame` in `api/sse.ts`.
-- `store`, `ChatNavigator`, `ReplyRuntime`, `publishChange`, `subscribeChange`, `loadDefaults`, `createPreferenceStore`.
-- `GET /defaults`, `/chats/{id}/turns|images|jobs`, and `/chats/{id}/jobs/{jobID}/events?after=N`.
+- `api` namespaces in `api/client.ts`; `selectSyncCandidate`, `streamReply`, `streamChatSyncEvents`, `attachJob`, `parseFrame`.
+- `store`, `chatSync`, `chatSyncClient`, `ChatNavigator`, `ReplyRuntime`, `cancelActiveGeneration`, `composerPrefs`, `publishChange`, `subscribeChange`, `loadDefaults`, `createPreferenceStore`.
+- `current-turn-panel`, `current-turn-slot`; `GET /defaults`, `/chats/{id}/turns|images|jobs|sync`, `/chats/{id}/jobs/{jobID}/events?after=N`.
 - `?window=ui-kit`; child-window and tab lists in [routes.md](../generated/routes.md).
 
 ## Failure modes
@@ -62,6 +69,8 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 - Expired session -> one single-flight `/auth/refresh` retry, then `auth-expired`; `step_up_required` raises the step-up event.
 - Missing or unselected connection -> `connection-guide` overlay; it hands off to Settings -> Connections or Chat Settings.
 - Dropped job stream -> reconnect from the last event id with backoff; terminal events stop retry.
+- Stop / Stop & Send cancels only text-generation jobs; queued image work is untouched.
+- Sync gap, stale epoch, or a dropped subscriber -> one full snapshot; duplicate chat seq values are ignored.
 - Saved connection id -> the chat connection picker re-pulls the list and re-applies the saved id after load.
 - Storage unavailable -> mirrors and remembered-chat writes no-op; profile REST remains authoritative.
 - A chat with older turns -> the main tail stays fixed; the history browser pulls older windows on demand.

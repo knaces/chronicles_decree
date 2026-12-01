@@ -1,10 +1,9 @@
 // /db and /lastreply commands: one parser and executor shared by regex
 // command rules, the model's <db> reply block, and the composer route.
 //
-// /db addresses committed rows. /lastreply addresses the current reply first
-// (pending draft, then current-reply override, then newest committed), so the
-// seeded <preplan> rule can write the reply summary through one generic
-// command instead of a bespoke extractor.
+// /db addresses committed rows. /lastreply addresses the newest committed
+// reply, so the seeded <preplan> rule can write the reply summary through one
+// generic command instead of a bespoke extractor.
 package chat
 
 import (
@@ -57,11 +56,10 @@ type replyCommand struct {
 
 // replyCommandResult is the composer/debug view of one executed command.
 type replyCommandResult struct {
-	Action   string `json:"action"`
-	TurnID   int64  `json:"turn_id,omitempty"`
-	DraftKey string `json:"draft_key,omitempty"`
-	Field    string `json:"field"`
-	Value    string `json:"value,omitempty"`
+	Action string `json:"action"`
+	TurnID int64  `json:"turn_id,omitempty"`
+	Field  string `json:"field"`
+	Value  string `json:"value,omitempty"`
 }
 
 // executeReplyCommand parses and runs one command. Commands are best-effort
@@ -284,7 +282,7 @@ func parseCommandSelector(raw string) (*commandSelector, error) {
 	return &commandSelector{kind: "member", member: id}, nil
 }
 
-// turnIdentity is the owner/target view of one committed turn or draft.
+// turnIdentity is the owner/target view of one committed turn.
 type turnIdentity struct {
 	ownerKind     string
 	ownerMember   int64
@@ -336,15 +334,6 @@ func identityOfContext(c action.ReplyContext) turnIdentity {
 	}
 }
 
-// identityOfDraft maps a pending draft to its owner/target.
-func identityOfDraft(d *draftState) turnIdentity {
-	return turnIdentity{
-		ownerKind: d.ownerKind, ownerMember: d.ownerMember,
-		targetKind: d.targetKind, targetMember: d.targetMember,
-		targetMembers: d.targetMembers,
-	}
-}
-
 // matchesOwner reports a selector hit; party is the wildcard for any member.
 func matchesOwner(sel *commandSelector, id turnIdentity) bool {
 	if sel == nil {
@@ -384,7 +373,7 @@ func matchesTarget(sel *commandSelector, id turnIdentity) bool {
 	return false
 }
 
-// matchesIdentity applies both selector filters to one row/draft/context.
+// matchesIdentity applies both selector filters to one row/context.
 func matchesIdentity(owner, target *commandSelector, id turnIdentity) bool {
 	return matchesOwner(owner, id) && matchesTarget(target, id)
 }
@@ -491,8 +480,7 @@ func commandFieldValue(turn storage.ChatTurn, field string) string {
 	return ""
 }
 
-// executeLastReply writes the pending draft, the current reply, or the newest
-// committed reply for one owner/target pair.
+// executeLastReply writes the newest committed reply for one owner/target pair.
 func (m *Manager) executeLastReply(ctx context.Context, chatID int64, cmd replyCommand, replyCtx action.ReplyContext) (replyCommandResult, error) {
 	ctxID := identityOfContext(replyCtx)
 	owner := cmd.owner
@@ -516,59 +504,7 @@ func (m *Manager) executeLastReply(ctx context.Context, chatID int64, cmd replyC
 	if owner.kind == "user" {
 		return replyCommandResult{}, fmt.Errorf("%w: /lastreply cannot target the user row", apperr.ErrValidation)
 	}
-	if err := m.loadDrafts(ctx, chatID); err != nil {
-		return replyCommandResult{}, err
-	}
-	m.draftMu.Lock()
-	candidates := make([]*draftState, 0)
-	for _, d := range m.drafts[chatID] {
-		if d.groupID != replyCtx.GroupID {
-			continue
-		}
-		if !matchesIdentity(owner, target, identityOfDraft(d)) {
-			continue
-		}
-		candidates = append(candidates, d)
-	}
-	m.draftMu.Unlock()
-	if len(candidates) > 0 {
-		if owner.kind == "party" {
-			members := map[int64]bool{}
-			for _, d := range candidates {
-				members[d.ownerMember] = true
-			}
-			if len(members) > 1 {
-				return replyCommandResult{}, fmt.Errorf("%w: several pending party members match; use a numeric owner", apperr.ErrValidation)
-			}
-		}
-		sort.SliceStable(candidates, func(i, j int) bool {
-			ci := sameIdentity(identityOfDraft(candidates[i]), ctxID)
-			cj := sameIdentity(identityOfDraft(candidates[j]), ctxID)
-			if ci != cj {
-				return ci
-			}
-			if candidates[i].position != candidates[j].position {
-				return candidates[i].position > candidates[j].position
-			}
-			return candidates[i].key > candidates[j].key
-		})
-		chosen := candidates[0]
-		if err := m.SetDraftSummary(ctx, chatID, chosen.key, cmd.text); err != nil {
-			return replyCommandResult{}, err
-		}
-		return replyCommandResult{Action: "set", DraftKey: chosen.key, Field: cmd.field, Value: cmd.text}, nil
-	}
-	// No draft yet: when the selectors describe the reply being generated,
-	// hold the summary for the draft that is about to be created. A group
-	// that no longer exists means the reply is already committed (or gone),
-	// so fall through to the committed lookup instead.
-	if matchesIdentity(owner, target, ctxID) {
-		if _, err := m.store.GetTurnGroup(ctx, chatID, replyCtx.GroupID); err == nil {
-			m.pendingCommandSummary(chatID, replyCtx.GroupID, ctxID, cmd.text)
-			return replyCommandResult{Action: "set", Field: cmd.field, Value: cmd.text}, nil
-		}
-	}
-	// Committed fallback: the newest matching row by position.
+	// Committed lookup: the newest matching row by position.
 	turns, err := m.store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		return replyCommandResult{}, err
@@ -670,72 +606,4 @@ func (m *Manager) SetTurnSummary(ctx context.Context, chatID, turnID int64, summ
 	}
 	m.notify(chatID, scroll.Change{OldestTouched: turnID, Kind: scroll.ChangeEdited})
 	return nil
-}
-
-// SetDraftSummary writes one pending draft's selected-variant summary. A
-// pending placeholder has no variant yet, so the value is held until its real
-// variant lands. Draft writes never commit the group or rebuild Scroll.
-func (m *Manager) SetDraftSummary(ctx context.Context, chatID int64, key, summary string) error {
-	summary = normalizeCommandSummary(summary)
-	if summary == "" {
-		return fmt.Errorf("%w: summary text cannot be empty", apperr.ErrValidation)
-	}
-	if len(summary) > maxCommandSummaryBytes {
-		return fmt.Errorf("%w: summary text is too long", apperr.ErrValidation)
-	}
-	unlock := m.lockChat(chatID)
-	defer unlock()
-	if err := m.loadDrafts(ctx, chatID); err != nil {
-		return err
-	}
-	m.draftMu.Lock()
-	d := m.drafts[chatID][key]
-	if d == nil {
-		m.draftMu.Unlock()
-		return fmt.Errorf("%w: draft %s not found", apperr.ErrValidation, key)
-	}
-	if len(d.variants) == 0 {
-		id, groupID := identityOfDraft(d), d.groupID
-		m.draftMu.Unlock()
-		m.pendingCommandSummary(chatID, groupID, id, summary)
-		return nil
-	}
-	d.variants[d.index].Summary = summary
-	m.draftMu.Unlock()
-	return m.persistDraft(ctx, chatID, key)
-}
-
-// pendingCommandSummaryKey identifies the reply a held summary belongs to.
-// It is group-scoped so an unconsumed hold can never leak into a later group.
-func pendingCommandSummaryKey(chatID int64, groupID string, id turnIdentity) string {
-	members := make([]string, 0, len(id.targetMembers))
-	for _, member := range id.targetMembers {
-		members = append(members, strconv.FormatInt(member, 10))
-	}
-	return fmt.Sprintf("%d|%s|%s|%d|%s|%d|%s",
-		chatID, groupID, id.ownerKind, id.ownerMember,
-		id.targetKind, id.targetMember, strings.Join(members, ","))
-}
-
-// pendingCommandSummary holds a summary for a reply whose draft does not exist
-// yet (a reserved placeholder or an imminent create).
-func (m *Manager) pendingCommandSummary(chatID int64, groupID string, id turnIdentity, summary string) {
-	m.cmdMu.Lock()
-	if m.commandSummaries == nil {
-		m.commandSummaries = map[string]string{}
-	}
-	m.commandSummaries[pendingCommandSummaryKey(chatID, groupID, id)] = summary
-	m.cmdMu.Unlock()
-}
-
-// takeCommandSummary consumes a held summary for a new draft variant.
-func (m *Manager) takeCommandSummary(chatID int64, groupID string, id turnIdentity) (string, bool) {
-	key := pendingCommandSummaryKey(chatID, groupID, id)
-	m.cmdMu.Lock()
-	summary, ok := m.commandSummaries[key]
-	if ok {
-		delete(m.commandSummaries, key)
-	}
-	m.cmdMu.Unlock()
-	return summary, ok
 }

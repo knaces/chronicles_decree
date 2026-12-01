@@ -22,6 +22,7 @@ vi.mock("../../state/store", () => {
 import "./chat-history";
 import type { ChatHistory } from "./chat-history";
 import { store } from "../../state/store";
+import { chatSync } from "../../state/chat-sync";
 
 function turns(count: number): ChatTurn[] {
   return Array.from({ length: count }, (_, i) => ({
@@ -66,12 +67,11 @@ beforeEach(() => {
   store.images = [];
   store.turnsHasMore = true;
   store.focusedTurnId = null;
-  store.drafts = {};
-  store.groups = [];
   store.generation = { streaming: false, buffer: "", error: "" };
 });
 
 afterEach(() => {
+  chatSync.reset();
   document.body.innerHTML = "";
 });
 
@@ -131,7 +131,7 @@ describe("chat history virtualization", () => {
       position: 2000,
       origin: "",
       compressed: false,
-      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+      meta: { owner_kind: "universe", target_kind: "user", source: "llm" },
     }];
     const { scroller } = await mount();
     const rows = scroller.shadowRoot!;
@@ -179,7 +179,7 @@ describe("chat history virtualization", () => {
       position: 2000,
       origin: "",
       compressed: false,
-      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+      meta: { owner_kind: "universe", target_kind: "user", source: "llm" },
     }];
     store.images = [{
       id: 11,
@@ -220,7 +220,7 @@ describe("chat history virtualization", () => {
       position: 2000,
       origin: "",
       compressed: false,
-      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+      meta: { owner_kind: "universe", target_kind: "user", source: "llm" },
     }];
     const base = {
       url: "/images/11",
@@ -254,7 +254,7 @@ describe("chat history virtualization", () => {
       position: 1000,
       origin: "",
       compressed: false,
-      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+      meta: { owner_kind: "universe", target_kind: "user", source: "llm" },
     }, {
       id: 2,
       ts: 0,
@@ -300,7 +300,6 @@ describe("chat history virtualization", () => {
         target_kind: "user",
         source: "injected",
         system: true,
-        group_id: "greeting",
       },
     }];
     (store as unknown as { chatInfo: unknown }).chatInfo = {
@@ -356,7 +355,7 @@ describe("chat history virtualization", () => {
       position: 1000,
       origin: "",
       compressed: false,
-      meta: { group_id: "g1", owner_kind: "universe", target_kind: "user", source: "llm" },
+      meta: { owner_kind: "universe", target_kind: "user", source: "llm" },
     }];
     store.generation = { streaming: true, buffer: "next reply", reasoning: "", error: "" };
     const { scroller } = await mount();
@@ -382,6 +381,34 @@ describe("chat history virtualization", () => {
     store.generation = { streaming: true, buffer: "partial reply", reasoning: "", error: "" };
     const { scroller } = await mount();
     expect(scroller.shadowRoot!.textContent).not.toContain("partial reply");
+  });
+
+  it("never renders a preplan opener in history while the panel streams", async () => {
+    chatSync.applySnapshot(1, {
+      epoch: 2,
+      seq: 1,
+      history: [
+        { id: 1, ts: 0, role: "user", member: 0, text: "hello", position: 1000, compressed: false },
+      ],
+      current_turn: {
+        anchor_id: 1,
+        position: 1000,
+        slots: [
+          {
+            key: "user", member: 0, target_id: 0,
+            candidates: [{ id: "user:0", text: "hello" }],
+            index: 0, committed: 1, position: 1000, pending: false,
+          },
+          {
+            key: "main", member: 0, target_id: 1,
+            candidates: [{ id: "main:0", text: "<preplan>leak" }],
+            index: 0, committed: 0, position: 2000, pending: true,
+          },
+        ],
+      },
+    });
+    const { scroller } = await mount();
+    expect(scroller.shadowRoot!.textContent).not.toContain("<pre");
   });
 
   it("shows saved reasoning as a collapsible block", async () => {

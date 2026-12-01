@@ -7,35 +7,12 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"net/url"
 	"strings"
 	"sync"
 	"testing"
 
 	"chronicles-decree/server/src/httpapi"
 )
-
-func commitAllGroups(t *testing.T, base, chatPath string) {
-	t.Helper()
-	res := doJSON(t, http.MethodGet, base+chatPath+"/groups", "")
-	var body struct {
-		Groups []struct {
-			GroupID string `json:"group_id"`
-		} `json:"groups"`
-	}
-	if err := json.NewDecoder(res.Body).Decode(&body); err != nil {
-		t.Fatalf("decode groups: %v", err)
-	}
-	res.Body.Close()
-	for _, g := range body.Groups {
-		r := doJSON(t, http.MethodPost,
-			base+chatPath+"/groups/"+url.PathEscape(g.GroupID)+"/commit", `{"final":true}`)
-		r.Body.Close()
-		if r.StatusCode != http.StatusNoContent {
-			t.Fatalf("commit group %s: %d", g.GroupID, r.StatusCode)
-		}
-	}
-}
 
 // TestChatLifecycle walks session creation -> get -> list -> context.
 func TestChatLifecycle(t *testing.T) {
@@ -60,7 +37,7 @@ func TestChatLifecycle(t *testing.T) {
 		t.Fatalf("get status = %d", res2.StatusCode)
 	}
 	body2 := decodeBody(t, res2)
-	if body2["id"].(float64) != 1 || body2["turns"].(float64) != 0 {
+	if body2["id"].(float64) != 1 || body2["turns"].(float64) != 1 {
 		t.Fatalf("get body wrong: %v", body2)
 	}
 
@@ -409,7 +386,7 @@ func TestReplyRoute(t *testing.T) {
 	}
 
 	// Persisted assistant turn is stripped + summarized.
-	commitAllGroups(t, ts.URL, "/chats/1")
+
 	res2 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
 	defer res2.Body.Close()
 	var listed struct {
@@ -640,7 +617,7 @@ func TestSwipeRoutes(t *testing.T) {
 	if res.StatusCode != http.StatusOK || !strings.Contains(string(body), "event: done") {
 		t.Fatalf("reply failed: %d\n%s", res.StatusCode, string(body))
 	}
-	commitAllGroups(t, ts.URL, "/chats/1")
+
 	turnRes := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
 	var initial struct {
 		Turns []map[string]any `json:"turns"`
@@ -660,82 +637,45 @@ func TestSwipeRoutes(t *testing.T) {
 		t.Fatalf("regenerate failed: %d\n%s", res2.StatusCode, string(body2))
 	}
 
-	// Draft view: two variants, second selected.
-	res3 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/drafts", "")
-	var draftBody struct {
-		Drafts []struct {
-			DraftKey string   `json:"draft_key"`
-			GroupID  string   `json:"group_id"`
-			Slot     string   `json:"slot"`
-			Variants []string `json:"variants"`
-			Index    int      `json:"index"`
-		} `json:"drafts"`
+	// The swipe updates the same row in place: no draft group, same id.
+	res3 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
+	var swiped struct {
+		Turns []map[string]any `json:"turns"`
 	}
-	if err := json.NewDecoder(res3.Body).Decode(&draftBody); err != nil {
-		t.Fatalf("decode drafts: %v", err)
+	if err := json.NewDecoder(res3.Body).Decode(&swiped); err != nil {
+		t.Fatalf("decode turns: %v", err)
 	}
 	res3.Body.Close()
-	var mainDraft struct {
-		DraftKey string
-		GroupID  string
-		Index    int
-		Variants []string
+	if len(swiped.Turns) != 2 || swiped.Turns[1]["text"] != "reply two" {
+		t.Fatalf("swiped turns wrong: %v", swiped.Turns)
 	}
-	for _, d := range draftBody.Drafts {
-		if d.Slot == "main" {
-			mainDraft.DraftKey, mainDraft.GroupID, mainDraft.Index, mainDraft.Variants =
-				d.DraftKey, d.GroupID, d.Index, d.Variants
-		}
+	if int64(swiped.Turns[1]["id"].(float64)) != turnID {
+		t.Fatalf("swipe replaced the row: id %d -> %v", turnID, swiped.Turns[1]["id"])
 	}
-	if mainDraft.DraftKey == "" || len(mainDraft.Variants) != 2 || mainDraft.Index != 1 {
-		t.Fatalf("main draft = %+v (all=%+v)", mainDraft, draftBody.Drafts)
+	if swiped.Turns[1]["position"] != initial.Turns[1]["position"] {
+		t.Fatalf("swipe moved the row: %v -> %v", initial.Turns[1]["position"], swiped.Turns[1]["position"])
 	}
 
-	// Edit the selected variant through PATCH, then select it.
+	// A manual edit keeps the same row identity and updates history in place.
 	resEdit := doJSON(t, http.MethodPatch,
-		ts.URL+"/chats/1/drafts/"+url.PathEscape(mainDraft.DraftKey),
-		`{"index":1,"text":"edited two"}`)
+		ts.URL+"/chats/1/turns/"+fmt.Sprint(turnID), `{"text":"edited two"}`)
 	resEdit.Body.Close()
-	if resEdit.StatusCode != http.StatusOK {
-		t.Fatalf("edit draft variant: %d", resEdit.StatusCode)
+	if resEdit.StatusCode != http.StatusNoContent {
+		t.Fatalf("edit turn: %d", resEdit.StatusCode)
 	}
-	res4 := doJSON(t, http.MethodPost,
-		ts.URL+"/chats/1/drafts/"+url.PathEscape(mainDraft.DraftKey)+"/select", `{"index":1}`)
-	res4.Body.Close()
-	if res4.StatusCode != http.StatusOK {
-		t.Fatalf("select draft: %d", res4.StatusCode)
-	}
-
-	// Commit, then drafts are cleared and the turn is persisted.
-	if res := doJSON(t, http.MethodPost,
-		ts.URL+"/chats/1/groups/"+url.PathEscape(mainDraft.GroupID)+"/commit",
-		`{"final":true}`); res.StatusCode != http.StatusNoContent {
-		res.Body.Close()
-		t.Fatalf("commit group: %d", res.StatusCode)
-	} else {
-		res.Body.Close()
-	}
-	res5 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/drafts", "")
-	var emptyDrafts struct {
-		Drafts []any `json:"drafts"`
-	}
-	if err := json.NewDecoder(res5.Body).Decode(&emptyDrafts); err != nil {
-		t.Fatalf("decode empty drafts: %v", err)
-	}
-	res5.Body.Close()
-	if len(emptyDrafts.Drafts) != 0 {
-		t.Fatalf("drafts not cleared: %+v", emptyDrafts.Drafts)
-	}
-	res6 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
+	res5 := doJSON(t, http.MethodGet, ts.URL+"/chats/1/turns", "")
 	var turns struct {
 		Turns []map[string]any `json:"turns"`
 	}
-	if err := json.NewDecoder(res6.Body).Decode(&turns); err != nil {
+	if err := json.NewDecoder(res5.Body).Decode(&turns); err != nil {
 		t.Fatalf("decode turns: %v", err)
 	}
-	res6.Body.Close()
+	res5.Body.Close()
 	if len(turns.Turns) != 2 || turns.Turns[1]["text"] != "edited two" {
 		t.Fatalf("committed turns wrong: %v", turns.Turns)
+	}
+	if int64(turns.Turns[1]["id"].(float64)) != turnID {
+		t.Fatalf("edit replaced the row: %v", turns.Turns[1]["id"])
 	}
 	meta, _ := turns.Turns[1]["meta"].(map[string]any)
 	if meta["owner_kind"] != "universe" || meta["target_kind"] != "user" {

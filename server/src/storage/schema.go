@@ -262,9 +262,12 @@ var chatStatements = []string{
 		compressed_text TEXT,
 		position REAL NOT NULL DEFAULT 0, -- ordering: midpoint moves + rebalance (id is NOT order)
 		origin TEXT NOT NULL DEFAULT '',  -- '' normal, 'greeting'/'party'/'universe' derived
-		meta TEXT NOT NULL DEFAULT '{}'   -- JSON ownership/target metadata
+		meta TEXT NOT NULL DEFAULT '{}',  -- JSON ownership/target metadata
+		parent_id INTEGER REFERENCES chatlog(id) ON DELETE SET NULL, -- primary reply target
+		parent_ids TEXT NOT NULL DEFAULT '[]' -- grouped reactions: ordered parent set, primary first
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_chatlog_position ON chatlog(position)`,
+	`CREATE INDEX IF NOT EXISTS idx_chatlog_parent ON chatlog(parent_id)`,
 	// Per spec: "party: [id, uint persona, TEXTJSON config] where id 0 =
 	// original user". id is the PRIMARY KEY (no AUTOINCREMENT): the caller
 	// assigns ids; 0 is reserved for the original user.
@@ -273,32 +276,6 @@ var chatStatements = []string{
 		persona INTEGER NOT NULL,
 		config TEXT
 	)`,
-	// Transient current-turn generation groups and their message drafts.
-	`CREATE TABLE IF NOT EXISTS turn_group (
-		group_id TEXT PRIMARY KEY,
-		anchor_turn_id INTEGER NOT NULL DEFAULT 0,
-		state TEXT NOT NULL DEFAULT 'transient',
-		auto_commit_at INTEGER NOT NULL DEFAULT 0,
-		created_at INTEGER NOT NULL DEFAULT 0,
-		updated_at INTEGER NOT NULL DEFAULT 0
-	)`,
-	`CREATE TABLE IF NOT EXISTS turn_draft (
-		draft_key TEXT PRIMARY KEY,
-		group_id TEXT NOT NULL,
-		slot TEXT NOT NULL,
-		target_turn_id INTEGER NOT NULL DEFAULT 0,
-		position REAL NOT NULL DEFAULT 0,
-		anchor_turn_id INTEGER NOT NULL DEFAULT 0,
-		variants TEXT NOT NULL DEFAULT '[]',
-		selected INTEGER NOT NULL DEFAULT 0,
-		dirty INTEGER NOT NULL DEFAULT 1,
-		stale INTEGER NOT NULL DEFAULT 0,
-		can_regenerate INTEGER NOT NULL DEFAULT 1,
-		auto_commit_at INTEGER NOT NULL DEFAULT 0,
-		meta TEXT NOT NULL DEFAULT '{}',
-		updated_at INTEGER NOT NULL DEFAULT 0
-	)`,
-	`CREATE INDEX IF NOT EXISTS idx_turn_draft_group ON turn_draft(group_id, position)`,
 	// Display-only generated images. position reuses the chatlog
 	// ordering scale; images are never chatlog rows.
 	`CREATE TABLE IF NOT EXISTS image (
@@ -321,7 +298,6 @@ var chatStatements = []string{
 		steps INTEGER NOT NULL DEFAULT 0,
 		cfg REAL NOT NULL DEFAULT 0,
 		variant_of INTEGER NOT NULL DEFAULT 0,
-		draft_key TEXT NOT NULL DEFAULT '',
 		prompt_override INTEGER NOT NULL DEFAULT 0,
 		provider TEXT,
 		model TEXT,
@@ -331,7 +307,6 @@ var chatStatements = []string{
 	)`,
 	`CREATE INDEX IF NOT EXISTS idx_image_position ON image(position)`,
 	`CREATE INDEX IF NOT EXISTS idx_image_anchor ON image(anchor_turn_id)`,
-	`CREATE INDEX IF NOT EXISTS idx_image_draft ON image(draft_key)`,
 	// Chat-scoped starred lorebook entries: a reference to an entry in the
 	// chat, universe, or an attached user book. The entry itself stays in its
 	// owning lorebook; deleting/renaming it leaves a dangling reference that

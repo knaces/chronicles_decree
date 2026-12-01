@@ -15,8 +15,7 @@ import (
 func (m *Manager) AddPartyMember(ctx context.Context, chatID int64, persona int64, rawConfig string) (storage.PartyMember, error) {
 	unlock := m.lockChat(chatID)
 	defer unlock()
-	// Validate first: a rejected mutation must not finalize drafts or cancel
-	// queued work.
+	// Validate first: a rejected mutation must not cancel queued work.
 	if persona < 1 {
 		return storage.PartyMember{}, fmt.Errorf("%w: party persona must be > 0", apperr.ErrValidation)
 	}
@@ -25,9 +24,6 @@ func (m *Manager) AddPartyMember(ctx context.Context, chatID int64, persona int6
 	}
 	cfg, err := normalizePartyConfig(rawConfig)
 	if err != nil {
-		return storage.PartyMember{}, err
-	}
-	if err := m.commitAllDraftGroupsLocked(ctx, chatID); err != nil {
 		return storage.PartyMember{}, err
 	}
 	m.ClearQueued(chatID)

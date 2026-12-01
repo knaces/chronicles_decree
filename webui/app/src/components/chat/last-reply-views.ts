@@ -1,17 +1,11 @@
-// Tail markup: committed turns with their action row, swipe originals, draft
-// carousels, and live/pending party boxes. The element owns subscriptions,
-// snapshots, and actions; these functions render and call back into it.
+// Tail markup: committed turns with their action row and live/pending party
+// boxes. The element owns subscriptions, snapshots, and actions; these
+// functions render and call back into it.
 import { html } from "lit";
-import type { ChatTurn, DraftState } from "../../api/types";
-import {
-  canSwipe,
-  draftIdentifier,
-  draftRole,
-  greetingTurn,
-} from "./last-reply-boxes";
-import type { DraftBox, PendingBox } from "./last-reply-boxes";
+import type { ChatTurn } from "../../api/types";
+import { canSwipe, greetingTurn } from "./last-reply-boxes";
+import type { PendingBox } from "./last-reply-boxes";
 import "./turn-view";
-import "./draft-carousel";
 import "./inline-edit";
 import "../ui/rich-text";
 
@@ -27,11 +21,6 @@ export interface TailHost {
   saveTurn(detail: { turn: ChatTurn; text: string }): void;
   beginEdit(event: Event): void;
   swipeGreeting(delta: number): void;
-  select(draft: DraftState, index: number): Promise<void>;
-  edit(draft: DraftState, text: string): Promise<void>;
-  commit(draft: DraftState): Promise<void>;
-  regenerate(draft: DraftState): Promise<void>;
-  openDraftDetail(draft: DraftState): void;
 }
 
 /** Committed tail turns: the newest reply, a trailing prompt, or a greeting. */
@@ -121,77 +110,6 @@ export function renderTailTurns(host: TailHost, turns: ChatTurn[]) {
       </turn-view>
     `;
   });
-}
-
-/** Read-only copies of committed turns captured before a swipe. */
-export function renderSwipeOriginals(originals: ChatTurn[]) {
-  return originals.map(
-    (turn) => html`
-      <turn-view
-        .turn=${turn}
-        .editable=${false}
-        .actionsVisible=${false}
-        .note=${"original"}
-      ></turn-view>
-    `,
-  );
-}
-
-/** Draft groups still awaiting selection/commit, one carousel each. */
-export function renderDraftBoxes(host: TailHost, boxes: DraftBox[]) {
-  return boxes.map(
-    (box) => html`
-      <div class="turn draft ${draftRole(box.draft)} ${box.draft.stale ? "stale" : ""}">
-        <div class="turn-head">
-          <span class="turn-line">
-            <span class="owner">${box.name}</span><span> · </span><span class="time">${draftIdentifier(box.draft)}</span>
-            <span class="badge">${box.draft.dirty ? "transient" : "ready"}</span>
-          </span>
-          <div class="regen-row">
-            <button class="regen" title="Edit this draft" @click=${host.beginEdit}>edit</button>
-            <button
-              class="regen"
-              title="Draft data (text / prompt metadata)"
-              @click=${() => host.openDraftDetail(box.draft)}
-            >details</button>
-            ${box.canRegenerate
-              ? html`<button
-                  class="regen"
-                  ?disabled=${host._streaming}
-                  title="regenerate this draft"
-                  @click=${() => void host.regenerate(box.draft)}
-                >regen</button>`
-              : null}
-          </div>
-        </div>
-        ${host._error && box.draft.kind === "reply"
-          ? html`<div class="error">${host._error}</div>`
-          : null}
-        ${box.reasoning
-          ? html`<details class="thinking">
-              <summary>thinking · ${box.reasoning.length} chars</summary>
-              <div class="thinking-text">${box.reasoning}</div>
-            </details>`
-          : null}
-        ${box.draft.kind === "greeting" &&
-        !(box.draft.variants[box.draft.index] ?? "").trim()
-          ? html`<div class="empty-hint">
-              Blank greeting — click edit to write your opening, or leave it empty.
-            </div>`
-          : null}
-        <draft-carousel
-          .draft=${box.draft}
-          .text=${box.draft.variants[box.draft.index] ?? ""}
-          .busy=${host._streaming}
-          .editable=${box.editable}
-          .hideAction=${true}
-          @select=${(e: CustomEvent<number>) => void host.select(box.draft, e.detail)}
-          @commit=${() => void host.commit(box.draft)}
-          @edit=${(e: CustomEvent<{ text: string }>) => void host.edit(box.draft, e.detail.text)}
-        ></draft-carousel>
-      </div>
-    `,
-  );
 }
 
 /** Reserved slots and live party streams (their turn has not landed yet). */

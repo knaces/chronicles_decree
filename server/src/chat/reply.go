@@ -78,6 +78,16 @@ type ReplyEvent struct {
 	Member int64             // stream slot (Stream* constants)
 	Chars  int               // retract: runes to trim from this stream
 	Err    error             // error
+
+	// Chat sync identity (Phase 1B). TurnID is the committed chatlog id or
+	// the slot's TMP id; Slot is the stable slot key.
+	TurnID      string
+	TmpID       string
+	Slot        string
+	TargetID    int64
+	CandidateID string
+	StreamSeq   int64
+	Final       bool
 }
 
 // Reply runs one full turn: commit pending swipes -> user append ->
@@ -103,7 +113,7 @@ func (m *Manager) Reply(ctx context.Context, chatID int64, text string, emit fun
 }
 
 // mainReplyPlan is one main universe reply. The shared pipeline owns the
-// provider call, <db>/<state>/outbound transforms, the main draft, and the
+// provider call, <db>/<state>/outbound transforms, the main row, and the
 // party/universe phases; the plan supplies the guard origin and the setup
 // step that produces the anchor turn.
 type mainReplyPlan struct {
@@ -121,7 +131,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 		return fmt.Errorf("chat: reply transport not configured")
 	}
 	// Preconditions first, so a misconfigured session does not orphan
-	// a user turn or finalize drafts for nothing.
+	// a user turn or cancel work for nothing.
 	gen, err := m.prepareGeneration(ctx, chatID)
 	if err != nil {
 		return err
@@ -136,6 +146,18 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	if err != nil {
 		return err
 	}
+
+	// The main reply commits at its reserved position as soon as the stream
+	// finishes; there is no transient turn state.
+	mainPosition := anchor.Position + 1000
+	mainMeta := storage.TurnMeta{
+		Slot: "main", Phase: "reply",
+		OwnerKind: "universe", TargetKind: "user",
+		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
+	}
+	turn := m.turns.BeginTurn(chatID, anchor, mainPosition, mainMeta)
+	emit = m.wrapTurnEmit(chatID, turn.Token, emit)
+
 	if err := emit(ReplyEvent{Kind: ReplyEventStart}); err != nil {
 		return err
 	}
@@ -155,13 +177,7 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	// <db>/<state> extraction + outbound transform, on the final
 	// text: per-chunk regex would break across boundaries. The <preplan>
 	// COT block is now one seeded from-provider rule, not an action.
-	groupID := newGroupID(chatID)
-	mainMeta := storage.TurnMeta{
-		GroupID: groupID, Slot: "main", Phase: "reply",
-		OwnerKind: "universe", TargetKind: "user",
-		ReplyToTurnID: anchor.ID, AnchorTurnID: anchor.ID, Source: "llm",
-	}
-	replyCtx := replyContextFromMeta(groupID, mainMeta)
+	replyCtx := replyContextFromMeta(mainMeta)
 	blocks := m.runReplyActions(ctx, chatID, final, true, replyCtx)
 	visible, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToUserResponse)
 
@@ -170,44 +186,36 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	if strings.TrimSpace(final) == "" {
 		return fmt.Errorf("%w: empty reply", apperr.ErrUpstream)
 	}
-	// Text a rule or action removed is deliberate suppression: no draft, no
-	// blank row, and no reactions to a message the user never sees.
+	// Text a rule or action removed is deliberate suppression: no row and
+	// no reactions to a message the user never sees.
 	if strings.TrimSpace(visible) == "" {
+		m.turns.DropSlot(chatID, turn.Token, "main")
 		return emit(ReplyEvent{Kind: ReplyEventDone, Text: ""})
 	}
 
-	// The main universe reply becomes a transient draft. Its summary is
-	// written by command rules (the seeded <preplan> rule by default).
-	if err := m.CreateTurnGroup(ctx, chatID, groupID, anchor.ID, "generating"); err != nil {
-		return err
-	}
-	// From here the group exists: finalize it even if draft creation, the
-	// done event, or a party phase fails, so it cannot stay "generating"
-	// forever.
-	defer m.finalizeGroupAfterPhases(ctx, chatID, groupID, anchor.ID, anchor.TS)
-	mainKey := draftKeyFor(groupID, "main")
-	mainDraft, err := m.CreateDraft(ctx, chatID, DraftState{
-		DraftKey: mainKey, GroupID: groupID, Slot: "main", Kind: "reply",
-		OwnerKind: "universe", TargetKind: "user",
-		ReplyToTurnIDs: []int64{anchor.ID}, TargetTurnID: anchor.ID,
-		Position: anchor.Position + 1000, AnchorTurnID: anchor.ID,
-		Variants: []string{visible},
-		Reasons:  []string{gen.reasoning},
-		Index:    0, Dirty: true, CanRegenerate: true,
-		Prompts: []*storage.PromptMeta{promptMeta},
-		Meta:    withReasoning(mainMeta, gen.reasoning),
-	})
+	// A late completion from the previous turn is dropped; AppendTurn has
+	// already committed any text that had streamed before the new prompt.
+	mainMeta = withReasoning(mainMeta, gen.reasoning)
+	mainRow, ok, err := m.commitReplySlot(ctx, chatID, turn.Token, "main", "assistant", nil, visible, "", mainMeta, promptMeta, mainPosition)
 	if err != nil {
 		return err
+	}
+	if !ok {
+		return emit(ReplyEvent{Kind: ReplyEventDone, Text: visible})
 	}
 	if err := emit(ReplyEvent{Kind: ReplyEventDone, Text: visible}); err != nil {
 		return err
 	}
 	// Party reactions + universe phase (non-fatal).
-	if err := m.runPartyPhases(ctx, chatID, groupID, mainKey, mainDraft.Position, anchor.ID, visible, true, 0, emit); err != nil {
+	if err := m.runPartyPhases(ctx, chatID, turn.Token, mainPosition, mainRow.ID, visible, true, 0, emit); err != nil {
 		return err
 	}
-	m.runGeneratedCommands(ctx, chatID, &anchor.ID, mainKey, replyCtx, regex.TargetToUserResponse, blocks, commands)
+	m.runGeneratedCommands(ctx, chatID, &mainRow.ID, replyCtx, regex.TargetToUserResponse, blocks, commands)
+	if plan.origin == "continue" {
+		// Continue is not a new prompt: snapshots derive the frontier from
+		// the newest prompt so the whole reply set stays one current turn.
+		m.turns.DropTurn(chatID)
+	}
 	return nil
 }
 

@@ -15,8 +15,11 @@ vi.mock("../../state/store", () => ({
   },
 }));
 vi.mock("../../api/client", () => ({ api: {} }));
-vi.mock("../../state/sync", () => ({ sync: { post: vi.fn() } }));
+vi.mock("../../state/sync", () => ({
+  sync: { post: vi.fn(), on: () => () => {} },
+}));
 vi.mock("../../state/toast", () => ({ toast: vi.fn() }));
+vi.mock("../../state/generation-control", () => ({ cancelActiveGeneration: vi.fn(async () => 1) }));
 vi.mock("../../state/quick-replies", () => ({
   loadQuickReplies: vi.fn(async () => {}),
   quickRepliesSnapshot: () => [],
@@ -37,6 +40,9 @@ vi.mock("../menu/app-menu", () => ({}));
 
 import "./prompt-bar";
 import type { PromptBar } from "./prompt-bar";
+import { store } from "../../state/store";
+import { composerPrefs } from "../../state/composer";
+import { cancelActiveGeneration } from "../../state/generation-control";
 
 function pointerMatcher(coarse: boolean) {
   return vi.spyOn(window, "matchMedia").mockImplementation(
@@ -81,6 +87,9 @@ function pressEnter(area: HTMLTextAreaElement): KeyboardEvent {
 afterEach(() => {
   vi.restoreAllMocks();
   document.body.innerHTML = "";
+  store.generation.streaming = false;
+  store.queue = [];
+  composerPrefs.set({ confirm_cancel: true });
 });
 
 describe("prompt bar mobile composer", () => {
@@ -115,5 +124,33 @@ describe("prompt bar mobile composer", () => {
     // The send button remains the submit path.
     el.shadowRoot!.querySelector<HTMLButtonElement>("button.send")!.click();
     expect(sent).toEqual(["first line"]);
+  });
+
+  it("shows Stop & Send while active and sends after cancelling", async () => {
+    composerPrefs.set({ confirm_cancel: false });
+    store.generation.streaming = true;
+    const el = await mount();
+    const sent: string[] = [];
+    el.addEventListener("send-prompt", (e) => sent.push((e as CustomEvent<string>).detail));
+    type(el, "next prompt");
+    await el.updateComplete;
+    const button = el.shadowRoot!.querySelector<HTMLButtonElement>("button.send")!;
+    expect(button.textContent?.trim()).toBe("Stop & Send");
+    button.click();
+    await vi.waitFor(() => expect(cancelActiveGeneration).toHaveBeenCalledWith(1));
+    await vi.waitFor(() => expect(sent).toEqual(["next prompt"]));
+  });
+
+  it("shows Stop with an empty composer and does not send", async () => {
+    composerPrefs.set({ confirm_cancel: false });
+    store.generation.streaming = true;
+    const el = await mount();
+    const sent: string[] = [];
+    el.addEventListener("send-prompt", (e) => sent.push((e as CustomEvent<string>).detail));
+    const button = el.shadowRoot!.querySelector<HTMLButtonElement>("button.send")!;
+    expect(button.textContent?.trim()).toBe("Stop");
+    button.click();
+    await vi.waitFor(() => expect(cancelActiveGeneration).toHaveBeenCalledWith(1));
+    expect(sent).toEqual([]);
   });
 });

@@ -6,7 +6,7 @@ current
 
 ## Scope
 
-LLM-assisted card authoring: universe shell, scenario, greeting, and character drafts, their templates and schemas, guide overrides, prompt composition, JSON validation, and the wizard/stepper contract.
+LLM-assisted card authoring: universe shell, scenario, greeting, and character drafts, their templates and schemas, guide overrides, prompt composition, JSON validation, and the dual-panel wizard plus standalone step contract.
 The saved library contracts are [libraries.md](libraries.md); prompt assembly for chat is [prompting.md](prompting.md).
 
 ## Owners
@@ -15,9 +15,9 @@ The saved library contracts are [libraries.md](libraries.md); prompt assembly fo
 
 ## Overview
 
-One guided request produces one artifact; the server keeps no guided session state.
+One guided request produces one artifact; the server keeps no guided session state, and the wizard keeps independent requests in `GuidedDraftStore` with statuses beside the assembled card and a review save.
 Templates are text documents split into system and user messages; the JSON output schema is a separate field.
-The universe scope is the shell only; cast, lore, scenarios, and greetings belong to later steps.
+The universe scope is the shell only; cast, lore, scenarios, and greetings belong to later requests.
 
 ## Precedence
 
@@ -40,7 +40,8 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 | Character draft | `guided.buildLegacy` / `character.ParseSheet` | one-shot legacy dialog |
 | Guide catalog | `guided.Documentation` | variables, flags, macros for the editor |
 | Profile override | `user.PatchGuided` / `ClearGuided` | atomic per-scope template/schema |
-| Wizard state | `guided-wizard` / `guided-scenario-form` | in-memory steps; no server state |
+| Wizard state | `guided-wizard` / `GuidedDraftStore` | in-memory requests; dual panel; no server state |
+| Standalone forms | `guided-scenario-form` / `guided-greeting-form` | stepper wrappers over the shared step bodies |
 
 ## Invariants
 
@@ -58,14 +59,15 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 - Missing template or schema -> not configured; an unresolved template tag or missing split -> validation error.
 - A blank profile override field inherits the seeded value; deleting the override restores the seed.
 - A shipped seed update never overwrites a profile guide; reset is explicit.
-- Wizard and dialog state live only in the browser; closing after generation saves nothing.
+- Wizard and dialog state live only in the browser; the review panel saves the universe, and closing before save discards drafts.
+- Scenario and greeting requests are independent; accepting a completed draft never waits for or cancels another request.
 
 ## Interface
 
 - `GET /guided`, `PUT`/`DELETE /guided/{kind}`, `POST /guided/card`, `POST /guided/preview`.
 - `guided.Kind` / `ParseKind`, `Build` / `BuildScenario` / `BuildGreeting`, `Parse` / `ParseScenario` / `ParseGreetings`, `Documentation`.
 - `texttemplate.Render`; `user.PatchGuided` / `ClearGuided`; `defaults.GuidedPrompt` / `GuidedDefaults`.
-- UI: `guided-wizard`, `guided-scenario-form`, `guided-greeting-form`, `guided-universe-step`, `guided-scenario-step`, `guided-greeting-step`, `guided-step-base`, `ui-stepper`.
+- UI: `guided-wizard`, `GuidedDraftStore`, `guided-scenario-form`, `guided-greeting-form`, `guided-universe-step`, `guided-scenario-step`, `guided-greeting-step`, `guided-step-base`, `ui-stepper`.
 - `GET /guided` returns the effective scopes plus the `Catalog`; `POST /guided/preview` returns token counts per message and the connection's `context_size`/`output_cap`.
 
 ## Failure modes
@@ -75,4 +77,4 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 - A provider failure -> `502` with the upstream code; a truncated or malformed reply -> `422` `guided_invalid` with a truncated raw tail.
 - Empty input, empty name, duplicate scenario name, or no greetings -> validation error; no partial card is returned.
 - Missing guide template or schema -> `not_configured`; a missing scope reference (scenario or greeting source) -> validation error.
-- Closing or cancelling the wizard discards drafts; saving happens only in the normal editor after Use draft.
+- Closing or cancelling before the review save discards drafts; the review save uses `PUT /universes/{name}` with overwrite or a renamed target.

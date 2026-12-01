@@ -56,7 +56,7 @@ export function renderShellWindow(
       </div>`;
     case "turn-detail":
       return html`<div class="single">
-        <turn-detail .turnId=${route?.turnId ?? 0} .draftKey=${route?.draftKey ?? ""}></turn-detail>
+        <turn-detail .turnId=${route?.turnId ?? 0}></turn-detail>
       </div>`;
     case "chat-lorebook":
       return html`<div class="single">

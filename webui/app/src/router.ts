@@ -45,8 +45,6 @@ export interface Route {
   tab: string | null;
   /** Turn ID for ?window=turn-detail. */
   turnId: number | null;
-  /** Draft key for ?window=turn-detail (transient draft details). */
-  draftKey: string | null;
 }
 
 /** Parses a URL query into a route. */
@@ -64,15 +62,12 @@ export function parseRoute(search: string = location.search): Route {
     windowKind === "turn-detail" && Number.isInteger(turnNumber) && turnNumber > 0
       ? turnNumber
       : null;
-  const draftKey =
-    windowKind === "turn-detail" ? (params.get("draft") ?? "").trim() || null : null;
   return {
     windowKind,
     chatId: validChat,
     landing: windowKind === null && validChat === null,
     tab,
     turnId,
-    draftKey,
   };
 }
 

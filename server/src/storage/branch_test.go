@@ -34,7 +34,7 @@ func TestCloneChatBranchCopiesRows(t *testing.T) {
 		t.Fatalf("turn one: %v", err)
 	}
 	second, err := store.AppendChatTurnMeta(ctx, src, "assistant", nil, "two", "sum", "party",
-		storage.TurnMeta{ReplyToTurnID: first.ID, AnchorTurnID: first.ID, GroupID: "g1"})
+		storage.TurnMeta{ReplyToTurnID: first.ID, AnchorTurnID: first.ID})
 	if err != nil {
 		t.Fatalf("turn two: %v", err)
 	}

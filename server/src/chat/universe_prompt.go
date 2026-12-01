@@ -44,7 +44,7 @@ func (k universeResponseKind) party() bool { return k != universeResponseUser }
 
 // universeResponseMessages builds the provider messages for one universe
 // response. members/results are the reacting party set for party kinds;
-// mainReply is the current turn's main reply draft.
+// mainReply is the current turn's committed main reply text.
 func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 	kind universeResponseKind, members []partyMember, results []partyResult, mainReply string,
 ) ([]api.Message, bool, error) {
@@ -275,7 +275,7 @@ func (m *Manager) activeMembers(ctx context.Context, chatID int64) []partyMember
 }
 
 // membersFromResults resolves party results back to roster members for
-// regeneration paths that only have draft results.
+// regeneration paths that only have committed results.
 func (m *Manager) membersFromResults(ctx context.Context, chatID int64, results []partyResult) []partyMember {
 	if len(results) == 0 {
 		return nil
@@ -334,7 +334,7 @@ func partyReactionsText(results []partyResult, prefix, suffix string) string {
 }
 
 // deferredPartyNotice names the party members whose committed turns sit
-// just before the latest user message. Drafts are committed by
+// just before the latest user message. Rows are committed by
 // AppendTurn before the new user turn, so the notice never duplicates
 // the reaction text.
 func (m *Manager) deferredPartyNotice(ctx context.Context, chatID int64) string {

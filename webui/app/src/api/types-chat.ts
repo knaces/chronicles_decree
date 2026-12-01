@@ -1,6 +1,7 @@
-// Chat turns, drafts, session info, and chat-scoped state.
+// Chat turns, session info, and chat-scoped state.
 
 import type { ImageSettings, ImageSettingsPatch } from "./types-image";
+import type { JobView } from "./types-jobs";
 import type { PartySettings, PartySettingsOverride } from "./types-party";
 import type { CompressorSettings, ContextSettings } from "./types-settings";
 
@@ -26,7 +27,6 @@ export interface PromptMeta {
 }
 
 export interface TurnMeta {
-  group_id?: string;
   slot?: string;
   phase?: string;
   group_mode?: "individual" | "grouped" | string;
@@ -37,9 +37,8 @@ export interface TurnMeta {
   target_members?: number[];
   reply_to_turn_id?: number;
   reply_to_turn_ids?: number[];
-  reply_to_draft_keys?: string[];
   anchor_turn_id?: number;
-  /** Generation job that produced this draft/turn (debug correlation). */
+  /** Generation job that produced this turn (debug correlation). */
   job_id?: string;
   source?: "llm" | "injected" | "manual" | string;
   system?: boolean;
@@ -91,43 +90,86 @@ export type HistorySettingsPatch = Partial<HistoryConfig> & {
   clear?: (keyof HistoryConfig)[];
 };
 
-export interface DraftState {
-  draft_key: string;
-  group_id: string;
-  slot: string;
-  kind: "greeting" | "reply" | "party" | "universe_reaction" | string;
-  owner_kind: string;
-  owner_member?: number;
-  target_kind: string;
-  target_member?: number;
-  target_members?: number[];
-  reply_to_turn_ids?: number[];
-  reply_to_draft_keys?: string[];
-  variants: string[];
-  /** Parallel reasoning ("thinking") per variant, when the provider sent any. */
-  reasons?: string[];
-  /** Parallel prompt metadata per variant. */
-  prompts?: PromptMeta[];
-  index: number;
-  total: number;
-  dirty: boolean;
-  stale: boolean;
-  /** Reserved slot whose call has not produced a variant yet. */
-  pending?: boolean;
-  can_regenerate: boolean;
-  target_turn_id?: number;
-  position: number;
-  anchor_turn_id?: number;
-  auto_commit_at?: number;
-  meta?: TurnMeta;
+/** One selectable candidate for a current-turn slot. */
+export interface SyncCandidate {
+  id: string;
+  text: string;
+  reasoning?: string;
+  summary?: string;
+  dirty?: boolean;
 }
 
-export interface DraftGroup {
-  group_id: string;
-  anchor_turn_id?: number;
-  state: string;
-  auto_commit_at?: number;
-  drafts: DraftState[];
+/** One ordered slot in the current turn (user | main | party:<id> | universe:<n>). */
+export interface SyncSlot {
+  key: string;
+  tmp_id?: string;
+  member: number;
+  target_id: number;
+  target_ids?: number[];
+  candidates: SyncCandidate[];
+  index: number;
+  committed: number;
+  position: number;
+  pending: boolean;
+  locked?: boolean;
+  job_id?: string;
+  error?: string;
+}
+
+export interface ChatSyncTurn {
+  anchor_id: number;
+  parent_id?: number;
+  position?: number;
+  locked?: boolean;
+  slots: SyncSlot[];
+}
+
+export interface ChatSyncSnapshot {
+  epoch: number;
+  seq: number;
+  history: ChatTurn[];
+  current_turn: ChatSyncTurn;
+  jobs?: JobView[];
+}
+
+export interface ChatSyncCheck {
+  epoch: number;
+  seq: number;
+  anchor_id?: number;
+  healthy: boolean;
+}
+
+export interface ChatSyncEventData {
+  anchor_id?: number;
+  parent_id?: number;
+  position?: number;
+  locked?: boolean;
+  slots?: SyncSlot[];
+  turn_id?: string;
+  tmp_id?: string;
+  slot?: string;
+  member?: number;
+  target_id?: number;
+  candidate_id?: string;
+  stream_seq?: number;
+  text?: string;
+  reasoning?: string;
+  summary?: string;
+  chars?: number;
+  replacement?: string;
+  final?: boolean;
+  committed_id?: number;
+  error?: string;
+  code?: string;
+  turn?: ChatTurn;
+  id?: number;
+  ids?: number[];
+}
+
+export interface ChatSyncEvent {
+  seq: number;
+  name: string;
+  data: ChatSyncEventData;
 }
 export interface ChatInfo {
   id: number;
@@ -166,7 +208,6 @@ export interface ChatInfo {
 export interface DBCommandResult {
   action: "get" | "set";
   turn_id?: number;
-  draft_key?: string;
   field: string;
   value?: string;
 }

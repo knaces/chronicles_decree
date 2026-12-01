@@ -4,7 +4,7 @@
 // Contract (raw-data ownership):
 //   - Chat WRITES raw rows: chatlog (role/member/text/summary),
 //     settings, and party. The summary is written by reply command rules
-//     (the seeded preplan_summary rule by default) after the draft exists.
+//     (the seeded preplan_summary rule by default) after the row exists.
 //   - Chat NEVER writes compressed_text; the background compressor owns it
 //     (its queue is compressed=0). Summary writes go through command rules.
 //   - The Scroll engine is read-only: it pulls rows itself. Chat only
@@ -99,26 +99,17 @@ type Manager struct {
 	// math/rand/v2; tests inject deterministic).
 	PartyRand func() float64
 
-	// Transient turn groups/drafts. The durable mirror lives in
-	// turn_group/turn_draft; this cache holds the active group.
-	draftMu      sync.Mutex
-	drafts       map[int64]map[string]*draftState
-	draftLoaded  map[int64]bool
-	draftTimers  map[string]*time.Timer
-	DraftTimeout time.Duration
-
 	genMu    sync.Mutex
 	inflight map[generationKey]bool
-
-	// commandSummaries holds /lastreply summaries for replies whose draft
-	// has not landed yet (reserved placeholders, imminent creates).
-	cmdMu            sync.Mutex
-	commandSummaries map[string]string
 
 	// chatLocks serializes logical chat mutations (commit swipes ->
 	// validate -> insert/update). Striped to keep the map bounded; a
 	// collision only over-serializes two unrelated chats.
 	chatLocks [64]sync.Mutex
+
+	// turns owns the in-memory current-turn frontier and the chat-wide
+	// sync event sequence (Phase 1B).
+	turns *TurnManager
 
 	// media owns generated asset files under the data root (images
 	// today; audio later).
@@ -151,12 +142,10 @@ var ErrBusy = apperr.ErrBusy
 func New(store *storage.Manager, universes *universe.Manager, apis *api.Manager, sc Scroll) *Manager {
 	m := &Manager{
 		store: store, universes: universes, apis: apis, scroll: sc, now: time.Now,
-		drafts: map[int64]map[string]*draftState{}, draftLoaded: map[int64]bool{},
-		draftTimers:  map[string]*time.Timer{},
-		inflight:     map[generationKey]bool{},
-		editLeases:   map[int64]map[int64]time.Time{},
-		DraftTimeout: 30 * time.Second,
-		media:        media.New(store.DataDir())}
+		inflight:   map[generationKey]bool{},
+		editLeases: map[int64]map[int64]time.Time{},
+		turns:      newTurnManager(),
+		media:      media.New(store.DataDir())}
 	m.jobs = newJobManager(m)
 	return m
 }

@@ -210,6 +210,27 @@ func writeJobEvent(w http.ResponseWriter, ev chat.JobEvent) error {
 	if ev.Member != 0 {
 		payload["member"] = ev.Member
 	}
+	if ev.TurnID != "" {
+		payload["turn_id"] = ev.TurnID
+	}
+	if ev.TmpID != "" {
+		payload["tmp_id"] = ev.TmpID
+	}
+	if ev.Slot != "" {
+		payload["slot"] = ev.Slot
+	}
+	if ev.TargetID != 0 {
+		payload["target_id"] = ev.TargetID
+	}
+	if ev.CandidateID != "" {
+		payload["candidate_id"] = ev.CandidateID
+	}
+	if ev.StreamSeq != 0 {
+		payload["stream_seq"] = ev.StreamSeq
+	}
+	if ev.Final {
+		payload["final"] = true
+	}
 	if ev.Text != "" {
 		payload["text"] = ev.Text
 	}

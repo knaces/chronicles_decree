@@ -15,6 +15,7 @@ import {
 } from "../../state/layout";
 import "../ui/ui-splitter";
 import "./chat-history";
+import "./current-turn-panel";
 import "./chat-search-panel";
 import "./budget-bar";
 import "./media-rail";
@@ -92,6 +93,11 @@ export class ChatWorkspace extends LitElement {
       chat-history {
         flex: 1;
         min-height: 0;
+      }
+      current-turn-panel {
+        flex: 0 1 auto;
+        min-height: 0;
+        margin-top: var(--space-2);
       }
       .budget-row {
         flex: 0 0 auto;
@@ -359,6 +365,7 @@ export class ChatWorkspace extends LitElement {
             : null}
           <chat-search-panel></chat-search-panel>
           <chat-history></chat-history>
+          <current-turn-panel></current-turn-panel>
           <media-rail ?collapsed=${this.mediaCollapsed}></media-rail>
           <ui-splitter
             axis="y"

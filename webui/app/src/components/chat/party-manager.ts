@@ -3,7 +3,6 @@ import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
-import { selectDraft, commitGroup } from "../../state/drafts";
 import { toast } from "../../state/toast";
 import type {
   Character,
@@ -13,13 +12,11 @@ import type {
   PartyJob,
   PartyMember,
   PartySettings,
-  DraftState,
 } from "../../api/types";
 import { parseRoute } from "../../router";
 import { connections, connectionsFor } from "../../state/connections";
 import {
   chatPartyPatch,
-  partyDraftFor,
   triggerConfig,
   triggerDraft,
   triggerSummary,
@@ -42,7 +39,6 @@ export class PartyManager extends LitElement {
     _roster: { state: true },
     _settings: { state: true },
     _jobs: { state: true },
-    _drafts: { state: true },
     _active: { state: true },
     _error: { state: true },
     _connections: { state: true },
@@ -282,7 +278,6 @@ export class PartyManager extends LitElement {
   declare _roster: PartyMember[];
   declare _settings: PartySettings | null;
   declare _jobs: Record<number, PartyJob>;
-  declare _drafts: Record<string, DraftState>;
   declare _active: number;
   declare _error: string;
   declare _connections: Connection[];
@@ -302,7 +297,6 @@ export class PartyManager extends LitElement {
     this._roster = store.partyRoster;
     this._settings = store.partySettings;
     this._jobs = store.partyJobs;
-    this._drafts = store.drafts;
     this._active = store.activePartyMember;
     this._error = "";
     this._connections = [];
@@ -319,19 +313,11 @@ export class PartyManager extends LitElement {
     });
     this.sync();
     void store.refreshCharacters();
-    void store.refreshDrafts();
-    window.addEventListener("focus", this.onWindowFocus);
   }
-
-  private onWindowFocus = (): void => {
-    if (store.activeChatId === null) return;
-    void store.refreshDrafts();
-  };
 
   disconnectedCallback(): void {
     this.unsubscribe?.();
     this.unsubscribeConnections?.();
-    window.removeEventListener("focus", this.onWindowFocus);
     super.disconnectedCallback();
   }
 
@@ -339,7 +325,6 @@ export class PartyManager extends LitElement {
     this._roster = store.partyRoster;
     this._settings = store.partySettings;
     this._jobs = store.partyJobs;
-    this._drafts = store.drafts;
     this._active = store.activePartyMember;
     this._turns = store.turns;
   }
@@ -510,21 +495,6 @@ export class PartyManager extends LitElement {
       if (member && member.id !== 0) this.openTriggers(member);
       e.preventDefault();
     }
-  }
-
-  partyDraft(memberId: number): DraftState | null {
-    return partyDraftFor(this._drafts, memberId);
-  }
-
-  async selectSwipe(draft: DraftState, index: number): Promise<void> {
-    const chatId = store.activeChatId;
-    if (!chatId) return;
-    await selectDraft(chatId, draft.draft_key, index);
-  }
-
-  async commit(draft: DraftState): Promise<void> {
-    if (!store.activeChatId) return;
-    await commitGroup(store.activeChatId, draft.group_id, true);
   }
 
   /** Asks the shell to generate one member's reaction out of turn. */

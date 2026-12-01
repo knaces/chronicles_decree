@@ -15,12 +15,23 @@ type execer interface {
 	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
 }
 
+// ChatTurnSeed is one chatlog row written with a new session.
+type ChatTurnSeed struct {
+	Role     string
+	Member   *int64
+	Text     string
+	Summary  string
+	Origin   string
+	Position float64
+	Meta     TurnMeta
+}
+
 // InitChatSession writes a new chat session's settings, fixed roster rows,
-// and seeded rows in one transaction. Fixed rows keep their ids (row 0 is
-// the original user); seeded rows are assigned the next reserved party id.
-// Used by chat.Manager.CreateSession so a failure can never leave a chat
-// with half-applied settings or a partial roster.
-func (m *Manager) InitChatSession(ctx context.Context, chatID int64, values map[string]string, fixed, seed []PartyMember) error {
+// seeded rows, and the opening greeting in one transaction. Fixed rows keep
+// their ids (row 0 is the original user); seeded rows are assigned the next
+// reserved party id. Used by chat.Manager.CreateSession so a failure can never
+// leave a chat with half-applied settings or a partial roster.
+func (m *Manager) InitChatSession(ctx context.Context, chatID int64, values map[string]string, fixed, seed []PartyMember, greeting *ChatTurnSeed) error {
 	db, err := m.Chat(ctx, chatID)
 	if err != nil {
 		return err
@@ -48,6 +59,12 @@ func (m *Manager) InitChatSession(ctx context.Context, chatID int64, values map[
 		}
 		p.ID = id
 		if err := putPartyMember(ctx, tx, p); err != nil {
+			return err
+		}
+	}
+	if greeting != nil {
+		if _, err := insertChatTurnAtTx(ctx, tx, greeting.Role, greeting.Member, greeting.Text,
+			greeting.Summary, greeting.Origin, greeting.Position, greeting.Meta); err != nil {
 			return err
 		}
 	}

@@ -11,6 +11,8 @@ import type {
   Character,
   CharacterTemplateReport,
   ChatInfo,
+  ChatSyncCheck,
+  ChatSyncSnapshot,
   DBCommandResult,
   FavoriteView,
   ChatSummary,
@@ -61,8 +63,6 @@ import type {
   SecretInfo,
   SessionInfo,
   SharedFile,
-  DraftGroup,
-  DraftState,
   SystemInfo,
   TurnWindow,
   TurnWindowQuery,
@@ -273,6 +273,7 @@ export const api = {
     resetPassword: (id: number, password: string) =>
       request<void>("POST", `/users/${id}/password`, { password }),
   },
+  capabilities: () => request<Record<string, number>>("GET", "/capabilities"),
   system: {
     get: () => request<SystemInfo>("GET", "/system"),
     put: (patch: { auth_mode?: string; listen?: string; port?: number }) =>
@@ -393,6 +394,18 @@ export const api = {
     updateSettings: (id: number, patch: Record<string, unknown>) =>
       request<ChatInfo>("PATCH", `/chats/${id}`, patch),
     delete: (id: number) => request<void>("DELETE", `/chats/${id}`),
+    sync: (id: number) => request<ChatSyncSnapshot>("GET", `/chats/${id}/sync`),
+    syncCheck: (id: number, epoch: number, seq: number) =>
+      request<ChatSyncCheck>(
+        "GET",
+        `/chats/${id}/sync/check${queryString({ epoch, seq })}`,
+      ),
+    selectSyncCandidate: (id: number, slotKey: string, candidateId: string) =>
+      request<{ turn: ChatTurn }>(
+        "POST",
+        `/chats/${id}/sync/slots/${encodeURIComponent(slotKey)}/select`,
+        { candidate_id: candidateId },
+      ),
     context: (id: number) => request<ContextPayload>("GET", `/chats/${id}/context`),
     previewPayload: (id: number, text: string) =>
       request<PayloadPreview>("POST", `/chats/${id}/payload`, { text }),
@@ -419,14 +432,6 @@ export const api = {
       request<void>("POST", `/chats/${id}/turns/${turnId}/move`, { before }),
     putCompressed: (id: number, turnId: number, source: string, text: string) =>
       request<void>("PUT", `/chats/${id}/turns/${turnId}/compressed`, { source, text }),
-    groups: (id: number) =>
-      request<{ groups: DraftGroup[] }>("GET", `/chats/${id}/groups`),
-    selectDraft: (id: number, key: string, index: number) =>
-      request<DraftState>("POST", `/chats/${id}/drafts/${encodeURIComponent(key)}/select`, { index }),
-    editDraft: (id: number, key: string, index: number, text: string) =>
-      request<DraftState>("PATCH", `/chats/${id}/drafts/${encodeURIComponent(key)}`, { index, text }),
-    commitGroup: (id: number, groupID: string, final: boolean) =>
-      request<void>("POST", `/chats/${id}/groups/${encodeURIComponent(groupID)}/commit`, { final }),
     dbCommand: (id: number, command: string) =>
       request<DBCommandResult>("POST", `/chats/${id}/db`, { command }),
     favorites: (id: number) =>

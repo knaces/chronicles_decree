@@ -192,7 +192,7 @@ func TestJobRunnersRegistered(t *testing.T) {
 	t.Cleanup(func() { jm.Close(context.Background()) })
 
 	for _, kind := range []string{
-		JobKindReply, JobKindRegenerate, JobKindRegenerateDraft, JobKindImage,
+		JobKindReply, JobKindRegenerate, JobKindImage,
 	} {
 		runner, ok := jm.runners[kind]
 		if !ok || runner.run == nil {

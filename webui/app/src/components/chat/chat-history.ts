@@ -1,6 +1,7 @@
-import { LitElement, html, css } from "lit";
+﻿import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
-import { store, swipeOriginalsForGroup } from "../../state/store";
+import { store } from "../../state/store";
+import { chatSync } from "../../state/chat-sync";
 import { api } from "../../api/client";
 import { parseRoute, openWindowFor } from "../../router";
 import { confirmAction, promptText } from "../overlays/prompt-dialog";
@@ -35,7 +36,6 @@ export class ChatHistory extends LitElement {
   static properties = {
     _turns: { state: true },
     _rows: { state: true },
-    _draftDirty: { state: true },
     _streaming: { state: true },
     _buffer: { state: true },
     _focusedTurnId: { state: true },
@@ -149,7 +149,6 @@ export class ChatHistory extends LitElement {
 
   declare _turns: ChatTurn[];
   declare _rows: ChatRow[];
-  declare _draftDirty: boolean;
   declare _streaming: boolean;
   declare _buffer: string;
   declare _focusedTurnId: number | null;
@@ -161,6 +160,7 @@ export class ChatHistory extends LitElement {
   declare _inspector: ImageView | null;
 
   private unsubscribe?: () => void;
+  private unsubscribeSync?: () => void;
   private unsubscribeSelection?: () => void;
   private unsubscribeLayout?: () => void;
   private windowMode = parseRoute().windowKind !== null;
@@ -188,6 +188,9 @@ export class ChatHistory extends LitElement {
     this._variantPick = {};
     this._inspector = null;
     this.unsubscribe = store.subscribe(() => this.sync());
+    this.unsubscribeSync = chatSync.subscribe((change) => {
+      if (change.layout || change.history) this.sync();
+    });
     this.unsubscribeSelection = subscribeSelection(() => this.syncSelection());
     this.unsubscribeLayout = subscribeLayout((cfg) => {
       this._imagesCollapsed = cfg.imagesCollapsed;
@@ -199,6 +202,7 @@ export class ChatHistory extends LitElement {
   disconnectedCallback(): void {
     this.removeEventListener("turn-editing-change", this.onTurnEditing);
     this.unsubscribe?.();
+    this.unsubscribeSync?.();
     this.unsubscribeSelection?.();
     this.unsubscribeLayout?.();
     super.disconnectedCallback();
@@ -226,8 +230,7 @@ export class ChatHistory extends LitElement {
       if (selectionState().active) cancelSelection();
     }
     const focusChanged = store.focusedTurnId !== this._focusedTurnId;
-    this._turns = store.turns;
-    this._draftDirty = Object.values(store.drafts).some((d) => d.dirty && d.total > 0);
+    this._turns = this.syncHistoryActive() ? chatSync.historyForDisplay() : store.turns;
     this._streaming = store.generation.streaming;
     this._buffer = store.generation.buffer;
     this._focusedTurnId = store.focusedTurnId;
@@ -241,14 +244,24 @@ export class ChatHistory extends LitElement {
     }
   }
 
+  /** True while the sync view owns this chat's history and current turn. */
+  private syncActive(): boolean {
+    return chatSync.active && chatSync.chatId === store.activeChatId;
+  }
+
+  /** A focused jump-to-turn keeps its own REST window instead of the sync tail. */
+  private syncHistoryActive(): boolean {
+    return this.syncActive() && store.focusedTurnId === null;
+  }
+
   private buildRows(): ChatRow[] {
     return buildRows({
       turns: this._turns ?? [],
       images: store.images ?? [],
       variantPick: this._variantPick,
-      hasDrafts: Object.values(store.drafts).some((draft) => draft.total > 0),
       streaming: store.generation.streaming,
       partyBusy: Object.values(store.partyJobs).some((job) => job.state !== "done"),
+      suppressTail: this.syncActive() && chatSync.hasCurrentTurn(),
     });
   }
   private renderImageRow(group: ImageGroup) {
@@ -280,7 +293,6 @@ export class ChatHistory extends LitElement {
       .prevId=${prevId}
       .downBefore=${downBefore}
       .focused=${row.turn.id === this._focusedTurnId}
-      .draftDirty=${this._draftDirty}
       .selectionMode=${this._selectionActive}
       .selected=${this._selectedIds.has(row.turn.id)}
       @select-turn=${(e: CustomEvent<ChatTurn>) => selectFrom(e.detail.id)}
@@ -320,18 +332,10 @@ export class ChatHistory extends LitElement {
 
   private async swipe(turn: ChatTurn): Promise<void> {
     const chatId = store.activeChatId;
-    if (!chatId || this._draftDirty || this._streaming) return;
-    // Capture the committed group before the server reopens it as drafts so
-    // the original stays visible while the new variant generates.
-    const groupId = turn.meta?.group_id ?? "";
-    store.captureSwipeOriginal(
-      groupId || `turn:${turn.id}`,
-      swipeOriginalsForGroup(this._turns ?? [], groupId, turn),
-    );
+    if (!chatId || this._streaming) return;
     try {
       await regenerateTurn(chatId, turn.id);
     } catch (err) {
-      store.clearSwipeOriginals();
       toast(errorMessage(err), "error");
     }
   }
@@ -441,7 +445,6 @@ export class ChatHistory extends LitElement {
     try {
       await api.chats.editTurn(chatId, turn.id, text);
       await store.refreshTurns();
-      await store.refreshDrafts();
       sync.post({ type: "TURN_UPDATE", chatId, payload: { turn: turn.id } });
     } catch (err) {
       toast(errorMessage(err), "error");
@@ -450,7 +453,7 @@ export class ChatHistory extends LitElement {
 
   private async branch(turn: ChatTurn): Promise<void> {
     const chatId = store.activeChatId;
-    if (!chatId || this._draftDirty) return;
+    if (!chatId) return;
     const suggested = `${store.chatInfo?.name ?? "chat"} · branch`;
     const name = await promptText(
       "Branch chat",
@@ -473,7 +476,6 @@ export class ChatHistory extends LitElement {
     try {
       await api.chats.deleteTurn(chatId, turn.id);
       await store.refreshTurns();
-      await store.refreshDrafts();
       await store.refreshImages();
       sync.post({ type: "TURN_UPDATE", chatId, payload: { deleted: turn.id } });
     } catch (err) {
@@ -496,7 +498,6 @@ export class ChatHistory extends LitElement {
     try {
       await api.chats.moveTurn(chatId, turn.id, before);
       await store.refreshTurns();
-      await store.refreshDrafts();
       sync.post({ type: "TURN_UPDATE", chatId, payload: { moved: turn.id } });
     } catch (err) {
       toast(errorMessage(err), "error");
@@ -549,14 +550,14 @@ export class ChatHistory extends LitElement {
         ${this.windowMode
           ? null
           : html`<div class="top-actions">
-              <button class="icon" title="Chat settings" @click=${this.openSettings}>⚙</button>
-              <button class="icon" title="Pop out history" @click=${this.popOut}>↗</button>
+              <button class="icon" title="Chat settings" @click=${this.openSettings}>âš™</button>
+              <button class="icon" title="Pop out history" @click=${this.popOut}>â†—</button>
             </div>`}
       </div>
       ${this._selectionActive
         ? html`<div class="select-bar">
             <span>
-              Click the first post to delete — everything through the last reply is removed${this._selectedIds.size ? ` (${this._selectedIds.size} selected)` : ""}.
+              Click the first post to delete â€” everything through the last reply is removed${this._selectedIds.size ? ` (${this._selectedIds.size} selected)` : ""}.
             </span>
             <button @click=${cancelSelection}>cancel</button>
           </div>`
@@ -572,7 +573,7 @@ export class ChatHistory extends LitElement {
       ></virtual-scroller>
       ${!this._atBottom && this._rows.length > 0
         ? html`<button class="jump-latest" title="Jump to the newest turn" @click=${this.jumpToLatest}>
-            ↓ latest
+            â†“ latest
           </button>`
         : null}
       ${this._inspector

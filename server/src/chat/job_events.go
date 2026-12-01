@@ -25,6 +25,15 @@ type JobEvent struct {
 	Turn  *storage.ChatTurn `json:"turn,omitempty"`
 	Swipe *SwipeInfo        `json:"swipe,omitempty"`
 	Err   string            `json:"error,omitempty"`
+	// Chat sync identity (Phase 1B): turn id (DB id or TMP), slot, target,
+	// candidate, per-candidate stream sequence, and final-text marker.
+	TurnID      string `json:"turn_id,omitempty"`
+	TmpID       string `json:"tmp_id,omitempty"`
+	Slot        string `json:"slot,omitempty"`
+	TargetID    int64  `json:"target_id,omitempty"`
+	CandidateID string `json:"candidate_id,omitempty"`
+	StreamSeq   int64  `json:"stream_seq,omitempty"`
+	Final       bool   `json:"final,omitempty"`
 	// Code is the stable machine code for Err (see apperr.Code).
 	Code         string       `json:"code,omitempty"`
 	Job          *JobView     `json:"job,omitempty"`

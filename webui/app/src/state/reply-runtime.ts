@@ -1,4 +1,4 @@
-// Owns the generation queue plus the live/reattached reply streams.
+﻿// Owns the generation queue plus the live/reattached reply streams.
 //
 // Both the initial POST and a later attach to a running job share one set
 // of stream handlers, so party/main reply behavior cannot drift between
@@ -6,8 +6,8 @@
 import { GenerationQueue } from "./queue";
 import { attachJob, streamReply, streamParty, type ReplyHandlers } from "../api/sse";
 import { store } from "./store";
+import { chatSync, chatSyncClient } from "./chat-sync";
 import { sync } from "./sync";
-import { commitIfDirty } from "./drafts";
 import { api } from "../api/client";
 import { ApiError } from "../api/client";
 import { planPrompt, type PromptPlan } from "./commands";
@@ -145,7 +145,8 @@ export class ReplyRuntime {
         state: job.state === "queued" ? "queued" : "running",
         queuePosition: job.queue_position,
       });
-      await attachJob(chatId, job, this.handlers(chatId));
+      const syncOwned = job.kind === "reply" || job.kind === "continue";
+      await attachJob(chatId, job, this.handlers(chatId, syncOwned));
     } catch {
       // Job gone or stream unavailable: the chat view already reflects turns.
     }
@@ -154,18 +155,11 @@ export class ReplyRuntime {
   private async runReply(text: string): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) throw new Error("No active chat");
-    try {
-      await commitIfDirty(chatId);
-    } catch (err) {
-      // A failed finalize must not swallow the queued prompt.
-      store.restorePrompt(text);
-      throw err;
-    }
     beginGeneration();
     // Show the prompt immediately; the server persists it before `start`.
     store.addOptimisticTurn(text);
     try {
-      await streamReply(chatId, "reply", text, this.handlers(chatId));
+      await streamReply(chatId, "reply", text, this.handlers(chatId, true));
     } catch (err) {
       // onError usually ran; guarantee the UI never sticks in streaming.
       const message = errorMessage(err);
@@ -178,8 +172,9 @@ export class ReplyRuntime {
     }
   }
 
-  private handlers(chatId: number): ReplyHandlers {
+  private handlers(chatId: number, syncOwned = false): ReplyHandlers {
     return createReplyHandlers(chatId, {
+      syncOwned,
       onAttached: (jobId) => {
         this.attachedJobId = jobId;
       },
@@ -201,13 +196,8 @@ export interface ReplyHandlerOptions {
   onAttached?: (jobId: string | null) => void;
   /** Called after a reply or job completes. */
   pokeCompressor?: () => void;
-}
-
-function stripPreplan(text: string): string {
-  let out = text.replace(/<preplan>[\s\S]*?<\/preplan>/gi, "");
-  const open = out.search(/<preplan>/i);
-  if (open >= 0) out = out.slice(0, open);
-  return out.replace(/<\/preplan>/gi, "");
+  /** The chat-wide sync stream renders this job's candidate text. */
+  syncOwned?: boolean;
 }
 
 /** Removes the last N runes from one stream buffer (retract event). */
@@ -225,6 +215,11 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
   // A stream can outlive the chat switch; never paint its events into the
   // chat the user is now looking at.
   const active = () => store.activeChatId === chatId;
+  // The chat-wide sync stream renders candidate text in the current-turn
+  // panel. Keep the job stream for status/replay, but do not copy its tokens
+  // into the top-level store (that would rebuild every history subscriber).
+  const syncOwns = () =>
+    options.syncOwned === true && chatSync.active && chatSync.chatId === chatId;
   return {
     onQueued: (job) => {
       if (!active()) return;
@@ -242,13 +237,15 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
     },
     onSnapshot: (job, buffers, reasoning) => {
       if (!active()) return;
+      const synced = syncOwns();
       store.setGeneration({
         streaming: job.state === "queued" || job.state === "running",
-        buffer: stripPreplan(buffers[0] ?? ""),
-        reasoning: reasoning?.[0] ?? "",
+        buffer: synced ? "" : buffers[0] ?? "",
+        reasoning: synced ? "" : reasoning?.[0] ?? "",
         jobId: job.id,
         state: job.state === "queued" ? "queued" : "running",
       });
+      if (synced) return;
       for (const [member, text] of Object.entries(buffers)) {
         const id = Number(member);
         if (id > 0) {
@@ -256,7 +253,7 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
             member: id,
             name: store.memberName(id),
             state: "generating",
-            text: stripPreplan(text),
+            text,
             reasoning: reasoning?.[member] ?? "",
           });
         }
@@ -274,36 +271,37 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
     },
     onStart: () => {
       if (!active()) return;
-      // The user turn is persisted before the start event; refresh so the
-      // optimistic local post is replaced by the real row.
       store.setGeneration({ state: "running" });
-      void store.refreshTurns();
+      // The sync stream replaces the optimistic prompt with the committed
+      // row; only the fallback needs a REST refresh.
+      if (!syncOwns()) void store.refreshTurns();
     },
     onReasoning: (chunk, member) => {
-      if (!active() || member !== 0) return;
+      if (!active() || member !== 0 || syncOwns()) return;
       store.setGeneration({ reasoning: (store.generation.reasoning ?? "") + chunk });
     },
     onDelta: (chunk) => {
-      if (!active()) return;
-      store.setGeneration({ buffer: stripPreplan(store.generation.buffer + chunk) });
+      if (!active() || syncOwns()) return;
+      store.setGeneration({ buffer: store.generation.buffer + chunk });
     },
     onRetract: (chars) => {
-      if (!active()) return;
+      if (!active() || syncOwns()) return;
       store.setGeneration({ buffer: trimStreamRunes(store.generation.buffer, chars) });
     },
     onDone: async (finalText, _swipe, member) => {
       if (!active()) return;
-      store.setGeneration({ streaming: false, buffer: finalText });
+      const synced = syncOwns();
+      store.setGeneration({ streaming: false, buffer: synced ? "" : finalText });
       // The new variant landed; the carousel owns the original from here.
-      store.clearSwipeOriginals();
-      // Turns first: the committed row must exist before drafts disappear.
-      await store.refreshTurns();
-      await store.refreshDrafts();
+      // The sync stream commits the row; the REST refresh is the fallback.
+      if (!synced) {
+        await store.refreshTurns();
+      }
       sync.post({ type: "TURN_UPDATE", chatId, payload: { text: finalText, member } });
       pokeCompressor();
     },
     onPartyStart: (member) => {
-      if (!active()) return;
+      if (!active() || syncOwns()) return;
       store.setPartyJob({
         member,
         name: store.memberName(member),
@@ -311,14 +309,9 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
         text: "",
         reasoning: "",
       });
-      // Placeholders are written before the first call starts; pull them once
-      // so reserved party/universe rows appear in order during streaming.
-      if (!Object.values(store.drafts).some((d) => d.pending)) {
-        void store.refreshDrafts();
-      }
     },
     onPartyReasoning: (chunk, member) => {
-      if (!active()) return;
+      if (!active() || syncOwns()) return;
       const current = store.partyJobs[member];
       store.setPartyJob({
         member,
@@ -329,36 +322,39 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
       });
     },
     onPartyDelta: (chunk, member) => {
-      if (!active()) return;
+      if (!active() || syncOwns()) return;
       const current = store.partyJobs[member];
       store.setPartyJob({
         member,
         name: current?.name ?? store.memberName(member),
         state: "generating",
-        text: stripPreplan((current?.text ?? "") + chunk),
+        text: (current?.text ?? "") + chunk,
       });
     },
     onPartyRetract: (chars, member) => {
-      if (!active()) return;
+      if (!active() || syncOwns()) return;
       const current = store.partyJobs[member];
       if (!current) return;
       store.setPartyJob({ ...current, text: trimStreamRunes(current.text ?? "", chars) });
     },
     onPartyDone: async (finalText, _swipe, member) => {
       if (!active()) return;
-      store.setPartyJob({
-        member,
-        name: store.memberName(member),
-        state: "done",
-        text: finalText,
-      });
-      await store.refreshTurns();
-      await store.refreshDrafts();
+      const synced = syncOwns();
+      if (!synced) {
+        store.setPartyJob({
+          member,
+          name: store.memberName(member),
+          state: "done",
+          text: finalText,
+        });
+        await store.refreshTurns();
+      }
       await store.refreshParty();
       sync.post({ type: "TURN_UPDATE", chatId, payload: { text: finalText, member } });
     },
     onPartyError: (message, member) => {
       if (!active()) return;
+      if (syncOwns()) return;
       store.setPartyJob({
         member,
         name: store.memberName(member),
@@ -367,38 +363,39 @@ export function createReplyHandlers(chatId: number, options: ReplyHandlerOptions
         error: message,
       });
       // The server drops a failed placeholder; mirror that.
-      void store.refreshDrafts();
     },
     onError: (message, code) => {
       notifyConnectionNeeded(code);
       if (!active()) return;
       store.setGeneration({ streaming: false, state: "error", error: message });
-      store.clearSwipeOriginals();
       void store.refreshJobs();
-      // Reconcile the optimistic user post with the server: a pre-stream
-      // rejection never persisted it, a later failure did.
-      void store.refreshTurns();
+      // The sync stream owns history; only the fallback reconciles by REST.
+      if (syncOwns()) void chatSyncClient.check();
+      else void store.refreshTurns();
     },
     onCancelled: () => {
       onAttached(null);
       if (!active()) return;
       store.setGeneration({ streaming: false, state: "cancelled" });
-      store.clearSwipeOriginals();
       void store.refreshJobs();
+      if (syncOwns()) {
+        void chatSyncClient.check();
+        return;
+      }
       void store.refreshTurns();
-      void store.refreshDrafts();
     },
     onJobDone: () => {
       onAttached(null);
+      const synced = syncOwns();
       store.setGeneration({ streaming: false, state: "done" });
-      store.clearSwipeOriginals();
       void store.refreshJobs();
       pokeCompressor();
-      // Turns before drafts: never clear the draft mirror before its
-      // committed replacement is in the store.
+      if (synced) {
+        void store.refreshImages();
+        return;
+      }
       void (async () => {
         await store.refreshTurns();
-        await store.refreshDrafts();
         await store.refreshParty();
         await store.refreshImages();
       })();

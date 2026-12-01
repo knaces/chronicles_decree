@@ -1,10 +1,10 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "./ui/styles";
 import { store } from "../state/store";
+import { chatSyncClient } from "../state/chat-sync";
 import { api } from "../api/client";
 import { sync } from "../state/sync";
 import { subscribeChange } from "../state/changes";
-import { commitIfDirty } from "../state/drafts";
 import {
   openWindowFor,
   parseRoute,
@@ -187,10 +187,12 @@ export class AppShell extends LitElement {
     isMaster: () => this.windowKind === null,
     onLoaded: (id) => {
       this.renderedChatId = id;
+      this.startChatSync(id);
       this.requestUpdate();
     },
     onCleared: () => {
       this.renderedChatId = null;
+      this.stopChatSync();
       this.requestUpdate();
     },
     attach: (id) => void this.runtime.attach(id),
@@ -257,7 +259,25 @@ export class AppShell extends LitElement {
   }
 
   private imageTimer?: ReturnType<typeof setInterval>;
-  private draftTimer?: ReturnType<typeof setInterval>;
+  private syncedChatId: number | null = null;
+
+  /** Starts one sync stream per open chat (every window owns its own view). */
+  private startChatSync(chatId: number): void {
+    if (this.syncedChatId === chatId) return;
+    this.syncedChatId = chatId;
+    chatSyncClient.start(chatId, {
+      // A jump-to-turn owns a focused REST window; do not replace it.
+      onHistory: (turns) => {
+        if (store.focusedTurnId === null) store.applySyncHistory(turns);
+      },
+    });
+  }
+
+  private stopChatSync(): void {
+    if (this.syncedChatId === null) return;
+    this.syncedChatId = null;
+    chatSyncClient.stop();
+  }
 
   // Clientside compression (spec §4A): leader-elected background worker.
   private compressor = new CompressorRuntime();
@@ -342,16 +362,12 @@ export class AppShell extends LitElement {
         return;
       }
       if (!store.activeChatId || msg.chatId !== store.activeChatId) return;
-      if (msg.type === "TURN_UPDATE" || msg.type === "DRAFT_COMMIT") {
+      if (msg.type === "TURN_UPDATE") {
         void (async () => {
           await store.refreshTurns();
-          await store.refreshDrafts();
           await store.refreshImages();
         })();
         this.compressor.poke();
-      }
-      if (msg.type === "DRAFT_UPDATE") {
-        void store.refreshDrafts();
       }
     });
     document.addEventListener("visibilitychange", this.onVisibility);
@@ -372,19 +388,6 @@ export class AppShell extends LitElement {
           void store.refreshImages();
         }
       }, 3000);
-      // The server commits transient groups on its own timer; poll while any
-      // draft exists so a server-side auto-commit lands without a manual refresh.
-      this.draftTimer = setInterval(() => {
-        if (document.hidden || !store.activeChatId) return;
-        if (store.generation.streaming) return;
-        if (Object.values(store.partyJobs).some((job) => job.state !== "done")) return;
-        if (!Object.values(store.drafts).some((draft) => draft.total > 0)) return;
-        void (async () => {
-          const before = Object.keys(store.drafts).length;
-          await store.refreshDrafts();
-          if (Object.keys(store.drafts).length < before) await store.refreshTurns();
-        })();
-      }, 5000);
     }
   }
 
@@ -416,10 +419,9 @@ export class AppShell extends LitElement {
     window.removeEventListener("auth-step-up", this.onAuthStepUp);
     window.removeEventListener("pagehide", this.onChildWindowHide);
     this.health.dispose();
+    this.stopChatSync();
     if (this.imageTimer) clearInterval(this.imageTimer);
     this.imageTimer = undefined;
-    if (this.draftTimer) clearInterval(this.draftTimer);
-    this.draftTimer = undefined;
     this.compressor.dispose();
     super.disconnectedCallback();
   }
@@ -427,6 +429,7 @@ export class AppShell extends LitElement {
   private onOnline = (): void => {
     store.setNetworkOnline(true);
     this.health.checkNow();
+    void chatSyncClient.check();
   };
 
   private onOffline = (): void => {
@@ -586,6 +589,8 @@ export class AppShell extends LitElement {
       await this.navigator.bootstrap();
     }
     this.renderedChatId = store.activeChatId;
+    if (store.activeChatId !== null) this.startChatSync(store.activeChatId);
+    else this.stopChatSync();
     void this.openActivityWhenNoConnections();
     void this.maybeShowStarterPicker();
     this.requestUpdate();
@@ -633,17 +638,7 @@ export class AppShell extends LitElement {
       return;
     }
     this.compressor.sync();
-    if (
-      !store.generation.streaming &&
-      !Object.values(store.partyJobs).some((job) => job.state !== "done") &&
-      Object.values(store.drafts).some((draft) => draft.total > 0)
-    ) {
-      void (async () => {
-        const before = Object.keys(store.drafts).length;
-        await store.refreshDrafts();
-        if (Object.keys(store.drafts).length < before) await store.refreshTurns();
-      })();
-    }
+    void chatSyncClient.check();
   };
 
   toggleCompressor = (): void => {
@@ -894,11 +889,6 @@ export class AppShell extends LitElement {
         "Wait for the current generation to finish before closing the chat.",
       );
       return;
-    }
-    try {
-      await commitIfDirty(chatId);
-    } catch {
-      // Closing is still allowed; the server autosave timer is the fallback.
     }
     try {
       await api.chats.close(chatId);

@@ -1,18 +1,22 @@
-// Shared regeneration path for history turns, active drafts, and continue.
+// Shared regeneration path for committed turns and continue.
 //
 // The stream handlers are the same ones the reply queue and reattached jobs
 // use (createReplyHandlers), so party/main behavior cannot drift between the
 // initial reply and a swipe/new-message regeneration.
-import { streamContinue, streamDraftRegenerate, streamReply, type ReplyHandlers } from "../api/sse";
+import { streamContinue, streamReply, type ReplyHandlers } from "../api/sse";
 import { beginGeneration, createReplyHandlers } from "./reply-runtime";
 import { store } from "./store";
 import { errorMessage } from "../api/errors";
 
-async function run(chatId: number, starter: (h: ReplyHandlers) => Promise<void>): Promise<void> {
+async function run(
+  chatId: number,
+  starter: (h: ReplyHandlers) => Promise<void>,
+  syncOwned = false,
+): Promise<void> {
   if (store.generation.streaming) return;
   beginGeneration();
   try {
-    await starter(createReplyHandlers(chatId));
+    await starter(createReplyHandlers(chatId, { syncOwned }));
   } catch (err) {
     // onError usually ran; guarantee the UI never sticks in streaming.
     const message = errorMessage(err);
@@ -24,16 +28,10 @@ async function run(chatId: number, starter: (h: ReplyHandlers) => Promise<void>)
   }
 }
 
-/** Regenerate one committed history turn. */
+/** Regenerate one committed tail turn; the sync stream owns its text. */
 export function regenerateTurn(chatId: number, turnId: number): Promise<void> {
   if (turnId < 1) return Promise.resolve();
-  return run(chatId, (h) => streamReply(chatId, "regenerate", undefined, h, turnId));
-}
-
-/** Regenerate one active transient draft. */
-export function regenerateDraft(chatId: number, draftKey: string): Promise<void> {
-  if (!draftKey) return Promise.resolve();
-  return run(chatId, (h) => streamDraftRegenerate(chatId, draftKey, h));
+  return run(chatId, (h) => streamReply(chatId, "regenerate", undefined, h, turnId), true);
 }
 
 /**
@@ -43,5 +41,6 @@ export function regenerateDraft(chatId: number, draftKey: string): Promise<void>
  */
 export function continueTurn(chatId: number, turnId: number): Promise<void> {
   if (turnId < 1) return Promise.resolve();
-  return run(chatId, (h) => streamContinue(chatId, turnId, h));
+  // Continue shares the main-reply pipeline, so TurnManager owns its stream.
+  return run(chatId, (h) => streamContinue(chatId, turnId, h), true);
 }

@@ -342,20 +342,14 @@ func TestReplyKeepsReasoning(t *testing.T) {
 	if reasoning.String() != "step one" {
 		t.Fatalf("reasoning events = %q", reasoning.String())
 	}
-	main := draftBySlot(t, m, chatID, "main")
-	if len(main.Reasons) != 1 || main.Reasons[0] != "step one" {
-		t.Fatalf("draft reasons = %v", main.Reasons)
-	}
-	if len(main.Variants) != 1 || main.Variants[0] != "Hello" {
-		t.Fatalf("draft text = %v", main.Variants)
-	}
-
-	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
 	last := turns[len(turns)-1]
+	if last.Text != "Hello" {
+		t.Fatalf("reply text = %q", last.Text)
+	}
 	if got, _ := last.Meta.Extra["reasoning"].(string); got != "step one" {
 		t.Fatalf("turn reasoning = %v", last.Meta.Extra["reasoning"])
 	}
@@ -364,8 +358,8 @@ func TestReplyKeepsReasoning(t *testing.T) {
 	}
 }
 
-// TestReplyPromptMetadata pins provider usage/timing storage on the draft
-// variant and its committed turn, plus stale marking after an edit.
+// TestReplyPromptMetadata pins provider usage/timing storage on the committed
+// turn, plus stale marking after an edit.
 func TestReplyPromptMetadata(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
@@ -382,32 +376,26 @@ func TestReplyPromptMetadata(t *testing.T) {
 		t.Fatalf("Reply: %v", err)
 	}
 
-	main := draftBySlot(t, m, chatID, "main")
-	if len(main.Prompts) != 1 || main.Prompts[0] == nil {
-		t.Fatalf("draft prompts = %v", main.Prompts)
-	}
-	prompt := main.Prompts[0]
-	if prompt.PromptTokens != 120 || prompt.CompletionTokens != 5 || prompt.TotalTokens != 125 {
-		t.Fatalf("draft prompt tokens = %+v", prompt)
-	}
-	if prompt.CacheReadTokens != 40 || prompt.CacheCreationTokens != 10 {
-		t.Fatalf("draft prompt cache = %+v", prompt)
-	}
-	if prompt.Source != "usage" || prompt.Model != "test-model" {
-		t.Fatalf("draft prompt source/model = %+v", prompt)
-	}
-	if prompt.GeneratedAt == 0 || prompt.FinishedAt < prompt.GeneratedAt {
-		t.Fatalf("draft prompt times = generated %d finished %d", prompt.GeneratedAt, prompt.FinishedAt)
-	}
-
-	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
 	}
 	last := turns[len(turns)-1]
-	if last.Meta.Prompt == nil || last.Meta.Prompt.TotalTokens != 125 {
-		t.Fatalf("committed prompt = %+v", last.Meta.Prompt)
+	prompt := last.Meta.Prompt
+	if prompt == nil {
+		t.Fatal("committed prompt is nil")
+	}
+	if prompt.PromptTokens != 120 || prompt.CompletionTokens != 5 || prompt.TotalTokens != 125 {
+		t.Fatalf("prompt tokens = %+v", prompt)
+	}
+	if prompt.CacheReadTokens != 40 || prompt.CacheCreationTokens != 10 {
+		t.Fatalf("prompt cache = %+v", prompt)
+	}
+	if prompt.Source != "usage" || prompt.Model != "test-model" {
+		t.Fatalf("prompt source/model = %+v", prompt)
+	}
+	if prompt.GeneratedAt == 0 || prompt.FinishedAt < prompt.GeneratedAt {
+		t.Fatalf("prompt times = generated %d finished %d", prompt.GeneratedAt, prompt.FinishedAt)
 	}
 	if last.Meta.Prompt.Stale {
 		t.Fatal("fresh prompt marked stale")
@@ -450,10 +438,6 @@ func TestReplyEmptyProviderReplyFails(t *testing.T) {
 	if len(turns) != 1 || turns[0].Role != "user" {
 		t.Fatalf("turns = %+v, want only the user turn", turns)
 	}
-	groups, _ := m.ListDraftGroups(ctx, chatID)
-	if len(groups) != 0 {
-		t.Fatalf("groups = %+v, want none", groups)
-	}
 }
 
 // TestReplySuppressedByActionWritesNoTurn pins the deliberate-suppression path:
@@ -480,46 +464,14 @@ func TestReplySuppressedByActionWritesNoTurn(t *testing.T) {
 	if !sawDone || doneText != "" {
 		t.Fatalf("done = %v text = %q, want an empty done", sawDone, doneText)
 	}
-	groups, _ := m.ListDraftGroups(ctx, chatID)
-	if len(groups) != 0 {
-		t.Fatalf("groups = %+v, want none", groups)
-	}
-	commitDrafts(t, m, chatID)
 	turns, _ := store.ListChatTurns(ctx, chatID)
 	if len(turns) != 1 || turns[0].Role != "user" {
 		t.Fatalf("turns = %+v, want only the user turn", turns)
 	}
 }
 
-// TestCommitSkipsBlankVariant pins the last-resort invariant: a draft holding
-// whitespace-only text never becomes a history row.
-func TestCommitSkipsBlankVariant(t *testing.T) {
-	t.Parallel()
-	m, _, store, chatID := newReplyStack(t)
-	ctx := context.Background()
-	groupID := "g-blank-commit"
-	if err := m.CreateTurnGroup(ctx, chatID, groupID, 0, "transient"); err != nil {
-		t.Fatalf("CreateTurnGroup: %v", err)
-	}
-	if _, err := m.CreateDraft(ctx, chatID, chat.DraftState{
-		DraftKey: "group:" + groupID + ":main", GroupID: groupID,
-		Slot: "main", Kind: "reply", OwnerKind: "universe", TargetKind: "user",
-		Position: 1000, Variants: []string{"   "}, Index: 0, Dirty: true,
-	}); err != nil {
-		t.Fatalf("CreateDraft: %v", err)
-	}
-	commitDrafts(t, m, chatID)
-	turns, err := store.ListChatTurns(ctx, chatID)
-	if err != nil {
-		t.Fatalf("ListChatTurns: %v", err)
-	}
-	if len(turns) != 0 {
-		t.Fatalf("turns = %+v, want no blank row", turns)
-	}
-}
-
 // TestRegenerateRejectsEmptyVariant pins that a regeneration producing nothing
-// keeps the existing variants instead of adding a blank one.
+// keeps the existing reply instead of writing a blank one.
 func TestRegenerateRejectsEmptyVariant(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
@@ -539,8 +491,8 @@ func TestRegenerateRejectsEmptyVariant(t *testing.T) {
 	if err := m.RegenerateTurn(ctx, chatID, target.ID, noopEmit); !errors.Is(err, apperr.ErrUpstream) {
 		t.Fatalf("RegenerateTurn err = %v, want ErrUpstream", err)
 	}
-	main := draftBySlot(t, m, chatID, "main")
-	if len(main.Variants) != 1 || main.Variants[0] != "first reply" {
-		t.Fatalf("variants = %v, want the original reply only", main.Variants)
+	turns, _ = store.ListChatTurns(ctx, chatID)
+	if len(turns) == 0 || turns[len(turns)-1].Text != "first reply" {
+		t.Fatalf("committed reply changed = %+v", turns)
 	}
 }

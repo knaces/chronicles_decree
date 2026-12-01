@@ -32,8 +32,6 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 - **D-153 R-211 image stage** - one `Native`/two-step image stage with explicit hooks; see [images.md](images.md).
 - **D-157 connection quick set** - compact per-type profile connection defaults in the connection surfaces; see [connections.md](connections.md).
 - **D-158 guided content scopes** - chain guided character generation from a universe result and add a guided lorebook scope; see [guided-generation.md](guided-generation.md).
-- **Guided universe UX report** - dual-panel generation, concurrent scenario/greeting drafts, and autosave; see [guided-generation.md](guided-generation.md).
-- **Stream and swipe integrity report** - clean `<pre`/reply blocks mid-stream and keep committed swipes in their group; see [chat-generation.md](chat-generation.md).
 
 ## Deferred
 
@@ -45,4 +43,3 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 - **D-134 image textgen piggybacking** - derive the prompt from the chat payload prefix; see [images.md](images.md).
 - **D-138 system-wide defines materialization** - visible seeded defaults with provenance and reset; see [defaults-seeds.md](defaults-seeds.md).
 - **R-216 store-backed panels** - verify panel state ownership before authorizing; see [ui-work.md](ui-work.md).
-- **Chat sync refactor lead** - verify the TurnManager/parent_id proposal against the current draft model; see [chat-sync-refactor.md](chat-sync-refactor.md).

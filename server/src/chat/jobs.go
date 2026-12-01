@@ -66,7 +66,6 @@ type JobView struct {
 	ChatID       int64    `json:"chat_id"`
 	Member       int64    `json:"member"`
 	TurnID       int64    `json:"turn_id,omitempty"`
-	DraftKey     string   `json:"draft_key,omitempty"`
 	Kind         string   `json:"kind"`
 	Operation    string   `json:"operation"`
 	State        JobState `json:"state"`
@@ -87,11 +86,10 @@ type JobView struct {
 }
 
 type targetKey struct {
-	ChatID   int64
-	Member   int64
-	TurnID   int64
-	DraftKey string
-	Type     string
+	ChatID int64
+	Member int64
+	TurnID int64
+	Type   string
 }
 
 type generationConfig struct {
@@ -128,7 +126,6 @@ type Job struct {
 	ChatID     int64
 	Member     int64
 	TurnID     int64
-	DraftKey   string
 	Kind       string // reply | regenerate | image
 	Operation  string
 	Priority   int
@@ -216,13 +213,12 @@ type JobManager struct {
 
 // Job kinds. Kind selects the runner and target-lock type.
 const (
-	JobKindReply           = "reply"
-	JobKindRegenerate      = "regenerate"
-	JobKindRegenerateDraft = "regenerate_draft"
-	JobKindContinue        = "continue"
-	JobKindParty           = "party"
-	JobKindImage           = "image"
-	JobKindEntityImage     = "entity_image"
+	JobKindReply       = "reply"
+	JobKindRegenerate  = "regenerate"
+	JobKindContinue    = "continue"
+	JobKindParty       = "party"
+	JobKindImage       = "image"
+	JobKindEntityImage = "entity_image"
 )
 
 // jobRunner is one kind's execution path plus optional terminal hooks
@@ -277,9 +273,6 @@ func (jm *JobManager) registerRunners() {
 		JobKindReply: {run: jm.runReplyJob},
 		JobKindRegenerate: {run: func(ctx context.Context, job *Job) error {
 			return jm.m.RegenerateTurn(ctx, job.ChatID, job.TurnID, jm.emitFn(job))
-		}},
-		JobKindRegenerateDraft: {run: func(ctx context.Context, job *Job) error {
-			return jm.m.RegenerateDraft(ctx, job.ChatID, job.DraftKey, jm.emitFn(job))
 		}},
 		JobKindContinue: {run: func(ctx context.Context, job *Job) error {
 			return jm.m.Continue(ctx, job.ChatID, job.TurnID, jm.emitFn(job))
@@ -354,7 +347,7 @@ func jobFromContext(ctx context.Context) *Job {
 	return job
 }
 
-// stampJobCorrelation records the job that produced a draft/turn. The draft
+// stampJobCorrelation records the job that produced a turn. The row
 // commit copies the metadata onto the committed turn, so one field links a
 // turn to its job view and debug capture entry.
 func stampJobCorrelation(ctx context.Context, meta *storage.TurnMeta) {

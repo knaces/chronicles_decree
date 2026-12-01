@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-func TestReplyDraftMetadata(t *testing.T) {
+func TestReplyMetadata(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -13,14 +13,6 @@ func TestReplyDraftMetadata(t *testing.T) {
 	if err := m.Reply(ctx, chatID, "hi", noopEmit); err != nil {
 		t.Fatalf("Reply: %v", err)
 	}
-	draft := draftBySlot(t, m, chatID, "main")
-	if draft.OwnerKind != "universe" || draft.TargetKind != "user" || !draft.CanRegenerate {
-		t.Fatalf("main draft = %+v", draft)
-	}
-	if len(draft.ReplyToTurnIDs) != 1 || draft.AnchorTurnID == 0 {
-		t.Fatalf("main draft targets = %+v", draft)
-	}
-	commitDrafts(t, m, chatID)
 	turns, err := store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
@@ -29,12 +21,12 @@ func TestReplyDraftMetadata(t *testing.T) {
 	if last.Meta.OwnerKind != "universe" || last.Meta.TargetKind != "user" {
 		t.Fatalf("committed meta = %+v", last.Meta)
 	}
-	if last.Meta.GroupID == "" || last.Meta.Slot != "main" {
-		t.Fatalf("committed group meta = %+v", last.Meta)
+	if last.Meta.Slot != "main" || last.Meta.AnchorTurnID == 0 || last.Meta.ReplyToTurnID == 0 {
+		t.Fatalf("committed slot meta = %+v", last.Meta)
 	}
 }
 
-func TestDraftRegenerationMetadataRoundTrip(t *testing.T) {
+func TestRegenerationMetadataRoundTrip(t *testing.T) {
 	t.Parallel()
 	m, _, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -51,22 +43,29 @@ func TestDraftRegenerationMetadataRoundTrip(t *testing.T) {
 	if err := m.RegenerateTurn(ctx, chatID, target.ID, noopEmit); err != nil {
 		t.Fatalf("RegenerateTurn: %v", err)
 	}
-	draft := draftBySlot(t, m, chatID, "main")
-	if draft.Total != 2 || draft.Meta.OwnerKind != "universe" || !draft.CanRegenerate {
-		t.Fatalf("draft = %+v", draft)
+	turns, err = store.ListChatTurns(ctx, chatID)
+	if err != nil {
+		t.Fatalf("ListChatTurns after swipe: %v", err)
 	}
-	if _, err := m.UpdateDraftVariant(ctx, chatID, draft.DraftKey, draft.Index, "edited"); err != nil {
-		t.Fatalf("edit draft: %v", err)
+	last := turns[len(turns)-1]
+	if last.ID != target.ID || last.Text != "second" {
+		t.Fatalf("swipe did not update the same row: before=%+v after=%+v", target, last)
 	}
-	if err := m.CommitGroup(ctx, chatID, draft.GroupID); err != nil {
-		t.Fatalf("commit group: %v", err)
+	if last.Meta.OwnerKind != "universe" || last.Meta.TargetKind != "user" {
+		t.Fatalf("committed meta = %+v", last.Meta)
+	}
+	if err := m.EditTurn(ctx, chatID, target.ID, "edited"); err != nil {
+		t.Fatalf("EditTurn: %v", err)
 	}
 	turns, err = store.ListChatTurns(ctx, chatID)
 	if err != nil {
-		t.Fatalf("ListChatTurns after commit: %v", err)
+		t.Fatalf("ListChatTurns after edit: %v", err)
 	}
-	last := turns[len(turns)-1]
-	if last.Text != "edited" || last.Meta.OwnerKind != "universe" || last.Meta.TargetKind != "user" {
-		t.Fatalf("committed turn = %+v", last)
+	last = turns[len(turns)-1]
+	if last.ID != target.ID || last.Text != "edited" {
+		t.Fatalf("edit did not update the same row: %+v", last)
+	}
+	if last.Meta.OwnerKind != "universe" || last.Meta.TargetKind != "user" {
+		t.Fatalf("edited meta = %+v", last.Meta)
 	}
 }

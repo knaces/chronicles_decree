@@ -42,8 +42,8 @@ func TestRegexImageCommandOutbound(t *testing.T) {
 		t.Fatalf("Reply: %v", err)
 	}
 
-	draft := draftBySlot(t, m, chatID, "main")
-	if got := strings.TrimSpace(draft.Variants[draft.Index]); got != "A fox appears." {
+	main := turnBySlot(t, m, chatID, "main")
+	if got := strings.TrimSpace(main.Text); got != "A fox appears." {
 		t.Fatalf("visible reply = %q, want the tag stripped", got)
 	}
 

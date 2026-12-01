@@ -124,47 +124,26 @@ func (m *Manager) shuffle(items []partyMember) {
 	}
 }
 
-// reservePartyDraft writes a pending placeholder for one reserved party slot
-// before its call starts, so the tail can show ordered rows during streaming.
-func (m *Manager) reservePartyDraft(ctx context.Context, chatID int64, groupID string, pm partyMember, mainKey string, mainPosition float64, mainTurnID int64, seq int) {
+// reservePartySlot reserves one ordered slot before its call starts, so the
+// tail can show ordered pending rows during streaming.
+func (m *Manager) reservePartySlot(chatID int64, token string, pm partyMember, mainPosition float64, mainTurnID int64, seq int) {
 	slot := fmt.Sprintf("party:%d", pm.Row.ID)
 	meta := storage.TurnMeta{
-		GroupID: groupID, Slot: slot, Phase: "party",
+		Slot: slot, Phase: "party",
 		OwnerKind: "party", OwnerMember: pm.Row.ID,
 		TargetKind: "universe", ReplyToTurnID: mainTurnID,
-		ReplyToDraftKeys: replyToDraftKeys(mainKey),
-		AnchorTurnID:     mainTurnID, Source: "llm",
+		AnchorTurnID: mainTurnID, Source: "llm",
 	}
-	_, _ = m.CreateDraft(ctx, chatID, DraftState{
-		DraftKey: draftKeyFor(groupID, slot), GroupID: groupID, Slot: slot, Kind: "party",
-		OwnerKind: "party", OwnerMember: pm.Row.ID, TargetKind: "universe",
-		ReplyToDraftKeys: replyToDraftKeys(mainKey), TargetTurnID: mainTurnID,
-		Position: mainPosition + float64(seq)*1000, AnchorTurnID: mainTurnID,
-		Pending: true, Meta: meta,
-	})
-}
-
-// replyToDraftKeys maps an optional main-draft key to the metadata list.
-// Out-of-turn party generation has no main draft.
-func replyToDraftKeys(mainKey string) []string {
-	if strings.TrimSpace(mainKey) == "" {
-		return nil
-	}
-	return []string{mainKey}
-}
-
-// discardPartyDraft removes a placeholder that never produced a reply
-// (error, offstage, or an unmatched grouped section). It is a no-op when the
-// real draft already replaced it.
-func (m *Manager) discardPartyDraft(ctx context.Context, chatID int64, groupID string, member int64) {
-	_ = m.DeleteDraft(ctx, chatID, draftKeyFor(groupID, fmt.Sprintf("party:%d", member)))
+	m.turns.AddSlot(chatID, token, slot, pm.Row.ID, mainTurnID, nil,
+		mainPosition+float64(seq)*1000, true, meta, "party", "assistant")
 }
 
 // runPartyPhases runs the party and universe phases after the main
 // reply. The main reply is already committed; failures are reported and
 // never roll it back. forcedMember > 0 bypasses triggers and generation-mode
-// selection and reacts as that one member.
-func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mainKey string, mainPosition float64, mainTurnID int64, latestReply string, reactUniverse bool, forcedMember int64, emit func(ReplyEvent) error) error {
+// selection and reacts as that one member. token == "" means out-of-turn
+// generation with no current-turn tracking.
+func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string, mainPosition float64, mainTurnID int64, latestReply string, reactUniverse bool, forcedMember int64, emit func(ReplyEvent) error) error {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
 		return err
@@ -214,7 +193,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 			turnNumber = int64(len(turns))
 		}
 	}
-	// Reserve one ordered slot per selected member. Party drafts and the
+	// Reserve one ordered slot per selected member. Party slots and the
 	// universe reaction use these slots, so placement follows the selected
 	// (roster/sorted) order even when a grouped response writes characters
 	// out of order or a member errors/offstages. Pending placeholders are
@@ -222,7 +201,10 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 	memberSlot := make(map[int64]int, len(members))
 	for i, pm := range members {
 		memberSlot[pm.Row.ID] = i + 1
-		m.reservePartyDraft(ctx, chatID, groupID, pm, mainKey, mainPosition, mainTurnID, i+1)
+		m.reservePartySlot(chatID, token, pm, mainPosition, mainTurnID, i+1)
+	}
+	if !m.turnAlive(chatID, token) {
+		return nil
 	}
 
 	var results []partyResult
@@ -232,15 +214,18 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 	single := settings.PartyResponse == PartyResponseIndividual || turnMode || len(members) == 1
 	if single {
 		for _, pm := range members {
+			if !m.turnAlive(chatID, token) {
+				return nil
+			}
 			gen, err := m.preparePartyMemberGeneration(ctx, chatID, pm)
 			if err != nil {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
 			msgs, short, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, latestReply, gen.rc.ID)
 			if err != nil {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
@@ -250,12 +235,12 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 				m.applyCacheHints(ctx, chatID, gen, gen.rc.ID)
 			}
 			if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: pm.Row.ID}); err != nil {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				return err
 			}
 			final, err := m.streamMember(ctx, chatID, gen, msgs, pm.Row.ID, emit)
 			if err != nil {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
@@ -263,18 +248,18 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 			promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 			body, ok := partySingleText(final, pm)
 			if !ok {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: pm.Row.ID, Text: ""})
 				continue
 			}
-			res, err := m.commitPartyText(ctx, chatID, pm, body, groupID, mainKey, mainPosition, mainTurnID, memberSlot[pm.Row.ID], gen.reasoning, promptMeta)
+			res, err := m.commitPartyText(ctx, chatID, pm, body, token, mainPosition, mainTurnID, memberSlot[pm.Row.ID], gen.reasoning, promptMeta)
 			if err != nil {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
 			if res.Skip {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: pm.Row.ID, Text: ""})
 				continue
 			}
@@ -287,8 +272,12 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 	} else {
 		discardAll := func() {
 			for _, pm := range members {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 			}
+		}
+		if !m.turnAlive(chatID, token) {
+			discardAll()
+			return nil
 		}
 		gen, err := m.partyGroupGeneration(ctx, chatID, settings)
 		if err != nil {
@@ -311,6 +300,11 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 			discardAll()
 			return err
 		}
+		m.turns.AddSlot(chatID, token, "party:group", StreamPartyGroup, mainTurnID, nil,
+			mainPosition+float64(len(members))*1000+500, true, storage.TurnMeta{
+				Slot: "party:group", Phase: "party",
+				OwnerKind: "party", TargetKind: "universe", AnchorTurnID: mainTurnID,
+			}, "party", "assistant")
 		final, promptMeta, err := m.streamPartyRaw(ctx, chatID, gen, msgs, members, emit)
 		if err != nil {
 			discardAll()
@@ -324,14 +318,14 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 			if !ok {
 				continue
 			}
-			res, err := m.commitPartyText(ctx, chatID, pm, section.Text, groupID, mainKey, mainPosition, mainTurnID, memberSlot[pm.Row.ID], "", promptMeta)
+			res, err := m.commitPartyText(ctx, chatID, pm, section.Text, token, mainPosition, mainTurnID, memberSlot[pm.Row.ID], "", promptMeta)
 			if err != nil {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
 			if res.Skip {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: pm.Row.ID, Text: ""})
 				continue
 			}
@@ -340,12 +334,13 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: pm.Row.ID, Text: res.Text})
 		}
 		// A grouped reply can omit or offstage a selected member; drop any
-		// placeholder that never became a draft.
+		// placeholder that never became a row.
 		for _, pm := range members {
 			if !filled[pm.Row.ID] {
-				m.discardPartyDraft(ctx, chatID, groupID, pm.Row.ID)
+				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 			}
 		}
+		m.turns.DropSlot(chatID, token, "party:group")
 	}
 
 	if len(results) == 0 {
@@ -359,7 +354,7 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, groupID, mai
 	if !reactUniverse {
 		return nil
 	}
-	return m.runUniversePhase(ctx, chatID, groupID, mainPosition, mainTurnID, settings, members, results, latestReply, emit)
+	return m.runUniversePhase(ctx, chatID, token, mainPosition, mainTurnID, settings, members, results, latestReply, emit)
 }
 
 func matchMember(members []partyMember, name string) (partyMember, bool) {
@@ -395,7 +390,7 @@ func partySingleText(raw string, pm partyMember) (string, bool) {
 // body (grouped) marks the member absent without a turn. Empty or
 // regex-emptied text also produces no turn, so a silent character never
 // becomes an empty history row. Presence only affects sticky-mode selection.
-func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMember, raw, groupID, mainKey string, mainPosition float64, mainTurnID int64, seq int, reasoning string, prompt *storage.PromptMeta) (partyResult, error) {
+func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMember, raw, token string, mainPosition float64, mainTurnID int64, seq int, reasoning string, prompt *storage.PromptMeta) (partyResult, error) {
 	body := strings.TrimSpace(raw)
 	if strings.EqualFold(body, "OFFSTAGE") {
 		if err := m.markOffstage(ctx, chatID, pm); err != nil {
@@ -407,35 +402,29 @@ func (m *Manager) commitPartyText(ctx context.Context, chatID int64, pm partyMem
 		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Skip: true}, nil
 	}
 	slot := fmt.Sprintf("party:%d", pm.Row.ID)
-	key := draftKeyFor(groupID, slot)
 	meta := storage.TurnMeta{
-		GroupID: groupID, Slot: slot, Phase: "party",
+		Slot: slot, Phase: "party",
 		OwnerKind: "party", OwnerMember: pm.Row.ID,
 		TargetKind: "universe", ReplyToTurnID: mainTurnID,
-		ReplyToDraftKeys: replyToDraftKeys(mainKey),
-		AnchorTurnID:     mainTurnID, Source: "llm",
+		AnchorTurnID: mainTurnID, Source: "llm",
 	}
-	replyCtx := replyContextFromMeta(groupID, meta)
+	replyCtx := replyContextFromMeta(meta)
 	blocks := m.runReplyActions(ctx, chatID, body, false, replyCtx)
 	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyGeneration)
 	if strings.TrimSpace(text) == "" {
 		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Skip: true}, nil
 	}
-	_, err := m.CreateDraft(ctx, chatID, DraftState{
-		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "party",
-		OwnerKind: "party", OwnerMember: pm.Row.ID, TargetKind: "universe",
-		ReplyToDraftKeys: replyToDraftKeys(mainKey), TargetTurnID: mainTurnID,
-		Position: mainPosition + float64(seq)*1000, AnchorTurnID: mainTurnID,
-		Variants: []string{text}, Reasons: []string{reasoning},
-		Index: 0, Dirty: true, CanRegenerate: true,
-		Prompts: []*storage.PromptMeta{prompt},
-		Meta:    withReasoning(meta, reasoning),
-	})
+	meta = withReasoning(meta, reasoning)
+	member := pm.Row.ID
+	row, ok, err := m.commitReplySlot(ctx, chatID, token, slot, "assistant", &member, text, "party", meta, prompt, mainPosition+float64(seq)*1000)
 	if err != nil {
 		return partyResult{}, err
 	}
-	m.runGeneratedCommands(ctx, chatID, commandAnchor(mainTurnID), key, replyCtx, regex.TargetToPartyGeneration, blocks, commands)
-	return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Text: text, DraftKey: key}, nil
+	if !ok {
+		return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Skip: true}, nil
+	}
+	m.runGeneratedCommands(ctx, chatID, &row.ID, replyCtx, regex.TargetToPartyGeneration, blocks, commands)
+	return partyResult{Member: pm.Row.ID, Name: identity.DisplayName(pm.Char.Name), Text: text, TurnID: row.ID}, nil
 }
 
 // markOffstage sets state.present=false without dropping other keys.

@@ -5,7 +5,7 @@ This file contains build commands, environment conventions, and documentation po
 
 ## Key Documentation
 - **[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md):** Authoritative system architecture, invariants, and subsystem specs. **Always read when planning or before modifying code.**
-- **[readme.md](readme.md):** User-facing conceptual overview (may lag behind implementation).
+- **[readme.md](readme.md):** User-facing conceptual overview (may lag behind implementation). Do not change unless there are conceptual changes or important user facing instructions/notes.
 
 ## Project Conventions
 - **Pre-Release Breaking Changes:** The project is unreleased; breaking schema/API changes are permitted. Replace, migrate, or delete legacy shapes in the same change—do not leave dead compatibility shims unless explicitly required.

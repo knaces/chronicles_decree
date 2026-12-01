@@ -164,6 +164,12 @@ type Rule struct {
 	// CaptureOnce applies Find to the first valid match only.
 	CaptureOnce bool `json:"capture_once,omitempty"`
 
+	// CaptureHoldMS and CaptureMaxChars override the stream gate's capture
+	// window for this rule. Zero uses the stream default. The cap is a
+	// rune/char cap (cheap per delta), not a token count.
+	CaptureHoldMS   int64 `json:"capture_hold_ms,omitempty"`
+	CaptureMaxChars int   `json:"capture_max_chars,omitempty"`
+
 	// To-provider block groups.
 	Instruction bool `json:"instruction,omitempty"`
 	Lore        bool `json:"lore,omitempty"`
@@ -503,6 +509,10 @@ type ResponseGate struct {
 	Find        *regexp.Regexp
 	Replace     string
 	CaptureOnce bool
+	// CaptureHoldMS/CaptureMaxChars are the per-rule stream capture overrides
+	// (zero = stream default).
+	CaptureHoldMS   int64
+	CaptureMaxChars int
 }
 
 // ResponseGates returns the boundary-bearing rules for one response target, in
@@ -520,12 +530,14 @@ func (e *Engine) ResponseGates(target string) []ResponseGate {
 			continue
 		}
 		out = append(out, ResponseGate{
-			Rule:        cr.rule.Name,
-			Begin:       cr.begin,
-			End:         cr.end,
-			Find:        cr.re,
-			Replace:     cr.rule.Replace,
-			CaptureOnce: cr.rule.CaptureOnce,
+			Rule:            cr.rule.Name,
+			Begin:           cr.begin,
+			End:             cr.end,
+			Find:            cr.re,
+			Replace:         cr.rule.Replace,
+			CaptureOnce:     cr.rule.CaptureOnce,
+			CaptureHoldMS:   cr.rule.CaptureHoldMS,
+			CaptureMaxChars: cr.rule.CaptureMaxChars,
 		})
 	}
 	return out

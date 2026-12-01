@@ -83,14 +83,15 @@ func (m *Manager) CloneChatBranch(ctx context.Context, srcChatID, dstChatID int6
 			idMap[turn.ID] = id
 		}
 	}
-	update, err := tx.PrepareContext(ctx, `UPDATE chatlog SET meta = ? WHERE id = ?`)
+	update, err := tx.PrepareContext(ctx, `UPDATE chatlog SET meta = ?, parent_id = ?, parent_ids = ? WHERE id = ?`)
 	if err != nil {
 		return BranchCloneResult{}, fmt.Errorf("storage: clone branch meta prepare: %w", err)
 	}
 	defer func() { _ = update.Close() }()
 	for i, turn := range in.Turns {
 		meta := RemapTurnMeta(turn.Meta, idMap)
-		if _, err := update.ExecContext(ctx, EncodeTurnMeta(meta), ids[i]); err != nil {
+		parentID, parentIDsJSON := remapParentColumns(turn, idMap)
+		if _, err := update.ExecContext(ctx, EncodeTurnMeta(meta), parentArg(parentID), parentIDsJSON, ids[i]); err != nil {
 			return BranchCloneResult{}, fmt.Errorf("storage: clone branch remap turn meta: %w", err)
 		}
 	}
@@ -129,7 +130,6 @@ func (m *Manager) CloneChatBranch(ctx context.Context, srcChatID, dstChatID int6
 		rec.Path = ""
 		// variant_of is a source-chat id; remap it after every row exists.
 		rec.VariantOf = 0
-		rec.DraftKey = ""
 		id, err := insertBranchImage(ctx, tx, rec)
 		if err != nil {
 			return BranchCloneResult{}, err
@@ -190,11 +190,11 @@ func insertBranchImage(ctx context.Context, tx writeTx, r ImageRecord) (int64, e
 	res, err := tx.ExecContext(ctx,
 		`INSERT INTO image (ts, position, anchor_turn_id, member, status, origin,
 		 prompt, negative, focus, focus_text, path, mime, width, height, seed,
-		 steps, cfg, variant_of, draft_key, prompt_override, provider, model, error, created_at, updated_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		 steps, cfg, variant_of, prompt_override, provider, model, error, created_at, updated_at)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.TS, r.Position, nullableInt(r.AnchorTurnID), r.Member, r.Status, r.Origin,
 		r.Prompt, r.Negative, r.Focus, r.FocusText, r.Path, r.MIME, r.Width, r.Height, r.Seed,
-		r.Steps, r.CFG, r.VariantOf, r.DraftKey, r.PromptOverride, r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
+		r.Steps, r.CFG, r.VariantOf, r.PromptOverride, r.Provider, r.Model, r.Error, r.CreatedAt, r.UpdatedAt,
 	)
 	if err != nil {
 		return 0, fmt.Errorf("storage: clone branch image: %w", err)

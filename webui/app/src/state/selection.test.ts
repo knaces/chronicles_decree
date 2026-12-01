@@ -10,7 +10,7 @@ import {
   subscribeSelection,
 } from "./selection";
 
-function turn(id: number, position: number, group = ""): ChatTurn {
+function turn(id: number, position: number): ChatTurn {
   return {
     id,
     ts: 0,
@@ -19,7 +19,6 @@ function turn(id: number, position: number, group = ""): ChatTurn {
     text: `turn ${id}`,
     compressed: false,
     position,
-    meta: group ? { group_id: group } : {},
   };
 }
 
@@ -35,14 +34,14 @@ function userTurn(id: number, position: number): ChatTurn {
   };
 }
 
-const turns = [turn(1, 1000), turn(2, 2000), turn(3, 3000, "g2"), turn(4, 3001, "g2")];
+const turns = [turn(1, 1000), turn(2, 2000), turn(3, 3000), turn(4, 3001)];
 
 const story = [
   userTurn(1, 1000),
-  turn(2, 2000, "g1"),
-  turn(3, 2001, "g1"),
+  turn(2, 2000),
+  turn(3, 2001),
   userTurn(4, 3000),
-  turn(5, 4000, "g2"),
+  turn(5, 4000),
 ];
 
 afterEach(() => cancelSelection());
@@ -53,18 +52,12 @@ describe("post selection", () => {
     selectFrom(2);
     expect(selectionState()).toEqual({ active: true, fromTurnId: 2 });
     expect([...selectedTurnIds(turns)].sort()).toEqual([2, 3, 4]);
-    expect(selectedCount(turns, 0)).toBe(3);
+    expect(selectedCount(turns)).toBe(3);
   });
 
-  it("includes open draft groups in the count", () => {
-    selectFrom(3);
-    expect(selectedCount(turns, 2)).toBe(4);
-    expect(selectedTurnIds(turns).size).toBe(2);
-  });
-
-  it("selects only the newest group for the tail anchor", () => {
+  it("selects only the newest turn for the tail anchor", () => {
     selectFrom(0);
-    expect([...selectedTurnIds(turns)].sort()).toEqual([3, 4]);
+    expect([...selectedTurnIds(turns)].sort()).toEqual([4]);
   });
 
   it("selects from the clicked post without pulling in the prompt above it", () => {
@@ -78,7 +71,7 @@ describe("post selection", () => {
 
   it("counts nothing before an anchor is picked", () => {
     beginSelection();
-    expect(selectedCount(turns, 2)).toBe(0);
+    expect(selectedCount(turns)).toBe(0);
     expect(selectedTurnIds(turns).size).toBe(0);
   });
 

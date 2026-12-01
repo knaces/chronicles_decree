@@ -90,7 +90,7 @@ func TestBranchSession(t *testing.T) {
 		turns[i] = turn
 	}
 	// Give the last turn metadata that references the first turn.
-	meta := storage.TurnMeta{ReplyToTurnID: turns[0].ID, AnchorTurnID: turns[0].ID, GroupID: "g1", Slot: "main"}
+	meta := storage.TurnMeta{ReplyToTurnID: turns[0].ID, AnchorTurnID: turns[0].ID, Slot: "main"}
 	if err := store.SetChatTurnMeta(ctx, chatID, turns[2].ID, meta); err != nil {
 		t.Fatalf("SetChatTurnMeta: %v", err)
 	}
@@ -161,7 +161,7 @@ func TestBranchSession(t *testing.T) {
 	if branchMeta.ReplyToTurnID != branchTurns[0].ID || branchMeta.AnchorTurnID != branchTurns[0].ID {
 		t.Fatalf("meta remap = %+v (first id %d)", branchMeta, branchTurns[0].ID)
 	}
-	if branchMeta.GroupID != "g1" || branchMeta.Slot != "main" {
+	if branchMeta.Slot != "main" || branchMeta.ReplyToTurnID == 0 {
 		t.Fatalf("meta provenance lost: %+v", branchMeta)
 	}
 

@@ -155,8 +155,8 @@ Each LLM generation goroutine owns an unshared `StreamSanitizer` struct (zero lo
 
 ### `ChatSyncStore` (Framework-Agnostic State + Lit `ReactiveController`)
 * **Decoupled Memory:**
-  1. `history: HistoryTurn[]` — **Always maintained sorted by `position ASC`** (SQLite queries always `ORDER BY position ASC`, and `HISTORY_PATCH` upserts by `id` and keeps the array sorted by `position`).
-  2. `currentTurn: CurrentTurnState` — Mirrors server buffer.
+  1. `history: HistoryTurn[]` - **Always maintained sorted by `position ASC`** (SQLite queries always `ORDER BY position ASC`, and `HISTORY_PATCH` upserts by `id` and keeps the array sorted by `position`).
+  2. `currentTurn: CurrentTurnState` - Mirrors server buffer.
 * **Independent UI Reaction:** Upon update, the UI acts **independent of the server**. It updates in-memory state immediately and triggers Lit re-renders without waiting for server round-trips.
 * **SSE Race Condition Guard:**
   ```ts
@@ -178,11 +178,11 @@ Each LLM generation goroutine owns an unshared `StreamSanitizer` struct (zero lo
   ```
 
 ### Lit Component Architecture
-• <chat-app>: Owns ChatSyncStore and the EventSource connection.
-• <chat-history-list>: Renders store.history (already sorted by position ASC) using repeat(store.history, (t) => t.id, (t) => html...). Note: store.history dictates the display order (position), while (t) => t.id is strictly the DOM element identity key so Lit moves existing DOM nodes smoothly when position changes instead of destroying them.
-• <chat-current-turn>: Renders one <party-turn-slot> per member in currentTurn.slots.
-	• Each <party-turn-slot> binds strictly to slot.candidates[slot.activeIndex].
-	• Out-of-order streaming updates from concurrent Go goroutines only trigger re-renders on the specific <party-turn-slot> whose member received a STREAM_DELTA or STREAM_RETRACT.
+- <chat-app>: Owns ChatSyncStore and the EventSource connection.
+- <chat-history-list>: Renders store.history (already sorted by position ASC) using repeat(store.history, (t) => t.id, (t) => html...). Note: store.history dictates the display order (position), while (t) => t.id is strictly the DOM element identity key so Lit moves existing DOM nodes smoothly when position changes instead of destroying them.
+- <chat-current-turn>: Renders one <party-turn-slot> per member in currentTurn.slots.
+	- Each <party-turn-slot> binds strictly to slot.candidates[slot.activeIndex].
+	- Out-of-order streaming updates from concurrent Go goroutines only trigger re-renders on the specific <party-turn-slot> whose member received a STREAM_DELTA or STREAM_RETRACT.
 
 5. Execution Order for the Coding LLM
 

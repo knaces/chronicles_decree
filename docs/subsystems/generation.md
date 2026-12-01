@@ -7,7 +7,7 @@ current
 ## Scope
 
 Provider-call execution inside one profile: job admission, queues, adaptive pools, retry, and replayable SSE job events, plus chat images, entity Imagine jobs, media storage, and the TTS seam.
-Reply and command semantics are [chat-reply.md](chat-reply.md); draft commit rules are [chat-drafts.md](chat-drafts.md); provider protocol and transport are [providers.md](providers.md).
+Reply and command semantics are [chat-reply.md](chat-reply.md); provider protocol and transport are [providers.md](providers.md).
 
 ## Owners
 
@@ -17,6 +17,7 @@ Reply and command semantics are [chat-reply.md](chat-reply.md); draft commit rul
 
 One in-memory `JobManager` per profile owns submission, scheduling, event replay, and adaptive pools.
 A job is the unit of background work: it runs on a background context, so a dropped SSE subscriber never cancels it, and a restart loses it.
+The chat-wide sync stream (`/chats/{id}/sync/events`) is the display authority for an open chat; per-job events are a debug/status stream.
 Image work shares the queue at the lowest priority and never enters text streaming.
 
 ## Precedence
@@ -33,7 +34,7 @@ Pool memory: starts at the ceiling, drops to active concurrency on 429/503 (floo
 | Concern | Owner | Contract |
 |---|---|---|
 | Job registry | `JobManager` | in-memory states, queue order, target locks, retention |
-| Job kinds | `runners` table | reply, regenerate, regenerate_draft, continue, party, image, entity_image |
+| Job kinds | `runners` table | reply, regenerate, continue, party, image, entity_image |
 | Transport call | `JobManager.call` | resource acquire, retry, `throttled` event |
 | Adaptive pool | `adaptivePool` / `PoolKey` | memory, cooldown, failure streak, idle prune |
 | Scene image | `runImageJob` | two-step or native prompt, variants, row status |
@@ -44,12 +45,11 @@ Pool memory: starts at the ceiling, drops to active concurrency on 429/503 (floo
 ## Invariants
 
 - Queue-cap check and registry insert are one critical section; a rejected submission never leaves a job.
-- A target lock is keyed by chat, member, turn, draft, and operation type; one job runs per target.
-- API and connection slots are acquired per call and released when it returns; post-processing retains only the target lock.
+- A target lock is keyed by chat, member, turn, and operation; one job runs per target; API and connection slots are acquired per call and released on return, and post-processing retains only the target lock.
 - Retry happens only before any delta is emitted, so a retried stream cannot duplicate visible text.
 - `throttled` carries attempt, max attempts, retry-after seconds, and the network flag; terminal errors carry `apperr.Code`.
-- `PoolKey` ignores connection ids and connection types; rows without a durable URL share only within their API row.
-- 429/503 drops capacity to current active work and never below `min_concurrency`; success restores one slot per timer.
+- Reply/job events carry sync identity (`turn_id`, `tmp_id`, `slot`, `target_id`, `candidate_id`, `stream_seq`, `final`); the chat stream maps TMP ids to committed ids with `turn_committed`, and per-job SSE is debug-only with display resync from `GET /chats/{id}/sync`.
+- `PoolKey` ignores connection ids/types; rows without a durable URL share only within their API row; 429/503 drops capacity to current active work and never below `min_concurrency`, and success restores one slot per timer.
 - Pools outlive a chat close; only an idle hour evicts a pool, so another chat keeps its learned capacity.
 - Image jobs snapshot effective image settings at admission; execution never re-reads a later profile or chat edit.
 - A scene image with a raw or inspector prompt skips textgen; otherwise the text model writes the prompt and the prompt is persisted before the provider call.
@@ -60,10 +60,10 @@ Pool memory: starts at the ceiling, drops to active concurrency on 429/503 (floo
 
 ## Interface
 
-- `POST /chats/{id}/reply`, `/continue`, `/regenerate`, `/drafts/{draftKey}/regenerate`, `/party/generate`, `/images`, `/images/{imageID}/regenerate`.
-- `GET /chats/{id}/jobs`, `/jobs/{jobID}`, `/jobs/{jobID}/events` (`after` or `Last-Event-ID`), `POST /jobs/{jobID}/cancel`, `/jobs/clear`, `/jobs/cancel-active`, `GET /generation/limits`.
+- `POST /chats/{id}/reply`, `/continue`, `/regenerate`, `/party/generate`, `/images`, `/images/{imageID}/regenerate`.
+- `GET /chats/{id}/jobs`, `/jobs/{jobID}`, `/jobs/{jobID}/events` (debug; `after` or `Last-Event-ID`), `POST /jobs/{jobID}/cancel`, `/jobs/clear`, `/jobs/cancel-active`, `GET /generation/limits`.
 - `POST /characters/{id}/images/generate`, `POST /universes/{name}/images/generate`, `GET /jobs/{jobID}` for chatless entity jobs.
-- `JobManager` `StartReply` / `StartContinue` / `StartRegenerate` / `StartRegenerateDraft` / `StartParty` / `StartImage` / `RegenerateImage` / `StartEntityImage`; `Subscribe`; `WaitJob`.
+- `JobManager` `StartReply` / `StartContinue` / `StartRegenerate` / `StartParty` / `StartImage` / `RegenerateImage` / `StartEntityImage`; `Subscribe`; `WaitJob`.
 - `media.Store` `Write` / `WriteBatch` / `Delete` / `DeleteChat` / `Abs`; `image.Select`; `tts.Provider`.
 - Job events: `queued`, `start`, `delta`, `reasoning`, `retract`, `done`, `party_start`, `party_delta`, `party_retract`, `party_reasoning`, `party_done`, `party_error`, `image_start`, `image_done`, `image_error`, `throttled`, `cancelled`, `error`, `snapshot`, `job_done`.
 

@@ -11,7 +11,6 @@ import type {
   Character,
   ChatTurn,
   Connection,
-  DraftState,
   PartyConfig,
   PartyJob,
   PartyMember,
@@ -19,7 +18,6 @@ import type {
 } from "../../api/types";
 import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
 import type { TabItem } from "../ui/ui-tabs";
-import "./draft-carousel";
 import "./party-settings-form";
 import "./party-trigger-modal";
 import "./character-picker";
@@ -44,9 +42,6 @@ export interface PartyManagerHost {
   triggerSummaryLabel(member: PartyMember): string;
   jobState(memberId: number): string;
   personaOptions(personas: Character[]): PickerOption[];
-  partyDraft(memberId: number): DraftState | null;
-  selectSwipe(draft: DraftState, index: number): Promise<void>;
-  commit(draft: DraftState): Promise<void>;
   setPersona(member: PartyMember, persona: number): Promise<void>;
   toggle(member: PartyMember): Promise<void>;
   removeMember(member: PartyMember): Promise<void>;
@@ -68,21 +63,6 @@ export function renderRoster(host: PartyManagerHost) {
         ? html`<button @click=${() => void host.restoreUserSlot()}>restore user slot</button>`
         : null}
     </div>
-  `;
-}
-
-function renderSwipe(host: PartyManagerHost, memberId: number) {
-  // last-reply mode makes the tail the one place to read/swipe party text.
-  if (host.displayMode() === "last-reply") return null;
-  const draft = host.partyDraft(memberId);
-  if (!draft) return null;
-  return html`
-    <draft-carousel
-      .draft=${draft}
-      .text=${draft.variants[draft.index] ?? ""}
-      @select=${(e: CustomEvent<number>) => host.selectSwipe(draft, e.detail)}
-      @commit=${() => host.commit(draft)}
-    ></draft-carousel>
   `;
 }
 
@@ -132,10 +112,9 @@ function renderMember(host: PartyManagerHost, member: PartyMember) {
             </label>
           </div>`
         : null}
-      ${job && !(host.partyDraft(member.id)?.total)
+      ${job
         ? html`<div class="job" title=${job.text ?? ""}>${job.state}${job.text ? html` · ${job.text}` : ""}</div>`
         : null}
-      ${renderSwipe(host, member.id)}
       <div class="member-actions">
         ${isUserSlot
           ? null

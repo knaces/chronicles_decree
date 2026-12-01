@@ -216,10 +216,8 @@ func TestCreateSessionValidation(t *testing.T) {
 	}
 }
 
-// TestGreetingAutofill pins SillyTavern semantics: empty log + selected
-// greeting -> first append materializes the greeting as the opening
-// assistant turn (member NULL, internal system); second append does not
-// re-materialize; -1 stays empty.
+// TestBlankGreetingWithoutScenario pins the no-scenario start: there is no
+// synthetic empty greeting row; the first prompt is the first turn.
 func TestBlankGreetingWithoutScenario(t *testing.T) {
 	t.Parallel()
 	m, _, _ := newStack(t)
@@ -229,55 +227,23 @@ func TestBlankGreetingWithoutScenario(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	groups, err := m.ListDraftGroups(ctx, info.ID)
-	if err != nil {
-		t.Fatalf("ListDraftGroups: %v", err)
-	}
-	var greeting *chat.DraftGroup
-	for i := range groups {
-		if groups[i].GroupID == "greeting" {
-			greeting = &groups[i]
-		}
-	}
-	if greeting == nil || len(greeting.Drafts) != 1 {
-		t.Fatalf("blank greeting group missing: %+v", groups)
-	}
-	if len(greeting.Drafts[0].Variants) != 1 || greeting.Drafts[0].Variants[0] != "" {
-		t.Fatalf("greeting should start blank: %+v", greeting.Drafts[0])
-	}
-
-	// Untouched: committing must not create an empty assistant turn.
-	if err := m.CommitAllDraftGroups(ctx, info.ID); err != nil {
-		t.Fatalf("CommitAllDraftGroups: %v", err)
-	}
 	turns, err := m.ListTurns(ctx, info.ID)
 	if err != nil {
 		t.Fatalf("ListTurns: %v", err)
 	}
 	if len(turns) != 0 {
-		t.Fatalf("blank greeting committed %d turn(s): %+v", len(turns), turns)
+		t.Fatalf("no-scenario chat should start empty, got %+v", turns)
 	}
-
-	// Edited: the same blank greeting becomes a normal opening turn.
-	second, err := m.CreateSession(ctx, chat.CreateSessionOpts{UniverseName: "CYOA"})
-	if err != nil {
-		t.Fatalf("CreateSession 2: %v", err)
+	user := int64(0)
+	if _, err := m.AppendTurn(ctx, info.ID, "user", &user, "The room is quiet."); err != nil {
+		t.Fatalf("AppendTurn: %v", err)
 	}
-	if _, err := m.ListDraftGroups(ctx, second.ID); err != nil {
-		t.Fatalf("ListDraftGroups 2: %v", err)
-	}
-	if _, err := m.UpdateDraftVariant(ctx, second.ID, "greeting", 0, "The room is quiet."); err != nil {
-		t.Fatalf("UpdateDraftVariant: %v", err)
-	}
-	if err := m.CommitAllDraftGroups(ctx, second.ID); err != nil {
-		t.Fatalf("CommitAllDraftGroups 2: %v", err)
-	}
-	turns, err = m.ListTurns(ctx, second.ID)
+	turns, err = m.ListTurns(ctx, info.ID)
 	if err != nil {
 		t.Fatalf("ListTurns 2: %v", err)
 	}
-	if len(turns) != 1 || turns[0].Text != "The room is quiet." || turns[0].Origin != "greeting" {
-		t.Fatalf("edited greeting = %+v", turns)
+	if len(turns) != 1 || turns[0].Text != "The room is quiet." || turns[0].Role != "user" {
+		t.Fatalf("prompt turns = %+v", turns)
 	}
 }
 
@@ -291,21 +257,14 @@ func TestGreetingMacrosExpand(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateSession: %v", err)
 	}
-	groups, err := m.ListDraftGroups(ctx, info.ID)
+	turns, err := m.ListTurns(ctx, info.ID)
 	if err != nil {
-		t.Fatalf("ListDraftGroups: %v", err)
+		t.Fatalf("ListTurns: %v", err)
 	}
-	var greeting *chat.DraftGroup
-	for i := range groups {
-		if groups[i].GroupID == "greeting" {
-			greeting = &groups[i]
-		}
+	if len(turns) != 1 || turns[0].Origin != "greeting" {
+		t.Fatalf("greeting row = %+v", turns)
 	}
-	if greeting == nil || len(greeting.Drafts) != 1 {
-		t.Fatalf("greeting group missing: %+v", groups)
-	}
-	draft := greeting.Drafts[0]
-	if got := draft.Variants[draft.Index]; got != "hello User from CYOA" {
+	if got := turns[0].Text; got != "hello User from CYOA" {
 		t.Fatalf("greeting macros = %q", got)
 	}
 }
@@ -326,8 +285,14 @@ func TestGreetingAutofill(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTurns: %v", err)
 	}
-	if len(turns) != 0 {
-		t.Fatalf("fresh log should be empty, got %d", len(turns))
+	if len(turns) != 1 || turns[0].Origin != "greeting" {
+		t.Fatalf("fresh log should hold the committed greeting, got %+v", turns)
+	}
+	if turns[0].Role != "assistant" || turns[0].Text != "greet two" {
+		t.Fatalf("greeting wrong: %+v", turns[0])
+	}
+	if turns[0].Member != nil {
+		t.Fatalf("greeting member should be NULL (internal), got %v", turns[0].Member)
 	}
 
 	user := int64(0)
@@ -340,12 +305,6 @@ func TestGreetingAutofill(t *testing.T) {
 	}
 	if len(turns) != 2 {
 		t.Fatalf("after first prompt: want greeting+user = 2 turns, got %d", len(turns))
-	}
-	if turns[0].Role != "assistant" || turns[0].Text != "greet two" {
-		t.Fatalf("greeting wrong: %+v", turns[0])
-	}
-	if turns[0].Member != nil {
-		t.Fatalf("greeting member should be NULL (internal), got %v", turns[0].Member)
 	}
 	if turns[1].Role != "user" || turns[1].Text != "I choose Squirtle." || *turns[1].Member != 0 {
 		t.Fatalf("user turn wrong: %+v", turns[1])

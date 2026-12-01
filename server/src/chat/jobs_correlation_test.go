@@ -20,7 +20,7 @@ func TestStampJobCorrelation(t *testing.T) {
 		t.Fatalf("job id = %q, want job-1", meta.JobID)
 	}
 
-	// An explicit id wins (a draft that already names its producing job).
+	// An explicit id wins (a row that already names its producing job).
 	meta.JobID = "pinned"
 	stampJobCorrelation(ctx, &meta)
 	if meta.JobID != "pinned" {
@@ -29,7 +29,7 @@ func TestStampJobCorrelation(t *testing.T) {
 }
 
 func TestTurnMetaJobIDRoundTrip(t *testing.T) {
-	meta := storage.TurnMeta{GroupID: "g1", Slot: "main", JobID: "job-9"}
+	meta := storage.TurnMeta{Slot: "main", JobID: "job-9"}
 	decoded := storage.DecodeTurnMeta(storage.EncodeTurnMeta(meta))
 	if decoded.JobID != "job-9" {
 		t.Fatalf("job id round trip = %q", decoded.JobID)

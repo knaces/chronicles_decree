@@ -46,13 +46,15 @@ export function selectedTurnIds(turns: ChatTurn[]): Set<number> {
   if (!active || fromTurnId === null) return new Set();
   if (fromTurnId === 0) {
     if (turns.length === 0) return new Set();
-    const last = turns[turns.length - 1];
-    const group = last.meta?.group_id ?? "";
-    if (!group) return new Set([last.id]);
+    let start = turns[turns.length - 1];
+    for (let i = turns.length - 1; i >= 0; i--) {
+      if (turns[i].role === "user") {
+        start = turns[i];
+        break;
+      }
+    }
     return new Set(
-      turns
-        .filter((turn) => (turn.meta?.group_id ?? "") === group)
-        .map((turn) => turn.id),
+      turns.filter((turn) => turn.position >= start.position).map((turn) => turn.id),
     );
   }
   const anchor = turns.find((turn) => turn.id === fromTurnId);
@@ -64,8 +66,8 @@ export function selectedTurnIds(turns: ChatTurn[]): Set<number> {
   );
 }
 
-/** Committed posts + open draft boxes that the delete will remove. */
-export function selectedCount(turns: ChatTurn[], draftBoxes: number): number {
+/** Committed posts that the delete will remove. */
+export function selectedCount(turns: ChatTurn[]): number {
   if (!current.active || current.fromTurnId === null) return 0;
-  return selectedTurnIds(turns).size + Math.max(0, draftBoxes);
+  return selectedTurnIds(turns).size;
 }

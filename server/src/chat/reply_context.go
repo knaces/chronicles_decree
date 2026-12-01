@@ -9,9 +9,8 @@ import (
 )
 
 // replyContextFromMeta builds the command context for a generated message.
-func replyContextFromMeta(groupID string, meta storage.TurnMeta) action.ReplyContext {
+func replyContextFromMeta(meta storage.TurnMeta) action.ReplyContext {
 	return action.ReplyContext{
-		GroupID:       groupID,
 		OwnerKind:     meta.OwnerKind,
 		OwnerMember:   meta.OwnerMember,
 		TargetKind:    meta.TargetKind,

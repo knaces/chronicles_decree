@@ -16,7 +16,7 @@ chronicles-server  --->  provider HTTP APIs (chat, images, models)
 SQLite: App_Core.db + users/<id>/profile.db + chats/Chat_<id>.db
 ```
 
-- The browser holds no database copy; values arrive through `GET /defaults` and the REST API, windows sync over `BroadcastChannel` plus REST id verification, and background jobs report through job events.
+- The browser holds no database copy; values arrive through `GET /defaults` and the REST API, windows sync over `BroadcastChannel` plus REST id verification, and an open chat follows one chat-wide sync stream (`epoch`/`seq`) for current-turn text.
 
 ## Package split and dependency direction
 
@@ -39,7 +39,7 @@ api      -->  regex  (pre/post transforms at the transport boundary)
 |---|---|---|
 | System | `App_Core.db` | Accounts, login families/tokens, invites, system config |
 | Profile | `users/<id>/profile.db` | APIs/connections/secrets, libraries, universes, characters, media index, prompt defaults |
-| Chat | `users/<id>/chats/Chat_<id>.db` | Settings, chatlog, drafts/groups, lorebook, party roster, images, favorites, FTS index |
+| Chat | `users/<id>/chats/Chat_<id>.db` | Settings, chatlog, lorebook, party roster, images, favorites, FTS index |
 
 Three isolated tiers; each owns its own `schema_version` and changes only by appended migrations (owner: [data.md](subsystems/data.md)); every handle opens with WAL and pragmas on the DSN, `SetMaxOpenConns(1)`, and closes lazily when idle, and cross-tier references are explicit ids with only `universe_character` cascading.
 
@@ -71,7 +71,7 @@ Runtime values resolve strictly broad to narrow: `application -> profile -> prof
 | [providers.md](subsystems/providers.md) | APIs, connections, protocols, transport, secrets, tokenizer, model catalog |
 | [http.md](subsystems/http.md) | Mounting, middleware, decode/errors, route families, static, SSE |
 | [security.md](subsystems/security.md) | Auth modes, sessions/rotation, profile spaces, admin |
-| [chat.md](subsystems/chat.md) (+ [reply](subsystems/chat-reply.md), [drafts](subsystems/chat-drafts.md)) | Sessions, turns, drafts/variants, party turns, branching, search, reply pipeline |
+| [chat.md](subsystems/chat.md) (+ [reply](subsystems/chat-reply.md)) | Sessions, turns, current-turn candidates, party turns, branching, search, reply pipeline |
 | [prompting.md](subsystems/prompting.md) (+ [scroll](subsystems/prompting-scroll.md), [lore](subsystems/prompting-lore.md)) | Contributor order, payload contract, macros, regex, actions, scroll budgets, lore triggers |
 | [generation.md](subsystems/generation.md) | Job queues, pools, SSE replay, image pipeline, media |
 | [libraries.md](subsystems/libraries.md) (+ [sharing](subsystems/libraries-sharing.md)) | Universes, characters, lorebooks, promptbook, quick replies, bundles |

@@ -8,7 +8,6 @@ vi.mock("./store", () => ({
   },
 }));
 
-vi.mock("./drafts", () => ({ commitIfDirty: vi.fn(async () => {}) }));
 vi.mock("../router", () => ({
   routeForChat: (id: number) => `/?chat=${id}`,
   routeForLanding: () => "/",
@@ -16,7 +15,6 @@ vi.mock("../router", () => ({
 
 import { ChatNavigator } from "./navigation";
 import { store } from "./store";
-import { commitIfDirty } from "./drafts";
 
 describe("chat navigation", () => {
   let pushState: ReturnType<typeof vi.fn>;
@@ -39,8 +37,6 @@ describe("chat navigation", () => {
     clearChat = vi.mocked(store.clearChat);
     clearChat.mockReset();
     store.activeChatId = 3;
-    vi.mocked(commitIfDirty).mockReset();
-    vi.mocked(commitIfDirty).mockResolvedValue(undefined);
   });
 
   afterEach(() => {

@@ -299,13 +299,6 @@ func TestPartySwipePerMember(t *testing.T) {
 	if done == nil || done.Member != 1 {
 		t.Fatalf("done = %+v", done)
 	}
-	draft := draftBySlot(t, m, chatID, "party:1")
-	if draft.Total != 2 || draft.Index != 1 {
-		t.Fatalf("draft state = %+v", draft)
-	}
-	if err := m.CommitGroup(ctx, chatID, draft.GroupID); err != nil {
-		t.Fatalf("CommitGroup: %v", err)
-	}
 	turns, err = store.ListChatTurns(ctx, chatID)
 	if err != nil {
 		t.Fatalf("ListChatTurns: %v", err)
@@ -314,6 +307,9 @@ func TestPartySwipePerMember(t *testing.T) {
 	for _, turn := range turns {
 		if turn.Origin == "party" && turn.Member != nil && *turn.Member == 1 &&
 			strings.Contains(turn.Text, "Second reaction.") {
+			if turn.ID != partyTurnID {
+				t.Fatalf("party swipe replaced row %d with %d", partyTurnID, turn.ID)
+			}
 			found = true
 		}
 	}

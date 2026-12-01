@@ -108,6 +108,44 @@ func (m *Manager) SetChatTurnSummary(ctx context.Context, chatID, turnID int64, 
 	return nil
 }
 
+// UpdateChatTurnContent replaces a committed reply in place: text, summary,
+// and metadata in one write, keeping id and position. A text change clears the
+// compression columns so the background compressor re-renders the row.
+func (m *Manager) UpdateChatTurnContent(ctx context.Context, chatID, turnID int64, text, summary string, meta TurnMeta) (ChatTurn, error) {
+	db, err := m.Chat(ctx, chatID)
+	if err != nil {
+		return ChatTurn{}, err
+	}
+	tx, err := beginWrite(ctx, db)
+	if err != nil {
+		return ChatTurn{}, fmt.Errorf("storage: update chat turn begin: %w", err)
+	}
+	defer tx.Rollback() //nolint:errcheck // rollback-after-commit is a no-op
+	res, err := tx.ExecContext(ctx,
+		`UPDATE chatlog
+		 SET compressed = CASE WHEN text = ? THEN compressed ELSE 0 END,
+		     compressed_text = CASE WHEN text = ? THEN compressed_text ELSE NULL END,
+		     text = ?, summary = ?, meta = ?
+		 WHERE id = ?`,
+		text, text, text, summary, EncodeTurnMeta(meta), turnID,
+	)
+	if err != nil {
+		return ChatTurn{}, fmt.Errorf("storage: update chat turn %d: %w", turnID, err)
+	}
+	n, _ := res.RowsAffected()
+	if n == 0 {
+		return ChatTurn{}, fmt.Errorf("storage: chat turn %d: %w", turnID, ErrNotFound)
+	}
+	turn, err := chatTurnByIDTx(ctx, tx, turnID)
+	if err != nil {
+		return ChatTurn{}, err
+	}
+	if err := tx.Commit(); err != nil {
+		return ChatTurn{}, fmt.Errorf("storage: update chat turn commit: %w", err)
+	}
+	return turn, nil
+}
+
 // EditChatTurnText replaces a turn's text and clears compression state only
 // when the text actually changed (compressed=0, compressed_text=NULL). An
 // unchanged save preserves the existing compressed rendering. The background

@@ -120,7 +120,8 @@ func (m *Manager) CreateSession(ctx context.Context, opts CreateSessionOpts) (Se
 		return SessionInfo{}, err
 	}
 	roster := []storage.PartyMember{{ID: 0, Persona: 0}}
-	if err := m.store.InitChatSession(ctx, id, settings, roster, seeded); err != nil {
+	if err := m.store.InitChatSession(ctx, id, settings, roster, seeded,
+		m.greetingSeedFromSettings(ctx, id, settings)); err != nil {
 		cleanup()
 		return SessionInfo{}, err
 	}

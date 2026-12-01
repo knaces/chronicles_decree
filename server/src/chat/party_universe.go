@@ -10,26 +10,23 @@ import (
 	"chronicles-decree/server/src/storage"
 )
 
-// reserveUniverseDraft writes the ordered placeholder for a universe
-// reaction before its call starts.
-func (m *Manager) reserveUniverseDraft(ctx context.Context, chatID int64, groupID, slot string, position float64, meta storage.TurnMeta) {
-	_, _ = m.CreateDraft(ctx, chatID, DraftState{
-		DraftKey: draftKeyFor(groupID, slot), GroupID: groupID, Slot: slot,
-		Kind: "universe_reaction", OwnerKind: "universe",
-		TargetKind: meta.TargetKind, TargetMember: meta.TargetMember,
-		TargetMembers: meta.TargetMembers, ReplyToDraftKeys: meta.ReplyToDraftKeys,
-		Position: position, AnchorTurnID: meta.AnchorTurnID,
-		Pending: true, Meta: meta,
-	})
+// reserveUniverseSlot reserves the ordered slot for a universe reaction
+// before its call starts.
+func (m *Manager) reserveUniverseSlot(chatID int64, token, slot string, position float64, meta storage.TurnMeta) {
+	m.turns.AddSlot(chatID, token, slot, StreamUniverseReaction, meta.ReplyToTurnID,
+		meta.ReplyToTurnIDs, position, true, meta, "universe", "assistant")
 }
 
 // runUniversePhase reacts to the party results. user mode makes no
 // call: the next user prompt carries the deferred notice instead.
-func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID string, mainPosition float64, mainTurnID int64, settings PartySettings, members []partyMember, results []partyResult, mainReply string, emit func(ReplyEvent) error) error {
+func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, token string, mainPosition float64, mainTurnID int64, settings PartySettings, members []partyMember, results []partyResult, mainReply string, emit func(ReplyEvent) error) error {
 	switch settings.UniverseResponse {
 	case UniverseResponseUser:
 		return nil
 	case UniverseResponseGrouped:
+		if !m.turnAlive(chatID, token) {
+			return nil
+		}
 		gen, err := m.resolvePartyGeneration(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
 		if err != nil {
 			return err
@@ -44,21 +41,21 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 			m.applyCacheHints(ctx, chatID, gen, gen.rc.ID)
 		}
 		meta := storage.TurnMeta{
-			GroupID: groupID, Slot: "universe:1", Phase: "universe_reaction",
+			Slot: "universe:1", Phase: "universe_reaction",
 			OwnerKind: "universe", TargetKind: "party_group", GroupMode: "grouped", Source: "llm",
-			AnchorTurnID: mainTurnID,
+			ReplyToTurnID: mainTurnID, AnchorTurnID: mainTurnID,
 		}
 		for _, r := range results {
 			if r.Member > 0 {
 				meta.TargetMembers = append(meta.TargetMembers, r.Member)
 			}
-			if r.DraftKey != "" {
-				meta.ReplyToDraftKeys = append(meta.ReplyToDraftKeys, r.DraftKey)
+			if r.TurnID != 0 {
+				meta.ReplyToTurnIDs = append(meta.ReplyToTurnIDs, r.TurnID)
 			}
 		}
 		pos := mainPosition + float64(len(members)+1)*1000
-		m.reserveUniverseDraft(ctx, chatID, groupID, "universe:1", pos, meta)
-		return m.streamUniverse(ctx, chatID, groupID, "universe:1", pos, gen, msgs, meta, !specialized, emit)
+		m.reserveUniverseSlot(chatID, token, "universe:1", pos, meta)
+		return m.streamUniverse(ctx, chatID, token, "universe:1", pos, gen, msgs, meta, !specialized, emit)
 	case UniverseResponseIndividual:
 		limit := settings.ChainLimit
 		if limit < 1 {
@@ -67,6 +64,9 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 		for i, r := range results {
 			if i >= limit {
 				break
+			}
+			if !m.turnAlive(chatID, token) {
+				return nil
 			}
 			gen, err := m.resolvePartyGeneration(ctx, chatID, settings.UniverseGeneration.Party.ConnectionID)
 			if err != nil {
@@ -80,18 +80,22 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, groupID st
 				m.applyCacheHints(ctx, chatID, gen, gen.rc.ID)
 			}
 			slot := fmt.Sprintf("universe:%d", i+1)
+			parentID := mainTurnID
+			if r.TurnID != 0 {
+				parentID = r.TurnID
+			}
 			meta := storage.TurnMeta{
-				GroupID: groupID, Slot: slot, Phase: "universe_reaction",
+				Slot: slot, Phase: "universe_reaction",
 				OwnerKind: "universe", TargetKind: "party",
 				TargetMember: r.Member, GroupMode: "individual", Source: "llm",
-				AnchorTurnID: mainTurnID,
+				ReplyToTurnID: parentID, AnchorTurnID: mainTurnID,
 			}
-			if r.DraftKey != "" {
-				meta.ReplyToDraftKeys = []string{r.DraftKey}
+			if r.TurnID != 0 {
+				meta.ReplyToTurnIDs = []int64{r.TurnID}
 			}
 			pos := mainPosition + float64(len(members)+1+i)*1000
-			m.reserveUniverseDraft(ctx, chatID, groupID, slot, pos, meta)
-			if err := m.streamUniverse(ctx, chatID, groupID, slot, pos, gen, msgs, meta, !specialized, emit); err != nil {
+			m.reserveUniverseSlot(chatID, token, slot, pos, meta)
+			if err := m.streamUniverse(ctx, chatID, token, slot, pos, gen, msgs, meta, !specialized, emit); err != nil {
 				return err
 			}
 		}
@@ -110,64 +114,66 @@ func membersForResult(members []partyMember, r partyResult) []partyMember {
 }
 
 // streamUniverse streams a universe reaction as party events. Its pending
-// placeholder is dropped when the call fails, so the tail never keeps an
-// empty reserved row.
-func (m *Manager) streamUniverse(ctx context.Context, chatID int64, groupID, slot string, position float64, gen *generation, msgs []api.Message, meta storage.TurnMeta, rememberID bool, emit func(ReplyEvent) error) error {
-	key := draftKeyFor(groupID, slot)
-	if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: StreamUniverseReaction}); err != nil {
-		_ = m.DeleteDraft(ctx, chatID, key)
+// slot is dropped when the call fails, so the tail never keeps an empty
+// reserved row.
+func (m *Manager) streamUniverse(ctx context.Context, chatID int64, token, slot string, position float64, gen *generation, msgs []api.Message, meta storage.TurnMeta, rememberID bool, emit func(ReplyEvent) error) error {
+	if !m.turnAlive(chatID, token) {
+		m.turns.DropSlot(chatID, token, slot)
+		return nil
+	}
+	if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: StreamUniverseReaction, Slot: slot}); err != nil {
+		m.turns.DropSlot(chatID, token, slot)
 		return err
 	}
 	final, err := m.streamOnce(ctx, chatID, gen, msgs, streamSpec{
 		Member: StreamUniverseReaction, Party: true,
-		GateTarget: regex.TargetToPartyResponse,
+		GateTarget: regex.TargetToPartyResponse, Slot: slot,
 	}, emit)
 	if err != nil {
-		_ = m.DeleteDraft(ctx, chatID, key)
-		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Err: err})
+		m.turns.DropSlot(chatID, token, slot)
+		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Slot: slot, Err: err})
 		return nil
 	}
 	if rememberID {
 		m.rememberResponseID(ctx, chatID, gen, gen.rc.ID, false)
 	}
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
-	replyCtx := replyContextFromMeta(groupID, meta)
+	replyCtx := replyContextFromMeta(meta)
 	blocks := m.runReplyActions(ctx, chatID, final, false, replyCtx)
 	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyResponse)
 	if strings.TrimSpace(text) == "" {
 		// No reaction text (empty provider reply or a rule that removed it):
-		// drop the reserved placeholder and write no turn, matching the party
-		// path. A reaction is optional; it is not an error.
-		_ = m.DeleteDraft(ctx, chatID, key)
-		return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: StreamUniverseReaction, Text: ""})
+		// drop the reserved slot and write no turn, matching the party path.
+		// A reaction is optional; it is not an error.
+		m.turns.DropSlot(chatID, token, slot)
+		return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: StreamUniverseReaction, Slot: slot, Text: ""})
 	}
-	if _, err := m.CreateDraft(ctx, chatID, DraftState{
-		DraftKey: key, GroupID: groupID, Slot: slot, Kind: "universe_reaction",
-		OwnerKind: "universe", TargetKind: meta.TargetKind,
-		TargetMember: meta.TargetMember, TargetMembers: meta.TargetMembers,
-		ReplyToDraftKeys: meta.ReplyToDraftKeys,
-		Position:         position, AnchorTurnID: meta.AnchorTurnID,
-		Variants: []string{text}, Reasons: []string{gen.reasoning},
-		Index: 0, Dirty: true, CanRegenerate: true,
-		Prompts: []*storage.PromptMeta{promptMeta},
-		Meta:    withReasoning(meta, gen.reasoning),
-	}); err != nil {
-		_ = m.DeleteDraft(ctx, chatID, key)
+	meta = withReasoning(meta, gen.reasoning)
+	row, ok, err := m.commitReplySlot(ctx, chatID, token, slot, "assistant", nil, text, "universe", meta, promptMeta, position)
+	if err != nil {
+		m.turns.DropSlot(chatID, token, slot)
 		return err
 	}
-	m.runGeneratedCommands(ctx, chatID, commandAnchor(meta.AnchorTurnID), key, replyCtx, regex.TargetToPartyResponse, blocks, commands)
-	return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: StreamUniverseReaction, Text: text})
+	if !ok {
+		return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: StreamUniverseReaction, Slot: slot, Text: text})
+	}
+	m.runGeneratedCommands(ctx, chatID, &row.ID, replyCtx, regex.TargetToPartyResponse, blocks, commands)
+	return emit(ReplyEvent{Kind: ReplyEventPartyDone, Member: StreamUniverseReaction, Slot: slot, Text: text})
 }
 
 // streamPartyRaw streams a grouped party generation as party events
-// (member 0 = the group).
+// (member -2 = the group).
 func (m *Manager) streamPartyRaw(ctx context.Context, chatID int64, gen *generation, msgs []api.Message, members []partyMember, emit func(ReplyEvent) error) (string, *storage.PromptMeta, error) {
 	targets := make([]int64, 0, len(members))
 	for _, pm := range members {
 		targets = append(targets, pm.Row.ID)
 	}
 	final, err := m.streamOnce(ctx, chatID, gen, msgs, streamSpec{
-		Member: StreamPartyGroup, Party: true, TargetMembers: targets,
+		Member: StreamPartyGroup, Party: true,
+		GateTarget:    regex.TargetToPartyGeneration,
+		ExtraTags:     []string{"turn"},
+		TargetMembers: targets,
+		Slot:          "party:group",
 	}, emit)
 	if err != nil {
 		return "", nil, err

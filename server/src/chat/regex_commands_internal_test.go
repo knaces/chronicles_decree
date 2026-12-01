@@ -79,16 +79,6 @@ func TestParseImageCommand(t *testing.T) {
 // reply/regeneration path.
 func TestResponseTargetMapping(t *testing.T) {
 	t.Parallel()
-	cases := map[string]string{
-		"reply":             regex.TargetToUserResponse,
-		"party":             regex.TargetToPartyGeneration,
-		"universe_reaction": regex.TargetToPartyResponse,
-	}
-	for kind, want := range cases {
-		if got := draftResponseTarget(kind); got != want {
-			t.Fatalf("draft %q = %q, want %q", kind, got, want)
-		}
-	}
 	if got := targetResponseTarget(storage.ChatTurn{Meta: storage.TurnMeta{OwnerKind: "party"}}); got != regex.TargetToPartyGeneration {
 		t.Fatalf("party turn = %q", got)
 	}
