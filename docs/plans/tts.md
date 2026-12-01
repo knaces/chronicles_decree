@@ -1,7 +1,4 @@
-# TTS Pipeline (D-005) — plan
-
-**Status:** deferred (low priority). The plan is saved for later; the
-provider/transport choice is pending. Nothing in this document is scheduled.
+# TTS Pipeline (D-005) - plan
 
 ## Goal
 
@@ -19,11 +16,11 @@ registry leaves room for local/native adapters later.
 
 Alternatives:
 
-- **Browser Web Speech API** — no server pipeline or storage; voices are
+- **Browser Web Speech API** - no server pipeline or storage; voices are
   OS-dependent and cannot be attached to turns.
-- **Piper sidecar** — fully offline, but a bundled binary/model download and a
+- **Piper sidecar** - fully offline, but a bundled binary/model download and a
   companion lifecycle (like the compressor sidecar).
-- **KoboldCpp native TTS** — only if its endpoint is stable enough to pin.
+- **KoboldCpp native TTS** - only if its endpoint is stable enough to pin.
 
 The plan below assumes the OpenAI-compatible adapter; a different choice changes
 only `tts/<provider>.go` and the connection-form fields.
@@ -55,13 +52,13 @@ only `tts/<provider>.go` and the connection-form fields.
 
 ## API
 
-- `POST /chats/{id}/tts {turn_id?, member?, text?}` → 202 `{job, tts}`; requires
+- `POST /chats/{id}/tts {turn_id?, member?, text?}` -> 202 `{job, tts}`; requires
   a resolved TTS connection.
-- `GET /chats/{id}/tts?turn_id=` → clip rows for the turn (or recent clips).
-- `GET /chats/{id}/tts/{ttsID}` → audio bytes with the stored MIME and
+- `GET /chats/{id}/tts?turn_id=` -> clip rows for the turn (or recent clips).
+- `GET /chats/{id}/tts/{ttsID}` -> audio bytes with the stored MIME and
   `Cache-Control: private, max-age=31536000, immutable` (ids are unique).
-- `DELETE /chats/{id}/tts/{ttsID}` → remove row + file.
-- `POST /chats/{id}/tts/{ttsID}/regenerate` → re-synthesize in place (optional,
+- `DELETE /chats/{id}/tts/{ttsID}` -> remove row + file.
+- `POST /chats/{id}/tts/{ttsID}/regenerate` -> re-synthesize in place (optional,
   phase 2).
 - Job events `tts_start` / `tts_done` / `tts_error` carry the row; `/jobs`
   exposes kind `tts`.
@@ -70,9 +67,9 @@ only `tts/<provider>.go` and the connection-form fields.
 
 - `JobKindTTS` with `PriorityTTS = 1` (already reserved between text and image).
   Target `(chat, member, "tts")`, shared queue/pool limits.
-- Runner: resolve connection + secret → read the turn text (already
-  `<preplan>`-stripped) → chunk to `tts_max_chars` at sentence boundaries →
-  synthesize → write the asset → update the row → emit events.
+- Runner: resolve connection + secret -> read the turn text (already
+  `<preplan>`-stripped) -> chunk to `tts_max_chars` at sentence boundaries ->
+  synthesize -> write the asset -> update the row -> emit events.
 - Chunking: mp3/opus chunks concatenate safely. For wav/flac, text over the
   limit is rejected with a validation error instead of producing corrupt audio
   (the default format is mp3).
@@ -87,7 +84,7 @@ only `tts/<provider>.go` and the connection-form fields.
   (`main|main+party`).
 - Per-chat sparse `tts.settings` via `PATCH /chats/{id}` (connection, voice,
   auto) with `clear`, resolved through the shared sparse-settings engine.
-- Settings → **Speech** tab for profile defaults; Chat Settings gains a Speech
+- Settings -> **Speech** tab for profile defaults; Chat Settings gains a Speech
   section only if per-chat voices are wanted (start profile-only to keep the
   first cut small).
 
@@ -97,7 +94,7 @@ only `tts/<provider>.go` and the connection-form fields.
   TTS request, shows queued/generating state, and renders a compact audio player
   (play/pause/seek) under the message when ready.
 - `media-rail` gains an **Audio** section for the latest turn's clips.
-- Settings → Speech edits the profile defaults and offers a short "test voice"
+- Settings -> Speech edits the profile defaults and offers a short "test voice"
   field (optional).
 - One clip per turn/member; regenerate replaces the row and file. A failed clip
   shows the error and can be retried.

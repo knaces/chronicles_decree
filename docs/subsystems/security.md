@@ -1,13 +1,68 @@
-# Auth and spaces (Tier 2)
+# Security
 
-**Status:** unverified extraction 2026-11-24. The sections below were moved out of `AGENTS.md` so they leave the mandatory per-session context; they have **not** been checked against code yet. Verify against the owning symbols and `docs/generated/` before treating any claim as current, then drop this banner.
+## Status
 
-**Scope:** Modes, accounts, sessions and rotation, attestation/step-up, per-profile spaces, admin surface, backups of keys.
+current
 
-**Owning code:** `server/src/auth/`, `server/src/bootstrap/`, `server/src/space/`
+## Scope
 
-Prose formatting is a straight extraction (one heading per former `AGENTS.md` bullet). The verification pass restructures it into invariants, flows, failure modes, and code-map symbols.
+Account and session lifecycle, auth modes, profile-space isolation, setup, invitations, and administrator protections.
+Route wiring, cookies, and same-origin enforcement are described in [http.md](http.md).
 
-## Auth and spaces (`server/src/auth/`, `bootstrap/`, `space/`)
+## Owners
 
-Global `App_Core.db` holds users, auth sessions, invitations, and system config; each profile has `users/<id>/profile.db` plus chats, a per-profile `secret.key`, and a `media/` asset root. `auth.mode` is `single` (user 1 autologins only while passwordless) or `multi` (session cookie). Setup is loopback-only; single mode allows a blank password, multiuser requires one. Accounts can self-manage passwords and sessions; admins invite users and delete accounts, with the last remaining admin protected instead of a fixed user 1. Account deletion removes the account row first, then closes the space and removes `users/<id>/`; a profile cleanup failure leaves orphaned data on disk instead of destroying data for an account that still exists, and the delete takes the same busy/closing reservation as the idle sweeper (a busy profile is refused rather than closed under a live request). Admins cannot read another profile's data. **Sessions and attestation:** `App_Core.db` stores login families (`auth_session`) and hashed token rows (`auth_token`): a 15-minute opaque access token in `chronicles_session` and a 30-day signed refresh envelope in `chronicles_refresh` (`v1.<payload>.<hmac>` over family id, account, device hash, generation, issued, expiry, signed with `<data>/session.key`). Refresh rotates on every use in one transaction (consume old hash + generation bump + new access/refresh pair); the prior hash stays `used_at`, a replay inside a 30s overlap mints only an access token at the current generation, reuse after that revokes the family, and an expired family is deleted in the same commit. A failed replacement insert rolls back the consume. Requests refresh transparently when the access cookie expires (`POST /auth/refresh` is the explicit path) and `session.key` rides in backups. Each family stores a hashed `chronicles_device` cookie token plus hashed UA and a coarse IP prefix (`/24` v4, `/64` v6); `SessionWithDevice`/`RefreshSession` mark `device-changed`/`ua-changed`/`ip-changed`. A risk verdict never logs the user out: reads stay available, unsafe requests get 403 `step_up_required` until `POST /auth/step-up` verifies the password and rebinds the device/UA/IP baseline (a changed device cookie can step up for the remaining access token, then needs a fresh login because the refresh envelope stays bound to the original device). The sessions list shows the risk. Pre-auth data is deleted/recreated for a clean start only while the development-only `app.debug.reset_pre_auth` flag is true (shipped default); with it false, startup reports the offending directory and exits instead of deleting anything. Global `defaults/universe` is the read-only shipped catalog; profile cards live in `profile.db` and are added only by explicit import. Sharing uses JSON `/export`/`/import` (primary) plus optional tar.zst `/export/bundle`/`/import/bundle` archives (universe folders with characters/images, character sheets with reserved images), the public `data/shared/` folder, and each profile's private `users/<id>/shared/` folder (both accept `.json`/`.md`/`.txt`/`.zst`; private routes are `/shared/private`).
+`auth` (accounts, sessions, invitations, mode) and `bootstrap` (first-run system store).
+
+## Overview
+
+`App_Core.db` holds identity, sessions, invites, and system config; each account owns one isolated profile space under `users/<id>/`, enforced by `space` (owner: [data.md](data.md)).
+Every request resolves an account, opens that account's space, and routes only to managers bound to it.
+Ids from a path are looked up inside that space; they never select another account's data.
+
+## Precedence
+
+`auth.mode` comes from `system_config` and defaults to `single`; multiuser requires every account to have a password.
+Default bind is loopback; remote exposure is a deliberate operator choice, not the product default.
+Request identity: single mode with a passwordless user 1 autologs in; otherwise the access cookie must resolve, or the refresh cookie rotates a new pair.
+Admin status comes from the account role; the last active admin cannot be demoted or deleted.
+Setup is available only while no account exists and only from loopback.
+
+## Ownership
+
+| State | Owner | Contract |
+|---|---|---|
+| Accounts, roles, passwords | `auth.Manager` + `storage.SystemStore` | lowercase unique username, PBKDF2-SHA256 hash |
+| Sessions and tokens | `auth.Manager` + system tables | access hash, refresh envelope plus hash, generation, device binding |
+| Auth mode | `auth.Manager` | `single` or `multi`, stored in `system_config` |
+| Invitations | `auth.Manager` | one pending invite per passwordless account, 72h TTL |
+| Profile space | `space.Manager` | one directory, one `storage.Manager`, one `notify.Bus` per account |
+| Bootstrap | `bootstrap.PrepareWithOptions` | opens the system tier and cleans expired sessions/invites |
+
+## Invariants
+
+- Passwords: PBKDF2-SHA256, 600,000 iterations, 32-byte key, minimum 8 characters; usernames are trimmed, lowercased, and unique with `COLLATE NOCASE`.
+- Access tokens live 15 minutes; refresh tokens live 30 days and slide on rotation; only hashes are stored.
+- Refresh rotation is atomic: consume the old token and write the replacement in one storage transaction; a 30s grace replay returns an access token only.
+- Reuse of a consumed refresh token outside the grace window revokes the family; a device mismatch on the refresh envelope fails authentication.
+- The refresh envelope is HMAC-SHA256 signed with `<data>/session.key`; the key is 32 bytes and is included in backups.
+- Cookies are `HttpOnly`, `SameSite=Lax`, and `Secure` when the request is HTTPS; access and refresh cookies are cleared together on logout.
+- Unsafe requests with an `Origin`/`Referer` must match the host; absent headers pass for non-browser clients; login is throttled at five failures per username plus IP in ten minutes with a capped attempt map.
+- Device, user-agent, and IP changes are risk signals, not logouts; an unsafe request stays blocked until a password step-up re-binds the signals.
+- Admin role changes and deletes protect the last active admin; the single-mode account cannot be demoted or deleted until multiuser is enabled.
+- Account deletion removes the account first, then the profile space; a failed space delete leaves orphan files and reports the failure.
+- Admin password reset revokes every session family for that account.
+
+## Interface
+
+- `/auth/status`, `/auth/setup`, `/auth/login`, `/auth/logout`, `/auth/refresh`, `/auth/step-up`, `/auth/invite`, `/auth/accept-invite`.
+- `/users` admin CRUD plus invite/password routes; `/account/password`, `/account/sessions`, `/account/sessions/{id}`, and `/account/sessions/revoke-others`; `/system` reads and writes auth mode, listen, and port.
+- `auth.Mode` / `SetMode`, `Create` / `CreateBootstrap` / `CreatePending`, `Authenticate`, `NewSessionTokens`, `ResolveSession`, `RefreshSession`, `RevokeSession`, `CreateInvitation`, `AcceptInvitation`.
+
+## Failure modes
+
+- Setup from a non-loopback address -> `403`; setup after the first account -> `409`.
+- Invalid credentials, expired sessions, and failed refresh -> `401` without leaking which check failed.
+- A risky session gets `403 step_up_required` on unsafe methods; reads and logout remain available.
+- Deleting the current account -> `409`; deleting or demoting the last active admin -> `409` or `auth.ErrLastAdmin`.
+- Invites require multiuser mode; an expired, used, or unknown invite -> `404`.
+- Known limitations (`D-117`): step-up and password routes are not login-throttled, a self password change revokes other families only when `revoke_others` is set, a missing device cookie is not treated as a mismatch, and the 30s refresh overlap returns only an access token.

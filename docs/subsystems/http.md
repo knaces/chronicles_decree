@@ -1,13 +1,64 @@
-# HTTP interface (Tier 2)
+# HTTP
 
-**Status:** unverified extraction 2026-11-24. The sections below were moved out of `AGENTS.md` so they leave the mandatory per-session context; they have **not** been checked against code yet. Verify against the owning symbols and `docs/generated/` before treating any claim as current, then drop this banner.
+## Status
 
-**Scope:** Mount/deps, route families, decode/write shape, error codes, middleware, SSE transports.
+current
 
-**Owning code:** `server/src/httpapi/`, `server/src/apperr/`
+## Scope
 
-Prose formatting is a straight extraction (one heading per former `AGENTS.md` bullet). The verification pass restructures it into invariants, flows, failure modes, and code-map symbols.
+Mounting, middleware, strict JSON decode, error mapping, route families, static hosting, and SSE transport.
+Authentication policy and session semantics belong to [security.md](security.md).
 
-## HTTP interface (`server/src/httpapi/`, M-http)
+## Owners
 
-`httpapi.Mount(mux, httpapi.Deps{Store, Universes, Chats, APIs, Secrets, Users, Promptbook, QuickReplies, Characters, Client, Defaults, Lorebooks})` — all routes live here; handlers split per resource (`chat_routes.go` = sessions, `turn_routes.go`, `party_routes.go`, `draft_routes.go`, `favorite_routes.go`, `lorebook_routes.go`, `api_routes.go` = API rows, `connection_routes.go` = connection rows, `api_discovery.go` = provider catalog/client info, `api_models.go` = model catalog, `connection_probe.go` = connection test/health, `secret_routes.go`, `promptbook_routes.go`, `quickreply_routes.go`, `character_routes.go`, `user_routes.go`, `defaults_routes.go`, `guided_routes.go` = guided scopes/catalog/profile guides, `universe_routes.go`, `reply_routes.go`, `image_routes.go`, `entity_image_routes.go`, `sse.go`), with one shared JSON write shape in `route.go` (`route[TReq]` = decode body → call → status/JSON; `handleErr` = the no-body counterpart), and the global dispatcher/auth/admin surface split (`dispatch.go` = `MountGlobal`/route matching/space mux/session helpers, `auth_routes.go` = status/setup/login/logout/invites + `authenticate`/guards, `account_routes.go` = password/sessions, `admin_routes.go` = users/invites/system). **Error mapping** via `server/src/apperr` (`ErrValidation`): validation → 400, `ErrNotConfigured` → 400 with code `not_configured` (missing connection / unresolvable secret / missing image target; the UI routes it to the connection guide), storage NotFound/ChatNotFound or universe NotFound → 404, storage ErrInUse or `apperr.ErrBusy` → 409, `apperr.ErrConflict` → 409, `apperr.ErrJobNotFound` → 404, `apperr.ErrQueueFull` → 429 (the `limitReporter` interface supplies `limit`/`retry_after`, so the transport never asserts a concrete chat error type), canceled → 408, deadline → 504, else 500. **Machine codes:** every error body is `{error, code}`; `writeError` sets the explicit code, hand-written bodies get the status-derived code (`validation`/`unauthorized`/`forbidden`/`not_found`/`conflict`/`rate_limited`/`timeout`/`internal`), and `apperr.Code(err)` is the stable classifier (also used for job views/events). SSE `error`/`party_error` events carry the same `code`; `ImageOptions`/`JobView` expose it. **Strict decode on write routes** (`DisallowUnknownFields`, malformed JSON → 400). Path IDs parsed with a 400 helper; wrong method → 405 (ServeMux). Route surface: `/defaults` GET (base prompts for UI prefill); `/tokens` POST (editor token counts with an optional connection tokenizer); `POST /scroll/preview` (profile-level Scroll budget preview through the real planner); `/guided/card` POST (one chat connection drafts a validated universe, character, or scenario from the shipped design brief + schema + user brief; a scenario request carries the current card references; nothing is saved); `POST /guided/preview` (same request; counts the exact payload with the connection tokenizer, no provider call); `/user` GET/PUT/PATCH (`PATCH` is the sparse write path: `config` keys merge server-side, optional `clear` removes keys, name/note optional); `/profile/defaults/catalog` GET (shipped universe/character catalog with imported state and the `starter` flag); `/profile/defaults/import` POST (selection payload, shared by first-load and reload); `/profile/reset` POST (clear profile content, keep connections unless `clear_connections`); `/promptbook` GET, `/promptbook/{name}` GET/PUT/DELETE; `/quickreplies` GET, `/quickreplies/reorder` POST, `/quickreplies/{name}` GET/PUT/DELETE; `/characters` GET/POST, `/characters/import` POST, `/characters/reload` POST, `/characters/{id}` GET/PATCH/DELETE; `/secrets` GET (names only), `/secrets/{name}` PUT/DELETE; `/apis` CRUD + `GET /apis/{id}/connections` + `GET /apis/{id}/models`; `/connections` CRUD with `?type=`/`?api_id=` filters + `POST /connections/{id}/test` + `GET /connections/{id}/health`; `/search` GET (ranked profile/chat history search with role/member/origin/date filters); `/chats` (create/list **with summaries**/get/delete, `PATCH` settings) + `/chats/{id}/turns` (GET/POST, GET `{turnID}`, PATCH/DELETE `{turnID}`, POST `{turnID}/move`, POST `{turnID}/editing`, PUT `{turnID}/compressed`, POST `delete` = range through the tail with images) + `/chats/{id}/party` (GET, POST) + `/chats/{id}/party/{memberID}` (PUT/DELETE) + `/chats/{id}/favorites` (GET list, POST star `{scope,book,entry}`) + `POST /chats/{id}/favorites/reorder {ids}` + `DELETE /chats/{id}/favorites/{favoriteID}` + `POST /chats/{id}/branch` (branch from a turn) + `/lorebooks` (GET list with `scope`/`lorebook`/`q`/`chat`/`return`) + `/lorebook` (whole-book GET/POST/PUT/DELETE via `scope`+`lorebook`) + `/lorebook/entry` (single-entry GET/POST/PUT/DELETE via `scope`+`lorebook`+`entry`) + `/chats/{id}/images` (GET/POST, `GET`/`DELETE` `{imageID}`); `/chats/{id}/reply`, `/regenerate`, `/jobs` (list), `/jobs/{jobID}` (get), `/jobs/{jobID}/events?after=N` (resumable SSE), `/jobs/{jobID}/cancel`, `/jobs/clear`, `/jobs/cancel-active`, `/groups`, `/drafts`, `/drafts/{key}/select`, `/drafts/{key}`, `/drafts/{key}/regenerate`, `/groups/{groupID}/commit`, `POST /chats/{id}/payload` (dry-run full provider payload), `POST /chats/{id}/keepalive`; `GET /jobs/{jobID}` (any submitted job by id, profile-scoped); `/generation/limits` (adaptive pools); `/universes` GET + `{name}`, `PUT /universes/{name}` (write/overwrite card), `DELETE /universes/{name}`, `POST /universes/{name}/copy`, `POST /universes/{name}/rename`, `POST /universes/reload`. POST turns returns the full ordered history (greeting autofill visible). Usernote mutations notify scroll with `ChangeLorebook`. `DELETE /chats/{id}` closes the handle, deletes `Chat_[ID].db` (+ WAL/SHM), clears draft state, and forgets the scroll engine.
+`httpapi` (mux, handlers, middleware, static, SSE), `apperr` (cross-cutting sentinels and stable codes).
+
+## Overview
+
+One `http.ServeMux` per surface: global routes plus a per-space mux built from `Deps`.
+The global handler authenticates a request, resolves the account's `space.Space`, and forwards to that space's mux.
+Route inventory and frontend windows are generated in [../generated/routes.md](../generated/routes.md).
+
+## Precedence
+
+`MountGlobal` route table -> same-origin check for unsafe methods -> auth and step-up guard -> space open and `BeginUse` -> `MountApp` route.
+App patterns win over the static catch-all; a method mismatch on an app path returns JSON `405` instead of falling through to static.
+`Mount` and `MountStatic` are the simple path for tests and embedded callers; production uses `MountGlobal`.
+
+## Ownership
+
+| Concern | Owner | Notes |
+|---|---|---|
+| Global routes | `MountGlobal` | health, defaults, auth/account/admin, static dispatch |
+| App routes | `MountApp` | one registration per resource file; deps from `DepsFromSpace` |
+| Edge middleware | `Wrap` | recover, request id, security headers, access log, client info |
+| Decode | `decodeBody` / `route` | strict JSON, unknown fields, trailing data, body cap |
+| Errors | `writeError`, `apperr` | sentinel to status and stable machine code |
+| Static | `globalHandlers.static` | one built-WebUI `FileServer` |
+| SSE | `sseHeaders` / `writeSSE` | job events with `id`, `event`, `data` |
+
+## Invariants
+
+- Nothing imports `httpapi`; handlers call managers and never open SQL or provider clients directly.
+- `Wrap` sets `X-Request-ID`, `X-Content-Type-Options: nosniff`, `Referrer-Policy: no-referrer`, and `X-Frame-Options: DENY`.
+- JSON write bodies require `application/json` when a type is present, reject unknown fields and trailing data, and cap at 64 MiB (`413`).
+- Every error body is `{error, code}`; hand-written bodies get a status-derived code and `writeError` supplies explicit codes where ambiguous.
+- Error mapping: validation/not-configured -> `400`, unauthorized -> `401`, forbidden/step-up -> `403`, missing -> `404`, in-use/conflict/busy -> `409`, too large -> `413`, unsupported media type -> `415`, queue full -> `429`, canceled -> `408`, deadline -> `504`, upstream -> `502`, unknown -> `500`.
+- SSE uses `id`, `event`, and single-line JSON `data`; a job stream starts at `after` or `Last-Event-ID`, emits a snapshot, replays buffered events, then goes live and ends with `job_done`.
+- `Deps.Validate` guards test wiring only; `MountGlobal` uses a route-only matcher and builds the real deps from the resolved space.
+
+## Interface
+
+- `MountGlobal`, `MountApp`, `Mount`, `MountStatic`, `Wrap`, `Deps.Validate`, and `DepsFromSpace`.
+- Default listen is `127.0.0.1:8080`; `-listen`/`-port` or `CHRONICLES_*` override it, and HTTPS requires both `-tls-cert` and `-tls-key`.
+- Route families: auth/account/admin, profile/defaults/seeds, providers/apis/connections/secrets, characters/universes/lorebooks, chats/turns/drafts/jobs/images, sharing/import/export.
+- Server timeouts: read header 10s, read 30s, idle 120s, max header 1 MiB; no write timeout so SSE can stream; shutdown grace 15s.
+
+## Failure modes
+
+- Cross-origin unsafe request -> `403` before authentication or manager work.
+- Malformed JSON, unknown field, trailing data -> `400`; wrong content type -> `415`; oversized body -> `413`.
+- A closed space during dispatch is retried once, then `503`.
+- An expired access token with a valid refresh token rotates transparently and rewrites cookies before the handler runs.
+- A job stream reconnect replays from the last event id; a dropped client does not cancel the job.
+- A `415` hand-written body has no dedicated code; `codeForStatus` falls back to `internal` (known trap).

@@ -1,0 +1,68 @@
+# Configuration owners
+
+## Status
+
+current
+
+## Scope
+
+Per-key ownership for runtime settings, including keys that intentionally have no config path.
+The scope chain, seeding, and materialization contract is [configuration.md](configuration.md).
+
+## Owners
+
+No additional package; every resolver below is owned by [configuration.md](configuration.md).
+
+## Overview
+
+A runtime key has exactly one resolver and one consuming surface.
+Editors read resolved values; they never recompute defaults or caps.
+A key with a stored value and no reader is dead, not a fallback.
+
+## Precedence
+
+`application -> profile -> profile domain (selected connection/card/scenario) -> local (chat/request)`.
+A missing local value inherits; `clear` returns to the inherited value; no third layer exists between profile and local.
+
+## Ownership
+
+| Key family | Owner (resolver) | Consumer |
+|---|---|---|
+| Listen, port, TLS, data/webui/root paths | `main.resolveListen`, `main` flags | HTTP server, spaces |
+| `app.sqlite.*`, `app.spaces.idle_minutes`, `app.debug.reset_pre_auth` | `main` -> `storage.Options`, `space.Manager`, `bootstrap` | storage, reaper, bootstrap |
+| `app.companion.*`, `app.compression.server.*`, `app.starter.*` | `main` -> `companion`, `compressor`, `defaults.Starter` | supervisor, server worker, starter picker |
+| `app.compression` browser knobs | seeded `user.config.compressor` | browser compression worker |
+| `user.config.scroll` | `scroll.scrollSettings` | budget and rebuild engine |
+| chat `context.settings` | `chatsettings.ContextSettings` | Scroll max-window override |
+| connection `context_size`, `party_specialized` | `api.ChatOptions.ContextSize`, `ConnectionConfig.PartySpecialized` | max-window and party-window fallbacks |
+| `user.config.image`, `.history`, `.party` | `chat` sparse settings layers | image, history, party resolution |
+| `user.config.connections` | `chat` party connection chain | party and universe generation |
+| `user.config.guided` | `guided` request builder | `/guided` routes |
+| `user.config.regex` | `regex` engine | request and response transforms |
+| `user.config.promptbook` + `promptbook` table | `promptbook.Manager` | Scroll static and post entries |
+| `user.config.debug.store_payload` | `chat.storePayloadEnabled` | payload capture |
+| `user.config.ui`, `.layout` | WebUI `state/ui.ts`, `state/layout.ts` | client only (server stores opaque) |
+| `system_config.auth.mode` | `auth.Manager` | request authentication |
+| Model catalog URL and TTL | `modelinfo.DefaultURL`, `modelinfo.DefaultTTL` | catalog cache |
+
+## Invariants
+
+- One owner per key; a second resolver with a different precedence is a bug.
+- Connection chat options have one parser, `api.ResolvedConnection.ChatOptions`; `ChatOptions.OutputCap()` is the only cap merge.
+- `GET /profile/effective` is the only inherited-value read for editors; `/defaults` is origin/seed/guided provenance only.
+- A Go constant with no config path is an owner by definition; document it here instead of adding a seed.
+- `0` sentinels stay meaningful (`rebuild_turns: 0` = auto, blank `party_specialized` window = unset).
+- A new key lands in this table with its reader in the same change; otherwise it is dead and removed.
+
+## Interface
+
+- `GET /profile/effective` (image, history, party, defaults, scroll, compression, seeds), `GET /defaults`, `GET`/`POST /profile/seeds*`.
+- Shipped leaf values are generated in [../generated/defaults.md](../generated/defaults.md); this page is the owner map, not a value copy.
+
+## Failure modes
+
+- Guided preview builds a partial `api.ResolvedConnection` for token counting only; it must not grow into a second resolver.
+- `webui/app/src/state/scroll.ts compressionKeep` is a display-only label; the runtime reads `compression.keep_rate`.
+- `webui/app/src/components/settings/settings-system.ts` repeats SQLite cache numbers for guidance; server values win.
+- WebUI `debug.storePayload` is encoded to snake `store_payload` on write; the server accepts snake only.
+- A stored value with no reader (or a mirrored client default) drifts silently; the matrix is the review point.

@@ -2,7 +2,7 @@
 
 # Temporary code registry
 
-Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../temporary-code.md](../temporary-code.md).
+Generated from TODO/FIXME/XXX/HACK and known stub markers. Policy: [../ARCHITECTURE.md](../ARCHITECTURE.md).
 
 3 marker(s).
 

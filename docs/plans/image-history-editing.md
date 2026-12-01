@@ -1,13 +1,11 @@
-# Image placement and editing in history
-
-Status: deferred feature note (2026-11-22). No code landed. D-110.
+# Image placement and editing in history (D-110)
 
 ## Goal
 
 Make chat images first-class history objects rather than append-only display
 rows: insert at a point, move/reorder, delete one or a variant group, regenerate
 in place, and browse them as single cards or a gallery. Placement uses the same
-real-number `position` scale as `chatlog` — the midpoint/rebalance machinery
+real-number `position` scale as `chatlog` - the midpoint/rebalance machinery
 already exists for turns; images should use it instead of always appending.
 
 ## Current state

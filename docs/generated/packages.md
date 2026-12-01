@@ -8,7 +8,7 @@ Generated from `go list -json ./...` in `server/`.
 |---|---|---|---|
 | `cmd/covercheck` | 1 | 1 |  |
 | `cmd/dbtool` | 1 | 0 | src/storage |
-| `cmd/docsgen` | 4 | 1 | src/defaults, src/storage |
+| `cmd/docsgen` | 6 | 3 | src/defaults, src/storage |
 | `src` | 1 | 1 | src/api, src/auth, src/backup, src/bootstrap, src/character, src/companion, src/compressor, src/defaults, src/httpapi, src/modelinfo, src/space, src/storage, src/universe |
 | `src/action` | 1 | 1 |  |
 | `src/api` | 11 | 9 | src/apperr, src/storage |

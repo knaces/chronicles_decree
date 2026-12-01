@@ -1,0 +1,3 @@
+# Past-scope docs are historical records; exclude from search by default.
+docs/archive/
+docs/changelog/

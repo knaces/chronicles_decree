@@ -90,6 +90,12 @@ export interface Route {}`)
 	if got := quotedUnion(router, "export type WindowKind ="); len(got) != 2 {
 		t.Fatalf("windows = %v", got)
 	}
+	// A Windows checkout has CRLF; the blank-line terminator must still stop
+	// the union before the next declaration.
+	crlf := []byte("export type WindowKind =\r\n  | \"chat-history\"\r\n  | \"settings\"\r\n\r\nexport interface Route {}\r\n")
+	if got := quotedUnion(crlf, "export type WindowKind ="); len(got) != 2 {
+		t.Fatalf("crlf windows = %v", got)
+	}
 	overlays := []byte(`export type Overlay =
   | { kind: "settings" }
   | { kind: "library"; library: string }

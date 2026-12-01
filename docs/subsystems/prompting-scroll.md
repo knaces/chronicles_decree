@@ -1,0 +1,79 @@
+# Prompting scroll
+
+## Status
+
+current
+
+## Scope
+
+Scroll windowing: max context window, rebuild cadence, budget arithmetic, cache identity, invalidation, compression, and diagnostics.
+Block order and the payload contract are [prompting.md](prompting.md); lore trigger evaluation is [prompting-lore.md](prompting-lore.md).
+
+## Owners
+
+`compressor` (background worker and provider seam), `companion` (sidecar health and restart policy). The engine contract is owned by [prompting.md](prompting.md).
+
+## Overview
+
+Each chat plus provider identity owns one in-memory engine; it is read-only and can always be rebuilt from the DB.
+A pull either rebuilds every derived value or rolls an append that keeps the static prefix.
+The composed payload never exceeds MCW; the budget report explains each trim.
+
+## Precedence
+
+MCW: chat `context.settings.max_tokens` -> connection `ChatOptions.context_size` -> `48000`.
+RBT: chat `context.settings.rebuild_turns` -> `scroll.budget.rebuild_turns` -> `AutoRebuildTurns(MCW)`.
+`AutoRebuildTurns` is `clamp((MCW + 2000) / 4000, 4, 32)`; `0` means auto.
+Budget: Simple formula is the default; Traditional keeps verbatim only; Advanced overrides each share; `compression: off` zeroes C; a share sum above 1 clamps compression, then verbatim, and warns.
+Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * MCW`; both zero means uncapped.
+
+## Ownership
+
+| Concern | Owner | Contract |
+|---|---|---|
+| Pull decision | `scroll.Engine.contextWindow` | rebuild or append, TTL and session gap |
+| Rebuild | `scroll.Engine.rebuild` | contributors, grouping, compose, cache hints |
+| Append roll | `scroll.Engine.rollAppend` | pending lore edits, new triggers, transient re-roll |
+| Composition | `scroll.Engine.compose` | hard measurement, fit policy, final block order |
+| Budget arithmetic | `PlanBudget` / `allocateBudget` | MCW -> hard blocks -> AT -> R/V/C/S |
+| Identity and prefix | `identityFor` / `refreshPromptCache` | cache key and response-id gate |
+| Invalidation | `scroll.Manager.Subscribe` | notify bus -> append or global dirty |
+| Server compression | `compressor.Service` | async scan, lease skip, stale-write guard |
+| Browser compression | WebUI worker | leader-elected writer via the compressed route |
+
+## Invariants
+
+- Rebuild fires when unbuilt, dirty, TTL expired, activity gap over 300 seconds, `turnsSinceRebuild >= RBT`, or `total + pending > MCW`.
+- `pending` counts every turn newer than `lastSeenID`, including the new user message.
+- Rebuild is the only path that reorganizes history and re-derives static content; append keeps the static prefix.
+- Hard order is INSTRUCT -> CT -> MRT -> LB; `AT = max(0, MCW - INSTRUCT - CT - MRT - LB)`.
+- Simple shares use `s = clamp((MCW - ramp_min) / (ramp_max - ramp_min), 0, 1)`, `R = 0.15 + 0.05s`, `V = 0.55 - 0.10s`, `C = 0.20 + 0.05s`, `S = AT - R - V - C`.
+- CT is the measured newest user row; the configured buffer is only a cache-build reserve when no user turn exists; MRT is `recent_rounds` groups, retaining at least `floor(N/2)` under pressure.
+- `INSTRUCT + CT > MCW` is a hard error; otherwise non-`ignore_budget` lore trims first, then recent rounds; only an unfittable remainder fails.
+- `ignore_budget` lore is exempt from the lore ceiling but not from MCW.
+- Baked lore uses the lore budget first; transient uses the remainder; living appends have a separate always-finite budget.
+- Deferred or over-budget lore never forces a rebuild; it simply misses that turn.
+- Cache identity is base URL + secret account + model; party uses the same key plus `\x00party`.
+- `previous_response_id` is reused only while `responsePrefixHash` matches; a rebuild or prefix change drops it.
+- TTL expiry rebuilds and drops the response id even when the prefix is identical; death TTL evicts the engine.
+- Managers publish after commit; chat-scoped lore edits map to append, broader edits mark every open engine dirty.
+- `compressed_text` is written only by a compressor; the engine reads it and falls back to raw when absent.
+- Text edits clear compression state; a server write succeeds only when the source text is unchanged and still uncompressed.
+
+## Interface
+
+- `GET /chats/{id}/context` returns blocks plus `BudgetReport`, lore fields, `rebuild_turns`, and `turns_since_rebuild`.
+- `POST /chats/{id}/payload` previews the next request; `POST /scroll/preview` plans a profile budget without a chat.
+- `PUT /chats/{id}/turns/{turnID}/compressed` takes `{source, text}` and returns `204`; a stale source is a no-op and an unknown turn is `404`.
+- `scroll.ContextWindow`, `ContextWindowFor`, `ContextWindowParty`, `Notify`, `NotifyAll`, `Stale`, `Forget`, `SetResponseID`.
+- `PlanBudget`, `PreviewBudget`, `LoreBudgetFor`, `CompressionKeep`, `AutoRebuildTurns`.
+
+## Failure modes
+
+- A hard error returns `apperr.ErrValidation` with the protected-minimum description.
+- `AT = 0` or a very small AT warns; history has no room and new turns keep rebuilding.
+- An unresolved connection uses the `unresolved` identity; cache hints are not reliable until a connection resolves.
+- The response-id gate fails closed: no matching prefix hash means no `previous_response_id`.
+- `ttl_secs: 0` disables idle chain reset; `death_secs: 0` keeps engines until `Forget`.
+- A leased turn is skipped by compression and an in-flight result is discarded when a lease starts; a stale browser write returns `204`.
+- The companion health probe is cached for 30 seconds; an unhealthy companion falls back to the pure-Go heuristic.

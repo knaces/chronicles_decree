@@ -3,7 +3,7 @@
 // The gate exists so coverage cannot silently decay: `go test` writes the
 // profile once, and this tool checks the total plus a curated set of foundation
 // packages. Floors sit a few points under the committed baseline; lowering one
-// is a deliberate decision (note it in docs/testing.md), raising one as the
+// is a deliberate decision recorded with the code change, raising one as the
 // suite improves is routine.
 //
 //	go test -coverprofile=coverage.out ./...

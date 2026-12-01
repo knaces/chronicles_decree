@@ -53,7 +53,12 @@ func run(root string, check bool, out io.Writer) error {
 	}
 	dir := filepath.Join(abs, "docs", "generated")
 	if check {
-		return checkDocs(dir, docs, out)
+		generatedErr := checkDocs(dir, docs, out)
+		curatedErr := checkCuratedDocs(abs, out)
+		if generatedErr != nil || curatedErr != nil {
+			return errors.New("documentation checks failed")
+		}
+		return nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -100,6 +105,11 @@ func buildDocs(root string) (map[string]string, error) {
 		return nil, err
 	}
 	docs["tests.md"] = banner + tests
+	ui, err := buildUICatalogDoc(root)
+	if err != nil {
+		return nil, err
+	}
+	docs["ui-components.md"] = banner + ui
 	markers, err := buildTemporaryDoc(root)
 	if err != nil {
 		return nil, err
@@ -109,7 +119,7 @@ func buildDocs(root string) (map[string]string, error) {
 }
 
 func checkDocs(dir string, docs map[string]string, out io.Writer) error {
-	var stale, missing []string
+	var stale, missing, unexpected []string
 	for _, name := range sortedKeys(docs) {
 		got, err := os.ReadFile(filepath.Join(dir, name))
 		if errors.Is(err, fs.ErrNotExist) {
@@ -123,7 +133,19 @@ func checkDocs(dir string, docs map[string]string, out io.Writer) error {
 			stale = append(stale, name)
 		}
 	}
-	if len(stale) == 0 && len(missing) == 0 {
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	for _, entry := range entries {
+		if entry.IsDir() {
+			continue
+		}
+		if _, ok := docs[entry.Name()]; !ok {
+			unexpected = append(unexpected, entry.Name())
+		}
+	}
+	if len(stale) == 0 && len(missing) == 0 && len(unexpected) == 0 {
 		_, _ = fmt.Fprintln(out, "docs: up to date")
 		return nil
 	}
@@ -132,6 +154,9 @@ func checkDocs(dir string, docs map[string]string, out io.Writer) error {
 	}
 	for _, name := range stale {
 		_, _ = fmt.Fprintf(out, "stale docs/generated/%s\n", name)
+	}
+	for _, name := range unexpected {
+		_, _ = fmt.Fprintf(out, "unexpected docs/generated/%s\n", name)
 	}
 	return fmt.Errorf("generated docs are out of date; run scripts/docs")
 }
@@ -521,8 +546,10 @@ func kindUnion(src []byte, marker string) []string {
 
 // unionText returns the type body after marker, stopping at the first blank
 // line so interface fields containing semicolons do not truncate the union.
+// CRLF is normalized first because a Windows checkout makes the blank-line
+// terminator "\r\n\r\n", which does not contain "\n\n".
 func unionText(src []byte, marker string) string {
-	text := string(src)
+	text := strings.ReplaceAll(string(src), "\r\n", "\n")
 	idx := strings.Index(text, marker)
 	if idx < 0 {
 		return ""
@@ -765,7 +792,7 @@ func buildTemporaryDoc(root string) (string, error) {
 	var b strings.Builder
 	b.WriteString("# Temporary code registry\n\n")
 	b.WriteString("Generated from TODO/FIXME/XXX/HACK and known stub markers. ")
-	b.WriteString("Policy: [../temporary-code.md](../temporary-code.md).\n\n")
+	b.WriteString("Policy: [../ARCHITECTURE.md](../ARCHITECTURE.md).\n\n")
 	if len(markers) == 0 {
 		b.WriteString("_No markers found._\n")
 		return b.String(), nil

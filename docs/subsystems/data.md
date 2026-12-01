@@ -1,29 +1,62 @@
-# Data and storage (Tier 2)
+# Data
 
-**Status:** unverified extraction 2026-11-24. The sections below were moved out of `AGENTS.md` so they leave the mandatory per-session context; they have **not** been checked against code yet. Verify against the owning symbols and `docs/generated/` before treating any claim as current, then drop this banner.
+## Status
 
-**Scope:** SQLite tiers, handle lifecycle, schema versions and migrations, backup/restore.
+current
 
-**Owning code:** `server/src/storage/`, `server/src/space/`
+## Scope
 
-Prose formatting is a straight extraction (one heading per former `AGENTS.md` bullet). The verification pass restructures it into invariants, flows, failure modes, and code-map symbols.
+Three SQLite tiers, handle lifecycle, migrations, snapshots, and staged restore.
+Backup and restore procedures live in `scripts/backup.ps1` / `backup.sh`; this page owns their invariants.
 
-## SQLite driver: `modernc.org/sqlite`
+## Owners
 
-- pure Go, no CGo, no C toolchain needed on Windows. Convention: `db.SetMaxOpenConns(1)` on every SQLite handle (modernc + concurrent writes = `SQLITE_BUSY`); WAL mode still allows concurrent readers. Every handle opens with WAL and its pragmas ride on the DSN (`_pragma=busy_timeout(...)&_pragma=foreign_keys(1)&...`), so every pooled connection - including a replacement after a driver-level discard - gets `busy_timeout` (default 5000 ms), `foreign_keys=ON`, `cache_size` (default 8000 KiB = 8 MiB per connection), `temp_store=MEMORY`, `mmap_size` (default 16 MB; negative disables), and `synchronous`. Multi-step write operations use `beginWrite` (`BEGIN IMMEDIATE`) via `storage/tx.go`; plain reads use ordinary SELECTs or `storage.Manager.BeginRead`/`BeginChatRead` (`ReadTx`: deferred `BEGIN` + `PRAGMA query_only=ON` pins one WAL snapshot and blocks writes until `Commit`/`Rollback`). `app.sqlite.synchronous` (`full|normal|off`, default `normal`) is the durability knob: `storage.OpenWithOptions`/`OpenSystemWithOptions` apply these to the system, profile, and lazily opened chat DBs (`NORMAL` lets a few seconds of unflushed writes be lost on a hard crash; WAL is still enforced). Settings live under `app.sqlite` in `defaults/configs/app.json`; the System page shows effective values plus the open-DB cache budget. `universe_character` cascades on its universe row (profile v15); other cross-tier references are explicit. Idle chat handles checkpoint with `wal_checkpoint(TRUNCATE)` before closing (5 min), and `space.Manager` closes inactive profiles after `app.spaces.idle_minutes` (default 30; 0 disables) - no in-flight request or queued/running job - checkpointing and closing their DBs; shutdown uses the same path before the system DB closes.
+`storage` (SQL, handles, schema, migrations), `space` (profile lifecycle and idle reaping), `backup` (snapshots and restore swap), `fsutil` (bounded tree copy).
 
-## Lazy closing manager
+## Overview
 
-Per-chat DBs are `map[chatID]*sql.DB` + mutex + last-used timestamps; idle handles close after 5 minutes, all close on shutdown. One `*sql.DB` per chat file (not shared), matching the spec's isolation requirement.
+`App_Core.db` is the global system tier; each account owns `users/<id>/profile.db` and its `Chat_<id>.db` files.
+`storage` is the only package that imports `database/sql`; domain managers see typed repositories only.
+Current table shapes are generated in [../generated/database.md](../generated/database.md).
 
-## User layer (`server/src/user/`, small)
+## Precedence
 
-Per-profile profile in `users/<id>/profile.db` (`user` table, id=1): `name`, `note`, `config` (opaque JSON). `user.Manager{Get, Update, Patch}`; name required on update. `Patch` is the sparse config write: new domains are tolerated, clear names are validated against the known domain list, and one `sparse.Merge` policy is shared with chat settings. **Instruction bundles are NOT here — promptbook is the profile-private instructions manager;** the user layer only *attaches* promptbook entries, references riding in `config.promptbook` as a name array. Quick replies are their own profile-scoped package/table (`server/src/quickreplies`, `quick_reply`), not user config. Scroll consumes it read-only for the **chat-define** static block (`SourceChatDefine`, "The user is <name>.", placed after the scenario instruction — spec's static order ends with Chat Defines); it names the chat's user-row persona when one is selected, else the profile name, and is skipped when both are empty. User supplements (`SourceUserSupplement`) land between card and scenario via promptbook. `PUT /user` publishes `notify.KindProfile` (identity/refs change the static prefix) and invalidates all open scroll engines.
+The data root comes from `-data` / `CHRONICLES_DATA` (default `data`); every tier, backup, and asset path derives from it.
+The system tier opens at bootstrap, a profile opens with its space on first request, and chat handles open lazily.
+Idle spaces close after `app.spaces.idle_minutes` (0 disables); idle chat handles close after `storage.DefaultIdleTTL` (5m).
 
-## Storage schema (`server/src/storage/schema.go` + `migrations.go`)
+## Ownership
 
-The global `App_Core.db` (auth/system), each `users/<id>/profile.db`, and each `Chat_[ID].db` carry a `schema_version` table. **Versions:** system v3 (v2 adds session device/UA/IP attestation signals; v3 replaces the single-token `sessions` table with `auth_session` families + `auth_token` rotation rows), profile v18 (v2 character lorebook fields; v3 flat `created_by`/`version` sharing metadata; v4 character `images` gallery JSON; v5 `quick_reply` snippets; v6 `universe_override` per-universe config; v7 character `personality`/`example` text; v8 drops legacy `api.type` - connection type lives only on `connections`; v9 promptbook `created_by`/`version` metadata; v10 moves the API label into an `api.name` column; v11 adds lorebook book `created_by`/`version` metadata; v12 adds the profile `profile_defaults` prompt snapshot; v13 adds the `universe`/`universe_character` card tables; v14 adds the `media` asset index; v15 rebuilds `universe_character` with an `ON DELETE CASCADE` foreign key; v16 clears the legacy auto-filled `connections.provider` values so the field is the aggregate-router selector; v17 converts legacy millisecond `universe_override` timestamps to Unix seconds; v18 adds promptbook `placement`/`scope`; v19 adds the `profile_seed` provenance table for values materialized into `user.config`; v20 moves the prompt snapshot into `user.config` and drops `profile_defaults`), chat v8 (v2 turn metadata, v3 drafts, v4 state notes (dropped in v8), v5 `turn_draft.pending` placeholder flag, v6 image `variant_of`/`steps`/`cfg`, v7 `chat_search` FTS5 index + sync triggers, v8 drops the retired `chat_state` table and adds the per-chat `chat_favorite` shortlist; v9 adds image `draft_key` + `prompt_override`). The migration runner is append-only; pre-auth data directories are deleted only while `app.debug.reset_pre_auth` is true (dev default), otherwise startup fails closed. To change schema, append a new migration and bump the version; never edit a released migration. `migrateDatabase` runs each version in one transaction.
+| Layer | Owner | Contract |
+|---|---|---|
+| System tier | `storage.SystemStore` | accounts, auth sessions/tokens, invites, `system_config` |
+| Profile tier | `storage.Manager` | APIs/connections/secrets, libraries, universes, characters, media index, `user.config` |
+| Chat tier | `storage.Manager.Chat` | settings, chatlog, drafts/groups, lorebook, party, images, favorites, FTS |
+| Space lifecycle | `space.Manager` | one `Space` per account; open, reuse, reap, delete |
+| Snapshots | `backup.Manager` | `<data>/backups/<timestamp>/` and staged restore |
 
-## Backup/restore (`server/src/storage/backup.go` + `server/src/backup/`)
+## Invariants
 
-`BackupData` VACUUM INTOs every system/profile/chat DB and copies `secret.key`, the system `session.key`, `universes/`, `characters/`, `images/`, `media/`, each profile's `shared/`, and the public `shared/`; `manifest.json` carries `format`/`version`/`files`. Admin routes create/list/detail/download-zip/delete snapshots under `<data>/backups`; `StageRestore` validates a snapshot (integrity plus each DB's `schema_version` against this binary's per-tier maximum, so a newer-build snapshot is refused before it replaces live data) and copies it into `<data>/.restore-staging` with `restore.pending.json`, and `main` calls `backup.ApplyPending` before bootstrap so the next start swaps `App_Core.db`/`users/`/`shared/` (current data moved aside). The swap is journaled in `restore.state.json`, every rename is verified, an interrupted swap is rolled back from the journal, and a rollback that cannot complete writes `restore.failed.json` and refuses startup with the old/stage paths. Restore is restart-applied, never live. `dbtool` uses the same storage functions.
+- One `*sql.DB` per open file; `SetMaxOpenConns(1)` plus WAL and pragmas attached to the DSN.
+- `storage` never imports a domain package; cross-tier references are explicit ids, never joins.
+- Each tier owns a `schema_version` row and changes only by appending a migration; never edit or reorder a landed migration.
+- Write mutations use `BEGIN IMMEDIATE`; multi-statement reads use `query_only=ON` plus a deferred `BEGIN`.
+- A chat id is allocated from the profile `config` counter before its file is created; delete closes the handle before removing the file and `-wal`/`-shm` sidecars.
+- `user` is a single row at id 1; `UpdateUserTx` runs read, patch, and write in one transaction.
+- Chat and image pull windows rely on `idx_chatlog_position` and `idx_image_position`; `chatlog.position` is the ordering scale, not `id`.
+- Backups use `VACUUM INTO` per database and copy `session.key`, per-profile `secret.key`, media/shared roots, and deployment defaults; `manifest.json` carries `format`, `version`, `created_at`, and `files`.
+- Staged restore validates integrity and schema, journals each rename, and applies before any storage handle opens.
+
+## Interface
+
+- `storage.Open` / `OpenSystem` / `CreateChat` / `Chat` / `DeleteChat` / `ChatIDs` / `BeginRead` / `BeginChatRead`.
+- `backup.Manager` `Create` / `List` / `Get` / `Delete` / `WriteZip` / `StageRestore` / `Pending`; `backup.ApplyPending` runs at startup.
+- `storage.CurrentSchemaVersions` reports the system, profile, and chat versions this build supports.
+
+## Failure modes
+
+- Missing chat file -> `storage.ErrChatNotFound`; missing typed row -> `storage.ErrNotFound`; blocked delete -> `storage.ErrInUse`.
+- A backup whose schema is newer than `CurrentSchemaVersions` is refused before live data is replaced.
+- A failed restore rolls back from the journal; an unrecoverable split writes `restore.failed.json` and refuses startup.
+- Broken backup folders are skipped by `List`; path-like names are rejected.
+- Idle reaping skips spaces with in-flight requests or active chat jobs.

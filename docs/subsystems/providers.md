@@ -1,21 +1,68 @@
-# Providers and connections (Tier 2)
+# Providers
 
-**Status:** unverified extraction 2026-11-24. The sections below were moved out of `AGENTS.md` so they leave the mandatory per-session context; they have **not** been checked against code yet. Verify against the owning symbols and `docs/generated/` before treating any claim as current, then drop this banner.
+## Status
 
-**Scope:** API rows, connection rows, protocol registry, transport, model catalogs, tokenizer choice, at-rest secrets.
+current
 
-**Owning code:** `server/src/api/`, `server/src/tokenizer/`, `server/src/secrets/`, `server/src/modelinfo/`
+## Scope
 
-Prose formatting is a straight extraction (one heading per former `AGENTS.md` bullet). The verification pass restructures it into invariants, flows, failure modes, and code-map symbols.
+Provider accounts and connections, protocol registry, endpoint resolution, outbound transport, secrets, token counting, and the model catalog.
+Image and media pipeline behavior belongs to `generation.md` (P3).
 
-## API abstraction (`server/src/api/`)
+## Owners
 
-Two-tier model; the split is strict, and **nothing provider-level is duplicated on a connection and nothing connection-level on an API**. An **API row** is a provider account: `name` label, strict `protocol` (`openai`|`koboldcpp`|`openrouter`|`nanogpt`), base URL (or endpoint policy), endpoint modes, `secret_name`, auth scheme, default headers, and an absolute concurrency cap. A **connection row** is one usable configuration on that account: **`type`** (`chat`|`image`|`multimodal`|`image_textgen`), `model`, tokenizer, provider-specific generation/image config, chat params, extra headers, its own concurrency, and an optional aggregate-router **`provider` selector** (blank = auto; `config.provider_sticky` hard-pins it with no cross-provider fallback). **The API has no type and no model; the connection has no protocol/base URL/auth.** The selector is not the API account label: it is the upstream provider slug used by aggregate routers. Chat bodies get `provider: {only:[slug], allow_fallbacks:false}` when sticky or `provider: {order:[slug], allow_fallbacks:true}` when soft; direct OpenAI/Kobold protocols ignore it, and `request_json` still wins. One API can back any number of connections, including a chat connection and an image connection at the same time; a connection type only has to be supported by the API's protocol (`ProviderSpec.ConnectionTypes`), and an omitted type defaults to `chat` when supported. Endpoint modes live on the API: `api` (base URL), `client` (effective browser/client IP + port), `fixed` (host/IP + port); `bridge` is reserved. Client mode carries per-API `source` (`auto|proxy|remote|hint`), `trust_proxy`, and `use_webrtc`; hints are IP literals and default to private/loopback/link-local. `ResolveAPI()` resolves protocol/endpoint/client/auth; `ResolveConnection()` inherits the API endpoint and overlays profile model/config. Endpoint policy lives only on the API row; connections carry no endpoint data. `GET /providers` is the strict catalog; presets include OpenAI-compatible, KoboldCpp native, OpenRouter (`https://openrouter.ai/api/v1`), and NanoGPT (`https://api.nano-gpt.com` with `/api/v1/chat/completions`, `/api/v1/models?detailed=true`, and `/api/v1/images/generations`). `ProviderSpec` carries `default_base_url`, default chat/models/image paths, and optional per-type `ModelsPaths` (NanoGPT: text `/api/v1/models?detailed=true`, images `/api/v1/image-models`); `ResolveAPI`/`ResolveConnection` put them on `ResolvedConnection`, `ResolveConnection` picks the catalog by connection type, and explicit `params.chat.path` / `params.image.path` still win. Model lists are filtered by connection type using the provider's `mode`/`category`/`output_modalities` (provider-supplied limits/pricing read from `detailed=true` payloads) and, for id-only catalogs (`/models` without capability metadata), `api.InferMode` (non-chat families first, then known chat families; a signal-free catalog stays unfiltered; strict zero matches are recoverable via the picker's show-all toggle); LiteLLM enrichment fills gaps. `GET /apis/{id}/models?type=` accepts an unsaved connection's type. A generic `openai` row whose base URL host matches a preset inherits that preset's paths (`EffectiveProvider`), so a NanoGPT URL saved under OpenAI-compatible still pulls `/api/v1/models` and chats at `/api/v1/chat/completions`. `GET /client-info` reports address candidates and effective endpoint; `GET /apis/{id}/models` and `GET /connections/{id}/models` use the resolved endpoint and enrich ids with cached LiteLLM metadata (`modelinfo`, 24h refresh, offline fallback) for context/output limits, pricing, mode, vision, and reasoning. `Client.Stream/ListModels/CheckHealth` and `BuildBody` dispatch through a **protocol registry** (`api/protocol.go`: `protocol{Stream,ListModels,CheckHealth,Body}`, `registerProtocol`; OpenAI in `openai.go`, KoboldCpp in `kobold.go`, unknown/empty protocol falls back to OpenAI). Adding a provider is a new file plus one registration; the facade never grows another branch. OpenAI-compatible chat completions or native KoboldCpp `/api/v1/generate` + `/api/extra/generate/stream` with a `{{system}}`/`{{messages}}` prompt template. **Outbound HTTP** is one scaffold (`api/http.go`): `DoRequest` builds the URL/headers/auth, `DoJSON` adds a bounded body read + `StatusError`, and `StatusError` maps non-2xx with a body snippet and `Retry-After` (seconds or HTTP-date). Chat, Kobold, model discovery, health probes, and image drivers all use it. Chat/image option objects ride as JSON sections under `params[SectionChat]` / `params[SectionImage]`; both sections must be JSON objects and are decoded into `ChatOptions`/`ImageOptions` and validated (`Validate`) on connection create/update, so invalid ranges/types fail with 400 instead of being silently dropped at generation time.
+`api` (rows, protocols, transport), `tokenizer` (counters), `secrets` (keys at rest), `modelinfo` (catalog cache).
 
-## Token counter (`server/src/tokenizer/`)
+## Overview
 
-`tokenizer.Counter` (`Count(text) int`, `Encoding() string`) chosen per connection: `ConnectionConfig.Tokenizer` direct override (known BPE names count exactly; anything else falls back to runes) → else inferred from model name (`gpt-4o` family → `o200k_base`, `gpt-4`/`gpt-3.5` → `cl100k_base`, prefix match otherwise) → else default `cl100k_base`. Real BPE via `pkoukk/tiktoken-go`; the rune fallback never errors — counting must not block the Scroll. Counters cached per encoding in a `sync.Map`.
+An API row is the provider account: protocol, base URL or endpoint policy, auth, headers, and absolute concurrency.
+A connection is one usable configuration on that account: type, model, tokenizer, params, extra headers, and concurrency.
+One API backs many connections; a connection never overrides the base URL or auth.
 
-## Secrets (`server/src/secrets/`)
+## Precedence
 
-AES-256-GCM at rest; master key is a 32-byte file `<data>/users/<id>/secret.key`, auto-generated on first boot (0600). Per-secret random nonce stored base64 in the spec's `salt` column; ciphertext base64 in `secret`; `account` is a normalized (trim/lowercase/`[a-z0-9]*`) grouping label. `Manager{Set, Get, Account, List (name/account, never plaintext), Exists, Delete}`. Errors: `ErrNotFound` (storage passthrough), `ErrInUse` (referenced), `ErrDecrypt` (wrong key/tamper — never silent garbage). **Strict reference policy:** `api.SecretChecker{Exists}` is injected into `api.Manager` (create/update reject unknown `secret_name`); `secrets.ReferenceChecker{SecretReferenced}` is injected into `secrets.Manager` (delete fails `ErrInUse` while an api references it). Both interfaces are consumer-defined → no import cycle; main wires both. `ResolvedConnection` carries `SecretName` + `AuthScheme` only — raw secret values never ride config; the transport resolves at call time. Auth-scheme mapping pinned in the api doc: bearer → `Authorization: Bearer`, x-api-key → `X-Api-Key`, none → no header (Connect & KeepAlive = transport work). `ListConnectionsForAPI` added (UI: connections under one api).
+- Connection fields supply model, tokenizer, params, and headers; API headers merge first and `extra_header` overrides per key.
+- Concurrency enforces both the API cap (default 2) and the connection cap (default 1), so effective parallelism is the lower.
+- Protocol is a closed set: `openai`, `koboldcpp`, `openrouter`, `nanogpt`; write paths reject unknown keys and readers fall back to the OpenAI dialect for legacy rows.
+- Endpoint modes: `api` uses the stored base URL; `fixed` uses host and port; `client` resolves the requesting client IP plus port; `bridge` is rejected as unimplemented.
+- Tokenizer: explicit connection tokenizer -> model-name inference -> `cl100k_base`; non-BPE values count runes.
+- Secrets: API config stores a secret name only; AES-256-GCM with a per-secret nonce and a per-profile 32-byte key file.
+- Model catalog: LiteLLM snapshot at `<data>/cache/litellm-models.json`, 24h TTL; a failed refresh keeps the previous catalog.
+
+## Ownership
+
+| Value | Owner | Notes |
+|---|---|---|
+| API row | `api.API` / `APIConfig` | protocol, base URL, endpoint, auth, headers, max concurrency |
+| Connection row | `api.Connection` / `ConnectionConfig` | type, model, tokenizer, params, extra headers, max concurrency |
+| Resolved target | `api.ResolveAPI` / `ResolveConnection` | folds API plus connection; no caller re-implements |
+| Chat options | `api.ChatOptions` | one parser; `OutputCap()` merges both cap spellings |
+| Image options | `api.ImageOptions` | path, timeout, request JSON at the transport boundary |
+| Protocol registry | `api.protocols` | OpenAI, KoboldCpp, OpenRouter, NanoGPT |
+| Secret at rest | `secrets.Manager` | encrypted blob plus nonce; list never returns plaintext |
+| Token counter | `tokenizer.ForConnection` | per connection, cached per encoding |
+| Catalog | `modelinfo.Service` | cache plus background refresh |
+
+## Invariants
+
+- No provider-level field on a connection and no type or model on an API row.
+- A connection type must be supported by the parent protocol: OpenAI, OpenRouter, and NanoGPT support chat, image, multimodal, and image_textgen; KoboldCpp supports chat.
+- Chat-capable types are `chat` and `multimodal`; image targets are `image` or `multimodal` with `multimodal.image`; `image_textgen` is a text stage.
+- Transport owns SSE parsing: idle cap 180s; in-band error objects and non-SSE 200 bodies fail as `apperr.ErrUpstream`.
+- Cache identity is `base URL + secret account + model` joined by NUL; connection ids do not matter.
+- Deletion is guarded: an API in use by connections -> 409; a secret referenced by an API config -> 409.
+- Losing a profile `secret.key` makes stored secrets unreadable with an explicit decrypt error.
+
+## Interface
+
+- `GET /providers`, `GET /client-info`, `/apis`, `/connections`, `/connections/{id}/models`, `/connections/{id}/test`, and `/connections/{id}/health`.
+- `api.ResolveAPI` / `ResolveConnection`, `api.NewClient`, `tokenizer.ForConnection`, `secrets.Manager`, and `modelinfo.Lookup`.
+- `GET /connections/{id}/models` uses the provider path for the connection type, so image and text catalogs stay separate.
+
+## Failure modes
+
+- Unknown protocol on write -> `400`; a legacy unknown row still dials as OpenAI.
+- Missing secret reference -> `400`; deleting a referenced secret or a parent API -> `409`.
+- Provider error, malformed stream, or empty reply -> `apperr.ErrUpstream` (`502`).
+- A stalled stream closes at the idle cap instead of hanging the job.
+- A wrong or missing `secret.key` reports `secrets.ErrDecrypt`, never silent garbage.

@@ -1,0 +1,82 @@
+# Plan — Generic LLM instruction & parse framework
+
+> **Status:** archived 2026-11-27. Landed/superseded record: frozen history,
+> not current behavior. Any `Remaining`, `Open questions`, `Gaps`, unchecked
+> box, or deferred list below is closed or carried in [PLAN.md](../../plans/PLAN.md);
+> never read it as pending work.
+
+**Status:** Landed 2026-11-20. Frozen record; see the banner above.
+
+## Motivation
+
+Several features share one shape: **send instructions to a connection, get a
+structured reply, parse it, and dispatch a side effect**:
+
+- `<preplan>` history state tracking (bespoke at the time; now a seeded from-provider rule)
+- future character expressions (`<expression name="angry"/>`)
+- inventory/scene/quest trackers
+- dice/roll declarations
+- guided universe/character generation (D-053)
+
+The retired `<state>` notes were the last bespoke block action; lorebook
+entries cover that use now. A generic framework keeps the next handler from
+adding another one-off parser and gives user-extensible behavior later.
+
+## Shape
+
+- A registered **action** describes one instruction:
+  - `Tag` (e.g. `db`, `expression`, `inventory`)
+  - `Instruction` builder (prompt block text; may depend on chat/entity state)
+  - `Parse(block string) (payload, error)` (strict, bounded)
+  - `Apply(ctx, chatID, payload) error` (handler; may emit events)
+  - `Scope` (main reply only / party reactions / own connection)
+- After the main stream, the pipeline strips known blocks in a fixed order,
+  records extracted metadata, then applies handlers that are enabled for the
+  chat. The `<preplan>` anchor is a separate from-provider rule today; `<db>`
+  is the built-in action.
+- Registry + per-action enable/toggle in chat settings; unknown/disabled
+  actions are stripped or left visible by policy (decide per action).
+- The first slice wrapped the then-existing blocks (`preplan`, `state`) as
+  built-in actions without changing wire output, proving the seam; `preplan`
+  later moved to the seeded rule and `state` was removed (D-125).
+
+### Landed slice
+
+`action.Action{Tag, MainOnly, Parse, Apply}` + `action.Run(ctx, text, actions,
+req) → {Visible, Blocks, Errors}`. Blocks are stripped only for registered
+tags (unknown tags stay visible), in slice order, and a parse/handler failure
+is collected instead of discarding the reply. `chat/actions.go` holds the
+ordered built-ins: `<db>` is strip-only (its command bodies run after the draft
+exists, gated by the chat `actions.db` toggle). The syntax lives once in
+`action.Pattern`; the `<preplan>` COT anchor is now a seeded from-provider
+rule, not an action.
+
+Still open: a generic per-action instruction builder (the `<db>` text is the one
+volatile action-writer contributor today), additional actions (expressions,
+trackers, guided generation), and the Risor seam. Per-chat action toggles are
+live (`actions.db`).
+
+## Scripting seam (future)
+
+Risor (or a comparable embedded script engine) can implement user-defined
+actions: the prompt instruction, parser, and handler are script functions with
+a small capability API (select an expression image,
+append a log event). Keep the Go registry authoritative: scripts register
+actions, not replace the pipeline. This is deliberately deferred until the
+built-in action shape is stable.
+
+## Non-goals
+
+- Not a general agent/tool-calling protocol in this plan; it is a bounded
+  reply-block contract around one generation.
+- Not a reason to make every prompt block an action: static instructions,
+  lorebooks, and history stay on the Scroll contributor path.
+
+## Related
+
+- Expressions: [entity-images.md](entity-images.md) (tagged galleries + a
+  selection hook) and D-056.
+- Lorebook entries: tracking text is an ordinary entry now (the former
+  model-written state-note `<state>` action was removed with D-125).
+- `<db>` is the only built-in action remaining; new blocks (expressions,
+  trackers, guided generation) register here.

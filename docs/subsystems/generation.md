@@ -1,17 +1,80 @@
-# Generation jobs and images (Tier 2)
+# Generation
 
-**Status:** unverified extraction 2026-11-24. The sections below were moved out of `AGENTS.md` so they leave the mandatory per-session context; they have **not** been checked against code yet. Verify against the owning symbols and `docs/generated/` before treating any claim as current, then drop this banner.
+## Status
 
-**Scope:** Job kinds/scheduling, adaptive pools, retries, SSE job events, image generation and drivers, textgen.
+current
 
-**Owning code:** `server/src/chat/jobs*.go`, `server/src/chat/pools.go`, `server/src/image/`, `server/src/media/`
+## Scope
 
-Prose formatting is a straight extraction (one heading per former `AGENTS.md` bullet). The verification pass restructures it into invariants, flows, failure modes, and code-map symbols.
+Provider-call execution inside one profile: job admission, queues, adaptive pools, retry, and replayable SSE job events, plus chat images, entity Imagine jobs, media storage, and the TTS seam.
+Reply and command semantics are [chat-reply.md](chat-reply.md); draft commit rules are [chat-drafts.md](chat-drafts.md); provider protocol and transport are [providers.md](providers.md).
 
-## Generation jobs + adaptive pools (`server/src/chat/jobs*.go`, M-jobs)
+## Owners
 
-Jobs are in-memory (queued/running/done/error/cancelled) with a background context, so a dropped client does not abort generation. Queue caps `user.config.generation.global_queue_max` / `per_chat_queue_max`; per-API/connection `max_concurrency`; target locks `(chat, member, type)`; priority text (reply/regenerate/party) > TTS (reserved) > image (`PriorityText=2`, `PriorityTTS=1`, `PriorityImage=0`). **Connection use** is one predicate table (`chat/connections.go`): `validateConnection(id, use)` (chat | image | image_text + multimodal image flag, all `ErrNotConfigured`), `resolveConnection` (validate → resolved endpoint/model), `generationFor` (secret fetch), shared by chat, party, image, and image-textgen. `newGroupID` is clock-tick safe (atomic sequence suffix). Adaptive pools keyed by `(api URL, secret account label, aggregate-router provider selector when set, model)`; distinct account labels force separate pools for the same URL/provider/model, while blank or identical labels share one. The key also carries the API row id as the fallback when the row has no base URL of its own (a preset default base URL, or a `client`/`fixed` endpoint whose URL is derived per request), so those rows still sum their connection caps instead of collapsing to one slot; `client` mode keeps the resolved per-client URL in the key, so different browser endpoints stay separate pools. Connection types do not split the pool; a forced upstream provider does because it is a separate quota, while a soft selector is a preference and stays in the shared pool. Pools outlive a chat close (learned capacity and cooldown survive) and are pruned only after an hour idle. Pool ceiling = sum of matching connection caps clamped to `pool_max`; memory cap starts at the ceiling, drops to remaining active concurrency on 429/503/quota, resets the increment timer on retryable failures, and increments by one after a success + timer (the 1s ticker also performs pending increments and reconciliation). Network failures reset the timer without reducing the cap; auth/validation fail the request with a notification and do not reset the timer. A 429/503 `Retry-After` raises the retry wait when adaptive pools are disabled (capped by `max_cooldown_secs`); with them enabled the pool's admission cooldown enforces it. Attempts retry only before the first delta, with exponential backoff capped by `max_retry_wait_secs` and `max_attempts`. Submissions share `JobManager.enqueue` (`chat/jobs_submit.go`): generation resolution, queue-cap check + registry insert under one lock, job construction, and the `queued` event live once; text jobs dedupe request ids, image jobs never do. `/chats/{id}/jobs` lists chat views and `GET /jobs/{jobID}` reads any submitted job (entity images use chat 0); `/chats/{id}/jobs/{jobID}/cancel` cancels, `/jobs/clear` clears queued, `/jobs/cancel-active` cancels running; restart loses jobs (no job table). Kind→runner table (`registerRunners`): `reply`, `regenerate`, `regenerate_draft`, `continue`, `party`, `image`, `entity_image`, each with optional cancel/fail hooks; TTS/ASR register a runner instead of adding scheduler branches. `ReplyEvent.Member` is a stream slot (`StreamMain` 0, `StreamUniverseReaction` -1, `StreamPartyGroup` -2), never the turn's owner/target metadata.
+`image` (driver registry, request and result guards), `media` (asset paths, MIME mapping, containment), `tts` (placeholder provider seam).
 
-## Image generation (`server/src/image/` + `server/src/chat/image.go` + `server/src/storage/image.go`, M-image)
+## Overview
 
-Connection types are `chat | image | multimodal | image_textgen`; `multimodal` carries capability flags `image`/`audio_generate`/`audio_stream`/`documents` (an image target is `image`, or `multimodal` with `image: true`). `image_textgen` is a chat-transport-compatible fourth type used only to generate image prompts — it is excluded from normal chat selection (`isChatConnectionType` = `chat | multimodal`). An image target connection owns `image_textgen_pre/post` (system instruction + request guidance for the text model that *writes the image description*; defaults live in `defaults/defines/instructions.json user.image`), `image_width/height/steps/cfg`, `image_prompt` (template applied to the generated description: `{{prompt}}` is replaced, a template without it is a prefix, empty passes through), `image_negativeprompt` (resolve-only), `image_focus_instructions` (one reference string per focus type `free|blank|env|user|npc|active`; the image target connection overrides keys, missing keys fall back to the shipped map, and `blank` is empty; two-step prompts render one subject-neutral `Image focus: <reference or /img text>` slot, and bare `/img` selects `free`), and the **active scenario** contributes `image_style` (scenario-scoped: switching scenarios switches the bias). **Settings precedence:** built-in defaults → `user.config.image` → active scenario `image_style` → image target connection → chat `image.settings` patch (stored merged, so partial PATCHes accumulate; connection IDs are validated as image-capable / text-capable). The connection-defaults layer follows the chat patch's effective `image_connection`, so switching the image target switches its sizes/templates, while an explicit patch field still wins. Chat patches support `clear` to return fields to inherited values; an explicit `image_connection: 0` means none, and `SessionInfo.image_inherited` exposes the pre-chat layer for per-field reset UI. `image_textgen_pre/post` fall back to the chat/universe connection when `image_text_connection` is 0 — there is no universe pre/post. **Two modes:** native multimodal connections route to the registered `native` driver (`NativeChat`: one OpenAI-compatible chat-completions request with `modalities:["image","text"]`, reading message images/content parts/data and merging `params.image.request_json` last; native prompts replace the textgen pre/post with a direct-image instruction since there is no prompt-writing stage); everything else is two-step — a textgen call through the job manager builds the prompt from the Scroll context (history limited to `max(max_tokens, max_turns)`: include until BOTH minimums are met) plus pre/style/scenario/focus tail, then the two-step driver posts to `<base><params.image.path>` (default `/images/generations`), sniffs both `b64_json` and `url` results, and merges `params.image.request_json` last. A `url` result is fetched only over http(s), is refused when it resolves to loopback/private/link-local unless the provider endpoint itself is local, is size-capped, and is accepted only when the sniffed type is `image/*`; every redirect hop is re-checked and the transport dials only a vetted IP, while `image.trust_proxy` (profile setting, default off) trusts the configured HTTP proxy instead. Drivers are a registry (`image/driver.go`: `Register`/`Select`, defaults `openai` two-step and `native`; `params.image.provider` selects explicitly and a capability mismatch is an error, not a silent fallback). **Jobs:** `StartImage` writes an `image` row and enqueues `Kind=image` on target `(chat,0,image)`; priorities are `PriorityImage=0 < PriorityTTS=1 < PriorityText=2`, so image work never outranks text; cancellation/errors update the row. **Display:** images are display-only rows sorted by `position` on the same scale as chatlog (`NextImagePosition` = max+1000); they are never chatlog rows or Scroll input. Manual requests anchor to the latest assistant turn (origin `manual`, or `manual-raw` for `/image`); a reply's regex-command image records the producing draft key and `CommitTurnGroup` re-anchors it to the committed reply (the prompt anchor is only provisional). A scene/auto image regenerated with an explicit inspector prompt stores a `prompt_override`, skips textgen, and keeps that prompt; a plain retry regenerates the scene description. **Trigger:** image generation is data, not a separate subsystem: a regex rule with `command` runs `/image $1` (or another supported image form) per match. The shipped profile rule `image_tag` finds `<image>(.*?)</image>` and is seeded once into `user.config.regex`; card rules can add their own trigger. Request-side (`to_provider`) commands run once at send time; response-side (`from_provider`) commands run after the main reply, party replies, universe reactions, and their regenerations (each anchored to the triggering/user turn). **Assets:** the `media` store writes `<data>/images/<chatID>/<imageID>.<ext>` (layout, MIME→extension, chat-folder deletion, and the data-root containment guard live in `server/src/media`) plus SQLite metadata (MIME/width/height/seed/steps/cfg/variant_of/provider/model/error). Routes: `GET/POST /chats/{id}/images`, `GET /chats/{id}/images/{imageID}` (bytes), `POST /chats/{id}/images/{imageID}/regenerate` (variant/retry with size/steps/CFG/seed/prompt overrides; copies the source row, sets `variant_of` to the group root, and queues the normal job), `DELETE /chats/{id}/images/{imageID}`; job events `image_start`/`image_done`/`image_error` carry the row. UI: inline position-based cards in history with variant arrows (regenerated rows collapse into one card per original, newest ready selected) and thumbnail collapse, `image-inspector` (metadata + override form + regenerate/retry/delete), `media-rail` (whose header owns the global image-row preference in `user.config.layout` and keeps pop-out plus explicit expand-all/collapse-all row buttons in the docked, collapsed, and popped-out states), periodic refresh while `queued|generating`, `/image <prompt>` (direct text→image) + `/img <focus|text>` (text model writes the description; focus `free|blank|env|user|npc|active`, any other text is the focus instruction, bare `/img` = `/img free`), the **Image lab** debug tab (Debug window Images tab; no separate menu entry), Settings → Images defaults, per-chat overrides in chat settings, connection form multimodal capabilities + image variables, scenario `image_style`. Image placement editing (insert at a point, move/reorder across turns, group delete, regenerate in place, single/gallery viewer) is planned in `docs/plans/image-history-editing.md` (D-110); it reuses the real `image.position` scale rather than appending.
+One in-memory `JobManager` per profile owns submission, scheduling, event replay, and adaptive pools.
+A job is the unit of background work: it runs on a background context, so a dropped SSE subscriber never cancels it, and a restart loses it.
+Image work shares the queue at the lowest priority and never enters text streaming.
+
+## Precedence
+
+Admission: resolve the generation -> queue-cap check and registry insert in one lock section -> `queued` event; text jobs dedupe request ids, image jobs are always new work.
+Dispatch: priority desc (`PriorityText=2`, `PriorityTTS=1`, `PriorityImage=0`), then `created_at`, then id; a start needs a free target lock, API slot, connection slot, and pool memory.
+Caps: global 32 and per-chat 32 from `user.config.generation`; API cap default 2; connection cap default 1; pool ceiling is the sum of matching connection caps clamped to `pool_max`.
+Retry: only before the first delta and under `max_attempts`; `apperr.ErrUpstream` is terminal; 401/403 auth, 400/404/422 validation, 429/503 concurrency, other 5xx or transport errors network.
+Pool key: durable base URL (or the API row id when the URL is absent or derived per request), normalized secret account, forced upstream provider, and model; connection type never splits a pool.
+Pool memory: starts at the ceiling, drops to active concurrency on 429/503 (floor `min_concurrency`), holds a cooldown, increments one per success after the timer, and is evicted after one idle hour.
+
+## Ownership
+
+| Concern | Owner | Contract |
+|---|---|---|
+| Job registry | `JobManager` | in-memory states, queue order, target locks, retention |
+| Job kinds | `runners` table | reply, regenerate, regenerate_draft, continue, party, image, entity_image |
+| Transport call | `JobManager.call` | resource acquire, retry, `throttled` event |
+| Adaptive pool | `adaptivePool` / `PoolKey` | memory, cooldown, failure streak, idle prune |
+| Scene image | `runImageJob` | two-step or native prompt, variants, row status |
+| Entity Imagine | `StartEntityImage` / `runEntityImageJob` | gallery asset from an admission snapshot |
+| Media store | `media.Store` | `<kind>/<chatID>/<name><ext>` and containment |
+| Driver registry | `image.Register` / `image.Select` | closed set; no silent fallback |
+
+## Invariants
+
+- Queue-cap check and registry insert are one critical section; a rejected submission never leaves a job.
+- A target lock is keyed by chat, member, turn, draft, and operation type; one job runs per target.
+- API and connection slots are acquired per call and released when it returns; post-processing retains only the target lock.
+- Retry happens only before any delta is emitted, so a retried stream cannot duplicate visible text.
+- `throttled` carries attempt, max attempts, retry-after seconds, and the network flag; terminal errors carry `apperr.Code`.
+- `PoolKey` ignores connection ids and connection types; rows without a durable URL share only within their API row.
+- 429/503 drops capacity to current active work and never below `min_concurrency`; success restores one slot per timer.
+- Pools outlive a chat close; only an idle hour evicts a pool, so another chat keeps its learned capacity.
+- Image jobs snapshot effective image settings at admission; execution never re-reads a later profile or chat edit.
+- A scene image with a raw or inspector prompt skips textgen; otherwise the text model writes the prompt and the prompt is persisted before the provider call.
+- Image bytes are sniffed and must be `image/*`; a result URL is http(s), capped, redirect-limited, and refused for loopback/private targets unless the provider itself is local.
+- Entity Imagine uses the profile image layer and captured generation; it writes one gallery asset tagged `generated` with the final prompt as note.
+- Media paths are relative; `Abs` rejects any escape from the data root, and deleting a chat removes its asset tree.
+- `tts` has no runner; a provider adapter plus a `PriorityTTS` runner is the extension point.
+
+## Interface
+
+- `POST /chats/{id}/reply`, `/continue`, `/regenerate`, `/drafts/{draftKey}/regenerate`, `/party/generate`, `/images`, `/images/{imageID}/regenerate`.
+- `GET /chats/{id}/jobs`, `/jobs/{jobID}`, `/jobs/{jobID}/events` (`after` or `Last-Event-ID`), `POST /jobs/{jobID}/cancel`, `/jobs/clear`, `/jobs/cancel-active`, `GET /generation/limits`.
+- `POST /characters/{id}/images/generate`, `POST /universes/{name}/images/generate`, `GET /jobs/{jobID}` for chatless entity jobs.
+- `JobManager` `StartReply` / `StartContinue` / `StartRegenerate` / `StartRegenerateDraft` / `StartParty` / `StartImage` / `RegenerateImage` / `StartEntityImage`; `Subscribe`; `WaitJob`.
+- `media.Store` `Write` / `WriteBatch` / `Delete` / `DeleteChat` / `Abs`; `image.Select`; `tts.Provider`.
+- Job events: `queued`, `start`, `delta`, `reasoning`, `retract`, `done`, `party_start`, `party_delta`, `party_retract`, `party_reasoning`, `party_done`, `party_error`, `image_start`, `image_done`, `image_error`, `throttled`, `cancelled`, `error`, `snapshot`, `job_done`.
+
+## Failure modes
+
+- A full global or chat queue -> `apperr.ErrQueueFull` (`429`) with the rejecting limit; a duplicate text request id returns the retained job.
+- A busy target queues behind the running job instead of starting; cancelling a queued job runs its cancelled hook and publishes terminal events.
+- Provider auth or validation failures are terminal; upstream, malformed, or empty replies fail the job; the reply path keeps the user turn.
+- A stalled stream closes at the transport idle cap; a job stream disconnect leaves the job running and replayable.
+- Restart marks `queued|generating` image rows `interrupted`; all in-memory jobs are lost.
+- Missing or non-image image connection -> `apperr.ErrNotConfigured`; an unauthenticated public target is rejected before the call.
+- A driver that cannot serve the requested mode -> `image.Select` error; there is no fallback driver.
+- A result URL that resolves local, a non-image body, or an oversized download -> provider error; no media asset is stored.
+- An image media write or row update failure sets the row `error` and publishes `image_error`; an entity gallery write failure fails the job.
