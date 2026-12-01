@@ -34,7 +34,8 @@ describe("appearance settings", () => {
     expect(root.textContent).toContain("Typography");
     expect(root.textContent).toContain("Palette");
     expect(root.textContent).toContain("Advanced");
-    expect(root.querySelectorAll('input[type="range"]')).toHaveLength(3);
+    expect(root.querySelectorAll("ui-slider")).toHaveLength(3);
+    expect(root.querySelector('input[type="range"]')).toBeNull();
     expect(root.querySelector("select")).toBeTruthy();
     expect(root.querySelectorAll('input[type="color"]')).toHaveLength(11);
     expect(root.querySelector("textarea")).toBeTruthy();
@@ -42,7 +43,8 @@ describe("appearance settings", () => {
 
   it("previews font size changes through the document variables", async () => {
     const el = await mount();
-    const range = el.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
+    const slider = el.shadowRoot!.querySelector("ui-slider") as HTMLElement;
+    const range = slider.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
     range.value = "18";
     range.dispatchEvent(new Event("input", { bubbles: true }));
     await el.updateComplete;

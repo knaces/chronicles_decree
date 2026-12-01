@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { PartyConfig, PartySettings } from "../api/types";
 import {
   chatPartyPatch,
-  DEFAULT_PARTY_SETTINGS,
   effectiveParty,
   profilePartyPatch,
   settingsDraft,
@@ -10,6 +9,40 @@ import {
   triggerDraft,
   triggerSummary,
 } from "./party";
+
+// Shipped defaults pinned by the server test; the client no longer mirrors
+// them at runtime.
+const DEFAULT_PARTY_SETTINGS: PartySettings = {
+  enabled: true,
+  trigger_mode: "normal",
+  party_response: "grouped",
+  universe_response: "user",
+  sort: "position",
+  group_connection: "party",
+  chain_limit: 4,
+  party_response_connection: 0,
+  party_generation_connection: 0,
+  display: "both",
+  party_generation: {
+    single: "",
+    single_sticky: "",
+    group: "",
+    group_sticky: "",
+    post_instruct: "",
+    post_instruct_piggyback: "",
+  },
+  universe_generation: {
+    user: { header: "", footer: "", final_instruct: "" },
+    party: {
+      pacing: { select: [], index: 0 },
+      header: "",
+      footer: "",
+      post_instruct: "",
+      final_instruct: "",
+      connection_id: 0,
+    },
+  },
+};
 
 function cfg(patch: Partial<PartyConfig> = {}): PartyConfig {
   return { ...patch };
@@ -167,7 +200,7 @@ describe("party settings draft", () => {
 
   it("keeps profile-only keys and splits generation from party", () => {
     const existing = { custom: 1 };
-    const draft = settingsDraft(existing, effectiveParty(existing));
+    const draft = settingsDraft(existing, effectiveParty(existing, {}, DEFAULT_PARTY_SETTINGS));
     const patch = profilePartyPatch({ ...draft, pacing_index: 1, party_post: "P" }, existing);
     expect(patch.custom).toBe(1);
     expect(patch.party_generation).toBeUndefined();

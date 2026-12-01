@@ -47,7 +47,7 @@ Pull window: `before` (position, exclusive) or `focus` -> filters -> newest-firs
 - `position` orders history; range delete removes turns and optionally their image rows in one transaction, then marks later prompts stale.
 - Turn and image reads are bounded newest-first windows (`before`/`limit`, `has_more`/`next_before`); the UI keeps one virtualized tail and pulls older pages on demand.
 - A branch copies settings, roster, favorites, chat lorebook, turns, and anchored images into the destination DB in one transaction; media files are compensating and the source is never modified.
-- Favorites store `scope`/`book`/`name` references; edits resolve through the owning book, and a deleted entry resolves as `missing` and can only be unstarred.
+- Favorites store `scope`/`book`/`name` references; edits resolve through the owning book, and a deleted entry resolves as `missing` and can only be unstarred. A new note from the star panel creates a transient, ignore-budget, every-turn chat entry at priority 10000.
 - FTS5 is external-content over `chatlog`; its triggers are the only writers, so reply, edit, delete, and branch paths carry no search code.
 - Search never attaches chat DBs: profile scope fans out over at most 100 chats, merges by `bm25`, then recency, and paginates the merged page.
 - Party row 0 is the user; NPC ids come from a monotonic counter (`party.next_id`) that survives deletion.

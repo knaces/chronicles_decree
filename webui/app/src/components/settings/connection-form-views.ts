@@ -2,7 +2,6 @@
 // connections settings screen. The host owns state and persistence; these
 // functions only render, so the controller stays about selection/loading.
 import { html } from "lit";
-import type { TemplateResult } from "lit";
 import { getClientIPHint } from "../../state/client-address";
 import { advancedFromChat, splitParams } from "../../state/chat-options";
 import type { ChatDraft } from "../../state/chat-options";
@@ -16,10 +15,12 @@ import type {
   ClientAddressInfo,
   Connection,
   ConnectionTest,
+  ConnectionType,
   ImageDefaults,
   ModelInfo,
   ProviderSpec,
 } from "../../api/types";
+import { CONNECTION_TYPES } from "../../api/types";
 
 export const TOKENIZERS: [string, string][] = [
   ["", "Auto (infer from model)"],
@@ -95,17 +96,13 @@ export function detectProviderForURL(
   });
 }
 
-export type ConnectionType = "chat" | "image" | "multimodal" | "image_textgen";
-
-const ALL_CONNECTION_TYPES: ConnectionType[] = ["chat", "image", "multimodal", "image_textgen"];
-
 // connectionTypesFor is the protocol capability list the connection type
 // picker offers. The API row itself has no type; this is where it lives.
 export function connectionTypesFor(provider?: ProviderSpec): ConnectionType[] {
   const types = (provider?.connection_types ?? []).filter((type): type is ConnectionType =>
-    (ALL_CONNECTION_TYPES as string[]).includes(type),
+    (CONNECTION_TYPES as readonly string[]).includes(type),
   );
-  return types.length ? types : ALL_CONNECTION_TYPES;
+  return types.length ? types : [...CONNECTION_TYPES];
 }
 
 // defaultConnectionType prefers chat when the protocol supports it.
@@ -142,7 +139,6 @@ export interface ConnectionFormHost {
   providerForApi(id: number): ProviderSpec | undefined;
   apiFor(id: number): API | undefined;
   apiLabel(id: number): string;
-  apiOptions(selected?: number): TemplateResult[];
   saveAPI(e: Event, existing?: API): Promise<void>;
   deleteAPI(id: number): Promise<void>;
   detectAddress(): Promise<void>;
@@ -390,6 +386,12 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
       badge: m.mode && m.mode !== "chat" ? m.mode : undefined,
     }));
     const test = host._test;
+    const apiPickerOptions: PickerOption[] = host._apis.map((a) => ({
+      key: String(a.id),
+      label: a.name || a.protocol,
+      meta: `${a.protocol} #${a.id}`,
+      keywords: [a.protocol],
+    }));
     const typeOptions = connectionTypesFor(provider);
     const type = typeOptions.includes(host._connectionType) ? host._connectionType : typeOptions[0];
     const isChat = type !== "image";
@@ -403,12 +405,18 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
         generation settings. The same API can back chat and image connections.
       </div>
       <form class="grid" @submit=${(e: Event) => host.saveConnection(e, c)}>
+        <input type="hidden" name="api_id" .value=${String(apiId ?? "")} />
         <label>name <ui-help label="connection name" text="Label for this connection in chat, party, and image pickers."></ui-help> <input name="name" .value=${c?.name ?? ""} /></label>
         <label>provider endpoint <ui-help label="provider endpoint" text="API account that supplies the protocol, endpoint, and secret. Connections only carry type/model/generation settings."></ui-help>
-          <select
-            name="api_id"
-            @change=${(e: Event) => {
-              const id = Number((e.target as HTMLSelectElement).value);
+          <ui-picker
+            .items=${apiPickerOptions}
+            .value=${String(apiId ?? "")}
+            searchable
+            search-placeholder="search endpoints…"
+            placeholder="choose a provider endpoint…"
+            empty-text="no provider endpoints"
+            @change=${(e: CustomEvent<PickerChangeDetail>) => {
+              const id = Number(e.detail.key);
               host._connectionApiId = id;
               host._apiProtocol = host.apiFor(id)?.protocol ?? "openai";
               const supported = connectionTypesFor(host.providerForApi(id));
@@ -417,9 +425,7 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               }
               void host.loadModels(id, true, host._connectionType);
             }}
-          >
-            ${host.apiOptions(Number(apiId))}
-          </select>
+          ></ui-picker>
         </label>
         <div class="full hint">
           ${api ? `Via ${api.name || api.protocol}  |  ${api.protocol}  |  ${authSummary(api)}` : "Choose a provider endpoint."}

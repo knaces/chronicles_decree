@@ -195,11 +195,6 @@ export class ContextInspector extends LitElement {
         grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
         gap: 6px;
       }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
-      }
       input,
       select {
         font: inherit;

@@ -25,6 +25,7 @@ Application listen host: `-listen` > `CHRONICLES_LISTEN` > `system.listen` > `ap
 Application port: `-port` > `CHRONICLES_PORT` > `system.port` > `app.port`; `-listen` cannot be combined with a nonzero `-port`.
 Other application values come from explicit flags/env or `defaults/configs` (`app.sqlite.*`, spaces, companion, server compression).
 Profile values: `defaults/defines` plus `defaults/configs` materialize into `user.config`; the profile copy is the runtime value and shipped files are never re-read per request.
+JSONC templates accept `//`/`/* */` comments and `<<< ... >>>` raw text blocks; `jsonc.Expand` runs before strict JSON decode.
 Layered values: `builtin defaults -> user.config.<domain> -> domain customize -> universe_settings.<key>`.
 `PATCH /user` uses `sparse.MergeDeep`: objects merge, `null` deletes, arrays/scalars replace, and `clear` wins over a value in the same patch.
 `chatsettings.Merge` applies the same precedence to typed chat override structs; clear and unknown keys are rejected.
@@ -45,7 +46,7 @@ Layered values: `builtin defaults -> user.config.<domain> -> domain customize ->
 - `seed.Service.ApplyMissing` writes only leaves a profile lacks; a second open is a no-op, and a shipped version bump never overwrites an edited leaf.
 - `POST /profile/seeds/reimport` rewrites only selected units; `mode:"skip"` previews and is idempotent.
 - Per-universe generation overrides live in the profile `universe_override` table, never on a card.
-- Profile reset clears content and `profile_seed`, then re-applies missing values; `ui`, `layout`, `history`, and `debug` survive.
+- Profile reset clears content and `profile_seed`, then re-applies missing values; API connections, secrets, and account state survive unless `clear_connections` is set; `ui`, `layout`, `history`, and `debug` survive.
 - `GET /profile/effective` is the one inherited-value read; the client caches it and never mirrors a shipped baseline.
 - Missing `configs/profile.json` is a startup error; there is no Go fallback prompt copy.
 - `0` is a real stored value in Scroll settings (`rebuild_turns: 0` means auto); absent and `0` both resolve as documented by the engine.

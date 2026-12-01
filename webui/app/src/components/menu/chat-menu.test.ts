@@ -37,10 +37,22 @@ function itemButton(el: HTMLElement, label: string): HTMLButtonElement {
 }
 
 function directGlobalLabels(el: HTMLElement): string[] {
-  const panel = appMenu(el).shadowRoot!.querySelector('[data-panel-path="global"]')!;
+  const panel = globalPanel(el);
   return [...panel.children]
     .map((child) => child.querySelector("button")?.textContent?.trim() ?? child.textContent?.trim() ?? "")
     .filter(Boolean);
+}
+
+function globalPanel(el: HTMLElement): HTMLElement {
+  return appMenu(el).shadowRoot!.querySelector('[data-panel-path="global"]') as HTMLElement;
+}
+
+function compressor(el: HTMLElement): HTMLElement & { updateComplete: Promise<unknown> } {
+  const control = globalPanel(el).querySelector("compress-control") as
+    | (HTMLElement & { updateComplete: Promise<unknown> })
+    | null;
+  if (!control) throw new Error("compress control not found");
+  return control;
 }
 
 async function openGlobal(el: HTMLElement): Promise<void> {
@@ -80,7 +92,7 @@ describe("chat menu", () => {
     expect(index("Universes")).toBeGreaterThan(0);
     expect(index("Settings")).toBeGreaterThan(index("Universes"));
     expect(index("Debug")).toBeGreaterThan(index("Settings"));
-    expect(labels[labels.length - 1].startsWith("Compress")).toBe(true);
+    expect([...globalPanel(el).children].at(-1)?.querySelector("compress-control")).toBeTruthy();
     expect(index("Generation")).toBeLessThan(index("Universes"));
   });
 
@@ -145,10 +157,12 @@ describe("chat menu", () => {
     let toggled = 0;
     el.addEventListener("toggle-compressor", () => toggled++);
     await openGlobal(el);
-    itemButton(el, "Compress:").click();
+    const control = compressor(el);
+    await control.updateComplete;
+    control.shadowRoot!.querySelector("button")!.click();
     await appMenu(el).updateComplete;
     expect(toggled).toBe(1);
-    expect(appMenu(el).shadowRoot!.querySelector('[data-panel-path="global"]')).toBeTruthy();
+    expect(globalPanel(el)).toBeTruthy();
   });
 
   it("keeps Global open while changing the compressor rate", async () => {
@@ -157,15 +171,16 @@ describe("chat menu", () => {
     const rates: number[] = [];
     el.addEventListener("compressor-rate", (e) => rates.push((e as CustomEvent).detail));
     await openGlobal(el);
-    const slider = appMenu(el).shadowRoot!.querySelector(
-      '[data-panel-path="global"] input[type="range"]',
-    ) as HTMLInputElement;
-    expect(slider).toBeTruthy();
-    slider.value = "75";
-    slider.dispatchEvent(new Event("change", { bubbles: true }));
+    const control = compressor(el);
+    await control.updateComplete;
+    const slider = control.shadowRoot!.querySelector("ui-slider") as HTMLElement;
+    const input = slider.shadowRoot!.querySelector('input[type="range"]') as HTMLInputElement;
+    expect(input).toBeTruthy();
+    input.value = "75";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
     await appMenu(el).updateComplete;
     expect(rates).toEqual([0.75]);
-    expect(appMenu(el).shadowRoot!.querySelector('[data-panel-path="global"]')).toBeTruthy();
+    expect(globalPanel(el)).toBeTruthy();
   });
 
   it("mirrors the action buttons in a More menu for narrow headers", async () => {

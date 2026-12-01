@@ -13,6 +13,7 @@ import type {
 } from "../../api/types";
 import { confirmAction } from "../overlays/prompt-dialog";
 import { subscribeChange } from "../../state/changes";
+import { lastChatConnection, rememberChatConnection } from "../../state/last-connection";
 import "../ui/ui-picker";
 import "../ui/entity-avatar";
 import "../ui/pick-panel";
@@ -292,12 +293,8 @@ export class ChatExplorer extends LitElement {
   private syncConnectionSelection(preferred?: Connection): void {
     const ids = new Set(this._connections.map((c) => String(c.id)));
     if (this._connection && ids.has(this._connection)) return;
-    let remembered = "";
-    try {
-      remembered = localStorage.getItem("chronicles.lastChatConnection") ?? "";
-    } catch {
-      remembered = "";
-    }
+    const rememberedId = lastChatConnection();
+    const remembered = rememberedId ? String(rememberedId) : "";
     const pick = preferred && ids.has(String(preferred.id))
       ? preferred
       : remembered
@@ -437,13 +434,7 @@ export class ChatExplorer extends LitElement {
       this._selectedPrompts = [];
       this._promptFilter = "";
       this._name = "";
-      try {
-        if (Number(this._connection) > 0) {
-          localStorage.setItem("chronicles.lastChatConnection", this._connection);
-        }
-      } catch {
-        // storage unavailable
-      }
+      rememberChatConnection(this._connection);
       await this.load();
       this.open(info.id);
     } catch (err) {

@@ -983,6 +983,7 @@
 | `webui/app/src/components/chat/party-settings-form.test.ts` | keeps instruction sets collapsed under one summary per group |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | party settings form |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | puts one connection and the method first in each generation group |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | stores the pacing option index as a number |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | writes one connection for both party call kinds |
 | `webui/app/src/components/chat/prompt-bar.test.ts` | keeps Enter as a newline on a touch-first device |
 | `webui/app/src/components/chat/prompt-bar.test.ts` | prompt bar mobile composer |
@@ -1104,6 +1105,10 @@
 | `webui/app/src/components/menu/commands.test.ts` | bubbles and composes so the app shell receives menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | menu commands |
 | `webui/app/src/components/menu/commands.test.ts` | prefers a registered command handler over bubbling events |
+| `webui/app/src/components/menu/compress-control.test.ts` | compress control |
+| `webui/app/src/components/menu/compress-control.test.ts` | reflects the stored rate and emits percent changes as a 0-1 rate |
+| `webui/app/src/components/menu/compress-control.test.ts` | renders the toggle and hides the rate while compression is off |
+| `webui/app/src/components/menu/compress-control.test.ts` | toggles through the shared menu command |
 | `webui/app/src/components/menu/controller.test.ts` | MenuController |
 | `webui/app/src/components/menu/controller.test.ts` | cancels a pending leave when the pointer returns |
 | `webui/app/src/components/menu/controller.test.ts` | closeAll restores focus to the root and reset clears state |
@@ -1511,6 +1516,9 @@
 | `webui/app/src/state/error-boundary.test.ts` | reports rejected promises |
 | `webui/app/src/state/error-boundary.test.ts` | reports uncaught errors with their source |
 | `webui/app/src/state/error-boundary.test.ts` | shell error boundary |
+| `webui/app/src/state/format.test.ts` | format helpers |
+| `webui/app/src/state/format.test.ts` | formats exact counts and the invalid fallback |
+| `webui/app/src/state/format.test.ts` | formats unix seconds, milliseconds, and Date values as full date+time |
 | `webui/app/src/state/grouping.test.ts` | instruction grouping |
 | `webui/app/src/state/grouping.test.ts` | normalizes only string keys |
 | `webui/app/src/state/grouping.test.ts` | overrides defaults key by key and keeps explicit empties |
@@ -1534,6 +1542,9 @@
 | `webui/app/src/state/jobs.test.ts` | labels kinds and image jobs |
 | `webui/app/src/state/jobs.test.ts` | labels state, queue position, and member |
 | `webui/app/src/state/jobs.test.ts` | only queued and running jobs can be cancelled |
+| `webui/app/src/state/last-connection.test.ts` | last chat connection |
+| `webui/app/src/state/last-connection.test.ts` | remembers a positive id and ignores invalid values |
+| `webui/app/src/state/last-connection.test.ts` | returns 0 when unset |
 | `webui/app/src/state/layout.test.ts` | accepts snake_case and camelCase |
 | `webui/app/src/state/layout.test.ts` | clamps at the bounds and ignores other keys |
 | `webui/app/src/state/layout.test.ts` | clamps out-of-range values and rounds |
@@ -1637,6 +1648,9 @@
 | `webui/app/src/state/rails.test.ts` | keeps both rails independent on a wide layout |
 | `webui/app/src/state/rails.test.ts` | rail state |
 | `webui/app/src/state/rails.test.ts` | restores the docked rail after a child window |
+| `webui/app/src/state/reorder.test.ts` | keeps the order at the edges |
+| `webui/app/src/state/reorder.test.ts` | moves an item by delta without mutating the input |
+| `webui/app/src/state/reorder.test.ts` | reorder |
 | `webui/app/src/state/reply-runtime.test.ts` | appends deltas and records errors |
 | `webui/app/src/state/reply-runtime.test.ts` | parses direct and two-step image commands |
 | `webui/app/src/state/reply-runtime.test.ts` | refreshes and pokes the compressor when a reply completes |

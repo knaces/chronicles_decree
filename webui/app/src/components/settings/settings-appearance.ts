@@ -13,6 +13,7 @@ import {
 } from "../../state/ui";
 import { toast } from "../../state/toast";
 import "../ui/ui-help";
+import "../ui/ui-slider";
 
 const COLOR_FIELDS: { key: keyof UiColors; label: string }[] = [
   { key: "bg", label: "Background" },
@@ -57,19 +58,6 @@ export class SettingsAppearance extends LitElement {
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--muted);
-      }
-      label {
-        display: grid;
-        gap: var(--space-1);
-        font-size: var(--font-label);
-      }
-      label .value {
-        color: var(--muted);
-        font-variant-numeric: tabular-nums;
-      }
-      input[type="range"] {
-        width: 100%;
-        accent-color: var(--accent);
       }
       .colors {
         display: grid;
@@ -174,22 +162,22 @@ export class SettingsAppearance extends LitElement {
     return html`
       <section>
         <h3>Typography</h3>
-        <label>
-          <span>Font size <ui-help label="font size" text="Base body text size applied through the theme variables."></ui-help> <span class="value">${cfg.fontBody}px</span></span>
-          <input
-            type="range"
-            min="11"
-            max="22"
-            step="1"
-            .value=${String(cfg.fontBody)}
-            @input=${(e: Event) =>
-              this.applyPatch({ fontBody: Number((e.target as HTMLInputElement).value) })}
-          />
-        </label>
-        <label>
+        <div class="field">
+          <span>Font size <ui-help label="font size" text="Base body text size applied through the theme variables."></ui-help></span>
+          <ui-slider
+            .value=${cfg.fontBody}
+            min=${11}
+            max=${22}
+            step=${1}
+            show-value
+            value-text=${`${cfg.fontBody}px`}
+            aria-label="font size"
+            @input=${(e: CustomEvent<number>) => this.applyPatch({ fontBody: Number(e.detail) })}
+          ></ui-slider>
+        </div>
+        <div class="field">
           <span>
             Line height <ui-help label="line height" text="Body line height; default uses the built-in theme value."></ui-help>
-            <span class="value">${cfg.lineHeight > 0 ? cfg.lineHeight.toFixed(2) : "default"}</span>
           </span>
           <select
             .value=${String(cfg.lineHeight)}
@@ -204,35 +192,37 @@ export class SettingsAppearance extends LitElement {
               `,
             )}
           </select>
-        </label>
+        </div>
       </section>
 
       <section>
         <h3>Layout</h3>
-        <label>
-          <span>Density <ui-help label="density" text="Spacing scale multiplier for controls and section gaps."></ui-help> <span class="value">${cfg.spacing.toFixed(2)}×</span></span>
-          <input
-            type="range"
-            min="0.75"
-            max="1.35"
-            step="0.05"
-            .value=${String(cfg.spacing)}
-            @input=${(e: Event) =>
-              this.applyPatch({ spacing: Number((e.target as HTMLInputElement).value) })}
-          />
-        </label>
-        <label>
-          <span>Corner radius <ui-help label="corner radius" text="Corner radius applied to panels, inputs, and cards."></ui-help> <span class="value">${cfg.radius}px</span></span>
-          <input
-            type="range"
-            min="0"
-            max="16"
-            step="1"
-            .value=${String(cfg.radius)}
-            @input=${(e: Event) =>
-              this.applyPatch({ radius: Number((e.target as HTMLInputElement).value) })}
-          />
-        </label>
+        <div class="field">
+          <span>Density <ui-help label="density" text="Spacing scale multiplier for controls and section gaps."></ui-help></span>
+          <ui-slider
+            .value=${cfg.spacing}
+            min=${0.75}
+            max=${1.35}
+            step=${0.05}
+            show-value
+            value-text=${`${cfg.spacing.toFixed(2)}×`}
+            aria-label="density"
+            @input=${(e: CustomEvent<number>) => this.applyPatch({ spacing: Number(e.detail) })}
+          ></ui-slider>
+        </div>
+        <div class="field">
+          <span>Corner radius <ui-help label="corner radius" text="Corner radius applied to panels, inputs, and cards."></ui-help></span>
+          <ui-slider
+            .value=${cfg.radius}
+            min=${0}
+            max=${16}
+            step=${1}
+            show-value
+            value-text=${`${cfg.radius}px`}
+            aria-label="corner radius"
+            @input=${(e: CustomEvent<number>) => this.applyPatch({ radius: Number(e.detail) })}
+          ></ui-slider>
+        </div>
       </section>
 
       <section>
@@ -264,7 +254,7 @@ export class SettingsAppearance extends LitElement {
 
       <section>
         <h3>Advanced</h3>
-        <label>
+        <div class="field">
           <span>Custom CSS <ui-help label="custom CSS" text="Document-level CSS. Theme shadow-DOM internals through the --ui-* variables rather than reaching inside components."></ui-help></span>
           <textarea
             spellcheck="false"
@@ -273,7 +263,7 @@ export class SettingsAppearance extends LitElement {
             @input=${(e: Event) =>
               this.applyPatch({ customCss: (e.target as HTMLTextAreaElement).value })}
           ></textarea>
-        </label>
+        </div>
         <p class="hint">
           Applies to this window's document. Shadow-DOM internals are themed through the
           <code>--ui-*</code> variables (see the UI kit), so set those or style host elements

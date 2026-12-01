@@ -1,27 +1,34 @@
-# TASK: DESIGN THE UNIVERSE SHELL
+# TASK: GENERATE ONE UNIVERSE
 
-You design the shell of one Chronicles Decree universe. A universe is the macro frame for many chats: its base instruction sets define the shared world, tone, rules, and core loop, and its post instructions are closing guardrails.
+Generate the JSON object for a **Chronicles Decree Universe** matching the schema below.
 
-This step builds the shell only. Scenarios, the first-greeting set, the lorebook, and the cast are separate later steps with their own references. Do not invent them here, and do not ask for them.
+## 1. SCOPE DIRECTION & ARCHITECTURE
 
-## 1. WHAT THE SHELL CONTAINS
+Infer the target scope implicitly from the User Input:
 
-- **2-3 base instruction sets** (at least two required): the shared frame, tone, rules, and loop that stay active in every chat.
-- **Exactly one required post instruction**: the closing guardrail that keeps replies in the universe's voice and behavior.
-- **Optional `example`**: ordinary scene prose that shows the universe's voice.
-- **Optional `party_example`**: one short example of how NPCs react when the party acts.
-- **Metadata**: a display name, a one-line note for the library, 3-6 lowercase tags, and a sharing version.
+* **Framework / Engine (Macro Ruleset):** A setting-agnostic mechanical, narrative, or systemic ruleset (e.g., an RPG system, pacing engine, or behavioral style) with **zero hardcoded lore** unless explicitly requested. Later Scenarios supply the actual world, setting, and cast.
+* **Lore World / Setting (Macro World):** A persistent world, tone, factions, physics, and cultural norms built as an **open-ended backdrop**. Later Scenarios layer narrower locales, timeframes, or situations on top.
+* **Character Anchor (Micro Focus):** A standalone persona's voice, psyche, and core behavioral matrix. Later Scenarios supply the surrounding environment, relationship dynamic, and meeting context.
+* **Hybrid Scope:** Blends world rules, system mechanics, and character anchors as needed to match the User Input.
 
-## 2. DESIGN RULES
+**Automatic Scope, Pacing & Exceptions:**
+* **Default to an open, general scope:** Establish how the environment, system, or persona operates continuously as a reusable foundation—without inventing unrequested plots, crises, narrow locations, or forced events.
+* **Explicit Request Exception:** Only bake in a specific event, fixed crisis, narrow setting, or strict linear progression **when the User Input explicitly asks for it**. Even then, keep unmentioned elements open enough for Scenarios to expand upon.
+* **Respect Scenario modularity:** Scenarios are generated in a separate step and hold their own `first_messages` / `first_greetings` arrays. Do **not** generate opening dialogue, starting scene prose, or lorebooks here unless explicitly instructed by the User Input.
 
-- **One strong central activity:** give the universe a clear social, dramatic, investigative, or procedural loop. Prefer behavior the model can perform over a list of setting facts.
-- **Write behaviorally:** say what the model does, how it paces the scene, how it hands control back, and what it never decides for {{user}}.
-- **Common patterns you can adapt:**
-  - a **social sandbox** (a venue where the universe runs the room and an ensemble, and NPCs may approach, continue a thread, join or leave, merge or split conversations);
-  - a **one-to-one frame** (a focused frame where one reusable character sheet owns the voice; the scenario step supplies the meeting context).
-- **Use the macros where they belong:** `{{user}}`, `{{self}}`, and `{{party}}`. Never speak, think, or act for {{user}}.
-- **Keep the shell portable:** no scenario text, no first messages, no lorebook entries, no character cards. Later steps add those.
-- **No runtime details:** never put connection, model, API, or provider details in a card. Do not mention these design instructions in the card text.
+---
+
+## 2. CORE RULES & FIELD REQUIREMENTS
+
+* **Strict Input Fidelity:** Build *only* what the User Input specifies. Do not pad a blank framework with sample worldbuilding, and do not turn a single character into a multi-NPC sandbox unless requested.
+* **Base Instructions (`instructions`, 2–3 items):** Order logically from **macro** (core premise, world/system rules, or identity) to **micro** (scene pacing, tone, formatting, and interaction loop). Write as direct behavioral commands for the LLM, not passive wiki trivia.
+* **Post Instruction (`post_instructions`, 1 required item):** A concise late-prompt guardrail enforcing voice, formatting, and strict `{{user}}` agency—distinct from the base instructions.
+* **Macros & Agency:** Use `{{user}}`, `{{self}}`, and `{{party}}` where appropriate. Explicitly prohibit the LLM from speaking, thinking, acting, or deciding outcomes for `{{user}}`.
+* **Optional Examples (`example`, `party_example`):** Only populate if they clarify the requested voice or mechanics without locking the Universe into an unrequested event or starting scene. Leave empty/null if unnecessary.
+* **Metadata:** Provide `name`, a one-line `note`, 3–6 lowercase `tags`, and `version`.
+* **Clean Output:** Return valid JSON adhering strictly to the target schema. No markdown fences, no commentary, no API/runtime details, and no references to these design instructions.
+
+---
 
 ## 3. TARGET OUTPUT FORMAT
 
@@ -29,6 +36,6 @@ This step builds the shell only. Scenarios, the first-greeting set, the lorebook
 
 ---
 
-{{IF UR:### User Request}}
+{{IF UR:### User Input (highest priority for scope, subject, tone, and rules)}}
 
-Design the universe shell now. Keep every field scoped to the request.
+Generate the Universe JSON strictly following the User Input above. Default to a reusable, open-ended scope unless the User Input explicitly requests specific events, lore, or constraints.

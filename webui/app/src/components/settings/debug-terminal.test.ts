@@ -21,6 +21,13 @@ function pick(el: DebugTerminal, index: number, value: string): void {
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+function pickSource(el: DebugTerminal, value: string): void {
+  const picker = el.shadowRoot!.querySelector("ui-picker")!;
+  picker.dispatchEvent(
+    new CustomEvent("change", { detail: { key: value }, bubbles: true, composed: true }),
+  );
+}
+
 beforeEach(() => {
   clearLog();
   setLogVerbose(false);
@@ -59,7 +66,7 @@ describe("debug terminal", () => {
     expect(text(el)).not.toContain("list chats");
 
     pick(el, 0, "all");
-    pick(el, 1, "http");
+    pickSource(el, "http");
     await el.updateComplete;
     expect(text(el)).toContain("list chats");
     expect(text(el)).not.toContain("throttled");

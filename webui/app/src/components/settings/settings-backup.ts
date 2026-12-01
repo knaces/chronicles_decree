@@ -6,6 +6,7 @@ import { confirmAction } from "../overlays/prompt-dialog";
 import { toast } from "../../state/toast";
 import type { BackupManifest, BackupSummary, PendingRestore } from "../../api/types";
 import { errorMessage } from "../../api/errors";
+import { formatDateTime } from "../../state/format";
 
 // Admin-only data backups. Creating a backup snapshots the live data through
 // VACUUM INTO; restoring only stages the copy and asks for a server restart.
@@ -208,7 +209,7 @@ export class SettingsBackup extends LitElement {
   private when(value: string): string {
     const date = new Date(value);
     if (Number.isNaN(date.getTime())) return value;
-    return date.toLocaleString();
+    return formatDateTime(date);
   }
 
   render() {

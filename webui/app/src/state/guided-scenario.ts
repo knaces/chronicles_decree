@@ -6,6 +6,7 @@ import type {
   UniverseCard,
   UniverseScenario,
 } from "../api/types";
+import { formatCount } from "./format";
 
 /** Existing scenarios included as style references. */
 export const GUIDED_EXAMPLE_LIMIT = 3;
@@ -160,7 +161,7 @@ export function fitsGuidedContext(
 /** One guard label; the cap comes from the server, never a local reserve. */
 export function guidedFitWarning(outputCap: number): string {
   if (outputCap > 0) {
-    return `payload + ${outputCap.toLocaleString()} output exceeds the window`;
+    return `payload + ${formatCount(outputCap)} output exceeds the window`;
   }
   return "payload leaves no room for the provider-owned output cap in this window";
 }

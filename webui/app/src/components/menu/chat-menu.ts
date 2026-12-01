@@ -3,16 +3,13 @@ import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { auth } from "../../state/auth";
 import "./app-menu";
+import "./compress-control";
 import type { MenuItem, MenuItemAction } from "./types";
 import { divider, generationMenuItems, libraryMenuItems, settingsMenuItems } from "./builders";
 import { dispatchMenuCommand } from "./commands";
 
 // Chat-page menu: chat actions plus a Global dropdown for app-wide items.
 export class ChatMenu extends LitElement {
-  static properties = {
-    _enabled: { state: true },
-    _rate: { state: true },
-  };
 
   static styles = [
     sharedStyles,
@@ -49,28 +46,6 @@ export class ChatMenu extends LitElement {
     `,
   ];
 
-  declare _enabled: boolean;
-  declare _rate: number;
-  private unsubscribe?: () => void;
-
-  connectedCallback(): void {
-    super.connectedCallback();
-    this._enabled = store.compressorConfig.enabled;
-    this._rate = store.compressorConfig.rate;
-    this.unsubscribe = store.subscribe(() => this.sync());
-    this.sync();
-  }
-
-  disconnectedCallback(): void {
-    this.unsubscribe?.();
-    super.disconnectedCallback();
-  }
-
-  private sync(): void {
-    this._enabled = store.compressorConfig.enabled;
-    this._rate = store.compressorConfig.rate;
-  }
-
   private menuItems(): MenuItem[] {
     const children: MenuItem[] = [
       ...generationMenuItems(),
@@ -91,44 +66,16 @@ export class ChatMenu extends LitElement {
       {
         kind: "custom",
         id: "compressor",
-        render: () => this.renderCompressor(),
+        render: () => html`<compress-control stack></compress-control>`,
       },
     ];
     return [{ id: "global", label: "Global", align: "right", children }];
-  }
-
-  private renderCompressor() {
-    return html`
-      <div class="custom-stack">
-        <button title="Background LLMLingua-2 compression" @click=${this.toggleCompressor}>
-          Compress: ${this._enabled ? "on" : "off"}
-        </button>
-        ${this._enabled
-          ? html`<label class="custom-row">rate ${Math.round(this._rate * 100)}%
-              <input
-                type="range" min="40" max="90" step="5"
-                .value=${String(Math.round(this._rate * 100))}
-                @change=${this.setRate}
-              />
-            </label>`
-          : null}
-      </div>
-    `;
   }
 
   private onMenuSelect = (event: CustomEvent<{ item?: MenuItemAction }>): void => {
     const command = event.detail?.item?.command;
     if (command) dispatchMenuCommand(this, command);
   };
-
-  private toggleCompressor(): void {
-    dispatchMenuCommand(this, { type: "toggle-compressor" });
-  }
-
-  private setRate(e: Event): void {
-    const rate = Number((e.target as HTMLInputElement).value) / 100;
-    dispatchMenuCommand(this, { type: "compressor-rate", rate });
-  }
 
   private toggleParty(): void {
     dispatchMenuCommand(this, { type: "toggle-party-panel" });

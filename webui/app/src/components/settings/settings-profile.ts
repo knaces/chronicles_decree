@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles, uiStyles } from "../ui/styles";
+import { sharedStyles, uiStyles, formStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
 import { loadProfile, patchProfile } from "../../state/profile";
@@ -52,16 +52,12 @@ export class SettingsProfile extends LitElement {
   static styles = [
     sharedStyles,
     uiStyles,
+    formStyles,
     css`
       :host {
         display: grid;
         gap: 10px;
         max-width: 760px;
-      }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
       }
 
       input,

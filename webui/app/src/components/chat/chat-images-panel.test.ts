@@ -95,7 +95,11 @@ async function mount(data: ChatInfo) {
   await vi.waitFor(() => {
     // Wait for the shared connections load to land as well as the chat data.
     const text = el.shadowRoot?.textContent ?? "";
-    if (!text.includes("Connections") || !text.includes("image-target (image)")) {
+    const picker = el.shadowRoot
+      ?.querySelector("label.field ui-picker") as (HTMLElement & {
+      items?: Array<{ label: string }>;
+    }) | null;
+    if (!text.includes("Connections") || !picker?.items?.some((item) => item.label === "image-target")) {
       throw new Error("not loaded");
     }
   });

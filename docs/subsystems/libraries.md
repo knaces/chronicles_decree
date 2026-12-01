@@ -15,7 +15,7 @@ Import modes, identity naming, bundles, and shared folders are [libraries-sharin
 
 ## Overview
 
-A universe card is the shared world and instruction anchor; scenarios are single-select overlays, and the local cast is a set of importable character cards.
+A universe card is the shared world and instruction anchor; scenario overlays carry greetings, and the same card shape scales from a single NPC or event to a macro world; the local cast imports character cards.
 A character sheet is a specialized lorebook: description and notes are content plus trigger fields, while personality and example are party-generation text.
 Chat party membership is per chat; the library only owns definitions.
 
@@ -23,7 +23,7 @@ Chat party membership is per chat; the library only owns definitions.
 
 Universe save: validate display name -> stamp or keep the date-code prefix -> reject duplicate instruction, post-instruction, and scenario names -> normalize the card lorebook and gallery.
 Universe load: profile row is the card; `universe_character` rows are the local cast; `defaults/universe` is an import-only catalog, and `source` is provenance, not a live overlay.
-Scenario selection is one active name per chat; required instruction sets stay enabled, and stored toggles for them are clamped away.
+Scenario selection is one active name per chat; a scenario may override `image_style`; required instruction sets stay enabled, and stored toggles for them are clamped away.
 Lorebook resolution: chat book -> universe card map -> attached user books; chat and universe books are automatic, user books attach by reference.
 Promptbook: `instruction` enters the static block after card instructions and before the scenario; `post` enters the volatile tail after card/scenario posts and before the action writer; scope filters user, party, or universe.
 Entity gallery: an omitted `images` field keeps the stored gallery; an explicit empty list clears it; the first asset is the primary.
@@ -44,14 +44,14 @@ Entity gallery: an omitted `images` field keeps the stored gallery; an explicit 
 
 - Universe cards live in `profile.db`; deleting one removes its local cast and gallery, and `universe_character` is the only cascading cross-tier reference.
 - A card repository stores no character or image arrays; those are projected from rows and the media index.
-- Instruction and post-instruction names share one namespace with scenario names; a required set cannot be disabled by a chat toggle.
+- Instruction and post-instruction names share one namespace with scenario names; each set carries `default_toggle` and `required`, and a required set cannot be disabled by a chat toggle.
 - A scenario is greeting-bearing; switching scenarios appends or reseeds rather than rewriting story turns (owner: [chat.md](chat.md)).
 - Character `description` defaults to enabled, every turn, chat plus active party; `notes` defaults to transient, fuzzy `{{self}}` keyword, chat only.
 - Character `personality` and `example` feed party generation only; description, notes, and extra entries stay in the lore pipeline.
 - Party membership is per chat with user row 0; a character card never carries party state.
-- Lorebook anchors are `[G#,R#]`: G1 chat, G2 universe, G4 user; there is no public G3 home.
+- Lorebook anchors are `[G#,R#]`: G1 chat, G2 universe, G4 user, G5 character; there is no public G3 home.
 - Chat and universe books are entity-owned; only user books export, so reusing one requires copying its entries to a user book.
-- Promptbook entries are profile-private, name-referenced, and shared by reference; dangling references are skipped rather than breaking the block.
+- Promptbook entries are profile-private, name-referenced, and shared by reference; cards carry no promptbook refs, and dangling references are skipped rather than breaking the block.
 - A promptbook `post` block carries its surface scope and is never part of the cached prefix; `splitUniversePayload` excludes it.
 - Quick-reply shortcuts auto-prefix `/`, lowercase, reject spaces, stay unique case-insensitively, and reject reserved prompt commands.
 - Galleries are indexed in the profile `media` table and stored under `<data>/media/<kind>/<owner>/<batch>/` with 1000 files per batch.

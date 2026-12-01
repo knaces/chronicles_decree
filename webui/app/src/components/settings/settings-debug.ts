@@ -15,6 +15,7 @@ import { captureJobs } from "../../state/capture";
 import { logEntries } from "../../state/log";
 import { buildDiagnosticBundle, diagnosticFilename } from "../../state/diagnostics";
 import { downloadJson } from "../../state/download";
+import { formatDateTime } from "../../state/format";
 import "./payload-viewer";
 import "../ui/ui-toggle";
 import { errorMessage } from "../../api/errors";
@@ -54,18 +55,6 @@ export class SettingsDebug extends LitElement {
         text-transform: uppercase;
         color: var(--muted);
       }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
-      }
-      .check {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-        font-size: var(--font-label);
-      }
-
       textarea {
         min-height: 3em;
       }
@@ -282,13 +271,13 @@ export class SettingsDebug extends LitElement {
             clear stored payloads (this chat)
           </button>
         </div>
-        <label>draft text (optional preview)
+        <div class="field"><span>draft text (optional preview)</span>
           <textarea
             .value=${this._text}
             placeholder="Preview the next request with this user message…"
             @input=${(e: Event) => (this._text = (e.target as HTMLTextAreaElement).value)}
           ></textarea>
-        </label>
+        </div>
         <div class="row">
           <button ?disabled=${this._busy || !store.activeChatId} @click=${this.preview}>
             ${this._busy ? "building…" : "preview payload"}
@@ -327,7 +316,7 @@ export class SettingsDebug extends LitElement {
           <div>api: ${this.healthPill()}</div>
           ${health?.error ? html`<div class="error">${health.error}</div>` : null}
           <div class="hint">
-            ${info?.connection_id ? `connection #${info.connection_id}` : "chat has no connection"}${store.lastKeepalive ? ` · last keepalive ${new Date(store.lastKeepalive * 1000).toLocaleTimeString()}` : ""}
+            ${info?.connection_id ? `connection #${info.connection_id}` : "chat has no connection"}${store.lastKeepalive ? ` · last keepalive ${formatDateTime(store.lastKeepalive)}` : ""}
           </div>
         </div>
         <div class="row">

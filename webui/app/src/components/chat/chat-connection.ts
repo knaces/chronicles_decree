@@ -9,6 +9,7 @@ import type { Connection } from "../../api/types";
 import "../ui/ui-picker";
 import type { PickerChangeDetail } from "../ui/ui-picker";
 import { errorMessage } from "../../api/errors";
+import { rememberChatConnection } from "../../state/last-connection";
 
 type ImageKey = "image_connection" | "image_text_connection";
 
@@ -129,12 +130,7 @@ export class ChatConnection extends LitElement {
   }
 
   private remember(id: number): void {
-    if (id < 1) return;
-    try {
-      localStorage.setItem("chronicles.lastChatConnection", String(id));
-    } catch {
-      // storage unavailable
-    }
+    rememberChatConnection(id);
   }
 
   private async loadConnection(): Promise<void> {

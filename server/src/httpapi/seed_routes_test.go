@@ -160,6 +160,10 @@ func TestEffectiveConfig(t *testing.T) {
 	if party["party_response"] != "grouped" {
 		t.Fatalf("party = %#v", party["party_response"])
 	}
+	shipped := body["defaults"].(map[string]any)["party"].(map[string]any)
+	if shipped["display"] != "both" || shipped["chain_limit"] != float64(4) {
+		t.Fatalf("shipped party defaults = %#v", shipped)
+	}
 	scroll := body["scroll"].(map[string]any)
 	if scroll["turn_grouping"] != "full_round" {
 		t.Fatalf("scroll = %#v", scroll["turn_grouping"])
@@ -200,6 +204,9 @@ func TestEffectiveConfig(t *testing.T) {
 	body = decodeBody(t, res)
 	if got := body["party"].(map[string]any)["chain_limit"]; got != float64(7) {
 		t.Fatalf("party chain_limit = %v", got)
+	}
+	if got := body["defaults"].(map[string]any)["party"].(map[string]any)["chain_limit"]; got != float64(4) {
+		t.Fatalf("shipped chain_limit drifted with the profile = %v", got)
 	}
 	if got := body["history"].(map[string]any)["main_turns"]; got != float64(60) {
 		t.Fatalf("history main_turns = %v", got)

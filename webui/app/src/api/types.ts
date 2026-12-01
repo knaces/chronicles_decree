@@ -4,6 +4,7 @@
 // file layout.
 export type * from "./types-admin";
 export type * from "./types-api";
+export { CONNECTION_TYPES } from "./types-api";
 export type * from "./types-character";
 export type * from "./types-chat";
 export type * from "./types-context";

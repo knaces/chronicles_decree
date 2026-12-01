@@ -5,6 +5,7 @@ import { api, ApiError } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 import { toast } from "../../state/toast";
 import { publishChange } from "../../state/changes";
+import { canMove, moveItem } from "../../state/reorder";
 import { confirmAction } from "../overlays/prompt-dialog";
 import "../library/lorebook-entry-editor";
 import "../ui/ui-help";
@@ -287,10 +288,8 @@ export class ChatStarredPanel extends ChatScopeElement {
 
   private async move(index: number, delta: number): Promise<void> {
     if (!this.chatId) return;
-    const next = [...this._favorites];
-    const target = index + delta;
-    if (target < 0 || target >= next.length) return;
-    [next[index], next[target]] = [next[target], next[index]];
+    if (!canMove(index, this._favorites.length, delta)) return;
+    const next = moveItem(this._favorites, index, delta);
     this._favorites = next;
     try {
       await api.chats.reorderFavorites(this.chatId, next.map((fav) => fav.id));

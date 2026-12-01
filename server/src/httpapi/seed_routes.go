@@ -97,9 +97,16 @@ type effectiveConfig struct {
 	Image       chat.ImageSettings   `json:"image"`
 	History     chat.HistorySettings `json:"history"`
 	Party       chat.PartySettings   `json:"party"`
+	Defaults    effectiveDefaults    `json:"defaults"`
 	Scroll      defaults.Scroll      `json:"scroll"`
 	Compression effectiveCompression `json:"compression"`
 	Seeds       []seed.Status        `json:"seeds"`
+}
+
+// effectiveDefaults carries the shipped values behind the layers so an editor
+// can render "inherit" without mirroring them in the browser.
+type effectiveDefaults struct {
+	Party chat.PartySettings `json:"party"`
 }
 
 // getEffectiveConfig returns the profile-effective values plus seed provenance.
@@ -115,7 +122,10 @@ func (h *handlers) getEffectiveConfig(w http.ResponseWriter, r *http.Request) {
 		Image:   h.deps.Chats.ProfileImageSettings(ctx),
 		History: h.deps.Chats.ProfileHistorySettings(ctx),
 		Party:   h.deps.Chats.ProfilePartySettings(ctx),
-		Scroll:  h.effectiveScroll(ctx),
+		Defaults: effectiveDefaults{
+			Party: chat.DefaultPartySettings(),
+		},
+		Scroll: h.effectiveScroll(ctx),
 	}
 	out.Compression = effectiveCompression{
 		Level:    out.Scroll.Budget.Compression,

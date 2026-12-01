@@ -72,17 +72,6 @@ export class PartySettingsForm extends LitElement {
         font-size: var(--font-label);
         color: var(--muted);
       }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
-      }
-      label.row,
-      label.check {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
       .universe-field {
         display: grid;
         gap: 6px;
@@ -335,14 +324,13 @@ export class PartySettingsForm extends LitElement {
               label="reaction pacing"
               text="Pacing instruction inserted before grouped or individual reaction prompts; it is skipped for the inline user method."
             ></ui-help>
-              <select
+              <ui-picker
+                .items=${this.pacingOptions.map((option, index) => ({ key: String(index), label: option }))}
                 .value=${String(d.pacing_index)}
-                @change=${(e: Event) => this.patchDraft({ pacing_index: Number((e.target as HTMLSelectElement).value) || 0 })}
-              >
-                ${this.pacingOptions.map(
-                  (option, index) => html`<option value=${String(index)} ?selected=${index === d.pacing_index}>${option}</option>`,
-                )}
-              </select>
+                empty-text="no pacing options"
+                @change=${(e: CustomEvent<{ key: string | number }>) =>
+                  this.patchDraft({ pacing_index: Number(e.detail.key) || 0 })}
+              ></ui-picker>
             </label>
           </div>
           <details class="sets">

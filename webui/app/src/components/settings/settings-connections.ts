@@ -1,11 +1,12 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles, uiStyles } from "../ui/styles";
+import { sharedStyles, uiStyles, formStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import type {
   API,
   ClientAddressInfo,
   Connection,
   ConnectionTest,
+  ConnectionType,
   ImageDefaults,
   ModelInfo,
   ProviderSpec,
@@ -67,6 +68,7 @@ export class SettingsConnections extends LitElement {
   static styles = [
     sharedStyles,
     uiStyles,
+    formStyles,
     css`
       :host {
         display: flex;
@@ -242,11 +244,6 @@ export class SettingsConnections extends LitElement {
         max-width: 860px;
         align-items: start;
       }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
-      }
       .full {
         grid-column: 1 / -1;
       }
@@ -336,7 +333,7 @@ export class SettingsConnections extends LitElement {
   declare _test: ConnectionTest | null;
   declare _testing: boolean;
   declare _chatDraft: ChatDraft;
-  declare _connectionType: "chat" | "image" | "multimodal" | "image_textgen";
+  declare _connectionType: ConnectionType;
   declare _connectionApiId: number;
   declare _connectionModel: string;
   declare _imageDefaults: ImageDefaults;
@@ -731,12 +728,6 @@ export class SettingsConnections extends LitElement {
     } catch (err) {
       this._error = errorMessage(err);
     }
-  }
-
-  apiOptions(selected?: number) {
-    return this._apis.map(
-      (a) => html`<option value=${String(a.id)} ?selected=${a.id === selected}>${a.name || a.protocol} · ${a.protocol} #${a.id}</option>`,
-    );
   }
 
   private renderEditor() {

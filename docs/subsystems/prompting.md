@@ -24,6 +24,8 @@ Order is a KV-cache contract: static -> scroll -> transient -> volatile, and con
 Static contributors run in this order: card instructions, card example, promptbook instruction, scenario instruction, chat define, party cast, baked references.
 Post contributors append scenario post, card post, and promptbook post to the volatile tail; the optional action writer is a separate volatile block.
 `compose` emits static, scroll (summary, middle, verbatim, appends), transient, then volatile (action writer, newest turns, post instructions).
+Party instruction text is append-only: shipped text -> profile appends -> chat/party overrides; universe wrappers and the user final replace when present, and cards contribute personality/example, never party system instructions.
+Party and universe reactions piggyback the scene prefix when they share the identity; a different connection or `party_specialized` switches to the short bounded payload, and deferred `user` mode injects pending party turns into the next user prompt.
 `FinalRole` rewrites the trailing instruction role before macro expansion; a trailing chat turn is never rewritten.
 Macros expand before request-side regex; response-side regex runs on generated text and never sees macros.
 Macro set: `{{user}}`, `{{universe}}`, `{{self}}`, `{{party}}`, `{{allparty}}`, `{{allnotuser}}`, `{{firstnotuser}}`, `{{image_model}}`; `{{party}}` is party-builder only and `{{image_model}}` is image-only.
@@ -51,6 +53,7 @@ Reply actions strip registered blocks before response regex; response regex then
 - `chat/prompt.Messages` merges consecutive same-role messages and clamps unknown roles to `system`.
 - Request regex sees macro-expanded text; response regex sees raw generated text. They never share a target list.
 - A rule may target only one section; mixing `to_provider` and `from_provider` targets fails compilation and the rule is skipped.
+- A chat may disable merged rules by id; disabling drops the rule at compile time and never mutates the card or profile source.
 - Invalid regex or action handler errors never discard the reply.
 - Only registered action tags are stripped; unknown tags remain visible.
 - `<db>` bodies run only when `actions.toggles.db` is true and never for a `to_party_generation` target; stripping is unconditional.

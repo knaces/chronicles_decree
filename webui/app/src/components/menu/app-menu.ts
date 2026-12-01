@@ -111,23 +111,6 @@ export class AppMenu extends LitElement {
       .custom {
         padding: 2px 4px;
       }
-      .custom-stack {
-        display: flex;
-        flex-direction: column;
-        gap: var(--space-1);
-        padding: 2px;
-      }
-      .custom-row {
-        display: flex;
-        align-items: center;
-        gap: 6px;
-        font-size: var(--font-label);
-        color: var(--muted);
-        white-space: nowrap;
-      }
-      .custom-row input[type="range"] {
-        width: 90px;
-      }
       /* Compact mode: one trigger, one scrollable panel whose sections expand
          inline (accordion) instead of flying out to the side. */
       .panel.compact {

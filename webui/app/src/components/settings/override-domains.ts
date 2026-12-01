@@ -8,7 +8,9 @@ import {
   COMPRESSOR_CHUNK_SIZES,
   COMPRESSOR_QUANTIZE_OPTIONS,
 } from "../../state/compressor";
-import { connectionOptions } from "../../state/connections";
+import { connectionOptions, type ConnectionOption } from "../../state/connections";
+import "../ui/ui-picker";
+import type { PickerChangeDetail } from "../ui/ui-picker";
 import { IMAGE_FOCUS } from "../../state/commands";
 import type {
   OverrideFieldSpec,
@@ -149,28 +151,23 @@ function connectionField(
     render: ({ value, source, onChange, onReset }) => {
       const overridden = scope === "chat" && (source.isOverridden?.(key) ?? false);
       const current = overridden ? String(value ?? 0) : scope === "chat" ? "inherit" : String(value ?? 0);
-      const options = connectionOptions(list, { meta: ["type"] });
-      return html`<select
+      const head: ConnectionOption[] = scope === "chat"
+        ? [{ key: "inherit", label: `inherit — ${name(Number(source.inheritedValue?.(key) ?? 0))}` }]
+        : [];
+      head.push({ key: "0", label: zeroLabel });
+      const options = connectionOptions(list, { head, meta: ["type"] });
+      return html`<ui-picker
+        .items=${options}
         .value=${current}
-        @change=${(event: Event) => {
-          const raw = (event.target as HTMLSelectElement).value;
+        searchable
+        search-placeholder="search connections…"
+        empty-text="no connections"
+        @change=${(event: CustomEvent<PickerChangeDetail>) => {
+          const raw = String(event.detail.key);
           if (raw === "inherit") onReset();
           else onChange(Number(raw) || 0);
         }}
-      >
-        ${scope === "chat"
-          ? html`<option value="inherit" ?selected=${current === "inherit"}>
-              inherit — ${name(Number(source.inheritedValue?.(key) ?? 0))}
-            </option>`
-          : null}
-        <option value="0" ?selected=${current === "0"}>${zeroLabel}</option>
-        ${options.map(
-          (option) =>
-            html`<option value=${option.key} ?selected=${current === option.key}>
-              ${option.label}${option.meta ? ` (${option.meta})` : ""}
-            </option>`,
-        )}
-      </select>`;
+      ></ui-picker>`;
     },
   };
 }

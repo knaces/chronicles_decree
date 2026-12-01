@@ -6,6 +6,8 @@ import { confirmAction } from "../overlays/prompt-dialog";
 import { toast } from "../../state/toast";
 import type { GuidedScopeGuide, GuidedView } from "../../api/types";
 import "../library/guided-help";
+import "../ui/ui-picker";
+import type { PickerChangeDetail } from "../ui/ui-picker";
 
 /**
  * Profile-owned guided prompt templates. The seed comes from
@@ -37,8 +39,8 @@ export class SettingsGuided extends LitElement {
         align-items: center;
         flex-wrap: wrap;
       }
-      .scope-row select {
-        min-width: 180px;
+      .scope-row ui-picker {
+        width: 180px;
       }
       textarea {
         min-height: 220px;
@@ -191,14 +193,12 @@ export class SettingsGuided extends LitElement {
       <div class="scope-row">
         <label class="field">
           <span>Scope</span>
-          <select
+          <ui-picker
+            .items=${(this._view?.scopes ?? []).map((item) => ({ key: item.kind, label: item.kind }))}
             .value=${this._active}
-            @change=${(e: Event) => this.select((e.target as HTMLSelectElement).value)}
-          >
-            ${(this._view?.scopes ?? []).map(
-              (item) => html`<option value=${item.kind}>${item.kind}</option>`,
-            )}
-          </select>
+            empty-text="no scopes"
+            @change=${(e: CustomEvent<PickerChangeDetail>) => this.select(String(e.detail.key))}
+          ></ui-picker>
         </label>
         ${scope?.custom ? html`<span class="badge">profile copy</span>` : html`<span class="badge">seeded</span>`}
       </div>

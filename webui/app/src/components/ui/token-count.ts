@@ -1,6 +1,7 @@
 import { LitElement, html, css, nothing } from "lit";
 import { sharedStyles } from "./styles";
 import { countTexts, tokenConnectionId } from "../../state/tokens";
+import { formatCount } from "../../state/format";
 
 const DEBOUNCE_MS = 320;
 
@@ -115,7 +116,8 @@ export class TokenCount extends LitElement {
 
   render() {
     if (this._count === null) return nothing;
-    const title = `${this._count.toLocaleString()} ${
+    const count = formatCount(this._count);
+    const title = `${count} ${
       this._encoding ? `${this._encoding} ` : ""
     }tokens`;
     return html`<span
@@ -123,7 +125,7 @@ export class TokenCount extends LitElement {
       role="status"
       aria-label=${`${this.label}: ${title}`}
       title=${title}
-      >${this._count.toLocaleString()} ${this.suffix}</span
+      >${count} ${this.suffix}</span
     >`;
   }
 }

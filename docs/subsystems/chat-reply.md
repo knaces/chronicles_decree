@@ -23,6 +23,8 @@ Commands run after the draft exists so `/lastreply` can address the pending repl
 
 Admission is one in-flight key per `(chat, kind, connection, origin)`; a duplicate target is busy.
 Order: preconditions -> user turn -> context window -> `chat/prompt.Messages` -> provider stream -> `action.Run` -> response regex -> draft -> party/universe phases -> generated commands.
+Party triggers: `normal` evaluates every member independently each turn; `sticky` tracks `state.present`, with keyword/manual toggle entry and `OFFSTAGE` exit, and cadence/probability only while onstage.
+Party response is `individual`, `individual-turn`, or `grouped`; universe response is `user` (deferred), `grouped`, or `individual`.
 `reply` and `continue` share one main pipeline; only the setup and anchor differ.
 A new user prompt commits every pending group before the row is appended; the first prompt also materializes the greeting.
 
@@ -45,8 +47,9 @@ A new user prompt commits every pending group before the row is appended; the fi
 - A transport failure keeps the user turn; an empty provider reply fails as `apperr.ErrUpstream`.
 - A whitespace-only variant is never created or committed; text removed by a rule or action is deliberate suppression (done with empty text, no draft, no reactions).
 - `<db>` bodies run only when `actions.db` is true and never for `to_party_generation`; stripping is unconditional.
-- Regex-rule commands always run, independent of the action toggle; the seeded `<preplan>` rule writes the summary through `/lastreply`.
+- Regex-rule commands always run, independent of the action toggle; the seeded `<preplan>` rule strips the block and writes its capture to the summary through `/lastreply`.
 - `/lastreply` targets the current group's pending draft first, then a held summary, then the newest committed reply for the same owner and target.
+- Single and grouped party replies parse `<turn character="Name">...</turn>`; an empty block is silence, `OFFSTAGE` clears sticky presence, and an untagged single reply is accepted.
 - A group is finalized after party phases even when a phase fails, so the main reply cannot stay `generating`.
 - An edit lease lasts 10 minutes; a save or close clears it, and the compressor rechecks it after the provider call.
 - Regeneration rejects greeting/system turns and any turn outside the newest group.

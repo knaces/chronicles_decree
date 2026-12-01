@@ -17,6 +17,7 @@ Block order and the payload contract are [prompting.md](prompting.md); lore trig
 
 Each chat plus provider identity owns one in-memory engine; it is read-only and can always be rebuilt from the DB.
 A pull either rebuilds every derived value or rolls an append that keeps the static prefix.
+Static plus scroll is one pinned prefix: append extends the same KV-cache prefix, a rebuild is the only amortized compaction, and async compression (browser primary, server/companion fallback) never blocks a pull.
 The composed payload never exceeds MCW; the budget report explains each trim.
 
 ## Precedence
@@ -57,7 +58,7 @@ Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * M
 - `previous_response_id` is reused only while `responsePrefixHash` matches; a rebuild or prefix change drops it.
 - TTL expiry rebuilds and drops the response id even when the prefix is identical; death TTL evicts the engine.
 - Managers publish after commit; chat-scoped lore edits map to append, broader edits mark every open engine dirty.
-- `compressed_text` is written only by a compressor; the engine reads it and falls back to raw when absent.
+- `compressed_text` is written only by a compressor; the engine reads it and falls back to raw when absent; reply summaries (the seeded `<preplan>` rule) fill `S`.
 - Text edits clear compression state; a server write succeeds only when the source text is unchanged and still uncompressed.
 
 ## Interface

@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import type { QuickReply } from "../../api/types";
 import { formStyles, sharedStyles } from "../ui/styles";
 import { toast } from "../../state/toast";
+import { canMove, moveItem } from "../../state/reorder";
 import { confirmAction } from "../overlays/prompt-dialog";
 import "../ui/ui-help";
 import {
@@ -258,11 +259,10 @@ export class SettingsQuickReplies extends LitElement {
   private async move(reply: QuickReply, delta: number): Promise<void> {
     const names = this._replies.map((item) => item.name);
     const index = names.indexOf(reply.name);
-    const target = index + delta;
-    if (index < 0 || target < 0 || target >= names.length) return;
-    [names[index], names[target]] = [names[target], names[index]];
+    if (!canMove(index, names.length, delta)) return;
+    const next = moveItem(names, index, delta);
     try {
-      const res = await api.quickReplies.reorder(names);
+      const res = await api.quickReplies.reorder(next);
       publishQuickReplies(res.quick_replies ?? []);
       this._replies = res.quick_replies ?? [];
     } catch (err) {

@@ -3,6 +3,7 @@
 // focused on selection/loading.
 import { html } from "lit";
 import type { API, Connection, SecretInfo } from "../../api/types";
+import { CONNECTION_TYPES } from "../../api/types";
 import "../ui/ui-help";
 
 export type ConnectionSelection =
@@ -28,8 +29,6 @@ export interface ConnectionEditorHost {
   copyConnection(c: Connection): Promise<void>;
   saveSecret(e: Event, existing: string | null): Promise<void>;
 }
-
-const CONNECTION_TYPES = ["chat", "image", "multimodal", "image_textgen"] as const;
 
 function typeBadge(type: string) {
   return html`<span class="badge type-${type}">${type.replace("_", " ")}</span>`;

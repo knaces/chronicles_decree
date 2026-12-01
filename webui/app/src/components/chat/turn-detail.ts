@@ -3,6 +3,7 @@ import { api } from "../../api/client";
 import type { ChatTurn, DraftState, PromptMeta } from "../../api/types";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import { ownerLabel, formatTurnTime } from "../../state/turn-format";
+import { formatCount, formatDateTime } from "../../state/format";
 import { cacheSummary, formatCacheRatio } from "../../state/cache-summary";
 import { parseRoute } from "../../router";
 import "../ui/ui-tabs";
@@ -263,7 +264,7 @@ export class TurnDetail extends LitElement {
   }
 
   private fmtTokens(value?: number): string {
-    return (value ?? 0).toLocaleString();
+    return formatCount(value ?? 0);
   }
 
   private fmtDuration(ms?: number): string {
@@ -274,7 +275,7 @@ export class TurnDetail extends LitElement {
 
   private fmtStamp(ms?: number): string {
     if (!ms) return "—";
-    return new Date(ms).toLocaleString();
+    return formatDateTime(ms, "ms");
   }
 
   private renderPrompt(turn: ChatTurn) {

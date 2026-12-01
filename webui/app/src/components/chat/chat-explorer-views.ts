@@ -5,6 +5,7 @@ import { displayName, scenarioLabel } from "../../api/naming";
 import { matchesSearch } from "../../state/search";
 import { universeImageURL } from "../../state/entity-images";
 import { connectionOptions } from "../../state/connections";
+import { formatDateTime } from "../../state/format";
 import { PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "../ui/pick-panel";
 import type {
   ChatSummary,
@@ -32,7 +33,7 @@ export const CHAT_SORTS: PickSortOption[] = [
 
 export function fmtTime(ts: number): string {
   if (!ts) return "";
-  return new Date(ts * 1000).toLocaleString();
+  return formatDateTime(ts);
 }
 
 export function chatItems(chats: ChatSummary[]): PickItem[] {

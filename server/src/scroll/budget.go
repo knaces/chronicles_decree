@@ -12,8 +12,8 @@ import (
 	"chronicles-decree/server/src/defaults"
 )
 
-// BudgetHard is the measured hard-block usage, exactly as documented in
-// docs/plans/scroll-budget.md.
+// BudgetHard is the measured hard-block usage; the contract is
+// docs/subsystems/prompting-scroll.md.
 type BudgetHard struct {
 	Instruct      int `json:"instruct"`
 	CurrentTurn   int `json:"current_turn"`

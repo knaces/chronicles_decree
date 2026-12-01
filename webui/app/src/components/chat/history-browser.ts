@@ -5,9 +5,12 @@ import { store, mergeTurns } from "../../state/store";
 import { openWindowFor } from "../../router";
 import type { ChatTurn, SearchHit } from "../../api/types";
 import "../ui/virtual-scroller";
+import "../ui/ui-picker";
+import type { PickerChangeDetail } from "../ui/ui-picker";
 import "./chat-turn-row";
 import type { VirtualScroller } from "../ui/virtual-scroller";
 import { errorMessage } from "../../api/errors";
+import { formatDateTime } from "../../state/format";
 
 type BrowserItem = ChatTurn | SearchHit;
 
@@ -66,11 +69,11 @@ export class HistoryBrowser extends LitElement {
         background: var(--panel);
         font-size: var(--font-label);
       }
-      .filters label {
-        display: grid;
-        gap: 1px;
-        font-size: var(--font-hint);
-        color: var(--muted);
+      .filters .field {
+        min-width: 0;
+      }
+      .filters ui-picker {
+        min-width: 130px;
       }
       .filters input,
       .filters select {
@@ -480,7 +483,7 @@ export class HistoryBrowser extends LitElement {
 
   private formatTime(seconds: number): string {
     if (!seconds) return "";
-    return new Date(seconds * 1000).toLocaleString();
+    return formatDateTime(seconds);
   }
 
   private items(): BrowserItem[] {
@@ -511,6 +514,11 @@ export class HistoryBrowser extends LitElement {
       value: String(m.id),
       label: store.memberName(m.id),
     }));
+    const memberOptions = [
+      { key: "all", label: "all" },
+      { key: "none", label: "internal" },
+      ...members.map((m) => ({ key: m.value, label: m.label })),
+    ];
     const searching = this.searching();
     return html`
       <header>
@@ -534,7 +542,7 @@ export class HistoryBrowser extends LitElement {
           title=${this._scope === "chat" ? "Search this chat; click for all chats" : "Search all chats; click for this chat"}
           @click=${() => this.setScope(this._scope === "chat" ? "profile" : "chat")}
         >${this._scope === "chat" ? "This chat" : "All chats"}</button>
-        <label>Role <ui-help label="role filter" text="Filter by API role (user/assistant/system)."></ui-help>
+        <div class="field"><span>Role <ui-help label="role filter" text="Filter by API role (user/assistant/system)."></ui-help></span>
           <select .value=${this._role} @change=${(e: Event) => {
             this._role = (e.target as HTMLSelectElement).value;
             this.onFilterChange();
@@ -544,20 +552,23 @@ export class HistoryBrowser extends LitElement {
             <option value="assistant">assistant</option>
             <option value="system">system</option>
           </select>
-        </label>
+        </div>
         ${this._scope === "chat"
-          ? html`<label>Member <ui-help label="member filter" text="Filter by party member id; 0 is the user row."></ui-help>
-              <select .value=${this._member} @change=${(e: Event) => {
-                this._member = (e.target as HTMLSelectElement).value;
-                this.onFilterChange();
-              }}>
-                <option value="all">all</option>
-                <option value="none">internal</option>
-                ${members.map((m) => html`<option value=${m.value}>${m.label}</option>`)}
-              </select>
-            </label>`
+          ? html`<div class="field"><span>Member <ui-help label="member filter" text="Filter by party member id; 0 is the user row."></ui-help></span>
+              <ui-picker
+                .items=${memberOptions}
+                .value=${this._member}
+                searchable
+                search-placeholder="search members…"
+                empty-text="no members"
+                @change=${(e: CustomEvent<PickerChangeDetail>) => {
+                  this._member = String(e.detail.key);
+                  this.onFilterChange();
+                }}
+              ></ui-picker>
+            </div>`
           : null}
-        <label>Origin <ui-help label="origin filter" text="Filter by turn origin: normal, party, universe, greeting, continue."></ui-help>
+        <div class="field"><span>Origin <ui-help label="origin filter" text="Filter by turn origin: normal, party, universe, greeting, continue."></ui-help></span>
           <select .value=${this._origin} @change=${(e: Event) => {
             this._origin = (e.target as HTMLSelectElement).value;
             this.onFilterChange();
@@ -569,8 +580,8 @@ export class HistoryBrowser extends LitElement {
             <option value="greeting">greeting</option>
             <option value="continue">continue</option>
           </select>
-        </label>
-        <label class="q">Search
+        </div>
+        <div class="field q"><span>Search</span>
           <input
             type="search"
             placeholder='text, "exact phrase", prefix*, AND/OR/NOT'
@@ -580,7 +591,7 @@ export class HistoryBrowser extends LitElement {
               this.onQueryChange();
             }}
           />
-        </label>
+        </div>
       </div>
       ${this._error ? html`<div class="error">${this._error}</div>` : null}
       ${this.emptyText() ? html`<div class="empty">${this.emptyText()}</div>` : null}

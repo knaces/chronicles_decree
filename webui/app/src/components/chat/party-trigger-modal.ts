@@ -49,26 +49,11 @@ export class PartyTriggerModal extends LitElement {
         letter-spacing: 0.05em;
         color: var(--muted);
       }
-      label {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
-      }
-      label.row {
-        display: flex;
-        gap: 6px;
-        align-items: center;
-      }
       .grid {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
         gap: var(--space-1);
         margin-top: 4px;
-      }
-      .grid label {
-        display: grid;
-        gap: 2px;
-        min-width: 0;
       }
       .hint {
         font-size: calc(var(--font-hint) - 1px);
@@ -177,7 +162,7 @@ export class PartyTriggerModal extends LitElement {
           : null}
         <form @submit=${this.save}>
             <section>
-              <label class="check">
+              <label class="check-row">
                 <input
                   type="checkbox"
                   name="always"
@@ -196,64 +181,64 @@ export class PartyTriggerModal extends LitElement {
             <section>
               <h4>Turn counter</h4>
               <div class="grid">
-                <label>every N turns <ui-help
+                <div class="field"><span>every N turns <ui-help
                   label="every N turns"
                   text=${this.mode === "sticky"
                     ? "Turn-counter trigger: 0 disables it, 1 fires every turn, 2+ fires every N turns. In sticky mode it only fires while this member is onstage."
                     : "Turn-counter trigger: 0 disables it, 1 fires every turn, 2+ fires every N turns."}
-                ></ui-help>
+                ></ui-help></span>
                   <input type="number" name="turnEvery" min="0" step="1" .value=${String(draft.turnEvery)} />
-                </label>
-                <label>what counts as a turn <ui-help
+                </div>
+                <div class="field"><span>what counts as a turn <ui-help
                   label="turn basis"
                   text="Which turns advance the counter: universe replies only, full user+party rounds, or any turn."
-                ></ui-help>
+                ></ui-help></span>
                   <select name="turnBasis">
                     <option value="universe" ?selected=${draft.turnBasis === "universe"}>universe only</option>
                     <option value="round" ?selected=${draft.turnBasis === "round"}>full round rotation</option>
                     <option value="any" ?selected=${draft.turnBasis === "any"}>any turn</option>
                   </select>
-                </label>
+                </div>
               </div>
               <div class="hint">0 = disabled · 1 = always · 2+ = every N turns.</div>
             </section>
 
             <section>
               <h4>Probability</h4>
-              <label>chance per turn (%) <ui-help
+              <div class="field"><span>chance per turn (%) <ui-help
                 label="chance per turn"
                 text=${this.mode === "sticky"
                   ? "Independent chance this member reacts on a turn after the turn counter and keywords miss. In sticky mode it only fires while this member is onstage."
                   : "Independent chance this member reacts on a turn after the turn counter and keywords miss."}
-              ></ui-help>
+              ></ui-help></span>
                 <input type="number" name="probability" min="0" max="100" step="5" .value=${String(draft.probability)} />
-              </label>
+              </div>
             </section>
 
             <section>
               <h4>Single-turn keywords</h4>
-              <label>keywords (comma) <ui-help
+              <div class="field"><span>keywords (comma) <ui-help
                 label="single-turn keywords"
                 text=${this.mode === "sticky"
                   ? "Names or nicknames that trigger a reaction on the turn they appear and bring this member back onstage. The keyword list is reset for the next turn."
                   : "Names or nicknames that trigger a reaction on the turn they appear. The keyword list is reset for the next turn."}
-              ></ui-help>
+              ></ui-help></span>
                 <input name="keywords" placeholder="Mira, Doc, the scout" .value=${draft.keywords} />
-              </label>
+              </div>
               <div class="hint">Fires on the turn whose text mentions one of these names or nicknames.</div>
             </section>
 
             <section>
               <h4>Toggled keywords</h4>
-              <label>keywords (comma) <ui-help
+              <div class="field"><span>keywords (comma) <ui-help
                 label="toggled keywords"
                 text=${this.mode === "sticky"
                   ? "A keyword turns this member on and brings them onstage; they stay on until manually toggled off or an OFFSTAGE reply takes them offstage."
                   : "A keyword turns the member on and keeps them on until manually toggled off or an OFFSTAGE reply removes them."}
-              ></ui-help>
+              ></ui-help></span>
                 <input name="toggleKeywords" placeholder="Mira, Doc" .value=${draft.toggleKeywords} />
-              </label>
-              <label class="row">
+              </div>
+              <label class="check-row">
                 <input type="checkbox" name="toggleActive" .checked=${draft.toggleActive} /> toggled on
               </label>
               <div class="hint">A keyword turns it on; manual off or an OFFSTAGE reply turns it off.</div>
@@ -261,10 +246,10 @@ export class PartyTriggerModal extends LitElement {
 
             <section>
               <h4>Connection</h4>
-              <label>response connection <ui-help
+              <div class="field"><span>response connection <ui-help
                 label="response connection"
                 text="Connection used for this member's reactions. Blank inherits the chat party connection."
-              ></ui-help>
+              ></ui-help></span>
                 <ui-picker
                   .items=${this.connectionItems()}
                   .value=${this._connectionId}
@@ -273,7 +258,7 @@ export class PartyTriggerModal extends LitElement {
                     (this._connectionId = String(event.detail.key))}
                 ></ui-picker>
                 <input type="hidden" name="connectionId" .value=${this._connectionId} />
-              </label>
+              </div>
               <button type="button" @click=${this.reloadConnections}>↻ reload connections</button>
             </section>
 

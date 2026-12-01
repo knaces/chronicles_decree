@@ -1,5 +1,5 @@
 import { LitElement, html, css } from "lit";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, formStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { loadCompressorConfig, saveCompressorConfig } from "../../state/config";
 import "../ui/ui-help";
@@ -43,16 +43,12 @@ export class SettingsCompression extends LitElement {
 
   static styles = [
     sharedStyles,
+    formStyles,
     css`
       :host {
         display: grid;
         gap: var(--space-2);
         max-width: 640px;
-      }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
       }
       input,
       select,

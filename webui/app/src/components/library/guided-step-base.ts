@@ -9,6 +9,7 @@ import type {
   GuidedScopeGuide,
 } from "../../api/types";
 import { fitsGuidedContext, guidedFitWarning } from "../../state/guided-scenario";
+import { formatCount } from "../../state/format";
 import "./guided-help";
 
 export type GuidedStepKind = GuidedScopeGuide["kind"];
@@ -353,11 +354,11 @@ export abstract class GuidedStepBase<Draft = unknown> extends LitElement {
             ? this._previewBusy
               ? "counting…"
               : "—"
-            : `${this._tokens.toLocaleString()} tok`}
+            : `${formatCount(this._tokens)} tok`}
         </span>
         ${this._encoding ? html`<span>${this._encoding}</span>` : null}
         ${this._contextSize > 0
-          ? html`<span>of ${this._contextSize.toLocaleString()} ctx</span>`
+          ? html`<span>of ${formatCount(this._contextSize)} ctx</span>`
           : null}
         ${this.overContext()
           ? html`<span class="warn">${guidedFitWarning(this._outputCap)}</span>`

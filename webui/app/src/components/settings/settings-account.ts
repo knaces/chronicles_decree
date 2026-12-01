@@ -6,6 +6,7 @@ import { confirmAction } from "../overlays/prompt-dialog";
 import type { SessionInfo } from "../../api/types";
 import "../ui/ui-help";
 import { errorMessage } from "../../api/errors";
+import { formatDateTime } from "../../state/format";
 
 // Profile → Account: password state and active login sessions.
 export class SettingsAccount extends LitElement {
@@ -40,11 +41,6 @@ export class SettingsAccount extends LitElement {
       legend {
         font-size: var(--font-label);
         color: var(--muted);
-      }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
       }
       input {
         font: inherit;
@@ -211,24 +207,24 @@ export class SettingsAccount extends LitElement {
           ? html`<div class="hint">Removing the password restores autologin.</div>`
           : null}
         ${this._passwordSet
-          ? html`<label>current password <ui-help label="current password" text="Required to set a new password on an account that already has one."></ui-help>
+          ? html`<div class="field"><span>current password <ui-help label="current password" text="Required to set a new password on an account that already has one."></ui-help></span>
               <input
                 type="password"
                 autocomplete="current-password"
                 .value=${this._current}
                 @input=${(e: Event) => (this._current = (e.target as HTMLInputElement).value)}
               />
-            </label>`
+            </div>`
           : null}
-        <label>${this._passwordSet ? "new password" : "password"} <ui-help label="new password" text="New password. In single mode, leaving it blank removes the password and restores autologin."></ui-help>
+        <div class="field"><span>${this._passwordSet ? "new password" : "password"} <ui-help label="new password" text="New password. In single mode, leaving it blank removes the password and restores autologin."></ui-help></span>
           <input
             type="password"
             autocomplete="new-password"
             .value=${this._newPassword}
             @input=${(e: Event) => (this._newPassword = (e.target as HTMLInputElement).value)}
           />
-        </label>
-        <label class="row">
+        </div>
+        <label class="check-row">
           <input
             type="checkbox"
             .checked=${this._revokeOthers}
@@ -257,8 +253,8 @@ export class SettingsAccount extends LitElement {
           : this._sessions.map(
               (session) => html`
                 <div class="session">
-                  <span>${new Date(session.last_seen_at * 1000).toLocaleString()}</span>
-                  <span class="hint">created ${new Date(session.created_at * 1000).toLocaleString()}</span>
+                  <span>${formatDateTime(session.last_seen_at)}</span>
+                  <span class="hint">created ${formatDateTime(session.created_at)}</span>
                   ${session.current ? html`<span class="badge">current</span>` : null}
                   ${session.risk
                     ? html`<span class="badge risk" title="The browser device, user agent, or network changed since login. The session stays valid; this is a risk signal, not a logout.">${session.risk}</span>`

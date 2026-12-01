@@ -1,7 +1,7 @@
 import { LitElement, css, html } from "lit";
 import type { RegexRule, RegexRuleSet, RegexTarget } from "../../api/types";
 import { errorMessage } from "../../api/errors";
-import { sharedStyles } from "../ui/styles";
+import { sharedStyles, formStyles } from "../ui/styles";
 import "../ui/ui-help";
 import "../ui/ui-picker";
 import type { PickerKey } from "../ui/ui-picker";
@@ -136,6 +136,7 @@ export class RegexRulesEditor extends LitElement {
 
   static styles = [
     sharedStyles,
+    formStyles,
     css`
       :host {
         display: grid;
@@ -220,13 +221,6 @@ export class RegexRulesEditor extends LitElement {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: var(--space-1);
-      }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-hint);
-        color: var(--muted);
-        min-width: 0;
       }
       input,
       select {

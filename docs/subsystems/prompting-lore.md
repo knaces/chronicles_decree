@@ -24,6 +24,7 @@ A fully unconfigured entry is always-on, while an explicit method that misses ne
 Trigger order is turn cadence -> keyword -> score -> probability; the first success wins.
 Cadence uses `on_turn_count` against the zero-based universe main-response index; the greeting is turn 0.
 Keyword scope comes from `scope.chat`, `instructions`, `active_party`, and `lorebooks`, bounded by `match_turns` and `match_token_window`.
+Optional fields default to `priority=1000`, `match_turns=4`, `match_token_window=2000`, `turn_type=user`, `transient=false`, and `ignore_budget=false`; `description` is required.
 Score is BM25 over the same scoped text and runs only in pass 0; `score_match.enabled` gates it.
 Probability runs last for a non-transient entry and makes the match transient; a transient entry rolls first because its placement cannot change; an explicit `0` disables the method.
 Recursion is keyword-only; pass 0 evaluates every method and later passes scan text activated by earlier passes.

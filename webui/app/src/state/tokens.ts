@@ -1,5 +1,6 @@
 import { api } from "../api/client";
 import { store } from "./store";
+import { lastChatConnection } from "./last-connection";
 
 // One small client cache for editor token counts (D-094). The server owns the
 // real tokenizer; the browser only dedupes identical texts per connection so
@@ -12,13 +13,7 @@ const cache = new Map<string, number>();
 export function tokenConnectionId(): number {
   const chat = store.chatInfo?.connection_id ?? 0;
   if (chat > 0) return chat;
-  try {
-    const last = Number(localStorage.getItem("chronicles.lastChatConnection") ?? 0);
-    if (Number.isFinite(last) && last > 0) return last;
-  } catch {
-    // storage unavailable
-  }
-  return 0;
+  return lastChatConnection();
 }
 
 function remember(key: string, count: number): void {

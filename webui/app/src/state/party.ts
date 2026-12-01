@@ -120,38 +120,9 @@ export function triggerSummary(cfg: PartyConfig): string {
   return parts.join(" · ") || "no triggers";
 }
 
-/** The generation defaults every layer falls back to. */
-export const DEFAULT_PARTY_SETTINGS: PartySettings = {
-  enabled: true,
-  trigger_mode: "normal",
-  party_response: "grouped",
-  universe_response: "user",
-  sort: "position",
-  group_connection: "party",
-  chain_limit: 4,
-  party_response_connection: 0,
-  party_generation_connection: 0,
-  display: "both",
-  party_generation: {
-    single: "",
-    single_sticky: "",
-    group: "",
-    group_sticky: "",
-    post_instruct: "",
-    post_instruct_piggyback: "",
-  },
-  universe_generation: {
-    user: { header: "", footer: "", final_instruct: "" },
-    party: {
-      pacing: { select: [], index: 0 },
-      header: "",
-      footer: "",
-      post_instruct: "",
-      final_instruct: "",
-      connection_id: 0,
-    },
-  },
-};
+// Shipped party defaults live on the server (`/profile/effective`
+// `defaults.party`); the browser never mirrors them, so an unloaded or absent
+// effective value leaves the editor empty instead of inventing enabled/grouped.
 
 /** Form values for the shared party-settings editor. */
 export interface PartySettingsDraft {
@@ -182,11 +153,11 @@ export interface PartySettingsDraft {
   universe_party_connection: number;
 }
 
-/** Layers a raw stored patch over the defaults into a full settings view. */
+/** Layers a raw stored patch over the server-owned base into a full view. */
 export function effectiveParty(
-  raw: Record<string, unknown> = {},
-  generation: Record<string, unknown> = {},
-  base: PartySettings = DEFAULT_PARTY_SETTINGS,
+  raw: Record<string, unknown>,
+  generation: Record<string, unknown>,
+  base: PartySettings,
 ): PartySettings {
   const merged: PartySettings = {
     ...base,
@@ -229,8 +200,8 @@ function rawHas(raw: Record<string, unknown>, key: string): boolean {
  * start empty and 0 means inherit).
  */
 export function settingsDraft(
-  raw: Record<string, unknown> = {},
-  effective: PartySettings = DEFAULT_PARTY_SETTINGS,
+  raw: Record<string, unknown>,
+  effective: PartySettings,
   generation: Record<string, unknown> = {},
   inheritConnection = 0,
 ): PartySettingsDraft {

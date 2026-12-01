@@ -28,12 +28,6 @@ export class SettingsSystem extends LitElement {
         gap: 10px;
         max-width: 620px;
       }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
-      }
-
       .ok {
         color: var(--success);
       }
@@ -114,20 +108,20 @@ export class SettingsSystem extends LitElement {
   render() {
     if (!auth.isAdmin) return html`<div class="hint">admin required</div>`;
     return html`
-      <label>auth mode <ui-help label="auth mode" text="single autologins the only account while it has no password; multi requires sessions and a password."></ui-help>
+      <div class="field"><span>auth mode <ui-help label="auth mode" text="single autologins the only account while it has no password; multi requires sessions and a password."></ui-help></span>
         <select .value=${this._mode} @change=${(e: Event) => (this._mode = (e.target as HTMLSelectElement).value as "single" | "multi")}>
           <option value="single">single-user autologin</option>
           <option value="multi">multiuser login</option>
         </select>
         <span class="hint">Switch to multiuser only after every account has a password.</span>
-      </label>
-      <label>listen host <ui-help label="listen host" text="Interface the server binds to. Use 0.0.0.0 or a LAN IP when other devices connect."></ui-help>
+      </div>
+      <div class="field"><span>listen host <ui-help label="listen host" text="Interface the server binds to. Use 0.0.0.0 or a LAN IP when other devices connect."></ui-help></span>
         <input .value=${this._listen} @input=${(e: Event) => (this._listen = (e.target as HTMLInputElement).value)} />
         <span class="hint">Use 127.0.0.1 for local-only or 0.0.0.0 for LAN. Secure remote access with a tunnel/VPN.</span>
-      </label>
-      <label>port <ui-help label="port" text="TCP port for the web UI and API. Changing it requires a server restart."></ui-help>
+      </div>
+      <div class="field"><span>port <ui-help label="port" text="TCP port for the web UI and API. Changing it requires a server restart."></ui-help></span>
         <input type="number" min="1" max="65535" .value=${this._port} @input=${(e: Event) => (this._port = (e.target as HTMLInputElement).value)} />
-      </label>
+      </div>
       <div class="row">
         <button @click=${this.save}>save system settings</button>
         <span class="hint">${this._info?.version ? `version ${this._info.version}` : ""}</span>

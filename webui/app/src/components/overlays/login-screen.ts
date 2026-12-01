@@ -47,19 +47,9 @@ export class LoginScreen extends LitElement {
         color: var(--muted);
         font-size: var(--font-label);
       }
-      label {
-        display: grid;
-        gap: 3px;
-        font-size: var(--font-label);
-      }
       .modes {
         display: flex;
         gap: var(--space-3);
-      }
-      .modes label {
-        display: flex;
-        gap: 5px;
-        align-items: center;
       }
 
       .error {
@@ -198,9 +188,9 @@ export class LoginScreen extends LitElement {
         </ui-field>
         ${this.setup && !accepting
           ? html`<div class="modes">
-              <label><input type="radio" name="mode" value="single" .checked=${this.mode === "single"}
+              <label class="check-row"><input type="radio" name="mode" value="single" .checked=${this.mode === "single"}
                 @change=${() => (this.mode = "single")} /> single-user <ui-help label="single-user mode" text="Autologin the only account while it has no password; setup allows a blank password."></ui-help></label>
-              <label><input type="radio" name="mode" value="multi" .checked=${this.mode === "multi"}
+              <label class="check-row"><input type="radio" name="mode" value="multi" .checked=${this.mode === "multi"}
                 @change=${() => (this.mode = "multi")} /> multiuser login <ui-help label="multiuser mode" text="Session logins, invitations, and admin user management; a password is required."></ui-help></label>
             </div>`
           : null}

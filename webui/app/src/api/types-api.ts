@@ -68,9 +68,19 @@ export interface ConnectionConfig {
   image_negativeprompt?: string;
 }
 
+export type ConnectionType = "chat" | "image" | "multimodal" | "image_textgen";
+
+/** Every connection type, in catalog/display order. */
+export const CONNECTION_TYPES: readonly ConnectionType[] = [
+  "chat",
+  "image",
+  "multimodal",
+  "image_textgen",
+];
+
 export interface Connection {
   id: number;
-  type: "chat" | "image" | "multimodal" | "image_textgen";
+  type: ConnectionType;
   name: string;
   provider?: string;
   api_id: number;

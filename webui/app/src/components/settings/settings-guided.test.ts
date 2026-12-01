@@ -43,11 +43,12 @@ describe("settings-guided", () => {
       custom: true,
     }));
     const el = await mount();
-    const select = el.shadowRoot!.querySelector("select") as HTMLSelectElement;
-    expect(select.value).toBe("universe");
+    const picker = el.shadowRoot!.querySelector("ui-picker") as HTMLElement & { value: string };
+    expect(picker.value).toBe("universe");
 
-    select.value = "scenario";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    picker.dispatchEvent(
+      new CustomEvent("change", { detail: { key: "scenario" }, bubbles: true, composed: true }),
+    );
     await el.updateComplete;
 
     const template = el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;

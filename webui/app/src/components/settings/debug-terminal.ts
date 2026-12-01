@@ -4,6 +4,8 @@ import { sharedStyles } from "../ui/styles";
 import { toast } from "../../state/toast";
 import { matchesSearch } from "../../state/search";
 import "../ui/ui-help";
+import "../ui/ui-picker";
+import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
 import {
   clearLog,
   formatLogEntry,
@@ -77,6 +79,10 @@ export class DebugTerminal extends LitElement {
         font-size: var(--font-hint);
         padding: 2px 4px;
         max-width: 140px;
+      }
+      .bar ui-picker {
+        width: 150px;
+        font-size: var(--font-hint);
       }
       .bar button {
         font-size: var(--font-hint);
@@ -232,6 +238,10 @@ export class DebugTerminal extends LitElement {
 
   render() {
     const lines = this.visible();
+    const sourceOptions: PickerOption[] = [
+      { key: "all", label: "all sources" },
+      ...this.sources().map((source) => ({ key: source, label: source })),
+    ];
     return html`
       <div class="bar">
         <select title="level" .value=${this._level} @change=${(e: Event) => (this._level = (e.target as HTMLSelectElement).value as LevelFilter)}>
@@ -240,10 +250,14 @@ export class DebugTerminal extends LitElement {
           <option value="warn">warn+</option>
           <option value="error">errors</option>
         </select>
-        <select title="source" .value=${this._source} @change=${(e: Event) => (this._source = (e.target as HTMLSelectElement).value)}>
-          <option value="all">all sources</option>
-          ${this.sources().map((source) => html`<option value=${source}>${source}</option>`)}
-        </select>
+        <ui-picker
+          .items=${sourceOptions}
+          .value=${this._source}
+          searchable
+          search-placeholder="search sources…"
+          empty-text="no sources"
+          @change=${(e: CustomEvent<PickerChangeDetail>) => (this._source = String(e.detail.key))}
+        ></ui-picker>
         <input
           type="text"
           placeholder="filter…"

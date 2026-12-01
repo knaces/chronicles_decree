@@ -3,6 +3,7 @@ import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { errorMessage } from "../../api/errors";
 import { store } from "../../state/store";
+import { formatDateTime } from "../../state/format";
 import type { SearchHit } from "../../api/types";
 
 const QUICK_LIMIT = 6;
@@ -246,7 +247,7 @@ export class ChatSearchPanel extends LitElement {
 
   private formatTime(seconds: number): string {
     if (!seconds) return "";
-    return new Date(seconds * 1000).toLocaleString();
+    return formatDateTime(seconds);
   }
 
   render() {

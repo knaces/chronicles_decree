@@ -7,6 +7,7 @@ import { toast } from "../../state/toast";
 import { confirmAction, promptText } from "../overlays/prompt-dialog";
 import type { Account } from "../../api/types";
 import { errorMessage } from "../../api/errors";
+import { formatDateTime } from "../../state/format";
 
 // Admin-only account management. Admins see account metadata, never
 // another user's profile or libraries.
@@ -49,11 +50,6 @@ export class SettingsUsers extends LitElement {
         border-radius: var(--radius-pill);
         padding: 0 5px;
         color: var(--accent);
-      }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
       }
       input {
         font: inherit;
@@ -245,14 +241,14 @@ export class SettingsUsers extends LitElement {
       <div class="card">
         <strong>Create account</strong>
         <div class="row">
-          <label>username <ui-help label="username" text="Login name for the account; it cannot be an existing user."></ui-help> <input .value=${this._username} @input=${(e: Event) => (this._username = (e.target as HTMLInputElement).value)} /></label>
-          <label>password <ui-help label="password" text="Required for multi-user accounts; single mode allows a blank password."></ui-help> <input type="password" .value=${this._password} @input=${(e: Event) => (this._password = (e.target as HTMLInputElement).value)} /></label>
-          <label>role <ui-help label="role" text="Admins manage users, invites, system settings, and backups; users only see their own profile."></ui-help>
+          <div class="field"><span>username <ui-help label="username" text="Login name for the account; it cannot be an existing user."></ui-help></span> <input .value=${this._username} @input=${(e: Event) => (this._username = (e.target as HTMLInputElement).value)} /></div>
+          <div class="field"><span>password <ui-help label="password" text="Required for multi-user accounts; single mode allows a blank password."></ui-help></span> <input type="password" .value=${this._password} @input=${(e: Event) => (this._password = (e.target as HTMLInputElement).value)} /></div>
+          <div class="field"><span>role <ui-help label="role" text="Admins manage users, invites, system settings, and backups; users only see their own profile."></ui-help></span>
             <select .value=${this._role} @change=${(e: Event) => (this._role = (e.target as HTMLSelectElement).value as "admin" | "user")}>
               <option value="user">user</option>
               <option value="admin">admin</option>
             </select>
-          </label>
+          </div>
           <button ?disabled=${this._busy} @click=${this.create}>create</button>
           <button ?disabled=${this._busy} @click=${this.createInvite}>create invite</button>
         </div>
@@ -260,7 +256,7 @@ export class SettingsUsers extends LitElement {
           ? html`<div class="invite-link">
               <input readonly .value=${this._inviteLink} @focus=${(e: Event) => (e.target as HTMLInputElement).select()} />
               <button @click=${this.copyInvite}>copy</button>
-              <span class="meta">expires ${new Date(this._inviteExpires * 1000).toLocaleString()}</span>
+              <span class="meta">expires ${formatDateTime(this._inviteExpires)}</span>
             </div>`
           : null}
         ${this._error ? html`<div class="error">${this._error}</div>` : null}
@@ -280,7 +276,7 @@ export class SettingsUsers extends LitElement {
               ${lastAdmin ? html`<span class="badge">last admin</span>` : null}
               ${singleAccount ? html`<span class="badge">single-mode account</span>` : null}
               ${user.invite_pending ? html`<span class="badge">invite pending</span>` : null}
-              <span class="meta">${user.role}${user.last_login_at ? ` · last login ${new Date(user.last_login_at * 1000).toLocaleString()}` : ""}${user.password_set ? "" : " · no password"}</span>
+              <span class="meta">${user.role}${user.last_login_at ? ` · last login ${formatDateTime(user.last_login_at)}` : ""}${user.password_set ? "" : " · no password"}</span>
               <span class="spacer"></span>
               <select ?disabled=${lastAdmin || singleAccount} .value=${user.role} @change=${(e: Event) => this.setRole(user, (e.target as HTMLSelectElement).value as "admin" | "user")}>
                 <option value="user">user</option>

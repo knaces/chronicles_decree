@@ -3,8 +3,41 @@ import { afterEach, describe, expect, it } from "vitest";
 import "./party-settings-form";
 import type { PartySettingsForm } from "./party-settings-form";
 import type { PartySettingsDraft } from "../../state/party";
-import { DEFAULT_PARTY_SETTINGS, settingsDraft } from "../../state/party";
-import type { Connection } from "../../api/types";
+import { settingsDraft } from "../../state/party";
+import type { Connection, PartySettings } from "../../api/types";
+
+// Shipped defaults pinned by the server test; the client does not mirror them.
+const DEFAULT_PARTY_SETTINGS: PartySettings = {
+  enabled: true,
+  trigger_mode: "normal",
+  party_response: "grouped",
+  universe_response: "user",
+  sort: "position",
+  group_connection: "party",
+  chain_limit: 4,
+  party_response_connection: 0,
+  party_generation_connection: 0,
+  display: "both",
+  party_generation: {
+    single: "",
+    single_sticky: "",
+    group: "",
+    group_sticky: "",
+    post_instruct: "",
+    post_instruct_piggyback: "",
+  },
+  universe_generation: {
+    user: { header: "", footer: "", final_instruct: "" },
+    party: {
+      pacing: { select: [], index: 0 },
+      header: "",
+      footer: "",
+      post_instruct: "",
+      final_instruct: "",
+      connection_id: 0,
+    },
+  },
+};
 
 const connections = [
   { id: 7, name: "Party LLM", type: "chat" },
@@ -90,6 +123,21 @@ describe("party settings form", () => {
       generation_connection: 7,
       group_connection: "party",
     });
+  });
+
+  it("stores the pacing option index as a number", async () => {
+    const el = await mount();
+    let draft: PartySettingsDraft | null = null;
+    el.addEventListener("draft-change", (event) => {
+      draft = (event as CustomEvent<PartySettingsDraft>).detail;
+    });
+    const universe = section(el, "Universe generation");
+    const pickers = universe.querySelectorAll("ui-picker");
+    const pacing = pickers[pickers.length - 1];
+    pacing.dispatchEvent(
+      new CustomEvent("change", { detail: { key: "1" }, bubbles: true, composed: true }),
+    );
+    expect(draft).toMatchObject({ pacing_index: 1 });
   });
 
   it("does not render dead save/cancel buttons in profile mode", async () => {

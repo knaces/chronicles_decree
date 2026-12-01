@@ -7,6 +7,7 @@ import "../ui/ui-help";
 import "../ui/ui-dialog";
 import type { ImageView } from "../../api/types";
 import { errorMessage } from "../../api/errors";
+import { formatDateTime } from "../../state/format";
 
 // Image metadata inspector + generator overrides. Regenerating creates a
 // variant row (or retries a failed image); the source row is never mutated.
@@ -54,14 +55,6 @@ export class ImageInspector extends LitElement {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
         gap: 6px;
-      }
-      label {
-        display: grid;
-        gap: 2px;
-        font-size: var(--font-label);
-      }
-      label.wide {
-        grid-column: 1 / -1;
       }
 
     `,
@@ -158,7 +151,7 @@ export class ImageInspector extends LitElement {
   }
 
   private fmtTime(ts?: number): string {
-    return ts ? new Date(ts * 1000).toLocaleString() : "—";
+    return ts ? formatDateTime(ts) : "-";
   }
 
   render() {
@@ -187,47 +180,47 @@ export class ImageInspector extends LitElement {
             <span>created <b>${this.fmtTime(image.created_at)}</b></span>
             <span>updated <b>${this.fmtTime(image.updated_at)}</b></span>
           </div>
-          <label class="wide">Prompt <ui-help label="prompt" text="The image prompt actually sent to the provider. Editing it here affects regenerate/retry only."></ui-help>
+          <div class="field full"><span>Prompt <ui-help label="prompt" text="The image prompt actually sent to the provider. Editing it here affects regenerate/retry only."></ui-help></span>
             <textarea
               rows="3"
               placeholder=${image.prompt || "describe the image"}
               .value=${this._prompt}
               @input=${(e: Event) => (this._prompt = (e.target as HTMLTextAreaElement).value)}
             ></textarea>
-          </label>
-          <label class="wide">Negative <ui-help label="negative prompt" text="Exclusions sent to the image provider."></ui-help>
+          </div>
+          <div class="field full"><span>Negative <ui-help label="negative prompt" text="Exclusions sent to the image provider."></ui-help></span>
             <input
               placeholder=${image.negative || "none"}
               .value=${this._negative}
               @input=${(e: Event) => (this._negative = (e.target as HTMLInputElement).value)}
             />
-          </label>
+          </div>
           <div class="grid">
-            <label>width <ui-help label="width" text="Override the generated width in pixels."></ui-help>
+            <div class="field"><span>width <ui-help label="width" text="Override the generated width in pixels."></ui-help></span>
               <input type="number" min="64" step="64" placeholder=${String(image.width || "inherit")}
                 .value=${this._width}
                 @input=${(e: Event) => (this._width = (e.target as HTMLInputElement).value)} />
-            </label>
-            <label>height <ui-help label="height" text="Override the generated height in pixels."></ui-help>
+            </div>
+            <div class="field"><span>height <ui-help label="height" text="Override the generated height in pixels."></ui-help></span>
               <input type="number" min="64" step="64" placeholder=${String(image.height || "inherit")}
                 .value=${this._height}
                 @input=${(e: Event) => (this._height = (e.target as HTMLInputElement).value)} />
-            </label>
-            <label>steps <ui-help label="steps" text="Override diffusion steps."></ui-help>
+            </div>
+            <div class="field"><span>steps <ui-help label="steps" text="Override diffusion steps."></ui-help></span>
               <input type="number" min="1" placeholder=${String(image.steps || "inherit")}
                 .value=${this._steps}
                 @input=${(e: Event) => (this._steps = (e.target as HTMLInputElement).value)} />
-            </label>
-            <label>cfg <ui-help label="cfg" text="Override classifier-free guidance."></ui-help>
+            </div>
+            <div class="field"><span>cfg <ui-help label="cfg" text="Override classifier-free guidance."></ui-help></span>
               <input type="number" min="0" step="0.5" placeholder=${String(image.cfg || "inherit")}
                 .value=${this._cfg}
                 @input=${(e: Event) => (this._cfg = (e.target as HTMLInputElement).value)} />
-            </label>
-            <label>seed <ui-help label="seed" text="Override the seed; the same seed plus prompt reproduces the image."></ui-help>
+            </div>
+            <div class="field"><span>seed <ui-help label="seed" text="Override the seed; the same seed plus prompt reproduces the image."></ui-help></span>
               <input type="number" placeholder="random"
                 .value=${this._seed}
                 @input=${(e: Event) => (this._seed = (e.target as HTMLInputElement).value)} />
-            </label>
+            </div>
           </div>
           <div class="hint">
             Blank fields keep the source values; a blank seed lets the provider pick one. Regenerate
