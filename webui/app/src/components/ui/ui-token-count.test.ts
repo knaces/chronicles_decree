@@ -8,8 +8,8 @@ const apiMock = vi.hoisted(() => ({
 vi.mock("../../api/client", () => ({ api: apiMock }));
 vi.mock("../../state/store", () => ({ store: { chatInfo: null } }));
 
-import "./token-count";
-import type { TokenCount } from "./token-count";
+import "./ui-token-count";
+import type { TokenCount } from "./ui-token-count";
 
 async function mount(props: Partial<TokenCount>): Promise<TokenCount> {
   const el = document.createElement("token-count") as TokenCount;

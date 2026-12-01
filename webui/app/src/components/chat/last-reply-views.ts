@@ -7,7 +7,7 @@ import { canSwipe, greetingTurn } from "./last-reply-boxes";
 import type { PendingBox } from "./last-reply-boxes";
 import "./turn-view";
 import "./inline-edit";
-import "../ui/rich-text";
+import "../ui/ui-rich-text";
 
 /** Tail state and actions the markup dispatches. */
 export interface TailHost {

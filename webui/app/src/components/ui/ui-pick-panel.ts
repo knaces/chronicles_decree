@@ -1,8 +1,8 @@
 import { LitElement, html, css } from "lit";
 import type { TemplateResult } from "lit";
 import { matchesSearch } from "../../state/search";
-import "./virtual-list";
-import "./entity-avatar";
+import "./ui-virtual-list";
+import "./ui-entity-avatar";
 import "./ui-picker";
 import "./ui-splitter";
 import type { PickerKey, PickerOption } from "./ui-picker";

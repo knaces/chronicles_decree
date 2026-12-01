@@ -112,6 +112,37 @@ describe("prompt bar mobile composer", () => {
     expect(sent).toEqual(["hello"]);
   });
 
+  it("wraps the slash autocomplete with the shared active-index helper", async () => {
+    const el = await mount();
+    const area = type(el, "/");
+    await el.updateComplete;
+    const rows = () => [...el.shadowRoot!.querySelectorAll(".suggest-row")];
+    expect(rows().length).toBeGreaterThan(1);
+    expect(rows()[0].getAttribute("aria-selected")).toBe("true");
+
+    const down = new KeyboardEvent("keydown", {
+      key: "ArrowDown",
+      bubbles: true,
+      cancelable: true,
+    });
+    area.dispatchEvent(down);
+    await el.updateComplete;
+    expect(down.defaultPrevented).toBe(true);
+    expect(rows()[1].getAttribute("aria-selected")).toBe("true");
+
+    area.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+    );
+    await el.updateComplete;
+    expect(rows()[0].getAttribute("aria-selected")).toBe("true");
+
+    area.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true, cancelable: true }),
+    );
+    await el.updateComplete;
+    expect(rows()[rows().length - 1].getAttribute("aria-selected")).toBe("true");
+  });
+
   it("keeps Enter as a newline on a touch-first device", async () => {
     pointerMatcher(true);
     const el = await mount();

@@ -1,17 +1,29 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "./styles";
 import { turnStyles } from "../chat/turn-styles";
-import type { ChatTurn } from "../../api/types";
-import "./ui-tabs";
-import "./ui-popover";
-import "./ui-stepper";
+import type { ChatTurn, ImageAsset } from "../../api/types";
 import "./ui-dialog";
+import "./ui-entity-avatar";
 import "./ui-field";
+import "./ui-help";
 import "./ui-icon";
+import "./ui-image-gallery";
+import "./ui-pick-panel";
 import "./ui-picker";
-import type { PickerKey } from "./ui-picker";
+import "./ui-picker-option";
+import "./ui-popover";
+import "./ui-rich-text";
 import "./ui-slider";
+import "./ui-splitter";
+import "./ui-stepper";
+import "./ui-tabs";
+import "./ui-toggle";
 import "./ui-toggle-button";
+import "./ui-token-count";
+import "./ui-virtual-list";
+import "./ui-virtual-scroller";
+import type { PickFilterOption, PickItem } from "./ui-pick-panel";
+import type { PickerKey } from "./ui-picker";
 import "../chat/turn-view";
 
 const sampleTurn: ChatTurn = {
@@ -31,6 +43,47 @@ const sampleTurn: ChatTurn = {
   },
 };
 
+const demoImage = "/default/icon-192.png";
+const demoAsset: ImageAsset = {
+  file: "icon-192.png",
+  tags: ["default", "scene"],
+  note: "Shared read-only gallery example.",
+};
+const sampleRichText = `The lantern gutters. "You came anyway," she says.
+
+- rain on the boards
+- a gull above the harbor
+
+**Mira** waits, *unmoving*.`;
+const kitPickItems: PickItem[] = [
+  {
+    key: "mira",
+    label: "Mira Vale",
+    meta: "Lantern keeper",
+    note: "Knows the harbor's older names.",
+    tags: ["npc"],
+    priority: 10,
+  },
+  { key: "vale", label: "Vale", meta: "Harbor pilot", tags: ["npc"], priority: 8 },
+  { key: "rain", label: "Rain", meta: "Weather state", tags: ["state"], priority: 2 },
+  { key: "lantern", label: "Lantern", meta: "Scene prop", tags: ["scene"], priority: 1 },
+];
+const kitPickFilters: PickFilterOption[] = [
+  { key: "npc", label: "NPC", count: 2 },
+  { key: "state", label: "state", count: 1 },
+  { key: "scene", label: "scene", count: 1 },
+];
+const kitRows = [
+  "The lantern gutters.",
+  "Rain answers on the boards.",
+  "A gull crosses the harbor.",
+  "Mira waits by the door.",
+  "Vale counts the tide.",
+  "The bell rings once.",
+  "Smoke rises from the quay.",
+  "The road turns inland.",
+];
+
 // Living reference for the shared UI system: tokens, controls, field/section
 // primitives, and the shared message shape. Open with ?window=ui-kit. New UI
 // should look like this page before it grows its own local CSS.
@@ -43,9 +96,13 @@ export class UiKit extends LitElement {
     _dialogOpen: { state: true },
     _slider: { state: true },
     _toggleButton: { state: true },
+    _toggle: { state: true },
     _picker: { state: true },
     _pickerMulti: { state: true },
     _pickerTags: { state: true },
+    _pick: { state: true },
+    _optionAction: { state: true },
+    _split: { state: true },
   };
 
   static styles = [
@@ -97,6 +154,60 @@ export class UiKit extends LitElement {
         display: block;
         padding: 4px 6px;
       }
+      .picker-option-demo {
+        display: grid;
+        gap: 2px;
+        max-width: 360px;
+        padding: 4px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        background: var(--panel);
+      }
+      .picker-option-demo ui-picker-option {
+        height: 34px;
+      }
+      .pick-demo {
+        display: flex;
+        height: 300px;
+        min-height: 0;
+      }
+      .media-demo {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        gap: var(--space-3);
+        align-items: start;
+      }
+      .split-demo {
+        display: flex;
+        height: 120px;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+      }
+      .split-pane {
+        display: grid;
+        place-items: center;
+        min-width: 0;
+        background: var(--panel);
+        color: var(--muted);
+        font-size: var(--font-hint);
+      }
+      .virtual-demo {
+        display: flex;
+        height: 200px;
+        min-height: 0;
+        border: 1px solid var(--border);
+        border-radius: var(--radius);
+        overflow: hidden;
+      }
+      .virtual-demo > ui-virtual-scroller {
+        height: 100%;
+      }
+      @media (max-width: 720px) {
+        .media-demo {
+          grid-template-columns: 1fr;
+        }
+      }
       .demo-turn {
         display: grid;
         gap: 0;
@@ -111,9 +222,13 @@ export class UiKit extends LitElement {
   declare _dialogOpen: boolean;
   declare _slider: number;
   declare _toggleButton: boolean;
+  declare _toggle: boolean;
   declare _picker: string;
   declare _pickerMulti: string[];
   declare _pickerTags: string[];
+  declare _pick: string;
+  declare _optionAction: string;
+  declare _split: number;
 
   constructor() {
     super();
@@ -124,10 +239,22 @@ export class UiKit extends LitElement {
     this._dialogOpen = false;
     this._slider = 40;
     this._toggleButton = true;
+    this._toggle = true;
     this._picker = "gpt-4o";
     this._pickerMulti = ["turn", "keyword"];
     this._pickerTags = ["openai", "vision"];
+    this._pick = "mira";
+    this._optionAction = "";
+    this._split = 180;
   }
+
+  private renderFixedRow = (item: string) =>
+    html`<div class="row-main"><span class="row-name">${item}</span></div>`;
+
+  private renderMeasuredRow = (item: string) =>
+    html`<div
+      style="padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); color: var(--text); font-size: var(--font-label);"
+    >${item}</div>`;
 
   render() {
     return html`
@@ -228,7 +355,7 @@ export class UiKit extends LitElement {
 
         <section class="section">
           <div class="section-head">
-            <h2 class="section-title">Boxed field, icons, slider, toggle button</h2>
+            <h2 class="section-title">Boxed field, icons, slider, toggles</h2>
             <span class="hint">IftaLabel wrapper and the control primitives</span>
           </div>
           <div class="section-body">
@@ -278,6 +405,19 @@ export class UiKit extends LitElement {
                   ></ui-toggle-button>
                   <span class="hint">${this._toggleButton ? "pressed" : "not pressed"}</span>
                 </div>
+              </div>
+              <div class="field">
+                <span>Toggle</span>
+                <ui-toggle
+                  .checked=${this._toggle}
+                  label="enabled"
+                  @change=${(e: CustomEvent<boolean>) => (this._toggle = e.detail)}
+                ></ui-toggle>
+              </div>
+              <div class="field">
+                <span>Help <ui-help label="demo help" text="Hover the caption, then click to pin. Escape or an outside click dismisses it."></ui-help></span>
+                <input placeholder="Hover the caption" />
+                <span class="field-hint">Shared tooltip; the surrounding label is the anchor.</span>
               </div>
             </div>
           </div>
@@ -365,6 +505,52 @@ export class UiKit extends LitElement {
 
         <section class="section">
           <div class="section-head">
+            <h2 class="section-title">Picker row</h2>
+            <span class="hint">internal row shared by single and multiple modes</span>
+          </div>
+          <div class="section-body">
+            <div class="picker-option-demo">
+              <ui-picker-option
+                label="turn"
+                meta="scene turns"
+                badge="default"
+                tooltip="The active turn cadence"
+                selected
+                active
+                .actions=${[
+                  { label: "copy", title: "copy the key" },
+                  { label: "remove", icon: "trash", title: "remove the row" },
+                ]}
+                @option-action=${(e: CustomEvent<number>) =>
+                  (this._optionAction = `action ${e.detail}`)}
+              ></ui-picker-option>
+              <ui-picker-option label="keyword" meta="BM25 matches"></ui-picker-option>
+              <ui-picker-option label="probability" meta="weighted sample" disabled></ui-picker-option>
+            </div>
+            <div class="hint">Action: <code>${this._optionAction || "none"}</code></div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Pick panel</h2>
+            <span class="hint">search, filters, sort, and a virtual list</span>
+          </div>
+          <div class="section-body">
+            <div class="pick-demo">
+              <pick-panel
+                .items=${kitPickItems}
+                .selectedKey=${this._pick}
+                .filters=${kitPickFilters}
+                @select=${(e: CustomEvent<string>) => (this._pick = e.detail)}
+              ></pick-panel>
+            </div>
+            <div class="hint">Selected: <code>${this._pick}</code></div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
             <h2 class="section-title">Checks and badges</h2>
             <span class="hint">concurrent options, status</span>
           </div>
@@ -412,6 +598,85 @@ export class UiKit extends LitElement {
                 <span>keywords</span>
                 <input value="lantern, rain" />
               </label>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Avatars and rich text</h2>
+            <span class="hint">initials fallback and safe markdown</span>
+          </div>
+          <div class="section-body">
+            <div class="row">
+              <entity-avatar .name=${"Mira Vale"} .size=${48}></entity-avatar>
+              <entity-avatar .name=${"Mira Vale"} .src=${demoImage} .size=${48} round></entity-avatar>
+              <entity-avatar .name=${"Lantern"} .size=${28}></entity-avatar>
+            </div>
+            <rich-text .text=${sampleRichText}></rich-text>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Gallery and token count</h2>
+            <span class="hint">read-only gallery and live count</span>
+          </div>
+          <div class="section-body media-demo">
+            <image-gallery
+              .images=${[demoAsset]}
+              .imageUrl=${() => demoImage}
+              .ops=${null}
+              disabled-hint="Read-only demo; ops=null disables editing."
+            ></image-gallery>
+            <div class="field">
+              <span>Token count <ui-help label="token count" text="Live count from the active tokenizer; empty text renders zero without a request."></ui-help></span>
+              <token-count text="" label="demo count"></token-count>
+              <span class="field-hint">Debounced; uses the active chat connection when one exists.</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Splitter</h2>
+            <span class="hint">drag, arrow keys, double-click reset</span>
+          </div>
+          <div class="section-body">
+            <div class="split-demo">
+              <div class="split-pane" style="flex: 0 0 ${this._split}px">${this._split}px</div>
+              <ui-splitter
+                axis="x"
+                .value=${this._split}
+                min="80"
+                max="360"
+                label="Resize demo panes"
+                @resize=${(e: CustomEvent<number>) => (this._split = e.detail)}
+              ></ui-splitter>
+              <div class="split-pane" style="flex: 1 1 auto">remaining</div>
+            </div>
+          </div>
+        </section>
+
+        <section class="section">
+          <div class="section-head">
+            <h2 class="section-title">Virtual lists</h2>
+            <span class="hint">fixed rows and measured rows</span>
+          </div>
+          <div class="section-body grid-2">
+            <div class="virtual-demo">
+              <virtual-list
+                .items=${kitRows}
+                .rowHeight=${40}
+                .renderItem=${this.renderFixedRow}
+              ></virtual-list>
+            </div>
+            <div class="virtual-demo">
+              <virtual-scroller
+                .items=${kitRows}
+                .itemSize=${56}
+                .renderItem=${this.renderMeasuredRow}
+              ></virtual-scroller>
             </div>
           </div>
         </section>

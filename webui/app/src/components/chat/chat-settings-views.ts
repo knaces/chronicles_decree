@@ -5,8 +5,8 @@ import { displayName, scenarioLabel } from "../../api/naming";
 import { connectionOptions } from "../../state/connections";
 import type { ConnectionSummary, UniverseCard } from "../../api/types";
 import type { PickerChangeDetail } from "../ui/ui-picker";
-import type { PickItem } from "../ui/pick-panel";
-import { PICK_SORTS } from "../ui/pick-panel";
+import type { PickItem } from "../ui/ui-pick-panel";
+import { PICK_SORTS } from "../ui/ui-pick-panel";
 import "../ui/ui-toggle-button";
 
 /** State and actions the General tab reads from `chat-settings`. */

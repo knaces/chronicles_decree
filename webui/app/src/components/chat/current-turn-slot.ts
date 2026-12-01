@@ -8,7 +8,7 @@ import { regenerateTurn } from "../../state/regenerate";
 import { toast } from "../../state/toast";
 import { errorMessage } from "../../api/errors";
 import type { SyncSlot } from "../../api/types";
-import "../ui/rich-text";
+import "../ui/ui-rich-text";
 
 // One current-turn slot. It subscribes to its own key, so a delta in the main
 // reply never re-renders a party row and vice versa.

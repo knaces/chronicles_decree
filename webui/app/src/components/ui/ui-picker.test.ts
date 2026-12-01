@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./ui-picker";
 import type {
   PickerChangeDetail,
@@ -284,6 +284,27 @@ describe("ui-picker multiple", () => {
     el.values = ["gamma"];
     await el.updateComplete;
     expect(el.currentValues).toEqual(["gamma"]);
+  });
+
+  it("keeps the first Escape for an open menu", async () => {
+    const el = await mountMulti();
+    input(el).dispatchEvent(new FocusEvent("focus"));
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector(".dropdown")).toBeTruthy();
+
+    const bubbled = vi.fn();
+    el.addEventListener("keydown", bubbled);
+    const escape = new KeyboardEvent("keydown", {
+      key: "Escape",
+      bubbles: true,
+      cancelable: true,
+    });
+    input(el).dispatchEvent(escape);
+    await el.updateComplete;
+
+    expect(escape.defaultPrevented).toBe(true);
+    expect(bubbled).not.toHaveBeenCalled();
+    expect(el.shadowRoot!.querySelector(".dropdown")).toBeNull();
   });
 
   it("anchors the suggestion menu with fixed coordinates", async () => {

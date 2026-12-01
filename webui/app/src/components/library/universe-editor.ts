@@ -20,14 +20,14 @@ import type {
 } from "../../api/types";
 import { formList, formValue } from "../../state/forms";
 import { universeImageURL } from "../../state/entity-images";
-import type { GalleryOps } from "../ui/image-gallery";
+import type { GalleryOps } from "../ui/ui-image-gallery";
 import { renderCharactersTab } from "./universe-characters-tab";
 import { renderInstructionSection, renderScenarioSection } from "./universe-rules-views";
 import type { CollapseKind, InstructionKind } from "./universe-rules-views";
 import "./universe-lorebook-tab";
 import "./guided-scenario-form";
 import "./guided-greeting-form";
-import "../ui/image-gallery";
+import "../ui/ui-image-gallery";
 import "./character-editor";
 import "../ui/ui-tabs";
 import "../ui/ui-picker";

@@ -34,6 +34,7 @@
 | `server/cmd/docsgen/main_test.go` | `TestUnionExtraction` | test |
 | `server/cmd/docsgen/uicatalog_test.go` | `TestBuildUICatalogDoc` | test |
 | `server/cmd/docsgen/uicatalog_test.go` | `TestBuildUICatalogDocMissingDir` | test |
+| `server/cmd/docsgen/uicatalog_test.go` | `TestBuildUICatalogDocRejectsUnprefixedModule` | test |
 | `server/src/action/action_test.go` | `TestExtract` | test |
 | `server/src/action/action_test.go` | `TestRun` | test |
 | `server/src/action/action_test.go` | `TestRunCollectsErrors` | test |
@@ -977,6 +978,7 @@
 | `webui/app/src/components/chat/prompt-bar.test.ts` | sends on Enter for a fine pointer |
 | `webui/app/src/components/chat/prompt-bar.test.ts` | shows Stop & Send while active and sends after cancelling |
 | `webui/app/src/components/chat/prompt-bar.test.ts` | shows Stop with an empty composer and does not send |
+| `webui/app/src/components/chat/prompt-bar.test.ts` | wraps the slash autocomplete with the shared active-index helper |
 | `webui/app/src/components/chat/status-bar.test.ts` | reflects live state changes |
 | `webui/app/src/components/chat/status-bar.test.ts` | renders one metric per line |
 | `webui/app/src/components/chat/status-bar.test.ts` | status bar |
@@ -1123,11 +1125,12 @@
 | `webui/app/src/components/overlays/login-screen.test.ts` | emits login rather than setup |
 | `webui/app/src/components/overlays/login-screen.test.ts` | emits setup with the chosen mode |
 | `webui/app/src/components/overlays/login-screen.test.ts` | login screen |
-| `webui/app/src/components/overlays/prompt-dialog.test.ts` | closes on Escape even when nothing was clicked |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | closes on Escape from a slotted footer control |
 | `webui/app/src/components/overlays/prompt-dialog.test.ts` | creates an upgraded host and resolves a confirmation |
-| `webui/app/src/components/overlays/prompt-dialog.test.ts` | focuses the input for prompts |
-| `webui/app/src/components/overlays/prompt-dialog.test.ts` | is a modal dialog and focuses the confirm button |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | focuses the input for prompts and submits on Enter |
 | `webui/app/src/components/overlays/prompt-dialog.test.ts` | prompt dialog accessibility |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | restores focus to the opener after closing |
+| `webui/app/src/components/overlays/prompt-dialog.test.ts` | uses the shared modal shell and focuses the confirm button |
 | `webui/app/src/components/settings/debug-capture.test.ts` | debug capture panel |
 | `webui/app/src/components/settings/debug-capture.test.ts` | shows an empty state before any job |
 | `webui/app/src/components/settings/debug-capture.test.ts` | shows the request, stream text, and timeline for the newest job |
@@ -1203,50 +1206,22 @@
 | `webui/app/src/components/settings/settings.test.ts` | opens a legacy connections/image tab inside the workspace |
 | `webui/app/src/components/settings/settings.test.ts` | settings generation workspace |
 | `webui/app/src/components/settings/settings.test.ts` | switches panes without leaving the screen |
-| `webui/app/src/components/ui/combobox.test.ts` | combobox core |
-| `webui/app/src/components/ui/combobox.test.ts` | compares menu positions |
-| `webui/app/src/components/ui/combobox.test.ts` | filters by the supplied fields |
-| `webui/app/src/components/ui/combobox.test.ts` | finds and moves around disabled items |
-| `webui/app/src/components/ui/combobox.test.ts` | recognizes the keys that open a closed combobox |
-| `webui/app/src/components/ui/image-gallery.test.ts` | image-gallery Imagine |
-| `webui/app/src/components/ui/image-gallery.test.ts` | keeps the request fields when the job fails |
-| `webui/app/src/components/ui/image-gallery.test.ts` | polls to completion, refreshes, emits, and clears fields |
-| `webui/app/src/components/ui/image-gallery.test.ts` | stops polling when the gallery disconnects |
-| `webui/app/src/components/ui/pick-panel.test.ts` | ORs filters inside a group and ANDs across groups |
-| `webui/app/src/components/ui/pick-panel.test.ts` | applies external active filters and clears them on reset |
-| `webui/app/src/components/ui/pick-panel.test.ts` | changes the sort through the select |
-| `webui/app/src/components/ui/pick-panel.test.ts` | emits visible-change with the visible and total counts |
-| `webui/app/src/components/ui/pick-panel.test.ts` | filters through the search box |
-| `webui/app/src/components/ui/pick-panel.test.ts` | honors forced filter display modes |
-| `webui/app/src/components/ui/pick-panel.test.ts` | keeps chips at 20 filters and switches to a multiselect above 20 |
-| `webui/app/src/components/ui/pick-panel.test.ts` | maps multiselect values back to filter keys |
-| `webui/app/src/components/ui/pick-panel.test.ts` | moves focus across filter chips with the arrow keys |
-| `webui/app/src/components/ui/pick-panel.test.ts` | pick panel |
-| `webui/app/src/components/ui/pick-panel.test.ts` | pickVisible |
-| `webui/app/src/components/ui/pick-panel.test.ts` | renders a leading row toggle without selecting the row |
-| `webui/app/src/components/ui/pick-panel.test.ts` | renders row actions and emits activate on double-click |
-| `webui/app/src/components/ui/pick-panel.test.ts` | searches hidden keywords without rendering them |
-| `webui/app/src/components/ui/pick-panel.test.ts` | searches label/meta/note/tags and filters by any active tag |
-| `webui/app/src/components/ui/pick-panel.test.ts` | sorts by name and priority |
-| `webui/app/src/components/ui/pick-panel.test.ts` | toggles filter chips and emits filter-change |
-| `webui/app/src/components/ui/pick-panel.test.ts` | uses custom comparators from the sort list |
-| `webui/app/src/components/ui/rich-text.test.ts` | escapes raw HTML instead of executing it |
-| `webui/app/src/components/ui/rich-text.test.ts` | marks dialogue spans without dropping the quote characters |
-| `webui/app/src/components/ui/rich-text.test.ts` | never renders HTML comments |
-| `webui/app/src/components/ui/rich-text.test.ts` | offers a copy button on code blocks |
-| `webui/app/src/components/ui/rich-text.test.ts` | renders headings, tables, and code blocks |
-| `webui/app/src/components/ui/rich-text.test.ts` | renders nested lists and aligned table columns |
-| `webui/app/src/components/ui/rich-text.test.ts` | renders preserved blank lines as spacers |
-| `webui/app/src/components/ui/rich-text.test.ts` | rich text renderer |
-| `webui/app/src/components/ui/token-count.test.ts` | debounces one count and renders the total |
-| `webui/app/src/components/ui/token-count.test.ts` | skips the request for empty text |
-| `webui/app/src/components/ui/token-count.test.ts` | sums several texts for a book or prompt estimate |
-| `webui/app/src/components/ui/token-count.test.ts` | token-count |
+| `webui/app/src/components/ui/ui-combobox.test.ts` | combobox core |
+| `webui/app/src/components/ui/ui-combobox.test.ts` | compares menu positions |
+| `webui/app/src/components/ui/ui-combobox.test.ts` | filters by the supplied fields |
+| `webui/app/src/components/ui/ui-combobox.test.ts` | finds and moves around disabled items |
+| `webui/app/src/components/ui/ui-combobox.test.ts` | recognizes the keys that open a closed combobox |
+| `webui/app/src/components/ui/ui-dialog.test.ts` | can describe the body and omit the close button |
 | `webui/app/src/components/ui/ui-dialog.test.ts` | does not close while busy |
 | `webui/app/src/components/ui/ui-dialog.test.ts` | renders an accessible modal with heading and slots |
 | `webui/app/src/components/ui/ui-dialog.test.ts` | requests close from the button, Escape, and optionally the backdrop |
 | `webui/app/src/components/ui/ui-dialog.test.ts` | restores focus to the opener after closing |
 | `webui/app/src/components/ui/ui-dialog.test.ts` | ui-dialog |
+| `webui/app/src/components/ui/ui-entity-avatar.test.ts` | entity-avatar |
+| `webui/app/src/components/ui/ui-entity-avatar.test.ts` | falls back to initials for a missing image |
+| `webui/app/src/components/ui/ui-entity-avatar.test.ts` | handles single names and the empty fallback |
+| `webui/app/src/components/ui/ui-entity-avatar.test.ts` | renders the image, accessible name, and requested size |
+| `webui/app/src/components/ui/ui-entity-avatar.test.ts` | uses a generic alt when the entity has no name |
 | `webui/app/src/components/ui/ui-field.test.ts` | renders a label, help, hint, and slotted control |
 | `webui/app/src/components/ui/ui-field.test.ts` | renders the boxed label-wrapper variant and an error |
 | `webui/app/src/components/ui/ui-field.test.ts` | ui-field |
@@ -1260,6 +1235,75 @@
 | `webui/app/src/components/ui/ui-icon.test.ts` | renders a known icon and marks decorative icons hidden |
 | `webui/app/src/components/ui/ui-icon.test.ts` | renders nothing for an unknown name |
 | `webui/app/src/components/ui/ui-icon.test.ts` | ui-icon |
+| `webui/app/src/components/ui/ui-image-gallery.test.ts` | image-gallery Imagine |
+| `webui/app/src/components/ui/ui-image-gallery.test.ts` | keeps the request fields when the job fails |
+| `webui/app/src/components/ui/ui-image-gallery.test.ts` | polls to completion, refreshes, emits, and clears fields |
+| `webui/app/src/components/ui/ui-image-gallery.test.ts` | stops polling when the gallery disconnects |
+| `webui/app/src/components/ui/ui-kit.test.ts` | renders one example for every shared control in the catalog |
+| `webui/app/src/components/ui/ui-kit.test.ts` | ui-kit |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | ORs filters inside a group and ANDs across groups |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | applies external active filters and clears them on reset |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | changes the sort through the select |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | emits visible-change with the visible and total counts |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | filters through the search box |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | honors forced filter display modes |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | keeps chips at 20 filters and switches to a multiselect above 20 |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | maps multiselect values back to filter keys |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | moves focus across filter chips with the arrow keys |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | pick panel |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | pickVisible |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | renders a leading row toggle without selecting the row |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | renders row actions and emits activate on double-click |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | searches hidden keywords without rendering them |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | searches label/meta/note/tags and filters by any active tag |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | sorts by name and priority |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | toggles filter chips and emits filter-change |
+| `webui/app/src/components/ui/ui-pick-panel.test.ts` | uses custom comparators from the sort list |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | chooses an active suggestion or commits the query |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | chooses the active option, falling back to the first enabled row |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | closes an open menu on Escape but lets a closed picker bubble |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | closes create Enter for a typed value until the user navigates |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | closes on Escape and restores focus unless create is active |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | closes on Tab only in create mode |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | commits on comma and removes the last chip on empty Backspace |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | does nothing when there are no suggestions |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | ignores keys that originate on the action button |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | ignores unrelated keys while closed |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | jumps to the first and last enabled rows with Home/End |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | jumps to the first and last enabled suggestions |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | leaves Home/End to the search input |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | moves the active row with the arrow keys |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | opens a closed picker from the combobox open keys |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | opens suggestions and moves the active row with the arrow keys |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | picker multiple keys |
+| `webui/app/src/components/ui/ui-picker-keys.test.ts` | picker single keys |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | honors the minimum menu width |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | keeps the compact multiple panel and flips above when needed |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | passes single-mode height and width options to the combobox |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | picker menu geometry |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | picker menu list |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | renders a plain list when virtual is off |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | renders a virtual scroller for long single-mode catalogs |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | renders the empty message for the active mode |
+| `webui/app/src/components/ui/ui-picker-menu.test.ts` | wires option rows, selection, and actions |
+| `webui/app/src/components/ui/ui-picker-option.test.ts` | emits the action index without selecting the row |
+| `webui/app/src/components/ui/ui-picker-option.test.ts` | omits the actions container when there are no actions |
+| `webui/app/src/components/ui/ui-picker-option.test.ts` | renders the row content and state |
+| `webui/app/src/components/ui/ui-picker-option.test.ts` | ui-picker-option |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | compares keys loosely but never equates null with undefined |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | distinguishes empty catalogs from filtered results |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | drops chosen values, filters, and caps suggestions at 80 |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | expands string shorthand and dedupes only in multiple mode |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | filters by label, meta, key, and keywords |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | only replaces live values when the incoming prop really changes |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | picker catalog state |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | picker empty message |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | picker key identity |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | picker value seeding |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | prompts for Enter only when multiple create has a query |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | resolves selected options and trigger labels |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | splits comma text into normalized keys |
+| `webui/app/src/components/ui/ui-picker-state.test.ts` | trims, drops blanks, and dedupes keys case-insensitively |
 | `webui/app/src/components/ui/ui-picker.test.ts` | adds the active suggestion with the arrow keys |
 | `webui/app/src/components/ui/ui-picker.test.ts` | adds typed values on Enter and emits change |
 | `webui/app/src/components/ui/ui-picker.test.ts` | anchors the suggestion menu with fixed coordinates |
@@ -1273,6 +1317,7 @@
 | `webui/app/src/components/ui/ui-picker.test.ts` | exposes the active option through aria-activedescendant |
 | `webui/app/src/components/ui/ui-picker.test.ts` | filters options through the search box |
 | `webui/app/src/components/ui/ui-picker.test.ts` | jumps to the first/last suggestion with Home/End |
+| `webui/app/src/components/ui/ui-picker.test.ts` | keeps the first Escape for an open menu |
 | `webui/app/src/components/ui/ui-picker.test.ts` | matches option meta text |
 | `webui/app/src/components/ui/ui-picker.test.ts` | navigates with the keyboard and skips disabled options |
 | `webui/app/src/components/ui/ui-picker.test.ts` | opens the dropdown and selects an option |
@@ -1292,6 +1337,14 @@
 | `webui/app/src/components/ui/ui-popover.test.ts` | renders an anchored dialog with slotted content when open |
 | `webui/app/src/components/ui/ui-popover.test.ts` | renders nothing while closed |
 | `webui/app/src/components/ui/ui-popover.test.ts` | ui popover |
+| `webui/app/src/components/ui/ui-rich-text.test.ts` | escapes raw HTML instead of executing it |
+| `webui/app/src/components/ui/ui-rich-text.test.ts` | marks dialogue spans without dropping the quote characters |
+| `webui/app/src/components/ui/ui-rich-text.test.ts` | never renders HTML comments |
+| `webui/app/src/components/ui/ui-rich-text.test.ts` | offers a copy button on code blocks |
+| `webui/app/src/components/ui/ui-rich-text.test.ts` | renders headings, tables, and code blocks |
+| `webui/app/src/components/ui/ui-rich-text.test.ts` | renders nested lists and aligned table columns |
+| `webui/app/src/components/ui/ui-rich-text.test.ts` | renders preserved blank lines as spacers |
+| `webui/app/src/components/ui/ui-rich-text.test.ts` | rich text renderer |
 | `webui/app/src/components/ui/ui-slider.test.ts` | emits input and change values |
 | `webui/app/src/components/ui/ui-slider.test.ts` | renders a label/value and respects disabled |
 | `webui/app/src/components/ui/ui-slider.test.ts` | ui-slider |
@@ -1314,10 +1367,19 @@
 | `webui/app/src/components/ui/ui-toggle.test.ts` | renders a switch with the label and aria state |
 | `webui/app/src/components/ui/ui-toggle.test.ts` | toggles and emits the next value |
 | `webui/app/src/components/ui/ui-toggle.test.ts` | ui toggle |
-| `webui/app/src/components/ui/virtual-list.test.ts` | handles empty lists and zero row heights |
-| `webui/app/src/components/ui/virtual-list.test.ts` | returns the visible window with overscan |
-| `webui/app/src/components/ui/virtual-list.test.ts` | visibleRange |
-| `webui/app/src/components/ui/virtual-list.test.ts` | windows mid-list and clamps the end |
+| `webui/app/src/components/ui/ui-token-count.test.ts` | debounces one count and renders the total |
+| `webui/app/src/components/ui/ui-token-count.test.ts` | skips the request for empty text |
+| `webui/app/src/components/ui/ui-token-count.test.ts` | sums several texts for a book or prompt estimate |
+| `webui/app/src/components/ui/ui-token-count.test.ts` | token-count |
+| `webui/app/src/components/ui/ui-virtual-list.test.ts` | handles empty lists and zero row heights |
+| `webui/app/src/components/ui/ui-virtual-list.test.ts` | returns the visible window with overscan |
+| `webui/app/src/components/ui/ui-virtual-list.test.ts` | visibleRange |
+| `webui/app/src/components/ui/ui-virtual-list.test.ts` | windows mid-list and clamps the end |
+| `webui/app/src/components/ui/ui-virtual-scroller.test.ts` | clamps scrollToIndex to the available rows |
+| `webui/app/src/components/ui/ui-virtual-scroller.test.ts` | renders only the visible window and reports its range |
+| `webui/app/src/components/ui/ui-virtual-scroller.test.ts` | renders the loader at the requested edge |
+| `webui/app/src/components/ui/ui-virtual-scroller.test.ts` | virtual-scroller |
+| `webui/app/src/components/ui/ui-virtual-scroller.test.ts` | windows the rows after a scroll |
 | `webui/app/src/router.test.ts` | builds a chat route |
 | `webui/app/src/router.test.ts` | builds a pinned child-window route |
 | `webui/app/src/router.test.ts` | builds the landing route and drops chat/landing/window |

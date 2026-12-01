@@ -15,8 +15,8 @@ import { confirmAction } from "../overlays/prompt-dialog";
 import { subscribeChange } from "../../state/changes";
 import { lastChatConnection, rememberChatConnection } from "../../state/last-connection";
 import "../ui/ui-picker";
-import "../ui/entity-avatar";
-import "../ui/pick-panel";
+import "../ui/ui-entity-avatar";
+import "../ui/ui-pick-panel";
 import { renderChatList, renderLastChat, renderNewChat } from "./chat-explorer-views";
 import { errorMessage } from "../../api/errors";
 

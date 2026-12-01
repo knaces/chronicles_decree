@@ -7,7 +7,7 @@ import { formatCount, formatDateTime } from "../../state/format";
 import { cacheSummary, formatCacheRatio } from "../../state/cache-summary";
 import { parseRoute } from "../../router";
 import "../ui/ui-tabs";
-import "../ui/rich-text";
+import "../ui/ui-rich-text";
 import { errorMessage } from "../../api/errors";
 
 // Fresh, read-only view of one committed turn: original text, the stored

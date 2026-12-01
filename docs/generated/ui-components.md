@@ -2,28 +2,31 @@
 
 # UI components
 
-Generated from `webui/app/src/components/ui/*.ts`. Every module except `styles.ts`, `ui-kit.ts`, and tests is listed; the source files are the authority.
+Generated from `webui/app/src/components/ui/*.ts`. Every module except `styles.ts`, `ui-kit.ts`, and tests is listed; component modules must be named `ui-*.ts`; the source files are the authority.
 
 | Component | Element | Test |
 |---|---|---|
-| `combobox` | - | yes |
-| `entity-avatar` | `entity-avatar` | no |
-| `image-gallery` | `image-gallery` | yes |
-| `pick-panel` | `pick-panel` | yes |
-| `rich-text` | `rich-text` | yes |
-| `token-count` | `token-count` | yes |
+| `ui-combobox` | - | yes |
 | `ui-dialog` | `ui-dialog` | yes |
+| `ui-entity-avatar` | `entity-avatar` | yes |
 | `ui-field` | `ui-field` | yes |
 | `ui-help` | `ui-help` | yes |
 | `ui-icon` | `ui-icon` | yes |
-| `ui-picker-option` | `ui-picker-option` | no |
+| `ui-image-gallery` | `image-gallery` | yes |
+| `ui-pick-panel` | `pick-panel` | yes |
+| `ui-picker-keys` | - | yes |
+| `ui-picker-menu` | - | yes |
+| `ui-picker-option` | `ui-picker-option` | yes |
+| `ui-picker-state` | - | yes |
 | `ui-picker` | `ui-picker` | yes |
 | `ui-popover` | `ui-popover` | yes |
+| `ui-rich-text` | `rich-text` | yes |
 | `ui-slider` | `ui-slider` | yes |
 | `ui-splitter` | `ui-splitter` | yes |
 | `ui-stepper` | `ui-stepper` | yes |
 | `ui-tabs` | `ui-tabs` | yes |
 | `ui-toggle-button` | `ui-toggle-button` | yes |
 | `ui-toggle` | `ui-toggle` | yes |
-| `virtual-list` | `virtual-list` | yes |
-| `virtual-scroller` | `virtual-scroller` | no |
+| `ui-token-count` | `token-count` | yes |
+| `ui-virtual-list` | `virtual-list` | yes |
+| `ui-virtual-scroller` | `virtual-scroller` | yes |

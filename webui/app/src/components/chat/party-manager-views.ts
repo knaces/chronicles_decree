@@ -21,11 +21,11 @@ import type { TabItem } from "../ui/ui-tabs";
 import "./party-settings-form";
 import "./party-trigger-modal";
 import "./character-picker";
-import "../ui/rich-text";
+import "../ui/ui-rich-text";
 import "../ui/ui-popover";
 import "../ui/ui-picker";
 import "../ui/ui-tabs";
-import "../ui/entity-avatar";
+import "../ui/ui-entity-avatar";
 
 export interface PartyManagerHost {
   _roster: PartyMember[];

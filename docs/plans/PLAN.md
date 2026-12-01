@@ -32,6 +32,7 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 - **D-153 R-211 image stage** - one `Native`/two-step image stage with explicit hooks; see [images.md](images.md).
 - **D-157 connection quick set** - compact per-type profile connection defaults in the connection surfaces; see [connections.md](connections.md).
 - **D-158 guided content scopes** - chain guided character generation from a universe result and add a guided lorebook scope; see [guided-generation.md](guided-generation.md).
+- **D-159 UI kit consolidation** - naming, catalog coverage, the one-modal-shell pass, and the picker split are done; next the folder taxonomy; see [ui-refactor.md](ui-refactor.md).
 
 ## Deferred
 

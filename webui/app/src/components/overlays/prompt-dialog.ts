@@ -1,5 +1,7 @@
-import { LitElement, html, css, nothing } from "lit";
-import { sharedStyles, uiStyles } from "../ui/styles";
+import { LitElement, html, css } from "lit";
+import { sharedStyles } from "../ui/styles";
+import "../ui/ui-dialog";
+import type { UiDialog } from "../ui/ui-dialog";
 
 type DialogMode = "prompt" | "confirm" | "info";
 
@@ -16,7 +18,13 @@ interface DialogOptions {
   secret?: boolean;
 }
 
-// Singleton modal dialog replacing browser prompt/confirm/alert.
+/**
+ * Imperative prompt/confirm/info wrapper over `ui-dialog`.
+ *
+ * The singleton host stays mounted so callers can await a promise. Modal
+ * chrome, focus trapping, Escape handling, and focus restore belong to
+ * `ui-dialog`; this module owns only the promise lifecycle and prompt input.
+ */
 export class PromptDialog extends LitElement {
   static properties = {
     _open: { state: true },
@@ -33,47 +41,15 @@ export class PromptDialog extends LitElement {
 
   static styles = [
     sharedStyles,
-    uiStyles,
     css`
       :host {
-        position: fixed;
-        inset: 0;
-        z-index: 200;
-        display: grid;
-        place-items: center;
-        background: rgba(0, 0, 0, 0.55);
+        display: contents;
       }
       :host([hidden]) {
         display: none;
       }
-      .box {
-        width: min(460px, 92vw);
-        background: var(--panel);
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        box-shadow: 0 18px 50px rgba(0, 0, 0, 0.45);
-        padding: 14px;
-        display: grid;
-        gap: 10px;
-      }
-      h3 {
-        margin: 0;
-        font-size: var(--font-title);
-      }
-      .message {
-        color: var(--muted);
-        font-size: calc(var(--font-label) + 1px);
-        white-space: pre-wrap;
-      }
       input {
         width: 100%;
-      }
-      .actions {
-        justify-content: flex-end;
-      }
-      .danger {
-        border-color: var(--danger);
-        color: var(--danger);
       }
     `,
   ];
@@ -90,7 +66,6 @@ export class PromptDialog extends LitElement {
   declare _secret: boolean;
 
   private resolve?: (value: string | boolean | void | null) => void;
-  private previousFocus: HTMLElement | null = null;
 
   constructor() {
     super();
@@ -103,6 +78,7 @@ export class PromptDialog extends LitElement {
     this._confirmLabel = "OK";
     this._cancelLabel = "Cancel";
     this._danger = false;
+    this._secret = false;
   }
 
   open(options: DialogOptions): Promise<string | boolean | void | null> {
@@ -122,18 +98,18 @@ export class PromptDialog extends LitElement {
     this._danger = options.danger ?? false;
     this._open = true;
     this.hidden = false;
-    this.previousFocus =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
     this.requestUpdate();
-    void this.updateComplete.then(() => {
-      const input = this.renderRoot.querySelector("input") as HTMLInputElement | null;
+    void this.updateComplete.then(async () => {
+      const dialog = this.renderRoot.querySelector<UiDialog>("ui-dialog");
+      await dialog?.updateComplete;
+      const input = this.renderRoot.querySelector<HTMLInputElement>("input");
       if (input) {
         input.focus();
         input.select();
         return;
       }
-      const actions = this.renderRoot.querySelectorAll<HTMLElement>(".actions button");
-      (actions[actions.length - 1] ?? null)?.focus();
+      const buttons = this.renderRoot.querySelectorAll<HTMLElement>('button[slot="footer"]');
+      (buttons[buttons.length - 1] ?? null)?.focus();
     });
     return new Promise((resolve) => {
       this.resolve = resolve;
@@ -142,14 +118,11 @@ export class PromptDialog extends LitElement {
 
   private finish(value: string | boolean | void | null): void {
     const resolve = this.resolve;
-    const restore = this.previousFocus;
     this.resolve = undefined;
-    this.previousFocus = null;
     this._open = false;
     this.hidden = true;
     this.requestUpdate();
     resolve?.(value);
-    restore?.focus();
   }
 
   private submit(): void {
@@ -160,54 +133,29 @@ export class PromptDialog extends LitElement {
     this.finish(this._mode === "prompt" ? null : false);
   }
 
-  private onKey(e: KeyboardEvent): void {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      this.cancel();
-      return;
-    }
-    if (e.key === "Tab") {
-      // Focus trap: keep Tab inside the dialog.
-      const focusable = [
-        ...this.renderRoot.querySelectorAll<HTMLElement>(
-          'input, textarea, select, button, [tabindex]:not([tabindex="-1"])',
-        ),
-      ].filter((el) => !el.hasAttribute("disabled"));
-      if (focusable.length === 0) {
-        e.preventDefault();
-        return;
-      }
-      const first = focusable[0];
-      const last = focusable[focusable.length - 1];
-      const active = this.shadowRoot?.activeElement as HTMLElement | null;
-      if (e.shiftKey && (active === first || !active)) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && active === last) {
-        e.preventDefault();
-        first.focus();
-      }
-      return;
-    }
-    if (e.key === "Enter" && (this._mode !== "prompt" || !e.shiftKey)) {
-      e.preventDefault();
-      this.submit();
-    }
+  private onDialogClose(event: Event): void {
+    event.stopPropagation();
+    this.cancel();
+  }
+
+  private onInputKey(event: KeyboardEvent): void {
+    if (event.key !== "Enter" || event.shiftKey) return;
+    event.preventDefault();
+    this.submit();
   }
 
   render() {
     if (!this._open) return html``;
     return html`
-      <div
-        class="box"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="prompt-dialog-title"
-        aria-describedby=${this._message ? "prompt-dialog-message" : nothing}
-        @keydown=${this.onKey}
+      <ui-dialog
+        open
+        no-close
+        .heading=${this._title}
+        .label=${this._title || "Dialog"}
+        .description=${this._message}
+        width="min(460px, 92vw)"
+        @dialog-close=${this.onDialogClose}
       >
-        <h3 id="prompt-dialog-title">${this._title}</h3>
-        ${this._message ? html`<div class="message" id="prompt-dialog-message">${this._message}</div>` : null}
         ${this._mode === "prompt"
           ? html`<input
               type=${this._secret ? "password" : "text"}
@@ -215,17 +163,22 @@ export class PromptDialog extends LitElement {
               placeholder=${this._placeholder}
               aria-label=${this._title}
               @input=${(e: Event) => (this._value = (e.target as HTMLInputElement).value)}
+              @keydown=${this.onInputKey}
             />`
           : null}
-        <div class="actions">
-          ${this._mode === "info"
-            ? null
-            : html`<button @click=${this.cancel}>${this._cancelLabel}</button>`}
-          <button class=${this._danger ? "danger" : ""} @click=${this.submit}>
-            ${this._confirmLabel}
-          </button>
-        </div>
-      </div>
+        ${this._mode === "info"
+          ? html`<button slot="footer" class="primary" @click=${this.submit}>
+              ${this._confirmLabel}
+            </button>`
+          : html`
+              <button slot="footer" @click=${this.cancel}>${this._cancelLabel}</button>
+              <button
+                slot="footer"
+                class=${this._danger ? "danger" : ""}
+                @click=${this.submit}
+              >${this._confirmLabel}</button>
+            `}
+      </ui-dialog>
     `;
   }
 }
@@ -236,7 +189,7 @@ function host(): PromptDialog {
   if (!dialogHost) {
     dialogHost = document.createElement("prompt-dialog") as PromptDialog;
     // Reflected attributes cannot be set in the constructor; hide the
-    // full-viewport host right after creation instead.
+    // singleton host right after creation instead.
     dialogHost.hidden = true;
     document.body.append(dialogHost);
   }

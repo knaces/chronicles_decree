@@ -42,6 +42,7 @@ SQLite (WAL Mode): System DB + Profile DB per Account + Chat DB per Session
 ### Recommendations & Notes
 - **Context Window:** Requires an **8K** minimum context window, performs well at **16K+**, and hits its sweet spot in the **32K–48K** range.
 - **Central Thread Model:** Built around a single primary narrative stream (the Universe/Main thread). Party companions participate natively inside that flow rather than acting as isolated peer-to-peer chat channels.
+- Take advantage of the connections profile but it can break cache if changing models or reasoning level. Highly recommend naming things like `GLM 5.3T Normal` and `GLM 5.3T Creative` when they share base settings but different preset config
 
 ---
 

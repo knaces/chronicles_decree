@@ -9,12 +9,12 @@ import { confirmAction, promptText } from "../overlays/prompt-dialog";
 import { downloadBlob, downloadJson } from "../../state/download";
 import { validateCardNames } from "../../state/universe-form";
 import { universeImageURL } from "../../state/entity-images";
-import "../ui/pick-panel";
+import "../ui/ui-pick-panel";
 import "./universe-editor";
 import "./library-shell";
 import "./guided-wizard";
-import type { PickFilterOption, PickItem, PickSortOption } from "../ui/pick-panel";
-import { PICK_SORTS } from "../ui/pick-panel";
+import type { PickFilterOption, PickItem, PickSortOption } from "../ui/ui-pick-panel";
+import { PICK_SORTS } from "../ui/ui-pick-panel";
 import { errorMessage } from "../../api/errors";
 
 const UNIVERSE_SORTS: PickSortOption[] = [

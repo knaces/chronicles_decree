@@ -6,14 +6,14 @@ import { formList, formValue } from "../../state/forms";
 import { characterImageURL } from "../../state/entity-images";
 import { toast } from "../../state/toast";
 import type { Character, CharacterEntry, ImageAsset, LorebookSpec } from "../../api/types";
-import type { GalleryOps } from "../ui/image-gallery";
+import type { GalleryOps } from "../ui/ui-image-gallery";
 import "../ui/ui-tabs";
 import "./lorebook-entry-editor";
 import "./universe-lorebook-tab";
-import "../ui/image-gallery";
+import "../ui/ui-image-gallery";
 import "../ui/ui-picker";
 import "../ui/ui-help";
-import "../ui/token-count";
+import "../ui/ui-token-count";
 import { lorebookMatch, lorebookTriggerSummary } from "../../state/lorebook-summary";
 import { errorMessage } from "../../api/errors";
 

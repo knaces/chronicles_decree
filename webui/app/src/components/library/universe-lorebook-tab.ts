@@ -4,9 +4,9 @@ import type { LorebookSpec } from "../../api/types";
 import { toast } from "../../state/toast";
 import { entryMeta, entryTags } from "../../state/lorebook-filter";
 import "./lorebook-entry-editor";
-import "../ui/pick-panel";
+import "../ui/ui-pick-panel";
 import "../ui/ui-splitter";
-import { PICK_PRIORITY_SORTS, type PickFilterOption, type PickItem } from "../ui/pick-panel";
+import { PICK_PRIORITY_SORTS, type PickFilterOption, type PickItem } from "../ui/ui-pick-panel";
 
 function blankEntry(): LorebookSpec {
   return {

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from "vitest";
-import "./rich-text";
-import type { RichText } from "./rich-text";
+import "./ui-rich-text";
+import type { RichText } from "./ui-rich-text";
 
 async function mount(text: string): Promise<RichText> {
   const el = document.createElement("rich-text") as RichText;

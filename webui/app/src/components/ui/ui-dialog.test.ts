@@ -40,7 +40,7 @@ describe("ui-dialog", () => {
     );
     (el.shadowRoot!.querySelector(".close") as HTMLButtonElement).click();
     el.shadowRoot!.querySelector(".dialog")!.dispatchEvent(
-      new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, composed: true }),
     );
     (el.shadowRoot!.querySelector(".backdrop") as HTMLElement).click();
     expect(reasons).toEqual(["button", "escape"]);
@@ -49,6 +49,17 @@ describe("ui-dialog", () => {
     await el.updateComplete;
     (el.shadowRoot!.querySelector(".backdrop") as HTMLElement).click();
     expect(reasons).toEqual(["button", "escape", "backdrop"]);
+  });
+
+  it("can describe the body and omit the close button", async () => {
+    const el = mount();
+    el.description = "Remove it?";
+    el.noClose = true;
+    await el.updateComplete;
+    const dialog = el.shadowRoot!.querySelector(".dialog")!;
+    expect(dialog.getAttribute("aria-describedby")).toBeTruthy();
+    expect(el.shadowRoot!.querySelector(".description")!.textContent).toBe("Remove it?");
+    expect(el.shadowRoot!.querySelector(".close")).toBeNull();
   });
 
   it("does not close while busy", async () => {

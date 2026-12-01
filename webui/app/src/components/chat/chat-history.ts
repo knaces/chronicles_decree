@@ -1,4 +1,4 @@
-﻿import { LitElement, html, css } from "lit";
+import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { chatSync } from "../../state/chat-sync";
@@ -20,12 +20,12 @@ import type { ChatTurn, ImageView } from "../../api/types";
 import { buildRows, rowKey } from "./chat-history-rows";
 import type { ChatRow, ImageGroup } from "./chat-history-rows";
 import { layoutConfig, subscribeLayout } from "../../state/layout";
-import "../ui/virtual-scroller";
+import "../ui/ui-virtual-scroller";
 import "./chat-turn-row";
 import "./chat-image-row";
 import "./image-inspector";
 import "./last-reply";
-import type { VirtualScroller } from "../ui/virtual-scroller";
+import type { VirtualScroller } from "../ui/ui-virtual-scroller";
 import { errorMessage } from "../../api/errors";
 
 // Main chat tail: a fixed newest pull rendered through the virtual scroller.

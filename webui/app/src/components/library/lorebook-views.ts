@@ -6,9 +6,9 @@ import { store } from "../../state/store";
 import { entryMeta, entryTags } from "../../state/lorebook-filter";
 import type { LorebookBook, LorebookBookDetail, LorebookSpec, LorebookType } from "../../api/types";
 import type { PickerOption } from "../ui/ui-picker";
-import { PICK_PRIORITY_SORTS, PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "../ui/pick-panel";
+import { PICK_PRIORITY_SORTS, PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "../ui/ui-pick-panel";
 import "../ui/ui-help";
-import "../ui/token-count";
+import "../ui/ui-token-count";
 
 export const TYPE_LABEL: Record<LorebookType, string> = {
   user: "user",

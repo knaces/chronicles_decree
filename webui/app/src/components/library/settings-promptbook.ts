@@ -10,10 +10,10 @@ import "../ui/ui-help";
 import { downloadJson } from "../../state/download";
 import { formValue } from "../../state/forms";
 import { publishChange, subscribeChange } from "../../state/changes";
-import "../ui/pick-panel";
+import "../ui/ui-pick-panel";
 import "./library-shell";
-import type { PickFilterOption, PickItem, PickSortOption } from "../ui/pick-panel";
-import { PICK_SORTS } from "../ui/pick-panel";
+import type { PickFilterOption, PickItem, PickSortOption } from "../ui/ui-pick-panel";
+import { PICK_SORTS } from "../ui/ui-pick-panel";
 import { errorMessage } from "../../api/errors";
 
 const PROMPT_SORTS: PickSortOption[] = [

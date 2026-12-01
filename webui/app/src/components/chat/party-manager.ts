@@ -22,11 +22,11 @@ import {
   triggerSummary,
 } from "../../state/party";
 import type { TriggerDraft, PartySettingsDraft } from "../../state/party";
-import "../ui/rich-text";
+import "../ui/ui-rich-text";
 import "../ui/ui-popover";
-import "../ui/virtual-list";
+import "../ui/ui-virtual-list";
 import "../ui/ui-picker";
-import "../ui/entity-avatar";
+import "../ui/ui-entity-avatar";
 import type { PickerOption } from "../ui/ui-picker";
 import { confirmAction } from "../overlays/prompt-dialog";
 import { renderPartyPanel, type PartyTab } from "./party-manager-views";

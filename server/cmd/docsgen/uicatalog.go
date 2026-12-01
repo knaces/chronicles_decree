@@ -1,6 +1,7 @@
-// UI component catalog generation. Every module under
-// webui/app/src/components/ui is listed in docs/generated/ui-components.md so
-// the discovery index cannot drift from the source tree.
+// UI component catalog generation. Every component module under
+// webui/app/src/components/ui is named ui-*.ts and listed in
+// docs/generated/ui-components.md so the discovery index cannot drift from
+// the source tree.
 package main
 
 import (
@@ -28,6 +29,9 @@ func uiCatalogFiles(root string) ([]string, error) {
 		}
 		if name == "styles.ts" || name == "ui-kit.ts" {
 			continue
+		}
+		if !strings.HasPrefix(name, "ui-") {
+			return nil, fmt.Errorf("component module %q must be named ui-*.ts", name)
 		}
 		out = append(out, name)
 	}
@@ -79,7 +83,7 @@ func buildUICatalogDoc(root string) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString("# UI components\n\n")
-	b.WriteString("Generated from `webui/app/src/components/ui/*.ts`. Every module except `styles.ts`, `ui-kit.ts`, and tests is listed; the source files are the authority.\n\n")
+	b.WriteString("Generated from `webui/app/src/components/ui/*.ts`. Every module except `styles.ts`, `ui-kit.ts`, and tests is listed; component modules must be named `ui-*.ts`; the source files are the authority.\n\n")
 	b.WriteString("| Component | Element | Test |\n")
 	b.WriteString("|---|---|---|\n")
 	for _, entry := range entries {

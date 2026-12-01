@@ -1,5 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
+import { moveComboboxActive } from "../ui/ui-combobox";
 import { store } from "../../state/store";
 import { api } from "../../api/client";
 import { sync } from "../../state/sync";
@@ -465,7 +466,13 @@ export class PromptBar extends LitElement {
     if (sendAfter && text) this.dispatchSend(text);
   }
 
-  /** Recomputes the slash popup: prompt commands plus quick replies. */
+  /**
+   * Recomputes the slash popup: prompt commands plus quick replies.
+   *
+   * This is a composer autocomplete, not a form picker: the textarea keeps
+   * focus and the list is already filtered. It reuses the shared active-index
+   * mechanics but keeps its full-width, no-input panel.
+   */
   private refreshSuggestions(): void {
     if (this._selectionActive) {
       this.closeSuggestions();
@@ -516,13 +523,12 @@ export class PromptBar extends LitElement {
     if (this._suggestions.length > 0) {
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        this._suggestIndex = (this._suggestIndex + 1) % this._suggestions.length;
+        this._suggestIndex = moveComboboxActive(this._suggestions, this._suggestIndex, 1);
         return;
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
-        this._suggestIndex =
-          (this._suggestIndex - 1 + this._suggestions.length) % this._suggestions.length;
+        this._suggestIndex = moveComboboxActive(this._suggestions, this._suggestIndex, -1);
         return;
       }
       if (e.key === "Escape") {

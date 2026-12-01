@@ -4,11 +4,11 @@ import { api } from "../../api/client";
 import { store, mergeTurns } from "../../state/store";
 import { openWindowFor } from "../../router";
 import type { ChatTurn, SearchHit } from "../../api/types";
-import "../ui/virtual-scroller";
+import "../ui/ui-virtual-scroller";
 import "../ui/ui-picker";
 import type { PickerChangeDetail } from "../ui/ui-picker";
 import "./chat-turn-row";
-import type { VirtualScroller } from "../ui/virtual-scroller";
+import type { VirtualScroller } from "../ui/ui-virtual-scroller";
 import { errorMessage } from "../../api/errors";
 import { formatDateTime } from "../../state/format";
 

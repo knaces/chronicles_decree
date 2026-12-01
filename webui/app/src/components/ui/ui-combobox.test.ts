@@ -6,7 +6,7 @@ import {
   lastEnabledIndex,
   moveComboboxActive,
   sameMenuPosition,
-} from "./combobox";
+} from "./ui-combobox";
 
 describe("combobox core", () => {
   it("filters by the supplied fields", () => {

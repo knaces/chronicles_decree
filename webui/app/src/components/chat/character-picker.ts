@@ -8,9 +8,9 @@ import { formList } from "../../state/forms";
 import { publishChange } from "../../state/changes";
 import { toast } from "../../state/toast";
 import type { Character, UniverseSummary } from "../../api/types";
-import "../ui/pick-panel";
+import "../ui/ui-pick-panel";
 import "../ui/ui-picker";
-import type { PickFilterOption, PickItem } from "../ui/pick-panel";
+import type { PickFilterOption, PickItem } from "../ui/ui-pick-panel";
 import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
 import { errorMessage } from "../../api/errors";
 

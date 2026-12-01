@@ -53,7 +53,9 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 - The prompt bar shows Send when idle, Stop & Send when active with text, and Stop when active with an empty composer; `user.config.composer.confirm_cancel` chooses confirm vs silent cancel.
 - No draft poll: completed rows and history patch/delete arrive over the sync stream; a capability-less server keeps the REST refresh fallback.
 - Shared controls only: one picker, one dialog family, one popover, one menu, one toast, one splitter, one tab strip.
-- `?window=ui-kit` is the living component reference; a new shared control needs a catalog row and a test.
+- `ui-picker.ts` is the public element shell; filtering, menu geometry, and keyboard handling live in `ui-picker-state.ts`, `ui-picker-menu.ts`, and `ui-picker-keys.ts`.
+- `components/ui` modules are named `ui-<component>.ts` except `styles.ts` and `ui-kit.ts`; `docsgen` enforces the prefix.
+- `?window=ui-kit` is the living component reference; every catalog module has a test and every catalog element has an example.
 
 ## Interface
 

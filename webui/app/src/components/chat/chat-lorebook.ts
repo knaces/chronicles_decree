@@ -8,7 +8,7 @@ import { toast } from "../../state/toast";
 import { downloadJson } from "../../state/download";
 import { confirmAction, infoDialog, promptText } from "../overlays/prompt-dialog";
 import "../library/lorebook-entry-editor";
-import "../ui/pick-panel";
+import "../ui/ui-pick-panel";
 import "../ui/ui-splitter";
 import "../ui/ui-picker";
 import {

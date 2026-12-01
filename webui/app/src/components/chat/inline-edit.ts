@@ -1,6 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
-import "../ui/rich-text";
+import "../ui/ui-rich-text";
 
 // Reusable inline text editor: display, edit, save, cancel.
 export class InlineEdit extends LitElement {

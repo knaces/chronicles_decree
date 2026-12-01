@@ -7,9 +7,9 @@ import {
   type PickFilterOption,
   type PickItem,
   type PickSortOption,
-} from "./pick-panel";
-import "./pick-panel";
-import type { PickPanel } from "./pick-panel";
+} from "./ui-pick-panel";
+import "./ui-pick-panel";
+import type { PickPanel } from "./ui-pick-panel";
 import type { UIPicker } from "./ui-picker";
 
 const items: PickItem[] = [

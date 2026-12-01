@@ -9,13 +9,13 @@ import { publishChange, subscribeChange } from "../../state/changes";
 import { characterAvatarURL } from "../../state/entity-images";
 import { confirmAction } from "../overlays/prompt-dialog";
 import { downloadBlob, downloadJson } from "../../state/download";
-import "../ui/pick-panel";
+import "../ui/ui-pick-panel";
 import "./library-shell";
 import "./character-editor";
 import "./guided-card-form";
 import "../ui/ui-picker";
-import type { PickFilterOption, PickItem, PickSortOption } from "../ui/pick-panel";
-import { PICK_SORTS } from "../ui/pick-panel";
+import type { PickFilterOption, PickItem, PickSortOption } from "../ui/ui-pick-panel";
+import { PICK_SORTS } from "../ui/ui-pick-panel";
 import { errorMessage } from "../../api/errors";
 
 const CHARACTER_SORTS: PickSortOption[] = [

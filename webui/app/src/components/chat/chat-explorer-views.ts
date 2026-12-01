@@ -6,7 +6,7 @@ import { matchesSearch } from "../../state/search";
 import { universeImageURL } from "../../state/entity-images";
 import { connectionOptions } from "../../state/connections";
 import { formatDateTime } from "../../state/format";
-import { PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "../ui/pick-panel";
+import { PICK_SORTS, type PickFilterOption, type PickItem, type PickSortOption } from "../ui/ui-pick-panel";
 import type {
   ChatSummary,
   Connection,

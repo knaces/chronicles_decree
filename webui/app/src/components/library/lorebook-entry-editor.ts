@@ -3,7 +3,7 @@ import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import "../ui/ui-picker";
 import "../ui/ui-help";
-import "../ui/token-count";
+import "../ui/ui-token-count";
 import type { PickerKey } from "../ui/ui-picker";
 import type {
   LorebookBM25,

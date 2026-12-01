@@ -3,88 +3,48 @@ import type { TemplateResult } from "lit";
 import { sharedStyles } from "./styles";
 import type { PickerOptionAction } from "./ui-picker-option";
 import {
-  filterCombobox,
   firstEnabledIndex,
-  isComboboxOpenKey,
-  lastEnabledIndex,
-  measureComboboxMenu,
   moveComboboxActive,
   sameMenuPosition,
   type MenuPosition,
-} from "./combobox";
-import "./virtual-scroller";
+} from "./ui-combobox";
+import { handlePickerKeydown } from "./ui-picker-keys";
+import type { PickerKeyContext } from "./ui-picker-keys";
+import { measurePickerMenu, renderPickerList } from "./ui-picker-menu";
+import type { PickerMenuContext } from "./ui-picker-menu";
+import {
+  normalizePickerKeys,
+  pickerAllItems,
+  pickerCustomLabel,
+  pickerFilteredOptions,
+  pickerSelectedOption,
+  pickerSuggestions,
+  samePickerKey,
+  samePickerKeyList,
+  splitPickerText,
+  syncPickerValues,
+} from "./ui-picker-state";
+import type {
+  PickerChangeDetail,
+  PickerItem,
+  PickerKey,
+  PickerOption,
+} from "./ui-picker-state";
 import "./ui-icon";
-import "./ui-picker-option";
 
+export type {
+  PickerChangeDetail,
+  PickerItem,
+  PickerKey,
+  PickerOption,
+} from "./ui-picker-state";
 export type { PickerOptionAction };
 
 let pickerSeq = 0;
 
-export type PickerKey = string | number;
-
-export interface PickerOption {
-  key: PickerKey;
-  label: string;
-  /** Secondary line under the label (single trigger shows only the label). */
-  meta?: string;
-  /** Extra words the search box matches besides label/meta. */
-  keywords?: string[];
-  /** Optional fixed-size image shown left of the label. */
-  icon?: string;
-  iconAlt?: string;
-  /** Small right-aligned tag (e.g. a count). */
-  badge?: string;
-  /** Per-row tooltip (falls back to no tooltip). */
-  tooltip?: string;
-  /** Per-row actions; their clicks do not select the row. */
-  actions?: PickerOptionAction[];
-  disabled?: boolean;
-}
-
-/** Strings are shorthand for `{ key: value, label: value }`. */
-export type PickerItem = PickerOption | string;
-
-export interface PickerChangeDetail {
-  key: PickerKey;
-  option?: PickerOption;
-  /** True when the key came from the create input, not a catalog option. */
-  custom?: boolean;
-}
-
-function sameKey(a: unknown, b: unknown): boolean {
-  if (a === b) return true;
-  if (a === null || a === undefined || b === null || b === undefined) return false;
-  return String(a) === String(b);
-}
-
-function sameKeyList(a: readonly PickerKey[], b: readonly PickerKey[]): boolean {
-  return a.length === b.length && a.every((key, index) => sameKey(key, b[index]));
-}
-
-function normalizeKeys(list: readonly PickerKey[]): PickerKey[] {
-  const seen = new Set<string>();
-  const out: PickerKey[] = [];
-  for (const raw of list ?? []) {
-    if (raw === null || raw === undefined) continue;
-    const key = typeof raw === "string" ? raw.trim() : raw;
-    if (typeof key === "string" && !key) continue;
-    const identity = String(key).toLowerCase();
-    if (seen.has(identity)) continue;
-    seen.add(identity);
-    out.push(key);
-  }
-  return out;
-}
-
-function normalizeItems(list: readonly PickerItem[]): PickerOption[] {
-  return (list ?? []).map((item) =>
-    typeof item === "string" ? { key: item, label: item } : item,
-  );
-}
-
 /**
  * One picker for single choice, editable single choice, multiple chips, and
- * free tags. Reuses `combobox.ts` for filtering and menu geometry.
+ * free tags. Reuses `ui-combobox.ts` for filtering and menu geometry.
  *
  * Modes (`multiple`/`create`):
  * - single: choose one catalog option.
@@ -391,21 +351,13 @@ export class UIPicker extends LitElement {
   protected willUpdate(changed: Map<string, unknown>): void {
     if (this.multiple) {
       if (!changed.has("values")) return;
-      const next = normalizeKeys(this.values ?? []);
-      const sameAsLastProp = sameKeyList(next, this.lastProp);
-      this.lastProp = next;
-      if (!sameAsLastProp && !sameKeyList(next, this._values)) {
-        this._values = next;
-      }
+      const next = syncPickerValues(this.values ?? [], this.lastProp, this._values);
+      this.lastProp = next.lastProp;
+      if (next.changed) this._values = next.values;
       return;
     }
     if (!changed.has("value") && !changed.has("items")) return;
-    const selected = this.selectedOption();
-    const next = selected
-      ? selected.label
-      : this.value === null || this.value === undefined
-        ? ""
-        : String(this.value);
+    const next = pickerCustomLabel(this.allItems(), this.value);
     if (next !== this._custom) this._custom = next;
   }
 
@@ -447,44 +399,20 @@ export class UIPicker extends LitElement {
   }
 
   private allItems(): PickerOption[] {
-    const normalized = normalizeItems(this.items ?? []);
-    if (!this.multiple) return normalized;
-    const seen = new Set<string>();
-    const out: PickerOption[] = [];
-    for (const option of normalized) {
-      const identity = String(option.key).toLowerCase();
-      if (seen.has(identity)) continue;
-      seen.add(identity);
-      out.push(option);
-    }
-    return out;
+    return pickerAllItems(this.items, this.multiple);
   }
 
   private selectedOption(): PickerOption | null {
-    return this.allItems().find((option) => sameKey(option.key, this.value)) ?? null;
+    return pickerSelectedOption(this.allItems(), this.value);
   }
 
   private filtered(): PickerOption[] {
-    return filterCombobox(this.allItems(), this._query, (option) => [
-      option.label,
-      option.meta,
-      String(option.key),
-      ...(option.keywords ?? []),
-    ]);
+    return pickerFilteredOptions(this.allItems(), this._query);
   }
 
   private suggestions(): PickerOption[] {
     if (!this.multiple) return this.filtered();
-    const chosen = new Set(this._values.map((key) => String(key).toLowerCase()));
-    const available = this.allItems().filter(
-      (option) => !chosen.has(String(option.key).toLowerCase()),
-    );
-    return filterCombobox(available, this._query, (option) => [
-      option.label,
-      option.meta,
-      String(option.key),
-      ...(option.keywords ?? []),
-    ]).slice(0, 80);
+    return pickerSuggestions(this.allItems(), this._values, this._query);
   }
 
   private measure(): void {
@@ -492,10 +420,11 @@ export class UIPicker extends LitElement {
       this.multiple ? ".box" : ".control",
     ) as HTMLElement | null;
     if (!control) return;
-    const next = measureComboboxMenu(control, {
-      desired: this.multiple ? 180 : this.menuHeight || 300,
-      searchable: !this.multiple && this.searchable,
-      minWidth: this.multiple ? 0 : this.menuMinWidth,
+    const next = measurePickerMenu(control, {
+      multiple: this.multiple,
+      searchable: this.searchable,
+      menuHeight: this.menuHeight,
+      menuMinWidth: this.menuMinWidth,
     });
     if (sameMenuPosition(this._pos, next)) return;
     this._pos = next;
@@ -509,7 +438,7 @@ export class UIPicker extends LitElement {
     if (this.multiple) {
       this._active = firstEnabledIndex(options);
     } else {
-      const selected = options.findIndex((option) => sameKey(option.key, this.value));
+      const selected = options.findIndex((option) => samePickerKey(option.key, this.value));
       this._active = selected >= 0 ? selected : firstEnabledIndex(options);
     }
     this.measure();
@@ -596,8 +525,8 @@ export class UIPicker extends LitElement {
 
   private addKeys(keys: PickerKey[]): void {
     if (this.disabled) return;
-    const next = normalizeKeys([...this._values, ...keys]);
-    if (!sameKeyList(next, this._values)) {
+    const next = normalizePickerKeys([...this._values, ...keys]);
+    if (!samePickerKeyList(next, this._values)) {
       this._values = next;
       this.emitMulti();
     }
@@ -608,17 +537,14 @@ export class UIPicker extends LitElement {
   }
 
   private addText(text: string): void {
-    const keys = text
-      .split(",")
-      .map((part) => part.trim())
-      .filter(Boolean);
+    const keys = splitPickerText(text);
     if (keys.length > 0) this.addKeys(keys);
   }
 
   private removeValue(key: PickerKey): void {
     if (this.disabled) return;
-    const next = this._values.filter((item) => !sameKey(item, key));
-    if (sameKeyList(next, this._values)) return;
+    const next = this._values.filter((item) => !samePickerKey(item, key));
+    if (samePickerKeyList(next, this._values)) return;
     this._values = next;
     this.emitMulti();
   }
@@ -680,113 +606,38 @@ export class UIPicker extends LitElement {
   }
 
   private onKeydown(event: KeyboardEvent): void {
-    const origin = event.composedPath()[0];
-    if (origin instanceof HTMLElement && origin.closest(".action")) return;
-    const fromSearch = origin instanceof HTMLInputElement;
-    if (this.multiple) {
-      this.onMultiKey(event);
-      return;
-    }
-    if (!this._open) {
-      if (isComboboxOpenKey(event.key)) {
-        event.preventDefault();
-        void this.openMenu();
-      }
-      return;
-    }
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      this.closeMenu(!this.create);
-      return;
-    }
-    if (event.key === "ArrowDown") {
-      event.preventDefault();
-      this.moveActive(1);
-      return;
-    }
-    if (event.key === "ArrowUp") {
-      event.preventDefault();
-      this.moveActive(-1);
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      if (this.create && this._query.trim() && !this._navigated) {
-        // The custom value was already emitted on input; Enter just closes.
-        this.closeMenu();
-        return;
-      }
-      const options = this.filtered();
-      const index = this._active >= 0 ? this._active : firstEnabledIndex(options);
-      const option = options[index];
-      if (option) this.choose(option);
-      return;
-    }
-    if (event.key === "Tab" && this.create) {
-      this.closeMenu();
-      return;
-    }
-    if (event.key === "Home") {
-      if (fromSearch) return;
-      event.preventDefault();
-      const options = this.filtered();
-      this._active = firstEnabledIndex(options);
-      this._navigated = true;
-      return;
-    }
-    if (event.key === "End") {
-      if (fromSearch) return;
-      event.preventDefault();
-      this._active = lastEnabledIndex(this.filtered());
-      this._navigated = true;
-    }
+    handlePickerKeydown(event, this.keyContext());
   }
 
-  private onMultiKey(event: KeyboardEvent): void {
-    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-      const list = this.suggestions();
-      if (list.length === 0) return;
-      event.preventDefault();
-      if (!this._open) void this.openMenu(true);
-      const delta = event.key === "ArrowDown" ? 1 : -1;
-      this._active = moveComboboxActive(list, this._active, delta);
-      return;
-    }
-    if (event.key === "Home" || event.key === "End") {
-      const list = this.suggestions();
-      if (list.length === 0) return;
-      event.preventDefault();
-      if (!this._open) void this.openMenu(true);
-      this._active =
-        event.key === "Home" ? firstEnabledIndex(list) : lastEnabledIndex(list);
-      return;
-    }
-    if (event.key === "Enter") {
-      event.preventDefault();
-      const list = this.suggestions();
-      const active = list[this._active];
-      if (this._open && active && !active.disabled) {
-        this.choose(active);
-      } else {
-        this.commit();
-      }
-      return;
-    }
-    if (event.key === ",") {
-      event.preventDefault();
-      this.commit();
-      return;
-    }
-    if (event.key === "Backspace" && !this._query && this._values.length > 0) {
-      event.preventDefault();
-      this.removeValue(this._values[this._values.length - 1]);
-      return;
-    }
-    if (event.key === "Escape") {
-      this.closeMenu();
-      this._query = "";
-    }
+  private keyContext(): PickerKeyContext {
+    return {
+      multiple: this.multiple,
+      create: this.create,
+      isOpen: () => this._open,
+      query: () => this._query,
+      isNavigated: () => this._navigated,
+      activeIndex: () => this._active,
+      values: () => this._values,
+      filteredOptions: () => this.filtered(),
+      suggestionOptions: () => this.suggestions(),
+      openMenu: (preserveQuery) => {
+        void this.openMenu(preserveQuery);
+      },
+      closeMenu: (restoreFocus) => this.closeMenu(restoreFocus),
+      choose: (option) => this.choose(option),
+      commit: () => this.commit(),
+      removeValue: (key) => this.removeValue(key),
+      moveActive: (delta) => this.moveActive(delta),
+      setActive: (index) => {
+        this._active = index;
+      },
+      setNavigated: (navigated) => {
+        this._navigated = navigated;
+      },
+      setQuery: (query) => {
+        this._query = query;
+      },
+    };
   }
 
   private onEditableInput(event: Event): void {
@@ -843,78 +694,23 @@ export class UIPicker extends LitElement {
     />`;
   }
 
-  private renderOption(option: PickerOption, index: number): TemplateResult {
-    const selected = !this.multiple && sameKey(option.key, this.value);
-    const active = index === this._active;
-    // `role`/`aria-selected` stay on the host so the listbox relationship is
-    // readable by assistive tech even inside virtual-scroller's shadow root.
-    return html`
-      <ui-picker-option
-        class="option"
-        role="option"
-        id=${`${this.listId}-opt-${index}`}
-        aria-selected=${selected ? "true" : "false"}
-        data-index=${index}
-        style=${this.virtual && !this.multiple ? `height:${this.rowHeight}px` : ""}
-        .label=${option.label}
-        .meta=${option.meta ?? ""}
-        .icon=${option.icon ?? ""}
-        .iconAlt=${option.iconAlt ?? ""}
-        .badge=${option.badge ?? ""}
-        .tooltip=${option.tooltip ?? ""}
-        .actions=${option.actions ?? []}
-        ?selected=${selected}
-        ?active=${active}
-        ?disabled=${option.disabled}
-        @click=${() => this.choose(option)}
-        @option-action=${(event: CustomEvent<number>) => {
-          event.stopPropagation();
-          this.activateOptionAction(option, event.detail);
-        }}
-      ></ui-picker-option>
-    `;
-  }
-
-  private renderVirtualRow = (option: PickerOption, index: number): TemplateResult =>
-    this.renderOption(option, index);
-
-  private keyForOption = (option: PickerOption): PickerKey => option.key;
-
-  private renderList(options: PickerOption[]): TemplateResult {
-    if (options.length === 0) {
-        const hasQuery = Boolean(this._query.trim());
-      let empty: string;
-      if (this.multiple) {
-        empty = hasQuery
-          ? this.create
-            ? "press Enter to add"
-            : this.noResultsText
-          : this.allItems().length > 0
-            ? this.noResultsText
-            : this.emptyText;
-      } else {
-        empty = this.allItems().length > 0 ? this.noResultsText : this.emptyText;
-      }
-      return html`<div class="empty">${empty}</div>`;
-    }
-    if (!this.multiple && this.virtual) {
-      const height = Math.min(options.length * this.rowHeight, this._pos.maxHeight);
-      return html`
-        <div class="options virtual" style="height:${Math.max(this.rowHeight, height)}px">
-          <virtual-scroller
-            .items=${options}
-            .itemSize=${this.rowHeight}
-            .renderItem=${this.renderVirtualRow}
-            .itemKey=${this.keyForOption}
-          ></virtual-scroller>
-        </div>
-      `;
-    }
-    return html`
-      <div class="options" style="max-height:${this._pos.maxHeight}px">
-        ${options.map((option, index) => this.renderOption(option, index))}
-      </div>
-    `;
+  private menuContext(): PickerMenuContext {
+    return {
+      listId: this.listId,
+      multiple: this.multiple,
+      create: this.create,
+      virtual: this.virtual,
+      rowHeight: this.rowHeight,
+      query: this._query,
+      active: this._active,
+      selectedKey: this.value,
+      totalItems: this.allItems().length,
+      emptyText: this.emptyText,
+      noResultsText: this.noResultsText,
+      maxHeight: this._pos.maxHeight,
+      onChoose: (option) => this.choose(option),
+      onOptionAction: (option, index) => this.activateOptionAction(option, index),
+    };
   }
 
   private renderSingle(): TemplateResult {
@@ -1005,7 +801,7 @@ export class UIPicker extends LitElement {
                       @input=${this.onQueryInput}
                     />`
                   : null}
-                ${this.renderList(options)}
+                ${renderPickerList(options, this.menuContext())}
               </div>
             `
           : null}
@@ -1026,7 +822,7 @@ export class UIPicker extends LitElement {
         @focusout=${this.onFocusOut}
       >
         ${this._values.map((key) => {
-          const option = this.allItems().find((item) => sameKey(item.key, key));
+          const option = this.allItems().find((item) => samePickerKey(item.key, key));
           const label = option?.label ?? String(key);
           const meta = option?.meta ?? "";
           return html`<span class="chip">
@@ -1073,7 +869,7 @@ export class UIPicker extends LitElement {
                 this._pos.top !== null ? `top:${this._pos.top}px;` : `bottom:${this._pos.bottom}px;`
               }"
             >
-              ${this.renderList(suggestions)}
+              ${renderPickerList(suggestions, this.menuContext())}
             </div>
           `
         : null}

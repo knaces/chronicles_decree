@@ -13,7 +13,7 @@ import "../ui/ui-picker";
 import "./chat-images-panel";
 import "./chat-history-panel";
 import "./chat-regex-panel";
-import "../ui/pick-panel";
+import "../ui/ui-pick-panel";
 import "../ui/ui-help";
 import { renderGeneralTab } from "./chat-settings-views";
 import { errorMessage } from "../../api/errors";

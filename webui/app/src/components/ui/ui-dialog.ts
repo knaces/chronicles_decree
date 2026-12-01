@@ -16,10 +16,12 @@ export class UiDialog extends LitElement {
     open: { type: Boolean, reflect: true },
     heading: { type: String },
     label: { type: String },
+    description: { type: String },
     width: { type: String },
     busy: { type: Boolean },
     closeOnBackdrop: { type: Boolean, attribute: "close-on-backdrop" },
     closeOnEscape: { type: Boolean, attribute: "close-on-escape" },
+    noClose: { type: Boolean, attribute: "no-close" },
     _hasFooter: { state: true },
   };
 
@@ -82,6 +84,12 @@ export class UiDialog extends LitElement {
         gap: var(--space-2);
         align-content: start;
       }
+      .description {
+        margin: 0;
+        color: var(--muted);
+        font-size: calc(var(--font-label) + 1px);
+        white-space: pre-wrap;
+      }
       .foot {
         display: flex;
         justify-content: flex-end;
@@ -99,13 +107,17 @@ export class UiDialog extends LitElement {
   declare open: boolean;
   declare heading: string;
   declare label: string;
+  declare description: string;
   declare width: string;
   declare busy: boolean;
   declare closeOnBackdrop: boolean;
   declare closeOnEscape: boolean;
+  declare noClose: boolean;
   declare _hasFooter: boolean;
 
-  private readonly titleId = `ui-dialog-title-${++dialogSeq}`;
+  private readonly seq = ++dialogSeq;
+  private readonly titleId = `ui-dialog-title-${this.seq}`;
+  private readonly descriptionId = `ui-dialog-description-${this.seq}`;
   private opener: HTMLElement | null = null;
   private wasOpen = false;
 
@@ -114,11 +126,20 @@ export class UiDialog extends LitElement {
     this.open = false;
     this.heading = "";
     this.label = "Dialog";
+    this.description = "";
     this.width = "";
     this.busy = false;
     this.closeOnBackdrop = false;
     this.closeOnEscape = true;
+    this.noClose = false;
     this._hasFooter = false;
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    // Slotted controls are not descendants of this shadow root, so the key
+    // handler must sit on the host to see their Escape/Tab events.
+    this.addEventListener("keydown", this.onKeydown);
   }
 
   updated(changed: Map<string, unknown>): void {
@@ -130,6 +151,7 @@ export class UiDialog extends LitElement {
   }
 
   disconnectedCallback(): void {
+    this.removeEventListener("keydown", this.onKeydown);
     if (this.wasOpen) this.restoreFocus();
     this.wasOpen = false;
     super.disconnectedCallback();
@@ -162,9 +184,23 @@ export class UiDialog extends LitElement {
   private focusable(): HTMLElement[] {
     const root = this.dialogElement();
     if (!root) return [];
-    return [...root.querySelectorAll<HTMLElement>(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-    )].filter((item) => item.offsetParent !== null || item === document.activeElement);
+    const selector =
+      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const items = [...root.querySelectorAll<HTMLElement>(selector)];
+    // Slotted controls live in the host document, not this shadow tree.
+    for (const slot of root.querySelectorAll<HTMLSlotElement>("slot")) {
+      for (const node of slot.assignedElements({ flatten: true })) {
+        if (!(node instanceof HTMLElement)) continue;
+        if (node.matches(selector)) items.push(node);
+        items.push(...node.querySelectorAll<HTMLElement>(selector));
+      }
+    }
+    const seen = new Set<HTMLElement>();
+    return items.filter((item) => {
+      if (seen.has(item)) return false;
+      seen.add(item);
+      return item.offsetParent !== null || item === document.activeElement;
+    });
   }
 
   private requestClose(reason: "button" | "escape" | "backdrop"): void {
@@ -179,6 +215,7 @@ export class UiDialog extends LitElement {
   }
 
   private onKeydown(event: KeyboardEvent): void {
+    if (!this.open) return;
     if (event.key === "Escape") {
       if (!this.closeOnEscape) return;
       event.preventDefault();
@@ -195,8 +232,8 @@ export class UiDialog extends LitElement {
     }
     const first = items[0];
     const last = items[items.length - 1];
-    const active = (this.renderRoot as ShadowRoot).activeElement as HTMLElement | null;
-    if (event.shiftKey && (active === first || active === null)) {
+    const active = event.composedPath()[0];
+    if (event.shiftKey && (active === first || !(active instanceof HTMLElement))) {
       event.preventDefault();
       last.focus();
     } else if (!event.shiftKey && active === last) {
@@ -225,23 +262,30 @@ export class UiDialog extends LitElement {
         aria-modal="true"
         aria-labelledby=${this.heading ? this.titleId : nothing}
         aria-label=${this.heading ? nothing : this.label}
+        aria-describedby=${this.description ? this.descriptionId : nothing}
         tabindex="-1"
         style=${this.width ? `--dialog-width:${this.width}` : nothing}
-        @keydown=${this.onKeydown}
       >
         <div class="head">
           ${this.heading ? html`<h2 id=${this.titleId}>${this.heading}</h2>` : null}
           <span class="spacer"></span>
-          <button
-            type="button"
-            class="close"
-            title="close"
-            aria-label="Close dialog"
-            ?disabled=${this.busy}
-            @click=${() => this.requestClose("button")}
-          >×</button>
+          ${this.noClose
+            ? null
+            : html`<button
+                type="button"
+                class="close"
+                title="close"
+                aria-label="Close dialog"
+                ?disabled=${this.busy}
+                @click=${() => this.requestClose("button")}
+              >×</button>`}
         </div>
-        <div class="body"><slot></slot></div>
+        <div class="body">
+          ${this.description
+            ? html`<p class="description" id=${this.descriptionId}>${this.description}</p>`
+            : null}
+          <slot></slot>
+        </div>
         <div class="foot" ?hidden=${!this._hasFooter}>
           <slot name="footer" @slotchange=${this.onFooterSlotChange}></slot>
         </div>

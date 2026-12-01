@@ -1,8 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JobView } from "../../api/types";
-import { ImageGallery, type GalleryOps } from "./image-gallery";
-import "./image-gallery";
+import { ImageGallery, type GalleryOps } from "./ui-image-gallery";
+import "./ui-image-gallery";
 
 function job(state: JobView["state"], extra: Partial<JobView> = {}): JobView {
   return {
