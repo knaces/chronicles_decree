@@ -41,7 +41,7 @@ function blankUniverse(): UniverseCard {
 
 // Universe library: searchable list, selection, copy/delete, and the
 // <universe-editor> card. Character cards live on the editor's Characters tab.
-export class SettingsUniverses extends LitElement {
+export class UniverseLibrary extends LitElement {
   static properties = {
     _universes: { state: true },
     _selected: { state: true },
@@ -479,4 +479,4 @@ export class SettingsUniverses extends LitElement {
   }
 }
 
-customElements.define("settings-universes", SettingsUniverses);
+customElements.define("universe-library", UniverseLibrary);

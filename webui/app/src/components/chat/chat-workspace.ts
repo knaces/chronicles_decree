@@ -12,6 +12,9 @@ import {
   layoutConfig,
   loadLayout,
   saveLayout,
+  setLayout,
+  subscribeLayout,
+  type LayoutConfig,
 } from "../../state/layout";
 import "../ui/ui-splitter";
 import "./chat-history";
@@ -32,9 +35,7 @@ export class ChatWorkspace extends LitElement {
     partyOpen: { type: Boolean },
     activityOpen: { type: Boolean },
     mediaCollapsed: { type: Boolean },
-    _promptHeight: { state: true },
-    _partyWidth: { state: true },
-    _activityWidth: { state: true },
+    layout: { state: true },
   };
 
   static styles = [
@@ -214,11 +215,11 @@ export class ChatWorkspace extends LitElement {
   declare partyOpen: boolean;
   declare activityOpen: boolean;
   declare mediaCollapsed: boolean;
-  declare _promptHeight: number;
-  declare _partyWidth: number;
-  declare _activityWidth: number;
-  private layoutTouched = false;
+  /** Live workspace sizes; `state/layout.ts` owns the values. */
+  declare layout: LayoutConfig;
+  private pendingSizes: Partial<LayoutConfig> | null = null;
   private saveTimer?: number;
+  private unsubscribeLayout?: () => void;
   private unsubscribeStore?: () => void;
   private lastBudget: unknown = null;
 
@@ -227,19 +228,18 @@ export class ChatWorkspace extends LitElement {
     this.partyOpen = true;
     this.activityOpen = false;
     this.mediaCollapsed = false;
-    const layout = layoutConfig();
-    this._promptHeight = layout.promptHeight;
-    this._partyWidth = layout.partyWidth;
-    this._activityWidth = layout.activityWidth;
+    this.layout = layoutConfig();
   }
 
   connectedCallback(): void {
     super.connectedCallback();
-    void loadLayout().then((layout) => {
-      if (this.layoutTouched) return;
-      this._promptHeight = layout.promptHeight;
-      this._partyWidth = layout.partyWidth;
-      this._activityWidth = layout.activityWidth;
+    this.unsubscribeLayout = subscribeLayout((layout) => {
+      this.layout = layout;
+    });
+    void loadLayout().then(() => {
+      // A resize during the profile read wins over the loaded snapshot; the
+      // debounced save persists it.
+      if (this.pendingSizes) setLayout(this.pendingSizes);
     });
     // The budget bar lives above the history panel; re-render only when the
     // context payload (and therefore the bar) actually changes.
@@ -253,7 +253,10 @@ export class ChatWorkspace extends LitElement {
 
   disconnectedCallback(): void {
     if (this.saveTimer) window.clearTimeout(this.saveTimer);
+    this.pendingSizes = null;
+    this.unsubscribeLayout?.();
     this.unsubscribeStore?.();
+    this.unsubscribeLayout = undefined;
     this.unsubscribeStore = undefined;
     super.disconnectedCallback();
   }
@@ -267,28 +270,23 @@ export class ChatWorkspace extends LitElement {
     }
   }
 
-  private setRailWidth(side: "party" | "activity", width: number): void {
-    if (side === "party") {
-      this._partyWidth = Math.min(PARTY_MAX, Math.max(PARTY_MIN, Math.round(width)));
-    } else {
-      this._activityWidth = Math.min(ACTIVITY_MAX, Math.max(ACTIVITY_MIN, Math.round(width)));
-    }
-  }
-
   private resizeRail(side: "party" | "activity", width: number): void {
-    const current = side === "party" ? this._partyWidth : this._activityWidth;
+    const current = side === "party" ? this.layout.partyWidth : this.layout.activityWidth;
     const next = Math.round(width);
     if (next === current) return;
-    this.layoutTouched = true;
-    this.setRailWidth(side, next);
-    this.scheduleSave();
+    this.applySizes(side === "party" ? { partyWidth: next } : { activityWidth: next });
   }
 
   private resizePrompt(height: number): void {
-    const next = Math.max(PROMPT_MIN, Math.min(PROMPT_MAX, Math.round(height)));
-    if (next === this._promptHeight) return;
-    this.layoutTouched = true;
-    this._promptHeight = next;
+    const next = Math.round(height);
+    if (next === this.layout.promptHeight) return;
+    this.applySizes({ promptHeight: next });
+  }
+
+  /** Mirrors the change into the layout store now, then saves it debounced. */
+  private applySizes(patch: Partial<LayoutConfig>): void {
+    this.pendingSizes = { ...this.pendingSizes, ...patch };
+    setLayout(patch);
     this.scheduleSave();
   }
 
@@ -296,20 +294,10 @@ export class ChatWorkspace extends LitElement {
     if (this.saveTimer) window.clearTimeout(this.saveTimer);
     this.saveTimer = window.setTimeout(() => {
       this.saveTimer = undefined;
-      this.saveRailWidths();
+      const patch = this.pendingSizes;
+      this.pendingSizes = null;
+      if (patch) void saveLayout(patch);
     }, 300);
-  }
-
-  private saveRailWidths(): void {
-    if (this.saveTimer) {
-      window.clearTimeout(this.saveTimer);
-      this.saveTimer = undefined;
-    }
-    void saveLayout({
-      partyWidth: this._partyWidth,
-      activityWidth: this._activityWidth,
-      promptHeight: this._promptHeight,
-    });
   }
 
   /** Opens the inline search strip, optionally running a query. */
@@ -327,7 +315,7 @@ export class ChatWorkspace extends LitElement {
     return html`
       <main
         class=${classes}
-        style=${`--party-w:${this._partyWidth}px;--activity-w:${this._activityWidth}px`}
+        style=${`--party-w:${this.layout.partyWidth}px;--activity-w:${this.layout.activityWidth}px`}
       >
         ${this.partyOpen
           ? html`
@@ -347,7 +335,7 @@ export class ChatWorkspace extends LitElement {
               </aside>
               <ui-splitter
                 axis="x"
-                .value=${this._partyWidth}
+                .value=${this.layout.partyWidth}
                 .min=${PARTY_MIN}
                 .max=${PARTY_MAX}
                 .defaultValue=${LAYOUT_DEFAULTS.partyWidth}
@@ -370,21 +358,21 @@ export class ChatWorkspace extends LitElement {
           <ui-splitter
             axis="y"
             invert
-            .value=${this._promptHeight}
+            .value=${this.layout.promptHeight}
             .min=${PROMPT_MIN}
             .max=${PROMPT_MAX}
             .defaultValue=${LAYOUT_DEFAULTS.promptHeight}
             label="Resize the prompt"
             @resize=${(event: CustomEvent<number>) => this.resizePrompt(event.detail)}
           ></ui-splitter>
-          <prompt-bar style=${`--prompt-h:${this._promptHeight}px`}></prompt-bar>
+          <prompt-bar style=${`--prompt-h:${this.layout.promptHeight}px`}></prompt-bar>
         </div>
         ${this.activityOpen
           ? html`
               <ui-splitter
                 axis="x"
                 invert
-                .value=${this._activityWidth}
+                .value=${this.layout.activityWidth}
                 .min=${ACTIVITY_MIN}
                 .max=${ACTIVITY_MAX}
                 .defaultValue=${LAYOUT_DEFAULTS.activityWidth}

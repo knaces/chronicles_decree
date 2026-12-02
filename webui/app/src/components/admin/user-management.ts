@@ -1,6 +1,6 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
-import "./settings-users";
+import "./users-panel";
 
 // Full-screen account management surface for admins.
 export class UserManagement extends LitElement {
@@ -38,7 +38,7 @@ export class UserManagement extends LitElement {
         <span class="spacer"></span>
         <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
       </header>
-      <main><settings-users></settings-users></main>
+      <main><users-panel></users-panel></main>
     `;
   }
 }

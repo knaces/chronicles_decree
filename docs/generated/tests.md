@@ -505,6 +505,7 @@
 | `server/src/httpapi/secret_routes_test.go` | `TestSecretsRoutes` | test |
 | `server/src/httpapi/seed_routes_test.go` | `TestEffectiveConfig` | test |
 | `server/src/httpapi/seed_routes_test.go` | `TestProfileSeedRoutes` | test |
+| `server/src/httpapi/seed_routes_test.go` | `TestProfileSeedUpdateRoutes` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportCopySuffix` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportValidatesBeforeApplying` | test |
 | `server/src/httpapi/shared_routes_test.go` | `TestProfileSharedFolderIsIsolated` | test |
@@ -740,6 +741,8 @@
 | `server/src/seed/seed_test.go` | `TestReimportIsScoped` | test |
 | `server/src/seed/seed_test.go` | `TestReimportRejectsUnknownID` | test |
 | `server/src/seed/seed_test.go` | `TestSeedLifecycleResetAndReimport` | test |
+| `server/src/seed/seed_test.go` | `TestSkipWithNoOutdatedStaysUnset` | test |
+| `server/src/seed/seed_test.go` | `TestUpdatePromptSkipAndAccept` | test |
 | `server/src/space/space_test.go` | `TestDeleteRefusesBusySpace` | test |
 | `server/src/space/space_test.go` | `TestIdleSpacesCloseAndReopen` | test |
 | `server/src/space/space_test.go` | `TestSpaceAddsNewPartyInstructionFields` | test |
@@ -888,7 +891,15 @@
 | `webui/app/src/api/sse.test.ts` | parseFrame |
 | `webui/app/src/api/sse.test.ts` | parses id/event/data |
 | `webui/app/src/api/sse.test.ts` | records the request body and stream lifecycle |
+| `webui/app/src/components/admin/users-panel.test.ts` | shows the last-admin badge and protects last-admin actions |
+| `webui/app/src/components/admin/users-panel.test.ts` | user management |
+| `webui/app/src/components/chat/chat-connection.test.ts` | chat connection |
+| `webui/app/src/components/chat/chat-connection.test.ts` | hydrates from the store without a direct chat read |
+| `webui/app/src/components/chat/chat-connection.test.ts` | repaints a same-window chat update without a request |
 | `webui/app/src/components/chat/chat-history-panel.test.ts` | chat history panel |
+| `webui/app/src/components/chat/chat-history-panel.test.ts` | forces a fresh store read on a remote chat-settings change |
+| `webui/app/src/components/chat/chat-history-panel.test.ts` | hydrates from the store without a direct chat read |
+| `webui/app/src/components/chat/chat-history-panel.test.ts` | repaints a store update while a dirty draft survives |
 | `webui/app/src/components/chat/chat-history-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat/chat-history-panel.test.ts` | saves only changed history fields |
 | `webui/app/src/components/chat/chat-history-rows.test.ts` | chat history row builders |
@@ -913,6 +924,8 @@
 | `webui/app/src/components/chat/chat-history.test.ts` | takes a committed greeting as the tail with greeting swipe controls |
 | `webui/app/src/components/chat/chat-history.test.ts` | takes a trailing user prompt as the tail with a generate action |
 | `webui/app/src/components/chat/chat-images-panel.test.ts` | chat images panel |
+| `webui/app/src/components/chat/chat-images-panel.test.ts` | hydrates from the store without a direct chat read |
+| `webui/app/src/components/chat/chat-images-panel.test.ts` | repaints a store update while a dirty draft survives |
 | `webui/app/src/components/chat/chat-images-panel.test.ts` | resets a field through the clear list |
 | `webui/app/src/components/chat/chat-images-panel.test.ts` | shows an inherited field and saves a sparse override |
 | `webui/app/src/components/chat/chat-search-panel.test.ts` | chat search panel |
@@ -921,10 +934,13 @@
 | `webui/app/src/components/chat/chat-search-panel.test.ts` | runs a this-chat search and renders the best hit |
 | `webui/app/src/components/chat/chat-settings.test.ts` | attaches a promptbook entry to the chat |
 | `webui/app/src/components/chat/chat-settings.test.ts` | chat settings general |
+| `webui/app/src/components/chat/chat-settings.test.ts` | forces a fresh store read on a remote chat-settings change |
+| `webui/app/src/components/chat/chat-settings.test.ts` | hydrates from the store without a direct chat read |
 | `webui/app/src/components/chat/chat-settings.test.ts` | keeps attached promptbook entries out of the attach picker |
 | `webui/app/src/components/chat/chat-settings.test.ts` | keeps the tab strip to chat settings tabs |
 | `webui/app/src/components/chat/chat-settings.test.ts` | loads when the pinned chat appears after mount |
-| `webui/app/src/components/chat/chat-settings.test.ts` | reloads when promptbook entries change |
+| `webui/app/src/components/chat/chat-settings.test.ts` | reloads promptbook lists on a remote promptbook change without a chat read |
+| `webui/app/src/components/chat/chat-settings.test.ts` | repaints store changes while a dirty draft survives |
 | `webui/app/src/components/chat/chat-settings.test.ts` | resets the toggle overrides after confirmation |
 | `webui/app/src/components/chat/chat-settings.test.ts` | selects the chat |
 | `webui/app/src/components/chat/chat-turn-row.test.ts` | chat turn row |
@@ -933,6 +949,10 @@
 | `webui/app/src/components/chat/chat-turn-row.test.ts` | renders saved reasoning collapsed |
 | `webui/app/src/components/chat/chat-turn-row.test.ts` | renders the #N: owner - time header with inline actions |
 | `webui/app/src/components/chat/chat-turn-row.test.ts` | shows a summary and a jump action in browser mode |
+| `webui/app/src/components/chat/chat-workspace.test.ts` | chat workspace layout |
+| `webui/app/src/components/chat/chat-workspace.test.ts` | coalesces consecutive resizes into one save |
+| `webui/app/src/components/chat/chat-workspace.test.ts` | renders rail and prompt sizes from the layout store |
+| `webui/app/src/components/chat/chat-workspace.test.ts` | updates the store on resize and persists only after the debounce |
 | `webui/app/src/components/chat/context-inspector.test.ts` | context inspector |
 | `webui/app/src/components/chat/context-inspector.test.ts` | emits close and pop-out events |
 | `webui/app/src/components/chat/context-inspector.test.ts` | pulls a context when none is cached |
@@ -984,6 +1004,18 @@
 | `webui/app/src/components/chat/status-bar.test.ts` | status bar |
 | `webui/app/src/components/chat/turn-detail.test.ts` | renders stored prompt metadata and the stale state |
 | `webui/app/src/components/chat/turn-detail.test.ts` | turn detail prompt tab |
+| `webui/app/src/components/debug/debug-capture.test.ts` | debug capture panel |
+| `webui/app/src/components/debug/debug-capture.test.ts` | shows an empty state before any job |
+| `webui/app/src/components/debug/debug-capture.test.ts` | shows the request, stream text, and timeline for the newest job |
+| `webui/app/src/components/debug/debug-capture.test.ts` | switches the selected job |
+| `webui/app/src/components/debug/debug-image-lab.test.ts` | debug image lab |
+| `webui/app/src/components/debug/debug-image-lab.test.ts` | queues a raw prompt without scene context |
+| `webui/app/src/components/debug/debug-image-lab.test.ts` | queues a scene request with focus text |
+| `webui/app/src/components/debug/debug-terminal.test.ts` | debug terminal |
+| `webui/app/src/components/debug/debug-terminal.test.ts` | filters by level and source |
+| `webui/app/src/components/debug/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
+| `webui/app/src/components/debug/debug-terminal.test.ts` | renders logged lines with source and level classes |
+| `webui/app/src/components/debug/debug-terminal.test.ts` | shows an empty hint before any activity |
 | `webui/app/src/components/library/character-editor.test.ts` | character editor |
 | `webui/app/src/components/library/character-editor.test.ts` | emits the current sheet as a save payload |
 | `webui/app/src/components/library/character-editor.test.ts` | hides the gallery and overrides the heading for folder cards |
@@ -991,9 +1023,6 @@
 | `webui/app/src/components/library/character-editor.test.ts` | opens an existing sheet on Content and a new sheet on General |
 | `webui/app/src/components/library/character-editor.test.ts` | puts trigger badges on the Content section headers |
 | `webui/app/src/components/library/character-editor.test.ts` | reloads its draft when the editor key changes |
-| `webui/app/src/components/library/defaults-picker.test.ts` | defaults picker |
-| `webui/app/src/components/library/defaults-picker.test.ts` | preselects only missing entries on reload |
-| `webui/app/src/components/library/defaults-picker.test.ts` | preselects only the shipped starter set on first load |
 | `webui/app/src/components/library/guided-card-form.test.ts` | guided-card-form |
 | `webui/app/src/components/library/guided-card-form.test.ts` | sends the brief with the chosen connection and emits the draft |
 | `webui/app/src/components/library/guided-greeting-form.test.ts` | drafts a greeting set through the shared step and emits the edited list |
@@ -1120,6 +1149,9 @@
 | `webui/app/src/components/overlays/connection-guide.test.ts` | connection guide |
 | `webui/app/src/components/overlays/connection-guide.test.ts` | routes an unselected image connection to Chat Settings → Images |
 | `webui/app/src/components/overlays/connection-guide.test.ts` | tells the user to create a missing chat connection |
+| `webui/app/src/components/overlays/defaults-picker.test.ts` | defaults picker |
+| `webui/app/src/components/overlays/defaults-picker.test.ts` | preselects only missing entries on reload |
+| `webui/app/src/components/overlays/defaults-picker.test.ts` | preselects only the shipped starter set on first load |
 | `webui/app/src/components/overlays/login-screen.test.ts` | accepts an invite and requires a password |
 | `webui/app/src/components/overlays/login-screen.test.ts` | allows a blank password in single-user setup |
 | `webui/app/src/components/overlays/login-screen.test.ts` | emits login rather than setup |
@@ -1131,18 +1163,9 @@
 | `webui/app/src/components/overlays/prompt-dialog.test.ts` | prompt dialog accessibility |
 | `webui/app/src/components/overlays/prompt-dialog.test.ts` | restores focus to the opener after closing |
 | `webui/app/src/components/overlays/prompt-dialog.test.ts` | uses the shared modal shell and focuses the confirm button |
-| `webui/app/src/components/settings/debug-capture.test.ts` | debug capture panel |
-| `webui/app/src/components/settings/debug-capture.test.ts` | shows an empty state before any job |
-| `webui/app/src/components/settings/debug-capture.test.ts` | shows the request, stream text, and timeline for the newest job |
-| `webui/app/src/components/settings/debug-capture.test.ts` | switches the selected job |
-| `webui/app/src/components/settings/debug-image-lab.test.ts` | debug image lab |
-| `webui/app/src/components/settings/debug-image-lab.test.ts` | queues a raw prompt without scene context |
-| `webui/app/src/components/settings/debug-image-lab.test.ts` | queues a scene request with focus text |
-| `webui/app/src/components/settings/debug-terminal.test.ts` | debug terminal |
-| `webui/app/src/components/settings/debug-terminal.test.ts` | filters by level and source |
-| `webui/app/src/components/settings/debug-terminal.test.ts` | only records debug lines when verbose is enabled |
-| `webui/app/src/components/settings/debug-terminal.test.ts` | renders logged lines with source and level classes |
-| `webui/app/src/components/settings/debug-terminal.test.ts` | shows an empty hint before any activity |
+| `webui/app/src/components/overlays/seed-update.test.ts` | does not render while closed |
+| `webui/app/src/components/overlays/seed-update.test.ts` | renders the server diff and emits accept or skip |
+| `webui/app/src/components/overlays/seed-update.test.ts` | seed update review |
 | `webui/app/src/components/settings/regex-rules-editor.test.ts` | accepts both sections |
 | `webui/app/src/components/settings/regex-rules-editor.test.ts` | assigns ids only where missing |
 | `webui/app/src/components/settings/regex-rules-editor.test.ts` | collapses and expands all rules |
@@ -1199,13 +1222,15 @@
 | `webui/app/src/components/settings/settings-tabs.test.ts` | puts System first for admins and Compression first otherwise |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | registers the settings screen custom element |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | settings tab catalog |
-| `webui/app/src/components/settings/settings-users.test.ts` | shows the last-admin badge and protects last-admin actions |
-| `webui/app/src/components/settings/settings-users.test.ts` | user management |
 | `webui/app/src/components/settings/settings.test.ts` | does not put a pane id in the top-level strip |
 | `webui/app/src/components/settings/settings.test.ts` | keeps the old Global Queue deep link on the queue pane |
 | `webui/app/src/components/settings/settings.test.ts` | opens a legacy connections/image tab inside the workspace |
 | `webui/app/src/components/settings/settings.test.ts` | settings generation workspace |
 | `webui/app/src/components/settings/settings.test.ts` | switches panes without leaving the screen |
+| `webui/app/src/components/taxonomy.test.ts` | component folder taxonomy |
+| `webui/app/src/components/taxonomy.test.ts` | has no component import cycle |
+| `webui/app/src/components/taxonomy.test.ts` | keeps settings screens named settings.ts or settings-* |
+| `webui/app/src/components/taxonomy.test.ts` | keeps state independent of components |
 | `webui/app/src/components/ui/ui-combobox.test.ts` | combobox core |
 | `webui/app/src/components/ui/ui-combobox.test.ts` | compares menu positions |
 | `webui/app/src/components/ui/ui-combobox.test.ts` | filters by the supplied fields |
@@ -1618,14 +1643,19 @@
 | `webui/app/src/state/last-connection.test.ts` | remembers a positive id and ignores invalid values |
 | `webui/app/src/state/last-connection.test.ts` | returns 0 when unset |
 | `webui/app/src/state/layout.test.ts` | accepts snake_case and camelCase |
+| `webui/app/src/state/layout.test.ts` | applies, mirrors, and emits without writing the profile |
+| `webui/app/src/state/layout.test.ts` | clamps and normalizes the patch |
 | `webui/app/src/state/layout.test.ts` | clamps at the bounds and ignores other keys |
 | `webui/app/src/state/layout.test.ts` | clamps out-of-range values and rounds |
 | `webui/app/src/state/layout.test.ts` | defaults missing values |
 | `webui/app/src/state/layout.test.ts` | falls back on junk values |
+| `webui/app/src/state/layout.test.ts` | merges, mirrors, and writes the profile domain |
 | `webui/app/src/state/layout.test.ts` | moves the activity divider in the opposite direction |
 | `webui/app/src/state/layout.test.ts` | moves the party divider with the arrow keys |
 | `webui/app/src/state/layout.test.ts` | normalizeLayout |
 | `webui/app/src/state/layout.test.ts` | railKeyWidth |
+| `webui/app/src/state/layout.test.ts` | saveLayout |
+| `webui/app/src/state/layout.test.ts` | setLayout |
 | `webui/app/src/state/log.test.ts` | carries a chat id when known |
 | `webui/app/src/state/log.test.ts` | client activity log |
 | `webui/app/src/state/log.test.ts` | drops debug lines unless verbose is on |
@@ -1753,12 +1783,15 @@
 | `webui/app/src/state/search.test.ts` | matchesSearch |
 | `webui/app/src/state/seeds.test.ts` | counts edited and outdated units |
 | `webui/app/src/state/seeds.test.ts` | handles an empty catalog |
+| `webui/app/src/state/seeds.test.ts` | labels unset and empty values |
 | `webui/app/src/state/seeds.test.ts` | lets an outdated origin win over edited |
 | `webui/app/src/state/seeds.test.ts` | names known units and falls back to the id |
+| `webui/app/src/state/seeds.test.ts` | renders scalars and arrays for the diff |
 | `webui/app/src/state/seeds.test.ts` | reports edited, missing, and seeded |
 | `webui/app/src/state/seeds.test.ts` | seedLabel |
 | `webui/app/src/state/seeds.test.ts` | seedStatusText |
 | `webui/app/src/state/seeds.test.ts` | seedSummary |
+| `webui/app/src/state/seeds.test.ts` | seedValueText |
 | `webui/app/src/state/selection.test.ts` | counts nothing before an anchor is picked |
 | `webui/app/src/state/selection.test.ts` | notifies subscribers on begin, change, and cancel |
 | `webui/app/src/state/selection.test.ts` | post selection |
@@ -1772,6 +1805,7 @@
 | `webui/app/src/state/shortcuts.test.ts` | maps modifiers to canonical combos |
 | `webui/app/src/state/shortcuts.test.ts` | shortcut registry |
 | `webui/app/src/state/store.test.ts` | appends a local user turn after the current tail |
+| `webui/app/src/state/store.test.ts` | drops a stale response after the view moved on |
 | `webui/app/src/state/store.test.ts` | ignores blank prompts |
 | `webui/app/src/state/store.test.ts` | ignores the user row and keeps NPC jobs |
 | `webui/app/src/state/store.test.ts` | merges older images by id in display order |
@@ -1779,6 +1813,9 @@
 | `webui/app/src/state/store.test.ts` | optimistic user post |
 | `webui/app/src/state/store.test.ts` | party job attribution |
 | `webui/app/src/state/store.test.ts` | pull-window merge |
+| `webui/app/src/state/store.test.ts` | refreshChatSettings |
+| `webui/app/src/state/store.test.ts` | returns and caches the loaded session metadata |
+| `webui/app/src/state/store.test.ts` | returns null without a request when no chat is active |
 | `webui/app/src/state/toast.test.ts` | adds toasts and auto-dismisses them |
 | `webui/app/src/state/toast.test.ts` | caps the queue at four entries |
 | `webui/app/src/state/toast.test.ts` | dismisses manually |

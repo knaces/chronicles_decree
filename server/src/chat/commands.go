@@ -378,21 +378,6 @@ func matchesIdentity(owner, target *commandSelector, id turnIdentity) bool {
 	return matchesOwner(owner, id) && matchesTarget(target, id)
 }
 
-// sameIdentity reports whether two owner/target views describe one reply.
-func sameIdentity(a, b turnIdentity) bool {
-	if a.ownerKind != b.ownerKind || a.ownerMember != b.ownerMember ||
-		a.targetKind != b.targetKind || a.targetMember != b.targetMember ||
-		len(a.targetMembers) != len(b.targetMembers) {
-		return false
-	}
-	for i := range a.targetMembers {
-		if a.targetMembers[i] != b.targetMembers[i] {
-			return false
-		}
-	}
-	return true
-}
-
 // executeDBCommand runs one /db get or set.
 func (m *Manager) executeDBCommand(ctx context.Context, chatID int64, cmd replyCommand) (replyCommandResult, error) {
 	turns, err := m.store.ListChatTurns(ctx, chatID)

@@ -5,6 +5,8 @@ package chat_test
 import (
 	"context"
 	"testing"
+
+	"chronicles-decree/server/src/storage"
 )
 
 // TestChatSyncPinCommittedSwipeKeepsRowID pins swipe identity: regenerating a
@@ -54,4 +56,16 @@ func TestChatSyncPinCommittedSwipeKeepsRowID(t *testing.T) {
 	if n := countAssistant(turns); n != 1 {
 		t.Fatalf("assistant rows = %d, want 1 (turns=%+v)", n, turns)
 	}
+}
+
+// countAssistant lives with its only consumer so the default build (without
+// the chatsync_pins tag) has no unused helper.
+func countAssistant(turns []storage.ChatTurn) int {
+	n := 0
+	for _, turn := range turns {
+		if turn.Role == "assistant" {
+			n++
+		}
+	}
+	return n
 }

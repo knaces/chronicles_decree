@@ -413,7 +413,7 @@ func buildRoutesDoc(root string) (string, error) {
 	}
 
 	routerText, _ := os.ReadFile(filepath.Join(root, "webui", "app", "src", "router.ts"))
-	overlayText, _ := os.ReadFile(filepath.Join(root, "webui", "app", "src", "components", "overlay-types.ts"))
+	overlayText, _ := os.ReadFile(filepath.Join(root, "webui", "app", "src", "state", "windowing.ts"))
 	windows := quotedUnion(routerText, "export type WindowKind =")
 	overlays := kindUnion(overlayText, "export type Overlay =")
 
@@ -431,7 +431,7 @@ func buildRoutesDoc(root string) (string, error) {
 	if len(overlays) == 0 {
 		b.WriteString("_No overlay kinds found._\n")
 	} else {
-		b.WriteString("Master-window overlays from `overlay-types.ts`:\n\n")
+		b.WriteString("Master-window overlays from `state/windowing.ts`:\n\n")
 		for _, kind := range overlays {
 			fmt.Fprintf(&b, "- `%s`\n", kind)
 		}

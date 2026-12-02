@@ -174,12 +174,6 @@ func (tm *TurnManager) ensureLocked(chatID int64) *chatSync {
 	return cs
 }
 
-func (tm *TurnManager) epoch(chatID int64) int64 {
-	tm.mu.Lock()
-	defer tm.mu.Unlock()
-	return tm.ensureLocked(chatID).epoch
-}
-
 // state returns the current epoch, seq, and a turn copy.
 func (tm *TurnManager) state(chatID int64) (int64, int64, *CurrentTurn) {
 	tm.mu.Lock()

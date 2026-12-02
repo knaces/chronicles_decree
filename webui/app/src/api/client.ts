@@ -48,6 +48,8 @@ import type {
   LorebookSpec,
   SeedReport,
   SeedStatus,
+  SeedList,
+  SeedUpdate,
   LorebookType,
   ModelInfo,
   PartyConfig,
@@ -679,17 +681,23 @@ export const api = {
       request<{ chats: number; connections_cleared: boolean }>("POST", "/profile/reset", {
         clear_connections: clearConnections,
       }),
-    /** Seed provenance for the materialized profile defaults. */
-    seeds: () => request<{ seeds: SeedStatus[] }>("GET", "/profile/seeds"),
+    /** Seed provenance and the update prompt for the materialized profile defaults. */
+    seeds: () => request<SeedList>("GET", "/profile/seeds"),
     /**
      * Scoped reimport: applies the shipped origin to exactly these units.
      * mode "skip" previews without writing.
      */
     reimportSeeds: (ids: string[], mode: "accept" | "skip" = "accept") =>
-      request<{ report: SeedReport; seeds: SeedStatus[] }>("POST", "/profile/seeds/reimport", {
-        ids,
-        mode,
-      }),
+      request<{ report: SeedReport; seeds: SeedStatus[]; update: SeedUpdate }>(
+        "POST",
+        "/profile/seeds/reimport",
+        {
+          ids,
+          mode,
+        },
+      ),
+    /** Records the profile's skip decision for the current catalog version. */
+    skipSeeds: () => request<SeedList>("POST", "/profile/seeds/skip"),
   },
   tokens: {
     /** Editor token counts with an optional connection tokenizer. */

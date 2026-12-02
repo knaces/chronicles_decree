@@ -551,16 +551,6 @@ func turnWithRole(turns []storage.ChatTurn, role string) storage.ChatTurn {
 	return storage.ChatTurn{}
 }
 
-func countAssistant(turns []storage.ChatTurn) int {
-	n := 0
-	for _, turn := range turns {
-		if turn.Role == "assistant" {
-			n++
-		}
-	}
-	return n
-}
-
 func countText(turns []storage.ChatTurn, text string) int {
 	n := 0
 	for _, turn := range turns {

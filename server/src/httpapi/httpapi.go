@@ -96,16 +96,15 @@ func (d Deps) Validate() error {
 	return nil
 }
 
-// Mount registers the app routes plus health/defaults. Tests and
-// single-space callers use this directly; production uses Server.
+// Mount registers the app routes plus healthz. Tests and single-space callers
+// use this directly; production uses MountGlobal, which also owns the global
+// GET /defaults route.
 func Mount(mux *http.ServeMux, d Deps) {
 	if d.Client == nil {
 		d.Client = api.NewClient()
 	}
 	h := &handlers{deps: d}
 	mux.HandleFunc("GET /healthz", h.healthz)
-	// Consolidated defaults (base prompts; UI prefill only).
-	mux.HandleFunc("GET /defaults", h.getDefaults)
 	MountApp(mux, d)
 }
 
@@ -126,6 +125,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /profile/seeds", h.getProfileSeeds)
 	mux.HandleFunc("GET /profile/effective", h.getEffectiveConfig)
 	mux.HandleFunc("POST /profile/seeds/reimport", h.reimportProfileSeeds)
+	mux.HandleFunc("POST /profile/seeds/skip", h.skipProfileSeeds)
 
 	// Editor token counts (read-only; optional connection tokenizer).
 	mux.HandleFunc("POST /tokens", h.countTokens)
@@ -322,14 +322,6 @@ func MountStatic(mux *http.ServeMux, root string) {
 
 func (h *handlers) healthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
-}
-
-// getDefaults exposes defaults/ (defines + configs) to the UI. It is the
-// shipped/seed view for reset, diff, guided scaffolding, and provenance; it
-// never reflects profile overrides. Normal reads use /profile/effective, and
-// chats store overrides only.
-func (h *handlers) getDefaults(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, h.deps.Defaults)
 }
 
 // maxBodyBytes caps write-route JSON bodies (defense against memory

@@ -14,9 +14,11 @@ import (
 )
 
 // seedList is the profile seed provenance view: one entry per unit with its
-// status and whether the shipped origin moved since it was seeded.
+// status and whether the shipped origin moved since it was seeded, plus the
+// catalog-level prompt decision.
 type seedList struct {
-	Seeds []seed.Status `json:"seeds"`
+	Seeds  []seed.Status    `json:"seeds"`
+	Update seed.UpdateState `json:"update"`
 }
 
 // seedReimportRequest selects the units to reset. An empty ids list means every
@@ -31,23 +33,45 @@ type seedReimportResult struct {
 	Report seed.Report `json:"report"`
 	// Seeds is the post-write provenance view, so a caller needs one request.
 	Seeds []seed.Status `json:"seeds"`
+	// Update is the post-write prompt decision.
+	Update seed.UpdateState `json:"update"`
 }
 
-// getProfileSeeds returns the seed provenance for the open profile.
+// getProfileSeeds returns the seed provenance and update prompt for the open
+// profile.
 func (h *handlers) getProfileSeeds(w http.ResponseWriter, r *http.Request) {
 	if h.deps.Seeds == nil {
 		writeError(w, fmt.Errorf("%w: profile seeds not wired", apperr.ErrNotConfigured))
 		return
 	}
-	list, err := h.deps.Seeds.List(r.Context())
+	list, update, err := h.deps.Seeds.ListUpdate(r.Context())
 	if err != nil {
 		writeError(w, err)
 		return
 	}
-	if list == nil {
-		list = []seed.Status{}
+	writeJSON(w, http.StatusOK, seedList{Seeds: nonNilSeeds(list), Update: update})
+}
+
+// skipProfileSeeds records the profile's skip decision for the current shipped
+// catalog version. It never writes a seed value.
+func (h *handlers) skipProfileSeeds(w http.ResponseWriter, r *http.Request) {
+	if h.deps.Seeds == nil {
+		writeError(w, fmt.Errorf("%w: profile seeds not wired", apperr.ErrNotConfigured))
+		return
 	}
-	writeJSON(w, http.StatusOK, seedList{Seeds: list})
+	list, update, err := h.deps.Seeds.Skip(r.Context())
+	if err != nil {
+		writeError(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, seedList{Seeds: nonNilSeeds(list), Update: update})
+}
+
+func nonNilSeeds(list []seed.Status) []seed.Status {
+	if list == nil {
+		return []seed.Status{}
+	}
+	return list
 }
 
 // reimportProfileSeeds is the scoped reset: it applies the shipped origin to
@@ -71,14 +95,15 @@ func (h *handlers) reimportProfileSeeds(w http.ResponseWriter, r *http.Request) 
 		if err != nil {
 			return nil, err
 		}
-		list, err := h.deps.Seeds.List(ctx)
+		list, update, err := h.deps.Seeds.ListUpdate(ctx)
 		if err != nil {
 			return nil, err
 		}
-		if list == nil {
-			list = []seed.Status{}
-		}
-		return seedReimportResult{Report: report, Seeds: list}, nil
+		return seedReimportResult{
+			Report: report,
+			Seeds:  nonNilSeeds(list),
+			Update: update,
+		}, nil
 	})
 }
 

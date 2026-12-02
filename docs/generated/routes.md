@@ -101,7 +101,6 @@ Extracted from `server/src/httpapi` route registrations.
 | GET | `/connections/{id}/models` | `h.listConnectionModels` | `server/src/httpapi/httpapi.go:188` |
 | POST | `/connections/{id}/test` | `h.testConnection` | `server/src/httpapi/httpapi.go:189` |
 | GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/dispatch.go:78` |
-| GET | `/defaults` | `h.getDefaults` | `server/src/httpapi/httpapi.go:108` |
 | GET | `/export` | `h.exportBundle` | `server/src/httpapi/httpapi.go:259` |
 | GET | `/export/bundle` | `h.exportBundleArchive` | `server/src/httpapi/httpapi.go:262` |
 | GET | `/generation/limits` | `h.generationLimits` | `server/src/httpapi/httpapi.go:220` |
@@ -111,7 +110,7 @@ Extracted from `server/src/httpapi` route registrations.
 | DELETE | `/guided/{kind}` | `h.deleteGuided` | `server/src/httpapi/httpapi.go:137` |
 | PUT | `/guided/{kind}` | `h.putGuided` | `server/src/httpapi/httpapi.go:136` |
 | GET | `/healthz` | `h.healthz` | `server/src/httpapi/dispatch.go:77` |
-| GET | `/healthz` | `h.healthz` | `server/src/httpapi/httpapi.go:106` |
+| GET | `/healthz` | `h.healthz` | `server/src/httpapi/httpapi.go:107` |
 | POST | `/import` | `h.importBundle` | `server/src/httpapi/httpapi.go:260` |
 | POST | `/import/bundle` | `h.importBundleArchive` | `server/src/httpapi/httpapi.go:263` |
 | GET | `/jobs/{jobID}` | `h.getJobByID` | `server/src/httpapi/httpapi.go:223` |
@@ -125,12 +124,13 @@ Extracted from `server/src/httpapi` route registrations.
 | PUT | `/lorebook/entry` | `h.putLorebookEntry` | `server/src/httpapi/httpapi.go:254` |
 | POST | `/lorebook/entry/compress/preview` | `h.previewLorebookCompression` | `server/src/httpapi/httpapi.go:256` |
 | GET | `/lorebooks` | `h.listLorebooks` | `server/src/httpapi/httpapi.go:247` |
-| GET | `/profile/defaults/catalog` | `h.getDefaultsCatalog` | `server/src/httpapi/httpapi.go:123` |
-| POST | `/profile/defaults/import` | `h.importDefaults` | `server/src/httpapi/httpapi.go:124` |
-| GET | `/profile/effective` | `h.getEffectiveConfig` | `server/src/httpapi/httpapi.go:127` |
-| POST | `/profile/reset` | `h.resetProfile` | `server/src/httpapi/httpapi.go:125` |
-| GET | `/profile/seeds` | `h.getProfileSeeds` | `server/src/httpapi/httpapi.go:126` |
-| POST | `/profile/seeds/reimport` | `h.reimportProfileSeeds` | `server/src/httpapi/httpapi.go:128` |
+| GET | `/profile/defaults/catalog` | `h.getDefaultsCatalog` | `server/src/httpapi/httpapi.go:122` |
+| POST | `/profile/defaults/import` | `h.importDefaults` | `server/src/httpapi/httpapi.go:123` |
+| GET | `/profile/effective` | `h.getEffectiveConfig` | `server/src/httpapi/httpapi.go:126` |
+| POST | `/profile/reset` | `h.resetProfile` | `server/src/httpapi/httpapi.go:124` |
+| GET | `/profile/seeds` | `h.getProfileSeeds` | `server/src/httpapi/httpapi.go:125` |
+| POST | `/profile/seeds/reimport` | `h.reimportProfileSeeds` | `server/src/httpapi/httpapi.go:127` |
+| POST | `/profile/seeds/skip` | `h.skipProfileSeeds` | `server/src/httpapi/httpapi.go:128` |
 | GET | `/promptbook` | `h.listPromptbook` | `server/src/httpapi/httpapi.go:140` |
 | DELETE | `/promptbook/{name}` | `h.deletePromptbook` | `server/src/httpapi/httpapi.go:143` |
 | GET | `/promptbook/{name}` | `h.getPromptbook` | `server/src/httpapi/httpapi.go:141` |
@@ -181,9 +181,9 @@ Extracted from `server/src/httpapi` route registrations.
 | GET | `/universes/{name}/images/{file}` | `h.getUniverseImage` | `server/src/httpapi/httpapi.go:286` |
 | PATCH | `/universes/{name}/images/{file}` | `h.patchUniverseImage` | `server/src/httpapi/httpapi.go:289` |
 | POST | `/universes/{name}/rename` | `h.renameUniverse` | `server/src/httpapi/httpapi.go:281` |
-| GET | `/user` | `h.getUser` | `server/src/httpapi/httpapi.go:120` |
-| PATCH | `/user` | `h.patchUser` | `server/src/httpapi/httpapi.go:122` |
-| PUT | `/user` | `h.putUser` | `server/src/httpapi/httpapi.go:121` |
+| GET | `/user` | `h.getUser` | `server/src/httpapi/httpapi.go:119` |
+| PATCH | `/user` | `h.patchUser` | `server/src/httpapi/httpapi.go:121` |
+| PUT | `/user` | `h.putUser` | `server/src/httpapi/httpapi.go:120` |
 | GET | `/users` | `h.adminOnly(h.listUsers)` | `server/src/httpapi/admin_routes.go:15` |
 | POST | `/users` | `h.adminOnly(h.createUser)` | `server/src/httpapi/admin_routes.go:16` |
 | POST | `/users/invite` | `h.adminOnly(h.createUserInvite)` | `server/src/httpapi/admin_routes.go:17` |
@@ -227,4 +227,15 @@ _No tabs found._
 
 ## Frontend overlays
 
-_No overlay kinds found._
+Master-window overlays from `state/windowing.ts`:
+
+- `chat-lorebook`
+- `chat-settings`
+- `chat-starred`
+- `connection-guide`
+- `context`
+- `history`
+- `library`
+- `preview`
+- `settings`
+- `users`

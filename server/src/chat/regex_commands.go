@@ -90,15 +90,6 @@ func (m *Manager) runReplyCommand(ctx context.Context, chatID int64, raw string,
 	}
 }
 
-// commandAnchor returns a turn id pointer for image anchoring, or nil when no
-// anchor turn exists (the image path then falls back to the latest reply).
-func commandAnchor(id int64) *int64 {
-	if id <= 0 {
-		return nil
-	}
-	return &id
-}
-
 // runGeneratedCommands runs the <db> block bodies (main and universe-reaction
 // responses only) plus the from-provider rule commands. Callers invoke it
 // after the committed row exists so /lastreply always has a row to address.

@@ -54,6 +54,8 @@ export class ChatImagesPanel extends ChatScopeElement {
   declare _error: string;
   declare _busy: boolean;
   private _unsubscribeProfile: (() => void) | null = null;
+  private unsubscribeStore?: () => void;
+  private lastInfo: ChatInfo | null = null;
   /** Server-resolved profile image layer (never a client-side copy). */
   private _fallback: ImageSettings = cachedEffectiveConfig()?.image ?? ({} as ImageSettings);
 
@@ -68,6 +70,7 @@ export class ChatImagesPanel extends ChatScopeElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.unsubscribeStore = store.subscribe(() => this.syncFromStore());
     this.startChatScope("chat-settings", 150);
     // Profile-level image settings (the inherited layer) can change in
     // Settings → Images or another window; re-resolve instead of showing a
@@ -79,6 +82,8 @@ export class ChatImagesPanel extends ChatScopeElement {
   disconnectedCallback(): void {
     this._unsubscribeProfile?.();
     this._unsubscribeProfile = null;
+    this.unsubscribeStore?.();
+    this.unsubscribeStore = undefined;
     window.removeEventListener("focus", this.onWindowFocus);
     super.disconnectedCallback();
   }
@@ -86,18 +91,18 @@ export class ChatImagesPanel extends ChatScopeElement {
   private onWindowFocus = (): void => this.scheduleScopeReload(150);
 
   protected canReload(): boolean {
-    return !this._o.dirty && !this._busy;
+    return !this._busy;
   }
 
-  protected async loadChat(): Promise<void> {
+  protected async loadChat(force = false): Promise<void> {
     if (!this.chatId) return;
     try {
       const [info, conns, effective] = await Promise.all([
-        api.chats.get(this.chatId),
+        this.readInfo(force),
         connections.load(),
         loadEffectiveConfig(),
       ]);
-      if (this._o.dirty) return; // a save started while we were loading
+      if (!info || info.id !== this.chatId) return;
       this._fallback = effective.image;
       this.applyInfo(info, conns);
     } catch (err) {
@@ -105,15 +110,43 @@ export class ChatImagesPanel extends ChatScopeElement {
     }
   }
 
-  private applyInfo(info: ChatInfo, connections: Connection[]): void {
-    this._o = SparseOverrides.from(
+  /** Store snapshot first; the store owns the chat-session read path. */
+  private async readInfo(force: boolean): Promise<ChatInfo | null> {
+    const cached = store.chatInfo;
+    if (!force && cached?.id === this.chatId) return cached;
+    return store.refreshChatSettings();
+  }
+
+  /** A same-window write updates the inherited layers without a request. */
+  private syncFromStore(): void {
+    const info = store.chatInfo;
+    if (!info || info.id !== this.chatId || info === this.lastInfo || this._busy) return;
+    this.applyInfo(info, this._connections);
+  }
+
+  /**
+   * Rebuilds the layers from the store snapshot. Pending edits are replayed on
+   * top (unless a save just consumed them), so inherited values refresh while
+   * a dirty draft survives.
+   */
+  private applyInfo(info: ChatInfo, connections: Connection[], keepDraft = true): void {
+    const pending = this._o;
+    let next = SparseOverrides.from(
       imageAccess,
       IMAGE_KEYS,
       this._fallback,
       info.image_inherited ?? info.image ?? this._fallback,
       info.image_overrides,
     );
+    if (keepDraft && pending.dirty) {
+      for (const [key, value] of Object.entries(pending.patch)) {
+        next = next.withValue(key as ImageKey, value);
+      }
+      for (const key of pending.clear) next = next.withReset(key);
+    }
+    this._o = next;
     this._connections = connections;
+    this.lastInfo = info;
   }
 
   private setField(key: ImageKey, value: unknown): void {
@@ -137,7 +170,7 @@ export class ChatImagesPanel extends ChatScopeElement {
       const info = await api.chats.updateSettings(this.chatId, { image });
       store.setChatInfo(info);
       publishChange("chat-settings", { chatId: this.chatId });
-      this.applyInfo(info, this._connections);
+      this.applyInfo(info, this._connections, false);
       toast("image settings saved", "success");
     } catch (err) {
       const message = errorMessage(err);
@@ -158,7 +191,7 @@ export class ChatImagesPanel extends ChatScopeElement {
       });
       store.setChatInfo(info);
       publishChange("chat-settings", { chatId: this.chatId });
-      this.applyInfo(info, this._connections);
+      this.applyInfo(info, this._connections, false);
       toast("image overrides cleared", "success");
     } catch (err) {
       const message = errorMessage(err);

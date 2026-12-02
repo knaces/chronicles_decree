@@ -1,6 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const apiMock = vi.hoisted(() => ({ chats: { get: vi.fn() } }));
+
+vi.mock("../api/client", () => ({ api: apiMock }));
+
 import { mergeImages, mergeTurns, store } from "./store";
-import type { ChatTurn, ImageView } from "../api/types";
+import type { ChatInfo, ChatTurn, ImageView } from "../api/types";
 
 function turn(id: number, position: number): ChatTurn {
   return {
@@ -70,5 +75,58 @@ describe("party job attribution", () => {
     expect(store.partyJobs[2].name).toBe("Mira");
     expect(store.partyOrder).toEqual([2]);
     store.resetPartyJobs();
+  });
+});
+
+function chatInfo(overrides: Partial<ChatInfo> = {}): ChatInfo {
+  return {
+    id: 7,
+    universe: "Testverse",
+    created_at: 0,
+    last_activity: 0,
+    turns: 0,
+    ...overrides,
+  };
+}
+
+describe("refreshChatSettings", () => {
+  beforeEach(() => {
+    apiMock.chats.get.mockReset();
+    store.chatInfo = null;
+    store.partySettings = null;
+  });
+
+  it("returns and caches the loaded session metadata", async () => {
+    const info = chatInfo();
+    apiMock.chats.get.mockResolvedValue(info);
+    store.activeChatId = 7;
+
+    const loaded = await store.refreshChatSettings();
+
+    expect(apiMock.chats.get).toHaveBeenCalledWith(7);
+    expect(loaded).toBe(info);
+    expect(store.chatInfo).toBe(info);
+    store.clearChat();
+  });
+
+  it("returns null without a request when no chat is active", async () => {
+    store.activeChatId = null;
+
+    await expect(store.refreshChatSettings()).resolves.toBeNull();
+    expect(apiMock.chats.get).not.toHaveBeenCalled();
+  });
+
+  it("drops a stale response after the view moved on", async () => {
+    let resolve!: (info: ChatInfo) => void;
+    apiMock.chats.get.mockReturnValue(new Promise<ChatInfo>((done) => (resolve = done)));
+    store.activeChatId = 7;
+    const pending = store.refreshChatSettings();
+
+    store.activeChatId = 8;
+    resolve(chatInfo());
+
+    await expect(pending).resolves.toBeNull();
+    expect(store.chatInfo).toBeNull();
+    store.clearChat();
   });
 });

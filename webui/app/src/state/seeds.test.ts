@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { seedLabel, seedStatusText, seedSummary } from "./seeds";
+import { seedLabel, seedStatusText, seedSummary, seedValueText } from "./seeds";
 import type { SeedStatus } from "../api/types";
 
 function seed(partial: Partial<SeedStatus> & { id: string }): SeedStatus {
@@ -45,5 +45,19 @@ describe("seedSummary", () => {
 
   it("handles an empty catalog", () => {
     expect(seedSummary([])).toEqual({ total: 0, edited: 0, outdated: 0 });
+  });
+});
+
+describe("seedValueText", () => {
+  it("labels unset and empty values", () => {
+    expect(seedValueText(undefined)).toBe("(not set)");
+    expect(seedValueText(null)).toBe("(not set)");
+    expect(seedValueText("")).toBe("(empty)");
+  });
+
+  it("renders scalars and arrays for the diff", () => {
+    expect(seedValueText(30)).toBe("30");
+    expect(seedValueText(false)).toBe("false");
+    expect(seedValueText(["a", "b"])).toBe('[\n  "a",\n  "b"\n]');
   });
 });

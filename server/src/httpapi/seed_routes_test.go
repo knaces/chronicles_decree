@@ -124,6 +124,84 @@ func TestProfileSeedRoutes(t *testing.T) {
 	}
 }
 
+// TestProfileSeedUpdateRoutes pins the proactive update prompt over HTTP: the
+// list reports the catalog version and diff, Skip persists the decision in
+// user.config, and a later prompt is suppressed for the same version.
+func TestProfileSeedUpdateRoutes(t *testing.T) {
+	t.Parallel()
+	deps := newTestDeps(t, writeFixtureTree(t))
+	ctx := context.Background()
+	if _, err := deps.Users.Update(ctx, user.Profile{Name: "User"}); err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	base := seed.New(seedCatalog(), deps.Store, deps.Users)
+	if err := base.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	newer := seedCatalog()
+	newer.Profile.Image.Steps = 30
+	deps.Seeds = seed.New(newer, deps.Store, deps.Users)
+
+	mux := http.NewServeMux()
+	httpapi.Mount(mux, deps)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	res := doJSON(t, http.MethodGet, ts.URL+"/profile/seeds", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("list seeds = %d", res.StatusCode)
+	}
+	body := decodeBody(t, res)
+	update := body["update"].(map[string]any)
+	if update["prompt"] != true {
+		t.Fatalf("update = %#v", update)
+	}
+	outdated, _ := update["outdated"].([]any)
+	if len(outdated) != 1 || outdated[0] != "image" {
+		t.Fatalf("outdated = %#v", update["outdated"])
+	}
+	var image map[string]any
+	for _, raw := range body["seeds"].([]any) {
+		entry := raw.(map[string]any)
+		if entry["id"] == "image" {
+			image = entry
+		}
+	}
+	if image == nil {
+		t.Fatal("image seed missing")
+	}
+	diff, _ := image["diff"].([]any)
+	if len(diff) != 1 {
+		t.Fatalf("image diff = %#v", image["diff"])
+	}
+	field := diff[0].(map[string]any)
+	if field["field"] != "image_steps" || field["shipped"] != float64(30) || field["current"] != float64(28) {
+		t.Fatalf("image diff field = %#v", field)
+	}
+
+	res = doJSON(t, http.MethodPost, ts.URL+"/profile/seeds/skip", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("skip = %d", res.StatusCode)
+	}
+	body = decodeBody(t, res)
+	update = body["update"].(map[string]any)
+	if update["prompt"] != false || update["skipped_version"] != update["catalog_version"] {
+		t.Fatalf("skip update = %#v", update)
+	}
+	res = doJSON(t, http.MethodGet, ts.URL+"/user", "")
+	profile := decodeBody(t, res)
+	config := profile["config"].(map[string]any)
+	if config["seed_update_skipped"] != update["catalog_version"] {
+		t.Fatalf("skip marker = %#v", config["seed_update_skipped"])
+	}
+
+	res = doJSON(t, http.MethodGet, ts.URL+"/profile/seeds", "")
+	body = decodeBody(t, res)
+	if body["update"].(map[string]any)["prompt"] != false {
+		t.Fatalf("prompt repeated after skip: %#v", body["update"])
+	}
+}
+
 // TestEffectiveConfig pins the server-owned editor defaults: the profile value
 // is returned from the same resolver the request path uses, an edit is visible,
 // and a seeded value is reported with provenance.

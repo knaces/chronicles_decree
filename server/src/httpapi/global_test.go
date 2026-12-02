@@ -28,17 +28,24 @@ type authStack struct {
 
 func newAuthStack(t *testing.T) *authStack {
 	t.Helper()
+	return newAuthStackWithDefaults(t, defaults.Defaults{})
+}
+
+// newAuthStackWithDefaults mounts the production topology with the given
+// shipped catalog, so tests can pin global routes against real app defaults.
+func newAuthStackWithDefaults(t *testing.T, appDefaults defaults.Defaults) *authStack {
+	t.Helper()
 	data := t.TempDir()
 	system, err := storage.OpenSystem(data)
 	if err != nil {
 		t.Fatalf("system: %v", err)
 	}
 	authMgr := auth.New(system)
-	spaces := space.NewManager(data, "", "", defaults.Defaults{}, api.NewClient())
+	spaces := space.NewManager(data, "", "", appDefaults, api.NewClient())
 	mux := http.NewServeMux()
 	httpapi.MountGlobal(mux, httpapi.GlobalDeps{
 		System: system, Auth: authMgr, Spaces: spaces, Backups: backup.New(data),
-		Defaults: defaults.Defaults{}, StaticRoot: t.TempDir(),
+		Defaults: appDefaults, StaticRoot: t.TempDir(),
 		Version: "test", Listen: "127.0.0.1", Port: 8080,
 	})
 	ts := httptest.NewServer(mux)

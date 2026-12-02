@@ -14,14 +14,18 @@ export abstract class ChatScopeElement extends LitElement {
 
   private scopeDetach?: () => void;
   private scopeTimer?: ReturnType<typeof setTimeout>;
+  private scopeForce = false;
 
   constructor() {
     super();
     this.chatId = 0;
   }
 
-  /** Loads this panel for the current chat. */
-  protected abstract loadChat(): Promise<void>;
+  /**
+   * Loads this panel for the current chat. `force` asks for a fresh chat
+   * snapshot (remote change) instead of reusing the cached one.
+   */
+  protected abstract loadChat(force?: boolean): Promise<void>;
 
   /** Whether a remote change may reload (for example, no unsaved draft). */
   protected canReload(): boolean {
@@ -37,26 +41,30 @@ export abstract class ChatScopeElement extends LitElement {
         const chatId = Number(change.detail?.chatId ?? 0);
         if (chatId && chatId !== this.chatId) return;
         if (!this.canReload()) return;
-        this.scheduleScopeReload(delay);
+        this.scheduleScopeReload(delay, true);
       },
       { remoteOnly: true },
     );
     void this.loadChat();
   }
 
-  /** Debounces a reload; a dirty panel ignores it at fire time too. */
-  protected scheduleScopeReload(delay = 0): void {
+  /** Debounces a reload; a panel whose `canReload` is false ignores it at fire time too. */
+  protected scheduleScopeReload(delay = 0, force = false): void {
+    this.scopeForce = this.scopeForce || force;
     if (this.scopeTimer) clearTimeout(this.scopeTimer);
     this.scopeTimer = setTimeout(() => {
       this.scopeTimer = undefined;
+      const forced = this.scopeForce;
+      this.scopeForce = false;
       if (!this.canReload()) return;
-      void this.loadChat();
+      void this.loadChat(forced);
     }, delay);
   }
 
   protected stopChatScope(): void {
     this.scopeDetach?.();
     this.scopeDetach = undefined;
+    this.scopeForce = false;
     if (this.scopeTimer) clearTimeout(this.scopeTimer);
     this.scopeTimer = undefined;
   }

@@ -174,6 +174,10 @@ func (h *globalHandlers) healthz(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, out)
 }
 
+// getDefaults exposes defaults/ (defines + configs) to the UI. It is the
+// shipped/seed view for reset, diff, guided scaffolding, and provenance; it
+// never reflects profile overrides. Normal reads use /profile/effective, and
+// chats store overrides only.
 func (h *globalHandlers) getDefaults(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, h.deps.Defaults)
 }

@@ -27,26 +27,29 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 
 | Concern | Owner | Contract |
 |---|---|---|
-| Routing | `router.ts` | window kinds, tab/turn params, route builders, window sizes |
+| Routing | `router.ts` | window kinds, route-shaped types, tab/turn params, route builders, window sizes |
 | Child windows | `components/app-shell-windows.ts` | one element per `?window=` kind |
-| Active chat state | `state/store.ts` | session metadata, images, jobs; stale-load guard |
+| Screen folders | `components/<domain>/` | route-named screens; Settings screens are `settings.ts`/`settings-*.ts`; state imports no component type |
+| Active chat state | `state/store.ts` | session metadata (`chatInfo`), images, jobs; panels hydrate from `chatInfo`, refresh only through `refreshChatSettings()`; stale-load guard |
 | Chat sync view | `state/chat-sync.ts` | `epoch`/`seq`, normalized history + current turn, slot selectors |
 | Chat navigation | `state/navigation.ts` | one open path; master-only history |
 | Reply stream | `state/reply-runtime.ts`, `api/sse.ts` | queue, one live callback, job-stream fallback |
 | Composer controls | `components/chat/prompt-bar.ts`, `state/composer.ts` | Send / Stop & Send / Stop, cancel-confirm preference |
 | Current-turn actions | `components/chat/current-turn-slot.ts` | in-panel swipe, candidate select, inline edit |
+| Workspace layout | `state/layout.ts` | profile `user.config.layout`; rail/prompt sizes and image-row collapse; `setLayout` mirrors, debounced `saveLayout` persists |
+| Rails | `state/rails.ts` | party/activity/media visibility; shell renders toggles, workspace consumes |
 | Cross-window sync | `state/sync.ts`, `state/changes.ts` | message schema, `DATA_CHANGED` bus, local-echo filter |
 | API client | `api/client.ts` | same-origin JSON, 401 refresh retry, `{error, code}` |
-| Defaults cache | `state/defaults.ts` | one cached `GET /defaults` for every editor |
+| Defaults and seed updates | `state/defaults.ts`, `state/seeds.ts` | one cached `GET /defaults`; seed provenance/diff and the shell update banner/review |
 | Preferences | `state/preference-store.ts` | cached profile domain plus optional localStorage mirror |
 
 ## Invariants
 
 - One bundle; no second mobile or window bundle. Every child window renders the same shell bundle.
-- `state/store.ts` owns session metadata, images, and jobs; `state/chat-sync.ts` owns the active chat's ordered history and current-turn view.
+- Route/window types live in `router.ts` and `state/windowing.ts`; `state/` never imports `components/`.
+- Panels read `store.chatInfo`; only `state/store.ts` calls `GET /chats/{id}`, and `refreshChatSettings()` returns the snapshot.
 - Writers update local state before publishing; `subscribeChange(..., { remoteOnly: true })` prevents self-clobber.
-- `user.config` is authoritative; where a preference mirrors to localStorage, the mirror is offline-only.
-- The server owns effective values and caps; the UI renders them and never recomputes defaults.
+- `user.config` is authoritative and the server owns effective values/caps; localStorage mirrors are offline-only.
 - The chat sync stream renders the current turn and applies `history_patch`/`history_delete`; a sequence/epoch gap pulls `GET /chats/{id}/sync` instead of patching text.
 - Job SSE is status/debug only while chat sync is available; the fallback keeps the job stream for display when `chat_sync` is absent.
 - History stays one virtualized pull window; the current-turn panel sits outside it, uses keyed slots, and subscribes per slot.
@@ -54,8 +57,7 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 - No draft poll: completed rows and history patch/delete arrive over the sync stream; a capability-less server keeps the REST refresh fallback.
 - Shared controls only: one picker, one dialog family, one popover, one menu, one toast, one splitter, one tab strip.
 - `ui-picker.ts` is the public element shell; filtering, menu geometry, and keyboard handling live in `ui-picker-state.ts`, `ui-picker-menu.ts`, and `ui-picker-keys.ts`.
-- `components/ui` modules are named `ui-<component>.ts` except `styles.ts` and `ui-kit.ts`; `docsgen` enforces the prefix.
-- `?window=ui-kit` is the living component reference; every catalog module has a test and every catalog element has an example.
+- `components/ui` modules are `ui-<component>.ts` (`styles.ts`/`ui-kit.ts` excepted); docsgen enforces the prefix, and every catalog module has a test and a `?window=ui-kit` example.
 
 ## Interface
 

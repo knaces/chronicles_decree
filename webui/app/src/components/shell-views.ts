@@ -8,7 +8,7 @@ import type { AuthStatus, InviteInfo } from "../api/types";
 import type { CompressorConfig } from "../state/compressor";
 import type { ShellFault } from "../state/error-boundary";
 import { store } from "../state/store";
-import type { Overlay } from "./overlays/overlay-types";
+import type { Overlay } from "../state/windowing";
 
 export type DefaultsPickerMode = "starter" | "reload";
 

@@ -1,4 +1,30 @@
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+// Node 22 exposes an experimental global `localStorage` that shadows the
+// happy-dom mirror, so the tests install an explicit in-memory one.
+const hoisted = vi.hoisted(() => {
+  const data = new Map<string, string>();
+  const storage: Storage = {
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (key) => data.get(key) ?? null,
+    key: (index) => [...data.keys()][index] ?? null,
+    removeItem: (key) => void data.delete(key),
+    setItem: (key, value) => void data.set(key, value),
+  };
+  Object.defineProperty(globalThis, "localStorage", { value: storage, configurable: true });
+  return { storage, saveUserConfig: vi.fn(async () => ({})) };
+});
+
+vi.mock("./profile", () => ({
+  loadProfile: vi.fn(async () => ({ name: "", note: "", config: {} })),
+  configObject: (profile: { config?: Record<string, unknown> }, key: string) =>
+    (profile.config?.[key] as Record<string, unknown>) ?? {},
+  saveUserConfig: hoisted.saveUserConfig,
+}));
+
 import {
   ACTIVITY_MAX,
   ACTIVITY_MIN,
@@ -7,9 +33,21 @@ import {
   PARTY_MIN,
   PROMPT_MAX,
   PROMPT_MIN,
+  layoutConfig,
   normalizeLayout,
   railKeyWidth,
+  saveLayout,
+  setLayout,
+  subscribeLayout,
+  type LayoutConfig,
 } from "./layout";
+
+beforeEach(() => {
+  hoisted.storage.clear();
+  hoisted.saveUserConfig.mockReset();
+  hoisted.saveUserConfig.mockResolvedValue({});
+  setLayout(LAYOUT_DEFAULTS);
+});
 
 describe("normalizeLayout", () => {
   it("defaults missing values", () => {
@@ -82,5 +120,60 @@ describe("railKeyWidth", () => {
     expect(railKeyWidth("activity", "ArrowRight", ACTIVITY_MIN)).toBe(ACTIVITY_MIN);
     expect(railKeyWidth("party", "Enter", 300)).toBeNull();
     expect(railKeyWidth("activity", "Tab", 300)).toBeNull();
+  });
+});
+
+describe("setLayout", () => {
+  it("applies, mirrors, and emits without writing the profile", () => {
+    const seen: LayoutConfig[] = [];
+    const unsubscribe = subscribeLayout((cfg) => seen.push(cfg));
+    hoisted.saveUserConfig.mockClear();
+
+    setLayout({ partyWidth: 320, promptHeight: 210 });
+
+    const expected = { ...LAYOUT_DEFAULTS, partyWidth: 320, promptHeight: 210 };
+    expect(layoutConfig()).toEqual(expected);
+    expect(seen.at(-1)).toEqual(expected);
+    expect(seen.length).toBeGreaterThan(1);
+    expect(hoisted.saveUserConfig).not.toHaveBeenCalled();
+    expect(JSON.parse(hoisted.storage.getItem("chronicles.layout")!)).toEqual(expected);
+    unsubscribe();
+  });
+
+  it("clamps and normalizes the patch", () => {
+    setLayout({ partyWidth: 10, activityWidth: ACTIVITY_MAX + 1000, promptHeight: Number.NaN });
+
+    expect(layoutConfig()).toEqual({
+      ...LAYOUT_DEFAULTS,
+      partyWidth: PARTY_MIN,
+      activityWidth: ACTIVITY_MAX,
+      promptHeight: LAYOUT_DEFAULTS.promptHeight,
+    });
+    expect(hoisted.saveUserConfig).not.toHaveBeenCalled();
+  });
+});
+
+describe("saveLayout", () => {
+  it("merges, mirrors, and writes the profile domain", async () => {
+    setLayout({ partyWidth: 300 });
+    hoisted.saveUserConfig.mockClear();
+
+    await saveLayout({ activityWidth: 340 });
+
+    expect(layoutConfig()).toEqual({ ...LAYOUT_DEFAULTS, partyWidth: 300, activityWidth: 340 });
+    expect(hoisted.saveUserConfig).toHaveBeenCalledTimes(1);
+    expect(hoisted.saveUserConfig).toHaveBeenCalledWith({
+      layout: {
+        party_width: 300,
+        activity_width: 340,
+        prompt_height: LAYOUT_DEFAULTS.promptHeight,
+        images_collapsed: false,
+      },
+    });
+    expect(JSON.parse(hoisted.storage.getItem("chronicles.layout")!)).toEqual({
+      ...LAYOUT_DEFAULTS,
+      partyWidth: 300,
+      activityWidth: 340,
+    });
   });
 });

@@ -21,10 +21,10 @@ vi.mock("../../state/auth", () => ({
   auth: { isAdmin: true, user: { id: 1, username: "admin", role: "admin", password_set: true } },
 }));
 
-import "./settings-users";
+import "./users-panel";
 
 async function mount() {
-  const el = document.createElement("settings-users") as HTMLElement & { updateComplete: Promise<unknown> };
+  const el = document.createElement("users-panel") as HTMLElement & { updateComplete: Promise<unknown> };
   document.body.appendChild(el);
   await el.updateComplete;
   await vi.waitFor(() => {

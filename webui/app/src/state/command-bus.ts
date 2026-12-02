@@ -1,8 +1,7 @@
 // App command bus: one typed action surface for menus, shortcuts, and
 // programmatic callers. Menu components keep dispatching bubbling events as a
 // fallback; the master shell registers handlers so a command has one owner.
-import type { LibraryKind } from "../components/library/library-types";
-import type { SettingsTab } from "../components/settings/settings-tabs";
+import type { LibraryKind, SettingsTab } from "../router";
 
 export type MenuCommand =
   | { type: "open-library"; library: LibraryKind }

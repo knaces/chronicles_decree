@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { ChatInfo } from "../../api/types";
 
 const apiMock = vi.hoisted(() => ({
   chats: { get: vi.fn(), updateSettings: vi.fn() },
@@ -12,10 +13,12 @@ const apiMock = vi.hoisted(() => ({
 vi.mock("../../api/client", () => ({ api: apiMock }));
 const storeMock = vi.hoisted(() => {
   const listeners = new Set<() => void>();
-  return {
+  const mock = {
     activeChatId: 1 as number | null,
-    chatInfo: null,
-    setChatInfo: vi.fn(),
+    chatInfo: null as unknown,
+    refreshChatSettings: vi.fn(async (): Promise<unknown> => null),
+    refreshTurns: vi.fn(async () => {}),
+    refreshImages: vi.fn(async () => {}),
     subscribe: vi.fn((cb: () => void) => {
       listeners.add(cb);
       return () => listeners.delete(cb);
@@ -23,8 +26,23 @@ const storeMock = vi.hoisted(() => {
     emit: () => {
       for (const cb of listeners) cb();
     },
+    setChatInfo: vi.fn(),
     reset: () => listeners.clear(),
   };
+  mock.setChatInfo.mockImplementation((info: unknown) => {
+    mock.chatInfo = info;
+    mock.emit();
+  });
+  mock.refreshChatSettings.mockImplementation(async () => {
+    const chatId = mock.activeChatId;
+    if (!chatId) return null;
+    const info = await apiMock.chats.get(chatId);
+    if (mock.activeChatId !== chatId) return null;
+    mock.chatInfo = info;
+    mock.emit();
+    return info;
+  });
+  return mock;
 });
 vi.mock("../../state/store", () => ({ store: storeMock }));
 vi.mock("../../state/sync", () => ({ sync: { post: vi.fn(), on: vi.fn(() => () => {}) } }));
@@ -35,9 +53,8 @@ import { publishChange } from "../../state/changes";
 import "./chat-settings";
 import type { ChatSettings } from "./chat-settings";
 
-beforeEach(() => {
-  storeMock.activeChatId = 1;
-  apiMock.chats.get.mockResolvedValue({
+function info(overrides: Partial<ChatInfo> = {}): ChatInfo {
+  return {
     id: 1,
     universe: "Testverse",
     scenario: "Starter",
@@ -47,7 +64,17 @@ beforeEach(() => {
     post_instructions: {},
     promptbook: {},
     promptbook_refs: [],
-  });
+    created_at: 0,
+    last_activity: 0,
+    turns: 0,
+    ...overrides,
+  };
+}
+
+beforeEach(() => {
+  storeMock.activeChatId = 1;
+  storeMock.chatInfo = null;
+  apiMock.chats.get.mockResolvedValue(info());
   apiMock.connections.list.mockResolvedValue({
     connections: [
       { id: 2, type: "chat", name: "Local", api_id: 1 },
@@ -73,7 +100,8 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
-async function mount(): Promise<ChatSettings> {
+async function mount(data = info()): Promise<ChatSettings> {
+  storeMock.chatInfo = data;
   const el = document.createElement("chat-settings") as ChatSettings;
   document.body.appendChild(el);
   await vi.waitFor(() => expect(apiMock.universes.get).toHaveBeenCalled());
@@ -89,7 +117,38 @@ function pickers(el: ChatSettings): Array<
   return [...el.shadowRoot!.querySelectorAll<HTMLElement & { items: { key: string | number }[]; value: string | number | null }>("ui-picker")];
 }
 
+function scenarioPicker(el: ChatSettings) {
+  return pickers(el).find((picker) =>
+    picker.items.some((item) => String(item.key) === "Alternate"),
+  )!;
+}
+
 describe("chat settings general", () => {
+  it("hydrates from the store without a direct chat read", async () => {
+    const el = await mount();
+
+    expect(el.shadowRoot!.textContent).toContain("Testverse");
+    expect(apiMock.chats.get).not.toHaveBeenCalled();
+    expect(storeMock.refreshChatSettings).not.toHaveBeenCalled();
+  });
+
+  it("repaints store changes while a dirty draft survives", async () => {
+    const el = await mount();
+    el.changeScenario("Alternate");
+    await el.updateComplete;
+
+    storeMock.setChatInfo(info({ name: "renamed", connection_id: 3 }));
+    await el.updateComplete;
+
+    expect(String(scenarioPicker(el).value)).toBe("Alternate");
+    expect((el.shadowRoot!.querySelector("input") as HTMLInputElement).value).toBe("renamed");
+    const connection = pickers(el).find((picker) =>
+      picker.items.some((item) => String(item.key) === "3"),
+    )!;
+    expect(String(connection.value)).toBe("3");
+    expect(apiMock.chats.get).not.toHaveBeenCalled();
+  });
+
   it("keeps the tab strip to chat settings tabs", async () => {
     const el = await mount();
     const tabs = el.shadowRoot!.querySelector("ui-tabs") as HTMLElement & {
@@ -101,9 +160,7 @@ describe("chat settings general", () => {
   it("selects the chat's saved scenario and connection after options load", async () => {
     const el = await mount();
     const all = pickers(el);
-    const scenario = all.find((picker) =>
-      picker.items.some((item) => String(item.key) === "Alternate"),
-    )!;
+    const scenario = scenarioPicker(el);
     const connection = all.find((picker) =>
       picker.items.some((item) => String(item.key) === "3"),
     )!;
@@ -114,27 +171,22 @@ describe("chat settings general", () => {
     expect(String(connection.value)).toBe("2");
   });
 
-  it("reloads when promptbook entries change", async () => {
+  it("reloads promptbook lists on a remote promptbook change without a chat read", async () => {
     await mount();
-    const before = apiMock.chats.get.mock.calls.length;
+    apiMock.promptbook.list.mockClear();
     publishChange("promptbook", {}, "other-window");
-    await vi.waitFor(() =>
-      expect(apiMock.chats.get.mock.calls.length).toBeGreaterThan(before),
-    );
+    await vi.waitFor(() => expect(apiMock.promptbook.list).toHaveBeenCalled());
+    expect(storeMock.refreshChatSettings).not.toHaveBeenCalled();
+  });
+
+  it("forces a fresh store read on a remote chat-settings change", async () => {
+    await mount();
+    publishChange("chat-settings", { chatId: 1 }, "other-window");
+    await vi.waitFor(() => expect(storeMock.refreshChatSettings).toHaveBeenCalled());
   });
 
   it("resets the toggle overrides after confirmation", async () => {
-    apiMock.chats.updateSettings.mockResolvedValue({
-      id: 1,
-      universe: "Testverse",
-      scenario: "Starter",
-      connection_id: 2,
-      name: "chat",
-      instructions: {},
-      post_instructions: {},
-      promptbook: {},
-      promptbook_refs: [],
-    });
+    apiMock.chats.updateSettings.mockResolvedValue(info());
     const el = await mount();
     const reset = [...el.shadowRoot!.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "reset toggles",
@@ -151,6 +203,7 @@ describe("chat settings general", () => {
 
   it("loads when the pinned chat appears after mount", async () => {
     storeMock.activeChatId = null;
+    storeMock.chatInfo = null;
     const el = document.createElement("chat-settings") as ChatSettings;
     document.body.appendChild(el);
     await el.updateComplete;
@@ -162,17 +215,7 @@ describe("chat settings general", () => {
   });
 
   it("attaches a promptbook entry to the chat", async () => {
-    apiMock.chats.updateSettings.mockResolvedValue({
-      id: 1,
-      universe: "Testverse",
-      scenario: "Starter",
-      connection_id: 2,
-      name: "chat",
-      instructions: {},
-      post_instructions: {},
-      promptbook: {},
-      promptbook_refs: ["Smoke entry"],
-    });
+    apiMock.chats.updateSettings.mockResolvedValue(info({ promptbook_refs: ["Smoke entry"] }));
     const el = await mount();
     const picker = el.shadowRoot!.querySelector("pick-panel");
     expect(picker).toBeTruthy();

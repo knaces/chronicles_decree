@@ -44,6 +44,8 @@ export class ChatHistoryPanel extends ChatScopeElement {
   declare _o: SparseOverrides<HistoryConfig, HistorySettingsPatch, HistoryKey>;
   declare _error: string;
   declare _busy: boolean;
+  private unsubscribeStore?: () => void;
+  private lastInfo: ChatInfo | null = null;
 
   constructor() {
     super();
@@ -61,31 +63,67 @@ export class ChatHistoryPanel extends ChatScopeElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.unsubscribeStore = store.subscribe(() => this.syncFromStore());
     this.startChatScope("chat-settings");
   }
 
-  protected canReload(): boolean {
-    return !this._o.dirty && !this._busy;
+  disconnectedCallback(): void {
+    this.unsubscribeStore?.();
+    this.unsubscribeStore = undefined;
+    super.disconnectedCallback();
   }
 
-  protected async loadChat(): Promise<void> {
+  protected canReload(): boolean {
+    return !this._busy;
+  }
+
+  protected async loadChat(force = false): Promise<void> {
     if (!this.chatId) return;
     try {
-      const info = await api.chats.get(this.chatId);
+      const info = await this.readInfo(force);
+      if (!info || info.id !== this.chatId) return;
       this.applyInfo(info);
     } catch (err) {
       this._error = errorMessage(err);
     }
   }
 
-  private applyInfo(info: ChatInfo): void {
-    this._o = SparseOverrides.from(
+  /** Store snapshot first; the store owns the chat-session read path. */
+  private async readInfo(force: boolean): Promise<ChatInfo | null> {
+    const cached = store.chatInfo;
+    if (!force && cached?.id === this.chatId) return cached;
+    return store.refreshChatSettings();
+  }
+
+  /** A same-window write updates the inherited layers without a request. */
+  private syncFromStore(): void {
+    const info = store.chatInfo;
+    if (!info || info.id !== this.chatId || info === this.lastInfo || this._busy) return;
+    this.applyInfo(info);
+  }
+
+  /**
+   * Rebuilds the layers from the store snapshot. Pending edits are replayed on
+   * top (unless a save just consumed them), so inherited values refresh while
+   * a dirty draft survives.
+   */
+  private applyInfo(info: ChatInfo, keepDraft = true): void {
+    const pending = this._o;
+    let next = SparseOverrides.from(
       historyAccess,
       HISTORY_KEYS,
       info.history ?? { ...defaultHistoryConfig },
       info.history_inherited ?? info.history ?? { ...defaultHistoryConfig },
       info.history_overrides,
     );
+    if (keepDraft && pending.dirty) {
+      for (const [key, value] of Object.entries(pending.patch)) {
+        next = next.withValue(key as HistoryKey, value);
+      }
+      for (const key of pending.clear) next = next.withReset(key);
+    }
+    this._o = next;
+    this.lastInfo = info;
   }
 
   private setField(key: HistoryKey, value: unknown): void {
@@ -106,7 +144,7 @@ export class ChatHistoryPanel extends ChatScopeElement {
       const info = await api.chats.updateSettings(this.chatId, { history });
       store.setChatInfo(info);
       publishChange("chat-settings", { chatId: this.chatId });
-      this.applyInfo(info);
+      this.applyInfo(info, false);
       await Promise.all([store.refreshTurns(), store.refreshImages()]);
       toast("history settings saved", "success");
     } catch (err) {
@@ -128,7 +166,7 @@ export class ChatHistoryPanel extends ChatScopeElement {
       });
       store.setChatInfo(info);
       publishChange("chat-settings", { chatId: this.chatId });
-      this.applyInfo(info);
+      this.applyInfo(info, false);
       await Promise.all([store.refreshTurns(), store.refreshImages()]);
       toast("history overrides cleared", "success");
     } catch (err) {

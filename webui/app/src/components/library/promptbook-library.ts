@@ -48,7 +48,7 @@ function placementLabel(entry: PromptbookEntry): string {
 }
 
 // Promptbook library: searchable/filterable list + one selected editor.
-export class SettingsPromptbook extends LitElement {
+export class PromptbookLibrary extends LitElement {
   static properties = {
     _entries: { state: true },
     _refs: { state: true },
@@ -410,4 +410,4 @@ export class SettingsPromptbook extends LitElement {
   }
 }
 
-customElements.define("settings-promptbook", SettingsPromptbook);
+customElements.define("promptbook-library", PromptbookLibrary);

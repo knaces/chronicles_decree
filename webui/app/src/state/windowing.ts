@@ -3,14 +3,28 @@
 // The shell owns one `Overlay` value and one route; these pure helpers turn
 // event payloads into that state so the element only assigns fields.
 import { displayName, scenarioLabel } from "../api/naming";
-import type { ChatInfo } from "../api/types";
+import type { ChatInfo, PayloadPreview } from "../api/types";
+import type { ChatSettingsTab, DebugTab, LibraryKind, SettingsTab } from "../router";
 import type { ConnectionNeed } from "./connections";
-import type { ConnectionGuideReason } from "../components/overlays/connection-guide";
-import type { ChatSettingsTab } from "../components/overlays/overlay-types";
-import type { SettingsTab } from "../components/settings/settings-tabs";
+
+/** Why a connection guide was requested. */
+export type ConnectionGuideReason = "missing" | "unselected";
+
+/** App-shell overlay state, owned here so state never imports components. */
+export type Overlay =
+  | { kind: "settings"; tab?: SettingsTab }
+  | { kind: "library"; library: LibraryKind }
+  | { kind: "chat-settings"; tab?: ChatSettingsTab }
+  | { kind: "chat-lorebook"; global: boolean }
+  | { kind: "users" }
+  | { kind: "history"; focus?: number; search?: boolean; scope?: "chat" | "profile" }
+  | { kind: "connection-guide"; need: ConnectionNeed; reason: ConnectionGuideReason }
+  | { kind: "context" }
+  | { kind: "chat-starred" }
+  | { kind: "preview"; payload: PayloadPreview; text: string };
 
 /** Debug tabs accepted from a deep link. */
-export function debugWindowTab(tab?: string): "overview" | "capture" | "images" | "terminal" | "" {
+export function debugWindowTab(tab?: string): DebugTab | "" {
   return tab === "terminal" || tab === "capture" || tab === "images" || tab === "overview" ? tab : "";
 }
 

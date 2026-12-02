@@ -1,5 +1,5 @@
 import { api } from "../api/client";
-import type { SeedReport, SeedStatus } from "../api/types";
+import type { SeedList, SeedReport, SeedStatus, SeedUpdate } from "../api/types";
 
 /** Human labels for the seed units the server reports. */
 export const SEED_LABELS: Record<string, string> = {
@@ -49,16 +49,34 @@ export function seedStatusText(seed: SeedStatus): string {
   return "seeded";
 }
 
-/** Loads the profile seed provenance view. */
+/** Renders one diff value for review; the server supplies both sides. */
+export function seedValueText(value: unknown): string {
+  if (value === undefined || value === null) return "(not set)";
+  if (typeof value === "string") return value.length > 0 ? value : "(empty)";
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  return JSON.stringify(value, null, 2);
+}
+
+/** Loads the profile seed provenance and update prompt. */
+export async function loadSeedUpdate(): Promise<SeedList> {
+  return api.profile.seeds();
+}
+
+/** Loads only the provenance rows (settings screen). */
 export async function loadSeeds(): Promise<SeedStatus[]> {
-  const { seeds } = await api.profile.seeds();
+  const { seeds } = await loadSeedUpdate();
   return seeds;
+}
+
+/** Records the profile's skip decision for the current shipped version. */
+export async function skipSeedUpdate(): Promise<SeedList> {
+  return api.profile.skipSeeds();
 }
 
 /** Scoped reimport: resets exactly these units, never the profile. */
 export async function reimportSeeds(
   ids: string[],
   accept = true,
-): Promise<{ report: SeedReport; seeds: SeedStatus[] }> {
+): Promise<{ report: SeedReport; seeds: SeedStatus[]; update: SeedUpdate }> {
   return api.profile.reimportSeeds(ids, accept ? "accept" : "skip");
 }

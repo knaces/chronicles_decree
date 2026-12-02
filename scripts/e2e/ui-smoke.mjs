@@ -62,8 +62,8 @@ async function main() {
       const shell = document.querySelector('app-shell').shadowRoot;
       const overlay = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('user-management');
       if (!overlay) return { error: 'no user-management' };
-      const screen = overlay.shadowRoot.querySelector('settings-users');
-      if (!screen) return { error: 'no settings-users' };
+      const screen = overlay.shadowRoot.querySelector('users-panel');
+      if (!screen) return { error: 'no users-panel' };
       return { text: screen.shadowRoot.textContent };
     })()`);
     if (usersState.error) throw new Error(usersState.error);
@@ -146,8 +146,8 @@ async function main() {
       const shell = document.querySelector('app-shell').shadowRoot;
       const lib = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen');
       if (!lib) return { error: 'no library-screen' };
-      const unis = lib.shadowRoot.querySelector('settings-universes');
-      if (!unis) return { error: 'no settings-universes' };
+      const unis = lib.shadowRoot.querySelector('universe-library');
+      if (!unis) return { error: 'no universe-library' };
       const ed = unis.shadowRoot.querySelector('universe-editor');
       if (!ed) return { error: 'no universe-editor' };
       const form = ed.shadowRoot.querySelector('form.editor-form');
@@ -166,7 +166,7 @@ async function main() {
 
     const openedTab = await cdp.evaluate(`(() => {
       const shell = document.querySelector('app-shell').shadowRoot;
-      const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('settings-universes');
+      const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('universe-library');
       const ed = unis.shadowRoot.querySelector('universe-editor');
       for (const tabs of ed.shadowRoot.querySelectorAll('ui-tabs')) {
         const tab = [...(tabs.shadowRoot?.querySelectorAll('button') ?? [])]
@@ -183,7 +183,7 @@ async function main() {
 
     const added = await cdp.evaluate(`(() => {
       const shell = document.querySelector('app-shell').shadowRoot;
-      const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('settings-universes');
+      const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('universe-library');
       const ed = unis.shadowRoot.querySelector('universe-editor');
       const tab = ed.shadowRoot.querySelector('universe-lorebook-tab');
       if (!tab) return 'no universe-lorebook-tab';
@@ -197,7 +197,7 @@ async function main() {
 
     const entryState = await cdp.evaluate(`(() => {
       const shell = document.querySelector('app-shell').shadowRoot;
-      const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('settings-universes');
+      const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('universe-library');
       const ed = unis.shadowRoot.querySelector('universe-editor');
       const tab = ed.shadowRoot.querySelector('universe-lorebook-tab');
       const entry = tab?.shadowRoot?.querySelector('lorebook-entry-editor');
@@ -213,7 +213,7 @@ async function main() {
 
     const saved = await cdp.evaluate(`(async () => {
       const shell = document.querySelector('app-shell').shadowRoot;
-      const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('settings-universes');
+      const unis = shell.querySelector('app-overlays')?.shadowRoot?.querySelector('library-screen').shadowRoot.querySelector('universe-library');
       const ed = unis.shadowRoot.querySelector('universe-editor');
       const form = ed.shadowRoot.querySelector('form.editor-form');
       const note = form.querySelector('input[name=note]');

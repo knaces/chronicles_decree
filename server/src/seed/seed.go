@@ -50,14 +50,34 @@ type Unit struct {
 	Version string
 }
 
+// FieldDiff is one leaf whose shipped value differs from the profile value.
+// Diff is computed server-side so the browser never maps a seed id to a config
+// path or resolves the shipped baseline itself.
+type FieldDiff struct {
+	Field   string `json:"field"`
+	Shipped any    `json:"shipped"`
+	Current any    `json:"current,omitempty"`
+}
+
 // Status is one unit's provenance as computed against the current profile.
 type Status struct {
-	ID            string   `json:"id"`
-	Status        string   `json:"status"` // seeded | edited | missing | migrated
-	Source        string   `json:"source"`
-	SourceVersion string   `json:"source_version"`
-	Outdated      bool     `json:"outdated"`
-	EditedFields  []string `json:"edited_fields,omitempty"`
+	ID            string      `json:"id"`
+	Status        string      `json:"status"` // seeded | edited | missing | migrated
+	Source        string      `json:"source"`
+	SourceVersion string      `json:"source_version"`
+	Outdated      bool        `json:"outdated"`
+	EditedFields  []string    `json:"edited_fields,omitempty"`
+	Diff          []FieldDiff `json:"diff,omitempty"`
+}
+
+// UpdateState is the catalog-level prompt decision for one shipped version.
+// Prompt stays false when no unit is outdated or the profile already made a
+// skip decision for this exact catalog version.
+type UpdateState struct {
+	CatalogVersion string   `json:"catalog_version"`
+	SkippedVersion string   `json:"skipped_version,omitempty"`
+	Outdated       []string `json:"outdated"`
+	Prompt         bool     `json:"prompt"`
 }
 
 // Report is the outcome of a scoped reimport.
@@ -66,6 +86,12 @@ type Report struct {
 	Unchanged []string `json:"unchanged"`
 	Skipped   []string `json:"skipped"`
 }
+
+// skippedVersionKey is the profile config marker holding the catalog version
+// the user chose not to reimport, mirroring the defaults_imported lifecycle
+// marker. It is not a clearable domain: clearing it would resurrect an old
+// prompt.
+const skippedVersionKey = "seed_update_skipped"
 
 // Service applies and reports the seed catalog for one profile.
 type Service struct {
@@ -182,16 +208,41 @@ func (s *Service) MigrateLegacySnapshot(ctx context.Context) error {
 	return err
 }
 
+// CatalogVersion hashes the shipped catalog's unit ids and versions, so any
+// shipped text or value change produces a new version and a version bump with
+// no seed change does not re-prompt.
+func (s *Service) CatalogVersion() string {
+	return catalogVersion(s.Units())
+}
+
+func catalogVersion(units []Unit) string {
+	h := sha256.New()
+	for _, unit := range units {
+		h.Write([]byte(unit.ID))
+		h.Write([]byte{0})
+		h.Write([]byte(unit.Version))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 // List reports every unit's provenance. A unit with no row is reported as
 // missing rather than invented.
 func (s *Service) List(ctx context.Context) ([]Status, error) {
+	list, _, err := s.ListUpdate(ctx)
+	return list, err
+}
+
+// ListUpdate reports provenance plus the catalog-level prompt decision in one
+// profile and seed-row read.
+func (s *Service) ListUpdate(ctx context.Context) ([]Status, UpdateState, error) {
 	profile, err := s.users.Get(ctx)
 	if err != nil {
-		return nil, err
+		return nil, UpdateState{}, err
 	}
 	rows, err := s.store.ListProfileSeeds(ctx)
 	if err != nil {
-		return nil, err
+		return nil, UpdateState{}, err
 	}
 	byID := make(map[string]storage.ProfileSeedRecord, len(rows))
 	for _, row := range rows {
@@ -220,10 +271,52 @@ func (s *Service) List(ctx context.Context) ([]Status, error) {
 			if row.Status == "migrated" && st.Status == "seeded" {
 				st.Status = "migrated"
 			}
+			if st.Outdated {
+				st.Diff = diffFields(unit, current)
+			}
 		}
 		out = append(out, st)
 	}
-	return out, nil
+	return out, updateState(profile, units, out), nil
+}
+
+// updateState derives the prompt decision from the current provenance rows and
+// the per-profile skip marker.
+func updateState(profile user.Profile, units []Unit, list []Status) UpdateState {
+	skipped, _ := profile.Config[skippedVersionKey].(string)
+	state := UpdateState{
+		CatalogVersion: catalogVersion(units),
+		SkippedVersion: skipped,
+		Outdated:       []string{},
+	}
+	for _, st := range list {
+		if st.Outdated {
+			state.Outdated = append(state.Outdated, st.ID)
+		}
+	}
+	state.Prompt = len(state.Outdated) > 0 && skipped != state.CatalogVersion
+	return state
+}
+
+// Skip records the profile's decision for the current catalog version and
+// writes nothing else. With no outdated unit it leaves the marker unset so an
+// unset skip record stays unset.
+func (s *Service) Skip(ctx context.Context) ([]Status, UpdateState, error) {
+	list, state, err := s.ListUpdate(ctx)
+	if err != nil {
+		return nil, UpdateState{}, err
+	}
+	if !state.Prompt {
+		return list, state, nil
+	}
+	if _, err := s.users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		skippedVersionKey: state.CatalogVersion,
+	}}); err != nil {
+		return nil, UpdateState{}, err
+	}
+	state.SkippedVersion = state.CatalogVersion
+	state.Prompt = false
+	return list, state, nil
 }
 
 // Reimport applies the catalog to the selected units only. ids empty means
@@ -487,6 +580,43 @@ func unitLeaves(value any) map[string]any {
 	return map[string]any{"self": value}
 }
 
+// currentLeaves flattens the profile value for one unit's domain. A scalar
+// domain becomes the `self` leaf; an absent domain yields no leaves.
+func currentLeaves(current any) map[string]any {
+	if m, ok := current.(map[string]any); ok {
+		return flatten(m, "")
+	}
+	if current != nil {
+		return map[string]any{"self": current}
+	}
+	return map[string]any{}
+}
+
+// diffFields lists the shipped leaves whose value differs from the profile and
+// carries both values for the update prompt.
+func diffFields(unit Unit, current any) []FieldDiff {
+	shipped := unitLeaves(unit.Value)
+	flat := currentLeaves(current)
+	var out []FieldDiff
+	for leaf, value := range shipped {
+		got, ok := flat[leaf]
+		if ok && hashValue(got) == hashValue(value) {
+			continue
+		}
+		field := leaf
+		if leaf == "self" {
+			field = unit.Domain
+		}
+		diff := FieldDiff{Field: field, Shipped: value}
+		if ok {
+			diff.Current = got
+		}
+		out = append(out, diff)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Field < out[j].Field })
+	return out
+}
+
 // editedFields lists the leaves whose current value hash differs from the
 // seeded one. A missing leaf counts as edited (a clear returns to inheritance).
 func editedFields(unit Unit, current any, seeded map[string]string) []string {
@@ -494,12 +624,7 @@ func editedFields(unit Unit, current any, seeded map[string]string) []string {
 	if seeded == nil {
 		seeded = leaves
 	}
-	flat := map[string]any{}
-	if m, ok := current.(map[string]any); ok {
-		flat = flatten(m, "")
-	} else if current != nil {
-		flat = map[string]any{"self": current}
-	}
+	flat := currentLeaves(current)
 	var edited []string
 	for leaf, seededHash := range leaves {
 		want, ok := seeded[leaf]

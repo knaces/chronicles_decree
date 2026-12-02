@@ -223,6 +223,15 @@ export interface RegexRuleSet {
   from_provider?: RegexRule[];
 }
 
+/** One leaf whose shipped value differs from the profile value. */
+export interface SeedFieldDiff {
+  field: string;
+  /** Newly shipped value. */
+  shipped: unknown;
+  /** Profile value; absent when the leaf is unset. */
+  current?: unknown;
+}
+
 /** One profile seed unit's provenance (GET /profile/seeds). */
 export interface SeedStatus {
   id: string;
@@ -233,6 +242,22 @@ export interface SeedStatus {
   /** The shipped origin changed after this unit was seeded. */
   outdated: boolean;
   edited_fields?: string[];
+  /** Server-computed shipped-vs-current leaves, present when outdated. */
+  diff?: SeedFieldDiff[];
+}
+
+/** Catalog-level prompt decision for the shipped defaults. */
+export interface SeedUpdate {
+  catalog_version: string;
+  skipped_version?: string;
+  outdated: string[];
+  prompt: boolean;
+}
+
+/** GET /profile/seeds and POST /profile/seeds/skip payload. */
+export interface SeedList {
+  seeds: SeedStatus[];
+  update: SeedUpdate;
 }
 
 /** Per-unit outcome of a scoped reimport. */

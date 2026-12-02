@@ -2,13 +2,14 @@ import { LitElement, html, css, type PropertyValues } from "lit";
 import { sharedStyles } from "../ui/styles";
 import { store } from "../../state/store";
 import { displayName } from "../../api/naming";
-import "./settings-debug";
+import type { DebugTab } from "../../router";
+import "../settings/settings-debug";
 import "./debug-terminal";
 import "./debug-capture";
 import "./debug-image-lab";
 import "../ui/ui-tabs";
 
-export type DebugTab = "overview" | "capture" | "images" | "terminal";
+export type { DebugTab } from "../../router";
 
 const TABS = [
   { id: "overview", label: "Overview" },

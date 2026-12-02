@@ -435,14 +435,20 @@ export class Store {
     }
   }
 
-  async refreshChatSettings(): Promise<void> {
+  /**
+   * Reloads the active chat's session metadata and returns it; null when no
+   * chat is active (or the view moved on while the read was in flight). Panels
+   * read `chatInfo` first and use this only when that snapshot is absent.
+   */
+  async refreshChatSettings(): Promise<ChatInfo | null> {
     const chatId = this.activeChatId;
-    if (chatId === null) return;
+    if (chatId === null) return null;
     const info = await api.chats.get(chatId);
-    if (this.activeChatId !== chatId) return;
+    if (this.activeChatId !== chatId) return null;
     this.chatInfo = info;
     this.partySettings = info.party ?? null;
     this.emit();
+    return info;
   }
 
   setPartySettings(settings: PartySettings | null): void {

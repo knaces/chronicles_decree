@@ -45,6 +45,8 @@ Layered values: `builtin defaults -> user.config.<domain> -> domain customize ->
 - One `user.config` store plus `profile_seed` provenance; there is no `profile_defaults` table and the one-time `legacy_prompt_snapshot` key is consumed at open.
 - `seed.Service.ApplyMissing` writes only leaves a profile lacks; a second open is a no-op, and a shipped version bump never overwrites an edited leaf.
 - `POST /profile/seeds/reimport` rewrites only selected units; `mode:"skip"` previews and is idempotent.
+- The seed-update prompt compares a catalog hash (unit ids + versions) with `user.config.seed_update_skipped`; only `POST /profile/seeds/skip` writes the marker, and it stays unset when nothing is outdated.
+- `GET /profile/seeds` returns each outdated unit's server-computed shipped-vs-current leaves; the browser never maps a seed id to a config path or resolves a shipped baseline.
 - Per-universe generation overrides live in the profile `universe_override` table, never on a card.
 - Profile reset clears content and `profile_seed`, then re-applies missing values; API connections, secrets, and account state survive unless `clear_connections` is set; `ui`, `layout`, `history`, and `debug` survive.
 - `GET /profile/effective` is the one inherited-value read; the client caches it and never mirrors a shipped baseline.
@@ -53,7 +55,7 @@ Layered values: `builtin defaults -> user.config.<domain> -> domain customize ->
 
 ## Interface
 
-- `GET /defaults` (seed/origin view), `GET`/`PATCH`/`PUT /user`, `GET /profile/effective`, `GET /profile/seeds`, `POST /profile/seeds/reimport`, and `POST /profile/reset`.
+- `GET /defaults` (seed/origin view), `GET`/`PATCH`/`PUT /user`, `GET /profile/effective`, `GET /profile/seeds`, `POST /profile/seeds/reimport`, `POST /profile/seeds/skip`, and `POST /profile/reset`.
 - `defaults.LoadWithOverride`, `user.Patch` / `PatchGuided` / `ClearGuided`, `seed.Reimport`, `chatsettings.Merge`.
 - Registration points: `user.ConfigDomains` for clear-name validation; `defaults/defines` and `defaults/configs` for shipped keys.
 

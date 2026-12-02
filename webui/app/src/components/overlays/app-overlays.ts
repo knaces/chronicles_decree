@@ -1,11 +1,11 @@
 import { LitElement, html, css } from "lit";
-import type { Overlay } from "./overlay-types";
+import type { Overlay } from "../../state/windowing";
 import "../settings/settings";
 import "../library/library-screen";
 import "../chat/chat-settings";
 import "../chat/chat-lorebook";
-import "../settings/payload-preview";
-import "../settings/user-management";
+import "./payload-preview";
+import "../admin/user-management";
 import "../chat/history-browser";
 import "./connection-guide";
 import "../chat/context-inspector";
@@ -14,7 +14,7 @@ import { store } from "../../state/store";
 
 // One active modal/overlay at a time. Child-window routing is handled by
 // the shell; this component only composes the master-window overlays.
-export type { Overlay } from "./overlay-types";
+export type { Overlay } from "../../state/windowing";
 
 export class AppOverlays extends LitElement {
   static properties = {

@@ -1,6 +1,5 @@
 import { html, type TemplateResult } from "lit";
-import type { Route, WindowKind } from "../router";
-import type { SettingsTab } from "./settings/settings-tabs";
+import type { Route, SettingsTab, WindowKind } from "../router";
 import type { CompressorConfig } from "../state/compressor";
 import { debugWindowTab } from "../state/windowing";
 

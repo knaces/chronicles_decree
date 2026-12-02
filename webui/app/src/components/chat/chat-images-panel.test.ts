@@ -9,8 +9,31 @@ const apiMock = vi.hoisted(() => ({
 const syncMock = vi.hoisted(() => ({ post: vi.fn(), on: vi.fn(() => () => {}) }));
 const toastMock = vi.hoisted(() => vi.fn());
 const effectiveMock = vi.hoisted(() => ({ load: vi.fn() }));
+const storeMock = vi.hoisted(() => {
+  const listeners = new Set<() => void>();
+  const mock = {
+    activeChatId: 7 as number | null,
+    chatInfo: null as unknown,
+    refreshChatSettings: vi.fn(async (): Promise<unknown> => null),
+    subscribe: vi.fn((cb: () => void) => {
+      listeners.add(cb);
+      return () => listeners.delete(cb);
+    }),
+    emit: () => {
+      for (const cb of listeners) cb();
+    },
+    setChatInfo: vi.fn(),
+    reset: () => listeners.clear(),
+  };
+  mock.setChatInfo.mockImplementation((info: unknown) => {
+    mock.chatInfo = info;
+    mock.emit();
+  });
+  return mock;
+});
 
 vi.mock("../../api/client", () => ({ api: apiMock }));
+vi.mock("../../state/store", () => ({ store: storeMock }));
 vi.mock("../../state/sync", () => ({ sync: syncMock }));
 vi.mock("../../state/toast", () => ({ toast: toastMock }));
 // The panel inherits the server-resolved profile image layer; there is no
@@ -29,7 +52,7 @@ const connections: Connection[] = [
   { id: 3, type: "chat", name: "chat-model", api_id: 1, config: { model: "chat" } },
 ];
 
-function info(): ChatInfo {
+function info(overrides: Partial<ChatInfo> = {}): ChatInfo {
   return {
     id: 7,
     universe: "CYOA",
@@ -73,6 +96,7 @@ function info(): ChatInfo {
       trust_proxy: false,
     },
     image_overrides: { image_width: 640 },
+    ...overrides,
   };
 }
 
@@ -85,7 +109,8 @@ function field(root: ShadowRoot, name: string): HTMLElement {
 }
 
 async function mount(data: ChatInfo) {
-  apiMock.chats.get.mockResolvedValue(data);
+  storeMock.activeChatId = 7;
+  storeMock.chatInfo = data;
   apiMock.chats.updateSettings.mockResolvedValue(data);
   apiMock.connections.list.mockResolvedValue({ connections });
   const el = document.createElement("chat-images-panel") as ChatImagesPanel;
@@ -110,6 +135,8 @@ beforeEach(() => {
   apiMock.chats.get.mockReset();
   apiMock.chats.updateSettings.mockReset();
   apiMock.connections.list.mockReset();
+  storeMock.refreshChatSettings.mockClear();
+  storeMock.setChatInfo.mockClear();
   syncMock.post.mockReset();
   toastMock.mockReset();
   effectiveMock.load.mockReset();
@@ -118,9 +145,40 @@ beforeEach(() => {
 
 afterEach(() => {
   document.body.innerHTML = "";
+  storeMock.reset();
 });
 
 describe("chat images panel", () => {
+  it("hydrates from the store without a direct chat read", async () => {
+    const el = await mount(info());
+
+    expect(el.shadowRoot!.textContent).toContain("Connections");
+    expect(apiMock.chats.get).not.toHaveBeenCalled();
+    expect(storeMock.refreshChatSettings).not.toHaveBeenCalled();
+  });
+
+  it("repaints a store update while a dirty draft survives", async () => {
+    const el = await mount(info());
+    const root = el.shadowRoot!;
+    const input = field(root, "width").querySelector("input") as HTMLInputElement;
+    input.value = "768";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await el.updateComplete;
+
+    storeMock.setChatInfo(
+      info({
+        image: { ...info().image!, image_width: 900 },
+        image_inherited: { ...info().image_inherited!, image_width: 900 },
+        image_overrides: { image_width: 900 },
+      }),
+    );
+    await el.updateComplete;
+
+    expect((field(root, "width").querySelector("input") as HTMLInputElement).value).toBe("768");
+    expect(field(root, "width").textContent).toContain("Default: 900");
+    expect(apiMock.chats.get).not.toHaveBeenCalled();
+  });
+
   it("shows an inherited field and saves a sparse override", async () => {
     const el = await mount(info());
     const root = el.shadowRoot!;

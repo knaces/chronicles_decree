@@ -1,7 +1,7 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import type { PayloadPreview } from "../../api/types";
-import "./payload-viewer";
+import "../settings/payload-viewer";
 import "../ui/ui-dialog";
 
 // Pre-send confirmation for the debug payload preview toggle.

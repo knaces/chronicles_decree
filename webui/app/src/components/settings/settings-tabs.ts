@@ -5,23 +5,9 @@
 // setup flow, edited as panes behind a shared sub-navigation. Generation is a
 // top-level menu entry (not a Settings tab); the pane ids stay valid deep links
 // and map onto the workspace (see generationPane).
-export type SettingsTab =
-  | "profile"
-  | "appearance"
-  | "quickreplies"
-  | "generation"
-  | "connections"
-  | "queue"
-  | "images"
-  | "compression"
-  | "scroll"
-  | "history"
-  | "regex"
-  | "system"
-  | "backup"
-  | "shared"
-  | "debug"
-  | "about";
+import type { SettingsTab } from "../../router";
+
+export type { SettingsTab } from "../../router";
 
 /** Panes inside the Generation workspace. */
 export type GenerationPane = "connections" | "queue" | "images";

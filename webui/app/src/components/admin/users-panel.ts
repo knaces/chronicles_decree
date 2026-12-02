@@ -11,7 +11,7 @@ import { formatDateTime } from "../../state/format";
 
 // Admin-only account management. Admins see account metadata, never
 // another user's profile or libraries.
-export class SettingsUsers extends LitElement {
+export class UsersPanel extends LitElement {
   static properties = {
     _users: { state: true },
     _username: { state: true },
@@ -296,4 +296,4 @@ export class SettingsUsers extends LitElement {
   }
 }
 
-customElements.define("settings-users", SettingsUsers);
+customElements.define("users-panel", UsersPanel);

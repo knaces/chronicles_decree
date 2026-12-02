@@ -240,11 +240,15 @@ export class ChatSettings extends LitElement {
     super.connectedCallback();
     this.detachChanges = subscribeChange(
       ["promptbook", "chat-settings"],
-      () => void this.load(),
+      (change) => void this.load(change.domain === "chat-settings"),
       { remoteOnly: true },
     );
     this.unsubscribe = store.subscribe(() => {
-      if (store.activeChatId !== this.loadedChatId) void this.load();
+      if (store.activeChatId !== this.loadedChatId) {
+        void this.load();
+        return;
+      }
+      this.syncFromStore();
     });
     void this.load();
   }
@@ -263,7 +267,7 @@ export class ChatSettings extends LitElement {
     }
   }
 
-  private async load(): Promise<void> {
+  private async load(force = false): Promise<void> {
     const chatId = store.activeChatId;
     if (!chatId) {
       this.loadedChatId = null;
@@ -274,25 +278,20 @@ export class ChatSettings extends LitElement {
     this._error = "";
     try {
       const [info, conns, profile, prompts] = await Promise.all([
-        api.chats.get(chatId),
+        this.readInfo(force, chatId),
         connections.load(),
         loadProfile(),
         api.promptbook.list(),
       ]);
-      this._info = info;
+      if (store.activeChatId !== chatId) return;
+      if (!info) {
+        this._error = "No active chat.";
+        return;
+      }
       this._connections = connectionsFor(conns, "chat");
-      this._scenario = info.scenario ?? "";
-      this._name = info.name ?? "";
-      this._connection = String(info.connection_id ?? 0);
-      const card = await api.universes.get(info.universe);
-      this._card = card;
-      this._instructions = { ...(info.instructions ?? {}) };
-      this._post = { ...(info.post_instructions ?? {}) };
-      this._promptbook = { ...(info.promptbook ?? {}) };
       const config = profile.config;
       const userRefs = Array.isArray(config.promptbook) ? (config.promptbook as string[]) : [];
       this._profileRefs = Array.from(new Set(userRefs));
-      this._chatRefs = Array.from(new Set(info.promptbook_refs ?? []));
       this._allPrompts = prompts.entries.map((entry) => entry.name).sort((a, b) => a.localeCompare(b));
       this._promptNotes = Object.fromEntries(
         prompts.entries.map((entry) => [entry.name, entry.note ?? ""]),
@@ -309,14 +308,49 @@ export class ChatSettings extends LitElement {
           entry.scope?.length ? entry.scope : ["user", "party", "universe"],
         ]),
       );
-      this._promptRefs = Array.from(
-        new Set([...this._profileRefs, ...this._chatRefs]),
-      );
+      if (!this._card || this._card.name !== info.universe) {
+        this._card = await api.universes.get(info.universe);
+      }
+      const latest = store.chatInfo;
+      this.applyInfo(latest?.id === chatId ? latest : info);
     } catch (err) {
       const message = errorMessage(err);
       this._error = message;
       toast(message, "error");
     }
+  }
+
+  /** Store snapshot first; the store owns the chat-session read path. */
+  private async readInfo(force: boolean, chatId: number): Promise<ChatInfo | null> {
+    const cached = store.chatInfo;
+    if (!force && cached?.id === chatId) return cached;
+    return store.refreshChatSettings();
+  }
+
+  /** A same-window write updates the inherited layers without a request. */
+  private syncFromStore(): void {
+    const info = store.chatInfo;
+    if (!info || info.id !== this.loadedChatId || info === this._info) return;
+    this.applyInfo(info);
+  }
+
+  /**
+   * Copies the store snapshot into the rendered fields. A field the user
+   * edited away from the previous snapshot is a draft and survives the copy.
+   */
+  private applyInfo(info: ChatInfo): void {
+    const prev = this._info;
+    if (!prev || this._scenario === (prev.scenario ?? "")) this._scenario = info.scenario ?? "";
+    if (!prev || this._name === (prev.name ?? "")) this._name = info.name ?? "";
+    if (!prev || this._connection === String(prev.connection_id ?? 0)) {
+      this._connection = String(info.connection_id ?? 0);
+    }
+    this._instructions = { ...(info.instructions ?? {}) };
+    this._post = { ...(info.post_instructions ?? {}) };
+    this._promptbook = { ...(info.promptbook ?? {}) };
+    this._chatRefs = Array.from(new Set(info.promptbook_refs ?? []));
+    this._promptRefs = Array.from(new Set([...this._profileRefs, ...this._chatRefs]));
+    this._info = info;
   }
 
   async toggleInstruction(
@@ -331,12 +365,9 @@ export class ChatSettings extends LitElement {
     const map = { ...current, [name]: next };
     try {
       const updated = await api.chats.updateSettings(chatId, { [kind]: map });
-      this._info = updated;
       store.setChatInfo(updated);
+      this.applyInfo(updated);
       publishChange("chat-settings", { chatId });
-      if (kind === "instructions") this._instructions = map;
-      else if (kind === "post_instructions") this._post = map;
-      else this._promptbook = map;
     } catch (err) {
       const message = errorMessage(err);
       this._error = message;
@@ -365,8 +396,8 @@ export class ChatSettings extends LitElement {
         patch.name = name;
       }
       const updated = await api.chats.updateSettings(chatId, patch);
-      this._info = updated;
       store.setChatInfo(updated);
+      this.applyInfo(updated);
       publishChange("chat-settings", { chatId });
       await store.refreshTurns();
       toast("chat settings saved", "success");
@@ -395,11 +426,8 @@ export class ChatSettings extends LitElement {
         post_instructions: {},
         promptbook: {},
       });
-      this._info = updated;
-      this._instructions = { ...(updated.instructions ?? {}) };
-      this._post = { ...(updated.post_instructions ?? {}) };
-      this._promptbook = { ...(updated.promptbook ?? {}) };
       store.setChatInfo(updated);
+      this.applyInfo(updated);
       publishChange("chat-settings", { chatId });
       toast("toggles reset to defaults", "success");
     } catch (err) {
@@ -416,12 +444,10 @@ export class ChatSettings extends LitElement {
     this._error = "";
     try {
       const updated = await api.chats.updateSettings(chatId, { promptbook_refs: next });
-      this._info = updated;
       store.setChatInfo(updated);
+      this.applyInfo(updated);
       publishChange("chat-settings", { chatId });
       publishChange("promptbook", { attached: next.length });
-      this._chatRefs = Array.from(new Set(updated.promptbook_refs ?? []));
-      this._promptRefs = Array.from(new Set([...this._profileRefs, ...this._chatRefs]));
       toast("promptbook attachments updated", "success");
     } catch (err) {
       const message = errorMessage(err);

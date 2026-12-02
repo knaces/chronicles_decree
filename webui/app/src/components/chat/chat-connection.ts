@@ -142,8 +142,10 @@ export class ChatConnection extends LitElement {
       return;
     }
     try {
-      const info = await api.chats.get(chatId);
-      store.setChatInfo(info);
+      const cached = store.chatInfo;
+      const info = cached?.id === chatId ? cached : await store.refreshChatSettings();
+      if (!info || store.activeChatId !== chatId) return;
+      this.syncFromStore();
       this.remember(info.connection_id ?? 0);
     } catch {
       this._connectionId = "0";

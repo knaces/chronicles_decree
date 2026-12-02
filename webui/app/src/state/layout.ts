@@ -113,6 +113,15 @@ export async function loadLayout(): Promise<LayoutConfig> {
   return store.load();
 }
 
+/**
+ * Applies a local layout change (merged over the current layout), normalizes
+ * it, updates the mirror, and notifies subscribers without writing the profile.
+ * Callers that resize live debounce `saveLayout` to persist the final value.
+ */
+export function setLayout(patch: Partial<LayoutConfig>): void {
+  store.set({ ...store.get(), ...patch });
+}
+
 /** Saves the given widths (merged over the current layout). */
 export async function saveLayout(patch: Partial<LayoutConfig>): Promise<void> {
   await store.save(patch);

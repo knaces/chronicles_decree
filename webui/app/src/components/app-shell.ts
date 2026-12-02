@@ -4,11 +4,12 @@ import { store } from "../state/store";
 import { chatSyncClient } from "../state/chat-sync";
 import { api } from "../api/client";
 import { sync } from "../state/sync";
-import { subscribeChange } from "../state/changes";
+import { subscribeChange, publishChange } from "../state/changes";
 import {
   openWindowFor,
   parseRoute,
   routeForLanding,
+  type LibraryKind,
   type Route,
   type WindowKind,
 } from "../router";
@@ -25,9 +26,11 @@ import { hasConnectionsFor, type ConnectionNeed } from "../state/connections";
 import { loadQuickReplies } from "../state/quick-replies";
 import { loadUi, reloadUi } from "../state/ui";
 import { rails, type RailsSnapshot } from "../state/rails";
-import type { LibraryKind } from "./library/library-types";
-import type { Overlay } from "./overlays/overlay-types";
-import type { AuthStatus, InviteInfo } from "../api/types";
+import type { Overlay } from "../state/windowing";
+import type { AuthStatus, InviteInfo, SeedStatus, SeedUpdate } from "../api/types";
+import { loadSeedUpdate, reimportSeeds, skipSeedUpdate } from "../state/seeds";
+import { invalidateEffectiveConfig } from "../state/effective";
+import { loadProfile } from "../state/profile";
 import { AuthGate } from "../state/auth-gate";
 import { installErrorBoundary } from "../state/error-boundary";
 import type { ShellFault } from "../state/error-boundary";
@@ -64,13 +67,14 @@ import "./chat/activity-panel";
 import "./settings/settings";
 import "./chat/chat-settings";
 import "./chat/chat-starred-window";
-import "./settings/debug-screen";
+import "./debug/debug-screen";
 import "./chat/context-inspector";
 import "./overlays/toast-host";
 import "./chat/turn-detail";
 import "./ui/ui-kit";
 import "./overlays/app-overlays";
-import "./library/defaults-picker";
+import "./overlays/defaults-picker";
+import "./overlays/seed-update";
 import "./overlays/login-screen";
 import { errorMessage } from "../api/errors";
 
@@ -83,6 +87,11 @@ export class AppShell extends LitElement {
     _chatLabel: { state: true },
     _fault: { state: true },
     _defaultsPicker: { state: true },
+    _seedUpdate: { state: true },
+    _seedSeeds: { state: true },
+    _seedReviewOpen: { state: true },
+    _seedBusy: { state: true },
+    _seedError: { state: true },
   };
 
   static styles = [
@@ -131,6 +140,24 @@ export class AppShell extends LitElement {
         flex: 0 0 auto;
       }
       .step-up-banner .msg {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .seed-banner {
+        display: flex;
+        align-items: center;
+        gap: var(--space-2);
+        flex-wrap: wrap;
+        padding: 4px 8px;
+        border-bottom: 1px solid color-mix(in srgb, var(--accent) 55%, var(--border));
+        background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+        color: var(--text);
+        font-size: var(--font-label);
+        flex: 0 0 auto;
+      }
+      .seed-banner .msg {
         min-width: 0;
         overflow: hidden;
         text-overflow: ellipsis;
@@ -213,6 +240,11 @@ export class AppShell extends LitElement {
   _chatLabel = "";
   private _fault: ShellFault | null = null;
   private _defaultsPicker: "starter" | "reload" | null = null;
+  private _seedUpdate: SeedUpdate | null = null;
+  private _seedSeeds: SeedStatus[] = [];
+  private _seedReviewOpen = false;
+  private _seedBusy = false;
+  private _seedError = "";
 
   // Login/setup/invite gate. Routing is the shell's job, so the gate calls
   // back into it once a session exists.
@@ -593,6 +625,7 @@ export class AppShell extends LitElement {
     else this.stopChatSync();
     void this.openActivityWhenNoConnections();
     void this.maybeShowStarterPicker();
+    void this.maybeShowSeedUpdate();
     this.requestUpdate();
   }
 
@@ -619,6 +652,85 @@ export class AppShell extends LitElement {
   openDefaultsPicker = (): void => {
     this._defaultsPicker = "reload";
     this.requestUpdate();
+  };
+
+  /** Loads the proactive seed-update prompt once per shipped version. */
+  private async maybeShowSeedUpdate(): Promise<void> {
+    if (
+      this.windowKind !== null ||
+      !this._authReady ||
+      !this._authStatus?.authenticated
+    ) {
+      return;
+    }
+    try {
+      const { seeds, update } = await loadSeedUpdate();
+      this._seedUpdate = update.prompt ? update : null;
+      this._seedSeeds = seeds.filter((seed) => seed.outdated);
+    } catch {
+      // A transient read failure must not block the app.
+    }
+    this.requestUpdate();
+  }
+
+  private openSeedReview = (): void => {
+    this._seedError = "";
+    this._seedReviewOpen = true;
+    this.requestUpdate();
+  };
+
+  private closeSeedReview = (): void => {
+    if (this._seedBusy) return;
+    this._seedReviewOpen = false;
+    this.requestUpdate();
+  };
+
+  /** Applies every outdated unit, then clears the prompt from server state. */
+  private onSeedAccept = async (): Promise<void> => {
+    const update = this._seedUpdate;
+    if (!update || this._seedBusy) return;
+    this._seedBusy = true;
+    this._seedError = "";
+    try {
+      const { report, seeds, update: next } = await reimportSeeds(update.outdated);
+      this._seedUpdate = next.prompt ? next : null;
+      this._seedSeeds = seeds.filter((seed) => seed.outdated);
+      await loadProfile(true);
+      invalidateEffectiveConfig();
+      publishChange("profile", { reason: "seed-reimport" });
+      this._seedReviewOpen = false;
+      const count = report.updated.length;
+      toast(
+        count > 0
+          ? `Applied ${count} shipped update${count === 1 ? "" : "s"}.`
+          : "Shipped defaults already match.",
+        "success",
+      );
+    } catch (err) {
+      this._seedError = errorMessage(err);
+    } finally {
+      this._seedBusy = false;
+      this.requestUpdate();
+    }
+  };
+
+  /** Records the skip decision for this shipped version; writes no value. */
+  private onSeedSkip = async (): Promise<void> => {
+    if (!this._seedUpdate || this._seedBusy) return;
+    this._seedBusy = true;
+    this._seedError = "";
+    try {
+      const { update } = await skipSeedUpdate();
+      this._seedUpdate = update.prompt ? update : null;
+      await loadProfile(true);
+      this._seedReviewOpen = false;
+      toast("Kept your values for this shipped version.", "success");
+    } catch (err) {
+      this._seedError = errorMessage(err);
+    } finally {
+      this._seedBusy = false;
+      this.requestUpdate();
+    }
   };
 
   private closeDefaultsPicker = (): void => {
@@ -932,13 +1044,38 @@ export class AppShell extends LitElement {
     this._fault = null;
   };
 
+  private renderSeedBanner() {
+    if (this.windowKind !== null || !this._seedUpdate) return null;
+    const count = this._seedUpdate.outdated.length;
+    return html`<div class="seed-banner" role="status">
+      <span class="msg"
+        >Shipped defaults changed for ${count} setting group${count === 1 ? "" : "s"}.</span
+      >
+      <span class="spacer"></span>
+      <button type="button" @click=${this.openSeedReview}>review</button>
+    </div>`;
+  }
+
+  private renderSeedReview() {
+    if (!this._seedUpdate) return null;
+    return html`<seed-update
+      .open=${this._seedReviewOpen}
+      .seeds=${this._seedSeeds}
+      .busy=${this._seedBusy}
+      .error=${this._seedError}
+      @close=${this.closeSeedReview}
+      @seed-accept=${this.onSeedAccept}
+      @seed-skip=${this.onSeedSkip}
+    ></seed-update>`;
+  }
+
   render() {
-    return html`${renderFaultBanner(this._fault, this.openFaultTerminal, this.clearFault)}${this.renderContent()}${renderDefaultsPicker(
+    return html`${renderFaultBanner(this._fault, this.openFaultTerminal, this.clearFault)}${this.renderSeedBanner()}${this.renderContent()}${renderDefaultsPicker(
       this._defaultsPicker,
       this.windowKind !== null,
       this.closeDefaultsPicker,
       this.onDefaultsImported,
-    )}`;
+    )}${this.renderSeedReview()}`;
   }
 
   private renderContent() {

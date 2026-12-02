@@ -1,11 +1,11 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles } from "../ui/styles";
-import type { LibraryKind } from "./library-types";
-import "./settings-promptbook";
-import "./settings-universes";
-import "./settings-characters";
+import type { LibraryKind } from "../../router";
+import "./promptbook-library";
+import "./universe-library";
+import "./character-library";
 
-export type { LibraryKind } from "./library-types";
+export type { LibraryKind } from "../../router";
 
 // Full-screen library overlays moved out of Settings.
 export class LibraryScreen extends LitElement {
@@ -63,9 +63,9 @@ export class LibraryScreen extends LitElement {
         <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
       </header>
       <main>
-        ${this.kind === "promptbook" ? html`<settings-promptbook></settings-promptbook>` : null}
-        ${this.kind === "universes" ? html`<settings-universes></settings-universes>` : null}
-        ${this.kind === "characters" ? html`<settings-characters></settings-characters>` : null}
+        ${this.kind === "promptbook" ? html`<promptbook-library></promptbook-library>` : null}
+        ${this.kind === "universes" ? html`<universe-library></universe-library>` : null}
+        ${this.kind === "characters" ? html`<character-library></character-library>` : null}
       </main>
     `;
   }

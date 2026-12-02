@@ -48,6 +48,7 @@ App patterns win over the static catch-all; a method mismatch on an app path ret
 - Per-job SSE remains replayable for debug/status only; chat sync is the display authority, and its `after`/`Last-Event-ID` replay behavior is unchanged.
 - `POST /chats/{id}/sync/slots/{slot}/select` updates one committed current row; it never appends a new turn.
 - `Deps.Validate` guards test wiring only; `MountGlobal` uses a route-only matcher and builds the real deps from the resolved space.
+- `GET /defaults` is one global route reading `GlobalDeps.Defaults`; `Mount` registers app routes plus `GET /healthz` only, never a second defaults copy.
 
 ## Interface
 

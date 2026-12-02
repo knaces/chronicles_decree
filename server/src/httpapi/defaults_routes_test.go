@@ -11,41 +11,54 @@ import (
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
 	"chronicles-decree/server/src/universe"
-	"chronicles-decree/server/src/user"
 )
 
-// TestDefaultsStaysShippedAfterProfileEdit pins the /defaults contract: it is
-// the original/seed view for reset, diff, and guided schema, never a copy of
-// profile overrides. Normal reads resolve through /profile/effective.
+// TestDefaultsStaysShippedAfterProfileEdit pins the production routing: GET
+// /defaults is a global route owned by MountGlobal, so it answers before a
+// profile space opens and never reflects profile overrides. Normal reads
+// resolve through /profile/effective.
 func TestDefaultsStaysShippedAfterProfileEdit(t *testing.T) {
 	t.Parallel()
-	deps := newTestDeps(t, writeFixtureTree(t))
-	if _, err := deps.Users.Update(context.Background(), user.Profile{Name: "User"}); err != nil {
-		t.Fatalf("profile: %v", err)
-	}
-	mux := http.NewServeMux()
-	httpapi.Mount(mux, deps)
-	ts := httptest.NewServer(mux)
-	defer ts.Close()
+	stack := newAuthStackWithDefaults(t, testDefaults(t))
 
-	if res := doJSON(t, http.MethodPatch, ts.URL+"/user",
-		`{"config":{"scroll":{"budget":{"compression":"high"}}}}`); res.StatusCode != http.StatusOK {
-		t.Fatalf("patch = %d", res.StatusCode)
-	}
-
-	res := doJSON(t, http.MethodGet, ts.URL+"/defaults", "")
+	// Global route: no session and no open space.
+	res, body := authJSON(t, newJarClient(t), http.MethodGet, stack.server.URL+"/defaults", "")
 	if res.StatusCode != http.StatusOK {
 		t.Fatalf("defaults = %d", res.StatusCode)
 	}
-	body := decodeBody(t, res)
 	scroll, _ := body["user"].(map[string]any)["scroll"].(map[string]any)
 	budget, _ := scroll["budget"].(map[string]any)
+	if budget["compression"] != "middle" {
+		t.Fatalf("shipped compression = %#v", budget["compression"])
+	}
+
+	// Override it in the profile; the seed view must not follow.
+	client := newJarClient(t)
+	res, _ = authJSON(t, client, http.MethodPost, stack.server.URL+"/auth/setup",
+		`{"username":"local","password":"","mode":"single"}`)
+	if res.StatusCode != http.StatusCreated {
+		t.Fatalf("setup = %d", res.StatusCode)
+	}
+	res, _ = authJSON(t, client, http.MethodPatch, stack.server.URL+"/user",
+		`{"config":{"scroll":{"budget":{"compression":"high"}}}}`)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("patch = %d", res.StatusCode)
+	}
+
+	res, body = authJSON(t, client, http.MethodGet, stack.server.URL+"/defaults", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("defaults after patch = %d", res.StatusCode)
+	}
+	scroll, _ = body["user"].(map[string]any)["scroll"].(map[string]any)
+	budget, _ = scroll["budget"].(map[string]any)
 	if budget["compression"] != "middle" {
 		t.Fatalf("defaults served profile value: %#v", budget["compression"])
 	}
 
-	res = doJSON(t, http.MethodGet, ts.URL+"/profile/effective", "")
-	body = decodeBody(t, res)
+	res, body = authJSON(t, client, http.MethodGet, stack.server.URL+"/profile/effective", "")
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("effective = %d", res.StatusCode)
+	}
 	compression, _ := body["compression"].(map[string]any)
 	if compression["level"] != "high" {
 		t.Fatalf("effective compression = %#v", compression)

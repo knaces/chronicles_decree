@@ -12,6 +12,9 @@ import (
 	"chronicles-decree/server/src/user"
 )
 
+// skippedVersionKey mirrors the seed package's unexported user.config marker.
+const skippedVersionKey = "seed_update_skipped"
+
 func catalog() defaults.Defaults {
 	return defaults.Defaults{User: defaults.User{
 		PartyGeneration: defaults.PartyGeneration{Single: "PARTY SINGLE"},
@@ -388,6 +391,129 @@ func TestListFlagsOutdatedShipment(t *testing.T) {
 		if list[i].ID == "image" && list[i].Outdated {
 			t.Fatalf("image still outdated after reimport: %+v", list[i])
 		}
+	}
+}
+
+// TestUpdatePromptSkipAndAccept pins the proactive update contract: a new
+// shipped catalog prompts once, Skip records the catalog version in
+// user.config, a newer shipment prompts again, and Accept clears the prompt by
+// reapplying the outdated units without setting the skip marker.
+func TestUpdatePromptSkipAndAccept(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, store := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+
+	list, update, err := svc.ListUpdate(ctx)
+	if err != nil {
+		t.Fatalf("ListUpdate: %v", err)
+	}
+	if update.Prompt || len(update.Outdated) != 0 {
+		t.Fatalf("fresh prompt = %+v", update)
+	}
+	if update.CatalogVersion == "" {
+		t.Fatal("catalog version empty")
+	}
+	if len(list) != 12 {
+		t.Fatalf("units = %d, want 12", len(list))
+	}
+	profile, _ := users.Get(ctx)
+	if _, ok := profile.Config[skippedVersionKey]; ok {
+		t.Fatalf("unset skip marker was written: %#v", profile.Config)
+	}
+
+	// A newer shipped value flags the unit, carries the server-computed diff,
+	// and never writes until the user accepts.
+	newer := catalog()
+	newer.Profile.Image.Steps = 30
+	next := seed.New(newer, store, users)
+	list, update, err = next.ListUpdate(ctx)
+	if err != nil {
+		t.Fatalf("ListUpdate newer: %v", err)
+	}
+	if !update.Prompt || len(update.Outdated) != 1 || update.Outdated[0] != "image" {
+		t.Fatalf("newer prompt = %+v", update)
+	}
+	var image *seed.Status
+	for i := range list {
+		if list[i].ID == "image" {
+			image = &list[i]
+		}
+	}
+	if image == nil || len(image.Diff) != 1 {
+		t.Fatalf("image diff = %+v", image)
+	}
+	if image.Diff[0].Field != "image_steps" ||
+		image.Diff[0].Shipped != float64(30) || image.Diff[0].Current != float64(28) {
+		t.Fatalf("image diff = %+v", image.Diff[0])
+	}
+
+	// Skip records the profile decision and stops prompting for this version.
+	_, update, err = next.Skip(ctx)
+	if err != nil {
+		t.Fatalf("Skip: %v", err)
+	}
+	if update.Prompt || update.SkippedVersion != update.CatalogVersion {
+		t.Fatalf("skip update = %+v", update)
+	}
+	profile, _ = users.Get(ctx)
+	if profile.Config[skippedVersionKey] != update.CatalogVersion {
+		t.Fatalf("skip marker = %#v", profile.Config[skippedVersionKey])
+	}
+	_, again, err := next.ListUpdate(ctx)
+	if err != nil {
+		t.Fatalf("ListUpdate after skip: %v", err)
+	}
+	if again.Prompt {
+		t.Fatalf("prompt repeated after skip: %+v", again)
+	}
+
+	// A newer shipment than the skipped one prompts again.
+	newest := catalog()
+	newest.Profile.Image.Steps = 32
+	third := seed.New(newest, store, users)
+	_, update, err = third.ListUpdate(ctx)
+	if err != nil {
+		t.Fatalf("ListUpdate newest: %v", err)
+	}
+	if !update.Prompt || update.Outdated[0] != "image" {
+		t.Fatalf("new shipment prompt = %+v", update)
+	}
+
+	// Accept applies every outdated unit; the prompt clears because provenance
+	// now matches the shipment, and the skip marker stays at the old version.
+	if _, err := third.Reimport(ctx, update.Outdated, true); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	_, accepted, err := third.ListUpdate(ctx)
+	if err != nil {
+		t.Fatalf("ListUpdate accepted: %v", err)
+	}
+	if accepted.Prompt || len(accepted.Outdated) != 0 {
+		t.Fatalf("accept prompt = %+v", accepted)
+	}
+	if accepted.SkippedVersion == accepted.CatalogVersion {
+		t.Fatalf("accept wrote the skip marker: %+v", accepted)
+	}
+}
+
+// TestSkipWithNoOutdatedStaysUnset pins the unset record: a profile with no
+// pending update never gains a skip marker.
+func TestSkipWithNoOutdatedStaysUnset(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, _ := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	if _, _, err := svc.Skip(ctx); err != nil {
+		t.Fatalf("Skip: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	if _, ok := profile.Config[skippedVersionKey]; ok {
+		t.Fatalf("skip marker written with nothing to skip: %#v", profile.Config)
 	}
 }
 

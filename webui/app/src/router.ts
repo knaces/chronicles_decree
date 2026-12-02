@@ -22,6 +22,34 @@ export const WINDOW_KINDS = [
 
 export type WindowKind = (typeof WINDOW_KINDS)[number];
 
+/** Library overlay kinds (`kind=library`), owned by the route layer. */
+export type LibraryKind = "promptbook" | "universes" | "characters";
+
+/** Settings tabs, including the Generation workspace aliases. */
+export type SettingsTab =
+  | "profile"
+  | "appearance"
+  | "quickreplies"
+  | "generation"
+  | "connections"
+  | "queue"
+  | "images"
+  | "compression"
+  | "scroll"
+  | "history"
+  | "regex"
+  | "system"
+  | "backup"
+  | "shared"
+  | "debug"
+  | "about";
+
+/** Chat-settings tabs accepted from an overlay deep link. */
+export type ChatSettingsTab = "general" | "images" | "history";
+
+/** Debug window tabs (`?window=debug`). */
+export type DebugTab = "overview" | "capture" | "images" | "terminal";
+
 const WINDOW_KIND_SET: ReadonlySet<string> = new Set(WINDOW_KINDS);
 
 /** True when a `?window=` value names a window the shell knows. */

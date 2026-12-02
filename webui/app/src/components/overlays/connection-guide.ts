@@ -1,9 +1,8 @@
 import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import type { ConnectionNeed } from "../../state/connections";
+import type { ConnectionGuideReason } from "../../state/windowing";
 import "../ui/ui-dialog";
-
-export type ConnectionGuideReason = "missing" | "unselected";
 
 // Guides the user from a blocked action (no chat/image connection) to
 // the surface that fixes it. Rendered as an app-shell overlay; the

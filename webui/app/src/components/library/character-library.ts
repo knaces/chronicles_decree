@@ -32,7 +32,7 @@ const CHARACTER_SORTS: PickSortOption[] = [
 // Character library: searchable/filterable list, selection, import, and
 // save/delete/export calls. The editable sheet itself lives in
 // <character-editor> (mirroring the universe library/editor split).
-export class SettingsCharacters extends LitElement {
+export class CharacterLibrary extends LitElement {
   static properties = {
     _characters: { state: true },
     _universes: { state: true },
@@ -513,4 +513,4 @@ export class SettingsCharacters extends LitElement {
   }
 }
 
-customElements.define("settings-characters", SettingsCharacters);
+customElements.define("character-library", CharacterLibrary);
