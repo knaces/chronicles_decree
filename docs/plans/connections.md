@@ -1,13 +1,6 @@
 # Connection settings and pickers
 
-Open work for D-157, D-160, D-140, and D-141; deferred lead D-073. Owners: `server/src/api/`, `server/src/scroll/`, `server/src/chat/`, `server/src/user/`, `server/src/httpapi/`, `webui/app/src/components/settings/`, and `webui/app/src/state/connections.ts`.
-
-## D-157 - connection quick set
-
-- Add compact per-type profile connection defaults to the connection surfaces (activity-rail picker and/or Settings -> Connections).
-- Write the existing owners `user.config.connections.*` and `user.config.image.image_connection` through the profile sparse patch and the shared capability predicates/pickers.
-- No new page or settings store; Settings -> Profile stays the full editor (`_connDefaults` is the only writer).
-- Tests cover the write and the absence (unset stays inherited).
+Open work for D-160, D-140, and D-141; deferred lead D-073. Owners: `server/src/api/`, `server/src/scroll/`, `server/src/chat/`, `server/src/user/`, `server/src/httpapi/`, `webui/app/src/components/settings/`, and `webui/app/src/state/connections.ts`.
 
 ## D-160 - connection cache groups
 

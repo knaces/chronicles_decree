@@ -15,7 +15,14 @@ import type {
 } from "../../api/types";
 import { publishChange } from "../../state/changes";
 import { formValue } from "../../state/forms";
-import { connections, loadCacheGroups } from "../../state/connections";
+import { loadProfile, saveUserConfig, subscribeProfile } from "../../state/profile";
+import {
+  connections,
+  loadCacheGroups,
+  profileConnectionDefaults,
+  profileDefaultPatch,
+} from "../../state/connections";
+import type { ProfileConnectionDefaults, ProfileDefaultNeed } from "../../state/connections";
 import { loadDefaults } from "../../state/defaults";
 import { ModelCatalog } from "../../state/model-catalog";
 import { getClientIPHint, setClientIPHint, detectLocalAddresses } from "../../state/client-address";
@@ -44,6 +51,7 @@ export class SettingsConnections extends LitElement {
     _apis: { state: true },
     _connections: { state: true },
     _cacheGroups: { state: true },
+    _profileDefaults: { state: true },
     _secrets: { state: true },
     _providers: { state: true },
     _clientInfo: { state: true },
@@ -94,6 +102,24 @@ export class SettingsConnections extends LitElement {
         display: flex;
         flex-direction: column;
         gap: 2px;
+      }
+      .profile-defaults {
+        gap: 4px;
+        padding-bottom: 6px;
+        border-bottom: 1px dashed var(--border);
+      }
+      .default-row {
+        display: grid;
+        gap: 2px;
+      }
+      .default-label {
+        font-size: var(--font-hint);
+        color: var(--muted);
+      }
+      .default-row ui-picker {
+        display: block;
+        width: 100%;
+        font-size: var(--font-label);
       }
       .nav-tools {
         position: sticky;
@@ -363,7 +389,9 @@ export class SettingsConnections extends LitElement {
   declare _apis: API[];
   declare _connections: Connection[];
   declare _cacheGroups: CacheGroup[];
+  declare _profileDefaults: ProfileConnectionDefaults;
   declare _secrets: SecretInfo[];
+  private detachProfile?: () => void;
   declare _providers: ProviderSpec[];
   declare _clientInfo: ClientAddressInfo | null;
   declare _detecting: boolean;
@@ -412,6 +440,7 @@ export class SettingsConnections extends LitElement {
     this._apis = [];
     this._connections = [];
     this._cacheGroups = [];
+    this._profileDefaults = { party: 0, image: 0, image_text: 0 };
     this._secrets = [];
     this._providers = [];
     this._clientInfo = null;
@@ -437,26 +466,38 @@ export class SettingsConnections extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
+    this.detachProfile = subscribeProfile((profile) => {
+      this._profileDefaults = profileConnectionDefaults(profile.config);
+    });
     void this.load();
+  }
+
+  disconnectedCallback(): void {
+    this.detachProfile?.();
+    this.detachProfile = undefined;
+    super.disconnectedCallback();
   }
 
   private async load(): Promise<void> {
     const seq = ++this.loadSeq;
     try {
-      const [apis, conns, secrets, providers, clientInfo, defaults, cacheGroups] = await Promise.all([
-        api.apis.list(),
-        connections.load(true),
-        api.secrets.list(),
-        api.providers.list(),
-        api.clientInfo(),
-        loadDefaults().catch(() => null),
-        loadCacheGroups().catch((): CacheGroup[] => []),
-      ]);
+      const [apis, conns, secrets, providers, clientInfo, defaults, cacheGroups, profile] =
+        await Promise.all([
+          api.apis.list(),
+          connections.load(true),
+          api.secrets.list(),
+          api.providers.list(),
+          api.clientInfo(),
+          loadDefaults().catch(() => null),
+          loadCacheGroups().catch((): CacheGroup[] => []),
+          loadProfile(),
+        ]);
       // A newer load (triggered by a save or another refresh) owns the view.
       if (seq !== this.loadSeq) return;
       this._apis = apis.apis;
       this._connections = conns;
       this._cacheGroups = cacheGroups;
+      this._profileDefaults = profileConnectionDefaults(profile.config);
       this._secrets = secrets.secrets;
       this._providers = providers.providers;
       this._clientInfo = clientInfo;
@@ -536,6 +577,32 @@ export class SettingsConnections extends LitElement {
   private connectionsChanged(): void {
     connections.invalidate();
     publishChange("connections");
+  }
+
+  /**
+   * Quick set for one profile default through the shared sparse profile patch.
+   * Selecting the current value is a no-op, so an unset default stays absent
+   * instead of being written as 0. Unsetting clears only that type's owners.
+   */
+  async setProfileDefault(need: ProfileDefaultNeed, id: number): Promise<void> {
+    const value = Number.isFinite(id) && id > 0 ? Math.trunc(id) : 0;
+    if (this._profileDefaults[need] === value) return;
+    const previous = this._profileDefaults;
+    this._profileDefaults = { ...previous, [need]: value };
+    this._error = "";
+    this._ok = "";
+    try {
+      const { config, clear } = profileDefaultPatch(need, value);
+      const saved = await saveUserConfig(config, clear);
+      this._profileDefaults = profileConnectionDefaults(saved);
+      this._ok =
+        value > 0
+          ? `${need.replace("_", " ")} default saved`
+          : `${need.replace("_", " ")} default unset`;
+    } catch (err) {
+      this._profileDefaults = previous;
+      this._error = errorMessage(err);
+    }
   }
 
   isSelected(kind: Selection["kind"], key: string | number | null): boolean {

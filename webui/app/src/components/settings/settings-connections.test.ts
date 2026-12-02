@@ -16,9 +16,16 @@ const apiMock = vi.hoisted(() => ({
   secrets: { list: vi.fn() },
 }));
 
+const profileMock = vi.hoisted(() => ({
+  loadProfile: vi.fn(),
+  saveUserConfig: vi.fn(),
+  subscribeProfile: vi.fn(() => () => {}),
+}));
+
 vi.mock("../../api/client", () => ({ api: apiMock }));
 vi.mock("../../state/sync", () => ({ sync: { post: vi.fn(), on: vi.fn(() => () => {}) } }));
 vi.mock("../../state/toast", () => ({ toast: vi.fn() }));
+vi.mock("../../state/profile", () => profileMock);
 vi.mock("../overlays/prompt-dialog", () => ({ confirmAction: vi.fn(async () => true) }));
 
 import "./settings-connections";
@@ -40,6 +47,10 @@ async function mount() {
 
 beforeEach(() => {
   invalidateCacheGroups();
+  profileMock.loadProfile.mockReset();
+  profileMock.saveUserConfig.mockReset();
+  profileMock.loadProfile.mockResolvedValue({ name: "User", note: "", config: {} });
+  profileMock.saveUserConfig.mockResolvedValue({});
   apiMock.providers.list.mockResolvedValue({
     providers: [
       {
@@ -100,6 +111,20 @@ beforeEach(() => {
         name: "local",
         api_id: 1,
         config: { model: "local-model" },
+      },
+      {
+        id: 2,
+        type: "image",
+        name: "pixels",
+        api_id: 2,
+        config: { model: "flux" },
+      },
+      {
+        id: 3,
+        type: "image_textgen",
+        name: "prompt text",
+        api_id: 2,
+        config: { model: "text-model" },
       },
     ],
   });
@@ -240,6 +265,88 @@ describe("settings connections cache groups", () => {
     const text = el.shadowRoot!.textContent ?? "";
     expect(text).toContain("Cache groups (0)");
     expect(text).toContain("no text-capable connections yet");
+  });
+});
+
+describe("settings connections profile defaults", () => {
+  type Picker = HTMLElement & { value: string | number | null };
+
+  function defaultPickers(el: SettingsConnections): Picker[] {
+    return [...el.shadowRoot!.querySelectorAll<Picker>(".default-row ui-picker")];
+  }
+
+  it("shows the stored defaults and leaves absent ones unset", async () => {
+    profileMock.loadProfile.mockResolvedValue({
+      name: "User",
+      note: "",
+      config: {
+        connections: { party_response_connection: 1, party_generation_connection: 1 },
+        image: { image_connection: 2 },
+      },
+    });
+    const el = await mount();
+    const pickers = defaultPickers(el);
+    expect(pickers).toHaveLength(3);
+    expect(String(pickers[0].value)).toBe("1");
+    expect(String(pickers[1].value)).toBe("2");
+    expect(String(pickers[2].value)).toBe("unset");
+  });
+
+  it("writes only the changed owner and keeps absent defaults out of the patch", async () => {
+    profileMock.saveUserConfig.mockResolvedValue({
+      image: { image_connection: 2 },
+    });
+    const el = await mount();
+    const pickers = defaultPickers(el);
+
+    pickers[1].dispatchEvent(
+      new CustomEvent("change", { detail: { key: "2" }, bubbles: true }),
+    );
+    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
+
+    const [patch, clear] = profileMock.saveUserConfig.mock.calls[0] as [
+      Record<string, unknown>,
+      string[] | undefined,
+    ];
+    expect(patch).toEqual({ image: { image_connection: 2 } });
+    expect(clear).toEqual([]);
+    expect(patch).not.toHaveProperty("connections");
+    expect((patch.image as Record<string, unknown>)).not.toHaveProperty(
+      "image_text_connection",
+    );
+  });
+
+  it("does not write when an unset default stays unset", async () => {
+    const el = await mount();
+    const pickers = defaultPickers(el);
+
+    pickers[2].dispatchEvent(
+      new CustomEvent("change", { detail: { key: "unset" }, bubbles: true }),
+    );
+    await el.updateComplete;
+
+    expect(profileMock.saveUserConfig).not.toHaveBeenCalled();
+  });
+
+  it("clears only the selected owner when a stored default is unset", async () => {
+    profileMock.loadProfile.mockResolvedValue({
+      name: "User",
+      note: "",
+      config: { image: { image_connection: 2, image_text_connection: 3 } },
+    });
+    profileMock.saveUserConfig.mockResolvedValue({
+      image: { image_text_connection: 3 },
+    });
+    const el = await mount();
+    const pickers = defaultPickers(el);
+    expect(String(pickers[1].value)).toBe("2");
+
+    pickers[1].dispatchEvent(
+      new CustomEvent("change", { detail: { key: "unset" }, bubbles: true }),
+    );
+    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
+
+    expect(profileMock.saveUserConfig).toHaveBeenCalledWith({}, ["image.image_connection"]);
   });
 });
 

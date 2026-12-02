@@ -104,6 +104,83 @@ export function connectionOptions(
   return options;
 }
 
+/**
+ * Existing profile owners for connection defaults. Chat has no profile
+ * default: a chat row stores its own `connection_id`, while party text and
+ * image/image-text resolve the profile value. `party` mirrors the two role
+ * keys so the quick set cannot leave response and generation out of sync.
+ */
+export type ProfileDefaultNeed = "party" | "image" | "image_text";
+
+export interface ProfileConnectionDefaults {
+  party: number;
+  image: number;
+  image_text: number;
+}
+
+const PROFILE_DEFAULT_KEYS: Record<
+  ProfileDefaultNeed,
+  { domain: "connections" | "image"; keys: readonly string[] }
+> = {
+  party: {
+    domain: "connections",
+    keys: ["party_response_connection", "party_generation_connection"],
+  },
+  image: { domain: "image", keys: ["image_connection"] },
+  image_text: { domain: "image", keys: ["image_text_connection"] },
+};
+
+function positiveId(value: unknown): number {
+  const id = Number(value);
+  return Number.isFinite(id) && id > 0 ? Math.trunc(id) : 0;
+}
+
+/** Reads the sparse profile defaults; an absent key stays 0 (unset). */
+export function profileConnectionDefaults(
+  config: Record<string, unknown> | undefined,
+): ProfileConnectionDefaults {
+  const connections =
+    config?.connections && typeof config.connections === "object"
+      ? (config.connections as Record<string, unknown>)
+      : {};
+  const image =
+    config?.image && typeof config.image === "object"
+      ? (config.image as Record<string, unknown>)
+      : {};
+  return {
+    party:
+      positiveId(connections["party_generation_connection"]) ||
+      positiveId(connections["party_response_connection"]),
+    image: positiveId(image["image_connection"]),
+    image_text: positiveId(image["image_text_connection"]),
+  };
+}
+
+/**
+ * Sparse write for one profile default. A positive id writes only that type's
+ * owner keys; 0 clears only those keys so the inherited value applies. Other
+ * types never appear in the patch or the clear list, preserving their absence.
+ */
+export function profileDefaultPatch(
+  need: ProfileDefaultNeed,
+  id: number,
+): { config: Record<string, unknown>; clear: string[] } {
+  const spec = PROFILE_DEFAULT_KEYS[need];
+  const value = positiveId(id);
+  if (!value) {
+    return {
+      config: {},
+      clear: spec.keys.map((key) => `${spec.domain}.${key}`),
+    };
+  }
+  return {
+    config: {
+      [spec.domain]: Object.fromEntries(spec.keys.map((key) => [key, value])),
+    },
+    clear: [],
+  };
+}
+
 /** A connection's cache group and variant, for the read-only cache view. */
 export interface CacheMembership {
   group: CacheGroup;

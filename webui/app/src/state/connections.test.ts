@@ -5,6 +5,8 @@ import {
   isChatCapable,
   isImageCapable,
   isImageTextCapable,
+  profileConnectionDefaults,
+  profileDefaultPatch,
 } from "./connections";
 import type { Connection } from "../api/types";
 
@@ -45,6 +47,69 @@ describe("connection capability helpers", () => {
     expect(connectionsFor(list, "chat").map((c) => c.id)).toEqual([1, 2]);
     expect(connectionsFor(list, "image").map((c) => c.id)).toEqual([2, 3]);
     expect(connectionsFor(list, "image_text").map((c) => c.id)).toEqual([1, 2, 4]);
+  });
+});
+
+describe("profile connection defaults", () => {
+  it("reads the existing owners and leaves absent defaults unset", () => {
+    expect(profileConnectionDefaults(undefined)).toEqual({
+      party: 0,
+      image: 0,
+      image_text: 0,
+    });
+    const config = {
+      connections: { party_response_connection: 4, party_generation_connection: 5 },
+      image: { image_connection: 6 },
+    };
+    expect(profileConnectionDefaults(config)).toEqual({
+      party: 5,
+      image: 6,
+      image_text: 0,
+    });
+    // A legacy response-only party default still reads as the party default.
+    expect(
+      profileConnectionDefaults({ connections: { party_response_connection: 7 } }).party,
+    ).toBe(7);
+  });
+
+  it("writes only the selected type's owner keys", () => {
+    expect(profileDefaultPatch("party", 9)).toEqual({
+      config: {
+        connections: {
+          party_response_connection: 9,
+          party_generation_connection: 9,
+        },
+      },
+      clear: [],
+    });
+    expect(profileDefaultPatch("image", 3)).toEqual({
+      config: { image: { image_connection: 3 } },
+      clear: [],
+    });
+    expect(profileDefaultPatch("image_text", 8)).toEqual({
+      config: { image: { image_text_connection: 8 } },
+      clear: [],
+    });
+    // No absent sibling (party, image_text) appears in the image write.
+    expect(Object.keys(profileDefaultPatch("image", 3).config)).toEqual(["image"]);
+    expect(profileDefaultPatch("image", 3).config.image).not.toHaveProperty(
+      "image_text_connection",
+    );
+  });
+
+  it("clears only the selected type so an unset default stays unset", () => {
+    expect(profileDefaultPatch("image", 0)).toEqual({
+      config: {},
+      clear: ["image.image_connection"],
+    });
+    expect(profileDefaultPatch("image_text", 0)).toEqual({
+      config: {},
+      clear: ["image.image_text_connection"],
+    });
+    expect(profileDefaultPatch("party", 0)).toEqual({
+      config: {},
+      clear: ["connections.party_response_connection", "connections.party_generation_connection"],
+    });
   });
 });
 

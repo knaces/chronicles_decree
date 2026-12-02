@@ -1226,9 +1226,11 @@
 | `webui/app/src/components/settings/settings-backup.test.ts` | lists, creates, and reveals a manifest |
 | `webui/app/src/components/settings/settings-backup.test.ts` | stages a restore and shows the restart banner |
 | `webui/app/src/components/settings/settings-connections.test.ts` | asks the provider for models for the connection |
+| `webui/app/src/components/settings/settings-connections.test.ts` | clears only the selected owner when a stored default is unset |
 | `webui/app/src/components/settings/settings-connections.test.ts` | connection type capability |
 | `webui/app/src/components/settings/settings-connections.test.ts` | copies a connection with a COPY suffix |
 | `webui/app/src/components/settings/settings-connections.test.ts` | defaults to chat and ignores types the provider cannot serve |
+| `webui/app/src/components/settings/settings-connections.test.ts` | does not write when an unset default stays unset |
 | `webui/app/src/components/settings/settings-connections.test.ts` | highlights same-key members and labels other variants separate |
 | `webui/app/src/components/settings/settings-connections.test.ts` | matches a preset by host even with a path suffix |
 | `webui/app/src/components/settings/settings-connections.test.ts` | offers only the types the provider supports |
@@ -1238,9 +1240,12 @@
 | `webui/app/src/components/settings/settings-connections.test.ts` | returns undefined for unknown or empty URLs |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections cache groups |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections local endpoint |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections profile defaults |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows endpoint policy on the provider account |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows provider-specific profile fields on the connection |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows the saved protocol on the provider form |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows the stored defaults and leaves absent ones unset |
+| `webui/app/src/components/settings/settings-connections.test.ts` | writes only the changed owner and keeps absent defaults out of the patch |
 | `webui/app/src/components/settings/settings-debug.test.ts` | hides the popout row when the screen is already standalone |
 | `webui/app/src/components/settings/settings-debug.test.ts` | offers both popout targets and tags the terminal one |
 | `webui/app/src/components/settings/settings-debug.test.ts` | settings debug |
@@ -1606,12 +1611,16 @@
 | `webui/app/src/state/connections-reactor.test.ts` | serves the cached list until invalidated |
 | `webui/app/src/state/connections-reactor.test.ts` | shares one request between concurrent loads |
 | `webui/app/src/state/connections.test.ts` | builds select options with a configurable meta line |
+| `webui/app/src/state/connections.test.ts` | clears only the selected type so an unset default stays unset |
 | `webui/app/src/state/connections.test.ts` | connection capability helpers |
 | `webui/app/src/state/connections.test.ts` | connection option builder |
 | `webui/app/src/state/connections.test.ts` | filters a mixed list per need |
+| `webui/app/src/state/connections.test.ts` | profile connection defaults |
+| `webui/app/src/state/connections.test.ts` | reads the existing owners and leaves absent defaults unset |
 | `webui/app/src/state/connections.test.ts` | requires the multimodal image flag for image capability |
 | `webui/app/src/state/connections.test.ts` | treats chat, multimodal, and image_textgen as prompt-text capable |
 | `webui/app/src/state/connections.test.ts` | treats multimodal as chat-capable |
+| `webui/app/src/state/connections.test.ts` | writes only the selected type |
 | `webui/app/src/state/context.test.ts` | clamps percent and survives an empty payload |
 | `webui/app/src/state/context.test.ts` | computes budget metrics |
 | `webui/app/src/state/context.test.ts` | context helpers |

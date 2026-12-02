@@ -19,7 +19,6 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 - **D-140 upstream provider picker** - replace the free-text provider slug with a cached per-protocol provider list; see [connections.md](connections.md).
 - **D-144 guided diagnostics** - surface the 422 `raw` tail, distinguish output-cap truncation, and offer copy/retry; see [guided-generation.md](guided-generation.md).
 - **D-153 R-211 image stage** - one `Native`/two-step image stage with explicit hooks; see [images.md](images.md).
-- **D-157 connection quick set** - compact per-type profile connection defaults in the connection surfaces; see [connections.md](connections.md).
 - **D-158 guided content scopes** - chain guided character generation from a universe result and add a guided lorebook scope; see [guided-generation.md](guided-generation.md).
 - **D-160 connection cache groups** - server-owned cache variant key plus a read-only group table and same-cache highlight in Settings -> Connections; see [connections.md](connections.md).
 

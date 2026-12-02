@@ -48,6 +48,7 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 ## Invariants
 
 - One owner per key; a second resolver with a different precedence is a bug.
+- Profile connection defaults keep the Settings -> Profile full editor (`_connDefaults`); the Settings -> Connections quick set reuses the same sparse profile owners, writes only the selected type, and leaves other defaults absent.
 - Connection chat options have one parser, `api.ResolvedConnection.ChatOptions`; `ChatOptions.OutputCap()` is the only cap merge.
 - `GET /profile/effective` is the only inherited-value read for editors; `/defaults` is origin/seed/guided provenance only.
 - A Go constant with no config path is an owner by definition; document it here instead of adding a seed.

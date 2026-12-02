@@ -29,7 +29,7 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 |---|---|---|
 | Routing | `router.ts` | window kinds, route-shaped types, tab/turn params, route builders, window sizes |
 | Child windows | `components/app-shell-windows.ts` | one element per `?window=` kind |
-| Screen folders | `components/<domain>/` | route-named screens; Settings screens are `settings.ts`/`settings-*.ts`; state imports no component type; Settings -> Connections cache groups are read-only, with same-`CacheKey` highlight and same-base/different-variant `separate cache` labels |
+| Screen folders | `components/<domain>/` | route-named screens; Settings screens are `settings.ts`/`settings-*.ts`; state imports no component type; Settings -> Connections holds compact party/image/image-text profile defaults and read-only cache groups with same-`CacheKey` highlight and same-base/different-variant `separate cache` labels |
 | Active chat state | `state/store.ts` | session metadata (`chatInfo`), images, jobs; panels hydrate from `chatInfo`, refresh only through `refreshChatSettings()`; stale-load guard |
 | Chat sync view | `state/chat-sync.ts` | `epoch`/`seq`, normalized history + current turn, slot selectors |
 | Chat navigation | `state/navigation.ts` | one open path; master-only history |
@@ -62,7 +62,7 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 ## Interface
 
 - `WINDOW_KINDS`, `parseRoute`, `routeForChat`, `routeForWindow`, `openWindowFor`.
-- `api` namespaces in `api/client.ts`; `selectSyncCandidate`, `streamReply`, `streamChatSyncEvents`, `attachJob`, `parseFrame`, `loadCacheGroups`.
+- `api` namespaces in `api/client.ts`; `selectSyncCandidate`, `streamReply`, `streamChatSyncEvents`, `attachJob`, `parseFrame`, `loadCacheGroups`, `profileConnectionDefaults`, `profileDefaultPatch`.
 - `store`, `chatSync`, `chatSyncClient`, `ChatNavigator`, `ReplyRuntime`, `cancelActiveGeneration`, `composerPrefs`, `publishChange`, `subscribeChange`, `loadDefaults`, `createPreferenceStore`.
 - `current-turn-panel`, `current-turn-slot`; `GET /defaults`, `/chats/{id}/turns|images|jobs|sync`, `/chats/{id}/jobs/{jobID}/events?after=N`.
 - `?window=ui-kit`; child-window and tab lists in [routes.md](../generated/routes.md).

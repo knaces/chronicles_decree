@@ -4,8 +4,15 @@
 import { html } from "lit";
 import type { API, CacheGroup, Connection, SecretInfo } from "../../api/types";
 import { CONNECTION_TYPES } from "../../api/types";
-import { cacheMembership } from "../../state/connections";
+import {
+  cacheMembership,
+  connectionOptions,
+  connectionsFor,
+} from "../../state/connections";
+import type { ProfileConnectionDefaults, ProfileDefaultNeed } from "../../state/connections";
 import "../ui/ui-help";
+import "../ui/ui-picker";
+import type { PickerChangeDetail } from "../ui/ui-picker";
 
 export type ConnectionSelection =
   | { kind: "secret"; name: string | null }
@@ -17,6 +24,7 @@ export interface ConnectionEditorHost {
   _apis: API[];
   _connections: Connection[];
   _cacheGroups: CacheGroup[];
+  _profileDefaults: ProfileConnectionDefaults;
   _navQuery: string;
   _navType: string;
   isSelected(kind: ConnectionSelection["kind"], key: string | number | null): boolean;
@@ -31,6 +39,7 @@ export interface ConnectionEditorHost {
   deleteConnection(id: number): Promise<void>;
   copyConnection(c: Connection): Promise<void>;
   saveSecret(e: Event, existing: string | null): Promise<void>;
+  setProfileDefault(need: ProfileDefaultNeed, id: number): Promise<void>;
 }
 
 function typeBadge(type: string) {
@@ -52,6 +61,34 @@ export function renderConnectionNav(host: ConnectionEditorHost) {
     );
     const connectionCount = (apiId: number) =>
       host._connections.filter((c) => c.api_id === apiId).length;
+
+    const defaultRow = (need: ProfileDefaultNeed, label: string) => {
+      const selected = host._profileDefaults[need];
+      const list = connectionsFor(
+        host._connections,
+        need === "party" ? "chat" : need,
+      );
+      const head = [{ key: "unset", label: "unset (inherit)" }];
+      if (selected > 0 && !list.some((connection) => connection.id === selected)) {
+        head.push({ key: String(selected), label: `#${selected} (missing)` });
+      }
+      const options = connectionOptions(list, { head, meta: ["type", "model"] });
+      return html`
+        <div class="default-row" data-default=${need}>
+          <span class="default-label">${label}</span>
+          <ui-picker
+            .items=${options}
+            .value=${selected > 0 ? String(selected) : "unset"}
+            placeholder="unset (inherit)"
+            searchable
+            search-placeholder="search connections…"
+            empty-text="no connections"
+            @change=${(e: CustomEvent<PickerChangeDetail>) =>
+              void host.setProfileDefault(need, Number(e.detail.key) || 0)}
+          ></ui-picker>
+        </div>
+      `;
+    };
 
     const item = (
       kind: ConnectionSelection["kind"],
@@ -98,6 +135,16 @@ export function renderConnectionNav(host: ConnectionEditorHost) {
               (type) => html`<option value=${type}>${type.replace("_", " ")}</option>`,
             )}
           </select>
+        </div>
+
+        <div class="group profile-defaults">
+          <div class="group-head">
+            <strong>Profile defaults</strong>
+          </div>
+          <span class="hint">New chats and images inherit these until a chat overrides them.</span>
+          ${defaultRow("party", "party text")}
+          ${defaultRow("image", "image")}
+          ${defaultRow("image_text", "image text")}
         </div>
 
         <div class="group">
