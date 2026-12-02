@@ -21,6 +21,7 @@ import {
   connections,
   loadCacheGroups,
   profileConnectionDefaults,
+  profileDefaultLabel,
   profileDefaultPatch,
 } from "../../state/connections";
 import type { ProfileConnectionDefaults, ProfileDefaultNeed } from "../../state/connections";
@@ -34,7 +35,21 @@ import {
   renderConnectionForm,
   defaultConnectionType,
 } from "./connection-form-views";
-import { renderConnectionNav, renderSecretForm } from "./connection-editor-views";
+import {
+  filterAPIs,
+  filterConnections,
+  filterSecrets,
+  renderAPIsPanel,
+  renderCacheAside,
+  renderConnectionsPanel,
+  renderDefaultMenu,
+  renderEditorShell,
+  renderEditorStatus,
+  renderSecretForm,
+  renderSecretsPanel,
+} from "./connection-editor-views";
+import type { ConnectionDefaultMenu, ConnectionMobileList } from "./connection-editor-views";
+import "../ui/ui-tabs";
 import {
   defaultChatDraft,
   draftFromChat,
@@ -50,8 +65,24 @@ type Selection =
   | { kind: "api"; id: number | null }
   | { kind: "connection"; id: number | null };
 
-// Connections tab: master-detail editor for secrets, APIs, and their
-// downstream connections (provider discovery + connection testing).
+type MobileList = ConnectionMobileList;
+
+function mediaMatches(query: string): boolean {
+  return (
+    typeof window !== "undefined" &&
+    typeof window.matchMedia === "function" &&
+    window.matchMedia(query).matches
+  );
+}
+
+// Cache collapse is session-only state; a narrow host starts collapsed while
+// the three list panels stay side by side until the mobile breakpoint.
+function defaultCacheCollapsed(): boolean {
+  return mediaMatches("(max-width: 1100px)");
+}
+
+// Connections tab: cache-group aside plus three virtualized panels (secrets,
+// APIs, connections) and one shared-shell editor for the selected item.
 export class SettingsConnections extends LitElement {
   static properties = {
     _apis: { state: true },
@@ -78,8 +109,14 @@ export class SettingsConnections extends LitElement {
     _apiBaseURL: { state: true },
     _apiEndpointMode: { state: true },
     _apiClientSource: { state: true },
-    _navQuery: { state: true },
-    _navType: { state: true },
+    _secretQuery: { state: true },
+    _apiQuery: { state: true },
+    _connectionQuery: { state: true },
+    _connectionTypeFilter: { state: true },
+    _cacheQuery: { state: true },
+    _cacheCollapsed: { state: true },
+    _mobileList: { state: true },
+    _defaultMenu: { state: true },
   };
 
   static styles = [
@@ -92,69 +129,160 @@ export class SettingsConnections extends LitElement {
         gap: 10px;
         height: 100%;
         min-height: 0;
+        overflow: hidden;
       }
-      nav {
-        flex: 0 0 260px;
+      .cache-aside {
+        flex: 0 0 280px;
+        min-width: 0;
         min-height: 0;
-        overflow: auto;
         display: flex;
         flex-direction: column;
-        gap: 10px;
-        padding: 6px;
         border: 1px solid var(--border);
         border-radius: var(--radius-lg);
         background: var(--panel);
+        overflow: hidden;
       }
-      .group {
+      .cache-aside.collapsed {
+        flex-basis: 40px;
+      }
+      .cache-head {
+        flex: none;
         display: flex;
-        flex-direction: column;
-        gap: 2px;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
       }
-      .profile-defaults {
-        gap: 4px;
-        padding-bottom: 6px;
-        border-bottom: 1px dashed var(--border);
-      }
-      .default-row {
-        display: grid;
-        gap: 2px;
-      }
-      .default-label {
-        font-size: var(--font-hint);
-        color: var(--muted);
-      }
-      .default-row ui-picker {
-        display: block;
-        width: 100%;
+      .cache-head strong {
+        flex: 1;
+        min-width: 0;
         font-size: var(--font-label);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
-      .nav-tools {
-        position: sticky;
-        top: 0;
-        z-index: 1;
-        display: grid;
-        gap: var(--space-1);
-        padding-bottom: 4px;
-        background: var(--panel);
+      .cache-toggle {
+        flex: none;
+        padding: 0 6px;
+        line-height: 18px;
       }
-      .nav-tools input,
-      .nav-tools select {
+      .cache-filter {
+        flex: none;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .cache-filter input {
+        width: 100%;
+        min-width: 0;
         font-size: var(--font-hint);
         padding: 3px 5px;
       }
-      .group-head {
-        display: flex;
+      .cache-body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 4px;
+      }
+      .cache-aside.collapsed .cache-head {
+        flex-direction: column;
         align-items: center;
-        justify-content: space-between;
-        padding: 2px 4px;
+        padding: 6px 4px;
+        border-bottom: 0;
+      }
+      .cache-aside.collapsed .cache-head strong {
+        writing-mode: vertical-rl;
         font-size: var(--font-hint);
         letter-spacing: 0.05em;
         text-transform: uppercase;
         color: var(--muted);
       }
-      .group-head button {
+      .workspace {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+        display: grid;
+        grid-template-rows: minmax(170px, 0.42fr) minmax(0, 1fr);
+        gap: 10px;
+      }
+      .lists-row {
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .mobile-tabs {
+        display: none;
+      }
+      .panels {
+        flex: 1;
+        min-height: 0;
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 10px;
+      }
+      .panel {
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--panel);
+        overflow: hidden;
+      }
+      .panel-head {
+        flex: none;
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .panel-head strong {
+        min-width: 0;
+        font-size: var(--font-label);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .panel-head .count {
+        font-size: var(--font-hint);
+        color: var(--muted);
+      }
+      .panel-head button {
+        flex: none;
+        margin-left: auto;
         padding: 0 7px;
         line-height: 18px;
+      }
+      .panel-filters {
+        flex: none;
+        display: grid;
+        gap: var(--space-1);
+        padding: 6px 8px;
+        border-bottom: 1px solid var(--border);
+      }
+      .panel-filters input,
+      .panel-filters select {
+        width: 100%;
+        min-width: 0;
+        font-size: var(--font-hint);
+        padding: 3px 5px;
+      }
+      .panel-body {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+      }
+      .panel-body virtual-list {
+        flex: 1;
+        min-width: 0;
+        min-height: 0;
+      }
+      .empty {
+        padding: var(--space-2);
+        font-size: var(--font-label);
+        color: var(--muted);
       }
       .cache-group {
         display: grid;
@@ -216,33 +344,6 @@ export class SettingsConnections extends LitElement {
         color: var(--muted);
         border-color: var(--border-strong);
       }
-      .row {
-        display: flex;
-        gap: 2px;
-        align-items: stretch;
-      }
-      .item {
-        flex: 1;
-        min-width: 0;
-        display: flex;
-        flex-direction: column;
-        align-items: flex-start;
-        text-align: left;
-        background: transparent;
-        border: 1px solid transparent;
-        padding: 3px 6px;
-      }
-      .line {
-        display: flex;
-        gap: var(--space-1);
-        align-items: center;
-        width: 100%;
-        min-width: 0;
-      }
-      .line .name {
-        flex: 1;
-        min-width: 0;
-      }
       .badge {
         flex: 0 0 auto;
         border: 1px solid var(--border);
@@ -254,32 +355,9 @@ export class SettingsConnections extends LitElement {
         letter-spacing: 0.03em;
         color: var(--muted);
       }
-      .badge.type-chat {
-        color: var(--accent);
-        border-color: var(--accent);
-      }
-      .badge.type-image {
-        color: var(--success);
-        border-color: var(--success);
-      }
-      .badge.type-multimodal {
-        color: var(--dialogue);
-        border-color: var(--dialogue);
-      }
-      .badge.type-image_textgen {
-        color: var(--muted);
-        border-color: var(--border-strong);
-      }
       .badge.over {
         color: var(--accent);
         border-color: var(--accent);
-      }
-      .item:hover {
-        border-color: var(--border);
-      }
-      .item.selected {
-        border-color: var(--accent);
-        background: rgba(124, 156, 255, 0.08);
       }
       .name {
         max-width: 100%;
@@ -296,36 +374,71 @@ export class SettingsConnections extends LitElement {
         text-overflow: ellipsis;
         white-space: nowrap;
       }
-      .del {
-        padding: 0 5px;
-        color: var(--danger);
-        border-color: transparent;
-        background: transparent;
-      }
-      .del:hover {
-        color: var(--danger);
-        border-color: var(--danger);
-      }
-      .copy {
-        padding: 0 5px;
-        color: var(--muted);
-        border-color: transparent;
-        background: transparent;
-      }
-      .copy:hover {
-        color: var(--text);
-        border-color: var(--border);
-      }
       main {
+        min-width: 0;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+      }
+      .editor-panel {
         flex: 1;
         min-width: 0;
         min-height: 0;
-        overflow: auto;
-        padding: 2px 4px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-lg);
+        background: var(--panel);
       }
-      h3 {
-        margin: 0 0 8px;
+      .editor-head {
+        flex: none;
+        padding: 8px 10px;
+        border-bottom: 1px solid var(--border);
+      }
+      .editor-head h3 {
+        margin: 0;
         font-size: var(--font-title);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .editor-form {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        flex-direction: column;
+      }
+      .editor-body {
+        flex: 1;
+        min-height: 0;
+        overflow: auto;
+        padding: 10px;
+      }
+      .editor-foot {
+        flex: none;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: flex-start;
+        gap: var(--space-2);
+        padding: 8px 10px;
+        border-top: 1px solid var(--border);
+      }
+      .editor-status {
+        flex: 1 1 220px;
+        min-width: 0;
+        max-height: 4em;
+        overflow-y: auto;
+        font-size: var(--font-label);
+      }
+      .editor-actions {
+        flex: 0 0 auto;
+        margin-left: auto;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
       }
       h4 {
         margin: 4px 0;
@@ -336,15 +449,11 @@ export class SettingsConnections extends LitElement {
         display: grid;
         gap: 6px;
       }
-      form.grid {
+      .form-grid {
         display: grid;
         grid-template-columns: repeat(2, minmax(0, 1fr));
         gap: var(--space-2);
-        max-width: 860px;
         align-items: start;
-      }
-      .full {
-        grid-column: 1 / -1;
       }
       input,
       select,
@@ -368,6 +477,40 @@ export class SettingsConnections extends LitElement {
       .ok {
         color: var(--success);
       }
+      .default-menu {
+        display: grid;
+        gap: 3px;
+        min-width: 180px;
+      }
+      .default-menu-title {
+        font-size: var(--font-label);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+      .default-menu-hint {
+        margin-bottom: 2px;
+        font-size: var(--font-hint);
+        color: var(--muted);
+      }
+      .default-role {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        padding: 2px 4px;
+        border-radius: var(--radius-sm);
+        cursor: pointer;
+      }
+      .default-role.disabled {
+        opacity: 0.45;
+        cursor: default;
+      }
+      .default-role input {
+        width: auto;
+        margin: 0;
+        padding: 0;
+        accent-color: var(--accent);
+      }
 
       .endpoint-box {
         border: 1px solid var(--border);
@@ -377,20 +520,63 @@ export class SettingsConnections extends LitElement {
         gap: 6px;
       }
       .status {
-        grid-column: 1 / -1;
         font-size: var(--font-label);
-        border-top: 1px dashed var(--border);
-        padding-top: 6px;
       }
-      @media (max-width: 780px) {
+      @media (max-width: 860px) {
         :host {
           flex-direction: column;
         }
-        nav {
+        .cache-aside,
+        .cache-aside.collapsed {
           flex: 0 0 auto;
-          max-height: 38vh;
         }
-        .grid {
+        .cache-aside.collapsed .cache-head {
+          flex-direction: row;
+          align-items: center;
+          padding: 6px 8px;
+          border-bottom: 0;
+        }
+        .cache-aside.collapsed .cache-head strong {
+          writing-mode: horizontal-tb;
+          font-size: var(--font-label);
+          letter-spacing: normal;
+          text-transform: none;
+          color: var(--text);
+        }
+        .cache-aside:not(.collapsed) .cache-body {
+          max-height: 220px;
+        }
+        .workspace {
+          flex: 1;
+          display: flex;
+          flex-direction: column;
+          gap: 10px;
+        }
+        .mobile-tabs {
+          display: block;
+          flex: none;
+        }
+        .lists-row {
+          flex: 0 0 auto;
+        }
+        .panels {
+          display: block;
+          height: clamp(180px, 34vh, 320px);
+        }
+        .panel {
+          display: none;
+          height: 100%;
+        }
+        .panel.active {
+          display: flex;
+        }
+        main {
+          flex: 1;
+          min-height: 0;
+        }
+      }
+      @media (max-width: 1000px) {
+        .form-grid {
           grid-template-columns: 1fr;
         }
       }
@@ -457,15 +643,21 @@ export class SettingsConnections extends LitElement {
   declare _apiBaseURL: string;
   declare _apiEndpointMode: "api" | "client" | "fixed" | "bridge";
   declare _apiClientSource: "auto" | "proxy" | "remote" | "hint";
-  declare _navQuery: string;
-  declare _navType: string;
+  declare _secretQuery: string;
+  declare _apiQuery: string;
+  declare _connectionQuery: string;
+  declare _connectionTypeFilter: string;
+  declare _cacheQuery: string;
+  declare _cacheCollapsed: boolean;
+  declare _mobileList: MobileList;
+  declare _defaultMenu: ConnectionDefaultMenu | null;
 
   constructor() {
     super();
     this._apis = [];
     this._connections = [];
     this._cacheGroups = [];
-    this._profileDefaults = { party: 0, image: 0, image_text: 0 };
+    this._profileDefaults = { party: 0, universe: 0, image: 0, image_text: 0 };
     this._secrets = [];
     this._providers = [];
     this._clientInfo = null;
@@ -482,8 +674,14 @@ export class SettingsConnections extends LitElement {
     this._connectionModel = "";
     this._connectionProvider = "";
     this._imageDefaults = {};
-    this._navQuery = "";
-    this._navType = "";
+    this._secretQuery = "";
+    this._apiQuery = "";
+    this._connectionQuery = "";
+    this._connectionTypeFilter = "";
+    this._cacheQuery = "";
+    this._cacheCollapsed = defaultCacheCollapsed();
+    this._mobileList = "connections";
+    this._defaultMenu = null;
     this._apiProtocol = "openai";
     this._apiBaseURL = "";
     this._apiEndpointMode = "api";
@@ -502,6 +700,14 @@ export class SettingsConnections extends LitElement {
     this.detachProfile?.();
     this.detachProfile = undefined;
     super.disconnectedCallback();
+  }
+
+  // The shell keeps the header/footer fixed; a new selection starts the
+  // scrollable body at the top instead of inheriting the previous offset.
+  protected updated(changed: Map<PropertyKey, unknown>): void {
+    if (!changed.has("_selection")) return;
+    const body = this.renderRoot.querySelector(".editor-body");
+    if (body) body.scrollTop = 0;
   }
 
   private async load(): Promise<void> {
@@ -551,18 +757,46 @@ export class SettingsConnections extends LitElement {
     if (sel.kind === "secret" && sel.name !== null && !this._secrets.some((s) => s.name === sel.name)) {
       this._selection = null;
     }
+    const menu = this._defaultMenu;
+    if (menu && !this._connections.some((c) => c.id === menu.connectionId)) {
+      this._defaultMenu = null;
+    }
   }
 
   apiFor(id: number): API | undefined {
     return this._apis.find((a) => a.id === id);
   }
 
-  setNavQuery(value: string): void {
-    this._navQuery = value;
+  setSecretQuery(value: string): void {
+    this._secretQuery = value;
   }
 
-  setNavType(value: string): void {
-    this._navType = value;
+  setAPIQuery(value: string): void {
+    this._apiQuery = value;
+  }
+
+  setConnectionQuery(value: string): void {
+    this._connectionQuery = value;
+  }
+
+  setConnectionTypeFilter(value: string): void {
+    this._connectionTypeFilter = value;
+  }
+
+  setCacheQuery(value: string): void {
+    this._cacheQuery = value;
+  }
+
+  toggleCache(): void {
+    this._cacheCollapsed = !this._cacheCollapsed;
+  }
+
+  /** Typed virtual-list selection key; a new-item selection stays unselected. */
+  selectedKey(kind: Selection["kind"]): string | null {
+    const sel = this._selection;
+    if (!sel || sel.kind !== kind) return null;
+    if (sel.kind === "secret") return sel.name === null ? null : `secret:${sel.name}`;
+    return sel.id === null ? null : `${sel.kind}:${sel.id}`;
   }
 
   apiLabel(id: number): string {
@@ -605,6 +839,15 @@ export class SettingsConnections extends LitElement {
     publishChange("connections");
   }
 
+  /** One popover at a time, anchored to the clicked row star. */
+  openDefaultMenu(connectionId: number, anchor: HTMLElement): void {
+    this._defaultMenu = { connectionId, anchor };
+  }
+
+  closeDefaultMenu(): void {
+    this._defaultMenu = null;
+  }
+
   /**
    * Quick set for one profile default through the shared sparse profile patch.
    * Selecting the current value is a no-op, so an unset default stays absent
@@ -621,10 +864,9 @@ export class SettingsConnections extends LitElement {
       const { config, clear } = profileDefaultPatch(need, value);
       const saved = await saveUserConfig(config, clear);
       this._profileDefaults = profileConnectionDefaults(saved);
+      const label = profileDefaultLabel(need);
       this._ok =
-        value > 0
-          ? `${need.replace("_", " ")} default saved`
-          : `${need.replace("_", " ")} default unset`;
+        value > 0 ? `${label} default saved` : `${label} default unset`;
     } catch (err) {
       this._profileDefaults = previous;
       this._error = errorMessage(err);
@@ -639,10 +881,16 @@ export class SettingsConnections extends LitElement {
   }
 
   select(kind: Selection["kind"], key: string | number | null): void {
+    this.closeDefaultMenu();
     this._error = "";
     this._ok = "";
     this._test = null;
     this.catalog.clearError();
+    // Cache members live outside the compact tab strip; selecting one reveals
+    // the Connections panel instead of leaving the active tab on another list.
+    if (kind === "connection" && mediaMatches("(max-width: 860px)")) {
+      this._mobileList = "connections";
+    }
     if (kind === "secret") {
       this._selection = { kind, name: key as string | null };
       this.providerCatalog.reset();
@@ -920,33 +1168,77 @@ export class SettingsConnections extends LitElement {
     }
   }
 
+  private emptyEditor(title: string, message: string) {
+    return renderEditorShell(
+      title,
+      {
+        body: html`<div class="muted">${message}</div>`,
+        footer: html``,
+        submit: (e: Event) => e.preventDefault(),
+      },
+      renderEditorStatus(this),
+    );
+  }
+
   private renderEditor() {
     const sel = this._selection;
     if (!sel) {
-      return html`<div class="muted">Select an item on the left, or create one with a + button.</div>`;
+      return this.emptyEditor(
+        "Connections",
+        "Select an item on the left, or create one with a + button.",
+      );
     }
     if (sel.kind === "secret") return renderSecretForm(this, sel.name);
     if (sel.kind === "api") {
       if (sel.id === null) return renderAPIForm(this);
       const a = this.selectedAPI();
-      return a ? renderAPIForm(this, a) : html`<div class="muted">API not found.</div>`;
+      return a ? renderAPIForm(this, a) : this.emptyEditor("Provider endpoint", "API not found.");
     }
     if (sel.id === null) return renderConnectionForm(this);
     const c = this.selectedConnection();
-    return c ? renderConnectionForm(this, c) : html`<div class="muted">Connection not found.</div>`;
+    return c ? renderConnectionForm(this, c) : this.emptyEditor("Connection", "Connection not found.");
   }
 
   render() {
+    const counts = {
+      secrets: filterSecrets(this._secrets, this._secretQuery).length,
+      apis: filterAPIs(this._apis, this._apiQuery).length,
+      connections: filterConnections(
+        this._connections,
+        this._connectionQuery,
+        this._connectionTypeFilter,
+        (id) => this.apiLabel(id),
+      ).length,
+    };
     return html`
       <datalist id="secretNames">
         ${this._secrets.map((s) => html`<option value=${s.name}></option>`)}
       </datalist>
-      ${renderConnectionNav(this)}
-      <main>
-        ${this._error ? html`<div class="error">${this._error}</div>` : null}
-        ${this._ok ? html`<div class="ok">${this._ok}</div>` : null}
-        ${this.renderEditor()}
-      </main>
+      ${renderCacheAside(this)}
+      <div class="workspace">
+        <div class="lists-row">
+          <ui-tabs
+            class="mobile-tabs"
+            panel-prefix="connections-"
+            .tabs=${[
+              { id: "secrets", label: `Secrets (${counts.secrets})` },
+              { id: "apis", label: `APIs (${counts.apis})` },
+              { id: "connections", label: `Connections (${counts.connections})` },
+            ]}
+            .active=${this._mobileList}
+            @tab-change=${(e: CustomEvent<string>) => {
+              this.closeDefaultMenu();
+              this._mobileList = e.detail as MobileList;
+            }}
+          ></ui-tabs>
+          <div class="panels" @list-scroll=${() => this.closeDefaultMenu()}>
+            ${renderSecretsPanel(this)} ${renderAPIsPanel(this)}
+            ${renderConnectionsPanel(this)}
+          </div>
+        </div>
+        <main>${this.renderEditor()}</main>
+      </div>
+      ${renderDefaultMenu(this)}
     `;
   }
 }

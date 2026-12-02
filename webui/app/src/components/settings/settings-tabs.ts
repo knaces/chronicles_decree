@@ -1,16 +1,16 @@
 // Shared Settings tab catalog for the Settings screen and menu submenus.
 //
-// Connections, the global queue, and image defaults are one **Generation**
-// workspace: they are the providers -> connections -> queue -> image-defaults
-// setup flow, edited as panes behind a shared sub-navigation. Generation is a
-// top-level menu entry (not a Settings tab); the pane ids stay valid deep links
-// and map onto the workspace (see generationPane).
+// Connections, defaults, the global queue, and image settings are one
+// **Generation** workspace: the providers -> connections -> defaults -> queue
+// -> images setup flow, edited as panes behind a shared sub-navigation.
+// Generation is a top-level menu entry (not a Settings tab); the pane ids stay
+// valid deep links and map onto the workspace (see generationPane).
 import type { SettingsTab } from "../../router";
 
 export type { SettingsTab } from "../../router";
 
 /** Panes inside the Generation workspace. */
-export type GenerationPane = "connections" | "queue" | "images";
+export type GenerationPane = "connections" | "defaults" | "queue" | "images";
 
 export interface GenerationPaneDef {
   id: GenerationPane;
@@ -24,6 +24,11 @@ export const GENERATION_PANES: GenerationPaneDef[] = [
     id: "connections",
     label: "Connections",
     hint: "Providers, APIs, secrets, and the model connections that back them.",
+  },
+  {
+    id: "defaults",
+    label: "Defaults",
+    hint: "Profile fallbacks for party, universe, and image calls plus media network policy.",
   },
   {
     id: "queue",
@@ -42,6 +47,7 @@ export const GENERATION_PANES: GenerationPaneDef[] = [
 const GENERATION_ALIASES: Record<string, GenerationPane> = {
   generation: "queue",
   connections: "connections",
+  defaults: "defaults",
   queue: "queue",
   images: "images",
 };

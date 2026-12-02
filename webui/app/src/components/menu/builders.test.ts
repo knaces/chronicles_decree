@@ -48,12 +48,19 @@ describe("menu builders", () => {
     );
     expect(panes.map((pane) => pane.id)).toEqual([
       "settings:connections",
+      "settings:defaults",
       "settings:queue",
       "settings:images",
     ]);
-    expect(panes.map((pane) => pane.label)).toEqual(["Connections", "Global Queue", "Images"]);
+    expect(panes.map((pane) => pane.label)).toEqual([
+      "Connections",
+      "Defaults",
+      "Global Queue",
+      "Images",
+    ]);
     expect(panes[0].command).toEqual({ type: "open-settings", tab: "connections" });
-    expect(panes[1].command).toEqual({ type: "open-settings", tab: "queue" });
+    expect(panes[1].command).toEqual({ type: "open-settings", tab: "defaults" });
+    expect(panes[2].command).toEqual({ type: "open-settings", tab: "queue" });
   });
 
   it("omits Users and admin tabs for regular users", () => {

@@ -32,6 +32,7 @@ export type SettingsTab =
   | "quickreplies"
   | "generation"
   | "connections"
+  | "defaults"
   | "queue"
   | "images"
   | "compression"

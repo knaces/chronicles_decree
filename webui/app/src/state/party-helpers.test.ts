@@ -3,6 +3,7 @@ import type { PartyConfig, PartySettings } from "../api/types";
 import {
   chatPartyPatch,
   effectiveParty,
+  profileGenerationPatch,
   profilePartyPatch,
   settingsDraft,
   triggerConfig,
@@ -205,6 +206,17 @@ describe("party settings draft", () => {
     expect(patch.custom).toBe(1);
     expect(patch.party_generation).toBeUndefined();
     expect(patch.universe_generation).toBeUndefined();
+  });
+
+  it("omits the universe connection from the profile generation block", () => {
+    const draft = settingsDraft({}, effective);
+    const patch = profileGenerationPatch({ ...draft, universe_party_connection: 9 });
+    const universe = patch.universe_generation as {
+      party: Record<string, unknown>;
+    };
+    expect(universe.party.connection_id).toBeUndefined();
+    expect(universe.party.pacing).toEqual({ index: draft.pacing_index });
+    expect(patch.party_generation).toBeDefined();
   });
 
   it("carries the party display mode through the draft and patch", () => {

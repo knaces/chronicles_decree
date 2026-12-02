@@ -1,12 +1,17 @@
 import { describe, expect, it } from "vitest";
 import {
+  assignedDefaultRoles,
+  connectionDefaultRoles,
+  connectionNeedForRole,
   connectionOptions,
   connectionsFor,
   isChatCapable,
   isImageCapable,
   isImageTextCapable,
   profileConnectionDefaults,
+  profileDefaultLabel,
   profileDefaultPatch,
+  profileDefaultsPatch,
 } from "./connections";
 import type { Connection } from "../api/types";
 
@@ -54,15 +59,18 @@ describe("profile connection defaults", () => {
   it("reads the existing owners and leaves absent defaults unset", () => {
     expect(profileConnectionDefaults(undefined)).toEqual({
       party: 0,
+      universe: 0,
       image: 0,
       image_text: 0,
     });
     const config = {
       connections: { party_response_connection: 4, party_generation_connection: 5 },
+      universe_generation: { party: { connection_id: 7 }, user: { header: "x" } },
       image: { image_connection: 6 },
     };
     expect(profileConnectionDefaults(config)).toEqual({
       party: 5,
+      universe: 7,
       image: 6,
       image_text: 0,
     });
@@ -70,6 +78,50 @@ describe("profile connection defaults", () => {
     expect(
       profileConnectionDefaults({ connections: { party_response_connection: 7 } }).party,
     ).toBe(7);
+  });
+
+  it("maps roles to the capability that serves them", () => {
+    expect(connectionNeedForRole("party")).toBe("chat");
+    expect(connectionNeedForRole("universe")).toBe("chat");
+    expect(connectionNeedForRole("image")).toBe("image");
+    expect(connectionNeedForRole("image_text")).toBe("image_text");
+    expect(profileDefaultLabel("universe")).toBe("universe reaction");
+  });
+
+  it("lists assignable roles by capability", () => {
+    expect(connectionDefaultRoles(conn({ type: "chat" }))).toEqual([
+      "party",
+      "universe",
+      "image_text",
+    ]);
+    expect(connectionDefaultRoles(conn({ type: "image" }))).toEqual(["image"]);
+    expect(connectionDefaultRoles(conn({ type: "image_textgen" }))).toEqual(["image_text"]);
+    expect(
+      connectionDefaultRoles(
+        conn({ type: "multimodal", config: { multimodal: { image: true } } }),
+      ),
+    ).toEqual(["party", "universe", "image", "image_text"]);
+    expect(connectionDefaultRoles(conn({ type: "multimodal" }))).toEqual([
+      "party",
+      "universe",
+      "image_text",
+    ]);
+  });
+
+  it("reports only roles where the connection is the stored default", () => {
+    const defaults = { party: 1, universe: 2, image: 3, image_text: 4 };
+    expect(assignedDefaultRoles(conn({ id: 1, type: "chat" }), defaults)).toEqual(["party"]);
+    expect(
+      assignedDefaultRoles(
+        conn({ id: 2, type: "multimodal", config: { multimodal: { image: true } } }),
+        defaults,
+      ),
+    ).toEqual(["universe"]);
+    expect(assignedDefaultRoles(conn({ id: 3, type: "image" }), defaults)).toEqual(["image"]);
+    expect(assignedDefaultRoles(conn({ id: 4, type: "chat" }), defaults)).toEqual([
+      "image_text",
+    ]);
+    expect(assignedDefaultRoles(conn({ id: 9, type: "chat" }), defaults)).toEqual([]);
   });
 
   it("writes only the selected type's owner keys", () => {
@@ -80,6 +132,10 @@ describe("profile connection defaults", () => {
           party_generation_connection: 9,
         },
       },
+      clear: [],
+    });
+    expect(profileDefaultPatch("universe", 4)).toEqual({
+      config: { universe_generation: { party: { connection_id: 4 } } },
       clear: [],
     });
     expect(profileDefaultPatch("image", 3)).toEqual({
@@ -98,6 +154,10 @@ describe("profile connection defaults", () => {
   });
 
   it("clears only the selected type so an unset default stays unset", () => {
+    expect(profileDefaultPatch("universe", 0)).toEqual({
+      config: {},
+      clear: ["universe_generation.party.connection_id"],
+    });
     expect(profileDefaultPatch("image", 0)).toEqual({
       config: {},
       clear: ["image.image_connection"],
@@ -109,6 +169,31 @@ describe("profile connection defaults", () => {
     expect(profileDefaultPatch("party", 0)).toEqual({
       config: {},
       clear: ["connections.party_response_connection", "connections.party_generation_connection"],
+    });
+  });
+
+  it("writes several roles and omits unchanged ones against an initial read", () => {
+    expect(
+      profileDefaultsPatch({ party: 1, universe: 2, image: 3, image_text: 4 }),
+    ).toEqual({
+      config: {
+        connections: {
+          party_response_connection: 1,
+          party_generation_connection: 1,
+        },
+        universe_generation: { party: { connection_id: 2 } },
+        image: { image_connection: 3, image_text_connection: 4 },
+      },
+      clear: [],
+    });
+    expect(
+      profileDefaultsPatch(
+        { party: 5, universe: 0, image: 3, image_text: 0 },
+        { party: 5, universe: 2, image: 3, image_text: 4 },
+      ),
+    ).toEqual({
+      config: {},
+      clear: ["universe_generation.party.connection_id", "image.image_text_connection"],
     });
   });
 });

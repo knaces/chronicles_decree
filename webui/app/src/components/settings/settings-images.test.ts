@@ -29,6 +29,7 @@ vi.mock("../../state/connections", () => ({
 
 import "./settings-images";
 import type { SettingsImages } from "./settings-images";
+import { PROFILE_IMAGE_KEYS } from "./override-domains";
 import type { SeedStatus } from "../../api/types";
 
 function imageProfile(image: Record<string, unknown>) {
@@ -110,8 +111,28 @@ describe("settings images", () => {
     expect(field(el, "steps").querySelector(".badge")?.textContent?.trim()).toBe("inherited");
   });
 
+  it("leaves connection and proxy defaults to Generation -> Defaults", async () => {
+    const el = await mount({ image_steps: 28 });
+    const text = el.shadowRoot!.textContent ?? "";
+    expect(text).toContain("Settings → Generation → Defaults");
+    expect(el.shadowRoot!.querySelectorAll("ui-picker")).toHaveLength(0);
+    expect(text).not.toContain("image connection");
+    expect(text).not.toContain("image text connection");
+    expect(text).not.toContain("trust HTTP proxy");
+    for (const key of ["image_connection", "image_text_connection", "trust_proxy"] as const) {
+      expect(PROFILE_IMAGE_KEYS).not.toContain(key);
+    }
+    expect(PROFILE_IMAGE_KEYS).toContain("image_steps");
+  });
+
   it("saves only resolved fields", async () => {
-    const el = await mount({ image_steps: 40, image_prompt: "{{prompt}}" });
+    const el = await mount({
+      image_steps: 40,
+      image_prompt: "{{prompt}}",
+      image_connection: 3,
+      image_text_connection: 4,
+      trust_proxy: true,
+    });
     const save = [...el.shadowRoot!.querySelectorAll("button")].find(
       (button) => button.textContent?.trim() === "save image defaults",
     ) as HTMLButtonElement;
@@ -126,5 +147,9 @@ describe("settings images", () => {
     // Missing leaves are not materialized from the effective layer.
     expect(patch.image.image_width).toBeUndefined();
     expect(patch.image.image_textgen_pre).toBeUndefined();
+    // The connection and proxy leaves belong to Generation -> Defaults.
+    expect(patch.image.image_connection).toBeUndefined();
+    expect(patch.image.image_text_connection).toBeUndefined();
+    expect(patch.image.trust_proxy).toBeUndefined();
   });
 });

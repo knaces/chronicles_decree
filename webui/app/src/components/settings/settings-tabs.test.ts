@@ -35,11 +35,16 @@ describe("settings tab catalog", () => {
 
   it("keeps Generation out of the Settings tabs while the workspace panes remain", () => {
     const ids = availableSettingsTabs(false).map((tab) => tab.id);
-    for (const id of ["generation", "connections", "queue", "images"]) {
+    for (const id of ["generation", "connections", "defaults", "queue", "images"]) {
       expect(ids).not.toContain(id);
     }
     expect(SETTINGS_TABS.some((tab) => tab.id === "generation")).toBe(false);
-    expect(GENERATION_PANES.map((pane) => pane.id)).toEqual(["connections", "queue", "images"]);
+    expect(GENERATION_PANES.map((pane) => pane.id)).toEqual([
+      "connections",
+      "defaults",
+      "queue",
+      "images",
+    ]);
     for (const pane of GENERATION_PANES) {
       expect(pane.label.length).toBeGreaterThan(0);
       expect(pane.hint.length).toBeGreaterThan(0);
@@ -49,6 +54,7 @@ describe("settings tab catalog", () => {
   it("maps legacy tab ids onto the workspace panes", () => {
     expect(generationPane("generation")).toBe("queue");
     expect(generationPane("connections")).toBe("connections");
+    expect(generationPane("defaults")).toBe("defaults");
     expect(generationPane("queue")).toBe("queue");
     expect(generationPane("images")).toBe("images");
     expect(generationPane("profile")).toBeNull();

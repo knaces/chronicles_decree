@@ -10,6 +10,10 @@ vi.mock("./settings-connections", () => {
   stubElement("settings-connections");
   return {};
 });
+vi.mock("./settings-defaults", () => {
+  stubElement("settings-defaults");
+  return {};
+});
 vi.mock("./settings-generation", () => {
   stubElement("settings-generation");
   return {};
@@ -36,9 +40,12 @@ async function mount(initialTab: SettingsTab | ""): Promise<SettingsScreen> {
 }
 
 function paneTags(el: SettingsScreen): string[] {
-  return ["settings-connections", "settings-generation", "settings-images"].filter(
-    (tag) => el.shadowRoot!.querySelector(tag) !== null,
-  );
+  return [
+    "settings-connections",
+    "settings-defaults",
+    "settings-generation",
+    "settings-images",
+  ].filter((tag) => el.shadowRoot!.querySelector(tag) !== null);
 }
 
 function tabsHost(el: SettingsScreen, id: string): HTMLElement {
@@ -111,6 +118,22 @@ describe("settings generation workspace", () => {
     workspaceButton(el, "Connections").click();
     await el.updateComplete;
     expect(paneTags(el)).toEqual(["settings-connections"]);
+  });
+
+  it("opens the defaults pane from a hint link event", async () => {
+    const el = await mount("profile");
+    const profile = el.shadowRoot!.querySelector("settings-profile")!;
+    profile.dispatchEvent(
+      new CustomEvent("open-generation-pane", {
+        detail: "defaults",
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await el.updateComplete;
+    expect(paneTags(el)).toEqual(["settings-defaults"]);
+    expect(headerTitle(el)).toBe("Generation");
+    expect(workspaceButton(el, "Defaults").getAttribute("aria-selected")).toBe("true");
   });
 
   it("does not put a pane id in the top-level strip", async () => {

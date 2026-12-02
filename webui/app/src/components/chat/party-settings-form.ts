@@ -284,17 +284,19 @@ export class PartySettingsForm extends LitElement {
         <section>
           <h4>Party generation</h4>
           <div class="grid primary">
-            <label>connection <ui-help
-              label="party connection"
-              text="Connection used for party replies. One connection covers both single and grouped calls; the chat method only changes how the model is asked."
-            ></ui-help>
-              ${this.connectionSelect(
-                d.generation_connection,
-                (id) => this.patchDraft({ response_connection: id, generation_connection: id, group_connection: "party" }),
-                "chat connection",
-                chat,
-              )}
-            </label>
+            ${chat
+              ? html`<label>connection <ui-help
+                  label="party connection"
+                  text="Connection used for party replies. One connection covers both single and grouped calls; the chat method only changes how the model is asked."
+                ></ui-help>
+                  ${this.connectionSelect(
+                    d.generation_connection,
+                    (id) => this.patchDraft({ response_connection: id, generation_connection: id, group_connection: "party" }),
+                    "chat connection",
+                    chat,
+                  )}
+                </label>`
+              : null}
             <label>method <ui-help
               label="party method"
               text="grouped asks once and parses <turn> blocks; individual calls each triggered member concurrently; individual-turn picks one triggered member per round."
@@ -345,16 +347,18 @@ export class PartySettingsForm extends LitElement {
         <section>
           <h4>Universe generation</h4>
           <div class="grid primary">
-            <label>connection <ui-help
-              label="universe reaction connection"
-              text="Optional connection override for universe reaction calls. Inherit uses the chat connection, which keeps the prompt cache warm."
-            ></ui-help>
-              ${this.connectionSelect(
-                d.universe_party_connection,
-                (id) => this.patchDraft({ universe_party_connection: id }),
-                "inherit chat connection",
-              )}
-            </label>
+            ${chat
+              ? html`<label>connection <ui-help
+                  label="universe reaction connection"
+                  text="Optional connection override for universe reaction calls. Inherit uses the chat connection, which keeps the prompt cache warm."
+                ></ui-help>
+                  ${this.connectionSelect(
+                    d.universe_party_connection,
+                    (id) => this.patchDraft({ universe_party_connection: id }),
+                    "inherit chat connection",
+                  )}
+                </label>`
+              : null}
             <label>method <ui-help
               label="universe response method"
               text="user writes the scene reply itself with party turns inline (no extra call); grouped makes one reaction call; individual makes one call per party message."

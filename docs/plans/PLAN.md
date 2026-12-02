@@ -25,7 +25,6 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 
 ## Deferred
 
-- **D-073 connection row redesign** - name-as-title/id-as-meta rows and the full IA redesign; see [connections.md](connections.md).
 - **D-087 Windows companion bundling** - embed Python plus a prebuilt venv, or a frozen/venv-zip alternative; see [packaging.md](packaging.md).
 - **D-107 sharing repository naming** - deterministic `[prefix]_name_[user].json` names; see [sharing.md](sharing.md).
 - **D-119 retrieval scoring** - BM25/RRF/vector corpus and trigger semantics; see [retrieval.md](retrieval.md).

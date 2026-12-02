@@ -3,7 +3,6 @@ import { sharedStyles, uiStyles, formStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
 import { loadProfile, patchProfile } from "../../state/profile";
-import { connections, connectionsFor } from "../../state/connections";
 import { effectiveParty, profileGenerationPatch, profilePartyPatch, settingsDraft } from "../../state/party";
 import type { PartySettingsDraft } from "../../state/party";
 import { normalizeInstructGrouping } from "../../state/grouping";
@@ -19,7 +18,6 @@ import {
 import { loadEffectiveConfig } from "../../state/effective";
 import type {
   Character,
-  Connection,
   InstructGrouping,
   PromptbookEntry,
   SeedStatus,
@@ -67,8 +65,6 @@ export class SettingsProfile extends LitElement {
     _grouping: { state: true },
     _scroll: { state: true },
     _pacingOptions: { state: true },
-    _connections: { state: true },
-    _connDefaults: { state: true },
     _seeds: { state: true },
     _seedBusy: { state: true },
     _error: { state: true },
@@ -201,6 +197,18 @@ export class SettingsProfile extends LitElement {
         font-size: var(--font-label);
         color: var(--muted);
       }
+      .link {
+        padding: 0 4px;
+        font-size: calc(var(--font-hint) - 1px);
+        line-height: 16px;
+        color: var(--muted);
+        border-color: transparent;
+        background: transparent;
+      }
+      .link:hover {
+        color: var(--accent);
+        border-color: var(--border);
+      }
     `,
   ];
 
@@ -215,8 +223,6 @@ export class SettingsProfile extends LitElement {
   declare _grouping: InstructGrouping;
   declare _scroll: Record<string, unknown>;
   declare _pacingOptions: string[];
-  declare _connections: Connection[];
-  declare _connDefaults: Record<string, unknown>;
   declare _error: string;
   declare _saved: string;
   declare _resetConnections: boolean;
@@ -235,8 +241,6 @@ export class SettingsProfile extends LitElement {
     this._grouping = {};
     this._scroll = {};
     this._pacingOptions = [];
-    this._connections = [];
-    this._connDefaults = {};
     this._error = "";
     this._saved = "";
     this._resetConnections = false;
@@ -250,11 +254,10 @@ export class SettingsProfile extends LitElement {
 
   private async load(forceProfile = false): Promise<void> {
     try {
-      const [profile, chars, books, conns, seeds, effective] = await Promise.all([
+      const [profile, chars, books, seeds, effective] = await Promise.all([
         loadProfile(forceProfile),
         api.characters.list(),
         api.promptbook.list(),
-        connections.load().then((list) => connectionsFor(list, "chat")),
         loadSeeds(),
         loadEffectiveConfig(forceProfile),
       ]);
@@ -263,7 +266,6 @@ export class SettingsProfile extends LitElement {
       this._note = profile.note || DEFAULT_NOTE;
       this._chars = chars.characters;
       this._books = books.entries;
-      this._connections = conns;
       const config = profile.config;
       const selected = new Set((config.characters as string[]) ?? []);
       const booksSel = new Set((config.promptbook as string[]) ?? []);
@@ -277,18 +279,9 @@ export class SettingsProfile extends LitElement {
       this._party = party;
       this._partyDraft = settingsDraft(party, effectiveParty(party, generation, effective.party), generation);
       this._pacingOptions = effective.party.universe_generation.party.pacing.select ?? [];
-      this._connDefaults = { ...((config.connections as Record<string, unknown>) ?? {}) };
       // The profile image/scroll domains are materialized full values; the
       // effective read is the server-resolved view of the same profile.
       this._scroll = { ...((effective.scroll ?? {}) as Record<string, unknown>) };
-      // Profile party connection defaults live in config.connections; the
-      // single editor field mirrors that value for both call kinds.
-      const partyConnection =
-        Number(this._connDefaults.party_generation_connection) ||
-        Number(this._connDefaults.party_response_connection) ||
-        0;
-      this._partyDraft.response_connection = partyConnection;
-      this._partyDraft.generation_connection = partyConnection;
       // The profile stores the full delimiter map; an empty value removes a
       // side. Only pre-seed profiles can be missing keys.
       this._grouping = normalizeInstructGrouping(config.instruct_grouping);
@@ -386,13 +379,6 @@ export class SettingsProfile extends LitElement {
             ? profilePartyPatch(this._partyDraft, this._party)
             : this._party,
           ...(this._partyDraft ? profileGenerationPatch(this._partyDraft) : {}),
-          connections: this._partyDraft
-            ? {
-                ...this._connDefaults,
-                party_response_connection: this._partyDraft.generation_connection,
-                party_generation_connection: this._partyDraft.generation_connection,
-              }
-            : this._connDefaults,
           instruct_grouping: this._grouping,
         },
       });
@@ -438,6 +424,16 @@ export class SettingsProfile extends LitElement {
 
   private pacingOptions(): string[] {
     return this._pacingOptions;
+  }
+
+  private openDefaults(): void {
+    this.dispatchEvent(
+      new CustomEvent("open-generation-pane", {
+        detail: "defaults",
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   // The profile stores the full Scroll object; the summary reads the resolved
@@ -652,20 +648,22 @@ export class SettingsProfile extends LitElement {
       </fieldset>
 
       <fieldset>
-        <legend>Party and connection defaults</legend>
+        <legend>Party defaults</legend>
         <div class="hint">
           Fallback settings for new chats; the party panel edits the same fields per chat, and
-          "unset" there inherits these values. The connection pickers here are profile defaults —
-          named connections are created in Settings → Connections. Prompt fields are stored in full
-          for this profile; empty disables one, and reset restores the shipped text.
+          "unset" there inherits these values. Connection picks now live in
+          <button type="button" class="link" @click=${this.openDefaults}>
+            Settings → Generation → Defaults</button
+          >. Prompt fields are stored in full for this profile; empty disables one, and reset
+          restores the shipped text.
         </div>
         ${this._partyDraft
           ? html`<party-settings-form
               mode="profile"
               .draft=${this._partyDraft}
-              .connections=${this._connections}
               .pacingOptions=${this.pacingOptions()}
-              .isFieldEdited=${this.isSeedFieldEdited}
+              .isFieldEdited=${(unit: string, field: string) =>
+                this.isSeedFieldEdited(unit, field)}
               .onResetField=${(unit: string, field: string) => void this.resetPartyField(unit, field)}
               @draft-change=${(e: CustomEvent<PartySettingsDraft>) => (this._partyDraft = e.detail)}
             ></party-settings-form>`

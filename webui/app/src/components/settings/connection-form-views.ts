@@ -23,6 +23,7 @@ import type {
   UpstreamProvider,
 } from "../../api/types";
 import { CONNECTION_TYPES } from "../../api/types";
+import { renderEditorShell, renderEditorStatus } from "./connection-editor-views";
 
 export const TOKENIZERS: [string, string][] = [
   ["", "Auto (infer from model)"],
@@ -130,6 +131,8 @@ export interface ConnectionFormHost {
   _providers: ProviderSpec[];
   _apis: API[];
   _connections: Connection[];
+  _error: string;
+  _ok: string;
   _clientInfo: ClientAddressInfo | null;
   _detecting: boolean;
   _apiProtocol: string;
@@ -188,13 +191,15 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
     const clientSource = host._apiClientSource || client.source || "auto";
     const defaultPort = provider?.default_local_port ?? 0;
     const info = host._clientInfo;
-    return html`
-      <h3>${a ? `Provider endpoint: ${a.name || a.protocol} #${a.id}` : "New provider endpoint"}</h3>
-      <div class="full hint">
-        An API is the provider account: protocol + endpoint + auth. Connection type, model,
-        and generation settings belong to a connection under it.
-      </div>
-      <form class="grid" @submit=${(e: Event) => host.saveAPI(e, a)}>
+    return renderEditorShell(
+      a ? `Provider endpoint: ${a.name || a.protocol} #${a.id}` : "New provider endpoint",
+      {
+        body: html`
+          <div class="form-grid">
+            <div class="full hint">
+              An API is the provider account: protocol + endpoint + auth. Connection type, model,
+              and generation settings belong to a connection under it.
+            </div>
         <label>name <ui-help
           label="api name"
           text="Label for this provider account; it appears in connection pickers as the account a connection belongs to."
@@ -379,13 +384,16 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
         <label class="full">headers JSON <ui-help label="headers JSON" text="Extra request headers merged into every call from this API. Values are sent as-is."></ui-help>
           <textarea name="headers" .value=${JSON.stringify(cfg.headers ?? {}, null, 2)}></textarea>
         </label>
-
-        <div class="row-actions full">
+          </div>
+        `,
+        footer: html`
           <button type="submit">${a ? "save" : "create provider endpoint"}</button>
           ${a ? html`<button type="button" @click=${() => void host.deleteAPI(a.id)}>delete</button>` : null}
-        </div>
-      </form>
-    `;
+        `,
+        submit: (e: Event) => host.saveAPI(e, a),
+      },
+      renderEditorStatus(host),
+    );
   }
 
 // setFormValue writes a form control directly; the connection form owns the
@@ -481,14 +489,25 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
           setFormValue(form, `image_focus_${focus}`, focusDefault(focus));
         }
       });
-    return html`
-      <h3>${c ? `Connection: ${c.name} #${c.id}` : "New connection"}</h3>
-      <div class="full hint">
-        A connection is one configuration on a provider account: its type, model, and
-        generation settings. The same API can back chat and image connections.
-      </div>
-      <form class="grid" @submit=${(e: Event) => host.saveConnection(e, c)}>
-        <input type="hidden" name="api_id" .value=${String(apiId ?? "")} />
+    const testStatus = test
+      ? html`<div class="status ${test.ok ? "ok" : "error"}">
+          ${test.ok ? "ok" : "failed"}  |  ${test.model ?? ""}${test.latency_ms ? `  |  ${test.latency_ms} ms` : ""}
+          ${test.base_url ? html`  |  ${test.base_url}` : null}
+          ${test.endpoint_source ? html`  |  via ${test.endpoint_source}` : null}
+          ${test.reply ? html`  |  reply: ${test.reply}` : null}
+          ${test.error ? html`  |  ${test.error}` : null}
+        </div>`
+      : null;
+    return renderEditorShell(
+      c ? `Connection: ${c.name} #${c.id}` : "New connection",
+      {
+        body: html`
+          <div class="form-grid">
+            <div class="full hint">
+              A connection is one configuration on a provider account: its type, model, and
+              generation settings. The same API can back chat and image connections.
+            </div>
+            <input type="hidden" name="api_id" .value=${String(apiId ?? "")} />
         <label>name <ui-help label="connection name" text="Label for this connection in chat, party, and image pickers."></ui-help> <input name="name" .value=${c?.name ?? ""} /></label>
         <label>provider endpoint <ui-help label="provider endpoint" text="API account that supplies the protocol, endpoint, and secret. Connections only carry type/model/generation settings."></ui-help>
           <ui-picker
@@ -840,7 +859,9 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               >${host._modelsFiltered ? "show all" : "filter by type"}</button>
             </div>`
           : null}
-        <div class="row-actions full">
+          </div>
+        `,
+        footer: html`
           <button type="submit">${c ? "save" : "create connection"}</button>
           ${c
             ? html`
@@ -850,16 +871,9 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 <button type="button" @click=${() => void host.deleteConnection(c.id)}>delete</button>
               `
             : html`<span class="hint">save first to test</span>`}
-        </div>
-        ${test
-          ? html`<div class="status ${test.ok ? "ok" : "error"}">
-              ${test.ok ? "ok" : "failed"}  |  ${test.model ?? ""}${test.latency_ms ? `  |  ${test.latency_ms} ms` : ""}
-              ${test.base_url ? html`  |  ${test.base_url}` : null}
-              ${test.endpoint_source ? html`  |  via ${test.endpoint_source}` : null}
-              ${test.reply ? html`  |  reply: ${test.reply}` : null}
-              ${test.error ? html`  |  ${test.error}` : null}
-            </div>`
-          : null}
-      </form>
-    `;
+        `,
+        submit: (e: Event) => host.saveConnection(e, c),
+      },
+      renderEditorStatus(host, testStatus),
+    );
   }

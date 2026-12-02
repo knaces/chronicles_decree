@@ -105,30 +105,73 @@ export function connectionOptions(
 }
 
 /**
- * Existing profile owners for connection defaults. Chat has no profile
- * default: a chat row stores its own `connection_id`, while party text and
- * image/image-text resolve the profile value. `party` mirrors the two role
- * keys so the quick set cannot leave response and generation out of sync.
+ * Existing profile owners for connection defaults. Party and universe reaction
+ * use the chat capability; image/image-text use their own. Party mirrors its
+ * two role keys so a write cannot leave response and generation out of sync;
+ * universe reaction is an optional override where 0 means unset.
  */
-export type ProfileDefaultNeed = "party" | "image" | "image_text";
+export type ProfileDefaultNeed = "party" | "universe" | "image" | "image_text";
 
 export interface ProfileConnectionDefaults {
   party: number;
+  universe: number;
   image: number;
   image_text: number;
 }
 
-const PROFILE_DEFAULT_KEYS: Record<
-  ProfileDefaultNeed,
-  { domain: "connections" | "image"; keys: readonly string[] }
-> = {
-  party: {
-    domain: "connections",
-    keys: ["party_response_connection", "party_generation_connection"],
-  },
-  image: { domain: "image", keys: ["image_connection"] },
-  image_text: { domain: "image", keys: ["image_text_connection"] },
+export const PROFILE_DEFAULT_LABELS: Record<ProfileDefaultNeed, string> = {
+  party: "party text",
+  universe: "universe reaction",
+  image: "image",
+  image_text: "image text",
 };
+
+/** Human label for status text and the quick-set popover. */
+export function profileDefaultLabel(need: ProfileDefaultNeed): string {
+  return PROFILE_DEFAULT_LABELS[need];
+}
+
+/** The capability a profile role needs; universe reaction uses chat. */
+export function connectionNeedForRole(need: ProfileDefaultNeed): ConnectionNeed {
+  switch (need) {
+    case "image":
+      return "image";
+    case "image_text":
+      return "image_text";
+    default:
+      return "chat";
+  }
+}
+
+/** Roles this connection can serve, in display order. */
+export function connectionDefaultRoles(connection: Connection): ProfileDefaultNeed[] {
+  const roles: ProfileDefaultNeed[] = [];
+  if (isChatCapable(connection)) roles.push("party", "universe");
+  if (isImageCapable(connection)) roles.push("image");
+  if (isImageTextCapable(connection)) roles.push("image_text");
+  return roles;
+}
+
+/** Subset of roles where this connection is the stored profile default. */
+export function assignedDefaultRoles(
+  connection: Connection,
+  defaults: ProfileConnectionDefaults,
+): ProfileDefaultNeed[] {
+  return connectionDefaultRoles(connection).filter(
+    (need) => defaults[need] === connection.id,
+  );
+}
+
+const PROFILE_DEFAULT_PATHS: Record<ProfileDefaultNeed, readonly string[]> = {
+  party: ["connections.party_response_connection", "connections.party_generation_connection"],
+  universe: ["universe_generation.party.connection_id"],
+  image: ["image.image_connection"],
+  image_text: ["image.image_text_connection"],
+};
+
+function recordAt(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" ? (value as Record<string, unknown>) : {};
+}
 
 function positiveId(value: unknown): number {
   const id = Number(value);
@@ -139,21 +182,46 @@ function positiveId(value: unknown): number {
 export function profileConnectionDefaults(
   config: Record<string, unknown> | undefined,
 ): ProfileConnectionDefaults {
-  const connections =
-    config?.connections && typeof config.connections === "object"
-      ? (config.connections as Record<string, unknown>)
-      : {};
-  const image =
-    config?.image && typeof config.image === "object"
-      ? (config.image as Record<string, unknown>)
-      : {};
+  const connections = recordAt(config?.connections);
+  const image = recordAt(config?.image);
+  const universe = recordAt(recordAt(config?.universe_generation)["party"]);
   return {
     party:
       positiveId(connections["party_generation_connection"]) ||
       positiveId(connections["party_response_connection"]),
+    universe: positiveId(universe["connection_id"]),
     image: positiveId(image["image_connection"]),
     image_text: positiveId(image["image_text_connection"]),
   };
+}
+
+interface DefaultPatch {
+  config: Record<string, unknown>;
+  clear: string[];
+}
+
+function setPath(root: Record<string, unknown>, path: string, value: number): void {
+  const parts = path.split(".");
+  let current = root;
+  for (const part of parts.slice(0, -1)) {
+    const next = current[part];
+    if (next && typeof next === "object" && !Array.isArray(next)) {
+      current = next as Record<string, unknown>;
+    } else {
+      const created: Record<string, unknown> = {};
+      current[part] = created;
+      current = created;
+    }
+  }
+  current[parts[parts.length - 1]] = value;
+}
+
+function addDefaultPatch(patch: DefaultPatch, need: ProfileDefaultNeed, id: number): void {
+  const value = positiveId(id);
+  for (const path of PROFILE_DEFAULT_PATHS[need]) {
+    if (value > 0) setPath(patch.config, path, value);
+    else patch.clear.push(path);
+  }
 }
 
 /**
@@ -161,24 +229,26 @@ export function profileConnectionDefaults(
  * owner keys; 0 clears only those keys so the inherited value applies. Other
  * types never appear in the patch or the clear list, preserving their absence.
  */
-export function profileDefaultPatch(
-  need: ProfileDefaultNeed,
-  id: number,
-): { config: Record<string, unknown>; clear: string[] } {
-  const spec = PROFILE_DEFAULT_KEYS[need];
-  const value = positiveId(id);
-  if (!value) {
-    return {
-      config: {},
-      clear: spec.keys.map((key) => `${spec.domain}.${key}`),
-    };
+export function profileDefaultPatch(need: ProfileDefaultNeed, id: number): DefaultPatch {
+  const patch: DefaultPatch = { config: {}, clear: [] };
+  addDefaultPatch(patch, need, id);
+  return patch;
+}
+
+/**
+ * Sparse write for several profile defaults. With `initial`, unchanged roles
+ * are omitted so a settings save cannot overwrite another window's edits.
+ */
+export function profileDefaultsPatch(
+  defaults: ProfileConnectionDefaults,
+  initial?: ProfileConnectionDefaults,
+): DefaultPatch {
+  const patch: DefaultPatch = { config: {}, clear: [] };
+  for (const need of Object.keys(PROFILE_DEFAULT_PATHS) as ProfileDefaultNeed[]) {
+    if (initial && initial[need] === defaults[need]) continue;
+    addDefaultPatch(patch, need, defaults[need]);
   }
-  return {
-    config: {
-      [spec.domain]: Object.fromEntries(spec.keys.map((key) => [key, value])),
-    },
-    clear: [],
-  };
+  return patch;
 }
 
 /** A connection's cache group and variant, for the read-only cache view. */

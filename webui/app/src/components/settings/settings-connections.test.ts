@@ -42,14 +42,82 @@ import type { CacheGroup, ProviderSpec } from "../../api/types";
 import { invalidateCacheGroups } from "../../state/connections";
 import { invalidateEffectiveConfig } from "../../state/effective";
 
+type VirtualListEl = HTMLElement & {
+  items: unknown[];
+  selectedKey: string | number | null;
+  resetKey: string | number;
+  rowHeight: number;
+  updateComplete: Promise<unknown>;
+  shadowRoot: ShadowRoot;
+};
+
+function list(el: SettingsConnections, panel: string): VirtualListEl {
+  const node = el.shadowRoot!.querySelector(
+    `virtual-list[data-panel="${panel}"]`,
+  ) as VirtualListEl | null;
+  if (!node) throw new Error(`missing ${panel} list`);
+  return node;
+}
+
+async function settle(el: SettingsConnections): Promise<void> {
+  await el.updateComplete;
+  const lists = [...(el.shadowRoot?.querySelectorAll("virtual-list") ?? [])];
+  await Promise.all(
+    lists.map((node) => (node as HTMLElement & { updateComplete: Promise<unknown> }).updateComplete),
+  );
+  await el.updateComplete;
+}
+
+async function expandCache(el: SettingsConnections): Promise<void> {
+  if (el._cacheCollapsed) {
+    el._cacheCollapsed = false;
+    await settle(el);
+  }
+}
+
+function connectionRow(el: SettingsConnections, id: number): HTMLElement {
+  const items = list(el, "connections").items as { id: number }[];
+  const index = items.findIndex((item) => item.id === id);
+  if (index < 0) throw new Error(`missing connection ${id}`);
+  const row = list(el, "connections").shadowRoot.querySelectorAll(".row")[index];
+  if (!row) throw new Error(`row ${id} not rendered`);
+  return row as HTMLElement;
+}
+
+type PopoverEl = HTMLElement & { open: boolean; updateComplete: Promise<unknown> };
+
+async function openDefaultMenu(
+  el: SettingsConnections,
+  id: number,
+): Promise<PopoverEl> {
+  const star = connectionRow(el, id).querySelector("button.star") as HTMLButtonElement | null;
+  if (!star) throw new Error(`missing star for ${id}`);
+  star.click();
+  await settle(el);
+  const popover = el.shadowRoot!.querySelector("ui-popover") as PopoverEl | null;
+  if (!popover) throw new Error("missing popover");
+  await popover.updateComplete;
+  return popover;
+}
+
+function roleInput(el: SettingsConnections, need: string): HTMLInputElement {
+  const input = el.shadowRoot!.querySelector(
+    `input[data-default-role="${need}"]`,
+  ) as HTMLInputElement | null;
+  if (!input) throw new Error(`missing ${need} role`);
+  return input;
+}
+
 async function mount() {
   const el = document.createElement("settings-connections") as SettingsConnections;
   document.body.appendChild(el);
   await el.updateComplete;
   await vi.waitFor(() => {
-    const text = el.shadowRoot?.textContent ?? "";
-    if (!text.includes("Connections") || !text.includes("Local Kobold")) throw new Error("not loaded");
+    const root = el.shadowRoot;
+    if (!root || root.querySelectorAll(".panel").length !== 3) throw new Error("panels not rendered");
+    if (root.querySelectorAll("virtual-list").length !== 3) throw new Error("not loaded");
   });
+  await settle(el);
   return el;
 }
 
@@ -159,7 +227,12 @@ beforeEach(() => {
     ...(payload as Record<string, unknown>),
     id,
   }));
-  apiMock.secrets.list.mockResolvedValue({ secrets: [] });
+  apiMock.secrets.list.mockResolvedValue({
+    secrets: [
+      { name: "openai", account: "work" },
+      { name: "local-key", account: "" },
+    ],
+  });
   apiMock.defaults.get.mockResolvedValue({
     app: { port: 8080, listen: "127.0.0.1" },
     user: { image: {} },
@@ -278,13 +351,134 @@ describe("settings connections local endpoint", () => {
       config: { model: "local-model" },
     });
     const el = await mount();
-    const copy = el.shadowRoot!.querySelector("button.copy") as HTMLButtonElement | null;
+    const copy = list(el, "connections").shadowRoot.querySelector(
+      "button.copy",
+    ) as HTMLButtonElement | null;
     expect(copy).not.toBeNull();
     copy!.click();
     await vi.waitFor(() => expect(apiMock.connections.create).toHaveBeenCalled());
     const payload = apiMock.connections.create.mock.calls[0][0] as { name: string; id?: number };
     expect(payload.name).toBe("local COPY");
     expect(payload.id).toBeUndefined();
+  });
+});
+
+describe("settings connections editor shell", () => {
+  function panel(el: SettingsConnections): HTMLElement {
+    const node = el.shadowRoot!.querySelector(".editor-panel") as HTMLElement | null;
+    expect(node).not.toBeNull();
+    return node!;
+  }
+
+  it("keeps the header, body, and footer as separate shell regions", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await el.updateComplete;
+
+    const shell = panel(el);
+    expect(shell.parentElement?.tagName).toBe("MAIN");
+    const head = shell.querySelector(".editor-head") as HTMLElement;
+    const form = shell.querySelector("form.editor-form") as HTMLFormElement;
+    const body = form.querySelector(".editor-body") as HTMLElement;
+    const foot = form.querySelector(".editor-foot") as HTMLElement;
+
+    expect(head.textContent).toContain("Connection: local #1");
+    expect(body.querySelector("h3")).toBeNull();
+    expect(body.querySelector(".form-grid")).not.toBeNull();
+    expect(body.contains(head)).toBe(false);
+    expect(body.contains(foot)).toBe(false);
+    expect(foot.querySelector('button[type="submit"]')?.textContent).toContain("save");
+    expect(foot.textContent).toContain("test connection");
+  });
+
+  it("resets the editor body scroll when the selection changes", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    const body = () => el.shadowRoot!.querySelector(".editor-body") as HTMLElement;
+
+    body().scrollTop = 120;
+    expect(body().scrollTop).toBe(120);
+
+    el.select("connection", 2);
+    await settle(el);
+    expect(body().scrollTop).toBe(0);
+  });
+
+  it("renders new-item headers with create actions in the footer", async () => {
+    const el = await mount();
+
+    el.select("secret", null);
+    await el.updateComplete;
+    expect(panel(el).querySelector(".editor-head h3")!.textContent).toBe("New secret");
+    expect(panel(el).querySelector('.editor-body input[name="name"]')).not.toBeNull();
+    expect(panel(el).querySelector(".editor-foot")!.textContent).toContain("create secret");
+    expect(panel(el).querySelector(".editor-foot")!.textContent).not.toContain("delete");
+
+    el.select("api", null);
+    await el.updateComplete;
+    expect(panel(el).querySelector(".editor-head h3")!.textContent).toBe("New provider endpoint");
+    expect(panel(el).querySelector(".editor-foot")!.textContent).toContain("create provider endpoint");
+
+    el.select("connection", null);
+    await el.updateComplete;
+    expect(panel(el).querySelector(".editor-head h3")!.textContent).toBe("New connection");
+    expect(panel(el).querySelector('.editor-body input[name="name"]')).not.toBeNull();
+    const foot = panel(el).querySelector(".editor-foot") as HTMLElement;
+    expect(foot.textContent).toContain("create connection");
+    expect(foot.textContent).toContain("save first to test");
+  });
+
+  it("keeps field names and hidden inputs inside the editor form", async () => {
+    const el = await mount();
+    el.select("connection", 2);
+    await el.updateComplete;
+
+    const form = panel(el).querySelector("form.editor-form") as HTMLFormElement;
+    expect((form.querySelector('input[name="name"]') as HTMLInputElement).value).toBe("pixels");
+    expect((form.querySelector('input[name="api_id"]') as HTMLInputElement).value).toBe("2");
+    expect((form.querySelector('input[name="model"]') as HTMLInputElement).value).toBe("flux");
+  });
+
+  it("shows screen status in the footer, not above the editor", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await el.updateComplete;
+
+    (el as unknown as { _error: string })._error = "provider exploded";
+    (el as unknown as { _ok: string })._ok = "connection saved";
+    await el.updateComplete;
+
+    const foot = panel(el).querySelector(".editor-foot") as HTMLElement;
+    expect(foot.textContent).toContain("provider exploded");
+    expect(foot.textContent).toContain("connection saved");
+    expect(el.shadowRoot!.querySelector("main > .error")).toBeNull();
+  });
+
+  it("shows the connection test result in the footer status", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await el.updateComplete;
+
+    (el as unknown as { _test: unknown })._test = {
+      ok: false,
+      latency_ms: 0,
+      error: "invalid api key",
+    };
+    await el.updateComplete;
+
+    const status = panel(el).querySelector(".editor-foot .editor-status") as HTMLElement;
+    expect(status).not.toBeNull();
+    expect(status.textContent).toContain("failed");
+    expect(status.textContent).toContain("invalid api key");
+  });
+
+  it("shows the empty placeholder inside the editor shell", async () => {
+    const el = await mount();
+    const shell = panel(el);
+    expect(shell.querySelector(".editor-head h3")!.textContent).toBe("Connections");
+    expect(shell.querySelector(".editor-body")!.textContent).toContain("Select an item");
+    expect((shell.querySelector(".editor-foot") as HTMLElement).textContent?.trim()).toBe("");
   });
 });
 
@@ -316,6 +510,7 @@ describe("settings connections cache groups", () => {
   it("renders cache groups and their variants", async () => {
     apiMock.connections.cacheGroups.mockResolvedValue({ groups });
     const el = await mount();
+    await expandCache(el);
     await vi.waitFor(() => {
       if (!(el.shadowRoot?.textContent ?? "").includes("Cache groups (1)")) {
         throw new Error("cache groups not rendered");
@@ -331,8 +526,9 @@ describe("settings connections cache groups", () => {
   it("highlights same-key members and labels other variants separate", async () => {
     apiMock.connections.cacheGroups.mockResolvedValue({ groups });
     const el = await mount();
+    await expandCache(el);
     (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 1);
-    await el.updateComplete;
+    await settle(el);
 
     const same = [...el.shadowRoot!.querySelectorAll(".cache-member.same-cache")].map(
       (node) => node.textContent ?? "",
@@ -349,91 +545,446 @@ describe("settings connections cache groups", () => {
 
   it("renders an empty state when no cache groups exist", async () => {
     const el = await mount();
+    await expandCache(el);
     const text = el.shadowRoot!.textContent ?? "";
     expect(text).toContain("Cache groups (0)");
     expect(text).toContain("no text-capable connections yet");
   });
+
+  it("collapses to a rail and expands back", async () => {
+    const el = await mount();
+    const aside = () => el.shadowRoot!.querySelector("aside.cache-aside") as HTMLElement;
+    const toggle = aside().querySelector(".cache-toggle") as HTMLButtonElement;
+    const collapsed = aside().classList.contains("collapsed");
+
+    expect(!!aside().querySelector(".cache-filter")).toBe(!collapsed);
+    toggle.click();
+    await settle(el);
+    expect(aside().classList.contains("collapsed")).toBe(!collapsed);
+    expect(!!aside().querySelector(".cache-filter")).toBe(collapsed);
+
+    (aside().querySelector(".cache-toggle") as HTMLButtonElement).click();
+    await settle(el);
+    expect(aside().classList.contains("collapsed")).toBe(collapsed);
+  });
+
+  it("filters cache groups by group and member fields", async () => {
+    apiMock.connections.cacheGroups.mockResolvedValue({ groups });
+    const el = await mount();
+    await expandCache(el);
+    const input = el.shadowRoot!.querySelector('input[data-filter="cache"]') as HTMLInputElement;
+    expect(input).not.toBeNull();
+
+    input.value = "deep";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.querySelectorAll(".cache-group")).toHaveLength(1);
+    expect(el.shadowRoot!.textContent).toContain("Cache groups (1)");
+
+    input.value = "missing";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(el);
+    expect(el.shadowRoot!.querySelectorAll(".cache-group")).toHaveLength(0);
+    expect(el.shadowRoot!.textContent).toContain("Cache groups (0)");
+    expect(el.shadowRoot!.textContent).toContain("no matches");
+  });
 });
 
-describe("settings connections profile defaults", () => {
-  type Picker = HTMLElement & { value: string | number | null };
+describe("settings connections workspace", () => {
+  it("renders the cache aside, three list panels, and the editor shell", async () => {
+    const el = await mount();
+    expect(el.shadowRoot!.querySelector("aside.cache-aside")).not.toBeNull();
 
-  function defaultPickers(el: SettingsConnections): Picker[] {
-    return [...el.shadowRoot!.querySelectorAll<Picker>(".default-row ui-picker")];
+    const panels = [...el.shadowRoot!.querySelectorAll(".panels .panel")];
+    expect(panels.map((panel) => panel.getAttribute("data-panel"))).toEqual([
+      "secrets",
+      "apis",
+      "connections",
+    ]);
+    for (const id of ["secrets", "apis", "connections"]) {
+      const header = el.shadowRoot!.querySelector(
+        `.panel[data-panel="${id}"] .panel-head`,
+      ) as HTMLElement;
+      expect(header).not.toBeNull();
+      expect(header.querySelector("button")?.textContent).toContain("+");
+      expect(el.shadowRoot!.querySelector(`.panel[data-panel="${id}"] virtual-list`)).not.toBeNull();
+    }
+
+    expect(el.shadowRoot!.querySelector(".panel[data-panel='secrets'] .panel-head")!.textContent).toContain("2");
+    expect(el.shadowRoot!.querySelector(".panel[data-panel='apis'] .panel-head")!.textContent).toContain("2");
+    expect(el.shadowRoot!.querySelector(".panel[data-panel='connections'] .panel-head")!.textContent).toContain("3");
+    expect(el.shadowRoot!.querySelector("main .editor-panel")).not.toBeNull();
+  });
+
+  it("narrows each panel through its own filter", async () => {
+    const el = await mount();
+    expect(list(el, "secrets").items).toHaveLength(2);
+
+    const secretsInput = el.shadowRoot!.querySelector(
+      'input[data-filter="secrets"]',
+    ) as HTMLInputElement;
+    secretsInput.value = "work";
+    secretsInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(el);
+    expect(list(el, "secrets").items).toHaveLength(1);
+    expect(list(el, "secrets").items[0]).toMatchObject({ name: "openai" });
+
+    const apisInput = el.shadowRoot!.querySelector(
+      'input[data-filter="apis"]',
+    ) as HTMLInputElement;
+    apisInput.value = "nano";
+    apisInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(el);
+    expect(list(el, "apis").items).toHaveLength(1);
+    expect(list(el, "apis").items[0]).toMatchObject({ id: 2 });
+
+    const connectionsInput = el.shadowRoot!.querySelector(
+      'input[data-filter="connections"]',
+    ) as HTMLInputElement;
+    connectionsInput.value = "pixels";
+    connectionsInput.dispatchEvent(new Event("input", { bubbles: true }));
+    await settle(el);
+    expect(list(el, "connections").items).toHaveLength(1);
+    expect(list(el, "connections").items[0]).toMatchObject({ id: 2 });
+
+    connectionsInput.value = "";
+    connectionsInput.dispatchEvent(new Event("input", { bubbles: true }));
+    const typeFilter = el.shadowRoot!.querySelector(
+      'select[data-filter="connection-type"]',
+    ) as HTMLSelectElement;
+    typeFilter.value = "chat";
+    typeFilter.dispatchEvent(new Event("change", { bubbles: true }));
+    await settle(el);
+    expect(list(el, "connections").items).toHaveLength(1);
+    expect(list(el, "connections").items[0]).toMatchObject({ id: 1 });
+  });
+
+  it("uses typed virtual-list selection keys", async () => {
+    const el = await mount();
+    el.select("connection", 1);
+    await settle(el);
+    expect(list(el, "connections").selectedKey).toBe("connection:1");
+    expect(list(el, "connections").shadowRoot.querySelector(".row.selected")?.textContent).toContain(
+      "local",
+    );
+
+    el.select("secret", "openai");
+    await settle(el);
+    expect(list(el, "secrets").selectedKey).toBe("secret:openai");
+
+    el.select("api", 2);
+    await settle(el);
+    expect(list(el, "apis").selectedKey).toBe("api:2");
+  });
+
+  it("switches the active panel from the mobile tabs", async () => {
+    const el = await mount();
+    const tabs = el.shadowRoot!.querySelector("ui-tabs.mobile-tabs") as HTMLElement & {
+      tabs: { id: string; label: string }[];
+    };
+    expect(tabs).not.toBeNull();
+    expect(tabs.tabs.map((tab) => tab.id)).toEqual(["secrets", "apis", "connections"]);
+    expect(tabs.tabs.map((tab) => tab.label)).toEqual([
+      "Secrets (2)",
+      "APIs (2)",
+      "Connections (3)",
+    ]);
+    expect(
+      el.shadowRoot!.querySelector('.panel[data-panel="connections"]')!.classList.contains("active"),
+    ).toBe(true);
+
+    tabs.dispatchEvent(new CustomEvent("tab-change", { detail: "secrets", bubbles: true }));
+    await el.updateComplete;
+    expect(
+      el.shadowRoot!.querySelector('.panel[data-panel="secrets"]')!.classList.contains("active"),
+    ).toBe(true);
+    expect(
+      el.shadowRoot!.querySelector('.panel[data-panel="connections"]')!.classList.contains("active"),
+    ).toBe(false);
+  });
+
+  it("switches to the connections tab when a cache member is selected on compact view", async () => {
+    const group: CacheGroup = {
+      key: "cg-compact",
+      endpoint: "https://cache.example/v1",
+      provider: "openai",
+      model: "gpt-5",
+      variants: [
+        {
+          key: "ck-default",
+          label: "default",
+          connections: [{ id: 1, name: "local", type: "chat" }],
+        },
+      ],
+    };
+    apiMock.connections.cacheGroups.mockResolvedValue({ groups: [group] });
+    const compact = vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query.includes("860"),
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as unknown as MediaQueryList,
+    );
+    try {
+      const el = await mount();
+      el._mobileList = "apis";
+      await settle(el);
+
+      const member = el.shadowRoot!.querySelector(".cache-member") as HTMLButtonElement;
+      expect(member).not.toBeNull();
+      member.click();
+      await settle(el);
+      expect(el._mobileList).toBe("connections");
+    } finally {
+      compact.mockRestore();
+    }
+  });
+
+  it("drops the old nav and profile-defaults block", async () => {
+    const el = await mount();
+    expect(el.shadowRoot!.querySelector("nav")).toBeNull();
+    expect(el.shadowRoot!.querySelector(".profile-defaults")).toBeNull();
+    expect(el.shadowRoot!.querySelector(".default-row")).toBeNull();
+    expect(el.shadowRoot!.querySelector("ui-picker.default-row")).toBeNull();
+  });
+});
+
+describe("settings connections default quick set", () => {
+  function profileWith(config: Record<string, unknown>) {
+    profileMock.loadProfile.mockResolvedValue({ name: "User", note: "", config });
   }
 
-  it("shows the stored defaults and leaves absent ones unset", async () => {
-    profileMock.loadProfile.mockResolvedValue({
-      name: "User",
-      note: "",
-      config: {
-        connections: { party_response_connection: 1, party_generation_connection: 1 },
-        image: { image_connection: 2 },
+  it("shows a filled star and one default badge only on assigned rows", async () => {
+    profileWith({
+      connections: {
+        party_response_connection: 1,
+        party_generation_connection: 1,
       },
     });
     const el = await mount();
-    const pickers = defaultPickers(el);
-    expect(pickers).toHaveLength(3);
-    expect(String(pickers[0].value)).toBe("1");
-    expect(String(pickers[1].value)).toBe("2");
-    expect(String(pickers[2].value)).toBe("unset");
+
+    const row = connectionRow(el, 1);
+    const badge = row.querySelector(".badge.default") as HTMLElement | null;
+    const star = row.querySelector("button.star") as HTMLButtonElement;
+    expect(row.querySelectorAll(".badge.default")).toHaveLength(1);
+    expect(badge).not.toBeNull();
+    expect(badge!.title).toContain("party text");
+    expect(star.textContent).toContain("★");
+    expect(star.title).toContain("party text");
+
+    const other = connectionRow(el, 2);
+    expect(other.querySelector(".badge.default")).toBeNull();
+    expect(other.querySelector("button.star")!.textContent).toContain("☆");
+
+    expect(list(el, "secrets").shadowRoot.querySelector("button.star")).toBeNull();
+    expect(list(el, "apis").shadowRoot.querySelector("button.star")).toBeNull();
+    expect(list(el, "secrets").shadowRoot.querySelector(".badge.default")).toBeNull();
+    expect(list(el, "apis").shadowRoot.querySelector(".badge.default")).toBeNull();
   });
 
-  it("writes only the changed owner and keeps absent defaults out of the patch", async () => {
-    profileMock.saveUserConfig.mockResolvedValue({
+  it("opens one four-role quick set and disables roles the row cannot serve", async () => {
+    const el = await mount();
+    const popover = await openDefaultMenu(el, 1);
+    expect(popover.open).toBe(true);
+    expect(el._defaultMenu?.connectionId).toBe(1);
+
+    expect(
+      [...el.shadowRoot!.querySelectorAll(".default-role span")].map(
+        (node) => node.textContent,
+      ),
+    ).toEqual(["party text", "universe reaction", "image", "image text"]);
+    expect(roleInput(el, "party").disabled).toBe(false);
+    expect(roleInput(el, "universe").disabled).toBe(false);
+    expect(roleInput(el, "image").disabled).toBe(true);
+    expect(roleInput(el, "image_text").disabled).toBe(false);
+
+    await openDefaultMenu(el, 2);
+    expect(el._defaultMenu?.connectionId).toBe(2);
+    expect(roleInput(el, "party").disabled).toBe(true);
+    expect(roleInput(el, "universe").disabled).toBe(true);
+    expect(roleInput(el, "image").disabled).toBe(false);
+    expect(roleInput(el, "image_text").disabled).toBe(true);
+  });
+
+  it("checks only the role where this row is the stored default", async () => {
+    profileWith({
+      connections: {
+        party_response_connection: 1,
+        party_generation_connection: 1,
+      },
       image: { image_connection: 2 },
     });
     const el = await mount();
-    const pickers = defaultPickers(el);
 
-    pickers[1].dispatchEvent(
-      new CustomEvent("change", { detail: { key: "2" }, bubbles: true }),
-    );
+    await openDefaultMenu(el, 1);
+    expect(roleInput(el, "party").checked).toBe(true);
+    expect(roleInput(el, "universe").checked).toBe(false);
+
+    await openDefaultMenu(el, 2);
+    expect(roleInput(el, "image").checked).toBe(true);
+  });
+
+  it("writes both party keys when party is toggled", async () => {
+    const el = await mount();
+    await openDefaultMenu(el, 1);
+
+    const party = roleInput(el, "party");
+    party.checked = true;
+    party.dispatchEvent(new Event("change", { bubbles: true }));
     await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
 
-    const [patch, clear] = profileMock.saveUserConfig.mock.calls[0] as [
-      Record<string, unknown>,
-      string[] | undefined,
-    ];
-    expect(patch).toEqual({ image: { image_connection: 2 } });
-    expect(clear).toEqual([]);
-    expect(patch).not.toHaveProperty("connections");
-    expect((patch.image as Record<string, unknown>)).not.toHaveProperty(
-      "image_text_connection",
+    expect(profileMock.saveUserConfig).toHaveBeenCalledWith(
+      {
+        connections: {
+          party_response_connection: 1,
+          party_generation_connection: 1,
+        },
+      },
+      [],
     );
   });
 
-  it("does not write when an unset default stays unset", async () => {
+  it("writes only the universe leaf when universe reaction is toggled", async () => {
     const el = await mount();
-    const pickers = defaultPickers(el);
+    await openDefaultMenu(el, 1);
 
-    pickers[2].dispatchEvent(
-      new CustomEvent("change", { detail: { key: "unset" }, bubbles: true }),
+    const universe = roleInput(el, "universe");
+    universe.checked = true;
+    universe.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
+
+    expect(profileMock.saveUserConfig).toHaveBeenCalledWith(
+      { universe_generation: { party: { connection_id: 1 } } },
+      [],
     );
-    await el.updateComplete;
+  });
 
+  it("writes only the image leaf when image is toggled", async () => {
+    const el = await mount();
+    await openDefaultMenu(el, 2);
+
+    const image = roleInput(el, "image");
+    image.checked = true;
+    image.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
+
+    expect(profileMock.saveUserConfig).toHaveBeenCalledWith(
+      { image: { image_connection: 2 } },
+      [],
+    );
+  });
+
+  it("writes only the image text leaf when image text is toggled", async () => {
+    const el = await mount();
+    await openDefaultMenu(el, 3);
+
+    const imageText = roleInput(el, "image_text");
+    imageText.checked = true;
+    imageText.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
+
+    expect(profileMock.saveUserConfig).toHaveBeenCalledWith(
+      { image: { image_text_connection: 3 } },
+      [],
+    );
+  });
+
+  it("clears only the toggled role and leaves other roles absent", async () => {
+    profileWith({ image: { image_connection: 2 } });
+    const el = await mount();
+    await openDefaultMenu(el, 2);
+
+    const image = roleInput(el, "image");
+    expect(image.checked).toBe(true);
+    image.checked = false;
+    image.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
+
+    expect(profileMock.saveUserConfig).toHaveBeenCalledWith(
+      {},
+      ["image.image_connection"],
+    );
+    await vi.waitFor(() =>
+      expect(connectionRow(el, 2).querySelector(".badge.default")).toBeNull(),
+    );
+  });
+
+  it("does not write when the role is already unset", async () => {
+    const el = await mount();
+    await el.setProfileDefault("image_text", 0);
     expect(profileMock.saveUserConfig).not.toHaveBeenCalled();
   });
 
-  it("clears only the selected owner when a stored default is unset", async () => {
-    profileMock.loadProfile.mockResolvedValue({
-      name: "User",
-      note: "",
-      config: { image: { image_connection: 2, image_text_connection: 3 } },
+  it("restores the previous badge and reports a failed write in the editor footer", async () => {
+    profileWith({
+      connections: {
+        party_response_connection: 1,
+        party_generation_connection: 1,
+      },
     });
-    profileMock.saveUserConfig.mockResolvedValue({
-      image: { image_text_connection: 3 },
-    });
+    profileMock.saveUserConfig.mockRejectedValue(new Error("save failed"));
     const el = await mount();
-    const pickers = defaultPickers(el);
-    expect(String(pickers[1].value)).toBe("2");
+    await openDefaultMenu(el, 1);
 
-    pickers[1].dispatchEvent(
-      new CustomEvent("change", { detail: { key: "unset" }, bubbles: true }),
+    const party = roleInput(el, "party");
+    expect(party.checked).toBe(true);
+    party.checked = false;
+    party.dispatchEvent(new Event("change", { bubbles: true }));
+
+    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalled());
+    await vi.waitFor(() =>
+      expect(el.shadowRoot!.querySelector(".editor-foot")!.textContent).toContain("save failed"),
     );
-    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
+    expect(el._profileDefaults.party).toBe(1);
+    expect(connectionRow(el, 1).querySelector(".badge.default")).not.toBeNull();
+  });
 
-    expect(profileMock.saveUserConfig).toHaveBeenCalledWith({}, ["image.image_connection"]);
+  it("closes on selection change, list scroll, mobile tab, outside pointerdown, and Escape", async () => {
+    const el = await mount();
+
+    let popover = await openDefaultMenu(el, 1);
+    el.select("connection", 2);
+    await settle(el);
+    expect(el._defaultMenu).toBeNull();
+    expect(popover.open).toBe(false);
+
+    popover = await openDefaultMenu(el, 1);
+    el.shadowRoot!.querySelector(".panels")!.dispatchEvent(
+      new CustomEvent("list-scroll", {
+        detail: { scrollTop: 20 },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await settle(el);
+    expect(el._defaultMenu).toBeNull();
+    expect(popover.open).toBe(false);
+
+    popover = await openDefaultMenu(el, 1);
+    el.shadowRoot!.querySelector("ui-tabs.mobile-tabs")!.dispatchEvent(
+      new CustomEvent("tab-change", { detail: "secrets", bubbles: true }),
+    );
+    await settle(el);
+    expect(el._defaultMenu).toBeNull();
+    expect(popover.open).toBe(false);
+
+    popover = await openDefaultMenu(el, 1);
+    document.body.dispatchEvent(new Event("pointerdown", { bubbles: true, composed: true }));
+    await settle(el);
+    expect(el._defaultMenu).toBeNull();
+    expect(popover.open).toBe(false);
+
+    popover = await openDefaultMenu(el, 1);
+    document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    await settle(el);
+    expect(el._defaultMenu).toBeNull();
+    expect(popover.open).toBe(false);
   });
 });
 

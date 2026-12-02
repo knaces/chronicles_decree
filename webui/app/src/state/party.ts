@@ -314,12 +314,17 @@ export function profilePartyPatch(
 
 /**
  * Draft -> top-level profile generation blocks. The server resolves these
- * separately from the structural `party` object.
+ * separately from the structural `party` object. The universe reaction
+ * connection is a profile default owned by Generation -> Defaults, not by the
+ * party prompt editor, so it is omitted here.
  */
 export function profileGenerationPatch(draft: PartySettingsDraft): Record<string, unknown> {
   const patch = chatPartyPatch(draft);
+  const universe = patch.universe_generation;
+  if (!universe) return { party_generation: patch.party_generation };
+  const { connection_id: _connection, ...party } = universe.party ?? {};
   return {
     party_generation: patch.party_generation,
-    universe_generation: patch.universe_generation,
+    universe_generation: { ...universe, party },
   };
 }

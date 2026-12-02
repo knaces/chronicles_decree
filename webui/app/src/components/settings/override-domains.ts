@@ -115,6 +115,19 @@ export const IMAGE_KEYS = [
 
 export type ImageKey = (typeof IMAGE_KEYS)[number];
 
+// Connection and proxy leaves are profile defaults owned by Generation ->
+// Defaults; the Images pane must not write or render them.
+const PROFILE_IMAGE_EXCLUDED: ReadonlySet<ImageKey> = new Set([
+  "image_connection",
+  "image_text_connection",
+  "trust_proxy",
+]);
+
+/** Image leaves the profile Images pane writes; chat overrides use IMAGE_KEYS. */
+export const PROFILE_IMAGE_KEYS: readonly ImageKey[] = IMAGE_KEYS.filter(
+  (key) => !PROFILE_IMAGE_EXCLUDED.has(key),
+);
+
 const FOCUS_LABELS: Record<string, string> = {
   free: "free",
   blank: "blank (no focus text)",
@@ -139,7 +152,6 @@ function connectionField(
   help: string,
   zeroLabel: string,
   list: readonly Connection[],
-  scope: "chat" | "profile",
 ): OverrideFieldSpec<ImageKey> {
   const name = (id: number) => connectionLabel(id, zeroLabel, list);
   return {
@@ -147,15 +159,15 @@ function connectionField(
     label,
     help,
     control: "custom",
-    showState: scope === "chat",
+    showState: true,
     format: (value) => name(Number(value)),
     render: ({ value, source, onChange, onReset }) => {
-      const overridden = scope === "chat" && (source.isOverridden?.(key) ?? false);
-      const current = overridden ? String(value ?? 0) : scope === "chat" ? "inherit" : String(value ?? 0);
-      const head: ConnectionOption[] = scope === "chat"
-        ? [{ key: "inherit", label: `inherit — ${name(Number(source.inheritedValue?.(key) ?? 0))}` }]
-        : [];
-      head.push({ key: "0", label: zeroLabel });
+      const overridden = source.isOverridden?.(key) ?? false;
+      const current = overridden ? String(value ?? 0) : "inherit";
+      const head: ConnectionOption[] = [
+        { key: "inherit", label: `inherit — ${name(Number(source.inheritedValue?.(key) ?? 0))}` },
+        { key: "0", label: zeroLabel },
+      ];
       const options = connectionOptions(list, { head, meta: ["type"] });
       return html`<ui-picker
         .items=${options}
@@ -179,162 +191,161 @@ export interface ImageConnectionLists {
 }
 
 /**
- * Image settings described once for both scopes. Chat scope adds the
- * "inherit" option to connection selects and shows override state; profile
- * scope writes the values directly.
+ * Image settings described once for both scopes. Chat scope includes the
+ * connection and network groups and adds the "inherit" option to connection
+ * selects; profile scope omits those groups because Generation -> Defaults
+ * owns the connection and proxy leaves.
  */
 export function imageGroups(
   lists: ImageConnectionLists,
   scope: "chat" | "profile" = "chat",
 ): readonly OverrideGroup<ImageKey>[] {
-  return [
-    {
-      legend: "Connections",
-      fields: [
-        connectionField(
-          "image_connection",
-          "image connection",
-          "Image-capable connection used for /image requests and regex image commands.",
-          "none (disabled)",
-          lists.image,
-          scope,
-        ),
-        connectionField(
-          "image_text_connection",
-          "image text connection",
-          "Connection that writes the image description. 0 uses the chat or universe connection.",
-          "chat/universe connection",
-          lists.text,
-          scope,
-        ),
-      ],
-    },
-    {
-      legend: "Prompt generation",
-      fields: [
-        {
-          key: "image_style",
-          label: "image style",
-          help: "Style bias appended to generated image prompts. The active scenario can override it.",
-          control: "textarea",
-          showState: scope === "chat",
-          wide: true,
-        },
-        {
-          key: "focus",
-          label: "focus",
-          help: "Subject the written description should focus on.",
-          control: "select",
-          options: FOCUS_OPTIONS,
-        },
-        {
-          key: "focus_text",
-          label: "custom focus instruction",
-          help: "Replaces the selected focus term's reference text when set.",
-          control: "text",
-          showState: scope === "chat",
-        },
-        {
-          key: "max_tokens",
-          label: "history max tokens",
-          help: "The description stage includes scene history until both this token minimum and the turn minimum are met.",
-          control: "number",
-          min: 1,
-        },
-        {
-          key: "max_turns",
-          label: "history max turns",
-          help: "Minimum number of recent turns the description stage reads.",
-          control: "number",
-          min: 1,
-        },
-        {
-          key: "image_textgen_pre",
-          label: "textgen pre",
-          help: "System instructions for the text model that writes the image description.",
-          hint:
-            scope === "profile"
-              ? "Stored profile text; empty disables this instruction."
-              : "Blank inherits the profile value.",
-          control: "textarea",
-          wide: true,
-        },
-        {
-          key: "image_textgen_post",
-          label: "textgen post",
-          help: "Extra guidance appended to that description request, before the focus line.",
-          hint:
-            scope === "profile"
-              ? "Stored profile text; empty disables this instruction."
-              : "Blank inherits the profile value.",
-          control: "textarea",
-          wide: true,
-        },
-      ],
-    },
-    {
-      legend: "Image model variables",
-      fields: [
-        {
-          key: "image_width",
-          label: "width",
-          help: "Generated image width in pixels (0 uses the provider default).",
-          control: "number",
-          min: 0,
-        },
-        {
-          key: "image_height",
-          label: "height",
-          help: "Generated image height in pixels (0 uses the provider default).",
-          control: "number",
-          min: 0,
-        },
-        {
-          key: "image_steps",
-          label: "steps",
-          help: "Diffusion steps: higher is slower and more detailed.",
-          control: "number",
-          min: 0,
-        },
-        {
-          key: "image_cfg",
-          label: "CFG",
-          help: "Classifier-free guidance scale: higher follows the prompt more strictly.",
-          control: "number",
-          min: 0,
-          step: 0.1,
-        },
-        {
-          key: "image_prompt",
-          label: "prompt template",
-          help: "Template applied to the generated description; {{prompt}} is replaced.",
-          hint: "A template without {{prompt}} is used as a prefix, so the description is never dropped.",
-          control: "textarea",
-          wide: true,
-        },
-        {
-          key: "image_negativeprompt",
-          label: "negative prompt",
-          help: "Optional exclusions; {{prompt}} also resolves here when present.",
-          control: "textarea",
-          wide: true,
-        },
-      ],
-    },
-    {
-      legend: "Network",
-      fields: [
-        {
-          key: "trust_proxy",
-          label: "trust HTTP proxy for result URLs",
-          help:
-            "Off: provider result URLs bypass proxies and every redirect IP is validated (SSRF guard). On: the configured HTTP proxy is trusted as the egress boundary.",
-          control: "toggle",
-          showState: scope === "chat",
-        },
-      ],
-    },
-  ];
+  const connections: OverrideGroup<ImageKey> = {
+    legend: "Connections",
+    fields: [
+      connectionField(
+        "image_connection",
+        "image connection",
+        "Image-capable connection used for /image requests and regex image commands.",
+        "none (disabled)",
+        lists.image,
+      ),
+      connectionField(
+        "image_text_connection",
+        "image text connection",
+        "Connection that writes the image description. 0 uses the chat or universe connection.",
+        "chat/universe connection",
+        lists.text,
+      ),
+    ],
+  };
+  const prompt: OverrideGroup<ImageKey> = {
+    legend: "Prompt generation",
+    fields: [
+      {
+        key: "image_style",
+        label: "image style",
+        help: "Style bias appended to generated image prompts. The active scenario can override it.",
+        control: "textarea",
+        showState: scope === "chat",
+        wide: true,
+      },
+      {
+        key: "focus",
+        label: "focus",
+        help: "Subject the written description should focus on.",
+        control: "select",
+        options: FOCUS_OPTIONS,
+      },
+      {
+        key: "focus_text",
+        label: "custom focus instruction",
+        help: "Replaces the selected focus term's reference text when set.",
+        control: "text",
+        showState: scope === "chat",
+      },
+      {
+        key: "max_tokens",
+        label: "history max tokens",
+        help: "The description stage includes scene history until both this token minimum and the turn minimum are met.",
+        control: "number",
+        min: 1,
+      },
+      {
+        key: "max_turns",
+        label: "history max turns",
+        help: "Minimum number of recent turns the description stage reads.",
+        control: "number",
+        min: 1,
+      },
+      {
+        key: "image_textgen_pre",
+        label: "textgen pre",
+        help: "System instructions for the text model that writes the image description.",
+        hint:
+          scope === "profile"
+            ? "Stored profile text; empty disables this instruction."
+            : "Blank inherits the profile value.",
+        control: "textarea",
+        wide: true,
+      },
+      {
+        key: "image_textgen_post",
+        label: "textgen post",
+        help: "Extra guidance appended to that description request, before the focus line.",
+        hint:
+          scope === "profile"
+            ? "Stored profile text; empty disables this instruction."
+            : "Blank inherits the profile value.",
+        control: "textarea",
+        wide: true,
+      },
+    ],
+  };
+  const model: OverrideGroup<ImageKey> = {
+    legend: "Image model variables",
+    fields: [
+      {
+        key: "image_width",
+        label: "width",
+        help: "Generated image width in pixels (0 uses the provider default).",
+        control: "number",
+        min: 0,
+      },
+      {
+        key: "image_height",
+        label: "height",
+        help: "Generated image height in pixels (0 uses the provider default).",
+        control: "number",
+        min: 0,
+      },
+      {
+        key: "image_steps",
+        label: "steps",
+        help: "Diffusion steps: higher is slower and more detailed.",
+        control: "number",
+        min: 0,
+      },
+      {
+        key: "image_cfg",
+        label: "CFG",
+        help: "Classifier-free guidance scale: higher follows the prompt more strictly.",
+        control: "number",
+        min: 0,
+        step: 0.1,
+      },
+      {
+        key: "image_prompt",
+        label: "prompt template",
+        help: "Template applied to the generated description; {{prompt}} is replaced.",
+        hint: "A template without {{prompt}} is used as a prefix, so the description is never dropped.",
+        control: "textarea",
+        wide: true,
+      },
+      {
+        key: "image_negativeprompt",
+        label: "negative prompt",
+        help: "Optional exclusions; {{prompt}} also resolves here when present.",
+        control: "textarea",
+        wide: true,
+      },
+    ],
+  };
+  const network: OverrideGroup<ImageKey> = {
+    legend: "Network",
+    fields: [
+      {
+        key: "trust_proxy",
+        label: "trust HTTP proxy for result URLs",
+        help:
+          "Off: provider result URLs bypass proxies and every redirect IP is validated (SSRF guard). On: the configured HTTP proxy is trusted as the egress boundary.",
+        control: "toggle",
+        showState: scope === "chat",
+      },
+    ],
+  };
+  if (scope === "profile") return [prompt, model];
+  return [connections, prompt, model, network];
 }
 
 // ------------------------------------------------------------ compression ---

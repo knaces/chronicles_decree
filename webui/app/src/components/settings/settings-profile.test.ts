@@ -110,7 +110,7 @@ describe("settings profile groups", () => {
       "Identity",
       "New chats: cast and promptbook",
       "Prompt grouping (paired delimiters)",
-      "Party and connection defaults",
+      "Party defaults",
       "Scroll and cache",
       "Account and sessions",
     ]) {
@@ -186,5 +186,41 @@ describe("settings profile groups", () => {
     const el = await mount();
     const options = (el as unknown as { pacingOptions(): string[] }).pacingOptions();
     expect(options).toEqual(["none", "slow"]);
+  });
+
+  it("leaves connection defaults to Generation and hides the profile pickers", async () => {
+    const el = await mount();
+    const text = el.shadowRoot!.textContent ?? "";
+    expect(text).toContain("Settings → Generation → Defaults");
+    const form = el.shadowRoot!.querySelector("party-settings-form") as HTMLElement;
+    const labels = [...form.shadowRoot!.querySelectorAll("label")]
+      .map((label) => (label.firstChild?.textContent ?? "").trim())
+      .filter(Boolean);
+    expect(labels).not.toContain("connection");
+
+    let detail = "";
+    el.addEventListener("open-generation-pane", (event) => {
+      detail = (event as CustomEvent<string>).detail;
+    });
+    const link = [...el.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.link")]
+      .find((button) => button.textContent?.includes("Generation → Defaults"));
+    expect(link).toBeTruthy();
+    link!.click();
+    expect(detail).toBe("defaults");
+  });
+
+  it("hands the party editor a callback bound to this profile screen", async () => {
+    const el = await mount();
+    const form = el.shadowRoot!.querySelector("party-settings-form") as unknown as {
+      isFieldEdited: (unit: string, field: string) => boolean;
+    };
+    seedMock.seedFieldStatus.mockClear();
+    form.isFieldEdited("party_generation", "single");
+    const seeds = (el as unknown as { _seeds: unknown[] })._seeds;
+    expect(seedMock.seedFieldStatus).toHaveBeenCalledWith(
+      seeds,
+      "party_generation",
+      "single",
+    );
   });
 });

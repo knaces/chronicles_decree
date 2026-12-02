@@ -147,12 +147,14 @@ describe("party settings form", () => {
     const profile = await mount("profile");
     expect(profile.shadowRoot!.querySelector("button[type=submit]")).toBeNull();
     expect(profile.shadowRoot!.textContent).toContain("profile defaults");
-    // Profile connections default to the chat connection, not "inherit profile".
+    // Connection defaults are owned by Generation -> Defaults in profile mode.
     const party = section(profile, "Party generation");
-    const picker = party.querySelector("ui-picker") as HTMLElement & {
-      items: Array<{ label: string }>;
-    };
-    expect(picker.items.some((item) => item.label.includes("chat connection"))).toBe(true);
+    const universe = section(profile, "Universe generation");
+    expect(party.querySelector("ui-picker")).toBeNull();
+    expect(labels(party)).not.toContain("connection");
+    expect(labels(universe)).not.toContain("connection");
+    // The pacing picker is unrelated to connections and stays.
+    expect(universe.querySelector("ui-picker")).toBeTruthy();
   });
 
   it("keeps append semantics in chat mode", async () => {

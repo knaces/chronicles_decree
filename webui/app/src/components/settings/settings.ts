@@ -14,6 +14,7 @@ import "./settings-quick-replies";
 import "./settings-compression";
 import "./settings-scroll";
 import "./settings-connections";
+import "./settings-defaults";
 import "./settings-generation";
 import "./settings-images";
 import "./settings-history";
@@ -173,6 +174,14 @@ export class SettingsScreen extends LitElement {
     return this._tab === "generation" && this._pane === "connections";
   }
 
+  /** Hint links dispatch this; the workspace opens the requested pane. */
+  private openGenerationPane(event: CustomEvent<string>): void {
+    const pane = generationPane(event.detail);
+    if (!pane) return;
+    this._tab = "generation";
+    this._pane = pane;
+  }
+
   private renderGeneration() {
     const pane = GENERATION_PANES.find((candidate) => candidate.id === this._pane) ?? GENERATION_PANES[0];
     return html`
@@ -188,11 +197,12 @@ export class SettingsScreen extends LitElement {
             @tab-change=${(event: CustomEvent<string>) =>
               (this._pane = event.detail as GenerationPane)}
           ></ui-tabs>
-          <span class="workspace-flow">providers → connections → queue → image defaults</span>
+          <span class="workspace-flow">providers → connections → defaults → queue → image defaults</span>
         </div>
         <div class="workspace-hint">${pane.hint}</div>
         <div class="workspace-body" role="tabpanel" aria-label=${pane.label}>
           ${this._pane === "connections" ? html`<settings-connections></settings-connections>` : null}
+          ${this._pane === "defaults" ? html`<settings-defaults></settings-defaults>` : null}
           ${this._pane === "queue" ? html`<settings-generation></settings-generation>` : null}
           ${this._pane === "images" ? html`<settings-images></settings-images>` : null}
         </div>
@@ -215,7 +225,10 @@ export class SettingsScreen extends LitElement {
         <span class="spacer"></span>
         <button @click=${() => this.dispatchEvent(new CustomEvent("close"))}>close</button>
       </header>
-      <main class=${this.fillScreen() ? "fill" : ""}>
+      <main
+        class=${this.fillScreen() ? "fill" : ""}
+        @open-generation-pane=${this.openGenerationPane}
+      >
         ${this._tab === "generation" ? this.renderGeneration() : null}
         ${this._tab === "profile" ? html`<settings-profile></settings-profile>` : null}
         ${this._tab === "appearance" ? html`<settings-appearance></settings-appearance>` : null}

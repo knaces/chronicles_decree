@@ -197,9 +197,18 @@ export class VirtualList<T = unknown> extends LitElement {
     }
   }
 
+  // Scrolls are also a composed signal: screens anchor transient UI (for
+  // example a per-row popover) to rows that can leave the rendered window.
   private onScroll(e: Event): void {
     this.listScrollTop = (e.target as HTMLElement).scrollTop;
     this.requestUpdate();
+    this.dispatchEvent(
+      new CustomEvent("list-scroll", {
+        detail: { scrollTop: this.listScrollTop },
+        bubbles: true,
+        composed: true,
+      }),
+    );
   }
 
   render() {

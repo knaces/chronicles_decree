@@ -2,17 +2,17 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import { overrideStyles, renderOverrideGroups, renderOverridePanel } from "./override-views";
 import type { OverrideSource } from "./override-views";
-import { IMAGE_KEYS, imageGroups } from "./override-domains";
+import { PROFILE_IMAGE_KEYS, imageGroups } from "./override-domains";
 import type { ImageKey } from "./override-domains";
 import { configObject, loadProfile, saveUserConfig } from "../../state/profile";
-import { connections, connectionsFor } from "../../state/connections";
 import { loadSeeds, resetSeedFields, seedFieldStatus } from "../../state/seeds";
-import type { Connection, SeedStatus } from "../../api/types";
+import type { SeedStatus } from "../../api/types";
 import { errorMessage } from "../../api/errors";
 
-// Profile image leaves owned by the seed units. Connection pickers, style,
-// focus_text, and trust_proxy are ordinary profile values with no shipped
-// baseline; focus comes from the numeric image unit, not image_text.
+// Profile image leaves owned by the seed units. Connection picks and the
+// result-URL proxy policy live in Generation -> Defaults; style and focus_text
+// are ordinary profile values with no shipped baseline, and focus comes from
+// the numeric image unit, not image_text.
 const IMAGE_SEED_FIELDS: Partial<Record<ImageKey, { unit: string; field: string }>> = {
   focus: { unit: "image", field: "focus" },
   max_tokens: { unit: "image", field: "max_tokens" },
@@ -28,8 +28,6 @@ const IMAGE_SEED_FIELDS: Partial<Record<ImageKey, { unit: string; field: string 
 };
 
 const NUMERIC_KEYS: readonly ImageKey[] = [
-  "image_connection",
-  "image_text_connection",
   "max_tokens",
   "max_turns",
   "image_width",
@@ -38,10 +36,9 @@ const NUMERIC_KEYS: readonly ImageKey[] = [
   "image_cfg",
 ];
 
-// Images tab: connection and prompt defaults for manual and regex images.
+// Images tab: prompt and model defaults for manual and regex images.
 export class SettingsImages extends LitElement {
   static properties = {
-    _connections: { state: true },
     _f: { state: true },
     _seeds: { state: true },
     _status: { state: true },
@@ -58,10 +55,21 @@ export class SettingsImages extends LitElement {
         gap: 10px;
         max-width: 820px;
       }
+      .link {
+        padding: 0 4px;
+        font-size: calc(var(--font-hint) - 1px);
+        line-height: 16px;
+        color: var(--muted);
+        border-color: transparent;
+        background: transparent;
+      }
+      .link:hover {
+        color: var(--accent);
+        border-color: var(--border);
+      }
     `,
   ];
 
-  declare _connections: Connection[];
   declare _f: Record<string, unknown>;
   declare _seeds: SeedStatus[];
   declare _status: string;
@@ -69,7 +77,6 @@ export class SettingsImages extends LitElement {
 
   constructor() {
     super();
-    this._connections = [];
     this._f = {};
     this._seeds = [];
     this._status = "";
@@ -83,12 +90,7 @@ export class SettingsImages extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [profile, conns, seeds] = await Promise.all([
-        loadProfile(),
-        connections.load(),
-        loadSeeds(),
-      ]);
-      this._connections = conns;
+      const [profile, seeds] = await Promise.all([loadProfile(), loadSeeds()]);
       // The profile image domain is materialized; unresolved keys stay absent
       // so the editor never invents a stored value from an effective layer.
       this._f = { ...configObject(profile, "image") };
@@ -102,18 +104,9 @@ export class SettingsImages extends LitElement {
     this._f = { ...this._f, [key]: value };
   }
 
-  private imageConnections(): Connection[] {
-    return connectionsFor(this._connections, "image");
-  }
-
-  private textConnections(): Connection[] {
-    return connectionsFor(this._connections, "image_text");
-  }
-
   private normalized(key: ImageKey): unknown {
     const value = this._f[key];
     if (value === undefined || value === null) return undefined;
-    if (key === "trust_proxy") return Boolean(value);
     if (NUMERIC_KEYS.includes(key)) return Number(value) || 0;
     return String(value);
   }
@@ -122,13 +115,10 @@ export class SettingsImages extends LitElement {
     this._busy = true;
     this._status = "";
     try {
-      const existing = configObject(await loadProfile(), "image");
-      // The old automatic-trigger block is superseded by regex commands.
-      delete existing["auto"];
-      const next: Record<string, unknown> = { ...existing };
-      // Write only resolved fields. A missing stored leaf stays absent; the
-      // old dense write could copy an effective value into the profile.
-      for (const key of IMAGE_KEYS) {
+      // Write only resolved leaves this pane owns. A missing stored leaf stays
+      // absent, and the connection/proxy leaves belong to Generation -> Defaults.
+      const next: Record<string, unknown> = {};
+      for (const key of PROFILE_IMAGE_KEYS) {
         const value = this.normalized(key);
         if (value !== undefined) next[key] = value;
       }
@@ -178,11 +168,18 @@ export class SettingsImages extends LitElement {
     }
   }
 
-  render() {
-    const groups = imageGroups(
-      { image: this.imageConnections(), text: this.textConnections() },
-      "profile",
+  private openDefaults(): void {
+    this.dispatchEvent(
+      new CustomEvent("open-generation-pane", {
+        detail: "defaults",
+        bubbles: true,
+        composed: true,
+      }),
     );
+  }
+
+  render() {
+    const groups = imageGroups({ image: [], text: [] }, "profile");
     const source: OverrideSource<ImageKey> = {
       get: (key) => this._f[key],
       inheritedValue: (key) => this.inheritedValue(key),
@@ -197,6 +194,12 @@ export class SettingsImages extends LitElement {
       saveLabel: "save image defaults",
       onSave: () => void this.save(),
       content: html`
+        <div class="hint">
+          Connection picks and the result-URL proxy policy live in
+          <button type="button" class="link" @click=${this.openDefaults}>
+            Settings → Generation → Defaults</button
+          >.
+        </div>
         ${renderOverrideGroups(
           groups,
           source,
