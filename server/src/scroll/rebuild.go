@@ -48,9 +48,9 @@ func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error)
 	if err != nil {
 		return Payload{}, err
 	}
-	e.turnGrouping = m.turnGrouping(ctx)
-	if e.groupingMode != "" {
-		e.turnGrouping = e.groupingMode
+	e.turnGrouping = e.groupingMode
+	if e.turnGrouping == "" {
+		e.turnGrouping = m.turnGrouping(ctx)
 	}
 	turns, err := m.store.ListChatTurns(ctx, e.chatID)
 	if err != nil {
@@ -165,6 +165,7 @@ func (e *Engine) rebuild(ctx context.Context, m *Manager, activity int64) error 
 	env := &rebuildEnv{
 		chatID: e.chatID, settings: settings, counter: counter,
 		profile: profile, card: card, hasCard: hasCard, turns: turns,
+		surface:       e.surface,
 		instrToggles:  parseToggles(settings[SettingTogglesKey]),
 		postToggles:   parseToggles(settings[SettingPostTogglesKey]),
 		promptToggles: parseToggles(settings[SettingPromptbookTogglesKey]),

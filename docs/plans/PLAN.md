@@ -4,8 +4,8 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 
 ## Active
 
-- **D-127 instruction scoping** - generalize the D-126 surface scope into one instruction-scope contract; see [prompting-payloads.md](prompting-payloads.md).
-- **D-135 engine-built short-payload shapes** - give party-short/universe-reaction/image-textgen their own engine payload profile; see [prompting-payloads.md](prompting-payloads.md).
+- **D-127 instruction scoping** - one static/volatile instruction-scope contract for card, scenario, and promptbook sources with per-surface Scroll payloads; lore scoping deferred; see [prompting-payloads.md](prompting-payloads.md).
+- **D-135 engine-built short-payload shapes** - one engine payload profile per reaction/image shape with exact blocks, tokens, prefix hash, and response id; see [prompting-payloads.md](prompting-payloads.md).
 - **D-010 blocking E2E CI** - pin a browser image/runner so the advisory E2E job can gate PRs; see [tooling.md](tooling.md).
 - **D-015 response shapes in generated docs** - extend `docs/generated/api-requests.md` from request bodies to per-handler response types; see [tooling.md](tooling.md).
 - **D-083 stored-request replay** - resend a captured provider body and show the response without persisting; see [debugging.md](debugging.md).
@@ -21,6 +21,7 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 - **D-153 R-211 image stage** - one `Native`/two-step image stage with explicit hooks; see [images.md](images.md).
 - **D-157 connection quick set** - compact per-type profile connection defaults in the connection surfaces; see [connections.md](connections.md).
 - **D-158 guided content scopes** - chain guided character generation from a universe result and add a guided lorebook scope; see [guided-generation.md](guided-generation.md).
+- **D-160 connection cache groups** - server-owned cache variant key plus a read-only group table and same-cache highlight in Settings -> Connections; see [connections.md](connections.md).
 
 ## Deferred
 
@@ -34,6 +35,7 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 - **D-031 retrieval + websearch** - BM25 corpus/IDF, vector search, RRF fusion, and a websearch tool; `textmatch` is the prerequisite; see [retrieval.md](retrieval.md).
 - **D-005 TTS pipeline** - provider adapter plus queue runner per the saved spec; provider/transport choice is still open; see [tts.md](tts.md).
 - **D-124 transient lore cooldown** - suppress re-triggering for N turns for transient/probability entries; see [lore.md](lore.md).
+- **D-161 lore surface scoping (lead)** - add a `surfaces` field separate from trigger `scope`; verify per-surface trigger evaluation and baked budgets before authorizing; see [prompting-payloads.md](prompting-payloads.md).
 - **D-121 chat lorebook save/export** - copy a chat book into a user book and export it; see [lore.md](lore.md).
 - **D-106 SillyTavern card import** - PNG tEXt and JSON V2/V3 cards mapped into universe/scenario/greeting/lore shapes with a review step; see [import.md](import.md).
 - **D-056 character expressions** - parse an expression trigger and select a tagged gallery image using the D-052 parser; see [actions.md](actions.md).

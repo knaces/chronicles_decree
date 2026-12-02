@@ -1,6 +1,10 @@
 package scroll
 
-import "strings"
+import (
+	"strings"
+
+	"chronicles-decree/server/src/promptscope"
+)
 
 // Section names the payload block group. Static → scroll → volatile
 // order in the block array IS the prompt order (spec §3, KV-cache
@@ -77,9 +81,10 @@ type Block struct {
 	// Compressed reports that this turn block used chatlog.compressed_text
 	// instead of the raw text (middle buffer only).
 	Compressed bool `json:"compressed,omitempty"`
-	// Scope restricts a post promptbook block to generation surfaces
-	// (user/party/universe). Empty means every surface.
-	Scope []string `json:"scope,omitempty"`
+	// Scope records the source instruction's generation surfaces
+	// (user/party/universe) for diagnostics. Contributions are already
+	// filtered by the engine; empty means every surface.
+	Scope promptscope.Set `json:"scope,omitempty"`
 	// Text is the block payload.
 	Text string `json:"text"`
 }

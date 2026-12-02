@@ -16,6 +16,7 @@ import (
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/quickreplies"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/storage"
@@ -440,7 +441,7 @@ func TestSpaceSeedsDefaultPromptbookRefs(t *testing.T) {
 		t.Fatalf("seeded entry: %v", err)
 	}
 	if entry.Placement != promptbook.PlacementPost ||
-		len(entry.Scope) != 1 || entry.Scope[0] != promptbook.ScopeUser {
+		len(entry.Scope) != 1 || entry.Scope[0] != promptscope.User {
 		t.Fatalf("seeded placement/scope = %+v", entry)
 	}
 	if err := sp.Promptbooks.Delete(ctx, refs[0]); err != nil {
@@ -490,7 +491,7 @@ func TestSpaceBackfillKeepsPromptbookShape(t *testing.T) {
 	if _, err := sp.Promptbooks.Upsert(ctx, promptbook.Entry{
 		Name: entry.Name, Text: entry.Text,
 		Placement: promptbook.PlacementInstruction,
-		Scope:     []string{promptbook.ScopeUser, promptbook.ScopeParty, promptbook.ScopeUniverse},
+		Scope:     promptscope.Set{promptscope.User, promptscope.Party, promptscope.Universe},
 		CreatedBy: entry.CreatedBy, Version: entry.Version,
 	}); err != nil {
 		t.Fatalf("edit seeded: %v", err)

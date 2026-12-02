@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/macros"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 )
@@ -75,7 +76,8 @@ func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings 
 	if m.universes != nil {
 		if st, err := m.store.GetUniverseSettings(ctx, chatID); err == nil {
 			if card, ok := m.universes.Get(st[SettingUniverse]); ok {
-				if sc, ok := card.Scenario(st[SettingScenario]); ok {
+				if sc, ok := card.Scenario(st[SettingScenario]); ok &&
+					sc.Scope.Includes(promptscope.User) {
 					scenario = sc.Instruction
 				}
 			}

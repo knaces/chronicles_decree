@@ -14,6 +14,7 @@ import (
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
@@ -419,7 +420,7 @@ func TestPromptbookPostPlacement(t *testing.T) {
 	}
 	post, err := pb.Upsert(ctx, promptbook.Entry{
 		Name: "post_note", Text: "Post note.", Placement: promptbook.PlacementPost,
-		Scope: []string{promptbook.ScopeUser},
+		Scope: promptscope.Set{promptscope.User},
 	})
 	if err != nil {
 		t.Fatalf("post Upsert: %v", err)
@@ -450,7 +451,7 @@ func TestPromptbookPostPlacement(t *testing.T) {
 			if b.Name != post.Name || b.Section != scroll.SectionVolatile {
 				t.Fatalf("post block = %+v", b)
 			}
-			if len(b.Scope) != 1 || b.Scope[0] != promptbook.ScopeUser {
+			if len(b.Scope) != 1 || b.Scope[0] != promptscope.User {
 				t.Fatalf("post scope = %+v", b.Scope)
 			}
 		case scroll.SourceCardPostInstruction:

@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/user"
 )
 
@@ -25,7 +26,7 @@ func TestTTLExpiryDropsResponseID(t *testing.T) {
 		t.Fatalf("ttl patch: %v", err)
 	}
 	mustContext(t, m, chatID)
-	m.SetResponseID(ctx, chatID, 0, "resp-1")
+	m.SetResponseID(ctx, chatID, scroll.Window{}, "resp-1")
 	if payload := mustContext(t, m, chatID); payload.PreviousResponseID != "resp-1" {
 		t.Fatalf("response id before TTL = %q, want resp-1", payload.PreviousResponseID)
 	}

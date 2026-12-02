@@ -9,6 +9,7 @@ import {
   ruleTextHeight,
   type UniverseEditor,
 } from "./universe-editor";
+import type { InstructionScope } from "./instruction-scope";
 import type { Character, UniverseCard, UniverseCharacterCard } from "../../api/types";
 
 /** Canonical card name (the editor strips the date-code prefix for display). */
@@ -378,6 +379,42 @@ describe("universe editor", () => {
     expect(rows).toHaveLength(3);
     expect(rows[2].querySelector("textarea")).not.toBeNull();
     expect(rows[1].querySelector("textarea")).toBeNull();
+  });
+
+  it("defaults new rules and scenarios to every surface and patches the scope", async () => {
+    const el = await mount();
+    const root = el.shadowRoot!;
+    const instructionsBlock = [...root.querySelectorAll(".block")].find(
+      (block) => block.querySelector("h4")?.textContent?.trim() === "Instructions",
+    )!;
+    [...instructionsBlock.querySelectorAll<HTMLButtonElement>(".block-head button")]
+      .find((button) => button.textContent?.trim() === "+ add")!
+      .click();
+    await el.updateComplete;
+
+    const row = [...root.querySelectorAll(".rule")].at(-1)!;
+    expect(el.draft().instructions?.[0]?.scope).toEqual(["user", "party", "universe"]);
+    expect(row.textContent).toContain("all surfaces");
+    const scope = row.querySelector("instruction-scope") as InstructionScope;
+    await scope.updateComplete;
+    const checks = [
+      ...scope.shadowRoot!.querySelectorAll<HTMLInputElement>('input[type="checkbox"]'),
+    ];
+    expect(checks.map((input) => input.checked)).toEqual([true, true, true]);
+    checks[1].checked = false;
+    checks[1].dispatchEvent(new Event("change", { bubbles: true }));
+    await el.updateComplete;
+    expect(el.draft().instructions?.[0]?.scope).toEqual(["user", "universe"]);
+    expect(row.textContent).toContain("user (main reply) · universe reaction");
+
+    const scenarioBlock = [...root.querySelectorAll(".block")].find(
+      (block) => block.querySelector("h4")?.textContent?.trim() === "Scenarios",
+    )!;
+    [...scenarioBlock.querySelectorAll<HTMLButtonElement>(".block-head button")]
+      .find((button) => button.textContent?.trim() === "+ add")!
+      .click();
+    await el.updateComplete;
+    expect(el.draft().scenarios?.[0]?.scope).toEqual(["user", "party", "universe"]);
   });
 
   it("collapses scenarios like rules and keeps new ones expanded", async () => {

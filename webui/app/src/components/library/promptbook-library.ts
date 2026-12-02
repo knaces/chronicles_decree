@@ -15,6 +15,7 @@ import "./library-shell";
 import type { PickFilterOption, PickItem, PickSortOption } from "../ui/ui-pick-panel";
 import { PICK_SORTS } from "../ui/ui-pick-panel";
 import { errorMessage } from "../../api/errors";
+import { formScope, scopeKeys, scopeSummary } from "./instruction-scope";
 
 const PROMPT_SORTS: PickSortOption[] = [
   ...PICK_SORTS,
@@ -26,22 +27,6 @@ const PROMPT_SORTS: PickSortOption[] = [
       a.label.localeCompare(b.label),
   },
 ];
-
-const SCOPE_OPTIONS = [
-  { key: "user", label: "user (main reply)" },
-  { key: "party", label: "party generation" },
-  { key: "universe", label: "universe reaction" },
-] as const;
-
-function scopeOf(entry?: PromptbookEntry): string[] {
-  return entry?.scope?.length ? entry.scope : SCOPE_OPTIONS.map((option) => option.key);
-}
-
-function readScope(form: HTMLFormElement): string[] {
-  return SCOPE_OPTIONS.map((option) => option.key).filter(
-    (key) => (form.elements.namedItem(`scope_${key}`) as HTMLInputElement | null)?.checked,
-  );
-}
 
 function placementLabel(entry: PromptbookEntry): string {
   return entry.placement === "post" ? "post" : "static";
@@ -74,17 +59,6 @@ export class PromptbookLibrary extends LitElement {
       }
       .editor-form textarea {
         min-height: 12em;
-      }
-      .scope-checks {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 6px;
-        align-items: center;
-        font-size: var(--font-label);
-      }
-      .scope-checks > span {
-        flex: 1 0 100%;
-        color: var(--muted);
       }
     `,
   ];
@@ -153,7 +127,11 @@ export class PromptbookLibrary extends LitElement {
     return this._entries.map((entry) => ({
       key: entry.name,
       label: displayName(entry.name),
-      meta: [entry.note || entry.text.slice(0, 90), entry.created ? `created ${entry.created}` : ""]
+      meta: [
+        entry.note || entry.text.slice(0, 90),
+        scopeSummary(entry.scope),
+        entry.created ? `created ${entry.created}` : "",
+      ]
         .filter(Boolean)
         .join(" · "),
       tags: [
@@ -163,7 +141,7 @@ export class PromptbookLibrary extends LitElement {
       badges: [
         this.referenced(entry.name) ? "referenced" : "",
         placementLabel(entry),
-        scopeOf(entry).join("/"),
+        scopeKeys(entry.scope),
       ].filter(Boolean),
       values: { updated: entry.updated_at ?? 0 },
       keywords: [entry.note ?? "", entry.text, entry.name],
@@ -212,7 +190,7 @@ export class PromptbookLibrary extends LitElement {
         text: formValue(form, "text"),
         note: formValue(form, "note"),
         placement: (formValue(form, "placement") || "instruction") as "instruction" | "post",
-        scope: readScope(form),
+        scope: formScope(form),
         created_by: formValue(form, "created_by"),
         version: formValue(form, "version"),
       });
@@ -297,15 +275,9 @@ export class PromptbookLibrary extends LitElement {
                 <option value="post">post (tail)</option>
               </select>
             </label>
-            <div class="scope-checks">
-              <span>scope <ui-help label="promptbook scope" text="Which generation surfaces see a post entry. All three is the default; instruction entries ignore scope."></ui-help></span>
-              ${SCOPE_OPTIONS.map(
-                (option) => html`<label class="check">
-                  <input type="checkbox" name="scope_${option.key}" checked />
-                  ${option.label}
-                </label>`,
-              )}
-            </div>
+            <instruction-scope
+              help="Which generation surfaces see this entry. All three is the default; scope applies to static and post placements alike."
+            ></instruction-scope>
           </div>
           <div class="grid-2">
             <label>created_by <ui-help label="created_by" text="Creator label for sharing: a same-creator, higher-version import updates this entry instead of duplicating it."></ui-help> <input name="created_by" placeholder="creator label" /></label>
@@ -334,22 +306,13 @@ export class PromptbookLibrary extends LitElement {
               <option value="post" ?selected=${entry.placement === "post"}>post (tail)</option>
             </select>
           </label>
-          <div class="scope-checks">
-            <span>scope <ui-help label="promptbook scope" text="Which generation surfaces see a post entry. All three is the default; instruction entries ignore scope."></ui-help></span>
-            ${SCOPE_OPTIONS.map(
-              (option) => html`<label class="check">
-                <input
-                  type="checkbox"
-                  name="scope_${option.key}"
-                  ?checked=${scopeOf(entry).includes(option.key)}
-                />
-                ${option.label}
-              </label>`,
-            )}
-          </div>
+          <instruction-scope
+            .value=${entry.scope ?? []}
+            help="Which generation surfaces see this entry. All three is the default; scope applies to static and post placements alike."
+          ></instruction-scope>
         </div>
         <div class="hint">
-          ${placementLabel(entry)} · ${scopeOf(entry).join("/")} · post entries are inserted at the volatile
+          ${placementLabel(entry)} · ${scopeSummary(entry.scope)} · post entries are inserted at the volatile
           tail; instruction entries stay in the static block.
         </div>
         <div class="grid-2">

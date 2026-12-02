@@ -383,6 +383,7 @@ export class GuidedScenarioStep extends GuidedStepBase<UniverseScenario> {
         ? html`<scenario-fields
             .value=${draft}
             hide-greetings
+            hide-scope
             @scenario-change=${(e: CustomEvent<Partial<UniverseScenario>>) =>
               this.editDraft(e.detail)}
           ></scenario-fields>`

@@ -6,7 +6,9 @@ import (
 	"path/filepath"
 	"testing"
 
+	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/identity"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
 )
@@ -419,6 +421,61 @@ func TestRequiredInstructions(t *testing.T) {
 	}
 	if _, ok := clamped["other"]; !ok {
 		t.Fatalf("unrelated key dropped: %v", clamped)
+	}
+}
+
+// TestInstructionAndScenarioScopes pins the D-127 card contract: omitted
+// scope normalizes to every surface, an explicit subset survives save/load,
+// and an unknown value fails validation instead of disappearing.
+func TestInstructionAndScenarioScopes(t *testing.T) {
+	t.Parallel()
+	card := universe.Universe{
+		Name: "ScopeCard",
+		Instructions: []universe.InstructionSet{
+			{Name: "rules", Instructions: "Rules."},
+			{Name: "party_rules", Instructions: "Party rules.", Scope: promptscope.Set{promptscope.Party}},
+		},
+		Scenarios: []universe.Scenario{
+			{Name: "uni", Instruction: "Universe scene.", Scope: promptscope.Set{promptscope.Universe}},
+		},
+	}
+	if err := card.Validate(); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	if !card.Instructions[0].Scope.Equal(promptscope.All()) {
+		t.Fatalf("omitted scope = %v, want all", card.Instructions[0].Scope)
+	}
+	if !card.Instructions[1].Scope.Equal(promptscope.Set{promptscope.Party}) {
+		t.Fatalf("partial scope = %v", card.Instructions[1].Scope)
+	}
+
+	m, _ := newManager(t, "")
+	saved, err := m.Save(card, false)
+	if err != nil {
+		t.Fatalf("Save: %v", err)
+	}
+	loaded, ok := m.Get(saved.Name)
+	if !ok {
+		t.Fatal("saved card missing")
+	}
+	if !loaded.Instructions[1].Scope.Equal(promptscope.Set{promptscope.Party}) ||
+		!loaded.Scenarios[0].Scope.Equal(promptscope.Set{promptscope.Universe}) {
+		t.Fatalf("scope did not survive save/load: %+v / %+v", loaded.Instructions[1].Scope, loaded.Scenarios[0].Scope)
+	}
+
+	bad := universe.Universe{
+		Name:         "BadScope",
+		Instructions: []universe.InstructionSet{{Name: "rules", Instructions: "x", Scope: promptscope.Set{"camera"}}},
+	}
+	if err := bad.Validate(); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("invalid scope = %v, want ErrValidation", err)
+	}
+	badScenario := universe.Universe{
+		Name:      "BadScenario",
+		Scenarios: []universe.Scenario{{Name: "scene", Scope: promptscope.Set{"camera"}}},
+	}
+	if err := badScenario.Validate(); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("invalid scenario scope = %v, want ErrValidation", err)
 	}
 }
 

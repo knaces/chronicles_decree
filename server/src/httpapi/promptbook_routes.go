@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/promptscope"
 )
 
 // listPromptbook returns every entry in display order.
@@ -51,7 +52,7 @@ func (h *handlers) putPromptbook(w http.ResponseWriter, r *http.Request) {
 	route(w, r, http.StatusOK, func(ctx context.Context, req putPromptbookRequest) (any, error) {
 		return h.deps.Promptbook.Upsert(ctx, promptbook.Entry{
 			Name: name, Text: req.Text, Note: req.Note,
-			Placement: req.Placement, Scope: req.Scope,
+			Placement: req.Placement, Scope: promptscope.FromStrings(req.Scope),
 			CreatedBy: req.CreatedBy, Version: req.Version,
 		})
 	})

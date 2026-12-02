@@ -11,6 +11,7 @@ import (
 	"chronicles-decree/server/src/chatsettings"
 	"chronicles-decree/server/src/library"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -41,7 +42,7 @@ func newManager(t *testing.T) *promptbook.Manager {
 // name stamp for a new display.
 func TestUpsertValidation(t *testing.T) {
 	t.Parallel()
-	m := newManager(t)
+	m, store := newManagerWithStore(t)
 	ctx := context.Background()
 
 	if _, err := m.Upsert(ctx, promptbook.Entry{Text: "x"}); !errors.Is(err, apperr.ErrValidation) {
@@ -58,25 +59,53 @@ func TestUpsertValidation(t *testing.T) {
 		t.Fatalf("canonical entry = %+v", entry)
 	}
 	if entry.Placement != promptbook.PlacementInstruction ||
-		len(entry.Scope) != 3 || entry.Scope[0] != promptbook.ScopeUser {
+		len(entry.Scope) != 3 || entry.Scope[0] != promptscope.User {
 		t.Fatalf("default placement/scope = %+v", entry)
 	}
 	post, err := m.Upsert(ctx, promptbook.Entry{
 		Name: "post", Text: "Tail.", Placement: "POST",
-		Scope: []string{"universe", "user", "USER"},
+		Scope: []promptscope.Surface{"universe", "user", "USER"},
 	})
 	if err != nil {
 		t.Fatalf("post Upsert: %v", err)
 	}
 	if post.Placement != promptbook.PlacementPost ||
-		len(post.Scope) != 2 || post.Scope[0] != promptbook.ScopeUser || post.Scope[1] != promptbook.ScopeUniverse {
+		len(post.Scope) != 2 || post.Scope[0] != promptscope.User || post.Scope[1] != promptscope.Universe {
 		t.Fatalf("normalized post = %+v", post)
 	}
 	if _, err := m.Upsert(ctx, promptbook.Entry{Name: "bad", Text: "x", Placement: "middle"}); !errors.Is(err, apperr.ErrValidation) {
 		t.Fatalf("bad placement = %v", err)
 	}
-	if _, err := m.Upsert(ctx, promptbook.Entry{Name: "bad", Text: "x", Scope: []string{"camera"}}); !errors.Is(err, apperr.ErrValidation) {
+	if _, err := m.Upsert(ctx, promptbook.Entry{Name: "bad", Text: "x", Scope: []promptscope.Surface{"camera"}}); !errors.Is(err, apperr.ErrValidation) {
 		t.Fatalf("bad scope = %v", err)
+	}
+	rec, err := store.GetPromptbook(ctx, post.Name)
+	if err != nil {
+		t.Fatalf("stored post: %v", err)
+	}
+	if rec.Scope != `["user","universe"]` {
+		t.Fatalf("stored scope = %q", rec.Scope)
+	}
+}
+
+// TestLegacyStoredScopeDecodesToAll pins backward compatibility: a row written
+// before D-127 (empty scope column) behaves as every surface.
+func TestLegacyStoredScopeDecodesToAll(t *testing.T) {
+	t.Parallel()
+	m, store := newManagerWithStore(t)
+	ctx := context.Background()
+	rec, err := store.UpsertPromptbook(ctx, storage.PromptbookRecord{
+		Name: "7L7_legacy", Text: "Old entry.", Placement: promptbook.PlacementInstruction,
+	})
+	if err != nil {
+		t.Fatalf("seed legacy: %v", err)
+	}
+	entry, err := m.Get(ctx, rec.Name)
+	if err != nil {
+		t.Fatalf("Get: %v", err)
+	}
+	if !entry.Scope.Equal(promptscope.All()) {
+		t.Fatalf("legacy scope = %v, want all", entry.Scope)
 	}
 }
 
@@ -180,6 +209,7 @@ func TestImportModes(t *testing.T) {
 	ctx := context.Background()
 	base, err := m.Upsert(ctx, promptbook.Entry{
 		Name: "Shared", Text: "v1", CreatedBy: "me", Version: "1.0",
+		Scope: promptscope.Set{promptscope.User},
 	})
 	if err != nil {
 		t.Fatalf("seed: %v", err)
@@ -187,9 +217,17 @@ func TestImportModes(t *testing.T) {
 
 	same := promptbook.Entry{
 		Name: base.Name, Text: "v1", CreatedBy: "me", Version: "1.0",
+		Scope: promptscope.Set{promptscope.User},
 	}
 	if _, action, err := m.Import(ctx, same, library.ModeSkip); err != nil || action != library.ActionDuplicate {
 		t.Fatalf("identical = %q, %v", action, err)
+	}
+	differentScope := promptbook.Entry{
+		Name: base.Name, Text: "v1", CreatedBy: "me", Version: "1.0",
+		Scope: promptscope.Set{promptscope.Universe},
+	}
+	if _, action, err := m.Import(ctx, differentScope, library.ModeSkip); err != nil || action == library.ActionDuplicate {
+		t.Fatalf("scope difference treated as duplicate = %q, %v", action, err)
 	}
 	newer := promptbook.Entry{
 		Name: base.Name, Text: "v2", CreatedBy: "me", Version: "1.1",

@@ -25,6 +25,7 @@ import (
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
 	"chronicles-decree/server/src/universe"
@@ -83,10 +84,14 @@ type secretAccounts interface {
 	Account(ctx context.Context, name string) (string, error)
 }
 
-// engineKey scopes a cache entry to one chat + provider identity.
+// engineKey scopes a cache entry to one chat + provider identity + surface
+// payload. Grouping is the effective allocator mode (full_round|party_rows),
+// so a short party payload never shares state with the chat-default payload.
 type engineKey struct {
 	chatID   int64
 	identity string
+	surface  promptscope.Surface
+	grouping string
 }
 
 // connectionIdentity is the resolved provider cache identity:
@@ -135,28 +140,35 @@ func (m *Manager) identityFor(ctx context.Context, chatID, connID int64) connect
 // connection identity on the first pull.
 func (m *Manager) Open(chatID int64) error { return nil }
 
-// ContextWindow pulls the stitched payload for the chat's active connection.
+// ContextWindow pulls the default (user surface) payload for the chat's active
+// connection.
 func (m *Manager) ContextWindow(ctx context.Context, chatID int64) (Payload, error) {
-	return m.ContextWindowFor(ctx, chatID, 0)
+	return m.Window(ctx, chatID, Window{})
 }
 
-// ContextWindowFor pulls the payload for one connection identity. Party and
-// universe-party calls use their own identity so they can keep a separate
-// cache without mixing payloads.
-func (m *Manager) ContextWindowFor(ctx context.Context, chatID, connID int64) (Payload, error) {
-	return m.engineFor(chatID, m.identityFor(ctx, chatID, connID)).contextWindow(ctx, m)
+// Window pulls one surface payload. Surface and grouping are the engine key;
+// connID 0 means the chat's active connection.
+func (m *Manager) Window(ctx context.Context, chatID int64, req Window) (Payload, error) {
+	surface := req.Surface
+	if surface == "" {
+		surface = promptscope.User
+	}
+	grouping := m.windowGrouping(ctx, req.Grouping)
+	id := m.identityFor(ctx, chatID, req.ConnID)
+	return m.engineFor(chatID, id, surface, grouping).contextWindow(ctx, m)
 }
 
-// ContextWindowParty is the short-format pull: the same identity with a
-// party_rows grouping and its own cache entry.
-func (m *Manager) ContextWindowParty(ctx context.Context, chatID, connID int64) (Payload, error) {
-	id := m.identityFor(ctx, chatID, connID)
-	id.key += "\x00party"
-	e := m.engineFor(chatID, id)
-	e.mu.Lock()
-	e.groupingMode = m.partyTurnGrouping(ctx)
-	e.mu.Unlock()
-	return e.contextWindow(ctx, m)
+// windowGrouping resolves the effective allocator grouping. Empty means the
+// chat default; a short-format request takes the configured party override.
+func (m *Manager) windowGrouping(ctx context.Context, requested string) string {
+	switch requested {
+	case "":
+		return m.turnGrouping(ctx)
+	case GroupPartyRows:
+		return m.partyTurnGrouping(ctx)
+	default:
+		return normalizeGrouping(requested)
+	}
 }
 
 // Notify records a persisted chat change; every identity cache for the chat
@@ -250,8 +262,8 @@ func (m *Manager) pruneDeadLocked(now int64) {
 	}
 }
 
-func (m *Manager) engineFor(chatID int64, id connectionIdentity) *Engine {
-	key := engineKey{chatID: chatID, identity: id.key}
+func (m *Manager) engineFor(chatID int64, id connectionIdentity, surface promptscope.Surface, grouping string) *Engine {
+	key := engineKey{chatID: chatID, identity: id.key, surface: surface, grouping: grouping}
 	m.mu.Lock()
 	now := time.Now().UnixMilli()
 	if now-m.lastSweep >= engineSweepInterval.Milliseconds() {
@@ -260,7 +272,7 @@ func (m *Manager) engineFor(chatID int64, id connectionIdentity) *Engine {
 	}
 	e, ok := m.engines[key]
 	if !ok {
-		e = &Engine{chatID: chatID, identity: id.key}
+		e = &Engine{chatID: chatID, identity: id.key, surface: surface, groupingMode: grouping}
 		m.engines[key] = e
 	}
 	m.mu.Unlock()
@@ -279,10 +291,12 @@ func (m *Manager) engineFor(chatID int64, id connectionIdentity) *Engine {
 // Engine is the per-session tracker (in-memory; rebuilt from the DB).
 // It never writes to the DB.
 type Engine struct {
-	chatID   int64
-	identity string
-	connID   int64
-	mu       sync.Mutex
+	chatID       int64
+	identity     string
+	surface      promptscope.Surface
+	groupingMode string
+	connID       int64
+	mu           sync.Mutex
 
 	built       bool
 	counter     tokenizer.Counter
@@ -348,7 +362,6 @@ type Engine struct {
 	turnsSinceRebuild int
 	groupsAtRebuild   int
 	turnGrouping      string
-	groupingMode      string
 	dirtyFrom         int64 // 0 clean; >0 invalidate at id; -1 full
 }
 
@@ -436,25 +449,20 @@ func shortHash(s string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// SetResponseID stores the provider response id for a cache entry so the
-// next call on the same identity can refresh the provider cache.
-func (m *Manager) SetResponseID(ctx context.Context, chatID, connID int64, responseID string) {
-	m.setResponseID(ctx, chatID, connID, "", responseID)
-}
-
-// SetPartyResponseID stores the response id on the party cache entry, which
-// is a distinct identity from the main payload.
-func (m *Manager) SetPartyResponseID(ctx context.Context, chatID, connID int64, responseID string) {
-	m.setResponseID(ctx, chatID, connID, "\x00party", responseID)
-}
-
-func (m *Manager) setResponseID(ctx context.Context, chatID, connID int64, suffix, responseID string) {
+// SetResponseID stores the provider response id on the surface cache entry so
+// the next call for the same surface can refresh the provider cache. Each
+// surface keeps its own chain; a party or universe reaction never overwrites
+// the scene id.
+func (m *Manager) SetResponseID(ctx context.Context, chatID int64, req Window, responseID string) {
 	if strings.TrimSpace(responseID) == "" {
 		return
 	}
-	id := m.identityFor(ctx, chatID, connID)
-	id.key += suffix
-	e := m.engineFor(chatID, id)
+	surface := req.Surface
+	if surface == "" {
+		surface = promptscope.User
+	}
+	id := m.identityFor(ctx, chatID, req.ConnID)
+	e := m.engineFor(chatID, id, surface, m.windowGrouping(ctx, req.Grouping))
 	e.mu.Lock()
 	e.previousResponseID = responseID
 	e.responsePrefixHash = e.prefixHash

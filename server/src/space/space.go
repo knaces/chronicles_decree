@@ -24,6 +24,7 @@ import (
 	"chronicles-decree/server/src/lorebookmgr"
 	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/quickreplies"
 	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/regex"
@@ -633,7 +634,7 @@ func (m *Manager) seedProfilePresets(ctx context.Context, userID int64, profile 
 			}
 			entry, err := promptbooks.Upsert(ctx, promptbook.Entry{
 				Name: preset.Name, Note: preset.Note, Text: preset.Text,
-				Placement: preset.Placement, Scope: preset.Scope,
+				Placement: preset.Placement, Scope: promptscope.FromStrings(preset.Scope),
 				CreatedBy: preset.CreatedBy, Version: preset.Version,
 			})
 			if err != nil {

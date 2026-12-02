@@ -202,6 +202,7 @@
 | `server/src/chat/image_test.go` | `TestImageOverrideClearAndNone` | test |
 | `server/src/chat/image_test.go` | `TestImageRawPrompt` | test |
 | `server/src/chat/image_test.go` | `TestImageRawPromptRequired` | test |
+| `server/src/chat/image_test.go` | `TestImageTextgenScenarioScope` | test |
 | `server/src/chat/image_test.go` | `TestNativeImageGeneration` | test |
 | `server/src/chat/image_test.go` | `TestScenarioScopedImageStyle` | test |
 | `server/src/chat/jobs_correlation_test.go` | `TestStampJobCorrelation` | test |
@@ -240,7 +241,7 @@
 | `server/src/chat/party_engine_test.go` | `TestPartySingleTurnParsing` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartySwipePerMember` | test |
 | `server/src/chat/party_engine_test.go` | `TestPartyTriggerModes` | test |
-| `server/src/chat/party_engine_test.go` | `TestPromptbookPostScopeFiltersBySurface` | test |
+| `server/src/chat/party_engine_test.go` | `TestSurfacePayloadsDriveEachPrompt` | test |
 | `server/src/chat/party_flow_test.go` | `TestGeneratePartyForMember` | test |
 | `server/src/chat/party_flow_test.go` | `TestGeneratePartyOutOfTurn` | test |
 | `server/src/chat/party_flow_test.go` | `TestPartyFlowOrder` | test |
@@ -297,8 +298,8 @@
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewPartySharesScenePrefix` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewSceneMatchesReply` | test |
 | `server/src/chat/reaction_cache_test.go` | `TestImageTextgenDoesNotStoreResponseID` | test |
-| `server/src/chat/reaction_cache_test.go` | `TestReactionPiggybackStoresMainResponseID` | test |
-| `server/src/chat/reaction_cache_test.go` | `TestSpecializedReactionLeavesMainResponseID` | test |
+| `server/src/chat/reaction_cache_test.go` | `TestReactionCachesStayOnTheirSurface` | test |
+| `server/src/chat/reaction_cache_test.go` | `TestSpecializedReactionCachesStayIsolated` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanGoldenBlockOrder` | test |
 | `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanSharedWrapping` | test |
 | `server/src/chat/regex_commands_internal_test.go` | `TestImageFocusTable` | test |
@@ -619,11 +620,19 @@
 | `server/src/notify/notify_test.go` | `TestBusNilSafety` | test |
 | `server/src/notify/notify_test.go` | `TestBusPublishAndCancel` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestImportModes` | test |
+| `server/src/promptbook/promptbook_test.go` | `TestLegacyStoredScopeDecodesToAll` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestManagerCRUD` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestMigrateLegacyNames` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestResolve` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestUpsertByDisplayUpdatesSameEntry` | test |
 | `server/src/promptbook/promptbook_test.go` | `TestUpsertValidation` | test |
+| `server/src/promptscope/promptscope_test.go` | `TestDecodeFallsBackToAll` | test |
+| `server/src/promptscope/promptscope_test.go` | `TestEncodeDecodeRoundTrip` | test |
+| `server/src/promptscope/promptscope_test.go` | `TestIncludesEmptyAndSubset` | test |
+| `server/src/promptscope/promptscope_test.go` | `TestJSONRoundTrip` | test |
+| `server/src/promptscope/promptscope_test.go` | `TestNormalizeCanonicalOrderAndDuplicates` | test |
+| `server/src/promptscope/promptscope_test.go` | `TestNormalizeEmptyMeansAll` | test |
+| `server/src/promptscope/promptscope_test.go` | `TestNormalizeRejectsUnknown` | test |
 | `server/src/quickreplies/quickreplies_test.go` | `TestDelete` | test |
 | `server/src/quickreplies/quickreplies_test.go` | `TestReorder` | test |
 | `server/src/quickreplies/quickreplies_test.go` | `TestShortcutCollision` | test |
@@ -722,6 +731,10 @@
 | `server/src/scroll/scroll_test.go` | `TestTurnCadenceCountsUniverseMainResponses` | test |
 | `server/src/scroll/scroll_test.go` | `TestUserChatDefineBlock` | test |
 | `server/src/scroll/scroll_test.go` | `TestWindowCutoff` | test |
+| `server/src/scroll/surface_test.go` | `TestRequiredScopedInstructionStaysOnItsSurface` | test |
+| `server/src/scroll/surface_test.go` | `TestScopeCachesSplitOnlyOnStatic` | test |
+| `server/src/scroll/surface_test.go` | `TestScopeEditDirtiesEverySurfaceEngine` | test |
+| `server/src/scroll/surface_test.go` | `TestSurfacePayloadsFilterScopedSources` | test |
 | `server/src/scroll/ttl_test.go` | `TestTTLExpiryDropsResponseID` | test |
 | `server/src/scroll/window_fit_test.go` | `TestOverageModeStillRespectsWindow` | test |
 | `server/src/scroll/window_fit_test.go` | `TestStarvedWindowStillBuilds` | test |
@@ -852,6 +865,7 @@
 | `server/src/universe/manager_test.go` | `TestDelimiterCardParsesAndCopies` | test |
 | `server/src/universe/manager_test.go` | `TestDuplicateTemplateNames` | test |
 | `server/src/universe/manager_test.go` | `TestInstallTemplateAndCopy` | test |
+| `server/src/universe/manager_test.go` | `TestInstructionAndScenarioScopes` | test |
 | `server/src/universe/manager_test.go` | `TestMissingCatalogBoots` | test |
 | `server/src/universe/manager_test.go` | `TestRequiredInstructions` | test |
 | `server/src/universe/manager_test.go` | `TestRequiredRoundTrip` | test |

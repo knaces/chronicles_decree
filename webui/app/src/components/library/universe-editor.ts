@@ -24,6 +24,7 @@ import type { GalleryOps } from "../ui/ui-image-gallery";
 import { renderCharactersTab } from "./universe-characters-tab";
 import { renderInstructionSection, renderScenarioSection } from "./universe-rules-views";
 import type { CollapseKind, InstructionKind } from "./universe-rules-views";
+import { allScopes } from "./instruction-scope";
 import "./universe-lorebook-tab";
 import "./guided-scenario-form";
 import "./guided-greeting-form";
@@ -213,6 +214,12 @@ export class UniverseEditor extends LitElement {
       .rule-actions button {
         padding: 0 6px;
         line-height: 20px;
+      }
+      .rule-scope {
+        align-self: flex-end;
+        max-width: 100%;
+        overflow: hidden;
+        text-overflow: ellipsis;
       }
       .rule-body {
         min-width: 0;
@@ -469,7 +476,7 @@ export class UniverseEditor extends LitElement {
     const flags = this.rowCollapseFlags(kind, items.length);
     // A new rule starts expanded even when the card loaded collapsed.
     flags.push(false);
-    this.setList(kind, [...items, blankInstruction()]);
+    this.setList(kind, [...items, { ...blankInstruction(), scope: allScopes() }]);
     this.setCollapseList(kind, flags);
   }
 
@@ -551,7 +558,7 @@ export class UniverseEditor extends LitElement {
     const items = this.list<UniverseScenario>("scenarios");
     const flags = this.rowCollapseFlags("scenarios", items.length);
     flags.push(false);
-    this.setList("scenarios", [...items, blankScenario()]);
+    this.setList("scenarios", [...items, { ...blankScenario(), scope: allScopes() }]);
     this.setCollapseList("scenarios", flags);
   }
 
@@ -611,7 +618,11 @@ export class UniverseEditor extends LitElement {
     flags.push(false);
     this.setList("scenarios", [
       ...items,
-      { ...scenario, first_messages: [...(scenario.first_messages ?? [])] },
+      {
+        ...scenario,
+        scope: scenario.scope?.length ? scenario.scope : allScopes(),
+        first_messages: [...(scenario.first_messages ?? [])],
+      },
     ]);
     this.setCollapseList("scenarios", flags);
     this._guidedOpen = false;

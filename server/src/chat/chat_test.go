@@ -8,23 +8,31 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/defaults"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/universe"
 )
 
-// fakeScroll records the three boundary calls.
+// fakeScroll records the boundary calls.
 type fakeScroll struct {
 	opens     []int64
 	notifies  []scroll.Change
 	notifyAll []scroll.Change
 	forgotten []int64
 	payload   scroll.Payload
-	openErr   error
-	// responseIDs / partyResponseIDs record provider cache ids per connection
-	// so tests can pin which cache entry a call wrote to.
-	responseIDs      map[int64]string
-	partyResponseIDs map[int64]string
+	// payloads overrides payload per generation surface.
+	payloads map[promptscope.Surface]scroll.Payload
+	openErr  error
+	// responseIDs records provider cache ids per surface entry so tests can
+	// pin which cache chain a call wrote to.
+	responseIDs map[scrollResponseKey]string
+}
+
+type scrollResponseKey struct {
+	connID   int64
+	surface  promptscope.Surface
+	grouping string
 }
 
 func (f *fakeScroll) Open(chatID int64) error {
@@ -34,22 +42,29 @@ func (f *fakeScroll) Open(chatID int64) error {
 func (f *fakeScroll) ContextWindow(context.Context, int64) (scroll.Payload, error) {
 	return f.payload, nil
 }
+func (f *fakeScroll) Window(_ context.Context, _ int64, req scroll.Window) (scroll.Payload, error) {
+	if f.payloads != nil {
+		if payload, ok := f.payloads[req.Surface]; ok {
+			return payload, nil
+		}
+	}
+	return f.payload, nil
+}
 func (f *fakeScroll) Notify(_ int64, change scroll.Change) { f.notifies = append(f.notifies, change) }
 func (f *fakeScroll) NotifyAll(change scroll.Change)       { f.notifyAll = append(f.notifyAll, change) }
 func (f *fakeScroll) Forget(chatID int64)                  { f.forgotten = append(f.forgotten, chatID) }
 
-func (f *fakeScroll) SetResponseID(_ context.Context, _ int64, connID int64, id string) {
+func (f *fakeScroll) SetResponseID(_ context.Context, _ int64, req scroll.Window, id string) {
 	if f.responseIDs == nil {
-		f.responseIDs = map[int64]string{}
+		f.responseIDs = map[scrollResponseKey]string{}
 	}
-	f.responseIDs[connID] = id
-}
-
-func (f *fakeScroll) SetPartyResponseID(_ context.Context, _ int64, connID int64, id string) {
-	if f.partyResponseIDs == nil {
-		f.partyResponseIDs = map[int64]string{}
+	surface := req.Surface
+	if surface == "" {
+		surface = promptscope.User
 	}
-	f.partyResponseIDs[connID] = id
+	f.responseIDs[scrollResponseKey{
+		connID: req.ConnID, surface: surface, grouping: req.Grouping,
+	}] = id
 }
 
 // newStack boots storage + a universe manager over fixture cards + a
@@ -108,7 +123,10 @@ const cardJSON = `{
     {"name": "noir", "note": "rain",
      "instruction": "Rain and neon.",
      "post_instruction": "Cue the sax.",
-     "first_messages": ["noir one", "noir two"]}
+     "first_messages": ["noir one", "noir two"]},
+    {"name": "universe_only", "note": "scope fixture",
+     "instruction": "Universe-only scene.",
+     "scope": ["universe"]}
   ],
   "regex": {
     "from_provider": [

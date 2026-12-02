@@ -21,11 +21,11 @@ Chat party membership is per chat; the library only owns definitions.
 
 ## Precedence
 
-Universe save: validate display name -> stamp or keep the date-code prefix -> reject duplicate instruction, post-instruction, and scenario names -> normalize the card lorebook and gallery.
+Universe save: validate display name -> stamp or keep the date-code prefix -> reject duplicate instruction, post-instruction, and scenario names -> normalize card scopes, lorebook entries, and gallery.
 Universe load: profile row is the card; `universe_character` rows are the local cast; `defaults/universe` is an import-only catalog, and `source` is provenance, not a live overlay.
 Scenario selection is one active name per chat; a scenario may override `image_style`; required instruction sets stay enabled, and stored toggles for them are clamped away.
 Lorebook resolution: chat book -> universe card map -> attached user books; chat and universe books are automatic, user books attach by reference.
-Promptbook: `instruction` enters the static block after card instructions and before the scenario; `post` enters the volatile tail after card/scenario posts and before the action writer; scope filters user, party, or universe.
+Promptbook: `instruction` enters the static block after card instructions and before the scenario; `post` enters the volatile tail after card/scenario posts and before the action writer; scope selects user, party, or universe for both placements.
 Entity gallery: an omitted `images` field keeps the stored gallery; an explicit empty list clears it; the first asset is the primary.
 
 ## Ownership
@@ -44,7 +44,7 @@ Entity gallery: an omitted `images` field keeps the stored gallery; an explicit 
 
 - Universe cards live in `profile.db`; deleting one removes its local cast and gallery, and `universe_character` is the only cascading cross-tier reference.
 - A card repository stores no character or image arrays; those are projected from rows and the media index.
-- Instruction and post-instruction names share one namespace with scenario names; each set carries `default_toggle` and `required`, and a required set cannot be disabled by a chat toggle.
+- Instruction and post-instruction names share one namespace with scenario names; each set carries `default_toggle`, `required`, and a `scope` (empty = all), and a required set cannot be disabled by a chat toggle.
 - A scenario is greeting-bearing; switching scenarios appends or reseeds rather than rewriting story turns (owner: [chat.md](chat.md)).
 - Character `description` defaults to enabled, every turn, chat plus active party; `notes` defaults to transient, fuzzy `{{self}}` keyword, chat only.
 - Character `personality` and `example` feed party generation only; description, notes, and extra entries stay in the lore pipeline.
@@ -52,7 +52,7 @@ Entity gallery: an omitted `images` field keeps the stored gallery; an explicit 
 - Lorebook anchors are `[G#,R#]`: G1 chat, G2 universe, G4 user, G5 character; there is no public G3 home.
 - Chat and universe books are entity-owned; only user books export, so reusing one requires copying its entries to a user book.
 - Promptbook entries are profile-private, name-referenced, and shared by reference; cards carry no promptbook refs, and dangling references are skipped rather than breaking the block.
-- A promptbook `post` block carries its surface scope and is never part of the cached prefix; `splitUniversePayload` excludes it.
+- A promptbook scope filters both placements in the Scroll engine; a `post` block is never part of the cached prefix and `splitUniversePayload` excludes it.
 - Quick-reply shortcuts auto-prefix `/`, lowercase, reject spaces, stay unique case-insensitively, and reject reserved prompt commands.
 - Galleries are indexed in the profile `media` table and stored under `<data>/media/<kind>/<owner>/<batch>/` with 1000 files per batch.
 - An upload is capped at 8 MiB, sniffed to png/jpeg/webp/gif, given a generated name, and confined to its owner folder.

@@ -17,6 +17,7 @@ import (
 	"chronicles-decree/server/src/lorebooks"
 	"chronicles-decree/server/src/macros"
 	"chronicles-decree/server/src/promptbook"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/refs"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/tokenizer"
@@ -35,6 +36,10 @@ type rebuildEnv struct {
 	card     universe.Universe
 	hasCard  bool
 	turns    []storage.ChatTurn
+	// surface is the audience this engine payload serves. Scoped card,
+	// scenario, and promptbook sources filter on it; unscoped sources stay
+	// on every surface.
+	surface promptscope.Surface
 
 	instrToggles  map[string]bool
 	postToggles   map[string]bool
@@ -74,13 +79,14 @@ func contributeCardInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 	}
 	self := identity.DisplayName(env.card.Name)
 	for _, ins := range env.card.Instructions {
-		if !ins.Enabled(env.instrToggles) {
+		if !ins.Enabled(env.instrToggles) || !ins.Scope.Includes(env.surface) {
 			continue
 		}
 		text := macros.ExpandSelf(ins.Instructions, self)
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceCardInstruction, Name: ins.Name,
 			Role: "system", Text: text, Tokens: count(env.counter, text),
+			Scope: ins.Scope,
 		})
 	}
 	return nil
@@ -137,19 +143,21 @@ func contributePromptbook(ctx context.Context, m *Manager, e *Engine, env *rebui
 		if entry.Placement == promptbook.PlacementPost {
 			continue
 		}
-		if !enabled(env.promptToggles, entry.Name, true) {
+		if !enabled(env.promptToggles, entry.Name, true) || !entry.Scope.Includes(env.surface) {
 			continue
 		}
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceUserSupplement, Name: entry.Name,
 			Role: "system", Text: entry.Text, Tokens: count(env.counter, entry.Text),
+			Scope: entry.Scope,
 		})
 	}
 	return nil
 }
 
 // contributePromptbookPost adds post-placement promptbook entries at the
-// volatile tail, carrying their scope for the per-surface assemblers.
+// volatile tail. Scope is already applied by the engine; the block keeps it for
+// diagnostics.
 func contributePromptbookPost(ctx context.Context, m *Manager, e *Engine, env *rebuildEnv) error {
 	entries, err := m.promptbookEntries(ctx, env)
 	if err != nil {
@@ -159,14 +167,13 @@ func contributePromptbookPost(ctx context.Context, m *Manager, e *Engine, env *r
 		if entry.Placement != promptbook.PlacementPost {
 			continue
 		}
-		if !enabled(env.promptToggles, entry.Name, true) {
+		if !enabled(env.promptToggles, entry.Name, true) || !entry.Scope.Includes(env.surface) {
 			continue
 		}
-		scope := append([]string(nil), entry.Scope...)
 		e.post = append(e.post, Block{
 			Section: SectionVolatile, Source: SourceUserPostSupplement, Name: entry.Name,
 			Role: "system", Text: entry.Text, Tokens: count(env.counter, entry.Text),
-			Scope: scope,
+			Scope: entry.Scope,
 		})
 	}
 	return nil
@@ -183,7 +190,7 @@ func contributeScenario(_ context.Context, _ *Manager, e *Engine, env *rebuildEn
 		return nil
 	}
 	sc, ok := env.card.Scenario(scenarioName)
-	if !ok {
+	if !ok || !sc.Scope.Includes(env.surface) {
 		return nil
 	}
 	self := identity.DisplayName(env.card.Name)
@@ -192,6 +199,7 @@ func contributeScenario(_ context.Context, _ *Manager, e *Engine, env *rebuildEn
 		e.static = append(e.static, Block{
 			Section: SectionStatic, Source: SourceScenarioInstruction, Name: sc.Name,
 			Role: "system", Text: text, Tokens: count(env.counter, text),
+			Scope: sc.Scope,
 		})
 	}
 	if sc.PostInstruction != "" {
@@ -199,6 +207,7 @@ func contributeScenario(_ context.Context, _ *Manager, e *Engine, env *rebuildEn
 		e.post = append(e.post, Block{
 			Section: SectionVolatile, Source: SourceScenarioPostInstruction, Name: sc.Name,
 			Role: "system", Text: text, Tokens: count(env.counter, text),
+			Scope: sc.Scope,
 		})
 	}
 	return nil
@@ -395,13 +404,14 @@ func contributePostInstructions(_ context.Context, _ *Manager, e *Engine, env *r
 	}
 	self := identity.DisplayName(env.card.Name)
 	for _, ins := range env.card.PostInstructions {
-		if !ins.Enabled(env.postToggles) {
+		if !ins.Enabled(env.postToggles) || !ins.Scope.Includes(env.surface) {
 			continue
 		}
 		text := macros.ExpandSelf(ins.Instructions, self)
 		e.post = append(e.post, Block{
 			Section: SectionVolatile, Source: SourceCardPostInstruction, Name: ins.Name,
 			Role: "system", Text: text, Tokens: count(env.counter, text),
+			Scope: ins.Scope,
 		})
 	}
 	return nil

@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/user"
 )
@@ -47,9 +48,9 @@ func TestIdentityCachesIsolateModels(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ContextWindow: %v", err)
 	}
-	two, err := m.ContextWindowFor(ctx, chatID, second.ID)
+	two, err := m.Window(ctx, chatID, scroll.Window{ConnID: second.ID})
 	if err != nil {
-		t.Fatalf("ContextWindowFor: %v", err)
+		t.Fatalf("Window: %v", err)
 	}
 	if one.PromptCacheKey == "" || two.PromptCacheKey == "" {
 		t.Fatalf("missing prompt cache keys: %q / %q", one.PromptCacheKey, two.PromptCacheKey)
@@ -57,12 +58,17 @@ func TestIdentityCachesIsolateModels(t *testing.T) {
 	if one.PromptCacheKey == two.PromptCacheKey {
 		t.Fatalf("different models shared a cache key: %q", one.PromptCacheKey)
 	}
-	party, err := m.ContextWindowParty(ctx, chatID, first.ID)
+	party, err := m.Window(ctx, chatID, scroll.Window{
+		ConnID: first.ID, Surface: promptscope.Party, Grouping: scroll.GroupPartyRows,
+	})
 	if err != nil {
-		t.Fatalf("ContextWindowParty: %v", err)
+		t.Fatalf("Window party: %v", err)
 	}
-	if party.PromptCacheKey == one.PromptCacheKey {
-		t.Fatalf("party cache reused the normal cache key: %q", party.PromptCacheKey)
+	// A surface shares the provider cache key while its prefix is identical;
+	// D-135 gives response ids their own per-profile entries. A scoped static
+	// change is what splits the key (see the scroll surface tests).
+	if party.PromptCacheKey == "" {
+		t.Fatal("party cache key is empty")
 	}
 }
 

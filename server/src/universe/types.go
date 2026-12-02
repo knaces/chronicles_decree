@@ -31,6 +31,7 @@ import (
 	"chronicles-decree/server/src/imageasset"
 	"chronicles-decree/server/src/jsonc"
 	"chronicles-decree/server/src/lorebooks"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/regex"
 )
 
@@ -145,6 +146,9 @@ type InstructionSet struct {
 	// it. It lives in the card, so a template cannot be "required" by
 	// reference.
 	Required bool `json:"required,omitempty"`
+	// Scope selects the generation surfaces this set applies to. Empty
+	// means every surface.
+	Scope promptscope.Set `json:"scope,omitempty"`
 }
 
 // Enabled resolves the effective per-chat state. Required wins; otherwise
@@ -204,6 +208,9 @@ type Scenario struct {
 	// this scenario. Scenario-scoped: switching scenarios switches the
 	// style (empty = no bias).
 	ImageStyle string `json:"image_style,omitempty"`
+	// Scope selects the generation surfaces this scenario's instruction
+	// and post instruction apply to. Empty means every surface.
+	Scope promptscope.Set `json:"scope,omitempty"`
 	// FirstMessages are the entry greetings (chat picks one at start).
 	FirstMessages []string `json:"first_messages,omitempty"`
 }
@@ -215,7 +222,8 @@ func (u *Universe) Validate() error {
 		return vf("universe: name is required")
 	}
 	seen := make(map[string]bool, len(u.Instructions)+len(u.PostInstructions)+len(u.Scenarios))
-	for i, ins := range u.Instructions {
+	for i := range u.Instructions {
+		ins := &u.Instructions[i]
 		if strings.TrimSpace(ins.Name) == "" {
 			return vf("universe %q: instructions[%d]: name is required", u.Name, i)
 		}
@@ -226,8 +234,14 @@ func (u *Universe) Validate() error {
 		if strings.TrimSpace(ins.Instructions) == "" {
 			return vf("universe %q: instruction set %q has empty instructions", u.Name, ins.Name)
 		}
+		scope, err := promptscope.Normalize(ins.Scope)
+		if err != nil {
+			return vf("universe %q: instruction set %q: %v", u.Name, ins.Name, err)
+		}
+		ins.Scope = scope
 	}
-	for i, ins := range u.PostInstructions {
+	for i := range u.PostInstructions {
+		ins := &u.PostInstructions[i]
 		if strings.TrimSpace(ins.Name) == "" {
 			return vf("universe %q: post_instructions[%d]: name is required", u.Name, i)
 		}
@@ -238,8 +252,14 @@ func (u *Universe) Validate() error {
 		if strings.TrimSpace(ins.Instructions) == "" {
 			return vf("universe %q: post instruction set %q has empty instructions", u.Name, ins.Name)
 		}
+		scope, err := promptscope.Normalize(ins.Scope)
+		if err != nil {
+			return vf("universe %q: post instruction set %q: %v", u.Name, ins.Name, err)
+		}
+		ins.Scope = scope
 	}
-	for i, sc := range u.Scenarios {
+	for i := range u.Scenarios {
+		sc := &u.Scenarios[i]
 		if strings.TrimSpace(sc.Name) == "" {
 			return vf("universe %q: scenarios[%d]: name is required", u.Name, i)
 		}
@@ -247,6 +267,11 @@ func (u *Universe) Validate() error {
 			return vf("universe %q: scenario %q collides with an instruction set name", u.Name, sc.Name)
 		}
 		seen[sc.Name] = true
+		scope, err := promptscope.Normalize(sc.Scope)
+		if err != nil {
+			return vf("universe %q: scenario %q: %v", u.Name, sc.Name, err)
+		}
+		sc.Scope = scope
 	}
 	if _, err := u.LorebookEntries(); err != nil {
 		return err

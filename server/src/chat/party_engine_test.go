@@ -8,6 +8,7 @@ import (
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/scroll"
 )
 
@@ -645,11 +646,11 @@ func TestPartyShortModeUsesStandalonePrompt(t *testing.T) {
 	}
 }
 
-// TestPromptbookPostScopeFiltersBySurface pins the D-126 scope seam: the main
-// reply sees user-scoped post promptbook blocks, party calls see party-scoped
-// blocks, and universe reactions see universe-scoped blocks, with no leakage
-// through the piggyback prefix.
-func TestPromptbookPostScopeFiltersBySurface(t *testing.T) {
+// TestSurfacePayloadsDriveEachPrompt pins the D-127 seam: the engine filters
+// scoped blocks per surface, so the main reply sees the user payload, party
+// calls see the party payload, and universe reactions see the universe payload.
+// Chat never re-filters a post block.
+func TestSurfacePayloadsDriveEachPrompt(t *testing.T) {
 	t.Parallel()
 	m, fs, store, chatID := newReplyStack(t)
 	ctx := context.Background()
@@ -660,15 +661,11 @@ func TestPromptbookPostScopeFiltersBySurface(t *testing.T) {
 	}}); err != nil {
 		t.Fatalf("settings: %v", err)
 	}
-	fs.payload = partyPayload()
-	fs.payload.Blocks = append(fs.payload.Blocks,
-		scroll.Block{Section: scroll.SectionVolatile, Source: scroll.SourceUserPostSupplement,
-			Name: "user-tail", Role: "system", Text: "USER TAIL", Scope: []string{"user"}},
-		scroll.Block{Section: scroll.SectionVolatile, Source: scroll.SourceUserPostSupplement,
-			Name: "party-tail", Role: "system", Text: "PARTY TAIL", Scope: []string{"party"}},
-		scroll.Block{Section: scroll.SectionVolatile, Source: scroll.SourceUserPostSupplement,
-			Name: "universe-tail", Role: "system", Text: "UNIVERSE TAIL", Scope: []string{"universe"}},
-	)
+	fs.payloads = map[promptscope.Surface]scroll.Payload{
+		promptscope.User:     surfacePayload("USER TAIL", promptscope.User),
+		promptscope.Party:    surfacePayload("PARTY TAIL", promptscope.Party),
+		promptscope.Universe: surfacePayload("UNIVERSE TAIL", promptscope.Universe),
+	}
 	tr := &queueTransport{replies: []string{"Main reply.", `<turn character="Mira">Mira reacts.</turn>`, "Universe reacts."}}
 	m.SetReplyDeps(tr, fakeSecrets{})
 	if err := m.Reply(ctx, chatID, "go", noopEmit); err != nil {
@@ -697,6 +694,17 @@ func TestPromptbookPostScopeFiltersBySurface(t *testing.T) {
 	check(0, "USER TAIL", "PARTY TAIL", "UNIVERSE TAIL")
 	check(1, "PARTY TAIL", "USER TAIL", "UNIVERSE TAIL")
 	check(2, "UNIVERSE TAIL", "USER TAIL", "PARTY TAIL")
+}
+
+// surfacePayload is the fake engine output for one surface: the shared base
+// plus only that surface's post supplement.
+func surfacePayload(tail string, surface promptscope.Surface) scroll.Payload {
+	payload := partyPayload()
+	payload.Blocks = append(payload.Blocks,
+		scroll.Block{Section: scroll.SectionVolatile, Source: scroll.SourceUserPostSupplement,
+			Name: string(surface) + "-tail", Role: "system", Text: tail, Scope: promptscope.Set{surface}},
+	)
+	return payload
 }
 
 func partyPayload() scroll.Payload {

@@ -268,6 +268,7 @@ describe("guided step markup", () => {
     const fields = el.shadowRoot!.querySelector("scenario-fields");
     expect(fields).not.toBeNull();
     expect(fields!.hasAttribute("hide-greetings")).toBe(true);
+    expect(fields!.hasAttribute("hide-scope")).toBe(true);
   });
 
   it("greeting: renders existing greetings as angles to avoid", async () => {

@@ -5,37 +5,35 @@ import (
 	"strings"
 
 	"chronicles-decree/server/src/api"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/scroll"
 )
 
-// contextWindowFor pulls the ScrollCache payload for a specific connection
-// identity. Fake scrolls in tests may not implement it; they fall back to
-// the chat payload.
-//
-// GEN-07: the main payload and the party short-format payload are the only two
-// Scroll identity modes. Their wrappers (here and applyCacheHints below) stay
-// separate on purpose; collapse them into a kind parameter only when a third
-// identity mode actually appears.
-func (m *Manager) contextWindowFor(ctx context.Context, chatID, connID int64) (scroll.Payload, error) {
-	type forWindow interface {
-		ContextWindowFor(ctx context.Context, chatID, connID int64) (scroll.Payload, error)
+// windowFor pulls one Scroll surface payload. Fake scrolls in tests may only
+// implement the default ContextWindow; they fall back to the chat payload.
+func (m *Manager) windowFor(ctx context.Context, chatID int64, win scroll.Window) (scroll.Payload, error) {
+	type windower interface {
+		Window(ctx context.Context, chatID int64, req scroll.Window) (scroll.Payload, error)
 	}
-	if s, ok := m.scroll.(forWindow); ok {
-		return s.ContextWindowFor(ctx, chatID, connID)
+	if s, ok := m.scroll.(windower); ok {
+		return s.Window(ctx, chatID, win)
 	}
 	return m.ContextWindow(ctx, chatID)
 }
 
-// contextWindowPartyFor is the short-format pull (party_rows grouping and a
-// separate cache entry).
-func (m *Manager) contextWindowPartyFor(ctx context.Context, chatID, connID int64) (scroll.Payload, error) {
-	type forWindow interface {
-		ContextWindowParty(ctx context.Context, chatID, connID int64) (scroll.Payload, error)
-	}
-	if s, ok := m.scroll.(forWindow); ok {
-		return s.ContextWindowParty(ctx, chatID, connID)
-	}
-	return m.contextWindowFor(ctx, chatID, connID)
+// userWindow is the scene/main-reply surface.
+func userWindow() scroll.Window {
+	return scroll.Window{Surface: promptscope.User}
+}
+
+// partyWindow is the piggyback party surface (chat grouping).
+func partyWindow(connID int64) scroll.Window {
+	return scroll.Window{ConnID: connID, Surface: promptscope.Party}
+}
+
+// partyShortWindow is the short party surface (party_rows grouping).
+func partyShortWindow(connID int64) scroll.Window {
+	return scroll.Window{ConnID: connID, Surface: promptscope.Party, Grouping: scroll.GroupPartyRows}
 }
 
 // generationIdentity is the provider cache identity: base URL + secret
@@ -96,40 +94,14 @@ func shortContext(blocks []scroll.Block) (lore, history []scroll.Block) {
 	return lore, history
 }
 
-// promptbookPostsFor returns post promptbook blocks whose scope includes the
-// requested generation surface. An empty scope means every surface.
-func promptbookPostsFor(blocks []scroll.Block, surface string) []scroll.Block {
-	var out []scroll.Block
-	for _, block := range blocks {
-		if block.Source != scroll.SourceUserPostSupplement {
-			continue
-		}
-		if blockScopeIncludes(block.Scope, surface) {
-			out = append(out, block)
-		}
-	}
-	return out
-}
-
-func blockScopeIncludes(scope []string, surface string) bool {
-	if len(scope) == 0 {
-		return true
-	}
-	for _, value := range scope {
-		if value == surface {
-			return true
-		}
-	}
-	return false
-}
-
 // applyCacheHints copies the derived provider cache hints onto a generation.
-// connID 0 means the chat's active connection.
-func (m *Manager) applyCacheHints(ctx context.Context, chatID int64, gen *generation, connID int64) {
+// The window selects the same surface payload the call will send, so hints
+// never come from another surface's prefix.
+func (m *Manager) applyCacheHints(ctx context.Context, chatID int64, gen *generation, win scroll.Window) {
 	if gen == nil {
 		return
 	}
-	payload, err := m.contextWindowFor(ctx, chatID, connID)
+	payload, err := m.windowFor(ctx, chatID, win)
 	if err != nil {
 		return
 	}
@@ -137,38 +109,16 @@ func (m *Manager) applyCacheHints(ctx context.Context, chatID int64, gen *genera
 	gen.opts.PreviousResponseID = payload.PreviousResponseID
 }
 
-// applyPartyCacheHints is the short-format variant (party cache entry).
-func (m *Manager) applyPartyCacheHints(ctx context.Context, chatID int64, gen *generation, connID int64) {
-	if gen == nil {
-		return
-	}
-	payload, err := m.contextWindowPartyFor(ctx, chatID, connID)
-	if err != nil {
-		return
-	}
-	gen.opts.PromptCacheKey = payload.PromptCacheKey
-	gen.opts.PreviousResponseID = payload.PreviousResponseID
-}
-
-// rememberResponseID stores the provider response id on the identity cache so
-// the next call can refresh the provider cache. Party short-format calls use
-// the party identity; everything else uses the main one. Providers that return
-// none leave the field empty.
-func (m *Manager) rememberResponseID(ctx context.Context, chatID int64, gen *generation, connID int64, party bool) {
+// rememberResponseID stores the provider response id on its surface entry so
+// the next call for that surface can refresh the provider cache. Providers
+// that return none leave the field empty.
+func (m *Manager) rememberResponseID(ctx context.Context, chatID int64, gen *generation, win scroll.Window) {
 	if gen == nil || strings.TrimSpace(gen.streamResponseID) == "" {
 		return
 	}
-	if party {
-		if s, ok := m.scroll.(interface {
-			SetPartyResponseID(ctx context.Context, chatID, connID int64, responseID string)
-		}); ok {
-			s.SetPartyResponseID(ctx, chatID, connID, gen.streamResponseID)
-		}
-		return
-	}
 	if s, ok := m.scroll.(interface {
-		SetResponseID(ctx context.Context, chatID, connID int64, responseID string)
+		SetResponseID(ctx context.Context, chatID int64, req scroll.Window, responseID string)
 	}); ok {
-		s.SetResponseID(ctx, chatID, connID, gen.streamResponseID)
+		s.SetResponseID(ctx, chatID, win, gen.streamResponseID)
 	}
 }

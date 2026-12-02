@@ -26,6 +26,8 @@ export interface InstructionSet {
   default_toggle?: boolean;
   /** Always on; per-chat toggles cannot disable it. */
   required?: boolean;
+  /** Generation surfaces this set applies to; empty means all. */
+  scope?: string[];
 }
 
 export interface UniverseScenario {
@@ -34,6 +36,8 @@ export interface UniverseScenario {
   instruction?: string;
   post_instruction?: string;
   image_style?: string;
+  /** Generation surfaces the instruction and post instruction apply to. */
+  scope?: string[];
   first_messages?: string[];
 }
 

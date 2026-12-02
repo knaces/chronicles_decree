@@ -3,6 +3,7 @@
 // The element owns the draft; these functions render and call back into it.
 import { html } from "lit";
 import type { InstructionSet, UniverseScenario } from "../../api/types";
+import { scopeSummary } from "./instruction-scope";
 import "./scenario-fields";
 
 export type InstructionKind = "instructions" | "post_instructions";
@@ -88,6 +89,9 @@ export function renderInstructionSection(
                     host.patchInstruction(kind, index, { note: (e.target as HTMLInputElement).value })}
                 />
               </label>
+              <span class="badge rule-scope" title=${scopeSummary(item.scope)}>
+                ${scopeSummary(item.scope)}
+              </span>
               <div class="rule-switches">
                 <button
                   type="button"
@@ -124,7 +128,13 @@ export function renderInstructionSection(
             </div>
             ${collapsed
               ? null
-              : html`<label class="rule-body">instruction <ui-help
+              : html`<instruction-scope
+                    .value=${item.scope ?? []}
+                    help="Which generation surfaces this rule applies to. All three is the default; Required stays always-on within the selected surfaces."
+                    @scope-change=${(e: CustomEvent<string[]>) =>
+                      host.patchInstruction(kind, index, { scope: e.detail })}
+                  ></instruction-scope>
+                <label class="rule-body">instruction <ui-help
                   label="instruction"
                   text="Prompt text injected while this rule is enabled. Macros such as {{user}}, {{self}}, and {{allparty}} expand when the prompt is built."
                 ></ui-help>
@@ -204,6 +214,9 @@ export function renderScenarioSection(host: UniverseRulesHost) {
                     host.patchScenario(index, { note: (e.target as HTMLInputElement).value })}
                 />
               </label>
+              <span class="badge rule-scope" title=${scopeSummary(item.scope)}>
+                ${scopeSummary(item.scope)}
+              </span>
               <div class="rule-actions">
                 <button type="button" title="move up" ?disabled=${index === 0} @click=${() => host.moveAt("scenarios", index, -1)}>↑</button>
                 <button type="button" title="move down" ?disabled=${index === items.length - 1} @click=${() => host.moveAt("scenarios", index, 1)}>↓</button>

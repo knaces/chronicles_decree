@@ -1,6 +1,7 @@
 import { LitElement, css, html } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import "../ui/ui-help";
+import "./instruction-scope";
 import type { UniverseScenario } from "../../api/types";
 
 /**
@@ -13,6 +14,7 @@ export class ScenarioFields extends LitElement {
     value: { attribute: false },
     hideIdentity: { type: Boolean, attribute: "hide-identity" },
     hideGreetings: { type: Boolean, attribute: "hide-greetings" },
+    hideScope: { type: Boolean, attribute: "hide-scope" },
   };
 
   static styles = [
@@ -45,12 +47,14 @@ export class ScenarioFields extends LitElement {
   declare value: UniverseScenario;
   declare hideIdentity: boolean;
   declare hideGreetings: boolean;
+  declare hideScope: boolean;
 
   constructor() {
     super();
     this.value = { name: "" };
     this.hideIdentity = false;
     this.hideGreetings = false;
+    this.hideScope = false;
   }
 
   private patch(patch: Partial<UniverseScenario>): void {
@@ -132,6 +136,14 @@ export class ScenarioFields extends LitElement {
             this.patch({ post_instruction: (e.target as HTMLTextAreaElement).value })}
         ></textarea>
       </label>
+      ${this.hideScope
+        ? null
+        : html`<instruction-scope
+            .value=${item.scope ?? []}
+            help="Which generation surfaces this scenario's instruction and post instruction apply to. All three is the default."
+            @scope-change=${(e: CustomEvent<string[]>) =>
+              this.patch({ scope: e.detail })}
+          ></instruction-scope>`}
       <label class="field">
         <span>image style (bias for image prompt generation) <ui-help
           label="image style"

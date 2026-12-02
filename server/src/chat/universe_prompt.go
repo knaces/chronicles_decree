@@ -1,18 +1,18 @@
 // Universe response prompt assembly.
 //
-// One builder covers three surfaces:
+// One builder covers three layouts:
 //
-//  1. the normal universe reply to the scene (user, optionally with the
-//     previous party replies noted as a deferred notification),
-//  2. the universe reply to one party member,
-//  3. the universe reply to a consolidated party group.
+//  1. the normal universe reply to the scene (user surface, optionally with
+//     the previous party replies noted as a deferred notification),
+//  2. the universe reply to one party member (universe surface),
+//  3. the universe reply to a consolidated party group (universe surface).
 //
 // Party prompts live in party_turns.go.
 //
-// The cached prefix (static + scroll minus the last four turns + appends
-// and transient references) is identical across all three payloads, so
-// KV-cache reuse is preserved. Everything the builder adds starts at the
-// volatile boundary.
+// The cached prefix comes from the payload's surface: static + scroll minus the
+// last four turns plus appends and transient references. Scoped static blocks
+// may differ between surfaces, so the prefix is per surface, not globally
+// identical. Everything the builder adds starts at the volatile boundary.
 //
 // Character sheets contribute G5 lorebook references through the Scroll;
 // this tail block is the consolidated # Party rendering of the reacting
@@ -28,6 +28,7 @@ import (
 	"chronicles-decree/server/src/chat/prompt"
 	"chronicles-decree/server/src/identity"
 	"chronicles-decree/server/src/macros"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/scroll"
 )
 
@@ -44,39 +45,39 @@ func (k universeResponseKind) party() bool { return k != universeResponseUser }
 
 // universeResponseMessages builds the provider messages for one universe
 // response. members/results are the reacting party set for party kinds;
-// mainReply is the current turn's committed main reply text.
+// mainReply is the current turn's committed main reply text. The returned
+// window is the surface payload the call will send, so cache hints and the
+// stored response id stay on the same entry.
 func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 	kind universeResponseKind, members []partyMember, results []partyResult, mainReply string,
-) ([]api.Message, bool, error) {
+) ([]api.Message, scroll.Window, error) {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
-		return nil, false, err
+		return nil, scroll.Window{}, err
 	}
-	payload, err := m.ContextWindow(ctx, chatID)
-	if err != nil {
-		return nil, false, err
-	}
+	win := userWindow()
 	var partyGen *generation
 	specialized := false
 	if kind.party() {
 		// The reaction runs on its configured connection, else the chat
 		// connection (connID 0). It is specialized when that identity differs
-		// from the chat's or the connection asks for the short format; then
-		// the party payload is the one that will be sent, not the main one.
+		// from the chat's or the connection asks for the short format.
 		connID := settings.UniverseGeneration.Party.ConnectionID
 		partyGen, err = m.prepareGenerationFor(ctx, chatID, connID)
 		if err != nil {
-			return nil, false, err
+			return nil, scroll.Window{}, err
 		}
 		chatGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
-		if chatErr != nil || !m.sameIdentity(ctx, partyGen, chatGen) ||
-			partySpecializedEnabled(&partyGen.rc) {
-			specialized = true
-			payload, err = m.contextWindowPartyFor(ctx, chatID, connID)
-			if err != nil {
-				return nil, false, err
-			}
+		specialized = chatErr != nil || !m.sameIdentity(ctx, partyGen, chatGen) ||
+			partySpecializedEnabled(&partyGen.rc)
+		win = scroll.Window{ConnID: connID, Surface: promptscope.Universe}
+		if specialized {
+			win.Grouping = scroll.GroupPartyRows
 		}
+	}
+	payload, err := m.windowFor(ctx, chatID, win)
+	if err != nil {
+		return nil, scroll.Window{}, err
 	}
 	if kind.party() && len(results) > 0 {
 		if reacting := m.membersFromResults(ctx, chatID, results); len(reacting) > 0 {
@@ -84,7 +85,7 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 		}
 	}
 	plan := m.universePlan(ctx, chatID, settings, kind, members, results, mainReply, payload, specialized, partyGen)
-	return m.reactionMessages(ctx, chatID, plan), specialized, nil
+	return m.reactionMessages(ctx, chatID, plan), win, nil
 }
 
 // universePlan describes one universe reaction prompt. The layout decides
@@ -94,9 +95,7 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	members []partyMember, results []partyResult, mainReply string,
 	payload scroll.Payload, specialized bool, partyGen *generation,
 ) reactionPlan {
-	prefix, turns, postInstructions := splitUniversePayload(payload.Blocks)
-	userPost := promptbookPostsFor(payload.Blocks, "user")
-	universePost := promptbookPostsFor(payload.Blocks, "universe")
+	prefix, turns, postInstructions, promptbookPost := splitUniversePayload(payload.Blocks)
 	partyConfig := settings.UniverseGeneration.Party
 	partyName := partyLabel(members)
 	// {{party}} is builder context; {{user}} is expanded by prompt.Messages.
@@ -114,7 +113,7 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 			wrappedTurns:     wrapUserTurns(turns, userGen.Header, userGen.Footer),
 			notice:           notice,
 			postInstructions: postInstructions,
-			promptbookPost:   userPost,
+			promptbookPost:   promptbookPost,
 			final:            strings.TrimSpace(userGen.FinalInstruct), finalName: "final",
 			prefixLen: len(prefix), maxWindow: payload.MaxWindow,
 		}
@@ -145,7 +144,7 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 			reactionHeader: partyConfig.Header, reactionFooter: partyConfig.Footer,
 			pacing: partyConfig.Pacing.Directive(), post: fallbackReactionPost(post),
 			postName: "party", final: final, finalName: "party-final",
-			promptbookPost: universePost,
+			promptbookPost: promptbookPost,
 			prefixLen:      prefixLen, maxWindow: maxWindow,
 		}
 	}
@@ -160,7 +159,7 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 		reactionHeader: partyConfig.Header, reactionFooter: partyConfig.Footer,
 		pacing: partyConfig.Pacing.Directive(), post: fallbackReactionPost(post),
 		postName: "party", final: final, finalName: "party-final",
-		promptbookPost: universePost,
+		promptbookPost: promptbookPost,
 		prefixLen:      len(prefix), maxWindow: maxWindow,
 	}
 }
@@ -212,10 +211,12 @@ func wrapText(text, header, footer string) string {
 	return strings.Join(parts, "\n")
 }
 
-// splitUniversePayload partitions Scroll blocks into the cached prefix,
-// the last turns, and card/scenario post instructions. The action-writer
-// instruction is for the main scene reply only; reactions never see it.
-func splitUniversePayload(blocks []scroll.Block) (prefix, turns, posts []scroll.Block) {
+// splitUniversePayload partitions Scroll blocks into the cached prefix, the
+// last turns, card/scenario post instructions, and promptbook post blocks.
+// The engine already filtered every scoped source to the payload's surface, so
+// callers never re-filter here. The action-writer instruction is for the main
+// scene reply only; reactions never see it.
+func splitUniversePayload(blocks []scroll.Block) (prefix, turns, posts, promptbook []scroll.Block) {
 	for _, b := range blocks {
 		if b.Section != scroll.SectionVolatile {
 			prefix = append(prefix, b)
@@ -227,15 +228,14 @@ func splitUniversePayload(blocks []scroll.Block) (prefix, turns, posts []scroll.
 		case scroll.SourceCardPostInstruction, scroll.SourceScenarioPostInstruction:
 			posts = append(posts, b)
 		case scroll.SourceUserPostSupplement:
-			// Post promptbook blocks are filtered per generation surface by
-			// promptbookPostsFor; they never belong in the cached prefix.
+			promptbook = append(promptbook, b)
 		case scroll.SourceActionWriter:
 			// Main scene replies only.
 		default:
 			prefix = append(prefix, b)
 		}
 	}
-	return prefix, turns, posts
+	return prefix, turns, posts, promptbook
 }
 
 // characterInfoBlock renders the reacting members' sheets.

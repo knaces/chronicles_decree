@@ -498,6 +498,59 @@ func TestScenarioScopedImageStyle(t *testing.T) {
 	}
 }
 
+// TestImageTextgenScenarioScope pins D-127: image text generation reads the
+// scenario instruction as the user surface, so a universe-scoped scenario is
+// not injected into the image prompt.
+func TestImageTextgenScenarioScope(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "assistant", &member, "the scene", ""); err != nil {
+		t.Fatalf("append turn: %v", err)
+	}
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
+	}}
+	tr := &lockedTransport{reply: "image prompt"}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	pokemon := "pokemon"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &pokemon}); err != nil {
+		t.Fatalf("select pokemon: %v", err)
+	}
+	if _, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{}, "manual"); err != nil {
+		t.Fatalf("StartImage pokemon: %v", err)
+	} else if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("pokemon job = %+v", view)
+	}
+	if !promptContains(tr.call(0), "Gyms and routes.") {
+		t.Fatalf("user-scoped scenario missing from image textgen: %+v", tr.call(0))
+	}
+
+	universeOnly := "universe_only"
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Scenario: &universeOnly}); err != nil {
+		t.Fatalf("select universe_only: %v", err)
+	}
+	if _, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{}, "manual"); err != nil {
+		t.Fatalf("StartImage universe_only: %v", err)
+	} else if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("universe_only job = %+v", view)
+	}
+	if promptContains(tr.call(1), "Universe-only scene.") {
+		t.Fatalf("universe-scoped scenario leaked into image textgen: %+v", tr.call(1))
+	}
+}
+
+func promptContains(msgs []api.Message, text string) bool {
+	for _, msg := range msgs {
+		if strings.Contains(msg.Content, text) {
+			return true
+		}
+	}
+	return false
+}
+
 // TestImageJobTwoStep pins the full two-step path: text generation for
 // the prompt, provider request shape, asset write, and deletion.
 func TestImageJobTwoStep(t *testing.T) {

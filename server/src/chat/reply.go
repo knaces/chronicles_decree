@@ -166,12 +166,12 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 	if err != nil {
 		return err
 	}
-	m.applyCacheHints(ctx, chatID, gen, 0)
+	m.applyCacheHints(ctx, chatID, gen, userWindow())
 	final, err := m.streamGeneration(ctx, chatID, gen, msgs, emit)
 	if err != nil {
 		return err
 	}
-	m.rememberResponseID(ctx, chatID, gen, 0, false)
+	m.rememberResponseID(ctx, chatID, gen, userWindow())
 	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
 
 	// <db>/<state> extraction + outbound transform, on the final

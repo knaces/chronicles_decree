@@ -13,27 +13,26 @@ import (
 	"chronicles-decree/server/src/scroll"
 )
 
-// buildPartyHistoryBlocks returns the cached Scroll prefix (static + scroll)
-// and the volatile chat turns for party generation. Reusing the exact same
-// leading blocks as the scene reply is what lets the provider reuse its KV
-// cache across the main reply and every party reaction; party-specific
-// instructions are appended after that shared prelude. The action-writer
-// instruction is skipped (it targets main replies).
+// buildPartyHistoryBlocks returns the cached Scroll prefix (static + scroll),
+// the volatile chat turns, and the post promptbook blocks for party
+// generation. The party surface reuses the audience blocks scoped to it;
+// party-specific instructions are appended after that shared prelude. The
+// action-writer instruction is skipped (it targets main replies).
 func (m *Manager) buildPartyHistoryBlocks(ctx context.Context, chatID int64) (prefix, turns, posts []scroll.Block, maxWindow int, err error) {
-	payload, err := m.ContextWindow(ctx, chatID)
+	payload, err := m.windowFor(ctx, chatID, partyWindow(0))
 	if err != nil {
 		return nil, nil, nil, 0, err
 	}
-	prefix, turns, _ = splitUniversePayload(payload.Blocks)
-	posts = promptbookPostsFor(payload.Blocks, "party")
+	prefix, turns, _, posts = splitUniversePayload(payload.Blocks)
 	return prefix, turns, posts, payload.MaxWindow, nil
 }
 
 // partyMessages builds the provider messages for one member or a group.
-// Piggyback reuses the universe payload when the call runs on the universe
-// connection identity and the connection does not force specialization.
-// Otherwise the short party format is used.
-func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings PartySettings, members []partyMember, grouped bool, mainReply string, connID int64) ([]api.Message, bool, error) {
+// Piggyback reuses the party surface payload when the call runs on the
+// universe connection identity and the connection does not force
+// specialization. Otherwise the short party format is used. The returned
+// window identifies the payload the call will send.
+func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings PartySettings, members []partyMember, grouped bool, mainReply string, connID int64) ([]api.Message, scroll.Window, error) {
 	sticky := settings.TriggerMode == PartyTriggerModeSticky
 	pre := strings.TrimSpace(settings.PartyGeneration.Single)
 	if sticky {
@@ -64,7 +63,7 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 		// Preview paths may run without a secret store; fall back to the
 		// cache-preserving piggyback shape.
 		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, mainReply, pre, piggybackPost)
-		return msgs, false, err
+		return msgs, partyWindow(connID), err
 	}
 	universeGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
 	piggyback := chatErr == nil && m.sameIdentity(ctx, gen, universeGen) &&
@@ -72,10 +71,10 @@ func (m *Manager) partyMessages(ctx context.Context, chatID int64, settings Part
 
 	if piggyback {
 		msgs, err := m.partyPiggybackMessages(ctx, chatID, members, mainReply, pre, piggybackPost)
-		return msgs, false, err
+		return msgs, partyWindow(connID), err
 	}
 	msgs, err := m.partyShortMessages(ctx, chatID, gen, members, mainReply, pre, shortPost)
-	return msgs, true, err
+	return msgs, partyShortWindow(connID), err
 }
 
 // partyPiggybackMessages reuses the universe payload prefix and appends the
@@ -111,11 +110,12 @@ func (m *Manager) partyPiggybackMessages(ctx context.Context, chatID int64, memb
 // triggered lore, history bounded by the connection window, then the post
 // instruction.
 func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *generation, members []partyMember, mainReply, pre, post string) ([]api.Message, error) {
-	payload, err := m.contextWindowPartyFor(ctx, chatID, gen.rc.ID)
+	payload, err := m.windowFor(ctx, chatID, partyShortWindow(gen.rc.ID))
 	if err != nil {
 		return nil, err
 	}
 	lore, history := shortContext(payload.Blocks)
+	_, _, _, promptbookPosts := splitUniversePayload(payload.Blocks)
 	profile := partyProfileBlocks(members)
 	memberInfo := characterInfoBlock(members)
 	example := m.partyExampleBlock(ctx, chatID)
@@ -134,7 +134,7 @@ func (m *Manager) partyShortMessages(ctx context.Context, chatID int64, gen *gen
 		lore:   lore, turns: history, profile: profile, memberInfo: memberInfo,
 		pre: pre, example: example, mainReply: mainReply,
 		post:           post,
-		promptbookPost: promptbookPostsFor(payload.Blocks, "party"),
+		promptbookPost: promptbookPosts,
 		prefixLen:      prefixLen,
 		maxWindow:      partySpecializedWindow(gen, payload.MaxWindow),
 	}
@@ -192,25 +192,25 @@ func partyPromptBlock(name, role, text string) scroll.Block {
 }
 
 // partyMessagesForMember is used by per-member regeneration.
-func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int64, grouped bool, mainReply string) ([]api.Message, bool, error) {
+func (m *Manager) partyMessagesForMember(ctx context.Context, chatID, member int64, grouped bool, mainReply string) ([]api.Message, scroll.Window, error) {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
-		return nil, false, err
+		return nil, scroll.Window{}, err
 	}
 	roster, err := m.partyRoster(ctx, chatID)
 	if err != nil {
-		return nil, false, err
+		return nil, scroll.Window{}, err
 	}
 	for _, pm := range roster {
 		if pm.Row.ID == member {
 			gen, err := m.preparePartyMemberGeneration(ctx, chatID, pm)
 			if err != nil {
-				return nil, false, err
+				return nil, scroll.Window{}, err
 			}
 			return m.partyMessages(ctx, chatID, settings, []partyMember{pm}, grouped, mainReply, gen.rc.ID)
 		}
 	}
-	return nil, false, fmt.Errorf("%w: party member %d not found", apperr.ErrValidation, member)
+	return nil, scroll.Window{}, fmt.Errorf("%w: party member %d not found", apperr.ErrValidation, member)
 }
 
 // partyConnectionChoice is the single party connection precedence: a member
