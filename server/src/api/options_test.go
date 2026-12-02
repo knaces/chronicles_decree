@@ -87,6 +87,68 @@ func TestCacheIdentity(t *testing.T) {
 	}
 }
 
+// TestCacheKey pins the cache-variant contract: sampling/limit edits keep the
+// same key, reasoning and router/body overrides split it, and whitespace-only
+// raw JSON edits are canonicalized away.
+func TestCacheKey(t *testing.T) {
+	t.Parallel()
+
+	base := api.ResolvedConnection{Connection: "http://host/v1", Model: "m"}
+	opts := api.ChatOptions{Stream: true}
+	key := base.CacheKey("alice", opts)
+	if key == "" || key == base.CacheIdentity("alice") {
+		t.Fatalf("cache key = %q", key)
+	}
+	if key != base.CacheKey("alice", api.ChatOptions{
+		Temperature: 0.9, TopP: 0.5, TopK: 40, MinP: 0.1, TopA: 0.2,
+		FrequencyPenalty: 0.3, PresencePenalty: 0.4, RepetitionPenalty: 1.2,
+		Seed: ptrInt64(7), Stop: []string{"STOP"},
+		MaxTokens: 256, MaxCompletionTokens: 512, ContextSize: 32000,
+		TimeoutSecs: 30, Path: "/v1/chat/completions", Stream: false,
+	}) {
+		t.Fatal("sampling/limit options split the cache key")
+	}
+	if key == base.CacheKey("alice", api.ChatOptions{ReasoningEffort: "high"}) {
+		t.Fatal("reasoning_effort kept the cache key")
+	}
+	if key == base.CacheKey("alice", api.ChatOptions{ReasoningMinTokens: 100}) {
+		t.Fatal("reasoning_min_tokens kept the cache key")
+	}
+	if key == base.CacheKey("alice", api.ChatOptions{ReasoningMaxTokens: 200}) {
+		t.Fatal("reasoning_max_tokens kept the cache key")
+	}
+	if key == base.CacheKey("alice", api.ChatOptions{RequestReasoning: true}) {
+		t.Fatal("request_reasoning kept the cache key")
+	}
+	if key == (api.ResolvedConnection{Connection: "http://host/v1", Model: "m", UpstreamProvider: "pinned"}).CacheKey("alice", opts) {
+		t.Fatal("upstream_provider kept the cache key")
+	}
+	if key == (api.ResolvedConnection{Connection: "http://host/v1", Model: "m", ProviderSticky: true}).CacheKey("alice", opts) {
+		t.Fatal("provider_sticky kept the cache key")
+	}
+	if key == base.CacheKey("bob", opts) {
+		t.Fatal("account did not split the cache key")
+	}
+
+	rawA := base.CacheKey("alice", api.ChatOptions{RequestJSON: json.RawMessage(`{"a":1,"b":[true,2]}`)})
+	rawB := base.CacheKey("alice", api.ChatOptions{RequestJSON: json.RawMessage("{ \"b\" : [ true , 2 ] , \"a\" : 1 }")})
+	if rawA != rawB {
+		t.Fatalf("whitespace-only request_json split the key: %q vs %q", rawA, rawB)
+	}
+	if rawA == base.CacheKey("alice", api.ChatOptions{RequestJSON: json.RawMessage(`{"a":2}`)}) {
+		t.Fatal("different request_json kept the cache key")
+	}
+
+	cfgA := api.ResolvedConnection{Connection: "http://host/v1", Model: "m", ProviderConfig: json.RawMessage(`{"template":"x","n":1}`)}
+	cfgB := api.ResolvedConnection{Connection: "http://host/v1", Model: "m", ProviderConfig: json.RawMessage(`{ "n" : 1 , "template" : "x" }`)}
+	if cfgA.CacheKey("alice", opts) != cfgB.CacheKey("alice", opts) {
+		t.Fatal("whitespace-only provider_config split the key")
+	}
+	if cfgA.CacheKey("alice", opts) == base.CacheKey("alice", opts) {
+		t.Fatal("provider_config kept the cache key")
+	}
+}
+
 // TestChatOptionsFromParams pins the one connection-options parser used by
 // chat, guided generation, and context readers: streaming defaults on, the
 // section's explicit values (including "stream": false) win, and a missing

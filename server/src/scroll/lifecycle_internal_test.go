@@ -20,10 +20,10 @@ func TestDeadEnginesArePruned(t *testing.T) {
 	m.engines[deadKey] = dead
 	m.engines[liveKey] = live
 
-	if got := m.engineFor(1, connectionIdentity{key: "dead"}, promptscope.User, ""); got == dead {
+	if got := m.engineFor(1, connectionIdentity{key: "dead"}, promptscope.User, "", ""); got == dead {
 		t.Fatal("expired engine was reused")
 	}
-	if got := m.engineFor(1, connectionIdentity{key: "live"}, promptscope.User, ""); got != live {
+	if got := m.engineFor(1, connectionIdentity{key: "live"}, promptscope.User, "", ""); got != live {
 		t.Fatal("live engine was replaced")
 	}
 	if _, ok := m.engines[deadKey]; !ok {

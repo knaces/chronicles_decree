@@ -181,6 +181,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /apis/{id}/connections", h.listAPIConnections)
 	mux.HandleFunc("GET /apis/{id}/models", h.listAPIModels)
 	mux.HandleFunc("GET /connections", h.listConnections)
+	mux.HandleFunc("GET /connections/cache-groups", h.listConnectionCacheGroups)
 	mux.HandleFunc("POST /connections", h.createConnection)
 	mux.HandleFunc("GET /connections/{id}", h.getConnection)
 	mux.HandleFunc("PATCH /connections/{id}", h.patchConnection)

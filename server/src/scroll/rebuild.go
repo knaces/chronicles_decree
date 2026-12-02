@@ -21,28 +21,7 @@ func (e *Engine) contextWindow(ctx context.Context, m *Manager) (Payload, error)
 
 	scrollSettings := m.scrollSettings(ctx)
 	now := time.Now().UnixMilli()
-	if e.cacheActivity > 0 {
-		if scrollSettings.Cache.DeathSecs > 0 &&
-			now-e.cacheActivity > int64(scrollSettings.Cache.DeathSecs)*1000 {
-			e.resetCache()
-		} else if scrollSettings.Cache.TTLSecs > 0 &&
-			now-e.cacheActivity > int64(scrollSettings.Cache.TTLSecs)*1000 {
-			// TTL is the provider-cache lifetime: the next pull must mint a new
-			// chain. The prefix hash may be identical, so the hash gate alone
-			// would happily reuse an id the provider has likely evicted.
-			e.built = false
-			e.dirtyFrom = -1
-			e.previousResponseID = ""
-			e.responsePrefixHash = ""
-		}
-	}
-	e.cacheActivity = now
-	if e.createdAt == 0 {
-		e.createdAt = now
-	}
-	if scrollSettings.Cache.DeathSecs > 0 {
-		e.deathAt = now + int64(scrollSettings.Cache.DeathSecs)*1000
-	}
+	e.refreshLifecycle(scrollSettings, now)
 
 	activity, err := m.store.LastActivity(ctx, e.chatID)
 	if err != nil {

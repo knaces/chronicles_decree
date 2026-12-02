@@ -33,6 +33,7 @@ type scrollResponseKey struct {
 	connID   int64
 	surface  promptscope.Surface
 	grouping string
+	profile  scroll.ProfileKind
 }
 
 func (f *fakeScroll) Open(chatID int64) error {
@@ -63,7 +64,7 @@ func (f *fakeScroll) SetResponseID(_ context.Context, _ int64, req scroll.Window
 		surface = promptscope.User
 	}
 	f.responseIDs[scrollResponseKey{
-		connID: req.ConnID, surface: surface, grouping: req.Grouping,
+		connID: req.ConnID, surface: surface, grouping: req.Grouping, profile: req.Profile,
 	}] = id
 }
 

@@ -162,17 +162,17 @@ func (m *Manager) generateMainReply(ctx context.Context, chatID int64, plan main
 		return err
 	}
 
-	msgs, err := m.buildMessagesForGeneration(ctx, chatID)
+	built, err := m.buildMessagesForGeneration(ctx, chatID)
 	if err != nil {
 		return err
 	}
-	m.applyCacheHints(ctx, chatID, gen, userWindow())
-	final, err := m.streamGeneration(ctx, chatID, gen, msgs, emit)
+	applyProfileHints(gen, built.payload)
+	final, err := m.streamGeneration(ctx, chatID, gen, built.messages, emit)
 	if err != nil {
 		return err
 	}
-	m.rememberResponseID(ctx, chatID, gen, userWindow())
-	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
+	m.rememberResponseID(ctx, chatID, gen, built.window)
+	promptMeta := m.promptMetaFor(ctx, chatID, gen, built.messages, final)
 
 	// <db>/<state> extraction + outbound transform, on the final
 	// text: per-chunk regex would break across boundaries. The <preplan>

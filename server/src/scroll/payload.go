@@ -60,6 +60,9 @@ const (
 	// party builder uses the block shape so party prompts share the one
 	// block→message pipeline.
 	SourcePartyPrompt Source = "party-prompt"
+	// SourceImagePrompt is a block of the image-textgen profile (pre, style,
+	// scenario, or focus). It never appears in the chat Scroll.
+	SourceImagePrompt Source = "image-prompt"
 )
 
 // Block is one structured payload unit. Metadata (turn id, tokens,
@@ -92,8 +95,14 @@ type Block struct {
 // Payload is the stitched context window: blocks in prompt order plus
 // the window budget metadata the UI uses for the context meter.
 type Payload struct {
-	Blocks      []Block `json:"blocks"`
-	TotalTokens int     `json:"total_tokens"`
+	// Kind names the request shape. Empty normalizes to scene; a specialized
+	// shape always names its profile kind.
+	Kind   ProfileKind `json:"kind,omitempty"`
+	Blocks []Block     `json:"blocks"`
+	// PrefixHash is the exact stable prefix the provider cache key and any
+	// response-id reuse are gated on. Empty disables response-id reuse.
+	PrefixHash  string `json:"prefix_hash,omitempty"`
+	TotalTokens int    `json:"total_tokens"`
 	// MaxWindow is the effective envelope (MCW: chat context max or
 	// connection context_size, default 48k).
 	MaxWindow int `json:"max_window"`

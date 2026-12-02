@@ -85,20 +85,23 @@ type secretAccounts interface {
 }
 
 // engineKey scopes a cache entry to one chat + provider identity + surface
-// payload. Grouping is the effective allocator mode (full_round|party_rows),
-// so a short party payload never shares state with the chat-default payload.
+// payload + profile shape. Grouping is the effective allocator mode
+// (full_round|party_rows), so a short party payload never shares state with
+// the chat-default payload.
 type engineKey struct {
 	chatID   int64
 	identity string
 	surface  promptscope.Surface
 	grouping string
+	profile  ProfileKind
 }
 
-// connectionIdentity is the resolved provider cache identity:
-// base URL + secret account + model.
+// connectionIdentity is the resolved provider cache identity, plus the
+// connection row used to resolve the tokenizer/window for profile rendering.
 type connectionIdentity struct {
 	key    string
 	connID int64
+	rc     *api.ResolvedConnection
 }
 
 // SetSecrets wires the account resolver used by cache identity.
@@ -131,8 +134,9 @@ func (m *Manager) identityFor(ctx context.Context, chatID, connID int64) connect
 		}
 	}
 	return connectionIdentity{
-		key:    rc.CacheIdentity(account),
+		key:    rc.CacheKey(account, rc.ChatOptions()),
 		connID: connID,
+		rc:     &rc,
 	}
 }
 
@@ -155,7 +159,49 @@ func (m *Manager) Window(ctx context.Context, chatID int64, req Window) (Payload
 	}
 	grouping := m.windowGrouping(ctx, req.Grouping)
 	id := m.identityFor(ctx, chatID, req.ConnID)
-	return m.engineFor(chatID, id, surface, grouping).contextWindow(ctx, m)
+	return m.engineFor(chatID, id, surface, grouping, req.Profile).contextWindow(ctx, m)
+}
+
+// RenderProfile builds one engine-owned request shape: the exact block list,
+// its token counts, the trimmed total, the stable prefix hash, and the
+// reusable provider cache/response hints for that profile entry. It never
+// pulls a context window; callers pass the base prefix they already have.
+func (m *Manager) RenderProfile(ctx context.Context, chatID, connID int64, plan ProfilePlan) (Payload, error) {
+	kind := plan.Kind.Normalized()
+	surface := plan.Surface
+	if surface == "" {
+		surface = SurfaceForProfile(kind)
+	}
+	grouping := m.windowGrouping(ctx, plan.Grouping)
+	id := m.identityFor(ctx, chatID, connID)
+	e := m.engineFor(chatID, id, surface, grouping, kind)
+
+	var counter tokenizer.Counter
+	if id.rc != nil {
+		counter = counterFor(id.rc)
+	}
+	var count func(string) int
+	if counter != nil {
+		count = counter.Count
+	}
+
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	if e.counter == nil {
+		e.counter = counter
+	}
+	settings := m.scrollSettings(ctx)
+	e.refreshLifecycle(settings, time.Now().UnixMilli())
+	payload := BuildProfile(plan, ProfileOptions{
+		ChatID:           chatID,
+		Identity:         id.key,
+		Count:            count,
+		Cache:            settings.Cache,
+		StoredPrefixHash: e.responsePrefixHash,
+		StoredResponseID: e.previousResponseID,
+	})
+	e.prefixHash = payload.PrefixHash
+	return payload, nil
 }
 
 // windowGrouping resolves the effective allocator grouping. Empty means the
@@ -262,8 +308,8 @@ func (m *Manager) pruneDeadLocked(now int64) {
 	}
 }
 
-func (m *Manager) engineFor(chatID int64, id connectionIdentity, surface promptscope.Surface, grouping string) *Engine {
-	key := engineKey{chatID: chatID, identity: id.key, surface: surface, grouping: grouping}
+func (m *Manager) engineFor(chatID int64, id connectionIdentity, surface promptscope.Surface, grouping string, profile ProfileKind) *Engine {
+	key := engineKey{chatID: chatID, identity: id.key, surface: surface, grouping: grouping, profile: profile}
 	m.mu.Lock()
 	now := time.Now().UnixMilli()
 	if now-m.lastSweep >= engineSweepInterval.Milliseconds() {
@@ -449,10 +495,10 @@ func shortHash(s string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-// SetResponseID stores the provider response id on the surface cache entry so
-// the next call for the same surface can refresh the provider cache. Each
-// surface keeps its own chain; a party or universe reaction never overwrites
-// the scene id.
+// SetResponseID stores the provider response id on the surface/profile cache
+// entry so the next call for the same shape can refresh the provider cache.
+// Each profile keeps its own chain; a party or universe reaction never
+// overwrites the scene id.
 func (m *Manager) SetResponseID(ctx context.Context, chatID int64, req Window, responseID string) {
 	if strings.TrimSpace(responseID) == "" {
 		return
@@ -462,7 +508,7 @@ func (m *Manager) SetResponseID(ctx context.Context, chatID int64, req Window, r
 		surface = promptscope.User
 	}
 	id := m.identityFor(ctx, chatID, req.ConnID)
-	e := m.engineFor(chatID, id, surface, m.windowGrouping(ctx, req.Grouping))
+	e := m.engineFor(chatID, id, surface, m.windowGrouping(ctx, req.Grouping), req.Profile)
 	e.mu.Lock()
 	e.previousResponseID = responseID
 	e.responsePrefixHash = e.prefixHash
@@ -479,6 +525,32 @@ func (e *Engine) reusableResponseID() string {
 		return ""
 	}
 	return e.previousResponseID
+}
+
+// refreshLifecycle applies the cache TTL/death rules and advances the cache
+// clocks. TTL is the provider-cache lifetime: an expired entry must drop its
+// response id even when the prefix hash still matches, because the provider has
+// likely evicted the chain. Death drops the whole derived state.
+func (e *Engine) refreshLifecycle(settings defaults.Scroll, now int64) {
+	if e.cacheActivity > 0 {
+		if settings.Cache.DeathSecs > 0 &&
+			now-e.cacheActivity > int64(settings.Cache.DeathSecs)*1000 {
+			e.resetCache()
+		} else if settings.Cache.TTLSecs > 0 &&
+			now-e.cacheActivity > int64(settings.Cache.TTLSecs)*1000 {
+			e.built = false
+			e.dirtyFrom = -1
+			e.previousResponseID = ""
+			e.responsePrefixHash = ""
+		}
+	}
+	e.cacheActivity = now
+	if e.createdAt == 0 {
+		e.createdAt = now
+	}
+	if settings.Cache.DeathSecs > 0 {
+		e.deathAt = now + int64(settings.Cache.DeathSecs)*1000
+	}
 }
 
 // recount recomputes token totals and the scroll turn count.
@@ -514,7 +586,9 @@ func (e *Engine) snapshot(rb int) Payload {
 		warnings = append(warnings, e.loreAppendWarning)
 	}
 	return Payload{
+		Kind:               ProfileScene,
 		Blocks:             blocks,
+		PrefixHash:         e.prefixHash,
 		TotalTokens:        e.totalTokens,
 		MaxWindow:          maxWindow,
 		Budget:             &budget,

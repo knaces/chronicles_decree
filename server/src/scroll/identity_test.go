@@ -72,6 +72,67 @@ func TestIdentityCachesIsolateModels(t *testing.T) {
 	}
 }
 
+// TestReasoningChangesSplitAndRevertIdentity pins the D-160 engine rule: a
+// reasoning edit creates a new provider cache identity, while reverting the
+// edit resolves the original identity and cache key again.
+func TestReasoningChangesSplitAndRevertIdentity(t *testing.T) {
+	t.Parallel()
+	m, store, chatID := newStack(t)
+	ctx := context.Background()
+
+	apis := api.New(store)
+	apiRow, err := apis.CreateAPI(ctx, api.API{
+		Connection: "http://127.0.0.1:9", Protocol: "openai",
+	})
+	if err != nil {
+		t.Fatalf("CreateAPI: %v", err)
+	}
+	mk := func(name, effort string, temperature float64) int64 {
+		conn, err := apis.CreateConnection(ctx, api.Connection{
+			Type: "chat", Name: name, APIID: apiRow.ID,
+			Config: &api.ConnectionConfig{
+				Model: "model-a",
+				Params: map[string]any{api.SectionChat: map[string]any{
+					"reasoning_effort": effort,
+					"temperature":      temperature,
+				}},
+			},
+		})
+		if err != nil {
+			t.Fatalf("CreateConnection %s: %v", name, err)
+		}
+		return conn.ID
+	}
+	high := mk("high", "high", 0.2)
+	highWarmer := mk("high-warmer", "high", 0.9)
+	low := mk("low", "low", 0.2)
+	use := func(id int64) scroll.Payload {
+		if err := store.SetUniverseSetting(ctx, chatID, "connection.chat", strconv.FormatInt(id, 10)); err != nil {
+			t.Fatalf("set connection: %v", err)
+		}
+		m.Notify(chatID, scroll.Change{Kind: scroll.ChangeSettings})
+		payload, err := m.ContextWindow(ctx, chatID)
+		if err != nil {
+			t.Fatalf("ContextWindow: %v", err)
+		}
+		return payload
+	}
+
+	first := use(high)
+	sameReasoning := use(highWarmer)
+	if first.PromptCacheKey != sameReasoning.PromptCacheKey {
+		t.Fatalf("sampling-only edit split the cache: %q vs %q", first.PromptCacheKey, sameReasoning.PromptCacheKey)
+	}
+	other := use(low)
+	if first.PromptCacheKey == other.PromptCacheKey {
+		t.Fatalf("reasoning edit kept the cache key: %q", other.PromptCacheKey)
+	}
+	reverted := use(high)
+	if reverted.PromptCacheKey != first.PromptCacheKey {
+		t.Fatalf("reverting reasoning did not reuse the identity: %q vs %q", reverted.PromptCacheKey, first.PromptCacheKey)
+	}
+}
+
 // TestRuleChangesChangePromptCacheKey pins that request-side rule edits change
 // the provider cache key, so a transformed request never reuses a stale prefix.
 func TestRuleChangesChangePromptCacheKey(t *testing.T) {

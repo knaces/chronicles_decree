@@ -24,6 +24,8 @@ type Rules struct {
 	// Universe expands {{universe}} (active card display name); empty
 	// leaves the token literal.
 	Universe string
+	// ImageModel expands {{image_model}} inside the image-textgen profile.
+	ImageModel string
 	// Names maps party member ids to display names for speaker tags. It
 	// should cover the whole roster (including disabled/offstage members)
 	// so historical speakers stay attributable.
@@ -95,6 +97,7 @@ func Messages(blocks []scroll.Block, r Rules) []api.Message {
 	for _, b := range blocks {
 		text := macros.ExpandAll(b.Text, r.User, r.Roster, r.RosterHasUser)
 		text = macros.ExpandUniverse(text, r.Universe)
+		text = macros.ExpandImageModel(text, r.ImageModel)
 		group, age := BlockGroup(b.Source), 0
 		switch b.Source {
 		case scroll.SourceChatTurn:
@@ -186,86 +189,14 @@ func isInstructionSource(source scroll.Source) bool {
 	}
 }
 
-// BudgetInfo reports one Budget outcome for the debug view.
-type BudgetInfo struct {
-	// TailTokens is the estimated size of the synthetic tail (blocks after
-	// the cached prefix).
-	TailTokens int
-	// Total is the estimated whole-prompt size after trimming.
-	Total int
-	// Trimmed is the number of history blocks dropped.
-	Trimmed int
-	// Over reports that the prompt still exceeds MaxWindow after trimming
-	// every droppable block (instructions and the tail are never dropped).
-	Over bool
-}
+// BudgetInfo reports one Budget outcome for the debug view. It is the scroll
+// trim contract; prompt keeps the name for existing callers.
+type BudgetInfo = scroll.TrimInfo
 
-// Budget fits blocks into maxWindow by dropping the oldest volatile turn
-// blocks first, then the oldest summary-head blocks. The cached prefix
-// (prefixLen blocks) and every instruction/tail block are protected: a
-// reaction tail is never silently truncated into incoherence. maxWindow <= 0
-// disables trimming.
+// Budget fits blocks into maxWindow through the one scroll trim
+// implementation. The cached prefix (prefixLen blocks) and every
+// instruction/tail block are protected: a reaction tail is never silently
+// truncated into incoherence. maxWindow <= 0 disables trimming.
 func Budget(blocks []scroll.Block, prefixLen, maxWindow int, count func(string) int) ([]scroll.Block, BudgetInfo) {
-	info := BudgetInfo{}
-	if len(blocks) == 0 {
-		return blocks, info
-	}
-	if prefixLen < 0 || prefixLen > len(blocks) {
-		prefixLen = len(blocks)
-	}
-	estimate := func(b scroll.Block) int {
-		if b.Tokens > 0 {
-			return b.Tokens
-		}
-		if count == nil {
-			return len([]rune(b.Text))
-		}
-		return count(b.Text)
-	}
-	size := make([]int, len(blocks))
-	total := 0
-	for i, b := range blocks {
-		size[i] = estimate(b)
-		total += size[i]
-	}
-	dropped := make([]bool, len(blocks))
-	trimmed := 0
-	// The newest chat turn is the current user prompt: never trim it, even
-	// when the prompt is over budget (the model must receive the prompt).
-	newestTurn := -1
-	for i, b := range blocks {
-		if b.Source == scroll.SourceChatTurn {
-			newestTurn = i
-		}
-	}
-	if maxWindow > 0 && total > maxWindow {
-		// Volatile history first (oldest first), then summary head.
-		for _, source := range []scroll.Source{scroll.SourceChatTurn, scroll.SourceSummaryHead} {
-			for i := prefixLen; i < len(blocks) && total > maxWindow; i++ {
-				if dropped[i] || blocks[i].Source != source || i == newestTurn {
-					continue
-				}
-				dropped[i] = true
-				total -= size[i]
-				trimmed++
-			}
-			if total <= maxWindow {
-				break
-			}
-		}
-	}
-	kept := make([]scroll.Block, 0, len(blocks)-trimmed)
-	for i, b := range blocks {
-		if !dropped[i] {
-			kept = append(kept, b)
-		}
-	}
-	tail := 0
-	for i := prefixLen; i < len(blocks); i++ {
-		if !dropped[i] {
-			tail += size[i]
-		}
-	}
-	info = BudgetInfo{TailTokens: tail, Total: total, Trimmed: trimmed, Over: total > maxWindow && maxWindow > 0}
-	return kept, info
+	return scroll.TrimBlocks(blocks, prefixLen, maxWindow, count)
 }

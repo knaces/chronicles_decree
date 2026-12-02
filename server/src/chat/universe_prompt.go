@@ -23,7 +23,6 @@ import (
 	"context"
 	"strings"
 
-	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/chat/prompt"
 	"chronicles-decree/server/src/identity"
@@ -50,10 +49,10 @@ func (k universeResponseKind) party() bool { return k != universeResponseUser }
 // stored response id stay on the same entry.
 func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 	kind universeResponseKind, members []partyMember, results []partyResult, mainReply string,
-) ([]api.Message, scroll.Window, error) {
+) (profilePrompt, error) {
 	settings, err := m.EffectivePartySettings(ctx, chatID)
 	if err != nil {
-		return nil, scroll.Window{}, err
+		return profilePrompt{}, err
 	}
 	win := userWindow()
 	var partyGen *generation
@@ -65,7 +64,7 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 		connID := settings.UniverseGeneration.Party.ConnectionID
 		partyGen, err = m.prepareGenerationFor(ctx, chatID, connID)
 		if err != nil {
-			return nil, scroll.Window{}, err
+			return profilePrompt{}, err
 		}
 		chatGen, chatErr := m.prepareGenerationFor(ctx, chatID, 0)
 		specialized = chatErr != nil || !m.sameIdentity(ctx, partyGen, chatGen) ||
@@ -77,7 +76,7 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 	}
 	payload, err := m.windowFor(ctx, chatID, win)
 	if err != nil {
-		return nil, scroll.Window{}, err
+		return profilePrompt{}, err
 	}
 	if kind.party() && len(results) > 0 {
 		if reacting := m.membersFromResults(ctx, chatID, results); len(reacting) > 0 {
@@ -85,16 +84,16 @@ func (m *Manager) universeResponseMessages(ctx context.Context, chatID int64,
 		}
 	}
 	plan := m.universePlan(ctx, chatID, settings, kind, members, results, mainReply, payload, specialized, partyGen)
-	return m.reactionMessages(ctx, chatID, plan), win, nil
+	return m.renderProfile(ctx, chatID, plan), nil
 }
 
-// universePlan describes one universe reaction prompt. The layout decides
-// which shared pieces exist; blocks() owns their order.
+// universePlan describes one universe reaction prompt. ProfilePlan owns the
+// block order; this fills the semantic pieces for the selected surface.
 func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	settings PartySettings, kind universeResponseKind,
 	members []partyMember, results []partyResult, mainReply string,
 	payload scroll.Payload, specialized bool, partyGen *generation,
-) reactionPlan {
+) scroll.ProfilePlan {
 	prefix, turns, postInstructions, promptbookPost := splitUniversePayload(payload.Blocks)
 	partyConfig := settings.UniverseGeneration.Party
 	partyName := partyLabel(members)
@@ -106,61 +105,62 @@ func (m *Manager) universePlan(ctx context.Context, chatID int64,
 	if kind == universeResponseUser {
 		userGen := settings.UniverseGeneration.User
 		notice := m.deferredPartyNotice(ctx, chatID)
-		plan := reactionPlan{
-			layout:           layoutUniverseUser,
-			prefix:           prefix,
-			activeInfo:       characterInfoBlock(m.activeMembers(ctx, chatID)),
-			wrappedTurns:     wrapUserTurns(turns, userGen.Header, userGen.Footer),
-			notice:           notice,
-			postInstructions: postInstructions,
-			promptbookPost:   promptbookPost,
-			final:            strings.TrimSpace(userGen.FinalInstruct), finalName: "final",
-			prefixLen: len(prefix), maxWindow: payload.MaxWindow,
+		plan := scroll.ProfilePlan{
+			Kind: scroll.ProfileScene, Surface: promptscope.User,
+			Prefix:           prefix,
+			ActiveInfo:       characterInfoBlock(m.activeMembers(ctx, chatID)),
+			WrappedTurns:     wrapUserTurns(turns, userGen.Header, userGen.Footer),
+			Notice:           notice,
+			PostInstructions: postInstructions,
+			PromptbookPost:   promptbookPost,
+			Final:            strings.TrimSpace(userGen.FinalInstruct), FinalName: "final",
+			BasePrefixHash: payload.PrefixHash,
+			TrimPrefix:     len(prefix), MaxWindow: payload.MaxWindow,
 		}
 		if notice != "" {
-			plan.partyPost = strings.TrimSpace(partyConfig.PostInstruct)
+			plan.PartyPost = strings.TrimSpace(partyConfig.PostInstruct)
 		}
 		return plan
 	}
 
 	maxWindow := payload.MaxWindow
+	connID := settings.UniverseGeneration.Party.ConnectionID
 	if specialized {
 		maxWindow = partySpecializedWindow(partyGen, maxWindow)
 	}
 	if specialized {
 		lore, history := shortContext(payload.Blocks)
 		memberInfo := characterInfoBlock(members)
-		prefixLen := len(lore)
+		trimPrefix := len(lore)
 		if memberInfo != nil {
-			prefixLen++
+			trimPrefix++
 		}
-		return reactionPlan{
-			layout:         layoutUniverseShort,
-			lore:           lore,
-			turns:          history,
-			memberInfo:     memberInfo,
-			mainReply:      mainReply,
-			reactions:      reactions,
-			reactionHeader: partyConfig.Header, reactionFooter: partyConfig.Footer,
-			pacing: partyConfig.Pacing.Directive(), post: fallbackReactionPost(post),
-			postName: "party", final: final, finalName: "party-final",
-			promptbookPost: promptbookPost,
-			prefixLen:      prefixLen, maxWindow: maxWindow,
+		return scroll.ProfilePlan{
+			Kind: scroll.ProfileUniverseShort, Surface: promptscope.Universe,
+			Grouping: scroll.GroupPartyRows, ConnID: connID,
+			Lore: lore, Turns: history, MemberInfo: memberInfo,
+			MainReply:      mainReply,
+			Reactions:      reactions,
+			ReactionHeader: partyConfig.Header, ReactionFooter: partyConfig.Footer,
+			Pacing: partyConfig.Pacing.Directive(), Post: fallbackReactionPost(post),
+			PostName: "party", Final: final, FinalName: "party-final",
+			PromptbookPost: promptbookPost,
+			TrimPrefix:     trimPrefix, HashPrefix: trimPrefix, MaxWindow: maxWindow,
 		}
 	}
 
-	return reactionPlan{
-		layout:         layoutUniverseParty,
-		prefix:         prefix,
-		turns:          turns,
-		memberInfo:     characterInfoBlock(members),
-		mainReply:      mainReply,
-		reactions:      reactions,
-		reactionHeader: partyConfig.Header, reactionFooter: partyConfig.Footer,
-		pacing: partyConfig.Pacing.Directive(), post: fallbackReactionPost(post),
-		postName: "party", final: final, finalName: "party-final",
-		promptbookPost: promptbookPost,
-		prefixLen:      len(prefix), maxWindow: maxWindow,
+	return scroll.ProfilePlan{
+		Kind: scroll.ProfileUniverseParty, Surface: promptscope.Universe,
+		ConnID: connID,
+		Prefix: prefix, Turns: turns, MemberInfo: characterInfoBlock(members),
+		MainReply:      mainReply,
+		Reactions:      reactions,
+		ReactionHeader: partyConfig.Header, ReactionFooter: partyConfig.Footer,
+		Pacing: partyConfig.Pacing.Directive(), Post: fallbackReactionPost(post),
+		PostName: "party", Final: final, FinalName: "party-final",
+		PromptbookPost: promptbookPost,
+		BasePrefixHash: payload.PrefixHash,
+		TrimPrefix:     len(prefix), MaxWindow: maxWindow,
 	}
 }
 

@@ -18,6 +18,7 @@ import type {
   ChatSummary,
   ChatTurn,
   ClientAddressInfo,
+  CacheGroup,
   Connection,
   ConnectionHealth,
   ConnectionTest,
@@ -666,6 +667,7 @@ export const api = {
       ),
     test: (id: number) => request<ConnectionTest>("POST", `/connections/${id}/test`),
     health: (id: number) => request<ConnectionHealth>("GET", `/connections/${id}/health`),
+    cacheGroups: () => request<{ groups: CacheGroup[] }>("GET", "/connections/cache-groups"),
   },
   user: {
     get: () => request<{ name: string; note?: string; config?: unknown }>("GET", "/user"),

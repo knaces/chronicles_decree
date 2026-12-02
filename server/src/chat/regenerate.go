@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
@@ -48,8 +47,8 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		member = target.Meta.OwnerMember
 	}
 	var (
-		gen  *generation
-		msgs []api.Message
+		gen   *generation
+		built profilePrompt
 	)
 	if target.Meta.OwnerKind == "universe" && target.Meta.TargetKind == "user" {
 		gen, err = m.prepareGenerationFor(ctx, chatID, 0)
@@ -76,11 +75,11 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 		if target.Meta.TargetKind == "party_group" {
 			kind = universeResponseGroupParty
 		}
-		msgs, _, err = m.universeResponseMessages(ctx, chatID, kind, nil, partyResults, mainTurnReply(current))
+		built, err = m.universeResponseMessages(ctx, chatID, kind, nil, partyResults, mainTurnReply(current))
 	} else if target.Meta.OwnerKind == "party" {
-		msgs, _, err = m.partyMessagesForMember(ctx, chatID, member, false, mainTurnReply(current))
+		built, err = m.partyMessagesForMember(ctx, chatID, member, false, mainTurnReply(current))
 	} else {
-		msgs, err = m.buildMessagesForGeneration(ctx, chatID)
+		built, err = m.buildMessagesForGeneration(ctx, chatID)
 	}
 	if err != nil {
 		return err
@@ -88,7 +87,7 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	if err := emit(ReplyEvent{Kind: ReplyEventStart, Member: member}); err != nil {
 		return err
 	}
-	final, err := m.streamMember(ctx, chatID, gen, msgs, member, emit)
+	final, err := m.streamMember(ctx, chatID, gen, built.messages, member, emit)
 	if err != nil {
 		return err
 	}
@@ -103,7 +102,7 @@ func (m *Manager) RegenerateTurn(ctx context.Context, chatID, turnID int64, emit
 	if strings.TrimSpace(visible) == "" {
 		return emit(ReplyEvent{Kind: ReplyEventDone, Text: "", Member: member})
 	}
-	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
+	promptMeta := m.promptMetaFor(ctx, chatID, gen, built.messages, final)
 	row, index, total, ok, err := m.updateRegeneratedTurn(ctx, chatID, turnID, targetKey, visible,
 		promptMeta, gen.reasoning)
 	if err != nil {

@@ -11,7 +11,6 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/macros"
 	"chronicles-decree/server/src/promptscope"
-	"chronicles-decree/server/src/regex"
 	"chronicles-decree/server/src/scroll"
 )
 
@@ -67,10 +66,13 @@ func (m *Manager) resolveImageTextGeneration(ctx context.Context, chatID int64, 
 
 // runImageJob executes one queued image job.
 
-func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings ImageSettings, native bool, imageModel string) ([]api.Message, error) {
-	history, err := m.buildImageHistoryMessages(ctx, chatID, settings)
+// imageTextMessages builds the image-textgen profile. It stays on the user
+// surface: the scenario instruction applies only when its scope includes
+// user, and no dedicated image surface exists.
+func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings ImageSettings, native bool, imageModel string, connID int64) (profilePrompt, error) {
+	history, err := m.buildImageHistoryBlocks(ctx, chatID, settings)
 	if err != nil {
-		return nil, err
+		return profilePrompt{}, err
 	}
 	scenario := ""
 	if m.universes != nil {
@@ -83,21 +85,11 @@ func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings 
 			}
 		}
 	}
-	var msgs []api.Message
 	pre := strings.TrimSpace(settings.TextgenPre)
 	if native {
 		pre = nativeImagePre
 	}
-	if pre != "" {
-		msgs = append(msgs, api.Message{Role: "system", Content: pre})
-	}
-	if style := strings.TrimSpace(settings.Style); style != "" {
-		msgs = append(msgs, api.Message{Role: "system", Content: style})
-	}
-	if scenario != "" {
-		msgs = append(msgs, api.Message{Role: "system", Content: scenario})
-	}
-	msgs = append(msgs, history...)
+	style := strings.TrimSpace(settings.Style)
 	focus := focusDirective(settings.Focus, settings.FocusText, settings.FocusInstructions)
 	if native {
 		if focus == "" {
@@ -112,34 +104,36 @@ func (m *Manager) imageTextMessages(ctx context.Context, chatID int64, settings 
 			focus += "\n\n" + post
 		}
 	}
-	if focus != "" {
-		msgs = append(msgs, api.Message{Role: "user", Content: focus})
+	// Expand the image model before hashing so the profile hash describes the
+	// exact stable blocks; prompt.Rules.ImageModel covers any remaining token
+	// in history.
+	pre = macros.ExpandImageModel(pre, imageModel)
+	style = macros.ExpandImageModel(style, imageModel)
+	scenario = macros.ExpandImageModel(scenario, imageModel)
+	focus = macros.ExpandImageModel(focus, imageModel)
+
+	trimPrefix := 0
+	for _, text := range []string{pre, style, scenario} {
+		if text != "" {
+			trimPrefix++
+		}
 	}
-	// The configured pre/style/post and focus text can use prompt macros too.
-	rules := m.promptRules(ctx, chatID)
-	for i := range msgs {
-		content := macros.ExpandAll(msgs[i].Content, rules.User, rules.Roster, rules.RosterHasUser)
-		content = macros.ExpandUniverse(content, rules.Universe)
-		msgs[i].Content = expandImageModel(content, imageModel)
+	plan := scroll.ProfilePlan{
+		Kind: scroll.ProfileImageTextgen, Surface: promptscope.User,
+		ConnID: connID, ImageModel: imageModel,
+		Pre: pre, Style: style, Scenario: scenario, Turns: history, Focus: focus,
+		TrimPrefix: trimPrefix, HashPrefix: trimPrefix,
 	}
-	return msgs, nil
+	return m.renderProfile(ctx, chatID, plan), nil
 }
 
-// expandImageModel replaces {{image_model}} with the image target's model id.
-// It is available to style, pre/post, focus text, templates, and the generated
-// prompt template — anywhere the image request text is authored.
+// expandImageModel is the shared macros rule. Kept as a chat-local alias so
+// existing image call sites read the same name.
 func expandImageModel(text, model string) string {
-	if !strings.Contains(text, "{{image_model}}") {
-		return text
-	}
-	model = strings.TrimSpace(model)
-	if model == "" {
-		model = "the configured image model"
-	}
-	return strings.ReplaceAll(text, "{{image_model}}", model)
+	return macros.ExpandImageModel(text, model)
 }
 
-func (m *Manager) buildImageHistoryMessages(ctx context.Context, chatID int64, settings ImageSettings) ([]api.Message, error) {
+func (m *Manager) buildImageHistoryBlocks(ctx context.Context, chatID int64, settings ImageSettings) ([]scroll.Block, error) {
 	payload, err := m.ContextWindow(ctx, chatID)
 	if err != nil {
 		return nil, err
@@ -166,7 +160,7 @@ func (m *Manager) buildImageHistoryMessages(ctx context.Context, chatID int64, s
 	for _, it := range items[start:] {
 		filtered = append(filtered, it.block)
 	}
-	return m.renderMessages(ctx, chatID, filtered, 0, 0, regex.TargetUserMessage).Messages, nil
+	return filtered, nil
 }
 
 // imageFocusPrefix makes the focus slot unambiguous and subject-neutral. It

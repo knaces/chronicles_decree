@@ -83,11 +83,12 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 				return err
 			}
 		} else {
-			msgs, err = m.imageTextMessages(ctx, job.ChatID, settings, true, imageModel)
+			built, err := m.imageTextMessages(ctx, job.ChatID, settings, true, imageModel, backend.target.rc.ID)
 			if err != nil {
 				m.failImage(job, err)
 				return err
 			}
+			msgs = built.messages
 			prompt = expandImageModel(focusDirective(settings.Focus, settings.FocusText, settings.FocusInstructions), imageModel)
 		}
 		req = image.Request{
@@ -126,16 +127,18 @@ func (m *Manager) runImageJob(ctx context.Context, job *Job) error {
 			m.failImage(job, err)
 			return err
 		}
-		msgs, err := m.imageTextMessages(ctx, job.ChatID, settings, false, imageModel)
+		built, err := m.imageTextMessages(ctx, job.ChatID, settings, false, imageModel, textGen.rc.ID)
 		if err != nil {
 			m.failImage(job, err)
 			return err
 		}
-		prompt, err = m.imageTextgen(ctx, textGen, msgs)
+		applyProfileHints(textGen, built.payload)
+		prompt, err = m.imageTextgen(ctx, textGen, built.messages)
 		if err != nil {
 			m.failImage(job, err)
 			return err
 		}
+		m.rememberResponseID(ctx, job.ChatID, textGen, built.window)
 		if prompt == "" {
 			err := fmt.Errorf("image: text generation returned an empty prompt")
 			m.failImage(job, err)

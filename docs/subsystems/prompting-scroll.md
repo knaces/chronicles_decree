@@ -15,7 +15,7 @@ Block order and the payload contract are [prompting.md](prompting.md); lore trig
 
 ## Overview
 
-Each chat plus provider identity, surface, and effective grouping owns one in-memory engine; it is read-only and can always be rebuilt from the DB.
+Each chat plus provider identity, surface, effective grouping, and profile shape owns one in-memory engine; it is read-only and can always be rebuilt from the DB.
 A pull either rebuilds every derived value or rolls an append that keeps the static prefix.
 Static plus scroll is one pinned prefix: append extends the same KV-cache prefix, a rebuild is the only amortized compaction, and async compression (browser primary, server/companion fallback) never blocks a pull.
 The composed payload never exceeds MCW; the budget report explains each trim.
@@ -37,10 +37,10 @@ Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * M
 | Append roll | `scroll.Engine.rollAppend` | pending lore edits, new triggers, transient re-roll |
 | Composition | `scroll.Engine.compose` | hard measurement, fit policy, final block order |
 | Budget arithmetic | `PlanBudget` / `allocateBudget` | MCW -> hard blocks -> AT -> R/V/C/S |
-| Identity and prefix | `identityFor` / `refreshPromptCache` | provider identity, surface entry, prefix hash, response-id gate |
+| Identity and prefix | `identityFor` / `refreshPromptCache` | `CacheKey` identity, prefix hash, response-id gate |
+| Profile build | `scroll.Manager.RenderProfile` / `BuildProfile` | block order, trim, tokens, prefix hash, cache hints |
 | Invalidation | `scroll.Manager.Subscribe` | notify bus -> append or global dirty |
-| Server compression | `compressor.Service` | async scan, lease skip, stale-write guard |
-| Browser compression | WebUI worker | leader-elected writer via the compressed route |
+| Compression | `compressor.Service` / WebUI worker | async scan; browser leader-elected writer; lease skip; stale-write guard |
 
 ## Invariants
 
@@ -54,8 +54,8 @@ Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * M
 - `ignore_budget` lore is exempt from the lore ceiling but not from MCW.
 - Baked lore uses the lore budget first; transient uses the remainder; living appends have a separate always-finite budget.
 - Deferred or over-budget lore never forces a rebuild; it simply misses that turn.
-- Provider identity is base URL + secret account + model; the engine key adds surface and effective grouping, the prompt cache key stays prefix-derived, and each surface entry stores its own `previous_response_id` (a reaction never overwrites the scene id).
-- `previous_response_id` is reused only while `responsePrefixHash` matches; a rebuild or prefix change drops it.
+- Provider identity is `CacheKey` (base URL + secret account + model + cache-affecting option variant); the engine key adds surface, grouping, and profile, the prompt cache key stays prefix-derived, and each profile entry stores its own `previous_response_id` (a reaction never overwrites the scene id).
+- `previous_response_id` is reused only while the profile `PrefixHash` matches; a rebuild or prefix change drops it.
 - TTL expiry rebuilds and drops the response id even when the prefix is identical; death TTL evicts the engine.
 - Managers publish after commit; chat-scoped lore edits map to append, broader edits mark every open engine dirty.
 - `compressed_text` is written only by a compressor; the engine reads it and falls back to raw when absent; reply summaries (the seeded `<preplan>` rule) fill `S`.
@@ -66,7 +66,7 @@ Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * M
 - `GET /chats/{id}/context` returns blocks plus `BudgetReport`, lore fields, `rebuild_turns`, and `turns_since_rebuild`.
 - `POST /chats/{id}/payload` previews the next request; `POST /scroll/preview` plans a profile budget without a chat.
 - `PUT /chats/{id}/turns/{turnID}/compressed` takes `{source, text}` and returns `204`; a stale source is a no-op and an unknown turn is `404`.
-- `scroll.Manager.Window`, `Notify`, `NotifyAll`, `Stale`, `Forget`, `SetResponseID`; `scroll.Window{ConnID, Surface, Grouping}` selects the payload.
+- `scroll.Manager.Window`, `RenderProfile`, `Notify`, `NotifyAll`, `Stale`, `Forget`, `SetResponseID`; `scroll.Window{ConnID, Surface, Grouping, Profile}` selects the payload.
 - `PlanBudget`, `PreviewBudget`, `LoreBudgetFor`, `CompressionKeep`, `AutoRebuildTurns`.
 
 ## Failure modes
@@ -74,7 +74,7 @@ Lore ceiling is the smaller non-zero side of `lore_tokens` and `lore_percent * M
 - A hard error returns `apperr.ErrValidation` with the protected-minimum description.
 - `AT = 0` or a very small AT warns; history has no room and new turns keep rebuilding.
 - An unresolved connection uses the `unresolved` identity; cache hints are not reliable until a connection resolves.
-- The response-id gate fails closed: no matching prefix hash means no `previous_response_id`.
+- The response-id gate fails closed: an empty or mismatched profile prefix hash means no `previous_response_id`.
 - `ttl_secs: 0` disables idle chain reset; `death_secs: 0` keeps engines until `Forget`.
 - A leased turn is skipped by compression and an in-flight result is discarded when a lease starts; a stale browser write returns `204`.
 - The companion health probe is cached for 30 seconds; an unhealthy companion falls back to the pure-Go heuristic.

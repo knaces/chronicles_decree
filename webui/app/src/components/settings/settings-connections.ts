@@ -3,6 +3,7 @@ import { sharedStyles, uiStyles, formStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import type {
   API,
+  CacheGroup,
   ClientAddressInfo,
   Connection,
   ConnectionTest,
@@ -14,7 +15,7 @@ import type {
 } from "../../api/types";
 import { publishChange } from "../../state/changes";
 import { formValue } from "../../state/forms";
-import { connections } from "../../state/connections";
+import { connections, loadCacheGroups } from "../../state/connections";
 import { loadDefaults } from "../../state/defaults";
 import { ModelCatalog } from "../../state/model-catalog";
 import { getClientIPHint, setClientIPHint, detectLocalAddresses } from "../../state/client-address";
@@ -42,6 +43,7 @@ export class SettingsConnections extends LitElement {
   static properties = {
     _apis: { state: true },
     _connections: { state: true },
+    _cacheGroups: { state: true },
     _secrets: { state: true },
     _providers: { state: true },
     _clientInfo: { state: true },
@@ -120,6 +122,66 @@ export class SettingsConnections extends LitElement {
       .group-head button {
         padding: 0 7px;
         line-height: 18px;
+      }
+      .cache-group {
+        display: grid;
+        gap: 3px;
+        padding: 4px 2px 6px;
+        border-top: 1px dashed var(--border);
+      }
+      .cache-group:first-of-type {
+        border-top: 0;
+      }
+      .cache-title {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+        padding: 0 4px;
+      }
+      .cache-model {
+        font-size: var(--font-label);
+      }
+      .cache-variant {
+        display: grid;
+        gap: 2px;
+        padding-left: 6px;
+      }
+      .cache-variant-head {
+        display: flex;
+        gap: var(--space-1);
+        align-items: center;
+        justify-content: space-between;
+        font-size: var(--font-hint);
+        color: var(--muted);
+      }
+      .cache-variant.same-cache .cache-label {
+        color: var(--accent);
+      }
+      .cache-member {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 1px;
+        text-align: left;
+        background: transparent;
+        border: 1px solid transparent;
+        padding: 2px 5px;
+      }
+      .cache-member:hover {
+        border-color: var(--border);
+      }
+      .cache-member.same-cache {
+        border-color: var(--accent);
+        background: rgba(124, 156, 255, 0.08);
+      }
+      .cache-member.separate-cache {
+        opacity: 0.75;
+      }
+      .badge.separate {
+        text-transform: none;
+        letter-spacing: 0;
+        color: var(--muted);
+        border-color: var(--border-strong);
       }
       .row {
         display: flex;
@@ -300,6 +362,7 @@ export class SettingsConnections extends LitElement {
 
   declare _apis: API[];
   declare _connections: Connection[];
+  declare _cacheGroups: CacheGroup[];
   declare _secrets: SecretInfo[];
   declare _providers: ProviderSpec[];
   declare _clientInfo: ClientAddressInfo | null;
@@ -348,6 +411,7 @@ export class SettingsConnections extends LitElement {
     super();
     this._apis = [];
     this._connections = [];
+    this._cacheGroups = [];
     this._secrets = [];
     this._providers = [];
     this._clientInfo = null;
@@ -379,18 +443,20 @@ export class SettingsConnections extends LitElement {
   private async load(): Promise<void> {
     const seq = ++this.loadSeq;
     try {
-      const [apis, conns, secrets, providers, clientInfo, defaults] = await Promise.all([
+      const [apis, conns, secrets, providers, clientInfo, defaults, cacheGroups] = await Promise.all([
         api.apis.list(),
         connections.load(true),
         api.secrets.list(),
         api.providers.list(),
         api.clientInfo(),
         loadDefaults().catch(() => null),
+        loadCacheGroups().catch((): CacheGroup[] => []),
       ]);
       // A newer load (triggered by a save or another refresh) owns the view.
       if (seq !== this.loadSeq) return;
       this._apis = apis.apis;
       this._connections = conns;
+      this._cacheGroups = cacheGroups;
       this._secrets = secrets.secrets;
       this._providers = providers.providers;
       this._clientInfo = clientInfo;
@@ -456,6 +522,11 @@ export class SettingsConnections extends LitElement {
     return sel?.kind === "connection" && sel.id !== null
       ? this._connections.find((c) => c.id === sel.id)
       : undefined;
+  }
+
+  selectedConnectionId(): number | null {
+    const sel = this._selection;
+    return sel?.kind === "connection" ? sel.id : null;
   }
 
   secretInUse(name: string): boolean {

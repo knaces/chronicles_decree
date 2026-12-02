@@ -223,25 +223,25 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			msgs, win, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, latestReply, gen.rc.ID)
+			built, err := m.partyMessages(ctx, chatID, settings, []partyMember{pm}, false, latestReply, gen.rc.ID)
 			if err != nil {
 				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			m.applyCacheHints(ctx, chatID, gen, win)
+			applyProfileHints(gen, built.payload)
 			if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: pm.Row.ID}); err != nil {
 				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				return err
 			}
-			final, err := m.streamMember(ctx, chatID, gen, msgs, pm.Row.ID, emit)
+			final, err := m.streamMember(ctx, chatID, gen, built.messages, pm.Row.ID, emit)
 			if err != nil {
 				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
 				_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: pm.Row.ID, Err: err})
 				continue
 			}
-			m.rememberResponseID(ctx, chatID, gen, win)
-			promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
+			m.rememberResponseID(ctx, chatID, gen, built.window)
+			promptMeta := m.promptMetaFor(ctx, chatID, gen, built.messages, final)
 			body, ok := partySingleText(final, pm)
 			if !ok {
 				m.turns.DropSlot(chatID, token, fmt.Sprintf("party:%d", pm.Row.ID))
@@ -281,13 +281,13 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})
 			return nil
 		}
-		msgs, win, err := m.partyMessages(ctx, chatID, settings, members, true, latestReply, gen.rc.ID)
+		built, err := m.partyMessages(ctx, chatID, settings, members, true, latestReply, gen.rc.ID)
 		if err != nil {
 			discardAll()
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})
 			return nil
 		}
-		m.applyCacheHints(ctx, chatID, gen, win)
+		applyProfileHints(gen, built.payload)
 		if err := emit(ReplyEvent{Kind: ReplyEventPartyStart, Member: StreamPartyGroup}); err != nil {
 			discardAll()
 			return err
@@ -297,13 +297,13 @@ func (m *Manager) runPartyPhases(ctx context.Context, chatID int64, token string
 				Slot: "party:group", Phase: "party",
 				OwnerKind: "party", TargetKind: "universe", AnchorTurnID: mainTurnID,
 			}, "party", "assistant")
-		final, promptMeta, err := m.streamPartyRaw(ctx, chatID, gen, msgs, members, emit)
+		final, promptMeta, err := m.streamPartyRaw(ctx, chatID, gen, built.messages, members, emit)
 		if err != nil {
 			discardAll()
 			_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamPartyGroup, Err: err})
 			return nil
 		}
-		m.rememberResponseID(ctx, chatID, gen, win)
+		m.rememberResponseID(ctx, chatID, gen, built.window)
 		filled := make(map[int64]bool, len(members))
 		for _, section := range parseGroupSections(final) {
 			pm, ok := matchMember(members, section.Name)

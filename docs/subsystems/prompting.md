@@ -16,8 +16,8 @@ Budget, cache identity, compression, and lore triggers are owned by [prompting-s
 ## Overview
 
 `scroll` is a read-only context engine: chat writes rows, the compressor writes compressed text, and a pull composes the provider payload.
-`chat/prompt.Messages` is the only block-to-message transform for scene, party, universe reactions, and the debug preview; image textgen applies the same macro helpers in its own builder.
-Every payload belongs to one generation surface (`user`, `party`, `universe`); `promptscope.Set` owns the surface list and an empty scope means every surface.
+`chat/prompt.Messages` is the only block-to-message transform for scene, party, universe reactions, image textgen, and the debug preview; `scroll.ProfilePlan` owns each profile's block order.
+Every payload belongs to one generation surface (`user`, `party`, `universe`) and one profile shape; `promptscope.Set` owns the surface list and an empty scope means every surface.
 Order is a KV-cache contract: static -> scroll -> transient -> volatile, and contributors are a fixed slice rather than a sorted set.
 ## Precedence
 
@@ -38,9 +38,10 @@ Reply actions strip registered blocks before response regex; response regex then
 |---|---|---|
 | Contributor + section order | `scroll.rebuildContributors` / `scroll.compose` | fixed named slice; static -> scroll -> transient -> volatile |
 | Surface vocabulary | `promptscope.Set` | user/party/universe; empty = every surface |
-| Surface payload | `scroll.Manager.Window` / `scroll.Payload` | one engine entry per chat, identity, surface, grouping |
+| Surface payload | `scroll.Manager.Window` / `scroll.Payload` | one engine entry per chat, identity, surface, grouping, profile |
+| Profile shape | `scroll.ProfilePlan` / `scroll.Manager.RenderProfile` | exact block order, trim/hash boundaries, tokens, cache hints |
 | Block to message | `chat/prompt.Messages` | macros, request rules, speaker tags, role clamp, same-role merge |
-| Prompt trim | `chat/prompt.Budget` | drops oldest volatile then summary; protects prefix and newest turn |
+| Prompt trim | `scroll.TrimBlocks` / `chat/prompt.Budget` | one trim path; `Budget` delegates |
 | Macros | `macros` | one pass per block; missing context stays literal |
 | Request rules | `regex.Engine.ApplyRequest` | `to_provider` targets and block groups |
 | Response rules | `regex.Engine.ApplyResponse` | `from_provider` rewrite before storage |
@@ -51,7 +52,7 @@ Reply actions strip registered blocks before response regex; response regex then
 - Prompt order is never sorted; a new block source adds one contributor at the end, and `Section` controls static/scroll/transient/volatile placement (no caller reorders a composed payload).
 - `promptscope.Set` is the only surface list; empty means every surface, never hidden, and an unknown value fails validation.
 - Scope filters after the per-chat toggle and never crosses a surface; `Required` removes only the toggle.
-- Static scope changes split the prefix hash and cache key; post-only scope differences do not, and post entries/actions never enter the cached prefix.
+- Static scope changes split the prefix hash and cache key; post-only scope differences and volatile profile tails do not, and post entries/actions never enter the cached prefix.
 - `chat/prompt.Messages` merges consecutive same-role messages and clamps unknown roles to `system`.
 - Request regex sees macro-expanded text; response regex sees raw generated text. They never share a target list.
 - A rule may target only one section; mixing `to_provider` and `from_provider` targets fails compilation and the rule is skipped.
@@ -63,9 +64,9 @@ Reply actions strip registered blocks before response regex; response regex then
 ## Interface
 
 - `GET /chats/{id}/context`, `POST /chats/{id}/payload`, `POST /chats/{id}/db`.
-- `chat/prompt.Messages`, `chat/prompt.Budget`, `macros.ExpandAll`, `macros.ExpandSelf`, `macros.ExpandUniverse`.
+- `chat/prompt.Messages`, `chat/prompt.Budget` (delegates to `scroll.TrimBlocks`), `macros.ExpandAll`, `macros.ExpandSelf`, `macros.ExpandUniverse`, `macros.ExpandImageModel`.
 - `regex.CompileSet`, `regex.Engine.ApplyRequest`, `ApplyResponse`, `CommandsRequest`, `ResponseGates`; `action.Run` and `action.Pattern`.
-- `scroll.Manager.Window(ctx, chatID, scroll.Window{ConnID, Surface, Grouping})`; `Promptbook` placement/scope is library data read by the engine.
+- `scroll.Manager.Window(ctx, chatID, scroll.Window{ConnID, Surface, Grouping, Profile})` and `RenderProfile`; `Promptbook` placement/scope is library data read by the engine.
 
 ## Failure modes
 
@@ -73,7 +74,7 @@ Reply actions strip registered blocks before response regex; response regex then
 - Macro expansion is one pass; a value introduced by expansion is not expanded again.
 - A `from_provider` rule without both boundaries runs only on the finished reply; a half-specified boundary pair is rejected.
 - A malformed request rule is skipped per rule; a malformed rule set never fails generation.
-- An invalid scope rejects the card or promptbook write; a scoped static instruction changes the provider prefix, so never reuse a scene cache id on another surface.
+- An invalid scope rejects the card or promptbook write; a scoped static instruction changes the provider prefix, so never reuse a scene cache id on another surface or profile.
 - `splitUniversePayload` filters `SourceActionWriter`, so the optional `<db>` writer instruction is not sent by the reaction layouts (trap).
 - Action parse or apply errors are collected in `action.Result.Errors` and never replace the visible reply.
 - `/lastreply` is model/rule-only; `POST /chats/{id}/db` accepts `/db` commands only.

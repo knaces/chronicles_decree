@@ -7,7 +7,6 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/regex"
-	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 )
 
@@ -32,13 +31,13 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, token stri
 		if err != nil {
 			return err
 		}
-		msgs, win, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, mainReply)
+		built, err := m.universeResponseMessages(ctx, chatID, universeResponseGroupParty, members, results, mainReply)
 		if err != nil {
 			return err
 		}
-		// The reaction uses its own surface entry, so hints and the response id
+		// The reaction uses its own profile entry, so hints and the response id
 		// never touch the scene chain even when the identity matches.
-		m.applyCacheHints(ctx, chatID, gen, win)
+		applyProfileHints(gen, built.payload)
 		meta := storage.TurnMeta{
 			Slot: "universe:1", Phase: "universe_reaction",
 			OwnerKind: "universe", TargetKind: "party_group", GroupMode: "grouped", Source: "llm",
@@ -54,7 +53,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, token stri
 		}
 		pos := mainPosition + float64(len(members)+1)*1000
 		m.reserveUniverseSlot(chatID, token, "universe:1", pos, meta)
-		return m.streamUniverse(ctx, chatID, token, "universe:1", pos, gen, msgs, meta, win, emit)
+		return m.streamUniverse(ctx, chatID, token, "universe:1", pos, gen, built, meta, emit)
 	case UniverseResponseIndividual:
 		limit := settings.ChainLimit
 		if limit < 1 {
@@ -71,11 +70,11 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, token stri
 			if err != nil {
 				return err
 			}
-			msgs, win, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, mainReply)
+			built, err := m.universeResponseMessages(ctx, chatID, universeResponseSingleParty, membersForResult(members, r), []partyResult{r}, mainReply)
 			if err != nil {
 				return err
 			}
-			m.applyCacheHints(ctx, chatID, gen, win)
+			applyProfileHints(gen, built.payload)
 			slot := fmt.Sprintf("universe:%d", i+1)
 			parentID := mainTurnID
 			if r.TurnID != 0 {
@@ -92,7 +91,7 @@ func (m *Manager) runUniversePhase(ctx context.Context, chatID int64, token stri
 			}
 			pos := mainPosition + float64(len(members)+1+i)*1000
 			m.reserveUniverseSlot(chatID, token, slot, pos, meta)
-			if err := m.streamUniverse(ctx, chatID, token, slot, pos, gen, msgs, meta, win, emit); err != nil {
+			if err := m.streamUniverse(ctx, chatID, token, slot, pos, gen, built, meta, emit); err != nil {
 				return err
 			}
 		}
@@ -113,7 +112,7 @@ func membersForResult(members []partyMember, r partyResult) []partyMember {
 // streamUniverse streams a universe reaction as party events. Its pending
 // slot is dropped when the call fails, so the tail never keeps an empty
 // reserved row.
-func (m *Manager) streamUniverse(ctx context.Context, chatID int64, token, slot string, position float64, gen *generation, msgs []api.Message, meta storage.TurnMeta, win scroll.Window, emit func(ReplyEvent) error) error {
+func (m *Manager) streamUniverse(ctx context.Context, chatID int64, token, slot string, position float64, gen *generation, built profilePrompt, meta storage.TurnMeta, emit func(ReplyEvent) error) error {
 	if !m.turnAlive(chatID, token) {
 		m.turns.DropSlot(chatID, token, slot)
 		return nil
@@ -122,7 +121,7 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, token, slot 
 		m.turns.DropSlot(chatID, token, slot)
 		return err
 	}
-	final, err := m.streamOnce(ctx, chatID, gen, msgs, streamSpec{
+	final, err := m.streamOnce(ctx, chatID, gen, built.messages, streamSpec{
 		Member: StreamUniverseReaction, Party: true,
 		GateTarget: regex.TargetToPartyResponse, Slot: slot,
 	}, emit)
@@ -131,8 +130,8 @@ func (m *Manager) streamUniverse(ctx context.Context, chatID int64, token, slot 
 		_ = emit(ReplyEvent{Kind: ReplyEventPartyError, Member: StreamUniverseReaction, Slot: slot, Err: err})
 		return nil
 	}
-	m.rememberResponseID(ctx, chatID, gen, win)
-	promptMeta := m.promptMetaFor(ctx, chatID, gen, msgs, final)
+	m.rememberResponseID(ctx, chatID, gen, built.window)
+	promptMeta := m.promptMetaFor(ctx, chatID, gen, built.messages, final)
 	replyCtx := replyContextFromMeta(meta)
 	blocks := m.runReplyActions(ctx, chatID, final, false, replyCtx)
 	text, commands := m.applyResponse(ctx, chatID, blocks.Visible, regex.TargetToPartyResponse)

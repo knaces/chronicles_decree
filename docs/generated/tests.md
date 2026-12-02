@@ -67,6 +67,7 @@
 | `server/src/api/models_test.go` | `TestListModels` | test |
 | `server/src/api/models_test.go` | `TestResolvedModelsPathForPreset` | test |
 | `server/src/api/options_test.go` | `TestCacheIdentity` | test |
+| `server/src/api/options_test.go` | `TestCacheKey` | test |
 | `server/src/api/options_test.go` | `TestChatOptionsFromParams` | test |
 | `server/src/api/options_test.go` | `TestChatOptionsValidation` | test |
 | `server/src/api/options_test.go` | `TestImageOptionsFromParams` | test |
@@ -203,6 +204,7 @@
 | `server/src/chat/image_test.go` | `TestImageRawPrompt` | test |
 | `server/src/chat/image_test.go` | `TestImageRawPromptRequired` | test |
 | `server/src/chat/image_test.go` | `TestImageTextgenScenarioScope` | test |
+| `server/src/chat/image_test.go` | `TestImageTextgenStoresOnlyItsOwnProfileID` | test |
 | `server/src/chat/image_test.go` | `TestNativeImageGeneration` | test |
 | `server/src/chat/image_test.go` | `TestScenarioScopedImageStyle` | test |
 | `server/src/chat/jobs_correlation_test.go` | `TestStampJobCorrelation` | test |
@@ -297,11 +299,9 @@
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewBudgetReportsTail` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewPartySharesScenePrefix` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewSceneMatchesReply` | test |
-| `server/src/chat/reaction_cache_test.go` | `TestImageTextgenDoesNotStoreResponseID` | test |
+| `server/src/chat/reaction_cache_test.go` | `TestEntityImageTextgenDoesNotStoreResponseID` | test |
 | `server/src/chat/reaction_cache_test.go` | `TestReactionCachesStayOnTheirSurface` | test |
 | `server/src/chat/reaction_cache_test.go` | `TestSpecializedReactionCachesStayIsolated` | test |
-| `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanGoldenBlockOrder` | test |
-| `server/src/chat/reaction_prompt_test.go` | `TestReactionPlanSharedWrapping` | test |
 | `server/src/chat/regex_commands_internal_test.go` | `TestImageFocusTable` | test |
 | `server/src/chat/regex_commands_internal_test.go` | `TestParseImageCommand` | test |
 | `server/src/chat/regex_commands_internal_test.go` | `TestResponseTargetMapping` | test |
@@ -467,6 +467,12 @@
 | `server/src/httpapi/chatsync_test.go` | `TestSyncSnapshotMidStream` | test |
 | `server/src/httpapi/chatsync_test.go` | `TestSyncSnapshotSeparatesCurrentTurn` | test |
 | `server/src/httpapi/compression_preview_test.go` | `TestPreviewCompressionUsesEffectiveLevel` | test |
+| `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsExcludesImageOnly` | test |
+| `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsIncludesTextTypes` | test |
+| `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsLabelsCombination` | test |
+| `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsSameKey` | test |
+| `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsSkipsUnresolved` | test |
+| `server/src/httpapi/connection_cache_routes_test.go` | `TestConnectionCacheGroupsSplitsReasoning` | test |
 | `server/src/httpapi/defaults_routes_test.go` | `TestDefaultsCatalogAndImport` | test |
 | `server/src/httpapi/defaults_routes_test.go` | `TestDefaultsStaysShippedAfterProfileEdit` | test |
 | `server/src/httpapi/entity_image_routes_test.go` | `TestCharacterImageRoutes` | test |
@@ -689,6 +695,7 @@
 | `server/src/scroll/grouping_test.go` | `TestInstructGroupingProfileOverride` | test |
 | `server/src/scroll/grouping_test.go` | `TestInstructGroupingWrapsCoreGroups` | test |
 | `server/src/scroll/identity_test.go` | `TestIdentityCachesIsolateModels` | test |
+| `server/src/scroll/identity_test.go` | `TestReasoningChangesSplitAndRevertIdentity` | test |
 | `server/src/scroll/identity_test.go` | `TestRuleChangesChangePromptCacheKey` | test |
 | `server/src/scroll/lifecycle_internal_test.go` | `TestDeadEnginesArePruned` | test |
 | `server/src/scroll/metadata_test.go` | `TestPayloadMarksCompressedTurns` | test |
@@ -698,6 +705,13 @@
 | `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetLoreCeiling` | test |
 | `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetPercentCT` | test |
 | `server/src/scroll/preview_budget_test.go` | `TestPreviewBudgetShares` | test |
+| `server/src/scroll/profile_test.go` | `TestBuildProfileFillsTokensAndGatesResponseID` | test |
+| `server/src/scroll/profile_test.go` | `TestBuildProfileTrimsAndRecounts` | test |
+| `server/src/scroll/profile_test.go` | `TestImageProfileHashesFixedBlocks` | test |
+| `server/src/scroll/profile_test.go` | `TestProfileGoldenBlockOrder` | test |
+| `server/src/scroll/profile_test.go` | `TestProfileSharedWrapping` | test |
+| `server/src/scroll/profile_test.go` | `TestSceneAndPiggybackShareCacheKeyNotResponseID` | test |
+| `server/src/scroll/profile_test.go` | `TestShortProfileHashesOnlyStableBlocks` | test |
 | `server/src/scroll/response_id_test.go` | `TestResponseIDReusedOnlyForCurrentPrefix` | test |
 | `server/src/scroll/reuse_internal_test.go` | `TestReusableResponseIDRequiresMatchingPrefix` | test |
 | `server/src/scroll/scroll_test.go` | `TestCharacterCompressedPrefix` | test |
@@ -1059,6 +1073,11 @@
 | `webui/app/src/components/library/guided-wizard.test.ts` | accepts a completed draft while another request is still running |
 | `webui/app/src/components/library/guided-wizard.test.ts` | guided-wizard |
 | `webui/app/src/components/library/guided-wizard.test.ts` | renders a dual-panel workspace and saves the assembled universe |
+| `webui/app/src/components/library/instruction-scope.test.ts` | emits the canonical selection and clamps a cleared set back to all |
+| `webui/app/src/components/library/instruction-scope.test.ts` | instruction scope |
+| `webui/app/src/components/library/instruction-scope.test.ts` | normalizes empty, duplicate, and reordered selections |
+| `webui/app/src/components/library/instruction-scope.test.ts` | reads the canonical selection from a host form |
+| `webui/app/src/components/library/instruction-scope.test.ts` | renders the shared labels with every surface selected by default |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | commits the name on change and emits save/remove |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | emits spec changes for description and keywords |
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | keeps keyword search and score match as peer methods |
@@ -1074,6 +1093,7 @@
 | `webui/app/src/components/library/universe-editor.test.ts` | authors a card through the shared sheet editor |
 | `webui/app/src/components/library/universe-editor.test.ts` | caps the auto-grown instruction height |
 | `webui/app/src/components/library/universe-editor.test.ts` | collapses scenarios like rules and keeps new ones expanded |
+| `webui/app/src/components/library/universe-editor.test.ts` | defaults new rules and scenarios to every surface and patches the scope |
 | `webui/app/src/components/library/universe-editor.test.ts` | disables the name for an existing universe and switches tabs |
 | `webui/app/src/components/library/universe-editor.test.ts` | edits card regex rules on their own tab |
 | `webui/app/src/components/library/universe-editor.test.ts` | keeps template universes read-only for cards |
@@ -1209,10 +1229,14 @@
 | `webui/app/src/components/settings/settings-connections.test.ts` | connection type capability |
 | `webui/app/src/components/settings/settings-connections.test.ts` | copies a connection with a COPY suffix |
 | `webui/app/src/components/settings/settings-connections.test.ts` | defaults to chat and ignores types the provider cannot serve |
+| `webui/app/src/components/settings/settings-connections.test.ts` | highlights same-key members and labels other variants separate |
 | `webui/app/src/components/settings/settings-connections.test.ts` | matches a preset by host even with a path suffix |
 | `webui/app/src/components/settings/settings-connections.test.ts` | offers only the types the provider supports |
 | `webui/app/src/components/settings/settings-connections.test.ts` | provider URL detection |
+| `webui/app/src/components/settings/settings-connections.test.ts` | renders an empty state when no cache groups exist |
+| `webui/app/src/components/settings/settings-connections.test.ts` | renders cache groups and their variants |
 | `webui/app/src/components/settings/settings-connections.test.ts` | returns undefined for unknown or empty URLs |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections cache groups |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections local endpoint |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows endpoint policy on the provider account |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows provider-specific profile fields on the connection |

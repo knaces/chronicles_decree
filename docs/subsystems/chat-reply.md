@@ -15,14 +15,14 @@ No additional package; the reply path is `chat` (owner: [chat.md](chat.md)).
 
 ## Overview
 
-A reply is one job: resolve the connection and secret, append the user turn, pull the Scroll window, transform blocks into messages, stream, strip actions, apply response rules, then commit the visible row immediately at its reserved position.
+A reply is one job: resolve the connection and secret, append the user turn, build the Scroll profile payload, transform blocks into messages, stream, strip actions, apply response rules, then commit the visible row immediately at its reserved position.
 The current turn is derived from the newest prompt; `TurnManager` keeps only the in-flight candidate text and reserved slots for snapshots and swipes.
 A committed swipe streams a new candidate and rewrites that exact row; commands run after the row exists so `/lastreply` can address the committed reply.
 
 ## Precedence
 
 Admission is one in-flight key per `(chat, kind, connection, origin)`; a duplicate target is busy.
-Order: preconditions -> user turn -> context window -> `chat/prompt.Messages` -> provider stream -> `action.Run` -> response regex -> immediate commit -> party/universe phases -> generated commands.
+Order: preconditions -> user turn -> profile payload -> `chat/prompt.Messages` -> provider stream -> `action.Run` -> response regex -> immediate commit -> party/universe phases -> generated commands.
 Party triggers: `normal` evaluates every member independently each turn; `sticky` tracks `state.present`, with keyword/manual toggle entry and `OFFSTAGE` exit, and cadence/probability only while onstage.
 Party response is `individual`, `individual-turn`, or `grouped`; universe response is `user` (deferred), `grouped`, or `individual`.
 `reply` and `continue` share one main pipeline; only the setup and anchor differ.
@@ -36,7 +36,7 @@ A swiped row keeps its id/position: the new candidate is appended in memory, sel
 | Reply / continue | `chat.Manager.Reply` / `Continue` | one shared `generateMainReply` |
 | Regenerate | `RegenerateTurn` / `SelectCurrentCandidate` | in-place current-turn rewrite |
 | Admission | `generationKey` | per target; released when the job returns |
-| Block transform | `chat/prompt.Messages` | the only block-to-message path |
+| Profile + transform | `scroll.Manager.RenderProfile` / `chat/prompt.Messages` | engine-built blocks, then the only block-to-message path; ids stay on their profile entry |
 | Reply actions | `action.Run` plus `replyActions` | strip registered blocks, dispatch in scope |
 | Commands | `runGeneratedCommands` | after the committed row; `<db>` gated by toggle |
 | Edit lease | `SetTurnEditing` / `IsEditing` | compressor skips and cancels a leased turn |

@@ -14,4 +14,7 @@ type Window struct {
 	// Grouping is empty for the chat default or GroupPartyRows for the short
 	// formats; the short request resolves through scroll.party_turn_grouping.
 	Grouping string `json:"grouping,omitempty"`
+	// Profile names the engine-built request shape. Empty is the plain
+	// surface payload (never a specialized shape).
+	Profile ProfileKind `json:"profile,omitempty"`
 }

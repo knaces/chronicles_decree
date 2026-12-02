@@ -49,7 +49,7 @@ One API backs many connections; a connection never overrides the base URL or aut
 - A connection type must be supported by the parent protocol: OpenAI, OpenRouter, and NanoGPT support chat, image, multimodal, and image_textgen; KoboldCpp supports chat.
 - Chat-capable types are `chat` and `multimodal`; image targets are `image` or `multimodal` with `multimodal.image`; `image_textgen` is a text stage.
 - Transport owns SSE parsing: idle cap 180s; in-band error objects and non-SSE 200 bodies fail as `apperr.ErrUpstream`.
-- Cache identity is `base URL + secret account + model` joined by NUL; connection ids do not matter.
+- Cache identity is `base URL + secret account + model` joined by NUL; `CacheKey` adds `CacheVariant`, which hashes reasoning, canonical `request_json`/`provider_config`, `upstream_provider`, and `provider_sticky`; sampling and limit options never split it.
 - Deletion is guarded: an API in use by connections -> 409; a secret referenced by an API config -> 409.
 - Losing a profile `secret.key` makes stored secrets unreadable with an explicit decrypt error.
 

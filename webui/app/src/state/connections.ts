@@ -10,7 +10,7 @@
 // last subscriber detaches. Writers call `invalidate()` and broadcast; the
 // next load refetches.
 import { api } from "../api/client";
-import type { Connection } from "../api/types";
+import type { CacheGroup, CacheVariant, Connection } from "../api/types";
 import { subscribeChange } from "./changes";
 
 export type ConnectionNeed = "chat" | "image" | "image_text";
@@ -104,6 +104,58 @@ export function connectionOptions(
   return options;
 }
 
+/** A connection's cache group and variant, for the read-only cache view. */
+export interface CacheMembership {
+  group: CacheGroup;
+  variant: CacheVariant;
+}
+
+/** Locates a connection in the server's derived cache groups. */
+export function cacheMembership(
+  groups: readonly CacheGroup[],
+  connectionId: number | null,
+): CacheMembership | undefined {
+  if (connectionId === null) return undefined;
+  for (const group of groups) {
+    for (const variant of group.variants) {
+      if (variant.connections.some((connection) => connection.id === connectionId)) {
+        return { group, variant };
+      }
+    }
+  }
+  return undefined;
+}
+
+let cacheGroupsCache: CacheGroup[] | null = null;
+let cacheGroupsInFlight: Promise<CacheGroup[]> | null = null;
+let cacheGroupsGeneration = 0;
+
+/** Drops the cache-groups snapshot; the next load refetches. */
+export function invalidateCacheGroups(): void {
+  cacheGroupsCache = null;
+  cacheGroupsGeneration++;
+}
+
+/**
+ * Loads the read-only cache groups. The snapshot is shared between callers and
+ * invalidated whenever the connection list is refreshed by a writer.
+ */
+export function loadCacheGroups(force = false): Promise<CacheGroup[]> {
+  if (!force && cacheGroupsCache) return Promise.resolve(cacheGroupsCache);
+  if (cacheGroupsInFlight) return cacheGroupsInFlight;
+  const generation = cacheGroupsGeneration;
+  cacheGroupsInFlight = api.connections
+    .cacheGroups()
+    .then((res) => {
+      if (generation === cacheGroupsGeneration) cacheGroupsCache = res.groups;
+      return res.groups;
+    })
+    .finally(() => {
+      cacheGroupsInFlight = null;
+    });
+  return cacheGroupsInFlight;
+}
+
 const POLL_MS = 30_000;
 
 type Listener = (connections: Connection[]) => void;
@@ -123,6 +175,7 @@ class ConnectionReactor {
 
   /** Loads through the shared cache; concurrent callers share one request. */
   load(force = false): Promise<Connection[]> {
+    if (force) invalidateCacheGroups();
     if (this.inFlight) return this.inFlight;
     if (this.loaded && !force) return Promise.resolve(this.list);
     this.inFlight = api.connections
@@ -142,6 +195,7 @@ class ConnectionReactor {
   /** Drops the cache so the next load refetches (writer path). */
   invalidate(): void {
     this.loaded = false;
+    invalidateCacheGroups();
   }
 
   /**

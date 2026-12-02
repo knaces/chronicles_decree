@@ -6,7 +6,13 @@ const apiMock = vi.hoisted(() => ({
   clientInfo: vi.fn(),
   defaults: { get: vi.fn() },
   apis: { list: vi.fn(), models: vi.fn() },
-  connections: { list: vi.fn(), models: vi.fn(), test: vi.fn(), create: vi.fn() },
+  connections: {
+    list: vi.fn(),
+    models: vi.fn(),
+    test: vi.fn(),
+    create: vi.fn(),
+    cacheGroups: vi.fn(),
+  },
   secrets: { list: vi.fn() },
 }));
 
@@ -18,7 +24,8 @@ vi.mock("../overlays/prompt-dialog", () => ({ confirmAction: vi.fn(async () => t
 import "./settings-connections";
 import { connectionTypesFor, defaultConnectionType, detectProviderForURL } from "./connection-form-views";
 import type { SettingsConnections } from "./settings-connections";
-import type { ProviderSpec } from "../../api/types";
+import type { CacheGroup, ProviderSpec } from "../../api/types";
+import { invalidateCacheGroups } from "../../state/connections";
 
 async function mount() {
   const el = document.createElement("settings-connections") as SettingsConnections;
@@ -32,6 +39,7 @@ async function mount() {
 }
 
 beforeEach(() => {
+  invalidateCacheGroups();
   apiMock.providers.list.mockResolvedValue({
     providers: [
       {
@@ -96,6 +104,7 @@ beforeEach(() => {
     ],
   });
   apiMock.connections.models.mockResolvedValue({ models: [] });
+  apiMock.connections.cacheGroups.mockResolvedValue({ groups: [] });
   apiMock.secrets.list.mockResolvedValue({ secrets: [] });
   apiMock.defaults.get.mockResolvedValue({
     app: { port: 8080, listen: "127.0.0.1" },
@@ -164,6 +173,73 @@ describe("settings connections local endpoint", () => {
     const payload = apiMock.connections.create.mock.calls[0][0] as { name: string; id?: number };
     expect(payload.name).toBe("local COPY");
     expect(payload.id).toBeUndefined();
+  });
+});
+
+describe("settings connections cache groups", () => {
+  const groups: CacheGroup[] = [
+    {
+      key: "cg-1",
+      endpoint: "https://cache.example/v1",
+      provider: "openai",
+      model: "gpt-5",
+      variants: [
+        {
+          key: "ck-default",
+          label: "default",
+          connections: [
+            { id: 1, name: "local", type: "chat" },
+            { id: 2, name: "same cache", type: "chat" },
+          ],
+        },
+        {
+          key: "ck-high",
+          label: "reasoning high",
+          connections: [{ id: 3, name: "deep", type: "chat", reasoning: "high" }],
+        },
+      ],
+    },
+  ];
+
+  it("renders cache groups and their variants", async () => {
+    apiMock.connections.cacheGroups.mockResolvedValue({ groups });
+    const el = await mount();
+    await vi.waitFor(() => {
+      if (!(el.shadowRoot?.textContent ?? "").includes("Cache groups (1)")) {
+        throw new Error("cache groups not rendered");
+      }
+    });
+    const text = el.shadowRoot!.textContent ?? "";
+    expect(text).toContain("gpt-5");
+    expect(text).toContain("https://cache.example/v1");
+    expect(text).toContain("default");
+    expect(text).toContain("reasoning high");
+  });
+
+  it("highlights same-key members and labels other variants separate", async () => {
+    apiMock.connections.cacheGroups.mockResolvedValue({ groups });
+    const el = await mount();
+    (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 1);
+    await el.updateComplete;
+
+    const same = [...el.shadowRoot!.querySelectorAll(".cache-member.same-cache")].map(
+      (node) => node.textContent ?? "",
+    );
+    expect(same.some((text) => text.includes("local"))).toBe(true);
+    expect(same.some((text) => text.includes("same cache"))).toBe(true);
+
+    const separate = el.shadowRoot!.querySelector(".cache-member.separate-cache");
+    expect(separate).not.toBeNull();
+    expect(separate!.textContent).toContain("deep");
+    expect(separate!.textContent).toContain("separate cache");
+    expect(el.shadowRoot!.querySelector(".cache-variant.same-cache")).not.toBeNull();
+  });
+
+  it("renders an empty state when no cache groups exist", async () => {
+    const el = await mount();
+    const text = el.shadowRoot!.textContent ?? "";
+    expect(text).toContain("Cache groups (0)");
+    expect(text).toContain("no text-capable connections yet");
   });
 });
 

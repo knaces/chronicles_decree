@@ -2,8 +2,9 @@
 // owns state and persistence; these render-only helpers keep the controller
 // focused on selection/loading.
 import { html } from "lit";
-import type { API, Connection, SecretInfo } from "../../api/types";
+import type { API, CacheGroup, Connection, SecretInfo } from "../../api/types";
 import { CONNECTION_TYPES } from "../../api/types";
+import { cacheMembership } from "../../state/connections";
 import "../ui/ui-help";
 
 export type ConnectionSelection =
@@ -15,9 +16,11 @@ export interface ConnectionEditorHost {
   _secrets: SecretInfo[];
   _apis: API[];
   _connections: Connection[];
+  _cacheGroups: CacheGroup[];
   _navQuery: string;
   _navType: string;
   isSelected(kind: ConnectionSelection["kind"], key: string | number | null): boolean;
+  selectedConnectionId(): number | null;
   select(kind: ConnectionSelection["kind"], key: string | number | null): void;
   setNavQuery(value: string): void;
   setNavType(value: string): void;
@@ -151,6 +154,62 @@ export function renderConnectionNav(host: ConnectionEditorHost) {
                 ),
               )
             : html`<span class="hint">${query || typeFilter ? "no matches" : "none yet"}</span>`}
+        </div>
+
+        <div class="group cache-groups">
+          <div class="group-head">
+            <strong>Cache groups (${host._cacheGroups.length})</strong>
+          </div>
+          ${host._cacheGroups.length
+            ? host._cacheGroups.map((group) => {
+                const selected = cacheMembership(host._cacheGroups, host.selectedConnectionId());
+                const sameGroup = selected?.group.key === group.key;
+                return html`
+                  <div class="cache-group" data-cache-group=${group.key}>
+                    <div class="cache-title" title=${group.endpoint}>
+                      <span class="cache-model">${group.model || "no model"}</span>
+                      <span class="meta">${group.provider} · ${group.endpoint || "configured endpoint"}</span>
+                    </div>
+                    ${group.variants.map((variant) => {
+                      const sameVariant = sameGroup && selected?.variant.key === variant.key;
+                      return html`
+                        <div class="cache-variant ${sameVariant ? "same-cache" : ""}">
+                          <div class="cache-variant-head">
+                            <span class="cache-label">${variant.label}</span>
+                            ${sameGroup && !sameVariant
+                              ? html`<span class="badge separate">separate cache</span>`
+                              : null}
+                          </div>
+                          ${variant.connections.map((member) => {
+                            const relation = sameGroup
+                              ? sameVariant
+                                ? "same-cache"
+                                : "separate-cache"
+                              : "";
+                            const meta = `${member.type.replace("_", " ")}${
+                              member.reasoning ? ` · reasoning ${member.reasoning}` : ""
+                            }`;
+                            return html`
+                              <button
+                                class="cache-member ${relation}"
+                                title=${meta}
+                                @click=${() => host.select("connection", member.id)}
+                              >
+                                <span class="name">${member.name}</span>
+                                <span class="meta">${meta}</span>
+                                ${relation === "separate-cache"
+                                  ? html`<span class="badge separate">separate cache</span>`
+                                  : null}
+                              </button>
+                            `;
+                          })}
+                        </div>
+                      `;
+                    })}
+                  </div>
+                `;
+              })
+            : html`<span class="hint">no text-capable connections yet</span>`}
         </div>
       </nav>
     `;

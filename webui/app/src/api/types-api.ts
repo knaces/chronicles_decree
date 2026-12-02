@@ -87,6 +87,27 @@ export interface Connection {
   config?: ConnectionConfig;
 }
 
+export interface CacheConnection {
+  id: number;
+  name: string;
+  type: ConnectionType;
+  reasoning?: string;
+}
+
+export interface CacheVariant {
+  key: string;
+  label: string;
+  connections: CacheConnection[];
+}
+
+export interface CacheGroup {
+  key: string;
+  endpoint: string;
+  provider: string;
+  model: string;
+  variants: CacheVariant[];
+}
+
 export interface ModelInfo {
   id: string;
   owned_by?: string;

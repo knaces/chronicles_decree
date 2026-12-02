@@ -15,6 +15,7 @@ import (
 
 	"chronicles-decree/server/src/api"
 	"chronicles-decree/server/src/chat"
+	"chronicles-decree/server/src/promptscope"
 	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/storage"
 	"chronicles-decree/server/src/user"
@@ -28,9 +29,10 @@ var testPNG = func() []byte {
 
 // lockedTransport is safe for the concurrent text/image job calls.
 type lockedTransport struct {
-	mu    sync.Mutex
-	reply string
-	calls [][]api.Message
+	mu         sync.Mutex
+	reply      string
+	responseID string
+	calls      [][]api.Message
 }
 
 func (l *lockedTransport) Stream(_ context.Context, _ api.ResolvedConnection, _ string,
@@ -38,7 +40,13 @@ func (l *lockedTransport) Stream(_ context.Context, _ api.ResolvedConnection, _ 
 	l.mu.Lock()
 	l.calls = append(l.calls, msgs)
 	reply := l.reply
+	id := l.responseID
 	l.mu.Unlock()
+	if id != "" {
+		if err := onDelta(api.Delta{ResponseID: id}); err != nil {
+			return "", err
+		}
+	}
 	if err := onDelta(api.Delta{Text: reply}); err != nil {
 		return "", err
 	}
@@ -539,6 +547,47 @@ func TestImageTextgenScenarioScope(t *testing.T) {
 	}
 	if promptContains(tr.call(1), "Universe-only scene.") {
 		t.Fatalf("universe-scoped scenario leaked into image textgen: %+v", tr.call(1))
+	}
+}
+
+// TestImageTextgenStoresOnlyItsOwnProfileID pins D-135 phase 4: the chat image
+// prompt-writing call stores a response id on the image-textgen profile only,
+// never on the scene entry even when it runs on the chat connection.
+func TestImageTextgenStoresOnlyItsOwnProfileID(t *testing.T) {
+	t.Parallel()
+	m, fs, store, chatID, _ := newImageStack(t)
+	ctx := context.Background()
+	member := int64(0)
+	if _, err := store.AppendChatTurn(ctx, chatID, "assistant", &member, "the scene", ""); err != nil {
+		t.Fatalf("append turn: %v", err)
+	}
+	fs.payload = scroll.Payload{Blocks: []scroll.Block{
+		{Section: scroll.SectionStatic, Source: scroll.SourceCardInstruction, Role: "system", Text: "Narrate."},
+		{Section: scroll.SectionScroll, Source: scroll.SourceChatTurn, Role: "assistant", Text: "the scene", Tokens: 10},
+	}}
+	tr := &lockedTransport{reply: "a knight in a moonlit forest", responseID: "resp-image"}
+	m.SetReplyDeps(tr, fakeSecrets{})
+
+	info, err := m.SessionInfo(ctx, chatID)
+	if err != nil {
+		t.Fatalf("SessionInfo: %v", err)
+	}
+	if _, job, err := m.StartImage(ctx, chatID, chat.ImagePromptRequest{}, "manual"); err != nil {
+		t.Fatalf("StartImage: %v", err)
+	} else if view := waitJob(t, m, chatID, job.ID); view.State != chat.JobDone {
+		t.Fatalf("job = %+v", view)
+	}
+
+	if got := profileID(fs, info.ConnectionID, promptscope.User, "", scroll.ProfileImageTextgen); got != "resp-image" {
+		t.Fatalf("image response id = %q, want resp-image", got)
+	}
+	if got := profileID(fs, 0, promptscope.User, "", scroll.ProfileScene); got != "" {
+		t.Fatalf("scene entry overwritten: %q", got)
+	}
+	for key, id := range fs.responseIDs {
+		if key.profile != scroll.ProfileImageTextgen && id != "" {
+			t.Fatalf("unexpected cache entry: %v", fs.responseIDs)
+		}
 	}
 }
 

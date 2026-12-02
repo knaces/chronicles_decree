@@ -11,8 +11,13 @@
 package api
 
 import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
+	"strconv"
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
@@ -371,6 +376,72 @@ func (c ChatOptions) OutputCap() int {
 // their own suffix to the result.
 func (rc ResolvedConnection) CacheIdentity(secretAccount string) string {
 	return rc.Connection + "\x00" + secretAccount + "\x00" + rc.Model
+}
+
+// CacheVariant hashes the connection options that can change the provider's
+// cached prefix. Sampling, decoding, and limit knobs are deliberately excluded:
+// they change the request but not the prefix the provider caches. Raw JSON
+// fragments are canonicalized first, so whitespace-only edits do not split a
+// cache group.
+func (rc ResolvedConnection) CacheVariant(opts ChatOptions) string {
+	h := sha256.New()
+	field := func(name, value string) {
+		h.Write([]byte(name))
+		h.Write([]byte{0})
+		h.Write([]byte(value))
+		h.Write([]byte{0})
+	}
+	field("reasoning_effort", opts.ReasoningEffort)
+	field("reasoning_min_tokens", strconv.Itoa(opts.ReasoningMinTokens))
+	field("reasoning_max_tokens", strconv.Itoa(opts.ReasoningMaxTokens))
+	field("request_reasoning", strconv.FormatBool(opts.RequestReasoning))
+	field("upstream_provider", rc.UpstreamProvider)
+	field("provider_sticky", strconv.FormatBool(rc.ProviderSticky))
+	field("request_json", canonicalJSON(opts.RequestJSON))
+	field("provider_config", canonicalJSON(rc.ProviderConfig))
+	return hex.EncodeToString(h.Sum(nil)[:16])
+}
+
+// CacheKey is the full provider cache key: base identity plus the variant that
+// covers reasoning and router/body options. Two connections with the same base
+// identity but different variants must never share a cache entry.
+func (rc ResolvedConnection) CacheKey(secretAccount string, opts ChatOptions) string {
+	return rc.CacheIdentity(secretAccount) + "\x00" + rc.CacheVariant(opts)
+}
+
+// CacheVariant is the package-level form of ResolvedConnection.CacheVariant.
+func CacheVariant(rc ResolvedConnection, opts ChatOptions) string {
+	return rc.CacheVariant(opts)
+}
+
+// CacheKey is the package-level form of ResolvedConnection.CacheKey.
+func CacheKey(rc ResolvedConnection, secretAccount string, opts ChatOptions) string {
+	return rc.CacheKey(secretAccount, opts)
+}
+
+// canonicalJSON rewrites a raw JSON fragment into a stable form (sorted object
+// keys, preserved number spelling). Invalid fragments fall back to their
+// trimmed bytes; validation rejects those before they reach a cache key.
+func canonicalJSON(raw json.RawMessage) string {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return ""
+	}
+	dec := json.NewDecoder(bytes.NewReader(trimmed))
+	dec.UseNumber()
+	var value any
+	if err := dec.Decode(&value); err != nil {
+		return string(trimmed)
+	}
+	var extra any
+	if err := dec.Decode(&extra); err != io.EOF {
+		return string(trimmed)
+	}
+	out, err := json.Marshal(value)
+	if err != nil {
+		return string(trimmed)
+	}
+	return string(out)
 }
 
 // MultimodalCapabilities names what a multimodal model supports.

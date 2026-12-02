@@ -52,6 +52,19 @@ func ExpandSelf(text, self string) string {
 	return strings.ReplaceAll(text, "{{self}}", self)
 }
 
+// ExpandImageModel replaces {{image_model}} with the image target's model id.
+// An empty model leaves a visible placeholder instead of an empty subject.
+func ExpandImageModel(text, model string) string {
+	if !strings.Contains(text, "{{image_model}}") {
+		return text
+	}
+	model = strings.TrimSpace(model)
+	if model == "" {
+		model = "the configured image model"
+	}
+	return strings.ReplaceAll(text, "{{image_model}}", model)
+}
+
 // ExpandAll expands the roster-wide tokens after {{user}}:
 //
 //	{{allparty}}    every roster display name, including the user row

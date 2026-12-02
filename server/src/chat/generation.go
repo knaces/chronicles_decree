@@ -172,10 +172,10 @@ func (m *Manager) prepareGenerationFor(ctx context.Context, chatID, connID int64
 
 // buildMessagesForGeneration builds the normal universe reply payload
 // (user response kind). Deferred party turns are already committed to
-// history by AppendTurn and get a transient notice instead.
-func (m *Manager) buildMessagesForGeneration(ctx context.Context, chatID int64) ([]api.Message, error) {
-	msgs, _, err := m.universeResponseMessages(ctx, chatID, universeResponseUser, nil, nil, "")
-	return msgs, err
+// history by AppendTurn and get a transient notice instead. The returned
+// profile is the scene entry the main reply stores its id on.
+func (m *Manager) buildMessagesForGeneration(ctx context.Context, chatID int64) (profilePrompt, error) {
+	return m.universeResponseMessages(ctx, chatID, universeResponseUser, nil, nil, "")
 }
 
 // streamSpec carries the per-surface choices for one stream call. The helper

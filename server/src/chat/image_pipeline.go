@@ -62,9 +62,16 @@ func (m *Manager) imageTextgen(ctx context.Context, gen *generation, msgs []api.
 	if m.transport == nil {
 		return "", fmt.Errorf("image: text generation transport is not configured")
 	}
-	final, err := m.jobs.call(ctx, gen, msgs, 0, nil, func(api.Delta) error { return nil })
+	var responseID string
+	final, err := m.jobs.call(ctx, gen, msgs, 0, nil, func(d api.Delta) error {
+		if d.ResponseID != "" {
+			responseID = d.ResponseID
+		}
+		return nil
+	})
 	if err != nil {
 		return "", err
 	}
+	gen.streamResponseID = responseID
 	return strings.TrimSpace(final), nil
 }

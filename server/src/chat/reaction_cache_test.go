@@ -13,6 +13,7 @@ import (
 	"chronicles-decree/server/src/character"
 	"chronicles-decree/server/src/chat"
 	"chronicles-decree/server/src/promptscope"
+	"chronicles-decree/server/src/scroll"
 	"chronicles-decree/server/src/user"
 )
 
@@ -50,8 +51,8 @@ func groupedPartyChat(t *testing.T) (*chat.Manager, *fakeScroll, int64) {
 	return m, fs, chatID
 }
 
-func surfaceID(fs *fakeScroll, connID int64, surface promptscope.Surface, grouping string) string {
-	return fs.responseIDs[scrollResponseKey{connID: connID, surface: surface, grouping: grouping}]
+func profileID(fs *fakeScroll, connID int64, surface promptscope.Surface, grouping string, profile scroll.ProfileKind) string {
+	return fs.responseIDs[scrollResponseKey{connID: connID, surface: surface, grouping: grouping, profile: profile}]
 }
 
 // TestReactionCachesStayOnTheirSurface pins the D-127 cache rule: every
@@ -76,13 +77,13 @@ func TestReactionCachesStayOnTheirSurface(t *testing.T) {
 		t.Fatalf("calls = %d, want 3", len(tr.rcs))
 	}
 	connID := tr.rcs[0].ID
-	if got := surfaceID(fs, 0, promptscope.User, ""); got != "resp-main" {
+	if got := profileID(fs, 0, promptscope.User, "", scroll.ProfileScene); got != "resp-main" {
 		t.Fatalf("scene response id = %q, want resp-main", got)
 	}
-	if got := surfaceID(fs, connID, promptscope.Party, ""); got != "resp-party" {
+	if got := profileID(fs, connID, promptscope.Party, "", scroll.ProfilePartyPiggyback); got != "resp-party" {
 		t.Fatalf("party response id = %q, want resp-party", got)
 	}
-	if got := surfaceID(fs, 0, promptscope.Universe, ""); got != "resp-universe" {
+	if got := profileID(fs, 0, promptscope.Universe, "", scroll.ProfileUniverseParty); got != "resp-universe" {
 		t.Fatalf("universe response id = %q, want resp-universe", got)
 	}
 }
@@ -143,33 +144,33 @@ func TestSpecializedReactionCachesStayIsolated(t *testing.T) {
 		t.Fatalf("Reply: %v", err)
 	}
 	connID := info.ConnectionID
-	if got := surfaceID(fs, 0, promptscope.User, ""); got != "resp-main" {
+	if got := profileID(fs, 0, promptscope.User, "", scroll.ProfileScene); got != "resp-main" {
 		t.Fatalf("scene response id = %q, want resp-main", got)
 	}
-	if got := surfaceID(fs, connID, promptscope.Party, "party_rows"); got != "resp-party" {
+	if got := profileID(fs, connID, promptscope.Party, "party_rows", scroll.ProfilePartyShort); got != "resp-party" {
 		t.Fatalf("party short response id = %q, want resp-party", got)
 	}
-	if got := surfaceID(fs, 0, promptscope.Universe, "party_rows"); got != "resp-universe" {
+	if got := profileID(fs, 0, promptscope.Universe, "party_rows", scroll.ProfileUniverseShort); got != "resp-universe" {
 		t.Fatalf("universe short response id = %q, want resp-universe", got)
 	}
 	for key, id := range fs.responseIDs {
-		if key.surface == promptscope.User && key.connID == 0 && id != "resp-main" {
+		if key.profile == scroll.ProfileScene && key.surface == promptscope.User && key.connID == 0 && id != "resp-main" {
 			t.Fatalf("scene entry overwritten: %v", fs.responseIDs)
 		}
 	}
 }
 
-// TestImageTextgenDoesNotStoreResponseID pins that the image prompt-writing
-// call never touches the chat's provider cache chains, even on the chat
-// connection.
-func TestImageTextgenDoesNotStoreResponseID(t *testing.T) {
+// TestEntityImageTextgenDoesNotStoreResponseID pins that the entity image
+// prompt-writing call never touches the chat's scene/party chains; the entity
+// builder is not a chat profile and stores no id.
+func TestEntityImageTextgenDoesNotStoreResponseID(t *testing.T) {
 	t.Parallel()
 	m, fs, store, _ := newReplyStack(t)
 	ctx := context.Background()
 
 	fs.responseIDs = map[scrollResponseKey]string{
-		{connID: 11, surface: promptscope.User}:  "keep-main",
-		{connID: 11, surface: promptscope.Party}: "keep-party",
+		{connID: 11, surface: promptscope.User, profile: scroll.ProfileScene}:  "keep-main",
+		{connID: 11, surface: promptscope.Party, profile: scroll.ProfileScene}: "keep-party",
 	}
 
 	apis := api.New(store)
@@ -202,9 +203,13 @@ func TestImageTextgenDoesNotStoreResponseID(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("GenerateEntityImage: %v", err)
 	}
-	if len(fs.responseIDs) != 2 ||
-		surfaceID(fs, 11, promptscope.User, "") != "keep-main" ||
-		surfaceID(fs, 11, promptscope.Party, "") != "keep-party" {
+	if got := profileID(fs, 11, promptscope.User, "", scroll.ProfileScene); got != "keep-main" {
+		t.Fatalf("scene response id = %q, want keep-main", got)
+	}
+	if got := profileID(fs, 11, promptscope.Party, "", scroll.ProfileScene); got != "keep-party" {
+		t.Fatalf("party response id = %q, want keep-party", got)
+	}
+	if len(fs.responseIDs) != 2 {
 		t.Fatalf("response ids = %v, want untouched", fs.responseIDs)
 	}
 }
