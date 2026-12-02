@@ -21,7 +21,7 @@ The universe scope is the shell only; cast, lore, scenarios, and greetings belon
 
 ## Precedence
 
-Effective guide: shipped `user.guided.<scope>` seed -> `user.config.guided.<scope>` override -> per-run request `template`/`schema`; a blank override field inherits.
+Effective guide: shipped `user.guided.<scope>` seed -> stored `user.config.guided.<scope>` value (blank leaf inherits) -> per-run request `template`/`schema`.
 Render: `{{NAME}}` substitutes once, `{{IF FLAG:text}}` includes text when the flag is true, and exactly one `{{IF UR:...}}` splits system from user and carries the brief.
 Runtime macros (`{{user}}`, `{{self}}`, `{{party}}`, `{{universe}}`, `{{allparty}}`, `{{allnotuser}}`, `{{firstnotuser}}`, `{{image_model}}`) pass through literally; any other unresolved tag fails.
 Scenario source: the client applies the lore/cast toggles and samples up to three examples; the server formats exactly what it receives, so preview and generation cannot drift.
@@ -39,7 +39,7 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 | Greeting draft | `guided.BuildGreeting` / `ParseGreetings` | only `first_messages` producer |
 | Character draft | `guided.buildLegacy` / `character.ParseSheet` | one-shot legacy dialog |
 | Guide catalog | `guided.Documentation` | variables, flags, macros for the editor |
-| Profile override | `user.PatchGuided` / `ClearGuided` | atomic per-scope template/schema |
+| Profile override | `user.PatchGuided` / `seed.ReimportFields` | atomic per-scope template/schema; reset writes shipped leaves |
 | Wizard state | `guided-wizard` / `GuidedDraftStore` | in-memory requests; dual panel; no server state |
 | Standalone forms | `guided-scenario-form` / `guided-greeting-form` | stepper wrappers over the shared step bodies |
 
@@ -57,7 +57,7 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 - The connection owns the completion cap; guided adds no fixed token reserve and clamps no sampling value.
 - Template substitution is single-pass; a value introduced by substitution is never re-expanded.
 - Missing template or schema -> not configured; an unresolved template tag or missing split -> validation error.
-- A blank profile override field inherits the seeded value; deleting the override restores the seed.
+- A blank profile field inherits the seeded value; reset rewrites that scope's template/schema leaves from the seed.
 - A shipped seed update never overwrites a profile guide; reset is explicit.
 - Wizard and dialog state live only in the browser; the review panel saves the universe, and closing before save discards drafts.
 - Scenario and greeting requests are independent; accepting a completed draft never waits for or cancels another request.
@@ -66,7 +66,7 @@ Steps: universe -> scenarios (optional) -> greetings (optional) -> review; G.Add
 
 - `GET /guided`, `PUT`/`DELETE /guided/{kind}`, `POST /guided/card`, `POST /guided/preview`.
 - `guided.Kind` / `ParseKind`, `Build` / `BuildScenario` / `BuildGreeting`, `Parse` / `ParseScenario` / `ParseGreetings`, `Documentation`.
-- `texttemplate.Render`; `user.PatchGuided` / `ClearGuided`; `defaults.GuidedPrompt` / `GuidedDefaults`.
+- `texttemplate.Render`; `user.PatchGuided` / `ClearGuided`; `seed.ReimportFields`; `defaults.GuidedPrompt` / `GuidedDefaults`.
 - UI: `guided-wizard`, `GuidedDraftStore`, `guided-scenario-form`, `guided-greeting-form`, `guided-universe-step`, `guided-scenario-step`, `guided-greeting-step`, `guided-step-base`, `ui-stepper`.
 - `GET /guided` returns the effective scopes plus the `Catalog`; `POST /guided/preview` returns token counts per message and the connection's `context_size`/`output_cap`.
 

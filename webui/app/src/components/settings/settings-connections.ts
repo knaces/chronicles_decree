@@ -8,10 +8,11 @@ import type {
   Connection,
   ConnectionTest,
   ConnectionType,
-  ImageDefaults,
+  ImageSettings,
   ModelInfo,
   ProviderSpec,
   SecretInfo,
+  UpstreamProvider,
 } from "../../api/types";
 import { publishChange } from "../../state/changes";
 import { formValue } from "../../state/forms";
@@ -23,11 +24,16 @@ import {
   profileDefaultPatch,
 } from "../../state/connections";
 import type { ProfileConnectionDefaults, ProfileDefaultNeed } from "../../state/connections";
-import { loadDefaults } from "../../state/defaults";
-import { ModelCatalog } from "../../state/model-catalog";
+import { loadEffectiveConfig } from "../../state/effective";
+import { ModelCatalog, ProviderCatalog } from "../../state/model-catalog";
 import { getClientIPHint, setClientIPHint, detectLocalAddresses } from "../../state/client-address";
 import { confirmAction } from "../overlays/prompt-dialog";
-import { renderAPIForm, renderConnectionForm, defaultConnectionType } from "./connection-form-views";
+import {
+  aggregateProviderKey,
+  renderAPIForm,
+  renderConnectionForm,
+  defaultConnectionType,
+} from "./connection-form-views";
 import { renderConnectionNav, renderSecretForm } from "./connection-editor-views";
 import {
   defaultChatDraft,
@@ -263,6 +269,10 @@ export class SettingsConnections extends LitElement {
         color: var(--muted);
         border-color: var(--border-strong);
       }
+      .badge.over {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
       .item:hover {
         border-color: var(--border);
       }
@@ -399,9 +409,22 @@ export class SettingsConnections extends LitElement {
   declare _error: string;
   declare _ok: string;
   private catalog = new ModelCatalog(() => this.requestUpdate());
+  private providerCatalog = new ProviderCatalog(() => this.requestUpdate());
   private loadSeq = 0;
   get _models(): ModelInfo[] {
     return this.catalog.models;
+  }
+  get _upstreamProviders(): UpstreamProvider[] {
+    return this.providerCatalog.providers;
+  }
+  get _upstreamProvidersLoading(): boolean {
+    return this.providerCatalog.loading;
+  }
+  get _upstreamProvidersError(): string {
+    return this.providerCatalog.error;
+  }
+  get _upstreamProvidersStale(): boolean {
+    return this.providerCatalog.stale;
   }
   get _modelsApiId(): number {
     return this.catalog.apiId;
@@ -427,7 +450,7 @@ export class SettingsConnections extends LitElement {
   declare _connectionType: ConnectionType;
   declare _connectionApiId: number;
   declare _connectionModel: string;
-  declare _imageDefaults: ImageDefaults;
+  declare _imageDefaults: Partial<ImageSettings>;
   declare _apiProtocol: string;
   declare _apiBaseURL: string;
   declare _apiEndpointMode: "api" | "client" | "fixed" | "bridge";
@@ -481,14 +504,14 @@ export class SettingsConnections extends LitElement {
   private async load(): Promise<void> {
     const seq = ++this.loadSeq;
     try {
-      const [apis, conns, secrets, providers, clientInfo, defaults, cacheGroups, profile] =
+      const [apis, conns, secrets, providers, clientInfo, effective, cacheGroups, profile] =
         await Promise.all([
           api.apis.list(),
           connections.load(true),
           api.secrets.list(),
           api.providers.list(),
           api.clientInfo(),
-          loadDefaults().catch(() => null),
+          loadEffectiveConfig().catch(() => null),
           loadCacheGroups().catch((): CacheGroup[] => []),
           loadProfile(),
         ]);
@@ -501,7 +524,7 @@ export class SettingsConnections extends LitElement {
       this._secrets = secrets.secrets;
       this._providers = providers.providers;
       this._clientInfo = clientInfo;
-      this._imageDefaults = defaults?.user.image ?? {};
+      this._imageDefaults = effective?.defaults?.image ?? {};
       this.pruneSelection();
     } catch (err) {
       if (seq !== this.loadSeq) return;
@@ -619,6 +642,7 @@ export class SettingsConnections extends LitElement {
     this.catalog.clearError();
     if (kind === "secret") {
       this._selection = { kind, name: key as string | null };
+      this.providerCatalog.reset();
       return;
     }
     if (kind === "api") {
@@ -629,6 +653,7 @@ export class SettingsConnections extends LitElement {
       this._apiBaseURL = a?.connection ?? "";
       this._apiEndpointMode = (a?.config?.endpoint?.mode ?? "api") as typeof this._apiEndpointMode;
       this._apiClientSource = (a?.config?.endpoint?.client?.source ?? "auto") as typeof this._apiClientSource;
+      this.providerCatalog.reset();
       if (a?.id) void this.loadClientInfo(a.id).then(() => this.maybeDetectAddress(a));
       return;
     }
@@ -642,6 +667,7 @@ export class SettingsConnections extends LitElement {
     this.resetChatDraft(conn);
     if (conn?.id) void this.loadConnectionModels(conn.id, false, this._connectionType);
     else if (apiId) void this.loadModels(apiId, false, this._connectionType);
+    this.refreshProviders(apiId, this._connectionModel);
   }
 
   /** Rebuilds the structured chat draft from a connection's params.chat. */
@@ -656,6 +682,8 @@ export class SettingsConnections extends LitElement {
 
   onConnectionModel = (value: string): void => {
     this._connectionModel = value;
+    const apiId = this._connectionApiId || this.selectedConnection()?.api_id || this._apis[0]?.id || 0;
+    this.refreshProviders(apiId, value);
   };
 
   loadModels(apiId: number, force = false, type?: string, all = false): Promise<void> {
@@ -664,6 +692,20 @@ export class SettingsConnections extends LitElement {
 
   loadConnectionModels(connId: number, force = false, type?: string, all = false): Promise<void> {
     return this.catalog.loadConnection(connId, force, type, all);
+  }
+
+  loadProviders(apiId: number, protocol: string, model: string, force = false): Promise<void> {
+    return this.providerCatalog.load(apiId, protocol, model, force);
+  }
+
+  resetProviders(): void {
+    this.providerCatalog.reset();
+  }
+
+  private refreshProviders(apiId: number, model: string): void {
+    const key = aggregateProviderKey(this._providers, this.apiFor(apiId));
+    if (key) void this.loadProviders(apiId, key, model);
+    else this.providerCatalog.reset();
   }
 
   private async loadClientInfo(apiId?: number): Promise<void> {
@@ -783,6 +825,7 @@ export class SettingsConnections extends LitElement {
       this.resetChatDraft(saved);
       this._test = null;
       void this.loadConnectionModels(saved.id, true);
+      this.refreshProviders(saved.api_id, this._connectionModel);
     } catch (err) {
       this._error = errorMessage(err);
     }

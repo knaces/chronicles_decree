@@ -1,15 +1,14 @@
-// Scroll settings helpers: one effective reader, the save shape, and the
+// Scroll settings helpers: one stored-value reader, the save shape, and the
 // small client-side defaults (compression keep, RBT, budget normalization).
 //
 // Budget arithmetic lives on the server (`POST /scroll/preview` for Settings
 // and the payload report for a live chat); this module never recomputes it.
 import type {
   BudgetShares,
-  Defaults,
   ScrollBudgetSettings,
   ScrollSettings,
 } from "../api/types";
-import { loadProfile, patchProfile } from "./profile";
+import { patchProfile } from "./profile";
 import { clampNumber } from "./numbers";
 
 export const DEFAULT_RAMP_MIN = 8192;
@@ -63,18 +62,18 @@ const BUDGET_DEFAULTS: EffectiveScroll["budget"] = {
   ramp_max: DEFAULT_RAMP_MAX,
 };
 
-/** Merges stored scroll over the shipped defaults (tolerant of junk). */
-export function effectiveScroll(
-  defaults: Defaults | null,
-  stored: ScrollSettings | undefined,
-): EffectiveScroll {
-  const base = defaults?.user?.scroll ?? {};
-  const cache = { ...(base.cache ?? {}), ...(stored?.cache ?? {}) };
-  const lore = { ...(base.lore ?? {}), ...(stored?.lore ?? {}) };
-  const budget = normalizeBudget({ ...(base.budget ?? {}), ...(stored?.budget ?? {}) });
+/**
+ * Normalizes the seeded profile Scroll for the editor. The profile value is
+ * already the full runtime object; code defaults only tolerate a legacy or
+ * malformed store and never mirror `defaults/configs/scroll.json`.
+ */
+export function effectiveScroll(stored: ScrollSettings | undefined): EffectiveScroll {
+  const cache = { ...(stored?.cache ?? {}) };
+  const lore = { ...(stored?.lore ?? {}) };
+  const budget = normalizeBudget(stored?.budget);
   return {
-    turn_grouping: stored?.turn_grouping ?? base.turn_grouping ?? "full_round",
-    party_turn_grouping: stored?.party_turn_grouping ?? base.party_turn_grouping ?? "party_rows",
+    turn_grouping: stored?.turn_grouping ?? "full_round",
+    party_turn_grouping: stored?.party_turn_grouping ?? "party_rows",
     cache,
     lore,
     budget,
@@ -130,56 +129,12 @@ function normalizeShares(raw: BudgetShares | undefined): BudgetShares {
 }
 
 /**
- * Saves the whole scroll domain. Config merges are shallow, so the writer
- * must own every scroll sub-key to avoid dropping a sibling domain.
+ * Saves the whole stored scroll domain. `sparse.MergeDeep` merges objects, so
+ * `clear` carries dotted leaves the editor removed (for example a deleted
+ * budget share); an absent key alone would keep the stored value.
  */
-export async function saveScroll(next: ScrollSettings): Promise<void> {
-  await loadProfile();
-  await patchProfile({ config: { scroll: next } });
-}
-
-function withoutDefaultKeys(
-  value: Record<string, unknown>,
-  base: Record<string, unknown> | undefined,
-): Record<string, unknown> {
-  const out: Record<string, unknown> = {};
-  for (const [key, item] of Object.entries(value)) {
-    if (JSON.stringify(item) !== JSON.stringify(base?.[key])) out[key] = item;
-  }
-  return out;
-}
-
-/**
- * Reduces an effective scroll config to the values the user actually
- * overrode, so untouched fields keep inheriting future shipped defaults.
- */
-export function sparseScroll(
-  effective: ScrollSettings,
-  defaults: ScrollSettings | undefined,
-): ScrollSettings {
-  const out: ScrollSettings = {};
-  if (effective.turn_grouping && effective.turn_grouping !== defaults?.turn_grouping) {
-    out.turn_grouping = effective.turn_grouping;
-  }
-  if (effective.party_turn_grouping && effective.party_turn_grouping !== defaults?.party_turn_grouping) {
-    out.party_turn_grouping = effective.party_turn_grouping;
-  }
-  const cache = withoutDefaultKeys(
-    (effective.cache ?? {}) as Record<string, unknown>,
-    defaults?.cache as Record<string, unknown> | undefined,
-  );
-  if (Object.keys(cache).length) out.cache = cache as ScrollSettings["cache"];
-  const lore = withoutDefaultKeys(
-    (effective.lore ?? {}) as Record<string, unknown>,
-    defaults?.lore as Record<string, unknown> | undefined,
-  );
-  if (Object.keys(lore).length) out.lore = lore as ScrollSettings["lore"];
-  const budget = withoutDefaultKeys(
-    (effective.budget ?? {}) as Record<string, unknown>,
-    defaults?.budget as Record<string, unknown> | undefined,
-  );
-  if (Object.keys(budget).length) out.budget = budget as ScrollSettings["budget"];
-  return out;
+export async function saveScroll(next: ScrollSettings, clear: string[] = []): Promise<void> {
+  await patchProfile({ config: { scroll: next }, ...(clear.length ? { clear } : {}) });
 }
 
 function clampInt(value: number, lo: number, hi: number): number {

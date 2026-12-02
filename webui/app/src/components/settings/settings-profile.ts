@@ -3,14 +3,27 @@ import { sharedStyles, uiStyles, formStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { displayName } from "../../api/naming";
 import { loadProfile, patchProfile } from "../../state/profile";
-import { loadDefaults } from "../../state/defaults";
 import { connections, connectionsFor } from "../../state/connections";
 import { effectiveParty, profileGenerationPatch, profilePartyPatch, settingsDraft } from "../../state/party";
 import type { PartySettingsDraft } from "../../state/party";
-import { effectiveInstructGrouping } from "../../state/grouping";
-import { loadSeeds, reimportSeeds, seedLabel, seedStatusText, seedSummary } from "../../state/seeds";
+import { normalizeInstructGrouping } from "../../state/grouping";
+import {
+  loadSeeds,
+  reimportSeeds,
+  resetSeedFields,
+  seedFieldStatus,
+  seedLabel,
+  seedStatusText,
+  seedSummary,
+} from "../../state/seeds";
 import { loadEffectiveConfig } from "../../state/effective";
-import type { Character, Connection, Defaults, InstructGrouping, PromptbookEntry, SeedStatus } from "../../api/types";
+import type {
+  Character,
+  Connection,
+  InstructGrouping,
+  PromptbookEntry,
+  SeedStatus,
+} from "../../api/types";
 import "./settings-account";
 import "./settings-guided";
 import "../chat/party-settings-form";
@@ -21,6 +34,24 @@ import { toast } from "../../state/toast";
 
 const DEFAULT_NAME = "User";
 const DEFAULT_NOTE = "# {{user}}: POV | User's presence and Agency";
+
+// Seed leaf -> party draft key for the profile prompt fields. The shared form
+// reports the unit/field; this screen owns the draft layout.
+const PARTY_SEED_KEYS: Record<string, keyof PartySettingsDraft> = {
+  "party_generation:single": "single",
+  "party_generation:single_sticky": "single_sticky",
+  "party_generation:group": "group",
+  "party_generation:group_sticky": "group_sticky",
+  "party_generation:post_instruct": "party_post",
+  "party_generation:post_instruct_piggyback": "party_post_piggyback",
+  "universe_generation:user.header": "user_header",
+  "universe_generation:user.footer": "user_footer",
+  "universe_generation:user.final_instruct": "user_final",
+  "universe_generation:party.header": "party_header",
+  "universe_generation:party.footer": "party_footer",
+  "universe_generation:party.post_instruct": "party_post_instruct",
+  "universe_generation:party.final_instruct": "party_final",
+};
 
 // Profile tab: identity, default characters/promptbook, party defaults.
 export class SettingsProfile extends LitElement {
@@ -34,8 +65,8 @@ export class SettingsProfile extends LitElement {
     _party: { state: true },
     _partyDraft: { state: true },
     _grouping: { state: true },
-    _base: { state: true },
     _scroll: { state: true },
+    _pacingOptions: { state: true },
     _connections: { state: true },
     _connDefaults: { state: true },
     _seeds: { state: true },
@@ -79,6 +110,21 @@ export class SettingsProfile extends LitElement {
         display: grid;
         gap: 2px;
         margin-top: 6px;
+      }
+      .field-state {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        margin-left: 6px;
+      }
+      .field-state .badge.edited {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      button.reset {
+        padding: 0 5px;
+        font-size: calc(var(--font-hint) - 1px);
+        line-height: 17px;
       }
       .checks {
         display: grid;
@@ -167,8 +213,8 @@ export class SettingsProfile extends LitElement {
   declare _party: Record<string, unknown>;
   declare _partyDraft: PartySettingsDraft | null;
   declare _grouping: InstructGrouping;
-  declare _base: Defaults | null;
   declare _scroll: Record<string, unknown>;
+  declare _pacingOptions: string[];
   declare _connections: Connection[];
   declare _connDefaults: Record<string, unknown>;
   declare _error: string;
@@ -187,8 +233,8 @@ export class SettingsProfile extends LitElement {
     this._party = {};
     this._partyDraft = null;
     this._grouping = {};
-    this._base = null;
     this._scroll = {};
+    this._pacingOptions = [];
     this._connections = [];
     this._connDefaults = {};
     this._error = "";
@@ -202,18 +248,16 @@ export class SettingsProfile extends LitElement {
     void this.load();
   }
 
-  private async load(): Promise<void> {
+  private async load(forceProfile = false): Promise<void> {
     try {
-      const [profile, chars, books, conns, defaults, seeds, effective] = await Promise.all([
-        loadProfile(),
+      const [profile, chars, books, conns, seeds, effective] = await Promise.all([
+        loadProfile(forceProfile),
         api.characters.list(),
         api.promptbook.list(),
         connections.load().then((list) => connectionsFor(list, "chat")),
-        loadDefaults(),
         loadSeeds(),
-        loadEffectiveConfig(),
+        loadEffectiveConfig(forceProfile),
       ]);
-      this._base = defaults;
       this._seeds = seeds;
       this._name = profile.name || DEFAULT_NAME;
       this._note = profile.note || DEFAULT_NOTE;
@@ -232,8 +276,11 @@ export class SettingsProfile extends LitElement {
       };
       this._party = party;
       this._partyDraft = settingsDraft(party, effectiveParty(party, generation, effective.party), generation);
+      this._pacingOptions = effective.party.universe_generation.party.pacing.select ?? [];
       this._connDefaults = { ...((config.connections as Record<string, unknown>) ?? {}) };
-      this._scroll = { ...((config.scroll as Record<string, unknown>) ?? {}) };
+      // The profile image/scroll domains are materialized full values; the
+      // effective read is the server-resolved view of the same profile.
+      this._scroll = { ...((effective.scroll ?? {}) as Record<string, unknown>) };
       // Profile party connection defaults live in config.connections; the
       // single editor field mirrors that value for both call kinds.
       const partyConnection =
@@ -242,10 +289,9 @@ export class SettingsProfile extends LitElement {
         0;
       this._partyDraft.response_connection = partyConnection;
       this._partyDraft.generation_connection = partyConnection;
-      this._grouping = effectiveInstructGrouping(
-        defaults.user.instruct_grouping,
-        config.instruct_grouping,
-      );
+      // The profile stores the full delimiter map; an empty value removes a
+      // side. Only pre-seed profiles can be missing keys.
+      this._grouping = normalizeInstructGrouping(config.instruct_grouping);
     } catch (err) {
       this._error = errorMessage(err);
     }
@@ -253,21 +299,70 @@ export class SettingsProfile extends LitElement {
 
   /**
    * Scoped reimport: resets exactly the selected seed units. Other values and
-   * all content are untouched, and the profile cache reloads because the
-   * server wrote new values.
+   * all content are untouched, and the screen reloads because the server
+   * wrote new values.
    */
   private async reimportSeedUnits(ids: string[]): Promise<void> {
     if (this._seedBusy) return;
     this._seedBusy = true;
     try {
-      const { report, seeds } = await reimportSeeds(ids);
-      this._seeds = seeds;
-      await loadProfile(true);
+      const { report } = await reimportSeeds(ids);
+      await this.load(true);
       const count = report.updated.length;
       toast(
         count > 0 ? `Reimported ${count} default${count === 1 ? "" : "s"}.` : "Nothing to reimport.",
         "success",
       );
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      this._seedBusy = false;
+    }
+  }
+
+  private isSeedFieldEdited(unit: string, field: string): boolean {
+    return seedFieldStatus(this._seeds, unit, field).edited;
+  }
+
+  /** Resets one party/universe prompt leaf to the shipped text. */
+  private async resetPartyField(unit: string, field: string): Promise<void> {
+    if (this._seedBusy || !this._partyDraft) return;
+    const status = seedFieldStatus(this._seeds, unit, field);
+    if (!status.edited || status.shipped === undefined) return;
+    const key = PARTY_SEED_KEYS[`${unit}:${field}`];
+    if (!key) return;
+    this._seedBusy = true;
+    try {
+      const { seeds } = await resetSeedFields(unit, [field]);
+      this._seeds = seeds;
+      this._partyDraft = {
+        ...this._partyDraft,
+        [key]: typeof status.shipped === "string" ? status.shipped : String(status.shipped ?? ""),
+      };
+      await loadProfile(true);
+      toast("Prompt reset to shipped text", "success");
+    } catch (err) {
+      toast(errorMessage(err), "error");
+    } finally {
+      this._seedBusy = false;
+    }
+  }
+
+  /** Resets one grouping delimiter to the shipped value (empty stays empty). */
+  private async resetGroupingField(key: keyof InstructGrouping): Promise<void> {
+    if (this._seedBusy) return;
+    const status = seedFieldStatus(this._seeds, "instruct_grouping", key);
+    if (!status.edited || status.shipped === undefined) return;
+    this._seedBusy = true;
+    try {
+      const { seeds } = await resetSeedFields("instruct_grouping", [key]);
+      this._seeds = seeds;
+      this._grouping = {
+        ...this._grouping,
+        [key]: typeof status.shipped === "string" ? status.shipped : String(status.shipped ?? ""),
+      };
+      await loadProfile(true);
+      toast("Delimiter reset to shipped text", "success");
     } catch (err) {
       toast(errorMessage(err), "error");
     } finally {
@@ -301,6 +396,7 @@ export class SettingsProfile extends LitElement {
           instruct_grouping: this._grouping,
         },
       });
+      this._seeds = await loadSeeds();
       this._saved = "saved";
     } catch (err) {
       this._error = errorMessage(err);
@@ -341,12 +437,11 @@ export class SettingsProfile extends LitElement {
   }
 
   private pacingOptions(): string[] {
-    return this._base?.user.universe_generation?.party?.pacing?.select ?? [];
+    return this._pacingOptions;
   }
 
-  // Profile values override the shipped scroll defaults; empty/0 means inherit.
-  // The editor itself lives on Settings → Scroll, so this tab only documents
-  // the effective values (D-066) instead of duplicating its controls.
+  // The profile stores the full Scroll object; the summary reads the resolved
+  // server view. The editor itself lives on Settings → Scroll (D-066).
   private scrollSummary(): [string, string][] {
     const stored = this._scroll as {
       turn_grouping?: string;
@@ -354,27 +449,42 @@ export class SettingsProfile extends LitElement {
       cache?: Record<string, unknown>;
     };
     const cache = stored.cache ?? {};
-    const base = this._base?.user.scroll;
-    const value = (raw: unknown, fallback: unknown) =>
-      raw === undefined || raw === "" || raw === 0 || raw === null
-        ? String(fallback ?? "—")
-        : String(raw);
+    const value = (raw: unknown) => (raw === undefined || raw === null ? "—" : String(raw));
     return [
-      ["Turn grouping", value(stored.turn_grouping, base?.turn_grouping)],
-      ["Party turn grouping", value(stored.party_turn_grouping, base?.party_turn_grouping)],
-      ["Idle TTL (s)", value(cache["ttl_secs"], base?.cache?.ttl_secs)],
-      ["Death TTL (s)", value(cache["death_secs"], base?.cache?.death_secs)],
-      ["Prompt cache key", value(cache["prompt_cache_key"], base?.cache?.prompt_cache_key)],
-      ["Previous response id", value(cache["previous_response_id"], base?.cache?.previous_response_id)],
+      ["Turn grouping", value(stored.turn_grouping)],
+      ["Party turn grouping", value(stored.party_turn_grouping)],
+      ["Idle TTL (s)", value(cache["ttl_secs"])],
+      ["Death TTL (s)", value(cache["death_secs"])],
+      ["Prompt cache key", value(cache["prompt_cache_key"])],
+      ["Previous response id", value(cache["previous_response_id"])],
     ];
   }
 
   private groupField(key: keyof InstructGrouping, label: string) {
+    const status = seedFieldStatus(this._seeds, "instruct_grouping", key);
     return html`
       <label>${label} <ui-help
         label=${`${label} delimiter`}
         text="Wrapper for this instruction group; leave a side empty to omit it."
       ></ui-help>
+        <span class="field-state">
+          <span class="badge ${status.edited ? "edited" : ""}"
+            >${status.edited ? "edited" : "default"}</span
+          >
+          ${status.edited
+            ? html`<button
+                type="button"
+                class="reset"
+                ?disabled=${this._seedBusy}
+                @click=${(e: Event) => {
+                  e.preventDefault();
+                  void this.resetGroupingField(key);
+                }}
+              >
+                reset
+              </button>`
+            : null}
+        </span>
         <input
           .value=${this._grouping[key] ?? ""}
           placeholder="(no delimiter)"
@@ -532,8 +642,8 @@ export class SettingsProfile extends LitElement {
         <div class="hint">
           Wraps the four core prompt groups. Each side is independent: empty removes that
           delimiter, so headers-only or fully ungrouped prompts are valid. Appended references and
-          chat history are never wrapped. Shipped text lives in
-          <code>defaults/defines/formatting.json</code>; this tab stores only your overrides.
+          chat history are never wrapped. This profile stores the full delimiters; reset restores
+          the shipped text from <code>defaults/defines/formatting.json</code>.
         </div>
         ${this.groupingRow("System instructions", "instruct_system_header", "instruct_system_footer")}
         ${this.groupingRow("Scenario block", "instruct_scenario_header", "instruct_scenario_footer")}
@@ -546,25 +656,17 @@ export class SettingsProfile extends LitElement {
         <div class="hint">
           Fallback settings for new chats; the party panel edits the same fields per chat, and
           "unset" there inherits these values. The connection pickers here are profile defaults —
-          named connections are created in Settings → Connections. Prompt fields append to the
-          shipped base in <code>defaults/defines/instructions.json</code>.
+          named connections are created in Settings → Connections. Prompt fields are stored in full
+          for this profile; empty disables one, and reset restores the shipped text.
         </div>
-        ${this._base
-          ? html`<details class="hint">
-              <summary>Show base prompts</summary>
-              <div>Party single: ${this._base.user.party_generation?.single ?? ""}</div>
-              <div>Party group: ${this._base.user.party_generation?.group ?? ""}</div>
-              <div>Universe user final: ${this._base.user.universe_generation?.user?.final_instruct || "(none)"}</div>
-              <div>Universe party post: ${this._base.user.universe_generation?.party?.post_instruct ?? ""}</div>
-              <div>Universe party final: ${this._base.user.universe_generation?.party?.final_instruct ?? ""}</div>
-            </details>`
-          : null}
         ${this._partyDraft
           ? html`<party-settings-form
               mode="profile"
               .draft=${this._partyDraft}
               .connections=${this._connections}
               .pacingOptions=${this.pacingOptions()}
+              .isFieldEdited=${this.isSeedFieldEdited}
+              .onResetField=${(unit: string, field: string) => void this.resetPartyField(unit, field)}
               @draft-change=${(e: CustomEvent<PartySettingsDraft>) => (this._partyDraft = e.detail)}
             ></party-settings-form>`
           : null}
@@ -580,8 +682,8 @@ export class SettingsProfile extends LitElement {
         <div class="hint">
           Read-only summary of the values this profile resolves to. Edit them in
           <strong>Settings → Scroll</strong> (grouping, cache TTLs, budget) and
-          <strong>Settings → Compression</strong> (compression knobs); unset profile values
-          inherit <code>defaults/configs/scroll.json</code>.
+          <strong>Settings → Compression</strong> (compression knobs). The profile stores the
+          full Scroll values; reset budget restores the shipped budget block.
         </div>
         <dl class="summary">
           ${this.scrollSummary().map(

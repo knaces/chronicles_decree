@@ -95,6 +95,89 @@ func TestAPIConnectionRoutes(t *testing.T) {
 	}
 }
 
+// TestAPIUpstreamProviders pins the cached aggregate-router provider list.
+func TestAPIUpstreamProviders(t *testing.T) {
+	t.Parallel()
+	ts := newTestServer(t)
+	t.Cleanup(ts.Close)
+
+	fetches := 0
+	provider := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/v1/providers" {
+			http.NotFound(w, r)
+			return
+		}
+		fetches++
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{"data":[{"slug":"openai","name":"OpenAI"},{"slug":"anthropic","name":"Anthropic"}]}`))
+	}))
+	t.Cleanup(provider.Close)
+
+	create := `{"connection":"` + provider.URL + `","protocol":"openrouter","config":{"auth_scheme":"none"}}`
+	if r := doJSON(t, http.MethodPost, ts.URL+"/apis", create); r.StatusCode != http.StatusCreated {
+		r.Body.Close()
+		t.Fatalf("create api = %d", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+
+	for attempt := 0; attempt < 2; attempt++ {
+		res := doJSON(t, http.MethodGet, ts.URL+"/apis/1/providers", "")
+		if res.StatusCode != http.StatusOK {
+			res.Body.Close()
+			t.Fatalf("providers status = %d", res.StatusCode)
+		}
+		body := decodeBody(t, res)
+		res.Body.Close()
+		providers, _ := body["providers"].([]any)
+		if len(providers) != 2 {
+			t.Fatalf("providers = %v, want 2", body["providers"])
+		}
+		first, _ := providers[0].(map[string]any)
+		if first["id"] != "anthropic" {
+			t.Fatalf("first provider = %v, want sorted anthropic", providers[0])
+		}
+	}
+	if fetches != 1 {
+		t.Fatalf("provider fetches = %d, want cached second read", fetches)
+	}
+
+	// Direct OpenAI rows have no selector; the route answers an empty list.
+	if r := doJSON(t, http.MethodPost, ts.URL+"/apis",
+		`{"connection":"https://api.openai.com/v1","protocol":"openai"}`); r.StatusCode != http.StatusCreated {
+		r.Body.Close()
+		t.Fatalf("create openai api = %d", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	res := doJSON(t, http.MethodGet, ts.URL+"/apis/2/providers", "")
+	body := decodeBody(t, res)
+	res.Body.Close()
+	if providers, _ := body["providers"].([]any); len(providers) != 0 {
+		t.Fatalf("direct protocol providers = %v", body["providers"])
+	}
+
+	// An aggregate router that cannot enumerate still answers 200 with a
+	// warning, so the editor remains usable.
+	broken := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusInternalServerError)
+	}))
+	t.Cleanup(broken.Close)
+	if r := doJSON(t, http.MethodPost, ts.URL+"/apis",
+		`{"connection":"`+broken.URL+`","protocol":"openrouter","config":{"auth_scheme":"none"}}`); r.StatusCode != http.StatusCreated {
+		r.Body.Close()
+		t.Fatalf("create broken api = %d", r.StatusCode)
+	} else {
+		r.Body.Close()
+	}
+	res = doJSON(t, http.MethodGet, ts.URL+"/apis/3/providers", "")
+	body = decodeBody(t, res)
+	res.Body.Close()
+	if providers, _ := body["providers"].([]any); len(providers) != 0 || body["error"] == "" {
+		t.Fatalf("failed provider list = %v", body)
+	}
+}
+
 // TestAPIModelsAndConnectionTest pins provider discovery + the tiny
 // connection test against an OpenAI-compatible mock provider.
 func TestAPIModelsAndConnectionTest(t *testing.T) {

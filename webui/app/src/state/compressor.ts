@@ -269,7 +269,8 @@ export type CompressorStatus =
   | "unavailable"
   | "error";
 
-/** Normalizes a user-config blob into a compressor config, over a base. */
+/** Normalizes a stored blob into a compressor config, over a base. CamelCase
+ * is the owner shape; snake_case aliases keep pre-fix profiles readable. */
 export function normalizeCompressorConfig(
   raw: unknown,
   base: CompressorConfig = defaultCompressorConfig,
@@ -280,13 +281,17 @@ export function normalizeCompressorConfig(
   };
   if (!raw || typeof raw !== "object") return cfg;
   const r = raw as Record<string, unknown>;
+  const keepTurns = r.keepTurns ?? r.keep_turns;
+  const minChars = r.minChars ?? r.min_chars;
+  const chunkSize = r.chunkSize ?? r.chunk_size;
+  const chunkOverlap = r.chunkOverlap ?? r.chunk_overlap;
   if (typeof r.enabled === "boolean") cfg.enabled = r.enabled;
   if (typeof r.rate === "number" && r.rate > 0 && r.rate <= 1) cfg.rate = r.rate;
-  if (typeof r.keepTurns === "number" && r.keepTurns >= 0) cfg.keepTurns = Math.floor(r.keepTurns);
-  if (typeof r.minChars === "number" && r.minChars >= 0) cfg.minChars = Math.floor(r.minChars);
-  if (isCompressorChunkSize(r.chunkSize)) cfg.chunkSize = r.chunkSize;
-  if (typeof r.chunkOverlap === "number" && r.chunkOverlap >= 0 && r.chunkOverlap <= 30) {
-    cfg.chunkOverlap = Math.round(r.chunkOverlap);
+  if (typeof keepTurns === "number" && keepTurns >= 0) cfg.keepTurns = Math.floor(keepTurns);
+  if (typeof minChars === "number" && minChars >= 0) cfg.minChars = Math.floor(minChars);
+  if (isCompressorChunkSize(chunkSize)) cfg.chunkSize = chunkSize;
+  if (typeof chunkOverlap === "number" && chunkOverlap >= 0 && chunkOverlap <= 30) {
+    cfg.chunkOverlap = Math.round(chunkOverlap);
   }
   if (typeof r.model === "string" && r.model.trim() !== "") {
     cfg.model = r.model.trim();
@@ -313,50 +318,6 @@ export function normalizeCompressorConfig(
       cfg.server.forceTokens = [...(s.forceTokens as string[])];
     }
     if (typeof s.dropConsecutive === "boolean") cfg.server.dropConsecutive = s.dropConsecutive;
-  }
-  return cfg;
-}
-
-/**
- * Maps the shipped `app.compression` block (snake_case) into a
- * browser config. Profiles then override it through normalizeCompressorConfig.
- */
-export function compressorConfigFromDefaults(raw: unknown): CompressorConfig {
-  const cfg: CompressorConfig = {
-    ...defaultCompressorConfig,
-    server: { ...defaultCompressorConfig.server, forceTokens: [...DEFAULT_FORCE_TOKENS] },
-  };
-  if (!raw || typeof raw !== "object") return cfg;
-  const r = raw as Record<string, unknown>;
-  if (typeof r.enabled === "boolean") cfg.enabled = r.enabled;
-  if (typeof r.rate === "number" && r.rate > 0 && r.rate <= 1) cfg.rate = r.rate;
-  if (typeof r.keep_turns === "number" && r.keep_turns >= 0) cfg.keepTurns = Math.floor(r.keep_turns);
-  if (typeof r.min_chars === "number" && r.min_chars >= 0) cfg.minChars = Math.floor(r.min_chars);
-  if (isCompressorChunkSize(r.chunk_size)) cfg.chunkSize = r.chunk_size;
-  if (typeof r.chunk_overlap === "number" && r.chunk_overlap >= 0 && r.chunk_overlap <= 30) {
-    cfg.chunkOverlap = Math.round(r.chunk_overlap);
-  }
-  if (typeof r.model === "string" && r.model.trim() !== "") cfg.model = r.model.trim();
-  if (isCompressorQuantize(r.quantize)) cfg.quantize = r.quantize;
-  if (baseServer(r.server)) {
-    const s = r.server as Record<string, unknown>;
-    if (typeof s.enabled === "boolean") cfg.server.enabled = s.enabled;
-    if (s.provider === "auto" || s.provider === "heuristic" || s.provider === "llmlingua2") {
-      cfg.server.provider = s.provider;
-    }
-    if (typeof s.endpoint === "string") cfg.server.endpoint = s.endpoint.trim();
-    if (typeof s.model === "string" && s.model.trim() !== "") cfg.server.model = s.model.trim();
-    if (isServerCompressorQuantize(s.quantize)) cfg.server.quantize = s.quantize;
-    if (typeof s.timeout_secs === "number" && s.timeout_secs >= 5) {
-      cfg.server.timeoutSecs = Math.floor(s.timeout_secs);
-    }
-    if (typeof s.max_per_scan === "number" && s.max_per_scan > 0) {
-      cfg.server.maxPerScan = Math.floor(s.max_per_scan);
-    }
-    if (Array.isArray(s.force_tokens) && s.force_tokens.every((t) => typeof t === "string")) {
-      cfg.server.forceTokens = [...(s.force_tokens as string[])];
-    }
-    if (typeof s.drop_consecutive === "boolean") cfg.server.dropConsecutive = s.drop_consecutive;
   }
   return cfg;
 }

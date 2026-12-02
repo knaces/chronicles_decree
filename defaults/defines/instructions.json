@@ -1,8 +1,9 @@
 // Default prompt inserts (defines).
 //
-// These strings are injected into prompts or format message posts. Changing
-// them changes model behaviour, not server behaviour. The server never reads
-// them as settings; profiles and chats append to them.
+// These strings are seeded into a profile's config as full values. The stored
+// profile copy is the runtime value; editing it changes model behaviour, and a
+// reset restores the shipped text. Chat prompt overrides still append to the
+// profile value according to their sparse rule.
 {
 	"user": {
 		// Profile regex rules seeded into a new profile's config. Rules live in
@@ -57,8 +58,10 @@
 
 		// Optional promptbook presets. A space seeds these once into the
 		// profile promptbook (the `user.config.defaults_seeded` marker keeps
-		// a deliberately deleted preset from coming back). Attach them per
-		// chat like any other promptbook entry.
+		// a deliberately deleted preset from coming back). The canonical entry
+		// names are recorded in `user.config.defaults_promptbook_names`, so an
+		// existing preset can be reset to the shipped text; deleting it stays
+		// permanent. Attach them per chat like any other promptbook entry.
 		"promptbook": [
 			{
 				"name": "User agency",

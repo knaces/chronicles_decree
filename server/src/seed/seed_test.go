@@ -527,6 +527,350 @@ func TestReimportRejectsUnknownID(t *testing.T) {
 	}
 }
 
+// TestReimportFieldsResetsOnlySelectedLeaf pins the per-field reset: the
+// selected leaf returns to the catalog value, an edited sibling survives, and
+// the edited status/diff still names the survivor.
+func TestReimportFieldsResetsOnlySelectedLeaf(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, _ := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"image": map[string]any{"image_steps": 40, "image_width": 768},
+	}}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	report, err := svc.ReimportFields(ctx, seed.ReimportRequest{
+		IDs:    []string{"image"},
+		Fields: map[string][]string{"image": {"image_steps"}},
+	}, true)
+	if err != nil {
+		t.Fatalf("ReimportFields: %v", err)
+	}
+	if len(report.Updated) != 1 || report.Updated[0] != "image" {
+		t.Fatalf("report = %+v", report)
+	}
+	profile, _ := users.Get(ctx)
+	image := profile.Config["image"].(map[string]any)
+	if image["image_steps"] != float64(28) {
+		t.Fatalf("image_steps = %#v", image["image_steps"])
+	}
+	if image["image_width"] != float64(768) {
+		t.Fatalf("unselected leaf changed: %#v", image["image_width"])
+	}
+	// The image_text unit shares the image domain; its text must survive.
+	if image["image_textgen_pre"] != "IMAGE PRE" {
+		t.Fatalf("image text lost: %#v", image["image_textgen_pre"])
+	}
+
+	list, err := svc.List(ctx)
+	if err != nil {
+		t.Fatalf("List: %v", err)
+	}
+	var status *seed.Status
+	for i := range list {
+		if list[i].ID == "image" {
+			status = &list[i]
+		}
+	}
+	if status == nil {
+		t.Fatal("image status missing")
+	}
+	if len(status.EditedFields) != 1 || status.EditedFields[0] != "image_width" {
+		t.Fatalf("edited fields = %v", status.EditedFields)
+	}
+	if len(status.Diff) != 1 || status.Diff[0].Field != "image_width" ||
+		status.Diff[0].Shipped != float64(1024) || status.Diff[0].Current != float64(768) {
+		t.Fatalf("edited diff = %+v", status.Diff)
+	}
+}
+
+// TestReimportFieldsNestedAndScalar pins leaf paths for a nested object and
+// the domain alias for a scalar unit.
+func TestReimportFieldsNestedAndScalar(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, _ := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"guided": map[string]any{"universe": map[string]any{"template": "CUSTOM"}},
+		"db":     "CUSTOM DB",
+	}}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if _, err := svc.ReimportFields(ctx, seed.ReimportRequest{
+		IDs: []string{"guided", "db"},
+		Fields: map[string][]string{
+			"guided": {"universe.template"},
+			"db":     {"db"},
+		},
+	}, true); err != nil {
+		t.Fatalf("ReimportFields: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	guided := profile.Config["guided"].(map[string]any)
+	universe := guided["universe"].(map[string]any)
+	if universe["template"] != "GUIDED" || universe["schema"] != "{}" {
+		t.Fatalf("guided = %#v", universe)
+	}
+	if profile.Config["db"] != "DB INSTRUCTION" {
+		t.Fatalf("db = %#v", profile.Config["db"])
+	}
+}
+
+// TestReimportFieldsOutdatedKeepsVersion pins the partial-reset rule: resetting
+// one leaf of an outdated unit does not silence the update prompt until every
+// leaf matches the new shipment.
+func TestReimportFieldsOutdatedKeepsVersion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, store := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"image": map[string]any{"image_steps": 40, "image_width": 768},
+	}}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	newer := catalog()
+	newer.Profile.Image.Steps = 30
+	next := seed.New(newer, store, users)
+	if _, err := next.ReimportFields(ctx, seed.ReimportRequest{
+		IDs:    []string{"image"},
+		Fields: map[string][]string{"image": {"image_width"}},
+	}, true); err != nil {
+		t.Fatalf("partial reset: %v", err)
+	}
+	list, _ := next.List(ctx)
+	for _, status := range list {
+		if status.ID != "image" {
+			continue
+		}
+		if !status.Outdated {
+			t.Fatalf("partial reset silenced outdated: %+v", status)
+		}
+	}
+	if _, err := next.ReimportFields(ctx, seed.ReimportRequest{
+		IDs:    []string{"image"},
+		Fields: map[string][]string{"image": {"image_steps"}},
+	}, true); err != nil {
+		t.Fatalf("second reset: %v", err)
+	}
+	list, _ = next.List(ctx)
+	for _, status := range list {
+		if status.ID != "image" {
+			continue
+		}
+		if status.Outdated || len(status.EditedFields) != 0 {
+			t.Fatalf("complete reset did not settle: %+v", status)
+		}
+	}
+	profile, _ := users.Get(ctx)
+	if got := profile.Config["image"].(map[string]any)["image_steps"]; got != float64(30) {
+		t.Fatalf("image_steps = %#v", got)
+	}
+}
+
+// TestReimportFieldsSharedDomain pins one call selecting leaves from two units
+// that share a config domain; the later unit must not drop the earlier value.
+func TestReimportFieldsSharedDomain(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, _ := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"image": map[string]any{"image_steps": 40, "image_textgen_pre": "CUSTOM PRE"},
+	}}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if _, err := svc.ReimportFields(ctx, seed.ReimportRequest{
+		IDs: []string{"image", "image_text"},
+		Fields: map[string][]string{
+			"image":      {"image_steps"},
+			"image_text": {"image_textgen_pre"},
+		},
+	}, true); err != nil {
+		t.Fatalf("ReimportFields: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	image := profile.Config["image"].(map[string]any)
+	if image["image_steps"] != float64(28) || image["image_textgen_pre"] != "IMAGE PRE" {
+		t.Fatalf("shared domain = %#v", image)
+	}
+}
+
+// TestReimportFieldsOnMissingRow pins a field reset before the unit was ever
+// seeded: only the selected leaf comes from the catalog and the profile keeps
+// its legacy siblings.
+func TestReimportFieldsOnMissingRow(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, store := newStack(t)
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"image": map[string]any{"image_steps": 40, "image_width": 768},
+	}}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	if _, err := svc.ReimportFields(ctx, seed.ReimportRequest{
+		IDs:    []string{"image"},
+		Fields: map[string][]string{"image": {"image_steps"}},
+	}, true); err != nil {
+		t.Fatalf("ReimportFields: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	image := profile.Config["image"].(map[string]any)
+	if image["image_steps"] != float64(28) || image["image_width"] != float64(768) {
+		t.Fatalf("legacy profile = %#v", image)
+	}
+	rows, _ := store.ListProfileSeeds(ctx)
+	if len(rows) != 1 || rows[0].SeedID != "image" {
+		t.Fatalf("provenance = %+v", rows)
+	}
+}
+
+// TestReimportFieldsEmptyShippedLeaf pins an explicit empty shipped string:
+// it must be a tracked leaf so the profile editor can badge it and reset it to
+// the shipped empty value.
+func TestReimportFieldsEmptyShippedLeaf(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, users, _ := newStack(t)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"universe_generation": map[string]any{
+			"user": map[string]any{"header": "CUSTOM HEADER"},
+		},
+	}}); err != nil {
+		t.Fatalf("edit: %v", err)
+	}
+	list, _ := svc.List(ctx)
+	for _, status := range list {
+		if status.ID != "universe_generation" {
+			continue
+		}
+		found := false
+		for _, field := range status.EditedFields {
+			if field == "user.header" {
+				found = true
+			}
+		}
+		if !found {
+			t.Fatalf("empty shipped leaf not tracked: %+v", status)
+		}
+	}
+	if _, err := svc.ReimportFields(ctx, seed.ReimportRequest{
+		IDs:    []string{"universe_generation"},
+		Fields: map[string][]string{"universe_generation": {"user.header"}},
+	}, true); err != nil {
+		t.Fatalf("reset empty leaf: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	universe := profile.Config["universe_generation"].(map[string]any)
+	userBlock := universe["user"].(map[string]any)
+	if userBlock["header"] != "" {
+		t.Fatalf("header = %#v", userBlock["header"])
+	}
+}
+
+// TestReimportFieldsSubtreeResetsScrollBudget pins the object-subtree reset:
+// the shipped budget omits zero leaves and has an empty shares map, so a
+// budget reset replaces the whole subtree instead of merging individual
+// leaves and leaving profile-only keys behind.
+func TestReimportFieldsSubtreeResetsScrollBudget(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	cat := catalog()
+	cat.User.Scroll = defaults.Scroll{
+		TurnGrouping:      "full_round",
+		PartyTurnGrouping: "party_rows",
+		Cache:             defaults.ScrollCache{TTLSecs: 86400, DeathSecs: 604800},
+		Lore:              defaults.ScrollLore{MaxTokens: 12000, MaxPercent: 25},
+		Budget: defaults.Budget{
+			Mode: "simple", Preset: "balanced", Compression: "middle",
+			CurrentTurnPercent: 5, RecentRounds: 4,
+			LorePercent: 25, LoreTransientPercent: 40, LoreAppendPercent: 10,
+			RampMin: 8192, RampMax: 65536,
+		},
+	}
+	store, err := storage.Open(t.TempDir())
+	if err != nil {
+		t.Fatalf("storage.Open: %v", err)
+	}
+	t.Cleanup(func() { _ = store.Close() })
+	users := user.New(store)
+	if _, err := users.Update(ctx, user.Profile{Name: "User"}); err != nil {
+		t.Fatalf("seed profile: %v", err)
+	}
+	svc := seed.New(cat, store, users)
+	if err := svc.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"scroll": map[string]any{
+			"turn_grouping": "party_rows",
+			"budget": map[string]any{
+				"rebuild_turns": 12,
+				"recent_rounds": 9,
+				"shares":        map[string]any{"verbatim": 0.5},
+			},
+		},
+	}}); err != nil {
+		t.Fatalf("edit scroll: %v", err)
+	}
+	if _, err := svc.ReimportFields(ctx, seed.ReimportRequest{
+		IDs:    []string{"scroll"},
+		Fields: map[string][]string{"scroll": {"budget"}},
+	}, true); err != nil {
+		t.Fatalf("budget reset: %v", err)
+	}
+	profile, _ := users.Get(ctx)
+	scroll := profile.Config["scroll"].(map[string]any)
+	budget := scroll["budget"].(map[string]any)
+	if budget["recent_rounds"] != float64(4) {
+		t.Fatalf("recent_rounds = %#v", budget["recent_rounds"])
+	}
+	if _, present := budget["rebuild_turns"]; present {
+		t.Fatalf("zero leaf should stay absent: %#v", budget)
+	}
+	shares, _ := budget["shares"].(map[string]any)
+	if len(shares) != 0 {
+		t.Fatalf("profile shares survived budget reset: %#v", shares)
+	}
+	// A subtree reset must not touch sibling scroll values.
+	if scroll["turn_grouping"] != "party_rows" {
+		t.Fatalf("turn_grouping reset with budget: %#v", scroll["turn_grouping"])
+	}
+}
+
+// TestReimportFieldsRejectsUnknownField pins the field boundary and the
+// selected-unit rule.
+func TestReimportFieldsRejectsUnknownField(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	svc, _, _ := newStack(t)
+	if _, err := svc.ReimportFields(ctx, seed.ReimportRequest{
+		IDs:    []string{"image"},
+		Fields: map[string][]string{"image": {"nope"}},
+	}, true); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("unknown field err = %v", err)
+	}
+	if _, err := svc.ReimportFields(ctx, seed.ReimportRequest{
+		IDs:    []string{"image"},
+		Fields: map[string][]string{"party": {"enabled"}},
+	}, true); !errors.Is(err, apperr.ErrValidation) {
+		t.Fatalf("unselected fields err = %v", err)
+	}
+}
+
 // TestApplyMissingSeedsScrollAndCompressor pins the C3 slice-2 units: Scroll is
 // materialized whole and the browser compression knobs become a profile value.
 func TestApplyMissingSeedsScrollAndCompressor(t *testing.T) {
@@ -580,6 +924,12 @@ func TestApplyMissingSeedsScrollAndCompressor(t *testing.T) {
 	compressor, _ := profile.Config["compressor"].(map[string]any)
 	if compressor["model"] != "Xenova/distilroberta-base" {
 		t.Fatalf("compressor = %#v", compressor)
+	}
+	if compressor["keepTurns"] != float64(8) {
+		t.Fatalf("compressor keepTurns = %#v", compressor["keepTurns"])
+	}
+	if _, ok := compressor["keep_turns"]; ok {
+		t.Fatalf("compressor used the legacy snake_case key: %#v", compressor)
 	}
 	if _, ok := compressor["server"]; ok {
 		t.Fatalf("server block must stay application config: %#v", compressor)

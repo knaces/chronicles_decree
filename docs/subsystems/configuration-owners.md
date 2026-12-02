@@ -31,15 +31,17 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 | Listen, port, TLS, data/webui/root paths | `main.resolveListen`, `main` flags | HTTP server, spaces |
 | `app.sqlite.*`, `app.spaces.idle_minutes`, `app.debug.reset_pre_auth` | `main` -> `storage.Options`, `space.Manager`, `bootstrap` | storage, reaper, bootstrap |
 | `app.companion.*`, `app.compression.server.*`, `app.starter.*` | `main` -> `companion`, `compressor`, `defaults.Starter` | supervisor, server worker, starter picker |
-| `app.compression` browser knobs | seeded `user.config.compressor` | browser compression worker |
+| `user.config.compressor` (seeded from `app.compression` browser knobs) | `seed.Service`, Settings -> Compression | browser compression worker |
 | `user.config.scroll` | `scroll.scrollSettings` | budget and rebuild engine |
 | chat `context.settings` | `chatsettings.ContextSettings` | Scroll max-window override |
 | connection `context_size`, `party_specialized` | `api.ChatOptions.ContextSize`, `ConnectionConfig.PartySpecialized` | max-window and party-window fallbacks |
 | `user.config.image`, `.history`, `.party` | `chat` sparse settings layers | image, history, party resolution |
+| Connection `image_*` fields | `chat.ProfileImageDefaults` snapshot into `connections.config` at create/backfill; per-field reset copies the current profile value | image pipeline |
 | `user.config.connections` | `chat` party connection chain | party and universe generation |
-| `user.config.guided` | `guided` request builder | `/guided` routes |
+| `user.config.guided` + `DELETE /guided/{kind}` seed reimport | `guided` request builder | `/guided` routes |
 | `user.config.regex` | `regex` engine | request and response transforms |
 | `user.config.promptbook` + `promptbook` table | `promptbook.Manager` | Scroll static and post entries |
+| `user.config.defaults_promptbook_names` + `POST /promptbook/{name}/reset` | `space` seed, `promptbook` delete route | promptbook library shipped/edited view |
 | `user.config.debug.store_payload` | `chat.storePayloadEnabled` | payload capture |
 | `user.config.ui`, `.layout` | WebUI `state/ui.ts`, `state/layout.ts` | client only (server stores opaque) |
 | `system_config.auth.mode` | `auth.Manager` | request authentication |
@@ -50,7 +52,9 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 - One owner per key; a second resolver with a different precedence is a bug.
 - Profile connection defaults keep the Settings -> Profile full editor (`_connDefaults`); the Settings -> Connections quick set reuses the same sparse profile owners, writes only the selected type, and leaves other defaults absent.
 - Connection chat options have one parser, `api.ResolvedConnection.ChatOptions`; `ChatOptions.OutputCap()` is the only cap merge.
-- `GET /profile/effective` is the only inherited-value read for editors; `/defaults` is origin/seed/guided provenance only.
+- A connection image field is the stored snapshot; `chat` image resolution may fall back only for a legacy empty value until the one-time `connection_image_materialized` sweep.
+- `GET /profile/effective` is the only inherited-value read for editors; its `defaults.image` is the profile image layer, and `/defaults` is origin/seed/guided provenance only.
+- Browser compression reads the seeded `user.config.compressor`; only a pre-seed/offline read may use code defaults, never `defaults/configs/app.json`.
 - A Go constant with no config path is an owner by definition; document it here instead of adding a seed.
 - `0` sentinels stay meaningful (`rebuild_turns: 0` = auto, blank `party_specialized` window = unset).
 - A new key lands in this table with its reader in the same change; otherwise it is dead and removed.

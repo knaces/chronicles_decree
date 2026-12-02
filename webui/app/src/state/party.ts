@@ -195,8 +195,8 @@ function rawHas(raw: Record<string, unknown>, key: string): boolean {
 
 /**
  * Builds editor values. Selects/checkboxes show the effective settings while
- * text boxes and connection pickers show the raw stored patch (so appends
- * start empty and 0 means inherit).
+ * text boxes show the raw stored value: profile fields are full text, chat
+ * fields are sparse appends (so they start empty and 0 means inherit).
  */
 export function settingsDraft(
   raw: Record<string, unknown>,

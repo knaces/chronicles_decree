@@ -72,3 +72,49 @@ func TestRefreshFailureKeepsCache(t *testing.T) {
 		t.Fatalf("status error = %+v", status)
 	}
 }
+
+func TestProviderCacheSuccessAndFailureFallback(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	svc := New(dir)
+	svc.ttl = 0 // every call is stale, so the fetcher decides success/failure.
+	calls := 0
+	success := func(context.Context) ([]Provider, error) {
+		calls++
+		return []Provider{{ID: " openai "}, {ID: "Together", Name: "Together AI"}, {ID: "openai"}}, nil
+	}
+
+	status := svc.LoadProviders(context.Background(), "openrouter\x00model", success)
+	if len(status.Providers) != 2 || calls != 1 {
+		t.Fatalf("providers = %+v calls = %d", status.Providers, calls)
+	}
+	if status.Providers[0].ID != "openai" || status.Providers[1].Name != "Together AI" {
+		t.Fatalf("providers not normalized: %+v", status.Providers)
+	}
+
+	failure := func(context.Context) ([]Provider, error) {
+		calls++
+		return nil, context.DeadlineExceeded
+	}
+	status = svc.LoadProviders(context.Background(), "openrouter\x00model", failure)
+	if calls != 2 || len(status.Providers) != 2 || !status.Stale || status.Error == "" {
+		t.Fatalf("failure fallback = %+v calls = %d", status, calls)
+	}
+
+	reloaded := New(dir)
+	status = reloaded.LoadProviders(context.Background(), "openrouter\x00model", nil)
+	if len(status.Providers) != 2 || !status.Cached {
+		t.Fatalf("offline cache = %+v", status)
+	}
+}
+
+func TestProviderCacheMissingEntryFallsBackEmpty(t *testing.T) {
+	t.Parallel()
+	svc := New(t.TempDir())
+	status := svc.LoadProviders(context.Background(), "key", func(context.Context) ([]Provider, error) {
+		return nil, http.ErrServerClosed
+	})
+	if len(status.Providers) != 0 || status.Error == "" || status.Stale {
+		t.Fatalf("missing entry = %+v", status)
+	}
+}

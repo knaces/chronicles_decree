@@ -60,7 +60,10 @@ type ImageSettingsPatch struct {
 	CFG                 *float64 `json:"image_cfg,omitempty"`
 	Prompt              *string  `json:"image_prompt,omitempty"`
 	Negative            *string  `json:"image_negativeprompt,omitempty"`
-	TrustProxy          *bool    `json:"trust_proxy,omitempty"`
+	// FocusInstructions is the per-focus reference map. A present map replaces
+	// the lower layer wholesale; the profile value is the full materialized map.
+	FocusInstructions *map[string]string `json:"image_focus_instructions,omitempty"`
+	TrustProxy        *bool              `json:"trust_proxy,omitempty"`
 	// Clear names override keys that should return to the inherited
 	// value. It is consumed while merging the stored patch and is never
 	// persisted as an override key.
@@ -144,6 +147,71 @@ func (s ImageSettings) apply(p *ImageSettingsPatch) ImageSettings {
 	if p.Negative != nil {
 		s.Negative = *p.Negative
 	}
+	if p.FocusInstructions != nil {
+		s.FocusInstructions = cloneStringMap(*p.FocusInstructions)
+	}
+	if p.TrustProxy != nil {
+		s.TrustProxy = *p.TrustProxy
+	}
+	return s
+}
+
+// applyProfile overlays the materialized user.config.image object. Every
+// present field replaces, including an explicit empty string or zero: the
+// profile object is the full value at that layer, so blank cannot mean
+// "inherit". A blank chat patch keeps the inherit rule in apply.
+func (s ImageSettings) applyProfile(p *ImageSettingsPatch) ImageSettings {
+	if p == nil {
+		return s
+	}
+	if p.ImageConnectionID != nil && *p.ImageConnectionID >= 0 {
+		s.ImageConnectionID = *p.ImageConnectionID
+	}
+	if p.ImageTextConnection != nil && *p.ImageTextConnection >= 0 {
+		s.ImageTextConnection = *p.ImageTextConnection
+	}
+	if p.Style != nil {
+		s.Style = *p.Style
+	}
+	if p.Focus != nil {
+		s.Focus = *p.Focus
+	}
+	if p.FocusText != nil {
+		s.FocusText = *p.FocusText
+	}
+	if p.MaxTokens != nil && *p.MaxTokens >= 0 {
+		s.MaxTokens = *p.MaxTokens
+	}
+	if p.MaxTurns != nil && *p.MaxTurns >= 0 {
+		s.MaxTurns = *p.MaxTurns
+	}
+	if p.TextgenPre != nil {
+		s.TextgenPre = *p.TextgenPre
+	}
+	if p.TextgenPost != nil {
+		s.TextgenPost = *p.TextgenPost
+	}
+	if p.Width != nil && *p.Width >= 0 {
+		s.Width = *p.Width
+	}
+	if p.Height != nil && *p.Height >= 0 {
+		s.Height = *p.Height
+	}
+	if p.Steps != nil && *p.Steps >= 0 {
+		s.Steps = *p.Steps
+	}
+	if p.CFG != nil && *p.CFG >= 0 {
+		s.CFG = *p.CFG
+	}
+	if p.Prompt != nil {
+		s.Prompt = *p.Prompt
+	}
+	if p.Negative != nil {
+		s.Negative = *p.Negative
+	}
+	if p.FocusInstructions != nil {
+		s.FocusInstructions = cloneStringMap(*p.FocusInstructions)
+	}
 	if p.TrustProxy != nil {
 		s.TrustProxy = *p.TrustProxy
 	}
@@ -159,7 +227,8 @@ var imageSettingsLayer = settingsLayer[ImageSettings, ImageSettingsPatch]{
 	defaults: func(m *Manager) ImageSettings {
 		return defaultImageSettings(m.defaults.Image)
 	},
-	apply: func(s ImageSettings, p *ImageSettingsPatch) ImageSettings { return s.apply(p) },
+	apply:        func(s ImageSettings, p *ImageSettingsPatch) ImageSettings { return s.apply(p) },
+	profileApply: func(s ImageSettings, p *ImageSettingsPatch) ImageSettings { return s.applyProfile(p) },
 	customize: func(ctx context.Context, m *Manager, settings map[string]string, _ *user.Profile, v ImageSettings) ImageSettings {
 		if m.universes != nil {
 			if card, ok := m.universes.Get(settings[SettingUniverse]); ok {
@@ -218,6 +287,14 @@ var imageSettingsLayer = settingsLayer[ImageSettings, ImageSettingsPatch]{
 		}
 		return v
 	},
+}
+
+// ProfileImageDefaults resolves the shipped image baseline plus the
+// materialized profile image object, with no scenario or connection
+// customization. Connection seeding and the profile effective-default block
+// use this layer; ProfileImageSettings adds the connection defaults.
+func (m *Manager) ProfileImageDefaults(ctx context.Context) ImageSettings {
+	return imageSettingsLayer.profileValue(m, m.profile(ctx))
 }
 
 // EffectiveImageSettings resolves defaults <- user <- universe style <-

@@ -6,6 +6,7 @@ import { getClientIPHint } from "../../state/client-address";
 import { advancedFromChat, splitParams } from "../../state/chat-options";
 import type { ChatDraft } from "../../state/chat-options";
 import { IMAGE_FOCUS } from "../../state/commands";
+import { isAggregateProviderProtocol } from "../../state/model-catalog";
 import type { PickerChangeDetail, PickerOption } from "../ui/ui-picker";
 import "../ui/ui-picker";
 import "../ui/ui-field";
@@ -16,9 +17,10 @@ import type {
   Connection,
   ConnectionTest,
   ConnectionType,
-  ImageDefaults,
+  ImageSettings,
   ModelInfo,
   ProviderSpec,
+  UpstreamProvider,
 } from "../../api/types";
 import { CONNECTION_TYPES } from "../../api/types";
 
@@ -96,6 +98,19 @@ export function detectProviderForURL(
   });
 }
 
+// aggregateProviderKey resolves the concrete aggregate protocol for an API
+// row, including a generic openai row pointed at a known router URL.
+export function aggregateProviderKey(
+  providers: ProviderSpec[],
+  api?: API,
+): string {
+  if (!api) return "";
+  if (isAggregateProviderProtocol(api.protocol)) return api.protocol;
+  if (api.protocol !== "openai") return "";
+  const detected = detectProviderForURL(providers, api.connection);
+  return detected && isAggregateProviderProtocol(detected.key) ? detected.key : "";
+}
+
 // connectionTypesFor is the protocol capability list the connection type
 // picker offers. The API row itself has no type; this is where it lives.
 export function connectionTypesFor(provider?: ProviderSpec): ConnectionType[] {
@@ -124,7 +139,7 @@ export interface ConnectionFormHost {
   _connectionType: ConnectionType;
   _connectionApiId: number;
   _connectionModel: string;
-  _imageDefaults: ImageDefaults;
+  _imageDefaults: Partial<ImageSettings>;
   _chatDraft: ChatDraft;
   _models: ModelInfo[];
   _modelsLoading: boolean;
@@ -133,6 +148,10 @@ export interface ConnectionFormHost {
   _modelsConnectionId: number;
   _modelsPath: string;
   _modelsFiltered: boolean;
+  _upstreamProviders: UpstreamProvider[];
+  _upstreamProvidersLoading: boolean;
+  _upstreamProvidersError: string;
+  _upstreamProvidersStale: boolean;
   _test: ConnectionTest | null;
   _testing: boolean;
   providerSpec(key: string): ProviderSpec | undefined;
@@ -148,6 +167,8 @@ export interface ConnectionFormHost {
   testConnection(c: Connection): Promise<void>;
   loadModels(apiId: number, force?: boolean, type?: string, all?: boolean): Promise<void>;
   loadConnectionModels(connId: number, force?: boolean, type?: string, all?: boolean): Promise<void>;
+  loadProviders(apiId: number, protocol: string, model: string, force?: boolean): Promise<void>;
+  resetProviders(): void;
   onChatDraft: (e: CustomEvent<ChatDraft>) => void;
   onConnectionModel: (value: string) => void;
 }
@@ -365,6 +386,28 @@ export function renderAPIForm(host: ConnectionFormHost, a?: API) {
     `;
   }
 
+// setFormValue writes a form control directly; the connection form owns the
+// actual values, so a reset action edits the visible field before saving.
+function setFormValue(form: HTMLFormElement, name: string, value: unknown): void {
+  const field = form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement | null;
+  if (field) field.value = value === undefined || value === null ? "" : String(value);
+}
+
+// imageDefaultText reads the effective profile image layer for one field.
+function imageDefaultText(defaults: Partial<ImageSettings>, key: keyof ImageSettings): string {
+  const value = defaults[key];
+  return value === undefined || value === null ? "" : String(value);
+}
+
+// resetImageFields fills the selected visible fields from the profile layer and
+// submits the form, which saves the full connection config.
+function resetImageFields(e: Event, apply: (form: HTMLFormElement) => void): void {
+  const form = (e.currentTarget as HTMLElement | null)?.closest("form");
+  if (!form) return;
+  apply(form);
+  form.requestSubmit();
+}
+
 export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
     const cfg = c?.config ?? {};
     const { chat, other } = splitParams((cfg.params ?? {}) as Record<string, unknown>);
@@ -396,8 +439,35 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
     const type = typeOptions.includes(host._connectionType) ? host._connectionType : typeOptions[0];
     const isChat = type !== "image";
     const isImageTarget = type === "image" || type === "multimodal";
-    const aggregateProvider = providerKey === "openrouter" || providerKey === "nanogpt" ||
-      /(^|\.)openrouter\.ai$|nano-gpt\.com$/i.test((api?.connection ?? "").replace(/^https?:\/\//, "").replace(/\/.*$/, ""));
+    const aggregateKey = aggregateProviderKey(host._providers, api);
+    const focusDefault = (focus: string): string =>
+      host._imageDefaults.image_focus_instructions?.[focus] ?? "";
+    const focusValue = (focus: string): string =>
+      c ? (cfg.image_focus_instructions?.[focus] ?? "") : focusDefault(focus);
+    const focusOverride = (focus: string): boolean =>
+      !!c && focusValue(focus) !== focusDefault(focus);
+    const textValue = (key: "image_textgen_pre" | "image_textgen_post" | "image_prompt" | "image_negativeprompt", stored: string | undefined): string =>
+      c ? (stored ?? "") : imageDefaultText(host._imageDefaults, key);
+    const textOverride = (key: "image_textgen_pre" | "image_textgen_post" | "image_prompt" | "image_negativeprompt", stored: string | undefined): boolean =>
+      !!c && textValue(key, stored) !== imageDefaultText(host._imageDefaults, key);
+    const numberValue = (key: "image_width" | "image_height" | "image_steps" | "image_cfg", stored: number | undefined): string =>
+      c ? String(stored ?? 0) : imageDefaultText(host._imageDefaults, key);
+    const numberOverride = (key: "image_width" | "image_height" | "image_steps" | "image_cfg", stored: number | undefined): boolean =>
+      !!c && numberValue(key, stored) !== imageDefaultText(host._imageDefaults, key);
+    const imageBadge = (overridden: boolean) =>
+      c
+        ? html`<span class="badge ${overridden ? "over" : ""}">${overridden ? "override" : "profile default"}</span>`
+        : null;
+    const resetImageGroup = (e: Event, fields: readonly (keyof ImageSettings)[]) =>
+      resetImageFields(e, (form) => {
+        for (const field of fields) setFormValue(form, field, host._imageDefaults[field]);
+      });
+    const resetFocusGroup = (e: Event) =>
+      resetImageFields(e, (form) => {
+        for (const focus of IMAGE_FOCUS) {
+          setFormValue(form, `image_focus_${focus}`, focusDefault(focus));
+        }
+      });
     return html`
       <h3>${c ? `Connection: ${c.name} #${c.id}` : "New connection"}</h3>
       <div class="full hint">
@@ -424,6 +494,9 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 host._connectionType = defaultConnectionType(host.providerForApi(id));
               }
               void host.loadModels(id, true, host._connectionType);
+              const key = aggregateProviderKey(host._providers, host.apiFor(id));
+              if (key) void host.loadProviders(id, key, host._connectionModel, true);
+              else host.resetProviders();
             }}
           ></ui-picker>
         </label>
@@ -480,14 +553,33 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
               ${[modelSummary(modelMeta), modelMeta.metadata_source].filter(Boolean).join(" · ")}
             </div>`
           : null}
-        ${aggregateProvider
+        ${aggregateKey
           ? html`
-              <label>upstream provider <ui-help label="upstream provider" text="Optional provider slug for an aggregate router (NanoGPT/OpenRouter). Blank lets the router choose. Pinning one provider keeps its prompt cache warm; the router may add a provider-selection markup."></ui-help>
-                <input name="provider" .value=${c?.provider ?? ""} placeholder="auto (router chooses)" />
+              <label>upstream provider <ui-help label="upstream provider" text="Optional provider slug for an aggregate router (NanoGPT/OpenRouter). Pick a cached provider or type a custom slug. Blank lets the router choose. Pinning one provider keeps its prompt cache warm; the router may add a provider-selection markup."></ui-help>
+                <input name="provider" list="connectionProviderNames" .value=${c?.provider ?? ""} placeholder="auto (router chooses)" />
+                <datalist id="connectionProviderNames">
+                  ${host._upstreamProviders.map(
+                    (p) => html`<option value=${p.id}>${p.name && p.name !== p.id ? p.name : ""}</option>`,
+                  )}
+                </datalist>
               </label>
               <label class="check-row">sticky / no fallback <ui-help label="sticky provider" text="Hard-pin the selected upstream provider and fail instead of falling back to another provider. Use this when prompt-cache affinity matters more than availability. Ignored when the provider field is blank."></ui-help>
                 <input type="checkbox" name="provider_sticky" .checked=${cfg.provider_sticky === true} />
               </label>
+              ${host._upstreamProvidersLoading || host._upstreamProvidersError || host._upstreamProviders.length
+                ? html`<div class="full hint">
+                    ${host._upstreamProvidersLoading
+                      ? "loading providers…"
+                      : `${host._upstreamProviders.length} provider(s)${host._upstreamProvidersStale ? " · cached" : ""}`}
+                    <button
+                      type="button"
+                      class="link"
+                      ?disabled=${host._upstreamProvidersLoading}
+                      @click=${() => void host.loadProviders(Number(apiId), aggregateKey, modelValue, true)}
+                    >refresh providers</button>
+                    ${host._upstreamProvidersError ? html` · ${host._upstreamProvidersError}` : null}
+                  </div>`
+                : null}
             `
           : null}
         <label>tokenizer <ui-help label="tokenizer" text="Exact BPE name (cl100k_base, o200k_base, …) or blank to infer from the model; unknown values fall back to rune counting."></ui-help>
@@ -554,63 +646,103 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
                 skips that stage and generates from the scene directly; provider knobs ride in
                 <code>params.image.request_json</code>.
               </div>
-              <label class="full">image text-generation pre <ui-help label="image textgen pre" text="System instructions for the text model that writes the image description in two-step targets."></ui-help> <span class="hint">— system instructions for the model that writes the image description</span>
+              <div class="full hint">
+                Image fields are stored on this connection. New connections start from the profile
+                image defaults; a value that differs is marked override.
+              </div>
+              <div class="full row-actions">
+                <strong>image text generation</strong>
+                ${c
+                  ? html`<button
+                      type="button"
+                      class="link image-default-reset"
+                      data-group="text"
+                      @click=${(e: Event) => resetImageGroup(e, ["image_textgen_pre", "image_textgen_post"])}
+                    >use profile defaults</button>`
+                  : null}
+              </div>
+              <label class="full">image text-generation pre ${imageBadge(textOverride("image_textgen_pre", cfg.image_textgen_pre))} <ui-help label="image textgen pre" text="System instructions for the text model that writes the image description in two-step targets."></ui-help> <span class="hint">— system instructions for the model that writes the image description</span>
                 <textarea
                   name="image_textgen_pre"
-                  .value=${cfg.image_textgen_pre ?? ""}
-                  placeholder=${host._imageDefaults.textgen_pre ?? ""}
+                  .value=${textValue("image_textgen_pre", cfg.image_textgen_pre)}
                 ></textarea>
-                <span class="hint">Blank inherits the profile / shipped default (placeholder), so updates to <code>defaults/defines/instructions.json</code> still apply.</span>
               </label>
-              <label class="full">image text-generation post <ui-help label="image textgen post" text="Extra guidance appended to the description request before the focus line."></ui-help> <span class="hint">— extra guidance appended to the description request, before the focus line</span>
+              <label class="full">image text-generation post ${imageBadge(textOverride("image_textgen_post", cfg.image_textgen_post))} <ui-help label="image textgen post" text="Extra guidance appended to the description request before the focus line."></ui-help> <span class="hint">— extra guidance appended to the description request, before the focus line</span>
                 <textarea
                   name="image_textgen_post"
-                  .value=${cfg.image_textgen_post ?? ""}
-                  placeholder=${host._imageDefaults.textgen_post ?? ""}
+                  .value=${textValue("image_textgen_post", cfg.image_textgen_post)}
                 ></textarea>
-                <span class="hint">Blank inherits the profile / shipped default (placeholder).</span>
               </label>
               <div class="full options">
-                <h4>Focus instructions</h4>
+                <div class="row-actions">
+                  <h4>Focus instructions</h4>
+                  ${c
+                    ? html`<button
+                        type="button"
+                        class="link image-default-reset"
+                        data-group="focus"
+                        @click=${resetFocusGroup}
+                      >use profile defaults</button>`
+                    : null}
+                </div>
                 <div class="full hint">
                   Reference text used for <code>/img &lt;focus&gt;</code>, inserted as
                   <code>Image focus: …</code>. A <code>/img &lt;text&gt;</code> command replaces
-                  this with the typed text; blank uses the profile / shipped reference.
+                  this with the typed text.
                 </div>
                 ${IMAGE_FOCUS.map(
                   (focus) => html`
                     <label class="full">
-                      ${focus}
+                      ${focus} ${imageBadge(focusOverride(focus))}
                       <span class="hint">inserted after “Image focus:”</span>
                       <textarea
                         name=${`image_focus_${focus}`}
-                        .value=${cfg.image_focus_instructions?.[focus] ?? ""}
-                        placeholder=${host._imageDefaults.focus_instructions?.[focus] ?? ""}
+                        .value=${focusValue(focus)}
                       ></textarea>
                     </label>
                   `,
                 )}
               </div>
-              <div class="grid full">
-                <label>width <ui-help label="width" text="Default generated width in pixels."></ui-help> <input name="image_width" type="number" min="0" .value=${String(cfg.image_width ?? 0)} /></label>
-                <label>height <ui-help label="height" text="Default generated height in pixels."></ui-help> <input name="image_height" type="number" min="0" .value=${String(cfg.image_height ?? 0)} /></label>
-                <label>steps <ui-help label="steps" text="Default diffusion steps for this target."></ui-help> <input name="image_steps" type="number" min="0" .value=${String(cfg.image_steps ?? 0)} /></label>
-                <label>CFG <ui-help label="CFG" text="Default classifier-free guidance scale for this target."></ui-help> <input name="image_cfg" type="number" min="0" step="0.1" .value=${String(cfg.image_cfg ?? 0)} /></label>
+              <div class="full row-actions">
+                <strong>image model variables</strong>
+                ${c
+                  ? html`<button
+                      type="button"
+                      class="link image-default-reset"
+                      data-group="numbers"
+                      @click=${(e: Event) => resetImageGroup(e, ["image_width", "image_height", "image_steps", "image_cfg"])}
+                    >use profile defaults</button>`
+                  : null}
               </div>
-              <label class="full">image prompt template <ui-help label="image prompt template" text="Applied to the generated description; {{prompt}} is replaced and a template without it is used as a prefix."></ui-help>
+              <div class="grid full">
+                <label>width ${imageBadge(numberOverride("image_width", cfg.image_width))} <ui-help label="width" text="Default generated width in pixels."></ui-help> <input name="image_width" type="number" min="0" .value=${numberValue("image_width", cfg.image_width)} /></label>
+                <label>height ${imageBadge(numberOverride("image_height", cfg.image_height))} <ui-help label="height" text="Default generated height in pixels."></ui-help> <input name="image_height" type="number" min="0" .value=${numberValue("image_height", cfg.image_height)} /></label>
+                <label>steps ${imageBadge(numberOverride("image_steps", cfg.image_steps))} <ui-help label="steps" text="Default diffusion steps for this target."></ui-help> <input name="image_steps" type="number" min="0" .value=${numberValue("image_steps", cfg.image_steps)} /></label>
+                <label>CFG ${imageBadge(numberOverride("image_cfg", cfg.image_cfg))} <ui-help label="CFG" text="Default classifier-free guidance scale for this target."></ui-help> <input name="image_cfg" type="number" min="0" step="0.1" .value=${numberValue("image_cfg", cfg.image_cfg)} /></label>
+              </div>
+              <div class="full row-actions">
+                <strong>prompt</strong>
+                ${c
+                  ? html`<button
+                      type="button"
+                      class="link image-default-reset"
+                      data-group="prompt"
+                      @click=${(e: Event) => resetImageGroup(e, ["image_prompt", "image_negativeprompt"])}
+                    >use profile defaults</button>`
+                  : null}
+              </div>
+              <label class="full">image prompt template ${imageBadge(textOverride("image_prompt", cfg.image_prompt))} <ui-help label="image prompt template" text="Applied to the generated description; {{prompt}} is replaced and a template without it is used as a prefix."></ui-help>
                 <textarea
                   name="image_prompt"
-                  .value=${cfg.image_prompt ?? ""}
-                  placeholder=${host._imageDefaults.prompt || "{{prompt}}"}
+                  .value=${textValue("image_prompt", cfg.image_prompt)}
                 ></textarea>
                 <span class="hint">
-                  <code>{{prompt}}</code> is the generated description. Blank uses the profile / shipped
-                  template (placeholder); a template without the macro is used as a prefix so the description
-                  is never dropped.
+                  <code>{{prompt}}</code> is the generated description. A template without the macro is
+                  used as a prefix so the description is never dropped.
                 </span>
               </label>
-              <label class="full">image negative prompt <ui-help label="image negative prompt" text="Optional exclusions sent to the image provider; {{prompt}} also resolves here."></ui-help>
-                <textarea name="image_negativeprompt" .value=${cfg.image_negativeprompt ?? ""}></textarea>
+              <label class="full">image negative prompt ${imageBadge(textOverride("image_negativeprompt", cfg.image_negativeprompt))} <ui-help label="image negative prompt" text="Optional exclusions sent to the image provider; {{prompt}} also resolves here."></ui-help>
+                <textarea name="image_negativeprompt" .value=${textValue("image_negativeprompt", cfg.image_negativeprompt)}></textarea>
                 <span class="hint">Optional exclusions. <code>{{prompt}}</code> also resolves here when present.</span>
               </label>
             `

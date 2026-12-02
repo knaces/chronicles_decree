@@ -20,8 +20,12 @@ export interface EffectiveConfig {
   image: ImageSettings;
   history: HistoryConfig;
   party: PartySettings;
-  /** Shipped defaults behind the layers (absent on older servers). */
-  defaults?: { party?: PartySettings };
+  /**
+   * Resolved values behind the editors: `party` is the built-in baseline,
+   * `image` is the profile image layer before connection customization
+   * (absent on older servers).
+   */
+  defaults?: { party?: PartySettings; image?: ImageSettings };
   scroll: ScrollSettings;
   compression: EffectiveCompression;
   seeds: SeedStatus[];

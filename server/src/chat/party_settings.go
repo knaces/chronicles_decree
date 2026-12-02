@@ -46,7 +46,9 @@ type PacingPatch struct {
 	Index  *int     `json:"index,omitempty"`
 }
 
-// PartyGenerationPatch appends generation text at one layer.
+// PartyGenerationPatch replaces profile generation text and appends at the
+// chat layer. Nil fields inherit; a present empty string disables the
+// instruction at the profile layer.
 type PartyGenerationPatch struct {
 	Single                *string `json:"single,omitempty"`
 	SingleSticky          *string `json:"single_sticky,omitempty"`
@@ -102,8 +104,8 @@ type PartySettingsPatch struct {
 }
 
 // DefaultPartySettings is the built-in structural baseline. Prompt text
-// is not a default here: base prompts come from the shipped defaults and
-// profile/chat text appends to them.
+// is not a default here: base prompts come from the shipped defaults, a
+// materialized profile value replaces them, and chat text appends.
 func DefaultPartySettings() PartySettings {
 	return PartySettings{
 		Enabled:          true,
@@ -178,8 +180,34 @@ func ParsePartySettingsPatch(raw string) *PartySettingsPatch {
 	return &p
 }
 
-// Apply merges a patch over a settings value.
+// Apply merges a sparse chat patch over a settings value. Structural fields
+// replace; instruction text appends so a chat adds its own direction without
+// dropping the inherited profile text.
 func (s PartySettings) Apply(p *PartySettingsPatch) PartySettings {
+	if p == nil {
+		return s
+	}
+	s = s.applyStructure(p)
+	s.PartyGeneration = applyPartyGeneration(s.PartyGeneration, p.PartyGeneration)
+	s.UniverseGeneration = applyUniverseGeneration(s.UniverseGeneration, p.UniverseGeneration)
+	return s
+}
+
+// applyProfile merges a materialized profile domain over the base. Generation
+// text replaces instead of appending: user.config.<domain> is the full value
+// at the profile layer, and a present empty string disables the instruction.
+func (s PartySettings) applyProfile(p *PartySettingsPatch) PartySettings {
+	if p == nil {
+		return s
+	}
+	s = s.applyStructure(p)
+	s.PartyGeneration = replacePartyGeneration(s.PartyGeneration, p.PartyGeneration)
+	s.UniverseGeneration = replaceUniverseGeneration(s.UniverseGeneration, p.UniverseGeneration)
+	return s
+}
+
+// applyStructure overlays the non-prompt fields shared by both layers.
+func (s PartySettings) applyStructure(p *PartySettingsPatch) PartySettings {
 	if p == nil {
 		return s
 	}
@@ -204,10 +232,6 @@ func (s PartySettings) Apply(p *PartySettingsPatch) PartySettings {
 	if p.ChainLimit != nil {
 		s.ChainLimit = *p.ChainLimit
 	}
-	// Instruction fields are APPENDS, never replacements. Each layer
-	// contributes its non-empty text in resolution order.
-	s.PartyGeneration = applyPartyGeneration(s.PartyGeneration, p.PartyGeneration)
-	s.UniverseGeneration = applyUniverseGeneration(s.UniverseGeneration, p.UniverseGeneration)
 	// 0 is an explicit "use the chat connection" override; only a negative
 	// value is invalid. Omitting the key (or listing it in Clear) inherits the
 	// profile default.
@@ -279,6 +303,73 @@ func applyUniverseGeneration(base defaults.UniverseGeneration, p *UniverseGenera
 	return base
 }
 
+// replacePartyGeneration applies one materialized profile layer. Every field
+// present in the stored object replaces the inherited value, including an
+// explicit empty string; absent fields inherit.
+func replacePartyGeneration(base defaults.PartyGeneration, p *PartyGenerationPatch) defaults.PartyGeneration {
+	if p == nil {
+		return base
+	}
+	replace := func(dst *string, value *string) {
+		if value != nil {
+			*dst = strings.TrimSpace(*value)
+		}
+	}
+	replace(&base.Single, p.Single)
+	replace(&base.SingleSticky, p.SingleSticky)
+	replace(&base.Group, p.Group)
+	replace(&base.GroupSticky, p.GroupSticky)
+	replace(&base.PostInstruct, p.PostInstruct)
+	replace(&base.PostInstructPiggyback, p.PostInstructPiggyback)
+	return base
+}
+
+// replaceUniverseGeneration applies one materialized profile layer. Text,
+// pacing, and the connection id replace when present; an explicit empty
+// string disables that instruction.
+func replaceUniverseGeneration(base defaults.UniverseGeneration, p *UniverseGenerationPatch) defaults.UniverseGeneration {
+	if p == nil {
+		return base
+	}
+	if u := p.User; u != nil {
+		if u.Header != nil {
+			base.User.Header = strings.TrimSpace(*u.Header)
+		}
+		if u.Footer != nil {
+			base.User.Footer = strings.TrimSpace(*u.Footer)
+		}
+		if u.FinalInstruct != nil {
+			base.User.FinalInstruct = strings.TrimSpace(*u.FinalInstruct)
+		}
+	}
+	if u := p.Party; u != nil {
+		if u.Header != nil {
+			base.Party.Header = strings.TrimSpace(*u.Header)
+		}
+		if u.Footer != nil {
+			base.Party.Footer = strings.TrimSpace(*u.Footer)
+		}
+		if u.PostInstruct != nil {
+			base.Party.PostInstruct = strings.TrimSpace(*u.PostInstruct)
+		}
+		if u.FinalInstruct != nil {
+			base.Party.FinalInstruct = strings.TrimSpace(*u.FinalInstruct)
+		}
+		if u.Pacing != nil {
+			if u.Pacing.Select != nil {
+				base.Party.Pacing.Select = append([]string(nil), u.Pacing.Select...)
+			}
+			if u.Pacing.Index != nil {
+				base.Party.Pacing.Index = *u.Pacing.Index
+			}
+		}
+		if u.ConnectionID != nil && *u.ConnectionID >= 0 {
+			base.Party.ConnectionID = *u.ConnectionID
+		}
+	}
+	return base
+}
+
 // appendText joins one prompt layer with the next. Empty layers are
 // skipped so a missing card append leaves the base untouched.
 func appendText(base string, add *string) string {
@@ -294,8 +385,8 @@ func appendText(base string, add *string) string {
 
 // partySettingsLayer resolves:
 //
-//	shipped defaults base -> user profile appends + connection defaults ->
-//	chat appends
+//	shipped defaults base -> materialized profile value (replaces text) ->
+//	connection defaults -> chat appends
 //
 // Universe and character cards never contribute party prompt text.
 var partySettingsLayer = settingsLayer[PartySettings, PartySettingsPatch]{
@@ -307,18 +398,21 @@ var partySettingsLayer = settingsLayer[PartySettings, PartySettingsPatch]{
 		s.UniverseGeneration = m.defaults.UniverseGeneration
 		return s
 	},
-	apply: func(s PartySettings, p *PartySettingsPatch) PartySettings { return s.Apply(p) },
+	apply:        func(s PartySettings, p *PartySettingsPatch) PartySettings { return s.Apply(p) },
+	profileApply: func(s PartySettings, p *PartySettingsPatch) PartySettings { return s.applyProfile(p) },
 	customize: func(ctx context.Context, m *Manager, settings map[string]string, profile *user.Profile, v PartySettings) PartySettings {
 		if profile == nil {
 			return v
 		}
 		// Generation text lives in the top-level user.config.party_generation
 		// and user.config.universe_generation blocks, not under "party".
+		// Those blocks are the current owner and replace the profile domain's
+		// legacy nested value; they never append the same profile text twice.
 		if raw, ok := profile.Config["party_generation"]; ok {
-			v.PartyGeneration = applyPartyGeneration(v.PartyGeneration, decodeProfilePatch[PartyGenerationPatch](raw))
+			v.PartyGeneration = replacePartyGeneration(v.PartyGeneration, decodeProfilePatch[PartyGenerationPatch](raw))
 		}
 		if raw, ok := profile.Config["universe_generation"]; ok {
-			v.UniverseGeneration = applyUniverseGeneration(v.UniverseGeneration, decodeProfilePatch[UniverseGenerationPatch](raw))
+			v.UniverseGeneration = replaceUniverseGeneration(v.UniverseGeneration, decodeProfilePatch[UniverseGenerationPatch](raw))
 		}
 		// Per-universe exceptions override the profile default for the
 		// universe party-response connection only.
@@ -345,7 +439,6 @@ var partySettingsLayer = settingsLayer[PartySettings, PartySettingsPatch]{
 	},
 }
 
-// EffectivePartySettings returns the resolved party configuration.
 // ProfilePartySettings resolves the party layer without a chat override: the
 // structural and generation values the Profile editor shows.
 func (m *Manager) ProfilePartySettings(ctx context.Context) PartySettings {
@@ -353,6 +446,7 @@ func (m *Manager) ProfilePartySettings(ctx context.Context) PartySettings {
 	return inherited
 }
 
+// EffectivePartySettings returns the resolved party configuration.
 func (m *Manager) EffectivePartySettings(ctx context.Context, chatID int64) (PartySettings, error) {
 	_, effective, err := partySettingsLayer.resolve(ctx, m, chatID)
 	return effective, err

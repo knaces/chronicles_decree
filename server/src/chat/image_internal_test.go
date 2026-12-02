@@ -41,11 +41,12 @@ func TestImageSettingsPatch(t *testing.T) {
 	neg := "blurry"
 	conn := int64(7)
 	textConn := int64(9)
+	focus := map[string]string{"npc": "NPC REF"}
 	s = s.apply(&ImageSettingsPatch{
 		Style: &style, TextgenPre: &pre, TextgenPost: &post,
 		Width: &width, Height: &height, Steps: &steps, CFG: &cfg,
 		Prompt: &prompt, Negative: &neg, ImageConnectionID: &conn,
-		ImageTextConnection: &textConn,
+		ImageTextConnection: &textConn, FocusInstructions: &focus,
 	})
 	if s.Style != "watercolor" || s.TextgenPre != "PRE" || s.TextgenPost != "POST" {
 		t.Fatalf("prompt patch = %+v", s)
@@ -55,6 +56,15 @@ func TestImageSettingsPatch(t *testing.T) {
 	}
 	if s.Prompt != prompt || s.Negative != "blurry" || s.ImageConnectionID != 7 || s.ImageTextConnection != 9 {
 		t.Fatalf("prompt/connection patch = %+v", s)
+	}
+	if len(s.FocusInstructions) != 1 || s.FocusInstructions["npc"] != "NPC REF" {
+		t.Fatalf("focus patch = %+v", s.FocusInstructions)
+	}
+	// A present focus map replaces the whole lower map (no stale keys).
+	replacement := map[string]string{"free": "FREE REF"}
+	s = s.apply(&ImageSettingsPatch{FocusInstructions: &replacement})
+	if len(s.FocusInstructions) != 1 || s.FocusInstructions["free"] != "FREE REF" {
+		t.Fatalf("focus replacement = %+v", s.FocusInstructions)
 	}
 
 	// Invalid numbers are ignored (keep the previous value); an explicit
@@ -71,6 +81,59 @@ func TestImageSettingsPatch(t *testing.T) {
 	}
 	if s2.ImageConnectionID != 0 || s2.ImageTextConnection != 0 {
 		t.Fatalf("explicit zero connection ids should disable: %+v", s2)
+	}
+}
+
+// TestImageSettingsProfileApply pins the materialized profile rule: a present
+// profile field replaces even with an empty string or zero, while the chat
+// patch keeps blank/zero = inherit.
+func TestImageSettingsProfileApply(t *testing.T) {
+	t.Parallel()
+	base := defaultImageSettings(defaults.ImageDefaults{
+		TextgenPre: "BASE PRE", TextgenPost: "BASE POST", Prompt: "BASE {{prompt}}",
+		FocusInstructions: map[string]string{"free": "BASE FREE", "npc": "BASE NPC"},
+	})
+	empty := ""
+	zero := 0
+	zeroCFG := 0.0
+	zeroID := int64(0)
+	focus := map[string]string{"npc": "PROFILE NPC"}
+	patch := &ImageSettingsPatch{
+		TextgenPre: &empty, Prompt: &empty, Width: &zero, CFG: &zeroCFG,
+		ImageConnectionID: &zeroID, FocusInstructions: &focus,
+	}
+
+	profile := base.applyProfile(patch)
+	if profile.TextgenPre != "" || profile.Prompt != "" || profile.Width != 0 || profile.CFG != 0 {
+		t.Fatalf("profile empty/zero should replace: %+v", profile)
+	}
+	if profile.ImageConnectionID != 0 {
+		t.Fatalf("profile zero connection = %d", profile.ImageConnectionID)
+	}
+	if profile.TextgenPost != "BASE POST" {
+		t.Fatalf("absent field should inherit: %+v", profile)
+	}
+	if len(profile.FocusInstructions) != 1 || profile.FocusInstructions["npc"] != "PROFILE NPC" {
+		t.Fatalf("profile focus map should replace: %+v", profile.FocusInstructions)
+	}
+
+	chat := base.apply(patch)
+	if chat.TextgenPre != "BASE PRE" || chat.Prompt != "BASE {{prompt}}" ||
+		chat.Width != 1024 || chat.CFG != 6.5 {
+		t.Fatalf("chat blank/zero should inherit: %+v", chat)
+	}
+	if len(chat.FocusInstructions) != 1 || chat.FocusInstructions["npc"] != "PROFILE NPC" {
+		t.Fatalf("chat focus map should replace: %+v", chat.FocusInstructions)
+	}
+
+	emptyFocus := map[string]string{}
+	cleared := base.applyProfile(&ImageSettingsPatch{FocusInstructions: &emptyFocus})
+	if len(cleared.FocusInstructions) != 0 {
+		t.Fatalf("explicit empty profile focus should clear: %+v", cleared.FocusInstructions)
+	}
+	inherited := base.applyProfile(&ImageSettingsPatch{})
+	if inherited.FocusInstructions["npc"] != "BASE NPC" {
+		t.Fatalf("absent profile focus should inherit: %+v", inherited.FocusInstructions)
 	}
 }
 

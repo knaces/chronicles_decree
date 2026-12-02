@@ -28,6 +28,8 @@ One API backs many connections; a connection never overrides the base URL or aut
 - Tokenizer: explicit connection tokenizer -> model-name inference -> `cl100k_base`; non-BPE values count runes.
 - Secrets: API config stores a secret name only; AES-256-GCM with a per-secret nonce and a per-profile 32-byte key file.
 - Model catalog: LiteLLM snapshot at `<data>/cache/litellm-models.json`, 24h TTL; a failed refresh keeps the previous catalog.
+- Upstream provider catalog: OpenRouter lists providers per account; NanoGPT lists them per model; cached at `<data>/cache/upstream-providers.json` on the same TTL, and a failed refresh keeps the previous list.
+- Direct OpenAI/Kobold connections ignore the upstream provider selector; only aggregate routers send `provider`.
 
 ## Ownership
 
@@ -42,6 +44,7 @@ One API backs many connections; a connection never overrides the base URL or aut
 | Secret at rest | `secrets.Manager` | encrypted blob plus nonce; list never returns plaintext |
 | Token counter | `tokenizer.ForConnection` | per connection, cached per encoding |
 | Catalog | `modelinfo.Service` | cache plus background refresh |
+| Upstream provider catalog | `modelinfo.Service.LoadProviders` | protocol/model cache; failed refresh keeps the previous list |
 
 ## Invariants
 
@@ -55,8 +58,8 @@ One API backs many connections; a connection never overrides the base URL or aut
 
 ## Interface
 
-- `GET /providers`, `GET /client-info`, `/apis`, `/connections`, `/connections/{id}/models`, `/connections/{id}/test`, and `/connections/{id}/health`.
-- `api.ResolveAPI` / `ResolveConnection`, `api.NewClient`, `tokenizer.ForConnection`, `secrets.Manager`, and `modelinfo.Lookup`.
+- `GET /providers`, `GET /client-info`, `/apis`, `/apis/{id}/providers?model=`, `/connections`, `/connections/{id}/models`, `/connections/{id}/test`, and `/connections/{id}/health`.
+- `api.ResolveAPI` / `ResolveConnection`, `api.NewClient`, `api.ListUpstreamProviders`, `tokenizer.ForConnection`, `secrets.Manager`, and `modelinfo.Lookup`.
 - `GET /connections/{id}/models` uses the provider path for the connection type, so image and text catalogs stay separate.
 
 ## Failure modes
@@ -66,3 +69,4 @@ One API backs many connections; a connection never overrides the base URL or aut
 - Provider error, malformed stream, or empty reply -> `apperr.ErrUpstream` (`502`).
 - A stalled stream closes at the idle cap instead of hanging the job.
 - A wrong or missing `secret.key` reports `secrets.ErrDecrypt`, never silent garbage.
+- A provider that cannot enumerate returns an empty cached list plus a warning (`200`), so the connection editor still accepts a typed slug.

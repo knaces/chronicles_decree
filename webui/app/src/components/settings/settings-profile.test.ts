@@ -1,64 +1,110 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const seedMock = vi.hoisted(() => ({
+  loadSeeds: vi.fn(),
+  reimportSeeds: vi.fn(),
+  resetSeedFields: vi.fn(),
+  seedFieldStatus: vi.fn(
+    (
+      seeds: Array<{
+        id: string;
+        edited_fields?: string[];
+        diff?: Array<{ field: string; shipped?: unknown }>;
+      }>,
+      unit: string,
+      field: string,
+    ) => {
+      const list = Array.isArray(seeds) ? seeds : [];
+      const seed = list.find((item) => item.id === unit);
+      return {
+        edited: seed?.edited_fields?.includes(field) ?? false,
+        shipped: seed?.diff?.find((item) => item.field === field)?.shipped,
+      };
+    },
+  ),
+}));
 
 vi.mock("../../state/profile", () => ({
-  loadProfile: async () => ({ name: "User", note: "", config: {} }),
+  loadProfile: async () => ({
+    name: "User",
+    note: "",
+    config: { instruct_grouping: { instruct_system_header: "<profile>" } },
+  }),
   patchProfile: async () => ({ name: "User", note: "", config: {} }),
 }));
 vi.mock("../../state/effective", () => ({
   loadEffectiveConfig: async () => ({
     party: {
       party_generation: {},
-      universe_generation: { user: {}, party: { pacing: {} } },
+      universe_generation: {
+        user: {},
+        party: { pacing: { select: ["none", "slow"], index: 0 } },
+      },
+    },
+    scroll: {
+      turn_grouping: "party_rows",
+      party_turn_grouping: "party_rows",
+      cache: { ttl_secs: 3600 },
     },
   }),
 }));
 vi.mock("../../state/seeds", () => ({
-  loadSeeds: async () => [],
-  reimportSeeds: async () => ({ report: { updated: [], unchanged: [], skipped: [] }, seeds: [] }),
+  loadSeeds: seedMock.loadSeeds,
+  reimportSeeds: seedMock.reimportSeeds,
+  resetSeedFields: seedMock.resetSeedFields,
+  seedFieldStatus: seedMock.seedFieldStatus,
   seedLabel: (id: string) => id,
   seedStatusText: (seed: { status: string }) => seed.status,
   seedSummary: () => ({ total: 0, edited: 0, outdated: 0 }),
 }));
-vi.mock("../../state/defaults", () => ({ loadDefaults: async () => ({}) }));
 vi.mock("../../state/connections", () => ({
   connections: { load: async () => [] },
   connectionsFor: () => [],
+  connectionOptions: () => [],
+}));
+vi.mock("../../api/client", () => ({
+  api: {
+    characters: { list: async () => ({ characters: [] }) },
+    promptbook: { list: async () => ({ entries: [] }) },
+  },
 }));
 
 import "./settings-profile";
 import type { SettingsProfile } from "./settings-profile";
-import type { Defaults } from "../../api/types";
-
-// The shipped base is enough to document the effective values.
-const base = {
-  user: {
-    scroll: {
-      turn_grouping: "full_round",
-      party_turn_grouping: "party_rows",
-      cache: {
-        ttl_secs: 86400,
-        death_secs: 604800,
-        prompt_cache_key: "auto",
-        previous_response_id: "auto",
-      },
-    },
-  },
-} as unknown as Defaults;
 
 function summary(el: SettingsProfile): [string, string][] {
   return (el as unknown as { scrollSummary(): [string, string][] }).scrollSummary();
 }
 
+async function mount(): Promise<SettingsProfile> {
+  const el = document.createElement("settings-profile") as SettingsProfile;
+  document.body.appendChild(el);
+  await el.updateComplete;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  await el.updateComplete;
+  return el;
+}
+
+beforeEach(() => {
+  seedMock.loadSeeds.mockResolvedValue([]);
+  seedMock.resetSeedFields.mockResolvedValue({
+    report: { updated: [], unchanged: [], skipped: [] },
+    seeds: [],
+  });
+});
+
 afterEach(() => {
   document.body.innerHTML = "";
+  seedMock.loadSeeds.mockReset();
+  seedMock.reimportSeeds.mockReset();
+  seedMock.resetSeedFields.mockReset();
+  seedMock.seedFieldStatus.mockClear();
 });
 
 describe("settings profile groups", () => {
   it("groups identity, chat defaults, prompts, party/connections, scroll, and account", async () => {
-    const el = document.createElement("settings-profile") as SettingsProfile;
-    document.body.appendChild(el);
-    await el.updateComplete;
+    const el = await mount();
     const text = el.shadowRoot!.textContent ?? "";
     for (const legend of [
       "Identity",
@@ -74,30 +120,71 @@ describe("settings profile groups", () => {
     expect(text).toContain("Settings → Scroll");
   });
 
-  it("documents shipped scroll values and lets a profile override win", () => {
-    const el = document.createElement("settings-profile") as SettingsProfile;
-    el._base = base;
-    const fallback = Object.fromEntries(summary(el));
-    expect(fallback["Turn grouping"]).toBe("full_round");
-    expect(fallback["Idle TTL (s)"]).toBe("86400");
+  it("reads the stored grouping and never falls back to a shipped delimiter", async () => {
+    const el = await mount();
+    const input = el.shadowRoot!.querySelector(
+      'input[placeholder="(no delimiter)"]',
+    ) as HTMLInputElement;
+    expect(input.value).toBe("<profile>");
+    // The other seven fields are missing from the stored map and stay empty.
+    const inputs = [...el.shadowRoot!.querySelectorAll('input[placeholder="(no delimiter)"]')] as HTMLInputElement[];
+    expect(inputs.filter((item) => item.value === "").length).toBe(7);
+  });
 
+  it("resets one grouping delimiter through its seed leaf", async () => {
+    seedMock.loadSeeds.mockResolvedValue([
+      {
+        id: "instruct_grouping",
+        status: "edited",
+        source: "defines#user.instruct_grouping",
+        source_version: "v1",
+        outdated: false,
+        edited_fields: ["instruct_system_header"],
+        diff: [{ field: "instruct_system_header", shipped: "<shipped>" }],
+      },
+    ]);
+    let resolveReset: (value: unknown) => void = () => {};
+    seedMock.resetSeedFields.mockReturnValue(
+      new Promise((resolve) => {
+        resolveReset = resolve;
+      }),
+    );
+    const el = await mount();
+    const reset = el.shadowRoot!.querySelector("button.reset") as HTMLButtonElement;
+    expect(reset).toBeTruthy();
+    reset.click();
+    await Promise.resolve();
+    expect(seedMock.resetSeedFields).toHaveBeenCalledWith("instruct_grouping", [
+      "instruct_system_header",
+    ]);
+    resolveReset({
+      report: { updated: ["instruct_grouping"], unchanged: [], skipped: [] },
+      seeds: [],
+    });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await el.updateComplete;
+    const input = el.shadowRoot!.querySelector(
+      'input[placeholder="(no delimiter)"]',
+    ) as HTMLInputElement;
+    expect(input.value).toBe("<shipped>");
+  });
+
+  it("reads the resolved scroll summary instead of shipped defaults", () => {
+    const el = document.createElement("settings-profile") as SettingsProfile;
     el._scroll = {
       turn_grouping: "party_rows",
       cache: { ttl_secs: 3600 },
     };
-    const stored = Object.fromEntries(summary(el));
-    expect(stored["Turn grouping"]).toBe("party_rows");
-    expect(stored["Idle TTL (s)"]).toBe("3600");
-    // Unset keys still inherit the shipped value.
-    expect(stored["Death TTL (s)"]).toBe("604800");
+    const values = Object.fromEntries(summary(el));
+    expect(values["Turn grouping"]).toBe("party_rows");
+    expect(values["Idle TTL (s)"]).toBe("3600");
+    // An unset stored leaf stays unset; there is no shipped-file fallback.
+    expect(values["Death TTL (s)"]).toBe("—");
   });
 
-  it("treats blank and zero as inherit instead of overriding with empty", () => {
-    const el = document.createElement("settings-profile") as SettingsProfile;
-    el._base = base;
-    el._scroll = { turn_grouping: "", cache: { ttl_secs: 0 } };
-    const values = Object.fromEntries(summary(el));
-    expect(values["Turn grouping"]).toBe("full_round");
-    expect(values["Idle TTL (s)"]).toBe("86400");
+  it("renders pacing options from the resolved party value", async () => {
+    const el = await mount();
+    const options = (el as unknown as { pacingOptions(): string[] }).pacingOptions();
+    expect(options).toEqual(["none", "slow"]);
   });
 });

@@ -124,6 +124,78 @@ func TestProfileSeedRoutes(t *testing.T) {
 	}
 }
 
+// TestProfileSeedFieldReimportRoute pins the per-field reset over HTTP: one
+// leaf returns to the catalog, an edited sibling survives, and the list keeps
+// reporting the survivor with its shipped baseline.
+func TestProfileSeedFieldReimportRoute(t *testing.T) {
+	t.Parallel()
+	deps := newTestDeps(t, writeFixtureTree(t))
+	deps.Seeds = seed.New(seedCatalog(), deps.Store, deps.Users)
+	ctx := context.Background()
+	if _, err := deps.Users.Update(ctx, user.Profile{Name: "User"}); err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if err := deps.Seeds.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	mux := http.NewServeMux()
+	httpapi.Mount(mux, deps)
+	ts := httptest.NewServer(mux)
+	defer ts.Close()
+
+	if res := doJSON(t, http.MethodPatch, ts.URL+"/user",
+		`{"config":{"image":{"image_steps":40,"image_width":768}}}`); res.StatusCode != http.StatusOK {
+		t.Fatalf("patch user = %d", res.StatusCode)
+	}
+	res := doJSON(t, http.MethodPost, ts.URL+"/profile/seeds/reimport",
+		`{"ids":["image"],"fields":{"image":["image_steps"]},"mode":"accept"}`)
+	if res.StatusCode != http.StatusOK {
+		t.Fatalf("field reimport = %d", res.StatusCode)
+	}
+	body := decodeBody(t, res)
+	updated, _ := body["report"].(map[string]any)["updated"].([]any)
+	if len(updated) != 1 || updated[0] != "image" {
+		t.Fatalf("report = %#v", body["report"])
+	}
+
+	res = doJSON(t, http.MethodGet, ts.URL+"/user", "")
+	profile := decodeBody(t, res)
+	image := profile["config"].(map[string]any)["image"].(map[string]any)
+	if image["image_steps"] != float64(28) || image["image_width"] != float64(768) {
+		t.Fatalf("image after reset = %#v", image)
+	}
+
+	res = doJSON(t, http.MethodGet, ts.URL+"/profile/seeds", "")
+	body = decodeBody(t, res)
+	for _, raw := range body["seeds"].([]any) {
+		entry := raw.(map[string]any)
+		if entry["id"] != "image" {
+			continue
+		}
+		fields, _ := entry["edited_fields"].([]any)
+		if len(fields) != 1 || fields[0] != "image_width" {
+			t.Fatalf("edited fields = %#v", entry["edited_fields"])
+		}
+		diff, _ := entry["diff"].([]any)
+		if len(diff) != 1 {
+			t.Fatalf("edited diff = %#v", entry["diff"])
+		}
+		field := diff[0].(map[string]any)
+		if field["field"] != "image_width" || field["shipped"] != float64(1024) || field["current"] != float64(768) {
+			t.Fatalf("edited diff field = %#v", field)
+		}
+	}
+
+	if res := doJSON(t, http.MethodPost, ts.URL+"/profile/seeds/reimport",
+		`{"ids":["image"],"fields":{"image":["nope"]},"mode":"accept"}`); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unknown field = %d", res.StatusCode)
+	}
+	if res := doJSON(t, http.MethodPost, ts.URL+"/profile/seeds/reimport",
+		`{"ids":["image"],"fields":{"party":["enabled"]},"mode":"accept"}`); res.StatusCode != http.StatusBadRequest {
+		t.Fatalf("unselected fields = %d", res.StatusCode)
+	}
+}
+
 // TestProfileSeedUpdateRoutes pins the proactive update prompt over HTTP: the
 // list reports the catalog version and diff, Skip persists the decision in
 // user.config, and a later prompt is suppressed for the same version.
@@ -242,6 +314,10 @@ func TestEffectiveConfig(t *testing.T) {
 	if shipped["display"] != "both" || shipped["chain_limit"] != float64(4) {
 		t.Fatalf("shipped party defaults = %#v", shipped)
 	}
+	imageDefault := body["defaults"].(map[string]any)["image"].(map[string]any)
+	if imageDefault["image_width"] != float64(1024) || imageDefault["image_steps"] != float64(28) {
+		t.Fatalf("image default block = %#v", imageDefault)
+	}
 	scroll := body["scroll"].(map[string]any)
 	if scroll["turn_grouping"] != "full_round" {
 		t.Fatalf("scroll = %#v", scroll["turn_grouping"])
@@ -262,6 +338,9 @@ func TestEffectiveConfig(t *testing.T) {
 	body = decodeBody(t, res)
 	if got := body["image"].(map[string]any)["image_steps"]; got != float64(40) {
 		t.Fatalf("edited image_steps = %v", got)
+	}
+	if got := body["defaults"].(map[string]any)["image"].(map[string]any)["image_steps"]; got != float64(40) {
+		t.Fatalf("image default block did not follow the profile edit = %v", got)
 	}
 	if res := doJSON(t, http.MethodPatch, ts.URL+"/user", `{"clear":["image.image_steps"]}`); res.StatusCode != http.StatusOK {
 		t.Fatalf("clear = %d", res.StatusCode)

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import "./party-settings-form";
 import type { PartySettingsForm } from "./party-settings-form";
 import type { PartySettingsDraft } from "../../state/party";
@@ -153,5 +153,35 @@ describe("party settings form", () => {
       items: Array<{ label: string }>;
     };
     expect(picker.items.some((item) => item.label.includes("chat connection"))).toBe(true);
+  });
+
+  it("keeps append semantics in chat mode", async () => {
+    const el = await mount("chat");
+    expect(el.shadowRoot!.querySelector(".field-state")).toBeNull();
+    const textarea = el.shadowRoot!.querySelector("textarea") as HTMLTextAreaElement;
+    expect(textarea.getAttribute("placeholder")).toBe("append on top of base/profile");
+  });
+
+  it("shows seed state and resets one profile prompt field", async () => {
+    const el = await mount("profile");
+    const reset = vi.fn();
+    el.isFieldEdited = (unit, field) => unit === "party_generation" && field === "single";
+    el.onResetField = reset;
+    await el.updateComplete;
+
+    const party = section(el, "Party generation");
+    const states = [...party.querySelectorAll(".field-state .badge")].map((badge) =>
+      badge.textContent?.trim(),
+    );
+    expect(states).toContain("edited");
+    expect(states).toContain("default");
+
+    const button = party.querySelector("button.reset") as HTMLButtonElement;
+    expect(button).toBeTruthy();
+    button.click();
+    expect(reset).toHaveBeenCalledWith("party_generation", "single");
+
+    const textarea = party.querySelector("textarea") as HTMLTextAreaElement;
+    expect(textarea.getAttribute("placeholder")).toContain("empty disables");
   });
 });

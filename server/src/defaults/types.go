@@ -32,7 +32,8 @@ type CompressionServer struct {
 }
 
 // Compression holds the shipped defaults for the browser worker and the
-// server sidecar. Profiles override them under user.config.compressor.
+// server sidecar. The browser knobs materialize into user.config.compressor at
+// profile creation; the server block stays application config.
 type Compression struct {
 	Enabled      bool              `json:"enabled"`
 	Rate         float64           `json:"rate"`
@@ -144,8 +145,9 @@ func (p Pacing) Directive() string {
 	return strings.TrimSpace(p.Select[i])
 }
 
-// PartyGeneration holds the party-generation instruction text. Profile and
-// chat layers append to these strings; the shipped defaults are the base.
+// PartyGeneration holds the party-generation instruction text. The shipped
+// defaults are the base; a materialized profile value replaces it, and chat
+// overrides append to that value.
 // The sticky variants replace the top instruction when trigger_mode=sticky.
 // PostInstructPiggyback reinforces the response format when a piggyback call
 // reuses the universe cache prefix (the top instruction is not at the top).
@@ -287,8 +289,9 @@ func MergeInstructGrouping(base InstructGrouping, raw any) InstructGrouping {
 }
 
 // User holds the base party prompts and any future first-run profile
-// defaults. Profiles and chats append to these strings; universe and
-// character cards never contribute party prompt text.
+// defaults. A materialized profile value replaces these strings; chat layers
+// then append to the profile value. Universe and character cards never
+// contribute party prompt text.
 type User struct {
 	InstructGrouping InstructGrouping `json:"instruct_grouping,omitempty"`
 
@@ -298,8 +301,9 @@ type User struct {
 	PartySuffix string `json:"party_suffix,omitempty"`
 
 	// PartyGeneration / UniverseGeneration carry the base generation
-	// prompts. Profiles and chats append to them; universe and character
-	// cards never contribute party prompt text.
+	// prompts. A materialized profile value replaces the base; chat overrides
+	// append (or replace for wrappers). Universe and character cards never
+	// contribute party prompt text.
 	PartyGeneration    PartyGeneration    `json:"party_generation,omitempty"`
 	UniverseGeneration UniverseGeneration `json:"universe_generation,omitempty"`
 

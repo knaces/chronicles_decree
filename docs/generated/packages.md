@@ -11,7 +11,7 @@ Generated from `go list -json ./...` in `server/`.
 | `cmd/docsgen` | 6 | 3 | src/defaults, src/storage |
 | `src` | 1 | 1 | src/api, src/auth, src/backup, src/bootstrap, src/character, src/companion, src/compressor, src/defaults, src/httpapi, src/modelinfo, src/space, src/storage, src/universe |
 | `src/action` | 1 | 1 |  |
-| `src/api` | 11 | 9 | src/apperr, src/storage |
+| `src/api` | 12 | 10 | src/apperr, src/storage |
 | `src/apperr` | 1 | 1 | src/storage |
 | `src/auth` | 5 | 3 | src/apperr, src/storage |
 | `src/backup` | 2 | 1 | src/fsutil, src/storage |
@@ -27,7 +27,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/entitymedia` | 1 | 1 | src/apperr, src/imageasset, src/media, src/storage |
 | `src/fsutil` | 1 | 1 |  |
 | `src/guided` | 1 | 1 | src/api, src/apperr, src/character, src/defaults, src/identity, src/jsonc, src/lorebooks, src/texttemplate, src/universe |
-| `src/httpapi` | 39 | 41 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/compressor, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/promptscope, src/quickreplies, src/scroll, src/secrets, src/seed, src/space, src/storage, src/tokenizer, src/universe, src/user |
+| `src/httpapi` | 40 | 41 | src/api, src/apperr, src/auth, src/backup, src/bundle, src/character, src/chat, src/compressor, src/defaults, src/guided, src/identity, src/imageasset, src/library, src/lorebookmgr, src/lorebooks, src/media, src/modelinfo, src/promptbook, src/promptscope, src/quickreplies, src/scroll, src/secrets, src/seed, src/space, src/storage, src/tokenizer, src/universe, src/user |
 | `src/identity` | 1 | 1 | src/apperr |
 | `src/image` | 3 | 3 | src/api |
 | `src/imageasset` | 1 | 1 | src/fsutil |
@@ -37,7 +37,7 @@ Generated from `go list -json ./...` in `server/`.
 | `src/lorebooks` | 4 | 1 | src/textmatch |
 | `src/macros` | 1 | 1 |  |
 | `src/media` | 1 | 1 | src/fsutil |
-| `src/modelinfo` | 1 | 1 |  |
+| `src/modelinfo` | 2 | 1 |  |
 | `src/notify` | 1 | 1 |  |
 | `src/promptbook` | 1 | 1 | src/apperr, src/chatsettings, src/identity, src/library, src/notify, src/promptscope, src/refs, src/storage |
 | `src/promptscope` | 1 | 1 | src/apperr |

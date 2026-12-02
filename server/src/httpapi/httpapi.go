@@ -141,6 +141,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("GET /promptbook/{name}", h.getPromptbook)
 	mux.HandleFunc("PUT /promptbook/{name}", h.putPromptbook)
 	mux.HandleFunc("DELETE /promptbook/{name}", h.deletePromptbook)
+	mux.HandleFunc("POST /promptbook/{name}/reset", h.resetPromptbook)
 
 	// Quick replies: profile-scoped composer snippets with optional slash
 	// shortcuts.
@@ -180,6 +181,7 @@ func MountApp(mux *http.ServeMux, d Deps) {
 	mux.HandleFunc("DELETE /apis/{id}", h.deleteAPI)
 	mux.HandleFunc("GET /apis/{id}/connections", h.listAPIConnections)
 	mux.HandleFunc("GET /apis/{id}/models", h.listAPIModels)
+	mux.HandleFunc("GET /apis/{id}/providers", h.listAPIUpstreamProviders)
 	mux.HandleFunc("GET /connections", h.listConnections)
 	mux.HandleFunc("GET /connections/cache-groups", h.listConnectionCacheGroups)
 	mux.HandleFunc("POST /connections", h.createConnection)

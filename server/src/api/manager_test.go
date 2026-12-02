@@ -243,6 +243,170 @@ func TestConnectionCRUD(t *testing.T) {
 	}
 }
 
+// TestCreateConnectionSeedsImageDefaults pins the connection snapshot: image
+// and multimodal creates copy empty profile image fields, while an explicit
+// value survives and image_textgen/chat keep no image driver fields.
+func TestCreateConnectionSeedsImageDefaults(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	m.SetImageDefaults(func(context.Context) api.ImageDefaults {
+		return api.ImageDefaults{
+			TextgenPre: "PROFILE PRE", TextgenPost: "PROFILE POST",
+			FocusInstructions: map[string]string{"free": "FREE REF", "blank": ""},
+			Prompt:            "{{prompt}} style", Negative: "blurry",
+			Width: 832, Height: 1216, Steps: 30, CFG: 7,
+		}
+	})
+	account := newTestAPI(t, m)
+
+	seeded, err := m.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "seeded", APIID: account.ID,
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection image: %v", err)
+	}
+	cfg := seeded.Config
+	if cfg == nil {
+		t.Fatal("seeded image connection has no config")
+	}
+	if cfg.ImageTextgenPre != "PROFILE PRE" || cfg.ImageTextgenPost != "PROFILE POST" {
+		t.Fatalf("text defaults = %#v", cfg)
+	}
+	if cfg.ImageFocusInstructions["free"] != "FREE REF" {
+		t.Fatalf("focus defaults = %#v", cfg.ImageFocusInstructions)
+	}
+	if _, ok := cfg.ImageFocusInstructions["blank"]; !ok {
+		t.Fatalf("explicit empty focus key missing: %#v", cfg.ImageFocusInstructions)
+	}
+	if cfg.ImageWidth != 832 || cfg.ImageHeight != 1216 || cfg.ImageSteps != 30 || cfg.ImageCFG != 7 {
+		t.Fatalf("number defaults = %#v", cfg)
+	}
+	if cfg.ImagePrompt != "{{prompt}} style" || cfg.ImageNegative != "blurry" {
+		t.Fatalf("prompt defaults = %#v", cfg)
+	}
+
+	custom, err := m.CreateConnection(ctx, api.Connection{
+		Type: "multimodal", Name: "custom", APIID: account.ID,
+		Config: &api.ConnectionConfig{
+			ImageTextgenPre:        "CUSTOM PRE",
+			ImageFocusInstructions: map[string]string{"free": "MY FREE"},
+			ImageWidth:             512,
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection multimodal: %v", err)
+	}
+	if custom.Config.ImageTextgenPre != "CUSTOM PRE" || custom.Config.ImageWidth != 512 {
+		t.Fatalf("explicit values overwritten: %#v", custom.Config)
+	}
+	if custom.Config.ImageTextgenPost != "PROFILE POST" || custom.Config.ImageHeight != 1216 {
+		t.Fatalf("missing fields not seeded: %#v", custom.Config)
+	}
+	if custom.Config.ImageFocusInstructions["free"] != "MY FREE" {
+		t.Fatalf("explicit focus overwritten: %#v", custom.Config.ImageFocusInstructions)
+	}
+
+	textgen, err := m.CreateConnection(ctx, api.Connection{
+		Type: "image_textgen", Name: "textgen", APIID: account.ID,
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection image_textgen: %v", err)
+	}
+	if textgen.Config != nil &&
+		(textgen.Config.ImageTextgenPre != "" || textgen.Config.ImageWidth != 0 ||
+			len(textgen.Config.ImageFocusInstructions) > 0) {
+		t.Fatalf("image_textgen received image driver fields: %#v", textgen.Config)
+	}
+}
+
+// TestMaterializeImageDefaults pins the one-time backfill: empty rows fill,
+// explicit fields and focus keys survive, and a second sweep changes nothing.
+func TestMaterializeImageDefaults(t *testing.T) {
+	t.Parallel()
+	m := newManager(t)
+	ctx := context.Background()
+	account := newTestAPI(t, m)
+
+	empty, err := m.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "empty", APIID: account.ID,
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection empty: %v", err)
+	}
+	custom, err := m.CreateConnection(ctx, api.Connection{
+		Type: "image", Name: "custom", APIID: account.ID,
+		Config: &api.ConnectionConfig{
+			ImageTextgenPre:        "MINE",
+			ImageFocusInstructions: map[string]string{"free": "MINE"},
+			ImageWidth:             512,
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection custom: %v", err)
+	}
+	chat, err := m.CreateConnection(ctx, api.Connection{
+		Type: "chat", Name: "chat", APIID: account.ID,
+	})
+	if err != nil {
+		t.Fatalf("CreateConnection chat: %v", err)
+	}
+
+	m.SetImageDefaults(func(context.Context) api.ImageDefaults {
+		return api.ImageDefaults{
+			TextgenPre: "PROFILE PRE", TextgenPost: "PROFILE POST",
+			FocusInstructions: map[string]string{"free": "FREE REF", "blank": ""},
+			Prompt:            "{{prompt}} style", Negative: "blurry",
+			Width: 832, Height: 1216, Steps: 30, CFG: 7,
+		}
+	})
+	changed, err := m.MaterializeImageDefaults(ctx)
+	if err != nil {
+		t.Fatalf("MaterializeImageDefaults: %v", err)
+	}
+	if changed != 2 {
+		t.Fatalf("changed = %d, want 2 image rows", changed)
+	}
+
+	gotEmpty, err := m.GetConnection(ctx, empty.ID)
+	if err != nil {
+		t.Fatalf("GetConnection empty: %v", err)
+	}
+	if gotEmpty.Config.ImageTextgenPre != "PROFILE PRE" || gotEmpty.Config.ImageWidth != 832 {
+		t.Fatalf("empty row not materialized: %#v", gotEmpty.Config)
+	}
+	gotCustom, err := m.GetConnection(ctx, custom.ID)
+	if err != nil {
+		t.Fatalf("GetConnection custom: %v", err)
+	}
+	if gotCustom.Config.ImageTextgenPre != "MINE" || gotCustom.Config.ImageWidth != 512 {
+		t.Fatalf("custom values overwritten: %#v", gotCustom.Config)
+	}
+	if gotCustom.Config.ImageFocusInstructions["free"] != "MINE" {
+		t.Fatalf("custom focus overwritten: %#v", gotCustom.Config.ImageFocusInstructions)
+	}
+	if gotCustom.Config.ImageTextgenPost != "PROFILE POST" {
+		t.Fatalf("missing field not filled: %#v", gotCustom.Config)
+	}
+	gotChat, err := m.GetConnection(ctx, chat.ID)
+	if err != nil {
+		t.Fatalf("GetConnection chat: %v", err)
+	}
+	if gotChat.Config != nil &&
+		(gotChat.Config.ImageWidth != 0 || gotChat.Config.ImageTextgenPre != "" ||
+			len(gotChat.Config.ImageFocusInstructions) > 0) {
+		t.Fatalf("chat row touched: %#v", gotChat.Config)
+	}
+
+	changed, err = m.MaterializeImageDefaults(ctx)
+	if err != nil {
+		t.Fatalf("second MaterializeImageDefaults: %v", err)
+	}
+	if changed != 0 {
+		t.Fatalf("second sweep changed = %d, want 0", changed)
+	}
+}
+
 // TestResolveConnection pins the inheritance contract: base URL always
 // from the api row, model from connection config, merged headers
 // (connection-level wins per key), and secret name from the api config.

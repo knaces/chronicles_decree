@@ -2,21 +2,50 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import { overrideStyles, renderOverrideGroups, renderOverridePanel } from "./override-views";
 import type { OverrideSource } from "./override-views";
-import { imageGroups } from "./override-domains";
+import { IMAGE_KEYS, imageGroups } from "./override-domains";
 import type { ImageKey } from "./override-domains";
 import { configObject, loadProfile, saveUserConfig } from "../../state/profile";
-import { loadEffectiveConfig } from "../../state/effective";
 import { connections, connectionsFor } from "../../state/connections";
-import type { Connection } from "../../api/types";
+import { loadSeeds, resetSeedFields, seedFieldStatus } from "../../state/seeds";
+import type { Connection, SeedStatus } from "../../api/types";
 import { errorMessage } from "../../api/errors";
+
+// Profile image leaves owned by the seed units. Connection pickers, style,
+// focus_text, and trust_proxy are ordinary profile values with no shipped
+// baseline; focus comes from the numeric image unit, not image_text.
+const IMAGE_SEED_FIELDS: Partial<Record<ImageKey, { unit: string; field: string }>> = {
+  focus: { unit: "image", field: "focus" },
+  max_tokens: { unit: "image", field: "max_tokens" },
+  max_turns: { unit: "image", field: "max_turns" },
+  image_width: { unit: "image", field: "image_width" },
+  image_height: { unit: "image", field: "image_height" },
+  image_steps: { unit: "image", field: "image_steps" },
+  image_cfg: { unit: "image", field: "image_cfg" },
+  image_textgen_pre: { unit: "image_text", field: "image_textgen_pre" },
+  image_textgen_post: { unit: "image_text", field: "image_textgen_post" },
+  image_prompt: { unit: "image_text", field: "image_prompt" },
+  image_negativeprompt: { unit: "image_text", field: "image_negativeprompt" },
+};
+
+const NUMERIC_KEYS: readonly ImageKey[] = [
+  "image_connection",
+  "image_text_connection",
+  "max_tokens",
+  "max_turns",
+  "image_width",
+  "image_height",
+  "image_steps",
+  "image_cfg",
+];
 
 // Images tab: connection and prompt defaults for manual and regex images.
 export class SettingsImages extends LitElement {
   static properties = {
     _connections: { state: true },
     _f: { state: true },
+    _seeds: { state: true },
     _status: { state: true },
-    _defaults: { state: true },
+    _busy: { state: true },
   };
 
   static styles = [
@@ -34,13 +63,17 @@ export class SettingsImages extends LitElement {
 
   declare _connections: Connection[];
   declare _f: Record<string, unknown>;
+  declare _seeds: SeedStatus[];
   declare _status: string;
+  declare _busy: boolean;
 
   constructor() {
     super();
     this._connections = [];
     this._f = {};
+    this._seeds = [];
     this._status = "";
+    this._busy = false;
   }
 
   connectedCallback(): void {
@@ -50,32 +83,16 @@ export class SettingsImages extends LitElement {
 
   private async load(): Promise<void> {
     try {
-      const [profile, conns, effective] = await Promise.all([
+      const [profile, conns, seeds] = await Promise.all([
         loadProfile(),
         connections.load(),
-        loadEffectiveConfig(),
+        loadSeeds(),
       ]);
       this._connections = conns;
-      const raw = configObject(profile, "image");
-      const fallback = effective.image;
-      this._f = {
-        image_connection: raw["image_connection"] ?? fallback.image_connection,
-        image_text_connection: raw["image_text_connection"] ?? fallback.image_text_connection,
-        image_style: raw["image_style"] ?? fallback.image_style,
-        focus: raw["focus"] ?? fallback.focus,
-        focus_text: raw["focus_text"] ?? fallback.focus_text,
-        max_tokens: raw["max_tokens"] ?? fallback.max_tokens,
-        max_turns: raw["max_turns"] ?? fallback.max_turns,
-        image_textgen_pre: raw["image_textgen_pre"] ?? fallback.image_textgen_pre,
-        image_textgen_post: raw["image_textgen_post"] ?? fallback.image_textgen_post,
-        image_width: raw["image_width"] ?? fallback.image_width,
-        image_height: raw["image_height"] ?? fallback.image_height,
-        image_steps: raw["image_steps"] ?? fallback.image_steps,
-        image_cfg: raw["image_cfg"] ?? fallback.image_cfg,
-        image_prompt: raw["image_prompt"] ?? fallback.image_prompt,
-        image_negativeprompt: raw["image_negativeprompt"] ?? fallback.image_negativeprompt,
-        trust_proxy: raw["trust_proxy"] ?? fallback.trust_proxy,
-      };
+      // The profile image domain is materialized; unresolved keys stay absent
+      // so the editor never invents a stored value from an effective layer.
+      this._f = { ...configObject(profile, "image") };
+      this._seeds = seeds;
     } catch (err) {
       this._status = errorMessage(err);
     }
@@ -93,34 +110,71 @@ export class SettingsImages extends LitElement {
     return connectionsFor(this._connections, "image_text");
   }
 
+  private normalized(key: ImageKey): unknown {
+    const value = this._f[key];
+    if (value === undefined || value === null) return undefined;
+    if (key === "trust_proxy") return Boolean(value);
+    if (NUMERIC_KEYS.includes(key)) return Number(value) || 0;
+    return String(value);
+  }
+
   private async save(): Promise<void> {
+    this._busy = true;
+    this._status = "";
     try {
       const existing = configObject(await loadProfile(), "image");
       // The old automatic-trigger block is superseded by regex commands.
       delete existing["auto"];
-      await saveUserConfig({
-        image: {
-          ...existing,
-          image_connection: Number(this._f["image_connection"]) || 0,
-          image_text_connection: Number(this._f["image_text_connection"]) || 0,
-          image_style: this._f["image_style"] || "",
-          focus: this._f["focus"] || "",
-          max_tokens: Number(this._f["max_tokens"]) || 0,
-          max_turns: Number(this._f["max_turns"]) || 0,
-          image_textgen_pre: this._f["image_textgen_pre"] || "",
-          image_textgen_post: this._f["image_textgen_post"] || "",
-          image_width: Number(this._f["image_width"]) || 0,
-          image_height: Number(this._f["image_height"]) || 0,
-          image_steps: Number(this._f["image_steps"]) || 0,
-          image_cfg: Number(this._f["image_cfg"]) || 0,
-          image_prompt: this._f["image_prompt"] || "",
-          image_negativeprompt: this._f["image_negativeprompt"] || "",
-          trust_proxy: Boolean(this._f["trust_proxy"]),
-        },
-      });
+      const next: Record<string, unknown> = { ...existing };
+      // Write only resolved fields. A missing stored leaf stays absent; the
+      // old dense write could copy an effective value into the profile.
+      for (const key of IMAGE_KEYS) {
+        const value = this.normalized(key);
+        if (value !== undefined) next[key] = value;
+      }
+      const saved = await saveUserConfig({ image: next });
+      const image = saved["image"];
+      if (image && typeof image === "object") {
+        this._f = { ...(image as Record<string, unknown>) };
+      }
+      this._seeds = await loadSeeds();
       this._status = "saved";
     } catch (err) {
       this._status = errorMessage(err);
+    } finally {
+      this._busy = false;
+    }
+  }
+
+  private isOverridden(key: ImageKey): boolean {
+    const seed = IMAGE_SEED_FIELDS[key];
+    return seed ? seedFieldStatus(this._seeds, seed.unit, seed.field).edited : false;
+  }
+
+  private inheritedValue(key: ImageKey): unknown {
+    const seed = IMAGE_SEED_FIELDS[key];
+    if (!seed) return undefined;
+    const status = seedFieldStatus(this._seeds, seed.unit, seed.field);
+    return status.edited ? status.shipped : undefined;
+  }
+
+  private async resetField(key: ImageKey): Promise<void> {
+    const seed = IMAGE_SEED_FIELDS[key];
+    if (!seed || this._busy) return;
+    const before = seedFieldStatus(this._seeds, seed.unit, seed.field);
+    if (!before.edited || before.shipped === undefined) return;
+    this._busy = true;
+    this._status = "";
+    try {
+      const { seeds } = await resetSeedFields(seed.unit, [seed.field]);
+      this._seeds = seeds;
+      this._f = { ...this._f, [key]: before.shipped };
+      await loadProfile(true);
+      this._status = "reset to shipped default";
+    } catch (err) {
+      this._status = errorMessage(err);
+    } finally {
+      this._busy = false;
     }
   }
 
@@ -129,11 +183,16 @@ export class SettingsImages extends LitElement {
       { image: this.imageConnections(), text: this.textConnections() },
       "profile",
     );
-    const source: OverrideSource<ImageKey> = { get: (key) => this._f[key] };
+    const source: OverrideSource<ImageKey> = {
+      get: (key) => this._f[key],
+      inheritedValue: (key) => this.inheritedValue(key),
+      isOverridden: (key) => this.isOverridden(key),
+    };
     return renderOverridePanel({
       title: "Images",
       description:
         "Application defaults for /image requests and regex image commands. Scenarios and chats can override these.",
+      busy: this._busy,
       dirty: true,
       saveLabel: "save image defaults",
       onSave: () => void this.save(),
@@ -142,8 +201,8 @@ export class SettingsImages extends LitElement {
           groups,
           source,
           (key, value) => this.set(key, value),
-          () => undefined,
-          false,
+          (key) => void this.resetField(key),
+          true,
         )}
         ${this._status ? html`<div class="hint">${this._status}</div>` : null}
       `,

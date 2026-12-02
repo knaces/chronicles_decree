@@ -39,7 +39,7 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 | Workspace layout | `state/layout.ts` | profile `user.config.layout`; rail/prompt sizes and image-row collapse; `setLayout` mirrors, debounced `saveLayout` persists |
 | Rails | `state/rails.ts` | party/activity/media visibility; shell renders toggles, workspace consumes |
 | Cross-window sync | `state/sync.ts`, `state/changes.ts` | message schema, `DATA_CHANGED` bus, local-echo filter |
-| API client | `api/client.ts` | same-origin JSON, 401 refresh retry, `{error, code}`; `connections.cacheGroups` reads the derived cache table |
+| API client | `api/client.ts` | same-origin JSON, 401 refresh retry, `{error, code}`; `connections.cacheGroups` reads the derived cache table; model/provider catalogs cache editor pulls |
 | Defaults and seed updates | `state/defaults.ts`, `state/seeds.ts` | one cached `GET /defaults`; seed provenance/diff and the shell update banner/review |
 | Preferences | `state/preference-store.ts` | cached profile domain plus optional localStorage mirror |
 
@@ -62,7 +62,7 @@ Data: profile REST is authoritative; localStorage is an optional offline mirror 
 ## Interface
 
 - `WINDOW_KINDS`, `parseRoute`, `routeForChat`, `routeForWindow`, `openWindowFor`.
-- `api` namespaces in `api/client.ts`; `selectSyncCandidate`, `streamReply`, `streamChatSyncEvents`, `attachJob`, `parseFrame`, `loadCacheGroups`, `profileConnectionDefaults`, `profileDefaultPatch`.
+- `api` namespaces in `api/client.ts`; `selectSyncCandidate`, `streamReply`, `streamChatSyncEvents`, `attachJob`, `parseFrame`, `loadCacheGroups`, `profileConnectionDefaults`, `profileDefaultPatch`; `ModelCatalog`, `ProviderCatalog`, `isAggregateProviderProtocol`, `aggregateProviderKey` (editable aggregate-router selector).
 - `store`, `chatSync`, `chatSyncClient`, `ChatNavigator`, `ReplyRuntime`, `cancelActiveGeneration`, `composerPrefs`, `publishChange`, `subscribeChange`, `loadDefaults`, `createPreferenceStore`.
 - `current-turn-panel`, `current-turn-slot`; `GET /defaults`, `/chats/{id}/turns|images|jobs|sync`, `/chats/{id}/jobs/{jobID}/events?after=N`.
 - `?window=ui-kit`; child-window and tab lists in [routes.md](../generated/routes.md).

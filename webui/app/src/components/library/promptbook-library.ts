@@ -32,6 +32,10 @@ function placementLabel(entry: PromptbookEntry): string {
   return entry.placement === "post" ? "post" : "static";
 }
 
+function provenanceBadges(entry: PromptbookEntry): string[] {
+  return [entry.shipped ? "shipped" : "", entry.edited ? "edited" : ""].filter(Boolean);
+}
+
 // Promptbook library: searchable/filterable list + one selected editor.
 export class PromptbookLibrary extends LitElement {
   static properties = {
@@ -139,6 +143,7 @@ export class PromptbookLibrary extends LitElement {
         placementLabel(entry),
       ],
       badges: [
+        ...provenanceBadges(entry),
         this.referenced(entry.name) ? "referenced" : "",
         placementLabel(entry),
         scopeKeys(entry.scope),
@@ -225,6 +230,26 @@ export class PromptbookLibrary extends LitElement {
     }
   }
 
+  private async resetEntry(entry: PromptbookEntry): Promise<void> {
+    if (!(await confirmAction(
+      "Reset promptbook preset",
+      `Reset "${entry.name}" to the shipped text? Local edits to this entry are lost.`,
+      true,
+      "Reset",
+    ))) return;
+    try {
+      const saved = await api.promptbook.reset(entry.name);
+      toast(`reset ${displayName(saved.name)} to shipped`, "success");
+      await this.load();
+      this._selected = saved.name;
+      this.notifyChanged();
+    } catch (err) {
+      const message = errorMessage(err);
+      this._error = message;
+      toast(message, "error");
+    }
+  }
+
   private async exportEntry(name: string): Promise<void> {
     try {
       const bundle = await api.exportBundle("promptbook", name);
@@ -294,7 +319,11 @@ export class PromptbookLibrary extends LitElement {
     const entry = this._entries.find((e) => e.name === this._selected);
     if (!entry) return html`<div class="empty">Entry not found.</div>`;
     return html`
-      <h3>${displayName(entry.name)}</h3>
+      <h3>
+        ${displayName(entry.name)}
+        ${entry.shipped ? html`<span class="badge accent">shipped</span>` : null}
+        ${entry.edited ? html`<span class="badge">edited</span>` : null}
+      </h3>
       ${entry.created ? html`<div class="hint">created ${entry.created}</div>` : null}
       <form class="editor-form" @submit=${(e: Event) => this.save(e, entry)}>
         <label>name <ui-help label="promptbook name" text="Stable reference used by profiles and chats; the date-code identity is hidden here."></ui-help> <input name="name" .value=${displayName(entry.name)} disabled /></label>
@@ -322,6 +351,9 @@ export class PromptbookLibrary extends LitElement {
         <label>text <ui-help label="promptbook text" text="Instruction text inserted after card instructions and before the scenario while attached and enabled."></ui-help> <textarea name="text" .value=${entry.text} required></textarea></label>
         <div class="actions">
           <button type="submit">save</button>
+          ${entry.shipped && entry.edited
+            ? html`<button type="button" @click=${() => this.resetEntry(entry)}>reset to shipped</button>`
+            : null}
           <button type="button" @click=${() => this.exportEntry(entry.name)}>export</button>
           <button type="button" @click=${() => this.deleteEntry(entry)}>delete</button>
           <span class="hint">

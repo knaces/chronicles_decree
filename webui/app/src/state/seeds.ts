@@ -57,6 +57,33 @@ export function seedValueText(value: unknown): string {
   return JSON.stringify(value, null, 2);
 }
 
+/** One field's server-computed seed state for an editor badge/reset. */
+export interface SeedFieldStatus {
+  edited: boolean;
+  /** Shipped value; the reset target. Absent when no diff carries it. */
+  shipped?: unknown;
+  /** Current profile value; absent when the leaf is unset. */
+  current?: unknown;
+}
+
+/**
+ * Reads one leaf's provenance from the seed list. The browser only consumes
+ * the server-computed diff and edited list; it never builds a config path.
+ */
+export function seedFieldStatus(
+  seeds: SeedStatus[],
+  unit: string,
+  field: string,
+): SeedFieldStatus {
+  const seed = seeds.find((item) => item.id === unit);
+  const diff = seed?.diff?.find((item) => item.field === field);
+  return {
+    edited: seed?.edited_fields?.includes(field) ?? false,
+    shipped: diff?.shipped,
+    current: diff?.current,
+  };
+}
+
 /** Loads the profile seed provenance and update prompt. */
 export async function loadSeedUpdate(): Promise<SeedList> {
   return api.profile.seeds();
@@ -79,4 +106,15 @@ export async function reimportSeeds(
   accept = true,
 ): Promise<{ report: SeedReport; seeds: SeedStatus[]; update: SeedUpdate }> {
   return api.profile.reimportSeeds(ids, accept ? "accept" : "skip");
+}
+
+/** Per-field reset: writes only these nested leaves of one unit. */
+export async function resetSeedFields(
+  unit: string,
+  fields: string[],
+  accept = true,
+): Promise<{ report: SeedReport; seeds: SeedStatus[]; update: SeedUpdate }> {
+  return api.profile.reimportSeeds([unit], accept ? "accept" : "skip", {
+    [unit]: fields,
+  });
 }

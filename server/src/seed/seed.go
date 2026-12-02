@@ -87,6 +87,15 @@ type Report struct {
 	Skipped   []string `json:"skipped"`
 }
 
+// ReimportRequest selects the units and leaves to reset. An empty Fields entry
+// (or an empty slice for one unit) resets every leaf of that unit. Leaf paths
+// are the same dotted keys reported in Status.Diff; a scalar unit accepts its
+// domain name or "self".
+type ReimportRequest struct {
+	IDs    []string
+	Fields map[string][]string
+}
+
 // skippedVersionKey is the profile config marker holding the catalog version
 // the user chose not to reimport, mirroring the defaults_imported lifecycle
 // marker. It is not a clearable domain: clearing it would resurrect an old
@@ -143,19 +152,25 @@ func (s *Service) Units() []Unit {
 	// file. The server-side block stays application config and is not seeded.
 	if c := s.defaults.App.Compression; c.Model != "" {
 		add("compressor", "compressor", "configs/app.json#app.compression", map[string]any{
-			"enabled":       c.Enabled,
-			"rate":          c.Rate,
-			"keep_turns":    c.KeepTurns,
-			"min_chars":     c.MinChars,
-			"chunk_size":    c.ChunkSize,
-			"chunk_overlap": c.ChunkOverlap,
-			"model":         c.Model,
-			"quantize":      c.Quantize,
+			"enabled":      c.Enabled,
+			"rate":         c.Rate,
+			"keepTurns":    c.KeepTurns,
+			"minChars":     c.MinChars,
+			"chunkSize":    c.ChunkSize,
+			"chunkOverlap": c.ChunkOverlap,
+			"model":        c.Model,
+			"quantize":     c.Quantize,
 		})
 	}
 	units = append(units, promptUnits(s.defaults.User)...)
 	sort.Slice(units, func(i, j int) bool { return units[i].ID < units[j].ID })
 	return units
+}
+
+// GuidedDefaults returns the shipped guided prompt set. Guide routes compare a
+// stored profile scope to this value instead of an open-time profile snapshot.
+func (s *Service) GuidedDefaults() defaults.GuidedDefaults {
+	return s.defaults.User.Guided
 }
 
 // ApplyMissing seeds leaves the profile does not already have. It is safe to
@@ -271,7 +286,9 @@ func (s *Service) ListUpdate(ctx context.Context) ([]Status, UpdateState, error)
 			if row.Status == "migrated" && st.Status == "seeded" {
 				st.Status = "migrated"
 			}
-			if st.Outdated {
+			// A per-field reset needs the server-computed shipped baseline for
+			// an edited leaf too, not only when the whole unit is outdated.
+			if st.Outdated || len(st.EditedFields) > 0 {
 				st.Diff = diffFields(unit, current)
 			}
 		}
@@ -322,24 +339,65 @@ func (s *Service) Skip(ctx context.Context) ([]Status, UpdateState, error) {
 // Reimport applies the catalog to the selected units only. ids empty means
 // every unit. accept=false reports what would change without writing.
 func (s *Service) Reimport(ctx context.Context, ids []string, accept bool) (Report, error) {
+	return s.ReimportFields(ctx, ReimportRequest{IDs: ids}, accept)
+}
+
+// ReimportFields applies the catalog to the selected units and leaves. An
+// empty Fields entry for a unit resets every leaf of that unit. Leaf paths are
+// validated against the unit before anything is read or written, so a typo
+// cannot silently reset a sibling.
+func (s *Service) ReimportFields(ctx context.Context, req ReimportRequest, accept bool) (Report, error) {
 	units := s.Units()
-	known := make(map[string]bool, len(units))
+	byUnit := make(map[string]Unit, len(units))
 	for _, unit := range units {
-		known[unit.ID] = true
+		byUnit[unit.ID] = unit
 	}
 	selected := units
-	if len(ids) > 0 {
+	if len(req.IDs) > 0 {
 		selected = nil
-		for _, id := range ids {
-			if !known[id] {
+		seen := make(map[string]bool, len(req.IDs))
+		for _, id := range req.IDs {
+			if _, ok := byUnit[id]; !ok {
 				return Report{}, fmt.Errorf("%w: unknown seed id %q", apperr.ErrValidation, id)
 			}
-			for _, unit := range units {
-				if unit.ID == id {
-					selected = append(selected, unit)
-				}
+			if seen[id] {
+				continue
 			}
+			seen[id] = true
+			selected = append(selected, byUnit[id])
 		}
+	}
+	selectedIDs := make(map[string]bool, len(selected))
+	for _, unit := range selected {
+		selectedIDs[unit.ID] = true
+	}
+	fields := make(map[string][]string, len(req.Fields))
+	for id, list := range req.Fields {
+		unit, ok := byUnit[id]
+		if !ok {
+			return Report{}, fmt.Errorf("%w: unknown seed id %q", apperr.ErrValidation, id)
+		}
+		if !selectedIDs[id] {
+			return Report{}, fmt.Errorf("%w: fields for unselected seed %q", apperr.ErrValidation, id)
+		}
+		if len(list) == 0 {
+			continue
+		}
+		leaves := unitLeaves(unit.Value)
+		normalized := make([]string, 0, len(list))
+		seen := make(map[string]bool, len(list))
+		for _, field := range list {
+			leaf, ok := unitFieldLeaf(unit, leaves, field)
+			if !ok {
+				return Report{}, fmt.Errorf("%w: unknown seed field %q for %q", apperr.ErrValidation, field, id)
+			}
+			if seen[leaf] {
+				continue
+			}
+			seen[leaf] = true
+			normalized = append(normalized, leaf)
+		}
+		fields[id] = normalized
 	}
 	profile, err := s.users.Get(ctx)
 	if err != nil {
@@ -354,10 +412,21 @@ func (s *Service) Reimport(ctx context.Context, ids []string, accept bool) (Repo
 		byID[row.SeedID] = row
 	}
 	var report Report
+	// Several units can share one domain (numeric image + image text). Pending
+	// holds the value built so far so a later unit never drops an earlier one.
+	pending := map[string]any{}
 	patch := map[string]any{}
+	// A selected object subtree replaces the stored subtree, including keys the
+	// shipment omits. Profile config merges deeply, so the patch carries nulls
+	// for stale leaves; the final domain value alone cannot express that.
+	replacements := map[string][]string{}
+	var records []storage.ProfileSeedRecord
 	now := time.Now().Unix()
 	for _, unit := range selected {
 		current, has := domainValue(profile, unit.Domain)
+		if built, ok := pending[unit.Domain]; ok {
+			current, has = built, true
+		}
 		row, seeded := byID[unit.ID]
 		if seeded && row.SourceVersion == unit.Version &&
 			len(editedFields(unit, current, row.Fields)) == 0 {
@@ -369,14 +438,33 @@ func (s *Service) Reimport(ctx context.Context, ids []string, accept bool) (Repo
 			continue
 		}
 		next := mergeUnit(current, has, unit.Value, false)
-		patch[unit.Domain] = next
-		if err := s.store.PutProfileSeed(ctx, recordFor(unit, "seeded", now)); err != nil {
-			return report, err
+		if len(fields[unit.ID]) > 0 {
+			next = mergeUnitFields(current, has, unit.Value, fields[unit.ID])
 		}
+		for _, field := range fields[unit.ID] {
+			if value, ok := pathValue(next, field); ok {
+				if _, isObject := value.(map[string]any); isObject {
+					replacements[unit.Domain] = appendUnique(replacements[unit.Domain], field)
+				}
+			}
+		}
+		pending[unit.Domain] = next
+		patch[unit.Domain] = next
+		records = append(records, recordForFields(unit, row, next, fields[unit.ID], now))
 		report.Updated = append(report.Updated, unit.ID)
 	}
-	if len(patch) > 0 {
-		if _, err := s.users.Patch(ctx, user.ProfilePatch{Config: patch}); err != nil {
+	if len(patch) == 0 {
+		return report, nil
+	}
+	for domain, fields := range replacements {
+		original, _ := domainValue(profile, domain)
+		patch[domain] = replaceSubtreeFields(original, patch[domain], fields)
+	}
+	if _, err := s.users.Patch(ctx, user.ProfilePatch{Config: patch}); err != nil {
+		return report, err
+	}
+	for _, rec := range records {
+		if err := s.store.PutProfileSeed(ctx, rec); err != nil {
 			return report, err
 		}
 	}
@@ -465,15 +553,121 @@ func recordFor(unit Unit, status string, now int64) storage.ProfileSeedRecord {
 	}
 }
 
+// recordForFields builds provenance for a field-scoped reimport. Untouched
+// leaves keep the hash recorded by the previous seed (or the shipped hash when
+// the profile has no row yet). The unit stays outdated unless every leaf now
+// matches the current catalog, so a partial reset cannot silence an update
+// prompt for untouched old leaves.
+func recordForFields(unit Unit, previous storage.ProfileSeedRecord, current any, fields []string, now int64) storage.ProfileSeedRecord {
+	rec := recordFor(unit, "seeded", now)
+	if len(fields) == 0 {
+		return rec
+	}
+	shipped := leafHashes(unitLeaves(unit.Value))
+	seeded := make(map[string]string, len(shipped))
+	if previous.SeedID != "" {
+		for leaf, hash := range previous.Fields {
+			seeded[leaf] = hash
+		}
+	}
+	for leaf, hash := range shipped {
+		if _, ok := seeded[leaf]; !ok {
+			seeded[leaf] = hash
+		}
+	}
+	for _, leaf := range fields {
+		if hash, ok := shipped[leaf]; ok {
+			seeded[leaf] = hash
+			continue
+		}
+		prefix := leaf + "."
+		for candidate, hash := range shipped {
+			if strings.HasPrefix(candidate, prefix) {
+				seeded[candidate] = hash
+			}
+		}
+	}
+	rec.Fields = seeded
+	if previous.SeedID != "" && !unitLeavesMatch(unit, current) {
+		rec.SourceVersion = previous.SourceVersion
+	}
+	return rec
+}
+
+// unitFieldLeaf normalizes a caller field name to a unit path. It accepts a
+// scalar/array leaf, an object subtree that contains shipped leaves (for
+// example scroll.budget), or the domain name for a scalar unit. A subtree is
+// reset by replacing that object with the shipped object.
+func unitFieldLeaf(unit Unit, leaves map[string]any, field string) (string, bool) {
+	if _, ok := leaves[field]; ok {
+		return field, true
+	}
+	if _, ok := leaves["self"]; ok && field == unit.Domain {
+		return "self", true
+	}
+	prefix := field + "."
+	for leaf := range leaves {
+		if strings.HasPrefix(leaf, prefix) {
+			return field, true
+		}
+	}
+	return "", false
+}
+
+// unitLeavesMatch reports whether every shipped leaf matches the current
+// value. Extra profile keys outside the unit are ignored.
+func unitLeavesMatch(unit Unit, current any) bool {
+	flat := currentLeaves(current)
+	for leaf, value := range unitLeaves(unit.Value) {
+		got, ok := flat[leaf]
+		if !ok || hashValue(got) != hashValue(value) {
+			return false
+		}
+	}
+	return true
+}
+
 // promptUnits maps the shipped prompt/behaviour values onto their config
 // domains. The image text fields use the config names, not the file tags.
 func promptUnits(u defaults.User) []Unit {
 	return []Unit{
-		promptUnit("party_generation", "party_generation", u.PartyGeneration),
-		promptUnit("universe_generation", "universe_generation", u.UniverseGeneration),
+		promptUnit("party_generation", "party_generation", map[string]any{
+			"single":                  u.PartyGeneration.Single,
+			"single_sticky":           u.PartyGeneration.SingleSticky,
+			"group":                   u.PartyGeneration.Group,
+			"group_sticky":            u.PartyGeneration.GroupSticky,
+			"post_instruct":           u.PartyGeneration.PostInstruct,
+			"post_instruct_piggyback": u.PartyGeneration.PostInstructPiggyback,
+		}),
+		promptUnit("universe_generation", "universe_generation", map[string]any{
+			"user": map[string]any{
+				"header":         u.UniverseGeneration.User.Header,
+				"footer":         u.UniverseGeneration.User.Footer,
+				"final_instruct": u.UniverseGeneration.User.FinalInstruct,
+			},
+			"party": map[string]any{
+				"pacing": map[string]any{
+					"select": u.UniverseGeneration.Party.Pacing.Select,
+					"index":  u.UniverseGeneration.Party.Pacing.Index,
+				},
+				"header":         u.UniverseGeneration.Party.Header,
+				"footer":         u.UniverseGeneration.Party.Footer,
+				"post_instruct":  u.UniverseGeneration.Party.PostInstruct,
+				"final_instruct": u.UniverseGeneration.Party.FinalInstruct,
+			},
+		}),
 		promptUnit("db", "db", u.DB),
 		promptUnit("guided", "guided", u.Guided),
-		promptUnit("instruct_grouping", "instruct_grouping", u.InstructGrouping),
+		promptUnit("instruct_grouping", "instruct_grouping", map[string]any{
+			"instruct_system_header":   u.InstructGrouping.SystemHeader,
+			"instruct_system_footer":   u.InstructGrouping.SystemFooter,
+			"instruct_scenario_header": u.InstructGrouping.ScenarioHeader,
+			"instruct_scenario_footer": u.InstructGrouping.ScenarioFooter,
+			"instruct_static_header":   u.InstructGrouping.StaticHeader,
+			"instruct_static_footer":   u.InstructGrouping.StaticFooter,
+			"instruct_volatile_header": u.InstructGrouping.VolatileHeader,
+			"instruct_volatile_footer": u.InstructGrouping.VolatileFooter,
+		}),
 		promptUnit("party_prefix", "party_prefix", u.PartyPrefix),
 		promptUnit("party_suffix", "party_suffix", u.PartySuffix),
 		promptUnit("image_text", "image", map[string]any{
@@ -546,6 +740,157 @@ func mergeUnit(current any, has bool, seed any, onlyMissing bool) any {
 		}
 	}
 	return seed
+}
+
+// mergeUnitFields copies only the selected leaves of a seed value over the
+// current one. Unselected profile keys survive, including keys outside the
+// unit's shipped leaves. A selected field may name an object subtree (for
+// example scroll.budget): the whole subtree is replaced by the shipped value,
+// so leaves omitted from the shipment (zero values) and profile-only keys are
+// dropped.
+func mergeUnitFields(current any, has bool, seed any, fields []string) any {
+	if len(fields) == 0 {
+		return mergeUnit(current, has, seed, false)
+	}
+	seedMap, ok := seed.(map[string]any)
+	if !ok {
+		return cloneValue(seed)
+	}
+	out := map[string]any{}
+	if has {
+		if currentMap, ok := current.(map[string]any); ok {
+			out = cloneMap(currentMap)
+		}
+	}
+	for _, leaf := range fields {
+		if value, ok := lookupPath(seedMap, leaf); ok {
+			setPath(out, leaf, cloneValue(value))
+		}
+	}
+	return out
+}
+
+// pathValue reads one dotted path from any value tree.
+func pathValue(root any, path string) (any, bool) {
+	current := root
+	for _, part := range strings.Split(path, ".") {
+		next, ok := current.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		current, ok = next[part]
+		if !ok {
+			return nil, false
+		}
+	}
+	return current, true
+}
+
+// replaceSubtreeFields rewrites selected object subtrees into a merge patch:
+// shipped keys carry their value and profile-only keys carry null so the
+// deep profile merge drops them. Scalar/array selections are left as values
+// because they replace outright.
+func replaceSubtreeFields(original, next any, fields []string) any {
+	out, ok := cloneValue(next).(map[string]any)
+	if !ok {
+		return cloneValue(next)
+	}
+	for _, field := range fields {
+		value, ok := pathValue(next, field)
+		if !ok {
+			continue
+		}
+		if _, isObject := value.(map[string]any); !isObject {
+			continue
+		}
+		base, _ := pathValue(original, field)
+		setPath(out, field, replaceValue(base, value))
+	}
+	return out
+}
+
+// replaceValue builds a deep-merge replacement for one subtree: target keys
+// keep their value, and keys absent from the target become null deletions.
+func replaceValue(current, target any) any {
+	targetMap, ok := target.(map[string]any)
+	if !ok {
+		return cloneValue(target)
+	}
+	currentMap, _ := current.(map[string]any)
+	out := make(map[string]any, len(targetMap)+len(currentMap))
+	for key, value := range targetMap {
+		out[key] = replaceValue(currentMap[key], value)
+	}
+	for key := range currentMap {
+		if _, present := targetMap[key]; !present {
+			out[key] = nil
+		}
+	}
+	return out
+}
+
+func appendUnique(values []string, value string) []string {
+	for _, existing := range values {
+		if existing == value {
+			return values
+		}
+	}
+	return append(values, value)
+}
+
+// lookupPath reads one dotted leaf from a map tree.
+func lookupPath(root map[string]any, path string) (any, bool) {
+	var current any = root
+	for _, part := range strings.Split(path, ".") {
+		next, ok := current.(map[string]any)
+		if !ok {
+			return nil, false
+		}
+		current, ok = next[part]
+		if !ok {
+			return nil, false
+		}
+	}
+	return current, true
+}
+
+// setPath writes one dotted leaf into a map tree, replacing a non-map
+// intermediate value with a map.
+func setPath(dst map[string]any, path string, value any) {
+	parts := strings.Split(path, ".")
+	current := dst
+	for _, part := range parts[:len(parts)-1] {
+		next, ok := current[part].(map[string]any)
+		if !ok {
+			next = map[string]any{}
+			current[part] = next
+		}
+		current = next
+	}
+	current[parts[len(parts)-1]] = value
+}
+
+func cloneMap(src map[string]any) map[string]any {
+	out := make(map[string]any, len(src))
+	for key, value := range src {
+		out[key] = cloneValue(value)
+	}
+	return out
+}
+
+func cloneValue(value any) any {
+	switch v := value.(type) {
+	case map[string]any:
+		return cloneMap(v)
+	case []any:
+		out := make([]any, len(v))
+		for i, item := range v {
+			out[i] = cloneValue(item)
+		}
+		return out
+	default:
+		return v
+	}
 }
 
 // mergeObjects overlays seed onto current. Nested objects merge; arrays and

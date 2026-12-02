@@ -37,9 +37,9 @@
 			"venv": ""            //optional venv directory (default: companion/.venv)
 		},
 
-		// Compression defaults. Profiles may override any of these under
-		// user.config.compressor; chats can override the browser knobs with
-		// a sparse compressor patch. Keep rarely-tuned limits here.
+		// Compression defaults. The browser knobs below are materialized into
+		// user.config.compressor at profile creation; the server block configures
+		// the Go worker. Chats may override the browser knobs with a sparse patch.
 		"compression": {
 			"enabled": true,
 			"rate": 0.65,                       //fraction of tokens kept (0..1)

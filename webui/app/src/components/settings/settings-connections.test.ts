@@ -5,12 +5,14 @@ const apiMock = vi.hoisted(() => ({
   providers: { list: vi.fn() },
   clientInfo: vi.fn(),
   defaults: { get: vi.fn() },
-  apis: { list: vi.fn(), models: vi.fn() },
+  profile: { effective: vi.fn() },
+  apis: { list: vi.fn(), models: vi.fn(), providers: vi.fn() },
   connections: {
     list: vi.fn(),
     models: vi.fn(),
     test: vi.fn(),
     create: vi.fn(),
+    update: vi.fn(),
     cacheGroups: vi.fn(),
   },
   secrets: { list: vi.fn() },
@@ -29,10 +31,16 @@ vi.mock("../../state/profile", () => profileMock);
 vi.mock("../overlays/prompt-dialog", () => ({ confirmAction: vi.fn(async () => true) }));
 
 import "./settings-connections";
-import { connectionTypesFor, defaultConnectionType, detectProviderForURL } from "./connection-form-views";
+import {
+  aggregateProviderKey,
+  connectionTypesFor,
+  defaultConnectionType,
+  detectProviderForURL,
+} from "./connection-form-views";
 import type { SettingsConnections } from "./settings-connections";
 import type { CacheGroup, ProviderSpec } from "../../api/types";
 import { invalidateCacheGroups } from "../../state/connections";
+import { invalidateEffectiveConfig } from "../../state/effective";
 
 async function mount() {
   const el = document.createElement("settings-connections") as SettingsConnections;
@@ -47,10 +55,26 @@ async function mount() {
 
 beforeEach(() => {
   invalidateCacheGroups();
+  invalidateEffectiveConfig();
   profileMock.loadProfile.mockReset();
   profileMock.saveUserConfig.mockReset();
   profileMock.loadProfile.mockResolvedValue({ name: "User", note: "", config: {} });
   profileMock.saveUserConfig.mockResolvedValue({});
+  apiMock.profile.effective.mockResolvedValue({
+    defaults: {
+      image: {
+        image_textgen_pre: "profile pre",
+        image_textgen_post: "profile post",
+        image_focus_instructions: { free: "profile free reference" },
+        image_prompt: "{{prompt}} profile style",
+        image_negativeprompt: "profile negative",
+        image_width: 832,
+        image_height: 1216,
+        image_steps: 32,
+        image_cfg: 7,
+      },
+    },
+  });
   apiMock.providers.list.mockResolvedValue({
     providers: [
       {
@@ -103,6 +127,7 @@ beforeEach(() => {
     ],
   });
   apiMock.apis.models.mockResolvedValue({ models: [] });
+  apiMock.apis.providers.mockResolvedValue({ providers: [] });
   apiMock.connections.list.mockResolvedValue({
     connections: [
       {
@@ -130,16 +155,14 @@ beforeEach(() => {
   });
   apiMock.connections.models.mockResolvedValue({ models: [] });
   apiMock.connections.cacheGroups.mockResolvedValue({ groups: [] });
+  apiMock.connections.update.mockImplementation(async (id: number, payload: unknown) => ({
+    ...(payload as Record<string, unknown>),
+    id,
+  }));
   apiMock.secrets.list.mockResolvedValue({ secrets: [] });
   apiMock.defaults.get.mockResolvedValue({
     app: { port: 8080, listen: "127.0.0.1" },
-    user: {
-      image: {
-        textgen_pre: "default pre",
-        textgen_post: "default post",
-        prompt: "{{prompt}}",
-      },
-    },
+    user: { image: {} },
   });
 });
 
@@ -166,6 +189,35 @@ describe("settings connections local endpoint", () => {
     expect(text).toContain("prompt template");
     expect(text).toContain("max context length");
     expect(text).not.toContain("client address source");
+  });
+
+  it("shows the upstream provider selector only for aggregate routers", async () => {
+    const el = await mount();
+    (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 1);
+    await el.updateComplete;
+    expect(el.shadowRoot!.textContent ?? "").not.toContain("upstream provider");
+
+    (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 2);
+    await el.updateComplete;
+    expect(el.shadowRoot!.textContent ?? "").toContain("upstream provider");
+    await vi.waitFor(() => expect(apiMock.apis.providers).toHaveBeenCalledWith(2, "flux"));
+  });
+
+  it("keeps the provider field editable when the catalog is unavailable", async () => {
+    apiMock.apis.providers.mockRejectedValue(new Error("catalog offline"));
+    const el = await mount();
+    (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 2);
+    await el.updateComplete;
+    await vi.waitFor(() => {
+      if (!(el.shadowRoot?.textContent ?? "").includes("catalog offline")) {
+        throw new Error("catalog error not shown");
+      }
+    });
+    const input = el.shadowRoot!.querySelector('input[name="provider"]') as HTMLInputElement | null;
+    expect(input).not.toBeNull();
+    expect(input!.value).toBe("");
+    expect(input!.placeholder).toContain("auto");
+    expect(input!.getAttribute("list")).toBe("connectionProviderNames");
   });
 
   it("shows the saved protocol on the provider form", async () => {
@@ -350,6 +402,86 @@ describe("settings connections profile defaults", () => {
   });
 });
 
+describe("settings connections image defaults", () => {
+  function field(el: SettingsConnections, name: string): HTMLInputElement | HTMLTextAreaElement {
+    const input = el.shadowRoot!.querySelector(`[name="${name}"]`) as
+      | HTMLInputElement
+      | HTMLTextAreaElement
+      | null;
+    expect(input).not.toBeNull();
+    return input!;
+  }
+
+  async function openNewImageConnection(el: SettingsConnections): Promise<void> {
+    el.select("connection", null);
+    (el as unknown as { _connectionApiId: number })._connectionApiId = 2;
+    (el as unknown as { _connectionType: string })._connectionType = "image";
+    await el.updateComplete;
+  }
+
+  it("prefills a new image connection with the effective profile values", async () => {
+    const el = await mount();
+    await openNewImageConnection(el);
+    expect(field(el, "image_textgen_pre").value).toBe("profile pre");
+    expect(field(el, "image_textgen_post").value).toBe("profile post");
+    expect(field(el, "image_focus_free").value).toBe("profile free reference");
+    expect(field(el, "image_prompt").value).toBe("{{prompt}} profile style");
+    expect(field(el, "image_negativeprompt").value).toBe("profile negative");
+    expect(field(el, "image_width").value).toBe("832");
+    expect(field(el, "image_height").value).toBe("1216");
+    expect(field(el, "image_steps").value).toBe("32");
+    expect(field(el, "image_cfg").value).toBe("7");
+    for (const name of ["image_textgen_pre", "image_textgen_post", "image_prompt"]) {
+      expect(field(el, name).getAttribute("placeholder")).toBeNull();
+    }
+  });
+
+  it("shows the stored connection value instead of the profile default", async () => {
+    apiMock.connections.list.mockResolvedValue({
+      connections: [
+        {
+          id: 2,
+          type: "image",
+          name: "pixels",
+          api_id: 2,
+          config: {
+            model: "flux",
+            image_textgen_pre: "stored pre",
+            image_width: 512,
+          },
+        },
+      ],
+    });
+    const el = await mount();
+    el.select("connection", 2);
+    await el.updateComplete;
+    expect(field(el, "image_textgen_pre").value).toBe("stored pre");
+    expect(field(el, "image_width").value).toBe("512");
+    expect(field(el, "image_textgen_post").value).toBe("");
+    expect(field(el, "image_textgen_post").getAttribute("placeholder")).toBeNull();
+    expect(el.shadowRoot!.textContent ?? "").toContain("override");
+  });
+
+  it("resets a group to the profile image default and saves it", async () => {
+    const el = await mount();
+    el.select("connection", 2);
+    await el.updateComplete;
+    const button = el.shadowRoot!.querySelector(
+      'button.image-default-reset[data-group="text"]',
+    ) as HTMLButtonElement | null;
+    expect(button).not.toBeNull();
+    button!.click();
+    await vi.waitFor(() => expect(apiMock.connections.update).toHaveBeenCalled());
+    const [id, payload] = apiMock.connections.update.mock.calls[0] as [
+      number,
+      { config: Record<string, unknown> },
+    ];
+    expect(id).toBe(2);
+    expect(payload.config.image_textgen_pre).toBe("profile pre");
+    expect(payload.config.image_textgen_post).toBe("profile post");
+  });
+});
+
 describe("provider URL detection", () => {
   const providers: ProviderSpec[] = [
     {
@@ -389,6 +521,19 @@ describe("provider URL detection", () => {
     expect(detectProviderForURL(providers, "")).toBeUndefined();
     expect(detectProviderForURL(providers, "not a url")).toBeUndefined();
     expect(detectProviderForURL(providers, "https://example.com/v1")).toBeUndefined();
+  });
+
+  it("selects an aggregate key only for router protocols or detected URLs", () => {
+    const api = (protocol: string, connection = "") =>
+      ({ id: 1, name: protocol, protocol, connection }) as never;
+    expect(aggregateProviderKey(providers, api("openrouter"))).toBe("openrouter");
+    expect(aggregateProviderKey(providers, api("nanogpt"))).toBe("nanogpt");
+    expect(aggregateProviderKey(providers, api("openai", "https://openrouter.ai/api/v1"))).toBe(
+      "openrouter",
+    );
+    expect(aggregateProviderKey(providers, api("openai", "https://api.openai.com/v1"))).toBe("");
+    expect(aggregateProviderKey(providers, api("koboldcpp"))).toBe("");
+    expect(aggregateProviderKey(providers, undefined)).toBe("");
   });
 });
 

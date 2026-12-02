@@ -121,6 +121,23 @@ export interface ModelInfo {
   metadata_source?: string;
 }
 
+/** One upstream provider an aggregate router (OpenRouter/NanoGPT) can use. */
+export interface UpstreamProvider {
+  id: string;
+  name?: string;
+  available?: boolean;
+}
+
+export interface UpstreamProviderList {
+  providers: UpstreamProvider[];
+  protocol?: string;
+  model?: string;
+  fetched_at?: number;
+  cached?: boolean;
+  stale?: boolean;
+  error?: string;
+}
+
 export interface ProviderSpec {
   key: string;
   label: string;

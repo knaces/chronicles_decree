@@ -1,8 +1,8 @@
-// One cached /defaults payload for UI prefill and placeholders.
+// One cached /defaults payload for provenance labels and the explicit
+// defaults importer.
 //
-// The shipped text in defaults/defines is the source of truth; screens
-// show it as a placeholder and leave the stored field blank so an update can
-// change the default without rewriting user config.
+// Profile editors read materialized `user.config` values and seed provenance;
+// they must not use this file to prefill or resolve an editor value.
 import { api } from "../api/client";
 import type { Defaults } from "../api/types";
 

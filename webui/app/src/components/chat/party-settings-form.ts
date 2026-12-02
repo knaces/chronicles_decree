@@ -19,6 +19,8 @@ export class PartySettingsForm extends LitElement {
     effective: { attribute: false },
     connections: { attribute: false },
     pacingOptions: { attribute: false },
+    isFieldEdited: { attribute: false },
+    onResetField: { attribute: false },
     mode: { type: String },
   };
 
@@ -76,7 +78,28 @@ export class PartySettingsForm extends LitElement {
         display: grid;
         gap: 6px;
       }
-
+      .field-state {
+        display: inline-flex;
+        gap: 4px;
+        align-items: center;
+        margin-left: 6px;
+      }
+      .field-state .badge {
+        font-size: calc(var(--font-hint) - 1px);
+        color: var(--muted);
+        border: 1px solid var(--border);
+        border-radius: var(--radius-pill);
+        padding: 0 5px;
+      }
+      .field-state .badge.edited {
+        color: var(--accent);
+        border-color: var(--accent);
+      }
+      button.reset {
+        padding: 0 5px;
+        font-size: calc(var(--font-hint) - 1px);
+        line-height: 17px;
+      }
     `,
   ];
 
@@ -85,6 +108,9 @@ export class PartySettingsForm extends LitElement {
   declare connections: Connection[];
   declare pacingOptions: string[];
   declare mode: "profile" | "chat";
+  /** Profile mode only: seed-provenance lookup and leaf reset callbacks. */
+  declare isFieldEdited?: (unit: string, field: string) => boolean;
+  declare onResetField?: (unit: string, field: string) => void;
 
   constructor() {
     super();
@@ -92,6 +118,8 @@ export class PartySettingsForm extends LitElement {
     this.connections = [];
     this.pacingOptions = [];
     this.mode = "chat";
+    this.isFieldEdited = undefined;
+    this.onResetField = undefined;
   }
 
   private patchDraft(patch: Partial<PartySettingsDraft>): void {
@@ -102,10 +130,62 @@ export class PartySettingsForm extends LitElement {
     );
   }
 
-  private appendPlaceholder(): string {
+  private promptPlaceholder(): string {
     return this.mode === "profile"
-      ? "appended to the shipped base text"
+      ? "full profile value; empty disables this instruction"
       : "append on top of base/profile";
+  }
+
+  private promptField(
+    label: string,
+    value: string,
+    onChange: (text: string) => void,
+    seed?: { unit: string; field: string },
+  ) {
+    const profile = this.mode === "profile";
+    const edited = profile && seed && this.isFieldEdited
+      ? this.isFieldEdited(seed.unit, seed.field)
+      : false;
+    return html`
+      <label>${label}
+        ${profile && seed && this.isFieldEdited
+          ? html`<span class="field-state">
+              <span class="badge ${edited ? "edited" : ""}">${edited ? "edited" : "default"}</span>
+              ${edited && this.onResetField
+                ? html`<button
+                    type="button"
+                    class="reset"
+                    @click=${(e: Event) => {
+                      e.preventDefault();
+                      this.onResetField!(seed.unit, seed.field);
+                    }}
+                  >
+                    reset
+                  </button>`
+                : null}
+            </span>`
+          : null}
+        <textarea
+          placeholder=${this.promptPlaceholder()}
+          .value=${value}
+          @change=${(e: Event) => onChange((e.target as HTMLTextAreaElement).value)}
+        ></textarea>
+      </label>
+    `;
+  }
+
+  private wrapFields(
+    headerKey: "user_header" | "party_header",
+    footerKey: "user_footer" | "party_footer",
+    finalKey: "user_final" | "party_final",
+    finalLabel: string,
+  ) {
+    const prefix = headerKey === "user_header" ? "user" : "party";
+    return html`
+      ${this.promptField("header", this.draft[headerKey], (text) => this.patchDraft({ [headerKey]: text } as Partial<PartySettingsDraft>), { unit: "universe_generation", field: `${prefix}.header` })}
+      ${this.promptField("footer", this.draft[footerKey], (text) => this.patchDraft({ [footerKey]: text } as Partial<PartySettingsDraft>), { unit: "universe_generation", field: `${prefix}.footer` })}
+      ${this.promptField(finalLabel, this.draft[finalKey], (text) => this.patchDraft({ [finalKey]: text } as Partial<PartySettingsDraft>), { unit: "universe_generation", field: `${prefix}.final_instruct` })}
+    `;
   }
 
   private connectionSelect(
@@ -131,32 +211,6 @@ export class PartySettingsForm extends LitElement {
         @change=${(e: CustomEvent<{ key: string | number }>) =>
           onChange(Number(e.detail.key) || 0)}
       ></ui-picker>
-    `;
-  }
-
-  private promptField(
-    label: string,
-    value: string,
-    onChange: (text: string) => void,
-    effectiveHint?: string,
-  ) {
-    return html`
-      <label>${label}
-        <textarea
-          placeholder=${this.appendPlaceholder()}
-          .value=${value}
-          @change=${(e: Event) => onChange((e.target as HTMLTextAreaElement).value)}
-        ></textarea>
-        ${effectiveHint !== undefined ? html`<span class="muted">${effectiveHint}</span>` : null}
-      </label>
-    `;
-  }
-
-  private wrapFields(headerKey: "user_header" | "party_header", footerKey: "user_footer" | "party_footer", finalKey: "user_final" | "party_final", finalLabel: string) {
-    return html`
-      ${this.promptField("header", this.draft[headerKey], (text) => this.patchDraft({ [headerKey]: text } as Partial<PartySettingsDraft>))}
-      ${this.promptField("footer", this.draft[footerKey], (text) => this.patchDraft({ [footerKey]: text } as Partial<PartySettingsDraft>))}
-      ${this.promptField(finalLabel, this.draft[finalKey], (text) => this.patchDraft({ [finalKey]: text } as Partial<PartySettingsDraft>))}
     `;
   }
 
@@ -275,12 +329,12 @@ export class PartySettingsForm extends LitElement {
           </div>
           <details class="sets">
             <summary>Instruction sets</summary>
-            ${this.promptField("single instruction", d.single, (text) => this.patchDraft({ single: text }))}
-            ${this.promptField("single sticky instruction", d.single_sticky, (text) => this.patchDraft({ single_sticky: text }))}
-            ${this.promptField("group instruction", d.group, (text) => this.patchDraft({ group: text }))}
-            ${this.promptField("group sticky instruction", d.group_sticky, (text) => this.patchDraft({ group_sticky: text }))}
-            ${this.promptField("post instruction", d.party_post, (text) => this.patchDraft({ party_post: text }))}
-            ${this.promptField("piggyback post instruction", d.party_post_piggyback, (text) => this.patchDraft({ party_post_piggyback: text }))}
+            ${this.promptField("single instruction", d.single, (text) => this.patchDraft({ single: text }), { unit: "party_generation", field: "single" })}
+            ${this.promptField("single sticky instruction", d.single_sticky, (text) => this.patchDraft({ single_sticky: text }), { unit: "party_generation", field: "single_sticky" })}
+            ${this.promptField("group instruction", d.group, (text) => this.patchDraft({ group: text }), { unit: "party_generation", field: "group" })}
+            ${this.promptField("group sticky instruction", d.group_sticky, (text) => this.patchDraft({ group_sticky: text }), { unit: "party_generation", field: "group_sticky" })}
+            ${this.promptField("post instruction", d.party_post, (text) => this.patchDraft({ party_post: text }), { unit: "party_generation", field: "post_instruct" })}
+            ${this.promptField("piggyback post instruction", d.party_post_piggyback, (text) => this.patchDraft({ party_post_piggyback: text }), { unit: "party_generation", field: "post_instruct_piggyback" })}
             <div class="hint">
               Sticky variants replace the top instruction when trigger mode is sticky. The piggyback post
               reinforces the turn format when the cached universe prefix pushes the top instruction down.
@@ -342,7 +396,7 @@ export class PartySettingsForm extends LitElement {
             <details>
               <summary>party reaction <span class="muted">(separate universe → party calls)</span></summary>
               ${this.wrapFields("party_header", "party_footer", "party_final", "final instruction")}
-              ${this.promptField("post instruction", d.party_post_instruct, (text) => this.patchDraft({ party_post_instruct: text }))}
+              ${this.promptField("post instruction", d.party_post_instruct, (text) => this.patchDraft({ party_post_instruct: text }), { unit: "universe_generation", field: "party.post_instruct" })}
             </details>
           </details>
         </section>

@@ -399,6 +399,7 @@ Defined in `server/src/httpapi/seed_routes.go`.
 | Field | JSON | Type | Notes |
 |---|---|---|---|
 | `IDs` | `ids` | `[]string` |  |
+| `Fields` | `fields` | `map[string][]string` |  |
 | `Mode` | `mode` | `string` |  |
 
 ## `turnEditingRequest`

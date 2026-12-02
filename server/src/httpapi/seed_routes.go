@@ -22,10 +22,12 @@ type seedList struct {
 }
 
 // seedReimportRequest selects the units to reset. An empty ids list means every
-// unit; mode is "accept" (write) or "skip" (report only).
+// unit; mode is "accept" (write) or "skip" (report only). Fields narrows one
+// unit to specific dotted leaves (an empty list means every leaf).
 type seedReimportRequest struct {
-	IDs  []string `json:"ids"`
-	Mode string   `json:"mode"`
+	IDs    []string            `json:"ids"`
+	Fields map[string][]string `json:"fields,omitempty"`
+	Mode   string              `json:"mode"`
 }
 
 type seedReimportResult struct {
@@ -91,7 +93,10 @@ func (h *handlers) reimportProfileSeeds(w http.ResponseWriter, r *http.Request) 
 		default:
 			return nil, fmt.Errorf("%w: mode must be accept or skip", apperr.ErrValidation)
 		}
-		report, err := h.deps.Seeds.Reimport(ctx, req.IDs, accept)
+		report, err := h.deps.Seeds.ReimportFields(ctx, seed.ReimportRequest{
+			IDs:    req.IDs,
+			Fields: req.Fields,
+		}, accept)
 		if err != nil {
 			return nil, err
 		}
@@ -128,10 +133,14 @@ type effectiveConfig struct {
 	Seeds       []seed.Status        `json:"seeds"`
 }
 
-// effectiveDefaults carries the shipped values behind the layers so an editor
-// can render "inherit" without mirroring them in the browser.
+// effectiveDefaults carries the values behind the editors: party is the
+// built-in baseline, image is the resolved profile image layer. An editor can
+// render inheritance without mirroring either in the browser.
 type effectiveDefaults struct {
 	Party chat.PartySettings `json:"party"`
+	// Image is the resolved profile image layer (before connection/scenario
+	// customization). New image connections snapshot it; editors prefill it.
+	Image chat.ImageSettings `json:"image"`
 }
 
 // getEffectiveConfig returns the profile-effective values plus seed provenance.
@@ -149,6 +158,7 @@ func (h *handlers) getEffectiveConfig(w http.ResponseWriter, r *http.Request) {
 		Party:   h.deps.Chats.ProfilePartySettings(ctx),
 		Defaults: effectiveDefaults{
 			Party: chat.DefaultPartySettings(),
+			Image: h.deps.Chats.ProfileImageDefaults(ctx),
 		},
 		Scroll: h.effectiveScroll(ctx),
 	}

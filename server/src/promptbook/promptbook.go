@@ -42,6 +42,30 @@ const (
 	PlacementPost        = "post"
 )
 
+// PresetNamesKey is the internal profile config key mapping a shipped preset
+// display name to the canonical entry name seeded for it. It is lifecycle
+// state: Clear names reject it and profile reset clears it with the presets.
+const PresetNamesKey = "defaults_promptbook_names"
+
+// PresetNames decodes that map. It accepts both the decoded JSON object shape
+// and a direct map[string]string, and drops non-string values.
+func PresetNames(config map[string]any) map[string]string {
+	out := map[string]string{}
+	switch raw := config[PresetNamesKey].(type) {
+	case map[string]string:
+		for preset, name := range raw {
+			out[preset] = name
+		}
+	case map[string]any:
+		for preset, value := range raw {
+			if name, ok := value.(string); ok {
+				out[preset] = name
+			}
+		}
+	}
+	return out
+}
+
 // Entry is one promptbook supplement bundle.
 type Entry struct {
 	// Name is the unique reference key used by profiles/chats. It is the

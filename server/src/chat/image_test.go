@@ -271,6 +271,52 @@ func TestEffectiveImageSettingsPrecedence(t *testing.T) {
 	}
 }
 
+// TestProfileImageDefaultsSkipsConnectionCustomization pins the profile image
+// layer used for connection seeding: it resolves defaults -> profile only, so
+// a target connection's model variables cannot leak into the default block.
+func TestProfileImageDefaultsSkipsConnectionCustomization(t *testing.T) {
+	t.Parallel()
+	m, _, store, _, _ := newImageStack(t)
+	ctx := context.Background()
+
+	apis := api.New(store)
+	conns, err := apis.ListConnections(ctx, "image")
+	if err != nil || len(conns) != 1 {
+		t.Fatalf("image connections = %d, err=%v", len(conns), err)
+	}
+	conns[0].Config.ImageWidth = 832
+	if _, err := apis.UpdateConnection(ctx, conns[0].ID, conns[0]); err != nil {
+		t.Fatalf("UpdateConnection: %v", err)
+	}
+	users := user.New(store)
+	if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
+		"image": map[string]any{
+			"image_connection":         float64(conns[0].ID),
+			"image_width":              float64(640),
+			"image_textgen_pre":        "",
+			"image_focus_instructions": map[string]any{"npc": "PROFILE NPC"},
+		},
+	}}); err != nil {
+		t.Fatalf("profile image: %v", err)
+	}
+	m.SetCharacterDeps(nil, users)
+
+	defaults := m.ProfileImageDefaults(ctx)
+	if defaults.Width != 640 {
+		t.Fatalf("profile image default width = %d, want 640", defaults.Width)
+	}
+	if defaults.TextgenPre != "" {
+		t.Fatalf("explicit empty profile text should disable: %q", defaults.TextgenPre)
+	}
+	if len(defaults.FocusInstructions) != 1 || defaults.FocusInstructions["npc"] != "PROFILE NPC" {
+		t.Fatalf("profile focus map = %+v", defaults.FocusInstructions)
+	}
+	resolved := m.ProfileImageSettings(ctx)
+	if resolved.Width != 832 {
+		t.Fatalf("ProfileImageSettings should include connection defaults: width = %d", resolved.Width)
+	}
+}
+
 // TestImageConnectionOverrideUsesThatConnectionsDefaults pins C-12: switching
 // a chat's image target connection applies the new connection's model
 // defaults, not the profile connection's.

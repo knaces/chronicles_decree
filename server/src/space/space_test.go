@@ -182,6 +182,9 @@ func TestSpaceResetKeepsConnections(t *testing.T) {
 	if err != nil {
 		t.Fatalf("profile: %v", err)
 	}
+	if names := promptbook.PresetNames(profile.Config); names["Image trigger"] != entries[0].Name {
+		t.Fatalf("reset preset name map = %#v, want %q", names, entries[0].Name)
+	}
 	if profile.Config["defaults_seeded"] != true || profile.Config["defaults_imported"] != nil {
 		t.Fatalf("markers = %#v", profile.Config)
 	}
@@ -436,6 +439,9 @@ func TestSpaceSeedsDefaultPromptbookRefs(t *testing.T) {
 	if profile.Config["defaults_promptbook_refs_seeded"] != true {
 		t.Fatalf("seed marker = %#v", profile.Config["defaults_promptbook_refs_seeded"])
 	}
+	if names := promptbook.PresetNames(profile.Config); names["User agency"] != refs[0] {
+		t.Fatalf("preset name map = %#v, want %q", names, refs[0])
+	}
 	entry, err := sp.Promptbooks.Get(ctx, refs[0])
 	if err != nil {
 		t.Fatalf("seeded entry: %v", err)
@@ -534,6 +540,81 @@ func TestSpaceBackfillKeepsPromptbookShape(t *testing.T) {
 	}
 	if len(refs) != 1 || refs[0] != got.Name {
 		t.Fatalf("backfilled refs = %#v", profile.Config["promptbook"])
+	}
+}
+
+// TestSpaceBackfillsPromptbookPresetNames pins the one-time map backfill for
+// profiles seeded before canonical-name provenance existed: existing presets
+// map, a deleted preset stays unmapped.
+func TestSpaceBackfillsPromptbookPresetNames(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	presets := []defaults.PromptbookPreset{
+		{
+			Name: "User agency", Text: "# {{user}}", DefaultRef: true,
+			Placement: "post", Scope: []string{"user"},
+			CreatedBy: "System", Version: "1.0.0",
+		},
+		{
+			Name: "Image trigger", Text: "include one <image> block",
+			CreatedBy: "System", Version: "1.0.0",
+		},
+	}
+	base := defaults.Defaults{User: defaults.User{Promptbook: presets}}
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr.Close(context.Background())
+	ctx := context.Background()
+
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	entries, err := sp.Promptbooks.List(ctx)
+	if err != nil {
+		t.Fatalf("promptbook list: %v", err)
+	}
+	want := map[string]string{}
+	for _, entry := range entries {
+		want[identity.DisplayName(entry.Name)] = entry.Name
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	for display, canonical := range want {
+		if got := promptbook.PresetNames(profile.Config)[display]; got != canonical {
+			t.Fatalf("seeded map[%q] = %q, want %q", display, got, canonical)
+		}
+	}
+
+	// Simulate a pre-map profile and a deleted preset. Backfill records only
+	// the preset that still exists.
+	if err := sp.Promptbooks.Delete(ctx, want["Image trigger"]); err != nil {
+		t.Fatalf("delete preset: %v", err)
+	}
+	if _, err := sp.Profile.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		promptbook.PresetNamesKey: nil,
+	}}); err != nil {
+		t.Fatalf("clear map: %v", err)
+	}
+	mgr.Close(ctx)
+
+	mgr2 := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr2.Close(ctx)
+	sp2, err := mgr2.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space 2: %v", err)
+	}
+	profile, err = sp2.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile 2: %v", err)
+	}
+	names := promptbook.PresetNames(profile.Config)
+	if names["User agency"] != want["User agency"] {
+		t.Fatalf("backfilled map = %#v", names)
+	}
+	if _, ok := names["Image trigger"]; ok {
+		t.Fatalf("deleted preset was mapped: %#v", names)
 	}
 }
 
@@ -744,6 +825,111 @@ func TestSpaceConsumesLegacyPromptSnapshot(t *testing.T) {
 // TestSpaceMaterializesScroll pins C3 slice 2: Scroll and the browser
 // compression knobs are seeded into user.config, and the effective Scroll
 // settings come from that profile value (an edit survives a reopen).
+// TestSpaceMaterializesConnectionImageDefaultsOnce pins the one-time backfill:
+// an existing image connection snapshots the profile image layer, the marker
+// prevents a second sweep, and a profile reset keeps both the marker and the
+// stored snapshot.
+func TestSpaceMaterializesConnectionImageDefaultsOnce(t *testing.T) {
+	t.Parallel()
+	data := t.TempDir()
+	base := defaults.Defaults{User: defaults.User{Image: defaults.ImageDefaults{
+		TextgenPre: "PROFILE PRE", TextgenPost: "PROFILE POST",
+		FocusInstructions: map[string]string{"free": "FREE REF", "blank": ""},
+		Prompt:            "{{prompt}} style", Negative: "blurry",
+	}}}
+	ctx := context.Background()
+	dir := filepath.Join(data, "users", "1")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	store, err := storage.Open(dir)
+	if err != nil {
+		t.Fatalf("prepare store: %v", err)
+	}
+	if err := store.UpdateUser(ctx, storage.UserRecord{ID: 1, Name: "User"}); err != nil {
+		t.Fatalf("prepare profile: %v", err)
+	}
+	account, err := store.CreateAPI(ctx, storage.APIRecord{
+		Name: "openai", Connection: "https://api.openai.com/v1", API: "openai",
+	})
+	if err != nil {
+		t.Fatalf("prepare api: %v", err)
+	}
+	legacy, err := store.CreateConnection(ctx, storage.ConnectionRecord{
+		Type: "image", Name: "legacy", APIID: account.ID, Config: json.RawMessage(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("prepare legacy connection: %v", err)
+	}
+	if err := store.Close(); err != nil {
+		t.Fatalf("prepare close: %v", err)
+	}
+
+	mgr := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	sp, err := mgr.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space: %v", err)
+	}
+	got, err := sp.APIs.GetConnection(ctx, legacy.ID)
+	if err != nil {
+		t.Fatalf("legacy connection: %v", err)
+	}
+	if got.Config == nil || got.Config.ImageTextgenPre != "PROFILE PRE" ||
+		got.Config.ImageWidth != 1024 || got.Config.ImageSteps != 28 || got.Config.ImageCFG != 6.5 {
+		t.Fatalf("legacy connection not materialized: %#v", got.Config)
+	}
+	if got.Config.ImageFocusInstructions["free"] != "FREE REF" {
+		t.Fatalf("focus map not materialized: %#v", got.Config.ImageFocusInstructions)
+	}
+	profile, err := sp.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if profile.Config["connection_image_materialized"] != true {
+		t.Fatalf("marker = %#v", profile.Config["connection_image_materialized"])
+	}
+
+	// A row created after the sweep is not backfilled by the next open.
+	later, err := sp.Store.CreateConnection(ctx, storage.ConnectionRecord{
+		Type: "image", Name: "later", APIID: account.ID, Config: json.RawMessage(`{}`),
+	})
+	if err != nil {
+		t.Fatalf("later connection: %v", err)
+	}
+	mgr.Close(ctx)
+
+	mgr2 := NewManager(data, t.TempDir(), "", base, api.NewClient())
+	defer mgr2.Close(ctx)
+	sp2, err := mgr2.Get(ctx, 1)
+	if err != nil {
+		t.Fatalf("space 2: %v", err)
+	}
+	laterGot, err := sp2.APIs.GetConnection(ctx, later.ID)
+	if err != nil {
+		t.Fatalf("later connection: %v", err)
+	}
+	if laterGot.Config == nil || laterGot.Config.ImageWidth != 0 {
+		t.Fatalf("second sweep ran after the marker: %#v", laterGot.Config)
+	}
+	if _, err := sp2.Reset(ctx, false); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	profile, err = sp2.Profile.Get(ctx)
+	if err != nil {
+		t.Fatalf("profile after reset: %v", err)
+	}
+	if profile.Config["connection_image_materialized"] != true {
+		t.Fatalf("reset cleared the marker: %#v", profile.Config["connection_image_materialized"])
+	}
+	kept, err := sp2.APIs.GetConnection(ctx, legacy.ID)
+	if err != nil {
+		t.Fatalf("connection after reset: %v", err)
+	}
+	if kept.Config == nil || kept.Config.ImageTextgenPre != "PROFILE PRE" {
+		t.Fatalf("reset rewrote the connection snapshot: %#v", kept.Config)
+	}
+}
+
 func TestSpaceMaterializesScroll(t *testing.T) {
 	t.Parallel()
 	data := t.TempDir()

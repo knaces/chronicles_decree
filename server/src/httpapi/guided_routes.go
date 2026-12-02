@@ -10,6 +10,7 @@ import (
 	"chronicles-decree/server/src/apperr"
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/guided"
+	"chronicles-decree/server/src/seed"
 	"chronicles-decree/server/src/tokenizer"
 )
 
@@ -41,8 +42,8 @@ type guidedPreviewResponse struct {
 	Sections  []guidedPreviewSection `json:"sections"`
 }
 
-// guidedScopeView is one editable guide and whether the profile overrides the
-// seeded base.
+// guidedScopeView is one editable guide and whether its stored value differs
+// from the shipped guide.
 type guidedScopeView struct {
 	Kind     guided.Kind `json:"kind"`
 	Template string      `json:"template"`
@@ -63,7 +64,7 @@ type guidedSaveRequest struct {
 // guidedTemplateKinds are the scopes with an editable prose template.
 var guidedTemplateKinds = []guided.Kind{guided.KindUniverse, guided.KindScenario, guided.KindGreeting}
 
-// guideFor returns the seeded scope from the profile prompt snapshot.
+// guideFor returns one shipped scope from a guided prompt set.
 func guideFor(base defaults.GuidedDefaults, kind guided.Kind) defaults.GuidedPrompt {
 	switch kind {
 	case guided.KindUniverse:
@@ -79,10 +80,23 @@ func guideFor(base defaults.GuidedDefaults, kind guided.Kind) defaults.GuidedPro
 	}
 }
 
-// effectiveGuide overlays user.config.guided.<scope> on the seeded base. A
-// blank override field inherits the base value.
+// shippedGuides is the untouched seed catalog. It must not come from
+// h.deps.Defaults.User.Guided: a live space replaces that snapshot with the
+// profile's materialized values, which would hide an edit or report a reset as
+// still custom.
+func (h *handlers) shippedGuides() defaults.GuidedDefaults {
+	if h.deps.Seeds != nil {
+		return h.deps.Seeds.GuidedDefaults()
+	}
+	return h.deps.Defaults.User.Guided
+}
+
+// effectiveGuide overlays user.config.guided.<scope> on the shipped base. A
+// blank override field inherits the base value; Custom means the resolved
+// guide differs from the shipped text, not that an override key exists.
 func (h *handlers) effectiveGuide(ctx context.Context, kind guided.Kind) (defaults.GuidedPrompt, bool, error) {
-	guide := guideFor(h.deps.Defaults.User.Guided, kind)
+	shipped := guideFor(h.shippedGuides(), kind)
+	guide := shipped
 	if h.deps.Users == nil {
 		return guide, false, nil
 	}
@@ -95,15 +109,13 @@ func (h *handlers) effectiveGuide(ctx context.Context, kind guided.Kind) (defaul
 	if raw == nil {
 		return guide, false, nil
 	}
-	custom := false
 	if template, _ := raw["template"].(string); strings.TrimSpace(template) != "" {
 		guide.Template = template
-		custom = true
 	}
 	if schema, _ := raw["schema"].(string); strings.TrimSpace(schema) != "" {
 		guide.Schema = schema
-		custom = true
 	}
+	custom := guide.Template != shipped.Template || guide.Schema != shipped.Schema
 	return guide, custom, nil
 }
 
@@ -319,7 +331,9 @@ func (h *handlers) putGuided(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-// deleteGuided clears one profile override, restoring the seeded guide.
+// deleteGuided resets one scope through seed provenance when the catalog is
+// wired, so the stored leaves match the shipped guide and read as seeded. A
+// stack without seeds (tests) falls back to clearing the profile override.
 func (h *handlers) deleteGuided(w http.ResponseWriter, r *http.Request) {
 	kind, err := guided.ParseKind(r.PathValue("kind"))
 	if handleErr(w, err) {
@@ -329,7 +343,17 @@ func (h *handlers) deleteGuided(w http.ResponseWriter, r *http.Request) {
 		writeError(w, fmt.Errorf("%w: %s is not an editable guide", apperr.ErrValidation, kind))
 		return
 	}
-	if _, err := h.deps.Users.ClearGuided(r.Context(), string(kind)); handleErr(w, err) {
+	if h.deps.Seeds != nil {
+		if _, err := h.deps.Seeds.ReimportFields(r.Context(), seed.ReimportRequest{
+			IDs: []string{"guided"},
+			Fields: map[string][]string{
+				"guided": {string(kind) + ".template", string(kind) + ".schema"},
+			},
+		}, true); err != nil {
+			writeError(w, err)
+			return
+		}
+	} else if _, err := h.deps.Users.ClearGuided(r.Context(), string(kind)); handleErr(w, err) {
 		return
 	}
 	view, err := h.guidedScope(r.Context(), kind)

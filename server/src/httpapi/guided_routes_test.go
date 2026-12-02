@@ -1,6 +1,7 @@
 package httpapi_test
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -8,6 +9,10 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"chronicles-decree/server/src/httpapi"
+	"chronicles-decree/server/src/seed"
+	"chronicles-decree/server/src/user"
 )
 
 const guidedUniverseJSON = `{"name":"7L7_Glass Harbor","note":"n","tags":["mystery"],
@@ -274,6 +279,12 @@ func TestGuidedCardGeneration(t *testing.T) {
 	if len(scopes) != 3 {
 		t.Fatalf("guided scopes = %v", scopes)
 	}
+	for _, raw := range scopes {
+		scope, _ := raw.(map[string]any)
+		if scope["custom"] == true {
+			t.Fatalf("fresh guide should read as seeded: %v", scope)
+		}
+	}
 	res = doJSON(t, http.MethodPut, ts.URL+"/guided/scenario",
 		`{"template":"CUSTOM\n{{scenario_schema}}\n{{IF UR:## Ask}}","schema":"{\"name\":\"x\"}"}`)
 	if res.StatusCode != http.StatusOK {
@@ -320,5 +331,117 @@ func TestGuidedCardGeneration(t *testing.T) {
 	res.Body.Close()
 	if body["code"] != "upstream" {
 		t.Fatalf("provider failure code = %v, want upstream", body["code"])
+	}
+}
+
+// TestGuidedScopeSeedReset pins the value-based custom flag and the seeded
+// reset path: a fresh seeded profile reads as seeded, an edit reads as custom,
+// and DELETE reimports only that scope's template/schema leaves.
+func TestGuidedScopeSeedReset(t *testing.T) {
+	t.Parallel()
+	deps := newTestDeps(t, writeFixtureTree(t))
+	deps.Seeds = seed.New(deps.Defaults, deps.Store, deps.Users)
+	ctx := context.Background()
+	if _, err := deps.Users.Update(ctx, user.Profile{Name: "Tester"}); err != nil {
+		t.Fatalf("profile: %v", err)
+	}
+	if err := deps.Seeds.ApplyMissing(ctx); err != nil {
+		t.Fatalf("ApplyMissing: %v", err)
+	}
+	mux := http.NewServeMux()
+	httpapi.Mount(mux, deps)
+	ts := httptest.NewServer(mux)
+	t.Cleanup(ts.Close)
+
+	readScope := func(kind string) map[string]any {
+		t.Helper()
+		res := doJSON(t, http.MethodGet, ts.URL+"/guided", "")
+		if res.StatusCode != http.StatusOK {
+			res.Body.Close()
+			t.Fatalf("get guided = %d", res.StatusCode)
+		}
+		body := decodeBody(t, res)
+		res.Body.Close()
+		scopes, _ := body["scopes"].([]any)
+		for _, raw := range scopes {
+			scope, _ := raw.(map[string]any)
+			if scope["kind"] == kind {
+				return scope
+			}
+		}
+		t.Fatalf("scope %q missing: %v", kind, body)
+		return nil
+	}
+	putGuide := func(kind, template, schema string) map[string]any {
+		t.Helper()
+		payload, _ := json.Marshal(map[string]string{"template": template, "schema": schema})
+		res := doJSON(t, http.MethodPut, ts.URL+"/guided/"+kind, string(payload))
+		if res.StatusCode != http.StatusOK {
+			res.Body.Close()
+			t.Fatalf("put %s = %d", kind, res.StatusCode)
+		}
+		body := decodeBody(t, res)
+		res.Body.Close()
+		return body
+	}
+
+	if scope := readScope("scenario"); scope["custom"] == true {
+		t.Fatalf("fresh seeded guide reported custom: %v", scope)
+	}
+
+	putGuide("universe", "UNIVERSE EDIT\n{{universe_schema}}", `{"name":"u"}`)
+	if scope := putGuide("scenario", "SCENARIO EDIT\n{{scenario_schema}}", `{"name":"s"}`); scope["custom"] != true {
+		t.Fatalf("edited guide should report custom: %v", scope)
+	}
+
+	// Reset only the scenario leaves; the universe edit must survive.
+	res := doJSON(t, http.MethodDelete, ts.URL+"/guided/scenario", "")
+	if res.StatusCode != http.StatusOK {
+		res.Body.Close()
+		t.Fatalf("delete guided = %d", res.StatusCode)
+	}
+	reset := decodeBody(t, res)
+	res.Body.Close()
+	if reset["custom"] == true {
+		t.Fatalf("reset guide still custom: %v", reset)
+	}
+	if got := reset["template"].(string); got != deps.Seeds.GuidedDefaults().Scenario.Template {
+		t.Fatalf("reset template = %q, want shipped", got)
+	}
+	universe := readScope("universe")
+	if universe["custom"] != true || !strings.Contains(universe["template"].(string), "UNIVERSE EDIT") {
+		t.Fatalf("scoped reset touched another guide: %v", universe)
+	}
+
+	list, err := deps.Seeds.List(ctx)
+	if err != nil {
+		t.Fatalf("list seeds: %v", err)
+	}
+	guidedStatus := seed.Status{}
+	for _, status := range list {
+		if status.ID == "guided" {
+			guidedStatus = status
+		}
+	}
+	for _, field := range guidedStatus.EditedFields {
+		if strings.HasPrefix(field, "scenario.") {
+			t.Fatalf("scenario leaves still edited after reset: %v", guidedStatus.EditedFields)
+		}
+	}
+	if !strings.Contains(strings.Join(guidedStatus.EditedFields, ","), "universe.template") {
+		t.Fatalf("universe edit should remain in provenance: %v", guidedStatus.EditedFields)
+	}
+
+	if scope := putGuide("universe", deps.Seeds.GuidedDefaults().Universe.Template, deps.Seeds.GuidedDefaults().Universe.Schema); scope["custom"] == true {
+		t.Fatalf("restored universe still custom: %v", scope)
+	}
+	list, err = deps.Seeds.List(ctx)
+	if err != nil {
+		t.Fatalf("list seeds after restore: %v", err)
+	}
+	for _, status := range list {
+		if status.ID == "guided" && (status.Status != "seeded" || len(status.EditedFields) != 0) {
+			t.Fatalf("guided provenance after restore = %+v", status)
+		}
 	}
 }

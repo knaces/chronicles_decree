@@ -13,28 +13,6 @@ export interface InstructGrouping {
   instruct_volatile_footer?: string;
 }
 
-export interface CompressionDefaults {
-  enabled?: boolean;
-  rate?: number;
-  keep_turns?: number;
-  min_chars?: number;
-  chunk_size?: number;
-  chunk_overlap?: number;
-  model?: string;
-  quantize?: string;
-  server?: {
-    enabled?: boolean;
-    provider?: string;
-    endpoint?: string;
-    model?: string;
-    quantize?: string;
-    timeout_secs?: number;
-    max_per_scan?: number;
-    force_tokens?: string[];
-    drop_consecutive?: boolean;
-  };
-}
-
 export interface ImageDefaults {
   textgen_pre?: string;
   textgen_post?: string;
@@ -44,7 +22,7 @@ export interface ImageDefaults {
 }
 
 export interface Defaults {
-  app: { port: number; listen: string; compression?: CompressionDefaults };
+  app: { port: number; listen: string };
   /**
    * Loader provenance: dotted group/key -> the file that last set it
    * (`defines/...`, `configs/...`, or `override/...`). UI-only labels.
@@ -180,6 +158,10 @@ export interface PromptbookEntry {
   updated_at?: number;
   /** Decoded creation date (YYYY-MM-DD) from the name code. */
   created?: string;
+  /** True only for the canonical entry recorded as a shipped preset. */
+  shipped?: boolean;
+  /** True when a shipped preset's stored content differs from the shipment. */
+  edited?: boolean;
 }
 export type RegexTarget =
   | "user_message"
@@ -226,7 +208,7 @@ export interface RegexRuleSet {
 /** One leaf whose shipped value differs from the profile value. */
 export interface SeedFieldDiff {
   field: string;
-  /** Newly shipped value. */
+  /** Shipped value; also the reset baseline for an edited leaf. */
   shipped: unknown;
   /** Profile value; absent when the leaf is unset. */
   current?: unknown;
@@ -242,7 +224,10 @@ export interface SeedStatus {
   /** The shipped origin changed after this unit was seeded. */
   outdated: boolean;
   edited_fields?: string[];
-  /** Server-computed shipped-vs-current leaves, present when outdated. */
+  /**
+   * Server-computed shipped-vs-current leaves. Present when the unit is
+   * outdated or has edited leaves; the shipped side is the reset baseline.
+   */
   diff?: SeedFieldDiff[];
 }
 

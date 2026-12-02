@@ -73,6 +73,7 @@ import type {
   UniverseCharacterCard,
   UniverseCharacterResponse,
   UniverseSummary,
+  UpstreamProviderList,
 } from "./types";
 import { getClientIPHint } from "../state/client-address";
 import { logLine } from "../state/log";
@@ -649,6 +650,11 @@ export const api = {
         "GET",
         `/apis/${id}/models${queryString({ type, all: all ? "1" : undefined })}`,
       ),
+    providers: (id: number, model?: string) =>
+      request<UpstreamProviderList>(
+        "GET",
+        `/apis/${id}/providers${queryString({ model })}`,
+      ),
   },
   connections: {
     list: (type?: string) =>
@@ -687,15 +693,21 @@ export const api = {
     seeds: () => request<SeedList>("GET", "/profile/seeds"),
     /**
      * Scoped reimport: applies the shipped origin to exactly these units.
-     * mode "skip" previews without writing.
+     * Fields narrows one unit to selected nested leaves; an empty list means
+     * every leaf. mode "skip" previews without writing.
      */
-    reimportSeeds: (ids: string[], mode: "accept" | "skip" = "accept") =>
+    reimportSeeds: (
+      ids: string[],
+      mode: "accept" | "skip" = "accept",
+      fields?: Record<string, string[]>,
+    ) =>
       request<{ report: SeedReport; seeds: SeedStatus[]; update: SeedUpdate }>(
         "POST",
         "/profile/seeds/reimport",
         {
           ids,
           mode,
+          ...(fields ? { fields } : {}),
         },
       ),
     /** Records the profile's skip decision for the current catalog version. */
@@ -775,6 +787,9 @@ export const api = {
     ) => request<PromptbookEntry>("PUT", `/promptbook/${encodeURIComponent(name)}`, entry),
     remove: (name: string) =>
       request<void>("DELETE", `/promptbook/${encodeURIComponent(name)}`),
+    /** Restores a shipped preset in place; a deleted preset stays deleted. */
+    reset: (name: string) =>
+      request<PromptbookEntry>("POST", `/promptbook/${encodeURIComponent(name)}/reset`),
   },
   quickReplies: {
     list: () => request<{ quick_replies: QuickReply[] }>("GET", "/quickreplies"),

@@ -169,17 +169,12 @@ export class SettingsGuided extends LitElement {
     this._busy = true;
     this._error = "";
     try {
-      const restored = await api.guided.reset(scope.kind);
-      this._view = this._view
-        ? {
-            ...this._view,
-            scopes: this._view.scopes.map((item) =>
-              item.kind === restored.kind ? restored : item,
-            ),
-          }
-        : this._view;
-      this.apply(restored);
-      toast(`${restored.kind} guide reset`, "success");
+      await api.guided.reset(scope.kind);
+      // The server reimports the scope through seed provenance; reload the
+      // whole view so custom/badge state comes from the same value comparison.
+      await this.load();
+      this._saved = "reset to seeded";
+      toast(`${scope.kind} guide reset`, "success");
     } catch (err) {
       this._error = errorMessage(err);
     } finally {

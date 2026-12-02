@@ -59,6 +59,8 @@
 | `server/src/api/manager_test.go` | `TestAPIDeleteBlockedByConnections` | test |
 | `server/src/api/manager_test.go` | `TestConnectionCRUD` | test |
 | `server/src/api/manager_test.go` | `TestConnectionOptionValidation` | test |
+| `server/src/api/manager_test.go` | `TestCreateConnectionSeedsImageDefaults` | test |
+| `server/src/api/manager_test.go` | `TestMaterializeImageDefaults` | test |
 | `server/src/api/manager_test.go` | `TestResolveConnection` | test |
 | `server/src/api/models_test.go` | `TestCheckHealth` | test |
 | `server/src/api/models_test.go` | `TestFilterModelsIDOnlyCatalog` | test |
@@ -93,6 +95,10 @@
 | `server/src/api/transport_test.go` | `TestStreamingProviderErrorFrame` | test |
 | `server/src/api/transport_test.go` | `TestStreamingReasoning` | test |
 | `server/src/api/transport_test.go` | `TestStreamingUsage` | test |
+| `server/src/api/upstream_providers_test.go` | `TestListUpstreamProvidersIgnoresDirectProtocols` | test |
+| `server/src/api/upstream_providers_test.go` | `TestListUpstreamProvidersNanoGPT` | test |
+| `server/src/api/upstream_providers_test.go` | `TestListUpstreamProvidersOpenRouter` | test |
+| `server/src/api/upstream_providers_test.go` | `TestListUpstreamProvidersUnsupportedSelectionIsEmpty` | test |
 | `server/src/apperr/apperr_test.go` | `TestCode` | test |
 | `server/src/apperr/apperr_test.go` | `TestSentinelDistinctness` | test |
 | `server/src/auth/attestation_test.go` | `TestSessionAttestation` | test |
@@ -187,6 +193,7 @@
 | `server/src/chat/image_internal_test.go` | `TestImageAuthGuard` | test |
 | `server/src/chat/image_internal_test.go` | `TestImageSettingsDefaults` | test |
 | `server/src/chat/image_internal_test.go` | `TestImageSettingsPatch` | test |
+| `server/src/chat/image_internal_test.go` | `TestImageSettingsProfileApply` | test |
 | `server/src/chat/image_internal_test.go` | `TestLocalProviderBase` | test |
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateHonorsScenePromptOverride` | test |
 | `server/src/chat/image_regenerate_test.go` | `TestImageRegenerateMissingSource` | test |
@@ -206,6 +213,7 @@
 | `server/src/chat/image_test.go` | `TestImageTextgenScenarioScope` | test |
 | `server/src/chat/image_test.go` | `TestImageTextgenStoresOnlyItsOwnProfileID` | test |
 | `server/src/chat/image_test.go` | `TestNativeImageGeneration` | test |
+| `server/src/chat/image_test.go` | `TestProfileImageDefaultsSkipsConnectionCustomization` | test |
 | `server/src/chat/image_test.go` | `TestScenarioScopedImageStyle` | test |
 | `server/src/chat/jobs_correlation_test.go` | `TestStampJobCorrelation` | test |
 | `server/src/chat/jobs_correlation_test.go` | `TestTurnMetaJobIDRoundTrip` | test |
@@ -252,6 +260,8 @@
 | `server/src/chat/party_instructions_test.go` | `TestPartyConnectionResolution` | test |
 | `server/src/chat/party_instructions_test.go` | `TestPartyGroupedExpandsPartyContext` | test |
 | `server/src/chat/party_instructions_test.go` | `TestPartyPromptAssembly` | test |
+| `server/src/chat/party_instructions_test.go` | `TestProfilePartyPromptSemantics` | test |
+| `server/src/chat/party_instructions_test.go` | `TestProfilePartyTopLevelWinsOverLegacyNested` | test |
 | `server/src/chat/party_instructions_test.go` | `TestSinglePartyMemberUsesIndividualPrompt` | test |
 | `server/src/chat/party_parse_test.go` | `TestParseGroupSections` | test |
 | `server/src/chat/party_placeholder_test.go` | `TestPartyGroupedDropsUnmatchedPlaceholder` | test |
@@ -331,6 +341,7 @@
 | `server/src/chat/settings_test.go` | `TestUpdateSettingsInvalidConnection` | test |
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerIgnoresGarbage` | test |
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerOrder` | test |
+| `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerProfileApply` | test |
 | `server/src/chat/sparse_settings_test.go` | `TestSettingsLayerResolveMissingChat` | test |
 | `server/src/chat/stream_once_internal_test.go` | `TestStreamOnceReasoningAndRawFinal` | test |
 | `server/src/chat/stream_slots_internal_test.go` | `TestStreamSlotsKeepUniverseAndGroupOffMain` | test |
@@ -441,6 +452,7 @@
 | `server/src/guided/guided_test.go` | `TestShippedGuidedTemplatesRender` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIConnectionRoutes` | test |
 | `server/src/httpapi/api_routes_test.go` | `TestAPIModelsAndConnectionTest` | test |
+| `server/src/httpapi/api_routes_test.go` | `TestAPIUpstreamProviders` | test |
 | `server/src/httpapi/auth_refresh_test.go` | `TestRefreshCookieFlow` | test |
 | `server/src/httpapi/auth_refresh_test.go` | `TestStepUpReadOnly` | test |
 | `server/src/httpapi/backup_routes_test.go` | `TestBackupRoutes` | test |
@@ -491,6 +503,7 @@
 | `server/src/httpapi/global_test.go` | `TestSetupLoopbackOnly` | test |
 | `server/src/httpapi/global_test.go` | `TestSingleModeAutologin` | test |
 | `server/src/httpapi/guided_routes_test.go` | `TestGuidedCardGeneration` | test |
+| `server/src/httpapi/guided_routes_test.go` | `TestGuidedScopeSeedReset` | test |
 | `server/src/httpapi/image_routes_test.go` | `TestImageRoutes` | test |
 | `server/src/httpapi/jobs_routes_test.go` | `TestJobRoutes` | test |
 | `server/src/httpapi/login_limiter_test.go` | `TestLoginLimiterBlocksAfterLimit` | test |
@@ -507,11 +520,13 @@
 | `server/src/httpapi/party_routes_test.go` | `TestPartyRoutes` | test |
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookInContext` | test |
 | `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookRoutes` | test |
+| `server/src/httpapi/promptbook_routes_test.go` | `TestPromptbookShippedPresetViewAndReset` | test |
 | `server/src/httpapi/quickreply_routes_test.go` | `TestQuickReplyRoutes` | test |
 | `server/src/httpapi/scroll_routes_test.go` | `TestScrollPreview` | test |
 | `server/src/httpapi/search_routes_test.go` | `TestSearchRoute` | test |
 | `server/src/httpapi/secret_routes_test.go` | `TestSecretsRoutes` | test |
 | `server/src/httpapi/seed_routes_test.go` | `TestEffectiveConfig` | test |
+| `server/src/httpapi/seed_routes_test.go` | `TestProfileSeedFieldReimportRoute` | test |
 | `server/src/httpapi/seed_routes_test.go` | `TestProfileSeedRoutes` | test |
 | `server/src/httpapi/seed_routes_test.go` | `TestProfileSeedUpdateRoutes` | test |
 | `server/src/httpapi/share_routes_test.go` | `TestJSONImportCopySuffix` | test |
@@ -621,6 +636,8 @@
 | `server/src/media/media_test.go` | `TestExtensionForMIME` | test |
 | `server/src/media/media_test.go` | `TestExtensionForMIMEOr` | test |
 | `server/src/media/media_test.go` | `TestWriteReadDelete` | test |
+| `server/src/modelinfo/modelinfo_test.go` | `TestProviderCacheMissingEntryFallsBackEmpty` | test |
+| `server/src/modelinfo/modelinfo_test.go` | `TestProviderCacheSuccessAndFailureFallback` | test |
 | `server/src/modelinfo/modelinfo_test.go` | `TestRefreshFailureKeepsCache` | test |
 | `server/src/modelinfo/modelinfo_test.go` | `TestRefreshLookupAndCache` | test |
 | `server/src/notify/notify_test.go` | `TestBusCancelIsStable` | test |
@@ -766,6 +783,14 @@
 | `server/src/seed/seed_test.go` | `TestApplyMissingSeedsScrollAndCompressor` | test |
 | `server/src/seed/seed_test.go` | `TestListFlagsOutdatedShipment` | test |
 | `server/src/seed/seed_test.go` | `TestListReportsEdited` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsEmptyShippedLeaf` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsNestedAndScalar` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsOnMissingRow` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsOutdatedKeepsVersion` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsRejectsUnknownField` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsResetsOnlySelectedLeaf` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsSharedDomain` | test |
+| `server/src/seed/seed_test.go` | `TestReimportFieldsSubtreeResetsScrollBudget` | test |
 | `server/src/seed/seed_test.go` | `TestReimportIsScoped` | test |
 | `server/src/seed/seed_test.go` | `TestReimportRejectsUnknownID` | test |
 | `server/src/seed/seed_test.go` | `TestSeedLifecycleResetAndReimport` | test |
@@ -775,8 +800,10 @@
 | `server/src/space/space_test.go` | `TestIdleSpacesCloseAndReopen` | test |
 | `server/src/space/space_test.go` | `TestSpaceAddsNewPartyInstructionFields` | test |
 | `server/src/space/space_test.go` | `TestSpaceBackfillKeepsPromptbookShape` | test |
+| `server/src/space/space_test.go` | `TestSpaceBackfillsPromptbookPresetNames` | test |
 | `server/src/space/space_test.go` | `TestSpaceConsumesLegacyPromptSnapshot` | test |
 | `server/src/space/space_test.go` | `TestSpaceImportsCharacterTemplatesExplicitly` | test |
+| `server/src/space/space_test.go` | `TestSpaceMaterializesConnectionImageDefaultsOnce` | test |
 | `server/src/space/space_test.go` | `TestSpaceMaterializesScroll` | test |
 | `server/src/space/space_test.go` | `TestSpaceResetKeepsConnections` | test |
 | `server/src/space/space_test.go` | `TestSpaceSeedsDefaultPromptbookRefs` | test |
@@ -1016,9 +1043,11 @@
 | `webui/app/src/components/chat/media-rail.test.ts` | shows both row actions in the popped-out window |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | does not render dead save/cancel buttons in profile mode |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | groups the form into General, Party generation, and Universe generation |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | keeps append semantics in chat mode |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | keeps instruction sets collapsed under one summary per group |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | party settings form |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | puts one connection and the method first in each generation group |
+| `webui/app/src/components/chat/party-settings-form.test.ts` | shows seed state and resets one profile prompt field |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | stores the pacing option index as a number |
 | `webui/app/src/components/chat/party-settings-form.test.ts` | writes one connection for both party call kinds |
 | `webui/app/src/components/chat/prompt-bar.test.ts` | keeps Enter as a newline on a touch-first device |
@@ -1090,6 +1119,10 @@
 | `webui/app/src/components/library/lorebook-entry-editor.test.ts` | writes nested BM25 and vector settings |
 | `webui/app/src/components/library/lorebook-views.test.ts` | lorebook entry rows |
 | `webui/app/src/components/library/lorebook-views.test.ts` | uses a leading toggle for the enabled gate and keeps transient on the right |
+| `webui/app/src/components/library/promptbook-library.test.ts` | badges a shipped entry and resets an edited preset in place |
+| `webui/app/src/components/library/promptbook-library.test.ts` | does not badge or reset an entry with no shipped mapping |
+| `webui/app/src/components/library/promptbook-library.test.ts` | offers no reset for a shipped preset that still matches the shipment |
+| `webui/app/src/components/library/promptbook-library.test.ts` | promptbook library shipped presets |
 | `webui/app/src/components/library/universe-editor.test.ts` | adds a new rule expanded while the loaded rules stay collapsed |
 | `webui/app/src/components/library/universe-editor.test.ts` | authors a card through the shared sheet editor |
 | `webui/app/src/components/library/universe-editor.test.ts` | caps the auto-grown instruction height |
@@ -1233,29 +1266,48 @@
 | `webui/app/src/components/settings/settings-connections.test.ts` | defaults to chat and ignores types the provider cannot serve |
 | `webui/app/src/components/settings/settings-connections.test.ts` | does not write when an unset default stays unset |
 | `webui/app/src/components/settings/settings-connections.test.ts` | highlights same-key members and labels other variants separate |
+| `webui/app/src/components/settings/settings-connections.test.ts` | keeps the provider field editable when the catalog is unavailable |
 | `webui/app/src/components/settings/settings-connections.test.ts` | matches a preset by host even with a path suffix |
 | `webui/app/src/components/settings/settings-connections.test.ts` | offers only the types the provider supports |
+| `webui/app/src/components/settings/settings-connections.test.ts` | prefills a new image connection with the effective profile values |
 | `webui/app/src/components/settings/settings-connections.test.ts` | provider URL detection |
 | `webui/app/src/components/settings/settings-connections.test.ts` | renders an empty state when no cache groups exist |
 | `webui/app/src/components/settings/settings-connections.test.ts` | renders cache groups and their variants |
+| `webui/app/src/components/settings/settings-connections.test.ts` | resets a group to the profile image default and saves it |
 | `webui/app/src/components/settings/settings-connections.test.ts` | returns undefined for unknown or empty URLs |
+| `webui/app/src/components/settings/settings-connections.test.ts` | selects an aggregate key only for router protocols or detected URLs |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections cache groups |
+| `webui/app/src/components/settings/settings-connections.test.ts` | settings connections image defaults |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections local endpoint |
 | `webui/app/src/components/settings/settings-connections.test.ts` | settings connections profile defaults |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows endpoint policy on the provider account |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows provider-specific profile fields on the connection |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows the saved protocol on the provider form |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows the stored connection value instead of the profile default |
 | `webui/app/src/components/settings/settings-connections.test.ts` | shows the stored defaults and leaves absent ones unset |
+| `webui/app/src/components/settings/settings-connections.test.ts` | shows the upstream provider selector only for aggregate routers |
 | `webui/app/src/components/settings/settings-connections.test.ts` | writes only the changed owner and keeps absent defaults out of the patch |
 | `webui/app/src/components/settings/settings-debug.test.ts` | hides the popout row when the screen is already standalone |
 | `webui/app/src/components/settings/settings-debug.test.ts` | offers both popout targets and tags the terminal one |
 | `webui/app/src/components/settings/settings-debug.test.ts` | settings debug |
 | `webui/app/src/components/settings/settings-guided.test.ts` | loads the active scope and saves the edited template |
+| `webui/app/src/components/settings/settings-guided.test.ts` | renders a fresh profile as seeded, not custom |
 | `webui/app/src/components/settings/settings-guided.test.ts` | settings-guided |
-| `webui/app/src/components/settings/settings-profile.test.ts` | documents shipped scroll values and lets a profile override win |
+| `webui/app/src/components/settings/settings-guided.test.ts` | uses the server custom flag and reloads after reset |
+| `webui/app/src/components/settings/settings-images.test.ts` | marks an edited leaf and resets it through the image seed unit |
+| `webui/app/src/components/settings/settings-images.test.ts` | renders the stored seeded value without an effective fallback |
+| `webui/app/src/components/settings/settings-images.test.ts` | saves only resolved fields |
+| `webui/app/src/components/settings/settings-images.test.ts` | settings images |
 | `webui/app/src/components/settings/settings-profile.test.ts` | groups identity, chat defaults, prompts, party/connections, scroll, and account |
+| `webui/app/src/components/settings/settings-profile.test.ts` | reads the resolved scroll summary instead of shipped defaults |
+| `webui/app/src/components/settings/settings-profile.test.ts` | reads the stored grouping and never falls back to a shipped delimiter |
+| `webui/app/src/components/settings/settings-profile.test.ts` | renders pacing options from the resolved party value |
+| `webui/app/src/components/settings/settings-profile.test.ts` | resets one grouping delimiter through its seed leaf |
 | `webui/app/src/components/settings/settings-profile.test.ts` | settings profile groups |
-| `webui/app/src/components/settings/settings-profile.test.ts` | treats blank and zero as inherit instead of overriding with empty |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | reads the stored scroll value, not the shipped file |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | resets the budget through the scroll seed unit |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | saves the full scroll object and clears removed shares |
+| `webui/app/src/components/settings/settings-scroll.test.ts` | settings scroll |
 | `webui/app/src/components/settings/settings-shared.test.ts` | imports a shared .zst archive through the bundle route |
 | `webui/app/src/components/settings/settings-shared.test.ts` | shared folder |
 | `webui/app/src/components/settings/settings-tabs.test.ts` | filters admin-only tabs |
@@ -1566,21 +1618,19 @@
 | `webui/app/src/state/compressor.test.ts` | compressor chunk windows |
 | `webui/app/src/state/compressor.test.ts` | compressor model ladder |
 | `webui/app/src/state/compressor.test.ts` | compressor quantization |
-| `webui/app/src/state/compressor.test.ts` | compressorConfigFromDefaults |
 | `webui/app/src/state/compressor.test.ts` | does not start a loop when disabled |
 | `webui/app/src/state/compressor.test.ts` | drops blank lines |
 | `webui/app/src/state/compressor.test.ts` | effectiveCompressorConfig |
-| `webui/app/src/state/compressor.test.ts` | falls back to the built-in config when the block is absent |
 | `webui/app/src/state/compressor.test.ts` | force token editor |
 | `webui/app/src/state/compressor.test.ts` | inherits absent keys and ignores junk |
 | `webui/app/src/state/compressor.test.ts` | keeps valid overrides and clamps invalid ones |
 | `webui/app/src/state/compressor.test.ts` | labels checkpoints for notices and readouts |
-| `webui/app/src/state/compressor.test.ts` | maps the shipped snake_case block |
 | `webui/app/src/state/compressor.test.ts` | marks the runtime unavailable when the worker cannot load |
 | `webui/app/src/state/compressor.test.ts` | normalizeCompressorConfig |
 | `webui/app/src/state/compressor.test.ts` | only offers exports the checkpoint ships |
 | `webui/app/src/state/compressor.test.ts` | overlays chat overrides over the profile config |
 | `webui/app/src/state/compressor.test.ts` | passes the resolved dtype and reloads when quantization changes |
+| `webui/app/src/state/compressor.test.ts` | reads legacy snake_case keys |
 | `webui/app/src/state/compressor.test.ts` | reports ready with no work when nothing is eligible |
 | `webui/app/src/state/compressor.test.ts` | reports the load error and restarts after an unavailable worker |
 | `webui/app/src/state/compressor.test.ts` | reports unavailable when every ladder step fails |
@@ -1598,8 +1648,10 @@
 | `webui/app/src/state/compressor.test.ts` | starts from the configured checkpoint and appends smaller exports |
 | `webui/app/src/state/compressor.test.ts` | uses one window when the text fits |
 | `webui/app/src/state/config.test.ts` | disables the worker when the level resolves to a zero keep rate |
+| `webui/app/src/state/config.test.ts` | falls back to code defaults for a pre-seed profile |
 | `webui/app/src/state/config.test.ts` | keeps the stored rate when no level is present |
 | `webui/app/src/state/config.test.ts` | loadCompressorConfig |
+| `webui/app/src/state/config.test.ts` | reads the seeded profile compressor values |
 | `webui/app/src/state/config.test.ts` | takes the keep rate from the server |
 | `webui/app/src/state/connection-forms.test.ts` | builds a chat connection payload from the structured editor |
 | `webui/app/src/state/connection-forms.test.ts` | builds an API row from the endpoint and account fields |
@@ -1714,10 +1766,16 @@
 | `webui/app/src/state/lorebook-filter.test.ts` | lorebook entry filters |
 | `webui/app/src/state/lorebook-filter.test.ts` | summarizes the active trigger methods |
 | `webui/app/src/state/model-catalog.test.ts` | caches one pull per api and connection type |
+| `webui/app/src/state/model-catalog.test.ts` | caches one pull per api, protocol, and model |
 | `webui/app/src/state/model-catalog.test.ts` | ignores a missing id |
+| `webui/app/src/state/model-catalog.test.ts` | ignores direct protocols |
 | `webui/app/src/state/model-catalog.test.ts` | model catalog |
+| `webui/app/src/state/model-catalog.test.ts` | provider catalog |
+| `webui/app/src/state/model-catalog.test.ts` | recognizes only aggregate routers |
 | `webui/app/src/state/model-catalog.test.ts` | records a failed pull against its target |
 | `webui/app/src/state/model-catalog.test.ts` | records the resolved path and the show-all flag |
+| `webui/app/src/state/model-catalog.test.ts` | reuses the account-wide OpenRouter list across models |
+| `webui/app/src/state/model-catalog.test.ts` | stays empty and editable when the catalog is unavailable |
 | `webui/app/src/state/model-catalog.test.ts` | switches the cached target when a connection is loaded |
 | `webui/app/src/state/navigation.test.ts` | chat navigation |
 | `webui/app/src/state/navigation.test.ts` | clears the chat and falls back to landing when loading fails |
@@ -1820,7 +1878,7 @@
 | `webui/app/src/state/rich-text.test.ts` | strips HTML comments, including multi-line ones |
 | `webui/app/src/state/scroll.test.ts` | defaults the living append cap and preserves a token-only side |
 | `webui/app/src/state/scroll.test.ts` | maps compression levels to keep rates |
-| `webui/app/src/state/scroll.test.ts` | saves only the values that differ from the shipped defaults |
+| `webui/app/src/state/scroll.test.ts` | reads the seeded stored scroll without mirroring the shipped file |
 | `webui/app/src/state/scroll.test.ts` | scroll settings |
 | `webui/app/src/state/scroll.test.ts` | sizes rebuild turns from the max context window |
 | `webui/app/src/state/search.test.ts` | does not match across field boundaries |
@@ -1830,12 +1888,15 @@
 | `webui/app/src/state/search.test.ts` | matches numbers by their string form |
 | `webui/app/src/state/search.test.ts` | matchesSearch |
 | `webui/app/src/state/seeds.test.ts` | counts edited and outdated units |
+| `webui/app/src/state/seeds.test.ts` | handles a missing unit and an unset leaf |
 | `webui/app/src/state/seeds.test.ts` | handles an empty catalog |
 | `webui/app/src/state/seeds.test.ts` | labels unset and empty values |
 | `webui/app/src/state/seeds.test.ts` | lets an outdated origin win over edited |
 | `webui/app/src/state/seeds.test.ts` | names known units and falls back to the id |
+| `webui/app/src/state/seeds.test.ts` | reads the edited flag and shipped baseline from the server diff |
 | `webui/app/src/state/seeds.test.ts` | renders scalars and arrays for the diff |
 | `webui/app/src/state/seeds.test.ts` | reports edited, missing, and seeded |
+| `webui/app/src/state/seeds.test.ts` | seedFieldStatus |
 | `webui/app/src/state/seeds.test.ts` | seedLabel |
 | `webui/app/src/state/seeds.test.ts` | seedStatusText |
 | `webui/app/src/state/seeds.test.ts` | seedSummary |

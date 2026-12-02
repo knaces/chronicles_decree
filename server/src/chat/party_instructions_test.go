@@ -188,6 +188,112 @@ func TestSinglePartyMemberUsesIndividualPrompt(t *testing.T) {
 	}
 }
 
+// TestProfilePartyPromptSemantics pins Phase 1 of D-138: a materialized profile
+// prompt is a full value (replaces the base, never appends), an explicit empty
+// profile field disables the instruction, absent fields inherit, and the chat
+// layer still appends on top.
+func TestProfilePartyPromptSemantics(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	users := user.New(store)
+	if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
+		"party_generation": map[string]any{
+			"single": "PROFILE SINGLE",
+			"group":  "",
+		},
+		"universe_generation": map[string]any{
+			"party": map[string]any{
+				"post_instruct": "",
+				"pacing":        map[string]any{"index": float64(2)},
+			},
+		},
+	}}); err != nil {
+		t.Fatalf("user update: %v", err)
+	}
+	m.SetCharacterDeps(nil, users)
+
+	eff, err := m.EffectivePartySettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective: %v", err)
+	}
+	if eff.PartyGeneration.Single != "PROFILE SINGLE" {
+		t.Fatalf("profile text should replace the base exactly once: %q", eff.PartyGeneration.Single)
+	}
+	if strings.Contains(eff.PartyGeneration.Single, "You are {{party}}") {
+		t.Fatalf("base text appended under the profile value: %q", eff.PartyGeneration.Single)
+	}
+	if eff.PartyGeneration.Group != "" {
+		t.Fatalf("explicit empty profile field should disable: %q", eff.PartyGeneration.Group)
+	}
+	if eff.PartyGeneration.SingleSticky == "" {
+		t.Fatal("absent profile field should inherit the base")
+	}
+	if eff.UniverseGeneration.Party.PostInstruct != "" {
+		t.Fatalf("explicit empty universe post should disable: %q", eff.UniverseGeneration.Party.PostInstruct)
+	}
+	if eff.UniverseGeneration.Party.Pacing.Index != 2 ||
+		len(eff.UniverseGeneration.Party.Pacing.Select) == 0 {
+		t.Fatalf("profile pacing = %+v", eff.UniverseGeneration.Party.Pacing)
+	}
+
+	// The profile editor saves a full value; the party layer reads it back
+	// unchanged (no base append and no trimming of internal text).
+	full := "FIRST PARAGRAPH\n\nSECOND PARAGRAPH"
+	if _, err := users.Patch(ctx, user.ProfilePatch{Config: map[string]any{
+		"party_generation": map[string]any{"single": full},
+	}}); err != nil {
+		t.Fatalf("save full profile text: %v", err)
+	}
+	profile, err := m.EffectivePartySettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after save: %v", err)
+	}
+	if profile.PartyGeneration.Single != full {
+		t.Fatalf("saved profile text did not round-trip: %q", profile.PartyGeneration.Single)
+	}
+
+	// Chat text appends to the profile value exactly once.
+	if _, err := m.UpdateSettings(ctx, chatID, chat.SettingsPatch{Party: &chat.PartySettingsPatch{
+		PartyGeneration: &chat.PartyGenerationPatch{Single: strPtr("CHAT SINGLE")},
+	}}); err != nil {
+		t.Fatalf("chat override: %v", err)
+	}
+	eff, err = m.EffectivePartySettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective after chat: %v", err)
+	}
+	if eff.PartyGeneration.Single != full+"\n\nCHAT SINGLE" {
+		t.Fatalf("chat text should append once: %q", eff.PartyGeneration.Single)
+	}
+}
+
+// TestProfilePartyTopLevelWinsOverLegacyNested pins the migration path: the
+// legacy nested party.party_generation value is replaced by the profile domain
+// and then by the top-level party_generation block, never concatenated.
+func TestProfilePartyTopLevelWinsOverLegacyNested(t *testing.T) {
+	t.Parallel()
+	m, _, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	users := user.New(store)
+	if _, err := users.Update(ctx, user.Profile{Name: "Tester", Config: map[string]any{
+		"party": map[string]any{
+			"party_generation": map[string]any{"single": "NESTED"},
+		},
+		"party_generation": map[string]any{"single": "TOP"},
+	}}); err != nil {
+		t.Fatalf("user update: %v", err)
+	}
+	m.SetCharacterDeps(nil, users)
+	eff, err := m.EffectivePartySettings(ctx, chatID)
+	if err != nil {
+		t.Fatalf("effective: %v", err)
+	}
+	if eff.PartyGeneration.Single != "TOP" {
+		t.Fatalf("top-level party_generation should win: %q", eff.PartyGeneration.Single)
+	}
+}
+
 // TestEffectivePartySettingsPrecedence pins chat > universe card >
 // user profile > built-in.
 func TestEffectivePartySettingsPrecedence(t *testing.T) {

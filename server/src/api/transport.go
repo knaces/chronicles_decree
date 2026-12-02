@@ -539,18 +539,23 @@ func nonSSEDetail(body string) string {
 	return ": " + body
 }
 
-// firstNonEmpty returns the first non-empty trimmed value.
-// aggregateProvider reports whether the resolved row routes through an
-// aggregate provider that understands the provider selection object.
-func aggregateProvider(rc ResolvedConnection) bool {
-	for _, key := range []string{rc.API, rc.EffectiveProvider} {
-		switch strings.ToLower(strings.TrimSpace(key)) {
-		case ProviderOpenRouter, ProviderNanoGPT:
-			return true
-		}
+// IsAggregateProvider reports whether a protocol key is an aggregate router
+// that understands the provider selection object.
+func IsAggregateProvider(key string) bool {
+	switch strings.ToLower(strings.TrimSpace(key)) {
+	case ProviderOpenRouter, ProviderNanoGPT:
+		return true
 	}
 	return false
 }
+
+// aggregateProvider reports whether the resolved row routes through an
+// aggregate provider that understands the provider selection object.
+func aggregateProvider(rc ResolvedConnection) bool {
+	return IsAggregateProvider(rc.API) || IsAggregateProvider(rc.EffectiveProvider)
+}
+
+// firstNonEmpty returns the first non-empty trimmed value.
 
 func firstNonEmpty(values ...string) string {
 	for _, v := range values {

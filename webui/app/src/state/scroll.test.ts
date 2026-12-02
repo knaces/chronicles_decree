@@ -4,7 +4,6 @@ import {
   compressionKeep,
   effectiveScroll,
   normalizeBudget,
-  sparseScroll,
 } from "./scroll";
 
 describe("scroll settings", () => {
@@ -22,25 +21,18 @@ describe("scroll settings", () => {
     expect(autoRebuildTurns(131072)).toBe(32);
   });
 
-  it("saves only the values that differ from the shipped defaults", () => {
-    const defaults = effectiveScroll(
-      {
-        user: {
-          scroll: {
-            turn_grouping: "full_round",
-            budget: { mode: "simple", recent_rounds: 4 },
-          },
-        },
-      } as never,
-      undefined,
-    );
-    const stored = effectiveScroll(null, {
+  it("reads the seeded stored scroll without mirroring the shipped file", () => {
+    const stored = effectiveScroll({
+      turn_grouping: "party_rows",
+      cache: { ttl_secs: 3600 },
       budget: { recent_rounds: 8 },
     } as never);
-    const sparse = sparseScroll(stored, defaults);
-    expect(sparse.budget?.recent_rounds).toBe(8);
-    expect(sparse.budget?.mode).toBeUndefined();
-    expect(sparse.turn_grouping).toBeUndefined();
+    expect(stored.turn_grouping).toBe("party_rows");
+    expect(stored.party_turn_grouping).toBe("party_rows");
+    expect(stored.cache.ttl_secs).toBe(3600);
+    expect(stored.cache.death_secs).toBeUndefined();
+    expect(stored.budget.recent_rounds).toBe(8);
+    expect(stored.budget.mode).toBe("simple");
   });
 
   it("defaults the living append cap and preserves a token-only side", () => {

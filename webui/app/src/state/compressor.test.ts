@@ -7,7 +7,6 @@ import {
   type CompressorFallback,
   type CompressorStatus,
   type WorkerLike,
-  compressorConfigFromDefaults,
   compressorLoadingLadder,
   compressorModelLabel,
   defaultCompressorConfig,
@@ -159,6 +158,19 @@ describe("normalizeCompressorConfig", () => {
     expect(server.server.dropConsecutive).toBe(false);
     expect(server.server.maxPerScan).toBe(2);
   });
+
+  it("reads legacy snake_case keys", () => {
+    const got = normalizeCompressorConfig({
+      keep_turns: 4,
+      min_chars: 10,
+      chunk_size: 128,
+      chunk_overlap: 5,
+    });
+    expect(got.keepTurns).toBe(4);
+    expect(got.minChars).toBe(10);
+    expect(got.chunkSize).toBe(128);
+    expect(got.chunkOverlap).toBe(5);
+  });
 });
 
 describe("effectiveCompressorConfig", () => {
@@ -245,47 +257,6 @@ describe("compressor chunk windows", () => {
 
   it("returns nothing for empty input", () => {
     expect(chunkWindows(0, 256, 20)).toEqual([]);
-  });
-});
-
-describe("compressorConfigFromDefaults", () => {
-  it("maps the shipped snake_case block", () => {
-    const cfg = compressorConfigFromDefaults({
-      enabled: true,
-      rate: 0.5,
-      keep_turns: 4,
-      min_chars: 10,
-      chunk_size: 512,
-      chunk_overlap: 10,
-      model: "file/model",
-      quantize: "fp16",
-      server: {
-        enabled: true,
-        provider: "llmlingua2",
-        endpoint: "http://127.0.0.1:9000/compress",
-        model: "srv/model",
-        quantize: "int8",
-        timeout_secs: 5,
-        max_per_scan: 2,
-        force_tokens: ["I", "\n"],
-        drop_consecutive: false,
-      },
-    });
-    expect(cfg.rate).toBe(0.5);
-    expect(cfg.keepTurns).toBe(4);
-    expect(cfg.chunkSize).toBe(512);
-    expect(cfg.chunkOverlap).toBe(10);
-    expect(cfg.model).toBe("file/model");
-    expect(cfg.quantize).toBe("fp16");
-    expect(cfg.server.provider).toBe("llmlingua2");
-    expect(cfg.server.quantize).toBe("int8");
-    expect(cfg.server.maxPerScan).toBe(2);
-    expect(cfg.server.forceTokens).toEqual(["I", "\n"]);
-    expect(cfg.server.dropConsecutive).toBe(false);
-  });
-
-  it("falls back to the built-in config when the block is absent", () => {
-    expect(compressorConfigFromDefaults(undefined)).toEqual(defaultCompressorConfig);
   });
 });
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { seedLabel, seedStatusText, seedSummary, seedValueText } from "./seeds";
+import {
+  seedFieldStatus,
+  seedLabel,
+  seedStatusText,
+  seedSummary,
+  seedValueText,
+} from "./seeds";
 import type { SeedStatus } from "../api/types";
 
 function seed(partial: Partial<SeedStatus> & { id: string }): SeedStatus {
@@ -45,6 +51,45 @@ describe("seedSummary", () => {
 
   it("handles an empty catalog", () => {
     expect(seedSummary([])).toEqual({ total: 0, edited: 0, outdated: 0 });
+  });
+});
+
+describe("seedFieldStatus", () => {
+  it("reads the edited flag and shipped baseline from the server diff", () => {
+    const status = seed({
+      id: "image",
+      status: "edited",
+      edited_fields: ["image_steps"],
+      diff: [{ field: "image_steps", shipped: 28, current: 40 }],
+    });
+    expect(seedFieldStatus([status], "image", "image_steps")).toEqual({
+      edited: true,
+      shipped: 28,
+      current: 40,
+    });
+    expect(seedFieldStatus([status], "image", "image_width")).toEqual({
+      edited: false,
+      shipped: undefined,
+      current: undefined,
+    });
+  });
+
+  it("handles a missing unit and an unset leaf", () => {
+    expect(seedFieldStatus([], "image", "image_steps")).toEqual({
+      edited: false,
+      shipped: undefined,
+      current: undefined,
+    });
+    const status = seed({
+      id: "image",
+      edited_fields: ["image_steps"],
+      diff: [{ field: "image_steps", shipped: 28 }],
+    });
+    expect(seedFieldStatus([status], "image", "image_steps")).toEqual({
+      edited: true,
+      shipped: 28,
+      current: undefined,
+    });
   });
 });
 

@@ -1,6 +1,6 @@
-// Instruction grouping (paired delimiters) helpers: the effective config
-// is the profile object over the shipped defaults, key by key. An empty
-// string is a real value (removes that delimiter), an absent key inherits.
+// Instruction grouping (paired delimiters) helpers. The profile stores the
+// full map; chat/card layers still overlay it key by key. An empty string is a
+// real value (removes that delimiter), an absent key inherits.
 import type { InstructGrouping } from "../api/types";
 
 const KEYS: (keyof InstructGrouping)[] = [

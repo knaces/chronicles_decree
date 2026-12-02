@@ -401,6 +401,12 @@ func (m *Manager) open(ctx context.Context, userID int64) (*Space, error) {
 	chats.SetReplyDeps(m.client, secretsMgr)
 	chats.SetCharacterDeps(characters, profile)
 	chats.SetLorebookDeps(lorebooks)
+	// Image connections snapshot the profile image layer; a connection never
+	// resolves defaults/defines itself after this pass.
+	apis.SetImageDefaults(func(ctx context.Context) api.ImageDefaults {
+		return imageConnectionDefaults(chats.ProfileImageDefaults(ctx))
+	})
+	m.materializeConnectionImageDefaults(ctx, userID, profile, apis)
 	// Server-side compression runs per profile: settings are re-read before
 	// every scan so changes apply without restarting the space.
 	compressionBase := compressor.ConfigFromDefaults(m.defaults.App.Compression)
@@ -483,7 +489,7 @@ func (m *Manager) resetSpace(ctx context.Context, sp *Space, clearConnections bo
 		return report, err
 	}
 	kept := map[string]any{}
-	for _, key := range []string{"ui", "layout", "history", "debug"} {
+	for _, key := range []string{"ui", "layout", "history", "debug", "connection_image_materialized"} {
 		if value, ok := profile.Config[key]; ok {
 			kept[key] = value
 		}
@@ -494,8 +500,9 @@ func (m *Manager) resetSpace(ctx context.Context, sp *Space, clearConnections bo
 	}
 	m.seedProfilePresets(ctx, sp.ID, sp.Profile, sp.Promptbooks)
 	if sp.Seeds != nil {
-		// Reset keeps ui/layout/history/debug; ApplyMissing fills the cleared
-		// domains without overwriting the kept preference values.
+		// Reset keeps ui/layout/history/debug plus the one-time connection
+		// image marker; ApplyMissing fills the cleared domains without
+		// overwriting the kept preference values.
 		if err := sp.Seeds.ApplyMissing(ctx); err != nil {
 			log.Printf("space %d: reseed profile values: %v", sp.ID, err)
 		}
@@ -609,6 +616,46 @@ func (m *Manager) seedProfilePresets(ctx context.Context, userID int64, profile 
 		p.Config["defaults_regex_seeded"] = true
 		changed = true
 	}
+	names := promptbook.PresetNames(p.Config)
+	_, namesPresent := p.Config[promptbook.PresetNamesKey]
+	namesDirty := false
+	namesOK := true
+	recordName := func(display, canonical string) {
+		if strings.TrimSpace(display) == "" || strings.TrimSpace(canonical) == "" {
+			return
+		}
+		// First mapping wins: a re-created same-display entry is not the
+		// shipped preset, and a deleted preset keeps no mapping.
+		if _, ok := names[display]; ok {
+			return
+		}
+		names[display] = canonical
+		namesDirty = true
+	}
+	// Backfill once from the current table for profiles seeded before the
+	// canonical-name map existed. A deleted preset has no entry, so it stays
+	// unmapped and a later same-display user entry is never treated as shipped.
+	if !namesPresent {
+		namesDirty = true
+		for _, preset := range m.defaults.User.Promptbook {
+			if strings.TrimSpace(preset.Name) == "" {
+				continue
+			}
+			existing, findErr := promptbooks.Find(ctx, preset.Name)
+			switch {
+			case findErr == nil:
+				recordName(preset.Name, existing.Name)
+			case errors.Is(findErr, storage.ErrNotFound):
+				// Deleted preset: no mapping.
+			default:
+				log.Printf("space %d: find promptbook preset %q: %v", userID, preset.Name, findErr)
+				namesOK = false
+			}
+			if !namesOK {
+				break
+			}
+		}
+	}
 	seedPromptbook := func(presets []defaults.PromptbookPreset, onlyMissing bool) ([]string, bool) {
 		var defaultRefs []string
 		for _, preset := range presets {
@@ -623,6 +670,7 @@ func (m *Manager) seedProfilePresets(ctx context.Context, userID int64, profile 
 					// Existing profiles keep their entry shape (including
 					// placement/scope); only the default reference is backfilled.
 					name = existing.Name
+					recordName(preset.Name, name)
 					if preset.DefaultRef {
 						defaultRefs = append(defaultRefs, name)
 					}
@@ -642,6 +690,7 @@ func (m *Manager) seedProfilePresets(ctx context.Context, userID int64, profile 
 				return nil, false
 			}
 			name = entry.Name
+			recordName(preset.Name, name)
 			if preset.DefaultRef {
 				defaultRefs = append(defaultRefs, name)
 			}
@@ -653,7 +702,10 @@ func (m *Manager) seedProfilePresets(ctx context.Context, userID int64, profile 
 			p.Config["defaults_seeded"] = true
 			p.Config["defaults_promptbook_refs_seeded"] = true
 			addPromptbookRefs(p.Config, defaultRefs)
+			namesDirty = true
 			changed = true
+		} else {
+			namesOK = false
 		}
 	}
 	// Profiles that already consumed the original promptbook seed still get
@@ -671,7 +723,13 @@ func (m *Manager) seedProfilePresets(ctx context.Context, userID int64, profile 
 			p.Config["defaults_promptbook_refs_seeded"] = true
 			addPromptbookRefs(p.Config, defaultRefs)
 			changed = true
+		} else {
+			namesOK = false
 		}
+	}
+	if namesDirty && namesOK {
+		p.Config[promptbook.PresetNamesKey] = names
+		changed = true
 	}
 	if !changed {
 		return
@@ -702,6 +760,57 @@ func addPromptbookRefs(config map[string]any, add []string) {
 		}
 	}
 	config["promptbook"] = refs.Merge(existing, add)
+}
+
+// imageConnectionDefaults maps the resolved profile image layer onto the api
+// seeding shape. It intentionally carries no connection customization.
+func imageConnectionDefaults(s chat.ImageSettings) api.ImageDefaults {
+	return api.ImageDefaults{
+		TextgenPre:        s.TextgenPre,
+		TextgenPost:       s.TextgenPost,
+		FocusInstructions: s.FocusInstructions,
+		Prompt:            s.Prompt,
+		Negative:          s.Negative,
+		Width:             s.Width,
+		Height:            s.Height,
+		Steps:             s.Steps,
+		CFG:               s.CFG,
+	}
+}
+
+// materializeConnectionImageDefaults backfills existing image/multimodal
+// connections once. The marker is internal lifecycle state: it is not a
+// clearable config domain and keeps a later open from rewriting snapshots.
+func (m *Manager) materializeConnectionImageDefaults(ctx context.Context, userID int64, profile *user.Manager, apis *api.Manager) {
+	if profile == nil || apis == nil {
+		return
+	}
+	record, err := profile.Get(ctx)
+	if err != nil {
+		log.Printf("space %d: image defaults marker: %v", userID, err)
+		return
+	}
+	if record.Config["connection_image_materialized"] == true {
+		return
+	}
+	changed, err := apis.MaterializeImageDefaults(ctx)
+	if err != nil {
+		log.Printf("space %d: materialize image defaults: %v", userID, err)
+		return
+	}
+	if changed > 0 {
+		log.Printf("space %d: materialized image defaults on %d connection(s)", userID, changed)
+	}
+	if record.Config == nil {
+		record.Config = map[string]any{}
+	}
+	record.Config["connection_image_materialized"] = true
+	if strings.TrimSpace(record.Name) == "" {
+		record.Name = "User"
+	}
+	if _, err := profile.Update(ctx, record); err != nil {
+		log.Printf("space %d: image defaults marker: %v", userID, err)
+	}
 }
 
 // profileUserConfig decodes the prompt/behaviour domains that seed.Service

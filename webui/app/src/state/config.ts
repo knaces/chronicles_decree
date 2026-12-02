@@ -2,34 +2,20 @@
 // localStorage mirror for instant boot / offline.
 import {
   type CompressorConfig,
-  compressorConfigFromDefaults,
   defaultCompressorConfig,
   normalizeCompressorConfig,
 } from "./compressor";
-import type { CompressionDefaults } from "../api/types";
-import { loadDefaults } from "./defaults";
 import { loadProfile, saveUserConfig } from "./profile";
 import { loadEffectiveConfig } from "./effective";
 
 const LS_KEY = "chronicles.compressor";
 
-/** The shipped compression block from the one shared /defaults cache. */
-function loadCompressionDefaults(): Promise<CompressionDefaults | undefined> {
-  return loadDefaults().then(
-    (defaults) => defaults.app?.compression,
-    () => undefined,
-  );
-}
-
 export async function loadCompressorConfig(): Promise<CompressorConfig> {
   try {
-    const [profile, fileDefaults, effective] = await Promise.all([
-      loadProfile(),
-      loadCompressionDefaults(),
-      loadEffectiveConfig(),
-    ]);
-    const base = compressorConfigFromDefaults(fileDefaults);
-    const cfg = normalizeCompressorConfig(profile.config["compressor"], base);
+    const [profile, effective] = await Promise.all([loadProfile(), loadEffectiveConfig()]);
+    // The seeded profile unit is the owner. Code defaults cover a pre-seed
+    // profile or an unset key; the browser never reads defaults/configs.
+    const cfg = normalizeCompressorConfig(profile.config["compressor"]);
     // The Scroll budget level is the single compression topic: Off disables
     // the worker, and High/Middle/Low set the keep rate. The server resolves
     // that mapping; the browser only applies the effective values.

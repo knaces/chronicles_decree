@@ -141,6 +141,8 @@ export interface OverrideFieldSpec<K extends string> {
   placeholderFor?: (source: OverrideSource<K>) => string;
   /** Render the whole field across the grid (textareas, long prose). */
   wide?: boolean;
+  /** Force-show or hide the override badge/reset for this field. */
+  showState?: boolean;
   /** Number inputs: an empty value means "inherit" and stays empty. */
   emptyMeansInherit?: boolean;
   /** How the inherited value is shown next to the field. */
@@ -168,8 +170,9 @@ export function renderOverrideField<K extends string>(
   onReset: (key: K) => void,
   showState = true,
 ): TemplateResult {
-  const overridden = showState && source.isOverridden ? source.isOverridden(field.key) : false;
-  const inherited = source.inheritedValue ? source.inheritedValue(field.key) : undefined;
+  const state = showState && field.showState !== false;
+  const overridden = state && source.isOverridden ? source.isOverridden(field.key) : false;
+  const inherited = state && source.inheritedValue ? source.inheritedValue(field.key) : undefined;
   const placeholder = field.placeholderFor
     ? field.placeholderFor(source)
     : (field.placeholder ?? "");
@@ -180,7 +183,7 @@ export function renderOverrideField<K extends string>(
           ${field.label}
           ${field.help ? html`<ui-help label=${field.label} text=${field.help}></ui-help>` : null}
         </span>
-        ${showState
+        ${state
           ? html`<span class="badge ${overridden ? "over" : ""}">${overridden ? "override" : "inherited"}</span>`
           : null}
         ${overridden

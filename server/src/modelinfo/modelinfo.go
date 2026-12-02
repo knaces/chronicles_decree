@@ -93,14 +93,16 @@ func (v *flexFloat) UnmarshalJSON(raw []byte) error {
 
 // Service owns the catalog cache.
 type Service struct {
-	dataDir   string
-	url       string
-	ttl       time.Duration
-	cachePath string
-	client    *http.Client
+	dataDir           string
+	url               string
+	ttl               time.Duration
+	cachePath         string
+	providerCachePath string
+	client            *http.Client
 
 	mu         sync.RWMutex
 	models     map[string]Entry
+	providers  map[string]providerCacheEntry
 	fetchedAt  time.Time
 	refreshing bool
 	lastErr    string
@@ -113,14 +115,17 @@ type Service struct {
 // the network.
 func New(dataDir string) *Service {
 	svc := &Service{
-		dataDir:   dataDir,
-		url:       DefaultURL,
-		ttl:       DefaultTTL,
-		cachePath: filepath.Join(dataDir, "cache", "litellm-models.json"),
-		client:    &http.Client{Timeout: 30 * time.Second},
-		models:    map[string]Entry{},
+		dataDir:           dataDir,
+		url:               DefaultURL,
+		ttl:               DefaultTTL,
+		cachePath:         filepath.Join(dataDir, "cache", "litellm-models.json"),
+		providerCachePath: filepath.Join(dataDir, "cache", "upstream-providers.json"),
+		client:            &http.Client{Timeout: 30 * time.Second},
+		models:            map[string]Entry{},
+		providers:         map[string]providerCacheEntry{},
 	}
 	svc.loadCache()
+	svc.loadProviderCache()
 	return svc
 }
 

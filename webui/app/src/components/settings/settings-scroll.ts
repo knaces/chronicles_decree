@@ -11,11 +11,11 @@ import {
   compressionKeep,
   effectiveScroll,
   saveScroll,
-  sparseScroll,
   type EffectiveScroll,
 } from "../../state/scroll";
-import type { BudgetReport, BudgetShares, Defaults, ScrollSettings } from "../../api/types";
+import type { BudgetReport, BudgetShares, ScrollSettings } from "../../api/types";
 import { defaultsSource, loadDefaults } from "../../state/defaults";
+import { resetSeedFields } from "../../state/seeds";
 import "../chat/budget-bar";
 import "../ui/ui-help";
 import { errorMessage } from "../../api/errors";
@@ -28,7 +28,7 @@ type Mode = "simple" | "advanced";
 export class SettingsScroll extends LitElement {
   static properties = {
     _scroll: { state: true },
-    _base: { state: true },
+    _source: { state: true },
     _previewMcw: { state: true },
     _preview: { state: true },
     _error: { state: true },
@@ -81,7 +81,7 @@ export class SettingsScroll extends LitElement {
   ];
 
   declare _scroll: EffectiveScroll;
-  declare _base: Defaults | null;
+  declare _source: string;
   declare _previewMcw: string;
   declare _preview: BudgetReport | null;
   declare _error: string;
@@ -90,16 +90,17 @@ export class SettingsScroll extends LitElement {
 
   private previewTimer?: ReturnType<typeof setTimeout>;
   private previewSeq = 0;
+  private _cleared: string[] = [];
 
   constructor() {
     super();
-    this._base = null;
+    this._source = "defaults/configs/scroll.json";
     this._previewMcw = String(DEFAULT_MCW);
     this._preview = null;
     this._error = "";
     this._saved = "";
     this._busy = false;
-    this._scroll = effectiveScroll(null, undefined);
+    this._scroll = effectiveScroll(undefined);
   }
 
   connectedCallback(): void {
@@ -137,11 +138,15 @@ export class SettingsScroll extends LitElement {
     }
   }
 
-  private async load(): Promise<void> {
+  private async load(forceProfile = false): Promise<void> {
     try {
-      const [defaults, profile] = await Promise.all([loadDefaults(), loadProfile()]);
-      this._base = defaults;
-      this._scroll = effectiveScroll(defaults, profile.config.scroll as ScrollSettings | undefined);
+      const [defaults, profile] = await Promise.all([
+        loadDefaults().catch(() => null),
+        loadProfile(forceProfile),
+      ]);
+      this._source = defaultsSource(defaults, "user.scroll") || "defaults/configs/scroll.json";
+      this._scroll = effectiveScroll(profile.config.scroll as ScrollSettings | undefined);
+      this._cleared = [];
       void this.refreshPreview();
     } catch (err) {
       this._error = errorMessage(err);
@@ -163,8 +168,14 @@ export class SettingsScroll extends LitElement {
 
   private setShare(key: keyof BudgetShares, percent: number | null): void {
     const shares = { ...this._scroll.budget.shares };
-    if (percent === null) delete shares[key];
-    else shares[key] = Math.min(1, Math.max(0, percent / 100));
+    if (percent === null) {
+      delete shares[key];
+      const path = `budget.shares.${key}`;
+      if (!this._cleared.includes(path)) this._cleared = [...this._cleared, path];
+    } else {
+      shares[key] = Math.min(1, Math.max(0, percent / 100));
+      this._cleared = this._cleared.filter((path) => path !== `budget.shares.${key}`);
+    }
     this.setBudget({ shares });
   }
 
@@ -173,7 +184,10 @@ export class SettingsScroll extends LitElement {
     this._error = "";
     this._saved = "";
     try {
-      await saveScroll(sparseScroll(this._scroll, this._base?.user?.scroll));
+      // The profile stores the full Scroll object. Only leaves the editor
+      // removed need a dotted clear because merge keeps absent keys.
+      await saveScroll(this._scroll, this._cleared);
+      this._cleared = [];
       this._saved = "saved";
       toast("Scroll settings saved", "success");
     } catch (err) {
@@ -184,14 +198,16 @@ export class SettingsScroll extends LitElement {
     }
   }
 
-  /** Clears the stored budget block so the shipped defaults apply. */
+  /** Resets the budget subtree to the shipped seed values. */
   private async resetBudget(): Promise<void> {
     this._busy = true;
     this._error = "";
+    this._saved = "";
     try {
-      await saveScroll(sparseScroll({ ...this._scroll, budget: undefined }, this._base?.user?.scroll));
-      await this.load();
-      this._saved = "budget reset to defaults";
+      await resetSeedFields("scroll", ["budget"]);
+      await this.load(true);
+      this._saved = "budget reset to shipped";
+      toast("Budget reset to shipped defaults", "success");
     } catch (err) {
       this._error = errorMessage(err);
     } finally {
@@ -260,8 +276,8 @@ export class SettingsScroll extends LitElement {
           Lore is starved last and never silently dropped.
         </div>
         <div class="hint">
-          Shipped defaults: <code>${defaultsSource(this._base, "user.scroll") || "defaults/configs/scroll.json"}</code>
-          (profile overrides below win per field).
+          Shipped defaults: <code>${this._source}</code>. This profile stores the full value;
+          <strong>reset budget</strong> restores the shipped budget block.
         </div>
         <div class="grid">
           <label>Mode <ui-help label="budget mode" text="Simple uses the preset formula; Advanced exposes per-section shares and hard-block reserves."></ui-help>

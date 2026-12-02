@@ -147,6 +147,7 @@ function connectionField(
     label,
     help,
     control: "custom",
+    showState: scope === "chat",
     format: (value) => name(Number(value)),
     render: ({ value, source, onChange, onReset }) => {
       const overridden = scope === "chat" && (source.isOverridden?.(key) ?? false);
@@ -216,6 +217,7 @@ export function imageGroups(
           label: "image style",
           help: "Style bias appended to generated image prompts. The active scenario can override it.",
           control: "textarea",
+          showState: scope === "chat",
           wide: true,
         },
         {
@@ -230,6 +232,7 @@ export function imageGroups(
           label: "custom focus instruction",
           help: "Replaces the selected focus term's reference text when set.",
           control: "text",
+          showState: scope === "chat",
         },
         {
           key: "max_tokens",
@@ -249,7 +252,10 @@ export function imageGroups(
           key: "image_textgen_pre",
           label: "textgen pre",
           help: "System instructions for the text model that writes the image description.",
-          hint: "Blank follows the shipped default from defaults/defines/instructions.json.",
+          hint:
+            scope === "profile"
+              ? "Stored profile text; empty disables this instruction."
+              : "Blank inherits the profile value.",
           control: "textarea",
           wide: true,
         },
@@ -257,7 +263,10 @@ export function imageGroups(
           key: "image_textgen_post",
           label: "textgen post",
           help: "Extra guidance appended to that description request, before the focus line.",
-          hint: "Blank follows the shipped default.",
+          hint:
+            scope === "profile"
+              ? "Stored profile text; empty disables this instruction."
+              : "Blank inherits the profile value.",
           control: "textarea",
           wide: true,
         },
@@ -321,6 +330,7 @@ export function imageGroups(
           help:
             "Off: provider result URLs bypass proxies and every redirect IP is validated (SSRF guard). On: the configured HTTP proxy is trusted as the egress boundary.",
           control: "toggle",
+          showState: scope === "chat",
         },
       ],
     },

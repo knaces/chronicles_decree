@@ -3,11 +3,13 @@
 //
 // Every layered chat setting follows the same resolution order:
 //
-//	defaults -> optional profile patch (user.config.<key>) ->
+//	defaults -> profile value (user.config.<key>) ->
 //	domain layers -> sparse chat patch (universe_settings.<key>)
 //
-// The domain-specific parts stay in each setting's apply/customize hooks.
-// Everything else — one profile read, the decode rule, the stored-patch
+// The profile domain is a materialized full value, so its hook may replace
+// instead of inheriting. The chat patch keeps the sparse apply rule.
+// The domain-specific parts stay in each setting's apply/profileApply/customize
+// hooks. Everything else — one profile read, the decode rule, the stored-patch
 // application, the merge/clear call — lives here once.
 package chat
 
@@ -28,8 +30,13 @@ type settingsLayer[T any, P any] struct {
 	chatKey    string
 	// defaults is the built-in baseline (party seeds prompt text here).
 	defaults func(*Manager) T
-	// apply overlays one sparse patch (nil = inherited).
+	// apply overlays one sparse patch (nil = inherited). It is the chat
+	// patch rule.
 	apply func(T, *P) T
+	// profileApply overlays the stored user.config.<profileKey> value. Nil
+	// uses apply. Materialized domains set this to a replacing hook because
+	// the stored object is the full profile value, not a sparse override.
+	profileApply func(T, *P) T
 	// customize applies domain layers between the profile and the chat
 	// patch (scenario style, connection defaults, ...).
 	customize func(ctx context.Context, m *Manager, settings map[string]string, profile *user.Profile, v T) T
@@ -72,16 +79,29 @@ func decodeStoredPatch[P any](raw string) *P {
 	return &p
 }
 
+// profileValue resolves the inherited value before domain customization:
+// defaults plus the stored profile domain. profileApply draws the replacement
+// boundary for materialized domains; without it the profile object is treated
+// as a sparse patch.
+func (l settingsLayer[T, P]) profileValue(m *Manager, profile *user.Profile) T {
+	value := l.defaults(m)
+	apply := l.profileApply
+	if apply == nil {
+		apply = l.apply
+	}
+	if profile != nil {
+		if raw, ok := profile.Config[l.profileKey]; ok {
+			value = apply(value, decodeProfilePatch[P](raw))
+		}
+	}
+	return value
+}
+
 // layers resolves the inherited value (defaults + profile + domain layers)
 // and the effective value (plus the chat patch) from one settings map.
 func (l settingsLayer[T, P]) layers(ctx context.Context, m *Manager, settings map[string]string) (T, T) {
 	profile := m.profile(ctx)
-	inherited := l.defaults(m)
-	if profile != nil {
-		if raw, ok := profile.Config[l.profileKey]; ok {
-			inherited = l.apply(inherited, decodeProfilePatch[P](raw))
-		}
-	}
+	inherited := l.profileValue(m, profile)
 	if l.customize != nil {
 		inherited = l.customize(ctx, m, settings, profile, inherited)
 	}

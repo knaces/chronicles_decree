@@ -20,6 +20,7 @@ import (
 	"chronicles-decree/server/src/defaults"
 	"chronicles-decree/server/src/httpapi"
 	"chronicles-decree/server/src/lorebookmgr"
+	"chronicles-decree/server/src/modelinfo"
 	"chronicles-decree/server/src/notify"
 	"chronicles-decree/server/src/promptbook"
 	"chronicles-decree/server/src/quickreplies"
@@ -201,6 +202,7 @@ func newTestDeps(t *testing.T, universeRoot string) httpapi.Deps {
 		APIs: apis, Secrets: secretsMgr, Users: users,
 		Promptbook: promptbooks, Characters: characters, Lorebooks: lorebooks,
 		QuickReplies: replies,
+		ModelInfo:    modelinfo.New(t.TempDir()),
 		Defaults:     testDefaults(t),
 		ResetProfile: func(_ context.Context, clearConnections bool) (any, error) {
 			return map[string]any{"chats": 0, "connections_cleared": clearConnections}, nil

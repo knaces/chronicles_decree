@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"strings"
 
 	"chronicles-decree/server/src/apperr"
@@ -26,6 +27,9 @@ type Manager struct {
 	// on create/update (strict policy: no dangling references).
 	// Implemented by secrets.Manager and wired by main.
 	SecretChecker SecretChecker
+	// imageDefaults resolves the profile image layer a new or backfilled
+	// image/multimodal connection snapshots. Nil stores only caller values.
+	imageDefaults func(context.Context) ImageDefaults
 }
 
 // SecretChecker reports whether a named secret exists.
@@ -33,8 +37,29 @@ type SecretChecker interface {
 	Exists(ctx context.Context, name string) (bool, error)
 }
 
+// ImageDefaults is the profile image layer a connection snapshots: the
+// materialized profile value before any connection or scenario customization.
+type ImageDefaults struct {
+	TextgenPre        string
+	TextgenPost       string
+	FocusInstructions map[string]string
+	Prompt            string
+	Negative          string
+	Width             int
+	Height            int
+	Steps             int
+	CFG               float64
+}
+
 // New wraps a storage manager.
 func New(store *storage.Manager) *Manager { return &Manager{store: store} }
+
+// SetImageDefaults wires the profile image layer used to seed empty fields on
+// image and multimodal connections. The callback is read per create/sweep, so
+// it always reflects the current profile value.
+func (m *Manager) SetImageDefaults(fn func(context.Context) ImageDefaults) {
+	m.imageDefaults = fn
+}
 
 // checkSecret validates a secret reference when a checker is wired.
 func (m *Manager) checkSecret(ctx context.Context, name string) error {
@@ -65,6 +90,60 @@ func (m *Manager) SecretReferenced(ctx context.Context, name string) (bool, erro
 		}
 	}
 	return false, nil
+}
+
+// seedImageDefaults fills only empty image fields and missing focus keys. An
+// existing value is a user override and must survive a one-time backfill.
+func seedImageDefaults(cfg *ConnectionConfig, d ImageDefaults) bool {
+	if cfg == nil {
+		return false
+	}
+	changed := false
+	if strings.TrimSpace(cfg.ImageTextgenPre) == "" && strings.TrimSpace(d.TextgenPre) != "" {
+		cfg.ImageTextgenPre = d.TextgenPre
+		changed = true
+	}
+	if strings.TrimSpace(cfg.ImageTextgenPost) == "" && strings.TrimSpace(d.TextgenPost) != "" {
+		cfg.ImageTextgenPost = d.TextgenPost
+		changed = true
+	}
+	if strings.TrimSpace(cfg.ImagePrompt) == "" && strings.TrimSpace(d.Prompt) != "" {
+		cfg.ImagePrompt = d.Prompt
+		changed = true
+	}
+	if strings.TrimSpace(cfg.ImageNegative) == "" && strings.TrimSpace(d.Negative) != "" {
+		cfg.ImageNegative = d.Negative
+		changed = true
+	}
+	if len(d.FocusInstructions) > 0 {
+		for focus, instruction := range d.FocusInstructions {
+			if _, ok := cfg.ImageFocusInstructions[focus]; ok {
+				continue
+			}
+			if cfg.ImageFocusInstructions == nil {
+				cfg.ImageFocusInstructions = make(map[string]string, len(d.FocusInstructions))
+			}
+			cfg.ImageFocusInstructions[focus] = instruction
+			changed = true
+		}
+	}
+	if cfg.ImageWidth == 0 && d.Width != 0 {
+		cfg.ImageWidth = d.Width
+		changed = true
+	}
+	if cfg.ImageHeight == 0 && d.Height != 0 {
+		cfg.ImageHeight = d.Height
+		changed = true
+	}
+	if cfg.ImageSteps == 0 && d.Steps != 0 {
+		cfg.ImageSteps = d.Steps
+		changed = true
+	}
+	if cfg.ImageCFG == 0 && d.CFG != 0 {
+		cfg.ImageCFG = d.CFG
+		changed = true
+	}
+	return changed
 }
 
 // CreateAPI inserts a generic api configuration row.
@@ -242,6 +321,12 @@ func (m *Manager) CreateConnection(ctx context.Context, c Connection) (Connectio
 	if err := validateProviderConfig(parent.Protocol, c.Config); err != nil {
 		return Connection{}, err
 	}
+	if m.imageDefaults != nil && IsImageConnectionType(c.Type) {
+		if c.Config == nil {
+			c.Config = &ConnectionConfig{}
+		}
+		seedImageDefaults(c.Config, m.imageDefaults(ctx))
+	}
 	if err := validateConfig(c.Type, c.Config); err != nil {
 		return Connection{}, err
 	}
@@ -258,6 +343,47 @@ func (m *Manager) CreateConnection(ctx context.Context, c Connection) (Connectio
 		return Connection{}, err
 	}
 	return connectionFromRecord(row), nil
+}
+
+// MaterializeImageDefaults backfills empty image fields on existing image and
+// multimodal connections. It is a one-time sweep at space open: present values
+// and focus keys are user overrides. A malformed row is logged and skipped so
+// one legacy connection cannot block the profile.
+func (m *Manager) MaterializeImageDefaults(ctx context.Context) (int, error) {
+	if m.imageDefaults == nil {
+		return 0, nil
+	}
+	defaults := m.imageDefaults(ctx)
+	conns, err := m.ListConnections(ctx, "")
+	if err != nil {
+		return 0, err
+	}
+	changed := 0
+	for _, c := range conns {
+		if !IsImageConnectionType(c.Type) {
+			continue
+		}
+		cfg := c.Config
+		if cfg == nil {
+			cfg = &ConnectionConfig{}
+		}
+		if !seedImageDefaults(cfg, defaults) {
+			continue
+		}
+		if err := validateConfig(c.Type, cfg); err != nil {
+			log.Printf("api: connection %d: skip image defaults: %v", c.ID, err)
+			continue
+		}
+		if _, err := m.store.UpdateConnection(ctx, c.ID, storage.ConnectionRecord{
+			Type: c.Type, Name: c.Name, Provider: c.Provider, APIID: c.APIID,
+			Config: marshalConfig(cfg),
+		}); err != nil {
+			log.Printf("api: connection %d: materialize image defaults: %v", c.ID, err)
+			continue
+		}
+		changed++
+	}
+	return changed, nil
 }
 
 // GetConnection returns one connection row by id.
