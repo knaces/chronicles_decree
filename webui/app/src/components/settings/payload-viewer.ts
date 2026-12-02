@@ -15,6 +15,11 @@ const PAYLOAD_TABS = [
   { id: "party", label: "Party" },
 ];
 
+/** Shorten a prefix hash for the metadata strip; the full hash stays in JSON. */
+function shortPrefix(hash?: string): string {
+  return hash ? hash.slice(0, 12) : "none";
+}
+
 // Read-only payload inspector used by the debug tab and the pre-send modal.
 export class PayloadViewer extends LitElement {
   static properties = {
@@ -104,6 +109,10 @@ export class PayloadViewer extends LitElement {
         (p.party ?? []).map((entry) => ({
           label: entry.label,
           member: entry.member,
+          kind: entry.kind,
+          prefix_hash: entry.prefix_hash,
+          total_tokens: entry.total_tokens,
+          prompt_cache_key: entry.prompt_cache_key,
           messages: entry.messages,
         })),
         null,
@@ -136,6 +145,9 @@ export class PayloadViewer extends LitElement {
     if (!p?.party?.length) return [];
     return p.party.map((entry) => ({
       label: entry.label,
+      kind: entry.kind ?? "party",
+      prefix: shortPrefix(entry.prefix_hash),
+      tokens: entry.total_tokens ?? 0,
       diff: diffPrompts(p.messages ?? [], entry.messages ?? []),
     }));
   }
@@ -148,9 +160,11 @@ export class PayloadViewer extends LitElement {
         <span>${p.provider ?? "no provider"}</span>
         <span>${p.model ?? "no model"}</span>
         <span>stream: ${p.stream ? "on" : "off"}</span>
-        <span>${p.blocks.length} block(s) · ${p.messages.length} message(s)</span>
+        <span>${p.kind ?? "scene"} · ${p.blocks.length} block(s) · ${p.messages.length} message(s)</span>
         ${p.party?.length ? html`<span>${p.party.length} party prompt(s)</span>` : null}
-        <span>tail ${p.tail_tokens ?? 0} tok${p.budget_trimmed ? ` · trimmed ${p.budget_trimmed}` : ""}</span>
+        <span>${p.total_tokens ?? 0} tok · tail ${p.tail_tokens ?? 0} tok${p.budget_trimmed ? ` · trimmed ${p.budget_trimmed}` : ""}</span>
+        <span>prefix ${shortPrefix(p.prefix_hash)}</span>
+        ${p.prompt_cache_key ? html`<span>cache ${p.prompt_cache_key}</span>` : null}
         <span class="spacer"></span>
         <button @click=${this.copy}>copy</button>
         <button @click=${this.download}>download</button>
@@ -172,6 +186,7 @@ export class PayloadViewer extends LitElement {
             ${this.partyDiffs().map(
               (entry) => html`<div class="diff">
                 <span class="label">${entry.label}</span>
+                <span>${entry.kind} · prefix ${entry.prefix} · ${entry.tokens} tok</span>
                 <span>${describeDiff(entry.diff)}</span>
                 <span class="chars">${entry.diff.sharedChars} chars shared</span>
               </div>`,

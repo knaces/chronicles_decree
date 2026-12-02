@@ -63,7 +63,7 @@ Reply actions strip registered blocks before response regex; response regex then
 
 ## Interface
 
-- `GET /chats/{id}/context`, `POST /chats/{id}/payload`, `POST /chats/{id}/db`.
+- `GET /chats/{id}/context`, `POST /chats/{id}/payload` (profile kind, prefix hash, trimmed total, cache key, plus per-party prompts), `POST /chats/{id}/db`.
 - `chat/prompt.Messages`, `chat/prompt.Budget` (delegates to `scroll.TrimBlocks`), `macros.ExpandAll`, `macros.ExpandSelf`, `macros.ExpandUniverse`, `macros.ExpandImageModel`.
 - `regex.CompileSet`, `regex.Engine.ApplyRequest`, `ApplyResponse`, `CommandsRequest`, `ResponseGates`; `action.Run` and `action.Pattern`.
 - `scroll.Manager.Window(ctx, chatID, scroll.Window{ConnID, Surface, Grouping, Profile})` and `RenderProfile`; `Promptbook` placement/scope is library data read by the engine.

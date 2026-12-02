@@ -227,6 +227,47 @@ func TestFinalMessageRoleSetting(t *testing.T) {
 	}
 }
 
+// TestPreviewReportsProfileMetadata pins D-135 phase 5: the debug preview
+// reports the profile kind, prefix hash, trimmed token total, and provider
+// cache key for the scene and every party prompt.
+func TestPreviewReportsProfileMetadata(t *testing.T) {
+	m, fs, store, chatID := newReplyStack(t)
+	ctx := context.Background()
+	addPartyMembers(t, m, store, chatID, "Mira", "Jax")
+	fs.payload = partyPayload()
+	fs.payload.Kind = scroll.ProfileScene
+	fs.payload.PrefixHash = "scene-prefix"
+	fs.payload.PromptCacheKey = "cd-scene"
+
+	preview, err := m.PreviewPayload(ctx, chatID, "draft")
+	if err != nil {
+		t.Fatalf("PreviewPayload: %v", err)
+	}
+	if preview.Kind != scroll.ProfileScene {
+		t.Fatalf("scene kind = %q", preview.Kind)
+	}
+	if preview.PrefixHash != "scene-prefix" || preview.PromptCacheKey != "cd-scene" {
+		t.Fatalf("scene profile metadata = %+v", preview)
+	}
+	if preview.TotalTokens <= 0 {
+		t.Fatalf("scene total tokens not reported: %+v", preview)
+	}
+	if len(preview.Party) == 0 {
+		t.Fatalf("no party previews: %+v", preview)
+	}
+	for _, party := range preview.Party {
+		if party.Kind != scroll.ProfilePartyPiggyback {
+			t.Fatalf("%s kind = %q", party.Label, party.Kind)
+		}
+		if party.PrefixHash != "scene-prefix" {
+			t.Fatalf("%s prefix hash = %q", party.Label, party.PrefixHash)
+		}
+		if party.TotalTokens <= 0 || party.PromptCacheKey == "" {
+			t.Fatalf("%s profile metadata = %+v", party.Label, party)
+		}
+	}
+}
+
 // TestPreviewSceneMatchesReply pins the debug preview to the real scene
 // builder: the same blocks must produce the same provider messages. This is
 // the guardrail for FH-04 (one prepared-prompt path).

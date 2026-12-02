@@ -298,6 +298,7 @@
 | `server/src/chat/prompt_pipeline_test.go` | `TestPartyPromptUsesConfiguredMessageWrap` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewBudgetReportsTail` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewPartySharesScenePrefix` | test |
+| `server/src/chat/prompt_pipeline_test.go` | `TestPreviewReportsProfileMetadata` | test |
 | `server/src/chat/prompt_pipeline_test.go` | `TestPreviewSceneMatchesReply` | test |
 | `server/src/chat/reaction_cache_test.go` | `TestEntityImageTextgenDoesNotStoreResponseID` | test |
 | `server/src/chat/reaction_cache_test.go` | `TestReactionCachesStayOnTheirSurface` | test |

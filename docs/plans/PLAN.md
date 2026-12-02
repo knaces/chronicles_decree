@@ -4,7 +4,6 @@ Only `## Active` authorizes work; `## Deferred` holds leads to verify against co
 
 ## Active
 
-- **D-135 engine-built short-payload shapes** - payload profiles, trim/hash, per-profile cache entries, and docs landed; preview/debug metadata remains; see [prompting-payloads.md](prompting-payloads.md).
 - **D-010 blocking E2E CI** - pin a browser image/runner so the advisory E2E job can gate PRs; see [tooling.md](tooling.md).
 - **D-015 response shapes in generated docs** - extend `docs/generated/api-requests.md` from request bodies to per-handler response types; see [tooling.md](tooling.md).
 - **D-083 stored-request replay** - resend a captured provider body and show the response without persisting; see [debugging.md](debugging.md).

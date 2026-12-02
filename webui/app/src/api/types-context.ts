@@ -26,6 +26,14 @@ export interface PayloadPreview {
   messages: PayloadMessage[];
   body?: Record<string, unknown> | null;
   warning?: string;
+  /** Profile shape this preview describes (scene when omitted). */
+  kind?: string;
+  /** Stable prefix covered by the provider cache key and response-id gate. */
+  prefix_hash?: string;
+  /** Measured total after trimming (includes the draft). */
+  total_tokens?: number;
+  /** Prefix-derived provider cache key; empty when caching is off. */
+  prompt_cache_key?: string;
   /** Estimated size of the synthetic/volatile tail after the cached prefix. */
   tail_tokens?: number;
   /** History blocks dropped by the prompt budget. */
@@ -39,6 +47,11 @@ export interface PayloadPreview {
 export interface PayloadPartyPreview {
   label: string;
   member?: number;
+  /** Party profile shape that will run (party-piggyback or party-short). */
+  kind?: string;
+  prefix_hash?: string;
+  total_tokens?: number;
+  prompt_cache_key?: string;
   messages: PayloadMessage[];
 }
 

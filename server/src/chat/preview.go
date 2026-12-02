@@ -22,6 +22,13 @@ type PayloadPreview struct {
 	Messages     []api.Message  `json:"messages"`
 	Body         map[string]any `json:"body,omitempty"`
 	Warning      string         `json:"warning,omitempty"`
+	// Kind, PrefixHash, TotalTokens, and PromptCacheKey identify the profile
+	// shape the preview describes. TotalTokens is measured after trimming and
+	// includes the draft; PrefixHash gates response-id reuse.
+	Kind           scroll.ProfileKind `json:"kind"`
+	PrefixHash     string             `json:"prefix_hash,omitempty"`
+	TotalTokens    int                `json:"total_tokens"`
+	PromptCacheKey string             `json:"prompt_cache_key,omitempty"`
 	// TailTokens is the estimated size of the volatile/synthetic tail
 	// (everything after the cached prefix), BudgetTrimmed is how many
 	// history blocks the budget dropped, and BudgetOver reports that the
@@ -37,9 +44,13 @@ type PayloadPreview struct {
 
 // PartyPayloadPreview is one party-reaction prompt preview.
 type PartyPayloadPreview struct {
-	Label    string        `json:"label"`
-	Member   int64         `json:"member,omitempty"`
-	Messages []api.Message `json:"messages"`
+	Label          string             `json:"label"`
+	Member         int64              `json:"member,omitempty"`
+	Kind           scroll.ProfileKind `json:"kind"`
+	PrefixHash     string             `json:"prefix_hash,omitempty"`
+	TotalTokens    int                `json:"total_tokens"`
+	PromptCacheKey string             `json:"prompt_cache_key,omitempty"`
+	Messages       []api.Message      `json:"messages"`
 }
 
 // PreviewPayload builds the scroll blocks, provider messages, and final
@@ -70,7 +81,11 @@ func (m *Manager) PreviewPayload(ctx context.Context, chatID int64, text string)
 
 	preview := PayloadPreview{
 		Blocks: blocks, Messages: msgs, Stream: true,
-		TailTokens: budget.TailTokens, BudgetTrimmed: budget.Trimmed, BudgetOver: budget.Over,
+		Kind:           payload.Kind.Normalized(),
+		PrefixHash:     payload.PrefixHash,
+		TotalTokens:    budget.Total,
+		PromptCacheKey: payload.PromptCacheKey,
+		TailTokens:     budget.TailTokens, BudgetTrimmed: budget.Trimmed, BudgetOver: budget.Over,
 	}
 	gen, err := m.prepareGeneration(ctx, chatID)
 	if err != nil {
@@ -118,15 +133,26 @@ func (m *Manager) previewPartyPayloads(ctx context.Context, chatID int64) ([]Par
 			continue
 		}
 		out = append(out, PartyPayloadPreview{
-			Label:    "individual · " + identity.DisplayName(pm.Char.Name),
-			Member:   pm.Row.ID,
-			Messages: built.messages,
+			Label:          "individual · " + identity.DisplayName(pm.Char.Name),
+			Member:         pm.Row.ID,
+			Kind:           built.payload.Kind.Normalized(),
+			PrefixHash:     built.payload.PrefixHash,
+			TotalTokens:    built.payload.TotalTokens,
+			PromptCacheKey: built.payload.PromptCacheKey,
+			Messages:       built.messages,
 		})
 	}
 	if len(members) > 1 && settings.PartyResponse == PartyResponseGrouped {
 		connID := m.partyConnectionID(ctx, partyConnectionChoice(settings, nil))
 		if built, err := m.partyMessages(ctx, chatID, settings, members, true, "", connID); err == nil {
-			out = append(out, PartyPayloadPreview{Label: "grouped", Messages: built.messages})
+			out = append(out, PartyPayloadPreview{
+				Label:          "grouped",
+				Kind:           built.payload.Kind.Normalized(),
+				PrefixHash:     built.payload.PrefixHash,
+				TotalTokens:    built.payload.TotalTokens,
+				PromptCacheKey: built.payload.PromptCacheKey,
+				Messages:       built.messages,
+			})
 		}
 	}
 	return out, nil
