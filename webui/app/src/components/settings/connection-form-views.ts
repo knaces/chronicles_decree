@@ -139,6 +139,7 @@ export interface ConnectionFormHost {
   _connectionType: ConnectionType;
   _connectionApiId: number;
   _connectionModel: string;
+  _connectionProvider: string;
   _imageDefaults: Partial<ImageSettings>;
   _chatDraft: ChatDraft;
   _models: ModelInfo[];
@@ -171,6 +172,7 @@ export interface ConnectionFormHost {
   resetProviders(): void;
   onChatDraft: (e: CustomEvent<ChatDraft>) => void;
   onConnectionModel: (value: string) => void;
+  onConnectionProvider: (value: string) => void;
 }
 
 export function renderAPIForm(host: ConnectionFormHost, a?: API) {
@@ -428,6 +430,17 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
       keywords: [m.owned_by ?? "", m.mode ?? ""],
       badge: m.mode && m.mode !== "chat" ? m.mode : undefined,
     }));
+    const providerValue = host._connectionProvider;
+    const providerOptions: PickerOption[] = host._upstreamProviders.map((p) => {
+      const name = p.name?.trim() ?? "";
+      return {
+        key: p.id,
+        label: p.id,
+        meta: name && name !== p.id ? name : undefined,
+        keywords: [name],
+        badge: p.available === false ? "unavailable" : undefined,
+      };
+    });
     const test = host._test;
     const apiPickerOptions: PickerOption[] = host._apis.map((a) => ({
       key: String(a.id),
@@ -555,14 +568,22 @@ export function renderConnectionForm(host: ConnectionFormHost, c?: Connection) {
           : null}
         ${aggregateKey
           ? html`
-              <label>upstream provider <ui-help label="upstream provider" text="Optional provider slug for an aggregate router (NanoGPT/OpenRouter). Pick a cached provider or type a custom slug. Blank lets the router choose. Pinning one provider keeps its prompt cache warm; the router may add a provider-selection markup."></ui-help>
-                <input name="provider" list="connectionProviderNames" .value=${c?.provider ?? ""} placeholder="auto (router chooses)" />
-                <datalist id="connectionProviderNames">
-                  ${host._upstreamProviders.map(
-                    (p) => html`<option value=${p.id}>${p.name && p.name !== p.id ? p.name : ""}</option>`,
-                  )}
-                </datalist>
-              </label>
+              <ui-field
+                label="upstream provider"
+                help="Optional provider slug for an aggregate router (NanoGPT/OpenRouter). Pick a cached provider or type a custom slug. Blank lets the router choose. Pinning one provider keeps its prompt cache warm; the router may add a provider-selection markup."
+              >
+                <ui-picker
+                  .items=${providerOptions}
+                  .value=${providerValue}
+                  create
+                  placeholder="auto (router chooses)"
+                  empty-text="No providers loaded — type a slug."
+                  no-results-text="No matching providers."
+                  @change=${(e: CustomEvent<PickerChangeDetail>) =>
+                    host.onConnectionProvider(String(e.detail.key))}
+                ></ui-picker>
+              </ui-field>
+              <input type="hidden" name="provider" .value=${providerValue} />
               <label class="check-row">sticky / no fallback <ui-help label="sticky provider" text="Hard-pin the selected upstream provider and fail instead of falling back to another provider. Use this when prompt-cache affinity matters more than availability. Ignored when the provider field is blank."></ui-help>
                 <input type="checkbox" name="provider_sticky" .checked=${cfg.provider_sticky === true} />
               </label>

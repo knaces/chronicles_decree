@@ -72,6 +72,7 @@ export class SettingsConnections extends LitElement {
     _connectionType: { state: true },
     _connectionApiId: { state: true },
     _connectionModel: { state: true },
+    _connectionProvider: { state: true },
     _imageDefaults: { state: true },
     _apiProtocol: { state: true },
     _apiBaseURL: { state: true },
@@ -450,6 +451,7 @@ export class SettingsConnections extends LitElement {
   declare _connectionType: ConnectionType;
   declare _connectionApiId: number;
   declare _connectionModel: string;
+  declare _connectionProvider: string;
   declare _imageDefaults: Partial<ImageSettings>;
   declare _apiProtocol: string;
   declare _apiBaseURL: string;
@@ -478,6 +480,7 @@ export class SettingsConnections extends LitElement {
     this._connectionType = "chat";
     this._connectionApiId = 0;
     this._connectionModel = "";
+    this._connectionProvider = "";
     this._imageDefaults = {};
     this._navQuery = "";
     this._navType = "";
@@ -664,6 +667,7 @@ export class SettingsConnections extends LitElement {
     this._apiProtocol = this.apiFor(apiId)?.protocol ?? "openai";
     this._connectionType = conn?.type ?? defaultConnectionType(this.providerForApi(apiId));
     this._connectionModel = conn?.config?.model ?? "";
+    this._connectionProvider = conn?.provider ?? "";
     this.resetChatDraft(conn);
     if (conn?.id) void this.loadConnectionModels(conn.id, false, this._connectionType);
     else if (apiId) void this.loadModels(apiId, false, this._connectionType);
@@ -684,6 +688,10 @@ export class SettingsConnections extends LitElement {
     this._connectionModel = value;
     const apiId = this._connectionApiId || this.selectedConnection()?.api_id || this._apis[0]?.id || 0;
     this.refreshProviders(apiId, value);
+  };
+
+  onConnectionProvider = (value: string): void => {
+    this._connectionProvider = value;
   };
 
   loadModels(apiId: number, force = false, type?: string, all = false): Promise<void> {
@@ -821,6 +829,7 @@ export class SettingsConnections extends LitElement {
       this._connectionType = saved.type;
       this._connectionApiId = saved.api_id;
       this._connectionModel = saved.config?.model ?? "";
+      this._connectionProvider = saved.provider ?? "";
       this._apiProtocol = this.apiFor(saved.api_id)?.protocol ?? this._apiProtocol;
       this.resetChatDraft(saved);
       this._test = null;

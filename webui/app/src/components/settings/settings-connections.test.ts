@@ -192,18 +192,20 @@ describe("settings connections local endpoint", () => {
   });
 
   it("shows the upstream provider selector only for aggregate routers", async () => {
+    const providerField = () =>
+      el.shadowRoot!.querySelector('ui-field[label="upstream provider"]');
     const el = await mount();
     (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 1);
     await el.updateComplete;
-    expect(el.shadowRoot!.textContent ?? "").not.toContain("upstream provider");
+    expect(providerField()).toBeNull();
 
     (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 2);
     await el.updateComplete;
-    expect(el.shadowRoot!.textContent ?? "").toContain("upstream provider");
+    expect(providerField()).not.toBeNull();
     await vi.waitFor(() => expect(apiMock.apis.providers).toHaveBeenCalledWith(2, "flux"));
   });
 
-  it("keeps the provider field editable when the catalog is unavailable", async () => {
+  it("keeps the upstream provider editable when the catalog is unavailable", async () => {
     apiMock.apis.providers.mockRejectedValue(new Error("catalog offline"));
     const el = await mount();
     (el as unknown as { select: (kind: string, id: number) => void }).select("connection", 2);
@@ -213,11 +215,44 @@ describe("settings connections local endpoint", () => {
         throw new Error("catalog error not shown");
       }
     });
+    const field = el.shadowRoot!.querySelector('ui-field[label="upstream provider"]');
+    expect(field).not.toBeNull();
+    const picker = field!.querySelector("ui-picker") as
+      | (HTMLElement & { create: boolean; placeholder: string })
+      | null;
+    expect(picker).not.toBeNull();
+    expect(picker!.create).toBe(true);
+    expect(picker!.placeholder).toContain("auto");
     const input = el.shadowRoot!.querySelector('input[name="provider"]') as HTMLInputElement | null;
     expect(input).not.toBeNull();
     expect(input!.value).toBe("");
-    expect(input!.placeholder).toContain("auto");
-    expect(input!.getAttribute("list")).toBe("connectionProviderNames");
+  });
+
+  it("saves a typed upstream provider slug", async () => {
+    const el = await mount();
+    el.select("connection", 2);
+    await el.updateComplete;
+    const picker = el.shadowRoot!.querySelector(
+      'ui-field[label="upstream provider"] ui-picker',
+    ) as HTMLElement | null;
+    expect(picker).not.toBeNull();
+    picker!.dispatchEvent(
+      new CustomEvent("change", {
+        detail: { key: "novita", custom: true },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+    await el.updateComplete;
+    apiMock.connections.update.mockClear();
+    el.shadowRoot!.querySelector("form")!.requestSubmit();
+    await vi.waitFor(() => expect(apiMock.connections.update).toHaveBeenCalled());
+    const [, payload] = apiMock.connections.update.mock.calls[0] as [
+      number,
+      { provider?: string },
+    ];
+    expect(payload.provider).toBe("novita");
+    apiMock.connections.update.mockClear();
   });
 
   it("shows the saved protocol on the provider form", async () => {
