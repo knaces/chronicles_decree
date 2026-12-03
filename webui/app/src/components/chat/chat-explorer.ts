@@ -2,8 +2,8 @@ import { LitElement, html, css } from "lit";
 import { sharedStyles, uiStyles } from "../ui/styles";
 import { api } from "../../api/client";
 import { store } from "../../state/store";
-import { connections, connectionsFor } from "../../state/connections";
-import { loadProfile } from "../../state/profile";
+import { connections, connectionsFor, profileConnectionDefaults } from "../../state/connections";
+import { loadProfile, subscribeProfile } from "../../state/profile";
 import type {
   ChatSummary,
   Connection,
@@ -13,7 +13,7 @@ import type {
 } from "../../api/types";
 import { confirmAction } from "../overlays/prompt-dialog";
 import { subscribeChange } from "../../state/changes";
-import { lastChatConnection, rememberChatConnection } from "../../state/last-connection";
+import { chooseChatConnection, lastChatConnection, rememberChatConnection } from "../../state/last-connection";
 import "../ui/ui-picker";
 import "../ui/ui-entity-avatar";
 import "../ui/ui-pick-panel";
@@ -242,6 +242,11 @@ export class ChatExplorer extends LitElement {
 
   private unsubscribeConnections?: () => void;
   private detachUniverseChange?: () => void;
+  private detachProfile?: () => void;
+  /** user.config.connections.chat_connection; 0 when unset. */
+  private profileChatConnection = 0;
+  /** True once the user picks a connection in this form session. */
+  private connectionTouched = false;
   declare _promptbook: PromptbookEntry[];
   declare _profileRefs: string[];
   declare _promptFilter: string;
@@ -280,27 +285,33 @@ export class ChatExplorer extends LitElement {
       const added = previous.size > 0 ? chat.find((c) => !previous.has(String(c.id))) : undefined;
       this.syncConnectionSelection(added);
     });
+    this.detachProfile = subscribeProfile((profile) => {
+      const chatDefault = profileConnectionDefaults(profile.config).chat;
+      if (chatDefault === this.profileChatConnection) return;
+      this.profileChatConnection = chatDefault;
+      this.syncConnectionSelection();
+    });
     void this.load();
   }
 
   disconnectedCallback(): void {
     this.detachUniverseChange?.();
     this.unsubscribeConnections?.();
+    this.detachProfile?.();
     super.disconnectedCallback();
   }
 
-  /** Keeps a real connection selected; prefers new, then the last used. */
+  /** Keeps a real connection selected; profile default, then new/last used. */
   private syncConnectionSelection(preferred?: Connection): void {
-    const ids = new Set(this._connections.map((c) => String(c.id)));
-    if (this._connection && ids.has(this._connection)) return;
-    const rememberedId = lastChatConnection();
-    const remembered = rememberedId ? String(rememberedId) : "";
-    const pick = preferred && ids.has(String(preferred.id))
-      ? preferred
-      : remembered
-        ? this._connections.find((c) => String(c.id) === remembered) ?? this._connections[0]
-        : this._connections[0];
-    this._connection = pick ? String(pick.id) : "";
+    const pick = chooseChatConnection({
+      available: this._connections.map((connection) => connection.id),
+      current: this._connection,
+      touched: this.connectionTouched,
+      profileDefault: this.profileChatConnection,
+      preferred: preferred?.id,
+      remembered: lastChatConnection(),
+    });
+    this._connection = pick ? String(pick) : "";
   }
 
   private async load(): Promise<void> {
@@ -315,6 +326,7 @@ export class ChatExplorer extends LitElement {
       this._chats = chats.chats;
       this._universes = universes.universes;
       this._connections = chatConns;
+      this.profileChatConnection = profileConnectionDefaults(profile.config).chat;
       this.syncConnectionSelection();
       this._promptbook = prompts.entries;
       const config = profile.config;
@@ -340,6 +352,7 @@ export class ChatExplorer extends LitElement {
 
   setConnection(value: string): void {
     this._connection = value;
+    this.connectionTouched = true;
   }
 
   setPromptFilter(value: string): void {

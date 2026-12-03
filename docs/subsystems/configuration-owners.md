@@ -37,7 +37,8 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 | connection `context_size`, `party_specialized` | `api.ChatOptions.ContextSize`, `ConnectionConfig.PartySpecialized` | max-window and party-window fallbacks |
 | `user.config.image`, `.history`, `.party` | `chat` sparse settings layers | image, history, party resolution |
 | Connection `image_*` fields | `chat.ProfileImageDefaults` snapshot into `connections.config` at create/backfill; per-field reset copies the current profile value | image pipeline |
-| `user.config.connections` | `chat` party connection chain | party and universe generation |
+| `user.config.connections.party_response_connection`, `.party_generation_connection` | `chat` party connection chain | party and universe generation |
+| `user.config.connections.chat_connection` | WebUI `chat-explorer` | new-chat picker preselection only; `chat.CreateSession` never reads it |
 | `user.config.guided` + `DELETE /guided/{kind}` seed reimport | `guided` request builder | `/guided` routes |
 | `user.config.regex` | `regex` engine | request and response transforms |
 | `user.config.promptbook` + `promptbook` table | `promptbook.Manager` | Scroll static and post entries |
@@ -50,7 +51,7 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 ## Invariants
 
 - One owner per key; a second resolver with a different precedence is a bug.
-- Profile connection defaults keep the Settings -> Profile full editor (`_connDefaults`); the Settings -> Connections quick set reuses the same sparse profile owners, writes only the selected type, and leaves other defaults absent.
+- Profile connection defaults are edited in Settings -> Generation -> Defaults (normal chat, party text, universe reaction, image, image text); the Settings -> Connections quick set reuses the same sparse owners, writes only the selected type, and leaves other defaults absent.
 - Connection chat options have one parser, `api.ResolvedConnection.ChatOptions`; `ChatOptions.OutputCap()` is the only cap merge.
 - A connection image field is the stored snapshot; `chat` image resolution may fall back only for a legacy empty value until the one-time `connection_image_materialized` sweep.
 - `GET /profile/effective` is the only inherited-value read for editors; its `defaults.image` is the profile image layer, and `/defaults` is origin/seed/guided provenance only.
@@ -69,5 +70,6 @@ A missing local value inherits; `clear` returns to the inherited value; no third
 - Guided preview builds a partial `api.ResolvedConnection` for token counting only; it must not grow into a second resolver.
 - `webui/app/src/state/scroll.ts compressionKeep` is a display-only label; the runtime reads `compression.keep_rate`.
 - `webui/app/src/components/settings/settings-system.ts` repeats SQLite cache numbers for guidance; server values win.
+- `user.config.connections.chat_connection` is a WebUI preselection: a stale id only falls back to last-used/first in the new-chat picker and never creates or resolves a chat.
 - WebUI `debug.storePayload` is encoded to snake `store_payload` on write; the server accepts snake only.
 - A stored value with no reader (or a mirrored client default) drifts silently; the matrix is the review point.

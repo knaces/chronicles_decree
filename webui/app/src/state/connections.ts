@@ -105,14 +105,16 @@ export function connectionOptions(
 }
 
 /**
- * Existing profile owners for connection defaults. Party and universe reaction
- * use the chat capability; image/image-text use their own. Party mirrors its
- * two role keys so a write cannot leave response and generation out of sync;
+ * Existing profile owners for connection defaults. Normal chat is the new-chat
+ * preselection (also the main universe reply); party and universe reaction use
+ * the chat capability; image/image-text use their own. Party mirrors its two
+ * role keys so a write cannot leave response and generation out of sync;
  * universe reaction is an optional override where 0 means unset.
  */
-export type ProfileDefaultNeed = "party" | "universe" | "image" | "image_text";
+export type ProfileDefaultNeed = "chat" | "party" | "universe" | "image" | "image_text";
 
 export interface ProfileConnectionDefaults {
+  chat: number;
   party: number;
   universe: number;
   image: number;
@@ -120,6 +122,7 @@ export interface ProfileConnectionDefaults {
 }
 
 export const PROFILE_DEFAULT_LABELS: Record<ProfileDefaultNeed, string> = {
+  chat: "normal chat",
   party: "party text",
   universe: "universe reaction",
   image: "image",
@@ -131,7 +134,7 @@ export function profileDefaultLabel(need: ProfileDefaultNeed): string {
   return PROFILE_DEFAULT_LABELS[need];
 }
 
-/** The capability a profile role needs; universe reaction uses chat. */
+/** The capability a profile role needs; normal/party/universe use chat. */
 export function connectionNeedForRole(need: ProfileDefaultNeed): ConnectionNeed {
   switch (need) {
     case "image":
@@ -146,7 +149,7 @@ export function connectionNeedForRole(need: ProfileDefaultNeed): ConnectionNeed 
 /** Roles this connection can serve, in display order. */
 export function connectionDefaultRoles(connection: Connection): ProfileDefaultNeed[] {
   const roles: ProfileDefaultNeed[] = [];
-  if (isChatCapable(connection)) roles.push("party", "universe");
+  if (isChatCapable(connection)) roles.push("chat", "party", "universe");
   if (isImageCapable(connection)) roles.push("image");
   if (isImageTextCapable(connection)) roles.push("image_text");
   return roles;
@@ -163,6 +166,7 @@ export function assignedDefaultRoles(
 }
 
 const PROFILE_DEFAULT_PATHS: Record<ProfileDefaultNeed, readonly string[]> = {
+  chat: ["connections.chat_connection"],
   party: ["connections.party_response_connection", "connections.party_generation_connection"],
   universe: ["universe_generation.party.connection_id"],
   image: ["image.image_connection"],
@@ -186,6 +190,7 @@ export function profileConnectionDefaults(
   const image = recordAt(config?.image);
   const universe = recordAt(recordAt(config?.universe_generation)["party"]);
   return {
+    chat: positiveId(connections["chat_connection"]),
     party:
       positiveId(connections["party_generation_connection"]) ||
       positiveId(connections["party_response_connection"]),

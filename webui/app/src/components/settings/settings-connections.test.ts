@@ -763,6 +763,7 @@ describe("settings connections default quick set", () => {
   it("shows a filled star and one default badge only on assigned rows", async () => {
     profileWith({
       connections: {
+        chat_connection: 1,
         party_response_connection: 1,
         party_generation_connection: 1,
       },
@@ -774,9 +775,10 @@ describe("settings connections default quick set", () => {
     const star = row.querySelector("button.star") as HTMLButtonElement;
     expect(row.querySelectorAll(".badge.default")).toHaveLength(1);
     expect(badge).not.toBeNull();
+    expect(badge!.title).toContain("normal chat");
     expect(badge!.title).toContain("party text");
     expect(star.textContent).toContain("★");
-    expect(star.title).toContain("party text");
+    expect(star.title).toContain("normal chat");
 
     const other = connectionRow(el, 2);
     expect(other.querySelector(".badge.default")).toBeNull();
@@ -788,7 +790,7 @@ describe("settings connections default quick set", () => {
     expect(list(el, "apis").shadowRoot.querySelector(".badge.default")).toBeNull();
   });
 
-  it("opens one four-role quick set and disables roles the row cannot serve", async () => {
+  it("opens one five-role quick set and disables roles the row cannot serve", async () => {
     const el = await mount();
     const popover = await openDefaultMenu(el, 1);
     expect(popover.open).toBe(true);
@@ -798,7 +800,8 @@ describe("settings connections default quick set", () => {
       [...el.shadowRoot!.querySelectorAll(".default-role span")].map(
         (node) => node.textContent,
       ),
-    ).toEqual(["party text", "universe reaction", "image", "image text"]);
+    ).toEqual(["normal chat", "party text", "universe reaction", "image", "image text"]);
+    expect(roleInput(el, "chat").disabled).toBe(false);
     expect(roleInput(el, "party").disabled).toBe(false);
     expect(roleInput(el, "universe").disabled).toBe(false);
     expect(roleInput(el, "image").disabled).toBe(true);
@@ -806,6 +809,7 @@ describe("settings connections default quick set", () => {
 
     await openDefaultMenu(el, 2);
     expect(el._defaultMenu?.connectionId).toBe(2);
+    expect(roleInput(el, "chat").disabled).toBe(true);
     expect(roleInput(el, "party").disabled).toBe(true);
     expect(roleInput(el, "universe").disabled).toBe(true);
     expect(roleInput(el, "image").disabled).toBe(false);
@@ -815,6 +819,7 @@ describe("settings connections default quick set", () => {
   it("checks only the role where this row is the stored default", async () => {
     profileWith({
       connections: {
+        chat_connection: 1,
         party_response_connection: 1,
         party_generation_connection: 1,
       },
@@ -823,11 +828,27 @@ describe("settings connections default quick set", () => {
     const el = await mount();
 
     await openDefaultMenu(el, 1);
+    expect(roleInput(el, "chat").checked).toBe(true);
     expect(roleInput(el, "party").checked).toBe(true);
     expect(roleInput(el, "universe").checked).toBe(false);
 
     await openDefaultMenu(el, 2);
     expect(roleInput(el, "image").checked).toBe(true);
+  });
+
+  it("writes only the normal chat leaf when the chat default is toggled", async () => {
+    const el = await mount();
+    await openDefaultMenu(el, 1);
+
+    const chat = roleInput(el, "chat");
+    chat.checked = true;
+    chat.dispatchEvent(new Event("change", { bubbles: true }));
+    await vi.waitFor(() => expect(profileMock.saveUserConfig).toHaveBeenCalledTimes(1));
+
+    expect(profileMock.saveUserConfig).toHaveBeenCalledWith(
+      { connections: { chat_connection: 1 } },
+      [],
+    );
   });
 
   it("writes both party keys when party is toggled", async () => {

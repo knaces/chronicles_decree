@@ -105,10 +105,15 @@ afterEach(() => {
 describe("settings defaults", () => {
   it("renders the stored profile defaults and proxy policy", async () => {
     const el = await mount({
-      connections: { party_response_connection: 1, party_generation_connection: 1 },
+      connections: {
+        chat_connection: 1,
+        party_response_connection: 1,
+        party_generation_connection: 1,
+      },
       universe_generation: { party: { connection_id: 2 } },
       image: { image_connection: 2, image_text_connection: 3, trust_proxy: true },
     });
+    expect(pickerFor(el, "chat").value).toBe("1");
     expect(pickerFor(el, "party").value).toBe("1");
     expect(pickerFor(el, "universe").value).toBe("2");
     expect(pickerFor(el, "image").value).toBe("2");
@@ -118,14 +123,16 @@ describe("settings defaults", () => {
 
   it("filters every picker by its connection capability", async () => {
     const el = await mount({});
+    expect(pickerKeys(el, "chat")).toEqual(["0", "1", "4"]);
     expect(pickerKeys(el, "party")).toEqual(["0", "1", "4"]);
     expect(pickerKeys(el, "universe")).toEqual(["0", "1", "4"]);
     expect(pickerKeys(el, "image")).toEqual(["0", "2", "4"]);
     expect(pickerKeys(el, "image_text")).toEqual(["0", "1", "3", "4"]);
   });
 
-  it("saves all four defaults and the proxy policy as leaf writes", async () => {
+  it("saves all five defaults and the proxy policy as leaf writes", async () => {
     const el = await mount({});
+    await choose(el, "chat", "1");
     await choose(el, "party", "1");
     await choose(el, "universe", "1");
     await choose(el, "image", "2");
@@ -140,6 +147,7 @@ describe("settings defaults", () => {
     ];
     expect(config).toEqual({
       connections: {
+        chat_connection: 1,
         party_response_connection: 1,
         party_generation_connection: 1,
       },
@@ -155,10 +163,15 @@ describe("settings defaults", () => {
 
   it("clears only the paths of unset roles", async () => {
     const el = await mount({
-      connections: { party_response_connection: 1, party_generation_connection: 1 },
+      connections: {
+        chat_connection: 1,
+        party_response_connection: 1,
+        party_generation_connection: 1,
+      },
       universe_generation: { party: { connection_id: 4 } },
       image: { image_connection: 2, image_text_connection: 3 },
     });
+    await choose(el, "chat", "0");
     await choose(el, "party", "0");
     await choose(el, "image", "0");
 
@@ -170,6 +183,7 @@ describe("settings defaults", () => {
     ];
     expect(config).toEqual({});
     expect(clear).toEqual([
+      "connections.chat_connection",
       "connections.party_response_connection",
       "connections.party_generation_connection",
       "image.image_connection",
@@ -178,10 +192,15 @@ describe("settings defaults", () => {
 
   it("restores the previous defaults and reports a failed save", async () => {
     const el = await mount({
-      connections: { party_response_connection: 1, party_generation_connection: 1 },
+      connections: {
+        chat_connection: 1,
+        party_response_connection: 1,
+        party_generation_connection: 1,
+      },
       image: { image_connection: 2 },
     });
     profileMock.saveUserConfig.mockRejectedValue(new Error("save denied"));
+    await choose(el, "chat", "4");
     await choose(el, "party", "4");
     await setTrustProxy(el, true);
 
@@ -192,6 +211,7 @@ describe("settings defaults", () => {
       }
     });
     await el.updateComplete;
+    expect(pickerFor(el, "chat").value).toBe("1");
     expect(pickerFor(el, "party").value).toBe("1");
     expect(pickerFor(el, "image").value).toBe("2");
     expect(toggle(el).checked).toBe(false);

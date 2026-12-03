@@ -17,9 +17,11 @@ import "../ui/ui-help";
 import "../ui/ui-picker";
 import "../ui/ui-toggle";
 
-// Profile defaults: the fallbacks every chat inherits until it picks its own
-// connection. Leaves stay sparse; a zero role clears only its owner path.
+// Profile connection choices: normal chat preselects new chats; the party,
+// universe, and image roles are fallbacks. Leaves stay sparse; a zero role
+// clears only its owner path.
 const ROLE_LABELS: Record<ProfileDefaultNeed, string> = {
+  chat: "normal chat",
   party: "party text",
   universe: "universe reaction",
   image: "image",
@@ -27,6 +29,8 @@ const ROLE_LABELS: Record<ProfileDefaultNeed, string> = {
 };
 
 const ROLE_HELP: Record<ProfileDefaultNeed, string> = {
+  chat:
+    "Preselected connection for new chats and their main universe replies. Each chat can switch it later.",
   party:
     "Connection for party replies. One connection covers single and grouped calls; 0 uses the chat connection.",
   universe:
@@ -38,6 +42,7 @@ const ROLE_HELP: Record<ProfileDefaultNeed, string> = {
 };
 
 const ROLE_ZERO_LABELS: Record<ProfileDefaultNeed, string> = {
+  chat: "no default (choose per chat)",
   party: "chat connection",
   universe: "inherit chat connection",
   image: "none (disabled)",
@@ -135,7 +140,7 @@ export class SettingsDefaults extends LitElement {
   constructor() {
     super();
     this._connections = [];
-    this._defaults = { party: 0, universe: 0, image: 0, image_text: 0 };
+    this._defaults = { chat: 0, party: 0, universe: 0, image: 0, image_text: 0 };
     this._initial = { ...this._defaults };
     this._trustProxy = false;
     this._initialTrustProxy = false;
@@ -241,11 +246,12 @@ export class SettingsDefaults extends LitElement {
       <fieldset>
         <legend>Connection defaults</legend>
         <div class="hint">
-          Profile fallbacks used when a chat or scenario does not choose its own connection.
-          Named connections live in Settings → Generation → Connections.
+          Normal chat preselects the connection for new chats; the other roles are fallbacks used
+          when a chat or scenario does not choose its own connection. Named connections live in
+          Settings → Generation → Connections.
         </div>
-        ${this.pickerRow("party")} ${this.pickerRow("universe")} ${this.pickerRow("image")}
-        ${this.pickerRow("image_text")}
+        ${this.pickerRow("chat")} ${this.pickerRow("party")} ${this.pickerRow("universe")}
+        ${this.pickerRow("image")} ${this.pickerRow("image_text")}
       </fieldset>
 
       <fieldset>

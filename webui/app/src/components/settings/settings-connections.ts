@@ -657,7 +657,7 @@ export class SettingsConnections extends LitElement {
     this._apis = [];
     this._connections = [];
     this._cacheGroups = [];
-    this._profileDefaults = { party: 0, universe: 0, image: 0, image_text: 0 };
+    this._profileDefaults = { chat: 0, party: 0, universe: 0, image: 0, image_text: 0 };
     this._secrets = [];
     this._providers = [];
     this._clientInfo = null;

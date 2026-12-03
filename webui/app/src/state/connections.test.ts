@@ -58,17 +58,23 @@ describe("connection capability helpers", () => {
 describe("profile connection defaults", () => {
   it("reads the existing owners and leaves absent defaults unset", () => {
     expect(profileConnectionDefaults(undefined)).toEqual({
+      chat: 0,
       party: 0,
       universe: 0,
       image: 0,
       image_text: 0,
     });
     const config = {
-      connections: { party_response_connection: 4, party_generation_connection: 5 },
+      connections: {
+        chat_connection: 3,
+        party_response_connection: 4,
+        party_generation_connection: 5,
+      },
       universe_generation: { party: { connection_id: 7 }, user: { header: "x" } },
       image: { image_connection: 6 },
     };
     expect(profileConnectionDefaults(config)).toEqual({
+      chat: 3,
       party: 5,
       universe: 7,
       image: 6,
@@ -81,15 +87,18 @@ describe("profile connection defaults", () => {
   });
 
   it("maps roles to the capability that serves them", () => {
+    expect(connectionNeedForRole("chat")).toBe("chat");
     expect(connectionNeedForRole("party")).toBe("chat");
     expect(connectionNeedForRole("universe")).toBe("chat");
     expect(connectionNeedForRole("image")).toBe("image");
     expect(connectionNeedForRole("image_text")).toBe("image_text");
+    expect(profileDefaultLabel("chat")).toBe("normal chat");
     expect(profileDefaultLabel("universe")).toBe("universe reaction");
   });
 
   it("lists assignable roles by capability", () => {
     expect(connectionDefaultRoles(conn({ type: "chat" }))).toEqual([
+      "chat",
       "party",
       "universe",
       "image_text",
@@ -100,8 +109,9 @@ describe("profile connection defaults", () => {
       connectionDefaultRoles(
         conn({ type: "multimodal", config: { multimodal: { image: true } } }),
       ),
-    ).toEqual(["party", "universe", "image", "image_text"]);
+    ).toEqual(["chat", "party", "universe", "image", "image_text"]);
     expect(connectionDefaultRoles(conn({ type: "multimodal" }))).toEqual([
+      "chat",
       "party",
       "universe",
       "image_text",
@@ -109,7 +119,7 @@ describe("profile connection defaults", () => {
   });
 
   it("reports only roles where the connection is the stored default", () => {
-    const defaults = { party: 1, universe: 2, image: 3, image_text: 4 };
+    const defaults = { chat: 5, party: 1, universe: 2, image: 3, image_text: 4 };
     expect(assignedDefaultRoles(conn({ id: 1, type: "chat" }), defaults)).toEqual(["party"]);
     expect(
       assignedDefaultRoles(
@@ -121,10 +131,15 @@ describe("profile connection defaults", () => {
     expect(assignedDefaultRoles(conn({ id: 4, type: "chat" }), defaults)).toEqual([
       "image_text",
     ]);
+    expect(assignedDefaultRoles(conn({ id: 5, type: "chat" }), defaults)).toEqual(["chat"]);
     expect(assignedDefaultRoles(conn({ id: 9, type: "chat" }), defaults)).toEqual([]);
   });
 
   it("writes only the selected type's owner keys", () => {
+    expect(profileDefaultPatch("chat", 9)).toEqual({
+      config: { connections: { chat_connection: 9 } },
+      clear: [],
+    });
     expect(profileDefaultPatch("party", 9)).toEqual({
       config: {
         connections: {
@@ -154,6 +169,10 @@ describe("profile connection defaults", () => {
   });
 
   it("clears only the selected type so an unset default stays unset", () => {
+    expect(profileDefaultPatch("chat", 0)).toEqual({
+      config: {},
+      clear: ["connections.chat_connection"],
+    });
     expect(profileDefaultPatch("universe", 0)).toEqual({
       config: {},
       clear: ["universe_generation.party.connection_id"],
@@ -174,10 +193,11 @@ describe("profile connection defaults", () => {
 
   it("writes several roles and omits unchanged ones against an initial read", () => {
     expect(
-      profileDefaultsPatch({ party: 1, universe: 2, image: 3, image_text: 4 }),
+      profileDefaultsPatch({ chat: 6, party: 1, universe: 2, image: 3, image_text: 4 }),
     ).toEqual({
       config: {
         connections: {
+          chat_connection: 6,
           party_response_connection: 1,
           party_generation_connection: 1,
         },
@@ -188,8 +208,8 @@ describe("profile connection defaults", () => {
     });
     expect(
       profileDefaultsPatch(
-        { party: 5, universe: 0, image: 3, image_text: 0 },
-        { party: 5, universe: 2, image: 3, image_text: 4 },
+        { chat: 6, party: 5, universe: 0, image: 3, image_text: 0 },
+        { chat: 6, party: 5, universe: 2, image: 3, image_text: 4 },
       ),
     ).toEqual({
       config: {},

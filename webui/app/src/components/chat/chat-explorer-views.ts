@@ -247,7 +247,7 @@ export function renderNewChat(host: ExplorerHost) {
               ></ui-picker>
             </label>
             ${scenario?.note ? html`<div class="meta">${scenario.note}</div>` : null}
-            <label class="meta">Connection <ui-help label="connection" text="Chat connection for replies. You can change it later in Chat Settings."></ui-help>
+            <label class="meta">Connection <ui-help label="connection" text="Preselected from Generation → Defaults for new chats. You can change it later in Chat Settings."></ui-help>
               <ui-picker
                 .items=${connectionOptions(host._connections)}
                 .value=${host._connection}

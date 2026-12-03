@@ -30,6 +30,7 @@ export interface ConnectionDefaultMenu {
 }
 
 const DEFAULT_ROLE_ORDER: readonly ProfileDefaultNeed[] = [
+  "chat",
   "party",
   "universe",
   "image",

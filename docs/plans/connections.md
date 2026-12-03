@@ -10,25 +10,26 @@ Open work for D-141 and D-073. Owners: `server/src/api/`, `server/src/chat/`, `s
 
 ## D-073 - connections workspace, unified defaults, and media network
 
-Status: D-073 complete; D-141 open.
+Status: D-073 complete, including the normal-chat new-chat preselection follow-up; D-141 open.
 
 ### Goal
 
-- Settings -> Generation gets a new `Defaults` pane between Connections and Global Queue. It is the single editor for the four profile connection defaults and the image result-URL proxy policy.
+- Settings -> Generation gets a new `Defaults` pane between Connections and Global Queue. It is the single editor for the five profile connection defaults and the image result-URL proxy policy.
 - Settings -> Connections becomes a wide workspace: a collapsible cache-groups aside, three side-by-side virtualized lists (secrets, APIs, connections), and one full-width editor with a fixed header and footer.
 - Move the default pickers out of Settings -> Profile (party and universe reaction) and Settings -> Images (image and image text), and move the image `trust_proxy` toggle out of Images into Defaults.
 - Global Queue stays its own pane: queue caps and adaptive throttling are runtime policy, not defaults.
-- Keys do not change: `user.config.connections.party_response_connection`, `user.config.connections.party_generation_connection`, `user.config.universe_generation.party.connection_id`, `user.config.image.image_connection`, `user.config.image.image_text_connection`, and `user.config.image.trust_proxy`.
+- Keys do not change: `user.config.connections.chat_connection`, `user.config.connections.party_response_connection`, `user.config.connections.party_generation_connection`, `user.config.universe_generation.party.connection_id`, `user.config.image.image_connection`, `user.config.image.image_text_connection`, and `user.config.image.trust_proxy`.
 - No server, storage, or REST API change.
 
 ### Defaults pane
 
-Settings -> Generation -> Defaults is a compact settings screen, not the wide Connections workspace. It owns four pickers and one media-network toggle, plus one save bar.
+Settings -> Generation -> Defaults is a compact settings screen, not the wide Connections workspace. It owns five pickers and one media-network toggle, plus one save bar.
 
 ```text
 Defaults
 +------------------------------------------------------------------+
 | Connection defaults                                              |
+|   normal chat       [chat-capable connection, new-chat preselection]|
 |   party text        [chat-capable connection]                     |
 |   universe reaction [chat-capable connection, optional]           |
 |   image             [image-capable connection]                    |
@@ -41,6 +42,7 @@ Defaults
 +------------------------------------------------------------------+
 ```
 
+- `normal chat`: chat-capable; id 0 means no preselection. Writes `connections.chat_connection`. The WebUI new-chat form preselects it instead of the last-used connection; each chat still stores its own `connection_id`. This is a selector preference only: `chat.CreateSession` and reply resolution never read it, and a stale id falls back to last-used/first.
 - `party text`: chat-capable; id 0 means unset. Writes both `connections.party_response_connection` and `connections.party_generation_connection` so response and generation cannot drift.
 - `universe reaction`: chat-capable; id 0 means unset (party/chat connection applies). Writes `universe_generation.party.connection_id` and preserves the rest of `universe_generation`.
 - `image`: image-capable; id 0 means none/disabled. Writes `image.image_connection`.
@@ -60,14 +62,16 @@ Defaults
 
 ### Default data and writer
 
-- Extend `ProfileDefaultNeed` to `"party" | "universe" | "image" | "image_text"`.
-- Add `universe` to `ProfileConnectionDefaults`; `profileConnectionDefaults` reads `universe_generation.party.connection_id`.
+- Extend `ProfileDefaultNeed` to `"chat" | "party" | "universe" | "image" | "image_text"`.
+- Add `chat` to `ProfileConnectionDefaults`; `profileConnectionDefaults` reads `universe_generation.party.connection_id` and `connections.chat_connection`.
 - Generalize `profileDefaultPatch` to nested dotted paths:
+  - chat: `connections.chat_connection`;
   - party: `connections.party_response_connection` + `connections.party_generation_connection`;
   - universe: `universe_generation.party.connection_id`;
   - image: `image.image_connection`;
   - image_text: `image.image_text_connection`.
-- Add `profileDefaultsPatch(defaults)` returning one `{ config, clear }` for all four roles. `profileDefaultPatch(need, id)` stays the per-role writer for the quick set; both build the same nested config and clear lists.
+- Add `profileDefaultsPatch(defaults)` returning one `{ config, clear }` for all five roles. `profileDefaultPatch(need, id)` stays the per-role writer for the quick set; both build the same nested config and clear lists.
+- The WebUI new-chat form preselection uses `chooseChatConnection`: an explicit pick, then `connections.chat_connection`, then the current value, a newly added connection, the last used, and the first available. Creation still sends the selected `connection_id`; the server has no profile fallback.
 - Add two helpers in `state/connections.ts`:
   - `connectionDefaultRoles(connection)` returns the roles the connection can serve (party/universe use the chat capability; image uses image; image text uses image_text);
   - `assignedDefaultRoles(connection, defaults)` returns only roles whose stored id equals the connection id.
@@ -79,7 +83,7 @@ Defaults
 - Keep `_profileDefaults` as a read-only projection from `profileConnectionDefaults(profile.config)` for badges and quick set.
 - Connection row: a filled `star` and one `default` badge when `assignedDefaultRoles` is non-empty; the title lists the assigned roles.
 - Per-row star button opens one screen-level `ui-popover` anchored to the button:
-  - role rows `party text`, `universe reaction`, `image`, `image text`;
+  - role rows `normal chat`, `party text`, `universe reaction`, `image`, `image text`;
   - checked when the row id is the current default; disabled when `connectionDefaultRoles` does not include the role;
   - toggling calls `setProfileDefault(need, id or 0)` and writes through `profileDefaultPatch` + `saveUserConfig`;
   - only the toggled role's keys appear in the patch or clear list; an unset role stays absent;
@@ -182,6 +186,8 @@ Desktop (>= 861px)
 - `webui/app/src/components/chat/party-settings-form.ts` + test
 - `webui/app/src/components/settings/override-domains.ts` (scope filtering)
 - `webui/app/src/state/connections.ts` + test
+- `webui/app/src/state/last-connection.ts` + test
+- `webui/app/src/components/chat/chat-explorer.ts`, `chat-explorer-views.ts`
 - `webui/app/src/components/ui/ui-virtual-list.ts` + test
 - `webui/app/src/router.ts` (`SettingsTab`)
 - `docs/subsystems/ui.md`
@@ -190,8 +196,9 @@ Desktop (>= 861px)
 ### Tests
 
 - `settings-defaults.test.ts`:
-  - renders four pickers with the stored ids and the proxy toggle;
+  - renders five pickers with the stored ids and the proxy toggle;
   - filters each picker by capability;
+  - save writes `connections.chat_connection`;
   - save writes `connections.party_response_connection` + `connections.party_generation_connection` together;
   - save writes nested `universe_generation.party.connection_id`;
   - save writes `image.image_connection`, `image.image_text_connection`, and `image.trust_proxy`;
@@ -205,16 +212,17 @@ Desktop (>= 861px)
   - no `.profile-defaults` block remains;
   - a connection that matches a role renders the `default` badge and filled star; a non-default connection does not;
   - the star popover enables only capable roles;
-  - toggling party writes both party keys; toggling universe writes the nested key; toggling image/image text writes only their leaf;
+  - toggling normal chat writes only `connections.chat_connection`; toggling party writes both party keys; toggling universe writes the nested key; toggling image/image text writes only their leaf;
   - clearing writes only that role's clear paths; an unset role makes no write;
   - failed write restores the previous badge state and shows the error in the footer.
-- `state/connections.test.ts`: `connectionDefaultRoles` capability matrix, `assignedDefaultRoles`, `profileDefaultsPatch` nested paths, absent defaults.
+- `state/connections.test.ts`: `connectionDefaultRoles` capability matrix, `assignedDefaultRoles`, `profileDefaultsPatch` nested paths (including `connections.chat_connection`), absent defaults.
+- `state/last-connection.test.ts`: `chooseChatConnection` order (explicit pick, profile default, current, new, last used, first) and deleted-id fallbacks.
 - `ui-virtual-list.test.ts`: `list-scroll` fires from the viewport scroll.
 - `settings-tabs.test.ts`: pane order and aliases (`defaults`, `generation` -> queue, `connections`, `queue`, `images`).
 - `settings-profile.test.ts`: no party/universe connection pickers in profile mode; the Defaults hint/link is present.
 - `settings-images.test.ts`: no image/image-text pickers and no trust-proxy toggle; image defaults still save.
 - `party-settings-form.test.ts`: chat mode keeps the connection pickers; profile mode omits them.
-- Commands: `cd webui; cmd /c npm test -- src/components/settings/settings-connections.test.ts src/components/settings/settings-defaults.test.ts src/components/settings/settings-tabs.test.ts src/components/settings/settings-profile.test.ts src/components/settings/settings-images.test.ts src/components/chat/party-settings-form.test.ts src/state/connections.test.ts src/components/ui/ui-virtual-list.test.ts`; `cmd /c npm run build`.
+- Commands: `cd webui; cmd /c npm test -- src/components/settings/settings-connections.test.ts src/components/settings/settings-defaults.test.ts src/components/settings/settings-tabs.test.ts src/components/settings/settings-profile.test.ts src/components/settings/settings-images.test.ts src/components/chat/party-settings-form.test.ts src/state/connections.test.ts src/state/last-connection.test.ts src/components/ui/ui-virtual-list.test.ts`; `cmd /c npm run build`.
 - Manual: inspect 390x844, 768x1024, 1024x768, 1280x800, 1440x900; no page-level scrollbars; editor header/footer fixed; popover closes on list scroll; Defaults save leaves unrelated config keys untouched.
 
 ### Phases
@@ -225,11 +233,13 @@ Desktop (>= 861px)
 - [x] Phase 4: cache aside + three virtualized panels + filters + responsive tabs; old nav render path and `.profile-defaults` pickers dropped with it. Verified: `npm test -- src/components/settings/settings-connections.test.ts src/components/ui/ui-virtual-list.test.ts` (38 tests), full `npm test` (151 files, 866 tests), and `npx tsc --noEmit` clean.
 - [x] Phase 5: default badges/star + four-role popover quick set. Verified: `npm test -- src/components/settings/settings-connections.test.ts` (45 tests), full `npm test` (151 files, 877 tests), and `npx tsc --noEmit` clean.
 - [x] Phase 6: verification (tests, build, viewport pass) and docs/changelog. Verified: `npx tsc --noEmit`, full `npm test` (151 files, 877 tests), `npm run build`; manual 390x844/768x1024/1024x768/1280x800/1440x900 pass (no page-level overflow, editor header/footer fixed, only editor body scrolls, star popover closes on list scroll, Defaults save touched only the selected role keys and `image.trust_proxy`).
+- [x] Phase 7 (follow-up): normal-chat new-chat preselection (`connections.chat_connection`): Defaults picker, five-role quick set, and `chooseChatConnection` in the new-chat form; no server fallback. Verified: targeted state/settings tests, full `npm test` (151 files, 880 tests), `npx tsc --noEmit`, `npm run build`; browser check confirmed the new-chat picker preselects the stored id and `POST /chats` without `connection_id` stays unset.
 
 ### Locked decisions
 
 - Defaults pane is separate from Global Queue; four panes are Connections, Defaults, Global Queue, Images.
-- Defaults includes all four connection defaults, including universe reaction.
+- Defaults includes all five connection defaults: normal chat, party text, universe reaction, image, and image text.
+- Normal chat is a WebUI new-chat preselection only; `chat.CreateSession` and reply resolution never read `connections.chat_connection`.
 - Connections rows show badges and a per-role popover quick set.
 - `trust_proxy` moves to Defaults under Media network; per-chat override stays in Chat Settings -> Images.
 - Cache collapse is session-only; no profile or localStorage key.
